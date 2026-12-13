@@ -480,6 +480,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "Object.defineProperty's writability kept and honoured by writes (an object's, a function's, an array's index and key); an array's other keys and a typed array's elements in Object.keys/values/entries (#2060)",
+    "export function f(a, b) { const r = []; const ro = [1, 2, 3]; Object.defineProperty(ro, 1, { value: 9, writable: false }); try { ro[1] = 'w'; } catch (e) {} try { ro[0] = 'z'; } catch (e) {} ro.push(4); r.push(ro.join(), Object.getOwnPropertyDescriptor(ro, 1).writable, Object.getOwnPropertyDescriptor(ro, 0).writable, ro.length); const o = { plain: 1 }; Object.defineProperty(o, 'k', { value: 1, enumerable: true }); try { o.k = 2; } catch (e) {} Object.defineProperty(o, 'w', { value: 1, writable: true, enumerable: true }); o.w = 2; o.plain = 3; Object.defineProperty(o, 'c', { value: 1, configurable: true }); try { o.c = 2; } catch (e) {} const before = o.c; Object.defineProperty(o, 'c', { value: 3, writable: true }); o.c = 4; Object.defineProperty(o, 'plain', { value: 5 }); o.plain = 6; r.push(o.k, o.w, o.plain, before, o.c, Object.getOwnPropertyDescriptor(o, 'k').writable, Object.getOwnPropertyDescriptor(o, 'w').writable, JSON.stringify(o)); const fn = function () {}; Object.defineProperty(fn, 'p', { value: 1 }); try { fn.p = 2; } catch (e) {} fn.q = 3; fn.q = 4; r.push(fn.p, fn.q, Object.getOwnPropertyDescriptor(fn, 'p').writable); const ro2 = [1, 2]; Object.defineProperty(ro2, 'x', { value: 1 }); try { ro2.x = 3; } catch (e) {} r.push(ro2.x, Object.keys(ro2).join()); const ys = [0, 1, 2, 3, 4, 5, 6, 7, 8]; ys['1.5'] = 'a'; ys[-1] = 'b'; ys[4294967296] = 'c'; ys[4294967297] = 'd'; ys.NaN = 'e'; ys.x = 'f'; ys[4294967295] = 'g'; r.push(Object.keys(ys).join(), Object.values(ys).join(), JSON.stringify(Object.entries(ys).slice(8))); const t = new Uint8Array([5, 6, 7]); r.push(Object.values(t).join(), Object.keys(t).join(), JSON.stringify(Object.entries(t)), Object.keys(new Float64Array(0)).length, Object.values(new Int16Array([-1, 2])).join()); return [r, a, b]; }",
+    2,
+  ],
+  [
     "Math.random, with arguments it ignores (undici's random(max)): a number in [0, 1) (#1331)",
     "export function f(a, b) { const r = Math.random(a); const q = Math.random(); return [typeof r, r >= 0 && r < 1, q >= 0 && q < 1, r !== q || r === q]; }",
     2,

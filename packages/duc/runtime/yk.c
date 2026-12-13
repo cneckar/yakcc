@@ -130,6 +130,9 @@ _Static_assert(sizeof(yk_fixed) == 16, "V8's FixedArray: its items at 16");
 #define INTEGRITY_NOEXT 4u
 #define INTEGRITY_SEALED 8u
 #define INTEGRITY_FROZEN 16u
+/* Some own property is not writable (Object.defineProperty's): its key is in the object's readonly
+   (an array's in its properties object's), and a write to it is refused (#2060). */
+#define INTEGRITY_READONLY 32u
 
 /* An object's rarer parts (#2025): made when one is first set, so a plain object is 56 bytes. */
 typedef struct {
@@ -141,6 +144,7 @@ typedef struct {
   uint32_t cindex_cap;
   uint64_t small_ints[2]; /* the indices below 128 a key was added for (a bit stays when deleted) */
   yk_array *hidden;       /* its non-enumerable own keys (Object.defineProperty's), or NULL */
+  yk_array *readonly;     /* its own keys that are not writable (Object.defineProperty's), or NULL */
   uint32_t *cindex;       /* a Map's or Set's: each entry's position + 1, by its key's hash; NULL to rebuild */
 } yk_object_more;
 typedef struct {
@@ -1308,6 +1312,8 @@ static yk tail_proto(yk v);
 static int has_own(yk v, yk key);
 static void set_hidden(yk_object *o, yk key, int hidden);
 static int is_hidden(yk_object *o, yk key);
+static int is_readonly(yk_object *o, yk key);
+static void set_readonly(yk_object *o, yk key, int readonly);
 static yk object_to_string(yk v);
 static yk method_thunk_code(void *c, yk self, uint64_t argc, const yk *argv);
 static yk object_thunk_code(void *c, yk self, uint64_t argc, const yk *argv);
@@ -3273,15 +3279,19 @@ static void integrity_check_write(yk obj, yk_object *o, yk k) {
   (void)obj;
   yk slot;
   int own = own_get(o, k, &slot);
-  if (own && (o->accessors & INTEGRITY_FROZEN) && !is_accessor(slot))
+  if (own && !is_accessor(slot) &&
+      ((o->accessors & INTEGRITY_FROZEN) || ((o->accessors & INTEGRITY_READONLY) && is_readonly(o, k))))
     integrity_refused("Cannot assign to read only property '", k, "' of object '#<Object>'");
   if (!own && (o->accessors & INTEGRITY_NOEXT)) integrity_refused("Cannot add property ", k, ", object is not extensible");
 }
 static void array_integrity_check(yk_array *a, yk key) {
   int64_t i = is_symbol(key) ? -1 : index_of_key(key);
   int own = i >= 0 && i < a->len && !array_hole(a, (uint32_t)i);
-  if (own && (a->integrity & INTEGRITY_FROZEN))
-    integrity_refused("Cannot assign to read only property '", to_string(key), "' of object '[object Array]'");
+  if ((own || i < 0) && ((a->integrity & INTEGRITY_FROZEN) && own ||
+                         ((a->integrity & INTEGRITY_READONLY) && a->props != 0 &&
+                          is_readonly((yk_object *)PTR(a->props), to_property_key(key)))))
+    integrity_refused("Cannot assign to read only property '", to_string(is_symbol(key) ? symbol_descriptive(key) : key),
+                      "' of object '[object Array]'");
   if (i >= 0 && !own && (a->integrity & INTEGRITY_NOEXT))
     integrity_refused("Cannot add property ", to_string(key), ", object is not extensible");
 }
@@ -3295,7 +3305,7 @@ yk yk_set(yk obj, yk key, yk value) {
     /* An own data property of a plain object: written at once (a setter is the chain's only when
        the object has no own property of the name). */
     yk_object *o = (yk_object *)PTR(obj);
-    if (o->kind == 0 && !(o->accessors & INTEGRITY_FROZEN)) {
+    if (o->kind == 0 && !(o->accessors & (INTEGRITY_FROZEN | INTEGRITY_READONLY))) {
       uint32_t n = o->len < 32 ? o->len : 32;
       for (uint32_t i = 0; i < n; i++)
         if (o->keys[i] == key) {
@@ -3309,8 +3319,12 @@ yk yk_set(yk obj, yk key, yk value) {
     yk k = to_property_key(key), slot;
     /* No object along the chain has an accessor: the property is the object's own, with no
        lookup along it. */
-    if (is_object(obj) && (((yk_object *)PTR(obj))->accessors & (INTEGRITY_NOEXT | INTEGRITY_FROZEN)))
+    if (is_object(obj) && (((yk_object *)PTR(obj))->accessors & (INTEGRITY_NOEXT | INTEGRITY_FROZEN | INTEGRITY_READONLY)))
       integrity_check_write(obj, own_props(obj), k);
+    if (is_closure(obj) && ((yk_closure *)PTR(obj))->props != 0 &&
+        (((yk_object *)PTR(((yk_closure *)PTR(obj))->props))->accessors & INTEGRITY_READONLY) &&
+        is_readonly((yk_object *)PTR(((yk_closure *)PTR(obj))->props), k))
+      integrity_refused("Cannot assign to read only property '", k, "' of function");
     if (is_object(obj)) {
       yk v = obj;
       while (v != 0 && is_object(v) && !(((yk_object *)PTR(v))->accessors & 1)) v = ((yk_object *)PTR(v))->proto;
@@ -3331,7 +3345,7 @@ yk yk_set(yk obj, yk key, yk value) {
   }
   if (is_array(obj)) {
     yk_array *a = arr(obj);
-    if (a->integrity & (INTEGRITY_NOEXT | INTEGRITY_FROZEN)) array_integrity_check(a, key);
+    if (a->integrity & (INTEGRITY_NOEXT | INTEGRITY_FROZEN | INTEGRITY_READONLY)) array_integrity_check(a, key);
     int64_t i = is_symbol(key) ? -1 : index_of_key(key);
     if (i < 0) {
       if (!is_symbol(key) && key_is(to_string(key), "length")) {
@@ -3375,7 +3389,7 @@ yk yk_set(yk obj, yk key, yk value) {
 yk yk_set_ic(yk obj, yk key, yk value, uint32_t *site) {
   if (is_object(obj)) {
     yk_object *o = (yk_object *)PTR(obj);
-    if (o->kind == 0 && !(o->accessors & INTEGRITY_FROZEN)) {
+    if (o->kind == 0 && !(o->accessors & (INTEGRITY_FROZEN | INTEGRITY_READONLY))) {
       uint32_t i = *site;
       if (!(i < o->len && o->keys[i] == key)) {
         uint32_t n = o->len < 32 ? o->len : 32;
@@ -3923,8 +3937,8 @@ static int own_slot(yk v, yk key, yk *slot) {
   if (is_array(v) && arr(v)->props != 0) return own_get((yk_object *)PTR(arr(v)->props), key, slot);
   return 0;
 }
-/* [[GetOwnProperty]] as a descriptor object, or undefined. Every property is writable, enumerable
-   and configurable here: the runtime keeps no attributes. */
+/* [[GetOwnProperty]] as a descriptor object, or undefined. The runtime keeps a property's
+   enumerability and writability (Object.defineProperty's); every property is configurable here. */
 static yk descriptor_of(yk v, yk key) {
   key = to_property_key(key);
   if (!has_own(v, key)) return YK_UNDEFINED;
@@ -3939,6 +3953,14 @@ static yk descriptor_of(yk v, yk key) {
   yk keys[4] = {ascii("value"), ascii("writable"), ascii("enumerable"), ascii("configurable")};
   yk vals[4] = {yk_get(v, key), t, t, t};
   if ((is_object(v) || is_closure(v)) && is_hidden(own_props(v), key)) vals[2] = YK_FALSE;
+  /* Not writable when defined so (#2060): an object's, a function's, an array's own. */
+  {
+    yk_object *o = is_object(v) ? (yk_object *)PTR(v)
+                   : is_closure(v) && ((yk_closure *)PTR(v))->props != 0 ? (yk_object *)PTR(((yk_closure *)PTR(v))->props)
+                   : is_array(v) && arr(v)->props != 0 ? (yk_object *)PTR(arr(v)->props)
+                                                         : NULL;
+    if (o != NULL && (o->accessors & INTEGRITY_READONLY) && is_readonly(o, key)) vals[1] = YK_FALSE;
+  }
   /* The non-enumerable own properties the runtime makes: an array's length; a function's name and
      length (read-only, configurable) and prototype (writable, not configurable). */
   if (is_array(v) && key_is(key, "length")) vals[2] = YK_FALSE, vals[3] = YK_FALSE;
@@ -3969,25 +3991,43 @@ static void define_from(yk v, yk key, yk desc) {
   int existed = has_own(v, key);
   int says = yk_in(ascii("enumerable"), desc) == YK_TRUE;
   int enumerable = says ? yk_truthy(yk_get(desc, ascii("enumerable"))) : 0;
-  if (is_object(v) || is_closure(v)) {
-    yk_object *o = own_props(v);
+  /* Where its attributes are kept: an object's or function's own properties, an array's
+     properties object (its indices' too). */
+  yk_object *o = is_array(v) ? (arr(v)->props == 0 ? (yk_object *)PTR(arr(v)->props = yk_object_of(0, NULL, NULL))
+                                                   : (yk_object *)PTR(arr(v)->props))
+                             : own_props(v);
+  int index = is_array(v) && !is_symbol(key) && index_of_key(key) >= 0;
+  /* (An array's index is listed from its elements, enumerable.) */
+  if (!index) {
     if (says) set_hidden(o, key, !enumerable);
     else if (!existed) set_hidden(o, key, 1);
   }
   yk g = yk_get(desc, ascii("get")), st = yk_get(desc, ascii("set"));
   if (g != YK_UNDEFINED || st != YK_UNDEFINED) {
-    yk_object *o = is_array(v) ? (arr(v)->props == 0 ? (yk_object *)PTR(arr(v)->props = yk_object_of(0, NULL, NULL))
-                                                     : (yk_object *)PTR(arr(v)->props))
-                               : own_props(v);
+    /* An accessor on an array index: the runtime reads and writes an array's elements directly
+       (its methods, the lowering's element reads), so it would not be called; refused, not
+       dropped (#2060). */
+    if (index) type_error("yakcc: an accessor on an array index is not supported by the native runtime");
+    set_readonly(o, key, 0);
     define_accessor(o, key, is_closure(g) ? g : 0, is_closure(st) ? st : 0);
     return;
   }
+  /* Its writability: the descriptor's when it says, else a new property's is false (an existing
+     one keeps its own). */
+  int writable = yk_in(ascii("writable"), desc) == YK_TRUE ? yk_truthy(yk_get(desc, ascii("writable")))
+                 : existed                                  ? !is_readonly(o, key)
+                                                            : 0;
+  set_readonly(o, key, 0);
   if (yk_in(ascii("value"), desc) == YK_TRUE) {
     yk value = yk_get(desc, ascii("value"));
     if (is_object(v) || is_closure(v)) own_set(own_props(v), key, value);
     else yk_set(v, key, value);
   } else if (!has_own(v, key) && (is_object(v) || is_closure(v)))
     own_set(own_props(v), key, YK_UNDEFINED);
+  if (!writable) {
+    set_readonly(o, key, 1);
+    if (is_array(v)) arr(v)->integrity |= INTEGRITY_READONLY;
+  }
 }
 static yk proxy_trap(yk proxy, const char *name);
 static yk proxy_target(yk proxy);
@@ -4240,6 +4280,29 @@ static void set_hidden(yk_object *o, yk key, int hidden) {
     if (key_equal(h->items[i], key)) {
       h->items[i] = h->items[h->len - 1];
       h->len--;
+      return;
+    }
+}
+/* Whether an object's own key is not writable (defined so, #2060). */
+static int is_readonly(yk_object *o, yk key) {
+  if (MORE(o)->readonly == NULL) return 0;
+  for (uint32_t i = 0; i < MORE(o)->readonly->len; i++)
+    if (key_equal(MORE(o)->readonly->items[i], key)) return 1;
+  return 0;
+}
+static void set_readonly(yk_object *o, yk key, int readonly) {
+  if (readonly == is_readonly(o, key)) return;
+  if (readonly) {
+    if (MORE(o)->readonly == NULL) more_of(o)->readonly = new_array(2);
+    push(MORE(o)->readonly, key);
+    o->accessors |= INTEGRITY_READONLY;
+    return;
+  }
+  yk_array *r = MORE(o)->readonly;
+  for (uint32_t i = 0; i < r->len; i++)
+    if (key_equal(r->items[i], key)) {
+      r->items[i] = r->items[r->len - 1];
+      r->len--;
       return;
     }
 }
@@ -5852,6 +5915,15 @@ static yk object_parts(yk v, int which) {
   /* A function's own enumerable properties are its props object's (its name and length are not
      enumerable), read with the function as the receiver. */
   if (is_closure(v) && ((yk_closure *)PTR(v))->props == 0) return BOX(T_ARRAY, r);
+  /* A typed array's elements are its first own keys (#2060), its other own properties after. */
+  if (is_object(v) && ((yk_object *)PTR(v))->kind == 7) {
+    yk_array *items = typed_items_v(v);
+    for (uint32_t i = 0; i < items->len; i++) {
+      yk k = to_string(yk_number(i));
+      yk pair[2] = {k, items->items[i]};
+      push(r, which == 0 ? k : which == 1 ? items->items[i] : yk_array_of(2, pair));
+    }
+  }
   if ((is_object(v) && !(((yk_object *)PTR(v))->kind >= 6 && ((yk_object *)PTR(v))->kind <= 8)) || is_closure(v)) {
     yk_object *o = is_closure(v) ? (yk_object *)PTR(((yk_closure *)PTR(v))->props) : (yk_object *)PTR(v);
     yk_array *keys = enumerable_keys(o);
@@ -5875,6 +5947,22 @@ static yk object_parts(yk v, int which) {
       yk k = to_string(yk_number(i)), value = yk_get(v, yk_number(i));
       yk pair[2] = {k, value};
       push(r, which == 0 ? k : which == 1 ? value : yk_array_of(2, pair));
+    }
+    /* An array's other own enumerable properties, after its indices, in their order (#2060). */
+    if (is_array(v) && arr(v)->props != 0) {
+      yk_object *o = (yk_object *)PTR(arr(v)->props);
+      yk_array *keys = enumerable_keys(o);
+      for (uint32_t i = 0; i < keys->len; i++) {
+        if (which == 0) {
+          push(r, keys->items[i]);
+          continue;
+        }
+        yk value;
+        own_get(o, keys->items[i], &value);
+        value = resolve_slot(value, v);
+        yk pair[2] = {keys->items[i], value};
+        push(r, which == 1 ? value : yk_array_of(2, pair));
+      }
     }
   } else if (is_nullish(v))
     type_error("Cannot convert undefined or null to object");
