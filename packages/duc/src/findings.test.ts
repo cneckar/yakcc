@@ -16,8 +16,12 @@ describe("finding records (#1693)", () => {
   it("the committed CVE-2022-37434 finding parses, as read", () => {
     const f = parseFinding(zlib());
     expect(f.class?.aliases).toEqual(["CVE-2022-37434"]);
-    expect(f.evidence).toMatchObject({ form: "probe", entry: "yk_cve_2022_37434", args: [] });
-    expect(f.evidence.verdict).toEqual({ trap: "store" });
+    expect(f.evidence).toMatchObject({
+      form: "probe",
+      entry: "yk_cve_2022_37434",
+      args: [],
+      verdict: { trap: "store" },
+    });
     expect(findingId(f)).toMatch(/^[0-9a-f]{64}$/);
   });
 
@@ -55,6 +59,29 @@ describe("finding records (#1693)", () => {
     refuses({ ...base, evidence: { ...evidence, args: [1] } }, /args is not a list of decimal/);
     refuses({ ...base, evidence: { ...evidence, verdict: { trap: "exec" } } }, /trap is not store/);
     refuses({ ...base, class: { cwe: "787" } }, /class.cwe is not CWE-<n>/);
+  });
+
+  it("counterexample evidence: a postcondition index and arguments, for violates-contract only", () => {
+    const base = zlib();
+    const cx = {
+      ...base,
+      claim: { kind: "violates-contract", statement: "returns a negative number" },
+      evidence: { form: "counterexample", postcondition: 1, args: [-5, { $type: "NaN" }] },
+    };
+    const f = parseFinding(cx);
+    expect(f.evidence).toEqual({
+      form: "counterexample",
+      postcondition: 1,
+      args: [-5, { $type: "NaN" }],
+    });
+    expect(findingId(f)).not.toBe(findingId(parseFinding(base)));
+    const refuses = (json: unknown, reason: RegExp): void =>
+      expect(() => parseFinding(json)).toThrow(reason);
+    refuses({ ...cx, claim: base.claim }, /is for the claim violates-contract/);
+    refuses({ ...cx, evidence: { ...cx.evidence, postcondition: -1 } }, /not an index from 0/);
+    refuses({ ...cx, evidence: { ...cx.evidence, postcondition: "0" } }, /not an index from 0/);
+    refuses({ ...cx, evidence: { ...cx.evidence, args: "x" } }, /args is not a list/);
+    refuses({ ...cx, evidence: { ...cx.evidence, entry: "f" } }, /member entry/);
   });
 
   it("links musl's library as far as the sources reach", () => {

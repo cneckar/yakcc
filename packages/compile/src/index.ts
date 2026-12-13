@@ -95,5 +95,18 @@ export type { ClosureHole, CollectOptions, GraphRootRef } from "./emit-root.js";
 export { ClosureHolesError, collectClosure, resolveGraphRoot } from "./emit-root.js";
 
 // Findings (#1693): a finding's evidence re-run before it is stored, and the audit of a root.
-export type { Audit, AuditHit, FindingCheck } from "./findings.js";
-export { FINDING_CHECKER, auditRoot, checkFinding, findingRow } from "./findings.js";
+export type {
+  Audit,
+  AuditHit,
+  CheckOptions,
+  CounterexampleRun,
+  FindingCheck,
+  FindingSandbox,
+} from "./findings.js";
+export {
+  FINDING_CHECKER,
+  auditRoot,
+  checkFinding,
+  closureTypeScript,
+  findingRow,
+} from "./findings.js";

@@ -7,13 +7,19 @@
  * The closure is the one `yakcc emit` collects (`collectClosure`): an audit reports what an emit of
  * the same root would contain, through the same choice of implementation for each link.
  */
+import type { SpecYak } from "@yakcc/contracts";
 import {
   type CClosureRun,
+  type CounterexampleEvidence,
   type FindingRecord,
   type GraphClosure,
+  type ProbeEvidence,
   type Triggerable,
   describeRun,
+  emitClosure,
+  emitTypeScript,
   findingId,
+  liftAtom,
   runCClosure,
   runMatches,
   triggerableIn,
@@ -28,28 +34,73 @@ export type FindingCheck =
       readonly status: FindingStatus;
       /** What checked it and what it saw, for the record. */
       readonly checkedBy: string;
-      readonly run: CClosureRun;
+      /** The probe's run; for a counterexample, the subject's result. */
+      readonly run: CClosureRun | CounterexampleRun;
     }
   | { readonly id: string; readonly refused: string };
 
 /** Who checks: the tool and the check's version. */
 export const FINDING_CHECKER = "yakcc finding check@1";
 
+/** What the subject returned on a counterexample's arguments, as text (at most 48 characters). */
+export interface CounterexampleRun {
+  readonly result: string;
+}
+
 /**
- * A finding's evidence, re-run (FINDINGS.md, Receiver checks, cheapest first): its subject and its
- * probe are stored; the probe's closure contains the subject; the probe, run over the C memory
- * model, gives the stated verdict. Any failure refuses it. A finding that passes is `reproduced`.
+ * A sandbox for TypeScript or JavaScript with no host globals (the caller's; the CLI's runs
+ * `@yakcc/mcp-registry/behavior`): load `name` from `code` and call it on `args`, in the tagged-value
+ * codec, giving the result as JSON, or the failure.
+ */
+export type FindingSandbox = (
+  code: string,
+  name: string,
+  args: readonly unknown[],
+) =>
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly error: string };
+
+export interface CheckOptions {
+  /** Needed for counterexample evidence: without one, such a finding is refused. */
+  readonly sandbox?: FindingSandbox;
+}
+
+/**
+ * A finding's evidence, re-run (FINDINGS.md, Receiver checks, cheapest first). Any failure refuses
+ * it; a finding that passes is `reproduced`.
+ *
+ * - **probe:** its subject and its probe are stored; the probe's closure contains the subject; the
+ *   probe, run over the C memory model, gives the stated verdict.
+ * - **counterexample:** its subject is stored; the subject's contract has the postcondition named;
+ *   the contract's preconditions hold on the arguments; the subject's closure, emitted as
+ *   `yakcc emit --target ts` emits it and run in the sandbox, returns a result on which that
+ *   postcondition is false. The conditions are lifted and emitted as atoms are, so what runs is the
+ *   strict subset.
  */
 export async function checkFinding(
   registry: Registry,
   finding: FindingRecord,
+  options: CheckOptions = {},
 ): Promise<FindingCheck> {
   const id = findingId(finding);
   const refuse = (refused: string): FindingCheck => ({ id, refused });
   const subject = finding.subject.implementation;
-  const { probe, entry, args, verdict } = finding.evidence;
   if ((await registry.getDucImplementation(subject.specHash, subject.graphRoot)) === null)
     return refuse(`its subject ${short(subject.graphRoot)} is not in this registry`);
+  const evidence = finding.evidence;
+  if (evidence.form === "counterexample")
+    return checkCounterexample(registry, subject, evidence, options.sandbox, id, refuse);
+  return checkProbe(registry, subject, evidence, id, refuse);
+}
+
+async function checkProbe(
+  registry: Registry,
+  subject: FindingRecord["subject"]["implementation"],
+  evidence: ProbeEvidence,
+  id: string,
+  refuse: (refused: string) => FindingCheck,
+): Promise<FindingCheck> {
+  const { probe, entry, args, verdict } = evidence;
   if ((await registry.getDucImplementation(probe.specHash, probe.graphRoot)) === null)
     return refuse(`its probe ${short(probe.graphRoot)} is not in this registry`);
   let closure: GraphClosure;
@@ -73,6 +124,119 @@ export async function checkFinding(
   return { id, status: "reproduced", checkedBy: `${FINDING_CHECKER}: ${describeRun(run)}`, run };
 }
 
+async function checkCounterexample(
+  registry: Registry,
+  subject: FindingRecord["subject"]["implementation"],
+  evidence: CounterexampleEvidence,
+  sandbox: FindingSandbox | undefined,
+  id: string,
+  refuse: (refused: string) => FindingCheck,
+): Promise<FindingCheck> {
+  const bytes = await registry.getDucContract(subject.specHash);
+  if (bytes === null)
+    return refuse(`its subject's contract ${short(subject.specHash)} is not stored`);
+  let contract: SpecYak;
+  try {
+    contract = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+  } catch (e) {
+    return refuse(`its subject's contract is not JSON: ${(e as Error).message}`);
+  }
+  const post = contract.postconditions?.[evidence.postcondition];
+  if (post === undefined)
+    return refuse(
+      `its subject's contract has no postcondition ${evidence.postcondition} (it has ${contract.postconditions?.length ?? 0})`,
+    );
+  const names = (contract.inputs ?? []).map((p) => p.name);
+  if (evidence.args.length !== names.length)
+    return refuse(
+      `it gives ${evidence.args.length} arguments; the contract takes ${names.length} (${names.join(", ")})`,
+    );
+  if (sandbox === undefined) return refuse("counterexample evidence needs a sandbox to run in");
+  // Each condition as a function of the contract's inputs (and, for a postcondition, `result`),
+  // lifted and emitted as an atom is: a condition outside the strict subset is refused.
+  let pres: string[];
+  let postFn: string;
+  try {
+    pres = (contract.preconditions ?? []).map((p, i) => condition(p, names, `__yk_pre${i}`));
+    postFn = condition(post, [...names, "result"], "__yk_post");
+  } catch (e) {
+    return refuse(`a condition of its subject's contract does not lift: ${(e as Error).message}`);
+  }
+  const preCall = pres.map((_, i) => `__yk_pre${i}(...a) === true`).join(" && ") || "true";
+  const held = sandbox(
+    [...pres, `function __yk_pres(...a) { return ${preCall}; }`].join("\n"),
+    "__yk_pres",
+    evidence.args,
+  );
+  if (!held.ok) return refuse(`its subject's preconditions could not be evaluated: ${held.error}`);
+  if (held.value !== true)
+    return refuse("its arguments do not meet its subject's contract's preconditions");
+  let source: { code: string; name: string };
+  try {
+    source = closureTypeScript(await collectClosure(registry, [subject]));
+  } catch (e) {
+    return refuse(`its subject's closure could not be emitted: ${(e as Error).message}`);
+  }
+  const ran = sandbox(
+    [
+      source.code,
+      postFn,
+      // The result as text for the record, at most 48 characters, and whether the postcondition holds.
+      `function __yk_cx(...a) { const result = ${source.name}(...a); let text; try { text = typeof result === "bigint" ? \`\${result}n\` : JSON.stringify(result) ?? String(result); } catch (e) { text = String(result); } return [__yk_post(...a, result) === true, text.slice(0, 48)]; }`,
+    ].join("\n"),
+    "__yk_cx",
+    evidence.args,
+  );
+  if (!ran.ok) return refuse(`its subject gives no result on its arguments: ${ran.error}`);
+  const [holds, result] = Array.isArray(ran.value) ? ran.value : [undefined, undefined];
+  if (typeof holds !== "boolean" || typeof result !== "string")
+    return refuse("its subject's run gave no verdict");
+  if (holds)
+    return refuse(
+      `its subject returns ${result}, on which postcondition ${evidence.postcondition} holds`,
+    );
+  return {
+    id,
+    status: "reproduced",
+    checkedBy: `${FINDING_CHECKER}: returned ${result}; postcondition ${evidence.postcondition} (${post}) is false`,
+    run: { result },
+  };
+}
+
+/** A contract's condition as an emitted function `name(names...)` returning the expression. */
+function condition(source: string, names: readonly string[], name: string): string {
+  return emitTypeScript(
+    liftAtom(`function ${name}(${names.join(", ")}) { return (${source}); }`),
+    undefined,
+    {
+      name,
+    },
+  )
+    .split("\n")
+    .filter((l) => !l.startsWith("import "))
+    .join("\n");
+}
+
+/**
+ * A closure as `yakcc emit --target ts` emits it, as one source, with the function it exports. The
+ * file's leading comment lines go: they name how its modules load, which a sandbox's no-imports
+ * check reads as a call.
+ */
+export function closureTypeScript(closure: GraphClosure): { code: string; name: string } {
+  const source = emitClosure(closure, "ts")
+    .filter((f) => f.path.endsWith(".ts") && !f.path.endsWith(".d.ts"))
+    .map((f) =>
+      typeof f.contents === "string" ? f.contents : new TextDecoder().decode(f.contents),
+    )
+    .join("\n");
+  const lines = source.split("\n");
+  let start = 0;
+  while (start < lines.length && /^\s*\/\//.test(lines[start] as string)) start++;
+  const name = closure.exports[0];
+  if (name === undefined) throw new Error("the closure exports nothing");
+  return { code: lines.slice(start).join("\n"), name };
+}
+
 /** A checked finding as the registry stores it. */
 export function findingRow(finding: FindingRecord, check: FindingCheck): FindingRow {
   if ("refused" in check) throw new Error(`a refused finding is not stored: ${check.refused}`);
@@ -83,7 +247,8 @@ export function findingRow(finding: FindingRecord, check: FindingCheck): Finding
     checkedBy: check.checkedBy,
     subjects: [
       { ...finding.subject.implementation, role: "subject" },
-      ...(finding.evidence.probe.graphRoot !== finding.subject.implementation.graphRoot
+      ...(finding.evidence.form === "probe" &&
+      finding.evidence.probe.graphRoot !== finding.subject.implementation.graphRoot
         ? [{ ...finding.evidence.probe, role: "probe" as const }]
         : []),
     ],
