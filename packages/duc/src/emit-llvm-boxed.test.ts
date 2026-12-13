@@ -495,6 +495,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "a string's slice and split at one call site: bounds negative, missing, NaN, past the end, swapped; separators a RegExp, a limit, none, empty, a number; a rope, a two-byte string; an object's own slice (#2025)",
+    "export function f(a, b) { const sl = (s, x, y) => s.slice(x, y); const sp = (s, x, y) => s.split(x, y); const rope = 'ab/' + String(a) + '/cd' + b; const r = []; for (const s of ['hello/world', rope, '\\u2603/\\u00e9/x', '']) { r.push(sl(s, 1, 4), sl(s, -3), sl(s), sl(s, NaN, 2), sl(s, 2, 100), sl(s, 4, 1), sl(s, '1', '-1')); r.push(JSON.stringify(sp(s, '/')), JSON.stringify(sp(s, /\\//)), JSON.stringify(sp(s, '/', 1)), JSON.stringify(sp(s)), JSON.stringify(sp(s, '')), JSON.stringify(sp(s, '/', 0)), JSON.stringify(sp('1213' + s, 1))); } r.push(sl({ slice: (x, y) => 'own ' + x + y }, 1, 2), sl([1, 2, 3, a], 1, 3)); return r; }",
+    2,
+  ],
+  [
     "Math.random, with arguments it ignores (undici's random(max)): a number in [0, 1) (#1331)",
     "export function f(a, b) { const r = Math.random(a); const q = Math.random(); return [typeof r, r >= 0 && r < 1, q >= 0 && q < 1, r !== q || r === q]; }",
     2,
