@@ -74,6 +74,30 @@ each; it is for checking that the suite works, and its numbers are not results.
 
 ## Results
 
+### x86-64 Linux, 2026-12-13, after cneckar/yakcc#2106
+
+This is the same machine and Node as the run below, on main after cneckar/yakcc#2106 (an array's `.length` and a Map's `get` on their fast paths, one-byte string builders, templates appended in pieces). Each figure is the median of 5 runs. The data is in `results/results-linux-x64-2026-12-13-after-2106.json`.
+
+| Program | Native | Node | C | ×Node | ×C | Peak memory, native / Node | Size, stripped |
+|---|---|---|---|---|---|---|---|
+| integer-math (16 MiB) | 480 ms | 377 ms | 108 ms | 1.28 | 4.44 | 38 / 59 MiB | 10.0 MiB |
+| json (200,000 records) | 2085 ms | 1103 ms | 240 ms | 1.89 | 8.69 | 343 / 400 MiB | 10.0 MiB |
+| http-routing (5,000 routes, 1M lookups) | 1867 ms | 991 ms | 567 ms | 1.88 | 3.29 | 56 / 81 MiB | 10.0 MiB |
+| contract-id-cli (500 specs) | 99 ms | 128 ms | – | 0.77 | – | 47 / 75 MiB | 10.3 MiB |
+
+Startup was 5.1 ms native against 25.8 ms for Node (0.20×). The programs are 9.6% of Node's 104.2 MiB. The one-line program built in 112 s cold and in 0.4 s warm.
+
+| Bar | Verdict |
+|---|---|
+| 0 Output equals Node's | **Pass**, on every program |
+| 1 ≤ 2× Node | **Pass**: json 1.89×, http-routing 1.88× |
+| 2 ≤ 10× C | **Pass**: json 8.69× is the most |
+| 3 Peak memory ≤ Node's | **Pass**: json 343 against 400 MiB |
+| 4 Startup ≤ ¼ of Node's | **Pass** (0.20×) |
+| 5 Size ≤ 10% of Node's | **Pass**, narrowly: 9.6% |
+
+Every bar passes. http-routing's instructions at 300K lookups went from 3,836M to 3,439M (10% fewer) between the two runs. Bars 1 and 5 both still have little margin: json and http-routing sit at about 1.9× and Node's own time varies by about 10% between runs, so a later run can miss bar 1 without a regression.
+
 ### x86-64 Linux, 2026-12-13
 
 This is the same machine as 2026-12-03, on main after cneckar/yakcc#2103, running Node 22.23.5. Each figure is the median of 5 runs. The data is in `results/results-linux-x64-2026-12-13.json`.
