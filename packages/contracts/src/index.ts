@@ -277,6 +277,7 @@ export {
   METRICS,
   NORTH_STARS,
   SEGMENTS,
+  compareArms,
   drift,
   floorOf,
   funnelReport,
@@ -286,6 +287,10 @@ export {
   withinWindow,
 } from "./north-stars.js";
 export type {
+  ArmComparison,
+  ArmMetric,
+  ArmVerdict,
+  ArmsReport,
   DriftFloor,
   DriftResult,
   DriftVerdict,

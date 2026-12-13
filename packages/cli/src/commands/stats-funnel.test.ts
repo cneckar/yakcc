@@ -121,4 +121,46 @@ describe("yakcc stats --funnel (#2032)", () => {
     const b = new CollectingLogger();
     expect(await runCli(["stats", "--weekly"], b)).toBe(1);
   });
+
+  it("compares each arm with the default arm over the same window (#2034)", async () => {
+    const many = (name: string, reuse: number, n: number) => {
+      for (let i = 0; i < n; i++)
+        session(`${name}-${i}`, { arm: name }, [
+          search(NOW - DAY + i, i < reuse ? "reuse" : "none"),
+        ]);
+    };
+    many("default", 10, 40);
+    many("asks-on", 30, 40);
+    session("unarmed", {}, [search(NOW - DAY, "reuse")]);
+    const json = new CollectingLogger();
+    expect(await runCli(["stats", "--funnel", "--arms", "--json"], json)).toBe(0);
+    const j = JSON.parse(json.logLines.join("\n"));
+    expect(j.kind).toBe("funnel-arms");
+    expect(j.baseline).toBe("default");
+    expect(j.unassigned).toBe(1);
+    expect(j.arms[0].arm).toBe("asks-on");
+    expect(j.arms[0].metrics["reuse.decided-per-search"].verdict).toBe("differs");
+    const human = new CollectingLogger();
+    expect(await runCli(["stats", "--funnel", "--arms"], human)).toBe(0);
+    const out = human.logLines.join("\n");
+    expect(out).toContain("arm: asks-on against default  (sessions 40 against 40)");
+    expect(out).toContain("1 session(s) in no arm are left out.");
+    expect(out).toMatch(
+      /reuse\.decided-per-search\s+25\.0% \(10\/40\)\s+75\.0% \(30\/40\)\s+DIFFERS \(\+0\.500\) \(default floor\)/,
+    );
+  });
+
+  it("says so when only one arm has sessions, and refuses --arms with --weekly or --by", async () => {
+    session("a", { arm: "default" }, [search(NOW - DAY, "reuse")]);
+    const logger = new CollectingLogger();
+    expect(await runCli(["stats", "--funnel", "--arms"], logger)).toBe(0);
+    expect(logger.logLines.join("\n")).toContain("Only default has sessions in this window");
+    expect(await runCli(["stats", "--funnel", "--arms", "--weekly"], new CollectingLogger())).toBe(
+      1,
+    );
+    expect(
+      await runCli(["stats", "--funnel", "--arms", "--by", "model"], new CollectingLogger()),
+    ).toBe(1);
+    expect(await runCli(["stats", "--arms"], new CollectingLogger())).toBe(1);
+  });
 });

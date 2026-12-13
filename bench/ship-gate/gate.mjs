@@ -1534,7 +1534,9 @@ const STEPS = [
           !listed.out.includes(NEED);
         return {
           ok,
-          detail: top ? `${top.count}× ${top.types} (${Object.keys(top.reasons).join(", ")})` : "no shape listed",
+          detail: top
+            ? `${top.count}× ${top.types} (${Object.keys(top.reasons).join(", ")})`
+            : "no shape listed",
         };
       } catch (e) {
         return { ok: false, detail: e.message };
@@ -2891,6 +2893,101 @@ const STEPS = [
         return {
           ok: true,
           detail: `global project in arm ${global.arm}, ${own.n} events carry it; YAKCC_ARM=asks-on: ${asks.n} events, round offered; local and airgapped: no arm`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "arms-compare",
+    part: 2,
+    issue: 2034,
+    needs: ["arms"],
+    what: "`yakcc stats --funnel --arms` compares each experiment arm with the default arm over the same window, metric by metric, by the drift rule",
+    async run() {
+      // The arms step's two sessions, the global project's own arm and YAKCC_ARM=asks-on, read
+      // together: a real event from each arm, too few to call a difference.
+      const merged = join(scratch, "arms-compare");
+      mkdirSync(join(merged, "funnel"), { recursive: true });
+      for (const tag of ["own", "asks"]) {
+        const dir = join(scratch, `arms-${tag}`, "funnel");
+        // Each session keeps its own id: under a shell that sets CLAUDE_CODE_SESSION_ID, both
+        // sessions record that one id, and read together they would be one session.
+        for (const f of existsSync(dir) ? readdirSync(dir) : [])
+          writeFileSync(
+            join(merged, "funnel", `${tag}-${f}`),
+            readFileSync(join(dir, f), "utf8")
+              .split("\n")
+              .filter(Boolean)
+              .map((l) => {
+                const e = JSON.parse(l);
+                return `${JSON.stringify({ ...e, sessionId: `${tag}-${e.sessionId}` })}\n`;
+              })
+              .join(""),
+          );
+      }
+      const read = (telemetry) => {
+        const r = yakcc(["stats", "--funnel", "--arms", "--json"], {
+          env: { YAKCC_TELEMETRY_DIR: telemetry },
+        });
+        if (r.code !== 0) throw new Error(tail(r.out));
+        return JSON.parse(r.stdout);
+      };
+      try {
+        const real = read(merged);
+        const asks = real.arms?.find((a) => a.arm === "asks-on");
+        if (real.kind !== "funnel-arms" || asks === undefined)
+          return { ok: false, detail: `report: ${JSON.stringify(real).slice(0, 300)}` };
+        // The global project's own arm is the default unless asks-on has been given a share.
+        if (real.baseline !== "default" || real.baselineReport.sessions < 1)
+          return {
+            ok: false,
+            detail: `baseline: ${real.baseline}, ${real.baselineReport?.sessions} session(s)`,
+          };
+        const searched = asks.metrics["reuse.decided-per-search"];
+        if (searched?.verdict !== "too-few" && searched?.verdict !== "no-value")
+          return { ok: false, detail: `one session a side gave ${JSON.stringify(searched)}` };
+        // Forty sessions a side, written as the recorder writes them: 10 and 30 decided of 40.
+        const synthetic = join(scratch, "arms-compare-40");
+        mkdirSync(join(synthetic, "funnel"), { recursive: true });
+        const t = Date.now() - 60_000;
+        for (const [arm, reuse] of [
+          ["default", 10],
+          ["asks-on", 30],
+        ])
+          for (let i = 0; i < 40; i++)
+            writeFileSync(
+              join(synthetic, "funnel", `${arm}-${i}.jsonl`),
+              `${JSON.stringify({
+                schemaVersion: 3,
+                sessionId: `${arm}-${i}`,
+                emittedAt: t + i,
+                source: {
+                  cliVersion: "0",
+                  platform: process.platform,
+                  nodeVersion: process.version,
+                },
+                context: { arm },
+                events: [
+                  {
+                    t: t + i,
+                    kind: "search",
+                    tool: "yakcc_find_modules",
+                    examples: 2,
+                    spec: false,
+                    decision: i < reuse ? "reuse" : "none",
+                    ms: 5,
+                  },
+                ],
+              })}\n`,
+            );
+        const forty = read(synthetic).arms?.[0]?.metrics?.["reuse.decided-per-search"];
+        if (forty?.verdict !== "differs")
+          return { ok: false, detail: `25% against 75% of 40 gave ${JSON.stringify(forty)}` };
+        return {
+          ok: true,
+          detail: `real: asks-on (${asks.report.sessions}) against default (${real.baselineReport.sessions}), decided-per-search ${searched.verdict}; 40 a side, 25% against 75%: differs (+${forty.delta.toFixed(2)}, threshold ${forty.threshold.toFixed(3)})`,
         };
       } catch (e) {
         return { ok: false, detail: e.message };

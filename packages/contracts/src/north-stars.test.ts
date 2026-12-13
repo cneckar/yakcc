@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { FunnelEnvelope, FunnelEvent } from "./field-feedback.js";
 import {
   METRICS,
+  compareArms,
   drift,
   funnelReport,
   funnelReportBy,
@@ -203,5 +204,53 @@ describe("north stars over funnel events (#2032)", () => {
     expect(envelopes.length).toBeGreaterThan(0);
     const r = funnelReport(sessionsFromEnvelopes(envelopes));
     expect(r.events).toBeGreaterThan(0);
+  });
+
+  describe("arms against the baseline over the same sessions (#2034)", () => {
+    /** n sessions of one search each in an arm, the first `reuse` of them deciding reuse. */
+    const arm = (name: string | undefined, reuse: number, n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        envelope(
+          `${name ?? "none"}-${i}`,
+          [search(i, i < reuse ? "reuse" : "none")],
+          name === undefined ? {} : { arm: name },
+        ),
+      );
+
+    it("calls a difference past the floor and two standard errors `differs`", () => {
+      const r = compareArms(
+        sessionsFromEnvelopes([...arm("default", 10, 40), ...arm("asks-on", 30, 40)]),
+      );
+      expect(r.baseline).toBe("default");
+      expect(r.baselineReport.sessions).toBe(40);
+      expect(r.arms.map((a) => [a.arm, a.report.sessions])).toEqual([["asks-on", 40]]);
+      const m = r.arms[0]?.metrics["reuse.decided-per-search"];
+      expect(m?.verdict).toBe("differs");
+      expect(m?.delta).toBeCloseTo(0.5);
+      expect(m?.floorMeasured).toBe(false);
+      // Every metric has a row, and one over a kind nobody recorded says so.
+      expect(Object.keys(r.arms[0]?.metrics ?? {}).sort()).toEqual(METRICS.map((x) => x.id).sort());
+      expect(r.arms[0]?.metrics["cheaper.kept-per-fetch"]?.verdict).toBe("no-value");
+    });
+
+    it("says `within` inside two standard errors and `too-few` under 30 counted", () => {
+      const close = compareArms(
+        sessionsFromEnvelopes([...arm("default", 20, 40), ...arm("asks-on", 23, 40)]),
+      );
+      expect(close.arms[0]?.metrics["reuse.decided-per-search"]?.verdict).toBe("within");
+      const few = compareArms(
+        sessionsFromEnvelopes([...arm("default", 2, 10), ...arm("asks-on", 9, 10)]),
+      );
+      expect(few.arms[0]?.metrics["reuse.decided-per-search"]?.verdict).toBe("too-few");
+    });
+
+    it("leaves sessions in no arm out, and says no-value with no baseline", () => {
+      const r = compareArms(
+        sessionsFromEnvelopes([...arm(undefined, 5, 5), ...arm("asks-on", 1, 3)]),
+      );
+      expect(r.unassigned).toBe(5);
+      expect(r.baselineReport.sessions).toBe(0);
+      expect(r.arms[0]?.metrics["reuse.decided-per-search"]?.verdict).toBe("no-value");
+    });
   });
 });
