@@ -284,6 +284,9 @@ export {
   runCClosure,
   runMatches,
 } from "./findings.js";
+// Whether a program can feed a finding's subject its trigger (#1693): may-influence across a closure.
+export type { TriggerSource, Triggerable } from "./triggerable.js";
+export { UNCONTROLLED_LEAVES, triggerableIn } from "./triggerable.js";
 
 // Raising Python source (#1298), for `yakcc shave <file.py>` (#1652): a module's `ast` from the
 // system's Python, and one function of it as the TypeScript the lifter reads. A function the raiser

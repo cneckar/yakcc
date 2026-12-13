@@ -213,7 +213,7 @@ Findings also surface where code is chosen, so a known-bad atom is never picked 
 
 | Need | Interface |
 |---|---|
-| List findings for a root or project | `yakcc audit <root> [--json]` **built**; a project directory, `--reachable`, `--triggerable` and MCP `yakcc_audit` planned |
+| List findings for a root or project | `yakcc audit <root> [--json]` **built**, with *triggerable* on every hit; a project directory, `--reachable` and MCP `yakcc_audit` planned |
 | Show one finding with its evidence | `yakcc finding show <id>` **built** |
 | Submit a finding | `yakcc finding submit <dir>` **built** (stored locally); MCP `yakcc_submit_finding` planned |
 | Check a finding's evidence locally | `yakcc finding check <id>` **built** |
@@ -263,12 +263,13 @@ the system already produces.
 
 | Piece | State |
 |---|---|
-| The record | `finding.json` (subject, claim, trigger, class, summary) and `evidence/manifest.json`; `parseFinding` refuses any member the format does not have. `findingId` is BLAKE3 of the canonical JSON of subject, claim, trigger and the evidence root. Nothing feeds an atom's identity. |
+| The record | `finding.json` (subject, claim, trigger, class, summary) and `evidence/manifest.json`; `parseFinding` refuses any member the format does not have. `trigger.params`, optional, names the subject's parameters (by index, from 0) the trigger's inputs arrive through; absent, the id is what it was without it. `findingId` is BLAKE3 of the canonical JSON of subject, claim, trigger and the evidence root. Nothing feeds an atom's identity. |
 | Subject forms | **One implementation** only (`subject.implementation`: spec hash and graph root). Identity, contract and witness forms are refused as not built. |
 | Evidence | **`probe`** only: a stored root whose closure contains the subject, its entry called with integer arguments, and the verdict it gives (`{ "trap": "store" \| "load" }` or `{ "returns": "<n>" }`). The check collects the probe's closure as `yakcc emit` does, lowers each atom to TypeScript, links them over one C memory with musl's library (`runCClosure`), and runs it. The memory leaves trap on any access outside a live region, so an out-of-bounds store or load is observed exactly, the same on every machine. No counters yet (phase 4's instrumentation). |
 | Checking | `yakcc finding submit <dir>` checks, cheapest first: the record is well formed; the subject and the probe are stored; the probe's closure contains the subject; the probe gives its verdict. A failure refuses the finding. One that passes is stored as `reproduced`, with what the run gave. `yakcc finding check <id>` re-runs a stored finding. |
 | Storage | Registry schema 32: `findings` (id, record, status, what checked it) and `finding_subjects` (each finding's subject and probe, by graph root). Added once, never changed. |
-| Audit | `yakcc audit <root> [--json]`: the findings whose subject is in the root's closure, each with the shortest chain of links from the root down to it. A hit is **present**: the closure follows only the references the root's atoms make. *Reachable* as a separate column needs an analysis of which branches run, and is not printed until something can tell the two apart. The forward walk needs no reverse-closure index; that index comes with project-wide audits and surfacing (phase 3). |
+| Audit | `yakcc audit <root> [--json]`: the findings whose subject is in the root's closure, each with the shortest chain of links from the root down to it. A hit is **present**: the closure follows only the references the root's atoms make. *Reachable* as a separate column needs an analysis of which branches run, and is not printed until something can tell the two apart. The forward walk needs no reverse-closure index; that index comes with project-wide audits and surfacing (phase 3). A closure that is not closed is audited as far as it goes, and its holes are listed: a finding in what they would link is not seen. |
+| Triggerable | Every hit says whether a value the root does not control may reach the subject's `trigger.params` (`triggerableIn`, `packages/duc/src/triggerable.ts`): may-influence inside each atom, joined at the calls the closure links. Uncontrolled values are the root's parameters, what a system call that reads hands in (read, pread64, readv, recvfrom, recvmsg, preadv, recvmmsg, preadv2, and mmap of anything but anonymous memory; the number and descriptor folded as constants across calls), and any reference the closure does not resolve. A call to an atom that reaches one, and a call through a pointer when any atom does, are sources too; a function whose address is taken is called by every call through a pointer. `no` is sound: influence is an upper bound. `yes` names the value: the root's parameter, or the source and the atom it is in. The memory order every store threads makes `yes` coarse; `no` is what it promises. `unknown` when the trigger names no parameters. |
 | Sharing | None. Findings stay in the local registry in every mode; nothing is sent (phase 6). |
 
 **The first finding: CVE-2022-37434.** zlib through 1.2.12 copies a gzip header's extra field past
@@ -279,7 +280,9 @@ more than one call (`head->extra_max - len` underflows). The fixture
 its `finding/` directory names the shaved `inflate` as its subject and the probe as its evidence:
 shaved and run, the probe traps on a store just past the 16-byte buffer. The ship gate's
 `audit-finding-zlib` step shaves it, submits the finding (`reproduced`), audits the probe's root
-(the finding, by `yk_cve_2022_37434 → inflate`) and `inflateCopy`'s (none), and shaves the same
+(the finding, by `yk_cve_2022_37434 → inflate`, not triggerable: the probe's bytes are its own
+constants), `yk_read_gzip_header`'s (a function that inflates the bytes its caller hands it: the
+same finding, triggerable by its parameter 0) and `inflateCopy`'s (none), and shaves the same
 probe over zlib 1.3.1, where the same claim is refused: the probe returns `Z_OK`.
 
 **Limits of the slice, as found.**

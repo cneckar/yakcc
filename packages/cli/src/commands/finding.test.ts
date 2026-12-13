@@ -25,6 +25,7 @@ const embeddings: EmbeddingProvider = {
 // native run returns, its overflow unnoticed, while the memory model traps is refused by the shave:
 // its evidence differs from the native original. Natively this one crashes, which is no vector.)
 const SOURCE = `#include <string.h>
+#include <unistd.h>
 void yk_copy_name(char *dst, const char *src, unsigned n) { memcpy(dst, src, n - 1); }
 int yk_probe_overflow(void) {
   char src[32];
@@ -41,6 +42,20 @@ int yk_probe_inside(void) {
   return dst[0];
 }
 int yk_unrelated(int x) { return x * 2 + 1; }
+int yk_copy_user(const char *src, unsigned n) {
+  char dst[16];
+  yk_copy_name(dst, src, n > sizeof dst ? sizeof dst : n);
+  return dst[0];
+}
+int yk_copy_read(void) {
+  char src[32];
+  char dst[16];
+  unsigned n = 1;
+  memset(src, 'a', sizeof src);
+  if (read(0, &n, sizeof n) < 0) return -1;
+  yk_copy_name(dst, src, n);
+  return dst[0];
+}
 `;
 
 const tools = spawnSync("clang", ["--version"]).status === 0;
@@ -92,7 +107,7 @@ function findingDir(name: string, probe: string, verdict: unknown): string {
         kind: "undefined-corner",
         statement: "yk_copy_name stores past dst when n is 0: n - 1 underflows",
       },
-      trigger: { inputs: ["n"], by: "a length of 0" },
+      trigger: { inputs: ["n"], by: "a length of 0", params: [2] },
       class: { cwe: "CWE-191", impact: "write-out-of-bounds" },
       summary: "An unsigned underflow in a copy's length.",
     }),
@@ -115,7 +130,14 @@ const run = async (
 
 describe.skipIf(!tools)("yakcc finding and yakcc audit (#1693)", () => {
   it("each function is stored", () => {
-    for (const n of ["yk_copy_name", "yk_probe_overflow", "yk_probe_inside", "yk_unrelated"])
+    for (const n of [
+      "yk_copy_name",
+      "yk_probe_overflow",
+      "yk_probe_inside",
+      "yk_unrelated",
+      "yk_copy_user",
+      "yk_copy_read",
+    ])
       expect(roots.get(n), n).toBeDefined();
   });
 
@@ -184,5 +206,24 @@ describe.skipIf(!tools)("yakcc finding and yakcc audit (#1693)", () => {
     const r = await run(finding, ["submit", d]);
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/is not a finding: subject names no implementation/);
+  });
+
+  it("triggerable: not from a probe's constants; from a caller's parameter, or what read() hands in", async () => {
+    const verdict = async (name: string) => {
+      const r = await run(audit, [roots.get(name)?.graphRoot as string, "--json"]);
+      expect(r.code, r.err).toBe(0);
+      return (JSON.parse(r.out) as { findings: { triggerable: unknown }[] }).findings[0]
+        ?.triggerable;
+    };
+    expect(await verdict("yk_probe_overflow")).toEqual({ verdict: "no" });
+    expect(await verdict("yk_probe_inside")).toEqual({ verdict: "no" });
+    expect(await verdict("yk_copy_user")).toEqual({
+      verdict: "yes",
+      by: { kind: "parameter", index: 1 },
+    });
+    expect(await verdict("yk_copy_read")).toMatchObject({
+      verdict: "yes",
+      by: { kind: "source" },
+    });
   });
 });

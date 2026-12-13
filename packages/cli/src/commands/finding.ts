@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { auditRoot, checkFinding, findingRow, resolveGraphRoot } from "@yakcc/compile";
-import { FindingFormatError, type FindingRecord, parseFinding } from "@yakcc/duc";
+import { FindingFormatError, type FindingRecord, type Triggerable, parseFinding } from "@yakcc/duc";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
@@ -24,9 +24,21 @@ const FINDING_USAGE = `Usage: yakcc finding <submit <dir> | check <id> | show <i
   show:   print a stored finding: its record, status and what checked it.
   An id may be given by a prefix that names one finding.`;
 
+/** One line for a person. */
+function describeTriggerable(t: Triggerable): string {
+  if (t.verdict === "no") return "no (no value the program does not control reaches the trigger)";
+  if (t.verdict === "unknown") return `unknown (${t.why})`;
+  return t.by.kind === "parameter"
+    ? `yes, by the root's parameter ${t.by.index}`
+    : `yes, by ${t.by.symbol} in ${t.by.in}`;
+}
+
 const AUDIT_USAGE = `Usage: yakcc audit <root> [--registry <p>] [--json]
   The findings whose subject is in the root's closure (the closure yakcc emit collects), each with
-  its claim, status and the chain of links from the root down to the subject. Exit 0 either way.`;
+  its claim, status and the chain of links from the root down to the subject, and whether it is
+  triggerable: whether a value the root does not control (its parameters, what the system hands
+  in, a reference outside the closure) may reach the inputs the finding's trigger names. "no" is
+  sound; "yes" names the value. Exit 0 either way.`;
 
 async function open(path: string | undefined, opts: Opts | undefined, logger: Logger) {
   const registryPath = path ?? DEFAULT_REGISTRY_PATH;
@@ -179,6 +191,7 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
           {
             root: { specHash: root.specHash, graphRoot: root.graphRoot },
             atoms: result.atoms,
+            holes: result.holes,
             findings: result.hits.map((h) => ({
               id: h.finding.id,
               status: h.finding.status,
@@ -187,6 +200,7 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
               subject: h.subject,
               present: true,
               chain: h.chain,
+              triggerable: h.triggerable,
             })),
           },
           null,
@@ -198,6 +212,10 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
     logger.log(
       `audit of ${short(root.graphRoot)}: ${result.atoms} atom(s) in its closure, ${result.hits.length} finding(s)`,
     );
+    if (result.holes.length > 0)
+      logger.log(
+        `  not closed: ${result.holes.map((h) => `${h.symbol} (${h.kind})`).join(", ")}; a finding in what they would link is not seen`,
+      );
     for (const h of result.hits) {
       const aliases = h.record.class?.aliases?.join(", ");
       logger.log(
@@ -206,6 +224,7 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
       logger.log(
         `    present: ${h.chain.map((c) => `${c.name} ${short(c.graphRoot)}`).join(" → ")}`,
       );
+      logger.log(`    triggerable: ${describeTriggerable(h.triggerable)}`);
     }
     return 0;
   } catch (e) {

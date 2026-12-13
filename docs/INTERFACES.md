@@ -49,7 +49,7 @@ defaults to `.yakcc/registry.sqlite` wherever `--registry <path>` is accepted.
 | `finding submit <dir> [--registry <p>]` | Reads `<dir>/finding.json` and `<dir>/evidence/manifest.json`, re-runs the evidence (a probe root run over the C memory model), and stores the finding as `reproduced` if it gives its verdict; refused otherwise, with the reason. Stored locally only, in every mode. See [FINDINGS.md](FINDINGS.md#what-is-built). |
 | `finding check <id> [--registry <p>]` | Re-runs a stored finding's evidence. Exit 1 when it no longer reproduces. An id may be a prefix naming one finding. |
 | `finding show <id> [--registry <p>]` | Prints a stored finding: its record, status, subject and probe. |
-| `audit <root> [--registry <p>] [--json]` | The findings whose subject is in the root's closure (the closure `emit` collects), each with its claim, status and the chain of links from the root down to the subject. |
+| `audit <root> [--registry <p>] [--json]` | The findings whose subject is in the root's closure (the closure `emit` collects), each with its claim, status, the chain of links from the root down to the subject, and whether it is triggerable: whether a value the root does not control (its parameters, what a system call that reads hands in, a reference the closure does not resolve) may reach the parameters the finding's `trigger.params` names. `no` is sound; `yes` names the value. A closure with holes is audited as far as it goes, and its holes are listed. |
 
 ### Emit
 
