@@ -1493,11 +1493,13 @@ function lowerFunction(
     let nx = producer.get(resolve(rec.next[j] as ValueId));
     if (nx?.kind === "op" && nx.label === "|" && smallIntLiteral(nx.inputs[1] as ValueId) === 0)
       nx = producer.get(resolve(nx.inputs[0] as ValueId));
+    const unit =
+      nx?.kind === "op" && nx.inputs.length === 1 && (nx.label === "post++" || nx.label === "++");
     if (
       nx?.kind !== "op" ||
-      nx.label !== "+" ||
+      (nx.label !== "+" && !unit) ||
       resolve(nx.inputs[0] as ValueId) !== v ||
-      (smallIntLiteral(nx.inputs[1] as ValueId) ?? 0) <= 0
+      (!unit && (smallIntLiteral(nx.inputs[1] as ValueId) ?? 0) <= 0)
     )
       return undefined;
     // Its condition: k < N or k <= N (raise-c's `((k < N) ? 1 : 0) !== 0` too).
@@ -1519,6 +1521,43 @@ function lowerFunction(
     if (bound === undefined) return undefined;
     const hi = c.label === "<" ? bound - 1 : bound;
     return init <= hi ? [init, hi] : [init, init];
+  };
+  /**
+   * Whether a loop's carry `j` is a counter: an integer literal, stepped by `k + c` (or
+   * `(k + c) | 0`) for a positive literal c, under a condition `k < N` or `k <= N` for a literal N,
+   * so every value it takes is an integer within an int32's range (a step past the bound or the
+   * start included, whatever the order of step and test).
+   */
+  const counterCarry = (loop: DucNode, j: number): boolean => {
+    const rec = loop.loop;
+    if (rec === undefined || rec.cond === undefined) return false;
+    const v = resolve(rec.carry[j] as ValueId);
+    const init = smallIntLiteral(loop.inputs[j] as ValueId);
+    if (init === undefined || Object.is(init, -0)) return false;
+    let nx = producer.get(resolve(rec.next[j] as ValueId));
+    if (nx?.kind === "op" && nx.label === "|" && smallIntLiteral(nx.inputs[1] as ValueId) === 0)
+      nx = producer.get(resolve(nx.inputs[0] as ValueId));
+    // `k++` (`++k`): a step of one.
+    const unitStep =
+      nx?.kind === "op" && nx.inputs.length === 1 && (nx.label === "post++" || nx.label === "++");
+    const step = unitStep
+      ? 1
+      : nx?.kind === "op" && nx.label === "+"
+        ? smallIntLiteral(nx.inputs[1] as ValueId)
+        : undefined;
+    if (
+      nx?.kind !== "op" ||
+      resolve(nx.inputs[0] as ValueId) !== v ||
+      step === undefined ||
+      step <= 0
+    )
+      return false;
+    const c = producer.get(resolve(rec.cond));
+    if (c?.kind !== "op" || (c.label !== "<" && c.label !== "<=")) return false;
+    if (resolve(c.inputs[0] as ValueId) !== v) return false;
+    const bound = smallIntLiteral(c.inputs[1] as ValueId);
+    if (bound === undefined) return false;
+    return Math.max(init, bound) + 2 * step < 2 ** 31;
   };
   /** An integer's range where `at` reads it: a literal's, a counter's, or its operators'. */
   const smallRange = (
@@ -2039,6 +2078,14 @@ function lowerFunction(
             bigWidth.set(resolve(out), cw);
           }
           if (bigWidth.has(v)) return;
+          // A counter (an integer literal stepped up by a positive literal while below a literal):
+          // an int32 wherever it is read, the step past the bound included (#2025).
+          if (counterCarry(n, j)) {
+            numRange.set(v, "i32");
+            const nv = resolve(rec.next[j] as ValueId);
+            if (!numRange.has(nv)) numRange.set(nv, "i32");
+            return;
+          }
           const a = litRange(n.inputs[j] as ValueId);
           // Its next value's range, the carry assumed in its initial value's (a break's select
           // keeping the carry as it is: `sel(!go, carry, inner result)`).
@@ -3850,6 +3897,20 @@ function lowerFunction(
    * integer index below its length (#2025): its element written. Anything else is yk_set's. Its
    * value is yk_set's, the object.
    */
+  /** A key proven a non-negative integer below 2^32 where `at` reads it: its i32, else nothing. */
+  const knownIndex = (k: ValueId, at: DucNode): string | undefined => {
+    if (!intKnown(k)) return undefined;
+    const r = smallRange(k, at);
+    const nonNeg =
+      numRange.get(resolve(k)) === "u32" ||
+      (intLiteral(k) ?? -1) >= 0 ||
+      (r !== undefined && r[0] >= 0 && r[1] < 2 ** 32);
+    if (!nonNeg) return undefined;
+    const x = intOperand(k);
+    const i = fresh();
+    emit(`${i} = trunc i64 ${x} to i32`);
+    return i;
+  };
   /**
    * `@yk.ta.store(obj, i, value)`, once per module: a Uint32Array's or Uint8Array's element `i`
    * written when it is in range and the value is a number whose ToInt32 is its truncation
@@ -3922,35 +3983,40 @@ function lowerFunction(
       ].join("\n"),
     );
   };
-  const indexWrite = (obj: string, key: string, value: string): string => {
+  const indexWrite = (obj: string, key: string, value: string, index?: string): string => {
     for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
     const slowL = freshLabel("setslow");
     const join = freshLabel("setdone");
-    const isNum = fresh();
-    emit(`${isNum} = icmp ult i64 ${key}, ${NUMBER_LIMIT}`);
-    const numL = freshLabel("setnum");
-    emit(`br i1 ${isNum}, label %${numL}, label %${slowL}`);
-    block(numL);
-    const d = fresh();
-    emit(`${d} = bitcast i64 ${key} to double`);
-    const lo = fresh();
-    emit(`${lo} = fcmp oge double ${d}, 0.0`);
-    const hi = fresh();
-    emit(`${hi} = fcmp olt double ${d}, 4294967296.0`);
-    const inR = fresh();
-    emit(`${inR} = and i1 ${lo}, ${hi}`);
-    const rangeL = freshLabel("setrange");
-    emit(`br i1 ${inR}, label %${rangeL}, label %${slowL}`);
-    block(rangeL);
-    const i = fresh();
-    emit(`${i} = fptoui double ${d} to i32`);
-    const back = fresh();
-    emit(`${back} = uitofp i32 ${i} to double`);
-    const whole = fresh();
-    emit(`${whole} = fcmp oeq double ${back}, ${d}`);
-    const wholeL = freshLabel("setwhole");
-    emit(`br i1 ${whole}, label %${wholeL}, label %${slowL}`);
-    block(wholeL);
+    // A key known a non-negative integer below 2^32 (its i32 given): no checks of it.
+    let i = index ?? "";
+    if (index === undefined) {
+      const isNum = fresh();
+      emit(`${isNum} = icmp ult i64 ${key}, ${NUMBER_LIMIT}`);
+      const numL = freshLabel("setnum");
+      emit(`br i1 ${isNum}, label %${numL}, label %${slowL}`);
+      block(numL);
+      const d = fresh();
+      emit(`${d} = bitcast i64 ${key} to double`);
+      const lo = fresh();
+      emit(`${lo} = fcmp oge double ${d}, 0.0`);
+      const hi = fresh();
+      emit(`${hi} = fcmp olt double ${d}, 4294967296.0`);
+      const inR = fresh();
+      emit(`${inR} = and i1 ${lo}, ${hi}`);
+      const rangeL = freshLabel("setrange");
+      emit(`br i1 ${inR}, label %${rangeL}, label %${slowL}`);
+      block(rangeL);
+      const i0 = fresh();
+      emit(`${i0} = fptoui double ${d} to i32`);
+      i = i0;
+      const back = fresh();
+      emit(`${back} = uitofp i32 ${i0} to double`);
+      const whole = fresh();
+      emit(`${whole} = fcmp oeq double ${back}, ${d}`);
+      const wholeL = freshLabel("setwhole");
+      emit(`br i1 ${whole}, label %${wholeL}, label %${slowL}`);
+      block(wholeL);
+    }
     const tag = fresh();
     emit(`${tag} = lshr i64 ${obj}, 48`);
     const isArr = fresh();
@@ -4010,36 +4076,41 @@ function lowerFunction(
     emit(`${out} = phi i64 [ ${obj}, %${hit} ], [ ${obj}, %${taL} ], [ ${r}, %${slowEnd} ]`);
     return out;
   };
-  const indexRead = (obj: string, key: string): string => {
+  const indexRead = (obj: string, key: string, index?: string): string => {
     for (const t of LAYOUTS) if (!m.globals.includes(t)) m.globals.unshift(t);
     const slowL = freshLabel("getslow");
     const join = freshLabel("got");
     const incoming: [string, string][] = [];
-    const isNum = fresh();
-    emit(`${isNum} = icmp ult i64 ${key}, ${NUMBER_LIMIT}`);
-    const numL = freshLabel("getnum");
-    emit(`br i1 ${isNum}, label %${numL}, label %${slowL}`);
-    block(numL);
-    const d = fresh();
-    emit(`${d} = bitcast i64 ${key} to double`);
-    const lo = fresh();
-    emit(`${lo} = fcmp oge double ${d}, 0.0`);
-    const hi = fresh();
-    emit(`${hi} = fcmp olt double ${d}, 4294967296.0`);
-    const inR = fresh();
-    emit(`${inR} = and i1 ${lo}, ${hi}`);
-    const rangeL = freshLabel("getrange");
-    emit(`br i1 ${inR}, label %${rangeL}, label %${slowL}`);
-    block(rangeL);
-    const i = fresh();
-    emit(`${i} = fptoui double ${d} to i32`);
-    const back = fresh();
-    emit(`${back} = uitofp i32 ${i} to double`);
-    const whole = fresh();
-    emit(`${whole} = fcmp oeq double ${back}, ${d}`);
-    const intL = freshLabel("getint");
-    emit(`br i1 ${whole}, label %${intL}, label %${slowL}`);
-    block(intL);
+    // A key known a non-negative integer below 2^32 (its i32 given): no checks of it.
+    let i = index ?? "";
+    if (index === undefined) {
+      const isNum = fresh();
+      emit(`${isNum} = icmp ult i64 ${key}, ${NUMBER_LIMIT}`);
+      const numL = freshLabel("getnum");
+      emit(`br i1 ${isNum}, label %${numL}, label %${slowL}`);
+      block(numL);
+      const d = fresh();
+      emit(`${d} = bitcast i64 ${key} to double`);
+      const lo = fresh();
+      emit(`${lo} = fcmp oge double ${d}, 0.0`);
+      const hi = fresh();
+      emit(`${hi} = fcmp olt double ${d}, 4294967296.0`);
+      const inR = fresh();
+      emit(`${inR} = and i1 ${lo}, ${hi}`);
+      const rangeL = freshLabel("getrange");
+      emit(`br i1 ${inR}, label %${rangeL}, label %${slowL}`);
+      block(rangeL);
+      const i0 = fresh();
+      emit(`${i0} = fptoui double ${d} to i32`);
+      i = i0;
+      const back = fresh();
+      emit(`${back} = uitofp i32 ${i0} to double`);
+      const whole = fresh();
+      emit(`${whole} = fcmp oeq double ${back}, ${d}`);
+      const intL = freshLabel("getint");
+      emit(`br i1 ${whole}, label %${intL}, label %${slowL}`);
+      block(intL);
+    }
     const tag = fresh();
     emit(`${tag} = lshr i64 ${obj}, 48`);
     const arrL = freshLabel("getarr");
@@ -5131,9 +5202,18 @@ function lowerFunction(
       (lbl === "++" || lbl === "post++" || lbl === "--" || lbl === "post--") &&
       ins.length === 1
     ) {
+      // A proven integer (below 2^52): its int64's, kept for what reads it as an integer (#2025).
+      const inc = lbl.endsWith("++");
+      const known = ins[0] as ValueId;
+      if (intKnown(known) && (magnitude(known) ?? Number.POSITIVE_INFINITY) < 2 ** 52) {
+        const r = fresh();
+        emit(`${r} = ${inc ? "add" : "sub"} i64 ${intOperand(known)}, 1`);
+        setInt(out, r);
+        set(out, intBox(r));
+        return;
+      }
       // A number's: the double's sum, inline; anything else the runtime's (ToNumeric).
       const a = operand(ins[0] as ValueId);
-      const inc = lbl.endsWith("++");
       set(
         out,
         numberFast(
@@ -5393,7 +5473,12 @@ function lowerFunction(
       }
       const o = operand(ins[0] as ValueId);
       const k = operand(ins[1] as ValueId);
-      set(out, !compact || inLoop(n) ? indexRead(o, k) : call("yk_get", `i64 ${o}, i64 ${k}`));
+      set(
+        out,
+        !compact || inLoop(n)
+          ? indexRead(o, k, knownIndex(ins[1] as ValueId, n))
+          : call("yk_get", `i64 ${o}, i64 ${k}`),
+      );
       return;
     }
     if (lbl === "[]=" && ins.length === 3) {
@@ -5401,7 +5486,7 @@ function lowerFunction(
       set(
         out,
         !compact || inLoop(n)
-          ? indexWrite(operand(o), operand(k), operand(v))
+          ? indexWrite(operand(o), operand(k), operand(v), knownIndex(k, n))
           : call("yk_set", `i64 ${operand(o)}, i64 ${operand(k)}, i64 ${operand(v)}`),
       );
       return;
@@ -6560,6 +6645,77 @@ function lowerFunction(
             BINARY[lbl] as string,
             `i64 ${canon(ins[0] as ValueId, a)}, i64 ${canon(ins[1] as ValueId, b)}`,
           );
+        const outRange = numRange.get(resolve(out));
+        const provenA = allNumbers([ins[0] as ValueId]);
+        const provenB = allNumbers([ins[1] as ValueId]);
+        if (outRange !== undefined && !(compact && !(provenA && provenB) && !inLoop(emitting))) {
+          // A result in an int32's (or uint32's) range: it is a number whenever there is one (a
+          // BigInt operand throws), so its int64 is made on both paths, the runtime's result
+          // converted, and kept: what reads it as an integer reads that, not the box (#2025).
+          const checks: string[] = [];
+          const ds: string[] = [];
+          for (const [x, proven] of [
+            [a, provenA],
+            [b, provenB],
+          ] as const) {
+            if (!proven) {
+              const c = fresh();
+              emit(`${c} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
+              checks.push(c);
+            }
+            const d = fresh();
+            emit(`${d} = bitcast i64 ${x} to double`);
+            ds.push(d);
+          }
+          if (unrangedA) checks.push(smallDouble(ds[0] as string));
+          if (unrangedB) checks.push(smallDouble(ds[1] as string));
+          const fastOp = (): string => {
+            const i = toInt32(ds[0] as string);
+            const j = toInt32(ds[1] as string);
+            let count = j;
+            if (bitwise !== "or" && bitwise !== "and" && bitwise !== "xor") {
+              count = fresh();
+              emit(`${count} = and i32 ${j}, 31`);
+            }
+            const r32 = fresh();
+            emit(`${r32} = ${bitwise} i32 ${i}, ${count}`);
+            const r = fresh();
+            emit(`${r} = ${bitwise === "lshr" ? "zext" : "sext"} i32 ${r32} to i64`);
+            return r;
+          };
+          let r: string;
+          if (checks.length === 0) r = fastOp();
+          else {
+            let all = checks[0] as string;
+            for (const c of checks.slice(1)) {
+              const both = fresh();
+              emit(`${both} = and i1 ${all}, ${c}`);
+              all = both;
+            }
+            const fastL = freshLabel("ifast");
+            const slowL = freshLabel("islow");
+            const join = freshLabel("ijoin");
+            emit(`br i1 ${likely(all)}, label %${fastL}, label %${slowL}`);
+            block(fastL);
+            const r1 = fastOp();
+            const fastEnd = currentLabel();
+            emit(`br label %${join}`);
+            block(slowL);
+            const sv = bitwiseSlow();
+            const sd = fresh();
+            emit(`${sd} = bitcast i64 ${sv} to double`);
+            const r2 = fresh();
+            emit(`${r2} = fptosi double ${sd} to i64`);
+            const slowEnd = currentLabel();
+            emit(`br label %${join}`);
+            block(join);
+            r = fresh();
+            emit(`${r} = phi i64 [ ${r1}, %${fastEnd} ], [ ${r2}, %${slowEnd} ]`);
+          }
+          setInt(out, r);
+          set(out, intBox(r));
+          return;
+        }
         set(
           out,
           numberFast(
