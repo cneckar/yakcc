@@ -32,7 +32,7 @@ import {
   sep as pathSep,
   resolve as resolvePath,
 } from "node:path";
-import { type NeedSpec, validateNeedSpec } from "@yakcc/contracts";
+import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
 import {
   type ModuleEntry,
   type ModuleHit,
@@ -58,6 +58,7 @@ import {
   valueKey,
 } from "../behavior.js";
 import { type HttpClient, HttpError } from "../http-client.js";
+import { distinguish, generateInputs, splitParts } from "./asks.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 /**
@@ -491,6 +492,8 @@ export function decideByExamples(
   readonly equivalent?: readonly string[];
   readonly why: string;
   readonly caveat?: string;
+  /** For "ambiguous": the candidates that each reproduce every example (#2023). */
+  readonly passing?: readonly string[];
 } {
   const all = ids.filter((id) => {
     const r = runs.get(id);
@@ -555,6 +558,7 @@ export function decideByExamples(
   if (passing.length > 1)
     return {
       decision: "ambiguous",
+      passing,
       why: `${passing.length} candidates reproduce every example: give an example that tells them apart`,
     };
   const ran = ids.some((id) => runs.get(id)?.executable === true);
@@ -1070,8 +1074,33 @@ export async function recallByFit(
   return { runs, hits: found, ids, ran, fitting, ms: Date.now() - start };
 }
 
-export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): ToolModule {
-  return {
+/** The ask for parts (#2023): the parts the need reads as, when it reads as several. */
+function partsAsk(need: string): { parts: { seen: string[]; want: string } } | undefined {
+  const seen = splitParts(need);
+  return seen.length >= 2
+    ? {
+        parts: {
+          seen,
+          want: "for each part you need, its signature and two or more examples (one item, not the list your task loops over)",
+        },
+      }
+    : undefined;
+}
+
+const PARTS_ANSWER =
+  "Your need reads as several parts. If a part is one you would write, call again with parts: [{ need, signature, examples }] (one entry per part, two or more examples each) and round: 2; each part is decided by running.";
+
+/**
+ * yakcc_find_modules over the given dependencies. `asks` is the project's experiment-arm setting
+ * (#2034): off, the tool is as before #2023 (no `round` or `parts`, nothing asked); on, it asks
+ * once (#2023, not adopted as the default).
+ */
+export function makeFindModulesTool(
+  deps: ModuleToolDeps = defaultModuleDeps,
+  opts: { readonly asks?: boolean } = {},
+): ToolModule {
+  const asks = opts.asks ?? projectArm().settings.asks;
+  const tool: ToolModule = {
     name: "yakcc_find_modules",
     description:
       "Find existing modules that implement a capability you need, before writing it. Describe the need in one or two sentences, in your own words (what it takes, what it returns, the behavior that matters); no code. Returns up to k candidate modules with descriptive names. Read them and reuse one only if its description matches your need; if none does, write the code yourself. closureTokens is roughly what writing the module would cost.",
@@ -1114,11 +1143,97 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
           maximum: 10,
           description: "How many candidates (default 5).",
         },
+        ...(asks
+          ? {
+              round: {
+                type: "integer",
+                minimum: 1,
+                maximum: 2,
+                description:
+                  "2 when you are answering this tool's ask (#2023): the result then asks nothing more and decides as it can.",
+              },
+              parts: {
+                type: "array",
+                maxItems: 6,
+                description:
+                  "Answering an ask for parts: each part of the need with its signature and two or more examples, { need, signature?, examples }. Each part is searched and decided by running; pass round: 2.",
+                items: {
+                  type: "object",
+                  properties: {
+                    need: { type: "string" },
+                    signature: { type: "string" },
+                    examples: { type: "array", maxItems: 20 },
+                  },
+                  required: ["need", "examples"],
+                },
+              },
+            }
+          : {}),
       },
       additionalProperties: false,
     },
     async handler(args, http) {
-      const a = (args ?? {}) as { need?: unknown; k?: unknown; examples?: unknown; spec?: unknown };
+      const a = (args ?? {}) as {
+        need?: unknown;
+        k?: unknown;
+        examples?: unknown;
+        spec?: unknown;
+        round?: unknown;
+        parts?: unknown;
+      };
+      if (!asks) {
+        // The arm without asks (#2034): the arguments of an answer are not this tool's.
+        a.round = undefined;
+        a.parts = undefined;
+      }
+      if (a.round !== undefined && a.round !== 1 && a.round !== 2)
+        return error("invalid_input", "round must be 1 or 2");
+      const answering = !asks || a.round === 2;
+      if (a.parts !== undefined) {
+        // Each part searched and decided as a need of its own, asking nothing (#2023).
+        if (
+          !Array.isArray(a.parts) ||
+          a.parts.length === 0 ||
+          a.parts.length > 6 ||
+          !a.parts.every(
+            (p) =>
+              p !== null &&
+              typeof p === "object" &&
+              typeof (p as { need?: unknown }).need === "string" &&
+              isExamples((p as { examples?: unknown }).examples),
+          )
+        )
+          return error(
+            "invalid_input",
+            "parts must be 1 to 6 of { need: string, signature?: string, examples: [...] }",
+          );
+        const out: unknown[] = [];
+        for (const p of a.parts as { need: string; signature?: string; examples: unknown }[]) {
+          const need = p.signature ? `${p.need} (${p.signature})` : p.need;
+          const r = await tool.handler(
+            { need, examples: p.examples, round: 2, ...(a.k !== undefined ? { k: a.k } : {}) },
+            http,
+          );
+          const body = JSON.parse((r[0] as { text: string }).text) as Record<string, unknown>;
+          out.push({
+            need: p.need,
+            ...(body.error !== undefined
+              ? { error: body.error, message: body.message }
+              : {
+                  decision: body.decision,
+                  ...(body.id !== undefined ? { id: body.id } : {}),
+                  ...(body.fetch !== undefined ? { fetch: body.fetch } : {}),
+                  ...(body.caveat !== undefined ? { caveat: body.caveat } : {}),
+                  why: body.why,
+                  candidates: (body.candidates as unknown[] | undefined)?.slice(0, 3),
+                }),
+          });
+        }
+        return text({
+          parts: out,
+          note: "Each part was decided by running its examples. Reuse a part's decided module with its fetch line; write the parts decided none, and the code that joins them.",
+        });
+      }
       let spec: NeedSpec | undefined;
       const ignored: string[] = [];
       if (a.spec !== undefined) {
@@ -1206,6 +1321,8 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
         if (examples.length > 0) {
           // Decide by running, not by score (#1569): every candidate on the need's examples.
           const runs = new Map<string, ExampleRun>();
+          // Each candidate as loaded, to run it again on generated inputs (#2023).
+          const loadedById = new Map<string, Loaded>();
           const runOne = async (entry: ModuleEntry): Promise<ExampleRun> => {
             const ruledOut = outsideEffects(hostLine(entry), spec?.effects);
             if (ruledOut.length > 0)
@@ -1230,7 +1347,10 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
             // cannot run.
             const stored = await deps.loadRunnable?.(entry, http).catch(() => null);
-            if (stored) return runWithAdapters(stored, examples, posts);
+            if (stored) {
+              loadedById.set(entry.id, stored);
+              return runWithAdapters(stored, examples, posts);
+            }
             // A closure that reads a name it does not define cannot be judged by running it.
             const missing = await undefinedNames(source).catch(() => [] as string[]);
             return missing.length > 0
@@ -1238,7 +1358,19 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
                   executable: false,
                   reason: `its closure does not define ${missing.slice(0, 5).join(", ")}`,
                 }
-              : runModuleExamples(source, entry.name, examples, posts);
+              : (() => {
+                  let loaded: Loaded;
+                  try {
+                    loaded = loadFunction(source, entry.name);
+                  } catch (err) {
+                    return {
+                      executable: false,
+                      reason: err instanceof Error ? err.message : String(err),
+                    };
+                  }
+                  loadedById.set(entry.id, loaded);
+                  return runWithAdapters(loaded, examples, posts);
+                })();
           };
           for (const h of hits) runs.set(h.entry.id, await runOne(h.entry));
           // Recall by fit (#2024): past the prose, every root whose parameters fit the examples'
@@ -1267,20 +1399,63 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
           const aside = innerSetAside(
             ordered.filter((h) => tier(h.entry.id) === 0).map((h) => h.entry),
           ).drop;
-          const decided: ReturnType<typeof decideByExamples> & { fetch?: string } =
-            decideByExamples(
-              ordered.map((h) => h.entry.id).filter((id) => !aside.has(id)),
-              runs,
-              examples.length,
-              new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
-              new Set(
-                namedBy(
-                  hits.map((h) => h.entry),
-                  a.need as string,
-                ).map((i) => hits[i]?.entry.id as string),
-              ),
-            );
+          let decided: ReturnType<typeof decideByExamples> & {
+            fetch?: string;
+            equivalentOnEvidence?: number;
+          } = decideByExamples(
+            ordered.map((h) => h.entry.id).filter((id) => !aside.has(id)),
+            runs,
+            examples.length,
+            new Map(hits.map((h) => [h.entry.id, h.entry.closure])),
+            new Set(
+              namedBy(
+                hits.map((h) => h.entry),
+                a.need as string,
+              ).map((i) => hits[i]?.entry.id as string),
+            ),
+          );
           const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
+          // Several pass and none calls the others (#2023): run them on generated inputs and ask
+          // which result the need wants; if none tells them apart, decide the smallest, saying so.
+          let distinguishAsk: { args: readonly unknown[]; results: unknown }[] | undefined;
+          const among = decided.passing ?? [];
+          if (
+            decided.decision === "ambiguous" &&
+            !answering &&
+            among.length > 1 &&
+            among.every((id) => {
+              const r = runs.get(id);
+              return loadedById.has(id) && r?.executable === true && r.adapter === undefined;
+            })
+          ) {
+            const { picked, tried } = distinguish(
+              new Map(among.map((id) => [id, loadedById.get(id) as Loaded])),
+              generateInputs(examples, spec?.inputs),
+            );
+            if (picked.length > 0) distinguishAsk = picked;
+            else if (tried > 0) {
+              const tokens = new Map(hits.map((h) => [h.entry.id, h.entry.closureTokens]));
+              const smallest = [...among].sort(
+                (x, y) => (tokens.get(x) ?? 0) - (tokens.get(y) ?? 0),
+              )[0] as string;
+              decided = {
+                decision: "reuse",
+                id: smallest,
+                equivalent: among.filter((i) => i !== smallest),
+                equivalentOnEvidence: tried,
+                why: `${among.length} candidates reproduce every example and give the same result on ${tried} generated inputs of the spec's types: equivalent on that evidence, so the smallest is decided`,
+              };
+            }
+          }
+          const askParts =
+            !answering && decided.decision !== "reuse" ? partsAsk(a.need as string) : undefined;
+          const ask =
+            distinguishAsk !== undefined || askParts !== undefined
+              ? {
+                  ...(distinguishAsk !== undefined ? { distinguish: distinguishAsk } : {}),
+                  ...(askParts ?? {}),
+                }
+              : undefined;
           const decidedEntry =
             decided.decision === "reuse" ? hits.find((h) => h.entry.id === decided.id) : undefined;
           const suspect = decided.decision === "none" ? suspectChecks(runs) : [];
@@ -1297,7 +1472,20 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
               ...(h.entry.inner === true ? { inner: true } : {}),
               ...(fit.ids.has(h.entry.id) ? { recalled: "by fit" } : {}),
             })),
-            ...decided,
+            ...(({ passing: _p, ...rest }) => rest)(decided),
+            ...(ask !== undefined
+              ? {
+                  ask,
+                  answer: [
+                    distinguishAsk !== undefined
+                      ? "The candidates differ on these inputs. Add the result your need wants for each as an example (with the examples you gave) and call again with round: 2; the examples will decide."
+                      : undefined,
+                    askParts !== undefined ? PARTS_ANSWER : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" "),
+                }
+              : {}),
             ...(decidedEntry?.entry.inner === true
               ? {
                   inner: `not ${decidedEntry.entry.pkg}'s public entry: the package does not export it. yakcc_get_module writes it with what it reads.`,
@@ -1349,6 +1537,9 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
             ...otherBuildsShown(h),
             ...equivalentsShown(h),
           })),
+          ...((ask) => (ask !== undefined ? { ask, answer: PARTS_ANSWER } : {}))(
+            answering ? undefined : partsAsk(a.need as string),
+          ),
           note: "Reuse a candidate only if its description matches the need; otherwise write it. Pass examples to decide by running them. Fetch the code with yakcc_get_module.",
         });
       } catch (err) {
@@ -1356,6 +1547,7 @@ export function makeFindModulesTool(deps: ModuleToolDeps = defaultModuleDeps): T
       }
     },
   };
+  return tool;
 }
 
 /** yakcc_get_module, over the given dependencies. */

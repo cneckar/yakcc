@@ -17,11 +17,26 @@ const lines = (f: string) =>
     .split("\n")
     .map((l) => JSON.parse(l));
 
-/** A project directory in the given network mode. */
-function project(mode: string): string {
+/** A project directory in the given network mode, in an experiment arm when one is given. */
+function project(mode: string, arm?: string): string {
   const d = scratch();
-  writeFileSync(join(d, ".yakccrc.json"), JSON.stringify({ mode }));
+  writeFileSync(
+    join(d, ".yakccrc.json"),
+    JSON.stringify({ mode, ...(arm !== undefined ? { arm } : {}) }),
+  );
   return d;
+}
+
+/** The shape of a value: its keys all the way down, with no values. */
+function shape(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(shape);
+  if (v !== null && typeof v === "object")
+    return Object.fromEntries(
+      Object.keys(v)
+        .sort()
+        .map((k) => [k, shape((v as Record<string, unknown>)[k])]),
+    );
+  return typeof v;
 }
 
 describe("the funnel recorder (#2029)", () => {
@@ -136,5 +151,66 @@ describe("the funnel recorder (#2029)", () => {
       server.closeAllConnections();
       server.close();
     }
+  });
+
+  it("carries the project's experiment arm, a known name only (#2034)", () => {
+    const at = (rc: string | undefined, env: Record<string, string> = {}) =>
+      new FunnelRecorder({
+        sessionId: "s7",
+        dir: scratch(),
+        env: { YAKCC_LOCAL: "1", ...env },
+        ...(rc !== undefined ? { cwd: rc } : { cwd: scratch() }),
+      }).getContext().arm;
+    expect(at(undefined)).toBeUndefined();
+    expect(at(project("global", "asks-on"))).toBe("asks-on");
+    expect(at(project("global", "my secret project name"))).toBe("default");
+    expect(at(project("local"), { YAKCC_ARM: "asks-on" })).toBe("asks-on");
+  });
+
+  it("no arm sends more than the default: the same fields, the arm's name aside (#2034)", async () => {
+    const bodies: unknown[] = [];
+    const server = createServer((req, res) => {
+      let b = "";
+      req.on("data", (c) => {
+        b += c;
+      });
+      req.on("end", () => {
+        bodies.push(JSON.parse(b));
+        res.end("{}");
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as AddressInfo).port;
+    const cwd = process.cwd();
+    try {
+      for (const arm of ["default", "asks-on"]) {
+        const d = project("global", arm);
+        process.chdir(d);
+        const r = new FunnelRecorder({
+          sessionId: `s8-${arm}`,
+          dir: scratch(),
+          cwd: d,
+          version: "0.0.0",
+          env: { YAKCC_TELEMETRY_ENDPOINT: `http://127.0.0.1:${port}/v1/telemetry/ingest` },
+        });
+        r.record("session.start");
+        r.record("search", {
+          tool: "find_modules",
+          examples: 2,
+          spec: true,
+          decision: "ambiguous",
+          ms: 3,
+        });
+        await r.flush(3000);
+      }
+    } finally {
+      process.chdir(cwd);
+      server.close();
+    }
+    expect(bodies).toHaveLength(2);
+    const [base, asks] = bodies as { context: { arm?: string } }[];
+    expect(base?.context.arm).toBe("default");
+    expect(asks?.context.arm).toBe("asks-on");
+    expect(shape(asks)).toEqual(shape(base));
   });
 });
