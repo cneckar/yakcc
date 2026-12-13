@@ -74,6 +74,32 @@ each; it is for checking that the suite works, and its numbers are not results.
 
 ## Results
 
+### x86-64 Linux, 2026-12-13
+
+This is the same machine as 2026-12-03, on main after cneckar/yakcc#2103, running Node 22.23.5. Each figure is the median of 5 runs. The data is in `results/results-linux-x64-2026-12-13.json`.
+
+| Program | Native | Node | C | ×Node | ×C | Peak memory, native / Node | Size, stripped |
+|---|---|---|---|---|---|---|---|
+| integer-math (16 MiB) | 627 ms | 453 ms | 153 ms | 1.39 | 4.10 | 38 / 59 MiB | 10.0 MiB |
+| json (200,000 records) | 2142 ms | 1087 ms | 281 ms | 1.97 | 7.62 | 344 / 401 MiB | 10.0 MiB |
+| http-routing (5,000 routes, 1M lookups) | 2175 ms | 954 ms | 595 ms | **2.28** | 3.66 | 56 / 81 MiB | 10.0 MiB |
+| contract-id-cli (500 specs) | 137 ms | 159 ms | – | 0.86 | – | 47 / 75 MiB | 10.3 MiB |
+
+Startup was 4.4 ms native against 28.0 ms for Node (0.16×). Node's binary is 104.2 MiB stripped; the programs are 9.6% of it. The one-line program built in 139 s cold and in 0.5 s warm.
+
+| Bar | Verdict |
+|---|---|
+| 0 Output equals Node's | **Pass**, on every program |
+| 1 ≤ 2× Node | **Miss**: http-routing 2.28×; json is at 1.97× |
+| 2 ≤ 10× C | **Pass**: json 7.62× is the most |
+| 3 Peak memory ≤ Node's | **Pass**: json 344 against 401 MiB |
+| 4 Startup ≤ ¼ of Node's | **Pass** (0.16×) |
+| 5 Size ≤ 10% of Node's | **Pass**, narrowly: 9.6% |
+
+The day's earlier run, 3 runs each on the same build, passed bar 1: http-routing 1.95× and json 1.80×. Node's time for http-routing was 1041 ms in it and 954 ms here, so bar 1 sits inside the run-to-run variance. Both bars close to it, speed and size, are now limited by each other: a lowering change that cut http-routing's instructions 3% added 0.4 to 0.9 MiB and broke bar 5 (#2025).
+
+The changes since 2026-12-03 and their measured effects are on #2025.
+
 ### x86-64 Linux, 2026-12-03
 
 The machine was a 4-core Intel Xeon at 2.10 GHz with 16 GiB of memory, and ran Node 22.23.5. Each
