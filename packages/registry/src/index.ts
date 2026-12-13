@@ -1603,6 +1603,12 @@ export interface Registry {
   findingsAbout?(graphRoots: readonly string[]): Promise<readonly FindingRow[]>;
 
   /**
+   * The findings whose subject is a contract among these spec hashes (#1693,
+   * DEC-FINDINGS-PHASE2-001): found in any implementation of it, not only those its evidence ran.
+   */
+  findingsAboutContracts?(specHashes: readonly string[]): Promise<readonly FindingRow[]>;
+
+  /**
    * Replace a package's root catalog (#1657): its rows are deleted and these stored, in one
    * transaction. Metadata only; no root or identity depends on it.
    */

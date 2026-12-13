@@ -1,6 +1,6 @@
 # DEC-FINDINGS-PHASE2-001: what the rest of findings' phase 2 needs
 
-**Status:** Proposed. Nothing in it is built.
+**Status:** Proposed. Section 3 (the contract subject and `disagreement` evidence) is built; sections 1 and 2 are not.
 **Issue:** #1693 ([FINDINGS.md](../FINDINGS.md), phase 2)
 **Built before it:**
 - `counterexample` evidence (#2056);

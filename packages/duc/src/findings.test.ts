@@ -61,6 +61,39 @@ describe("finding records (#1693)", () => {
     refuses({ ...base, class: { cwe: "787" } }, /class.cwe is not CWE-<n>/);
   });
 
+  it("a contract subject, shown by a disagreement of two of its implementations", () => {
+    const base = zlib();
+    const spec = "a".repeat(64);
+    const impl = (c: string) => ({ specHash: spec, graphRoot: c.repeat(64) });
+    const dx = {
+      ...base,
+      subject: { contract: spec },
+      claim: { kind: "undefined-corner", statement: "the contract leaves -5 open" },
+      evidence: { form: "disagreement", implementations: [impl("b"), impl("c")], args: [-5] },
+    };
+    expect(parseFinding(dx).subject).toEqual({ contract: spec });
+    const refuses = (json: unknown, reason: RegExp): void =>
+      expect(() => parseFinding(json)).toThrow(reason);
+    refuses({ ...dx, claim: { ...dx.claim, kind: "misbehaves" } }, /claim undefined-corner/);
+    refuses({ ...dx, subject: base.subject }, /is for a contract subject/);
+    refuses({ ...dx, evidence: base.evidence }, /shown by disagreement evidence only/);
+    refuses({ ...dx, subject: { contract: "AB" } }, /subject.contract is not 64/);
+    refuses(
+      { ...dx, evidence: { ...dx.evidence, implementations: [impl("b"), impl("b")] } },
+      /the same implementation/,
+    );
+    refuses(
+      {
+        ...dx,
+        evidence: {
+          ...dx.evidence,
+          implementations: [impl("b"), { specHash: "d".repeat(64), graphRoot: "c".repeat(64) }],
+        },
+      },
+      /not both of the subject contract/,
+    );
+  });
+
   it("counterexample evidence: a postcondition index and arguments, for violates-contract only", () => {
     const base = zlib();
     const cx = {

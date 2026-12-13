@@ -3080,6 +3080,21 @@ class SqliteRegistry implements Registry {
       : null;
   }
 
+  async findingsAboutContracts(specHashes: readonly string[]): Promise<readonly FindingRow[]> {
+    this.assertOpen();
+    // The record is the stored JSON: a contract subject is written exactly this way.
+    const q = this.db.prepare(
+      `SELECT DISTINCT f.* FROM findings f JOIN finding_subjects s ON s.finding_id = f.id
+       WHERE s.spec_hash = ? AND s.role = 'subject' AND f.record LIKE '{"subject":{"contract":%'
+       ORDER BY f.id`,
+    );
+    const out = new Map<string, FindingRow>();
+    for (const spec of new Set(specHashes))
+      for (const r of q.all(spec) as Parameters<typeof this.findingOf>[0][])
+        if (!out.has(r.id)) out.set(r.id, this.findingOf(r));
+    return [...out.values()];
+  }
+
   async findingsAbout(graphRoots: readonly string[]): Promise<readonly FindingRow[]> {
     this.assertOpen();
     const q = this.db.prepare(

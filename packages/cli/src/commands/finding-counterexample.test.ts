@@ -37,6 +37,12 @@ const CONTRACT = {
   level: "L0" as const,
 };
 
+const FULL = `export function clampPercent(x: number): number {
+  if (x > 100) return 100;
+  if (x < 0) return 0;
+  return x;
+}`;
+
 /** The same implementation under a contract whose precondition is prose. */
 const PROSE = { ...CONTRACT, preconditions: ["x is a finite number"] };
 
@@ -47,8 +53,9 @@ const subjects = new Map<string, { specHash: string; graphRoot: string }>();
 async function store(
   r: Registry,
   contract: typeof CONTRACT,
+  source = SOURCE,
 ): Promise<{ specHash: string; graphRoot: string }> {
-  const packed = packGraph(liftAtom(SOURCE));
+  const packed = packGraph(liftAtom(source));
   const row: DucImplementationRow = {
     specHash: specHash(contract),
     specCanonicalBytes: canonicalize(contract as unknown as Parameters<typeof canonicalize>[0]),
@@ -69,6 +76,8 @@ beforeAll(async () => {
   const r = await openRegistry(registry, { embeddings });
   subjects.set("expr", await store(r, CONTRACT));
   subjects.set("prose", await store(r, PROSE));
+  // (The same contract, clamped from below too.)
+  subjects.set("full", await store(r, CONTRACT, FULL));
   await r.close();
 });
 
@@ -203,4 +212,49 @@ ${SOURCE}
     // (Shaved again, the verdict is the one kept before: nothing is filed twice.)
     expect(await shaveOnce()).not.toMatch(/filed from verify-l2/);
   }, 120_000);
+});
+
+describe("a contract subject with disagreement evidence (#1693 phase 2)", () => {
+  const contractDir = (name: string, args: unknown[]): string => {
+    const d = join(dir, name);
+    mkdirSync(join(d, "evidence"), { recursive: true });
+    const spec = subjects.get("expr")?.specHash as string;
+    writeFileSync(
+      join(d, "finding.json"),
+      JSON.stringify({
+        subject: { contract: spec },
+        claim: { kind: "undefined-corner", statement: "the contract leaves negative inputs open" },
+        trigger: { inputs: ["x"], by: "a negative number", params: [0] },
+      }),
+    );
+    writeFileSync(
+      join(d, "evidence", "manifest.json"),
+      JSON.stringify({
+        form: "disagreement",
+        implementations: [subjects.get("expr"), subjects.get("full")],
+        args,
+      }),
+    );
+    return d;
+  };
+
+  it("two implementations of the contract that differ on an allowed input: stored, reproduced", async () => {
+    const r = await run(["submit", contractDir("open", [-5])]);
+    expect(r.code, r.err).toBe(0);
+    expect(r.out).toMatch(/\(reproduced\): .*returned -5, .*returned 0; both meet/);
+    const id = /[0-9a-f]{64}/.exec(r.out)?.[0] as string;
+    const shown = await run(["show", id]);
+    expect(shown.out).toContain(
+      `subject: ${subjects.get("full")?.specHash}:${subjects.get("full")?.graphRoot}`,
+    );
+  });
+
+  it("is refused where they agree, or outside the preconditions", async () => {
+    const agree = await run(["submit", contractDir("agree", [50])]);
+    expect(agree.code).toBe(1);
+    expect(agree.err).toMatch(/both implementations return 50/);
+    const outside = await run(["submit", contractDir("outside-contract", [-5000])]);
+    expect(outside.code).toBe(1);
+    expect(outside.err).toMatch(/do not meet the contract's preconditions/);
+  });
 });
