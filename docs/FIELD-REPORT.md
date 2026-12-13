@@ -71,6 +71,27 @@ None is measured yet. #2034 lists each arm's lab results: `default` is revision 
 is #2023's runs (B18 small tasks 1.44×; B22 stage 2: 2 / 3 / 3 of 7). They are the reference
 points, not spreads.
 
+## Comparing experiment arms
+
+An experiment arm (#2034) is a named set of interface settings a project is in, recorded on every
+event. To compare arms, each is set against the `default` arm over the **same** window, not week
+against week:
+
+```bash
+yakcc stats --funnel --arms [--since <date>] [--until <date>] [--json]
+```
+
+Each arm gets one row per metric: the default's value, the arm's, and a verdict by the drift rule
+above, unchanged: at least 30 counted on each side, a difference larger than the metric's floor,
+and for a share, larger than two standard errors. The verdicts are `differs`, `within`, `too-few`
+and `no-value`. Sessions in no arm (`local` and `airgapped` projects, older clients) are in no
+experiment, so they are left out and counted. A collector calls `compareArms` from
+`@yakcc/contracts` over the envelopes it received (`--json` gives `kind: "funnel-arms"`).
+
+Until a lab suite has measured a metric's spread across repeated runs of one arm, `differs` is
+judged on the default floor and says `(default floor)`. That marks a candidate for a lab run, not
+a result. No committed B18 or B22 run has recorded funnel events yet, so no floor is measured.
+
 ## What drift means, and what it does not
 
 Drift in one segment says that something changed for that model, client, prompt revision or arm:

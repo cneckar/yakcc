@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // stats-funnel.ts: `yakcc stats --funnel [--since] [--until] [--by model|client|prompt|arm]
-// [--weekly] [--json]` (#2032). The reuse funnel of this machine's sessions, in any network mode:
+// [--weekly | --arms] [--json]` (#2032, #2034). The reuse funnel of this machine's sessions, in any network mode:
 // the north stars as @yakcc/contracts computes them (north-stars.ts), the same computation the
 // lab benchmarks report, over the funnel events @yakcc/hooks-base recorded and reads back.
 //
@@ -10,15 +10,19 @@
 //
 // --json schema (funnel v1, additive-forward): { version, kind: "funnel", generatedAt, window,
 // by, files, skippedLines, groups: [{ segment, report }] } and, with --weekly,
-// { ..., weeks: { previous, current }, groups: [{ segment, previous, current, drift }] }.
+// { ..., weeks: { previous, current }, groups: [{ segment, previous, current, drift }] }, and,
+// with --arms, { ..., kind: "funnel-arms", window, baseline, baselineReport, unassigned,
+// arms: [{ arm, report, metrics: { <id>: { verdict, delta, threshold, floor, floorMeasured } } }] }.
 
 import {
+  type ArmMetric,
   type FunnelReport,
   type FunnelSession,
   METRICS,
   type Ratio,
   SEGMENTS,
   type Segment,
+  compareArms,
   drift,
   floorOf,
   funnelReport,
@@ -39,6 +43,8 @@ export interface FunnelOptions {
   readonly until: number | null;
   readonly by: Segment | null;
   readonly weekly: boolean;
+  /** Each arm against the default arm over the window (#2034). */
+  readonly arms?: boolean;
   readonly json: boolean;
   /** The end of the latest week, for --weekly; now by default (a test gives its own). */
   readonly now?: number;
@@ -186,6 +192,7 @@ export function statsFunnel(options: FunnelOptions, logger: Logger): number {
   }
 
   const sessions = withinWindow(all, options.since ?? undefined, options.until ?? undefined);
+  if (options.arms === true) return printArms(sessions, options, read, generatedAt, logger);
   const groups =
     options.by === null
       ? [{ segment: "all", report: funnelReport(sessions) }]
@@ -230,6 +237,69 @@ export function statsFunnel(options: FunnelOptions, logger: Logger): number {
     logger.log("");
     logger.log(`${options.by ?? "all"}: ${g.segment}`);
     printReport(g.report, logger);
+  }
+  return 0;
+}
+
+const verdictText = (m: ArmMetric): string =>
+  m.verdict === "differs"
+    ? `DIFFERS (${m.delta !== null && m.delta > 0 ? "+" : ""}${m.delta?.toFixed(3)})${m.floorMeasured ? "" : " (default floor)"}`
+    : m.verdict;
+
+function printArms(
+  sessions: readonly FunnelSession[],
+  options: FunnelOptions,
+  read: { files: number; skippedLines: number },
+  generatedAt: string,
+  logger: Logger,
+): number {
+  const r = compareArms(sessions);
+  const window = {
+    since: options.since !== null ? new Date(options.since).toISOString() : null,
+    until: options.until !== null ? new Date(options.until).toISOString() : null,
+  };
+  if (options.json) {
+    logger.log(
+      JSON.stringify(
+        {
+          version: FUNNEL_JSON_VERSION,
+          kind: "funnel-arms",
+          generatedAt,
+          window,
+          files: read.files,
+          skippedLines: read.skippedLines,
+          ...r,
+        },
+        null,
+        2,
+      ),
+    );
+    return 0;
+  }
+  logger.log(
+    `yakcc funnel by experiment arm, each against ${r.baseline} over the same window (docs/FIELD-REPORT.md)`,
+  );
+  if (r.unassigned > 0) logger.log(`${r.unassigned} session(s) in no arm are left out.`);
+  if (r.arms.length === 0) {
+    logger.log(
+      r.baselineReport.sessions === 0
+        ? "No sessions in an arm in this window."
+        : `Only ${r.baseline} has sessions in this window: nothing to compare it with.`,
+    );
+    return 0;
+  }
+  for (const a of r.arms) {
+    logger.log("");
+    logger.log(
+      `arm: ${a.arm} against ${r.baseline}  (sessions ${a.report.sessions} against ${r.baselineReport.sessions})`,
+    );
+    logger.log(`  ${"metric".padEnd(38)} ${r.baseline.padEnd(18)} ${a.arm.padEnd(18)} verdict`);
+    for (const m of METRICS) {
+      const v = a.metrics[m.id];
+      logger.log(
+        `  ${m.id.padEnd(38)} ${fmt(r.baselineReport.metrics[m.id], m.kind).padEnd(18)} ${fmt(a.report.metrics[m.id], m.kind).padEnd(18)} ${v === undefined ? "" : verdictText(v)}`,
+      );
+    }
   }
   return 0;
 }
