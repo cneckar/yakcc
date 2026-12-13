@@ -716,6 +716,11 @@ interface ModuleScope {
   readonly staticGetter?: (key: string) => string | undefined;
   /** For a direct callee with a `.rec` variant: its record result's keys (#1369). */
   readonly record?: (name: string) => readonly string[] | undefined;
+  /**
+   * For a direct callee whose result is always a BigInt of 64 bits (#2025): how its `.word` variant
+   * returns it, as the 64 bits themselves, unsigned ("u") or signed ("s"), not a heap BigInt.
+   */
+  readonly wordReturn?: (name: string) => "u" | "s" | undefined;
   /** For a direct callee: its result's integer range, and its record result's keys' (#1369). */
   readonly ranges?: (
     name: string,
@@ -1080,6 +1085,32 @@ const SMALL_CLONE = 200;
  */
 const CLONE_NODES_MAX = 4000;
 
+/**
+ * How a function's result is a BigInt of 64 bits (#2025), when its one result is always one: made
+ * by `__ykU64`, `__ykLoad64` or `__ykF64Bits` (unsigned, "u") or `__ykI64` (signed, "s").
+ */
+function wordResult(g: DucGraph): "u" | "s" | undefined {
+  if (g.obs.length !== 1) return undefined;
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const o of n.outputs) producer.set(o as ValueId, n);
+  const p = producer.get(g.obs[0] as ValueId);
+  // (One argument, and an ordered call's effect input after it.)
+  if (
+    p?.kind !== "op" ||
+    p.label !== "CallExpression" ||
+    p.inputs.length - (p.order === 1 ? 1 : 0) !== 2
+  )
+    return undefined;
+  const callee = producer.get(p.inputs[0] as ValueId);
+  if (callee?.kind !== "diamond-source") return undefined;
+  const sym = callee.diamond?.symbol;
+  return sym === "__ykI64"
+    ? "s"
+    : sym === "__ykU64" || sym === "__ykLoad64" || sym === "__ykF64Bits"
+      ? "u"
+      : undefined;
+}
+
 function lowerFunction(
   m: ModuleBuilder,
   source: DucGraph,
@@ -1104,6 +1135,8 @@ function lowerFunction(
   paramRanges?: ReadonlyMap<ValueId, NumRange>,
   /** A `.big` clone's (#1369): the BigInt parameters its entry checked are below 2^64 in magnitude. */
   bigParams?: ReadonlySet<ValueId>,
+  /** A `.word` variant's (#2025): its result, a BigInt of 64 bits, returned as those bits. */
+  wordRet?: "u" | "s",
 ): void {
   const rawList = [...(rawParams ?? [])].sort((a, b) => a - b);
   const rawHead =
@@ -1739,6 +1772,11 @@ function lowerFunction(
       track(false);
     }
   };
+  /**
+   * Direct calls to a function whose result is a BigInt of 64 bits (#2025): its `.word` variant
+   * returns the bits, kept as the call's i128; a call that reaches another callee unboxes its result.
+   */
+  const wordCalls = new Map<DucNode, "u" | "s">();
   const addRules = (): void => {
     for (const n of g.nodes)
       rules.push(() => {
@@ -1789,6 +1827,16 @@ function lowerFunction(
         if (directName !== undefined && scope?.direct?.(directName) !== undefined) {
           // A direct call: its callee's result range (a binding not yet its closure throws).
           range = scope.ranges?.(directName)?.ret;
+          // Or its BigInt of 64 bits, returned as the bits (#2025).
+          const word = scope.wordReturn?.(directName);
+          if (
+            range === undefined &&
+            word !== undefined &&
+            !ins.slice(1).some((x) => producer.get(resolve(x))?.label === "...")
+          ) {
+            wordCalls.set(n, word);
+            width = word === "s" ? 64 : 65;
+          }
         } else if (recordKey !== undefined && ins.length === 1) {
           // A key of a direct call's record result, the call's result only read by key.
           const c = producer.get(resolve(ins[0] as ValueId));
@@ -4488,10 +4536,30 @@ function lowerFunction(
     return false;
   };
 
+  /** The `.word` call being lowered (#2025), and whether its direct path kept the bits. */
+  let wordCall: DucNode | undefined;
+  let wordKept = false;
   const emitNode = (n: DucNode): void => {
     if (["literal-source", "param-source", "carry-source", "diamond-source"].includes(n.kind))
       return;
     const out = n.outputs[0] as ValueId | undefined;
+    if (wordCalls.has(n) && wordCall !== n && out !== undefined) {
+      // A call typed by its callee's `.word` result: lowered as any call, whose direct path keeps
+      // the bits; any other path's result (its slot's boxed BigInt) unboxed.
+      const outer = wordCall;
+      wordCall = n;
+      wordKept = false;
+      emitNode(n);
+      const kept = wordKept;
+      wordCall = outer;
+      wordKept = false;
+      if (!kept) {
+        const b = fresh();
+        emit(`${b} = load i64, ptr ${slotOf(out)}`);
+        setBig(out, unboxBig(b));
+      }
+      return;
+    }
     if (n.closure !== undefined) {
       if (out === undefined) throw new LlvmEmitError("a closure with no value");
       set(out, makeClosure(n));
@@ -4529,7 +4597,7 @@ function lowerFunction(
       return;
     }
     if (n.kind !== "op") throw new LlvmEmitError(`a ${n.kind} node is not in the subset`);
-    if (bigWidth.has(out)) {
+    if (bigWidth.has(out) && wordCall !== n) {
       setBig(out, typedBig(n));
       return;
     }
@@ -5554,8 +5622,11 @@ function lowerFunction(
         const ptr = fresh();
         emit(`${ptr} = inttoptr i64 ${addr} to ptr`);
         const code = bigKinds.join("");
-        const thunk = `${bigTarget}.bd${code}`;
-        m.bigCalled.set(thunk, { of: bigTarget, code });
+        // A call typed by its callee's result (#2025): its `.word` variant's, which returns the bits.
+        const word = wordCall === n ? wordCalls.get(n) : undefined;
+        const of = `${bigTarget}${word !== undefined ? ".word" : ""}`;
+        const thunk = `${of}.bd${code}`;
+        m.bigCalled.set(thunk, { of, code });
         const regs = bigArgs.map((x, k) =>
           bigKinds[k] === "b" ? `, i128 ${bigOperand(x)}` : `, i64 ${operand(x)}`,
         );
@@ -5571,6 +5642,26 @@ function lowerFunction(
           "yk_call",
           `i64 ${fn}, i64 ${UNDEFINED}, i64 ${boxed.length}, ptr ${list(boxed)}`,
         );
+        if (word !== undefined) {
+          // The `.word` path's bits widened, the other callee's BigInt unboxed: the call's i128.
+          const x2 = unboxBig(r2);
+          const noEnd = currentLabel();
+          emit(`br label %${join}`);
+          block(join);
+          const w1 = fresh();
+          emit(`${w1} = phi i64 [ ${r1}, %${yesEnd} ], [ 0, %${noEnd} ]`);
+          const xo = fresh();
+          emit(`${xo} = phi i128 [ 0, %${yesEnd} ], [ ${x2}, %${noEnd} ]`);
+          const other = fresh();
+          emit(`${other} = phi i1 [ false, %${yesEnd} ], [ true, %${noEnd} ]`);
+          const ws = fresh();
+          emit(`${ws} = ${word === "s" ? "sext" : "zext"} i64 ${w1} to i128`);
+          const r = fresh();
+          emit(`${r} = select i1 ${other}, i128 ${xo}, i128 ${ws}`);
+          setBig(out, r);
+          wordKept = true;
+          return;
+        }
         const noEnd = currentLabel();
         emit(`br label %${join}`);
         block(join);
@@ -5861,7 +5952,9 @@ function lowerFunction(
                 .join("");
         // Every argument a number (but a raw block's, which a clone never speculates on), and every
         // parameter given: the callee's number clone, directly (a thunk to it when it has none).
-        const target = `${direct}${blocks === undefined ? "" : ".raw"}`;
+        // A call typed by its callee's result (#2025): the `.word` variant, which returns the bits.
+        const word = wordCall === n && blocks === undefined ? wordCalls.get(n) : undefined;
+        const target = `${direct}${blocks === undefined ? "" : ".raw"}${word !== undefined ? ".word" : ""}`;
         const arity = scope?.arity?.(calleeName as string);
         const numbers =
           arity !== undefined &&
@@ -5975,6 +6068,30 @@ function lowerFunction(
         emit(`br label %${join}`);
         block(no);
         const r2 = call("yk_call", `i64 ${fn}, i64 ${superRecv}, i64 ${args.length}, ptr ${argv}`);
+        if (word !== undefined) {
+          // The `.word` paths' bits widened, the other callee's BigInt unboxed: the call's i128.
+          const x2 = unboxBig(r2);
+          const noEnd = currentLabel();
+          emit(`br label %${join}`);
+          block(join);
+          const ext = word === "s" ? "sext" : "zext";
+          const spec = specEnd !== undefined ? `, [ ${specR}, %${specEnd} ]` : "";
+          const specZ = specEnd !== undefined ? `, [ 0, %${specEnd} ]` : "";
+          const specF = specEnd !== undefined ? `, [ false, %${specEnd} ]` : "";
+          const w1 = fresh();
+          emit(`${w1} = phi i64 [ ${r1}, %${yesEnd} ]${spec}, [ 0, %${noEnd} ]`);
+          const xo = fresh();
+          emit(`${xo} = phi i128 [ 0, %${yesEnd} ]${specZ}, [ ${x2}, %${noEnd} ]`);
+          const other = fresh();
+          emit(`${other} = phi i1 [ false, %${yesEnd} ]${specF}, [ true, %${noEnd} ]`);
+          const ws = fresh();
+          emit(`${ws} = ${ext} i64 ${w1} to i128`);
+          const r = fresh();
+          emit(`${r} = select i1 ${other}, i128 ${xo}, i128 ${ws}`);
+          setBig(out, r);
+          wordKept = true;
+          return;
+        }
         if (rec !== undefined)
           // Not the function's own code: its result is an object, its keys' values the slots'.
           rec.keys.forEach((k, j) => {
@@ -6954,6 +7071,7 @@ function lowerFunction(
         speculatedBig.length > 0
           ? new Set(speculatedBig.map((p) => p.outputs[0] as ValueId))
           : undefined,
+        wordRet,
       );
       let ok = "true";
       for (const p of speculated) {
@@ -7014,7 +7132,19 @@ function lowerFunction(
       // The general lowering, a function of its own: this entry, only the checks, stays small
       // (no frame of its own to set up before the clone's tail call).
       const gen = `${name.replace(/"/g, "")}.gen`;
-      lowerFunction(m, source, gen, closure, scope, new Set(), rawParams, recOut);
+      lowerFunction(
+        m,
+        source,
+        gen,
+        closure,
+        scope,
+        new Set(),
+        rawParams,
+        recOut,
+        undefined,
+        undefined,
+        wordRet,
+      );
       const r2 = fresh();
       emit(
         `${r2} = tail call i64 @${gen}(ptr %closure, i64 %this, i64 %argc, ptr %argv${rawHead})`,
@@ -7129,6 +7259,7 @@ function lowerFunction(
         recOut,
         assumed,
         bigParams,
+        wordRet,
       );
     }
     if (ranged.size > 0) {
@@ -7404,7 +7535,20 @@ function lowerFunction(
       emit(`ret i64 ${r}`);
     } else emit(`ret i64 ${UNDEFINED}`);
   } else if (g.obs.length === 0) emit(`ret i64 ${UNDEFINED}`);
-  else emit(`ret i64 ${operand(g.obs[0] as ValueId)}`);
+  else if (wordRet !== undefined) {
+    // A `.word` variant (#2025): the BigInt's 64 bits, as the leaf that made it fixed them.
+    const v = g.obs[0] as ValueId;
+    if (isTypedBig(v)) {
+      const w = fresh();
+      emit(`${w} = trunc i128 ${bigOperand(v)} to i64`);
+      emit(`ret i64 ${w}`);
+    } else {
+      m.used.add("yk_bigint_word");
+      const w = fresh();
+      emit(`${w} = call i64 @yk_bigint_word(i64 ${operand(v)}, i32 0)`);
+      emit(`ret i64 ${w}`);
+    }
+  } else emit(`ret i64 ${operand(g.obs[0] as ValueId)}`);
 
   finish();
   function finish(): void {
@@ -7884,6 +8028,7 @@ export function emitNativeModules(
   }
   const rawSets = new Map<string, Set<number>>();
   for (const [fn, r] of rawUses) rawSets.set(fn, new Set(r.uses.keys()));
+
   for (let changed = true; changed; ) {
     changed = false;
     for (const [fn, r] of rawUses) {
@@ -7906,7 +8051,26 @@ export function emitNativeModules(
       }
     }
   }
-  // (A whole program's lowering, module by module, timed into a file when one is named: hundreds of
+  // Functions whose result is always a BigInt of 64 bits (#2025): a `.word` variant each, which
+  // returns the bits, for direct calls (a raw variant's or a record's caller keeps its own).
+  const wordReturns = new Map<string, "u" | "s">();
+  modules.forEach((mod, i) =>
+    mod.statements.forEach((st, k) => {
+      const fn = `m${i}_s${k}`;
+      const name = st.declares[0];
+      if (
+        st.kind !== "function" ||
+        name === undefined ||
+        st.graph.mode !== undefined ||
+        directBySlot.get(g(i, `b.${name}`)) !== fn ||
+        records.has(fn) ||
+        (rawSets.get(fn)?.size ?? 0) > 0
+      )
+        return;
+      const word = wordResult(st.graph);
+      if (word !== undefined) wordReturns.set(fn, word);
+    }),
+  ); // (A whole program's lowering, module by module, timed into a file when one is named: hundreds of
   // modules take minutes, and which ones is what to know.)
   const progress = process.env.YAKCC_NATIVE_PROGRESS;
   const started = Date.now();
@@ -8018,6 +8182,10 @@ export function emitNativeModules(
         const fn = directOf(i, name);
         return fn === undefined ? undefined : records.get(fn);
       },
+      wordReturn: (name) => {
+        const fn = directOf(i, name);
+        return fn === undefined ? undefined : wordReturns.get(fn);
+      },
       ranges: (name) => {
         const fn = directOf(i, name);
         return fn === undefined ? undefined : ranges.get(fn);
@@ -8058,6 +8226,21 @@ export function emitNativeModules(
             undefined,
             undefined,
             true,
+          );
+        const word = wordReturns.get(fn);
+        if (word !== undefined)
+          lowerFunction(
+            m,
+            ecmaScriptView(st.graph),
+            `${fn}.word`,
+            { captures: 0 },
+            scope(),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            word,
           );
         m.used.add("yk_closure_new");
         m.intrinsics.add("declare i64 @yk_class_name(i64, ptr, i64)");
