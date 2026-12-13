@@ -11,7 +11,9 @@ import type { SpecYak } from "@yakcc/contracts";
 import {
   type CClosureRun,
   type CounterexampleEvidence,
+  type DisagreementEvidence,
   type FindingRecord,
+  type FindingRef,
   type GraphClosure,
   type ProbeEvidence,
   type Triggerable,
@@ -58,7 +60,13 @@ export type FindingSandbox = (
   name: string,
   args: readonly unknown[],
 ) =>
-  | { readonly ok: true; readonly value: unknown }
+  | {
+      readonly ok: true;
+      /** The result, read back; undefined when it was too long to keep. */
+      readonly value: unknown;
+      /** The encoded result's JSON, or its sha256 when long: equal for equal results. */
+      readonly key: string;
+    }
   | { readonly ok: false; readonly error: string };
 
 export interface CheckOptions {
@@ -85,10 +93,24 @@ export async function checkFinding(
 ): Promise<FindingCheck> {
   const id = findingId(finding);
   const refuse = (refused: string): FindingCheck => ({ id, refused });
+  const evidence = finding.evidence;
+  if ("contract" in finding.subject) {
+    if (evidence.form !== "disagreement")
+      return refuse("a contract subject is shown by disagreement evidence only");
+    return checkDisagreement(
+      registry,
+      finding.subject.contract,
+      evidence,
+      options.sandbox,
+      id,
+      refuse,
+    );
+  }
   const subject = finding.subject.implementation;
   if ((await registry.getDucImplementation(subject.specHash, subject.graphRoot)) === null)
     return refuse(`its subject ${short(subject.graphRoot)} is not in this registry`);
-  const evidence = finding.evidence;
+  if (evidence.form === "disagreement")
+    return refuse("disagreement evidence is for a contract subject");
   if (evidence.form === "counterexample")
     return checkCounterexample(registry, subject, evidence, options.sandbox, id, refuse);
   return checkProbe(registry, subject, evidence, id, refuse);
@@ -96,7 +118,7 @@ export async function checkFinding(
 
 async function checkProbe(
   registry: Registry,
-  subject: FindingRecord["subject"]["implementation"],
+  subject: FindingRef,
   evidence: ProbeEvidence,
   id: string,
   refuse: (refused: string) => FindingCheck,
@@ -127,7 +149,7 @@ async function checkProbe(
 
 async function checkCounterexample(
   registry: Registry,
-  subject: FindingRecord["subject"]["implementation"],
+  subject: FindingRef,
   evidence: CounterexampleEvidence,
   sandbox: FindingSandbox | undefined,
   id: string,
@@ -153,25 +175,16 @@ async function checkCounterexample(
       `it gives ${evidence.args.length} arguments; the contract takes ${names.length} (${names.join(", ")})`,
     );
   if (sandbox === undefined) return refuse("counterexample evidence needs a sandbox to run in");
-  // Each condition as a function of the contract's inputs (and, for a postcondition, `result`),
-  // lifted and emitted as an atom is: a condition outside the strict subset is refused.
-  let pres: string[];
+  // The postcondition as a function of the contract's inputs and `result`, lifted and emitted as an
+  // atom is: a condition outside the strict subset is refused.
   let postFn: string;
   try {
-    pres = (contract.preconditions ?? []).map((p, i) => condition(p, names, `__yk_pre${i}`));
     postFn = condition(post, [...names, "result"], "__yk_post");
   } catch (e) {
     return refuse(`a condition of its subject's contract does not lift: ${(e as Error).message}`);
   }
-  const preCall = pres.map((_, i) => `__yk_pre${i}(...a) === true`).join(" && ") || "true";
-  const held = sandbox(
-    [...pres, `function __yk_pres(...a) { return ${preCall}; }`].join("\n"),
-    "__yk_pres",
-    evidence.args,
-  );
-  if (!held.ok) return refuse(`its subject's preconditions could not be evaluated: ${held.error}`);
-  if (held.value !== true)
-    return refuse("its arguments do not meet its subject's contract's preconditions");
+  const unmet = preconditionsUnmet(contract, names, evidence.args, sandbox, "its subject's");
+  if (unmet !== undefined) return refuse(unmet);
   let source: { code: string; name: string };
   try {
     source = closureTypeScript(await collectClosure(registry, [subject]));
@@ -200,6 +213,93 @@ async function checkCounterexample(
     id,
     status: "reproduced",
     checkedBy: `${FINDING_CHECKER}: returned ${result}; postcondition ${evidence.postcondition} (${post}) is false`,
+    run: { result },
+  };
+}
+
+/**
+ * Why the arguments do not meet the contract's preconditions, or undefined when they do. Each
+ * precondition is lifted and emitted as an atom is, and run in the sandbox.
+ */
+function preconditionsUnmet(
+  contract: SpecYak,
+  names: readonly string[],
+  args: readonly unknown[],
+  sandbox: FindingSandbox,
+  whose: string,
+): string | undefined {
+  let pres: string[];
+  try {
+    pres = (contract.preconditions ?? []).map((p, i) => condition(p, names, `__yk_pre${i}`));
+  } catch (e) {
+    return `a condition of ${whose} contract does not lift: ${(e as Error).message}`;
+  }
+  const preCall = pres.map((_, i) => `__yk_pre${i}(...a) === true`).join(" && ") || "true";
+  const held = sandbox(
+    [...pres, `function __yk_pres(...a) { return ${preCall}; }`].join("\n"),
+    "__yk_pres",
+    args,
+  );
+  if (!held.ok) return `${whose} preconditions could not be evaluated: ${held.error}`;
+  if (held.value !== true) return `its arguments do not meet ${whose} contract's preconditions`;
+  return undefined;
+}
+
+async function checkDisagreement(
+  registry: Registry,
+  contractHash: string,
+  evidence: DisagreementEvidence,
+  sandbox: FindingSandbox | undefined,
+  id: string,
+  refuse: (refused: string) => FindingCheck,
+): Promise<FindingCheck> {
+  for (const impl of evidence.implementations)
+    if ((await registry.getDucImplementation(impl.specHash, impl.graphRoot)) === null)
+      return refuse(`its implementation ${short(impl.graphRoot)} is not in this registry`);
+  const bytes = await registry.getDucContract(contractHash);
+  if (bytes === null) return refuse(`its contract ${short(contractHash)} is not stored`);
+  let contract: SpecYak;
+  try {
+    contract = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+  } catch (e) {
+    return refuse(`its contract is not JSON: ${(e as Error).message}`);
+  }
+  const names = (contract.inputs ?? []).map((p) => p.name);
+  if (evidence.args.length !== names.length)
+    return refuse(
+      `it gives ${evidence.args.length} arguments; the contract takes ${names.length} (${names.join(", ")})`,
+    );
+  if (sandbox === undefined) return refuse("disagreement evidence needs a sandbox to run in");
+  const unmet = preconditionsUnmet(contract, names, evidence.args, sandbox, "the");
+  if (unmet !== undefined) return refuse(unmet);
+  // Each implementation's result, compared by the codec's key: the encoded result's JSON, or its
+  // hash when long. Values the codec writes alike (0 and -0) are not a disagreement.
+  const keys: string[] = [];
+  for (const impl of evidence.implementations) {
+    let source: { code: string; name: string };
+    try {
+      source = closureTypeScript(await collectClosure(registry, [impl]));
+    } catch (e) {
+      return refuse(
+        `implementation ${short(impl.graphRoot)} could not be emitted: ${(e as Error).message}`,
+      );
+    }
+    const ran = sandbox(
+      [source.code, `function __yk_dx(...a) { return ${source.name}(...a); }`].join("\n"),
+      "__yk_dx",
+      evidence.args,
+    );
+    if (!ran.ok)
+      return refuse(`implementation ${short(impl.graphRoot)} gives no result: ${ran.error}`);
+    keys.push(ran.key);
+  }
+  const [a, b] = keys as [string, string];
+  if (a === b) return refuse(`both implementations return ${a.slice(0, 48)}`);
+  const result = `${short(evidence.implementations[0].graphRoot)} returned ${a.slice(0, 48)}, ${short(evidence.implementations[1].graphRoot)} returned ${b.slice(0, 48)}`;
+  return {
+    id,
+    status: "reproduced",
+    checkedBy: `${FINDING_CHECKER}: ${result}; both meet the contract's preconditions`,
     run: { result },
   };
 }
@@ -323,9 +423,10 @@ export const DISAGREEMENTS_TRIED = 4;
  * Findings filed from a disagreement (#1693 phase 2, corroboration): two roots a near equivalence
  * link says disagree on some inputs. On each such input, each side whose result breaks one of its
  * own contract's postconditions is the subject of a `violates-contract` finding with counterexample
- * evidence, checked as `yakcc finding submit` checks it and stored if it reproduces. A
- * disagreement neither side's contract decides is a corner the contracts leave open: a finding
- * against a contract, whose subject form is not built, so it is not filed.
+ * evidence, checked as `yakcc finding submit` checks it and stored if it reproduces. When the two
+ * are implementations of one contract, the disagreement is also an `undefined-corner` finding
+ * against that contract, with disagreement evidence. Two roots of different contracts that differ
+ * are two needs, not a contract left open.
  */
 export async function fileDisagreementFindings(
   registry: Registry,
@@ -389,6 +490,57 @@ export async function fileDisagreementFindings(
       }
     }
   }
+  // Two implementations of one contract that differ on an input it allows: the contract leaves
+  // that input open (DEC-FINDINGS-PHASE2-001, 3), whether or not a side also broke a postcondition.
+  const specsOf = async (root: string) =>
+    new Set((await registry.findDucImplementationsByRoot(root)).map((i) => i.specHash));
+  const theirs = await specsOf(link.b);
+  for (const contract of await specsOf(link.a)) {
+    if (!theirs.has(contract)) continue;
+    const bytes = await registry.getDucContract(contract);
+    if (bytes === null) continue;
+    let spec: SpecYak;
+    try {
+      spec = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
+    } catch {
+      continue;
+    }
+    const names = (spec.inputs ?? []).map((p) => p.name);
+    for (const args of inputs) {
+      if (args.length !== names.length) continue;
+      const finding: FindingRecord = {
+        subject: { contract },
+        claim: {
+          kind: "undefined-corner",
+          statement: `${spec.name}'s contract leaves an input open: two implementations of it differ there`,
+        },
+        trigger: {
+          inputs: names.length > 0 ? names : ["no input"],
+          by: "an input on which two implementations of the contract disagree",
+          ...(names.length > 0 ? { params: names.map((_, k) => k) } : {}),
+        },
+        evidence: {
+          form: "disagreement",
+          implementations: [
+            { specHash: contract, graphRoot: link.a },
+            { specHash: contract, graphRoot: link.b },
+          ],
+          args,
+        },
+        class: { impact: "wrong-result" },
+        summary:
+          "Filed from corroboration: two implementations of the same contract return different results on an input it allows.",
+      };
+      const check = await checkFinding(registry, finding, options);
+      if ("refused" in check) continue;
+      if ((await registry.getFinding?.(check.id)) != null) {
+        kept++;
+        continue;
+      }
+      await registry.storeFinding(findingRow(finding, check));
+      filed.push({ id: check.id, name: spec.name, checkedBy: check.checkedBy });
+    }
+  }
   return { filed, kept };
 }
 
@@ -400,14 +552,27 @@ export function findingRow(finding: FindingRecord, check: FindingCheck): Finding
     record: JSON.stringify(finding),
     status: check.status,
     checkedBy: check.checkedBy,
-    subjects: [
-      { ...finding.subject.implementation, role: "subject" },
-      ...(finding.evidence.form === "probe" &&
-      finding.evidence.probe.graphRoot !== finding.subject.implementation.graphRoot
-        ? [{ ...finding.evidence.probe, role: "probe" as const }]
-        : []),
-    ],
+    subjects: subjectsOf(finding),
   };
+}
+
+/**
+ * The implementations a stored finding is indexed by: its subject (and a probe other than it); for
+ * a contract, the implementations its evidence ran.
+ */
+function subjectsOf(finding: FindingRecord): FindingRow["subjects"] {
+  const subject = finding.subject;
+  const evidence = finding.evidence;
+  if ("contract" in subject)
+    return evidence.form === "disagreement"
+      ? evidence.implementations.map((r) => ({ ...r, role: "subject" as const }))
+      : [];
+  return [
+    { ...subject.implementation, role: "subject" },
+    ...(evidence.form === "probe" && evidence.probe.graphRoot !== subject.implementation.graphRoot
+      ? [{ ...evidence.probe, role: "probe" as const }]
+      : []),
+  ];
 }
 
 /** One finding an audited root's closure contains. */
@@ -452,7 +617,16 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
     },
   });
   const roots = closure.atoms.flatMap((a) => (a.graphRoot !== undefined ? [a.graphRoot] : []));
-  const rows = (await registry.findingsAbout?.(roots)) ?? [];
+  const specs = closure.atoms.flatMap((a) => (a.specHash !== undefined ? [a.specHash] : []));
+  // An implementation's findings by its root; a contract's in any implementation of it.
+  const rows = [
+    ...new Map(
+      [
+        ...((await registry.findingsAbout?.(roots)) ?? []),
+        ...((await registry.findingsAboutContracts?.(specs)) ?? []),
+      ].map((r) => [r.id, r]),
+    ).values(),
+  ];
   const hits: AuditHit[] = [];
   if (rows.length === 0) return { root, atoms: closure.atoms.length, hits, holes: open };
   // (Each atom's callees, by the names its links call: the closure names a function by its symbol.)
@@ -460,9 +634,13 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
   const top = closure.atoms.find((a) => a.graphRoot === root.graphRoot);
   for (const finding of rows) {
     const record = JSON.parse(finding.record) as FindingRecord;
-    const want = record.subject.implementation.graphRoot;
-    const target = closure.atoms.find((a) => a.graphRoot === want);
+    const subject = record.subject;
+    const target =
+      "contract" in subject
+        ? closure.atoms.find((a) => a.specHash === subject.contract)
+        : closure.atoms.find((a) => a.graphRoot === subject.implementation.graphRoot);
     if (target === undefined) continue;
+    const want = target.graphRoot ?? "";
     // (The shortest chain, breadth first from the root.)
     const from = new Map<string, string | null>();
     const queue: string[] = [];

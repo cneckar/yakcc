@@ -66,11 +66,28 @@ export interface CounterexampleEvidence {
   readonly args: readonly unknown[];
 }
 
-export type FindingEvidence = ProbeEvidence | CounterexampleEvidence;
+/**
+ * A disagreement (DEC-FINDINGS-PHASE2-001, 3): two stored implementations of the subject contract
+ * and arguments meeting its preconditions on which their results differ. Only with a contract
+ * subject and the claim `undefined-corner`: the contract leaves that input open.
+ */
+export interface DisagreementEvidence {
+  readonly form: "disagreement";
+  readonly implementations: readonly [FindingRef, FindingRef];
+  /** One argument for each of the contract's inputs, in the tagged-value codec. */
+  readonly args: readonly unknown[];
+}
+
+export type FindingEvidence = ProbeEvidence | CounterexampleEvidence | DisagreementEvidence;
+
+/** What a finding is about: one implementation, or a contract (by its spec hash). */
+export type FindingSubject =
+  | { readonly implementation: FindingRef }
+  | { readonly contract: string };
 
 export interface FindingRecord {
-  /** The atoms needed for the fault: in this phase, one implementation. */
-  readonly subject: { readonly implementation: FindingRef };
+  /** The atoms needed for the fault: one implementation, or a contract that leaves an input open. */
+  readonly subject: FindingSubject;
   readonly claim: { readonly kind: FindingClaimKind; readonly statement: string };
   /**
    * Which inputs of the subject must be controlled, and by what kind of value; `params`, when given,
@@ -174,6 +191,24 @@ function counterexampleEvidence(evidence: Record<string, unknown>): Counterexamp
   return { form: "counterexample", postcondition: i, args: evidence.args as unknown[] };
 }
 
+function disagreementEvidence(
+  evidence: Record<string, unknown>,
+  contract: string,
+): DisagreementEvidence {
+  only("evidence", evidence, ["form", "implementations", "args"]);
+  const impls = evidence.implementations;
+  if (!Array.isArray(impls) || impls.length !== 2)
+    throw new FindingFormatError("evidence.implementations is not a pair");
+  const a = ref("evidence.implementations[0]", impls[0]);
+  const b = ref("evidence.implementations[1]", impls[1]);
+  if (a.specHash !== contract || b.specHash !== contract)
+    throw new FindingFormatError("evidence.implementations are not both of the subject contract");
+  if (a.graphRoot === b.graphRoot)
+    throw new FindingFormatError("evidence.implementations are the same implementation");
+  if (!Array.isArray(evidence.args)) throw new FindingFormatError("evidence.args is not a list");
+  return { form: "disagreement", implementations: [a, b], args: evidence.args as unknown[] };
+}
+
 /**
  * A finding record from its JSON (`finding.json` with the evidence manifest as `evidence`): each
  * member checked, any member the format does not have refused, so what is hashed is what is read.
@@ -183,12 +218,19 @@ export function parseFinding(json: unknown): FindingRecord {
   only("the finding", json, ["subject", "claim", "trigger", "evidence", "class", "summary"]);
   const subject = json.subject;
   if (!isObject(subject)) throw new FindingFormatError("subject is not an object");
-  if (!("implementation" in subject))
+  let subj: FindingSubject;
+  if ("implementation" in subject) {
+    only("subject", subject, ["implementation"]);
+    subj = { implementation: ref("subject.implementation", subject.implementation) };
+  } else if ("contract" in subject) {
+    only("subject", subject, ["contract"]);
+    if (typeof subject.contract !== "string" || !HEX64.test(subject.contract))
+      throw new FindingFormatError("subject.contract is not 64 lowercase hex digits");
+    subj = { contract: subject.contract };
+  } else
     throw new FindingFormatError(
-      "subject names no implementation: the identity, contract and witness forms are not built yet (#1693)",
+      "subject names no implementation and no contract: the identity and witness forms are not built yet (#1693)",
     );
-  only("subject", subject, ["implementation"]);
-  const implementation = ref("subject.implementation", subject.implementation);
 
   const claim = json.claim;
   if (!isObject(claim)) throw new FindingFormatError("claim is not an object");
@@ -221,14 +263,22 @@ export function parseFinding(json: unknown): FindingRecord {
   const evidence = json.evidence;
   if (!isObject(evidence)) throw new FindingFormatError("evidence is not an object");
   let ev: FindingEvidence;
-  if (evidence.form === "probe") ev = probeEvidence(evidence);
+  if (evidence.form === "disagreement") {
+    if (!("contract" in subj))
+      throw new FindingFormatError("disagreement evidence is for a contract subject");
+    if (claim.kind !== "undefined-corner")
+      throw new FindingFormatError("disagreement evidence is for the claim undefined-corner");
+    ev = disagreementEvidence(evidence, subj.contract);
+  } else if ("contract" in subj)
+    throw new FindingFormatError("a contract subject is shown by disagreement evidence only");
+  else if (evidence.form === "probe") ev = probeEvidence(evidence);
   else if (evidence.form === "counterexample") {
     if (claim.kind !== "violates-contract")
       throw new FindingFormatError("counterexample evidence is for the claim violates-contract");
     ev = counterexampleEvidence(evidence);
   } else
     throw new FindingFormatError(
-      `evidence.form ${JSON.stringify(evidence.form)} is not built: probe and counterexample are (#1693)`,
+      `evidence.form ${JSON.stringify(evidence.form)} is not built: probe, counterexample and disagreement are (#1693)`,
     );
 
   let klass: FindingRecord["class"];
@@ -251,7 +301,7 @@ export function parseFinding(json: unknown): FindingRecord {
   const summary = json.summary === undefined ? undefined : text("summary", json.summary);
 
   return {
-    subject: { implementation },
+    subject: subj,
     claim: { kind: claim.kind as FindingClaimKind, statement },
     trigger: { inputs, by, ...(params !== undefined ? { params } : {}) },
     evidence: ev,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // #1693 phase 2, corroboration: a near link's disagreement on which one side's result breaks one of
-// its own contract's postconditions is filed as a finding against that side, checked first.
+// its own contract's postconditions is filed as a finding against that side, checked first; two
+// implementations of one contract that differ are also a finding against the contract.
+import { auditRoot } from "@yakcc/compile";
 import { canonicalize, specHash } from "@yakcc/contracts";
 import { LIFTER_VERSION, liftAtom, packGraph } from "@yakcc/duc";
 import { type DucImplementationRow, type Registry, openRegistry } from "@yakcc/registry";
@@ -85,6 +87,30 @@ describe("findings from a near link's disagreements (#1693)", () => {
     expect(row?.subjects.map((s) => s.graphRoot)).toEqual([half]);
     // (Recorded again: the finding is kept, not filed twice.)
     expect((await recordLinksIn(registry, full, [near(half, [[-5]])])).findings).toBeUndefined();
+  });
+
+  it("two implementations of one contract that differ: also a finding against the contract", async () => {
+    const half = await store(HALF, "clamp");
+    const full = await store(FULL, "clamp");
+    const out = await recordLinksIn(registry, full, [near(half, [[-5]])]);
+    const filed = out.findings ?? [];
+    expect(filed.map((f) => f.checkedBy)).toEqual([
+      expect.stringMatching(/returned -5; postcondition 0/),
+      expect.stringMatching(
+        /returned 0, .* returned -5; both meet the contract's preconditions|returned -5, .* returned 0; both meet/,
+      ),
+    ]);
+    const contractFinding = await registry.getFinding?.(filed[1]?.id ?? "");
+    expect(JSON.parse(contractFinding?.record ?? "{}").subject).toEqual({
+      contract: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    expect(contractFinding?.subjects.map((s) => s.graphRoot).sort()).toEqual([full, half].sort());
+    // The audit of either implementation's root reports the contract's finding.
+    const spec = JSON.parse(contractFinding?.record ?? "{}").subject.contract as string;
+    for (const root of [full, half]) {
+      const audit = await auditRoot(registry, { specHash: spec, graphRoot: root });
+      expect(audit.hits.map((h) => h.finding.id)).toContain(filed[1]?.id);
+    }
   });
 
   it("a disagreement no contract decides, or that is not an argument list, files nothing", async () => {

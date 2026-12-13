@@ -334,7 +334,7 @@ export function findingSandbox(
   code: string,
   name: string,
   args: readonly unknown[],
-): { ok: true; value: unknown } | { ok: false; error: string } {
+): { ok: true; value: unknown; key: string } | { ok: false; error: string } {
   let loaded: Loaded;
   try {
     loaded = loadFunction(code, name, { ownRequire: true });
@@ -343,11 +343,14 @@ export function findingSandbox(
   }
   const run = call(loaded, args);
   if (!run.ok) return run;
+  // (A long result's key is its hash: comparable, not readable.)
+  let value: unknown;
   try {
-    return { ok: true, value: JSON.parse(run.key) as unknown };
+    value = run.key.startsWith("#") ? undefined : (JSON.parse(run.key) as unknown);
   } catch {
-    return { ok: false, error: "its result is too large to read" };
+    value = undefined;
   }
+  return { ok: true, value, key: run.key };
 }
 
 /**

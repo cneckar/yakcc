@@ -54,6 +54,7 @@
     "audit-finding-zlib": "pass",
     "finding-counterexample": "pass",
     "finding-from-disagreement": "pass",
+    "finding-contract-disagreement": "fail",
     "emit-native-cjs": "pass",
     "emit-split-modules": "pass",
     "build-native": "pass",
