@@ -108,7 +108,9 @@ export {
   FINDING_CHECKER,
   auditRoot,
   checkFinding,
+  DISAGREEMENTS_TRIED,
   closureTypeScript,
+  fileDisagreementFindings,
   fileL2Findings,
   findingRow,
 } from "./findings.js";

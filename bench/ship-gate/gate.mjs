@@ -1093,6 +1093,78 @@ const STEPS = [
     },
   },
   {
+    id: "finding-from-disagreement",
+    part: 2,
+    issue: 1693,
+    needs: ["mcp-starts"],
+    what: "check_duplicates, given a root, files a finding against a near neighbor whose result on an input they disagree on breaks the neighbor's own postcondition",
+    async run(ctx) {
+      const dir = join(project, "src-cx");
+      mkdirSync(dir, { recursive: true });
+      const clamp = (name, body) =>
+        [
+          "/**",
+          " * Clamp a percentage into 0 to 100.",
+          " * @ensures result >= 0",
+          " * @ensures result <= 100",
+          " */",
+          `export function ${name}(x: number): number {`,
+          ...body,
+          "}",
+          "",
+        ].join("\n");
+      const FULL = clamp("clampFully", [
+        "  if (x > 100) return 100;",
+        "  if (x < 0) return 0;",
+        "  return x;",
+      ]);
+      writeFileSync(
+        join(dir, "half.ts"),
+        clamp("clampAbove", ["  if (x > 100) return 100;", "  return x;"]),
+      );
+      writeFileSync(join(dir, "full.ts"), FULL);
+      const shaved = yakcc(["shave", "src-cx", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-cx", "--json"]).out);
+      } catch (e) {
+        return { ok: false, detail: `yakcc roots --json: ${e.message}` };
+      }
+      const rootOf = (name) => rows.find((r) => r.name === name)?.graphRoot;
+      const [half, full] = [rootOf("clampAbove"), rootOf("clampFully")];
+      if (!half || !full) return { ok: false, detail: "the shaved functions have no roots" };
+      try {
+        const answer = await mcpSession(ctx.mcpEntry, async (request) =>
+          request(
+            "tools/call",
+            {
+              name: "yakcc_check_duplicates",
+              arguments: { code: FULL, paramTypes: ["number"], root: full },
+            },
+            300_000,
+          ),
+        );
+        const text = answer.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+        const filed = JSON.parse(text).links?.findings ?? [];
+        const hit = filed.find((f) => /postcondition 0 \(result >= 0\) is false/.test(f.checkedBy));
+        if (hit === undefined)
+          return { ok: false, detail: `no finding filed: ${text.slice(0, 300)}` };
+        const audit = yakcc(["audit", half.slice(0, 12), "--json"]);
+        const found = JSON.parse(audit.out.slice(audit.out.indexOf("{"))).findings ?? [];
+        const ok = found.some((f) => f.id === hit.id && f.status === "reproduced");
+        return {
+          ok,
+          detail: ok
+            ? `filed against clampAbove, reproduced: ${hit.checkedBy.replace(/^[^:]*: /, "")}`
+            : `audit of clampAbove: ${tail(audit.out, 3)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "mcp-resolve",
     part: 2,
     issue: 1653,

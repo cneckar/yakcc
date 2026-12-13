@@ -9,40 +9,16 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import {
-  type FindingSandbox,
-  auditRoot,
-  checkFinding,
-  findingRow,
-  resolveGraphRoot,
-} from "@yakcc/compile";
+import { auditRoot, checkFinding, findingRow, resolveGraphRoot } from "@yakcc/compile";
 import { FindingFormatError, type FindingRecord, type Triggerable, parseFinding } from "@yakcc/duc";
-import { call, loadFunction } from "@yakcc/mcp-registry/behavior";
+import { findingSandbox } from "@yakcc/mcp-registry/behavior";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 
 type Opts = { readonly embeddings?: RegistryOptions["embeddings"] };
 
-/**
- * The sandbox a counterexample runs in: the one `yakcc_find_modules` runs candidates in, a fresh
- * context with no host globals, the closure's own `require` allowed.
- */
-export const findingSandbox: FindingSandbox = (code, name, args) => {
-  let loaded: ReturnType<typeof loadFunction>;
-  try {
-    loaded = loadFunction(code, name, { ownRequire: true });
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
-  }
-  const run = call(loaded, args);
-  if (!run.ok) return run;
-  try {
-    return { ok: true, value: JSON.parse(run.key) as unknown };
-  } catch {
-    return { ok: false, error: "its result is too large to read" };
-  }
-};
+export { findingSandbox };
 
 const FINDING_USAGE = `Usage: yakcc finding <submit <dir> | check <id> | show <id>> [--registry <p>]
   submit: read <dir>/finding.json and <dir>/evidence/manifest.json, re-run the evidence, and store

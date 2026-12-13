@@ -53,6 +53,7 @@
     "emit-c-libc-startup": "pass",
     "audit-finding-zlib": "pass",
     "finding-counterexample": "pass",
+    "finding-from-disagreement": "pass",
     "emit-native-cjs": "pass",
     "emit-split-modules": "pass",
     "build-native": "pass",
