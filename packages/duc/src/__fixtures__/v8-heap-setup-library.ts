@@ -18,6 +18,7 @@ import { shaveCFiles } from "../c-files.js";
 import type { StaticDef } from "../raise-c.js";
 import { shaveMusl, withMuslInit } from "./c-musl.js";
 import { atomLibrarySource } from "./v8-bigint-library.js";
+import { V8_GCC_INSTALL } from "./v8-numbers-library.js";
 
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 
@@ -93,6 +94,9 @@ export const V8_HEAP_SETUP_UNITS = [
 export function v8HeapSetupArgs(v8 = here("../../vendor/v8/")): string[] {
   return [
     "-std=c++20",
+    // (GCC 13's C++ library, as V8's other shaves: clang's default is the newest installed, and
+    // GCC 14's assertions raise differently, so a shared inline function would have two atoms.)
+    `--gcc-install-dir=${V8_GCC_INSTALL}`,
     "-DV8_TARGET_ARCH_X64",
     "-DV8_HAVE_TARGET_OS",
     "-DV8_TARGET_OS_LINUX",
