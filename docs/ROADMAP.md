@@ -249,7 +249,7 @@ connected to the product. **Open** means not built.
    1.3× Node. json is now 1.96× Node and 8.9× C, under both speed bars; http-routing is what is
    left of speed: 2.8× Node, after split's parts were made one-byte without widening, a Map's or
    Set's method taken at its call site's cache, and strings made before the isolate made one-byte
-   when first hashed (11% fewer instructions), and integer `%` and `/` by a small literal read only through `| 0` lowered as integer division, with a loop's carry that starts as a non-number literal (a do-while's flag) no longer guarded, so V8's IntToCString runs its typed copy (2% fewer). Its next lever is the hash seed, made once (#2025,
+   when first hashed (11% fewer instructions), and integer `%` and `/` by a small literal read only through `| 0` lowered as integer division, with a loop's carry that starts as a non-number literal (a do-while's flag) no longer guarded, so V8's IntToCString runs its typed copy (2% fewer), and a string's `slice` and `split` taken at the call site, a one-byte string split on one unit by `memchr` (5% fewer). Its next lever is the hash seed, made once (#2025,
    after the V8 atoms are re-shaved, #2072): 18% fewer in a measurement build. json's peak memory went from
    837 MiB to 478 MiB (Node 402): the collector runs again after what is live is allocated, not
    twice that, objects are 56 bytes before their keys, JSON.parse makes each at its size, and raised

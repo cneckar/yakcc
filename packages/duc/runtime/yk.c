@@ -2126,6 +2126,8 @@ static int html_method(yk_string *s0, yk key, yk arg0, yk *out) {
 /* A method call by name with its site's cache (#1370): a plain object's own method, at the index
    its key was last found at (objects made alike have it at the same place), called at once; any
    other call is call_method_key's. */
+static yk string_split(yk recv, yk arg0, yk arg1);
+static yk string_slice(yk recv, yk arg0, yk arg1);
 yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *argv) {
   if (is_object(recv)) {
     yk_object *o = (yk_object *)PTR(recv);
@@ -2159,6 +2161,12 @@ yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *a
       yk out;
       if (ours && collection_method(o, recv, key, argc, argv, &out)) return out;
     }
+  } else if (is_string(recv)) {
+    /* A string's slice, or split by no RegExp (#2025): the methods call_method_key reaches for
+       them, without the receiver kinds and names it tries first. */
+    yk arg0 = argc > 0 ? argv[0] : YK_UNDEFINED, arg1 = argc > 1 ? argv[1] : YK_UNDEFINED;
+    if (key_is(key, "slice")) return string_slice(recv, arg0, arg1);
+    if (key_is(key, "split") && !is_regexp(arg0)) return string_split(recv, arg0, arg1);
   }
   return call_method_key(recv, key, argc, argv);
 }
@@ -2182,6 +2190,63 @@ static int inherits_thunk(yk recv, yk key) {
   yk f;
   if (chain_get(recv, key, &f)) return is_thunk(f);
   return is_thunk(proto_lookup(recv, key));
+}
+/* String.prototype.split with a separator that is no RegExp (that is string_pattern_method's). */
+static yk string_split(yk recv, yk arg0, yk arg1) {
+  yk_string *s0 = str(recv);
+  yk_array *r = new_array(4);
+  /* Its limit: ToUint32 (undefined: 2^32 - 1); 0 gives no parts. */
+  uint32_t limit = arg1 == YK_UNDEFINED ? 0xFFFFFFFFu : to_uint32(arg1);
+  if (limit == 0) return BOX(T_ARRAY, r);
+  if (arg0 == YK_UNDEFINED) {
+    push(r, recv);
+    return BOX(T_ARRAY, r);
+  }
+  yk_string *sep = str(to_string(arg0));
+  if (sep->len == 0) {
+    for (uint32_t i = 0; i < s0->len && r->len < limit; i++) {
+      yk_string *c = new_string(1);
+      c->u16[0] = UNIT(s0, i);
+      push(r, fresh_string(c));
+    }
+    return BOX(T_ARRAY, r);
+  }
+  uint32_t start = 0;
+  /* A separator of one unit: each unit compared with it, not a span with a call. */
+  uint16_t one = sep->len == 1 ? UNIT(sep, 0) : 0;
+  if (sep->len == 1 && one_byte(s0)) {
+    /* A one-byte string: its bytes searched for the unit (none above 0xFF is in it). */
+    const uint8_t *b = U8(s0);
+    for (;;) {
+      const uint8_t *hit = one <= 0xFF ? memchr(b + start, one, s0->len - start) : NULL;
+      if (hit == NULL) break;
+      uint32_t i = (uint32_t)(hit - b);
+      push(r, substring(s0, start, i));
+      if (r->len == limit) return BOX(T_ARRAY, r);
+      start = i + 1;
+    }
+    push(r, substring(s0, start, s0->len));
+    return BOX(T_ARRAY, r);
+  }
+  for (uint32_t i = 0; i + sep->len <= s0->len;) {
+    if (sep->len == 1 ? UNIT(s0, i) == one : units_eq(s0, i, sep, 0, sep->len)) {
+      push(r, substring(s0, start, i));
+      if (r->len == limit) return BOX(T_ARRAY, r);
+      i += sep->len;
+      start = i;
+    } else
+      i++;
+  }
+  push(r, substring(s0, start, s0->len));
+  return BOX(T_ARRAY, r);
+}
+/* String.prototype.slice. */
+static yk string_slice(yk recv, yk arg0, yk arg1) {
+  yk_string *s = str(recv);
+  int64_t a = relative(arg0, s->len, 0), b = relative(arg1, s->len, s->len);
+  yk_string *r = new_string(b > a ? (uint32_t)(b - a) : 0);
+  if (b > a) copy_units(r->u16, s, a, (b - a));
+  return fresh_string(r);
 }
 static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
   if (is_wrapper(recv)) {
@@ -2393,39 +2458,7 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       copy_units(r->u16, s0, a, (b - a));
       return fresh_string(r);
     }
-    if (key_is(key, "split")) {
-      yk_array *r = new_array(4);
-      /* Its limit: ToUint32 (undefined: 2^32 - 1); 0 gives no parts. */
-      uint32_t limit = arg1 == YK_UNDEFINED ? 0xFFFFFFFFu : to_uint32(arg1);
-      if (limit == 0) return BOX(T_ARRAY, r);
-      if (arg0 == YK_UNDEFINED) {
-        push(r, recv);
-        return BOX(T_ARRAY, r);
-      }
-      yk_string *sep = str(to_string(arg0));
-      if (sep->len == 0) {
-        for (uint32_t i = 0; i < s0->len && r->len < limit; i++) {
-          yk_string *c = new_string(1);
-          c->u16[0] = UNIT(s0, i);
-          push(r, fresh_string(c));
-        }
-        return BOX(T_ARRAY, r);
-      }
-      uint32_t start = 0;
-      /* A separator of one unit: each unit compared with it, not a span with a call. */
-      uint16_t one = sep->len == 1 ? UNIT(sep, 0) : 0;
-      for (uint32_t i = 0; i + sep->len <= s0->len;) {
-        if (sep->len == 1 ? UNIT(s0, i) == one : units_eq(s0, i, sep, 0, sep->len)) {
-          push(r, substring(s0, start, i));
-          if (r->len == limit) return BOX(T_ARRAY, r);
-          i += sep->len;
-          start = i;
-        } else
-          i++;
-      }
-      push(r, substring(s0, start, s0->len));
-      return BOX(T_ARRAY, r);
-    }
+    if (key_is(key, "split")) return string_split(recv, arg0, arg1);
   }
   if (is_string(recv) && key_is(key, "charCodeAt")) {
     /* Not made flat for one unit (a rope's last, most often). */
@@ -2462,12 +2495,7 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       copy_units(r->u16, s, a, n);
       return fresh_string(r);
     }
-    if (key_is(key, "slice")) {
-      int64_t a = relative(arg0, s->len, 0), b = relative(arg1, s->len, s->len);
-      yk_string *r = new_string(b > a ? (uint32_t)(b - a) : 0);
-      if (b > a) copy_units(r->u16, s, a, (b - a));
-      return fresh_string(r);
-    }
+    if (key_is(key, "slice")) return string_slice(recv, arg0, arg1);
     if (key_is(key, "indexOf")) {
       yk_string *t = str(to_string(arg0));
       int64_t from = relative(arg1, s->len, 0);
