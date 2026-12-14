@@ -460,6 +460,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "numbers' strings again and again: integers and not, ones that share a cache slot, -0, NaN, the infinities, across many collections; each as a key and in a template (#1369)",
+    "export function f(a, b) { const xs = [0, -0, 1, -1, 16384, 16385, 32768, -16384, 2 ** 31 - 1, -(2 ** 31), 2 ** 31, 0.5, 1.5, 1 / 3, 1e21, -1e-7, NaN, Infinity, -Infinity, a]; const r = []; let junk = []; for (let pass = 0; pass < 40; pass++) { for (const x of xs) r.push(String(x) + `|${x}|` + (x + '')); for (let i = 0; i < 2000; i++) junk.push({ s: String(i + pass * 2000), t: [i] }); if (pass % 10 === 9) junk = []; } const o = {}; for (const x of xs) o[x] = String(x).length; return [r.length, r.slice(0, 40), r.slice(-20), Object.keys(o), String(b)]; }",
+    2,
+  ],
+  [
     "a function's own method from one call site: Array.isArray, a function's own, replaced, deleted, a getter, a non-function, a Proxy's, a class's static and its subclass's inherited one (#1369)",
     "export function f(a, b) { const G = function () {}; G.isArray = (x) => 'own:' + typeof x; const H = function () {}; Object.defineProperty(H, 'isArray', { get() { return (x) => 'got:' + x; } }); const N = function () {}; N.isArray = 3; const P = new Proxy(function () {}, { get: (t, k) => (x) => 'proxy:' + String(k) + x }); class S { static isArray(x) { return 'static:' + x; } } class T extends S {} const site = (F, x) => { try { return F.isArray(x); } catch (e) { return e.name; } }; const r = []; for (let i = 0; i < 4; i++) { for (const F of [Array, G, Array, H, N, P, S, T, Array]) r.push(site(F, i % 2 ? [i] : i)); if (i === 1) G.isArray = function (x) { return 'replaced:' + (this === G) + x; }; if (i === 2) { delete G.isArray; S.isArray = (x) => 'restatic:' + x; } } return [r, a, b]; }",
     2,
