@@ -8802,9 +8802,13 @@ function lowerFunction(
       m.globals.push("@yk_stack_limit = external global i64");
     m.intrinsics.add("declare ptr @llvm.frameaddress.p0(i32)");
     m.intrinsics.add("declare void @yk_stack_overflow()");
+    // (Its self-call is not made a loop by LLVM's tail-recursion elimination, which would jump past
+    // the check: a recursion without end would never reach the limit. #1369 made such a function,
+    // `(n) => down(n + 1)`, a number clone whose call is its last.)
+    const checkedHead = head.replace(/ \{$/, ' "disable-tail-calls"="true" {');
     m.functions.push(
       [
-        head,
+        checkedHead,
         "stack:",
         ...allocas,
         ...head0.filter(fixed),
