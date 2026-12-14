@@ -1719,9 +1719,18 @@ yk yk_sb_append_template(yk h, uint64_t n, const yk *strings, const yk *subs) {
   /* The append's own check, before any piece goes in (as the whole string's would be refused). */
   if ((b->buffer != NULL ? b->len : str(b->value)->len) + total > 536870888) range_error("Invalid string length");
   if (b->buffer == NULL) sb_start(b);
-  for (uint64_t i = 0; i <= n; i++) {
-    sb_put(b, str(strings[i]));
-    if (i < n) sb_put(b, str(parts[i]));
+  /* Room for every piece at once, one byte a unit while they all are; then each copied (#1369: the
+     room was checked for each piece, an empty one too). */
+  int bytes = one_byte(b->buffer);
+  for (uint64_t i = 0; i <= n && bytes; i++)
+    bytes = one_byte(str(strings[i])) && (i == n || one_byte(str(parts[i])));
+  sb_reserve(b, (uint64_t)b->len + total, bytes);
+  for (uint64_t i = 0; i <= 2 * n; i++) {
+    yk_string *t = str(i % 2 == 0 ? strings[i / 2] : parts[i / 2]);
+    if (t->len == 0) continue;
+    if (bytes) copy_short(U8(b->buffer) + b->len, U8(t), t->len);
+    else copy_units(b->buffer->u16 + b->len, t, 0, t->len);
+    b->len += t->len;
   }
   return h;
 }
