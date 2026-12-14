@@ -149,9 +149,13 @@ describe.skipIf(!canRun("x86_64-linux"))("programs, natively (#1333)", () => {
     const body = (moduleEnd: string, name: string): string => {
       const i = program.modules.findIndex((m) => m.id.endsWith(moduleEnd));
       const k = program.modules[i]?.statements.findIndex((s) => s.declares[0] === name) ?? -1;
-      const at = ir.indexOf(`define internal i64 @m${i}_s${k}(`);
-      expect(at, `${moduleEnd} ${name}`).toBeGreaterThan(0);
-      return ir.slice(at, ir.indexOf("\n}\n", at));
+      // Its definition and its variants' (`.num`, `.int`, …), each to its end.
+      const head = new RegExp(`^define [^\\n]*@m${i}_s${k}[.(]`, "gm");
+      const parts = [...ir.matchAll(head)].map((m) =>
+        ir.slice(m.index, ir.indexOf("\n}\n", m.index)),
+      );
+      expect(parts.length, `${moduleEnd} ${name}`).toBeGreaterThan(0);
+      return parts.join("\n");
     };
     // (The closure test: the binding's tag compared with a closure's, 65533.)
     expect(body("esm/entry.ts", "sooner")).not.toContain(", 65533");
