@@ -1709,24 +1709,36 @@ yk yk_template(uint64_t n, const yk *strings, const yk *subs);
 yk yk_sb_append_template(yk h, uint64_t n, const yk *strings, const yk *subs) {
   yk_sb *b = (yk_sb *)PTR(h);
   if ((b->buffer == NULL && !is_string(b->value)) || n > 8) return yk_sb_append(h, yk_template(n, strings, subs));
+  /* Each piece in order, a string and a substitution's ToString in turn, flat once (#1369: each was
+     made flat again for its length, its width and its copy): the substitutions' strings kept in
+     `parts`, where the collector sees them. */
   yk parts[8];
-  uint64_t total = str(strings[0])->len;
-  for (uint64_t i = 0; i < n; i++) {
-    parts[i] = to_string(subs[i]);
-    total += str(parts[i])->len + str(strings[i + 1])->len;
+  yk_string *pieces[17];
+  uint64_t total = 0;
+  int bytes = 1;
+  for (uint64_t i = 0; i <= 2 * n; i++) {
+    yk_string *t;
+    if (i % 2 == 0) t = str(strings[i / 2]);
+    else {
+      parts[i / 2] = is_string(subs[i / 2]) ? subs[i / 2] : to_string(subs[i / 2]);
+      t = str(parts[i / 2]);
+    }
+    pieces[i] = t;
+    total += t->len;
+    bytes &= one_byte(t);
   }
+  /* (A later piece's ToString can run the program's code and the collector: a string's units never
+     change, the collector moves nothing, and it finds these pointers on the stack.) */
   if (total > 536870888) range_error("Invalid string length");
   /* The append's own check, before any piece goes in (as the whole string's would be refused). */
   if ((b->buffer != NULL ? b->len : str(b->value)->len) + total > 536870888) range_error("Invalid string length");
   if (b->buffer == NULL) sb_start(b);
   /* Room for every piece at once, one byte a unit while they all are; then each copied (#1369: the
      room was checked for each piece, an empty one too). */
-  int bytes = one_byte(b->buffer);
-  for (uint64_t i = 0; i <= n && bytes; i++)
-    bytes = one_byte(str(strings[i])) && (i == n || one_byte(str(parts[i])));
+  bytes &= one_byte(b->buffer);
   sb_reserve(b, (uint64_t)b->len + total, bytes);
   for (uint64_t i = 0; i <= 2 * n; i++) {
-    yk_string *t = str(i % 2 == 0 ? strings[i / 2] : parts[i / 2]);
+    yk_string *t = pieces[i];
     if (t->len == 0) continue;
     if (bytes) copy_short(U8(b->buffer) + b->len, U8(t), t->len);
     else copy_units(b->buffer->u16 + b->len, t, 0, t->len);
