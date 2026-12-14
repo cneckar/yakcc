@@ -1244,11 +1244,23 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
       ["store", { source: "export function f(p: number, a: bigint): void { __ykStore64(p, a); }" }],
       ["wrap", { source: "export function f(p: number, a: bigint): void { store(p, a); }" }],
       ["wrap2", { source: "export function f(p: number, a: bigint): void { wrap(p, a); }" }],
+      // V8's Vector<T>(T* data, size_t length), as raise-c gives it: 14 operations (#1369).
+      [
+        "vec",
+        {
+          source:
+            "export function f(__this: number, data: number, length: bigint): void {\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(data))));\n__ykStore64((__this + 8), length);\n{\n(0);\n}\n}",
+        },
+      ],
     ]);
     const DRIVERS: [string, string][] = [
       [
         "go",
         "export function f(v: bigint): unknown { const p = __ykAlloc(8, 8); wrap2(p, __ykU64(v + 1n)); const a = __ykLoad64(p); wrap(p, __ykI64(-v)); return [a, __ykLoad64(p)]; }",
+      ],
+      [
+        "len",
+        "export function f(v: bigint): unknown { const p = __ykAlloc(16, 8); vec(p, 7, __ykU64(v - 1n)); return [__ykLoad64(p), __ykLoad64(p + 8)]; }",
       ],
       // A BigInt that is not typed: the functions' own entries, as before.
       [
@@ -1264,7 +1276,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
       const ir = emitNativeModules([{ id: "b.js", statements }]).irParts.join("\n");
       const bigs = [...ir.matchAll(/^define [^@]*@(m0_s\d+)\.big\(/gm)].map((m) => m[1]);
       // (The drivers take their BigInt as one too.)
-      expect(bigs.slice(0, 3)).toEqual(["m0_s0", "m0_s1", "m0_s2"]);
+      expect(bigs.slice(0, 4)).toEqual(["m0_s0", "m0_s1", "m0_s2", "m0_s3"]);
       const body = (fn: string) =>
         ir.slice(ir.indexOf(`@${fn}.big(`), ir.indexOf("\n}\n", ir.indexOf(`@${fn}.big(`)));
       expect(body("m0_s1")).toMatch(/@m0_s0\.bd/);
@@ -1282,6 +1294,8 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
         want.push([u64(v + 1n), u64(-v)]);
         calls.push(["boxed", [v]]);
         want.push(u64(v));
+        calls.push(["len", [v]]);
+        want.push([7n, u64(v - 1n)]);
       }
       const got = run(calls);
       const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
