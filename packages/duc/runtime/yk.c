@@ -1019,6 +1019,7 @@ static yk make_wrapper(yk prim);
 /* Proxies (below): their internal methods. */
 static int is_proxy(yk v);
 static int is_obj_proxy(yk v);
+static int is_fn_proxy(yk v);
 static yk proxy_get(yk proxy, yk key, yk receiver);
 static void proxy_set(yk proxy, yk key, yk value, yk receiver);
 static yk proxy_has(yk proxy, yk key);
@@ -2279,6 +2280,21 @@ yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *a
         return at >= 0 ? arr(MORE(o)->entries->items[at])->items[1] : YK_UNDEFINED;
       }
       if (ours && collection_method(o, recv, key, argc, argv, &out)) return out;
+    }
+  } else if (is_closure(recv) && !is_fn_proxy(recv)) {
+    /* A function's own method (Array.isArray(v), #1369): at the index its site last found it in
+       the function's property object, called at once, as chain_get and call_method_key would. */
+    yk_closure *c = (yk_closure *)PTR(recv);
+    if (c->props != 0) {
+      yk_object *p = (yk_object *)PTR(c->props);
+      uint32_t i = *site;
+      /* (An equal key, not only the same string: the program's names are its own constants.) */
+      if (!(p->kind == 0 && i < p->len && (p->keys[i] == key || key_equal(p->keys[i], key))))
+        i = proto_slot_find(p, key, site);
+      if (i < p->len) {
+        yk f = p->values[i];
+        if (is_closure(f) && !is_thunk(f)) return call_value(f, recv, argc, argv);
+      }
     }
   } else if (is_string(recv)) {
     /* A string's slice, or split by no RegExp (#2025): the methods call_method_key reaches for

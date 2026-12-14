@@ -460,6 +460,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "a function's own method from one call site: Array.isArray, a function's own, replaced, deleted, a getter, a non-function, a Proxy's, a class's static and its subclass's inherited one (#1369)",
+    "export function f(a, b) { const G = function () {}; G.isArray = (x) => 'own:' + typeof x; const H = function () {}; Object.defineProperty(H, 'isArray', { get() { return (x) => 'got:' + x; } }); const N = function () {}; N.isArray = 3; const P = new Proxy(function () {}, { get: (t, k) => (x) => 'proxy:' + String(k) + x }); class S { static isArray(x) { return 'static:' + x; } } class T extends S {} const site = (F, x) => { try { return F.isArray(x); } catch (e) { return e.name; } }; const r = []; for (let i = 0; i < 4; i++) { for (const F of [Array, G, Array, H, N, P, S, T, Array]) r.push(site(F, i % 2 ? [i] : i)); if (i === 1) G.isArray = function (x) { return 'replaced:' + (this === G) + x; }; if (i === 2) { delete G.isArray; S.isArray = (x) => 'restatic:' + x; } } return [r, a, b]; }",
+    2,
+  ],
+  [
     "JSON.parse's keys read before are the same strings: many records, keys of one length, long, escaped and empty ones, a two-byte text (#2025)",
     "export function f(a, b) { const q = '\"'; const bs = String.fromCharCode(92); const recs = []; for (let i = 0; i < 300; i++) recs.push('{' + q + 'ab' + q + ':' + i + ',' + q + 'ba' + q + ':' + q + (i % 7) + q + ',' + q + 'k'.repeat(40) + q + ':[' + i + '],' + q + q + ':0,' + q + 'a' + bs + 'u0062' + q + ':1,' + q + 'c' + bs + 'nd' + q + ':2,' + q + 'x' + (i % 97) + q + ':true}'); const v = JSON.parse('[' + recs.join(',') + ']'); const w = JSON.parse('{' + q + 'é' + q + ':1,' + q + 'ab' + q + ':2,' + q + 'ab' + q + ':3,' + q + 'e' + q + ':{' + q + 'é' + q + ':4}}'); let sum = 0; for (const r of v) sum += r.ab + Number(r.ba) + r['k'.repeat(40)][0] + r['a' + 'b'] + r['c' + String.fromCharCode(10) + 'd'] + Object.keys(r).length; return [sum, Object.keys(v[5]), v[299]['x' + (299 % 97)], JSON.stringify(v[96]), Object.keys(w), w.ab, w.e['é'], String(a), b]; }",
     2,
