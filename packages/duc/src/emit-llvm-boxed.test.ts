@@ -470,6 +470,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "globals read at their sites again and again, across collections: Array, JSON, Number, String, Object, Math, globalThis (#1369)",
+    "export function f(a, b) { const r = []; let junk = []; const read = (i) => [Array.isArray([i]), JSON.stringify({ i }), Number.isInteger(i / 2), String(i).length, Object.keys({ a: i }).length, Math.max(i, 3), typeof globalThis, Array === globalThis.Array]; for (let i = 0; i < 400; i++) { r.push(read(i).join(',')); junk.push(new Array(50).fill(i)); if (junk.length > 30) junk = []; } return [r.length, r[0], r[7], r[399], new Set(r.map((x) => x.split(',')[7])).size]; }",
+    2,
+  ],
+  [
     "a function's own method from one call site: Array.isArray, a function's own, replaced, deleted, a getter, a non-function, a Proxy's, a class's static and its subclass's inherited one (#1369)",
     "export function f(a, b) { const G = function () {}; G.isArray = (x) => 'own:' + typeof x; const H = function () {}; Object.defineProperty(H, 'isArray', { get() { return (x) => 'got:' + x; } }); const N = function () {}; N.isArray = 3; const P = new Proxy(function () {}, { get: (t, k) => (x) => 'proxy:' + String(k) + x }); class S { static isArray(x) { return 'static:' + x; } } class T extends S {} const site = (F, x) => { try { return F.isArray(x); } catch (e) { return e.name; } }; const r = []; for (let i = 0; i < 4; i++) { for (const F of [Array, G, Array, H, N, P, S, T, Array]) r.push(site(F, i % 2 ? [i] : i)); if (i === 1) G.isArray = function (x) { return 'replaced:' + (this === G) + x; }; if (i === 2) { delete G.isArray; S.isArray = (x) => 'restatic:' + x; } } return [r, a, b]; }",
     2,
