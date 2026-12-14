@@ -347,6 +347,32 @@ module.exports = exports.default;
 module.exports.default = exports.default;
 `;
 
+/**
+ * A package of two CommonJS modules (#2124): `main.js` logs, then requires `helper.js`, which
+ * logs as it runs; its root has a try statement. Emitted to TypeScript: no loader and no runtime
+ * primitive, and it runs in the package's order.
+ */
+const SOURCE_ONE_SCOPE_MAIN = `var log = require("./log");
+log.push("main");
+var helper = require("./helper");
+log.push("end");
+function parsed(text) {
+  try {
+    return helper.twice(JSON.parse(text)) + ":" + log.join(",");
+  } catch (e) {
+    return "bad:" + log.join(",");
+  }
+}
+module.exports = { parsed: parsed };
+`;
+const SOURCE_ONE_SCOPE_HELPER = `var log = require("./log");
+log.push("helper");
+exports.twice = function (x) {
+  return x * 2;
+};
+`;
+const SOURCE_ONE_SCOPE_LOG = "module.exports = [];\n";
+
 // Two functions whose emitted TypeScript calls the DUC runtime's primitives: a try statement and
 // an object rest (#2004).
 const SOURCE_RUNTIME_PRIMITIVES = `/** The number a string parses to as JSON, or a fallback when it does not parse. */
@@ -1132,6 +1158,45 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "12 7 a,z:3",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-ts-one-scope",
+    part: 2,
+    issue: 2124,
+    needs: ["init"],
+    what: "`yakcc emit --target ts` of a root in a package of CommonJS modules writes each module as a block of one scope and its try statement as a `try`: no loader, no `require`, no runtime primitive, and it runs in the package's order",
+    async run() {
+      const dir = join(project, "src-one-scope");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "main.js"), SOURCE_ONE_SCOPE_MAIN);
+      writeFileSync(join(dir, "helper.js"), SOURCE_ONE_SCOPE_HELPER);
+      writeFileSync(join(dir, "log.js"), SOURCE_ONE_SCOPE_LOG);
+      const shaved = yakcc(["shave", "src-one-scope", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-one-scope", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "parsed")?.graphRoot;
+      if (!root) return { ok: false, detail: "parsed has no root" };
+      const out = join(project, "out-one-scope");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      const kept = /function module_|__yk_require|__yakccTry/.exec(text);
+      if (kept) return { ok: false, detail: `still written: ${kept[0]}` };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.parsed("21"), m.parsed("{"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "42:main,helper,end bad:main,helper,end",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },

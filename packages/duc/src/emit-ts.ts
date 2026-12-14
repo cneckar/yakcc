@@ -152,6 +152,18 @@ export function emitTypeScript(
      * defined outside the module reads, each read written as the expression, where it is read.
      */
     readonly reads?: Readonly<Record<string, string>>;
+    /**
+     * A try statement's call written as a `try` statement (#2124), not as its closures and the
+     * runtime's primitive. The text then lifts to another graph: the default keeps the round trip.
+     */
+    readonly tryStatements?: boolean;
+    /**
+     * A module's `require("<specifier>")` calls written as what this gives for the specifier (#2124),
+     * told whether the call is a statement of the module's own top level (run once, in order, as
+     * the module runs). It throws where the call cannot be written so; `require` read any other way
+     * is refused.
+     */
+    readonly requires?: (specifier: string, topLevel: boolean) => RequireWritten;
   } = {},
 ): string {
   // TypeScript is ECMAScript: every operation is written as the operator it is a case of (#1310).
@@ -193,6 +205,8 @@ export function emitTypeScript(
       );
     freeReads.set(imports, options.reads);
   }
+  if (options.tryStatements === true) tryStatements.add(imports);
+  if (options.requires !== undefined) requireCalls.set(imports, options.requires);
   const { params, body } = emitFunction(g, "", [], imports, asModule);
   const importLines = [...imports.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -298,6 +312,91 @@ function selfNamedArrows(g: DucGraph): Set<string> {
  * only when it is none of these, so the name shadows nothing it reads.
  */
 const takenNames = new WeakMap<Map<string, Set<string>>, Set<string>>();
+/** The emissions (by their imports) that write a try statement's call as a `try` (#2124). */
+const tryStatements = new WeakSet<Map<string, Set<string>>>();
+
+/**
+ * A module's `require` call as written (#2124): the expression it is, or, for a module there is
+ * not, the specifier its loader would not find.
+ */
+export type RequireWritten = string | { readonly missing: string };
+
+/** The emissions (by their imports) whose `require` calls are written as their modules (#2124). */
+const requireCalls = new WeakMap<
+  Map<string, Set<string>>,
+  (specifier: string, topLevel: boolean) => RequireWritten
+>();
+
+/** A try statement's call's closures: its body's, its handler's and its finalizer's. */
+interface TryParts {
+  readonly body: DucNode;
+  readonly handler?: DucNode;
+  readonly finalizer?: DucNode;
+}
+
+/**
+ * The closures of `__yakccTry(body, handler, finalizer)` (#1276) when the call can be written as
+ * the `try` statement it was lifted from (#2124): each an arrow made where it is called, read by
+ * nothing else, that does not read itself, with no parameter but the handler's one plain name.
+ * Undefined otherwise, and the call is written as a call.
+ */
+function tryPartsOf(
+  node: DucNode,
+  producer: ReadonlyMap<ValueId, DucNode>,
+  consumers: ReadonlyMap<ValueId, readonly DucNode[]>,
+  pinned: ReadonlySet<ValueId>,
+  outer: (v: ValueId) => ValueId,
+): TryParts | undefined {
+  if (node.kind !== "op" || node.label !== "CallExpression") return undefined;
+  const callee = producer.get(outer(node.inputs[0] as ValueId));
+  if (
+    callee?.kind !== "diamond-source" ||
+    callee.diamond?.reason !== "platform-primitive" ||
+    callee.diamond.symbol !== "__yakccTry"
+  )
+    return undefined;
+  const args = node.inputs.slice(1);
+  if (args.length < 2 || args.length > 3) return undefined;
+  const closureOf = (v: ValueId, params: number): DucNode | undefined => {
+    const p = producer.get(v);
+    if (
+      p?.closure === undefined ||
+      p.label !== "closure" ||
+      p.region !== node.region ||
+      p.namedByKey !== undefined ||
+      pinned.has(v) ||
+      p.closure.nodes.some((n) => n.label === "function-self")
+    )
+      return undefined;
+    const users = consumers.get(v) ?? [];
+    if (users.length !== 1 || users[0] !== node) return undefined;
+    const own = p.closure.nodes.filter(
+      (n) => n.kind === "param-source" && paramIndex(n.label) >= p.inputs.length,
+    );
+    if (
+      own.length > params ||
+      own.some(
+        (n) => isRestParam(n.label) || isDefaultedParam(n.label) || isPrimitiveParam(n.label),
+      )
+    )
+      return undefined;
+    return p;
+  };
+  const body = closureOf(args[0] as ValueId, 0);
+  const h = producer.get(outer(args[1] as ValueId));
+  const noHandler = h?.kind === "literal-source" && h.label === "undefined";
+  const handler = noHandler ? undefined : closureOf(args[1] as ValueId, 1);
+  const finalizer = args[2] === undefined ? undefined : closureOf(args[2], 0);
+  if (body === undefined || (!noHandler && handler === undefined)) return undefined;
+  if (args[2] !== undefined && finalizer === undefined) return undefined;
+  if (handler === undefined && finalizer === undefined) return undefined;
+  return {
+    body,
+    ...(handler !== undefined ? { handler } : {}),
+    ...(finalizer !== undefined ? { finalizer } : {}),
+  };
+}
+
 /** The free names an emission reads through an expression (emitTypeScript's `reads`), by its imports. */
 const freeReads = new WeakMap<Map<string, Set<string>>, Readonly<Record<string, string>>>();
 
@@ -346,7 +445,7 @@ const RESERVED = new Set(
 );
 
 /** Every free name a graph and its closures assign (`binding=`). */
-function writtenFreeNames(g: DucGraph, out: string[] = []): string[] {
+export function writtenFreeNames(g: DucGraph, out: string[] = []): string[] {
   const producer = new Map<ValueId, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
   // A loop's invariant is the value outside it.
@@ -371,7 +470,7 @@ function writtenFreeNames(g: DucGraph, out: string[] = []): string[] {
 }
 
 /** Every free name a graph and its closures read. */
-function freeNamesOf(g: DucGraph, out = new Set<string>()): Set<string> {
+export function freeNamesOf(g: DucGraph, out = new Set<string>()): Set<string> {
   for (const n of g.nodes) {
     if (n.diamond !== undefined) out.add(n.diamond.symbol);
     if (n.closure !== undefined) freeNamesOf(n.closure, out);
@@ -524,6 +623,26 @@ function emitFunction(
       if (p?.closure !== undefined && (consumers.get(v) ?? []).length === 1) classMembers.add(p.id);
     }
   }
+  // A try statement's call, `__yakccTry(body, handler, finalizer)`, written as a `try` statement
+  // where the emission asks for it (#2124): its closures are written inside it, not made.
+  const tries = new Map<NodeId, TryParts>();
+  const tryClosures = new Set<NodeId>();
+  if (tryStatements.has(imports)) {
+    // A value the graph's order holds (#1285) or its result reads is not a closure made only for
+    // its call.
+    const pinned = new Set<ValueId>([...g.obs, ...[...after.values()].flat()]);
+    for (const node of g.nodes) {
+      const parts = tryPartsOf(node, producer, consumers, pinned, (v) => {
+        let at = v;
+        for (let o = invariantOuter.get(at); o !== undefined; o = invariantOuter.get(at)) at = o;
+        return at;
+      });
+      if (parts === undefined) continue;
+      tries.set(node.id, parts);
+      for (const c of [parts.body, parts.handler, parts.finalizer])
+        if (c !== undefined) tryClosures.add(c.id);
+    }
+  }
   // A branch's condition that is a literal is written as a const of its own (#1368): inline, a short
   // circuit on it (`false && x`) is one its left decides, which the lifter reads as that literal
   // alone, and the branch is gone. The const is the same literal lifted again.
@@ -651,6 +770,34 @@ function emitFunction(
       : `(${expr})`;
   };
 
+  /** The value outside the loops a value is an invariant of. */
+  const outerOf = (v: ValueId): ValueId => {
+    let at = v;
+    for (let o = invariantOuter.get(at); o !== undefined; o = invariantOuter.get(at)) at = o;
+    return at;
+  };
+  /** `require("<specifier>")` as what the emission writes for it (#2124), or undefined. */
+  const requireCall = (node: DucNode): RequireWritten | undefined => {
+    const written = requireCalls.get(imports);
+    if (written === undefined || node.label !== "CallExpression" || node.inputs.length !== 2)
+      return undefined;
+    // The free `require`, or a closure's capture of it.
+    const v = outerOf(node.inputs[0] as ValueId);
+    const callee = producer.get(v);
+    if (
+      (callee?.kind !== "diamond-source" && callee?.kind !== "param-source") ||
+      nameOf(v) !== "require"
+    )
+      return undefined;
+    const spec = producer.get(outerOf(node.inputs[1] as ValueId));
+    const text = spec?.kind === "literal-source" ? (spec.label ?? "") : "";
+    if (!/^"/.test(text)) throw new EmitError("`require` is called with no literal specifier");
+    return written(
+      JSON.parse(text) as string,
+      asModule && prefix === "" && node.region === undefined,
+    );
+  };
+
   /** An operation, literal or select, as an expression. */
   const render = (node: DucNode): string => {
     if (node.kind === "literal-source") {
@@ -678,7 +825,19 @@ function emitFunction(
     }
     if (label === "," && ins.length === 2) return `(${arg(0)}, ${arg(1)})`;
     if (PREFIX.has(label) && ins.length === 1) return `${label}${arg(0)}`;
-    if (label === "TypeOfExpression") return `typeof ${arg(0)}`;
+    if (label === "TypeOfExpression") {
+      // A module's `require`, where its calls are written as its modules, is its loader's, a
+      // function (#2124).
+      const v = outerOf(ins[0] as ValueId);
+      const p = producer.get(v);
+      if (
+        requireCalls.has(imports) &&
+        (p?.kind === "diamond-source" || p?.kind === "param-source") &&
+        nameOf(v) === "require"
+      )
+        return '"function"';
+      return `typeof ${arg(0)}`;
+    }
     if (label === "import()") return `import(${ins.map((v) => ref(v)).join(", ")})`;
     if (label.startsWith("in:#")) return `(${label.slice("in:".length)} in ${arg(0)})`;
     if (label === "VoidExpression") return `void ${arg(0)}`;
@@ -709,6 +868,12 @@ function emitFunction(
       return `${arg(0)}${label}`;
     }
     if (CALLS.has(label)) {
+      const module = requireCall(node);
+      if (typeof module === "string") return module;
+      if (module !== undefined)
+        throw new EmitError(
+          `require of ${module.missing}, a module there is not, in an expression`,
+        );
       const callee = arg(0);
       const args = ins
         .slice(1)
@@ -774,6 +939,69 @@ function emitFunction(
     throw new EmitError(`the operation "${label}" has no TypeScript form`);
   };
 
+  /**
+   * A try statement's call as the statement it stands for (#2124): each closure's statements in its
+   * block, its result assigned to the call's value. A finalizer's `[1, value]` is the result, as the
+   * runtime's primitive gives it, by leaving the statement from its `finally`.
+   */
+  const tryStatement = (node: DucNode, parts: TryParts): string[] => {
+    const name = nameOf(node.outputs[0] as ValueId);
+    const result = `${name}$`;
+    const block = (c: DucNode, into: string): { params: string[]; lines: string[] } => {
+      const closure = c.closure as DucGraph;
+      const inner = emitFunction(
+        closure,
+        `${prefix}${c.id}_`,
+        c.inputs.map((v) => ref(v)),
+        imports,
+        false,
+        "Fn_",
+        className,
+      );
+      const lines = [...inner.body];
+      if (loweringView(closure).graph.obs.length > 0) {
+        const last = /^return ([\s\S]*);$/.exec(lines.pop() ?? "");
+        if (last === null) throw new EmitError(`try ${node.id}: a block's result is not its last`);
+        lines.push(`${into} = ${last[1]};`);
+      }
+      return { params: inner.params, lines: lines.map((l) => `  ${l}`) };
+    };
+    const body = block(parts.body, result);
+    const guarded =
+      parts.handler === undefined
+        ? body.lines
+        : (() => {
+            const h = block(parts.handler, result);
+            return [
+              "try {",
+              ...body.lines,
+              h.params.length > 0 ? `} catch (${h.params[0]}) {` : "} catch {",
+              ...h.lines,
+              "}",
+            ];
+          })();
+    if (parts.finalizer === undefined)
+      return [`let ${result};`, ...guarded, `const ${name} = ${result};`];
+    // `break` from a `finally` ends the statement as a return in it ends the primitive's call.
+    const done = `${name}$f`;
+    const f = block(parts.finalizer, done);
+    const exit = `${name}_try`;
+    return [
+      `let ${result};`,
+      `${exit}: try {`,
+      ...(parts.handler === undefined ? body.lines : guarded.map((l) => `  ${l}`)),
+      "} finally {",
+      `  let ${done};`,
+      ...f.lines,
+      `  if (Array.isArray(${done}) && ${done}[0] === 1) {`,
+      `    ${result} = ${done};`,
+      `    break ${exit};`,
+      "  }",
+      "}",
+      `const ${name} = ${result};`,
+    ];
+  };
+
   /** The statements of one node. */
   const statementsOf = (node: DucNode): string[] => {
     const out = node.outputs[0];
@@ -785,6 +1013,15 @@ function emitFunction(
     if (node.kind === "sel") return [`const ${nameOf(out as ValueId)} = ${render(node)};`];
     if (node.kind !== "op") throw new EmitError(`a ${node.kind} is not a statement`);
     const arg = (i: number): string => ref(node.inputs[i] as ValueId);
+    const parts = tries.get(node.id);
+    if (parts !== undefined) return tryStatement(node, parts);
+    // A require of a module there is not throws what the module's loader throws (#2124).
+    const required = requireCall(node);
+    if (typeof required === "object")
+      return [
+        `throw new Error(${JSON.stringify(`Cannot find module '${required.missing}'`)});`,
+        ...(out !== undefined ? [`const ${nameOf(out)} = undefined;`] : []),
+      ];
     if (label === "throw") return [`throw ${arg(0)};`];
     // A read of a binding outside the atom that nothing uses is the statement `name;`: the read is
     // what it does (it may throw), and lifted again it is that read (test262).
@@ -944,6 +1181,8 @@ function emitFunction(
       lines.push(anonymous ? "});" : byKey !== undefined ? `}${byKey.close};` : "};");
       return lines;
     }
+    // A try statement's closure is written in its `try` (tryStatement).
+    if (tryClosures.has(node.id)) return [];
     if (node.closure !== undefined) {
       const recursive = node.closure.nodes.some((n) => n.label === "function-self");
       const arrow = label === "closure" || label === "async closure";
