@@ -124,6 +124,17 @@ const FAST_BITWISE: Readonly<Record<string, string>> = nameTable({
 /** Every boxed value at or above this (unsigned) is tagged: below it, a double. */
 const NUMBER_LIMIT = "-1970324836974592"; // 0xFFF9000000000000
 const CANONICAL_NAN = "9221120237041090560"; // 0x7FF8000000000000
+/** typeof's answers, in the runtime's order (yk_typeof_index). */
+const TYPEOF_NAMES = [
+  "number",
+  "string",
+  "boolean",
+  "undefined",
+  "function",
+  "bigint",
+  "symbol",
+  "object",
+];
 const UNARY: Readonly<Record<string, string>> = nameTable({
   "-": "yk_neg",
   "+": "yk_pos",
@@ -324,6 +335,7 @@ const RUNTIME_DECLS: Readonly<Record<string, string>> = nameTable({
   yk_rest: "declare i64 @yk_rest(i64, ptr, i64)",
   yk_math1: "declare i64 @yk_math1(ptr, i64)",
   yk_global: "declare i64 @yk_global(ptr, i64)",
+  yk_typeof_index: "declare i32 @yk_typeof_index(i64)",
   yk_new: "declare i64 @yk_new(i64, i64, ptr)",
   yk_string_is: "declare i32 @yk_string_is(i64, ptr, i64)",
   yk_fail: "declare void @yk_fail(ptr)",
@@ -1444,6 +1456,12 @@ function lowerFunction(
   // Member reads whose value only a call takes as its callee: not made where they stand (a method
   // call reads its member by key itself; another call's operand makes the read where it is used).
   const calleeReads = new Map<ValueId, DucNode>();
+  /**
+   * typeof results only compared with a string literal (#1369: `typeof v === "number"`): each its
+   * operand, the comparison testing the operand's type; read as a value anywhere else, the string
+   * made where it is read.
+   */
+  const lazyTypeofs = new Map<ValueId, ValueId>();
   /** Math.name reads only called: the call names the operation, nothing is read. */
   const mathCalleeReads = new Set<ValueId>();
   // Calls of a direct function with a record result whose value only its keys' reads take (#1369):
@@ -2260,6 +2278,23 @@ function lowerFunction(
     ValueId,
     { global: string; n: number; values: readonly (number | bigint)[] }
   >();
+  /** A string literal's text, or undefined. */
+  const stringLiteral = (v: ValueId): string | undefined => {
+    const p = producer.get(resolve(v));
+    if (p?.kind !== "literal-source") return undefined;
+    const t = p.label ?? "";
+    if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
+      try {
+        const x: unknown = JSON.parse(t);
+        return typeof x === "string" ? x : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    if (t.length >= 2 && t.startsWith("'") && t.endsWith("'") && !/[\\'"]/.test(t.slice(1, -1)))
+      return t.slice(1, -1);
+    return undefined;
+  };
   /** A number the graph fixes: a numeric literal, or the negation of one (`-0.5`). */
   const literalNumber = (v: ValueId): number | undefined => {
     const p = producer.get(resolve(v));
@@ -2929,6 +2964,8 @@ function lowerFunction(
 
   const operand = (v0: ValueId): string => {
     const v = resolve(v0);
+    const tv = lazyTypeofs.get(v);
+    if (tv !== undefined) return call("yk_typeof", `i64 ${operand(tv)}`);
     const read = calleeReads.get(v);
     if (read !== undefined)
       return call(
@@ -6833,6 +6870,39 @@ function lowerFunction(
       return;
     }
     if (ins.length === 2 && (lbl === "===" || lbl === "!==")) {
+      // typeof's answer against a string literal: the operand's type tested, no string made.
+      for (const [t, lit] of [
+        [ins[0], ins[1]],
+        [ins[1], ins[0]],
+      ] as [ValueId, ValueId][]) {
+        const x = lazyTypeofs.get(resolve(t));
+        const name = stringLiteral(lit);
+        if (x === undefined || name === undefined) continue;
+        const k = TYPEOF_NAMES.indexOf(name);
+        const xv = operand(x);
+        let c: string;
+        if (k < 0) c = "false";
+        else if (k === 0) {
+          c = fresh();
+          emit(`${c} = icmp ult i64 ${xv}, ${NUMBER_LIMIT}`);
+        } else if (k === 3) {
+          c = fresh();
+          emit(`${c} = icmp eq i64 ${xv}, ${UNDEFINED}`);
+        } else {
+          m.used.add("yk_typeof_index");
+          const i = fresh();
+          emit(`${i} = call i32 @yk_typeof_index(i64 ${xv})`);
+          c = fresh();
+          emit(`${c} = icmp eq i32 ${i}, ${k}`);
+        }
+        if (lbl === "!==") {
+          const nc = fresh();
+          emit(`${nc} = xor i1 ${c}, true`);
+          c = nc;
+        }
+        set(out, boolBox(c));
+        return;
+      }
       // Against undefined, null, true or false (each one value): the bits compared.
       const single = (v: ValueId): string | undefined => {
         const p = producer.get(resolve(v));
@@ -7201,6 +7271,22 @@ function lowerFunction(
       const r = fresh();
       emit(`${r} = phi i64 [ ${r1}, %${bigL} ], [ ${r2}, %${numEnd} ]`);
       set(out, r);
+      return;
+    }
+    if (
+      lbl === "TypeOfExpression" &&
+      ins.length === 1 &&
+      (usersOf.get(resolve(out)) ?? []).every(
+        (u) =>
+          u.kind === "op" &&
+          (u.label === "===" || u.label === "!==") &&
+          u.inputs.length === 2 &&
+          u.inputs.some((y) => stringLiteral(y as ValueId) !== undefined),
+      ) &&
+      (usersOf.get(resolve(out)) ?? []).length > 0
+    ) {
+      // Only compared with a string literal: made nowhere unless read otherwise (lazyTypeofs).
+      lazyTypeofs.set(resolve(out), ins[0] as ValueId);
       return;
     }
     if (ins.length === 1 && UNARY[lbl] !== undefined) {
