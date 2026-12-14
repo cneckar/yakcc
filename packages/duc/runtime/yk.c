@@ -9449,11 +9449,20 @@ static yk json_number(json_reader *r) {
   uint32_t start = r->i;
   if (r->i < r->s->len && JU(r, r->i) == '-') r->i++;
   if (r->i >= r->s->len) json_error(r);
+  uint32_t first = r->i; /* its first digit's */
   if (JU(r, r->i) == '0') r->i++;
   else if (JU(r, r->i) >= '1' && JU(r, r->i) <= '9')
     while (r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9') r->i++;
   else
     json_error(r);
+  /* V8's JsonParser: an integer of at most kMaxSmiLength (9) digits, no fraction or exponent after
+     it, is its value at once, not StringToDouble's (#1369); "-0" is -0, as V8 makes it. */
+  if (r->i - first <= 9 &&
+      !(r->i < r->s->len && (JU(r, r->i) == '.' || JU(r, r->i) == 'e' || JU(r, r->i) == 'E'))) {
+    int32_t v = 0;
+    for (uint32_t k = first; k < r->i; k++) v = v * 10 + (JU(r, k) - '0');
+    return yk_number(first > start ? -(double)v : (double)v);
+  }
   if (r->i < r->s->len && JU(r, r->i) == '.') {
     r->i++;
     if (!(r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9')) json_error(r);
