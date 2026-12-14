@@ -2115,6 +2115,10 @@ function lowerFunction(
         } else if (ins.length === 2 && lbl === ">>>") {
           // On anything but BigInts (which throw), ToUint32's.
           range = "u32";
+        } else if (lbl === "," && ins.length > 0) {
+          // A sequence's value is its last operand's (#1369: raise-c's post-increment,
+          // `((__t0 = i), (i = (__t0 + 1) | 0), __t0)`, an index).
+          range = rangeOf(ins[ins.length - 1] as ValueId);
         } else if (ins.length === 2 && lbl === "%") {
           // A uint32 modulo a positive integer literal: below both.
           const k = producer.get(resolve(ins[1] as ValueId));
@@ -4737,12 +4741,26 @@ function lowerFunction(
         inner !== undefined &&
         leafOf(inner) === "__ykNumToBig" &&
         !isTypedBig(a)
-      )
+      ) {
+        const x = inner.inputs[1] as ValueId;
+        // A number the proof ranges (a counter, `| 0`, a load): its int64, as the checks would find
+        // it (#1369: V8's `buffer[i++]`, `operator[](size_t)` of an int counter).
+        if (rangeOf(x) !== undefined && intKnown(x)) {
+          emit(`${r} = ${leaf === "__ykU64" ? "zext" : "sext"} i64 ${intOperand(x)} to i128`);
+          return r;
+        }
         // raise-c's integer of a number (`__ykI64(__ykNumToBig(p))`, an address).
-        return int64OfNumber(operand(inner.inputs[1] as ValueId), leaf === "__ykU64");
-      if (leaf === "__ykNumToBig" && wrappedBig.has(resolve(n.outputs[0] as ValueId)))
-        // Only ever read modulo 2^64 (onlyLow64): its int64, wrapped.
+        return int64OfNumber(operand(x), leaf === "__ykU64");
+      }
+      if (leaf === "__ykNumToBig" && wrappedBig.has(resolve(n.outputs[0] as ValueId))) {
+        // Only ever read modulo 2^64 (onlyLow64): its int64, wrapped; a number the proof ranges, its
+        // int64 at once.
+        if (rangeOf(a) !== undefined && intKnown(a)) {
+          emit(`${r} = sext i64 ${intOperand(a)} to i128`);
+          return r;
+        }
         return int64OfNumber(operand(a), false);
+      }
       if (leaf === "__ykStore64") {
         // A typed BigInt stored: its low 64 bits; the store's value is the value stored.
         storeBig64(ins);

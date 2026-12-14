@@ -1286,6 +1286,69 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
 );
 
 describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
+  "a post-increment's value as a 64-bit index (#1369)",
+  () => {
+    // V8's Strtod ReadUint64, as raise-c gives it: `buffer[i++]`, the index the sequence
+    // `((__t0 = i), (i = (__t0 + 1) | 0), __t0)` made a size_t.
+    const ATOMS = new Map([
+      [
+        "len",
+        {
+          source:
+            "export function f(p: number): number { return __ykBigToI32(__ykLoad64(p + 8)); }",
+        },
+      ],
+      [
+        "at",
+        {
+          source:
+            "export function f(p: number, index: bigint): number { return (__ykBigToF64(__ykI64(__ykLoad64(p))) + __ykBigToF64(__ykI64(index))); }",
+        },
+      ],
+      [
+        "digits",
+        {
+          source:
+            'export function f(buffer: number): bigint {\nlet __t0 = 0;\n{\nlet result = __ykU64(__ykNumToBig(0));\nlet i = 0;\nwhile ((i < len(buffer))) {\n{\nlet digit = (((((__ykLoad8(at(buffer, __ykU64(__ykNumToBig(((__t0 = i), (i = ((__t0 + 1) | 0)), __t0))))) << 24) >> 24) | 0) - (48 | 0)) | 0);\n(result = __ykU64(__ykU64(__ykU64(__ykNumToBig(10)) * result) + __ykU64(__ykNumToBig(digit))));\n}\n}\nreturn result;\n}\nthrow new Error("unreachable");\n}',
+        },
+      ],
+    ]);
+    const DRIVERS: [string, string][] = [
+      [
+        "go",
+        "export function f(n: number): unknown { const buf = __ykAlloc(32, 8); for (let k = 0; k < n; k = (k + 1) | 0) __ykStore8(buf + k, 48 + ((k * 7 + 3) % 10)); const v = __ykAlloc(16, 8); __ykStore64(v, __ykNumToBig(buf)); __ykStore64(v + 8, __ykNumToBig(n)); return digits(v); }",
+      ],
+    ];
+
+    it("lowers the index from the counter's integer, with no conversion's checks", () => {
+      const statements = [...ATOMS].map(([n, a]) => ({
+        kind: "function" as const,
+        declares: [n],
+        graph: liftAtom(a.source),
+      }));
+      const ir = emitNativeModules([{ id: "s.js", statements }]).irParts.join("\n");
+      const start = ir.indexOf("define internal i64 @m0_s2(");
+      const body = ir.slice(start, ir.indexOf("\n}\n", start));
+      expect(start).toBeGreaterThan(-1);
+      expect(body).not.toContain("yk_leaf_num_to_big");
+    });
+
+    it("natively reads digits as Node does, past 2^64 included", () => {
+      const run = nativeUnitWith("seq-index", ATOMS, DRIVERS);
+      const ns = [0, 1, 7, 19, 20, 25];
+      const want = ns.map((n) => {
+        let r = 0n;
+        for (let k = 0; k < n; k++) r = BigInt.asUintN(64, 10n * r + BigInt((k * 7 + 3) % 10));
+        return r;
+      });
+      const got = run(ns.map((n) => ["go", [n]] as [string, unknown[]]));
+      const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
+      expect(bad).toEqual([]);
+    }, 300_000);
+  },
+);
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
   "a BigInt parameter passed on, typed end to end (#2025)",
   () => {
     // V8's Tagged<T>(Address) constructors: each passes the address on to the next, the last stores
