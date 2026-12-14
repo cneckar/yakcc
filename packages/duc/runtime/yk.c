@@ -10047,10 +10047,14 @@ static yk global_this(void);
    first read calls, its result the global's value from then on (Node's lazily loaded globals, such
    as Buffer). */
 static yk lazy_globals = 0;
+/* Changed whenever a defined global does: a call site's cached global (yk_global_site) is its value
+   while this is the same (#1369). Never 0, which is an empty site's. */
+uint64_t yk_global_epoch = 1;
 static yk builtin_define_global(void *c, yk s, uint64_t argc, const yk *argv) {
   (void)c, (void)s;
   if (defined_globals == 0) defined_globals = yk_object_of(0, NULL, NULL);
   yk name = to_string(arg_or_undefined(argc, argv, 0)), value = arg_or_undefined(argc, argv, 1);
+  yk_global_epoch++;
   if (argc > 2 && yk_truthy(argv[2])) {
     if (lazy_globals == 0) lazy_globals = yk_object_of(0, NULL, NULL);
     own_set((yk_object *)PTR(lazy_globals), name, value);
@@ -10068,6 +10072,7 @@ static yk defined_value(yk name, yk v) {
   if (lazy_globals == 0 || !own_get((yk_object *)PTR(lazy_globals), name, &f)) return v;
   yk_delete(lazy_globals, name);
   yk made = call_value(f, YK_UNDEFINED, 0, NULL);
+  yk_global_epoch++;
   own_set((yk_object *)PTR(defined_globals), name, made);
   own_set((yk_object *)PTR(global_this()), name, made);
   return made;
@@ -10096,6 +10101,15 @@ yk yk_global(const char *name, uint64_t n) {
   if (own_get((yk_object *)PTR(global_cache), key, &v)) return v;
   v = global_uncached(name, n);
   own_set((yk_object *)PTR(global_cache), key, v);
+  return v;
+}
+/* A global read at a call site: the value the site last found, while no defined global has changed
+   since; else yk_global's, kept. `site` is the call site's {value, epoch}. */
+yk yk_global_site(const char *name, uint64_t n, uint64_t *site) {
+  if (site[1] == yk_global_epoch) return site[0];
+  yk v = yk_global(name, n);
+  site[0] = v;
+  site[1] = yk_global_epoch;
   return v;
 }
 static yk global_uncached(const char *name, uint64_t n) {

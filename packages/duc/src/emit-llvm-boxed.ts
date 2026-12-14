@@ -336,6 +336,7 @@ const RUNTIME_DECLS: Readonly<Record<string, string>> = nameTable({
   yk_math1: "declare i64 @yk_math1(ptr, i64)",
   yk_global: "declare i64 @yk_global(ptr, i64)",
   yk_typeof_index: "declare i32 @yk_typeof_index(i64)",
+  yk_global_site: "declare i64 @yk_global_site(ptr, i64, ptr)",
   yk_new: "declare i64 @yk_new(i64, i64, ptr)",
   yk_string_is: "declare i32 @yk_string_is(i64, ptr, i64)",
   yk_fail: "declare void @yk_fail(ptr)",
@@ -3063,7 +3064,11 @@ function lowerFunction(
       const sym = globalValue.get(v) ?? (mathValue.has(v) ? "Math" : undefined);
       if (sym === undefined) throw new LlvmEmitError("Math is not a value here");
       const key = m.constant(sym);
-      return call("yk_global", `ptr ${key.ptr}, i64 ${key.length}`);
+      // The site's {value, epoch}: its value while no defined global has changed (#1369). (A call:
+      // an operand stays in its block.)
+      const site = `@gsite${m.globals.length}`;
+      m.globals.push(`${site} = internal global [2 x i64] zeroinitializer`);
+      return call("yk_global_site", `ptr ${key.ptr}, i64 ${key.length}, ptr ${site}`);
     }
     if (bigWidth.has(v) && !bigBoxed.has(v)) return boxBig(bigOperand(v));
     const r = fresh();
