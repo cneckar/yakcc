@@ -19,6 +19,19 @@ function later(k: number): number {
   return k * 2;
 }
 
+// A function that calls itself directly: its recursion is its loop, so its reads of an element and
+// a length are inline, as a loop's are (#1369). A string, not an array, takes the runtime's read.
+function firstLong(words: ArrayLike<string>, i: number): string | null {
+  if (i === words.length) return null;
+  const w = words[i] as string;
+  if (w.length > 3) return w;
+  return firstLong(words, i + 1);
+}
+function firstLongOf(words: ArrayLike<string>): string | null {
+  const w = words[0] as string;
+  return w.length > 3 ? w : null;
+}
+
 // A read of the live binding `n` sees every write before it. (Read before a call that writes it, the
 // lowering does not order it yet: #1375.)
 export function probe(k: number): unknown {
@@ -34,5 +47,8 @@ export function probe(k: number): unknown {
     even(k),
     early,
     sooner(k),
+    firstLong(["a", "bb", k > 2 ? "cccc" : "dd", "eeeee"], 0),
+    firstLong("abcd", 0),
+    firstLongOf(["abcd"]),
   ];
 }
