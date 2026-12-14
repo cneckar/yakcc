@@ -143,6 +143,21 @@ describe.skipIf(!canRun("x86_64-linux"))("programs, natively (#1333)", () => {
     );
   }, 600_000);
 
+  it("a direct call of its own module's declaration does not test the binding for its closure; one through an import, which a cycle can leave unset, does (#1369)", () => {
+    const program = programRecord(here("./__fixtures__/program/esm/entry.ts"), here("../../.."));
+    const { ir } = emitNativeModules(program.modules);
+    const body = (moduleEnd: string, name: string): string => {
+      const i = program.modules.findIndex((m) => m.id.endsWith(moduleEnd));
+      const k = program.modules[i]?.statements.findIndex((s) => s.declares[0] === name) ?? -1;
+      const at = ir.indexOf(`define internal i64 @m${i}_s${k}(`);
+      expect(at, `${moduleEnd} ${name}`).toBeGreaterThan(0);
+      return ir.slice(at, ir.indexOf("\n}\n", at));
+    };
+    // (The closure test: the binding's tag compared with a closure's, 65533.)
+    expect(body("esm/entry.ts", "sooner")).not.toContain(", 65533");
+    expect(body("esm/cycle-a.ts", "even")).toContain(", 65533");
+  });
+
   it("record results: a function's object literal read by key without being made (#1369)", async () => {
     const run = nativeProgram("records", here("./__fixtures__/program/records/entry.ts"));
     const calls: [string, unknown[]][] = [

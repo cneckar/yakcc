@@ -474,6 +474,7 @@ function atomFunction(m: ModuleBuilder, atom: string): string {
     },
     write: () => false,
     direct: (name) => (library.has(name) ? atomFunction(m, name) : undefined),
+    set: (name) => library.has(name),
   };
   lowerFunction(m, ecmaScriptView(atomGraph(atom)), fn, { captures: 0 }, scope);
   return fn;
@@ -707,6 +708,12 @@ interface ModuleScope {
    * function its closure's code is, which a call may call directly (#1369). Undefined otherwise.
    */
   readonly direct?: (name: string) => string | undefined;
+  /**
+   * For a direct callee: whether its binding holds its closure before any code that can call it
+   * runs (a declaration of the caller's own module, whose function bindings its evaluation stores
+   * before any of its code runs; an atom's, made when first read). A call of it needs no test.
+   */
+  readonly set?: (name: string) => boolean;
   /** Whether the module binds a name (it shadows a platform global of that name). */
   readonly binds?: (name: string) => boolean;
   /** For a direct callee: the arguments its `.raw` variant takes as a block's bytes and length. */
@@ -4538,6 +4545,7 @@ function lowerFunction(
               read: scope.read,
               write: scope.write,
               ...(scope.direct !== undefined ? { direct: scope.direct } : {}),
+              ...(scope.set !== undefined ? { set: scope.set } : {}),
               // What a direct callee takes and gives, so a call in a closure (a class's method)
               // reaches its number, integer and record variants as a function's does (#1370).
               ...(scope.arity !== undefined ? { arity: scope.arity } : {}),
@@ -6156,10 +6164,13 @@ function lowerFunction(
         !bigArgs.some((x) => rawBlocks.has(resolve(x)))
       ) {
         const fn = operand(ins[0] as ValueId);
-        const tag = fresh();
-        emit(`${tag} = lshr i64 ${fn}, 48`);
-        const isClosure = fresh();
-        emit(`${isClosure} = icmp eq i64 ${tag}, 65533`);
+        let isClosure = "true";
+        if (scope?.set?.(bigName as string) !== true) {
+          const tag = fresh();
+          emit(`${tag} = lshr i64 ${fn}, 48`);
+          isClosure = fresh();
+          emit(`${isClosure} = icmp eq i64 ${tag}, 65533`);
+        }
         const yes = freshLabel("bigdirect");
         const no = freshLabel("bigindirect");
         const join = freshLabel("bigcalled");
@@ -6466,11 +6477,16 @@ function lowerFunction(
       if (direct !== undefined) {
         // A function declaration's own code, called directly when the binding holds its closure (a
         // module not yet evaluated, in a cycle, leaves it undefined: then the generic call's error).
+        // A binding set before any code that calls it runs is not tested (#1369: a hash's loop
+        // tested it for each unit).
         const argv = list(args);
-        const tag = fresh();
-        emit(`${tag} = lshr i64 ${fn}, 48`);
-        const isClosure = fresh();
-        emit(`${isClosure} = icmp eq i64 ${tag}, 65533`);
+        let isClosure = "true";
+        if (scope?.set?.(calleeName as string) !== true) {
+          const tag = fresh();
+          emit(`${tag} = lshr i64 ${fn}, 48`);
+          isClosure = fresh();
+          emit(`${isClosure} = icmp eq i64 ${tag}, 65533`);
+        }
         const yes = freshLabel("direct");
         const no = freshLabel("indirect");
         const join = freshLabel("called");
@@ -9412,6 +9428,7 @@ export function emitNativeModules(
         return true;
       },
       direct: (name) => directOf(i, name),
+      set: (name) => declared[i]?.has(name) === true && directOf(i, name) !== undefined,
       binds: (name) =>
         names.has(name) ||
         (mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)) ||
