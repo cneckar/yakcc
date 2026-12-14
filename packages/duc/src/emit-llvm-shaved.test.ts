@@ -33,7 +33,7 @@ import { shaveCFiles } from "./__fixtures__/c-files.js";
 import { shaveMusl, withMuslInit } from "./__fixtures__/c-musl.js";
 import { canRun, decode, encode, same } from "./__fixtures__/native-harness.js";
 import { V8_BIGINT_METHODS, shaveV8BigInt } from "./atoms/shave-v8.js";
-import { emitNativeModules } from "./emit-llvm-boxed.js";
+import { emitNativeModules, resultRanges } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { withStatics } from "./native-statics.js";
 import { compileObject, compileRuntime } from "./native.js";
@@ -1229,6 +1229,56 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
         want.push([v, i64(-v)]);
       });
       const got = run(calls);
+      const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
+      expect(bad).toEqual([]);
+    }, 300_000);
+  },
+);
+
+describe("a leaf's integer result is its function's result range (#1369)", () => {
+  // V8's Vector::length(), `static_cast<int>(length_)`: its callers' loops compare their counter
+  // with it as integers.
+  it("ranges __ykBigToI32 as an int32, __ykBigToU32 and the narrow loads as uint32s", () => {
+    const ret = (body: string) =>
+      resultRanges(
+        liftAtom(`export function f(p: number): number { return ${body}; }`),
+        () => undefined,
+      ).ret;
+    expect(ret("__ykBigToI32(__ykLoad64(p + 8))")).toBe("i32");
+    expect(ret("__ykBigToU32(__ykLoad64(p))")).toBe("u32");
+    expect(ret("__ykLoad8(p)")).toBe("u32");
+    expect(ret("__ykLoad16(p)")).toBe("u32");
+    expect(ret("__ykLoad32(p)")).toBe("u32");
+    expect(ret("__ykBigToF64(__ykLoad64(p))")).toBeUndefined();
+  });
+});
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
+  "a loop bounded by a call of a leaf's integer result (#1369)",
+  () => {
+    const ATOMS = new Map([
+      [
+        "len",
+        {
+          source:
+            "export function f(p: number): number { return __ykBigToI32(__ykLoad64(p + 8)); }",
+        },
+      ],
+    ]);
+    const DRIVERS: [string, string][] = [
+      [
+        "go",
+        "export function f(n: bigint): unknown { const p = __ykAlloc(16, 8); __ykStore64(p + 8, n); let k = 0; for (let i = 0; i < len(p); i = (i + 1) | 0) k = (k + 1) | 0; return [len(p), k]; }",
+      ],
+    ];
+    it("natively counts as Node does, lengths that wrap included", () => {
+      const run = nativeUnitWith("leaf-ranges", ATOMS, DRIVERS);
+      const ns = [0n, 5n, 6n, 2n ** 31n, 2n ** 32n + 3n, 2n ** 64n - 1n];
+      const want = ns.map((n) => {
+        const l = Number(BigInt.asIntN(32, n));
+        return [l, Math.max(0, l)];
+      });
+      const got = run(ns.map((n) => ["go", [n]] as [string, unknown[]]));
       const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
       expect(bad).toEqual([]);
     }, 300_000);

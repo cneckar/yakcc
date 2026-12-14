@@ -1064,6 +1064,17 @@ function resultRangesOf(
       if (lbl === "CallExpression") {
         const f = producer.get(ins[0] as ValueId);
         if (f?.kind === "diamond-source" && f.diamond?.symbol === "__ykI32Mul") return "i32";
+        // The leaves whose result, if any, is an integer of 32 bits, as the lowering ranges them
+        // (#1369: V8's `Vector::length()`, `static_cast<int>(length_)`, its callers' loop bound).
+        const sym = f?.kind === "diamond-source" ? f.diamond?.symbol : undefined;
+        if (sym === "__ykBigToI32") return "i32";
+        if (
+          sym === "__ykBigToU32" ||
+          sym === "__ykLoad8" ||
+          sym === "__ykLoad16" ||
+          sym === "__ykLoad32"
+        )
+          return "u32";
         const name = freeName(ins[0] as ValueId);
         return name === undefined ? undefined : callee(name)?.ret;
       }
