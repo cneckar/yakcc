@@ -3798,6 +3798,21 @@ function lowerFunction(
   };
   /** The int64 of the integer load memoryAccess made last (#1369), or undefined. */
   let loadInt: string | undefined;
+  /**
+   * An address that is a typed BigInt of 64 bits or fewer made a number (`__ykBigToF64`), not
+   * proved natural (#1369): that BigInt's int64, for memoryAccess's one check in place of the
+   * double's.
+   */
+  const bigAddress = (v: ValueId): string | undefined => {
+    if (naturalInt(v)) return undefined;
+    const p = producer.get(resolve(v));
+    if (p === undefined || leafOf(p) !== "__ykBigToF64" || p.inputs.length !== 2) return undefined;
+    const x = p.inputs[1] as ValueId;
+    if (!isTypedBig(x) || (widthOf(x) as number) > 64) return undefined;
+    const r = fresh();
+    emit(`${r} = trunc i128 ${bigOperand(x)} to i64`);
+    return r;
+  };
   const memoryAccess = (
     /** `u64`: a 64-bit load whose value is its bits as they are (a typed BigInt's low word). */
     mem: { size: number; ty: string; kind: "u" | "u64" | "f64" | "f32"; store: boolean },
@@ -3819,6 +3834,9 @@ function lowerFunction(
     natural = false,
     /** Such an address's int64, when the lowering has it. */
     addrInt?: string,
+    /** The address is a 64-bit BigInt's number (#1369): that BigInt's int64. Below 2^53 and
+     * non-negative it is the number exactly, so the address; else the access is the general one's. */
+    addrBig?: string,
   ): string => {
     m.intrinsics.add("declare double @llvm.fabs.f64(double)");
     let intFast: string | undefined;
@@ -3863,7 +3881,7 @@ function lowerFunction(
       emit(`${p} = getelementptr i8, ptr ${bytes}, i64 ${frame.off}`);
     } else {
       let numbers = "true";
-      if (proven[0] !== true) {
+      if (proven[0] !== true && addrBig === undefined) {
         numbers = fresh();
         emit(`${numbers} = icmp ult i64 ${addr}, ${NUMBER_LIMIT}`);
       }
@@ -3879,7 +3897,10 @@ function lowerFunction(
       const d = fresh();
       emit(`${d} = bitcast i64 ${addr} to double`);
       let ok = "true";
-      if (!natural) {
+      if (addrBig !== undefined && !natural) {
+        ok = fresh();
+        emit(`${ok} = icmp ult i64 ${addrBig}, 9007199254740992`);
+      } else if (!natural) {
         const nonneg = fresh();
         emit(`${nonneg} = fcmp oge double ${d}, 0.0`);
         const below = fresh();
@@ -3900,12 +3921,13 @@ function lowerFunction(
       emit(`br i1 ${likely(ok)}, label %${conv}, label %${slowLabel}`);
       block(conv);
       let i = addrInt as string;
-      if (!natural || addrInt === undefined) {
+      if (addrBig !== undefined && !natural) i = addrBig;
+      else if (!natural || addrInt === undefined) {
         i = fresh();
         emit(`${i} = fptosi double ${d} to i64`);
       }
       let integral = "true";
-      if (!natural) {
+      if (!natural && addrBig === undefined) {
         const back = fresh();
         emit(`${back} = sitofp i64 ${i} to double`);
         integral = fresh();
@@ -4717,6 +4739,7 @@ function lowerFunction(
       naturalInt(ins[1] as ValueId) && intKnown(ins[1] as ValueId)
         ? intOperand(ins[1] as ValueId)
         : undefined,
+      bigAddress(ins[1] as ValueId),
     );
   };
   /** A typed BigInt producer's i128. */
@@ -4854,6 +4877,7 @@ function lowerFunction(
           naturalInt(ins[1] as ValueId) && intKnown(ins[1] as ValueId)
             ? intOperand(ins[1] as ValueId)
             : undefined,
+          bigAddress(ins[1] as ValueId),
         );
         let bits = bits0;
         if (direct !== undefined) {
@@ -6140,6 +6164,7 @@ function lowerFunction(
           naturalInt(ins[1] as ValueId) && intKnown(ins[1] as ValueId)
             ? intOperand(ins[1] as ValueId)
             : undefined,
+          bigAddress(ins[1] as ValueId),
         );
         const i2 = loadInt;
         const normalEnd = currentLabel();
@@ -6175,6 +6200,7 @@ function lowerFunction(
             naturalInt(ins[1] as ValueId) && intKnown(ins[1] as ValueId)
               ? intOperand(ins[1] as ValueId)
               : undefined,
+            bigAddress(ins[1] as ValueId),
           ),
         );
         if (loadInt !== undefined && numRange.has(resolve(out as ValueId)))
