@@ -74,6 +74,30 @@ each; it is for checking that the suite works, and its numbers are not results.
 
 ## Results
 
+### x86-64 Linux, 2026-12-14, after cneckar/yakcc#2112
+
+This is the same machine and Node as the runs below, on main after cneckar/yakcc#2112. Between the two runs: a direct call within a module no longer tests its binding (#2108), small numeric functions get number clones (#2109), a template's pieces are appended with one reservation, each made flat once (#2110, #2112), and a function that calls itself keeps a loop's inline paths (#2111). Each figure is the median of 5 runs. The data is in `results/results-linux-x64-2026-12-14.json`.
+
+| Program | Native | Node | C | ×Node | ×C | Peak memory, native / Node | Size, stripped |
+|---|---|---|---|---|---|---|---|
+| integer-math (16 MiB) | 499 ms | 393 ms | 112 ms | 1.27 | 4.46 | 37 / 59 MiB | 9.1 MiB |
+| json (200,000 records) | 1891 ms | 1020 ms | 239 ms | 1.85 | 7.92 | 343 / 400 MiB | 9.1 MiB |
+| http-routing (5,000 routes, 1M lookups) | 1464 ms | 935 ms | 546 ms | 1.57 | 2.68 | 56 / 81 MiB | 9.1 MiB |
+| contract-id-cli (500 specs) | 84 ms | 134 ms | – | 0.63 | – | 46 / 73 MiB | 9.4 MiB |
+
+Startup was 3.8 ms native against 23.8 ms for Node (0.16×). The programs are 8.8% of Node's 104.2 MiB (9.0% for contract-id-cli). The one-line program built in 105 s cold and in 0.4 s warm.
+
+| Bar | Verdict |
+|---|---|
+| 0 Output equals Node's | **Pass**, on every program |
+| 1 ≤ 2× Node | **Pass**: json 1.85×, http-routing 1.57× |
+| 2 ≤ 10× C | **Pass**: json 7.92× is the most |
+| 3 Peak memory ≤ Node's | **Pass**: json 343 against 400 MiB |
+| 4 Startup ≤ ¼ of Node's | **Pass** (0.16×) |
+| 5 Size ≤ 10% of Node's | **Pass**: 9.0% at most |
+
+Every bar passes. http-routing's instructions at 300K lookups went from 3,439M to 2,888M (16% fewer) between the two runs, and the programs are about 0.9 MiB smaller. json, at 1.85×, still has the least margin on bar 1.
+
 ### x86-64 Linux, 2026-12-13, after cneckar/yakcc#2106
 
 This is the same machine and Node as the run below, on main after cneckar/yakcc#2106 (an array's `.length` and a Map's `get` on their fast paths, one-byte string builders, templates appended in pieces). Each figure is the median of 5 runs. The data is in `results/results-linux-x64-2026-12-13-after-2106.json`.
