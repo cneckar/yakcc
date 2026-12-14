@@ -656,8 +656,10 @@ static void gc_report(void) {
   fprintf(stderr, "yk gc: %zu collections, %zu bytes live after the last, %zu pages in use\n",
           gc_count, gc_live_last, gc_top);
 }
+static void number_string_cache_flush(void);
 static void gc_collect(void) {
   gc_count++;
+  number_string_cache_flush();
   gc_mark_roots();
   gc_sweep_coroutines();
   for (size_t c = 0; c < GC_NCLASS; c++) gc_free[c] = NULL;
@@ -1225,13 +1227,30 @@ static yk concat(yk_string *a, yk_string *b) {
 #define V8_DOUBLE_TO_CSTRING _ZN2v88internal15DoubleToCStringEdNS_4base6VectorIcEE
 #define V8_INT_TO_CSTRING _ZN2v88internal12IntToCStringEiNS_4base6VectorIcEE
 #define V8_DOUBLE_TO_RADIX_CSTRING _ZN2v88internal20DoubleToRadixCStringEdi
+/* V8's number-string cache (Factory::NumberToString, #1369): a number's string at the slot its
+   value picks, a Smi's by its value and a heap number's by its bits' halves, as V8's
+   NumberToStringCacheHash does, at its largest size (16384 entries), and emptied before each
+   collection, as V8 flushes it in a mark-compact's prologue (so it keeps no string alive). */
+#define NUMBER_STRING_CACHE 16384
+static struct {
+  uint64_t bits;
+  yk value;
+} number_string_cache[NUMBER_STRING_CACHE];
+static void number_string_cache_flush(void) { memset(number_string_cache, 0, sizeof number_string_cache); }
 static yk number_to_string(double d) {
   char buf[100]; /* V8's kNumberToStringBufferSize */
   v8_vector v = v8v(buf, sizeof buf);
   int32_t i = (int32_t)d;
-  if (d == d && d >= -2147483648.0 && d <= 2147483647.0 && (double)i == d && !(d == 0 && signbit(d)))
-    return ascii(v8str(V8_(V8_INT_TO_CSTRING, v8i(i), v8p(&v))));
-  return ascii(v8str(V8_(V8_DOUBLE_TO_CSTRING, yk_number(d), v8p(&v))));
+  uint64_t bits;
+  memcpy(&bits, &d, sizeof bits);
+  int smi = d == d && d >= -2147483648.0 && d <= 2147483647.0 && (double)i == d && !(d == 0 && signbit(d));
+  uint32_t at = (smi ? (uint32_t)i : (uint32_t)bits ^ (uint32_t)(bits >> 32)) & (NUMBER_STRING_CACHE - 1);
+  if (number_string_cache[at].value != 0 && number_string_cache[at].bits == bits) return number_string_cache[at].value;
+  yk r = smi ? ascii(v8str(V8_(V8_INT_TO_CSTRING, v8i(i), v8p(&v))))
+             : ascii(v8str(V8_(V8_DOUBLE_TO_CSTRING, yk_number(d), v8p(&v))));
+  number_string_cache[at].bits = bits;
+  number_string_cache[at].value = r;
+  return r;
 }
 
 static yk to_string(yk v);
