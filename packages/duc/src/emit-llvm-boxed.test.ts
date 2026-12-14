@@ -739,6 +739,21 @@ describe.skipIf(!canRun("x86_64-linux"))("async functions and promises, natively
     });
     expect(disagreements(source, inputs)).toEqual([]);
   }, 180_000);
+  it("tests typeof's operand where typeof is only compared with a string literal, making no string (#1369)", () => {
+    const only = emitLlvmBoxed(
+      liftAtom(
+        "export function f(v, w) { return [typeof v === 'number', 'object' !== typeof w, typeof v === 'bigint', typeof w === 'nope']; }",
+      ),
+    ).ir;
+    expect(only).not.toContain("@yk_typeof(");
+    expect(only).not.toContain("@yk_seq(");
+    expect(only).toContain("@yk_typeof_index(");
+    // Read as a value too: its string made where it is read.
+    const read = emitLlvmBoxed(
+      liftAtom("export function f(v) { const t = typeof v; return [t === 'number', t]; }"),
+    ).ir;
+    expect(read).toContain("call i64 @yk_typeof(");
+  });
   it("computes what Node computes: the runtime's bitwise operators on numbers (a compact function's calls)", () => {
     const source =
       "export function f(n, s) { const v = typeof n === 'number' ? n : 7; const w = typeof s === 'number' ? s : 3; const o = { a: s, b: [s, s], c: { d: s }, e: String(s), g: [o0(), s] }; function o0() { return { k: s, l: [s], m: { n: s } }; } const p = { x: o.a, y: o.b, z: o.c.d, t: typeof s, u: s === o.a, k: Object.keys(o), q: [o, o.g, o.e], r: { o }, h: o.c, i: o.b[0], j: o.g[1] }; return [v & w, v | w, v ^ w, v << w, v >> w, v >>> w, ~v, p.t, p.k.length]; }";
