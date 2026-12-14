@@ -2282,6 +2282,17 @@ function lowerFunction(
       if (x === undefined || k !== 0) return undefined;
       return p.label === ">>>" ? x >>> 0 : x | 0;
     }
+    // raise-c's pointer scale, `(1 * 2)`: two literals' + - *, a double operation as at run time.
+    if (
+      p?.kind === "op" &&
+      (p.label === "*" || p.label === "+" || p.label === "-") &&
+      p.inputs.length === 2
+    ) {
+      const x = literalNumber(p.inputs[0] as ValueId);
+      const y = literalNumber(p.inputs[1] as ValueId);
+      if (x === undefined || y === undefined) return undefined;
+      return p.label === "*" ? x * y : p.label === "+" ? x + y : x - y;
+    }
     return undefined;
   };
   {
@@ -4670,7 +4681,69 @@ function lowerFunction(
    * (#1516): a number that is an integer within 2^63 is its int64, with no BigInt made; anything
    * else, the runtime's conversions (a larger integer exactly; a fraction, their RangeError).
    */
-  const int64OfNumber = (x: string, unsigned: boolean): string => {
+  /**
+   * A number that is a typed BigInt of at most 64 bits made a number, plus or minus an int32 (or
+   * that number alone): the BigInt's int64 and the int32's (#1369: raise-c's `p + 2` of a pointer
+   * loaded as a BigInt). Below 2^52 in magnitude the number is exactly their sum.
+   */
+  const bigSum = (v: ValueId): { big: ValueId; k?: ValueId; neg: boolean } | undefined => {
+    const asBig = (u: ValueId): ValueId | undefined => {
+      const p = producer.get(resolve(u));
+      if (p === undefined || leafOf(p) !== "__ykBigToF64" || p.inputs.length !== 2)
+        return undefined;
+      const x = p.inputs[1] as ValueId;
+      return isTypedBig(x) && (widthOf(x) as number) <= 64 ? x : undefined;
+    };
+    const alone = asBig(v);
+    if (alone !== undefined) return { big: alone, neg: false };
+    const p = producer.get(resolve(v));
+    if (p?.kind !== "op" || (p.label !== "+" && p.label !== "-") || p.inputs.length !== 2)
+      return undefined;
+    const [a, b] = p.inputs as readonly ValueId[];
+    const small = (u: ValueId): boolean => {
+      const lit = intLiteral(u);
+      if (lit !== undefined) return lit < 2 ** 31;
+      return rangeOf(u) === "i32" && intKnown(u);
+    };
+    const ba = asBig(a as ValueId);
+    if (ba !== undefined && small(b as ValueId))
+      return { big: ba, k: b as ValueId, neg: p.label === "-" };
+    const bb = p.label === "+" ? asBig(b as ValueId) : undefined;
+    if (bb !== undefined && small(a as ValueId)) return { big: bb, k: a as ValueId, neg: false };
+    return undefined;
+  };
+  const int64OfNumber = (x: string, unsigned: boolean, v?: ValueId): string => {
+    const sum = v === undefined ? undefined : bigSum(v);
+    if (sum !== undefined) {
+      // Below 2^52 in magnitude: the int64s' sum, exact as the double's; else the general path.
+      const y = fresh();
+      emit(`${y} = trunc i128 ${bigOperand(sum.big)} to i64`);
+      let i = y;
+      if (sum.k !== undefined) {
+        i = fresh();
+        emit(`${i} = ${sum.neg ? "sub" : "add"} i64 ${y}, ${intOperand(sum.k)}`);
+      }
+      const biased = fresh();
+      emit(`${biased} = add i64 ${y}, 4503599627370496`);
+      const ok = fresh();
+      emit(`${ok} = icmp ult i64 ${biased}, 9007199254740992`);
+      const fastL = freshLabel("bsfast");
+      const genL = freshLabel("bsgen");
+      const joinL = freshLabel("bsjoin");
+      emit(`br i1 ${likely(ok)}, label %${fastL}, label %${genL}`);
+      block(fastL);
+      const w = fresh();
+      emit(`${w} = ${unsigned ? "zext" : "sext"} i64 ${i} to i128`);
+      emit(`br label %${joinL}`);
+      block(genL);
+      const g = int64OfNumber(x, unsigned);
+      const genEnd = currentLabel();
+      emit(`br label %${joinL}`);
+      block(joinL);
+      const r = fresh();
+      emit(`${r} = phi i128 [ ${w}, %${fastL} ], [ ${g}, %${genEnd} ]`);
+      return r;
+    }
     const isNum = fresh();
     emit(`${isNum} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
     const d = fresh();
@@ -4773,7 +4846,7 @@ function lowerFunction(
           return r;
         }
         // raise-c's integer of a number (`__ykI64(__ykNumToBig(p))`, an address).
-        return int64OfNumber(operand(x), leaf === "__ykU64");
+        return int64OfNumber(operand(x), leaf === "__ykU64", x);
       }
       if (leaf === "__ykNumToBig" && wrappedBig.has(resolve(n.outputs[0] as ValueId))) {
         // Only ever read modulo 2^64 (onlyLow64): its int64, wrapped; a number the proof ranges, its
@@ -4782,7 +4855,7 @@ function lowerFunction(
           emit(`${r} = sext i64 ${intOperand(a)} to i128`);
           return r;
         }
-        return int64OfNumber(operand(a), false);
+        return int64OfNumber(operand(a), false, a);
       }
       if (leaf === "__ykStore64") {
         // A typed BigInt stored: its low 64 bits; the store's value is the value stored.

@@ -1411,6 +1411,77 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
 );
 
 describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
+  "a 64-bit BigInt's number plus an integer, a BigInt again (#1369)",
+  () => {
+    // V8's `++*current` in InternalStringToDouble, as raise-c gives it: the pointer loaded, made a
+    // number, scaled by its element's size, and stored back as a BigInt.
+    const ATOMS = new Map([
+      [
+        "inc",
+        {
+          source:
+            "export function f(cp: number): void { let __t1 = 0; ((__t1 = cp), __ykBigToF64(__ykI64(__ykStore64(__t1, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t1))) + (1 * 2))))))); }",
+        },
+      ],
+      [
+        "dec",
+        {
+          source:
+            "export function f(cp: number): void { __ykStore64(cp, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(cp))) - 3))); }",
+        },
+      ],
+    ]);
+    const DRIVERS: [string, string][] = [
+      [
+        "go",
+        "export function f(y: bigint, n: number): unknown { const cp = __ykAlloc(8, 8); __ykStore64(cp, y); for (let k = 0; k < n; k = (k + 1) | 0) { inc(cp); inc(cp); dec(cp); } return __ykLoad64(cp); }",
+      ],
+    ];
+
+    it("adds the int64s, with no conversion of the sum's double", () => {
+      const statements = [...ATOMS].map(([n, a]) => ({
+        kind: "function" as const,
+        declares: [n],
+        graph: liftAtom(a.source),
+      }));
+      const ir = emitNativeModules([{ id: "i.js", statements }]).irParts.join("\n");
+      for (const [fn, op] of [
+        ["m0_s0", "add i64 %\\S+, 2"],
+        ["m0_s1", "sub i64 %\\S+, 3"],
+      ] as const) {
+        const start = ir.indexOf(`define internal i64 @${fn}(`);
+        const body = ir.slice(start, ir.indexOf("\n}\n", start));
+        expect(start).toBeGreaterThan(-1);
+        expect(body).toMatch(new RegExp(op));
+        expect(body).toMatch(/icmp ult i64 %\S+, 9007199254740992/);
+      }
+    });
+
+    it("natively equals Node, past 2^52 and below zero included", () => {
+      const run = nativeUnitWith("big-sum", ATOMS, DRIVERS);
+      const step = (y: bigint, k: number): bigint =>
+        BigInt.asUintN(64, BigInt(Number(BigInt.asIntN(64, y)) + k));
+      const cases: [bigint, number][] = [
+        [0n, 0],
+        [1000n, 5],
+        [2n ** 52n - 4n, 3],
+        [2n ** 60n + 1n, 2],
+        [2n ** 64n - 5n, 4],
+        [2n ** 63n, 1],
+      ];
+      const want = cases.map(([y, n]) => {
+        let v = BigInt.asUintN(64, y);
+        for (let k = 0; k < n; k++) v = step(step(step(v, 2), 2), -3);
+        return v;
+      });
+      const got = run(cases.map(([y, n]) => ["go", [y, n]] as [string, unknown[]]));
+      const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
+      expect(bad).toEqual([]);
+    }, 300_000);
+  },
+);
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
   "a BigInt parameter passed on, typed end to end (#2025)",
   () => {
     // V8's Tagged<T>(Address) constructors: each passes the address on to the next, the last stores
