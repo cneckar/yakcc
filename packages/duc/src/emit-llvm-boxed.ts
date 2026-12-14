@@ -3136,7 +3136,24 @@ function lowerFunction(
   // A loop's body is where a function's time goes: there a compact function's operations keep their
   // inline fast paths too (#1369).
   const loopBodies = g.nodes.flatMap((n) => (n.loop !== undefined ? [`${n.loop.id}.b`] : []));
+  // So is all of a function that calls itself directly: its recursion is its loop (#1369: a trie's
+  // match read `segments[i]` and `segments.length` through the runtime on every step).
+  // (Asked once its operations are lowered: a closure's module captures are named by then.)
+  let selfRecursive: boolean | undefined;
+  const isSelfRecursive = (): boolean => {
+    if (selfRecursive === undefined)
+      selfRecursive =
+        closure !== undefined &&
+        g.nodes.some((n) => {
+          if (n.kind !== "op" || n.label !== "CallExpression") return false;
+          const callee = freeValue.get(resolve(n.inputs[0] as ValueId));
+          const t = callee !== undefined ? scope?.direct?.(callee) : undefined;
+          return t !== undefined && (name === t || name.startsWith(`${t}.`));
+        });
+    return selfRecursive;
+  };
   const inLoop = (n: DucNode | undefined): boolean => {
+    if (isSelfRecursive()) return true;
     const r = n?.region;
     return r !== undefined && loopBodies.some((b) => r === b || r.startsWith(`${b}/`));
   };

@@ -160,6 +160,10 @@ describe.skipIf(!canRun("x86_64-linux"))("programs, natively (#1333)", () => {
     // (The closure test: the binding's tag compared with a closure's, 65533.)
     expect(body("esm/entry.ts", "sooner")).not.toContain(", 65533");
     expect(body("esm/cycle-a.ts", "even")).toContain(", 65533");
+    // A function that calls itself reads an element inline (its array test, `getarr`), as a loop
+    // does; one that does not, with no loop, calls the runtime's read (#1369).
+    expect(body("esm/entry.ts", "firstLong")).toContain("getarr");
+    expect(body("esm/entry.ts", "firstLongOf")).not.toContain("getarr");
   });
 
   it("record results: a function's object literal read by key without being made (#1369)", async () => {
