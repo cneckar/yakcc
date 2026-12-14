@@ -1781,19 +1781,24 @@ yk yk_sb_finish(yk h) {
 
 /* typeof's result: one string per type, made once. */
 static yk function_prototype_made = 0; /* Function.prototype, once made (intrinsic_proto) */
+/* typeof's answer as its index: number, string, boolean, undefined, function, bigint, symbol, object
+   (0 to 7); `typeof x === "number"` compares it, making no string (#1369). */
+int32_t yk_typeof_index(yk v) {
+  if (is_number(v)) return 0;
+  if (is_string(v)) return 1;
+  if (is_bool(v)) return 2;
+  if (v == YK_UNDEFINED) return 3;
+  if (is_closure(v)) return 4;
+  if (is_bigint(v)) return 5;
+  if (is_symbol(v)) return 6;
+  if (v != 0 && v == function_prototype_made) return 4; /* Function.prototype is callable */
+  return 7;
+}
 yk yk_typeof(yk v) {
   static yk made[8]; /* each made once (the collector sees this table) */
-#define YK_TYPE(k, s) (made[k] != 0 ? made[k] : (made[k] = interned(s, sizeof s - 1)))
-  if (is_number(v)) return YK_TYPE(0, "number");
-  if (is_string(v)) return YK_TYPE(1, "string");
-  if (is_bool(v)) return YK_TYPE(2, "boolean");
-  if (v == YK_UNDEFINED) return YK_TYPE(3, "undefined");
-  if (is_closure(v)) return YK_TYPE(4, "function");
-  if (is_bigint(v)) return YK_TYPE(5, "bigint");
-  if (is_symbol(v)) return YK_TYPE(6, "symbol");
-  if (v != 0 && v == function_prototype_made) return YK_TYPE(4, "function"); /* Function.prototype is callable */
-  return YK_TYPE(7, "object");
-#undef YK_TYPE
+  static const char *const names[8] = {"number", "string", "boolean", "undefined", "function", "bigint", "symbol", "object"};
+  int32_t k = yk_typeof_index(v);
+  return made[k] != 0 ? made[k] : (made[k] = interned(names[k], strlen(names[k])));
 }
 
 /* Bytes copied where most are a few (#2025: a template's pieces, "/" and a word): inline up to 16,

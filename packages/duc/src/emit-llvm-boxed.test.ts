@@ -465,6 +465,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "typeof compared with a string literal, either side, === and !==: every type, Function.prototype, a callable Proxy, a name typeof never gives; and typeof read as a value too (#1369)",
+    "export function f(a, b) { const vs = [1, -0, NaN, 'x', '', true, false, undefined, null, () => 0, class {}, 10n, Symbol('s'), {}, [], Function.prototype, new Proxy(function () {}, {}), new Proxy({}, {}), a]; const names = ['number', 'string', 'boolean', 'undefined', 'function', 'bigint', 'symbol', 'object', 'foo', '']; const r = []; for (const v of vs) { r.push([typeof v === 'number', 'string' === typeof v, typeof v !== 'boolean', typeof v === 'undefined', typeof v === 'function', typeof v === 'bigint', typeof v === 'symbol', typeof v === 'object', typeof v === 'foo', typeof v !== '', typeof v === \"object\"].map(Number).join('')); const t = typeof v; r.push(t, t === 'object'); } let n = 0; for (let i = 0; i < 2000; i++) { const v = vs[i % vs.length]; if (typeof v === 'number') n += 1; else if (typeof v === 'string') n += 10; else if (typeof v !== 'object') n += 100; } return [r, n, names.length]; }",
+    2,
+  ],
+  [
     "a function's own method from one call site: Array.isArray, a function's own, replaced, deleted, a getter, a non-function, a Proxy's, a class's static and its subclass's inherited one (#1369)",
     "export function f(a, b) { const G = function () {}; G.isArray = (x) => 'own:' + typeof x; const H = function () {}; Object.defineProperty(H, 'isArray', { get() { return (x) => 'got:' + x; } }); const N = function () {}; N.isArray = 3; const P = new Proxy(function () {}, { get: (t, k) => (x) => 'proxy:' + String(k) + x }); class S { static isArray(x) { return 'static:' + x; } } class T extends S {} const site = (F, x) => { try { return F.isArray(x); } catch (e) { return e.name; } }; const r = []; for (let i = 0; i < 4; i++) { for (const F of [Array, G, Array, H, N, P, S, T, Array]) r.push(site(F, i % 2 ? [i] : i)); if (i === 1) G.isArray = function (x) { return 'replaced:' + (this === G) + x; }; if (i === 2) { delete G.isArray; S.isArray = (x) => 'restatic:' + x; } } return [r, a, b]; }",
     2,
@@ -734,6 +739,21 @@ describe.skipIf(!canRun("x86_64-linux"))("async functions and promises, natively
     });
     expect(disagreements(source, inputs)).toEqual([]);
   }, 180_000);
+  it("tests typeof's operand where typeof is only compared with a string literal, making no string (#1369)", () => {
+    const only = emitLlvmBoxed(
+      liftAtom(
+        "export function f(v, w) { return [typeof v === 'number', 'object' !== typeof w, typeof v === 'bigint', typeof w === 'nope']; }",
+      ),
+    ).ir;
+    expect(only).not.toContain("@yk_typeof(");
+    expect(only).not.toContain("@yk_seq(");
+    expect(only).toContain("@yk_typeof_index(");
+    // Read as a value too: its string made where it is read.
+    const read = emitLlvmBoxed(
+      liftAtom("export function f(v) { const t = typeof v; return [t === 'number', t]; }"),
+    ).ir;
+    expect(read).toContain("call i64 @yk_typeof(");
+  });
   it("computes what Node computes: the runtime's bitwise operators on numbers (a compact function's calls)", () => {
     const source =
       "export function f(n, s) { const v = typeof n === 'number' ? n : 7; const w = typeof s === 'number' ? s : 3; const o = { a: s, b: [s, s], c: { d: s }, e: String(s), g: [o0(), s] }; function o0() { return { k: s, l: [s], m: { n: s } }; } const p = { x: o.a, y: o.b, z: o.c.d, t: typeof s, u: s === o.a, k: Object.keys(o), q: [o, o.g, o.e], r: { o }, h: o.c, i: o.b[0], j: o.g[1] }; return [v & w, v | w, v ^ w, v << w, v >> w, v >>> w, ~v, p.t, p.k.length]; }";
