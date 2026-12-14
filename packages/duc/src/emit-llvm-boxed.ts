@@ -1232,9 +1232,10 @@ const VERSION_GAIN_MIN = 8;
 /**
  * A BigInt parameter only stored or passed on (#2025): worth a `.big` clone in a function of at
  * most this many operations, an accessor or constructor (V8's `Tagged<T>(Address)` chain, 4 to 13
- * each). Larger ones' clones cost B17's size bar more than they give its speed.
+ * each; `Vector<T>(T*, size_t)`, 14, which StringToDouble's every SubVector made a BigInt for,
+ * #1369). Larger ones' clones cost B17's size bar more than they give its speed.
  */
-const PASS_CLONE_NODES_MAX = 13;
+const PASS_CLONE_NODES_MAX = 16;
 
 /**
  * How a function's result is a BigInt of 64 bits (#2025), when its one result is always one: made
