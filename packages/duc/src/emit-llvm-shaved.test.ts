@@ -1349,6 +1349,68 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
 );
 
 describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
+  "an address that is a 64-bit BigInt's number (#1369)",
+  () => {
+    // V8's `*current` in InternalStringToDouble, as raise-c gives it: the pointer a 64-bit load's,
+    // made a number, then the address of a 16-bit load or store.
+    const ATOMS = new Map([
+      [
+        "peek",
+        {
+          source:
+            "export function f(cp: number): number { return __ykLoad16(__ykBigToF64(__ykI64(__ykLoad64(cp)))); }",
+        },
+      ],
+      [
+        "poke",
+        {
+          source:
+            "export function f(cp: number, v: number): void { __ykStore16(__ykBigToF64(__ykI64(__ykLoad64(cp))), v); }",
+        },
+      ],
+    ]);
+    const DRIVERS: [string, string][] = [
+      [
+        "go",
+        "export function f(n: number): unknown { const buf = __ykAlloc(64, 8); const cp = __ykAlloc(8, 8); let sum = 0; for (let k = 0; k < n; k = (k + 1) | 0) { __ykStore64(cp, __ykNumToBig(buf + 2 * k)); poke(cp, (1000 + k * 37) * 3); sum = sum + peek(cp); } return sum; }",
+      ],
+    ];
+
+    it("checks the BigInt's int64 once, with no conversion to a double and back", () => {
+      const statements = [...ATOMS].map(([n, a]) => ({
+        kind: "function" as const,
+        declares: [n],
+        graph: liftAtom(a.source),
+      }));
+      const ir = emitNativeModules([{ id: "a.js", statements }]).irParts.join("\n");
+      // poke's body is its number clone's (both its parameters numbers).
+      for (const fn of ["m0_s0", "m0_s1.num"]) {
+        const start = ir.indexOf(`define internal i64 @${fn}(`);
+        const body = ir.slice(start, ir.indexOf("\n}\n", start));
+        expect(start).toBeGreaterThan(-1);
+        expect(body).toMatch(/icmp ult i64 %\S+, 9007199254740992/);
+        // The double's range check is the 64-bit load's alone (its address `cp`, a number).
+        expect(body.match(/fcmp oge double %\S+, 0\.0/g)?.length).toBe(1);
+        expect(body.match(/fptosi double/g)?.length).toBe(fn === "m0_s0" ? 1 : 2);
+      }
+    });
+
+    it("natively reads and writes what Node does", () => {
+      const run = nativeUnitWith("big-address", ATOMS, DRIVERS);
+      const ns = [0, 1, 5, 32];
+      const want = ns.map((n) => {
+        let r = 0;
+        for (let k = 0; k < n; k++) r += ((1000 + k * 37) * 3) & 0xffff;
+        return r;
+      });
+      const got = run(ns.map((n) => ["go", [n]] as [string, unknown[]]));
+      const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
+      expect(bad).toEqual([]);
+    }, 300_000);
+  },
+);
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
   "a BigInt parameter passed on, typed end to end (#2025)",
   () => {
     // V8's Tagged<T>(Address) constructors: each passes the address on to the next, the last stores
