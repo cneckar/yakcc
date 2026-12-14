@@ -627,6 +627,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     "export function f(a, b) { const g = () => 0; const h = function own() {}; const o = { p: () => 1, 'a-b': function () {}, [Symbol.iterator]: () => 2, [Symbol()]: () => 3, ['k' + typeof a]: () => 4, q: function named() {} }; const C = class {}; class D {} const E = class Own {}; const pass = (x) => x; const anon = pass(() => 5); const ks = Object.getOwnPropertySymbols(o); return [g.name, h.name, o.p.name, o['a-b'].name, o[Symbol.iterator].name, o[ks[1]].name, o['k' + typeof a].name, o.q.name, C.name, D.name, E.name, anon.name, pass.name, String(a) + b]; }",
     2,
   ],
+  [
+    "a small function of two numeric operations lowered as numeric work, V8's BitField encode: numbers of every range, and any other value (a string, a BigInt mixed, an object) taking its own operation (#1369)",
+    "export function f(a, b) { return (a << b) >>> 0; }",
+    2,
+  ],
 ];
 
 describe.skipIf(!canRun("x86_64-linux"))("boxed values, natively on this host (#1292)", () => {

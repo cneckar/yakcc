@@ -1149,6 +1149,8 @@ const SMALL_CLONE = 200;
  * within run-to-run spread, and at 60 the size passes (at 100, 10.6 MiB against 10.42). SQLite's
  * VDBE (25,000 operations), its parser's reduce and its planner's are lowered once each.
  */
+/** A function of at most this many nodes with any numeric work is lowered as numeric (#1369). */
+const SMALL_NUMERIC_NODES = 16;
 const CLONE_NODES_MAX = 60;
 /** An array a loop's typed copy reads at indices from `lo` to `hi`, and writes below `top`. */
 /** A guarded typed array's elements' address and length, and whether it is a Uint32Array. */
@@ -3123,7 +3125,12 @@ function lowerFunction(
       const callee = n.label === "CallExpression" ? memberOf(n.inputs[0] as ValueId) : undefined;
       return callee !== undefined && isMath(callee.node.inputs[0] as ValueId);
     }).length;
-    return work >= 4 && work * 12 >= g.nodes.length;
+    // (Or a small function that is mostly such work, V8's BitField<…>::encode, `(v << 2) >>> 0`:
+    // its callers pass it numbers, and the runtime's operation costs it more than its body, #1369.)
+    return (
+      (work >= 4 || (work >= 1 && g.nodes.length <= SMALL_NUMERIC_NODES)) &&
+      work * 12 >= g.nodes.length
+    );
   })();
   const compact = !numericWork && numberParams === undefined;
   // A loop's body is where a function's time goes: there a compact function's operations keep their
