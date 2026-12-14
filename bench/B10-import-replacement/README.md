@@ -152,18 +152,19 @@ Bars from #2124 (stated there before the run): arm A at most arm B on all 15 tas
 | parse-rfc3339-datetime | 478 | 18 | 18 | 0 | 0 | 1.00 |
 | rate-limit-sliding-window | 16 | 15 | 15 | 0 | 0 | 1.00 |
 | semver-range-satisfies | 119 | 76 | 76 | 0 | 0 | 1.00 |
-| uuid-v4-generate-validate | 38 | — | — | — | — | emit fails |
+| uuid-v4-generate-validate | 38 | 5 | 5 | 0 | 0 | 1.00 |
 | validate-rfc5321-email | 511 | 23 | 23 | 0 | 0 | 1.00 |
 | validate-string-min-max | 431 | 443 | 443 | 0 | 0 | 1.00 |
 | verify-jwt-hs256 | 278 | 206 | 206 | 0 | 0 | 1.00 |
 
-- **At most the package: 13 of 15, a miss.**
-  - zod's arm A is 443 against 431. All 443 are zod's own functions: `z` reaches every class
-    through its namespace object, and arm B counts what the task file reaches of the package.
-  - uuid's emit fails, a regression since 2026-12-12: "the statement 8ff041ecff96 is in 2 modules
-    (`dist/cjs-browser/v4.js`, `dist/cjs/v4.js`), and which one 121a3f9187f8 reads is not known".
-    The root is found by its hash, and the same `v4` is in both builds.
-- **Within 1.25× of (a): 14 of 15, a pass.** On every task that emits, arm A is (a): the lift and
+- **At most the package: 14 of 15, a miss.** zod's arm A is 443 against 431. All 443 are zod's own
+  functions: `z` reaches every class through its namespace object, and arm B counts what the task
+  file reaches of the package.
+- uuid's `v4` is the same atom in `dist/cjs/v4.js` and `dist/cjs-browser/v4.js`, so its hash does
+  not say which module's names it reads, and emit refuses it ("which one … reads is not known").
+  The harness now names such a root by its catalog id in the file `require("uuid")` reaches
+  (`uuid@11.1.1/dist/cjs/v4.js#v4`, recorded as `root_id`).
+- **Within 1.25× of (a): 15 of 15, a pass.** On every task, arm A is (a): the lift and
   the loader add nothing, (b) and (c) are 0, and no runtime is imported. verify-jwt-hs256 is 206,
   down from 413.
 - **The 90% bar: 5 of 15, a miss**, the same five tasks as before. What is left is the package's
