@@ -550,7 +550,7 @@ describe("collectClosure (#1651)", () => {
     );
   });
 
-  it("a module runs in its loader: the wrapper's names assignable, declaring one refused (#1958)", async () => {
+  it("a module runs as a block of its own: the wrapper's names assignable, declaring one refused (#1958, #2124)", async () => {
     // semver's `exports = module.exports = {}`; and a module declaring `exports`, which Node binds
     // to the wrapper's own, refused.
     const A = contract("assigns", [], "unknown");
@@ -589,10 +589,12 @@ describe("collectClosure (#1651)", () => {
     expect(() => emitClosure(refused, "ts")).toThrow(/declares exports, the CommonJS wrapper's/);
     const closure = await collectClosure(registry, [{ specHash: specHash(MAIN), graphRoot: m }]);
     const text = String(emitClosure(closure, "ts")[0]?.contents);
-    // One shared require, and no getter for a name nothing outside its module reads.
-    expect(text.match(/function __yk_require\(/g)).toHaveLength(1);
-    // Only the root's name, which the closure exports, has a getter.
-    expect(text.match(/Object\.defineProperties/g)).toHaveLength(1);
+    // Each module is a block of one scope (#2124): no loader, no require table, and no getter,
+    // since no name here is reassigned after its export.
+    expect(text).not.toMatch(/__yk_require|Object\.defineProperties/);
+    // A module required twice runs once: its body is written once.
+    expect(text.match(/\{ "v": \(3\) \}/g)).toHaveLength(1);
+    expect(text.match(/\(600\)/g)).toHaveLength(1);
     const file = join(work, "wrapper.ts");
     writeFileSync(file, text);
     const out = (await import(pathToFileURL(file).href)) as { x: unknown };
