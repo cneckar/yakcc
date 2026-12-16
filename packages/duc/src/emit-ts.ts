@@ -38,6 +38,22 @@ import {
 import { RUNTIME_MODULE } from "./runtime.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, NodeId, ValueId } from "./types.js";
 
+/**
+ * A class field's initializer that is one expression: its body `return E;`, or `const $v = E;` then
+ * `return $v;`, E on one line making no function or class. Undefined for any other body.
+ */
+function fieldValue(body: readonly string[]): string | undefined {
+  const lines = body.map((l) => l.trim());
+  let value: string | undefined;
+  if (lines.length === 1) value = /^return (.+);$/.exec(lines[0] as string)?.[1];
+  else if (lines.length === 2) {
+    const c = /^const ([\w$]+) = (.+);$/.exec(lines[0] as string);
+    if (c !== null && lines[1] === `return ${c[1]};`) value = c[2];
+  }
+  if (value === undefined || /\bfunction\b|=>|\bclass\b/.test(value)) return undefined;
+  return value;
+}
+
 /** A function's lines, a block's own lines nested (indented when written out). */
 type Lines = (string | { readonly indented: Lines })[];
 
@@ -164,6 +180,11 @@ export function emitTypeScript(
      * is refused.
      */
     readonly requires?: (specifier: string, topLevel: boolean) => RequireWritten;
+    /**
+     * A probe's emit (#2022 rule 7): each function the graph makes is given a non-enumerable
+     * `__yakccNode` property, `<tag>:<node path>`, naming where it was made.
+     */
+    readonly tag?: string;
   } = {},
 ): string {
   // TypeScript is ECMAScript: every operation is written as the operator it is a case of (#1310).
@@ -175,6 +196,7 @@ export function emitTypeScript(
     throw new EmitError(e instanceof Error ? e.message : String(e));
   }
   const imports = new Map<string, Set<string>>();
+  if (options.tag !== undefined) probeTags.set(imports, options.tag);
   // A module statement's graph is a module: its statements, then the names it declares (#1290).
   const asModule =
     (declaredNamesOf(g) !== undefined || completionOf(g) !== undefined) &&
@@ -312,6 +334,8 @@ function selfNamedArrows(g: DucGraph): Set<string> {
  * only when it is none of these, so the name shadows nothing it reads.
  */
 const takenNames = new WeakMap<Map<string, Set<string>>, Set<string>>();
+/** A probe's tag for the functions an emission makes (`emitTypeScript`'s `tag`), by its imports. */
+const probeTags = new WeakMap<Map<string, Set<string>>, string>();
 /** The emissions (by their imports) that write a try statement's call as a `try` (#2124). */
 const tryStatements = new WeakSet<Map<string, Set<string>>>();
 
@@ -1149,6 +1173,14 @@ function emitFunction(
         );
         const body = inner.body.map((l) => `    ${l}`);
         if (kind === "field") {
+          // An initializer that is one expression is written as it (#2128): it runs with the
+          // instance (or the class) as `this` and `super`, as the arrow would. Not one that makes a
+          // function or class, whose name would then be the field's, where the arrow's is not.
+          const value = fieldValue(inner.body);
+          if (value !== undefined) {
+            lines.push(`  ${isStatic === true ? "static " : ""}${key} = ${value};`);
+            continue;
+          }
           // The initializer runs with the instance (or the class) as `this`, as the arrow sees it.
           lines.push(
             `  ${isStatic === true ? "static " : ""}${key} = (() => {`,
@@ -1249,43 +1281,57 @@ function emitFunction(
         );
         return snapshots;
       }
+      // A probe's emit names where each function was made (`tag`).
+      const probe = probeTags.get(imports);
+      const tagged = (lines: string[]): string[] =>
+        probe === undefined
+          ? lines
+          : [
+              ...lines,
+              `Object.defineProperty(${name}, "__yakccNode", { value: ${JSON.stringify(`${probe}:${prefix}${node.id}`)} });`,
+            ];
       if (recursive && arrow)
-        return [
+        return tagged([
           ...snapshots,
           `const ${self} = ${head}`,
           ...inner.body.map((l) => `  ${l}`),
           "};",
           `const ${name} = ${self};`,
-        ];
+        ]);
       const own = recursive ? undefined : closureName(node, taken);
       if (own !== undefined)
-        return [
+        return tagged([
           ...snapshots,
           `const ${own} = ${head}`,
           ...inner.body.map((l) => `  ${l}`),
           "};",
           `const ${name} = ${own};`,
-        ];
+        ]);
       // An anonymous one stays anonymous (#1370): `(0, () => ..)` is not named by the const it
       // initializes, so its `name` is "" as where it is written (`f(() => ..)`).
       if (!recursive && anonymousClosure(node))
-        return [
+        return tagged([
           ...snapshots,
           `const ${name} = (0, ${head}`,
           ...inner.body.map((l) => `  ${l}`),
           "});",
-        ];
+        ]);
       // A name no binding here can give it is given by a key (#1825).
       if (!recursive && node.name !== undefined) {
         const byKey = namedByKey(node.name);
-        return [
+        return tagged([
           ...snapshots,
           `const ${name} = ${byKey.open}${head}`,
           ...inner.body.map((l) => `  ${l}`),
           `}${byKey.close};`,
-        ];
+        ]);
       }
-      return [...snapshots, `const ${name} = ${head}`, ...inner.body.map((l) => `  ${l}`), "};"];
+      return tagged([
+        ...snapshots,
+        `const ${name} = ${head}`,
+        ...inner.body.map((l) => `  ${l}`),
+        "};",
+      ]);
     }
     // A reassigned variable is a temporary, and the value's own name is a const: a closure that
     // captures the value then captures a name that is never assigned again.

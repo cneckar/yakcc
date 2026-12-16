@@ -27,7 +27,7 @@
 //   are read through the runtime's leaves (`__ykStatic`), as the unit's own statics are.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, relative } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   C_LIBRARY,
   type NativeOriginal,
@@ -534,6 +534,8 @@ export interface RaisedRoot {
   readonly name: string;
   /** The file it is defined in, relative to the unit's directory, or the unit's file. */
   readonly file: string;
+  /** That file's path as the front end read it, when it says (#2130: source identity). */
+  readonly sourcePath?: string;
   readonly line: number;
   readonly source: string;
   readonly merkleRoot?: string;
@@ -584,6 +586,7 @@ export function raisedRoots(
       return {
         name: s.name,
         file,
+        ...(fn?.source !== undefined ? { sourcePath: resolve(fn.source.file) } : {}),
         line: fn?.source?.line ?? 0,
         source: sources.get(s.name) ?? "",
         ...(s.merkleRoot !== undefined ? { merkleRoot: s.merkleRoot } : {}),

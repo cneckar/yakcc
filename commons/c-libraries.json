@@ -1,0 +1,48 @@
+{
+  "rule": "DEC-COMMONS-BREADTH-001, C libraries (#2130 ask 5)",
+  "storedIn": "the commons (the nightly's commons registry, fed to the hosted commons; never the seed), as the owner decided on 2026-12-16 (#2130)",
+  "budget": "The nightly shave's 30 minutes, with the commons' admitted packages",
+  "libraries": [
+    {
+      "name": "zlib",
+      "version": "1.3.1",
+      "path": "packages/duc/vendor/zlib",
+      "licence": "Zlib",
+      "measured": {
+        "at": "2026-12-16",
+        "functions": "101/101 stored, 44 conforming, 75 of musl's stored with them",
+        "roots": "35/35 with a graph",
+        "seconds": 219,
+        "registryBytes": 13709312
+      }
+    },
+    {
+      "name": "llhttp",
+      "version": "9.4.4",
+      "path": "packages/duc/vendor/node/deps/llhttp/src",
+      "include": ["packages/duc/vendor/node/deps/llhttp/include"],
+      "licence": "MIT",
+      "measured": {
+        "at": "2026-12-16",
+        "functions": "126/127 stored, 96 conforming, 65 of musl's stored with them; refused llhttp__debug, which prints a pointer (%p) to stderr: an address the native run and the raised memory model do not share, so its 50 vectors differ",
+        "roots": "31/31 with a graph",
+        "seconds": 278,
+        "registryBytes": 19283968
+      }
+    }
+  ],
+  "notMeasured": ["OpenSSL's reachable parts (packages/duc/vendor/node/deps/openssl)"],
+  "notShaved": [
+    {
+      "name": "sqlite",
+      "version": "3.54.1",
+      "path": "packages/duc/vendor/node/deps/sqlite/sqlite3.c",
+      "licence": "blessing",
+      "measured": {
+        "at": "2026-12-16",
+        "result": "the shave of the amalgamation did not finish in 45 minutes; nothing stored",
+        "note": "its evidence run made files where the shave ran (fixed: the driver runs in its own directory)"
+      }
+    }
+  ]
+}

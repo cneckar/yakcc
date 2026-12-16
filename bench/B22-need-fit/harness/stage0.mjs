@@ -83,7 +83,7 @@ export const HOST_GLOBALS = [
   "btoa",
 ];
 
-const least = (xs) =>
+export const least = (xs) =>
   xs.reduce(
     (a, b) =>
       a === null ||

@@ -339,6 +339,46 @@ function isDigitText(str, options) {
 module.exports = exports.default;
 module.exports.default = exports.default;
 `;
+/**
+ * validator 13.15's util/merge.js as Babel ships it (`_typeof` reassigns its own binding), and a
+ * check that merges its options with a module constant (isURL's shape, #2022 rules 7 and 8).
+ */
+const SOURCE_SPECIALIZE_MERGE = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = merge;
+function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
+function merge() {
+  var obj = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+  var defaults = arguments.length > 1 ? arguments[1] : undefined;
+  if (_typeof(obj) !== 'object' || obj === null) {
+    obj = {};
+  }
+  for (var key in defaults) {
+    if (typeof obj[key] === 'undefined') {
+      obj[key] = defaults[key];
+    }
+  }
+  return obj;
+}
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
+const SOURCE_SPECIALIZE_MERGED = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = isWord;
+var _merge = _interopRequireDefault(require("./merge"));
+function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
+var defaults = { strict: false, suffix: "!", min: 3 };
+function isWord(s, options) {
+  options = (0, _merge.default)(options, defaults);
+  if (options.strict) {
+    return s.length > options.min && s.indexOf(" ") < 0;
+  }
+  return (s + options.suffix).length > options.min;
+}
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
 const SOURCE_SPECIALIZE_CHECK = `"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.default = check;
@@ -411,6 +451,21 @@ exports.shout = shout;
 const SOURCE_UTF16 = `/** A string's length in code units, its first code unit as JSON, and the code of its second. */
 export function unitsOf(text: string): string {
   return \`\${text.length} \${JSON.stringify(text.slice(0, 1))} \${text.charCodeAt(1)}\`;
+}
+`;
+
+// A function over the platform's collections and bytes: a Map and a Set iterated in insertion
+// order, array destructuring (the iterator protocol), and a double's bytes through a DataView (#1313).
+const SOURCE_PLATFORM = `/** Each word's count in order, the first two distinct words, and the bytes of a double. */
+export function tally(words: string[], x: number): string {
+  const counts = new Map<string, number>();
+  for (const w of words) counts.set(w, (counts.get(w) ?? 0) + 1);
+  const [first, second] = [...new Set(words)];
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, x, true);
+  const out: string[] = [];
+  for (const [w, n] of counts) out.push(w + n);
+  return JSON.stringify([out, first, second, Array.from(new Uint8Array(view.buffer))]);
 }
 `;
 
@@ -1110,6 +1165,50 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "true false false",
         detail: `${numbers}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
+    id: "specialize-pure-call",
+    part: 2,
+    issue: 2022,
+    needs: ["init"],
+    what: "`yakcc specialize` of a function that merges its options with a module constant through its module's own `merge` (validator's isURL, as Babel ships it) folds the merge by running `merge` once its graph shows it writes only its first argument, stores the smaller root, and its emitted TypeScript runs",
+    async run() {
+      const dir = join(project, "src-spec-merge");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "merge.js"), SOURCE_SPECIALIZE_MERGE);
+      writeFileSync(join(dir, "isWord.js"), SOURCE_SPECIALIZE_MERGED);
+      const shaved = yakcc(["shave", "src-spec-merge", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-spec-merge", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const general = rows.find((r) => r.name === "isWord")?.graphRoot;
+      if (!general) return { ok: false, detail: "isWord has no root" };
+      const spec = yakcc(["specialize", general, "--bind", '{"options":{"strict":true}}', "--json"]);
+      let r;
+      try {
+        r = JSON.parse(spec.out);
+      } catch {
+        return { ok: false, detail: tail(spec.out, 2) };
+      }
+      if (!r.stored || r.branches < 1)
+        return { ok: false, detail: `not folded through merge: ${tail(spec.out, 2)}` };
+      const out = join(project, "out-spec-merge");
+      const emitted = yakcc(["emit", r.root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); const f = m[${JSON.stringify(r.exportName)}]; console.log(f("abcd"), f("ab cd"), f("ab"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false false",
+        detail: `nodes ${r.nodes.general}→${r.nodes.specialized}, folded ${r.folded}, branches ${r.branches}, agreed on ${r.checked}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
       };
     },
   },
@@ -1982,6 +2081,361 @@ const STEPS = [
     },
   },
   {
+    id: "find-c-module",
+    part: 2,
+    issue: 2130,
+    needs: ["mcp-starts", "init"],
+    what: "A shaved C function with 64-bit integers is decided by yakcc_find_modules' examples, and yakcc_get_module writes it into a JavaScript file that runs",
+    async run(ctx) {
+      // #2130 ask 5: a C library offered as a JavaScript one is. Its uint64_t is a bigint in the
+      // emitted code, with the C value leaves it calls; the examples' numbers go in as BigInt.
+      mkdirSync(join(project, "src-c64"), { recursive: true });
+      writeFileSync(
+        join(project, "src-c64", "pages.c"),
+        "#include <stdint.h>\n/* The number of 4096-byte pages that hold a count of bytes, rounded up. */\nuint64_t pages_for_bytes(uint64_t bytes) { return (bytes + 4095) >> 12; }\n",
+      );
+      const shaved = yakcc(["shave", "src-c64/pages.c", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const file = join(project, "pages-run.mjs");
+      try {
+        const r = await mcpSession(ctx.mcpEntry, async (request) => {
+          const body = (a) =>
+            JSON.parse(a.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+          const found = body(
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_find_modules",
+                arguments: {
+                  need: "The number of 4096-byte pages needed to hold a count of bytes, rounded up",
+                  examples: [
+                    { args: [1], returns: 1 },
+                    { args: [4096], returns: 1 },
+                    { args: [4097], returns: 2 },
+                    { args: [0], returns: 0 },
+                  ],
+                },
+              },
+              240_000,
+            ),
+          );
+          if (found.decision !== "reuse") return { found };
+          const got = body(
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_get_module",
+                arguments: {
+                  id: found.id,
+                  into: "pages-run.mjs",
+                  append:
+                    "console.log(String(pages_for_bytes(8193n)), String(pages_for_bytes(2n ** 64n - 1n)));",
+                },
+              },
+              240_000,
+            ),
+          );
+          return { found, got };
+        });
+        if (r.found.decision !== "reuse")
+          return {
+            ok: false,
+            detail: `decided ${r.found.decision ?? r.found.error}: ${(r.found.candidates ?? [])
+              .slice(0, 3)
+              .map((c) => `${c.id} ${c.examples?.passed}/${c.examples?.total}`)
+              .join(", ")}`,
+          };
+        if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
+        const ran = run(process.execPath, [file]);
+        // 8193 bytes are 3 pages; 2^64 - 1 wraps as uint64_t does: 4095 >> 12 = 0.
+        return {
+          ok: /\bpages_for_bytes$/.test(r.found.id) && ran.code === 0 && ran.out.trim() === "3 0",
+          detail: `${r.found.id} decided; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "find-c-memory-module",
+    part: 2,
+    issue: 2130,
+    needs: ["mcp-starts", "init"],
+    what: "A shaved C function that reads a buffer through a pointer is decided by yakcc_find_modules' string examples, and yakcc_get_module writes it, with ykBytes, into a JavaScript file that runs",
+    async run(ctx) {
+      // #2130 ask 5, step 2: a C function's (pointer, length) takes the need's strings through
+      // the C memory (ykBytes), its size_t as BigInt.
+      mkdirSync(join(project, "src-cbuf"), { recursive: true });
+      writeFileSync(
+        join(project, "src-cbuf", "vowels.c"),
+        "#include <stddef.h>\n/* The number of vowels (a, e, i, o, u, either case) in a buffer of bytes. */\nsize_t count_vowels(const char *s, size_t n) {\n  size_t k = 0;\n  for (size_t i = 0; i < n; i++) {\n    char c = s[i] | 32;\n    if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') k++;\n  }\n  return k;\n}\n",
+      );
+      const shaved = yakcc(["shave", "src-cbuf/vowels.c", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const file = join(project, "vowels-run.mjs");
+      try {
+        const r = await mcpSession(ctx.mcpEntry, async (request) => {
+          const body = (a) =>
+            JSON.parse(a.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+          const found = body(
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_find_modules",
+                arguments: {
+                  need: "Count the vowels (a, e, i, o, u, upper or lower case) in a string",
+                  examples: [
+                    { args: ["hello"], returns: 2 },
+                    { args: ["AEIOU xyz"], returns: 5 },
+                    { args: ["rhythm"], returns: 0 },
+                  ],
+                },
+              },
+              240_000,
+            ),
+          );
+          if (found.decision !== "reuse") return { found };
+          const got = body(
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_get_module",
+                arguments: {
+                  id: found.id,
+                  into: "vowels-run.mjs",
+                  append:
+                    'const b = new TextEncoder().encode("Programming in C");\nconsole.log(String(count_vowels(ykBytes(b), BigInt(b.length))));',
+                },
+              },
+              240_000,
+            ),
+          );
+          return { found, got };
+        });
+        if (r.found.decision !== "reuse")
+          return {
+            ok: false,
+            detail: `decided ${r.found.decision ?? r.found.error}: ${(r.found.candidates ?? [])
+              .slice(0, 3)
+              .map(
+                (c) =>
+                  `${c.id} ${c.examples?.passed}/${c.examples?.total} ${c.examples?.reason ?? ""}`,
+              )
+              .join(", ")}`,
+          };
+        const adapter = (r.found.candidates ?? []).find((c) => c.id === r.found.id)?.examples
+          ?.adapter;
+        if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
+        const ran = run(process.execPath, [file]);
+        // o, a, i, i: 4 vowels.
+        return {
+          ok:
+            /\bcount_vowels$/.test(r.found.id) &&
+            /ykBytes/.test(adapter ?? "") &&
+            ran.code === 0 &&
+            ran.out.trim() === "4",
+          detail: `${r.found.id} decided (${adapter ?? "no adapter"}); ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "commons-c-module",
+    part: 2,
+    issue: 2130,
+    needs: ["mcp-starts"],
+    what: "In a project with nothing shaved, a C library's function in a served registry (the commons) is decided by yakcc_find_modules' examples with its licence shown, and yakcc_get_module writes it into a file that runs",
+    async run(ctx) {
+      // The owner's decision on #2130: breadth lives in the commons, fetched on demand. A C
+      // library shaved there with the licence its list gives is served as text that calls the C
+      // value leaves; the client defines them, so the examples run and the file it writes runs.
+      const src = join(scratch, "commons-c");
+      mkdirSync(src, { recursive: true });
+      writeFileSync(
+        join(src, "align.c"),
+        "#include <stdint.h>\n/* Round a size up to a multiple of a power-of-two alignment. */\nuint64_t align_up(uint64_t n, uint64_t a) { return (n + a - 1) & ~(a - 1); }\n",
+      );
+      const registry = join(scratch, "commons-c.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(
+        ["shave", join(src, "align.c"), "--licence", "Zlib", "--registry", registry, "--offline"],
+        { cwd: src, timeout: 900_000 },
+      );
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const empty = join(scratch, "commons-c-project");
+      mkdirSync(empty, { recursive: true });
+      try {
+        const r = await whileServing(registry, (remote) =>
+          mcpSession(
+            {
+              command: bin(),
+              args: ["mcp"],
+              env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_REGISTRY_URL: remote },
+            },
+            async (request) => {
+              const body = (a) =>
+                JSON.parse(a.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+              const found = body(
+                await request(
+                  "tools/call",
+                  {
+                    name: "yakcc_find_modules",
+                    arguments: {
+                      need: "Round a size up to the next multiple of a power-of-two alignment",
+                      examples: [
+                        { args: [0, 8], returns: 0 },
+                        { args: [1, 8], returns: 8 },
+                        { args: [8, 8], returns: 8 },
+                        { args: [13, 16], returns: 16 },
+                      ],
+                    },
+                  },
+                  240_000,
+                ),
+              );
+              if (found.decision !== "reuse") return { found };
+              const got = body(
+                await request(
+                  "tools/call",
+                  {
+                    name: "yakcc_get_module",
+                    arguments: {
+                      id: found.id,
+                      into: "align-run.mjs",
+                      append: "console.log(String(align_up(4097n, 4096n)));",
+                    },
+                  },
+                  240_000,
+                ),
+              );
+              return { found, got };
+            },
+            empty,
+          ),
+        );
+        if (r.found.decision !== "reuse")
+          return {
+            ok: false,
+            detail: `decided ${r.found.decision ?? r.found.error}: ${(r.found.candidates ?? [])
+              .slice(0, 3)
+              .map((c) => `${c.id} ${c.examples?.passed ?? c.examples?.reason}`)
+              .join(", ")}`,
+          };
+        const licence = r.found.candidates?.find((c) => c.id === r.found.id)?.licence;
+        if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
+        const ran = run(process.execPath, [join(empty, "align-run.mjs")]);
+        return {
+          ok:
+            /#align_up$/.test(r.found.id) &&
+            licence === "Zlib" &&
+            r.got.licence === "Zlib" &&
+            ran.code === 0 &&
+            ran.out.trim() === "8192",
+          detail: `${r.found.id} decided, licence ${licence}; align-run.mjs prints ${ran.out.trim() || tail(ran.out, 2)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "commons-c-memory-module",
+    part: 2,
+    issue: 2130,
+    needs: ["mcp-starts"],
+    what: "In a project with nothing shaved, a served C library's function that reads memory (a pointer and a length) is decided by yakcc_find_modules' string examples, and yakcc_get_module writes it, with ykBytes, into a file that runs",
+    async run(ctx) {
+      // #2130 ask 5: the catalog's text for a C root holds no statics or memory. The shave stores
+      // each unit's roots as one module file, emitted to TypeScript, with the package's behavior;
+      // the commons serves it, and the client runs and writes the root from it.
+      const src = join(scratch, "commons-cmem");
+      mkdirSync(src, { recursive: true });
+      writeFileSync(
+        join(src, "levels.c"),
+        '#include <stddef.h>\nstatic const char *const names[4] = {"none", "low", "medium", "high"};\n/* The name of a level from 0 to 3, or "unknown". */\nconst char *level_name(int level) { return level >= 0 && level < 4 ? names[level] : "unknown"; }\n/* The number of vowels (a, e, i, o, u, either case) in a buffer of bytes. */\nsize_t count_vowels(const char *s, size_t n) {\n  size_t k = 0;\n  for (size_t i = 0; i < n; i++) {\n    char c = s[i] | 32;\n    if (c == \'a\' || c == \'e\' || c == \'i\' || c == \'o\' || c == \'u\') k++;\n  }\n  return k;\n}\n',
+      );
+      const registry = join(scratch, "commons-cmem.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(
+        ["shave", join(src, "levels.c"), "--licence", "Zlib", "--registry", registry, "--offline"],
+        { cwd: src, timeout: 900_000 },
+      );
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const empty = join(scratch, "commons-cmem-project");
+      mkdirSync(empty, { recursive: true });
+      try {
+        const r = await whileServing(registry, (remote) =>
+          mcpSession(
+            {
+              command: bin(),
+              args: ["mcp"],
+              env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_REGISTRY_URL: remote },
+            },
+            async (request) => {
+              const body = (a) =>
+                JSON.parse(a.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+              const found = body(
+                await request(
+                  "tools/call",
+                  {
+                    name: "yakcc_find_modules",
+                    arguments: {
+                      need: "Count the vowels (a, e, i, o, u, upper or lower case) in a string",
+                      examples: [
+                        { args: ["hello"], returns: 2 },
+                        { args: ["AEIOU xyz"], returns: 5 },
+                        { args: ["rhythm"], returns: 0 },
+                      ],
+                    },
+                  },
+                  240_000,
+                ),
+              );
+              if (found.decision !== "reuse") return { found };
+              const got = body(
+                await request(
+                  "tools/call",
+                  {
+                    name: "yakcc_get_module",
+                    arguments: {
+                      id: found.id,
+                      into: "vowels-run.mjs",
+                      append:
+                        'const b = new TextEncoder().encode("Programming in C");\nconsole.log(String(count_vowels(ykBytes(b), BigInt(b.length))));',
+                    },
+                  },
+                  240_000,
+                ),
+              );
+              return { found, got };
+            },
+            empty,
+          ),
+        );
+        if (r.found.decision !== "reuse")
+          return {
+            ok: false,
+            detail: `decided ${r.found.decision ?? r.found.error}: ${(r.found.candidates ?? [])
+              .slice(0, 3)
+              .map((c) => `${c.id} ${c.examples?.passed ?? c.examples?.reason}`)
+              .join(", ")}`,
+          };
+        if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
+        const ran = run(process.execPath, [join(empty, "vowels-run.mjs")]);
+        // o, a, i, i: 4 vowels.
+        return {
+          ok: /#count_vowels$/.test(r.found.id) && ran.code === 0 && ran.out.trim() === "4",
+          detail: `${r.found.id} decided; vowels-run.mjs prints ${ran.out.trim() || tail(ran.out, 2)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "funnel-events",
     part: 2,
     issue: 2029,
@@ -2487,6 +2941,39 @@ const STEPS = [
     },
   },
   {
+    id: "shave-runtime",
+    part: 1,
+    issue: 2150,
+    needs: ["init"],
+    what: "`yakcc shave` stores every function of the native runtime's own C source, refusing none, at least 200 of them reproducing the native original",
+    async run() {
+      if (run("clang", ["--version"]).code !== 0) return { skipped: "clang is not on the PATH" };
+      // The runtime as the package ships it, copied into the project: the source a native build
+      // compiles today.
+      const from = join(project, "node_modules", "@yakcc", "cli", "runtime");
+      const to = join(project, "rt");
+      mkdirSync(to, { recursive: true });
+      for (const f of readdirSync(from)) copyFileSync(join(from, f), join(to, f));
+      // Into a registry of its own: about a thousand blocks, which the steps that read the
+      // project's registry as "the seed and a few atoms" (init-mirror's peer) are not about.
+      const r = yakcc(["shave", "rt/yk.c", "--registry", join(scratch, "runtime.sqlite")], {
+        timeout: 900_000,
+      });
+      const m = /functions: (\d+) seen, (\d+) raised, (\d+) stored, (\d+) refused/.exec(r.out);
+      if (r.code !== 0 || m === null) return { ok: false, detail: tail(r.out, 3) };
+      const [seen, , stored, refused] = m.slice(1).map(Number);
+      // (260 on 2026-12-16: the bar leaves room for a slow runner, where a call that takes more
+      // than its second is no vector.)
+      const confirmed = Number(
+        /evidence: (\d+) reproduce the native original/.exec(r.out)?.[1] ?? 0,
+      );
+      return {
+        ok: refused === 0 && stored >= seen && seen > 700 && confirmed >= 200,
+        detail: `${seen} seen, ${stored} stored, ${refused} refused, ${confirmed} reproduce native`,
+      };
+    },
+  },
+  {
     id: "shave-c-libc-evidence",
     part: 1,
     issue: 1652,
@@ -2710,6 +3197,76 @@ const STEPS = [
           writeFileSync(
             main,
             `${readFileSync(file, "utf8")}\nfn main() { println!("{}", str_of(&Atom_unitsOf(vec![s("\\u{1F600}!")]))); }\n`,
+          );
+          const built = run("rustc", ["--edition", "2021", "-o", join(out, "prog"), main], {
+            timeout: 600_000,
+          });
+          ran = built.code === 0 ? run(join(out, "prog"), []) : built;
+        }
+        got[target] = ran.code === 0 ? ran.out.trim() : `exit ${ran.code}: ${tail(ran.out, 2)}`;
+      }
+      return {
+        ok: Object.values(got).every((g) => g === want),
+        detail: Object.entries(got)
+          .map(([t, g]) => `${t}: ${g}`)
+          .join(" ⏎ "),
+      };
+    },
+  },
+  {
+    id: "emit-source-platform",
+    part: 3,
+    issue: 1313,
+    needs: ["init"],
+    what: "`yakcc emit --target python|go|rust` of a function over a Map, a Set, array destructuring and a DataView gives what JavaScript gives",
+    async run() {
+      const dir = join(project, "src-platform");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "tally.ts"), SOURCE_PLATFORM);
+      const shaved = yakcc(["shave", "src-platform", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let root;
+      try {
+        root = JSON.parse(yakcc(["roots", "src-platform", "--json"]).out).find(
+          (r) => r.name === "tally",
+        )?.graphRoot;
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      if (!root) return { ok: false, detail: "tally has no root" };
+      // What JavaScript gives for tally(["b", "a", "b"], 1.5).
+      const want = '[["b2","a1"],"b","a",[0,0,0,0,0,0,248,63]]';
+      const got = {};
+      for (const [target, ext] of [
+        ["python", "py"],
+        ["go", "go"],
+        ["rust", "rs"],
+      ]) {
+        const out = join(project, `out-platform-${target}`);
+        const emitted = yakcc(["emit", root, "--target", target, "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: `${target}: ${tail(emitted.out, 2)}` };
+        const file = join(out, `closure.${ext}`);
+        let ran;
+        if (target === "python") {
+          ran = run("python3", [
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); from closure import tally; print(tally(['b', 'a', 'b'], 1.5))",
+            out,
+          ]);
+        } else if (target === "go") {
+          const prog = join(out, "prog");
+          mkdirSync(prog, { recursive: true });
+          writeFileSync(join(prog, "go.mod"), "module platform\n\ngo 1.21\n");
+          writeFileSync(
+            join(prog, "main.go"),
+            `${readFileSync(file, "utf8")}\nfunc main() { println(str(Atom_tally(arr("b", "a", "b"), 1.5))) }\n`,
+          );
+          ran = run("go", ["run", "."], { cwd: prog, timeout: 600_000 });
+        } else {
+          const main = join(out, "main.rs");
+          writeFileSync(
+            main,
+            `${readFileSync(file, "utf8")}\nfn main() { println!("{}", str_of(&Atom_tally(vec![arr(vec![s("b"), s("a"), s("b")]), n(1.5)]))); }\n`,
           );
           const built = run("rustc", ["--edition", "2021", "-o", join(out, "prog"), main], {
             timeout: 600_000,
@@ -3210,6 +3767,47 @@ const STEPS = [
       const out = join(project, "out-found-c");
       const r = yakcc(["emit", ctx.cBlock, "--target", "llvm", "-o", out, "--registry", ctx.share]);
       return { ok: r.code === 0 && produced(out), detail: tail(r.out, 1) };
+    },
+  },
+  {
+    id: "emit-c-ts-memory",
+    part: 3,
+    issue: 2130,
+    needs: ["init"],
+    what: "`yakcc emit --target ts` of a shaved C function that reads its caller's buffer and a static table writes TypeScript that runs: the bytes go in through ykBytes",
+    async run() {
+      // #2130 ask 5: the TypeScript backend defines C's memory and statics from the memory model
+      // the evidence runs on, so a C function that reads memory runs from JavaScript.
+      mkdirSync(join(project, "src-cmem"), { recursive: true });
+      writeFileSync(
+        join(project, "src-cmem", "wsum.c"),
+        "#include <stddef.h>\n#include <stdint.h>\nstatic const uint8_t weights[4] = {1, 3, 7, 9};\n/* The bytes' sum, each weighted by its position modulo 4. */\nuint32_t weighted_sum(const uint8_t *buf, size_t len) {\n  uint32_t s = 0;\n  for (size_t i = 0; i < len; i++) s += buf[i] * weights[i & 3];\n  return s;\n}\n",
+      );
+      const shaved = yakcc(["shave", "src-cmem/wsum.c", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const listed = yakcc(["roots", "wsum.c", "--json"]);
+      let root;
+      try {
+        const j = JSON.parse(listed.out);
+        root = (Array.isArray(j) ? j : j.roots)?.find((r) => r.name === "weighted_sum")?.graphRoot;
+      } catch {
+        return { ok: false, detail: tail(listed.out, 2) };
+      }
+      if (!root) return { ok: false, detail: "weighted_sum has no root" };
+      const out = join(project, "out-cmem");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const file = join(out, "closure.ts");
+      // "hello": 104*1 + 101*3 + 108*7 + 108*9 + 111*1.
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${file}`)}); const b = new TextEncoder().encode("hello"); console.log(m.weighted_sum(m.ykBytes(b), BigInt(b.length)));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "2246",
+        detail: `weighted_sum("hello") prints ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
     },
   },
   {

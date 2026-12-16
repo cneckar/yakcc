@@ -31,7 +31,7 @@ the task's inputs before it is measured. Arm A is the emitted closure plus `@yak
 which it imports. A task whose arm A cannot be made or fails its check is a FAIL. Results:
 `results-linux-2026-12-11-shave-emit.json` (linux-x64, Node 22.23.5).
 
-**Bars since 2026-12-16** ([DEC-BENCH-B10-V2-001](../../docs/decisions/DEC-BENCH-B10-V2-001.md)): never more than the package on all 15; within 1.25× of what the root reaches on ≥ 12; ≥ 90% fewer on two thirds of the tasks whose root reaches under half its package. On the 2026-12-14 run: 14 of 15, 15 of 15, 5 of 9. The results below were measured against the bar those replace:
+**Bars since 2026-12-16** ([DEC-BENCH-B10-V2-001](../../docs/decisions/DEC-BENCH-B10-V2-001.md)): never more than the package on all 15; within 1.25× of what the root reaches on ≥ 12; ≥ 90% fewer on two thirds of the tasks whose root reaches under half its package. On the 2026-12-14 run: 14 of 15, 15 of 15, 5 of 9. Rooted at the task's own call (the owner, 2026-12-16): 8 of 15, 13 of 15, none counted; with re-export getters as writes (#2158) and an exported object sliced to the keys read, 9 of 15, 13 of 15, 0 of 2. A miss. The results below were measured against the bar those replace:
 
 **Bar (pre-registered):** ≥ 10 of 15 tasks with ≥ 90% fewer reachable functions.
 **Result: 5 of 15. A miss.** Every task's arm A is made and passes its check (15 of 15; 10 on
@@ -129,6 +129,87 @@ What this means:
   the code after an early return inside a branch in each arm, so its node count doubles with each
   such `if`. Storage shares the repeats; emit writes them out. That is a bug in the lift, whatever
   B10 says (#2006).
+
+**Rooted at the task's own call (2026-12-16, the owner's decision on #2128).** Arm A is now the task's
+file, the same one arm B measures, shaved beside its package. Its function is emitted with what it
+calls (DEC-BENCH-B10-V2-001, amended; `shave-emit.mjs --root task`, the default). The bars are
+unchanged. Results: `results-linux-2026-12-16-task-root.json`.
+
+| Bar | Needs | 2026-12-14 (export root) | 2026-12-16 (export root) | 2026-12-16 (task root) |
+|---|---:|---:|---:|---:|
+| Never worse | 15 of 15 | 14 | 14 | **8, a miss** |
+| Tight | 12 of 15 | 15 | 15 | **13, holds** |
+| Reduction | 2/3 of those counted | 5 of 9 | 6 of 9 | **none counted, a miss** |
+
+| Task | Arm B | Arm A, task root | Reached | Arm A, export root |
+|---|---:|---:|---:|---:|
+| add-business-days | 478 | 1,041 | 1,041 | 3 |
+| bcrypt-verify-constant-time | 57 | 55 | 55 | 56 |
+| coerce-semver | 119 | 119 | 119 | 18 |
+| cycle-safe-deep-clone | 692 | refused | — | 100 |
+| debounce-with-flush-cancel | 692 | refused | — | 20 |
+| decode-jwt-header-claims | 278 | 274 | 274 | 72 |
+| format-iso-date | 478 | 1,041 | 1,041 | 4 |
+| nanoid-generate | 7 | 7 | 7 | 6 |
+| parse-rfc3339-datetime | 478 | 1,041 | 1,041 | 18 |
+| rate-limit-sliding-window | 16 | 16 | 16 | 15 |
+| semver-range-satisfies | 119 | 119 | 119 | 76 |
+| uuid-v4-generate-validate | 38 | 43 | 43 | 3 |
+| validate-rfc5321-email | 511 | 511 | 511 | 23 |
+| validate-string-min-max | 431 | 444 | 444 | 443 |
+| verify-jwt-hs256 | 278 | 274 | 274 | 206 |
+
+B10 is a miss, and by more than before. Every task that emits passes its check (13 of 13). On
+every one of them, arm A is what it reaches (Tight's misses are the two refusals). What changed
+is what the root reaches. Each task file imports from its package's main module, which gathers
+every export, and nothing yet narrows that module to the keys the task reads:
+
+- **An aggregating module is kept whole.** semver's and jsonwebtoken's `index.js` are
+  `module.exports = { …every export… }`, and validator's is `exports.default = { … }` read through a
+  default import, so every value of the object is reached. Slicing such an object to the keys the
+  task reads is the lever (#2128).
+- **A re-export getter counts as an effect.** TypeScript's and Babel's CommonJS write each
+  re-export as `Object.defineProperty(exports, "k", { get })`. The shave stores those statements as
+  having an effect, so emit keeps every one of them, and the module each one reads. That is uuid's
+  43 and date-fns's 1,041.
+- **The two arms load different builds.** The task file is an ES module, and Node gives an ES
+  `import` the package's `import` build, which arm B's counter follows (date-fns's and uuid's ES
+  builds). The shave resolves every specifier with `require` before `import`, so arm A is built
+  from the CommonJS build.
+- **lodash's main module is refused.** `lodash.js` is one UMD file that reads the AMD global
+  `define` (`typeof define == 'function' && define.amd`). Emit refuses a free name it cannot
+  link.
+- Rooted at the export, as before, zod was the one Never worse miss (443 against 431). Rooted at
+  the task, it is 444 against 431: `z` is still the namespace object.
+
+A package shaved in part is shaved, rooted at the task, over what its main module requires
+(date-fns's `index.cjs`, 304 files). Emit now narrows an ES module's named import of a CommonJS
+module (`import { v4, validate } from "uuid"`) to the keys it imports.
+
+**An exported object sliced to the keys read (2026-12-16, #2128).** Where a module's exports are
+read by constant keys alone, emit keeps of `module.exports = { k: v, … }` only the properties
+read, and leaves out a property whose value is a name, a literal, a function expression or
+`require("<specifier>")` (one that leaves out no effect; an unread `require` is left out as an
+unread `require` binding is). Bar, stated before the run: the three bars as above; the lever's own
+target, the two semver tasks below arm B's 119. Results:
+`results-linux-2026-12-16-export-object.json`, measured on main with #2158 (a re-export getter is
+a write of that export, lane:core). The target is met, and B10 is still a miss: Never worse 9 of
+15, Tight 13 of 15 (holds), Reduction 0 of 2 counted (coerce-semver 84% fewer, uuid 82%; the bar
+is 90%).
+
+| Task | Arm B | Arm A, task root | Now | By |
+|---|---:|---:|---:|---|
+| coerce-semver | 119 | 119 | **19** | the object sliced |
+| semver-range-satisfies | 119 | 119 | **77** | the object sliced |
+| uuid-v4-generate-validate | 38 | 43 | **7** | #2158 |
+
+The other tasks are unchanged. date-fns's `index.cjs` re-exports in a loop over each module's keys
+(`Object.keys(_x).forEach(…)`), which writes keys not known to emit, so all of them are kept. The jsonwebtoken tasks `import jwt from 'jsonwebtoken'` and call
+`jwt.verify(…)`: a default import of a CommonJS module reads its exports whole, and so does a
+method call, which passes them as `this`, so jsonwebtoken's object (`decode: require("./decode")`,
+…) is kept whole. validator's `exports.default = { … }` is read through a default import too. The
+next levers: narrow a default import of a CommonJS module to the keys its importer reads, and
+treat a method call as a key read when the function does not read `this`.
 
 **Exports read by key (2026-12-16, #2128 item 1).** Where every read of a module's exports is by a
 constant key (`(0, stringify_js_1.unsafeStringify)(x)`), emit keeps only the writes of those keys
@@ -335,6 +416,11 @@ node bench/B10-import-replacement/harness/run.mjs --dry-run --arm-a=/tmp/b10 --t
 ```
 
 `--reuse` keeps the registries already shaved into `--out`; shaving the packages is the slow part.
+
+Arm A is rooted at the task's own call by default: each task's file (`fixtures/<task>/arm-b-response.json`) is
+shaved beside its package and its function emitted. `--root export` roots it at the package's export instead,
+as runs before 2026-12-16 did. Set `YAKCC_SPLIT_MODULES=1` to shave each module as its statements, as the
+recorded runs do.
 
 With `--arm-a`, `run.mjs` also reports B10's three bars (DEC-BENCH-B10-V2-001): Never worse, Tight
 and Reduction, each with its misses, and the tasks Reduction counts (those whose *reached*, column

@@ -1,0 +1,781 @@
+{
+ "rule": "DEC-COMMONS-BREADTH-001",
+ "storedIn": "commons",
+ "reservedSeconds": {
+  "cLibraries": 497
+ },
+ "candidates": "candidates.json (queried 2026-12-16T03:07:55.172Z)",
+ "admittedAt": "2026-12-16T05:38:27.731Z",
+ "maxRefused": 0.2,
+ "stoppedBy": "1303 s of shave",
+ "shaveSeconds": 1224,
+ "registryBytes": 95842304,
+ "next": {
+  "rank": 20,
+  "name": "jose",
+  "version": "6.3.1",
+  "roots": {
+   "named": 220,
+   "withGraph": 220
+  },
+  "seconds": 131,
+  "registryBytesAdded": 11722752
+ },
+ "admitted": [
+  {
+   "rank": 3,
+   "name": "bluebird",
+   "version": "3.7.2",
+   "integrity": "sha512-XpNj6GDQzdfW+r2Wnn7xiSAd7TM3jzkxGXBGTtWKuSXv1xUV+azxAm8jdWZN06QTQk+2N2XB9jRDkvbmQmcRtg==",
+   "category": "async control",
+   "licence": "MIT",
+   "roots": {
+    "named": 71,
+    "withGraph": 71
+   },
+   "seconds": 233,
+   "dependencies": [],
+   "registryBytesAdded": 19238912
+  },
+  {
+   "rank": 4,
+   "name": "dayjs",
+   "version": "1.11.23",
+   "integrity": "sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==",
+   "category": "dates and times",
+   "licence": "MIT",
+   "roots": {
+    "named": 222,
+    "withGraph": 222
+   },
+   "seconds": 194,
+   "dependencies": [],
+   "registryBytesAdded": 13561856
+  },
+  {
+   "rank": 5,
+   "name": "minimist",
+   "version": "1.2.8",
+   "integrity": "sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==",
+   "category": "arguments",
+   "licence": "MIT",
+   "roots": {
+    "named": 4,
+    "withGraph": 4
+   },
+   "seconds": 14,
+   "dependencies": [],
+   "registryBytesAdded": 1212416
+  },
+  {
+   "rank": 6,
+   "name": "qs",
+   "version": "6.17.2",
+   "integrity": "sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw==",
+   "category": "parsing and formats",
+   "licence": "BSD-3-Clause",
+   "roots": {
+    "named": 56,
+    "withGraph": 56
+   },
+   "seconds": 93,
+   "dependencies": [
+    {
+     "name": "call-bind-apply-helpers",
+     "version": "1.0.2",
+     "path": "node_modules/call-bind-apply-helpers",
+     "licence": "MIT",
+     "roots": {
+      "named": 2,
+      "withGraph": 2
+     },
+     "seconds": 6
+    },
+    {
+     "name": "call-bound",
+     "version": "1.0.4",
+     "path": "node_modules/call-bound",
+     "licence": "MIT",
+     "roots": {
+      "named": 1,
+      "withGraph": 1
+     },
+     "seconds": 4
+    },
+    {
+     "name": "dunder-proto",
+     "version": "1.0.1",
+     "path": "node_modules/dunder-proto",
+     "licence": "MIT",
+     "roots": {
+      "named": 0,
+      "withGraph": 0
+     },
+     "seconds": 6
+    },
+    {
+     "name": "es-define-property",
+     "version": "1.0.1",
+     "path": "node_modules/es-define-property",
+     "licence": "MIT",
+     "roots": {
+      "named": 1,
+      "withGraph": 1
+     },
+     "seconds": 4
+    },
+    {
+     "name": "es-errors",
+     "version": "1.3.0",
+     "path": "node_modules/es-errors",
+     "licence": "MIT",
+     "roots": {
+      "named": 0,
+      "withGraph": 0
+     },
+     "seconds": 5
+    },
+    {
+     "name": "es-object-atoms",
+     "version": "1.1.2",
+     "path": "node_modules/es-object-atoms",
+     "licence": "MIT",
+     "roots": {
+      "named": 3,
+      "withGraph": 3
+     },
+     "seconds": 4
+    },
+    {
+     "name": "function-bind",
+     "version": "1.1.2",
+     "path": "node_modules/function-bind",
+     "licence": "MIT",
+     "roots": {
+      "named": 5,
+      "withGraph": 5
+     },
+     "seconds": 6
+    },
+    {
+     "name": "get-intrinsic",
+     "version": "1.3.0",
+     "path": "node_modules/get-intrinsic",
+     "licence": "MIT",
+     "roots": {
+      "named": 6,
+      "withGraph": 6
+     },
+     "seconds": 16
+    },
+    {
+     "name": "get-proto",
+     "version": "1.0.1",
+     "path": "node_modules/get-proto",
+     "licence": "MIT",
+     "roots": {
+      "named": 0,
+      "withGraph": 0
+     },
+     "seconds": 6
+    },
+    {
+     "name": "gopd",
+     "version": "1.2.0",
+     "path": "node_modules/gopd",
+     "licence": "MIT",
+     "roots": {
+      "named": 0,
+      "withGraph": 0
+     },
+     "seconds": 4
+    },
+    {
+     "name": "has-symbols",
+     "version": "1.1.0",
+     "path": "node_modules/has-symbols",
+     "licence": "MIT",
+     "roots": {
+      "named": 3,
+      "withGraph": 3
+     },
+     "seconds": 7
+    },
+    {
+     "name": "hasown",
+     "version": "2.0.4",
+     "path": "node_modules/hasown",
+     "licence": "MIT",
+     "roots": {
+      "named": 0,
+      "withGraph": 0
+     },
+     "seconds": 4
+    },
+    {
+     "name": "math-intrinsics",
+     "version": "1.1.0",
+     "path": "node_modules/math-intrinsics",
+     "licence": "MIT",
+     "roots": {
+      "named": 5,
+      "withGraph": 5
+     },
+     "seconds": 6
+    },
+    {
+     "name": "object-inspect",
+     "version": "1.14.0",
+     "path": "node_modules/object-inspect",
+     "licence": "MIT",
+     "roots": {
+      "named": 45,
+      "withGraph": 45
+     },
+     "seconds": 30
+    },
+    {
+     "name": "side-channel",
+     "version": "1.1.1",
+     "path": "node_modules/side-channel",
+     "licence": "MIT",
+     "roots": {
+      "named": 1,
+      "withGraph": 1
+     },
+     "seconds": 5
+    },
+    {
+     "name": "side-channel-list",
+     "version": "1.0.1",
+     "path": "node_modules/side-channel-list",
+     "licence": "MIT",
+     "roots": {
+      "named": 6,
+      "withGraph": 6
+     },
+     "seconds": 6
+    },
+    {
+     "name": "side-channel-map",
+     "version": "1.0.1",
+     "path": "node_modules/side-channel-map",
+     "licence": "MIT",
+     "roots": {
+      "named": 0,
+      "withGraph": 0
+     },
+     "seconds": 5
+    },
+    {
+     "name": "side-channel-weakmap",
+     "version": "1.0.2",
+     "path": "node_modules/side-channel-weakmap",
+     "licence": "MIT",
+     "roots": {
+      "named": 0,
+      "withGraph": 0
+     },
+     "seconds": 5
+    }
+   ],
+   "registryBytesAdded": 19484672
+  },
+  {
+   "rank": 7,
+   "name": "path",
+   "version": "0.12.7",
+   "integrity": "sha512-aXXC6s+1w7otVF9UletFkFcDsJeO7lSZBPUQhtb5O0xJe8LtYhj/GxldoL09bBj9+ZmE2hNoHqQSFMN5fikh4Q==",
+   "category": "paths and patterns",
+   "licence": "MIT",
+   "roots": {
+    "named": 19,
+    "withGraph": 19
+   },
+   "seconds": 14,
+   "dependencies": [
+    {
+     "name": "inherits",
+     "version": "2.0.3",
+     "path": "node_modules/inherits",
+     "licence": "ISC",
+     "roots": {
+      "named": 0,
+      "withGraph": 0
+     },
+     "seconds": 4
+    },
+    {
+     "name": "process",
+     "version": "0.11.10",
+     "path": "node_modules/process",
+     "licence": "MIT",
+     "roots": {
+      "named": 16,
+      "withGraph": 16
+     },
+     "seconds": 9
+    },
+    {
+     "name": "util",
+     "version": "0.10.4",
+     "path": "node_modules/util",
+     "licence": "MIT",
+     "roots": {
+      "named": 35,
+      "withGraph": 35
+     },
+     "seconds": 15
+    }
+   ],
+   "registryBytesAdded": 4648960
+  },
+  {
+   "rank": 8,
+   "name": "deepmerge",
+   "version": "4.3.1",
+   "integrity": "sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A==",
+   "category": "objects and collections",
+   "licence": "MIT",
+   "roots": {
+    "named": 11,
+    "withGraph": 11
+   },
+   "seconds": 6,
+   "dependencies": [],
+   "registryBytesAdded": 258048
+  },
+  {
+   "rank": 9,
+   "name": "fast-glob",
+   "version": "3.3.3",
+   "integrity": "sha512-7MptL8U0cqcFdzIzwOTHoilX9x5BrNqye7Z/LuC7kCMRio1EMSyqRK3BEAUD7sXRq4iT4AzTVuZdhgQ2TCvYLg==",
+   "category": "paths and patterns",
+   "licence": "MIT",
+   "roots": {
+    "named": 67,
+    "withGraph": 67
+   },
+   "seconds": 31,
+   "dependencies": [
+    {
+     "name": "@nodelib/fs.scandir",
+     "version": "2.1.5",
+     "path": "node_modules/@nodelib/fs.scandir",
+     "licence": "MIT",
+     "roots": {
+      "named": 17,
+      "withGraph": 17
+     },
+     "seconds": 10
+    },
+    {
+     "name": "@nodelib/fs.stat",
+     "version": "2.0.5",
+     "path": "node_modules/@nodelib/fs.stat",
+     "licence": "MIT",
+     "roots": {
+      "named": 9,
+      "withGraph": 9
+     },
+     "seconds": 6
+    },
+    {
+     "name": "@nodelib/fs.walk",
+     "version": "1.2.8",
+     "path": "node_modules/@nodelib/fs.walk",
+     "licence": "MIT",
+     "roots": {
+      "named": 17,
+      "withGraph": 17
+     },
+     "seconds": 10
+    },
+    {
+     "name": "braces",
+     "version": "3.0.3",
+     "path": "node_modules/braces",
+     "licence": "MIT",
+     "roots": {
+      "named": 20,
+      "withGraph": 20
+     },
+     "seconds": 15
+    },
+    {
+     "name": "fastq",
+     "version": "1.20.5",
+     "path": "node_modules/fastq",
+     "licence": "ISC",
+     "roots": {
+      "named": 4,
+      "withGraph": 4
+     },
+     "seconds": 9
+    },
+    {
+     "name": "fill-range",
+     "version": "7.1.1",
+     "path": "node_modules/fill-range",
+     "licence": "MIT",
+     "roots": {
+      "named": 17,
+      "withGraph": 17
+     },
+     "seconds": 9
+    },
+    {
+     "name": "glob-parent",
+     "version": "5.1.2",
+     "path": "node_modules/glob-parent",
+     "licence": "ISC",
+     "roots": {
+      "named": 1,
+      "withGraph": 1
+     },
+     "seconds": 4
+    },
+    {
+     "name": "is-extglob",
+     "version": "2.1.1",
+     "path": "node_modules/is-extglob",
+     "licence": "MIT",
+     "roots": {
+      "named": 1,
+      "withGraph": 1
+     },
+     "seconds": 3
+    },
+    {
+     "name": "is-glob",
+     "version": "4.0.3",
+     "path": "node_modules/is-glob",
+     "licence": "MIT",
+     "roots": {
+      "named": 3,
+      "withGraph": 3
+     },
+     "seconds": 6
+    },
+    {
+     "name": "is-number",
+     "version": "7.0.0",
+     "path": "node_modules/is-number",
+     "licence": "MIT",
+     "roots": {
+      "named": 1,
+      "withGraph": 1
+     },
+     "seconds": 3
+    },
+    {
+     "name": "merge2",
+     "version": "1.4.1",
+     "path": "node_modules/merge2",
+     "licence": "MIT",
+     "roots": {
+      "named": 2,
+      "withGraph": 2
+     },
+     "seconds": 6
+    },
+    {
+     "name": "micromatch",
+     "version": "4.0.8",
+     "path": "node_modules/micromatch",
+     "licence": "MIT",
+     "roots": {
+      "named": 17,
+      "withGraph": 17
+     },
+     "seconds": 9
+    },
+    {
+     "name": "picomatch",
+     "version": "2.3.2",
+     "path": "node_modules/picomatch",
+     "licence": "MIT",
+     "roots": {
+      "named": 37,
+      "withGraph": 37
+     },
+     "seconds": 37
+    },
+    {
+     "name": "queue-microtask",
+     "version": "1.2.3",
+     "path": "node_modules/queue-microtask",
+     "licence": "MIT",
+     "roots": {
+      "named": 0,
+      "withGraph": 0
+     },
+     "seconds": 3
+    },
+    {
+     "name": "reusify",
+     "version": "1.1.0",
+     "path": "node_modules/reusify",
+     "licence": "MIT",
+     "roots": {
+      "named": 5,
+      "withGraph": 5
+     },
+     "seconds": 81
+    },
+    {
+     "name": "run-parallel",
+     "version": "1.2.0",
+     "path": "node_modules/run-parallel",
+     "licence": "MIT",
+     "roots": {
+      "named": 1,
+      "withGraph": 1
+     },
+     "seconds": 5
+    },
+    {
+     "name": "to-regex-range",
+     "version": "5.0.1",
+     "path": "node_modules/to-regex-range",
+     "licence": "MIT",
+     "roots": {
+      "named": 16,
+      "withGraph": 16
+     },
+     "seconds": 10
+    }
+   ],
+   "registryBytesAdded": 15699968
+  },
+  {
+   "rank": 10,
+   "name": "mime-types",
+   "version": "3.0.2",
+   "integrity": "sha512-Lbgzdk0h4juoQ9fCKXW4by0UJqj+nOOrI9MJ1sSj4nI8aI2eo1qmvQEie4VD1glsS250n15LsWsYtCugiStS5A==",
+   "category": "web formats",
+   "licence": "MIT",
+   "roots": {
+    "named": 8,
+    "withGraph": 8
+   },
+   "seconds": 8,
+   "dependencies": [
+    {
+     "name": "mime-db",
+     "version": "1.54.0",
+     "path": "node_modules/mime-db",
+     "licence": "MIT",
+     "roots": {
+      "named": 0,
+      "withGraph": 0
+     },
+     "seconds": 5
+    }
+   ],
+   "registryBytesAdded": 1032192
+  },
+  {
+   "rank": 11,
+   "name": "diff",
+   "version": "9.0.0",
+   "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
+   "category": "parsing and formats",
+   "licence": "BSD-3-Clause",
+   "roots": {
+    "named": 131,
+    "withGraph": 131
+   },
+   "seconds": 80,
+   "dependencies": [],
+   "registryBytesAdded": 7278592
+  },
+  {
+   "rank": 12,
+   "name": "strip-ansi",
+   "version": "7.2.0",
+   "integrity": "sha512-yDPMNjp4WyfYBkHnjIRLfca1i6KMyGCtsVgoKe/z1+6vukgaENdgGBZt+ZmKPc4gavvEZ5OgHfHdrazhgNyG7w==",
+   "category": "strings",
+   "licence": "MIT",
+   "roots": {
+    "named": 1,
+    "withGraph": 1
+   },
+   "seconds": 3,
+   "dependencies": [
+    {
+     "name": "ansi-regex",
+     "version": "6.6.0",
+     "path": "node_modules/ansi-regex",
+     "licence": "MIT",
+     "roots": {
+      "named": 1,
+      "withGraph": 1
+     },
+     "seconds": 4
+    }
+   ],
+   "registryBytesAdded": 61440
+  },
+  {
+   "rank": 13,
+   "name": "cookie-parser",
+   "version": "1.4.7",
+   "integrity": "sha512-nGUvgXnotP3BsjiLX2ypbQnWoGUPIIfHQNZkkC668ntrzGWEZVW70HDEB1qnNGMicPje6EttlIgzo51YSwNQGw==",
+   "category": "web formats",
+   "licence": "MIT",
+   "roots": {
+    "named": 5,
+    "withGraph": 5
+   },
+   "seconds": 6,
+   "dependencies": [
+    {
+     "name": "cookie",
+     "version": "0.7.2",
+     "path": "node_modules/cookie",
+     "licence": "MIT",
+     "roots": {
+      "named": 7,
+      "withGraph": 7
+     },
+     "seconds": 7
+    },
+    {
+     "name": "cookie-signature",
+     "version": "1.0.6",
+     "path": "node_modules/cookie-signature",
+     "licence": "MIT",
+     "roots": {
+      "named": 3,
+      "withGraph": 3
+     },
+     "seconds": 4
+    }
+   ],
+   "registryBytesAdded": 692224
+  },
+  {
+   "rank": 14,
+   "name": "object-assign",
+   "version": "4.1.1",
+   "integrity": "sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==",
+   "category": "objects and collections",
+   "licence": "MIT",
+   "roots": {
+    "named": 2,
+    "withGraph": 2
+   },
+   "seconds": 5,
+   "dependencies": [],
+   "registryBytesAdded": 1777664
+  },
+  {
+   "rank": 16,
+   "name": "mime",
+   "version": "4.1.2",
+   "integrity": "sha512-ikRzZ2RwbUVDyL9SsU0f2Phcmav4yq5r8faH5ZZKHtOZrMBLnrQOrj0uvqZ5R1uQnj+RO7Wcklw/lAf81mP9LQ==",
+   "category": "web formats",
+   "licence": "MIT",
+   "roots": {
+    "named": 8,
+    "withGraph": 8
+   },
+   "seconds": 16,
+   "dependencies": [],
+   "registryBytesAdded": 991232
+  },
+  {
+   "rank": 17,
+   "name": "bignumber.js",
+   "version": "11.1.5",
+   "integrity": "sha512-6WmzCNtUnfKpbozq+hOgWaZMMzORmYBwF1xZScyoIX3QRYWeKTtxxwDOW5tIz7C9BdjkIYHGTcelCLkXg0mndw==",
+   "category": "numbers and sizes",
+   "licence": "MIT",
+   "roots": {
+    "named": 20,
+    "withGraph": 20
+   },
+   "seconds": 74,
+   "dependencies": [],
+   "registryBytesAdded": 6987776
+  },
+  {
+   "rank": 18,
+   "name": "query-string",
+   "version": "10.0.1",
+   "integrity": "sha512-DomU7H6OZqUL42OM7JgUAqeO6Mti6RkjukP0i2Q0Zq9n34QQoNiL+Whpzm/s3GXfCBkuXTFlvzczWMvhbeSdpw==",
+   "category": "strings",
+   "licence": "MIT",
+   "roots": {
+    "named": 29,
+    "withGraph": 29
+   },
+   "seconds": 21,
+   "dependencies": [
+    {
+     "name": "filter-obj",
+     "version": "6.1.0",
+     "path": "node_modules/filter-obj",
+     "licence": "MIT",
+     "roots": {
+      "named": 3,
+      "withGraph": 3
+     },
+     "seconds": 4
+    },
+    {
+     "name": "split-on-first",
+     "version": "4.0.0",
+     "path": "node_modules/split-on-first",
+     "licence": "MIT",
+     "roots": {
+      "named": 1,
+      "withGraph": 1
+     },
+     "seconds": 5
+    }
+   ],
+   "registryBytesAdded": 1953792
+  },
+  {
+   "rank": 19,
+   "name": "string-width",
+   "version": "9.0.0",
+   "integrity": "sha512-2MOboAIRIszVGZVPA2Zqwj0ujd0o+xAZ5y2ft4OcD4kuVQ4phZxq0Sv7YTY8yaDA2CSMXch1EWTkJw+tTJZTzA==",
+   "category": "strings",
+   "licence": "MIT",
+   "roots": {
+    "named": 7,
+    "withGraph": 7
+   },
+   "seconds": 8,
+   "dependencies": [
+    {
+     "name": "get-east-asian-width",
+     "version": "1.7.0",
+     "path": "node_modules/get-east-asian-width",
+     "licence": "MIT",
+     "roots": {
+      "named": 16,
+      "withGraph": 16
+     },
+     "seconds": 7
+    }
+   ],
+   "registryBytesAdded": 909312
+  }
+ ],
+ "refused": [
+  {
+   "rank": 15,
+   "name": "js-cookie",
+   "version": "3.0.8",
+   "roots": {
+    "named": 0,
+    "withGraph": 0
+   },
+   "reason": "the shave named no roots (exit 0):   refused: 1 |     1 × [duc-gate] atom \"source fragment (1 statements, 15 bytes)\" has unresolved references with no declared source: define (a : dist/js.cookie.js@203"
+  }
+ ]
+}

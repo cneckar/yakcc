@@ -57,6 +57,7 @@ import {
   callChecked,
   isPostcondition,
   loadFunction,
+  stripTypes,
   valueKey,
   withArgument,
 } from "../behavior.js";
@@ -130,6 +131,38 @@ export interface RootSignature {
   readonly max: number;
   /** Each parameter's annotated kind, where the source annotates one this can read. */
   readonly kinds: readonly (ArgKind | undefined)[];
+  /**
+   * A raised C function's (#2130): its pointers are numbers, so a string or byte argument fits one,
+   * passed through the C adapter as an address, with or without its length after it.
+   */
+  readonly c?: boolean;
+}
+
+/** Whether a root was raised from C or C++ (its source file's extension): its pointers are numbers. */
+export function isCRoot(e: { readonly sourceFile: string }): boolean {
+  return /\.(c|h|cc|cpp|cxx|hpp)$/i.test(e.sourceFile);
+}
+
+/** An argument the C adapter copies into the C memory: a string, bytes, or a list of byte values. */
+function byteish(v: unknown): boolean {
+  return (
+    typeof v === "string" ||
+    (v !== null && typeof v === "object" && "$bytes" in v) ||
+    (Array.isArray(v) &&
+      v.length > 0 &&
+      v.every((x) => Number.isInteger(x) && (x as number) >= 0 && (x as number) < 256))
+  );
+}
+
+/** Whether a C root's signature takes an example's arguments, through the C adapter. */
+function cFits(sig: RootSignature, args: readonly unknown[]): boolean {
+  const n = args.length;
+  const expanded = n + args.filter(byteish).length;
+  const count = (k: number) => k >= sig.min && k <= sig.max;
+  return (
+    (count(n) || count(expanded)) &&
+    args.every((v) => byteish(v) || kindFits("bigint", v) || kindFits("number", v))
+  );
 }
 
 /** The kinds an example's argument and an annotated parameter are compared by. */
@@ -226,15 +259,26 @@ export async function rootSignature(source: string, name: string): Promise<RootS
  * and takes, and no argument is of another kind than its parameter's annotation.
  */
 export function fitsExamples(sig: RootSignature, examples: readonly ModuleExample[]): boolean {
+  if (sig.c === true) return examples.every((e) => cFits(sig, e.args));
   return examples.every(
     (e) =>
       e.args.length >= sig.min &&
       e.args.length <= sig.max &&
-      e.args.every((v, i) => {
-        const want = sig.kinds[i];
-        const got = argKind(v);
-        return want === undefined || got === undefined || want === got;
-      }),
+      e.args.every((v, i) => kindFits(sig.kinds[i], v)),
+  );
+}
+
+/**
+ * Whether an example's argument is of its parameter's kind. A `bigint` parameter takes an integer
+ * too, through the bigint adapter (#2130 ask 5: a raised C function's 64-bit integers).
+ */
+function kindFits(want: ArgKind | undefined, v: unknown): boolean {
+  const got = argKind(v);
+  return (
+    want === undefined ||
+    got === undefined ||
+    want === got ||
+    (want === "bigint" && typeof v === "number" && Number.isInteger(v))
   );
 }
 
@@ -246,14 +290,10 @@ export function fitsExamples(sig: RootSignature, examples: readonly ModuleExampl
  * isShallowAllowed took "dot" for its `readonly string[]` and matched each letter).
  */
 export function kindsAdmit(sig: RootSignature, examples: readonly ModuleExample[]): boolean {
+  if (sig.c === true)
+    return examples.every((e) => cFits({ ...sig, min: 0, max: Number.POSITIVE_INFINITY }, e.args));
   const admits = (order: (args: readonly unknown[]) => readonly unknown[]) =>
-    examples.every((e) =>
-      order(e.args).every((v, i) => {
-        const want = sig.kinds[i];
-        const got = argKind(v);
-        return want === undefined || got === undefined || want === got;
-      }),
-    );
+    examples.every((e) => order(e.args).every((v, i) => kindFits(sig.kinds[i], v)));
   return admits((a) => a) || admits((a) => (a.length < 2 ? a : [a[1], a[0], ...a.slice(2)]));
 }
 
@@ -529,7 +569,9 @@ export async function checkClaim(
   if (entry === undefined) return { unchecked: `no module ${id} in the index` };
   let loaded = await deps.loadRunnable?.(entry, http).catch(() => null);
   if (!loaded) {
-    const source = (moduleSource(index, id) ?? []).map((p) => p.source).join("\n");
+    const source = await withValueLeaves(
+      (moduleSource(index, id) ?? []).map((p) => p.source).join("\n"),
+    );
     const asynchronous = asynchronousReason(source);
     if (asynchronous !== null) return { unchecked: asynchronous };
     const missing = await undefinedNames(source).catch(() => [] as string[]);
@@ -1179,6 +1221,68 @@ async function saveServedIndex(roots: readonly ServedRoot[], index: ModuleIndex)
  * registry's root catalog (#1658), else the registry server's (GET /v1/roots, #1657); the local
  * embedding provider.
  */
+/**
+ * A root with no stored module files, emitted from the project's registry (#2130 ask 5): its
+ * closure collected by its links (as `yakcc emit` does) and lowered to TypeScript, with the C value
+ * leaves it calls. A raised C library's roots are offered this way. Its exports are plain
+ * declarations, as a bundle's are. Null where the closure cannot be emitted (a memory leaf, a hole),
+ * or when the index is the registry server's.
+ */
+/**
+ * A closure's text with the C value leaves it calls defined first (#2130): a raised C root served
+ * as text by the commons calls `__ykU64` and its kin, which the TypeScript backend defines when it
+ * emits from graphs. Unchanged for a text that calls none; memory leaves stay undefined.
+ */
+export async function withValueLeaves(text: string): Promise<string> {
+  const { cValueLeavesFor } = await import("@yakcc/duc");
+  const leaves = cValueLeavesFor(text);
+  return leaves === undefined ? text : `${leaves}\n${text}`;
+}
+
+/**
+ * A served C root's closure as a file (#2130): its text with the value leaves it calls, its
+ * exports plain declarations as a bundle's are. Null for a text that calls none (an npm package's
+ * root has stored files) or that still reads a name it does not define (a memory leaf).
+ */
+export async function servedCRoot(index: ModuleIndex, id: string): Promise<string | null> {
+  const text = (moduleSource(index, id) ?? []).map((p) => p.source).join("\n");
+  const code = await withValueLeaves(text);
+  if (code === text) return null;
+  if ((await undefinedNames(code).catch(() => ["?"])).length > 0) return null;
+  return code
+    .replace(/^export \{[^}]*\};\n?/gm, "")
+    .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+}
+
+export async function emittedRoot(
+  entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
+  registryPath?: string,
+): Promise<string | null> {
+  if (indexFromServer && registryPath === undefined) return null;
+  try {
+    const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
+    const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
+    const { emitClosure } = await import("@yakcc/duc");
+    const registry = await openRegistry(registryPath ?? projectRegistryPath());
+    try {
+      const root = await resolveGraphRoot(
+        registry,
+        `${entry.pkg}/${entry.sourceFile}#${entry.name}`,
+      );
+      const closure = await collectClosure(registry, [root]);
+      const [file] = emitClosure(closure, "ts", { name: entry.name });
+      if (file === undefined) return null;
+      return String(file.contents)
+        .replace(/^export \{[^}]*\};\n?/gm, "")
+        .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+    } finally {
+      await registry.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 export const defaultModuleDeps: ModuleToolDeps = {
   loadIndex(http) {
     const path = process.env.YAKCC_MODULE_INDEX;
@@ -1222,9 +1326,13 @@ export const defaultModuleDeps: ModuleToolDeps = {
   },
   async loadRunnable(entry, http) {
     const index = await behaviorFor(entry.pkg, http);
-    if (index === null) return null;
     const { loadStored } = await import("../behavior.js");
-    return loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
+    const stored =
+      index === null ? null : loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
+    if (stored !== null) return stored;
+    // No module files: a raised C root, run as its emitted closure (#2130 ask 5).
+    const code = await emittedRoot(entry);
+    return code === null ? null : loadFunction(code, entry.name);
   },
   async loadModuleSource(entry, http) {
     const index = await behaviorFor(entry.pkg, http);
@@ -1235,9 +1343,21 @@ export const defaultModuleDeps: ModuleToolDeps = {
   },
   async loadBundle(entry, http, lang) {
     const index = await behaviorFor(entry.pkg, http);
-    if (index === null) return null;
     const { bundleStored } = await import("../behavior.js");
-    return bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name, lang);
+    const stored =
+      index === null
+        ? null
+        : bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name, lang);
+    if (stored !== null) return stored;
+    const code =
+      (await emittedRoot(entry)) ??
+      (indexFromServer && http !== undefined
+        ? await servedCRoot(
+            await defaultModuleDeps.loadIndex(http),
+            `${entry.pkg}/${entry.sourceFile}#${entry.name}`,
+          )
+        : null);
+    return code === null ? null : lang === "js" ? stripTypes(code) : code;
   },
   async embed(t) {
     cachedEmbedder ??= import("@yakcc/contracts").then((c) => c.createLocalEmbeddingProvider());
@@ -1336,7 +1456,8 @@ export async function recallByFit(
     if (Date.now() - start >= budgetMs) break;
     const source = index.sources[e.closure[0] as string];
     if (source === undefined) continue;
-    const sig = await rootSignature(source, e.name).catch(() => null);
+    const read = await rootSignature(source, e.name).catch(() => null);
+    const sig = read !== null && isCRoot(e) ? { ...read, c: true } : read;
     if (sig === null || !fitsExamples(sig, examples)) continue;
     fitting++;
     const r = await runOne(e);
@@ -1632,13 +1753,14 @@ export function makeFindModulesTool(
                 reason: `uses ${ruledOut.join(", ")}, which the spec's effects do not allow`,
               };
             const parts = moduleSource(index, entry.id) ?? [];
-            const source = parts.map((p) => p.source).join("\n");
+            const source = await withValueLeaves(parts.map((p) => p.source).join("\n"));
             // What the root reaches, not its whole file: a sync root beside an async one runs.
             const asynchronous = asynchronousReason(source);
             if (asynchronous !== null) return { executable: false, reason: asynchronous };
             const own = index.sources[entry.closure[0] as string];
-            const sig =
+            const read =
               own === undefined ? null : await rootSignature(own, entry.name).catch(() => null);
+            const sig = read !== null && isCRoot(entry) ? { ...read, c: true } : read;
             if (sig !== null && !kindsAdmit(sig, examples))
               return {
                 executable: false,

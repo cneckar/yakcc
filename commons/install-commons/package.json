@@ -1,0 +1,23 @@
+{
+  "name": "yakcc-commons",
+  "private": true,
+  "description": "DEC-COMMONS-BREADTH-001, stored in the commons",
+  "dependencies": {
+    "bluebird": "3.7.2",
+    "dayjs": "1.11.23",
+    "minimist": "1.2.8",
+    "qs": "6.17.2",
+    "path": "0.12.7",
+    "deepmerge": "4.3.1",
+    "fast-glob": "3.3.3",
+    "mime-types": "3.0.2",
+    "diff": "9.0.0",
+    "strip-ansi": "7.2.0",
+    "cookie-parser": "1.4.7",
+    "object-assign": "4.1.1",
+    "mime": "4.1.2",
+    "bignumber.js": "11.1.5",
+    "query-string": "10.0.1",
+    "string-width": "9.0.0"
+  }
+}

@@ -675,6 +675,78 @@ describe("collectClosure (#1651)", () => {
     expect(out.digest).toBe(createHash("sha256").update("a").digest("hex"));
     expect(() => emitClosure(closure, "llvm")).toThrow(/no Node built-ins/);
   });
+  it("a free name a module does not declare is its host's global: read in TypeScript, refused natively (#2128)", async () => {
+    const U = contract("umd", [], "unknown");
+    const h = specHash(U);
+    specs.amd = h;
+    const m = await store(
+      registry,
+      U,
+      'const amd = typeof define == "function" && define.amd ? 1 : 2; module.exports = { amd };',
+    );
+    Reflect.deleteProperty(specs, "amd");
+    const identity = (await registry.getDucImplementation(h, m))?.graphIdentity as string;
+    await registry.storeDucModule({
+      moduleRoot: "pkg/umd.js",
+      record: JSON.stringify({
+        id: "pkg/umd.js",
+        statements: [{ specHash: h, identity, kind: "statement" }],
+        requires: {},
+      }),
+    });
+    const closure = await collectClosure(registry, [{ specHash: h, graphRoot: m }]);
+    expect(closure.atoms.find((x) => x.module?.id === "pkg/umd.js")?.globals).toEqual(["define"]);
+    const file = join(work, "umd.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    // Node has no `define`: the probe sees none, as the module did under Node.
+    const out = (await import(pathToFileURL(file).href)) as { amd: number };
+    expect(out.amd).toBe(2);
+    expect(() => emitClosure(closure, "llvm")).toThrow(/"define", its host's global/);
+  });
+  it("ES modules: a Node built-in's import is the host's module or its member; its namespace is refused (#2128)", async () => {
+    const storeEsm = async (file: string, source: string, record: object) => {
+      const spec = contract(`m_${file.replace(".js", "")}`, [], "unknown");
+      const root = await store(registry, spec, source);
+      const identity = (await registry.getDucImplementation(specHash(spec), root))
+        ?.graphIdentity as string;
+      await registry.storeDucModule({
+        moduleRoot: `pkg/${file}`,
+        record: JSON.stringify({
+          id: `pkg/${file}`,
+          statements: [{ specHash: specHash(spec), identity, kind: "statement" }],
+          requires: {},
+          ...record,
+        }),
+      });
+      return { specHash: specHash(spec), graphRoot: root };
+    };
+    const hb = await storeEsm(
+      "hb.js",
+      'import crypto from "crypto"; import { createHash } from "crypto"; export const a = crypto.createHash("sha256").update("a").digest("hex"); export const b = createHash("md5").update("b").digest("hex");',
+      {
+        imports: [
+          { local: "crypto", module: "node:crypto", name: "default" },
+          { local: "createHash", module: "node:crypto", name: "createHash" },
+        ],
+        exports: { a: "a", b: "b" },
+      },
+    );
+    const closure = await collectClosure(registry, [hb]);
+    const file = join(work, "hb.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const out = (await import(pathToFileURL(file).href)) as { a: string; b: string };
+    expect(out.a).toBe(createHash("sha256").update("a").digest("hex"));
+    expect(out.b).toBe(createHash("md5").update("b").digest("hex"));
+    // A backend that links modules itself has no host module to name: refused.
+    expect(() => emitClosure(closure, "llvm")).toThrow();
+    // Node's namespace of a built-in is not its module object: refused, not approximated.
+    const hn = await storeEsm(
+      "hn.js",
+      'import * as c from "crypto"; export const n = typeof c.createHash;',
+      { imports: [{ local: "c", module: "node:crypto", name: "*" }], exports: { n: "n" } },
+    );
+    await expect(collectClosure(registry, [hn])).rejects.toThrow(/import \* from "node:crypto"/);
+  });
   it("ES modules: imports run first in their order and read what their exporters export, as Node runs them (#1882)", async () => {
     // Each module logs when it runs: the order is ECMAScript's, its first request of each module.
     const sources: Record<string, string> = {
@@ -745,6 +817,112 @@ describe("collectClosure (#1651)", () => {
     expect(Object.getPrototypeOf(out.ns)).toBe(null);
     expect(Object.prototype.toString.call(out.ns)).toBe("[object Module]");
     expect(Object.isExtensible(out.ns)).toBe(false);
+  });
+
+  it("ES modules: a module that is its one function reads its imports as a module of statements does (#2128)", async () => {
+    // As the shave stores date-fns's `_lib/normalizeInterval.js`: one statement, the function.
+    const sources: Record<string, string> = {
+      "nd.js": "export function nd(x) { return x * 2; }",
+      "ni.js": "export function ni(x) { return nd(x) + 1; }",
+      "main.js": 'import { ni } from "./ni.js"; export const r = ni(5);',
+    };
+    const records: Record<string, object> = {
+      "nd.js": { exports: { nd: "nd" } },
+      "ni.js": {
+        imports: [{ local: "nd", module: "pkg/nd.js", name: "nd" }],
+        requests: ["pkg/nd.js"],
+        exports: { ni: "ni" },
+      },
+      "main.js": {
+        imports: [{ local: "ni", module: "pkg/ni.js", name: "ni" }],
+        requests: ["pkg/ni.js"],
+        exports: { r: "r" },
+      },
+    };
+    const kinds: Record<string, object> = {
+      "nd.js": { kind: "function", declares: ["nd"] },
+      "ni.js": { kind: "function", declares: ["ni"] },
+      "main.js": { kind: "statement" },
+    };
+    const stored: Record<string, { spec: string; root: string }> = {};
+    for (const [file, source] of Object.entries(sources)) {
+      const spec = contract(`f_${file.replace(".js", "")}`, [], "unknown");
+      stored[file] = { spec: specHash(spec), root: await store(registry, spec, source) };
+      const identity = (await registry.getDucImplementation(stored[file].spec, stored[file].root))
+        ?.graphIdentity as string;
+      await registry.storeDucModule({
+        moduleRoot: createHash("sha256").update(`one-function:${file}`).digest("hex"),
+        record: JSON.stringify({
+          id: `pkg/${file}`,
+          statements: [{ specHash: stored[file].spec, identity, ...kinds[file] }],
+          requires: {},
+          ...records[file],
+        }),
+      });
+    }
+    const main = stored["main.js"] as { spec: string; root: string };
+    const closure = await collectClosure(registry, [{ specHash: main.spec, graphRoot: main.root }]);
+    const file = join(work, "esm-one-function.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const out = (await import(pathToFileURL(file).href)) as { r: number };
+    expect(out.r).toBe(11);
+  });
+
+  it("ES modules: a name the module writes as it runs is its value at the end; one a function writes is live (#2128)", async () => {
+    // zod's errorUtil: `errorUtil || (errorUtil = {})` as the module runs; and a counter a function
+    // bumps after it has run, read live through the namespace, and refused as an import of it.
+    const sources: Record<string, string> = {
+      "u.js":
+        "export var eu; (function (e) { e.x = 2; })(eu || (eu = {})); export let n = 0; export function bump() { n = n + 1; }",
+      "main.js":
+        'import { eu } from "./u.js"; import * as u from "./u.js"; u.bump(); export const r = eu.x * 10 + u.n;',
+      "stale.js": 'import { n, bump } from "./u.js"; bump(); export const r = n;',
+    };
+    const imports = (...names: string[]) =>
+      names.map((n) => ({ local: n, module: "pkg/u.js", name: n }));
+    const records: Record<string, object> = {
+      "u.js": { exports: { eu: "eu", n: "n", bump: "bump" } },
+      "main.js": {
+        imports: [...imports("eu"), { local: "u", module: "pkg/u.js", name: "*" }],
+        requests: ["pkg/u.js"],
+        exports: { r: "r" },
+      },
+      "stale.js": { imports: imports("n", "bump"), requests: ["pkg/u.js"], exports: { r: "r" } },
+    };
+    const stored: Record<string, { spec: string; root: string }> = {};
+    for (const [file, source] of Object.entries(sources)) {
+      const spec = contract(`w_${file.replace(".js", "")}`, [], "unknown");
+      stored[file] = { spec: specHash(spec), root: await store(registry, spec, source) };
+      const identity = (await registry.getDucImplementation(stored[file].spec, stored[file].root))
+        ?.graphIdentity as string;
+      await registry.storeDucModule({
+        moduleRoot: createHash("sha256").update(`later-writes:${file}`).digest("hex"),
+        record: JSON.stringify({
+          id: `pkg/${file}`,
+          statements: [{ specHash: stored[file].spec, identity, kind: "statement" }],
+          requires: {},
+          ...records[file],
+        }),
+      });
+    }
+    const rootOf = async (file: string) => {
+      const m = stored[file] as { spec: string; root: string };
+      return collectClosure(registry, [{ specHash: m.spec, graphRoot: m.root }]);
+    };
+    const text = String(emitClosure(await rootOf("main.js"), "ts")[0]?.contents);
+    const file = join(work, "esm-later-writes.ts");
+    writeFileSync(file, text);
+    const out = (await import(pathToFileURL(file).href)) as { r: number };
+    expect(out.r).toBe(21);
+    // `n` alone is a getter: `eu` is written as the block runs, so its value at the end is its value,
+    // and the namespace's member for it is that value.
+    expect(text.match(/Object\.defineProperties\(module_[0-9a-f]+\.b/g)).toHaveLength(1);
+    expect(text).toMatch(/"n": \{ get: \(\) => module_[0-9a-f]+\.b\["n"\], enumerable: true \}/);
+    expect(text).toMatch(/"eu": \{ value: module_[0-9a-f]+\.b\["eu"\], enumerable: true \}/);
+    // An import is read once its exporter has run: `n` would be 0, where Node gives 1.
+    await expect(rootOf("stale.js").then((c) => emitClosure(c, "ts"))).rejects.toThrow(
+      /imports n of module_[0-9a-f]+, which a function of that module assigns/,
+    );
   });
 
   it("ES modules: a record's `requests` gives the order, side-effect imports and re-exports included (#1882)", async () => {

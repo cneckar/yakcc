@@ -98,7 +98,7 @@ describe("what never runs is not read (#1292)", () => {
     expect(liftFidelity(source, liftAtom(source)).holds).toBe(true);
   });
 
-  it("nor is a statement after a block or an if every path through which returns", () => {
+  it("nor is a statement after a block, an if or a switch every path through which returns", () => {
     // A raised C function's trap after a block that returns (#1652): the lifter drops it.
     const afterBlock = `function adler(n: number): number {
   {
@@ -111,7 +111,17 @@ describe("what never runs is not read (#1292)", () => {
   if (n > 0) { return 1; } else { return 2; }
   throw new Error("unreachable");
 }`;
-    for (const source of [afterBlock, afterIf]) {
+    // (A switch each case of which returns, its default too: the same.)
+    const afterSwitch = `function width(kind: number): number {
+  switch (kind) {
+    case 0: return 1;
+    case 1:
+    case 2: { return 2; }
+    default: return 8;
+  }
+  throw new Error("unreachable");
+}`;
+    for (const source of [afterBlock, afterIf, afterSwitch]) {
       expect(sourceFreeNames(source).has("Error")).toBe(false);
       expect(liftFidelity(source, liftAtom(source))).toEqual({
         holds: true,

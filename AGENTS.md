@@ -89,6 +89,10 @@ Without the MCP tools, the same loop works from a shell: `yakcc query "<need>"`,
   exactly, throw a typed error with a reason. Do not emit an approximation, and do not drop it.
 - **Do not implement an operation inside a backend.** If it is not a
   [leaf](docs/LEAVES.md), it is an atom, and atoms are shaved from real source, not written.
+- **The hand-written native runtime is frozen.** Nothing is added to `packages/duc/runtime`: no
+  built-in, no fast path, no engine feature. Speed and memory come from atoms shaved from real
+  source or from how the lowering writes code. Its line count equals a ceiling that only falls
+  (`runtime-inventory.test.ts`); deleting runtime code lowers the ceiling in the same change.
 - **Do not change anything that feeds an identity** (leaf set, labels, canonical form, operation
   naming) without a format version bump. See
   [DEC-DUC-FORMAT-001](docs/decisions/DEC-DUC-FORMAT-001.md).

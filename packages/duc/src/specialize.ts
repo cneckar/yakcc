@@ -21,8 +21,17 @@
  *    made before that use folds its captured object only when its every use is a call before it;
  * 11. a method of Array.prototype that only reads its receiver (`indexOf`, `includes`, ..), read
  *    from a bound array and called at once, is called on a copy: no use of the bound array.
+ * 7. (built-ins) a method of String.prototype, or a reader of Array.prototype, on a literal string
+ *    or an array of literals with literal arguments is evaluated, on a copy;
+ * 7. (linked atoms) a call of a free name's member chain on literal arguments is folded to what the
+ *    caller's evaluator gives (`evaluateCall`, which has established the callee); an argument it
+ *    changed, or that its result is, must have no other use and not be a module constant; an
+ *    object result is bound like a parameter, so the rules that read bound objects read it;
+ * 8. (the reducer's half) a free name given as a module constant reads as its literal where the
+ *    root reads it by member, in the root and its closures; one the root lets escape is not read
+ *    through anywhere, and never takes a last use, since the module shares it.
  * A read of a member the bound value inherits (`a.indexOf`, `o.toString`) is not folded; an
- * absent one reads undefined. Loops are kept as they are; calls are never evaluated.
+ * absent one reads undefined. Loops are kept as they are; calls to other atoms are not evaluated.
  */
 import type { DucBranch, DucGraph, DucNode, NodeId, ValueId } from "./types.js";
 
@@ -125,6 +134,69 @@ const PURE: Readonly<Record<string, (...a: unknown[]) => unknown>> = {
  * no reference to it and calling no code of it (the elements of a bound array are literals).
  */
 const ARRAY_READERS = new Set(["indexOf", "lastIndexOf", "includes", "join"]);
+/**
+ * Methods of `String.prototype` that, on a string and primitive arguments, run no user code and
+ * depend on nothing but their operands (no locale): evaluated on literal operands (rule 7).
+ */
+const STRING_PURE = new Set([
+  "at",
+  "charAt",
+  "charCodeAt",
+  "codePointAt",
+  "concat",
+  "endsWith",
+  "includes",
+  "indexOf",
+  "lastIndexOf",
+  "normalize",
+  "padEnd",
+  "padStart",
+  "repeat",
+  "replace",
+  "replaceAll",
+  "slice",
+  "startsWith",
+  "substr",
+  "substring",
+  "toLowerCase",
+  "toUpperCase",
+  "trim",
+  "trimEnd",
+  "trimStart",
+]);
+/** Longest string a fold makes: past it, the call stays. */
+const MAX_FOLDED_STRING = 65_536;
+
+/**
+ * A built-in method on a literal receiver and primitive arguments (rule 7, built-ins), run on a
+ * copy; undefined when it throws or would make a string too long to fold.
+ */
+function callBuiltin(
+  recv: unknown,
+  method: string,
+  args: readonly unknown[],
+): { value: unknown } | undefined {
+  if (
+    (method === "repeat" || method === "padStart" || method === "padEnd") &&
+    !(typeof args[0] === "number" && args[0] <= MAX_FOLDED_STRING)
+  )
+    return undefined;
+  try {
+    const proto = (typeof recv === "string"
+      ? String.prototype
+      : Array.prototype) as unknown as Record<string, (...a: unknown[]) => unknown>;
+    const value = (proto[method] as (...a: unknown[]) => unknown).apply(
+      typeof recv === "string" ? recv : structuredClone(recv),
+      [...args],
+    );
+    if (typeof value === "string" && value.length > MAX_FOLDED_STRING) return undefined;
+    return { value };
+  } catch {
+    return undefined;
+  }
+}
+/** The first index a folded call's object result is bound under (rule 7), past any parameter's. */
+const RESULT_BASE = 1_000_000;
 /** Short-circuit operators: the result is one operand. */
 const SHORT = new Set(["js.or", "js.and", "js.nullish"]);
 
@@ -164,9 +236,55 @@ function topological(nodes: readonly DucNode[]): DucNode[] {
   return order;
 }
 
+/** What else the reduction may know (DEC-SPECIALIZE-001, amendment 1). */
+export interface SpecializeOptions {
+  /**
+   * Rule 8: free names that are module constants, by name, with their literal value. The caller
+   * establishes that each is a module binding no statement writes, holding a literal no code
+   * changes. An object constant folds only where it never escapes the root: the module shares it.
+   */
+  readonly constants?: ReadonlyMap<string, Literal> | Readonly<Record<string, Literal>>;
+  /**
+   * Rule 7, linked atoms: a call of a free name's member chain (`(0, _merge.default)(o, d)`) on
+   * literal arguments, evaluated by the caller where it has established the callee (DEC-SPECIALIZE-001):
+   * the result, each argument as the call left it, and the argument the result is, if it is one.
+   * Undefined leaves the call in place.
+   */
+  readonly evaluateCall?: CallEvaluator;
+}
+
+/** A call the reduction asks to have evaluated (rule 7): its callee and literal arguments. */
+export interface EvaluatedCall {
+  readonly symbol: string;
+  readonly path: readonly string[];
+  /**
+   * A method call (`a.b.f(x)`): the function is called with the value `path` reads up to its last
+   * member as `this`. Through a comma (`(0, a.b.f)(x)`), `this` is undefined.
+   */
+  readonly method: boolean;
+  readonly args: readonly Literal[];
+}
+
+/** What an evaluated call gave. */
+export interface CallResult {
+  readonly value: Literal;
+  /** Each argument after the call: a callee may write the objects it is given. */
+  readonly argsAfter: readonly Literal[];
+  /** The argument position whose object the result is, when it is one of them. */
+  readonly resultIs?: number;
+  /**
+   * Every member the callee's chain reads is a data property (no getter runs): the reads go with
+   * the call. Otherwise they stay, as reads.
+   */
+  readonly calleeReadsData?: boolean;
+}
+
+export type CallEvaluator = (call: EvaluatedCall) => CallResult | undefined;
+
 export function specialize(
   general: DucGraph,
   bindings: ReadonlyMap<number, Literal> | Readonly<Record<number, Literal>>,
+  options: SpecializeOptions = {},
 ): SpecializeReport {
   const bound = new Map<number, Literal>(
     bindings instanceof Map
@@ -187,11 +305,23 @@ export function specialize(
     if (p.label?.endsWith("...") === true)
       throw new SpecializeError(`parameter ${i} is a rest parameter: not bound`);
   }
+  // Module constants are bound under indexes below 0, one per name.
+  const constants = new Map<string, number>();
+  const given = options.constants ?? {};
+  for (const [name, v] of given instanceof Map ? [...given] : Object.entries(given)) {
+    if (!isPlainLiteral(v))
+      throw new SpecializeError(
+        `constant ${name}: only literals are bound (JSON values and undefined)`,
+      );
+    const index = -1 - constants.size;
+    constants.set(name, index);
+    bound.set(index, v as Literal);
+  }
 
   // Rule 10 makes an object for a last use: kept only where the result is smaller for it.
-  let run: Attempt = settle(general, bound, true);
+  let run: Attempt = settle(general, bound, true, constants, options.evaluateCall);
   if ((run as ReturnType<typeof settle>).lastUse.size > 0) {
-    const plain = settle(general, bound, false);
+    const plain = settle(general, bound, false, constants, options.evaluateCall);
     if (plain.graph.nodes.length <= run.graph.nodes.length) run = plain;
   }
   return {
@@ -214,6 +344,17 @@ interface Context {
    * it, take one object made from the literal.
    */
   readonly lastUse: ReadonlyMap<number, string>;
+  /** Module constants (rule 8): a free name's index in `bound`, below 0. */
+  readonly constants: ReadonlyMap<string, number>;
+  /**
+   * Rule 7's evaluated calls: the evaluator, and each folded call's object result bound under an
+   * index of its own (from RESULT_BASE, by the call's node), added to `bound`.
+   */
+  readonly calls?: {
+    readonly evaluate: CallEvaluator;
+    readonly index: Map<string, number>;
+    readonly bound: Map<number, Literal>;
+  };
   readonly freshValue: () => ValueId;
   readonly freshNode: () => NodeId;
 }
@@ -225,8 +366,10 @@ interface Context {
  */
 function settle(
   general: DucGraph,
-  bound: ReadonlyMap<number, Literal>,
+  given: ReadonlyMap<number, Literal>,
   lastUses: boolean,
+  constants: ReadonlyMap<string, number>,
+  evaluate?: CallEvaluator,
 ): Attempt & { unknownObjects: ReadonlySet<number>; lastUse: ReadonlyMap<number, string> } {
   // Fresh ids past the graph's own.
   let nextValue =
@@ -238,9 +381,21 @@ function settle(
 
   const unknownObjects = new Set<number>();
   const lastUse = new Map<number, string>();
-  // Each parameter moves at most twice (to a last use, then to unknown).
-  for (let round = 0; round <= 2 * bound.size + 1; round++) {
-    const attempt = reduce(general, { bound, unknownObjects, lastUse, freshValue, freshNode });
+  // Rule 7's object results join the bound values as the walk folds their calls.
+  const bound = new Map(given);
+  const calls =
+    evaluate !== undefined ? { evaluate, index: new Map<string, number>(), bound } : undefined;
+  // Each bound value moves at most twice (to a last use, then to unknown).
+  for (let round = 0; round <= 2 * bound.size + 3; round++) {
+    const attempt = reduce(general, {
+      bound,
+      unknownObjects,
+      lastUse,
+      constants,
+      ...(calls !== undefined ? { calls } : {}),
+      freshValue,
+      freshNode,
+    });
     if (attempt.escaped.size === 0 && attempt.conflicts.size === 0)
       return { ...attempt, unknownObjects, lastUse };
     for (const p of attempt.conflicts) {
@@ -249,7 +404,9 @@ function settle(
     }
     for (const [p, uses] of attempt.escaped) {
       if (unknownObjects.has(p)) continue;
-      if (lastUses && !lastUse.has(p) && uses.length === 1) lastUse.set(p, uses[0] as string);
+      // A module constant is shared by every call: it never takes a last use.
+      if (lastUses && p >= 0 && !lastUse.has(p) && uses.length === 1)
+        lastUse.set(p, uses[0] as string);
       else {
         unknownObjects.add(p);
         lastUse.delete(p);
@@ -289,7 +446,7 @@ function ancestorsOf(nodes: readonly DucNode[], id: string): Set<string> {
 }
 
 function reduce(g: DucGraph, ctx: Context): Attempt {
-  const { bound, unknownObjects, lastUse, freshValue, freshNode } = ctx;
+  const { bound, unknownObjects, lastUse, constants, freshValue, freshNode } = ctx;
   const out: DucNode[] = [];
   /** What a value is known to be: a primitive, or a bound object (by the parameter it binds). */
   const known = new Map<ValueId, { value: unknown; param?: number }>();
@@ -309,6 +466,161 @@ function reduce(g: DucGraph, ctx: Context): Attempt {
   };
   let folded = 0;
   let innerBranches = 0;
+  /**
+   * A folded call's method read, dropped when that call was its one use: its token goes on to what
+   * it was ordered after.
+   */
+  const dropCallee = (callee: ValueId): void => {
+    const calls = g.nodes.filter((m) => m.inputs[0] === callee).length;
+    if (calls !== 1 || !onlyCalled(callee)) return;
+    const at = out.findIndex((m) => m.outputs[0] === callee);
+    if (at < 0) return;
+    const read = out[at] as DucNode;
+    // A read that begins the heap's order has no token to hand on: it stays, as the first.
+    if (read.order !== 1) return;
+    tokenAlias.set(callee, read.inputs[read.inputs.length - 1] as ValueId);
+    out.splice(at, 1);
+  };
+  /** The free name and member chain a callee value reads (through commas), from the graph. */
+  const producerInG = new Map<ValueId, DucNode>();
+  for (const m of g.nodes) for (const v of m.outputs) producerInG.set(v as ValueId, m);
+  const calleeChain = (
+    v: ValueId,
+  ): { symbol: string; path: string[]; method: boolean } | undefined => {
+    const path: string[] = [];
+    let method: boolean | undefined;
+    let x: ValueId | undefined = v;
+    for (let d = 0; x !== undefined && d < 16; d++) {
+      const p = producerInG.get(x);
+      if (p === undefined) return undefined;
+      if (p.kind === "diamond-source" && p.diamond !== undefined)
+        return p.diamond.symbol === "arguments" || p.diamond.symbol === "require"
+          ? undefined
+          : { symbol: p.diamond.symbol, path: path.reverse(), method: method ?? false };
+      const read = p.kind === "op" ? readName(p.label) : undefined;
+      if (read !== undefined && !(p.label ?? "").startsWith("?.")) {
+        method ??= true;
+        path.push(read);
+        x = p.inputs[0] as ValueId;
+      } else if (p.kind === "op" && p.label === "," && p.order !== 1 && method === undefined) {
+        method = false;
+        x = p.inputs[p.inputs.length - 1] as ValueId;
+      } else return undefined;
+    }
+    return undefined;
+  };
+  /**
+   * A folded call's callee chain (its member reads and commas): a read the chain or the call alone
+   * used is dropped, its token handed on to what it was ordered after; one that begins the heap's
+   * order stays, as the first.
+   */
+  const dropChain = (callee: ValueId, callId: string): void => {
+    const chain = new Set<string>([callId]);
+    const reads: DucNode[] = [];
+    for (let x: ValueId | undefined = callee, d = 0; x !== undefined && d < 16; d++) {
+      const p = producerInG.get(x);
+      if (p === undefined || p.kind !== "op") break;
+      chain.add(p.id);
+      if (p.label === ",") x = p.inputs[p.inputs.length - 1] as ValueId;
+      else if (readName(p.label) !== undefined) {
+        reads.push(p);
+        x = p.inputs[0] as ValueId;
+      } else break;
+    }
+    for (const read of reads) {
+      if (read.order !== 1) continue;
+      const v = read.outputs[0] as ValueId;
+      const usedElsewhere =
+        g.obs.includes(v) || g.nodes.some((m) => !chain.has(m.id) && m.inputs.includes(v));
+      if (usedElsewhere) continue;
+      const at = out.findIndex((m) => m.id === read.id);
+      if (at < 0) continue;
+      tokenAlias.set(v, read.inputs[read.inputs.length - 1] as ValueId);
+      out.splice(at, 1);
+    }
+  };
+  /**
+   * Rule 7, linked atoms: a call the caller evaluates. Every argument must be a literal the walk
+   * knows; an argument the call changed must have no other use, and must not be a module constant
+   * (the module shares it); so must one the result is. An object result is bound under an index of
+   * its own, so the rules that read bound objects read it.
+   */
+  const evaluateCall = (
+    n: DucNode,
+    valueInputs: readonly ValueId[],
+    tokenIn: ValueId | undefined,
+    region: string | undefined,
+  ): boolean => {
+    const calls = ctx.calls;
+    if (calls === undefined) return false;
+    const chain = calleeChain(valueInputs[0] as ValueId);
+    if (chain === undefined) return false;
+    const argIds = valueInputs.slice(1);
+    const argKnown = argIds.map((v) => knownValue(v));
+    const args: Literal[] = [];
+    for (const k of argKnown) {
+      if (k === undefined) return false;
+      if (isObjectLike(k.value) && (k.param === undefined || unknownObjects.has(k.param)))
+        return false;
+      args.push(k.value as Literal);
+    }
+    let r: CallResult | undefined;
+    try {
+      r = calls.evaluate({
+        symbol: chain.symbol,
+        path: chain.path,
+        method: chain.method,
+        args: structuredClone(args),
+      });
+    } catch {
+      return false;
+    }
+    if (r === undefined || !isPlainLiteral(r.value) || r.argsAfter.length !== args.length)
+      return false;
+    const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+    for (let i = 0; i < args.length; i++) {
+      const k = argKnown[i] as { value: unknown; param?: number };
+      const changed = !same(args[i], r.argsAfter[i]);
+      if (!changed && r.resultIs !== i) continue;
+      // A module constant changed, or handed back, would be the module's object: left in place.
+      if (k.param !== undefined && k.param < 0) return false;
+      // Changed or handed back: the argument's object is the call's from here, so it has no other
+      // use, and it is a whole bound object (a nested one's parent would still be read).
+      if (k.param !== undefined && k.value !== bound.get(k.param)) return false;
+      if (!onlyUsedBy(argIds[i] as ValueId, n.id)) return false;
+    }
+    if (r.calleeReadsData === true) dropChain(valueInputs[0] as ValueId, n.id);
+    const result = n.outputs[0] as ValueId;
+    if (!isObjectLike(r.value)) {
+      if (
+        literalLabel(r.value) === undefined &&
+        !(typeof r.value === "number" && Number.isFinite(r.value))
+      )
+        return false;
+      alias.set(result, materialize(r.value, region));
+      if (tokenIn !== undefined) tokenAlias.set(result, tokenIn);
+      folded++;
+      return true;
+    }
+    let index = calls.index.get(n.id);
+    if (index === undefined) {
+      index = RESULT_BASE + calls.index.size;
+      calls.index.set(n.id, index);
+    }
+    calls.bound.set(index, r.value);
+    const value = materialize(r.value, region);
+    if (!unknownObjects.has(index)) known.set(value, { value: r.value, param: index });
+    if (lastUse.has(index)) lateObject.set(index, materialize(r.value, undefined));
+    alias.set(result, value);
+    if (tokenIn !== undefined) tokenAlias.set(result, tokenIn);
+    folded++;
+    return true;
+  };
+  /** Reads of a built-in method on a literal receiver, by the value read: rule 7's callees. */
+  const methodRead = new Map<ValueId, { recv: unknown; method: string }>();
+  /** Whether a value is used by one node only, the one given. */
+  const onlyUsedBy = (v: ValueId, id: string): boolean =>
+    !g.obs.includes(v) && g.nodes.every((m) => m.id === id || !m.inputs.includes(v));
   /** A value whose every use is as the callee of a call, or as a heap token. */
   const onlyCalled = (f: ValueId): boolean => {
     if (g.obs.includes(f)) return false;
@@ -470,6 +782,18 @@ function reduce(g: DucGraph, ctx: Context): Attempt {
       out.push({ ...n, ...at });
       continue;
     }
+    // 8. A module constant: its literal, read where the root reads it.
+    if (n0.kind === "diamond-source" && n0.diamond !== undefined) {
+      const index = constants.get(n0.diamond.symbol);
+      if (index !== undefined) {
+        const v = bound.get(index);
+        if (!isObjectLike(v)) known.set(n0.outputs[0] as ValueId, { value: v });
+        else if (!unknownObjects.has(index))
+          known.set(n0.outputs[0] as ValueId, { value: v, param: index });
+      }
+      out.push({ ...n0, ...at });
+      continue;
+    }
     if (n0.kind === "literal-source") {
       const n = n0;
       const lv = labelValue(n.label);
@@ -498,6 +822,30 @@ function reduce(g: DucGraph, ctx: Context): Attempt {
     if (n.kind === "op" && n.outputs.length === 1) {
       const label = n.label ?? "";
       const vals = valueInputs.map((v) => knownValue(v as ValueId));
+      // An array literal of literals is known (rule 7's receivers); its reads are not folded.
+      if (label === "ArrayLiteral" && vals.every((x) => x !== undefined && !isObjectLike(x.value)))
+        known.set(n.outputs[0] as ValueId, { value: vals.map((x) => x?.value) });
+      // 7. A built-in method called on a literal receiver with literal arguments.
+      if (label === "CallExpression" || label === "CallExpression?.") {
+        const callee = valueInputs[0] as ValueId;
+        const read = methodRead.get(callee);
+        const args = vals.slice(1);
+        if (read !== undefined && args.every((x) => x !== undefined && !isObjectLike(x.value))) {
+          const r = callBuiltin(
+            read.recv,
+            read.method,
+            args.map((x) => x?.value),
+          );
+          if (r !== undefined && fold(r.value)) {
+            dropCallee(callee);
+            continue;
+          }
+        }
+      }
+      // 7. A call of a free name's member chain on literal arguments, evaluated by the caller.
+      if ((label === "CallExpression" || label === "CallExpression?.") && ctx.calls !== undefined) {
+        if (evaluateCall(n, valueInputs, tokenIn, region)) continue;
+      }
       // 1. Pure operators on primitives.
       const pure = PURE[label];
       if (pure !== undefined && vals.every((x) => x !== undefined && !isObjectLike(x.value))) {
@@ -550,6 +898,7 @@ function reduce(g: DucGraph, ctx: Context): Attempt {
           ARRAY_READERS.has(field) &&
           onlyCalled(n.outputs[0] as ValueId)
         ) {
+          methodRead.set(n.outputs[0] as ValueId, { recv: vals[0].value, method: field });
           out.push({
             ...n,
             ...at,
@@ -557,6 +906,19 @@ function reduce(g: DucGraph, ctx: Context): Attempt {
           });
           continue;
         }
+      }
+      // A string's length; a method of a string, or of an array literal only this read takes, noted
+      // for its call (rule 7).
+      if (field !== undefined && vals[0] !== undefined && vals[0].param === undefined) {
+        const recv = vals[0].value;
+        if (typeof recv === "string" && field === "length" && fold(recv.length)) continue;
+        if (
+          (typeof recv === "string" && STRING_PURE.has(field)) ||
+          (Array.isArray(recv) &&
+            ARRAY_READERS.has(field) &&
+            onlyUsedBy(valueInputs[0] as ValueId, n0.id))
+        )
+          methodRead.set(n.outputs[0] as ValueId, { recv, method: field });
       }
       if (
         label === "ElementAccess" &&
@@ -598,7 +960,12 @@ function reduce(g: DucGraph, ctx: Context): Attempt {
         } else if (!originalValues.has(resolve(v as ValueId)) && isPlainLiteral(k.value))
           captures.set(i, k.value as Literal);
       });
-      const inner = captures.size > 0 ? reduceCaptures(n.closure, captures) : undefined;
+      const tried =
+        captures.size > 0 || [...constants.keys()].some((c) => readsFree(n.closure as DucGraph, c))
+          ? reduceCaptures(n.closure, captures, ctx)
+          : undefined;
+      for (const p of tried?.lostConstants ?? []) conflicts.add(p);
+      const inner = tried?.reduced;
       if (inner !== undefined) {
         out.push({
           ...n,
@@ -680,20 +1047,43 @@ function reduceWith(g: DucGraph, ctx: Context, decided: ReadonlyMap<string, "t" 
 function reduceCaptures(
   closure: DucGraph,
   captures: ReadonlyMap<number, Literal>,
-): { graph: DucGraph; folded: number; branches: number; bound: ReadonlySet<number> } | undefined {
+  outer: Context,
+): {
+  reduced?: { graph: DucGraph; folded: number; branches: number; bound: ReadonlySet<number> };
+  /** Constants the closure lets escape: unknown everywhere, since the module shares them. */
+  lostConstants: number[];
+} {
+  // The closure reads the module's constants by name too, under the same indexes.
   const bound = new Map(captures);
-  while (bound.size > 0) {
-    const r = settle(closure, bound, false);
-    if (r.unknownObjects.size === 0)
-      return {
+  for (const [, index] of outer.constants)
+    if (!outer.unknownObjects.has(index)) bound.set(index, outer.bound.get(index) as Literal);
+  for (;;) {
+    const kept = [...bound.keys()].filter((p) => p >= 0);
+    const r = settle(closure, bound, false, outer.constants, outer.calls?.evaluate);
+    const lost = [...r.unknownObjects].filter((p) => p >= 0);
+    const lostConstants = [...r.unknownObjects].filter((p) => p < 0);
+    if (lostConstants.length > 0) return { lostConstants };
+    if (lost.length === 0) {
+      if (kept.length === 0 && r.folded === 0 && r.branches === 0) return { lostConstants };
+      const reduced = {
         graph: r.graph,
         folded: r.folded,
         branches: r.branches,
-        bound: new Set(bound.keys()),
+        bound: new Set(kept),
       };
-    for (const p of r.unknownObjects) bound.delete(p);
+      return { reduced, lostConstants };
+    }
+    for (const p of lost) bound.delete(p);
   }
-  return undefined;
+}
+
+/** Whether a graph, or a closure in it, reads a free name. */
+function readsFree(g: DucGraph, symbol: string): boolean {
+  return g.nodes.some(
+    (n) =>
+      (n.kind === "diamond-source" && n.diamond?.symbol === symbol) ||
+      (n.closure !== undefined && readsFree(n.closure, symbol)),
+  );
 }
 
 /** A region with the decided branches inlined; null when it lies on a side not taken. */

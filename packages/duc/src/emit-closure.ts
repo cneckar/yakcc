@@ -30,9 +30,9 @@ import { emitWasmGc } from "./emit-wasm-gc.js";
 import { GO_PRELUDE } from "./go-prelude.js";
 import { isLeafFunction } from "./leaves.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
-import { needsLibcStartup, undefinedStatics, withStatics } from "./native-statics.js";
+import { needsLibcStartup, staticKeys, undefinedStatics, withStatics } from "./native-statics.js";
 import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
-import type { StaticDef } from "./raise-c.js";
+import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef, createCMemory } from "./raise-c.js";
 import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
 import type { DucGraph } from "./types.js";
@@ -91,6 +91,12 @@ export interface ClosureAtom {
    */
   readonly binding?: { readonly module: string; readonly name: string };
   /**
+   * A module of its own's free names that none of its statements declares (#2128): read where it
+   * runs, they are its host's globals (lodash's UMD probe `typeof define == "function"`). A target
+   * that runs on a JavaScript host reads them as the module did; any other refuses them.
+   */
+  readonly globals?: readonly string[];
+  /**
    * A module of its own stored as its top-level statements (#1958): the statements the closure
    * keeps, in the module's order, each its own graph. `graph` then only declares their names.
    */
@@ -122,6 +128,18 @@ export interface ModulePart {
 const graphsOf = (a: ClosureAtom): readonly DucGraph[] =>
   a.parts !== undefined ? a.parts.map((p) => p.graph) : [a.graph];
 
+/**
+ * The free names a module of its own's functions write (#2128), which they may do once its block has
+ * ended: a function statement's own writes, and those of each function its statements make. A write
+ * a statement makes as the block runs is not one.
+ */
+const laterWrites = (a: ClosureAtom): string[] =>
+  (a.parts ?? [{ kind: "statement" as const, graph: a.graph }]).flatMap((p) =>
+    p.kind === "function"
+      ? writtenFreeNames(p.graph)
+      : p.graph.nodes.flatMap((n) => (n.closure !== undefined ? writtenFreeNames(n.closure) : [])),
+  );
+
 /** What a free name an atom reads from a module of its own is (#1832): a binding, or its exports. */
 export type ClosureRead =
   | { readonly binding: { readonly module: string; readonly name: string } }
@@ -140,7 +158,9 @@ const readModule = (r: ClosureRead): string =>
 export type ModuleRead =
   | { readonly binding: { readonly module: string; readonly name: string } }
   | { readonly exports: { readonly module: string; readonly name?: string } }
-  | { readonly namespace: Readonly<Record<string, ModuleRead>> };
+  | { readonly namespace: Readonly<Record<string, ModuleRead>> }
+  /** A Node built-in's module object (`default`), or a member of it (#2128). */
+  | { readonly host: { readonly module: string; readonly name: string } };
 
 /**
  * A closure: its atoms, each after the atoms it references, and the names it exports (its roots,
@@ -197,6 +217,12 @@ export interface BackendOptions {
    * caller to link into its own program; the default links them into one relocatable object.
    */
   readonly emit?: "obj" | "linked";
+  /**
+   * For `ts`, a probe's emit (#2022 rule 7): each function an atom's graph makes carries its origin
+   * in a non-enumerable `__yakccNode` property, `<atom>:<node path>`, so a function a run gives back
+   * is found in the closure. Not for code anyone keeps.
+   */
+  readonly tagFunctions?: boolean;
 }
 
 /** A backend: a closure lowered to files. A construct the backend cannot lower is refused. */
@@ -220,6 +246,12 @@ export class ClosureEmitError extends Error {
 function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
   const names = new Set<string>();
   for (const a of closure.atoms) {
+    // A host's global is read where the program runs: only a JavaScript host has it to give.
+    if (target !== "ts" && a.globals !== undefined && a.globals.length > 0)
+      throw new ClosureEmitError(
+        target,
+        `${a.name} reads ${a.globals.map((g) => JSON.stringify(g)).join(", ")}, its host's global, which ${target} has no host to give`,
+      );
     if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(a.name))
       throw new ClosureEmitError(target, `the atom name ${JSON.stringify(a.name)} is not a name`);
     if (names.has(a.name))
@@ -233,6 +265,18 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
     if (a.module !== undefined) {
       for (const n of moduleDeclares(a) ?? []) own.add(n);
       for (const n of Object.keys(a.module.exports ?? {})) own.add(n);
+      // An ES import is read once its exporter has run (#2128): a binding a function of the
+      // exporter assigns later is not read live yet.
+      for (const i of a.module.imports ?? []) {
+        if (!("binding" in i.read)) continue;
+        const { module, name } = i.read.binding;
+        const m = closure.atoms.find((b) => b.name === module);
+        if (m !== undefined && (cellHeld(m.graph, name) || laterWrites(m).includes(name)))
+          throw new ClosureEmitError(
+            target,
+            `${a.name} imports ${name} of ${module}, which a function of that module assigns: an import of it is not read live yet`,
+          );
+      }
       continue;
     }
     if (a.binding !== undefined && !names.has(a.binding.module))
@@ -256,7 +300,7 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
       // A name a closure of the module assigns is held in a cell: what the module gives for it is
       // its value when the module ran, not the cell, so a read from outside would be stale. The
       // backends that read it live (withCells) take it; the others refuse it.
-      if (cellHeld(m.graph, r.binding.name) && !(LIVE_CELLS.has(target) && cellsLive(m)))
+      if (cellHeld(m.graph, r.binding.name) && !(LIVE_CELLS.has(target) && cellsLive(m, target)))
         throw new ClosureEmitError(
           target,
           `${a.name} reads ${n} of ${r.binding.module}, which a function of that module assigns: read from outside the module, it is not read live yet`,
@@ -270,20 +314,22 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
   for (const e of closure.exports)
     if (!bound.has(e) && !own.has(e))
       throw new ClosureEmitError(target, `the export ${e} is not in the closure`);
-  return LIVE_CELLS.has(target) ? withCells(closure) : closure;
+  return LIVE_CELLS.has(target) ? withCells(closure, target) : closure;
 }
 
 /** The backends that read a module's cell-held names live from outside it (#2022). */
 const LIVE_CELLS: ReadonlySet<EmitTarget> = new Set(["ts", "llvm", "native"]);
 
 /**
- * Whether a module's cell-held names can be read live from outside it: a CommonJS module of its own
- * stored as one statement, whose declared values only its loader's getters (TypeScript) or its
- * bindings (native) give out. A module stored as its statements reads its names across them, and an
- * ES module exports its bindings itself: neither is rewritten.
+ * Whether a module's cell-held names can be read live from outside it: a module of its own stored
+ * as one statement, whose declared values only its loader's getters (TypeScript) or its bindings
+ * (native) give out, an ES module's namespace too (#2128), which native links itself. A module stored
+ * as its statements reads its names across them: it is not rewritten.
  */
-const cellsLive = (m: ClosureAtom): boolean =>
-  m.module !== undefined && m.module.esm === undefined && m.parts === undefined;
+const cellsLive = (m: ClosureAtom, target: EmitTarget): boolean =>
+  m.module !== undefined &&
+  m.parts === undefined &&
+  (m.module.esm === undefined || target === "ts");
 
 /**
  * The closure with each module's cell-held names that the closure reads from outside it bound to
@@ -291,11 +337,11 @@ const cellsLive = (m: ClosureAtom): boolean =>
  * from it when the module ends, and `cells` names them, for a read from outside to read the cell's
  * value where it is read. Only the emitted copy changes: the stored graph and its identity do not.
  */
-function withCells(closure: GraphClosure): GraphClosure {
+function withCells(closure: GraphClosure, target: EmitTarget): GraphClosure {
   const read = bindingReads(closure);
   let changed = false;
   const atoms = closure.atoms.map((m) => {
-    if (!cellsLive(m)) return m;
+    if (!cellsLive(m, target)) return m;
     const names = [...(read.get(m.name) ?? [])].filter((n) => cellHeld(m.graph, n)).sort();
     if (names.length === 0) return m;
     changed = true;
@@ -324,7 +370,9 @@ function boundToCells(g: DucGraph, names: readonly string[]): DucGraph {
 
 /**
  * Whether a module statement's declared name is held in a cell (the lifter's `{ value }` object,
- * for a binding a closure assigns): its declared value is the cell's value read when it ends.
+ * for a binding a closure reads or assigns) that a function the module makes writes: its declared
+ * value is the cell's value read when the module ends, which that function may change later. A cell
+ * only the module's own statements write holds, when they end, the value it keeps (#2128).
  */
 function cellHeld(g: DucGraph, name: string): boolean {
   const k = (declaredNamesOf(g) ?? []).indexOf(name);
@@ -333,11 +381,36 @@ function cellHeld(g: DucGraph, name: string): boolean {
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
   const declares = producer.get(g.obs[0] as string);
   const value = producer.get(declares?.inputs[k] as string);
+  const cell = value?.inputs[0] as string;
   return (
     value?.kind === "op" &&
     value.label === ".value" &&
-    producer.get(value.inputs[0] as string)?.label === 'object:["value"]'
+    producer.get(cell)?.label === 'object:["value"]' &&
+    writtenInside(g, cell, false)
   );
+}
+
+/** Whether a function `g` makes (or `g` itself, `inside` one) writes the cell `cell` (#2128). */
+function writtenInside(g: DucGraph, cell: string, inside: boolean): boolean {
+  // The cell as each loop's body reads it.
+  const same = new Set([cell]);
+  for (const n of g.nodes) {
+    if (n.loop !== undefined) {
+      const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
+      n.loop.invariant.forEach((v, j) => {
+        if (same.has(n.inputs[offset + j] as string)) same.add(v);
+      });
+    }
+    if (inside && n.kind === "op" && n.label === ".value=" && same.has(n.inputs[0] as string))
+      return true;
+    const f = n.closure;
+    if (
+      f !== undefined &&
+      n.inputs.some((v, j) => same.has(v) && writtenInside(f, f.values[j] as string, true))
+    )
+      return true;
+  }
+  return false;
 }
 
 /** Runs an emitter, its refusal as the backend's. */
@@ -366,9 +439,15 @@ function leafCalls(g: DucGraph, out = new Set<string>()): Set<string> {
  * (#1852). A closure that calls one is refused, naming it, as wasm-gc refuses; llvm and native
  * define them.
  */
-function noLeaves(target: EmitTarget, closure: GraphClosure): GraphClosure {
+function noLeaves(
+  target: EmitTarget,
+  closure: GraphClosure,
+  defines: (leaf: string) => boolean = () => false,
+): GraphClosure {
   for (const a of closure.atoms) {
-    const leaves = [...graphsOf(a).reduce((out, g) => leafCalls(g, out), new Set<string>())].sort();
+    const leaves = [...graphsOf(a).reduce((out, g) => leafCalls(g, out), new Set<string>())]
+      .filter((l) => !defines(l))
+      .sort();
     if (leaves.length > 0)
       throw new ClosureEmitError(
         target,
@@ -380,24 +459,165 @@ function noLeaves(target: EmitTarget, closure: GraphClosure): GraphClosure {
 
 const baseName = (options: BackendOptions | undefined): string => options?.name ?? "closure";
 
+/**
+ * The C leaves a source backend defines (#2130 ask 5): the fixed-width value leaves, which need no
+ * host. Each is written into the output as `C_LEAVES_JS` defines it (its function's own text, not
+ * a second copy), as the DUC runtime's primitives are. Memory, statics and the C library's system
+ * calls are a host's, and a closure that calls one is still refused.
+ */
+const definesValueLeaf = (leaf: string): boolean => Object.hasOwn(C_LEAVES_JS, leaf);
+
+/** The definitions of the value leaves a closure calls, first in its file; none when it calls none. */
+function valueLeavesText(closure: GraphClosure): string | undefined {
+  const used = new Set<string>();
+  for (const a of closure.atoms) for (const g of graphsOf(a)) leafCalls(g, used);
+  return leavesText([...used].filter(definesValueLeaf));
+}
+
+/** Each value leaf named, defined from its function's own text; none when none is named. */
+function leavesText(names: readonly string[]): string | undefined {
+  const defined = [...names]
+    .sort()
+    .map((n) => `const ${n} = ${(C_LEAVES_JS as Record<string, unknown>)[n]?.toString()};`);
+  return defined.length > 0
+    ? ["// The C value leaves this closure calls (#2130 ask 5).", ...defined].join("\n")
+    : undefined;
+}
+
+/**
+ * The definitions of the C value leaves a TypeScript text calls and does not declare, as
+ * `valueLeavesText` writes them; none when it calls none. For a closure served as text, not as
+ * graphs: a raised C root's source in the commons' catalog (#2130).
+ */
+export function cValueLeavesFor(source: string): string | undefined {
+  const used = new Set(source.match(/\b__yk[A-Za-z0-9_]+(?=\s*\()/g) ?? []);
+  return leavesText(
+    [...used].filter(
+      (n) =>
+        definesValueLeaf(n) && !new RegExp(`\\b(const|let|var|function)\\s+${n}\\b`).test(source),
+    ),
+  );
+}
+
+const MEMORY_LEAVES: ReadonlySet<string> = new Set(C_MEMORY_LEAVES);
+
+/** The C leaves the TypeScript backend defines: the value leaves, and memory with its statics. */
+const definesCLeaf = (leaf: string): boolean => definesValueLeaf(leaf) || MEMORY_LEAVES.has(leaf);
+
+/** A value as a JavaScript literal: JSON's, with a bigint as `123n` (a static's 64-bit values). */
+function literal(v: unknown): string {
+  if (typeof v === "bigint") return `${v}n`;
+  if (Array.isArray(v)) return `[${v.map(literal).join(", ")}]`;
+  if (v !== null && typeof v === "object")
+    return `{ ${Object.entries(v)
+      .map(([k, x]) => `${JSON.stringify(k)}: ${literal(x)}`)
+      .join(", ")} }`;
+  return JSON.stringify(v);
+}
+
+/**
+ * The C memory a closure reads and writes (#2130 ask 5): `createCMemory`, the model the evidence
+ * runs C atoms on, written from its own text, the memory leaves the closure calls taken from it,
+ * and each static it reads defined in it, with the functions their initializers name. None when it
+ * calls no memory leaf. What the C library's startup sets (`__libc`, the thread pointer) is not
+ * there without that startup, which this backend does not run: such a closure is refused.
+ */
+function memoryText(closure: GraphClosure): string | undefined {
+  const used = new Set<string>();
+  for (const a of closure.atoms) for (const g of graphsOf(a)) leafCalls(g, used);
+  const memory = [...used].filter((l) => MEMORY_LEAVES.has(l)).sort();
+  if (memory.length === 0) return undefined;
+  const statics = closure.statics ?? new Map<string, StaticDef>();
+  const keys = [
+    ...new Set(closure.atoms.flatMap((a) => graphsOf(a).flatMap((g) => staticKeys(g)))),
+  ];
+  for (let i = 0; i < keys.length; i++)
+    for (const item of statics.get(keys[i] as string)?.init ?? [])
+      if ("static" in item && !keys.includes(item.static)) keys.push(item.static);
+  if (keys.includes("__libc") || used.has("__yk_tp"))
+    throw new ClosureEmitError(
+      "ts",
+      "the closure reads what the C library's startup sets (__libc, the thread pointer), which this backend does not run (emit to llvm or native)",
+    );
+  const missing = keys.filter((k) => !statics.has(k)).sort();
+  if (missing.length > 0)
+    throw new ClosureEmitError(
+      "ts",
+      `the static${missing.length > 1 ? "s" : ""} ${missing.join(", ")} ${missing.length > 1 ? "have" : "has"} no definition in the closure's units`,
+    );
+  const names = new Set(closure.atoms.map((a) => a.name));
+  const taken = ["ykBytes", "ykRead"].filter((n) => names.has(n));
+  if (taken.length > 0)
+    throw new ClosureEmitError(
+      "ts",
+      `the closure defines ${taken.join(", ")}, the names its memory's helpers are written under`,
+    );
+  const fns = new Set<string>();
+  for (const k of keys)
+    for (const item of statics.get(k)?.init ?? []) if ("fn" in item) fns.add(item.fn);
+  const unknown = [...fns].filter((f) => !names.has(f)).sort();
+  if (unknown.length > 0)
+    throw new ClosureEmitError(
+      "ts",
+      `a static's initializer names ${unknown.join(", ")}, which the closure does not define`,
+    );
+  return [
+    "// The C memory this closure reads and writes, and its statics (#2130 ask 5).",
+    // (In a function of its own: its `process` is the host's where there is one, and the file's
+    // own names are not touched.)
+    `const __ykMem = ((process) => {\nclass CMemoryTrap extends Error {}\nconst createCMemory = ${createCMemory.toString()};\nreturn createCMemory();\n})(typeof process === "undefined" ? { env: {} } : process);`,
+    `const { ${memory.join(", ")} } = __ykMem.leaves;`,
+    ...keys
+      .sort()
+      .map((k) => `__ykMem.defineStatic(${JSON.stringify(k)}, ${literal(statics.get(k))});`),
+    ...(fns.size > 0
+      ? [`__ykMem.resolveFunctions((name) => ({ ${[...fns].sort().join(", ")} })[name]);`]
+      : []),
+    // What a caller's bytes are to a C function's pointer parameter: copied in, their address
+    // passed; and a result's bytes read back out. (Plain JavaScript, as the rest of this block.)
+    "/** Bytes copied into the C memory: their address, for a pointer parameter. */",
+    "export const ykBytes = (bytes) => __ykMem.put(bytes);",
+    "/** The bytes at an address in the C memory, copied out. */",
+    "export const ykRead = (address, length) => __ykMem.get(address, length);",
+  ].join("\n");
+}
+
 /** TypeScript: one module, each atom a function under its name, the roots exported. */
 export const tsClosureBackend: GraphBackend = {
   target: "ts",
   lower(input, options) {
-    const closure = noLeaves("ts", checked("ts", input));
+    const closure = noLeaves("ts", checked("ts", input), definesCLeaf);
     // Its modules of their own in one scope where nothing can tell (#2124), else each in a loader.
     let contents: string | undefined;
+    const tag = options?.tagFunctions === true;
     if (hoistable(closure))
       try {
-        contents = tsClosureText(closure, true);
+        contents = tsClosureText(closure, true, tag);
       } catch (e) {
         if (!(e instanceof ClosureEmitError)) throw e;
       }
+    const text = contents ?? tsClosureText(closure, false, tag);
+    const blocks = [valueLeavesText(closure), memoryText(closure)].filter(
+      (b): b is string => b !== undefined,
+    );
     return [
-      { path: `${baseName(options)}.ts`, contents: contents ?? tsClosureText(closure, false) },
+      {
+        path: `${baseName(options)}.ts`,
+        contents: blocks.length === 0 ? text : withPreamble(text, blocks.join("\n")),
+      },
     ];
   },
 };
+
+/** A file with a block written after its imports, before everything else. */
+function withPreamble(text: string, block: string): string {
+  const lines = text.split("\n");
+  let i = 0;
+  while (i < lines.length && /^import\s/.test(lines[i] as string)) i++;
+  const head = lines.slice(0, i);
+  const rest = lines.slice(i).join("\n").replace(/^\n+/, "");
+  return [...head, ...(head.length > 0 ? [""] : []), block, "", rest].join("\n");
+}
 
 /** Whether a closure has modules of their own, to write as blocks of one scope (#2124). */
 const hoistable = (closure: GraphClosure): boolean =>
@@ -409,13 +629,12 @@ const hoistable = (closure: GraphClosure): boolean =>
  * loads), and its `require` calls are its modules' objects: what each loader would have done, in
  * the same order. Throws a ClosureEmitError where that cannot be shown; the loaders are then kept.
  */
-function tsClosureText(closure: GraphClosure, hoist: boolean): string {
+function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false): string {
   const exported = new Set(closure.exports);
   const imports: string[] = [];
   const bodies: string[] = [];
   let usesModule = false;
   let usesLoader = false;
-  let usesNamespace = false;
   const ownBound = new Set<string>();
   const readFromOutside = bindingReads(closure);
   // Where a module of its own is run: its loader's call, or (hoisted) its block, written there.
@@ -423,6 +642,12 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
   // A module read where it is read, inside a function: it has run as the file loaded (hoisted).
   const read = (m: string): string => `${READ}${m}`;
   const blocks = new Map<string, HoistedModule>();
+  // A binding no function of its module writes, read once the module has run (hoisted): its value
+  // no longer changes (#2128).
+  const later = new Map(
+    closure.atoms.map((a) => [a.name, new Set([...(a.cells ?? []), ...laterWrites(a)])]),
+  );
+  const settled = (m: string, n: string): boolean => hoist && later.get(m)?.has(n) === false;
   for (const a of closure.atoms) {
     const declares = moduleDeclares(a);
     if (a.binding !== undefined) {
@@ -442,12 +667,13 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
     const requires = hoist && a.module !== undefined ? requireText(a.module.requires) : undefined;
     const code = refusing("ts", a.name, () =>
       a.parts !== undefined
-        ? partsText(a.parts, requires)
+        ? partsText(a.parts, requires, tag ? a.name : undefined)
         : emitTypeScript(a.graph, a.signature, {
             name: a.name,
             tryStatements: true,
             ...(reads !== undefined ? { reads } : {}),
             ...(requires !== undefined ? { requires } : {}),
+            ...(tag ? { tag: a.name } : {}),
           }),
     );
     if (a.module !== undefined) {
@@ -461,12 +687,18 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
         if (names?.every((n) => bound.has(n))) continue;
         imports.push(line);
       }
-      for (const m of Object.values(a.module.requires)) {
-        if (!m.startsWith("node:")) continue;
+      // A Node built-in it requires or imports (#2128): the host's module object.
+      const hosts = [
+        ...Object.values(a.module.requires).filter((m) => m.startsWith("node:")),
+        ...[
+          ...(a.module.imports ?? []).map((i) => i.read),
+          ...Object.values(a.module.exports ?? {}),
+        ].flatMap(hostModules),
+      ];
+      for (const m of hosts) {
         const line = `import ${hostModuleName(m)} from ${JSON.stringify(m)};`;
         if (!imports.includes(line)) imports.push(line);
       }
-      usesNamespace ||= (a.module.imports ?? []).some((i) => readsNamespace(i.read));
       if (hoist) {
         const imported = (a.module.imports ?? []).map((i) => i.local);
         blocks.set(a.name, {
@@ -476,13 +708,15 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
             [...new Set([...(declares ?? []), ...imported])],
             readFromOutside.get(a.name) ?? new Set(),
             new Set(a.cells ?? []),
-            new Set(graphsOf(a).flatMap((g) => writtenFreeNames(g))),
+            // A name a function writes, which may run once the block has ended (#2128): a write the
+            // block makes as it runs is in the value the block ends with.
+            new Set(laterWrites(a)),
             // An ES module's requests run first, in its order, then its imports read them, as in
             // its loader (#1882).
             [
               ...(a.module.requests ?? []).map((r) => `${run(r)};`),
               ...(a.module.imports ?? []).map(
-                (i) => `const ${i.local} = ${readText(i.read, run)};`,
+                (i) => `const ${i.local} = ${readText(i.read, run, settled)};`,
               ),
             ],
           ),
@@ -535,10 +769,9 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
     const esm = closure.atoms.find((a) => a.module?.exports?.[n] !== undefined);
     const read = esm?.module?.exports?.[n];
     if (esm !== undefined && read !== undefined) {
-      usesNamespace ||= readsNamespace(read);
       const local = `__yk_export_${n}`;
       bodies.push(
-        `${run(esm.name)};\nconst ${local} = ${readText(read, run)};\nexport { ${local} as ${n} };`,
+        `${run(esm.name)};\nconst ${local} = ${readText(read, run, settled)};\nexport { ${local} as ${n} };`,
       );
       continue;
     }
@@ -551,7 +784,6 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
   if (hoist) hoisted(bodies, blocks);
   // A module's own CommonJS object, for the module atoms that write it.
   if (usesModule) bodies.unshift("const module = { exports: {} };");
-  if (usesNamespace) bodies.unshift(NAMESPACE_TEXT);
   if (usesLoader)
     bodies.unshift(
       [
@@ -605,25 +837,30 @@ function withoutRuntimeImports(imports: readonly string[], bodies: string[]): st
 function partsText(
   parts: readonly ModulePart[],
   requires?: (specifier: string, topLevel: boolean) => RequireWritten,
+  /** A probe's emit: each part's functions tagged `<tag>#<part>:<path>`, a function part `<tag>#<part>:`. */
+  tag?: string,
 ): string {
   const bound = new Set<string>();
   const imports: string[] = [];
   const body: string[] = [];
-  for (const p of parts) {
+  for (const [i, p] of parts.entries()) {
     for (const n of p.declares) {
       if (bound.has(n)) throw new Error(`two statements of the module bind ${n}`);
       bound.add(n);
     }
+    const tagged = tag !== undefined ? { tag: `${tag}#${i}` } : {};
     const code =
       p.kind === "function"
         ? emitTypeScript(p.graph, undefined, {
             name: p.declares[0] as string,
             tryStatements: true,
             ...(requires !== undefined ? { requires } : {}),
+            ...tagged,
           })
         : emitTypeScript(p.graph, undefined, {
             tryStatements: true,
             ...(requires !== undefined ? { requires } : {}),
+            ...tagged,
           });
     const lines: string[] = [];
     for (const line of code.split("\n"))
@@ -632,6 +869,10 @@ function partsText(
       } else lines.push(line);
     const text = moduleText(lines.join("\n")).text;
     body.push(p.kind === "function" ? text.replace(/^export\s+/, "") : text);
+    if (tag !== undefined && p.kind === "function")
+      body.push(
+        `Object.defineProperty(${p.declares[0] as string}, "__yakccNode", { value: ${JSON.stringify(`${tag}#${i}:`)} });`,
+      );
   }
   return [...imports, ...body].join("\n");
 }
@@ -744,17 +985,41 @@ function loaderText(
   ].join("\n");
 }
 
-/** An ES import's read, in TypeScript (#1882), where the modules it reads have run. */
-function readText(r: ModuleRead, run: (m: string) => string = (m) => `${m}()`): string {
+/**
+ * An ES import's read, in TypeScript (#1882), where the modules it reads have run. A namespace is
+ * the object ECMAScript makes: no prototype, each export in order, `Symbol.toStringTag` "Module",
+ * not extensible. Its member is its binding's value where `settled` says the binding no longer
+ * changes once its module has run (#2128); otherwise a getter that reads it.
+ */
+function readText(
+  r: ModuleRead,
+  run: (m: string) => string = (m) => `${m}()`,
+  settled: (module: string, name: string) => boolean = () => false,
+): string {
   if ("binding" in r) return `${run(r.binding.module)}.b[${JSON.stringify(r.binding.name)}]`;
+  if ("host" in r)
+    return r.host.name === "default"
+      ? hostModuleName(r.host.module)
+      : `${hostModuleName(r.host.module)}[${JSON.stringify(r.host.name)}]`;
   if ("exports" in r)
     return r.exports.name === undefined
       ? `${run(r.exports.module)}.exports`
       : `${run(r.exports.module)}.exports[${JSON.stringify(r.exports.name)}]`;
-  const members = Object.entries(r.namespace)
-    .map(([n, m]) => `${JSON.stringify(n)}: () => ${readText(m, run)}`)
-    .join(", ");
-  return `__yk_namespace({ ${members} })`;
+  const members = Object.keys(r.namespace)
+    .sort()
+    .map((n) => {
+      const m = r.namespace[n] as ModuleRead;
+      const text = readText(m, run, settled);
+      const value =
+        ("binding" in m && settled(m.binding.module, m.binding.name)) || "namespace" in m
+          ? `value: ${text}`
+          : `get: () => ${text}`;
+      return `${JSON.stringify(n)}: { ${value}, enumerable: true }`;
+    });
+  return `Object.preventExtensions(Object.defineProperties(Object.create(null), { ${[
+    ...members,
+    '[Symbol.toStringTag]: { value: "Module" }',
+  ].join(", ")} }))`;
 }
 
 /** The text a module first runs at, hoisted (#2124): its block is written before the statement. */
@@ -947,7 +1212,13 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>): 
     );
 }
 
-const readsNamespace = (r: ModuleRead): boolean => "namespace" in r;
+/** The Node built-ins a read reads (#2128), a namespace's members' included. */
+const hostModules = (r: ModuleRead): string[] =>
+  "host" in r
+    ? [r.host.module]
+    : "namespace" in r
+      ? Object.values(r.namespace).flatMap(hostModules)
+      : [];
 
 /** A module's `require` over its table (#1958): one function for every module. */
 const REQUIRE_TEXT = [
@@ -987,20 +1258,6 @@ function bindingReads(closure: GraphClosure): Map<string, Set<string>> {
       if (a.module !== undefined && (moduleDeclares(a) ?? []).includes(n)) add(a.name, n);
   return out;
 }
-
-/**
- * A module namespace object, as ECMAScript makes one: no prototype, each export a getter that reads
- * its binding, `Symbol.toStringTag` "Module", not extensible.
- */
-const NAMESPACE_TEXT = [
-  "function __yk_namespace(members: Record<string, () => unknown>): any {",
-  "  const ns = Object.create(null);",
-  "  for (const n of Object.keys(members).sort())",
-  "    Object.defineProperty(ns, n, { get: members[n], enumerable: true });",
-  '  Object.defineProperty(ns, Symbol.toStringTag, { value: "Module" });',
-  "  return Object.preventExtensions(ns);",
-  "}",
-].join("\n");
 
 /** The name a Node built-in module (`node:<name>`) is imported under. */
 const hostModuleName = (m: string): string => `__yk_${m.replace(/[^A-Za-z0-9]/g, "_")}`;

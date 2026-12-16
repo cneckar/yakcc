@@ -40,9 +40,10 @@ import {
 } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
+import { type LinkedCalls, homeOf, linkedCalls } from "./specialize-calls.js";
 
 /** The reducer's name and version, recorded with every specialization. */
-export const DERIVED_BY = "duc/specialize@2";
+export const DERIVED_BY = "duc/specialize@4";
 
 const USAGE = `yakcc specialize <root> --bind '<json>' [--registry <p>] [--json]
 
@@ -192,9 +193,26 @@ export async function specializeRoot(
     .map(([i, v]) => `${spec.inputs[i]?.name ?? i}:${JSON.stringify(v)}`)
     .join(",")}}`;
 
+  // Rule 7 and rule 8 (#2022): the root's module constants, and the calls of its module's functions
+  // that can be evaluated, read by running the root's own closure.
+  let linked: LinkedCalls | undefined;
+  try {
+    const own = (await collectClosure(registry, [ref])).atoms.find(
+      (a) => a.graphRoot === ref.graphRoot,
+    );
+    linked = await linkedCalls(registry, graph, ref, own?.binding);
+  } catch {
+    linked = undefined;
+  }
   let report: ReturnType<typeof reduce>;
   try {
-    report = reduce(graph, bindings);
+    report = reduce(
+      graph,
+      bindings,
+      linked !== undefined
+        ? { constants: linked.constants, evaluateCall: linked.evaluateCall }
+        : {},
+    );
   } catch (e) {
     if (e instanceof SpecializeError) throw new Refusal(e.message);
     throw e;
@@ -270,7 +288,11 @@ export async function specializeRoot(
   let blocks: { general: number; specialized: number };
   try {
     const g = await collectClosure(overlay, [ref]);
-    const s = await collectClosure(overlay, [{ specHash: hash, graphRoot: packed.root }]);
+    // Read in the general root's module: a statement its modules share is read from that one.
+    const home = ref.module ?? (await homeOf(registry, ref.graphRoot));
+    const s = await collectClosure(overlay, [
+      { specHash: hash, graphRoot: packed.root, ...(home !== undefined ? { module: home } : {}) },
+    ]);
     general = closureSource(g);
     specialized = closureSource(s);
     blocks = { general: g.atoms.length, specialized: s.atoms.length };

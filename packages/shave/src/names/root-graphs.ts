@@ -70,11 +70,18 @@
  *   parsed, not written as an object literal, whose `__proto__` key means something else. Only a
  *   file inside the package (`root`) is read, and one that is not valid JSON is left out.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { canonicalAstHash, canonicalize, specHash } from "@yakcc/contracts";
-import { declaredNamesOf, liftAtom, recordRoot, requireSpecifiers, unpackGraph } from "@yakcc/duc";
+import {
+  declaredNamesOf,
+  liftAtom,
+  recordRoot,
+  requireSpecifiers,
+  resolvePackageImport,
+  unpackGraph,
+} from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
 import { Node, Project, ScriptKind, SyntaxKind } from "ts-morph";
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
@@ -397,18 +404,30 @@ function effectOf(
         !Node.isStringLiteral(key) ||
         descriptor === undefined ||
         !Node.isObjectLiteralExpression(descriptor) ||
-        !descriptor
-          .getProperties()
-          .every(
-            (p) =>
-              Node.isPropertyAssignment(p) &&
-              Node.isIdentifier(p.getNameNode()) &&
-              ["value", "writable", "enumerable", "configurable"].includes(p.getName()) &&
-              p.getInitializer() !== undefined &&
-              pureExpression(p.getInitializer() as Node, moduleNames),
-          )
+        !descriptor.getProperties().every(
+          (p) =>
+            Node.isPropertyAssignment(p) &&
+            Node.isIdentifier(p.getNameNode()) &&
+            p.getInitializer() !== undefined &&
+            // A data property, or a getter (TypeScript's re-export, #2128): a function defined,
+            // not run.
+            (["value", "writable", "enumerable", "configurable"].includes(p.getName()) ||
+              (p.getName() === "get" &&
+                (Node.isFunctionExpression(p.getInitializer() as Node) ||
+                  Node.isArrowFunction(p.getInitializer() as Node)))) &&
+            pureExpression(p.getInitializer() as Node, moduleNames),
+        )
       )
         return undefined;
+      // From here on the exports hold an accessor: a later read of them may run it.
+      if (
+        descriptor
+          .getProperties()
+          .some((p) => Node.isPropertyAssignment(p) && p.getName() === "get")
+      ) {
+        clean.exports = false;
+        clean.moduleExports = false;
+      }
       return { runs: [], writes: ["module.exports"] };
     }
     const writes = new Set<string>();
@@ -632,13 +651,48 @@ function foreignModuleId(from: string, specifier: string): string | undefined {
   return foreignModule(from, specifier)?.id;
 }
 
-/** foreignModuleId's module, with the file it resolves to. */
-function foreignModule(from: string, specifier: string): { id: string; path: string } | undefined {
+/**
+ * Whether Node runs a file as an ECMAScript module, so its `import` resolves a package by the
+ * import conditions (#2128): `.mjs` and `.mts`; `.js`, which Node 22 reads as a module when it
+ * imports or exports; and `.ts` in a package whose type is `module`. A `.ts` or `.cts` file of a
+ * CommonJS package compiles its imports to `require`, and `.cjs` is CommonJS.
+ */
+function runsAsModule(file: string): boolean {
+  if (/\.m[jt]s$/.test(file)) return true;
+  if (/\.js$/.test(file)) return true;
+  if (!/\.ts$/.test(file)) return false;
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    const pj = join(dir, "package.json");
+    if (existsSync(pj)) {
+      try {
+        return (JSON.parse(readFileSync(pj, "utf8")) as { type?: unknown }).type === "module";
+      } catch {
+        return false;
+      }
+    }
+    if (dirname(dir) === dir) return false;
+  }
+}
+
+/**
+ * foreignModuleId's module, with the file it resolves to. An ECMAScript import (`esm`) of a package
+ * resolves as Node's import does, by the package's import conditions, so a package that ships a
+ * module build and a CommonJS one is read where the importer's Node reads it (#2128).
+ */
+function foreignModule(
+  from: string,
+  specifier: string,
+  esm = false,
+): { id: string; path: string } | undefined {
   if (specifier.startsWith(".") || specifier.startsWith("/") || isBuiltin(specifier))
     return undefined;
   let path: string;
   try {
-    path = createRequire(from).resolve(specifier);
+    const imported = esm ? resolvePackageImport(specifier, from) : undefined;
+    path =
+      imported !== undefined && existsSync(imported)
+        ? realpathSync(imported)
+        : createRequire(from).resolve(specifier);
   } catch {
     return undefined;
   }
@@ -679,9 +733,10 @@ export interface ModuleImport extends ModuleBindingRef {
 /**
  * A module's ESM imports and exports (#1882), for its record: each import in the order it is
  * declared, its local name, the module and the name that module exports; each exported name, to the local binding it reads or a
- * re-export; and the modules `export *` re-exports. An import or re-export whose specifier does not
- * resolve to a module (relative within the package, or another package's, as `require`s are) is
- * left out, and its name stays a hole. A CommonJS module has none.
+ * re-export; and the modules `export *` re-exports. An import of a Node built-in names it as
+ * `node:<name>`. An import or re-export whose specifier does not resolve to a module (relative within
+ * the package, another package's, as `require`s are, or a built-in) is left out, and its name stays a
+ * hole. A CommonJS module has none.
  */
 export function esmBindings(
   m: ModuleSource,
@@ -713,8 +768,17 @@ export function esmBindings(
   for (const st of sf.getStatements()) {
     if (Node.isImportDeclaration(st)) {
       if (st.isTypeOnly()) continue;
-      const id = idOf(st.getModuleSpecifierValue());
-      request(st.getModuleSpecifierValue(), id);
+      const spec = st.getModuleSpecifierValue();
+      const resolved = idOf(spec);
+      request(spec, resolved);
+      // A Node built-in (`import crypto from "crypto"`, `import { randomFillSync } from "crypto"`):
+      // named for emit as the host's module, `node:<name>` (#2128). It is the platform's, so it is
+      // not among the modules the record requests.
+      const id =
+        resolved ??
+        (isBuiltin(spec) && !spec.startsWith(".")
+          ? `node:${spec.replace(/^node:/, "")}`
+          : undefined);
       if (id === undefined) continue;
       const clause = st.getImportClause();
       // `import "./x.js"`: requested, binding nothing.
@@ -858,7 +922,7 @@ export function moduleImplementations(
     const target = resolveIn(from, spec, byPath);
     return target !== undefined
       ? { id: `${pkg}/${target.file}`, path: target.path }
-      : foreignModule(from, spec);
+      : foreignModule(from, spec, runsAsModule(from));
   };
   const esmById = new Map<string, { esm: ReturnType<typeof esmBindings>; assigned: Set<string> }>();
   const esmOf = (id: string, path: string, source?: string) => {
@@ -904,6 +968,8 @@ export function moduleImplementations(
     return esm.exportStar.some((star) => settled(star, name, depth + 1));
   };
   const out: ModuleImplementation[] = [];
+  /** The ESM imports of each module that is its one function, by its index in `out`. */
+  const soleFunctionImports = new Map<number, ReturnType<typeof esmBindings>["imports"]>();
   for (const file of modules) {
     // A UMD build is stored as the module CommonJS runs: its factory's body (#1832).
     const umd = umdFactoryModule(file.source);
@@ -935,7 +1001,10 @@ export function moduleImplementations(
       if (r !== undefined && !pathOfId.has(r.id)) esmOf(r.id, r.path);
       return r?.id;
     });
-    const esm = { ...all, imports: all.imports.filter((i) => settled(i.module, i.name)) };
+    const esm = {
+      ...all,
+      imports: all.imports.filter((i) => i.module.startsWith("node:") || settled(i.module, i.name)),
+    };
     // A file that lifts as its one function (its imports run nothing of their own) is a module of
     // one function statement when it imports or exports by ESM: the record its imports need.
     const fnName = declaredNamesOf(graph) === undefined ? soleFunctionName(esm) : undefined;
@@ -1002,6 +1071,24 @@ export function moduleImplementations(
           }
         : {}),
     });
+    if (fnName !== undefined) soleFunctionImports.set(out.length - 1, esm.imports);
+  }
+  // A module that is its one function (#2128): its atom is the function's, so a name it imports,
+  // linked to its own module, is a link to the function itself, and emit cannot read the import
+  // through the module (it is no module of statements). Where the name is another such module's
+  // one function (date-fns's ES build: `import { toDate } from "./toDate.js"`), it links to that
+  // function's atom. Any other import keeps its module's link, read through its record (#1882).
+  const byId = new Map<string, number>(out.map((o, i) => [`${pkg}/${o.file}`, i]));
+  for (const [i, imports] of soleFunctionImports) {
+    const m = out[i] as ModuleImplementation;
+    const links = new Map(m.declaredBy ?? []);
+    for (const imp of imports) {
+      const at = byId.get(imp.module);
+      const target = at !== undefined ? out[at] : undefined;
+      if (target === undefined || at === undefined || !soleFunctionImports.has(at)) continue;
+      if (target.declares[0] === imp.name) links.set(imp.local, target.row.specHash);
+    }
+    if (links.size > 0) out[i] = { ...m, declaredBy: links };
   }
   return out;
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The native runtime's inventory (#1516): every section of runtime/* classified, the document
- * current, and the hand-written lines to replace only falling.
+ * current, and the hand-written lines to replace frozen: equal to a ceiling that only falls.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -14,17 +14,15 @@ const runtime = join(here, "../runtime");
 const doc = join(here, "../../../docs/duc/runtime-inventory-1516.md");
 
 /**
- * The lines to replace. A change may lower it (delete scaffolding as atoms replace it, then lower
- * this); none raises it: no built-in or engine feature is added to the runtime (#1361's direction,
- * 2026-11-27). 15,008 when the inventory was made (main at #1521); 15,219 when the leaves left
- * runtime/ for LLVM (native-leaves.ts, native-system.ts): 698 lines deleted, and 211 lines of
- * BigInt()'s and the C library's code that had sat in the leaves' sections counted as what they are;
- * 15,206 when BigInt's arithmetic became V8's own (src/bigint, shaved); 15,000 when the C
- * library's %e/%f/%g (a double's exact digits) gave way to V8's DoubleToCString, and parseFloat's
- * and Date's numbers to V8's StringToDouble, shaved; 14,768 when JSON.parse's numbers did too, and
- * the C library's exact strtod and its big integers went.
+ * The hand-written lines to replace, exactly. The runtime is frozen (the owner, 2026-12-16): no
+ * line is added to it. A built-in, a fast path or an engine feature comes from an atom shaved from
+ * real source, or from how the lowering writes code, never from C written here.
+ *
+ * - A change that deletes runtime code lowers this number to the new count in the same change:
+ *   the test asks for equality, so no slack builds up for a later change to spend.
+ * - Nothing raises it. `scripts/pre-pr-check.sh` fails a branch whose number is above main's.
  */
-const CEILING = 14_768;
+const CEILING = 12_396;
 
 describe("the native runtime's inventory (#1516)", () => {
   const sections = runtimeInventory(runtime);
@@ -33,9 +31,14 @@ describe("the native runtime's inventory (#1516)", () => {
     expect(sections.length).toBeGreaterThan(0);
   });
 
-  it("only falls: the hand-written lines to replace are at most the ceiling", () => {
+  it("is frozen: the hand-written lines to replace are exactly the ceiling, which only falls", () => {
     const { toReplace } = inventoryTotals(sections);
-    expect(toReplace).toBeLessThanOrEqual(CEILING);
+    expect(
+      toReplace,
+      toReplace > CEILING
+        ? "the runtime grew: nothing is added to runtime/*; shave it or lower it another way"
+        : "the runtime shrank: lower CEILING to the new count in this change",
+    ).toBe(CEILING);
   });
 
   it("is the document docs/duc/runtime-inventory-1516.md", () => {

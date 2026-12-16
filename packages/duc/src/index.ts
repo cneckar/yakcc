@@ -169,7 +169,13 @@ export {
 export type { NativeModule, NativeModuleStatement, NativeModules } from "./emit-llvm-boxed.js";
 export { emitLlvmBoxed, emitNativeModules, moduleSymbol } from "./emit-llvm-boxed.js";
 export type { NativeEsm, NativeImport } from "./emit-llvm-boxed.js";
-export { DEFAULT_BINDING, ProgramError, programRecord, unwrapModuleFunction } from "./program.js";
+export {
+  DEFAULT_BINDING,
+  ProgramError,
+  programRecord,
+  resolvePackageImport,
+  unwrapModuleFunction,
+} from "./program.js";
 export type { ProgramRecord } from "./program.js";
 export { buildProgram } from "./build.js";
 export type { BuildOptions, BuildResult, BuildTimings } from "./build.js";
@@ -227,6 +233,7 @@ export {
   CLOSURE_BACKENDS,
   ClosureEmitError,
   EMIT_TARGETS,
+  cValueLeavesFor,
   closureModule,
   emitClosure,
   inlined,
@@ -310,6 +317,16 @@ export {
   specialize,
   withBindings,
 } from "./specialize.js";
-export type { Differential, Literal, SpecializeReport } from "./specialize.js";
+export type {
+  CallEvaluator,
+  CallResult,
+  Differential,
+  EvaluatedCall,
+  Literal,
+  SpecializeOptions,
+  SpecializeReport,
+} from "./specialize.js";
+export { type KnownHelper, knownHelper } from "./helpers.js";
+export { type CallSummary, type CalleeResolver, type Purity, purityOf } from "./purity.js";
 /** The module the TypeScript lowering of one atom imports runtime primitives from (#1276, #2004). */
 export { RUNTIME_MODULE } from "./runtime.js";

@@ -5935,6 +5935,43 @@ function raiseBody(
           return `(${[...copied, ...mark, slot].join(", ")})`;
         }
         if (e.kind === "ExprWithCleanups" || e.kind === "CXXBindTemporaryExpr") return expr(k0);
+        // GNU C's statement expression, `({ static yk fn_; yk argv_[] = {a, b}; call(&fn_, argv_); })`
+        // (a macro that needs a statement where C takes an expression): its statements in order,
+        // then its last expression's value, as one sequence. Its declarations are the function's
+        // (each its own, by its declaration: a macro expanded twice declares two). Only statements
+        // that are expressions once raised: one with control flow is refused, not reordered.
+        if (e.kind === "StmtExpr" && !isCxxUnit) {
+          const body = (e.inner ?? [])[0];
+          const items = body?.kind === "CompoundStmt" ? (body.inner ?? []) : [];
+          if (items.length === 0) throw new RaiseCError("an empty statement expression");
+          const valued = typeOf(e).k !== "void";
+          const start = lines.length;
+          const was = hoisting;
+          hoisting = true;
+          let made: string[] = [];
+          let value = "undefined";
+          try {
+            for (const s of valued ? items.slice(0, -1) : items) stmt(s);
+            if (valued) value = expr(items[items.length - 1] as ClangNode);
+          } finally {
+            hoisting = was;
+            made = lines.splice(start);
+          }
+          const parts = made.map((l) => l.trim()).filter((l) => l !== "" && l !== ";");
+          for (const l of parts)
+            if (
+              !l.endsWith(";") ||
+              /^(?:if|for|while|do|switch|return|break|continue|let|const|var|try|throw|case|default|else)\b/.test(
+                l,
+              ) ||
+              /^[{}]/.test(l) ||
+              /^[A-Za-z_$][\w$]*:(?:\s|$)/.test(l)
+            )
+              throw new RaiseCError(
+                "a statement expression whose statements are not all expressions",
+              );
+          return `(${[...parts.map((l) => `(${l.slice(0, -1)})`), value].join(", ")})`;
+        }
         throw new RaiseCError(`the expression ${e.kind} is not raised yet`);
     }
   };
@@ -6886,6 +6923,11 @@ function raiseBody(
   const handling: string[] = [];
   const unwound = new Map<string[], { made: string; at: number[] }>();
   let opening: string[] = [];
+  /**
+   * What a handler's block does first, inside its scope (C++: a class caught by value, its copy
+   * made there and registered for destruction however the block is left).
+   */
+  let handlerEntry: (() => void) | undefined;
   let caughtNames = 0;
   /** A destruction the innermost block runs when left (C++: an object it made, or a temporary). */
   const atScopeEnd = (dtor: string): void => {
@@ -6981,10 +7023,24 @@ function raiseBody(
         // (A local of the handler's block, as a declaration's.)
         vars.set(v.id ?? "", ctype(v.type));
         if (ct.k === "rec") {
-          if (!ref) throw new RaiseCError(`a handler catching ${ct.name} by value`);
           const m = temp({ k: "f64" });
           test = `(${m} = __ykDynCast(${caught}, __ykStatic(${JSON.stringify(cxx.typeinfoOf(ct.name))}))) !== 0`;
-          if (name !== undefined) bind = `let ${name} = ${obj} + (${m} - ${caught});`;
+          const found = `${obj} + (${m} - ${caught})`;
+          if (name !== undefined && ref) bind = `let ${name} = ${found};`;
+          else if (name !== undefined) {
+            // By value: the handler's own object, copied from the caught one's subobject of its
+            // class (its copy constructor, or its bytes) and destroyed when the handler's block
+            // is left, by an exception too, before the exception's object is.
+            // (An object in memory, as a declared local of its class is.)
+            mems.set(v.id ?? "", { k: "mem", addr: name, t: ct });
+            // (Declared outside the block: what an exception leaving it runs is outside its body.)
+            bind = `let ${name} = 0;`;
+            handlerEntry = () => {
+              push(`${name} = __ykAlloc(${Math.max(1, sizeOf(ct))}, ${Math.max(8, alignOf(ct))});`);
+              push(`${relocate(name, `(${found})`, ct, false).join(", ")};`);
+              atScopeEnd(`(${[...destroy(name, ct), `__ykFree(${name})`].join(", ")})`);
+            };
+          }
         } else {
           if (ct.k === "ptr" && ct.to.k === "rec")
             throw new RaiseCError("a handler catching a pointer to a class");
@@ -7006,6 +7062,7 @@ function raiseBody(
         stmt(body);
       } finally {
         opening = [];
+        handlerEntry = undefined;
         handling.pop();
       }
       push("}");
@@ -7387,6 +7444,9 @@ function raiseBody(
     const open = lines.length;
     scopes.push(scope);
     scopeBlocks.set(scope, s);
+    const enter = handlerEntry;
+    handlerEntry = undefined;
+    enter?.();
     // A forward goto to a label of this block, from inside a statement before it: the
     // statements from that one up to the label are a labelled block the goto breaks out of,
     // written `L: do { .. } while (false)` (the lifter's form of a block left by a jump).
@@ -11418,7 +11478,14 @@ function shaveUnit(
       return `${(node as { tagUsed?: string }).tagUsed ?? "struct"} ${node.name}`;
     // (An anonymous member record, `union { u128 r; struct { u64 l, h; }; }`, by its type, as the
     // layouts key it.)
-    const fields = (node.inner ?? []).filter((f) => f.kind === "FieldDecl").map(memberName);
+    // (Not an unnamed bit-field, `uint32_t : 1;`: padding, which the layouts do not list.)
+    const fields = (node.inner ?? [])
+      .filter(
+        (f) =>
+          f.kind === "FieldDecl" &&
+          !((f as { isBitfield?: boolean }).isBitfield === true && (f.name ?? "") === ""),
+      )
+      .map(memberName);
     // (No fields to tell it by: not one of the unnamed records.)
     if (fields.length === 0) return undefined;
     layout(""); // the layouts, read
@@ -11991,10 +12058,23 @@ function shaveUnit(
    * one of an external function (an inline one's in every unit that has it is one object, as
    * the language makes it), every unit's alike.
    */
-  const localStaticKey = (fnSymbol: string, name: string): string =>
+  const localStaticKeyByName = (fnSymbol: string, name: string): string =>
     bySymbol && /^_Z/.test(fnSymbol) && !/^_ZL|L\d|_GLOBAL__N|\$_/.test(fnSymbol)
       ? `${fnSymbol}.${name}`
       : `${unit}:${fnSymbol}.${name}`;
+  // Two statics of one name in one function are two objects (C: one in each of two blocks, or a
+  // macro's `static yk fn_;` expanded twice): the first has the name's key, each later one the
+  // key and its count, in the order their declarations are met.
+  const localStaticOwners = new Map<string, string[]>();
+  const localStaticKey = (fnSymbol: string, name: string, id?: string): string => {
+    const base = localStaticKeyByName(fnSymbol, name);
+    if (id === undefined) return base;
+    const owners = localStaticOwners.get(base) ?? [];
+    localStaticOwners.set(base, owners);
+    if (!owners.includes(id)) owners.push(id);
+    const n = owners.indexOf(id);
+    return n === 0 ? base : `${base}~${n + 1}`;
+  };
   // C++ globals whose initializers run code: each constructed by an atom of its own, a function
   // whose body declares it (as a static local is constructed where it is declared), by the
   // global's key; in the unit's order.
@@ -12152,7 +12232,7 @@ function shaveUnit(
     if (fnName !== undefined) refuseIfThreadLocal(d);
     if (staticKeys.has(id)) return staticKeys.get(id);
     if (dynamic && fnName !== undefined) {
-      const key = localStaticKey(fnName, d.name ?? "");
+      const key = localStaticKey(fnName, d.name ?? "", d.id);
       const t = ctype(d.type);
       statics.set(key, { size: Math.max(1, sizeOf(t)), align: Math.max(1, alignOf(t)), init: [] });
       statics.set(`${key}#guard`, { size: 1, align: 1, init: [] });
@@ -12163,7 +12243,7 @@ function shaveUnit(
     let key: string;
     let decl: ClangNode | undefined;
     if (fnName !== undefined) {
-      key = localStaticKey(fnName, d.name ?? "");
+      key = localStaticKey(fnName, d.name ?? "", d.id);
       decl = d;
     } else {
       decl = definitionOf(d.name ?? "", normType(d.type?.qualType ?? ""));
@@ -12887,6 +12967,21 @@ function staticDefinitionOf(
       const field = layoutOf(typeOf((n.inner ?? [])[0] as ClangNode)).fields.get(memberName(n));
       if (base.k === "static" && field !== undefined)
         return { ...base, addend: base.addend + field.offset };
+    }
+    // A compound literal at file scope (C: `(const char *const[]){"a", "b", NULL}` as a table's
+    // field) is an unnamed object of static storage: laid out after the static whose initializer
+    // names it, as a std::initializer_list's array is below, and its address that place.
+    if (n.kind === "CompoundLiteralExpr") {
+      const self = hooks.staticKey(decl);
+      const lt = typeOf(n);
+      if (self !== undefined) {
+        const a = Math.max(1, alignOf(lt));
+        const where = Math.ceil(end / a) * a;
+        end = where + sizeOf(lt);
+        endAlign = Math.max(endAlign, a);
+        put((n.inner ?? [])[0] as ClangNode | undefined, lt, where);
+        return { k: "static", key: self, addend: where };
+      }
     }
     throw new RaiseCError(`the address of ${n.kind} in an initializer`);
   };

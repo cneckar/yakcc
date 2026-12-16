@@ -38,15 +38,15 @@
 //   The diff for this WI shows the existing TS code untouched below the sniff line.
 //   Cross-reference: PLAN.md §4 / #877
 
-import { readFileSync, statSync } from "node:fs";
-import { basename, dirname, relative, resolve } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { fileL2Findings, verifyRootL2 } from "@yakcc/compile";
 import { canonicalize } from "@yakcc/contracts";
 import { raisePath, recordRoot } from "@yakcc/duc";
 import { type CUnitRecord, staticsToJson } from "@yakcc/federation";
 import { buildPackageBehavior } from "@yakcc/mcp-registry/behavior-build";
-import type { Registry, RegistryOptions } from "@yakcc/registry";
+import type { Registry, RegistryOptions, ShavedSourceRow } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
 import {
   FOREIGN_POLICY_DEFAULT,
@@ -59,6 +59,7 @@ import {
   shave as shaveImpl,
   words,
 } from "@yakcc/shave";
+import { cUnitFiles, isCSource } from "./c-unit-files.js";
 import { findingSandbox } from "./finding.js";
 
 import type { Logger } from "../index.js";
@@ -98,6 +99,9 @@ const SHAVE_PARSE_OPTIONS = {
   target: { type: "string" },
   out: { type: "string", short: "o" },
   function: { type: "string" },
+  // The licence of what is shaved, as an SPDX expression, where its files declare none: a C
+  // library has no package.json (#2130 ask 5).
+  licence: { type: "string" },
 } as const;
 
 /**
@@ -134,7 +138,7 @@ export async function shave(
 
   if (parsed.values.help) {
     logger.log(
-      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--function <name>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). A .py file's functions are raised to TypeScript\n  and shaved by the same pipeline into the registry; refusals are counted by reason.\n  --target: override extension inference (default: inferred from file extension).\n  A C or C++ file, a compile_commands.json, a .rs file or a Cargo crate is raised by its front end\n  and shaved into the registry, with the native original's vectors as evidence.\n  --function: process only one named function (Python).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
+      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--function <name>] [--licence <spdx>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). A .py file's functions are raised to TypeScript\n  and shaved by the same pipeline into the registry; refusals are counted by reason.\n  --target: override extension inference (default: inferred from file extension).\n  A C or C++ file, a compile_commands.json, a .rs file or a Cargo crate is raised by its front end\n  and shaved into the registry, with the native original's vectors as evidence.\n  --function: process only one named function (Python).\n  --licence: the SPDX licence of what is shaved, where its files declare none (a C library).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
     );
     return 0;
   }
@@ -211,6 +215,7 @@ export async function shave(
 
   const registryPath = parsed.values.registry ?? ".yakcc/registry.sqlite";
   const offline = parsed.values.offline === true;
+  const licence = parsed.values.licence as string | undefined;
 
   let releaseLock: (() => void) | null = null;
   try {
@@ -289,13 +294,16 @@ export async function shave(
       // C, C++, a compilation database, rustc's IR, a Cargo crate (#1652,
       // DEC-CLI-SHAVE-RAISED-ROUTE-001): the front end raises, the pipeline below shaves the unit.
       // The registry as persist sees it, storeBlock counted as the TypeScript route counts it.
+      let modules: string | undefined;
       const report = await shaveRaisedPath(
         resolve(sourcePath),
         raisePath,
         (atoms, language, leaves) => persistRaisedUnit(atoms, counting, language, leaves),
         undefined,
         (unit) => storeRaisedUnit(registry, unit),
-        (roots) => storeRaisedRoots(registry, resolve(sourcePath), roots),
+        async (roots) => {
+          modules = await storeRaisedRoots(registry, resolve(sourcePath), roots, licence);
+        },
       );
       logger.log(`Shaved ${sourcePath} (${report.language}):`);
       logger.log(
@@ -307,6 +315,7 @@ export async function shave(
           : `  evidence: ${report.conforming} reproduce the native original's vectors (conforming)`,
       );
       logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
+      if (modules !== undefined) logger.log(`  modules: ${modules}`);
       if (report.refused.length > 0) {
         logger.log("  refused:");
         for (const [reason, names] of groupRefusals(report.refused))
@@ -357,7 +366,10 @@ export async function shave(
       );
       // Source identity (#1570, DEC-REGISTRY-SOURCE-IDENTITY-001): version, commit, hash and time
       // of every file shaved, for the staleness check.
-      await registry.replaceSources?.(pkg, sourceIdentity(root, pkg, [...ts, ...py]));
+      await registry.replaceSources?.(
+        pkg,
+        withLicence(sourceIdentity(root, pkg, [...ts, ...py]), licence),
+      );
       // Behavior fingerprints (#1658, DEC-MCP-BEHAVIOR-BUILD-001): each top-level function (exported
       // or not: a stored helper is reusable code too) run on the fixed probes in the sandbox, stored
       // with the package's code for yakcc_check_duplicates.
@@ -435,6 +447,7 @@ export async function shave(
         registry,
         resolve(sourcePath),
         pythonRoots(basename(sourcePath), report),
+        licence,
       );
       logPyReport(sourcePath, report, counts, logger);
       return report.seen > 0 && report.shaved === 0 ? 1 : 0;
@@ -538,12 +551,63 @@ async function storeRaisedRoots(
   registry: Registry,
   path: string,
   roots: readonly RaisedRoot[],
-): Promise<void> {
-  const pkg = /^(compile_commands\.json|Cargo\.toml)$/.test(basename(path))
-    ? basename(dirname(path))
-    : basename(path);
+  licence?: string,
+): Promise<string | undefined> {
+  const unitFile = /^(compile_commands\.json|Cargo\.toml)$/.test(basename(path));
+  const pkg = unitFile ? basename(dirname(path)) : basename(path);
   const rows = await raisedRootRows(registry, pkg, roots);
   if (rows.length > 0) await registry.replaceRootNames(pkg, rows);
+  // A C unit's roots as one module file, with its statics (#2130 ask 5): what a reader of the
+  // commons runs and writes for a C root that reads memory.
+  let modules: string | undefined;
+  const cRoots = rows.filter((r) => r.graphRoot !== null && isCSource(r.file));
+  if (cRoots.length > 0) {
+    const built = await cUnitFiles(registry, pkg, cRoots);
+    if (Object.keys(built.files).length > 0)
+      await registry.replaceBehavior?.(pkg, {
+        pkg,
+        version: 1,
+        entries: "[]",
+        files: JSON.stringify(built.files),
+      });
+    modules = `${built.emitted} of ${cRoots.length} roots stored in their unit's module file, emitted to TypeScript${built.refused > 0 ? ` (${built.refused} do not emit to TypeScript)` : ""}${built.unstarted > 0 ? `; ${built.unstarted} not tried in the time` : ""}`;
+  }
+  // Source identity (#1570) and licence (#2130 ask 5) of the files its roots are defined in, as
+  // the TypeScript route records them: a C library is offered with its licence too.
+  const dir = unitFile || !isDirectory(path) ? dirname(path) : path;
+  const files = [...new Set(roots.map((r) => r.sourcePath ?? join(dir, r.file)))].filter((f) =>
+    existsSync(f),
+  );
+  // A compile database may name files outside its own directory: identity is then relative to
+  // the directory that holds them all.
+  const at = files.every((f) => f.startsWith(`${dir}${sep}`)) ? dir : commonDirectory(files);
+  if (files.length > 0)
+    await registry.replaceSources?.(pkg, withLicence(sourceIdentity(at, pkg, files), licence));
+  return modules;
+}
+
+/** The deepest directory that holds every one of the files. */
+export function commonDirectory(files: readonly string[]): string {
+  let common = dirname(files[0] as string);
+  while (!files.every((f) => f.startsWith(`${common}${sep}`)) && dirname(common) !== common)
+    common = dirname(common);
+  return common;
+}
+
+/**
+ * Source rows with the licence `--licence` gives, where their files declare none. A licence the
+ * package declares that differs is refused, not overridden: which one holds is not the shave's to
+ * guess.
+ */
+export function withLicence(
+  rows: ShavedSourceRow[],
+  licence: string | undefined,
+): ShavedSourceRow[] {
+  if (licence === undefined) return rows;
+  const declared = rows.find((r) => r.licence != null && r.licence !== licence)?.licence;
+  if (declared != null)
+    throw new Error(`--licence ${licence}, but the package declares ${declared}`);
+  return rows.map((r) => ({ ...r, licence }));
 }
 
 /** A raised Python file's stored functions as roots (DEC-CLI-SHAVE-RAISED-ROOTS-001). */

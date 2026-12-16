@@ -4,10 +4,18 @@
 // order, each installed from npm at its exact version into commons/install (its lockfile pins every
 // package's integrity) and shaved, then each dependency not yet shaved, as a package of its own. A
 // candidate goes in when at most MAX_REFUSED of the roots the shave names in it have no graph.
-// Admission stops at TAKE packages or at the budget. Writes commons/admitted.json and the install
+// Admission stops at TAKE packages or at the budget. Writes the round's record and the install
 // manifest and lockfile the nightly installs from (`npm ci`, then scripts/commons-shave.mjs).
 //
-//   node scripts/commons-admit.mjs [--take 50] [--budget-seconds 1800] [--budget-bytes 25000000]
+//   node scripts/commons-admit.mjs --into <seed|commons> [--take 50] [--budget-seconds 1800]
+//     [--budget-bytes N]
+//
+// --into seed: into commons/install and commons/admitted.json, under the seed's 25 MB budget.
+// --into commons: into commons/install-commons and commons/admitted-commons.json, from the first
+// candidate the seed's round neither admitted nor refused, with no byte budget (the owner, #2130:
+// the seed stays small, breadth is stored in the commons); each package's bytes are reported. The C
+// libraries' measured seconds (commons/c-libraries.json) come off its time budget, since the same
+// nightly step shaves them.
 //
 // Shaves with YAKCC_AIRGAP=1 and offline embeddings: the shave's own time, not the nightly's,
 // which also embeds; the nightly's cost is measured there.
@@ -18,7 +26,15 @@ import { fileURLToPath } from "node:url";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const commons = join(repo, "commons");
-const install = join(commons, "install");
+export const ROUNDS = {
+  seed: { install: "install", record: "admitted.json", budgetBytes: 25_000_000 },
+  commons: {
+    install: "install-commons",
+    record: "admitted-commons.json",
+    budgetBytes: Number.POSITIVE_INFINITY,
+  },
+};
+let install = join(commons, "install");
 const cli = join(repo, "packages/cli/dist/bin.js");
 export const MAX_REFUSED = 0.2;
 
@@ -31,6 +47,13 @@ const arg = (name, fallback) => {
 export function rootsOf(out) {
   const m = /roots: (\d+) named \(\d+ exported, (\d+) with a graph\)/.exec(out);
   return m === null ? null : { named: Number(m[1]), withGraph: Number(m[2]) };
+}
+
+/** Why a package's shave does not admit it. */
+export function refusal({ roots, code, out }) {
+  return roots === null || roots.named === 0
+    ? `the shave named no roots (exit ${code}): ${out.trim().split("\n").slice(-2).join(" | ").slice(0, 300)}`
+    : `${roots.named - roots.withGraph} of ${roots.named} roots have no graph`;
 }
 
 /** Whether a package's shave admits it: some roots named, at most MAX_REFUSED of them with no graph. */
@@ -62,11 +85,39 @@ function npm(args) {
 const size = (p) => (existsSync(p) ? statSync(p).size : 0);
 const registrySize = (r) => size(r) + size(`${r}-wal`);
 
+/** The shave seconds measured for the C libraries the commons' nightly step shaves too. */
+export function cLibrarySeconds(list) {
+  return (list?.libraries ?? []).reduce((t, l) => t + (l.measured?.seconds ?? 0), 0);
+}
+
+/** The candidates a commons round takes: those the seed's round neither admitted nor refused. */
+export function afterSeed(list, seedRecord) {
+  const decided = new Set(
+    [...(seedRecord?.admitted ?? []), ...(seedRecord?.refused ?? [])].map((p) => p.name),
+  );
+  return list.filter((c) => !decided.has(c.name));
+}
+
 function main() {
+  const into = arg("--into", null);
+  const round = ROUNDS[into];
+  if (round === undefined) throw new Error("--into seed or --into commons is required");
+  install = join(commons, round.install);
   const take = Number(arg("--take", "50"));
-  const budgetSeconds = Number(arg("--budget-seconds", "1800"));
-  const budgetBytes = Number(arg("--budget-bytes", "25000000"));
-  const { list, queriedAt } = JSON.parse(readFileSync(join(commons, "candidates.json"), "utf8"));
+  // The nightly's commons step also shaves the C libraries: their measured time comes off the 30
+  // minutes, so the step as a whole stays in them.
+  const reserved =
+    into === "commons"
+      ? cLibrarySeconds(JSON.parse(readFileSync(join(commons, "c-libraries.json"), "utf8")))
+      : 0;
+  const budgetSeconds = Number(arg("--budget-seconds", "1800")) - reserved;
+  const budgetBytes = Number(arg("--budget-bytes", String(round.budgetBytes)));
+  const candidates = JSON.parse(readFileSync(join(commons, "candidates.json"), "utf8"));
+  const { queriedAt } = candidates;
+  const list =
+    into === "commons"
+      ? afterSeed(candidates.list, JSON.parse(readFileSync(join(commons, "admitted.json"), "utf8")))
+      : candidates.list;
   const work = arg("--work", join(repo, "tmp", "commons-admit"));
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
@@ -76,7 +127,7 @@ function main() {
   const manifest = {
     name: "yakcc-commons",
     private: true,
-    description: "DEC-COMMONS-BREADTH-001",
+    description: `DEC-COMMONS-BREADTH-001, stored in the ${into}`,
     dependencies: {},
   };
   const save = () =>
@@ -111,10 +162,7 @@ function main() {
         name: c.name,
         version: c.version,
         roots: own.roots,
-        reason:
-          own.roots === null
-            ? `the shave named no roots (exit ${own.code}): ${own.out.trim().split("\n").slice(-2).join(" | ").slice(0, 300)}`
-            : `${own.roots.named - own.roots.withGraph} of ${own.roots.named} roots have no graph`,
+        reason: refusal(own),
       });
       manifest.dependencies = before.manifest;
       save();
@@ -187,10 +235,12 @@ function main() {
   }
 
   writeFileSync(
-    join(commons, "admitted.json"),
+    join(commons, round.record),
     `${JSON.stringify(
       {
         rule: "DEC-COMMONS-BREADTH-001",
+        storedIn: into,
+        ...(reserved > 0 ? { reservedSeconds: { cLibraries: reserved } } : {}),
         candidates: `candidates.json (queried ${queriedAt})`,
         admittedAt: new Date().toISOString(),
         maxRefused: MAX_REFUSED,

@@ -243,11 +243,12 @@ describe("an ESM module's imports and exports are in its record (#1882)", () => 
         string,
         unknown
       >;
-    // A built-in stays out, as a `require` of one does.
+    // A built-in is the host's module, `node:<name>` (#2128): emit reads it there.
     expect(record("main.js").imports).toEqual([
       { local: "inc", module: "pkg@1.0.0/m.js", name: "a" },
       { local: "k", module: "pkg@1.0.0/m.js", name: "k" },
       { local: "M", module: "pkg@1.0.0/m.js", name: "*" },
+      { local: "fs", module: "node:fs", name: "default" },
     ]);
     expect(record("m.js").exports).toEqual({ a: "a", k: "k", b: "a" });
     expect(record("m.js").exportStar).toEqual(["pkg@1.0.0/n.js"]);
@@ -271,6 +272,103 @@ describe("an ESM module's imports and exports are in its record (#1882)", () => 
     const f = roots.find((r) => r.id.endsWith("#f"));
     const links = new Map((f?.row.links ?? []).map((l) => [l.symbol, l.spec]));
     for (const n of ["inc", "k", "M"]) expect(links.get(n), n).toBe(main?.row.specHash);
+  });
+});
+
+describe("an import of a package reads the build Node's import gives; a require, its require build (#2128)", () => {
+  it("by the package's export conditions, in their order", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-dual-"));
+    const dep = join(dir, "node_modules", "dual");
+    mkdirSync(join(dep, "esm"), { recursive: true });
+    mkdirSync(join(dep, "cjs"), { recursive: true });
+    writeFileSync(
+      join(dep, "package.json"),
+      JSON.stringify({
+        name: "dual",
+        version: "1.0.0",
+        main: "cjs/index.js",
+        exports: { ".": { node: { import: "./esm/index.js", require: "./cjs/index.js" } } },
+      }),
+    );
+    writeFileSync(join(dep, "esm", "index.js"), "export function f() { return 1; }\n");
+    writeFileSync(join(dep, "cjs", "index.js"), "exports.f = function f() { return 1; };\n");
+    const app = join(dir, "app");
+    mkdirSync(app);
+    const files = {
+      "main.mjs": "import { f } from 'dual';\nexport function g() { return f() + 1; }\n",
+      "req.js":
+        "const d = require('dual');\nmodule.exports = function h() { return d.f() + 1; };\n",
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(app, file), source);
+    const mods = moduleImplementations(
+      "app@1.0.0",
+      Object.entries(files).map(([file, source]) => ({ file, path: join(app, file), source })),
+      app,
+    );
+    const record = (file: string) =>
+      JSON.parse(mods.find((x) => x.file === file)?.record.record ?? "{}") as {
+        imports?: { local: string; module: string; name: string }[];
+        requires?: Record<string, string>;
+      };
+    expect(record("main.mjs").imports).toEqual([
+      { local: "f", module: `dual@1.0.0/${join("esm", "index.js")}`, name: "f" },
+    ]);
+    expect(record("req.js").requires).toEqual({ dual: `dual@1.0.0/${join("cjs", "index.js")}` });
+  });
+});
+
+describe("an ES import of a Node built-in is in the record, as the host's module (#2128)", () => {
+  it("default and named, `node:<name>`; not among the modules it requests", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-builtin-"));
+    const source =
+      "import crypto from 'crypto';\nimport { randomFillSync } from 'node:crypto';\nexport function rng(b) { return randomFillSync(b) && crypto; }\n";
+    writeFileSync(join(dir, "rng.js"), source);
+    const [mod] = moduleImplementations(
+      "pkg@1.0.0",
+      [{ file: "rng.js", path: join(dir, "rng.js"), source }],
+      dir,
+    );
+    const record = JSON.parse(mod?.record.record ?? "{}") as Record<string, unknown>;
+    expect(record.imports).toEqual([
+      { local: "crypto", module: "node:crypto", name: "default" },
+      { local: "randomFillSync", module: "node:crypto", name: "randomFillSync" },
+    ]);
+    expect(record.requests ?? []).toEqual([]);
+  });
+});
+
+describe("a module that is its one function links what it imports where that comes from (#2128)", () => {
+  it("not to itself: date-fns's ES build, one exported function per file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-sole-"));
+    const files: Record<string, string> = {
+      "toDate.js": "export function toDate(x) { return x + 1; }\n",
+      "normalize.js":
+        'import { toDate } from "./toDate.js";\nexport function normalize(y) { return toDate(y) * 2; }\n',
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const modules = moduleImplementations(
+      "pkg@1.0.0",
+      Object.entries(files).map(([file, source]) => ({ file, path: join(dir, file), source })),
+      dir,
+    );
+    const of = (file: string) => modules.find((m) => m.file === file);
+    const [root] = rootImplementations(
+      [
+        {
+          name: {
+            id: "normalize.js#normalize",
+            file: "normalize.js",
+            name: "normalize",
+            callees: ["toDate"],
+          } as unknown as NamedSource["name"],
+          source: files["normalize.js"] as string,
+        },
+      ],
+      modules,
+    );
+    const links = new Map(root?.row.links.map((l) => [l.symbol, l.spec]));
+    expect(links.get("toDate")).toBe(of("toDate.js")?.row.specHash);
+    expect(links.get("toDate")).not.toBe(root?.row.specHash);
   });
 });
 
@@ -498,13 +596,49 @@ describe("a module split into its statements (#1958)", () => {
       // `module.exports` is no longer known there; `exports` still is.
       exportsWrite,
     ]);
-    // A getter defined on the exports, or an object with one put in their place: reading them runs
-    // code.
-    expect(effects("u.js")).toEqual([
+    // A getter defined on the exports is a write of that export, defined, not run (#2128); reading
+    // the exports after it, or an object with one put in their place, runs code.
+    expect(effects("u.js")).toEqual([exportsWrite, ["some", []]]);
+    expect(effects("v.js")).toEqual([exportsWrite, ["some", []]]);
+  });
+
+  it("defining a named property of its exports is writing that export (#2128)", () => {
+    const d = join(dir, "defs");
+    mkdirSync(d, { recursive: true });
+    const src: Record<string, string> = {
+      "t.js": [
+        '"use strict";',
+        'Object.defineProperty(exports, "a", { enumerable: true, get: function () { return f; } });',
+        'Object.defineProperty(module.exports, "b", { value: 2 });',
+        "Object.defineProperty(exports, k, { value: 3 });",
+        'Object.defineProperty(other, "c", { value: 4 });',
+        "function f() { return 1; }",
+        "var k = String(1), other = {};",
+        "",
+      ].join("\n"),
+      // A module that binds `Object` itself: its `Object.defineProperty` is not the global's.
+      "own.js": [
+        "var Object = { defineProperty: function () { globalThis.x = 1; } };",
+        'Object.defineProperty(exports, "a", { value: 1 });',
+        "",
+      ].join("\n"),
+    };
+    for (const [file, source] of Object.entries(src)) writeFileSync(join(d, file), source);
+    const mods = moduleImplementations(
+      "pkg@1.0.0",
+      Object.entries(src).map(([file, source]) => ({ file, path: join(d, file), source })),
+      d,
+      { split: true },
+    );
+    const t = recordOf(mods, "t.js").statements;
+    expect(t.slice(1, 5).map((s) => [s.effect, s.writes ?? []])).toEqual([
+      ["none", ["module.exports"]],
+      ["none", ["module.exports"]],
+      // A computed key, and another object: effects, as before.
       ["some", []],
       ["some", []],
     ]);
-    expect(effects("v.js")).toEqual([exportsWrite, ["some", []]]);
+    expect(recordOf(mods, "own.js").statements.map((s) => s.effect)).toEqual(["none", "some"]);
   });
 
   it("is off by default, and a module with ESM imports stays whole", () => {

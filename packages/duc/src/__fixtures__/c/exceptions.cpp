@@ -111,3 +111,37 @@ extern "C" int yk_nested(int a, int b) {
   }
   return r + trail;
 }
+
+// A class caught by value: the handler's own copy (its copy constructor), sliced from a derived
+// class's object, destroyed when its handler is left, by a rethrow too, before the exception's.
+static int copies, drops;
+struct V {
+  int v;
+  explicit V(int x) : v(x) {}
+  V(const V& o) : v(o.v + 100) { copies++; }
+  virtual ~V() { drops++; }
+};
+struct W : V {
+  int w;
+  W(int x, int y) : V(x), w(y) {}
+};
+
+extern "C" int yk_byvalue(int a, int b) {
+  copies = 0;
+  drops = 0;
+  int r = 0;
+  try {
+    try {
+      if (a > b) throw W(a, b);
+      if (a < -b) throw V(b);
+      r = 1;
+    } catch (V e) {
+      r = e.v;
+      if (a % 3 == 0) throw;
+      e.v = 7;
+    }
+  } catch (V& f) {
+    r = r * 100 + f.v;
+  }
+  return r * 100 + copies * 10 + drops;
+}

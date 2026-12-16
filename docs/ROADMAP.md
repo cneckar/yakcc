@@ -79,8 +79,12 @@ connected to the product. **Open** means not built.
    reaches has each bool 0 or 1. A record's union of numbers alone and its integer
    bit-fields are its random bytes, a reference member or a lambda's capture by reference a
    buffer, and a lambda's closure is passed as its captures. A function that takes a record with a
-   union that can hold a pointer or a bool, or reaches other code not raised with it (a compiled
-   C++ standard library's iostreams), has none yet. Two pointers to elements of one size, one
+   union that can hold a pointer or a bool, or a stream (`FILE *`, whose bytes are its C library's
+   own), has none yet. One that reaches code not raised with it (a function its program
+   provides, a refused one) has the vectors whose calls do not get there: a call that does is
+   outside the model and is not one, nor is a call the model does not finish within its budget.
+   What the original prints is not taken for its result, and a call that ends the process is not
+   a vector. Two pointers to elements of one size, one
    after the other, are also called as a range, the second whole elements past the first. A call
    that writes past what it allocates crashes, as one past its buffers does, and is not a vector.
    A member of a class template that libstdc++ compiles once
@@ -97,12 +101,13 @@ connected to the product. **Open** means not built.
    a C file, C calling the C library, and a Cargo crate.
    C++ exceptions (#1364) are raised in a unit whose source has a handler (`catch (`): a throw
    makes its object, a try's handlers catch by class (a reference, found among the thrown class's
-   bases), by scalar or pointer type, and by `...`, `throw;` rethrows, and a block an exception
+   bases, or by value: the handler's own copy, made by the class's copy constructor and destroyed
+   when the handler is left), by scalar or pointer type, and by `...`, `throw;` rethrows, and a block an exception
    leaves destroys the objects it made (`raise-cpp-exceptions.test.ts`, equal to native C++). In
    a unit with no handler a throw ends the program, as an uncaught one does, and the raised code
    is as before. Not yet: a handler in one unit does not make another unit's blocks destroy their
    objects as an exception passes; a frame's memory is freed only when it returns; a noexcept
-   function an exception leaves does not end the program; refused: catching a class by value or a
+   function an exception leaves does not end the program; refused: catching a
    pointer to a class, a throw inside an expression, and a thrown class whose destructor is
    neither trivial nor virtual.
    A C++ temporary whose class has a destructor is destroyed at the end of its full expression,
@@ -146,7 +151,7 @@ connected to the product. **Open** means not built.
 | Cline, Continue, Aider, Codex | **Open** | Marker files only. Use the MCP server. |
 | Contribution of agent-written atoms to the commons | **Partial** | Explicit commands push. Code the hook atomizes is pushed only when `.yakccrc.json` opts in (`hook.contribute`), off by default. |
 | Enforcement layers 4 and 5 across a session | **Works** | State persists per session in `~/.yakcc/sessions/` (#1654). |
-| Specialization: a general root with fixed arguments as a smaller root of its own | **Partial** | `yakcc specialize <root> --bind '<json>'` binds parameters to literals, reduces the graph (duc `specialize`), checks the result against the general root on probe inputs, and stores it with its derivation (registry schema 31, ship gate `specialize`; DEC-SPECIALIZE-001, accepted). A specialized root that reads its CommonJS module's bindings emits to TypeScript and native (ship gate `specialize-module-binding`), and, from a module stored as its statements (`YAKCC_SPLIT_MODULES=1`), without what its bound path no longer reaches. The Babel export trailer is a write to the module's exports, not an effect (ship gate `specialize-drops-unreached`). validator's `isNumeric{no_symbols}` goes from 16,987 to 4,732 bytes, without the alpha module, and then emits to LLVM. The general function does not emit to LLVM, because alpha's Cyrillic case-folding regex is refused. A whole-module shave, the default, still keeps the general function (20,172 → 20,430 bytes). The reducer (`duc/specialize@2`) also folds a bound object inside a closure that captures it, and the reads before its one escaping use. It does not yet evaluate calls or read module constants (rules 7 and 8), so `isURL` does not reduce through `merge`. Search does not try bindings yet (#2022 step 3, with lane:reuse). |
+| Specialization: a general root with fixed arguments as a smaller root of its own | **Partial** | `yakcc specialize <root> --bind '<json>'` binds parameters to literals, reduces the graph (duc `specialize`), checks the result against the general root on probe inputs, and stores it with its derivation (registry schema 31, ship gate `specialize`; DEC-SPECIALIZE-001, accepted). A specialized root that reads its CommonJS module's bindings emits to TypeScript and native (ship gate `specialize-module-binding`), and, from a module stored as its statements (`YAKCC_SPLIT_MODULES=1`), without what its bound path no longer reaches. The Babel export trailer is a write to the module's exports, not an effect (ship gate `specialize-drops-unreached`). validator's `isNumeric{no_symbols}` goes from 16,987 to 4,732 bytes, without the alpha module, and then emits to LLVM. The general function does not emit to LLVM, because alpha's Cyrillic case-folding regex is refused. A whole-module shave, the default, still keeps the general function (20,172 → 20,430 bytes). The reducer (`duc/specialize@4`) also folds a bound object inside a closure that captures it, the reads before its one escaping use, built-in string and array methods on literals, and a call of the module's own function on literals: `merge`, once its graph shows it writes only its first argument, is run on copies (ship gate `specialize-pure-call`). Validator's `isURL{protocols, require_protocol}` now derives, 388 → 339 nodes. Its closure shrinks only when shaved as statements (63,271 → 60,572 bytes): a whole-module shave keeps the general function. Search does not try bindings yet (#2022 step 3, with lane:reuse). |
 
 **Next**
 
@@ -189,8 +194,8 @@ connected to the product. **Open** means not built.
 | Program to native executable with standard `llc` and linker | **Works** | `yakcc build --native`; matches Node on four Linux architectures. A first build takes about 2.5 minutes on 4 cores (the runtime's atoms, V8's deserializer among them, lowered and compiled once), a later one about 10 s, and the command prints where the time went (#1681). |
 | Graph to WasmGC, JVM class files | **Works** | Compared exactly with the reference; each root a function through `yakcc emit`, its closure declared inside it. |
 | Assemble a TypeScript module from the registry with provenance | **Works** | `yakcc compile`. |
-| Graph to Python, Go, Rust source | **Partial** | Strings are ECMAScript's UTF-16 code units on all three (#1313). On #1299's 61-atom sample, 52 (Python), 51 (Go) and 53 (Rust) agree exactly, and nothing disagrees on a character past U+FFFF; the rest are refusals with a reason and three disagreements (`replace` with a function, `split` with a regular expression). |
-| Emit the closure of a registry root to any target | **Partial** | `yakcc emit <root> --target <t>` (#1651): closures to every backend; a shaved semver module emitted from its root to TypeScript and native matches the original. A shaved C root that reads memory emits to llvm and native, with its unit's statics and the C library's (#1652); one that reads what the C library's startup sets (malloc, the locale) runs musl's startup (`yk_musl_init`) first, as a program does before main. To TypeScript, Python, Go and Rust such a root is refused, naming the leaf functions it calls: those backends do not define memory or statics yet (#1852). |
+| Graph to Python, Go, Rust source | **Partial** | Strings are ECMAScript's UTF-16 code units on all three (#1313). On #1299's 61-atom sample, all 61 agree exactly on each of the three, as do the 17 probes. Each has the iterator protocol, `Set`, `Map`, `ArrayBuffer`, `DataView` and `Uint8Array`, and regular expressions that match over code units. Python rounds integers as doubles do. `match` with a string pattern is refused at run time on Python and Go. |
+| Emit the closure of a registry root to any target | **Partial** | `yakcc emit <root> --target <t>` (#1651): closures to every backend; a shaved semver module emitted from its root to TypeScript and native matches the original. A shaved C root that reads memory emits to llvm and native, with its unit's statics and the C library's (#1652); one that reads what the C library's startup sets (malloc, the locale) runs musl's startup (`yk_musl_init`) first, as a program does before main. TypeScript defines the C value leaves (`__ykU64`, `__ykNumToBig`, …) as `C_LEAVES_JS` does, and the memory and static leaves with the closure's statics, so a C root that reads memory emits to it and runs, with `ykBytes`/`ykRead` for pointer parameters (33 of zlib's 35 roots; #2130). A closure takes in the functions its statics' initializers name, which nothing calls by name (zlib's `configuration_table` names `deflate_fast` and `deflate_slow`; #2130). It refuses a root that needs the C library's startup (zlib's `compress`) or a system call. To Python, Go and Rust a root that reads memory is still refused, naming the leaf functions it calls (#1852). |
 | Emit a chosen sub-graph of a project | **Works** | `yakcc emit <root> <root>…`: exactly the roots' union, as one library. |
 | Native runtime made of atoms | **Partial** | A hand-written C runtime is linked today and is being replaced. |
 | CLI access to every target | **Works** | `yakcc emit --target` reaches every graph backend. |

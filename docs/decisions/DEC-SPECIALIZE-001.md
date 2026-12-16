@@ -205,3 +205,154 @@ So the trailer is kept. Because it reads `exports.default`, it keeps `exports.de
 the general function, and through it `_alpha`. All three statements touch only the module's own
 exports, which this closure does not read. The lever is the shave recording them as writes to the
 module's exports, so that a closure that does not read the exports drops them.
+
+### Rule 7's built-in half, and rule 8's reducer half (2026-12-16)
+
+- **Rule 7, built-ins.** These are evaluated when the receiver is a literal string, or an array of
+  literals that only this read takes, and every argument is a literal:
+  - the methods of `String.prototype` that run no user code on primitive operands and do not
+    depend on a locale (`slice`, `toLowerCase`, `includes`, `replace` with string arguments, …);
+  - the readers of `Array.prototype` (`indexOf`, `lastIndexOf`, `includes`, `join`).
+
+  A string's `length` folds. A call that throws, or would make a string longer than 64 KiB, stays.
+  This folds 13.12's `[undefined, null].includes(version)` in `isUUID`.
+- **Rule 8, the reducer's half.** `specialize` takes `constants`: free names, each with a literal
+  value. A constant is read as its literal where the root reads it by member, in the root and in its
+  closures. If the root lets it escape, there or in a closure, it is not read through anywhere, and
+  it never takes a last use, because the module shares the one object.
+- **Rule 8, the CLI's half,** is still to build: establishing that a name is a constant (a module
+  statement that builds a literal, which no statement writes and which the module's other code
+  reads only by member). It lands with rule 7's linked half. Neither moves a shipped root alone:
+  isURL passes `default_url_options` to `merge`.
+
+The reducer is `duc/specialize@3`.
+
+Next for linked atoms (rule 7) is recognising Babel's and TypeScript's helpers by their graph.
+`merge` calls `_typeof`, which reassigns its own module binding on its first call, so without
+that recognition `merge` cannot be established pure.
+
+### Rule 7, linked atoms: compilers' helpers known by their graph (2026-12-16)
+
+`duc`'s `knownHelper(graphIdentity)` names a stored atom that is one of a fixed table of compiler
+helpers. Each entry gives the helper's source, which argument objects it may write, and its
+behaviour. The sources are lifted when the table is first read, so the table follows the graph
+format: a helper is recognised by its graph, never by its name. The table holds Babel's `_typeof`
+and `_interopRequireDefault`. Across B10's packages each lifts to one graph (`_typeof` in 122
+files, `_interopRequireDefault` in 103). On a real shave of validator's `util/merge.js`, the stored
+`_typeof` atom is recognised. The table only names helpers. The probe, the purity check and the
+run that use it come next, as posted on #2022.
+
+### Rule 7, linked atoms: which argument objects a callee may write (2026-12-16)
+
+`duc`'s `purityOf(graph, resolveCallee)` reads, from a function's graph, which of its arguments'
+objects it may write, or why that is not established. It holds for arguments that are plain data,
+the literals rule 7 runs a callee on. A write passes when it lands on:
+- an object a parameter holds, or one read from it (through `arguments[i]`, loops' carries and
+  closures' captures);
+- an object the function makes.
+
+A call passes when its callee is a free name's member chain whose summary the caller gives (a
+known helper, or a linked atom that passed this analysis). The callee's writes then land on what
+the call passes.
+
+These fail, with the reason:
+- a write to anything else;
+- a free name read as data (module state may change between calls);
+- a call of a callback, of an argument's method, or of a closure;
+- a function the graph makes, handed to a callee;
+- `new`;
+- an async function or a generator.
+
+Validator's `merge`, as Babel ships it, with `_typeof` known by its graph, writes its first
+argument and nothing else. The probe that resolves `isURL`'s callee to `merge`'s atom, and the run
+on copies, come next.
+
+### Rule 7, linked atoms: a function its module makes (2026-12-16)
+
+A shaved module is one atom, and its functions are closure nodes of its graph. Each function's
+first parameters are what it captures from the module: module state. `purityOf` takes them as
+`captures`:
+- a capture may only be called, with a summary the caller establishes;
+- a capture read as data, or written, fails.
+
+A module binding the module reassigns lives in a cell. Babel's `_typeof` reassigns itself, so
+`merge` captures `_typeof`'s cell and calls its `.value`. Such a cell is accepted when every write
+of it in the module's own graph is of one known helper; the helper's own rewrite of itself keeps
+its results. The helper table now also knows each helper as a function a module makes (its
+captures, the cell, give it another graph). `arguments[i]` is the function's i-th own parameter,
+after its captures.
+
+On validator 13.15's `util/merge.js` as one module, `merge`, with `_typeof` reached through its
+cell, writes its first argument and nothing else.
+
+### Rule 7, linked atoms: the reducer's half (2026-12-16)
+
+`specialize` takes `evaluateCall`. A call whose callee is a free name's member chain
+(`(0, _merge.default)(options, default_url_options)`), with every argument a literal the walk
+knows, is offered to it as `{ symbol, path, method, args }`. `method` says whether the function is
+called with the chain's object as `this`, which `(0, f)` avoids.
+
+The evaluator is the caller's, which has established the callee (#2161, #2165). It answers with:
+- the result;
+- each argument as the call left it;
+- the argument the result is, if it is one;
+- whether every member the chain read was a data property.
+
+The reducer folds the call, unless:
+- an argument the call changed, or that the result is, has another use;
+- an argument the call changed, or that the result is, is a module constant;
+- an argument the call changed, or that the result is, is a nested part of a bound object.
+
+An object result is bound under an index of its own (from 1,000,000), so rules 2, 3, 9 and 10 read
+it as they read a parameter. The chain's member reads go with the call only when they were data
+properties. A read that begins the heap's order stays.
+
+On validator 13.15.35's `isURL`, bound to `{protocols: ['https'], require_protocol: true}`, with
+`default_url_options` given as a constant, and an evaluator that runs validator's own `merge`
+(which #2165 establishes):
+- the function goes from **390 to 343 nodes**, with 47 folded and 9 branches;
+- `_merge`, `_includesString` and `default_url_options` leave its links;
+- it agrees with the general function on 16 URLs.
+
+The CLI's half comes next: the probe that resolves the callee to its atom, the run on copies, and
+establishing module constants.
+
+### Rule 7 and rule 8, the CLI's half (2026-12-16)
+
+`yakcc specialize` now gives the reducer a module's constants and an evaluator for its own
+functions. Both are read by running the root's own closure, through a probe: a root that returns
+the values of the root's linked free names. The probe is collected with the root, in the root's
+module, and emitted with each function tagged with where its graph makes it (`tagFunctions`,
+probe only).
+
+**A module constant (rule 8)** is a free name whose value is plain data:
+- In a whole module, the module's graph must capture it into the root's function alone. A `var`
+  kept in a cell must be written once, at its declaration, and the root must not write it.
+- In a module stored as its statements, the module record (every statement, kept or not, since a
+  function it exports can be called by anyone) must show one statement declaring it, and no other
+  reading or writing it but the root's.
+
+**A call (rule 7)** of a free name's member chain is evaluated only when all of these hold:
+- every member the chain reads is a data property;
+- the function it reaches is tagged;
+- `purityOf` establishes that function's graph, which includes:
+  - its helpers, known by graph;
+  - the cells holding them;
+  - the module's other functions, established the same way (four deep);
+  - in a module stored as its statements, the function parts its free names name, which no other
+    part rebinds.
+
+It then runs in the sandbox, on copies, under a time limit, and its result and its arguments after
+it must be plain data.
+
+**Measured** on validator 13.15.35's `isURL`, shaved with the files it requires, bound to
+`{protocols: ['https'], require_protocol: true}`:
+- It now derives (before: refused, "the root would not be smaller"): **388 → 339 nodes**, 44 folded,
+  9 branches decided, agreeing with the general root on 48 probe inputs.
+- Shaved as statements (`YAKCC_SPLIT_MODULES=1`): the emitted closure goes from 63,271 to 60,572
+  bytes. `merge` and `includesString` are no longer reached; `isFQDN`, `isIP` and `checkHost` are.
+- Shaved as whole modules (the default): the closure grows, 80,196 to 117,747 bytes. The whole module
+  keeps the general function, and the specialized root links the module's helpers again on its own.
+
+The reducer is `duc/specialize@4`. Ship-gate step `specialize-pure-call`.
+

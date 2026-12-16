@@ -3,6 +3,8 @@
 // keys and what they reach (#2128): uuid's `v4` reads `unsafeStringify` of `stringify.js`, not its
 // `stringify`, which needs `validate.js`. Where the exports object is used any other way (a method
 // call passing it as `this`, the object passed whole), every write is kept: refused, not guessed.
+// An ES module's named import of a CommonJS module reads that key alone (B10's task files, rooted
+// at the task's own call).
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -67,6 +69,36 @@ const SOURCES: Record<string, string> = {
     "exports.names = names;",
     "",
   ].join("\n"),
+  "named.mjs": [
+    'import { quiet } from "./str.js";',
+    "export function hush(x) {",
+    '  return quiet(x) + "?";',
+    "}",
+    "",
+  ].join("\n"),
+  // semver's and jsonwebtoken's index: one object of names and `require` calls, read by key.
+  "agg.js": [
+    '"use strict";',
+    'const str = require("./str");',
+    "function tag(x) {",
+    '  return "<" + x + ">";',
+    "}",
+    'module.exports = { check: require("./check"), str, tag, version: 1 };',
+    "",
+  ].join("\n"),
+  "wrap.js": [
+    '"use strict";',
+    'const agg = require("./agg");',
+    "function wrap(x) {",
+    "  return (0, agg.tag)(x);",
+    "}",
+    "function all() {",
+    '  return Object.keys(agg).join(",");',
+    "}",
+    "exports.wrap = wrap;",
+    "exports.all = all;",
+    "",
+  ].join("\n"),
 };
 
 async function closures(name: string) {
@@ -92,6 +124,15 @@ async function closures(name: string) {
       shout: await of("shout"),
       method: await of("method"),
       names: await of("names"),
+      hush: await collectClosure(registry, [
+        await resolveGraphRoot(registry, `${name}/named.mjs#hush`),
+      ]),
+      wrap: await collectClosure(registry, [
+        await resolveGraphRoot(registry, `${name}/wrap.js#wrap`),
+      ]),
+      all: await collectClosure(registry, [
+        await resolveGraphRoot(registry, `${name}/wrap.js#all`),
+      ]),
       proj,
       emitClosure,
     };
@@ -150,5 +191,48 @@ describe("yakcc emit: exports read by constant keys (#2128)", () => {
     const nm = await run<{ names: () => string }>(names, "names.ts");
     expect(nm.names()).toBe(pkg.names());
     expect(nm.names()).toBe("quiet,loud");
+  }, 900_000);
+
+  it("keeps, of a CommonJS module an ES module imports, the keys it imports by name", async () => {
+    const { hush, emitClosure } = await closures("esm");
+    const run = async <T>(c: typeof hush, file: string): Promise<T> => {
+      const f = join(dir, file);
+      writeFileSync(f, String(emitClosure(c, "ts")[0]?.contents));
+      return (await import(pathToFileURL(f).href)) as T;
+    };
+
+    // `import { quiet }`: `loud` and `check.js` are left out.
+    const h = kept(hush);
+    expect(h["str.js"]).toContain("quiet");
+    expect(h["str.js"]).not.toContain("loud");
+    expect(h["str.js"]).not.toContain("check_1");
+    expect(h["check.js"]).toBeUndefined();
+    const hm = await run<{ hush: (x: string) => string }>(hush, "hush.ts");
+    expect(hm.hush("a")).toBe("a.?");
+  }, 900_000);
+
+  it("keeps, of an object a module exports, the properties read by key", async () => {
+    const { wrap, all, emitClosure } = await closures("agg");
+    const run = async <T>(c: typeof wrap, file: string): Promise<T> => {
+      const f = join(dir, file);
+      writeFileSync(f, String(emitClosure(c, "ts")[0]?.contents));
+      return (await import(pathToFileURL(f).href)) as T;
+    };
+
+    // `agg.tag`: `check`, `str` and the modules they come from (`require("./check")` too) are left out.
+    const w = kept(wrap);
+    expect(w["agg.js"]).toContain("tag");
+    expect(w["agg.js"]).not.toContain("check");
+    expect(w["agg.js"]).not.toContain("str");
+    expect(w["check.js"]).toBeUndefined();
+    expect(w["str.js"]).toBeUndefined();
+    const wm = await run<{ wrap: (x: string) => string }>(wrap, "wrap.ts");
+    expect(wm.wrap("a")).toBe("<a>");
+
+    // The object passed whole: every property is kept.
+    expect(kept(all)["agg.js"]).toEqual(expect.arrayContaining(["str", "tag"]));
+    expect(kept(all)["check.js"]).toContain("ok");
+    const am = await run<{ all: () => string }>(all, "all.ts");
+    expect(am.all()).toBe("check,str,tag,version");
   }, 900_000);
 });
