@@ -8972,6 +8972,11 @@ export function shaveCUnit(
    * program of one thread. Otherwise an atom that uses one is refused (see `oneThread`).
    */
   singleThreaded = false,
+  /**
+   * Another unit of the program has a handler (C++): this one's blocks destroy their objects as
+   * an exception leaves them, and its throws throw, though it catches nothing itself.
+   */
+  programCatches = false,
 ): ShavedUnit {
   // (The dumps it opens closed when it is done: a removed one holds its disk while open.)
   const opened = openIndexes.length;
@@ -8979,7 +8984,8 @@ export function shaveCUnit(
   // (C++ exceptions are raised when the unit has a handler that can catch one: see `unwinding`.)
   const unwoundBefore = unwinding;
   const threadsBefore = oneThread;
-  unwinding = catches(file);
+  // (Not with -fno-exceptions: no exception is thrown.)
+  unwinding = !args.includes("-fno-exceptions") && (programCatches || hasHandler(file));
   oneThread = singleThreaded;
   try {
     return shaveUnit(file, filters, args, clang, unit, defineStatics, bySymbol, v8ApiLeaves);
@@ -9000,10 +9006,9 @@ export function shaveCUnit(
 /**
  * C++ exceptions, raised (#1364): a throw makes its object and throws it; a try's handlers catch
  * what they match; a block left by an exception destroys the objects it made. Set while a unit is
- * shaved whose source has a handler (`catch (`), which a program without one does not need: there
- * a throw ends the program (abort, as an uncaught exception does) and its code is as it was.
- * Within one unit: a handler in one unit does not make another's blocks destroy their objects
- * (docs/ROADMAP.md, C++ exceptions).
+ * shaved whose source has a handler (`catch (`), or that of a program another unit of which has one
+ * (shaveCFiles), which a program without one does not need: there a throw ends the program (abort,
+ * as an uncaught exception does) and its code is as it was. Not with -fno-exceptions.
  */
 let unwinding = false;
 /**
@@ -9021,7 +9026,8 @@ const refuseThreadLocal = (n: ClangNode | undefined): void => {
       `the thread-local "${n?.name}": one per thread, and the shave was not told the program is single-threaded`,
     );
 };
-const catches = (file: string): boolean => {
+/** Whether a C or C++ file's source has a handler (`catch (`). */
+export const hasHandler = (file: string): boolean => {
   try {
     return /\bcatch\s*\(/.test(readFileSync(file, "utf8"));
   } catch {
