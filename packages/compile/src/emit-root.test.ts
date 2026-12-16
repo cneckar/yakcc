@@ -601,6 +601,46 @@ describe("collectClosure (#1651)", () => {
     expect(out.x).toBe(3 + 4 * 10 + 600);
   });
 
+  it("a module whose strings say `var` and whose code reads `o.require` is still a block (#2128)", async () => {
+    // lodash's template source (`"var __t, __p = ''"`) and its `freeModule.require`: neither a
+    // declaration nor a read of `require`, so neither keeps the loaders.
+    const S = contract("strings2128", [], "unknown");
+    const MAIN = contract("main2128", [], "unknown");
+    specs.x = specHash(MAIN);
+    const m = await store(registry, MAIN, 'const x = require("./s");');
+    for (const k of ["x"]) delete specs[k];
+    const s = await store(
+      registry,
+      S,
+      'const inc = (n) => n + 1; const o = { require: inc }; module.exports = "var t = " + o.require(1);',
+    );
+    const record = async (id: string, spec: string, root: string, requires = {}) =>
+      registry.storeDucModule({
+        moduleRoot: id,
+        record: JSON.stringify({
+          id,
+          statements: [
+            {
+              specHash: spec,
+              identity: (await registry.getDucImplementation(spec, root))?.graphIdentity,
+              kind: "statement",
+            },
+          ],
+          requires,
+        }),
+      });
+    await record("v/main.js", specHash(MAIN), m, { "./s": "v/s.js" });
+    await record("v/s.js", specHash(S), s);
+    const closure = await collectClosure(registry, [{ specHash: specHash(MAIN), graphRoot: m }]);
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    expect(text).toContain('"var t = "');
+    expect(text).not.toMatch(/__yk_require|__yk_cached/);
+    const file = join(work, "strings2128.ts");
+    writeFileSync(file, text);
+    const out = (await import(pathToFileURL(file).href)) as { x: unknown };
+    expect(out.x).toBe("var t = 2");
+  });
+
   it("two modules of one contract are two atoms: each require() gets its own (#1659)", async () => {
     // lodash's _Map.js and _Set.js: `module.exports = getNative(root, "Map")` and `"Set"`, one
     // contract (a module of one value) and two implementations.
