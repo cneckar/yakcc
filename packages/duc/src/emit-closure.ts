@@ -19,7 +19,13 @@ import { emitJvm } from "./emit-jvm.js";
 import { type NativeModule, emitNativeModules } from "./emit-llvm-boxed.js";
 import { PY_PRELUDE, emitPython } from "./emit-py.js";
 import { emitRust, referenceName } from "./emit-rust.js";
-import { type EmitSignature, emitTypeScript } from "./emit-ts.js";
+import {
+  type EmitSignature,
+  type RequireWritten,
+  emitTypeScript,
+  freeNamesOf,
+  writtenFreeNames,
+} from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
 import { GO_PRELUDE } from "./go-prelude.js";
 import { isLeafFunction } from "./leaves.js";
@@ -379,125 +385,187 @@ export const tsClosureBackend: GraphBackend = {
   target: "ts",
   lower(input, options) {
     const closure = noLeaves("ts", checked("ts", input));
-    const exported = new Set(closure.exports);
-    const imports: string[] = [];
-    const bodies: string[] = [];
-    let usesModule = false;
-    let usesLoader = false;
-    let usesNamespace = false;
-    const ownBound = new Set<string>();
-    const readFromOutside = bindingReads(closure);
-    for (const a of closure.atoms) {
-      const declares = moduleDeclares(a);
-      if (a.binding !== undefined) {
-        // A definition read from its own module, once that module has run (#1651).
-        const line = `const ${a.name} = ${a.binding.module}().b.${a.binding.name};`;
-        bodies.push(exported.has(a.name) ? `${line}\nexport { ${a.name} };` : line);
-        ownBound.add(a.name);
-        continue;
+    // Its modules of their own in one scope where nothing can tell (#2124), else each in a loader.
+    let contents: string | undefined;
+    if (hoistable(closure))
+      try {
+        contents = tsClosureText(closure, true);
+      } catch (e) {
+        if (!(e instanceof ClosureEmitError)) throw e;
       }
-      // A module's names it reads, each where it is read, once the module has run (#1832).
-      const reads =
-        a.reads === undefined
-          ? undefined
-          : Object.fromEntries(Object.entries(a.reads).map(([n, r]) => [n, readText(r)]));
-      const code = refusing("ts", a.name, () =>
-        a.parts !== undefined
-          ? partsText(a.parts)
-          : emitTypeScript(a.graph, a.signature, {
-              name: a.name,
-              ...(reads !== undefined ? { reads } : {}),
-            }),
-      );
-      if (a.module !== undefined) {
-        // A CommonJS module of its own: run at its first require, its bindings read by name.
-        usesLoader = true;
-        // Its ES imports are bound in its loader (#1882): an import line of only those is not kept.
-        const bound = new Set((a.module.imports ?? []).map((i) => i.local));
-        for (const line of code.split("\n")) {
-          if (!/^import\s/.test(line) || imports.includes(line)) continue;
-          const names = /^import \{ ([\w$, ]+) \} from /.exec(line)?.[1]?.split(", ");
-          if (names?.every((n) => bound.has(n))) continue;
-          imports.push(line);
-        }
-        for (const m of Object.values(a.module.requires)) {
-          if (!m.startsWith("node:")) continue;
-          const line = `import ${hostModuleName(m)} from ${JSON.stringify(m)};`;
-          if (!imports.includes(line)) imports.push(line);
-        }
-        usesNamespace ||= (a.module.imports ?? []).some((i) => readsNamespace(i.read));
-        bodies.push(
-          loaderText(
-            a.name,
-            moduleText(code).text,
-            declares ?? [],
-            a.module,
-            readFromOutside.get(a.name) ?? new Set(),
-            new Set(a.cells ?? []),
-          ),
-        );
-        continue;
-      }
-      if (declares !== undefined) {
-        // A module's statements: its names, exported where the closure exports them.
-        const { text, readsModule } = moduleText(code);
-        usesModule ||= readsModule;
-        for (const line of code.split("\n"))
-          if (/^import\s/.test(line) && !imports.includes(line)) imports.push(line);
-        const out = declares.filter((n) => exported.has(n));
-        bodies.push(out.length > 0 ? `${text}\nexport { ${out.join(", ")} };` : text);
-        continue;
-      }
-      const lines = code.split("\n");
-      const body: string[] = [];
-      for (const line of lines) {
-        if (/^import\s/.test(line)) {
-          if (!imports.includes(line)) imports.push(line);
-        } else body.push(line);
-      }
-      let text = body.join("\n").trim();
-      if (!exported.has(a.name)) text = text.replace(/^export\s+/m, "");
-      bodies.push(text);
-    }
-    // An export a module of its own declares (a module root's name): read from it.
-    for (const n of closure.exports) {
-      if (ownBound.has(n)) continue;
-      // An ES module root's export (#1882): what its record says it reads, once it has run.
-      const esm = closure.atoms.find((a) => a.module?.exports?.[n] !== undefined);
-      const read = esm?.module?.exports?.[n];
-      if (esm !== undefined && read !== undefined) {
-        usesNamespace ||= readsNamespace(read);
-        const local = `__yk_export_${n}`;
-        bodies.push(
-          `${esm.name}();\nconst ${local} = ${readText(read)};\nexport { ${local} as ${n} };`,
-        );
-        continue;
-      }
-      const owner = closure.atoms.find(
-        (a) => a.module !== undefined && (moduleDeclares(a) ?? []).includes(n),
-      );
-      if (owner !== undefined)
-        bodies.push(`const ${n} = ${owner.name}().b.${n};\nexport { ${n} };`);
-    }
-    // A module's own CommonJS object, for the module atoms that write it.
-    if (usesModule) bodies.unshift("const module = { exports: {} };");
-    if (usesNamespace) bodies.unshift(NAMESPACE_TEXT);
-    if (usesLoader)
-      bodies.unshift(
-        [
-          "// The modules of their own, each run once, at its first require (CommonJS's cache).",
-          "const __yk_modules: Record<string, { exports: any; b: any }> = {};",
-          "",
-          REQUIRE_TEXT,
-        ].join("\n"),
-      );
-    const merged = mergedImports(withoutRuntimeImports(imports, bodies));
-    const contents = [...merged, ...(merged.length > 0 ? [""] : []), bodies.join("\n\n"), ""]
-      .join("\n")
-      .replace(/^\n+/, "");
-    return [{ path: `${baseName(options)}.ts`, contents }];
+    return [
+      { path: `${baseName(options)}.ts`, contents: contents ?? tsClosureText(closure, false) },
+    ];
   },
 };
+
+/** Whether a closure has modules of their own, to write as blocks of one scope (#2124). */
+const hoistable = (closure: GraphClosure): boolean =>
+  closure.atoms.some((a) => a.module !== undefined);
+
+/**
+ * A closure in TypeScript. With `hoist` (#2124), each module of its own is a block, written where
+ * the module first runs (its first `require`, or the first statement that reads it as the file
+ * loads), and its `require` calls are its modules' objects: what each loader would have done, in
+ * the same order. Throws a ClosureEmitError where that cannot be shown; the loaders are then kept.
+ */
+function tsClosureText(closure: GraphClosure, hoist: boolean): string {
+  const exported = new Set(closure.exports);
+  const imports: string[] = [];
+  const bodies: string[] = [];
+  let usesModule = false;
+  let usesLoader = false;
+  let usesNamespace = false;
+  const ownBound = new Set<string>();
+  const readFromOutside = bindingReads(closure);
+  // Where a module of its own is run: its loader's call, or (hoisted) its block, written there.
+  const run = (m: string): string => (hoist ? `${LOAD}${m}` : `${m}()`);
+  // A module read where it is read, inside a function: it has run as the file loaded (hoisted).
+  const read = (m: string): string => `${READ}${m}`;
+  const blocks = new Map<string, HoistedModule>();
+  for (const a of closure.atoms) {
+    const declares = moduleDeclares(a);
+    if (a.binding !== undefined) {
+      // A definition read from its own module, once that module has run (#1651).
+      const line = `const ${a.name} = ${run(a.binding.module)}.b.${a.binding.name};`;
+      bodies.push(exported.has(a.name) ? `${line}\nexport { ${a.name} };` : line);
+      ownBound.add(a.name);
+      continue;
+    }
+    // A module's names it reads, each where it is read, once the module has run (#1832).
+    const reads =
+      a.reads === undefined
+        ? undefined
+        : Object.fromEntries(
+            Object.entries(a.reads).map(([n, r]) => [n, readText(r, hoist ? read : run)]),
+          );
+    const requires = hoist && a.module !== undefined ? requireText(a.module.requires) : undefined;
+    const code = refusing("ts", a.name, () =>
+      a.parts !== undefined
+        ? partsText(a.parts, requires)
+        : emitTypeScript(a.graph, a.signature, {
+            name: a.name,
+            tryStatements: true,
+            ...(reads !== undefined ? { reads } : {}),
+            ...(requires !== undefined ? { requires } : {}),
+          }),
+    );
+    if (a.module !== undefined) {
+      // A CommonJS module of its own: run at its first require, its bindings read by name.
+      usesLoader ||= !hoist;
+      // Its ES imports are bound in its loader (#1882): an import line of only those is not kept.
+      const bound = new Set((a.module.imports ?? []).map((i) => i.local));
+      for (const line of code.split("\n")) {
+        if (!/^import\s/.test(line) || imports.includes(line)) continue;
+        const names = /^import \{ ([\w$, ]+) \} from /.exec(line)?.[1]?.split(", ");
+        if (names?.every((n) => bound.has(n))) continue;
+        imports.push(line);
+      }
+      for (const m of Object.values(a.module.requires)) {
+        if (!m.startsWith("node:")) continue;
+        const line = `import ${hostModuleName(m)} from ${JSON.stringify(m)};`;
+        if (!imports.includes(line)) imports.push(line);
+      }
+      usesNamespace ||= (a.module.imports ?? []).some((i) => readsNamespace(i.read));
+      if (hoist) {
+        const imported = (a.module.imports ?? []).map((i) => i.local);
+        blocks.set(a.name, {
+          text: hoistedText(
+            a.name,
+            moduleText(code).text,
+            [...new Set([...(declares ?? []), ...imported])],
+            readFromOutside.get(a.name) ?? new Set(),
+            new Set(a.cells ?? []),
+            new Set(graphsOf(a).flatMap((g) => writtenFreeNames(g))),
+            // An ES module's requests run first, in its order, then its imports read them, as in
+            // its loader (#1882).
+            [
+              ...(a.module.requests ?? []).map((r) => `${run(r)};`),
+              ...(a.module.imports ?? []).map(
+                (i) => `const ${i.local} = ${readText(i.read, run)};`,
+              ),
+            ],
+          ),
+          // Its own names, which its statements read free when it is stored as them, are its own.
+          free: new Set(
+            graphsOf(a)
+              .flatMap((g) => [...freeNamesOf(g), ...writtenFreeNames(g)])
+              .filter((n) => !(declares ?? []).includes(n) && !imported.includes(n)),
+          ),
+        });
+        continue;
+      }
+      bodies.push(
+        loaderText(
+          a.name,
+          moduleText(code).text,
+          declares ?? [],
+          a.module,
+          readFromOutside.get(a.name) ?? new Set(),
+          new Set(a.cells ?? []),
+        ),
+      );
+      continue;
+    }
+    if (declares !== undefined) {
+      // A module's statements: its names, exported where the closure exports them.
+      const { text, readsModule } = moduleText(code);
+      usesModule ||= readsModule;
+      for (const line of code.split("\n"))
+        if (/^import\s/.test(line) && !imports.includes(line)) imports.push(line);
+      const out = declares.filter((n) => exported.has(n));
+      bodies.push(out.length > 0 ? `${text}\nexport { ${out.join(", ")} };` : text);
+      continue;
+    }
+    const lines = code.split("\n");
+    const body: string[] = [];
+    for (const line of lines) {
+      if (/^import\s/.test(line)) {
+        if (!imports.includes(line)) imports.push(line);
+      } else body.push(line);
+    }
+    let text = body.join("\n").trim();
+    if (!exported.has(a.name)) text = text.replace(/^export\s+/m, "");
+    bodies.push(text);
+  }
+  // An export a module of its own declares (a module root's name): read from it.
+  for (const n of closure.exports) {
+    if (ownBound.has(n)) continue;
+    // An ES module root's export (#1882): what its record says it reads, once it has run.
+    const esm = closure.atoms.find((a) => a.module?.exports?.[n] !== undefined);
+    const read = esm?.module?.exports?.[n];
+    if (esm !== undefined && read !== undefined) {
+      usesNamespace ||= readsNamespace(read);
+      const local = `__yk_export_${n}`;
+      bodies.push(
+        `${run(esm.name)};\nconst ${local} = ${readText(read, run)};\nexport { ${local} as ${n} };`,
+      );
+      continue;
+    }
+    const owner = closure.atoms.find(
+      (a) => a.module !== undefined && (moduleDeclares(a) ?? []).includes(n),
+    );
+    if (owner !== undefined)
+      bodies.push(`const ${n} = ${run(owner.name)}.b.${n};\nexport { ${n} };`);
+  }
+  if (hoist) hoisted(bodies, blocks);
+  // A module's own CommonJS object, for the module atoms that write it.
+  if (usesModule) bodies.unshift("const module = { exports: {} };");
+  if (usesNamespace) bodies.unshift(NAMESPACE_TEXT);
+  if (usesLoader)
+    bodies.unshift(
+      [
+        "// The modules of their own, each run once, at its first require (CommonJS's cache).",
+        "const __yk_modules: Record<string, { exports: any; b: any }> = {};",
+        "",
+        REQUIRE_TEXT,
+      ].join("\n"),
+    );
+  const merged = mergedImports(withoutRuntimeImports(imports, bodies));
+  return [...merged, ...(merged.length > 0 ? [""] : []), bodies.join("\n\n"), ""]
+    .join("\n")
+    .replace(/^\n+/, "");
+}
 
 /**
  * The closure's imports without the DUC runtime's (#2004): `@yakcc/duc/runtime` is not published, so
@@ -534,7 +602,10 @@ function withoutRuntimeImports(imports: readonly string[], bodies: string[]): st
  * lines first, as one atom's code is. Two statements binding one name are refused: their
  * declarations would clash where the whole module's do not.
  */
-function partsText(parts: readonly ModulePart[]): string {
+function partsText(
+  parts: readonly ModulePart[],
+  requires?: (specifier: string, topLevel: boolean) => RequireWritten,
+): string {
   const bound = new Set<string>();
   const imports: string[] = [];
   const body: string[] = [];
@@ -545,8 +616,15 @@ function partsText(parts: readonly ModulePart[]): string {
     }
     const code =
       p.kind === "function"
-        ? emitTypeScript(p.graph, undefined, { name: p.declares[0] as string })
-        : emitTypeScript(p.graph);
+        ? emitTypeScript(p.graph, undefined, {
+            name: p.declares[0] as string,
+            tryStatements: true,
+            ...(requires !== undefined ? { requires } : {}),
+          })
+        : emitTypeScript(p.graph, undefined, {
+            tryStatements: true,
+            ...(requires !== undefined ? { requires } : {}),
+          });
     const lines: string[] = [];
     for (const line of code.split("\n"))
       if (/^import\s/.test(line)) {
@@ -667,16 +745,206 @@ function loaderText(
 }
 
 /** An ES import's read, in TypeScript (#1882), where the modules it reads have run. */
-function readText(r: ModuleRead): string {
-  if ("binding" in r) return `${r.binding.module}().b[${JSON.stringify(r.binding.name)}]`;
+function readText(r: ModuleRead, run: (m: string) => string = (m) => `${m}()`): string {
+  if ("binding" in r) return `${run(r.binding.module)}.b[${JSON.stringify(r.binding.name)}]`;
   if ("exports" in r)
     return r.exports.name === undefined
-      ? `${r.exports.module}().exports`
-      : `${r.exports.module}().exports[${JSON.stringify(r.exports.name)}]`;
+      ? `${run(r.exports.module)}.exports`
+      : `${run(r.exports.module)}.exports[${JSON.stringify(r.exports.name)}]`;
   const members = Object.entries(r.namespace)
-    .map(([n, m]) => `${JSON.stringify(n)}: () => ${readText(m)}`)
+    .map(([n, m]) => `${JSON.stringify(n)}: () => ${readText(m, run)}`)
     .join(", ");
   return `__yk_namespace({ ${members} })`;
+}
+
+/** The text a module first runs at, hoisted (#2124): its block is written before the statement. */
+const LOAD = "__yk_load_";
+/** The text a module is read at inside a function, hoisted: it has run by then. */
+const READ = "__yk_read_";
+
+/** A module of its own as a block of the file's scope (#2124), and the free names it reads. */
+interface HoistedModule {
+  readonly text: string;
+  readonly free: ReadonlySet<string>;
+}
+
+/**
+ * A module's `require` calls, hoisted (#2124): a Node built-in is the host's module object, as its
+ * loader gives it; a module of the closure is its object, where the call is a statement of the
+ * module's own top level, which runs once, in order. A `require` inside a function, or of a module
+ * the closure has not, is not hoisted.
+ */
+const requireText =
+  (requires: Readonly<Record<string, string>>) =>
+  (specifier: string, topLevel: boolean): RequireWritten => {
+    const m = requires[specifier];
+    // Not in its table: what its loader's `require` throws (a branch Node never takes, jwa's).
+    if (m === undefined) return { missing: specifier };
+    if (m.startsWith("node:")) return hostModuleName(m);
+    if (!topLevel)
+      throw new ClosureEmitError("ts", `require of ${specifier} where it may run later, or again`);
+    return `${LOAD}${m}.exports`;
+  };
+
+/**
+ * A CommonJS module of its own as a block (#2124): its `module` and `exports` its own, as its
+ * loader's are, and the names read from outside it given out as it ends. A name that can change
+ * after it ends (a cell, or a name a statement or a function assigns) is a getter, read when read,
+ * as its loader's are.
+ */
+function hoistedText(
+  name: string,
+  text: string,
+  declares: readonly string[],
+  readable: ReadonlySet<string>,
+  cells: ReadonlySet<string>,
+  written: ReadonlySet<string>,
+  prelude: readonly string[] = [],
+): string {
+  const reserved = declares.find((n) => n.startsWith("__yk_"));
+  if (reserved !== undefined)
+    throw new ClosureEmitError("ts", `${name} declares ${reserved}, a name the loader reserves`);
+  const wrapper = declares.find((n) => n === "module" || n === "exports" || n === "require");
+  if (wrapper !== undefined)
+    throw new ClosureEmitError(
+      "ts",
+      `${name} declares ${wrapper}, the CommonJS wrapper's own name`,
+    );
+  // A `var` would be the file's, not the block's.
+  if (/\bvar\s/.test(text)) throw new ClosureEmitError("ts", `${name} declares a var`);
+  // Its `require` calls are written as their modules: `require` read any other way has no loader.
+  if (/(?<![.\w$])require\b/.test(text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""')))
+    throw new ClosureEmitError("ts", `${name} reads \`require\` other than as a call`);
+  const local = (n: string): string => (n === "default" ? "__yakccExportDefault" : n);
+  const read = declares.filter((n) => readable.has(n));
+  const live = (n: string): boolean => cells.has(n) || written.has(n);
+  const getters = read
+    .filter(live)
+    .map((n) => `${n}: { get: () => ${local(n)}${cells.has(n) ? ".value" : ""} }`);
+  return [
+    "{",
+    ...prelude.map((l) => `  ${l}`),
+    `  let module: { exports: any } = ${name};`,
+    `  let exports: any = ${name}.exports;`,
+    ...(getters.length > 0
+      ? [`  Object.defineProperties(${name}.b, { ${getters.join(", ")} });`]
+      : []),
+    text
+      .split("\n")
+      .map((l) => (l.length > 0 ? `  ${l}` : l))
+      .join("\n"),
+    ...read.filter((n) => !live(n)).map((n) => `  ${name}.b[${JSON.stringify(n)}] = ${local(n)};`),
+    "}",
+  ].join("\n");
+}
+
+/** The names a text declares, anywhere in it: more than its own scope's, never fewer. */
+function declaredIn(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/\b(?:let|const|var|class|function\*?)\s+([A-Za-z_$][\w$]*)/g))
+    out.add(m[1] as string);
+  for (const m of text.matchAll(/\blet ([\w$]+(?:, [\w$]+)+)[;\n]/g))
+    for (const n of (m[1] as string).split(", ")) out.add(n);
+  return out;
+}
+
+/**
+ * The closure's bodies with each hoisted module's block where it first runs (#2124): before the
+ * first statement that names it, in the order the file runs them, inside the block of the module
+ * that first requires it. A module only a function reads runs where it is first read, once. One
+ * nothing runs or reads is not written: no loader would have run it either. A block that reads a
+ * free name a module around it declares is not hoisted: it would read that module's.
+ */
+function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>): void {
+  const placed: string[] = [];
+  // Where each module's block was placed: "" at load, or the runner of the module only a function
+  // reads. A runner's own block may place what only it requires; nothing else may then name it.
+  const owner = new Map<string, string>();
+  const lazy: string[] = [];
+  const declared = new Map<string, Set<string>>();
+  const named = (m: string, context: string): void => {
+    const at = owner.get(m);
+    if (at !== undefined && at !== "" && at !== context)
+      throw new ClosureEmitError("ts", `${m} runs inside ${at} and is required elsewhere too`);
+  };
+  const expand = (text: string, within: readonly string[], context: string): string => {
+    const out: string[] = [];
+    for (const line of text.split("\n")) {
+      for (const [, m] of line.matchAll(/__yk_load_([\w$]+)/g)) {
+        const name = m as string;
+        if (lazy.includes(name)) continue;
+        if (placed.includes(name)) {
+          named(name, context);
+          continue;
+        }
+        const block = blocks.get(name);
+        if (block === undefined)
+          throw new ClosureEmitError("ts", `${name} is not a module of its own`);
+        placed.push(name);
+        owner.set(name, context);
+        for (const around of within) {
+          const own = declared.get(around) ?? new Set<string>();
+          const hidden = [...block.free].find(
+            (n) => own.has(n) && n !== "module" && n !== "exports" && n !== "require",
+          );
+          if (hidden !== undefined)
+            throw new ClosureEmitError("ts", `${name} reads ${hidden}, which ${around} declares`);
+        }
+        declared.set(name, declaredIn(block.text));
+        const indent = /^\s*/.exec(line)?.[0] ?? "";
+        for (const l of expand(block.text, [...within, name], context).split("\n"))
+          out.push(l.length > 0 ? `${indent}${l}` : l);
+      }
+      out.push(
+        line.replace(/__yk_load_([\w$]+)/g, (_t, m: string) =>
+          lazy.includes(m) ? `__yk_run_${m}()` : m,
+        ),
+      );
+    }
+    return out.join("\n");
+  };
+  // A module only a function reads runs at the first read, as its loader ran it: one function that
+  // runs its block once (set first, so a cycle reads it so far), with what only it requires.
+  const reads = (text: string, context: string): string =>
+    text.replace(/__yk_read_([\w$]+)/g, (_t, m: string) => {
+      if (placed.includes(m)) {
+        named(m, context);
+        return m;
+      }
+      if (!blocks.has(m)) throw new ClosureEmitError("ts", `${m} is not a module of its own`);
+      if (!lazy.includes(m)) lazy.push(m);
+      return `__yk_run_${m}()`;
+    });
+  for (let i = 0; i < bodies.length; i++) bodies[i] = expand(bodies[i] as string, [], "");
+  for (let i = 0; i < bodies.length; i++) bodies[i] = reads(bodies[i] as string, "");
+  const runners: string[] = [];
+  for (let i = 0; i < lazy.length; i++) {
+    const m = lazy[i] as string;
+    placed.push(m);
+    owner.set(m, m);
+    declared.set(m, declaredIn(blocks.get(m)?.text as string));
+    const text = reads(expand(blocks.get(m)?.text as string, [m], m), m);
+    runners.push(
+      [
+        `let __yk_ran_${m} = false;`,
+        `function __yk_run_${m}(): { exports: any; b: any } {`,
+        `  if (!__yk_ran_${m}) {`,
+        `    __yk_ran_${m} = true;`,
+        ...text.split("\n").map((l) => (l.length > 0 ? `    ${l}` : l)),
+        "  }",
+        `  return ${m};`,
+        "}",
+      ].join("\n"),
+    );
+  }
+  if (placed.length > 0)
+    bodies.unshift(
+      [
+        "// The modules of their own, each run as a block where it first runs (#2124).",
+        ...placed.map((m) => `const ${m}: { exports: any; b: any } = { exports: {}, b: {} };`),
+        ...runners,
+      ].join("\n"),
+    );
 }
 
 const readsNamespace = (r: ModuleRead): boolean => "namespace" in r;

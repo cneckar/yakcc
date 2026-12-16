@@ -220,7 +220,7 @@ function shavePackage(pkg, entries, outDir, reuse) {
 }
 
 /** The root `yakcc roots` names `name` in the package (an exported one first). */
-function findRoot(registry, pkg, name) {
+function findRoot(registry, pkg, name, entries) {
   const r = yakcc(["roots", "--all", "--full", "--registry", registry], dirname(registry));
   const rows = [];
   for (const line of r.out.split("\n")) {
@@ -230,7 +230,39 @@ function findRoot(registry, pkg, name) {
       rows.push({ root: m[1], line: line.trim(), entry: line.includes("[entry]") });
   }
   rows.sort((a, b) => Number(b.entry) - Number(a.entry));
-  return { found: rows[0], candidates: rows.length, listing: r.out };
+  const found = rows[0];
+  if (found !== undefined) found.emitAs = catalogIdOf(registry, pkg, found.root, entries);
+  return { found, candidates: rows.length, listing: r.out };
+}
+
+/**
+ * The root as the module Node loads names it (#2124). One definition can be the same atom in several
+ * of a package's files (uuid's `v4` in `dist/cjs` and `dist/cjs-browser`), and then its hash does
+ * not say which module's names it reads, and emit refuses it. Its catalog id
+ * `<pkg>/<file>#<name>` names the module: the one of its files that `require(pkg)` reaches. The
+ * hash when there is one such file or none.
+ */
+function catalogIdOf(registry, pkg, root, entries) {
+  const r = yakcc(["roots", "--all", "--json", "--registry", registry], dirname(registry));
+  let all;
+  try {
+    all = JSON.parse(r.out);
+  } catch {
+    return root;
+  }
+  const rows = (Array.isArray(all) ? all : (all.roots ?? [])).filter((x) =>
+    x.graphRoot?.startsWith(root),
+  );
+  if (new Set(rows.map((x) => x.id.replace(/#.*$/, ""))).size < 2) return root;
+  const pkgDir = realpathSync(join(NODE_MODULES, pkg));
+  const main = createRequire(join(NODE_MODULES, "x.js")).resolve(pkg);
+  const reached = new Set(
+    requireClosure(pkgDir, entries ?? [relative(pkgDir, realpathSync(main))]).map((f) =>
+      relative(pkgDir, f),
+    ),
+  );
+  const loaded = rows.filter((x) => reached.has(x.id.replace(/#.*$/, "")));
+  return loaded.length === 1 ? `${loaded[0].pkg}/${loaded[0].id}` : root;
 }
 
 const TS = require(join(REPO, "node_modules/typescript"));
@@ -540,7 +572,7 @@ async function main() {
       shave: shaveSummary,
       root_name: t.root,
     };
-    const { found, candidates } = findRoot(registry, t.pkg, t.root);
+    const { found, candidates } = findRoot(registry, t.pkg, t.root, t.entries);
     if (found === undefined) {
       record.error = `no root named ${t.root} in the registry`;
       console.log(`  ${record.error}`);
@@ -548,13 +580,14 @@ async function main() {
       continue;
     }
     record.root = found.root;
+    if (found.emitAs !== found.root) record.root_id = found.emitAs;
     record.root_line = found.line;
     record.root_candidates = candidates;
     const taskDir = join(outDir, id);
     rmSync(taskDir, { recursive: true, force: true });
     mkdirSync(taskDir, { recursive: true });
     const e = yakcc(
-      ["emit", found.root, "--target", "ts", "-o", taskDir, "--registry", registry],
+      ["emit", found.emitAs, "--target", "ts", "-o", taskDir, "--registry", registry],
       taskDir,
     );
     record.emit = e.out.trim().split("\n").slice(-3).join("\n");

@@ -9,6 +9,16 @@ function ping(n) {
 function pong(n) {
   return ping(n * 1 + 1) + 1;
 }
+// The same with the call last, a number clone's (#1369): not made a loop, so the check is reached.
+function tail(n) {
+  return tail(n + 1);
+}
+function tick(n) {
+  return tock(n + 1);
+}
+function tock(n) {
+  return tick(n - 1 + 2);
+}
 function caught(f) {
   try {
     f(0);
@@ -21,5 +31,7 @@ function* inGenerator() {
   yield caught(down);
   yield caught(ping);
 }
-console.log(JSON.stringify([caught(down), caught(ping), [...inGenerator()]]));
+console.log(
+  JSON.stringify([caught(down), caught(ping), caught(tail), caught(tick), [...inGenerator()]]),
+);
 console.log(JSON.stringify([caught(down), "again"]));

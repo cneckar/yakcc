@@ -124,6 +124,17 @@ const FAST_BITWISE: Readonly<Record<string, string>> = nameTable({
 /** Every boxed value at or above this (unsigned) is tagged: below it, a double. */
 const NUMBER_LIMIT = "-1970324836974592"; // 0xFFF9000000000000
 const CANONICAL_NAN = "9221120237041090560"; // 0x7FF8000000000000
+/** typeof's answers, in the runtime's order (yk_typeof_index). */
+const TYPEOF_NAMES = [
+  "number",
+  "string",
+  "boolean",
+  "undefined",
+  "function",
+  "bigint",
+  "symbol",
+  "object",
+];
 const UNARY: Readonly<Record<string, string>> = nameTable({
   "-": "yk_neg",
   "+": "yk_pos",
@@ -324,6 +335,8 @@ const RUNTIME_DECLS: Readonly<Record<string, string>> = nameTable({
   yk_rest: "declare i64 @yk_rest(i64, ptr, i64)",
   yk_math1: "declare i64 @yk_math1(ptr, i64)",
   yk_global: "declare i64 @yk_global(ptr, i64)",
+  yk_typeof_index: "declare i32 @yk_typeof_index(i64)",
+  yk_global_site: "declare i64 @yk_global_site(ptr, i64, ptr)",
   yk_new: "declare i64 @yk_new(i64, i64, ptr)",
   yk_string_is: "declare i32 @yk_string_is(i64, ptr, i64)",
   yk_fail: "declare void @yk_fail(ptr)",
@@ -474,6 +487,7 @@ function atomFunction(m: ModuleBuilder, atom: string): string {
     },
     write: () => false,
     direct: (name) => (library.has(name) ? atomFunction(m, name) : undefined),
+    set: (name) => library.has(name),
   };
   lowerFunction(m, ecmaScriptView(atomGraph(atom)), fn, { captures: 0 }, scope);
   return fn;
@@ -707,6 +721,12 @@ interface ModuleScope {
    * function its closure's code is, which a call may call directly (#1369). Undefined otherwise.
    */
   readonly direct?: (name: string) => string | undefined;
+  /**
+   * For a direct callee: whether its binding holds its closure before any code that can call it
+   * runs (a declaration of the caller's own module, whose function bindings its evaluation stores
+   * before any of its code runs; an atom's, made when first read). A call of it needs no test.
+   */
+  readonly set?: (name: string) => boolean;
   /** Whether the module binds a name (it shadows a platform global of that name). */
   readonly binds?: (name: string) => boolean;
   /** For a direct callee: the arguments its `.raw` variant takes as a block's bytes and length. */
@@ -1057,6 +1077,17 @@ function resultRangesOf(
       if (lbl === "CallExpression") {
         const f = producer.get(ins[0] as ValueId);
         if (f?.kind === "diamond-source" && f.diamond?.symbol === "__ykI32Mul") return "i32";
+        // The leaves whose result, if any, is an integer of 32 bits, as the lowering ranges them
+        // (#1369: V8's `Vector::length()`, `static_cast<int>(length_)`, its callers' loop bound).
+        const sym = f?.kind === "diamond-source" ? f.diamond?.symbol : undefined;
+        if (sym === "__ykBigToI32") return "i32";
+        if (
+          sym === "__ykBigToU32" ||
+          sym === "__ykLoad8" ||
+          sym === "__ykLoad16" ||
+          sym === "__ykLoad32"
+        )
+          return "u32";
         const name = freeName(ins[0] as ValueId);
         return name === undefined ? undefined : callee(name)?.ret;
       }
@@ -1142,6 +1173,8 @@ const SMALL_CLONE = 200;
  * within run-to-run spread, and at 60 the size passes (at 100, 10.6 MiB against 10.42). SQLite's
  * VDBE (25,000 operations), its parser's reduce and its planner's are lowered once each.
  */
+/** A function of at most this many nodes with any numeric work is lowered as numeric (#1369). */
+const SMALL_NUMERIC_NODES = 16;
 const CLONE_NODES_MAX = 60;
 /** An array a loop's typed copy reads at indices from `lo` to `hi`, and writes below `top`. */
 /** A guarded typed array's elements' address and length, and whether it is a Uint32Array. */
@@ -1223,9 +1256,10 @@ const VERSION_GAIN_MIN = 8;
 /**
  * A BigInt parameter only stored or passed on (#2025): worth a `.big` clone in a function of at
  * most this many operations, an accessor or constructor (V8's `Tagged<T>(Address)` chain, 4 to 13
- * each). Larger ones' clones cost B17's size bar more than they give its speed.
+ * each; `Vector<T>(T*, size_t)`, 14, which StringToDouble's every SubVector made a BigInt for,
+ * #1369). Larger ones' clones cost B17's size bar more than they give its speed.
  */
-const PASS_CLONE_NODES_MAX = 13;
+const PASS_CLONE_NODES_MAX = 16;
 
 /**
  * How a function's result is a BigInt of 64 bits (#2025), when its one result is always one: made
@@ -1423,6 +1457,12 @@ function lowerFunction(
   // Member reads whose value only a call takes as its callee: not made where they stand (a method
   // call reads its member by key itself; another call's operand makes the read where it is used).
   const calleeReads = new Map<ValueId, DucNode>();
+  /**
+   * typeof results only compared with a string literal (#1369: `typeof v === "number"`): each its
+   * operand, the comparison testing the operand's type; read as a value anywhere else, the string
+   * made where it is read.
+   */
+  const lazyTypeofs = new Map<ValueId, ValueId>();
   /** Math.name reads only called: the call names the operation, nothing is read. */
   const mathCalleeReads = new Set<ValueId>();
   // Calls of a direct function with a record result whose value only its keys' reads take (#1369):
@@ -1433,6 +1473,10 @@ function lowerFunction(
   // (`out += x` on every path back to its next value). Each such loop's carries, and the appends.
   const builderCarries = new Map<DucNode, Set<number>>();
   const builderAppends = new Set<DucNode>();
+  // A template only appended to a builder (`path += `/${s}``, #2025): its pieces appended there,
+  // the template's string never made. The append's template, and the templates so taken.
+  const appendTemplates = new Map<DucNode, DucNode>();
+  const appendedTemplates = new Set<DucNode>();
   {
     const observed = new Set<ValueId>([
       ...g.obs.map((v) => resolve(v)),
@@ -2090,6 +2134,10 @@ function lowerFunction(
         } else if (ins.length === 2 && lbl === ">>>") {
           // On anything but BigInts (which throw), ToUint32's.
           range = "u32";
+        } else if (lbl === "," && ins.length > 0) {
+          // A sequence's value is its last operand's (#1369: raise-c's post-increment,
+          // `((__t0 = i), (i = (__t0 + 1) | 0), __t0)`, an index).
+          range = rangeOf(ins[ins.length - 1] as ValueId);
         } else if (ins.length === 2 && lbl === "%") {
           // A uint32 modulo a positive integer literal: below both.
           const k = producer.get(resolve(ins[1] as ValueId));
@@ -2231,6 +2279,23 @@ function lowerFunction(
     ValueId,
     { global: string; n: number; values: readonly (number | bigint)[] }
   >();
+  /** A string literal's text, or undefined. */
+  const stringLiteral = (v: ValueId): string | undefined => {
+    const p = producer.get(resolve(v));
+    if (p?.kind !== "literal-source") return undefined;
+    const t = p.label ?? "";
+    if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
+      try {
+        const x: unknown = JSON.parse(t);
+        return typeof x === "string" ? x : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    if (t.length >= 2 && t.startsWith("'") && t.endsWith("'") && !/[\\'"]/.test(t.slice(1, -1)))
+      return t.slice(1, -1);
+    return undefined;
+  };
   /** A number the graph fixes: a numeric literal, or the negation of one (`-0.5`). */
   const literalNumber = (v: ValueId): number | undefined => {
     const p = producer.get(resolve(v));
@@ -2252,6 +2317,17 @@ function lowerFunction(
       const k = literalNumber(p.inputs[1] as ValueId);
       if (x === undefined || k !== 0) return undefined;
       return p.label === ">>>" ? x >>> 0 : x | 0;
+    }
+    // raise-c's pointer scale, `(1 * 2)`: two literals' + - *, a double operation as at run time.
+    if (
+      p?.kind === "op" &&
+      (p.label === "*" || p.label === "+" || p.label === "-") &&
+      p.inputs.length === 2
+    ) {
+      const x = literalNumber(p.inputs[0] as ValueId);
+      const y = literalNumber(p.inputs[1] as ValueId);
+      if (x === undefined || y === undefined) return undefined;
+      return p.label === "*" ? x * y : p.label === "+" ? x + y : x - y;
     }
     return undefined;
   };
@@ -2889,6 +2965,8 @@ function lowerFunction(
 
   const operand = (v0: ValueId): string => {
     const v = resolve(v0);
+    const tv = lazyTypeofs.get(v);
+    if (tv !== undefined) return call("yk_typeof", `i64 ${operand(tv)}`);
     const read = calleeReads.get(v);
     if (read !== undefined)
       return call(
@@ -2986,7 +3064,11 @@ function lowerFunction(
       const sym = globalValue.get(v) ?? (mathValue.has(v) ? "Math" : undefined);
       if (sym === undefined) throw new LlvmEmitError("Math is not a value here");
       const key = m.constant(sym);
-      return call("yk_global", `ptr ${key.ptr}, i64 ${key.length}`);
+      // The site's {value, epoch}: its value while no defined global has changed (#1369). (A call:
+      // an operand stays in its block.)
+      const site = `@gsite${m.globals.length}`;
+      m.globals.push(`${site} = internal global [2 x i64] zeroinitializer`);
+      return call("yk_global_site", `ptr ${key.ptr}, i64 ${key.length}, ptr ${site}`);
     }
     if (bigWidth.has(v) && !bigBoxed.has(v)) return boxBig(bigOperand(v));
     const r = fresh();
@@ -3112,13 +3194,35 @@ function lowerFunction(
       const callee = n.label === "CallExpression" ? memberOf(n.inputs[0] as ValueId) : undefined;
       return callee !== undefined && isMath(callee.node.inputs[0] as ValueId);
     }).length;
-    return work >= 4 && work * 12 >= g.nodes.length;
+    // (Or a small function that is mostly such work, V8's BitField<…>::encode, `(v << 2) >>> 0`:
+    // its callers pass it numbers, and the runtime's operation costs it more than its body, #1369.)
+    return (
+      (work >= 4 || (work >= 1 && g.nodes.length <= SMALL_NUMERIC_NODES)) &&
+      work * 12 >= g.nodes.length
+    );
   })();
   const compact = !numericWork && numberParams === undefined;
   // A loop's body is where a function's time goes: there a compact function's operations keep their
   // inline fast paths too (#1369).
   const loopBodies = g.nodes.flatMap((n) => (n.loop !== undefined ? [`${n.loop.id}.b`] : []));
+  // So is all of a function that calls itself directly: its recursion is its loop (#1369: a trie's
+  // match read `segments[i]` and `segments.length` through the runtime on every step).
+  // (Asked once its operations are lowered: a closure's module captures are named by then.)
+  let selfRecursive: boolean | undefined;
+  const isSelfRecursive = (): boolean => {
+    if (selfRecursive === undefined)
+      selfRecursive =
+        closure !== undefined &&
+        g.nodes.some((n) => {
+          if (n.kind !== "op" || n.label !== "CallExpression") return false;
+          const callee = freeValue.get(resolve(n.inputs[0] as ValueId));
+          const t = callee !== undefined ? scope?.direct?.(callee) : undefined;
+          return t !== undefined && (name === t || name.startsWith(`${t}.`));
+        });
+    return selfRecursive;
+  };
   const inLoop = (n: DucNode | undefined): boolean => {
+    if (isSelfRecursive()) return true;
     const r = n?.region;
     return r !== undefined && loopBodies.some((b) => r === b || r.startsWith(`${b}/`));
   };
@@ -3747,6 +3851,21 @@ function lowerFunction(
   };
   /** The int64 of the integer load memoryAccess made last (#1369), or undefined. */
   let loadInt: string | undefined;
+  /**
+   * An address that is a typed BigInt of 64 bits or fewer made a number (`__ykBigToF64`), not
+   * proved natural (#1369): that BigInt's int64, for memoryAccess's one check in place of the
+   * double's.
+   */
+  const bigAddress = (v: ValueId): string | undefined => {
+    if (naturalInt(v)) return undefined;
+    const p = producer.get(resolve(v));
+    if (p === undefined || leafOf(p) !== "__ykBigToF64" || p.inputs.length !== 2) return undefined;
+    const x = p.inputs[1] as ValueId;
+    if (!isTypedBig(x) || (widthOf(x) as number) > 64) return undefined;
+    const r = fresh();
+    emit(`${r} = trunc i128 ${bigOperand(x)} to i64`);
+    return r;
+  };
   const memoryAccess = (
     /** `u64`: a 64-bit load whose value is its bits as they are (a typed BigInt's low word). */
     mem: { size: number; ty: string; kind: "u" | "u64" | "f64" | "f32"; store: boolean },
@@ -3768,6 +3887,9 @@ function lowerFunction(
     natural = false,
     /** Such an address's int64, when the lowering has it. */
     addrInt?: string,
+    /** The address is a 64-bit BigInt's number (#1369): that BigInt's int64. Below 2^53 and
+     * non-negative it is the number exactly, so the address; else the access is the general one's. */
+    addrBig?: string,
   ): string => {
     m.intrinsics.add("declare double @llvm.fabs.f64(double)");
     let intFast: string | undefined;
@@ -3812,7 +3934,7 @@ function lowerFunction(
       emit(`${p} = getelementptr i8, ptr ${bytes}, i64 ${frame.off}`);
     } else {
       let numbers = "true";
-      if (proven[0] !== true) {
+      if (proven[0] !== true && addrBig === undefined) {
         numbers = fresh();
         emit(`${numbers} = icmp ult i64 ${addr}, ${NUMBER_LIMIT}`);
       }
@@ -3828,7 +3950,10 @@ function lowerFunction(
       const d = fresh();
       emit(`${d} = bitcast i64 ${addr} to double`);
       let ok = "true";
-      if (!natural) {
+      if (addrBig !== undefined && !natural) {
+        ok = fresh();
+        emit(`${ok} = icmp ult i64 ${addrBig}, 9007199254740992`);
+      } else if (!natural) {
         const nonneg = fresh();
         emit(`${nonneg} = fcmp oge double ${d}, 0.0`);
         const below = fresh();
@@ -3849,12 +3974,13 @@ function lowerFunction(
       emit(`br i1 ${likely(ok)}, label %${conv}, label %${slowLabel}`);
       block(conv);
       let i = addrInt as string;
-      if (!natural || addrInt === undefined) {
+      if (addrBig !== undefined && !natural) i = addrBig;
+      else if (!natural || addrInt === undefined) {
         i = fresh();
         emit(`${i} = fptosi double ${d} to i64`);
       }
       let integral = "true";
-      if (!natural) {
+      if (!natural && addrBig === undefined) {
         const back = fresh();
         emit(`${back} = sitofp i64 ${i} to double`);
         integral = fresh();
@@ -4534,6 +4660,7 @@ function lowerFunction(
               read: scope.read,
               write: scope.write,
               ...(scope.direct !== undefined ? { direct: scope.direct } : {}),
+              ...(scope.set !== undefined ? { set: scope.set } : {}),
               // What a direct callee takes and gives, so a call in a closure (a class's method)
               // reaches its number, integer and record variants as a function's does (#1370).
               ...(scope.arity !== undefined ? { arity: scope.arity } : {}),
@@ -4596,7 +4723,69 @@ function lowerFunction(
    * (#1516): a number that is an integer within 2^63 is its int64, with no BigInt made; anything
    * else, the runtime's conversions (a larger integer exactly; a fraction, their RangeError).
    */
-  const int64OfNumber = (x: string, unsigned: boolean): string => {
+  /**
+   * A number that is a typed BigInt of at most 64 bits made a number, plus or minus an int32 (or
+   * that number alone): the BigInt's int64 and the int32's (#1369: raise-c's `p + 2` of a pointer
+   * loaded as a BigInt). Below 2^52 in magnitude the number is exactly their sum.
+   */
+  const bigSum = (v: ValueId): { big: ValueId; k?: ValueId; neg: boolean } | undefined => {
+    const asBig = (u: ValueId): ValueId | undefined => {
+      const p = producer.get(resolve(u));
+      if (p === undefined || leafOf(p) !== "__ykBigToF64" || p.inputs.length !== 2)
+        return undefined;
+      const x = p.inputs[1] as ValueId;
+      return isTypedBig(x) && (widthOf(x) as number) <= 64 ? x : undefined;
+    };
+    const alone = asBig(v);
+    if (alone !== undefined) return { big: alone, neg: false };
+    const p = producer.get(resolve(v));
+    if (p?.kind !== "op" || (p.label !== "+" && p.label !== "-") || p.inputs.length !== 2)
+      return undefined;
+    const [a, b] = p.inputs as readonly ValueId[];
+    const small = (u: ValueId): boolean => {
+      const lit = intLiteral(u);
+      if (lit !== undefined) return lit < 2 ** 31;
+      return rangeOf(u) === "i32" && intKnown(u);
+    };
+    const ba = asBig(a as ValueId);
+    if (ba !== undefined && small(b as ValueId))
+      return { big: ba, k: b as ValueId, neg: p.label === "-" };
+    const bb = p.label === "+" ? asBig(b as ValueId) : undefined;
+    if (bb !== undefined && small(a as ValueId)) return { big: bb, k: a as ValueId, neg: false };
+    return undefined;
+  };
+  const int64OfNumber = (x: string, unsigned: boolean, v?: ValueId): string => {
+    const sum = v === undefined ? undefined : bigSum(v);
+    if (sum !== undefined) {
+      // Below 2^52 in magnitude: the int64s' sum, exact as the double's; else the general path.
+      const y = fresh();
+      emit(`${y} = trunc i128 ${bigOperand(sum.big)} to i64`);
+      let i = y;
+      if (sum.k !== undefined) {
+        i = fresh();
+        emit(`${i} = ${sum.neg ? "sub" : "add"} i64 ${y}, ${intOperand(sum.k)}`);
+      }
+      const biased = fresh();
+      emit(`${biased} = add i64 ${y}, 4503599627370496`);
+      const ok = fresh();
+      emit(`${ok} = icmp ult i64 ${biased}, 9007199254740992`);
+      const fastL = freshLabel("bsfast");
+      const genL = freshLabel("bsgen");
+      const joinL = freshLabel("bsjoin");
+      emit(`br i1 ${likely(ok)}, label %${fastL}, label %${genL}`);
+      block(fastL);
+      const w = fresh();
+      emit(`${w} = ${unsigned ? "zext" : "sext"} i64 ${i} to i128`);
+      emit(`br label %${joinL}`);
+      block(genL);
+      const g = int64OfNumber(x, unsigned);
+      const genEnd = currentLabel();
+      emit(`br label %${joinL}`);
+      block(joinL);
+      const r = fresh();
+      emit(`${r} = phi i128 [ ${w}, %${fastL} ], [ ${g}, %${genEnd} ]`);
+      return r;
+    }
     const isNum = fresh();
     emit(`${isNum} = icmp ult i64 ${x}, ${NUMBER_LIMIT}`);
     const d = fresh();
@@ -4665,6 +4854,7 @@ function lowerFunction(
       naturalInt(ins[1] as ValueId) && intKnown(ins[1] as ValueId)
         ? intOperand(ins[1] as ValueId)
         : undefined,
+      bigAddress(ins[1] as ValueId),
     );
   };
   /** A typed BigInt producer's i128. */
@@ -4689,12 +4879,26 @@ function lowerFunction(
         inner !== undefined &&
         leafOf(inner) === "__ykNumToBig" &&
         !isTypedBig(a)
-      )
+      ) {
+        const x = inner.inputs[1] as ValueId;
+        // A number the proof ranges (a counter, `| 0`, a load): its int64, as the checks would find
+        // it (#1369: V8's `buffer[i++]`, `operator[](size_t)` of an int counter).
+        if (rangeOf(x) !== undefined && intKnown(x)) {
+          emit(`${r} = ${leaf === "__ykU64" ? "zext" : "sext"} i64 ${intOperand(x)} to i128`);
+          return r;
+        }
         // raise-c's integer of a number (`__ykI64(__ykNumToBig(p))`, an address).
-        return int64OfNumber(operand(inner.inputs[1] as ValueId), leaf === "__ykU64");
-      if (leaf === "__ykNumToBig" && wrappedBig.has(resolve(n.outputs[0] as ValueId)))
-        // Only ever read modulo 2^64 (onlyLow64): its int64, wrapped.
-        return int64OfNumber(operand(a), false);
+        return int64OfNumber(operand(x), leaf === "__ykU64", x);
+      }
+      if (leaf === "__ykNumToBig" && wrappedBig.has(resolve(n.outputs[0] as ValueId))) {
+        // Only ever read modulo 2^64 (onlyLow64): its int64, wrapped; a number the proof ranges, its
+        // int64 at once.
+        if (rangeOf(a) !== undefined && intKnown(a)) {
+          emit(`${r} = sext i64 ${intOperand(a)} to i128`);
+          return r;
+        }
+        return int64OfNumber(operand(a), false, a);
+      }
       if (leaf === "__ykStore64") {
         // A typed BigInt stored: its low 64 bits; the store's value is the value stored.
         storeBig64(ins);
@@ -4788,6 +4992,7 @@ function lowerFunction(
           naturalInt(ins[1] as ValueId) && intKnown(ins[1] as ValueId)
             ? intOperand(ins[1] as ValueId)
             : undefined,
+          bigAddress(ins[1] as ValueId),
         );
         let bits = bits0;
         if (direct !== undefined) {
@@ -4979,6 +5184,8 @@ function lowerFunction(
   const emitNode = (n: DucNode): void => {
     if (["literal-source", "param-source", "carry-source", "diamond-source"].includes(n.kind))
       return;
+    // A template a builder's append takes in pieces: made there, not here.
+    if (appendedTemplates.has(n)) return;
     const out = n.outputs[0] as ValueId | undefined;
     if (wordCalls.has(n) && wordCall !== n && out !== undefined) {
       // A call typed by its callee's `.word` result: lowered as any call, whose direct path keeps
@@ -5009,6 +5216,21 @@ function lowerFunction(
     if (builderAppends.has(n)) {
       // An append to a loop's string builder: in place; its value is the builder still.
       const h = operand(ins[0] as ValueId);
+      const t = appendTemplates.get(n);
+      if (t !== undefined) {
+        // A template's pieces, each substitution's ToString first (as the template's), appended.
+        const strings = (JSON.parse((t.label as string).slice("template:".length)) as string[]).map(
+          str,
+        );
+        const subs = (t.inputs as readonly ValueId[]).map(operand);
+        m.intrinsics.add("declare i64 @yk_sb_append_template(i64, i64, ptr, ptr)");
+        const r = fresh();
+        emit(
+          `${r} = call i64 @yk_sb_append_template(i64 ${h}, i64 ${subs.length}, ptr ${list(strings)}, ptr ${list(subs)})`,
+        );
+        set(out, r);
+        return;
+      }
       m.intrinsics.add("declare i64 @yk_sb_append(i64, i64)");
       const r = fresh();
       emit(`${r} = call i64 @yk_sb_append(i64 ${h}, i64 ${operand(ins[1] as ValueId)})`);
@@ -6057,6 +6279,7 @@ function lowerFunction(
           naturalInt(ins[1] as ValueId) && intKnown(ins[1] as ValueId)
             ? intOperand(ins[1] as ValueId)
             : undefined,
+          bigAddress(ins[1] as ValueId),
         );
         const i2 = loadInt;
         const normalEnd = currentLabel();
@@ -6092,6 +6315,7 @@ function lowerFunction(
             naturalInt(ins[1] as ValueId) && intKnown(ins[1] as ValueId)
               ? intOperand(ins[1] as ValueId)
               : undefined,
+            bigAddress(ins[1] as ValueId),
           ),
         );
         if (loadInt !== undefined && numRange.has(resolve(out as ValueId)))
@@ -6135,10 +6359,13 @@ function lowerFunction(
         !bigArgs.some((x) => rawBlocks.has(resolve(x)))
       ) {
         const fn = operand(ins[0] as ValueId);
-        const tag = fresh();
-        emit(`${tag} = lshr i64 ${fn}, 48`);
-        const isClosure = fresh();
-        emit(`${isClosure} = icmp eq i64 ${tag}, 65533`);
+        let isClosure = "true";
+        if (scope?.set?.(bigName as string) !== true) {
+          const tag = fresh();
+          emit(`${tag} = lshr i64 ${fn}, 48`);
+          isClosure = fresh();
+          emit(`${isClosure} = icmp eq i64 ${tag}, 65533`);
+        }
         const yes = freshLabel("bigdirect");
         const no = freshLabel("bigindirect");
         const join = freshLabel("bigcalled");
@@ -6445,11 +6672,16 @@ function lowerFunction(
       if (direct !== undefined) {
         // A function declaration's own code, called directly when the binding holds its closure (a
         // module not yet evaluated, in a cycle, leaves it undefined: then the generic call's error).
+        // A binding set before any code that calls it runs is not tested (#1369: a hash's loop
+        // tested it for each unit).
         const argv = list(args);
-        const tag = fresh();
-        emit(`${tag} = lshr i64 ${fn}, 48`);
-        const isClosure = fresh();
-        emit(`${isClosure} = icmp eq i64 ${tag}, 65533`);
+        let isClosure = "true";
+        if (scope?.set?.(calleeName as string) !== true) {
+          const tag = fresh();
+          emit(`${tag} = lshr i64 ${fn}, 48`);
+          isClosure = fresh();
+          emit(`${isClosure} = icmp eq i64 ${tag}, 65533`);
+        }
         const yes = freshLabel("direct");
         const no = freshLabel("indirect");
         const join = freshLabel("called");
@@ -6643,6 +6875,39 @@ function lowerFunction(
       return;
     }
     if (ins.length === 2 && (lbl === "===" || lbl === "!==")) {
+      // typeof's answer against a string literal: the operand's type tested, no string made.
+      for (const [t, lit] of [
+        [ins[0], ins[1]],
+        [ins[1], ins[0]],
+      ] as [ValueId, ValueId][]) {
+        const x = lazyTypeofs.get(resolve(t));
+        const name = stringLiteral(lit);
+        if (x === undefined || name === undefined) continue;
+        const k = TYPEOF_NAMES.indexOf(name);
+        const xv = operand(x);
+        let c: string;
+        if (k < 0) c = "false";
+        else if (k === 0) {
+          c = fresh();
+          emit(`${c} = icmp ult i64 ${xv}, ${NUMBER_LIMIT}`);
+        } else if (k === 3) {
+          c = fresh();
+          emit(`${c} = icmp eq i64 ${xv}, ${UNDEFINED}`);
+        } else {
+          m.used.add("yk_typeof_index");
+          const i = fresh();
+          emit(`${i} = call i32 @yk_typeof_index(i64 ${xv})`);
+          c = fresh();
+          emit(`${c} = icmp eq i32 ${i}, ${k}`);
+        }
+        if (lbl === "!==") {
+          const nc = fresh();
+          emit(`${nc} = xor i1 ${c}, true`);
+          c = nc;
+        }
+        set(out, boolBox(c));
+        return;
+      }
       // Against undefined, null, true or false (each one value): the bits compared.
       const single = (v: ValueId): string | undefined => {
         const p = producer.get(resolve(v));
@@ -7011,6 +7276,22 @@ function lowerFunction(
       const r = fresh();
       emit(`${r} = phi i64 [ ${r1}, %${bigL} ], [ ${r2}, %${numEnd} ]`);
       set(out, r);
+      return;
+    }
+    if (
+      lbl === "TypeOfExpression" &&
+      ins.length === 1 &&
+      (usersOf.get(resolve(out)) ?? []).every(
+        (u) =>
+          u.kind === "op" &&
+          (u.label === "===" || u.label === "!==") &&
+          u.inputs.length === 2 &&
+          u.inputs.some((y) => stringLiteral(y as ValueId) !== undefined),
+      ) &&
+      (usersOf.get(resolve(out)) ?? []).length > 0
+    ) {
+      // Only compared with a string literal: made nowhere unless read otherwise (lazyTypeofs).
+      lazyTypeofs.set(resolve(out), ins[0] as ValueId);
       return;
     }
     if (ins.length === 1 && UNARY[lbl] !== undefined) {
@@ -8683,6 +8964,15 @@ function lowerFunction(
         for (const a of appends) builderAppends.add(a);
       });
     }
+    const results = new Set<ValueId>(g.obs.map((v) => resolve(v)));
+    for (const a of builderAppends) {
+      const t = resolve(a.inputs[1] as ValueId);
+      const p = producer.get(t);
+      if (p?.kind !== "op" || !(p.label ?? "").startsWith("template:") || results.has(t)) continue;
+      if ((usersOf.get(t) ?? []).length !== 1 || p.region !== a.region) continue;
+      appendTemplates.set(a, p);
+      appendedTemplates.add(p);
+    }
   }
   emitScope(undefined);
   if (scope?.outs !== undefined) {
@@ -8749,9 +9039,13 @@ function lowerFunction(
       m.globals.push("@yk_stack_limit = external global i64");
     m.intrinsics.add("declare ptr @llvm.frameaddress.p0(i32)");
     m.intrinsics.add("declare void @yk_stack_overflow()");
+    // (Its self-call is not made a loop by LLVM's tail-recursion elimination, which would jump past
+    // the check: a recursion without end would never reach the limit. #1369 made such a function,
+    // `(n) => down(n + 1)`, a number clone whose call is its last.)
+    const checkedHead = head.replace(/ \{$/, ' "disable-tail-calls"="true" {');
     m.functions.push(
       [
-        head,
+        checkedHead,
         "stack:",
         ...allocas,
         ...head0.filter(fixed),
@@ -9382,6 +9676,7 @@ export function emitNativeModules(
         return true;
       },
       direct: (name) => directOf(i, name),
+      set: (name) => declared[i]?.has(name) === true && directOf(i, name) !== undefined,
       binds: (name) =>
         names.has(name) ||
         (mod.esm !== undefined && Object.hasOwn(mod.esm.imports, name)) ||

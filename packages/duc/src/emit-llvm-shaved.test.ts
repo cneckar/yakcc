@@ -33,7 +33,7 @@ import { shaveCFiles } from "./__fixtures__/c-files.js";
 import { shaveMusl, withMuslInit } from "./__fixtures__/c-musl.js";
 import { canRun, decode, encode, same } from "./__fixtures__/native-harness.js";
 import { V8_BIGINT_METHODS, shaveV8BigInt } from "./atoms/shave-v8.js";
-import { emitNativeModules } from "./emit-llvm-boxed.js";
+import { emitNativeModules, resultRanges } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { withStatics } from "./native-statics.js";
 import { compileObject, compileRuntime } from "./native.js";
@@ -1235,6 +1235,252 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
   },
 );
 
+describe("a leaf's integer result is its function's result range (#1369)", () => {
+  // V8's Vector::length(), `static_cast<int>(length_)`: its callers' loops compare their counter
+  // with it as integers.
+  it("ranges __ykBigToI32 as an int32, __ykBigToU32 and the narrow loads as uint32s", () => {
+    const ret = (body: string) =>
+      resultRanges(
+        liftAtom(`export function f(p: number): number { return ${body}; }`),
+        () => undefined,
+      ).ret;
+    expect(ret("__ykBigToI32(__ykLoad64(p + 8))")).toBe("i32");
+    expect(ret("__ykBigToU32(__ykLoad64(p))")).toBe("u32");
+    expect(ret("__ykLoad8(p)")).toBe("u32");
+    expect(ret("__ykLoad16(p)")).toBe("u32");
+    expect(ret("__ykLoad32(p)")).toBe("u32");
+    expect(ret("__ykBigToF64(__ykLoad64(p))")).toBeUndefined();
+  });
+});
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
+  "a loop bounded by a call of a leaf's integer result (#1369)",
+  () => {
+    const ATOMS = new Map([
+      [
+        "len",
+        {
+          source:
+            "export function f(p: number): number { return __ykBigToI32(__ykLoad64(p + 8)); }",
+        },
+      ],
+    ]);
+    const DRIVERS: [string, string][] = [
+      [
+        "go",
+        "export function f(n: bigint): unknown { const p = __ykAlloc(16, 8); __ykStore64(p + 8, n); let k = 0; for (let i = 0; i < len(p); i = (i + 1) | 0) k = (k + 1) | 0; return [len(p), k]; }",
+      ],
+    ];
+    it("natively counts as Node does, lengths that wrap included", () => {
+      const run = nativeUnitWith("leaf-ranges", ATOMS, DRIVERS);
+      const ns = [0n, 5n, 6n, 2n ** 31n, 2n ** 32n + 3n, 2n ** 64n - 1n];
+      const want = ns.map((n) => {
+        const l = Number(BigInt.asIntN(32, n));
+        return [l, Math.max(0, l)];
+      });
+      const got = run(ns.map((n) => ["go", [n]] as [string, unknown[]]));
+      const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
+      expect(bad).toEqual([]);
+    }, 300_000);
+  },
+);
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
+  "a post-increment's value as a 64-bit index (#1369)",
+  () => {
+    // V8's Strtod ReadUint64, as raise-c gives it: `buffer[i++]`, the index the sequence
+    // `((__t0 = i), (i = (__t0 + 1) | 0), __t0)` made a size_t.
+    const ATOMS = new Map([
+      [
+        "len",
+        {
+          source:
+            "export function f(p: number): number { return __ykBigToI32(__ykLoad64(p + 8)); }",
+        },
+      ],
+      [
+        "at",
+        {
+          source:
+            "export function f(p: number, index: bigint): number { return (__ykBigToF64(__ykI64(__ykLoad64(p))) + __ykBigToF64(__ykI64(index))); }",
+        },
+      ],
+      [
+        "digits",
+        {
+          source:
+            'export function f(buffer: number): bigint {\nlet __t0 = 0;\n{\nlet result = __ykU64(__ykNumToBig(0));\nlet i = 0;\nwhile ((i < len(buffer))) {\n{\nlet digit = (((((__ykLoad8(at(buffer, __ykU64(__ykNumToBig(((__t0 = i), (i = ((__t0 + 1) | 0)), __t0))))) << 24) >> 24) | 0) - (48 | 0)) | 0);\n(result = __ykU64(__ykU64(__ykU64(__ykNumToBig(10)) * result) + __ykU64(__ykNumToBig(digit))));\n}\n}\nreturn result;\n}\nthrow new Error("unreachable");\n}',
+        },
+      ],
+    ]);
+    const DRIVERS: [string, string][] = [
+      [
+        "go",
+        "export function f(n: number): unknown { const buf = __ykAlloc(32, 8); for (let k = 0; k < n; k = (k + 1) | 0) __ykStore8(buf + k, 48 + ((k * 7 + 3) % 10)); const v = __ykAlloc(16, 8); __ykStore64(v, __ykNumToBig(buf)); __ykStore64(v + 8, __ykNumToBig(n)); return digits(v); }",
+      ],
+    ];
+
+    it("lowers the index from the counter's integer, with no conversion's checks", () => {
+      const statements = [...ATOMS].map(([n, a]) => ({
+        kind: "function" as const,
+        declares: [n],
+        graph: liftAtom(a.source),
+      }));
+      const ir = emitNativeModules([{ id: "s.js", statements }]).irParts.join("\n");
+      const start = ir.indexOf("define internal i64 @m0_s2(");
+      const body = ir.slice(start, ir.indexOf("\n}\n", start));
+      expect(start).toBeGreaterThan(-1);
+      expect(body).not.toContain("yk_leaf_num_to_big");
+    });
+
+    it("natively reads digits as Node does, past 2^64 included", () => {
+      const run = nativeUnitWith("seq-index", ATOMS, DRIVERS);
+      const ns = [0, 1, 7, 19, 20, 25];
+      const want = ns.map((n) => {
+        let r = 0n;
+        for (let k = 0; k < n; k++) r = BigInt.asUintN(64, 10n * r + BigInt((k * 7 + 3) % 10));
+        return r;
+      });
+      const got = run(ns.map((n) => ["go", [n]] as [string, unknown[]]));
+      const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
+      expect(bad).toEqual([]);
+    }, 300_000);
+  },
+);
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
+  "an address that is a 64-bit BigInt's number (#1369)",
+  () => {
+    // V8's `*current` in InternalStringToDouble, as raise-c gives it: the pointer a 64-bit load's,
+    // made a number, then the address of a 16-bit load or store.
+    const ATOMS = new Map([
+      [
+        "peek",
+        {
+          source:
+            "export function f(cp: number): number { return __ykLoad16(__ykBigToF64(__ykI64(__ykLoad64(cp)))); }",
+        },
+      ],
+      [
+        "poke",
+        {
+          source:
+            "export function f(cp: number, v: number): void { __ykStore16(__ykBigToF64(__ykI64(__ykLoad64(cp))), v); }",
+        },
+      ],
+    ]);
+    const DRIVERS: [string, string][] = [
+      [
+        "go",
+        "export function f(n: number): unknown { const buf = __ykAlloc(64, 8); const cp = __ykAlloc(8, 8); let sum = 0; for (let k = 0; k < n; k = (k + 1) | 0) { __ykStore64(cp, __ykNumToBig(buf + 2 * k)); poke(cp, (1000 + k * 37) * 3); sum = sum + peek(cp); } return sum; }",
+      ],
+    ];
+
+    it("checks the BigInt's int64 once, with no conversion to a double and back", () => {
+      const statements = [...ATOMS].map(([n, a]) => ({
+        kind: "function" as const,
+        declares: [n],
+        graph: liftAtom(a.source),
+      }));
+      const ir = emitNativeModules([{ id: "a.js", statements }]).irParts.join("\n");
+      // poke's body is its number clone's (both its parameters numbers).
+      for (const fn of ["m0_s0", "m0_s1.num"]) {
+        const start = ir.indexOf(`define internal i64 @${fn}(`);
+        const body = ir.slice(start, ir.indexOf("\n}\n", start));
+        expect(start).toBeGreaterThan(-1);
+        expect(body).toMatch(/icmp ult i64 %\S+, 9007199254740992/);
+        // The double's range check is the 64-bit load's alone (its address `cp`, a number).
+        expect(body.match(/fcmp oge double %\S+, 0\.0/g)?.length).toBe(1);
+        expect(body.match(/fptosi double/g)?.length).toBe(fn === "m0_s0" ? 1 : 2);
+      }
+    });
+
+    it("natively reads and writes what Node does", () => {
+      const run = nativeUnitWith("big-address", ATOMS, DRIVERS);
+      const ns = [0, 1, 5, 32];
+      const want = ns.map((n) => {
+        let r = 0;
+        for (let k = 0; k < n; k++) r += ((1000 + k * 37) * 3) & 0xffff;
+        return r;
+      });
+      const got = run(ns.map((n) => ["go", [n]] as [string, unknown[]]));
+      const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
+      expect(bad).toEqual([]);
+    }, 300_000);
+  },
+);
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
+  "a 64-bit BigInt's number plus an integer, a BigInt again (#1369)",
+  () => {
+    // V8's `++*current` in InternalStringToDouble, as raise-c gives it: the pointer loaded, made a
+    // number, scaled by its element's size, and stored back as a BigInt.
+    const ATOMS = new Map([
+      [
+        "inc",
+        {
+          source:
+            "export function f(cp: number): void { let __t1 = 0; ((__t1 = cp), __ykBigToF64(__ykI64(__ykStore64(__t1, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(__t1))) + (1 * 2))))))); }",
+        },
+      ],
+      [
+        "dec",
+        {
+          source:
+            "export function f(cp: number): void { __ykStore64(cp, __ykNumToBig((__ykBigToF64(__ykI64(__ykLoad64(cp))) - 3))); }",
+        },
+      ],
+    ]);
+    const DRIVERS: [string, string][] = [
+      [
+        "go",
+        "export function f(y: bigint, n: number): unknown { const cp = __ykAlloc(8, 8); __ykStore64(cp, y); for (let k = 0; k < n; k = (k + 1) | 0) { inc(cp); inc(cp); dec(cp); } return __ykLoad64(cp); }",
+      ],
+    ];
+
+    it("adds the int64s, with no conversion of the sum's double", () => {
+      const statements = [...ATOMS].map(([n, a]) => ({
+        kind: "function" as const,
+        declares: [n],
+        graph: liftAtom(a.source),
+      }));
+      const ir = emitNativeModules([{ id: "i.js", statements }]).irParts.join("\n");
+      for (const [fn, op] of [
+        ["m0_s0", "add i64 %\\S+, 2"],
+        ["m0_s1", "sub i64 %\\S+, 3"],
+      ] as const) {
+        const start = ir.indexOf(`define internal i64 @${fn}(`);
+        const body = ir.slice(start, ir.indexOf("\n}\n", start));
+        expect(start).toBeGreaterThan(-1);
+        expect(body).toMatch(new RegExp(op));
+        expect(body).toMatch(/icmp ult i64 %\S+, 9007199254740992/);
+      }
+    });
+
+    it("natively equals Node, past 2^52 and below zero included", () => {
+      const run = nativeUnitWith("big-sum", ATOMS, DRIVERS);
+      const step = (y: bigint, k: number): bigint =>
+        BigInt.asUintN(64, BigInt(Number(BigInt.asIntN(64, y)) + k));
+      const cases: [bigint, number][] = [
+        [0n, 0],
+        [1000n, 5],
+        [2n ** 52n - 4n, 3],
+        [2n ** 60n + 1n, 2],
+        [2n ** 64n - 5n, 4],
+        [2n ** 63n, 1],
+      ];
+      const want = cases.map(([y, n]) => {
+        let v = BigInt.asUintN(64, y);
+        for (let k = 0; k < n; k++) v = step(step(step(v, 2), 2), -3);
+        return v;
+      });
+      const got = run(cases.map(([y, n]) => ["go", [y, n]] as [string, unknown[]]));
+      const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));
+      expect(bad).toEqual([]);
+    }, 300_000);
+  },
+);
+
 describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
   "a BigInt parameter passed on, typed end to end (#2025)",
   () => {
@@ -1244,11 +1490,23 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
       ["store", { source: "export function f(p: number, a: bigint): void { __ykStore64(p, a); }" }],
       ["wrap", { source: "export function f(p: number, a: bigint): void { store(p, a); }" }],
       ["wrap2", { source: "export function f(p: number, a: bigint): void { wrap(p, a); }" }],
+      // V8's Vector<T>(T* data, size_t length), as raise-c gives it: 14 operations (#1369).
+      [
+        "vec",
+        {
+          source:
+            "export function f(__this: number, data: number, length: bigint): void {\n__ykBigToF64(__ykI64(__ykStore64(__this, __ykNumToBig(data))));\n__ykStore64((__this + 8), length);\n{\n(0);\n}\n}",
+        },
+      ],
     ]);
     const DRIVERS: [string, string][] = [
       [
         "go",
         "export function f(v: bigint): unknown { const p = __ykAlloc(8, 8); wrap2(p, __ykU64(v + 1n)); const a = __ykLoad64(p); wrap(p, __ykI64(-v)); return [a, __ykLoad64(p)]; }",
+      ],
+      [
+        "len",
+        "export function f(v: bigint): unknown { const p = __ykAlloc(16, 8); vec(p, 7, __ykU64(v - 1n)); return [__ykLoad64(p), __ykLoad64(p + 8)]; }",
       ],
       // A BigInt that is not typed: the functions' own entries, as before.
       [
@@ -1264,7 +1522,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
       const ir = emitNativeModules([{ id: "b.js", statements }]).irParts.join("\n");
       const bigs = [...ir.matchAll(/^define [^@]*@(m0_s\d+)\.big\(/gm)].map((m) => m[1]);
       // (The drivers take their BigInt as one too.)
-      expect(bigs.slice(0, 3)).toEqual(["m0_s0", "m0_s1", "m0_s2"]);
+      expect(bigs.slice(0, 4)).toEqual(["m0_s0", "m0_s1", "m0_s2", "m0_s3"]);
       const body = (fn: string) =>
         ir.slice(ir.indexOf(`@${fn}.big(`), ir.indexOf("\n}\n", ir.indexOf(`@${fn}.big(`)));
       expect(body("m0_s1")).toMatch(/@m0_s0\.bd/);
@@ -1282,6 +1540,8 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))(
         want.push([u64(v + 1n), u64(-v)]);
         calls.push(["boxed", [v]]);
         want.push(u64(v));
+        calls.push(["len", [v]]);
+        want.push([7n, u64(v - 1n)]);
       }
       const got = run(calls);
       const bad = got.flatMap((g, i) => (same(g, want[i]) ? [] : [`${i}: ${String(g)}`]));

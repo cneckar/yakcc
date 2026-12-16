@@ -123,15 +123,23 @@ describe("a closure emitted to each backend (#1651)", () => {
             "function c(o) { const { x, ...rest } = o; try { return Object.keys(rest).join(); } catch { return x; } }",
           ),
         },
+        {
+          name: "d",
+          graph: liftAtom(
+            "async function d(o) { const { x, ...rest } = o; try { await 0; return x; } catch { return 0; } }",
+          ),
+        },
       ],
-      exports: ["a", "b", "c"],
+      exports: ["a", "b", "c", "d"],
     });
     const text = String(file?.contents);
     // `@yakcc/duc` is not published: nothing is imported from it.
     expect(text).not.toMatch(/@yakcc\/duc/);
     expect(text.split("\n").filter((l) => l.startsWith("import "))).toEqual([]);
-    for (const f of ["__yakccTry", "__yakccTryAsync", "__yakccObjectRest"])
+    for (const f of ["__yakccTryAsync", "__yakccObjectRest"])
       expect(text.match(new RegExp(`function\\*? ${f}\\(`, "g"))).toHaveLength(1);
+    // A sync try is a `try` statement (#2124): its primitive is not written.
+    expect(text).not.toMatch(/__yakccTry\(/);
     expect(text).not.toMatch(/__yakccTryGen\(/);
     // Its own file name: a module already imported under a URL is not loaded again.
     const dir = written("ts", [{ path: "primitives.mjs", contents: text }]);
@@ -142,6 +150,71 @@ describe("a closure emitted to each backend (#1651)", () => {
     expect(m.a?.()).toBe(1);
     expect(await m.b?.()).toBe(1);
     expect(m.c?.({ x: 1, y: 2, z: 3 })).toBe("y,z");
+    expect(await m.d?.({ x: 5, y: 2 })).toBe(5);
+  });
+
+  it("ts: a try statement is written as a `try`, not as closures and a call, and computes what its source does (#2124)", async () => {
+    const SOURCES: [string, string][] = [
+      [
+        "caught",
+        "function caught(x) { try { if (x > 2) throw new Error('big ' + x); return x * 2; } catch (e) { return e.message; } }",
+      ],
+      [
+        "destructured",
+        "function destructured(x) { try { if (x) throw { code: x }; return 'none'; } catch ({ code }) { return 'code ' + code; } }",
+      ],
+      [
+        "finalized",
+        "function finalized(x) { const log = []; try { log.push('t'); if (x) throw 1; } finally { log.push('f'); } return log.join(); }",
+      ],
+      [
+        "overridden",
+        "function overridden(x) { try { if (x) throw new Error('lost'); return 'body'; } catch (e) { return 'handler'; } finally { if (x > 1) return 'finally'; } }",
+      ],
+      [
+        "rethrown",
+        "function rethrown(x) { try { try { throw x; } finally { x = x + 1; } } catch (e) { return [e, x]; } }",
+      ],
+      [
+        "looped",
+        "function looped(n) { let s = 0; for (let i = 0; i < n; i++) { try { if (i === 3) continue; if (i === 6) break; if (i === 5) throw i; s += i; } catch (e) { s += 100; } } return s; }",
+      ],
+      [
+        "assigned",
+        "function assigned(x) { let v = 'start'; try { v = JSON.parse(x).v; } catch { v = 'bad'; } return v; }",
+      ],
+    ];
+    const [file] = CLOSURE_BACKENDS.ts.lower({
+      atoms: SOURCES.map(([name, source]) => ({ name, graph: liftAtom(source) })),
+      exports: SOURCES.map(([name]) => name),
+    });
+    const text = String(file?.contents);
+    expect(text).not.toMatch(/__yakccTry/);
+    // No function is made for a block: each export is the only function its source writes.
+    expect(text.match(/=>|\bfunction\b/g)).toHaveLength(SOURCES.length);
+    const dir = written("ts", [{ path: "tries.mjs", contents: text }]);
+    const m = (await import(pathToFileURL(join(dir, "tries.mjs")).href)) as Record<
+      string,
+      (x: unknown) => unknown
+    >;
+    for (const [name, source] of SOURCES) {
+      const want = new Function(`${source}; return ${name};`)() as (x: unknown) => unknown;
+      for (const x of [0, 1, 2, 3, 9, '{"v":7}', "{"]) {
+        let expected: unknown;
+        let got: unknown;
+        try {
+          expected = want(x);
+        } catch (e) {
+          expected = ["threw", e];
+        }
+        try {
+          got = m[name]?.(x);
+        } catch (e) {
+          got = ["threw", e];
+        }
+        expect(got, `${name}(${JSON.stringify(x)})\n${text}`).toEqual(expected);
+      }
+    }
   });
 
   it.skipIf(!has("python3"))("python: each atom a function under its name", () => {
