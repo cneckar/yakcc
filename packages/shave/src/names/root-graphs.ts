@@ -397,18 +397,30 @@ function effectOf(
         !Node.isStringLiteral(key) ||
         descriptor === undefined ||
         !Node.isObjectLiteralExpression(descriptor) ||
-        !descriptor
-          .getProperties()
-          .every(
-            (p) =>
-              Node.isPropertyAssignment(p) &&
-              Node.isIdentifier(p.getNameNode()) &&
-              ["value", "writable", "enumerable", "configurable"].includes(p.getName()) &&
-              p.getInitializer() !== undefined &&
-              pureExpression(p.getInitializer() as Node, moduleNames),
-          )
+        !descriptor.getProperties().every(
+          (p) =>
+            Node.isPropertyAssignment(p) &&
+            Node.isIdentifier(p.getNameNode()) &&
+            p.getInitializer() !== undefined &&
+            // A data property, or a getter (TypeScript's re-export, #2128): a function defined,
+            // not run.
+            (["value", "writable", "enumerable", "configurable"].includes(p.getName()) ||
+              (p.getName() === "get" &&
+                (Node.isFunctionExpression(p.getInitializer() as Node) ||
+                  Node.isArrowFunction(p.getInitializer() as Node)))) &&
+            pureExpression(p.getInitializer() as Node, moduleNames),
+        )
       )
         return undefined;
+      // From here on the exports hold an accessor: a later read of them may run it.
+      if (
+        descriptor
+          .getProperties()
+          .some((p) => Node.isPropertyAssignment(p) && p.getName() === "get")
+      ) {
+        clean.exports = false;
+        clean.moduleExports = false;
+      }
       return { runs: [], writes: ["module.exports"] };
     }
     const writes = new Set<string>();

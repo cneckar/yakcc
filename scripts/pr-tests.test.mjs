@@ -1,0 +1,95 @@
+/**
+ * Tests for scripts/pr-tests.mjs (#2131): the tests a change selects, one case per watch rule, and
+ * the rules that select by name. Pure: the package test lists and the files present are given.
+ *
+ * Run: node --test scripts/pr-tests.test.mjs (pr-tests selects it when either file changes).
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { WATCHES, pkgOf, selectTests } from "./pr-tests.mjs";
+
+/** A repository with these test files; every path named exists. */
+const TESTS = {
+  "packages/duc": [
+    "packages/duc/src/lift.test.ts",
+    "packages/duc/src/branch-line-form.test.ts",
+    "packages/duc/src/exits.test.ts",
+    "packages/duc/src/line-form.test.ts",
+    "packages/duc/src/line-form-leniency.test.ts",
+    "packages/duc/src/line-form-wide.test.ts",
+    "packages/duc/src/operations.test.ts",
+    "packages/duc/src/runtime-inventory.test.ts",
+    "packages/duc/src/raise-c-zlib.test.ts",
+  ],
+  "packages/compile": ["packages/compile/src/emit-root.test.ts"],
+  "packages/hooks-claude-code": ["packages/hooks-claude-code/test/system-prompt.test.ts"],
+};
+const ALL = new Set([...Object.values(TESTS).flat(), "scripts/pr-tests.test.mjs"]);
+const select = (changed, prBody = "") => {
+  const { selected } = selectTests(new Set(changed), {
+    prBody,
+    testsOf: (pkg) => TESTS[pkg] ?? [],
+    exists: (f) => ALL.has(f),
+  });
+  return [...selected.values()].flatMap((s) => [...s]).sort();
+};
+
+const SHAPE = [
+  "packages/compile/src/emit-root.test.ts",
+  "packages/duc/src/branch-line-form.test.ts",
+  "packages/duc/src/exits.test.ts",
+  "packages/duc/src/line-form-leniency.test.ts",
+  "packages/duc/src/line-form.test.ts",
+];
+
+test("a change to the lift, the canonical form or an emitter runs the shape tests (#2131)", () => {
+  for (const f of [
+    "packages/duc/src/lift.ts",
+    "packages/duc/src/lift-loops.ts",
+    "packages/duc/src/canonical.ts",
+    "packages/duc/src/emit-ts.ts",
+    "packages/duc/src/emit-closure.ts",
+  ]) {
+    const got = select([f]);
+    for (const t of SHAPE) assert.ok(got.includes(t), `${f} selects ${t}`);
+    // Not the wide corpus (100 s), and not a heavy suite.
+    assert.ok(!got.includes("packages/duc/src/line-form-wide.test.ts"));
+    assert.ok(!got.includes("packages/duc/src/raise-c-zlib.test.ts"));
+  }
+  // A test of the lift is a test, not the lift: it selects itself only.
+  assert.deepEqual(select(["packages/duc/src/lift.test.ts"]), ["packages/duc/src/lift.test.ts"]);
+});
+
+test("the earlier watch rules still select their tests", () => {
+  assert.deepEqual(select(["packages/duc/runtime/yk.c"]), [
+    "packages/duc/src/runtime-inventory.test.ts",
+  ]);
+  for (const f of ["packages/duc/src/root.ts", "packages/duc/src/atoms/math-roots.ts"])
+    assert.ok(select([f]).includes("packages/duc/src/operations.test.ts"), f);
+  assert.deepEqual(select(["docs/decisions/DEC-V3-DISCOVERY-D4-001.md"]), [
+    "packages/hooks-claude-code/test/system-prompt.test.ts",
+  ]);
+});
+
+test("a change to the selection runs its own tests, with node:test", () => {
+  assert.deepEqual(select(["scripts/pr-tests.mjs"]), ["scripts/pr-tests.test.mjs"]);
+  assert.equal(pkgOf("scripts/pr-tests.test.mjs"), "scripts");
+});
+
+test("by name: a source file's tests, and tests named in the PR", () => {
+  assert.ok(
+    select(["packages/duc/src/operations.ts"]).includes("packages/duc/src/operations.test.ts"),
+  );
+  assert.deepEqual(select(["docs/README.md"], "Tests: packages/duc/src/raise-c-zlib.test.ts"), [
+    "packages/duc/src/raise-c-zlib.test.ts",
+  ]);
+  assert.deepEqual(select(["docs/README.md"]), []);
+});
+
+test("every watched test exists in the repository", async () => {
+  const { existsSync } = await import("node:fs");
+  const { join, dirname } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  for (const w of WATCHES) for (const t of w.tests) assert.ok(existsSync(join(root, t)), t);
+});

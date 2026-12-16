@@ -79,7 +79,11 @@ Before pushing, aim for under ten minutes:
    (`X.ts` selects `X.test.ts` and `X-*.test.ts`), and a test that checks files it is not named
    for when you change those files (the script's `WATCHES`: `packages/duc/runtime/*` selects the
    runtime inventory's test, the discovery prompt and its decision record select the prompt's
-   test). `--list` shows the selection without running.
+   test, the math atoms' roots and the format and lifter versions select `operations.test.ts`, and
+   a change to duc's `lift*`, `canonical*` or `emit-*` selects the tests that assert the shape they
+   produce, `branch-line-form`, `exits`, `line-form`, `line-form-leniency` and compile's
+   `emit-root`, about 15 s together, #2131). A change to `scripts/pr-tests.mjs` runs its own tests
+   (`node --test scripts/pr-tests.test.mjs`). `--list` shows the selection without running.
 
 3. If your change needs a heavy suite (the C and C++ shaves `raise-c-*` and `raise-cpp-*`,
    V8's built-ins on Node's heap `raise-turbofan-node`, Rust's std `raise-llvm-std`,

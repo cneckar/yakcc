@@ -186,7 +186,10 @@ What works today:
   member read by a constant key (`(0, m.unsafeStringify)(x)`, `m.default`, through the module's
   binding of its `require`), only the writes of those keys are kept (`exports.k = …`,
   `Object.defineProperty(exports, "k", …)`), with any write whose key is not known
-  (`module.exports = …`) (#2128, ship gate `emit-exports-by-key`). Any other use reads them all:
+  (`module.exports = …`) (#2128, ship gate `emit-exports-by-key`). A re-export TypeScript and Babel
+  write as a getter (`Object.defineProperty(exports, "k", { enumerable: true, get: function () { … } })`)
+  is such a write, with no effect: the getter is defined, not run. Every read of the exports after
+  one may run it, so those are effects. Any other use reads them all:
   a method call (`m.f(x)` passes `m` as `this`), the object passed or stored, a computed key, a
   binding reassigned, a closure capturing it. A `require` in a kept statement runs its
   module. The module is one atom of the statements it keeps, in its order (`parts`): TypeScript

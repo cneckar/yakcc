@@ -230,3 +230,14 @@ The reducer is `duc/specialize@3`.
 Next for linked atoms (rule 7) is recognising Babel's and TypeScript's helpers by their graph.
 `merge` calls `_typeof`, which reassigns its own module binding on its first call, so without
 that recognition `merge` cannot be established pure.
+
+### Rule 7, linked atoms: compilers' helpers known by their graph (2026-12-16)
+
+`duc`'s `knownHelper(graphIdentity)` names a stored atom that is one of a fixed table of compiler
+helpers. Each entry gives the helper's source, which argument objects it may write, and its
+behaviour. The sources are lifted when the table is first read, so the table follows the graph
+format: a helper is recognised by its graph, never by its name. The table holds Babel's `_typeof`
+and `_interopRequireDefault`. Across B10's packages each lifts to one graph (`_typeof` in 122
+files, `_interopRequireDefault` in 103). On a real shave of validator's `util/merge.js`, the stored
+`_typeof` atom is recognised. The table only names helpers. The probe, the purity check and the
+run that use it come next, as posted on #2022.
