@@ -187,6 +187,25 @@ A package shaved in part is shaved, rooted at the task, over what its main modul
 package gives, the build the task loads (see below). Emit now narrows an ES module's named import of a CommonJS
 module (`import { v4, validate } from "uuid"`) to the keys it imports.
 
+**lodash in one scope (2026-12-16, #2128).** The emit's test for a `var` in a module, which keeps
+it in a loader function, read inside strings, and its test for a free `require` read
+`freeModule.require`: lodash's template source (`"var __t, __p = ''"`) and its `util` probe kept
+both lodash tasks on loaders, 5 functions of scaffolding over the package's 692. Both tests now
+read the module's code, its strings left out. Bar, stated before the run: the three bars as
+above. Results: `results-linux-2026-12-16-one-scope-lodash.json`. Every task passes its check
+(15 of 15).
+
+| Bar | Needs | Before | Now | |
+|---|---:|---:|---:|---|
+| Never worse | 15 of 15 | 13 | **15** | holds |
+| Tight | 12 of 15 | 15 | **15** | holds |
+| Reduction | 2/3 of those counted | 0 of 1 | **0 of 1** | miss: coerce-semver, 84% fewer |
+
+B10 is still a miss, on Reduction alone. lodash is now exactly the package (692 of 692): its one
+defining function is kept whole. The rate-limit check now asks whether the calls waited for the
+window at 40 ms, not 50: a timer of 50 ms can fire when `Date.now()` has moved 49, and one run
+failed that way with byte-identical emitted code.
+
 **Both arms on the build the task imports (2026-12-16, #2128).** The shave of a package shaved
 in part now starts from the module Node's ES `import` of the package resolves to
 (`import.meta.resolve`), the build arm B's counter follows, not the one `require` resolves to.
