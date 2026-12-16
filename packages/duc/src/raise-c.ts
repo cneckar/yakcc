@@ -4033,7 +4033,24 @@ function raiseBody(
       n.kind === "CompoundAssignOperator" ||
       (n.kind === "UnaryOperator" && (n.opcode === "++" || n.opcode === "--"));
     if (writes) {
-      const target = stripParens((n.inner ?? [])[0] as ClangNode);
+      // (The variable an element or member written belongs to: `fns[i] = ..`, `s.f++`.)
+      let target = stripParens((n.inner ?? [])[0] as ClangNode);
+      for (;;) {
+        const base = (target.inner ?? [])[0];
+        if (
+          target.kind === "ArraySubscriptExpr" &&
+          base?.kind === "ImplicitCastExpr" &&
+          base.castKind === "ArrayToPointerDecay"
+        )
+          target = stripParens((base.inner ?? [])[0] as ClangNode);
+        else if (
+          target.kind === "MemberExpr" &&
+          (target as { isArrow?: boolean }).isArrow !== true &&
+          base !== undefined
+        )
+          target = stripParens(base);
+        else break;
+      }
       if (target.kind === "DeclRefExpr") written.add(target.referencedDecl?.id ?? "");
     }
     if (n.kind === "ImplicitCastExpr" && n.castKind === "ArrayToPointerDecay") {
