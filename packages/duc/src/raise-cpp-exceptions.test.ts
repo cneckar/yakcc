@@ -185,6 +185,24 @@ ${ENTRIES.map(([n, k]) => `    if (!strcmp(f, "${n}")) printf("%d\\n", ${n}(${k 
       expect([...u.refused].map(([, r]) => r).join("; ")).toContain(reason);
     });
   }, 120_000);
+
+  it("does not unwind a C unit, nor a unit whose `catch (` is only in a comment or a literal (#2153)", () => {
+    const body =
+      "int f(int a) { int b[4] = {a, 1, 2, 3}; return g(&b[a & 3]) + (m[0] == 'h') + ('(' == a); }";
+    const head =
+      '/* } catch (t) { */\nstatic const char* m = "handled with catch (x)"; // catch (e)\n';
+    const units: [string, string, string][] = [
+      ["plain.c", "clang", `${head}int g(int*);\n${body}\n`],
+      ["plain.cpp", "clang++", `${head}extern "C" int g(int*);\nextern "C" ${body}\n`],
+    ];
+    for (const [name, clang, source] of units) {
+      const file = join(work, name);
+      writeFileSync(file, source);
+      const u = shaveCUnit(file, ["f"], [], clang, name);
+      expect([...u.refused], name).toEqual([]);
+      expect(u.atoms.get("f")?.source, name).not.toContain("try {");
+    }
+  }, 120_000);
 });
 
 // Across units (shaveCFiles): one unit throws through blocks that destroy their objects, and
