@@ -6,13 +6,13 @@
 > measured form, status `claimed`; `fix` improvements (phase 3, first slice: `yakcc finding fix
 > <id> <root>`, `checkFix` in `@yakcc/compile`): the fixing root keeps the finding's subject's
 > contract (equal but for its name, so a fix shaved from patched source qualifies), passes the
-> graph-only checks, and the finding's `counterexample` or `smt_result` evidence, re-run on it, does
-> not show the claim; stored `checked`, and the finding shown `resolved` by `yakcc audit`; and
+> graph-only checks, and the finding's `counterexample`, `smt_result` or `probe` evidence, re-run on it
+> (a probe with the fixing root in the subject's place), does not show the claim; stored `checked`, and the finding shown `resolved` by `yakcc audit`; and
 > `yakcc improve [<root>...]`, which lists the improvements of a project's roots
 > (`.yakcc/manifest.json`) or of the roots given, and of every atom in their closures with the chain
 > of links down to it (`improvementsIn`); and `yakcc improve --apply` (phase 2, first
 > slice), which takes them as block substitutions in the project's manifest that `yakcc build`
-> builds, references unchanged. Derived improvement records, a fix of probe, graph-flow or
+> builds, references unchanged. Derived improvement records, a fix of graph-flow or
 > disagreement evidence, and every other kind, are not built. The rest of
 > this document is the design for those parts, written so that the pieces it depends on are built
 > with it in mind. Tracking issue:
@@ -257,7 +257,7 @@ improvement record only connects it to what it improves.
 |---|---|---|
 | **1. Records, graph checks, listing** | The improvement and successor formats, registry tables, the graph-only refinement checks, `yakcc improvements`. Same-contract improvements only. `size` computed automatically. | Findings phase 1 (the reverse-closure index). |
 | **2. Apply and derive** | Link retargeting, derived graphs and derived improvements, `yakcc improve --apply`, policies. **Started:** `yakcc improve --apply` takes improvements as block substitutions in `.yakcc/manifest.json`, which `yakcc build` builds; the derived root is lazy, computed by the build; the policy is `--only` and `--min-status` (ship gate `apply-fix`). `yakcc emit --improved` and `yakcc audit --improved` take them in a graph's closure (`collectClosure`'s `substitutions`): a function's graph in place of a function's, a module or a module's statement on either side refused (`SubstitutionError`). Derived improvement records, and substitutions of modules, are not built. | Phase 1. |
-| **3. Fixes** | The `fix` kind: a finding's check re-run against the improving root; findings become `resolved`; audit shows the fix and the resulting root. **Started:** `counterexample` and `smt_result` evidence, same contract (`yakcc finding fix`, ship gate `finding-fix`). Probe and graph-flow evidence wait on phase 2's retargeting; a contract's `disagreement` is a tightening. | Findings phase 2. |
+| **3. Fixes** | The `fix` kind: a finding's check re-run against the improving root; findings become `resolved`; audit shows the fix and the resulting root. **Started:** `counterexample`, `smt_result` and `probe` evidence (the probe run with the fix in the subject's place), same contract (`yakcc finding fix`, ship gate `finding-fix`). Graph-flow evidence shows a flow to the subject's parameter, which reaches the fix's alike, so it says nothing of the fix; a contract's `disagreement` is a tightening. | Findings phase 2. |
 | **4. Tightening** | Contract refinement by SMT; the `tightening` kind; `attestation` recorded automatically when an atom gains a proof. | #1421. |
 | **5. Performance** | The counted form on the instrumented sandbox; bounds; measured as a last resort. Automatic comparison on upsert. | Findings phase 4; #1342. |
 | **6. Discovery and sharing** | Resolve and module search return the best root under a policy; federation endpoints and receiver checks. | Phases 1 to 3. |
