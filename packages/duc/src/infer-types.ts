@@ -342,7 +342,13 @@ export function inferTypes(input: DucGraph, sig: Signature): TypeReport {
   const declared = sig.output;
   if (declared !== undefined) {
     const got = results[0] ?? UNDEFINED;
-    if (!assignable(got, declared))
+    // A function that never returns (no result on any path, and a throw that no branch or loop
+    // guards: C's `exit(code);` at the end of a function declared to return a value) has no
+    // result to hold against its contract. One that falls off its end does: undefined.
+    const never =
+      results.length === 0 &&
+      input.nodes.some((n) => n.kind === "op" && n.label === "throw" && n.region === undefined);
+    if (!never && !assignable(got, declared))
       mismatches.push(
         `the result is ${typeToText(got)}, and the contract says ${typeToText(declared)}`,
       );
@@ -1099,7 +1105,11 @@ function callType(
     if (sym === "Number" || sym === "parseFloat") return NUM("float");
     if (sym === "parseInt") return NUM("integer");
     if (sym === "Boolean" || sym === "isNaN" || sym === "isFinite") return BOOLEAN;
-    if (isNew || /^[A-Z]/.test(sym)) return { k: "named", name: sym, args: [] };
+    // (A constructor called as a function, `Error("x")`, by its name's shape: capitalized words.
+    // Not a C function's or macro's name, `UNIT`, `EVP_DigestInit`, `UNIT__yk`: a call of one
+    // returns what its contract says, which is not known here.)
+    if (isNew || /^[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*$/.test(sym))
+      return { k: "named", name: sym, args: [] };
     return UNKNOWN;
   }
   if (callee.k === "named" && callee.name.startsWith("method:")) {

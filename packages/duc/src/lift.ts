@@ -586,7 +586,8 @@ function parsedAlone(text: string): SourceFile {
 
 /**
  * The statements after a `return`, `throw`, `break` or `continue` in the same list (or a block or an
- * `if` every path through which ends in one), which never run,
+ * `if` every path through which ends in one, or a `switch` every path through which returns or
+ * throws), which never run,
  * dropped (#1292): what the graph holds, and so what the emitter writes back. Left in, a write there
  * (`throw e; n--;`) makes `n` a binding the atom writes, which the emitted source does not. A function
  * declaration there is hoisted and stays; a `var` keeps its binding without its initializer. A list
@@ -601,6 +602,46 @@ function dropUnreachable(sf: SourceFile): string | undefined {
   // A block that holds a jump, and an if both of whose sides jump, end every path through them as
   // the jump does: the lifter drops what follows them too (a raised C function's trap after a block
   // that returns).
+  // A statement every path through which returns or throws: it leaves the function.
+  const leaves = (st: ts.Node): boolean =>
+    ts.isReturnStatement(st) ||
+    ts.isThrowStatement(st) ||
+    (ts.isBlock(st) && st.statements.some(leaves)) ||
+    (ts.isIfStatement(st) &&
+      st.elseStatement !== undefined &&
+      leaves(st.thenStatement) &&
+      leaves(st.elseStatement)) ||
+    (ts.isSwitchStatement(st) && switchLeaves(st));
+  // A switch with a default, no break or continue of its own, whose last clause leaves the
+  // function: each clause leaves it or falls into the next, so nothing after the switch runs (a
+  // raised C function's trap after `switch (kind) { case 0: return a; .. default: return z; }`).
+  const switchLeaves = (sw: ts.SwitchStatement): boolean => {
+    const clauses = sw.caseBlock.clauses;
+    const last = clauses[clauses.length - 1];
+    if (last === undefined || !clauses.some((c) => ts.isDefaultClause(c))) return false;
+    // (A break, plain or labelled, or a continue anywhere inside, but for those of a loop, a
+    // switch or a function nested in it: one may leave the switch for what follows it.)
+    let escapes = false;
+    const scan = (n: ts.Node, nested: boolean): void => {
+      if (escapes) return;
+      if (ts.isFunctionLike(n)) return;
+      if (ts.isBreakStatement(n) || ts.isContinueStatement(n)) {
+        if (!nested || n.label !== undefined) escapes = true;
+        return;
+      }
+      const inner =
+        nested ||
+        ts.isSwitchStatement(n) ||
+        ts.isForStatement(n) ||
+        ts.isForOfStatement(n) ||
+        ts.isForInStatement(n) ||
+        ts.isWhileStatement(n) ||
+        ts.isDoStatement(n);
+      ts.forEachChild(n, (c) => scan(c, inner));
+    };
+    for (const c of clauses) for (const st of c.statements) scan(st, false);
+    return !escapes && last.statements.some(leaves);
+  };
   const jump = (st: ts.Node): boolean =>
     ts.isReturnStatement(st) ||
     ts.isThrowStatement(st) ||
@@ -610,7 +651,8 @@ function dropUnreachable(sf: SourceFile): string | undefined {
     (ts.isIfStatement(st) &&
       st.elseStatement !== undefined &&
       jump(st.thenStatement) &&
-      jump(st.elseStatement));
+      jump(st.elseStatement)) ||
+    (ts.isSwitchStatement(st) && switchLeaves(st));
   const edits: { start: number; end: number; text: string }[] = [];
   // The lists are found on the compiler's nodes, and only a list with dead statements is read as
   // ts-morph's: wrapping every node of each source the slicer lifts cost more than lifting it (#1368).
