@@ -5,7 +5,14 @@ import { describe, expect, it } from "vitest";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 import { printLineForm } from "./line-form.js";
-import { SpecializeError, differential, specialize } from "./specialize.js";
+import {
+  type CallResult,
+  type EvaluatedCall,
+  type Literal,
+  SpecializeError,
+  differential,
+  specialize,
+} from "./specialize.js";
 import type { DucGraph } from "./types.js";
 
 /** A graph as a function, its free names given. */
@@ -295,6 +302,84 @@ describe("specialize (#2022)", () => {
       expect(printLineForm(r.graph)).toContain("op .a");
       const run = (h: DucGraph) => load(h, { DEFAULTS: { ...DEFAULTS }, touch })("x");
       expect(run(r.graph)).toBe(run(g));
+    }
+  });
+
+  it("a call the caller evaluates folds, and its object result is read as a bound one (rule 7)", () => {
+    const src = `export function f(s: string, options: any): string {
+  options = (0, _merge.default)(options, DEFAULTS);
+  return options.upper ? s.toUpperCase() : s + options.suffix;
+}`;
+    const merge = (o: Record<string, unknown>, d: Record<string, unknown>) => {
+      for (const k in d) if (o[k] === undefined) o[k] = d[k];
+      return o;
+    };
+    const DEFAULTS = { upper: false, suffix: "!" };
+    const seen: unknown[] = [];
+    const evaluateCall = (call: EvaluatedCall) => {
+      seen.push(call);
+      if (call.symbol !== "_merge" || call.path.join(".") !== "default") return undefined;
+      const [o, d] = structuredClone(call.args) as [
+        Record<string, unknown>,
+        Record<string, unknown>,
+      ];
+      const value = merge(o, d);
+      return {
+        value: structuredClone(value) as Literal,
+        argsAfter: [o, d] as Literal[],
+        resultIs: 0,
+      };
+    };
+    const g = liftAtom(src);
+    const bind = { 1: { suffix: "?" } };
+    const r = specialize(g, bind, { constants: { DEFAULTS }, evaluateCall });
+    expect(seen[0]).toMatchObject({ symbol: "_merge", path: ["default"], method: false });
+    const text = printLineForm(r.graph);
+    // The call and the branch on what it gave go; the read of `_merge.default` begins the heap's
+    // order, so it stays, as the first.
+    expect(text).not.toContain("CallExpression");
+    expect(text).not.toContain("toUpperCase");
+    const env = { _merge: { default: merge }, DEFAULTS };
+    expect(differential(load(g, env), load(r.graph, env), bind, [["a"], [""]])).toEqual({
+      agree: true,
+      ran: 2,
+    });
+  });
+
+  it("an evaluated call is left in place where its writes or its result would be seen (rule 7)", () => {
+    const writesSecond = (call: EvaluatedCall) => {
+      const [a, b] = structuredClone(call.args) as [
+        Record<string, unknown>,
+        Record<string, unknown>,
+      ];
+      b.touched = true;
+      return { value: 1, argsAfter: [a, b] as Literal[] };
+    };
+    const returnsFirst = (call: EvaluatedCall) => {
+      const args = structuredClone(call.args);
+      return { value: structuredClone(args[0]) as Literal, argsAfter: args, resultIs: 0 };
+    };
+    const cases: [string, (c: EvaluatedCall) => CallResult][] = [
+      // A module constant the call writes: the module's object would change.
+      ["export function f(o: any): number { return (0, m.g)(o, K); }", writesSecond],
+      // An argument the call writes, read again after it.
+      [
+        "export function f(o: any, p: any): any { const r = (0, m.g)(p, o); return r + o.k; }",
+        writesSecond,
+      ],
+      // The result is an argument still read elsewhere: one object, two names.
+      [
+        "export function f(o: any): any { const r = (0, m.g)(o, 1); r.k = 2; return o.k; }",
+        returnsFirst,
+      ],
+    ];
+    for (const [src, evaluateCall] of cases) {
+      const r = specialize(
+        liftAtom(src),
+        { 0: { k: 1 } },
+        { constants: { K: { c: 1 } }, evaluateCall },
+      );
+      expect(printLineForm(r.graph), src).toContain("CallExpression");
     }
   });
 
