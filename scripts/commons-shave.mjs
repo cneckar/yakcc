@@ -1,28 +1,83 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// The commons' admitted packages shaved into a registry (DEC-COMMONS-BREADTH-001, #2130): installed
-// with `npm ci` from commons/install (its lockfile pins each package's integrity, so what is shaved
-// is what was admitted), then each package in the lockfile shaved as a package of its own, the
-// admitted ones and their dependencies, so each package's requires link to the others.
+// The commons' packages shaved into a registry (DEC-COMMONS-BREADTH-001, #2130), by where the owner
+// decided they are stored (2026-12-16): the seed stays small, and breadth lives in the commons.
 //
-//   node scripts/commons-shave.mjs --registry <path> [--summary <file>]
+//   --into seed     the packages commons/install pins (chalk and commander), into the seed.
+//   --into commons  the packages commons/install-commons pins (admitted after them), and each C
+//                   library in commons/c-libraries.json (#2130 ask 5), into a registry of their own
+//                   that the nightly feeds to the commons and never ships as the seed.
 //
-// The nightly runs it after the bootstrap, into the seed, until the hosted commons takes them
-// (#1886). A package whose shave fails is reported and the rest go on; the exit code is 1 only
-// when none is stored.
+// An install is set up with `npm ci` from its lockfile (which pins each package's integrity, so what
+// is shaved is what was admitted), then each package in the lockfile is shaved as a package of its
+// own, the admitted ones and their dependencies, so each package's requires link to the others. A C
+// library's vendored sources are shaved as one unit, with the licence the list gives, since a C
+// library has no package.json to declare it.
+//
+//   node scripts/commons-shave.mjs --into <seed|commons> --registry <path> [--summary <file>]
+//
+// A package whose shave fails is reported and the rest go on; the exit code is 1 only when nothing
+// was to be shaved or none is stored.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const install = join(repo, "commons", "install");
+/** Where each set's npm packages are pinned. */
+export const INSTALLS = { seed: "install", commons: "install-commons" };
 const cli = join(repo, "packages/cli/dist/bin.js");
 
 const arg = (name) => {
   const i = process.argv.indexOf(name);
   return i >= 0 ? process.argv[i + 1] : undefined;
 };
+
+/** What a shave printed of what it stored: the named roots with a graph, or a C unit's functions. */
+export function storedOf(out) {
+  const roots = /roots: (\d+) named \(\d+ exported, (\d+) with a graph\)/.exec(out);
+  if (roots) return `${roots[2]}/${roots[1]} roots with a graph`;
+  const c = /functions: (\d+) seen, \d+ raised, (\d+) stored/.exec(out);
+  return c ? `${c[2]}/${c[1]} functions stored` : "none";
+}
+
+/**
+ * What to shave for a C library of the list: its directory, or, when it names include directories,
+ * a compile database for its `.c` files with them, in a directory named after the library (the
+ * package name a compile database's shave takes).
+ */
+export function cUnitOf(lib, repoRoot, work = join(tmpdir(), "yakcc-commons-c")) {
+  const dir = join(repoRoot, lib.path);
+  if (!lib.include?.length) return dir;
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith(".c"))
+    .sort();
+  const at = join(work, lib.name);
+  mkdirSync(at, { recursive: true });
+  const db = join(at, "compile_commands.json");
+  const flags = lib.include.map((i) => `-I${join(repoRoot, i)}`);
+  writeFileSync(
+    db,
+    `${JSON.stringify(
+      files.map((f) => ({
+        directory: dir,
+        file: join(dir, f),
+        arguments: ["clang", "-c", ...flags, f],
+      })),
+      null,
+      1,
+    )}\n`,
+  );
+  return db;
+}
 
 /** The lockfile's runtime packages, admitted ones first, each by its install path. */
 export function packagesOf(lock, admitted) {
@@ -36,61 +91,72 @@ export function packagesOf(lock, admitted) {
 
 function main() {
   const registry = arg("--registry");
-  if (registry === undefined) throw new Error("usage: commons-shave.mjs --registry <path>");
-  const ci = spawnSync("npm", ["ci", "--no-audit", "--no-fund", "--ignore-scripts"], {
-    cwd: install,
-    stdio: "inherit",
-  });
-  if (ci.status !== 0) throw new Error("npm ci in commons/install failed");
-  const admitted = Object.keys(
-    JSON.parse(readFileSync(join(install, "package.json"), "utf8")).dependencies ?? {},
-  );
-  const lock = JSON.parse(readFileSync(join(install, "package-lock.json"), "utf8"));
+  const into = arg("--into");
+  if (registry === undefined || !Object.hasOwn(INSTALLS, into ?? ""))
+    throw new Error("usage: commons-shave.mjs --into <seed|commons> --registry <path>");
+  const install = join(repo, "commons", INSTALLS[into]);
+  const npmPackages = [];
+  let admitted = [];
+  if (existsSync(join(install, "package.json"))) {
+    const ci = spawnSync("npm", ["ci", "--no-audit", "--no-fund", "--ignore-scripts"], {
+      cwd: install,
+      stdio: "inherit",
+    });
+    if (ci.status !== 0) throw new Error(`npm ci in commons/${INSTALLS[into]} failed`);
+    admitted = Object.keys(
+      JSON.parse(readFileSync(join(install, "package.json"), "utf8")).dependencies ?? {},
+    );
+    const lock = JSON.parse(readFileSync(join(install, "package-lock.json"), "utf8"));
+    npmPackages.push(...packagesOf(lock, admitted));
+  }
+  const cList = join(repo, "commons", "c-libraries.json");
+  const cLibraries =
+    into === "commons" && existsSync(cList)
+      ? JSON.parse(readFileSync(cList, "utf8")).libraries
+      : [];
   const rows = [];
   const t0 = Date.now();
-  for (const p of packagesOf(lock, admitted)) {
+  const shaveOne = (name, version, path, extra = []) => {
     const t = Date.now();
-    const r = spawnSync(
-      process.execPath,
-      [cli, "shave", join(install, p.path), "--registry", registry],
-      {
-        encoding: "utf8",
-        maxBuffer: 1 << 26,
-      },
-    );
-    const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
-    const roots = /roots: (\d+) named \(\d+ exported, (\d+) with a graph\)/.exec(out);
+    const r = spawnSync(process.execPath, [cli, "shave", path, "--registry", registry, ...extra], {
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    });
     rows.push({
-      path: p.path,
-      version: p.version,
+      name,
+      version,
       ok: r.status === 0,
-      roots: roots ? `${roots[2]}/${roots[1]}` : "none",
+      stored: storedOf(`${r.stdout ?? ""}${r.stderr ?? ""}`),
       seconds: Math.round((Date.now() - t) / 1000),
     });
     console.log(
-      `${p.path}@${p.version}: exit ${r.status}, ${rows.at(-1).roots} roots with a graph, ${rows.at(-1).seconds} s`,
+      `${name}@${version}: exit ${r.status}, ${rows.at(-1).stored}, ${rows.at(-1).seconds} s`,
     );
-  }
+  };
+  for (const p of npmPackages)
+    shaveOne(p.path.replace(/^node_modules\//, ""), p.version, join(install, p.path));
+  for (const c of cLibraries)
+    shaveOne(c.name, c.version, cUnitOf(c, repo), ["--licence", c.licence]);
   const stored = rows.filter((r) => r.ok).length;
   const summary = arg("--summary");
   if (summary !== undefined)
     appendFileSync(
       summary,
       [
-        "## Commons packages (DEC-COMMONS-BREADTH-001)",
+        `## Commons packages into the ${into === "seed" ? "seed" : "commons' registry"} (DEC-COMMONS-BREADTH-001)`,
         "",
-        `${stored} of ${rows.length} packages shaved in ${Math.round((Date.now() - t0) / 1000)} s (${admitted.length} admitted, the rest their dependencies).`,
+        `${stored} of ${rows.length} packages shaved in ${Math.round((Date.now() - t0) / 1000)} s (${admitted.length} admitted, their dependencies, and ${cLibraries.length} C ${cLibraries.length === 1 ? "library" : "libraries"}).`,
         "",
-        "| Package | Roots with a graph | Seconds | |",
+        "| Package | Stored | Seconds | |",
         "|---|---|---|---|",
         ...rows.map(
           (r) =>
-            `| \`${r.path.replace(/^node_modules\//, "")}@${r.version}\` | ${r.roots} | ${r.seconds} | ${r.ok ? "" : "failed"} |`,
+            `| \`${r.name}@${r.version}\` | ${r.stored} | ${r.seconds} | ${r.ok ? "" : "failed"} |`,
         ),
         "",
       ].join("\n"),
     );
-  if (stored === 0) process.exit(1);
+  if (rows.length === 0 || stored === 0) process.exit(1);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
