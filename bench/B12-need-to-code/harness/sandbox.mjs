@@ -100,10 +100,10 @@ export function topLevelNames(source) {
   return names;
 }
 
-function resolveInPackage(fromFile, spec) {
+function resolveInPackage(fromFile, spec, root = FIXTURES) {
   if (!spec.startsWith(".")) return null;
   const base = resolve(dirname(fromFile), spec);
-  const pkgRoot = join(FIXTURES, relative(FIXTURES, fromFile).split("/")[0]);
+  const pkgRoot = join(root, relative(root, fromFile).split("/")[0]);
   if (relative(pkgRoot, base).startsWith("..")) return null;
   // TypeScript sources import "./x.js" for a file that is "./x.ts".
   const tsTwin = base.endsWith(".js") ? `${base.slice(0, -3)}.ts` : null;
@@ -134,7 +134,7 @@ export function bareContext() {
  * A context holding one corpus module and its relative dependencies. `globals` names host
  * globals bound into the context (none by default: the sandbox has no host APIs).
  */
-function loadModule(file, globals = []) {
+function loadModule(file, globals = [], root = FIXTURES) {
   const context = vm.createContext(Object.fromEntries(globals.map((g) => [g, globalThis[g]])));
   vm.runInContext(CODEC, context);
   const cache = new Map();
@@ -153,7 +153,7 @@ function loadModule(file, globals = []) {
     const wrapped = `(function (exports, require, module, __filename, __dirname) {\n${transpile(source)}\n;module.__picked = {${pick}};\n})`;
     const fn = vm.runInContext(wrapped, context, { filename: path, timeout: 2000 });
     const req = (spec) => {
-      const target = resolveInPackage(path, spec);
+      const target = resolveInPackage(path, spec, root);
       if (target === null) throw new Error(`sandbox: require("${spec}") is not available`);
       return load(target);
     };
@@ -174,13 +174,19 @@ const modules = new Map();
  * The callable for a definition: its top-level binding in its module, or a reason it has
  * none (the module did not load, or the name is not a top-level function).
  */
-export function resolveCallable(sourceFile, name, { globals = [], defaultExport = false } = {}) {
-  const file = join(FIXTURES, sourceFile);
+export function resolveCallable(
+  sourceFile,
+  name,
+  { globals = [], defaultExport = false, root = FIXTURES } = {},
+) {
+  // `root`: the directory holding each package's directory (B12's fixtures by default; an npm
+  // install's node_modules for B22's rerun with more packages, #2130).
+  const file = join(root, sourceFile);
   const key = globals.length > 0 ? `${file}|${globals.join(",")}` : file;
   let mod = modules.get(key);
   if (mod === undefined) {
     try {
-      mod = { ok: true, ...loadModule(file, globals) };
+      mod = { ok: true, ...loadModule(file, globals, root) };
     } catch (err) {
       mod = {
         ok: false,
