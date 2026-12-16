@@ -10,9 +10,9 @@
     "rust": "identical"
   },
   "truncate": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "stemToCamelCase": {
     "python": "disagrees",
@@ -20,9 +20,9 @@
     "rust": "identical"
   },
   "emitEntry": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "panicCodeToKind": {
     "python": "identical",
@@ -155,9 +155,9 @@
     "rust": "refused"
   },
   "renderAtomNewComment": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "outcomeFromResponse": {
     "python": "identical",
@@ -235,49 +235,49 @@
     "rust": "identical"
   },
   "seed:ascii-char": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "seed:bracket": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "seed:char-code": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "seed:digit-or-throw": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "seed:eof-check": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "seed:integer": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "seed:signed-integer": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "seed:whitespace": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "seed:string-from-position": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "seed:position-step": {
     "python": "identical",
@@ -285,13 +285,13 @@
     "rust": "identical"
   },
   "seed:peek-char": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "seed:non-ascii-rejector": {
-    "python": "disagrees",
-    "go": "disagrees",
+    "python": "identical",
+    "go": "identical",
     "rust": "identical"
   },
   "seed:comma-separated-integers": {
@@ -300,9 +300,9 @@
     "rust": "identical"
   },
   "seed:nonempty-list-content": {
-    "python": "disagrees",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "probe:integer-precision": {
     "python": "disagrees",
@@ -343,6 +343,11 @@
     "python": "identical",
     "go": "refused",
     "rust": "refused"
+  },
+  "probe:utf16-units": {
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "probe:caught-throw": {
     "python": "identical",

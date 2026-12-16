@@ -16,7 +16,7 @@
  * Inputs reach the drivers as JSON with numbers as `{"$n":…}` and undefined as `{"$u":1}`.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PY_PRELUDE } from "../emit-py.js";
@@ -255,6 +255,16 @@ export function runReference(g: DucGraph, inputs: readonly unknown[][]): string[
   });
 }
 
+/** Runs f in a fresh temporary directory, removed afterwards: a sweep builds hundreds of them. */
+function scratch<T>(prefix: string, f: (dir: string) => T): T {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    return f(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Python
 // ---------------------------------------------------------------------------------------------
@@ -319,15 +329,16 @@ for _line in _sys.stdin:
 `;
 
 export function runPython(code: string, inputs: readonly unknown[][]): string[] {
-  const dir = mkdtempSync(join(tmpdir(), "duc-diff-py-"));
-  const file = join(dir, "m.py");
-  writeFileSync(file, `${PY_PRELUDE}\n\n${code}\n${PY_DRIVER}`);
-  const out = execFileSync("python3", [file], {
-    input: `${inputs.map(encodeInput).join("\n")}\n`,
-    encoding: "utf8",
-    maxBuffer: 1 << 26,
+  return scratch("duc-diff-py-", (dir) => {
+    const file = join(dir, "m.py");
+    writeFileSync(file, `${PY_PRELUDE}\n\n${code}\n${PY_DRIVER}`);
+    const out = execFileSync("python3", [file], {
+      input: `${inputs.map(encodeInput).join("\n")}\n`,
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    });
+    return out.trim().split("\n");
   });
-  return out.trim().split("\n");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -373,7 +384,7 @@ func dDecode(dec *json.Decoder) any {
 
 func dUnits(s string) string {
 	parts := []string{}
-	for _, u := range utf16.Encode([]rune(s)) {
+	for _, u := range units(s) {
 		parts = append(parts, strconv.Itoa(int(u)))
 	}
 	return "{\"$s\":[" + strings.Join(parts, ",") + "]}"
@@ -449,25 +460,26 @@ func main() {
 const GO_CACHE = join(tmpdir(), "duc-go-cache");
 
 export function runGo(code: string, inputs: readonly unknown[][]): string[] {
-  const dir = mkdtempSync(join(tmpdir(), "duc-diff-go-"));
-  mkdirSync(GO_CACHE, { recursive: true });
-  const prelude = GO_PRELUDE.replace(
-    "import (\n",
-    'import (\n\t"bufio"\n\t"encoding/json"\n\t"fmt"\n\t"os"\n\t"reflect"\n\t"unicode/utf16"\n',
-  );
-  writeFileSync(join(dir, "main.go"), `${prelude}\n${code}\n${GO_DRIVER}`);
-  writeFileSync(join(dir, "go.mod"), "module duc\n\ngo 1.21\n");
-  execFileSync("go", ["build", "-o", "prog", "."], {
-    cwd: dir,
-    stdio: ["ignore", "ignore", "pipe"],
-    env: { ...process.env, GOFLAGS: "-mod=mod", GOCACHE: GO_CACHE },
+  return scratch("duc-diff-go-", (dir) => {
+    mkdirSync(GO_CACHE, { recursive: true });
+    const prelude = GO_PRELUDE.replace(
+      "import (\n",
+      'import (\n\t"bufio"\n\t"encoding/json"\n\t"fmt"\n\t"os"\n\t"reflect"\n',
+    );
+    writeFileSync(join(dir, "main.go"), `${prelude}\n${code}\n${GO_DRIVER}`);
+    writeFileSync(join(dir, "go.mod"), "module duc\n\ngo 1.21\n");
+    execFileSync("go", ["build", "-o", "prog", "."], {
+      cwd: dir,
+      stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, GOFLAGS: "-mod=mod", GOCACHE: GO_CACHE },
+    });
+    const out = execFileSync(join(dir, "prog"), {
+      input: `${inputs.map(encodeInput).join("\n")}\n`,
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    });
+    return out.trim().split("\n");
   });
-  const out = execFileSync(join(dir, "prog"), {
-    input: `${inputs.map(encodeInput).join("\n")}\n`,
-    encoding: "utf8",
-    maxBuffer: 1 << 26,
-  });
-  return out.trim().split("\n");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -496,7 +508,7 @@ impl<'a> DP<'a> {
                 units.extend(std::str::from_utf8(&self.s[start..end]).unwrap().encode_utf16()); self.i = end;
             }
         }
-        String::from_utf16_lossy(&units)
+        from_units(&units)
     }
     fn value(&mut self) -> V {
         self.ws();
@@ -543,7 +555,7 @@ fn d_quote(t: &str) -> String {
 }
 
 fn d_units(t: &str) -> String {
-    format!("{{\"$s\":[{}]}}", t.encode_utf16().map(|u| u.to_string()).collect::<Vec<_>>().join(","))
+    format!("{{\"$s\":[{}]}}", units(t).iter().map(|u| u.to_string()).collect::<Vec<_>>().join(","))
 }
 
 fn d_encode(x: &V) -> String {
@@ -590,35 +602,36 @@ export function runRust(
   codes: readonly string[],
   inputs: readonly (readonly unknown[][])[],
 ): string[][] {
-  const dir = mkdtempSync(join(tmpdir(), "duc-diff-rust-"));
-  const modules = codes.map(
-    (code, i) => `#[allow(unused)]\nmod case${i} {\n    use super::*;\n${code}\n}`,
-  );
-  const table = `const CASES: [fn(Vec<V>) -> V; ${codes.length}] = [${codes.map((_, i) => `case${i}::f`).join(", ")}];`;
-  writeFileSync(
-    join(dir, "main.rs"),
-    `${RUST_PRELUDE}\n${modules.join("\n")}\n${table}\n${RUST_DRIVER}`,
-  );
-  execFileSync(
-    "rustc",
-    ["--edition", "2021", "-O", "-A", "warnings", "-o", join(dir, "prog"), join(dir, "main.rs")],
-    {
-      stdio: ["ignore", "ignore", "pipe"],
-    },
-  );
-  const lines = inputs.flatMap((ins, c) => ins.map((a) => `${c}\t${encodeInput(a)}`));
-  const out = execFileSync(join(dir, "prog"), {
-    input: `${lines.join("\n")}\n`,
-    encoding: "utf8",
-    maxBuffer: 1 << 26,
-  })
-    .trim()
-    .split("\n");
-  const per: string[][] = [];
-  let at = 0;
-  for (const ins of inputs) {
-    per.push(out.slice(at, at + ins.length));
-    at += ins.length;
-  }
-  return per;
+  return scratch("duc-diff-rust-", (dir) => {
+    const modules = codes.map(
+      (code, i) => `#[allow(unused)]\nmod case${i} {\n    use super::*;\n${code}\n}`,
+    );
+    const table = `const CASES: [fn(Vec<V>) -> V; ${codes.length}] = [${codes.map((_, i) => `case${i}::f`).join(", ")}];`;
+    writeFileSync(
+      join(dir, "main.rs"),
+      `${RUST_PRELUDE}\n${modules.join("\n")}\n${table}\n${RUST_DRIVER}`,
+    );
+    execFileSync(
+      "rustc",
+      ["--edition", "2021", "-O", "-A", "warnings", "-o", join(dir, "prog"), join(dir, "main.rs")],
+      {
+        stdio: ["ignore", "ignore", "pipe"],
+      },
+    );
+    const lines = inputs.flatMap((ins, c) => ins.map((a) => `${c}\t${encodeInput(a)}`));
+    const out = execFileSync(join(dir, "prog"), {
+      input: `${lines.join("\n")}\n`,
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    })
+      .trim()
+      .split("\n");
+    const per: string[][] = [];
+    let at = 0;
+    for (const ins of inputs) {
+      per.push(out.slice(at, at + ins.length));
+      at += ins.length;
+    }
+    return per;
+  });
 }

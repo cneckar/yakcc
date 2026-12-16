@@ -141,7 +141,10 @@ function rustString(text: string): string {
   let out = '"';
   for (const ch of text) {
     const c = ch.codePointAt(0) as number;
-    if (ch === '"' || ch === "\\") out += `\\${ch}`;
+    // A lone surrogate, and U+FDD0, as the prelude escapes them (LONE, #1313).
+    if (c >= 0xd800 && c <= 0xdfff) out += `\\u{fdd0}\\u{${(0xe000 + c - 0xd800).toString(16)}}`;
+    else if (c === 0xfdd0) out += "\\u{fdd0}\\u{fdd0}";
+    else if (ch === '"' || ch === "\\") out += `\\${ch}`;
     else if (c < 0x20 || c === 0x7f) out += `\\u{${c.toString(16)}}`;
     else out += ch;
   }

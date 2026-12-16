@@ -11,8 +11,18 @@
  * 3. a bound object or array is truthy;
  * 4. a selection, or a branch, on a decided condition keeps the side taken;
  * 5. what is no longer reached is dropped: a node nothing uses that is not ordered on the heap, and
- *    so the links (free names) only the dropped paths read.
- * Loops and closures are kept as they are; calls are never evaluated.
+ *    so the links (free names) only the dropped paths read;
+ * 9. a closure that captures a bound object (or a folded primitive) has it bound in its own graph,
+ *    reduced there by these rules, and no longer captures it; an object it writes or passes on stays
+ *    a capture, since the closure shares the one object across its calls;
+ * 10. a bound object that escapes at one use only (a call it is passed to, a value stored, the
+ *    return) is made once from its literal, and that use and every use not ordered before it take
+ *    the object made; the uses before it fold, since nothing could have changed it yet. A closure
+ *    made before that use folds its captured object only when its every use is a call before it;
+ * 11. a method of Array.prototype that only reads its receiver (`indexOf`, `includes`, ..), read
+ *    from a bound array and called at once, is called on a copy: no use of the bound array.
+ * A read of a member the bound value inherits (`a.indexOf`, `o.toString`) is not folded; an
+ * absent one reads undefined. Loops are kept as they are; calls are never evaluated.
  */
 import type { DucBranch, DucGraph, DucNode, NodeId, ValueId } from "./types.js";
 
@@ -110,6 +120,11 @@ const PURE: Readonly<Record<string, (...a: unknown[]) => unknown>> = {
   "js.shr": (a, b) => (a as number) >> (b as number),
   "js.ushr": (a, b) => (a as number) >>> (b as number),
 };
+/**
+ * Methods of `Array.prototype` that read their receiver's elements and return a primitive, keeping
+ * no reference to it and calling no code of it (the elements of a bound array are literals).
+ */
+const ARRAY_READERS = new Set(["indexOf", "lastIndexOf", "includes", "join"]);
 /** Short-circuit operators: the result is one operand. */
 const SHORT = new Set(["js.or", "js.and", "js.nullish"]);
 
@@ -173,6 +188,46 @@ export function specialize(
       throw new SpecializeError(`parameter ${i} is a rest parameter: not bound`);
   }
 
+  // Rule 10 makes an object for a last use: kept only where the result is smaller for it.
+  let run: Attempt = settle(general, bound, true);
+  if ((run as ReturnType<typeof settle>).lastUse.size > 0) {
+    const plain = settle(general, bound, false);
+    if (plain.graph.nodes.length <= run.graph.nodes.length) run = plain;
+  }
+  return {
+    graph: run.graph,
+    folded: run.folded,
+    branches: run.branches,
+    nodesBefore: general.nodes.length,
+    nodesAfter: run.graph.nodes.length,
+  };
+}
+
+/** What `reduce` needs besides the graph: the bindings, what is known of their uses, fresh ids. */
+interface Context {
+  readonly bound: ReadonlyMap<number, Literal>;
+  /** Parameters whose bound object escapes in a way no rule handles: bound, never read through. */
+  readonly unknownObjects: ReadonlySet<number>;
+  /**
+   * Parameters whose bound object escapes at one use only (rule 10), by that use: a node id, or
+   * `obs` when it is returned. Its reads before that use fold; that use, and every one not before
+   * it, take one object made from the literal.
+   */
+  readonly lastUse: ReadonlyMap<number, string>;
+  readonly freshValue: () => ValueId;
+  readonly freshNode: () => NodeId;
+}
+
+/**
+ * The reduction, tried until the bound objects' uses settle: an object that escaped at one use is
+ * tried with that use as its last (rule 10, when `lastUses`), and one that escaped otherwise is
+ * left unknown. Returns the parameters left unknown or given a last use with the result.
+ */
+function settle(
+  general: DucGraph,
+  bound: ReadonlyMap<number, Literal>,
+  lastUses: boolean,
+): Attempt & { unknownObjects: ReadonlySet<number>; lastUse: ReadonlyMap<number, string> } {
   // Fresh ids past the graph's own.
   let nextValue =
     1 + Math.max(0, ...general.values.map((v) => Number(/^v(\d+)$/.exec(v)?.[1] ?? 0)));
@@ -181,20 +236,25 @@ export function specialize(
   const freshValue = (): ValueId => `v${nextValue++}` as ValueId;
   const freshNode = (): NodeId => `n${nextNode++}` as NodeId;
 
-  // The bound objects never escape, or their reads are not folded: found by trying, and trying
-  // again with each object that escaped left unknown, until none does.
-  let unknownObjects = new Set<number>();
-  for (let round = 0; round < 8; round++) {
-    const attempt = reduce(general, bound, unknownObjects, freshValue, freshNode);
-    if (attempt.escaped.size === 0)
-      return {
-        graph: attempt.graph,
-        folded: attempt.folded,
-        branches: attempt.branches,
-        nodesBefore: general.nodes.length,
-        nodesAfter: attempt.graph.nodes.length,
-      };
-    unknownObjects = new Set([...unknownObjects, ...attempt.escaped]);
+  const unknownObjects = new Set<number>();
+  const lastUse = new Map<number, string>();
+  // Each parameter moves at most twice (to a last use, then to unknown).
+  for (let round = 0; round <= 2 * bound.size + 1; round++) {
+    const attempt = reduce(general, { bound, unknownObjects, lastUse, freshValue, freshNode });
+    if (attempt.escaped.size === 0 && attempt.conflicts.size === 0)
+      return { ...attempt, unknownObjects, lastUse };
+    for (const p of attempt.conflicts) {
+      unknownObjects.add(p);
+      lastUse.delete(p);
+    }
+    for (const [p, uses] of attempt.escaped) {
+      if (unknownObjects.has(p)) continue;
+      if (lastUses && !lastUse.has(p) && uses.length === 1) lastUse.set(p, uses[0] as string);
+      else {
+        unknownObjects.add(p);
+        lastUse.delete(p);
+      }
+    }
   }
   throw new SpecializeError("the bound objects' uses did not settle");
 }
@@ -203,17 +263,33 @@ interface Attempt {
   graph: DucGraph;
   folded: number;
   branches: number;
-  /** Parameters whose bound object a kept node still uses in a way that is not a read. */
-  escaped: Set<number>;
+  /**
+   * Parameters whose bound object a kept node still uses in a way that is not a read, with those
+   * uses: node ids, and `obs` when the graph returns it.
+   */
+  escaped: Map<number, string[]>;
+  /** Parameters given a last use whose nested object a use at or after it takes (rule 10 refused). */
+  conflicts: Set<number>;
 }
 
-function reduce(
-  g: DucGraph,
-  bound: ReadonlyMap<number, Literal>,
-  unknownObjects: ReadonlySet<number>,
-  freshValue: () => ValueId,
-  freshNode: () => NodeId,
-): Attempt {
+/** The ids of the nodes a node depends on, through its inputs (heap tokens included). */
+function ancestorsOf(nodes: readonly DucNode[], id: string): Set<string> {
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of nodes) for (const v of n.outputs) producer.set(v as ValueId, n);
+  const seen = new Set<string>();
+  const start = nodes.find((n) => n.id === id);
+  const stack = start !== undefined ? [...start.inputs] : [];
+  while (stack.length > 0) {
+    const p = producer.get(stack.pop() as ValueId);
+    if (p === undefined || seen.has(p.id)) continue;
+    seen.add(p.id);
+    stack.push(...p.inputs);
+  }
+  return seen;
+}
+
+function reduce(g: DucGraph, ctx: Context): Attempt {
+  const { bound, unknownObjects, lastUse, freshValue, freshNode } = ctx;
   const out: DucNode[] = [];
   /** What a value is known to be: a primitive, or a bound object (by the parameter it binds). */
   const known = new Map<ValueId, { value: unknown; param?: number }>();
@@ -232,6 +308,35 @@ function reduce(
     return x;
   };
   let folded = 0;
+  let innerBranches = 0;
+  /** A value whose every use is as the callee of a call, or as a heap token. */
+  const onlyCalled = (f: ValueId): boolean => {
+    if (g.obs.includes(f)) return false;
+    for (const m of g.nodes)
+      for (let i = 0; i < m.inputs.length; i++) {
+        if (m.inputs[i] !== f) continue;
+        const callee = i === 0 && (m.label === "CallExpression" || m.label === "CallExpression?.");
+        const token = m.order === 1 && i === m.inputs.length - 1;
+        if (!callee && !token) return false;
+      }
+    return true;
+  };
+  /**
+   * A closure made before a bound object's last use runs its reads only when it is called: so its
+   * captured object folds only when its every use is a call of it, before that last use.
+   */
+  const calledBefore = (closure: DucNode, p: number): boolean => {
+    if (!lastUse.has(p)) return true;
+    const f = closure.outputs[0] as ValueId;
+    if (g.obs.includes(f)) return false;
+    for (const m of g.nodes) {
+      if (!m.inputs.includes(f)) continue;
+      const call = m.label === "CallExpression" || m.label === "CallExpression?.";
+      if (!call || m.inputs.indexOf(f, 1) !== -1 || m.inputs[0] !== f) return false;
+      if (m.id === lastUse.get(p) || !isBefore(p, m.id)) return false;
+    }
+    return true;
+  };
 
   // Branches decided: the side taken ("t" or "e"), by branch id.
   const taken = new Map<string, "t" | "e">();
@@ -315,12 +420,42 @@ function reduce(
   const knownValue = (v: ValueId): { value: unknown; param?: number } | undefined =>
     known.get(resolve(v));
 
-  for (const n of topological(g.nodes)) {
-    const region = regionAfter(n.region);
+  // 10. A bound object with a last use: the nodes before it (all, when it is returned), and the one
+  // object made from its literal that the last use and every use not before it take.
+  const before = new Map<number, ReadonlySet<string> | "all">();
+  for (const [p, use] of lastUse) before.set(p, use === "obs" ? "all" : ancestorsOf(g.nodes, use));
+  const isBefore = (p: number, id: string): boolean => {
+    const b = before.get(p);
+    return b === undefined || b === "all" || b.has(id);
+  };
+  const lateObject = new Map<number, ValueId>();
+  const conflicts = new Set<number>();
+  /** A node's inputs, a bound object's replaced by its late object where the node is not before its last use. */
+  const lateInputs = (n: DucNode): readonly ValueId[] => {
+    if (lastUse.size === 0) return n.inputs;
+    return n.inputs.map((v) => {
+      const k = knownValue(v);
+      if (k?.param === undefined || !isObjectLike(k.value)) return v;
+      const use = lastUse.get(k.param);
+      if (use === undefined || (use !== n.id && isBefore(k.param, n.id))) return v;
+      const late = lateObject.get(k.param);
+      if (k.value !== bound.get(k.param) || late === undefined) {
+        // A nested object read before the last use is a copy, not the object's own field.
+        conflicts.add(k.param);
+        return v;
+      }
+      return late;
+    });
+  };
+  const originalValues = new Set<ValueId>(g.values);
+
+  for (const n0 of topological(g.nodes)) {
+    const region = regionAfter(n0.region);
     if (region === null) continue; // on a side not taken
     const at = region !== undefined ? { region } : {};
     // Parameters: a bound one is its literal; the others keep their place, renumbered below.
-    if (n.kind === "param-source") {
+    if (n0.kind === "param-source") {
+      const n = n0;
       const index = Number.parseInt(n.label ?? "", 10);
       if (bound.has(index)) {
         const v = bound.get(index);
@@ -329,17 +464,20 @@ function reduce(
         if (isObjectLike(v) && !unknownObjects.has(index))
           known.set(value, { value: v, param: index });
         else if (!isObjectLike(v)) known.set(value, { value: v });
+        if (lastUse.has(index)) lateObject.set(index, materialize(v, undefined));
         continue;
       }
       out.push({ ...n, ...at });
       continue;
     }
-    if (n.kind === "literal-source") {
+    if (n0.kind === "literal-source") {
+      const n = n0;
       const lv = labelValue(n.label);
       if (lv.ok) known.set(n.outputs[0] as ValueId, { value: lv.value });
       out.push({ ...n, ...at });
       continue;
     }
+    const n: DucNode = lastUse.size === 0 ? n0 : { ...n0, inputs: lateInputs(n0) };
     const ordered = n.order === 1;
     const valueInputs = ordered ? n.inputs.slice(0, -1) : n.inputs;
     const tokenIn = ordered ? (n.inputs[n.inputs.length - 1] as ValueId) : undefined;
@@ -402,7 +540,23 @@ function reduce(
           folded++;
           continue;
         }
-        if (fold(own ? v : undefined)) continue;
+        // An absent field reads undefined; an inherited one (`a.indexOf`, `o.toString`) is not folded.
+        if ((own || !(field in vals[0].value)) && fold(own ? v : undefined)) continue;
+        // 11. A method of Array.prototype that only reads its receiver and keeps none of it, called
+        // at once: the call is given a copy of the array, so it is no use of the bound object.
+        if (
+          !own &&
+          Array.isArray(vals[0].value) &&
+          ARRAY_READERS.has(field) &&
+          onlyCalled(n.outputs[0] as ValueId)
+        ) {
+          out.push({
+            ...n,
+            ...at,
+            inputs: [materialize(vals[0].value, region), ...n.inputs.slice(1)],
+          });
+          continue;
+        }
       }
       if (
         label === "ElementAccess" &&
@@ -414,7 +568,12 @@ function reduce(
         const key = String(vals[1].value);
         const obj = vals[0].value as Record<string, unknown>;
         const own = Object.hasOwn(obj, key);
-        if (!(own && isObjectLike(obj[key])) && fold(own ? obj[key] : undefined)) continue;
+        if (
+          !(own && isObjectLike(obj[key])) &&
+          (own || !(key in obj)) &&
+          fold(own ? obj[key] : undefined)
+        )
+          continue;
       }
       if (
         label === "js.in" &&
@@ -423,7 +582,33 @@ function reduce(
         vals[0] !== undefined &&
         (typeof vals[0].value === "string" || typeof vals[0].value === "number")
       ) {
-        if (fold(Object.hasOwn(vals[1].value, String(vals[0].value)))) continue;
+        if (fold(String(vals[0].value) in vals[1].value)) continue;
+      }
+    }
+    // 9. A closure that captures a bound object, or a folded primitive: the captures are bound in
+    // its own graph and reduced there, when the object does not escape it.
+    if (n.closure !== undefined) {
+      const captures = new Map<number, Literal>();
+      valueInputs.forEach((v, i) => {
+        const k = knownValue(v as ValueId);
+        if (k === undefined) return;
+        if (isObjectLike(k.value)) {
+          if (k.param !== undefined && !unknownObjects.has(k.param) && calledBefore(n, k.param))
+            captures.set(i, k.value as Literal);
+        } else if (!originalValues.has(resolve(v as ValueId)) && isPlainLiteral(k.value))
+          captures.set(i, k.value as Literal);
+      });
+      const inner = captures.size > 0 ? reduceCaptures(n.closure, captures) : undefined;
+      if (inner !== undefined) {
+        out.push({
+          ...n,
+          ...at,
+          inputs: n.inputs.filter((_, i) => !inner.bound.has(i)),
+          closure: inner.graph,
+        });
+        folded += inner.folded;
+        innerBranches += inner.branches;
+        continue;
       }
     }
     // 4. A selection on a decided condition.
@@ -453,20 +638,15 @@ function reduce(
       decidedNew = true;
     }
   }
-  if (decidedNew) return reduceWith(g, bound, unknownObjects, freshValue, freshNode, taken);
+  if (decidedNew) return reduceWith(g, ctx, taken);
 
-  return finish(g, out, alias, tokenAlias, known, bound, unknownObjects, folded, taken, branchOf);
+  const done = finish(g, out, alias, tokenAlias, known, ctx, lateObject, folded);
+  for (const p of conflicts) done.conflicts.add(p);
+  return { ...done, branches: done.branches + innerBranches };
 }
 
 /** `reduce`, with the branches already decided. */
-function reduceWith(
-  g: DucGraph,
-  bound: ReadonlyMap<number, Literal>,
-  unknownObjects: ReadonlySet<number>,
-  freshValue: () => ValueId,
-  freshNode: () => NodeId,
-  decided: ReadonlyMap<string, "t" | "e">,
-): Attempt {
+function reduceWith(g: DucGraph, ctx: Context, decided: ReadonlyMap<string, "t" | "e">): Attempt {
   // Repeat the walk with the decisions fixed from the start: the sides not taken are skipped, so
   // what only they computed is never made, and a condition decided only now decides its branch.
   const branches = (g.branches ?? []).filter((b) => !decided.has(b.id));
@@ -478,16 +658,42 @@ function reduceWith(
       const { region: _drop, ...rest } = n;
       return [{ ...rest, ...(r !== undefined ? { region: r } : {}) } as DucNode];
     }),
-    branches: branches.map((b) => {
+    // A branch on a side not taken goes with that side.
+    branches: branches.flatMap((b) => {
       const w = inlineRegion(b.within, decided);
+      if (w === null) return [];
       const { within: _w, ...rest } = b;
-      return { ...rest, ...(w !== undefined && w !== null ? { within: w } : {}) } as DucBranch;
+      return [{ ...rest, ...(w !== undefined ? { within: w } : {}) } as DucBranch];
     }),
   };
   // Joins of a decided branch are selections on its condition: they fold in the next walk, since
   // the condition is known there.
-  const again = reduce(inlined, bound, unknownObjects, freshValue, freshNode);
+  const again = reduce(inlined, ctx);
   return { ...again, branches: again.branches + decided.size };
+}
+
+/**
+ * A closure's graph with some captures bound (rule 9): an object capture that escapes inside is
+ * left a capture, since a closure shares the one object across its calls, and the rest tried again.
+ * Undefined when no capture stays bound.
+ */
+function reduceCaptures(
+  closure: DucGraph,
+  captures: ReadonlyMap<number, Literal>,
+): { graph: DucGraph; folded: number; branches: number; bound: ReadonlySet<number> } | undefined {
+  const bound = new Map(captures);
+  while (bound.size > 0) {
+    const r = settle(closure, bound, false);
+    if (r.unknownObjects.size === 0)
+      return {
+        graph: r.graph,
+        folded: r.folded,
+        branches: r.branches,
+        bound: new Set(bound.keys()),
+      };
+    for (const p of r.unknownObjects) bound.delete(p);
+  }
+  return undefined;
 }
 
 /** A region with the decided branches inlined; null when it lies on a side not taken. */
@@ -515,12 +721,12 @@ function finish(
   alias: Map<ValueId, ValueId>,
   tokenAlias: Map<ValueId, ValueId>,
   known: Map<ValueId, { value: unknown; param?: number }>,
-  bound: ReadonlyMap<number, Literal>,
-  unknownObjects: ReadonlySet<number>,
+  ctx: Context,
+  lateObject: ReadonlyMap<number, ValueId>,
   folded: number,
-  _taken: Map<string, "t" | "e">,
-  _branchOf: Map<string, DucBranch>,
 ): Attempt {
+  const { bound, unknownObjects, lastUse } = ctx;
+  const conflicts = new Set<number>();
   const resolve = (v: ValueId): ValueId => {
     let x = v;
     for (let i = 0; i < 64 && alias.has(x); i++) x = alias.get(x) as ValueId;
@@ -543,7 +749,26 @@ function finish(
     );
     return { ...n, inputs } as DucNode;
   });
-  const obs = g.obs.map((v) => resolve(v));
+  const objectOf = (v: ValueId): number | undefined => {
+    const k = known.get(v);
+    return k?.param !== undefined && isObjectLike(k.value) ? k.param : undefined;
+  };
+  // A bound object returned as its last use is returned as its late object.
+  const obs = g.obs.map((v0) => {
+    const v = resolve(v0);
+    const p = objectOf(v);
+    if (p === undefined || lastUse.get(p) !== "obs") return v;
+    const late = lateObject.get(p);
+    if (late === undefined || known.get(v)?.value !== bound.get(p)) {
+      conflicts.add(p);
+      return v;
+    }
+    return late;
+  });
+
+  // A branch's condition through the aliases too: a condition that was itself a folded selection is
+  // the value it chose, as its joins' conditions are.
+  const branches = (g.branches ?? []).map((b) => ({ ...b, cond: resolve(b.cond) }));
 
   // 5. Drop what nothing reaches: a node is kept when an output is read by a kept node or observed,
   // or when it is ordered on the heap (a call, a write, a read that may run a getter), a loop, or a
@@ -560,7 +785,7 @@ function finish(
     const used = new Set<ValueId>(obs);
     for (const n of nodes)
       if (live.has(n) || keep(n)) for (const v of n.inputs) used.add(v as ValueId);
-    for (const b of g.branches ?? []) used.add(b.cond);
+    for (const b of branches) used.add(b.cond);
     const next = new Set(
       nodes.filter((n) => keep(n) || n.outputs.some((v) => used.has(v as ValueId))),
     );
@@ -581,23 +806,25 @@ function finish(
   );
 
   // A bound object a kept node still takes as an input, other than its own construction, escaped.
-  const escaped = new Set<number>();
-  const objectValues = new Map<ValueId, number>();
-  for (const [v, k] of known)
-    if (k.param !== undefined && isObjectLike(k.value)) objectValues.set(v, k.param);
+  const escaped = new Map<number, string[]>();
+  const escapes = (p: number, use: string): void => {
+    if (unknownObjects.has(p) || !bound.has(p)) return;
+    const uses = escaped.get(p) ?? [];
+    if (!uses.includes(use)) uses.push(use);
+    escaped.set(p, uses);
+  };
   for (const n of nodes)
     for (const v of n.inputs) {
-      const p = objectValues.get(v as ValueId);
-      if (p !== undefined && !unknownObjects.has(p) && bound.has(p)) escaped.add(p);
+      const p = objectOf(v as ValueId);
+      if (p !== undefined) escapes(p, n.id);
     }
   for (const v of obs) {
-    const p = objectValues.get(v);
-    if (p !== undefined && !unknownObjects.has(p)) escaped.add(p);
+    const p = objectOf(v);
+    if (p !== undefined) escapes(p, "obs");
   }
 
   const usedValues = new Set<ValueId>();
   for (const n of nodes) for (const v of n.outputs) usedValues.add(v as ValueId);
-  const branches = g.branches ?? [];
   const { branches: _unused, ...rest } = g;
   const graph: DucGraph = {
     ...rest,
@@ -606,7 +833,7 @@ function finish(
     values: [...usedValues],
     ...(branches.length > 0 ? { branches } : {}),
   };
-  return { graph, folded, branches: 0, escaped };
+  return { graph, folded, branches: 0, escaped, conflicts };
 }
 
 /** Operations with an effect even when unordered (a throw, a call, a write). */

@@ -119,6 +119,61 @@ date-fns 4.1.0 (graph nodes of the root's own function, links it still reads):
 So the two cases the record expected to pay do, at the graph; `isUUID` pays nothing (a call, where
 the record expected a comparison) and `isURL` none, as expected.
 
+## Amendment 1 (2026-12-16, #2022): captures, a last use, array readers
+
+The step-2 numbers left `isURL`. Its options go through `merge` (rule 7 below, not built yet), and
+even with `merge` folded, nothing more folded: the object is captured by the `cleanUpProtocol`
+closure, passed to `isFQDN`, and read by `protocols.indexOf`, and each of those is an escape under
+rule 2. The rules proposed on #2022 for these, in the order they are built:
+
+9. **Captures.** A closure node that captures a bound object, or a primitive the reduction made,
+   has that capture bound in the closure's own graph and reduced there by the same rules; the
+   closure no longer captures it. An object the closure writes or passes on stays a capture: a
+   closure shares the one object across its calls, so a copy per call would not be the same.
+10. **A last use.** A bound object that escapes at exactly one use (a call it is passed to, a value
+    stored, the return) is made once from its literal, at the top of the function. That use, and
+    every use not ordered before it on the heap, take the object made; the reads ordered before it
+    fold, since nothing else holds the object and so nothing could have changed it yet. A closure
+    made before that use folds its captured object (rule 9) only when its every use is a call of it
+    ordered before the use. A nested object that a use at or after it takes would be a copy, not the
+    object's own field: then the object stays unknown. Rule 10 is kept only where the result is
+    smaller for it.
+11. **Array readers.** A method of `Array.prototype` that only reads its receiver and returns a
+    primitive (`indexOf`, `lastIndexOf`, `includes`, `join`), read from a bound array and only
+    called, is called on a copy of the array, so it is no use of the bound array.
+8. *(next)* **Module constants**: a module statement that declares a literal and is never written
+   is read as that literal (validator's `uuid` table, `default_url_options`).
+7. *(next)* **Pure calls on literal arguments**: a call whose callee is a linked atom the
+   derivation can run, on literal arguments, folds to its result when the result is a literal
+   (`merge(options, default_url_options)`).
+
+Rules 1–4 now also hold where they did not:
+
+- A read of a member the bound value inherits (`a.indexOf`, `o.toString`, `"toString" in o`) no
+  longer folds to `undefined` / `false`; an absent one still does.
+- A branch whose condition was itself a decided selection (`if (o.a ? x : y)`, `if (o.a && x)`)
+  keeps its joins. Its condition is now the value the selection chose, as its joins' conditions
+  are. Before, the result did not emit.
+- A branch lying on a side not taken is dropped with that side. Before, it was moved to the top
+  level with a condition nothing made.
+
+The reducer is `duc/specialize@2`.
+
+### Measured (validator 13.15.35, function nodes, differential check on 16 URLs)
+
+| Root, bindings | Before (`@1`) | After (`@2`) |
+|---|---|---|
+| `isNumeric`, `{no_symbols: true}` | 32 → 9 | 32 → 9 |
+| `isUUID`, `4` | 21 → 14 | 21 → 14 |
+| `isURL`, `{protocols: ['https'], require_protocol: true}` | 390 → 395 (merge) | 390 → 395 (merge) |
+| `isURL` with `merge` folded by hand (what rule 7 would give), the merged options bound | 385 → 401, 2 folded | **385 → 343**, 46 folded, 9 branches |
+
+With `merge` folded, the closure's link to `_includesString` drops. `_checkHost` and `_isFQDN`
+stay: `options.host_blacklist` is read after `isFQDN(host, options)`, which may change the object
+it is given, so that read is not folded. The simulation posted on #2022 (319 nodes) folded that read
+too, and so was not exact; 343 is the exact number. Nothing changes for the three roots as they
+are until rules 8 and 7 are built.
+
 **The closure is now emitted for these roots (#2022 step 4, lane:native).** Each of them is a
 definition inside a CommonJS module (Babel's and date-fns's output) that reads the module's
 bindings (`_assertString`, `_index`). The specialized root is a new atom that reads them from
