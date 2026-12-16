@@ -69,7 +69,7 @@ extern "C" int yk_twice(int x) { return x * 2; }
     expect(r.initializers?.length).toBeGreaterThan(0);
     const linked = linkRaised(r);
     expect(linked.uninitialized).toHaveLength(r.initializers?.length ?? 0);
-    expect(linked.uninitialized[0]?.reason).toMatch(/no atom or leaf for/);
+    expect(linked.uninitialized[0]?.reason).toMatch(/^calls .*, which was refused$/);
     expect(linked.call("yk_twice", 21)).toBe(42);
   }, 900_000);
 

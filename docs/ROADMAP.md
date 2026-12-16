@@ -79,8 +79,12 @@ connected to the product. **Open** means not built.
    reaches has each bool 0 or 1. A record's union of numbers alone and its integer
    bit-fields are its random bytes, a reference member or a lambda's capture by reference a
    buffer, and a lambda's closure is passed as its captures. A function that takes a record with a
-   union that can hold a pointer or a bool, or reaches other code not raised with it (a compiled
-   C++ standard library's iostreams), has none yet. Two pointers to elements of one size, one
+   union that can hold a pointer or a bool, or a stream (`FILE *`, whose bytes are its C library's
+   own), has none yet. One that reaches code not raised with it (a function its program
+   provides, a refused one) has the vectors whose calls do not get there: a call that does is
+   outside the model and is not one, nor is a call the model does not finish within its budget.
+   What the original prints is not taken for its result, and a call that ends the process is not
+   a vector. Two pointers to elements of one size, one
    after the other, are also called as a range, the second whole elements past the first. A call
    that writes past what it allocates crashes, as one past its buffers does, and is not a vector.
    A member of a class template that libstdc++ compiles once
