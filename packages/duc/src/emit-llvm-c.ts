@@ -659,7 +659,7 @@ const HELPERS = [
   "}",
   "define internal double @__ykc_trunc(double %x) alwaysinline nounwind {",
   "  %a = call double @llvm.fabs.f64(double %x)",
-  "  %int = fcmp ult double %a, 0x4330000000000000",
+  "  %int = fcmp olt double %a, 0x4330000000000000",
   "  %i = fptosi double %x to i64",
   "  %f = sitofp i64 %i to double",
   "  %z = call double @llvm.copysign.f64(double %f, double %x)",
