@@ -128,6 +128,18 @@ export interface ModulePart {
 const graphsOf = (a: ClosureAtom): readonly DucGraph[] =>
   a.parts !== undefined ? a.parts.map((p) => p.graph) : [a.graph];
 
+/**
+ * The free names a module of its own's functions write (#2128), which they may do once its block has
+ * ended: a function statement's own writes, and those of each function its statements make. A write
+ * a statement makes as the block runs is not one.
+ */
+const laterWrites = (a: ClosureAtom): string[] =>
+  (a.parts ?? [{ kind: "statement" as const, graph: a.graph }]).flatMap((p) =>
+    p.kind === "function"
+      ? writtenFreeNames(p.graph)
+      : p.graph.nodes.flatMap((n) => (n.closure !== undefined ? writtenFreeNames(n.closure) : [])),
+  );
+
 /** What a free name an atom reads from a module of its own is (#1832): a binding, or its exports. */
 export type ClosureRead =
   | { readonly binding: { readonly module: string; readonly name: string } }
@@ -247,6 +259,18 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
     if (a.module !== undefined) {
       for (const n of moduleDeclares(a) ?? []) own.add(n);
       for (const n of Object.keys(a.module.exports ?? {})) own.add(n);
+      // An ES import is read once its exporter has run (#2128): a binding a function of the
+      // exporter assigns later is not read live yet.
+      for (const i of a.module.imports ?? []) {
+        if (!("binding" in i.read)) continue;
+        const { module, name } = i.read.binding;
+        const m = closure.atoms.find((b) => b.name === module);
+        if (m !== undefined && (cellHeld(m.graph, name) || laterWrites(m).includes(name)))
+          throw new ClosureEmitError(
+            target,
+            `${a.name} imports ${name} of ${module}, which a function of that module assigns: an import of it is not read live yet`,
+          );
+      }
       continue;
     }
     if (a.binding !== undefined && !names.has(a.binding.module))
@@ -270,7 +294,7 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
       // A name a closure of the module assigns is held in a cell: what the module gives for it is
       // its value when the module ran, not the cell, so a read from outside would be stale. The
       // backends that read it live (withCells) take it; the others refuse it.
-      if (cellHeld(m.graph, r.binding.name) && !(LIVE_CELLS.has(target) && cellsLive(m)))
+      if (cellHeld(m.graph, r.binding.name) && !(LIVE_CELLS.has(target) && cellsLive(m, target)))
         throw new ClosureEmitError(
           target,
           `${a.name} reads ${n} of ${r.binding.module}, which a function of that module assigns: read from outside the module, it is not read live yet`,
@@ -284,20 +308,22 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
   for (const e of closure.exports)
     if (!bound.has(e) && !own.has(e))
       throw new ClosureEmitError(target, `the export ${e} is not in the closure`);
-  return LIVE_CELLS.has(target) ? withCells(closure) : closure;
+  return LIVE_CELLS.has(target) ? withCells(closure, target) : closure;
 }
 
 /** The backends that read a module's cell-held names live from outside it (#2022). */
 const LIVE_CELLS: ReadonlySet<EmitTarget> = new Set(["ts", "llvm", "native"]);
 
 /**
- * Whether a module's cell-held names can be read live from outside it: a CommonJS module of its own
- * stored as one statement, whose declared values only its loader's getters (TypeScript) or its
- * bindings (native) give out. A module stored as its statements reads its names across them, and an
- * ES module exports its bindings itself: neither is rewritten.
+ * Whether a module's cell-held names can be read live from outside it: a module of its own stored
+ * as one statement, whose declared values only its loader's getters (TypeScript) or its bindings
+ * (native) give out, an ES module's namespace too (#2128), which native links itself. A module stored
+ * as its statements reads its names across them: it is not rewritten.
  */
-const cellsLive = (m: ClosureAtom): boolean =>
-  m.module !== undefined && m.module.esm === undefined && m.parts === undefined;
+const cellsLive = (m: ClosureAtom, target: EmitTarget): boolean =>
+  m.module !== undefined &&
+  m.parts === undefined &&
+  (m.module.esm === undefined || target === "ts");
 
 /**
  * The closure with each module's cell-held names that the closure reads from outside it bound to
@@ -305,11 +331,11 @@ const cellsLive = (m: ClosureAtom): boolean =>
  * from it when the module ends, and `cells` names them, for a read from outside to read the cell's
  * value where it is read. Only the emitted copy changes: the stored graph and its identity do not.
  */
-function withCells(closure: GraphClosure): GraphClosure {
+function withCells(closure: GraphClosure, target: EmitTarget): GraphClosure {
   const read = bindingReads(closure);
   let changed = false;
   const atoms = closure.atoms.map((m) => {
-    if (!cellsLive(m)) return m;
+    if (!cellsLive(m, target)) return m;
     const names = [...(read.get(m.name) ?? [])].filter((n) => cellHeld(m.graph, n)).sort();
     if (names.length === 0) return m;
     changed = true;
@@ -338,7 +364,9 @@ function boundToCells(g: DucGraph, names: readonly string[]): DucGraph {
 
 /**
  * Whether a module statement's declared name is held in a cell (the lifter's `{ value }` object,
- * for a binding a closure assigns): its declared value is the cell's value read when it ends.
+ * for a binding a closure reads or assigns) that a function the module makes writes: its declared
+ * value is the cell's value read when the module ends, which that function may change later. A cell
+ * only the module's own statements write holds, when they end, the value it keeps (#2128).
  */
 function cellHeld(g: DucGraph, name: string): boolean {
   const k = (declaredNamesOf(g) ?? []).indexOf(name);
@@ -347,11 +375,36 @@ function cellHeld(g: DucGraph, name: string): boolean {
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
   const declares = producer.get(g.obs[0] as string);
   const value = producer.get(declares?.inputs[k] as string);
+  const cell = value?.inputs[0] as string;
   return (
     value?.kind === "op" &&
     value.label === ".value" &&
-    producer.get(value.inputs[0] as string)?.label === 'object:["value"]'
+    producer.get(cell)?.label === 'object:["value"]' &&
+    writtenInside(g, cell, false)
   );
+}
+
+/** Whether a function `g` makes (or `g` itself, `inside` one) writes the cell `cell` (#2128). */
+function writtenInside(g: DucGraph, cell: string, inside: boolean): boolean {
+  // The cell as each loop's body reads it.
+  const same = new Set([cell]);
+  for (const n of g.nodes) {
+    if (n.loop !== undefined) {
+      const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
+      n.loop.invariant.forEach((v, j) => {
+        if (same.has(n.inputs[offset + j] as string)) same.add(v);
+      });
+    }
+    if (inside && n.kind === "op" && n.label === ".value=" && same.has(n.inputs[0] as string))
+      return true;
+    const f = n.closure;
+    if (
+      f !== undefined &&
+      n.inputs.some((v, j) => same.has(v) && writtenInside(f, f.values[j] as string, true))
+    )
+      return true;
+  }
+  return false;
 }
 
 /** Runs an emitter, its refusal as the backend's. */
@@ -558,7 +611,9 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
             [...new Set([...(declares ?? []), ...imported])],
             readFromOutside.get(a.name) ?? new Set(),
             new Set(a.cells ?? []),
-            new Set(graphsOf(a).flatMap((g) => writtenFreeNames(g))),
+            // A name a function writes, which may run once the block has ended (#2128): a write the
+            // block makes as it runs is in the value the block ends with.
+            new Set(laterWrites(a)),
             // An ES module's requests run first, in its order, then its imports read them, as in
             // its loader (#1882).
             [
