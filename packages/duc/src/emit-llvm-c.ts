@@ -1,0 +1,1929 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Raised C, lowered freestanding (#2153, DEC-DUC-TYPED-NATIVE-001 "Freestanding"): the atoms
+ * `raise-c` shaves, each value at its machine type, with no call into the native runtime. The native
+ * runtime's own atoms (`yk.c` shaved) lower this way: the boxed lowering (emit-llvm-boxed.ts) is code
+ * that calls the runtime, and the runtime cannot run on itself.
+ *
+ * Raised C has a regular shape, and every value of it has a type a machine has:
+ * - a number is a `double` (C's integers are numbers kept in range by `| 0`, `>>> 0`, the leaves);
+ * - a BigInt is an `i128`: C's 64-bit integers, which `__ykU64` / `__ykI64` wrap. A BigInt operation
+ *   whose result may not fit 127 bits keeps its low bits only (`+`, `-`, `*`, `<<`, `&`, `|`, `^`
+ *   are exact modulo 2^128), and a use that needs the whole value (a comparison, `>>`, `/`, `%`,
+ *   `Number`, a call's argument, the result) of such a value is refused;
+ * - a boolean is an `i1`; `undefined` (a void function's result, a variable read before C wrote
+ *   it) is no value.
+ * The leaves are machine operations on real memory: `__ykLoad*` / `__ykStore*` are loads and stores
+ * at the address, `__ykAlloc` / `__ykFree` a function's frame (its locals whose address is taken),
+ * `__ykData` constant data, `__ykStatic` a global. A call of another atom is a direct call.
+ *
+ * Anything else is refused, with the reason (`CLoweringError`), and so is every atom that calls a
+ * refused one: there is no boxed value to fall back on. Each atom is also exported under its C
+ * name with the C calling convention of its signature (`CSignature`), as the compiled C exports it.
+ */
+import { bodyPathOf, joinOwners, sidePath } from "./line-form.js";
+import { liftAtom } from "./lift.js";
+import { ecmaScriptView } from "./ops.js";
+import { loweringView } from "./ordering.js";
+import { paramIndex } from "./params.js";
+import type { CSignature, StaticDef } from "./raise-c.js";
+import { type ScopeItem, scopePlanner } from "./scopes.js";
+import type { DucBranch, DucGraph, DucLoop, DucNode, ValueId } from "./types.js";
+
+export class CLoweringError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CLoweringError";
+  }
+}
+
+/** A raised C function: its TypeScript over the memory leaves, and its C signature. */
+export interface RaisedCAtom {
+  readonly source: string;
+  readonly signature?: CSignature;
+}
+
+export interface FreestandingModule {
+  /** The module's text (`.ll`): the lowered atoms, their C entry points, statics and data. */
+  readonly ir: string;
+  /** The atoms lowered, by name, each exported under its C name where it has a signature. */
+  readonly lowered: readonly string[];
+  /** The atoms refused, with the reason: their own, or the refused atom they call. */
+  readonly refused: ReadonlyMap<string, string>;
+}
+
+/** An element of constant data: a number, or the address of a symbol (another datum, a static,
+ * a function's C entry point). */
+type DataValue = number | bigint | { readonly ref: string };
+
+/** One atom lowered: its function, and what it needs of the module. */
+interface Lowered {
+  readonly text: string;
+  readonly calls: ReadonlySet<string>;
+  readonly addresses: ReadonlySet<string>;
+  readonly statics: ReadonlySet<string>;
+}
+
+/** A value's machine type; `undef` is `undefined`, which has none. */
+type T = "double" | "i128" | "i1" | "undef";
+
+/** An atom's own signature, as its TypeScript declares it. */
+interface Header {
+  readonly params: readonly T[];
+  readonly result: T;
+}
+
+/** The bits a value of a C kind needs, as a signed integer; 1024 for a double (not known). */
+const KIND_BITS: Readonly<Record<string, number>> = {
+  i8: 8,
+  u8: 9,
+  i16: 16,
+  u16: 17,
+  i32: 32,
+  u32: 33,
+  i64: 64,
+  u64: 65,
+  // An address: below 2^53, as a number holds it exactly; as an integer, a u64.
+  ptr: 65,
+};
+const UNKNOWN = 1024;
+
+/** One of the machine's externals a raised function may call, which no atom defines: the system
+ * call (the system module's `yk_sys`, `native-system.ts`) and what LLVM's intrinsics are. */
+interface MachineExternal {
+  readonly result: [T, number];
+}
+const MACHINE: Readonly<Record<string, MachineExternal>> = {
+  yk_sys: { result: ["i128", 64] },
+  copysign: { result: ["double", UNKNOWN] },
+  __builtin_frame_address: { result: ["double", KIND_BITS.ptr as number] },
+  // The machine's own control, as nolibc.h declares it (each architecture's assembly).
+  setjmp: { result: ["double", 32] },
+  longjmp: { result: ["undef", 0] },
+  yk_switch: { result: ["undef", 0] },
+  yk_resume: { result: ["undef", 0] },
+};
+
+/** The machine types of a C kind at the C calling convention, and its extension attribute. */
+const C_ABI: Readonly<Record<string, { readonly ty: string; readonly ext: string }>> = {
+  i8: { ty: "i8", ext: "signext" },
+  u8: { ty: "i8", ext: "zeroext" },
+  i16: { ty: "i16", ext: "signext" },
+  u16: { ty: "i16", ext: "zeroext" },
+  i32: { ty: "i32", ext: "" },
+  u32: { ty: "i32", ext: "" },
+  i64: { ty: "i64", ext: "" },
+  u64: { ty: "i64", ext: "" },
+  ptr: { ty: "ptr", ext: "" },
+  f64: { ty: "double", ext: "" },
+  f32: { ty: "float", ext: "" },
+};
+
+/** The load and store leaves: the bytes, and how a value of it is read. */
+const LOADS: Readonly<Record<string, { readonly ty: string; readonly as: "u" | "i64" | "f" }>> = {
+  __ykLoad8: { ty: "i8", as: "u" },
+  __ykLoad16: { ty: "i16", as: "u" },
+  __ykLoad32: { ty: "i32", as: "u" },
+  __ykLoad64: { ty: "i64", as: "i64" },
+  __ykLoadF64: { ty: "double", as: "f" },
+  __ykLoadF32: { ty: "float", as: "f" },
+};
+const STORES: Readonly<Record<string, { readonly ty: string; readonly as: "int" | "i64" | "f" }>> =
+  {
+    __ykStore8: { ty: "i8", as: "int" },
+    __ykStore16: { ty: "i16", as: "int" },
+    __ykStore32: { ty: "i32", as: "int" },
+    __ykStore64: { ty: "i64", as: "i64" },
+    __ykStoreF64: { ty: "double", as: "f" },
+    __ykStoreF32: { ty: "float", as: "f" },
+  };
+/** The other leaves this lowering takes (the memory model's and the conversions'). */
+const LEAVES = new Set([
+  ...Object.keys(LOADS),
+  ...Object.keys(STORES),
+  "__ykU64",
+  "__ykI64",
+  "__ykNumToBig",
+  "__ykBigToF64",
+  "__ykBigToU32",
+  "__ykBigToI32",
+  "__ykI32Mul",
+  "__ykF64ToI64",
+  "__ykF32",
+  "__ykF64Bits",
+  "__ykF64FromBits",
+  "__ykAlloc",
+  "__ykFree",
+  "__ykData",
+  "__ykStatic",
+  "__ykFnAddr",
+]);
+/** The bytes and machine type of an element of constant data, by its kind. */
+const DATA_KINDS: Readonly<Record<string, string>> = {
+  i8: "i8",
+  u8: "i8",
+  i16: "i16",
+  u16: "i16",
+  i32: "i32",
+  u32: "i32",
+  i64: "i64",
+  u64: "i64",
+  f64: "double",
+  f32: "float",
+};
+
+const COMPARE_F: Readonly<Record<string, string>> = {
+  "<": "olt",
+  ">": "ogt",
+  "<=": "ole",
+  ">=": "oge",
+  "===": "oeq",
+  "==": "oeq",
+  "!==": "une",
+  "!=": "une",
+};
+const COMPARE_I: Readonly<Record<string, string>> = {
+  "<": "slt",
+  ">": "sgt",
+  "<=": "sle",
+  ">=": "sge",
+  "===": "eq",
+  "==": "eq",
+  "!==": "ne",
+  "!=": "ne",
+};
+const ARITH_F: Readonly<Record<string, string>> = {
+  "+": "fadd",
+  "-": "fsub",
+  "*": "fmul",
+  "/": "fdiv",
+};
+
+/** A double as LLVM writes it exactly: its IEEE bits in hexadecimal. */
+function doubleConstant(x: number): string {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, x);
+  return `0x${view.getBigUint64(0).toString(16).toUpperCase().padStart(16, "0")}`;
+}
+
+/** A float (C's `float`) as LLVM writes it: the double it widens to, exactly. */
+const floatConstant = (x: number): string => doubleConstant(Math.fround(x));
+
+/** The signed bits an integer needs. */
+function bitsOf(x: bigint): number {
+  const m = x < 0n ? -x - 1n : x;
+  return m.toString(2).length + 1;
+}
+
+/** The atom's internal symbol, and its C entry point's. */
+const internal = (name: string): string => `@"c.${name}"`;
+const external = (name: string): string => `@"${name}"`;
+/** A static's symbol: a unit's own (`unit:name`) is the module's; a C global of external linkage
+ * (a key with no unit) is its C name, which other objects link. */
+const staticSymbol = (key: string): string =>
+  key.includes(":") ? `@"s.${key}"` : `@"${key}"`;
+
+/** An atom's own parameter and result types, from its TypeScript's declaration. */
+function headerOf(source: string): Header {
+  const m = /export function f\(([^)]*)\)\s*:\s*(\w+)/.exec(source);
+  if (m === null) throw new CLoweringError("its declaration is not a raised function's");
+  const of = (t: string): T => {
+    if (t === "number") return "double";
+    if (t === "bigint") return "i128";
+    if (t === "boolean") return "i1";
+    if (t === "void" || t === "undefined") return "undef";
+    throw new CLoweringError(`a ${t} has no machine type`);
+  };
+  const params = (m[1] as string)
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p) => p !== "")
+    .map((p) => of(p.split(":")[1]?.trim() ?? ""));
+  return { params, result: of(m[2] as string) };
+}
+
+/**
+ * The raised atoms lowered freestanding, as one module. `exports` names the atoms to export under
+ * their C names (by default every atom lowered that has a signature).
+ */
+export function emitFreestandingC(
+  atoms: ReadonlyMap<string, RaisedCAtom>,
+  statics: ReadonlyMap<string, StaticDef> = new Map(),
+  options: { readonly exports?: ReadonlySet<string> } = {},
+): FreestandingModule {
+  const headers = new Map<string, Header>();
+  const refused = new Map<string, string>();
+  for (const [name, a] of atoms) {
+    try {
+      headers.set(name, headerOf(a.source));
+    } catch (e) {
+      refused.set(name, (e as Error).message);
+    }
+  }
+  const shared = new Shared(atoms, headers, statics);
+  const bodies = new Map<string, Lowered>();
+  for (const [name, a] of atoms) {
+    if (refused.has(name)) continue;
+    try {
+      bodies.set(name, lowerAtom(name, a, shared));
+    } catch (e) {
+      if (!(e instanceof CLoweringError)) throw e;
+      refused.set(name, e.message);
+    }
+  }
+  const entered = (n: string): boolean =>
+    cEntry(n, atoms.get(n)?.signature, headers.get(n) as Header) !== undefined;
+  /** Why a function's address cannot be taken: its C entry point is not there. */
+  const unaddressable = (f: string): string | undefined =>
+    refused.has(f)
+      ? `${f}, which is refused`
+      : !bodies.has(f)
+        ? `${f}, not here`
+        : entered(f)
+          ? undefined
+          : `${f}, which has no C entry point`;
+  /** Why a static cannot be made: its initializer's, or a static or function it points to. */
+  const staticProblem = (key: string, seen: Set<string>): string | undefined => {
+    if (seen.has(key)) return undefined;
+    seen.add(key);
+    const def = statics.get(key);
+    if (def === undefined) return undefined;
+    if (def.at !== undefined) return `${key} is placed by a link at ${def.at}`;
+    for (const it of def.init) {
+      if ("kind" in it && DATA_KINDS[it.kind] === undefined) return `${key} holds a ${it.kind}`;
+      if ("data" in it && DATA_KINDS[it.data.kind] === undefined)
+        return `${key} points to data of kind ${it.data.kind}`;
+      if ("fn" in it) {
+        const why = unaddressable(it.fn);
+        if (why !== undefined) return `${key} points to ${why}`;
+      }
+      if ("static" in it) {
+        const why = staticProblem(it.static, seen);
+        if (why !== undefined) return why;
+      }
+    }
+    return undefined;
+  };
+  // An atom that calls a refused one (or one not here), takes the address of one, or uses a static
+  // that cannot be made, is refused: there is nothing else to call.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [name, b] of bodies) {
+      if (refused.has(name)) continue;
+      const bad = [...b.calls].find((c) => refused.has(c) || !bodies.has(c));
+      const why =
+        bad !== undefined
+          ? refused.has(bad)
+            ? `it calls ${bad}, which is refused`
+            : `it calls ${bad}, not here`
+          : [...b.addresses].map((f) => unaddressable(f)).find((w) => w !== undefined) !== undefined
+            ? `it takes the address of ${[...b.addresses].map((f) => unaddressable(f)).find((w) => w !== undefined)}`
+            : [...b.statics].map((k) => staticProblem(k, new Set())).find((w) => w !== undefined);
+      if (why === undefined) continue;
+      refused.set(name, why.startsWith("it ") ? why : `the static ${why}`);
+      changed = true;
+    }
+  }
+  const lowered = [...bodies.keys()].filter((n) => !refused.has(n));
+  const { lines: globals, addressed } = shared.globals(
+    new Set(lowered.flatMap((n) => [...(bodies.get(n) as Lowered).statics])),
+  );
+  for (const n of lowered) for (const f of (bodies.get(n) as Lowered).addresses) addressed.add(f);
+  const exported = lowered.filter(
+    (n) =>
+      (options.exports === undefined || options.exports.has(n) || addressed.has(n)) && entered(n),
+  );
+  const texts = lowered.map((n) => (bodies.get(n) as Lowered).text);
+  // (Only the data the lowered functions and the statics name: a refused function's may name
+  // what is not here.)
+  const data = shared.dataNamedBy([...globals, ...texts].join("\n"));
+  const lines = [
+    "; yakcc freestanding lowering of raised C (#2153)",
+    'source_filename = "raised-c"',
+    "",
+    ...globals,
+    ...data,
+    "",
+    HELPERS,
+    "",
+    ...texts,
+    ...exported.map((n) => cEntry(n, atoms.get(n)?.signature, headers.get(n) as Header) as string),
+    // (The helpers declare their own intrinsics.)
+    ...[...shared.declarations].filter((d) => !HELPERS.includes(d)).sort(),
+    "",
+  ];
+  return { ir: lines.join("\n"), lowered, refused };
+}
+
+/** The module's state its atoms share: statics, constant data, the intrinsics they declare. */
+class Shared {
+  readonly declarations = new Set<string>();
+  private readonly data = new Map<string, string>();
+  constructor(
+    readonly atoms: ReadonlyMap<string, RaisedCAtom>,
+    readonly headers: ReadonlyMap<string, Header>,
+    readonly statics: ReadonlyMap<string, StaticDef>,
+  ) {}
+
+  /** Constant data of a kind: one global per distinct content. */
+  dataOf(kind: string, values: readonly DataValue[]): string {
+    const ty = DATA_KINDS[kind];
+    if (ty === undefined) throw new CLoweringError(`constant data of kind ${kind}`);
+    const show = (v: DataValue): string => (typeof v === "object" ? v.ref : String(v));
+    const key = `${kind}:${values.map(show).join(",")}`;
+    let name = this.data.get(key);
+    if (name === undefined) {
+      name = `@"d.${this.data.size}"`;
+      this.data.set(key, name);
+      const refs = values.some((v) => typeof v === "object");
+      // (An address in the data: a word, the symbol's, which only a 64-bit kind holds.)
+      if (refs && elementSize(ty) !== 8)
+        throw new CLoweringError(`an address in constant data of kind ${kind}`);
+      const items = values.map((v) =>
+        typeof v === "object" ? `ptr ${v.ref}` : `${ty} ${elementConstant(ty, v)}`,
+      );
+      const declared = refs
+        ? `${name} = private unnamed_addr constant <{ ${values.map((v) => (typeof v === "object" ? "ptr" : ty)).join(", ")} }> <{ ${items.join(", ")} }>, align 8`
+        : `${name} = private unnamed_addr constant [${values.length} x ${ty}] [${items.join(", ")}], align ${elementSize(ty)}`;
+      this.data.set(`\0${name}`, declared);
+    }
+    return name;
+  }
+
+  /** The globals: each static used (and those its initializer points to), each constant datum. */
+  globals(used: ReadonlySet<string>): { lines: string[]; addressed: Set<string> } {
+    const out: string[] = [];
+    const addressed = new Set<string>();
+    const done = new Set<string>();
+    const pending = [...used];
+    while (pending.length > 0) {
+      const key = pending.pop() as string;
+      if (done.has(key)) continue;
+      done.add(key);
+      const def = this.statics.get(key);
+      if (def === undefined) {
+        // Another unit's: the linker's.
+        out.push(`${staticSymbol(key)} = external global i8`);
+        continue;
+      }
+      if (def.at !== undefined)
+        throw new CLoweringError(`the static ${key} is placed by a link at ${def.at}`);
+      const fields: string[] = [];
+      let at = 0;
+      const items = [...def.init].sort((a, b) => a.offset - b.offset);
+      for (const it of items) {
+        if (it.offset < at) throw new CLoweringError(`the static ${key}'s initializer overlaps`);
+        if (it.offset > at) fields.push(`[${it.offset - at} x i8] zeroinitializer`);
+        if ("kind" in it) {
+          const ty = DATA_KINDS[it.kind];
+          if (ty === undefined) throw new CLoweringError(`a static of kind ${it.kind}`);
+          fields.push(`${ty} ${elementConstant(ty, it.value)}`);
+          at = it.offset + elementSize(ty);
+        } else if ("static" in it) {
+          pending.push(it.static);
+          fields.push(`ptr getelementptr (i8, ptr ${staticSymbol(it.static)}, i64 ${it.addend})`);
+          at = it.offset + 8;
+        } else if ("fn" in it) {
+          addressed.add(it.fn);
+          fields.push(`ptr ${external(it.fn)}`);
+          at = it.offset + 8;
+        } else {
+          fields.push(`ptr ${this.dataOf(it.data.kind, it.data.values)}`);
+          at = it.offset + 8;
+        }
+      }
+      if (def.size > at) fields.push(`[${def.size - at} x i8] zeroinitializer`);
+      const body = fields.length === 0 ? "zeroinitializer" : `<{ ${fields.join(", ")} }>`;
+      const ty =
+        fields.length === 0 ? `[${def.size} x i8]` : `<{ ${fields.map(typeOfField).join(", ")} }>`;
+      const linkage = key.includes(":") ? "internal global" : "global";
+      out.push(`${staticSymbol(key)} = ${linkage} ${ty} ${body}, align ${def.align}`);
+    }
+    return { lines: out, addressed };
+  }
+
+  /** The constant data that `text` names, and that data names in turn. */
+  dataNamedBy(text: string): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const pending = [...text.matchAll(/@"d\.\d+"/g)].map((m) => m[0]);
+    while (pending.length > 0) {
+      const name = pending.pop() as string;
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const declared = this.data.get(`\0${name}`);
+      if (declared === undefined) continue;
+      out.push(declared);
+      for (const m of declared.slice(name.length).matchAll(/@"d\.\d+"/g)) pending.push(m[0]);
+    }
+    return out.sort();
+  }
+}
+
+/** A field's type, from its typed constant (`i32 7`, `ptr @x`, `[4 x i8] zeroinitializer`). */
+function typeOfField(field: string): string {
+  if (field.startsWith("[")) return field.slice(0, field.indexOf("]") + 1);
+  return field.slice(0, field.indexOf(" "));
+}
+
+function elementSize(ty: string): number {
+  return { i8: 1, i16: 2, i32: 4, i64: 8, float: 4, double: 8 }[ty] ?? 8;
+}
+
+/** A constant of an element type: an integer by its two's complement bits, a float exactly. */
+function elementConstant(ty: string, v: number | bigint): string {
+  if (ty === "double") return doubleConstant(Number(v));
+  if (ty === "float") return floatConstant(Number(v));
+  const bits = BigInt(elementSize(ty) * 8);
+  return BigInt.asIntN(Number(bits), BigInt(v)).toString();
+}
+
+/** An atom's C entry point: its C signature's arguments to the atom's, its result back. */
+function cEntry(name: string, sig: CSignature | undefined, h: Header): string | undefined {
+  if (sig === undefined) return undefined;
+  if (sig.params.length !== h.params.length) return undefined;
+  const abi = (k: string): { ty: string; ext: string } | undefined => C_ABI[k];
+  const params = sig.params.map(abi);
+  const ret = sig.ret === "void" ? { ty: "void", ext: "" } : abi(sig.ret);
+  if (ret === undefined || params.some((p) => p === undefined)) return undefined;
+  const body: string[] = [];
+  let t = 0;
+  const fresh = (): string => `%t${t++}`;
+  const op = (text: string): string => {
+    const r = fresh();
+    body.push(`  ${r} = ${text}`);
+    return r;
+  };
+  const args = sig.params.map((k, i) => {
+    const want = h.params[i] as T;
+    const p = `%p${i}`;
+    const ty = (params[i] as { ty: string }).ty;
+    if (want === "i128") {
+      if (ty !== "i64") return undefined;
+      return `i128 ${op(`${k === "i64" ? "sext" : "zext"} i64 ${p} to i128`)}`;
+    }
+    if (want !== "double") return undefined;
+    if (ty === "double") return `double ${p}`;
+    if (ty === "float") return `double ${op(`fpext float ${p} to double`)}`;
+    if (ty === "ptr")
+      return `double ${op(`uitofp i64 ${op(`ptrtoint ptr ${p} to i64`)} to double`)}`;
+    const signed = k.startsWith("i");
+    return `double ${op(`${signed ? "sitofp" : "uitofp"} ${ty} ${p} to double`)}`;
+  });
+  if (args.some((a) => a === undefined)) return undefined;
+  const call = `call ${h.result === "undef" ? "void" : h.result} ${internal(name)}(${args.join(", ")})`;
+  if (ret.ty === "void") {
+    body.push(`  ${call}`);
+    body.push("  ret void");
+  } else {
+    if (h.result === "undef") return undefined;
+    const r = op(call);
+    if (h.result === "i128") {
+      if (ret.ty !== "i64") return undefined;
+      body.push(`  ret i64 ${op(`trunc i128 ${r} to i64`)}`);
+    } else if (h.result === "double") {
+      if (ret.ty === "double") body.push(`  ret double ${r}`);
+      else if (ret.ty === "float") body.push(`  ret float ${op(`fptrunc double ${r} to float`)}`);
+      else if (ret.ty === "ptr")
+        body.push(`  ret ptr ${op(`inttoptr i64 ${op(`fptoui double ${r} to i64`)} to ptr`)}`);
+      else {
+        // An integer result is in its kind's range (the atom wraps it): ToInt32, then its width.
+        const i = op(`call i32 @__ykc_toint32(double ${r})`);
+        body.push(
+          ret.ty === "i32"
+            ? `  ret i32 ${i}`
+            : `  ret ${ret.ty} ${op(`trunc i32 ${i} to ${ret.ty}`)}`,
+        );
+      }
+    } else return undefined;
+  }
+  const head = sig.params
+    .map((_, i) => {
+      const p = params[i] as { ty: string; ext: string };
+      return `${p.ty}${p.ext === "" ? "" : ` ${p.ext}`} %p${i}`;
+    })
+    .join(", ");
+  return [
+    `define ${ret.ext === "" ? "" : `${ret.ext} `}${ret.ty} ${external(name)}(${head}) nounwind {`,
+    ...body,
+    "}",
+    "",
+  ].join("\n");
+}
+
+/**
+ * The integer helpers, written out: a native libm is no part of a freestanding program (`frem`,
+ * `llvm.trunc` and `llvm.floor` can be calls of it).
+ * - `__ykc_toint64`: a double's integer part modulo 2^64 (NaN and the infinities 0), from its bits
+ *   where it is 2^63 or more;
+ * - `__ykc_toint32`: ToInt32 (ECMA-262 7.1.6), the same modulo 2^32;
+ * - `__ykc_trunc`, `__ykc_floor`: Math.trunc and Math.floor, -0 and NaN kept.
+ */
+const HELPERS = [
+  "define internal i64 @__ykc_toint64(double %x) alwaysinline nounwind {",
+  "  %a = call double @llvm.fabs.f64(double %x)",
+  "  %small = fcmp olt double %a, 0x43E0000000000000",
+  "  %s = fptosi double %x to i64",
+  "  %b = bitcast double %x to i64",
+  "  %e0 = lshr i64 %b, 52",
+  "  %e = and i64 %e0, 2047",
+  "  %m0 = and i64 %b, 4503599627370495",
+  "  %m = or i64 %m0, 4503599627370496",
+  "  %sh = sub i64 %e, 1075",
+  "  %over = icmp uge i64 %sh, 64",
+  "  %shc = and i64 %sh, 63",
+  "  %v0 = shl i64 %m, %shc",
+  "  %v = select i1 %over, i64 0, i64 %v0",
+  "  %neg = icmp slt i64 %b, 0",
+  "  %nv = sub i64 0, %v",
+  "  %l = select i1 %neg, i64 %nv, i64 %v",
+  "  %r = select i1 %small, i64 %s, i64 %l",
+  "  ret i64 %r",
+  "}",
+  "define internal i32 @__ykc_toint32(double %x) alwaysinline nounwind {",
+  "  %w = call i64 @__ykc_toint64(double %x)",
+  "  %t = trunc i64 %w to i32",
+  "  ret i32 %t",
+  "}",
+  "define internal double @__ykc_trunc(double %x) alwaysinline nounwind {",
+  "  %a = call double @llvm.fabs.f64(double %x)",
+  "  %int = fcmp ult double %a, 0x4330000000000000",
+  "  %i = fptosi double %x to i64",
+  "  %f = sitofp i64 %i to double",
+  "  %z = call double @llvm.copysign.f64(double %f, double %x)",
+  "  %r = select i1 %int, double %z, double %x",
+  "  ret double %r",
+  "}",
+  "define internal double @__ykc_floor(double %x) alwaysinline nounwind {",
+  "  %t = call double @__ykc_trunc(double %x)",
+  "  %up = fcmp ogt double %t, %x",
+  "  %d = fsub double %t, 1.0",
+  "  %r = select i1 %up, double %d, double %t",
+  "  ret double %r",
+  "}",
+  // BigInt(x): an integer below 2^127 as is; a wider one as its low 128 bits, which is all a
+  // wider BigInt keeps here; anything else throws (a RangeError in JavaScript).
+  "define internal i128 @__ykc_numtobig(double %x) nounwind {",
+  "entry:",
+  "  %t = call double @__ykc_trunc(double %x)",
+  "  %int = fcmp oeq double %t, %x",
+  "  %a = call double @llvm.fabs.f64(double %x)",
+  "  %fin = fcmp one double %a, 0x7FF0000000000000",
+  "  %ok = and i1 %int, %fin",
+  "  br i1 %ok, label %go, label %bad",
+  "bad:",
+  "  call void @llvm.trap()",
+  "  unreachable",
+  "go:",
+  "  %small = fcmp olt double %a, 0x43E0000000000000",
+  "  %s0 = fptosi double %x to i64",
+  "  %s = sext i64 %s0 to i128",
+  "  %b = bitcast double %x to i64",
+  "  %e0 = lshr i64 %b, 52",
+  "  %e = and i64 %e0, 2047",
+  "  %m0 = and i64 %b, 4503599627370495",
+  "  %m1 = or i64 %m0, 4503599627370496",
+  "  %m = zext i64 %m1 to i128",
+  "  %sh = sub i64 %e, 1075",
+  "  %over = icmp uge i64 %sh, 128",
+  "  %shc0 = and i64 %sh, 127",
+  "  %shc = zext i64 %shc0 to i128",
+  "  %v0 = shl i128 %m, %shc",
+  "  %v = select i1 %over, i128 0, i128 %v0",
+  "  %neg = icmp slt i64 %b, 0",
+  "  %nv = sub i128 0, %v",
+  "  %l = select i1 %neg, i128 %nv, i128 %v",
+  "  %r = select i1 %small, i128 %s, i128 %l",
+  "  ret i128 %r",
+  "}",
+  // Number(x) of a BigInt: one that fits 64 bits by a conversion; a wider one by its top 64
+  // bits, the rest folded into the lowest so that it rounds as the whole value does, scaled.
+  "define internal double @__ykc_bigtof64(i128 %x) nounwind {",
+  "  %lo = trunc i128 %x to i64",
+  "  %sx = sext i64 %lo to i128",
+  "  %fits = icmp eq i128 %sx, %x",
+  "  %small = sitofp i64 %lo to double",
+  "  %neg = icmp slt i128 %x, 0",
+  "  %nx = sub i128 0, %x",
+  "  %u = select i1 %neg, i128 %nx, i128 %x",
+  "  %lz = call i128 @llvm.ctlz.i128(i128 %u, i1 false)",
+  "  %n = shl i128 %u, %lz",
+  "  %h0 = lshr i128 %n, 64",
+  "  %h = trunc i128 %h0 to i64",
+  "  %l = trunc i128 %n to i64",
+  "  %st = icmp ne i64 %l, 0",
+  "  %stz = zext i1 %st to i64",
+  "  %top = or i64 %h, %stz",
+  "  %f = uitofp i64 %top to double",
+  "  %lz64 = trunc i128 %lz to i64",
+  "  %k = sub i64 1087, %lz64",
+  "  %pb = shl i64 %k, 52",
+  "  %p = bitcast i64 %pb to double",
+  "  %m = fmul double %f, %p",
+  "  %ng = fneg double %m",
+  "  %big = select i1 %neg, double %ng, double %m",
+  "  %r = select i1 %fits, double %small, double %big",
+  "  ret double %r",
+  "}",
+  "declare i128 @llvm.ctlz.i128(i128, i1)",
+  "declare void @llvm.trap()",
+  "declare double @llvm.fabs.f64(double)",
+  "declare double @llvm.copysign.f64(double, double)",
+].join("\n");
+
+/** One atom lowered: its function's text, and the atoms it calls. */
+function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
+  const header = shared.headers.get(name) as Header;
+  let lifted: DucGraph;
+  try {
+    lifted = liftAtom(atom.source);
+  } catch (e) {
+    throw new CLoweringError(`it does not lift: ${(e as Error).message}`);
+  }
+  const source = ecmaScriptView(lifted);
+  if (source.mode !== undefined) throw new CLoweringError(`an ${source.mode} function`);
+  // A function has one result or none: a void function, or one whose end is never reached (a
+  // C function that ends by calling exit; that its end were reached is C's undefined behavior).
+  if (source.obs.length > 1) throw new CLoweringError("a function has one result");
+  const { graph: g, after } = loweringView(source);
+  const owners = joinOwners(g);
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  const alias = new Map<ValueId, ValueId>();
+  for (const loop of g.nodes.filter((n) => n.kind === "loop")) {
+    const rec = loop.loop;
+    if (rec === undefined) throw new CLoweringError(`the opaque loop ${loop.label ?? ""}`);
+    if (rec.iterate !== undefined) throw new CLoweringError("an iteration");
+    if (rec.cond === undefined) throw new CLoweringError("a loop with no condition");
+    rec.invariant.forEach((v, j) => alias.set(v, loop.inputs[rec.carry.length + j] as ValueId));
+  }
+  const resolve = (v: ValueId): ValueId => {
+    const a = alias.get(v);
+    return a === undefined ? v : resolve(a);
+  };
+  const planner = scopePlanner(g, owners, resolve, (m) => new CLoweringError(m), after);
+
+  // What each free name is: a leaf, another atom, Math's or Number's member, a constant.
+  const machine = new Map<ValueId, string>();
+  const leafOf = new Map<ValueId, string>();
+  const atomOf = new Map<ValueId, string>();
+  const platform = new Map<ValueId, string>();
+  for (const n of g.nodes) {
+    if (n.kind !== "diamond-source") continue;
+    const sym = n.diamond?.symbol ?? "";
+    const v = n.outputs[0] as ValueId;
+    if (n.diamond?.reason === "free-identifier" && LEAVES.has(sym)) leafOf.set(v, sym);
+    else if (n.diamond?.reason === "free-identifier" && sym === "__ykFnAt")
+      throw new CLoweringError("a call through a function pointer is not lowered yet");
+    else if (n.diamond?.reason === "free-identifier" && sym.startsWith("__yk"))
+      throw new CLoweringError(`the leaf ${sym} is not lowered freestanding`);
+    else if (n.diamond?.reason === "free-identifier" && shared.atoms.has(sym)) atomOf.set(v, sym);
+    else if (
+      n.diamond?.reason === "platform-primitive" &&
+      ["Math", "Number", "Infinity", "NaN", "Error"].includes(sym)
+    )
+      platform.set(v, sym);
+    else if (n.diamond?.reason === "free-identifier" && MACHINE[sym] !== undefined)
+      machine.set(v, sym);
+    else if (n.diamond?.reason === "free-identifier")
+      throw new CLoweringError(`it calls ${sym}, which nothing raised defines`);
+    else throw new CLoweringError(`"${sym}" is not raised C's`);
+  }
+  const memberOf = (v: ValueId): { of: string; name: string } | undefined => {
+    const p = producer.get(resolve(v));
+    if (p?.kind !== "op" || !/^\.\w+$/.test(p.label ?? "")) return undefined;
+    const of = platform.get(resolve(p.inputs[0] as ValueId));
+    return of === undefined ? undefined : { of, name: (p.label as string).slice(1) };
+  };
+  const calleeOf = (n: DucNode): ValueId => resolve(n.inputs[0] as ValueId);
+  const literalOf = (v: ValueId): string | undefined => {
+    const p = producer.get(resolve(v));
+    return p?.kind === "literal-source" ? p.label : undefined;
+  };
+  const isUndefinedLiteral = (l: string | undefined): boolean =>
+    l === "undefined" || l === "Uninitialized";
+  const numberLiteral = (l: string): number | undefined => {
+    if (/^-?(0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[\d_]*\.?[\d_]+([eE][+-]?\d+)?)$/.test(l))
+      return Number(l.replace(/_/g, ""));
+    return undefined;
+  };
+  const bigintLiteral = (l: string): bigint | undefined =>
+    /^-?(0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[\d_]+)n$/.test(l)
+      ? BigInt(l.slice(0, -1).replace(/_/g, ""))
+      : undefined;
+
+  // ---- Local tables (`const t = [..]; t[i]`): an array is one block of the frame, whatever
+  // version of it (`[]=` makes one, a loop carries one) a read or write names. ----
+  const loopOfCarry = new Map<ValueId, { node: DucNode; i: number }>();
+  const loopOfOutput = new Map<ValueId, { node: DucNode; i: number }>();
+  for (const n of g.nodes)
+    if (n.kind === "loop")
+      (n.loop as DucLoop).carry.forEach((c, i) => {
+        loopOfCarry.set(c, { node: n, i });
+        loopOfOutput.set(n.outputs[i] as ValueId, { node: n, i });
+      });
+  const roots = new Map<ValueId, ValueId | null>();
+  /** The array literal an array value is a version of; null when it is none, or several. */
+  const rootOf = (v0: ValueId): ValueId | null => {
+    const v = resolve(v0);
+    if (roots.has(v)) return roots.get(v) as ValueId | null;
+    roots.set(v, null);
+    const p = producer.get(v);
+    const both = (a: ValueId, b: ValueId): ValueId | null => {
+      const ra = rootOf(a);
+      const rb = rootOf(b);
+      if (ra === null) return rb;
+      if (rb === null || ra === rb) return ra;
+      throw new CLoweringError("an array value that is one of two tables");
+    };
+    let r: ValueId | null = null;
+    if (p?.label === "ArrayLiteral") r = v;
+    else if (p?.label === "[]=") r = rootOf(p.inputs[0] as ValueId);
+    else if (p?.kind === "sel") r = both(p.inputs[1] as ValueId, p.inputs[2] as ValueId);
+    else if (loopOfCarry.has(v) || loopOfOutput.has(v)) {
+      const { node, i } = (loopOfCarry.get(v) ?? loopOfOutput.get(v)) as {
+        node: DucNode;
+        i: number;
+      };
+      r = both(node.inputs[i] as ValueId, (node.loop as DucLoop).next[i] as ValueId);
+    }
+    roots.set(v, r);
+    return r;
+  };
+  /** The tables a `[]=` writes. */
+  let writtenTables: Set<ValueId | null> | undefined;
+  const isWritten = (root: ValueId): boolean => {
+    writtenTables ??= new Set(
+      g.nodes.filter((n) => n.label === "[]=").map((n) => rootOf(n.inputs[0] as ValueId)),
+    );
+    return writtenTables.has(root);
+  };
+  /**
+   * A table of tables (`[[a, b], [c, d]]`), read only: its rows' roots, each an array literal of
+   * one length, never written. Null where it is not one.
+   */
+  const grids = new Map<ValueId, { rows: ValueId[]; length: number } | null>();
+  const gridOf = (root: ValueId): { rows: ValueId[]; length: number } | null => {
+    if (grids.has(root)) return grids.get(root) as { rows: ValueId[]; length: number } | null;
+    const p = producer.get(root);
+    let grid: { rows: ValueId[]; length: number } | null = null;
+    if (p?.label === "ArrayLiteral" && p.inputs.length > 0 && !isWritten(root)) {
+      const rows = (p.inputs as ValueId[]).map((v) => resolve(v));
+      const lits = rows.map((v) => producer.get(v));
+      const length = lits[0]?.inputs.length ?? 0;
+      if (
+        length > 0 &&
+        lits.every((l) => l?.label === "ArrayLiteral" && l.inputs.length === length) &&
+        rows.every((v) => rootOf(v) === v && !isWritten(v))
+      )
+        grid = { rows, length };
+    }
+    grids.set(root, grid);
+    return grid;
+  };
+  /** A row of a grid read by index (`grid[s]`): the grid's root and the index. */
+  const rowOf = (v: ValueId): { grid: ValueId; index: ValueId } | null => {
+    const p = producer.get(resolve(v));
+    if (p?.label !== "ElementAccess") return null;
+    const root = rootOf(p.inputs[0] as ValueId);
+    return root !== null && gridOf(root) !== null
+      ? { grid: root, index: p.inputs[1] as ValueId }
+      : null;
+  };
+  /** A grid's element type and bits: its rows' (one type for all). */
+  const gridElems = (grid: ValueId): { t: T | undefined; bits: number } => {
+    let t: T | undefined;
+    let bits = 0;
+    for (const r of (gridOf(grid) as { rows: ValueId[] }).rows) {
+      const e = elems.get(r);
+      if (e?.t === undefined) return { t: undefined, bits: 0 };
+      t = join(t, e.t, "a table's rows");
+      bits = Math.max(bits, e.bits);
+    }
+    return { t, bits };
+  };
+  const elems = new Map<ValueId, { t: T | undefined; bits: number }>();
+
+  // ---- Types, and each BigInt's (and integral number's) bits: to a fixed point. ----
+  const types = new Map<ValueId, T>();
+  const bits = new Map<ValueId, number>();
+  const paramKinds = atom.signature?.params;
+  const params = g.nodes
+    .filter((n) => n.kind === "param-source")
+    .sort((a, b) => paramIndex(a.label) - paramIndex(b.label));
+  if (params.length !== header.params.length)
+    throw new CLoweringError("its declaration and its graph have different parameter counts");
+  const join = (a: T | undefined, b: T | undefined, what: string): T | undefined => {
+    if (a === undefined || a === "undef") return b ?? a;
+    if (b === undefined || b === "undef") return a;
+    if (a !== b) throw new CLoweringError(`${what} is a ${a} on one path and a ${b} on another`);
+    return a;
+  };
+  const typeOfValue = (v: ValueId): T | undefined => {
+    const r = resolve(v);
+    const l = literalOf(r);
+    if (l !== undefined) {
+      if (l === "true" || l === "false") return "i1";
+      if (isUndefinedLiteral(l)) return "undef";
+      if (bigintLiteral(l) !== undefined) return "i128";
+      if (numberLiteral(l) !== undefined) return "double";
+      return undefined; // a string: only a leaf's argument
+    }
+    const p = platform.get(r);
+    if (p === "Infinity" || p === "NaN") return "double";
+    return types.get(r);
+  };
+  const bitsOfValue = (v: ValueId): number => {
+    const r = resolve(v);
+    const l = literalOf(r);
+    if (l !== undefined) {
+      const b = bigintLiteral(l);
+      if (b !== undefined) return bitsOf(b);
+      const n = numberLiteral(l);
+      if (n !== undefined && Number.isInteger(n) && Math.abs(n) < 2 ** 53) return bitsOf(BigInt(n));
+      if (l === "true" || l === "false") return 1;
+      if (isUndefinedLiteral(l)) return 0;
+      return UNKNOWN;
+    }
+    return bits.get(r) ?? 0;
+  };
+  const leafResult: Readonly<Record<string, [T, number]>> = {
+    __ykU64: ["i128", 65],
+    __ykI64: ["i128", 64],
+    __ykNumToBig: ["i128", 0],
+    __ykBigToF64: ["double", UNKNOWN],
+    __ykBigToU32: ["double", 33],
+    __ykBigToI32: ["double", 32],
+    __ykI32Mul: ["double", 32],
+    __ykF64ToI64: ["i128", 64],
+    __ykF32: ["double", UNKNOWN],
+    __ykF64Bits: ["i128", 65],
+    __ykF64FromBits: ["double", UNKNOWN],
+    __ykLoad8: ["double", 9],
+    __ykLoad16: ["double", 17],
+    __ykLoad32: ["double", 33],
+    __ykLoad64: ["i128", 65],
+    __ykLoadF64: ["double", UNKNOWN],
+    __ykLoadF32: ["double", UNKNOWN],
+    __ykAlloc: ["double", 65],
+    __ykFree: ["undef", 0],
+    __ykData: ["double", 65],
+    __ykStatic: ["double", 65],
+    __ykFnAddr: ["double", 65],
+  };
+  const resultOf = (n: DucNode): [T | undefined, number] => {
+    const lbl = n.label ?? "";
+    const ins = (n.inputs as ValueId[]).map(resolve);
+    const t = (i: number): T | undefined => typeOfValue(ins[i] as ValueId);
+    const b = (i: number): number => bitsOfValue(ins[i] as ValueId);
+    if (n.kind === "sel") {
+      const ty = join(t(1), t(2), "a select's value");
+      return [ty, Math.max(b(1), b(2))];
+    }
+    if (lbl === "CallExpression") {
+      const callee = ins[0] as ValueId;
+      const leaf = leafOf.get(callee);
+      if (leaf !== undefined) {
+        // A store's value is the value stored.
+        if (STORES[leaf] !== undefined) return [t(2), b(2)];
+        if (leaf === "__ykNumToBig") return ["i128", b(1)];
+        return leafResult[leaf] ?? [undefined, 0];
+      }
+      const mach = machine.get(callee);
+      if (mach !== undefined) return (MACHINE[mach] as MachineExternal).result;
+      const target = atomOf.get(callee);
+      if (target !== undefined) {
+        const h = shared.headers.get(target);
+        if (h === undefined) return ["undef", 0];
+        const k = shared.atoms.get(target)?.signature?.ret;
+        return [h.result, KIND_BITS[k ?? ""] ?? (h.result === "i128" ? 128 : UNKNOWN)];
+      }
+      const m = memberOf(callee);
+      if (m?.of === "Math" && m.name === "clz32") return ["double", 7];
+      if (m?.of === "Number" && m.name === "isFinite") return ["i1", 1];
+      if (m?.of === "Math") return ["double", UNKNOWN];
+      return [undefined, 0];
+    }
+    if (lbl === "NewExpression" || lbl === "throw") return ["undef", 0];
+    if (/^\.\w+$/.test(lbl)) return ["undef", 0];
+    if (lbl === ",") return [t(ins.length - 1), b(ins.length - 1)];
+    if (lbl === "ArrayLiteral" || lbl === "[]=") {
+      const out = n.outputs[0] as ValueId;
+      const root = rootOf(out);
+      if (root !== null) {
+        const e = elems.get(root) ?? { t: undefined, bits: 0 };
+        const written = lbl === "[]=" ? [ins[2] as ValueId] : ins;
+        let t2 = e.t;
+        let b2 = e.bits;
+        for (const w of written) {
+          t2 = join(t2, typeOfValue(w), "a table's element");
+          b2 = Math.max(b2, bitsOfValue(w));
+        }
+        elems.set(root, { t: t2, bits: b2 });
+      }
+      return ["undef", 0];
+    }
+    if (lbl === "ElementAccess") {
+      const row = rowOf(ins[0] as ValueId);
+      if (row !== null) {
+        const e = gridElems(row.grid);
+        return [e.t, e.bits];
+      }
+      const root = rootOf(ins[0] as ValueId);
+      if (root === null) throw new CLoweringError("an element of a value not a local table");
+      // (A row of a grid: no value of its own; its elements are read through it.)
+      if (gridOf(root) !== null) return ["undef", 0];
+      const e = elems.get(root);
+      return [e?.t, e?.bits ?? 0];
+    }
+    if (ins.length === 2 && COMPARE_F[lbl] !== undefined) return ["i1", 1];
+    if (lbl === "!") return ["i1", 1];
+    if (lbl === "&&" || lbl === "||") return [join(t(0), t(1), `"${lbl}"`), Math.max(b(0), b(1))];
+    const ta = t(0);
+    // (An operand whose type is not known yet: the next round.)
+    if (ta === undefined || (ins.length > 1 && t(1) === undefined)) return [undefined, 0];
+    if (ta === "i128" || t(1) === "i128") {
+      const [x, y] = [b(0), b(1)];
+      switch (ins.length === 1 ? `u${lbl}` : lbl) {
+        case "+":
+        case "-":
+          return ["i128", Math.max(x, y) + 1];
+        case "*":
+          return ["i128", x + y];
+        case "<<": {
+          const k = literalShift(ins[1] as ValueId);
+          return ["i128", k === undefined ? UNKNOWN : x + k];
+        }
+        case "&":
+        case "|":
+        case "^":
+        case ">>":
+        case "/":
+        case "%":
+          return ["i128", Math.max(x, y)];
+        case "u-":
+          return ["i128", x + 1];
+        case "u~":
+          return ["i128", x];
+        default:
+          return [undefined, 0];
+      }
+    }
+    // Numbers: the integer operators' results are 32-bit, `>>>`'s unsigned.
+    switch (ins.length === 1 ? `u${lbl}` : lbl) {
+      case "|":
+      case "&":
+      case "^":
+      case "<<":
+      case ">>":
+      case "u~":
+        return ["double", 32];
+      case ">>>":
+        return ["double", 33];
+      case "+":
+      case "-":
+        return ["double", Math.max(b(0), b(1)) + 1];
+      case "*":
+        return ["double", b(0) + b(1)];
+      case "u-":
+      case "u+":
+        return ["double", b(0) + 1];
+      default:
+        return ["double", UNKNOWN];
+    }
+  };
+  /** A BigInt shift's amount, where it is a literal (or a literal number made a BigInt). */
+  const literalShift = (v: ValueId): number | undefined => {
+    const l = literalOf(v);
+    const b = l === undefined ? undefined : bigintLiteral(l);
+    if (b !== undefined) return Number(b);
+    const p = producer.get(resolve(v));
+    if (
+      p?.label === "CallExpression" &&
+      leafOf.get(resolve(p.inputs[0] as ValueId)) === "__ykNumToBig"
+    ) {
+      const a = literalOf(p.inputs[1] as ValueId);
+      const n = a === undefined ? undefined : numberLiteral(a);
+      if (n !== undefined && Number.isInteger(n)) return n;
+    }
+    return undefined;
+  };
+  params.forEach((p, i) => {
+    const v = p.outputs[0] as ValueId;
+    types.set(v, header.params[i] as T);
+    const k = paramKinds?.[i];
+    bits.set(v, KIND_BITS[k ?? ""] ?? (header.params[i] === "i128" ? 128 : UNKNOWN));
+  });
+  const growths = new Map<ValueId, number>();
+  for (let round = 0, changed = true; changed; round++) {
+    if (round > 256) throw new CLoweringError("its types do not settle");
+    changed = false;
+    const update = (v: ValueId, t: T | undefined, b: number): void => {
+      if (t === undefined) return;
+      const was = types.get(v);
+      const now = join(was, t, `value ${v}`) as T;
+      const old = bits.get(v) ?? 0;
+      // (A width a loop grows each time round is not known: one that has grown many times is
+      // widened at once.)
+      const grown = b > old ? (growths.get(v) ?? 0) + 1 : (growths.get(v) ?? 0);
+      growths.set(v, grown);
+      const nb = grown > 8 && b > old ? UNKNOWN : Math.min(Math.max(old, b), UNKNOWN);
+      if (now !== was || nb !== old) {
+        types.set(v, now);
+        bits.set(v, nb);
+        changed = true;
+      }
+    };
+    for (const n of g.nodes) {
+      if (n.kind === "op" || n.kind === "sel") {
+        const [t, b] = resultOf(n);
+        if (n.outputs[0] !== undefined) update(n.outputs[0] as ValueId, t, b);
+      }
+      // A branch's joins: either side's value.
+      const owner = owners.get(n.id);
+      if (owner !== undefined && n.kind !== "sel") {
+        const ins = n.inputs as ValueId[];
+        const t = join(typeOfValue(ins[1] as ValueId), typeOfValue(ins[2] as ValueId), "a join");
+        update(
+          n.outputs[0] as ValueId,
+          t,
+          Math.max(bitsOfValue(ins[1] as ValueId), bitsOfValue(ins[2] as ValueId)),
+        );
+      }
+      if (n.kind === "loop") {
+        const rec = n.loop as DucLoop;
+        rec.carry.forEach((c, i) => {
+          const init = n.inputs[i] as ValueId;
+          const next = rec.next[i] as ValueId;
+          const t = join(typeOfValue(init), typeOfValue(next), "a loop's variable");
+          const b = Math.max(bitsOfValue(init), bitsOfValue(next));
+          update(c, t, b);
+          update(n.outputs[i] as ValueId, t, b);
+        });
+      }
+    }
+  }
+
+  // ---- Emission: every value in a stack slot, which LLVM promotes to a register. ----
+  const body: string[] = [];
+  const entry: string[] = [];
+  const slots = new Map<ValueId, string>();
+  const calls = new Set<string>();
+  const addresses = new Set<string>();
+  const usedStatics = new Set<string>();
+  let temp = 0;
+  let label = 0;
+  const fresh = (): string => `%t${temp++}`;
+  const freshLabel = (what: string): string => `${what}${label++}`;
+  const emit = (line: string): void => void body.push(`  ${line}`);
+  const op = (text: string): string => {
+    const r = fresh();
+    emit(`${r} = ${text}`);
+    return r;
+  };
+  const declare = (text: string): void => void shared.declarations.add(text);
+  const typeOf = (v: ValueId): T => {
+    const t = typeOfValue(v);
+    if (t === undefined) throw new CLoweringError(`value ${v} has no machine type`);
+    return t;
+  };
+  const slotOf = (v: ValueId, t: T): string => {
+    const s = slots.get(v);
+    if (s !== undefined) return s;
+    const name = `%s${slots.size}`;
+    slots.set(v, name);
+    entry.push(`  ${name} = alloca ${t}`);
+    return name;
+  };
+  const tables = new Map<ValueId, string>();
+  const tableOf = (root: ValueId, t: T, length: number): string => {
+    let name = tables.get(root);
+    if (name === undefined) {
+      name = `%a${tables.size}`;
+      tables.set(root, name);
+      entry.push(`  ${name} = alloca [${length} x ${t}]`);
+    }
+    return name;
+  };
+  const gridTable = (root: ValueId, ty: string): string => {
+    let name = tables.get(root);
+    if (name === undefined) {
+      name = `%a${tables.size}`;
+      tables.set(root, name);
+      entry.push(`  ${name} = alloca ${ty}`);
+    }
+    return name;
+  };
+  const zero = (t: T): string => (t === "double" ? "0.0" : t === "i1" ? "false" : "0");
+  /** A value as an operand of type `want` (its own, by default): a constant, or its slot's. */
+  const operand = (v0: ValueId, want?: T): string => {
+    const v = resolve(v0);
+    const t = typeOf(v);
+    if (want !== undefined && t !== want) {
+      if (t === "undef") return zero(want);
+      throw new CLoweringError(`a ${t} where a ${want} is wanted`);
+    }
+    const l = literalOf(v);
+    if (l !== undefined) {
+      if (l === "true" || l === "false") return l;
+      if (isUndefinedLiteral(l)) return zero(want ?? "i1");
+      const b = bigintLiteral(l);
+      if (b !== undefined) return b.toString();
+      const n = numberLiteral(l);
+      if (n !== undefined) return doubleConstant(n);
+      throw new CLoweringError(`the literal ${l} is not a value here`);
+    }
+    const p = platform.get(v);
+    if (p === "Infinity") return doubleConstant(Number.POSITIVE_INFINITY);
+    if (p === "NaN") return doubleConstant(Number.NaN);
+    if (t === "undef") return zero(want ?? "i1");
+    const r = fresh();
+    emit(`${r} = load ${t}, ptr ${slotOf(v, t)}`);
+    return r;
+  };
+  const set = (v: ValueId, r: string): void => {
+    const t = types.get(v);
+    if (t === undefined || t === "undef") return;
+    emit(`store ${t} ${r}, ptr ${slotOf(v, t)}`);
+  };
+  /** A BigInt operand whose whole value a use needs: refused where it may not fit 127 bits. */
+  const exact = (v: ValueId, what: string): string => {
+    if (bitsOfValue(v) > 127)
+      throw new CLoweringError(`${what} needs a BigInt's whole value, which may exceed 127 bits`);
+    return operand(v, "i128");
+  };
+  const truthy = (v: ValueId): string => {
+    const t = typeOf(v);
+    if (t === "i1") return operand(v);
+    if (t === "double") return op(`fcmp one double ${operand(v)}, 0.0`);
+    if (t === "i128") return op(`icmp ne i128 ${operand(v)}, 0`);
+    return "false";
+  };
+  const toInt32 = (x: string): string => op(`call i32 @__ykc_toint32(double ${x})`);
+  const address = (v: ValueId): string =>
+    op(`inttoptr i64 ${op(`fptoui double ${operand(v, "double")} to i64`)} to ptr`);
+  const fromAddress = (p: string): string =>
+    op(`uitofp i64 ${op(`ptrtoint ptr ${p} to i64`)} to double`);
+  const intrinsic = (decl: string, call: string): string => {
+    declare(decl);
+    return op(call);
+  };
+  const stringArg = (v: ValueId, what: string): string => {
+    const l = literalOf(v);
+    if (l === undefined || !l.startsWith('"')) throw new CLoweringError(`${what} is not a literal`);
+    return JSON.parse(l) as string;
+  };
+
+  const leafCall = (leaf: string, args: readonly ValueId[], out: ValueId | undefined): void => {
+    const a = (i: number): ValueId => args[i] as ValueId;
+    const load = LOADS[leaf];
+    if (load !== undefined) {
+      const x = op(`load ${load.ty}, ptr ${address(a(0))}, align 1`);
+      if (load.as === "u") set(out as ValueId, op(`uitofp ${load.ty} ${x} to double`));
+      else if (load.as === "i64") set(out as ValueId, op(`zext i64 ${x} to i128`));
+      else set(out as ValueId, load.ty === "float" ? op(`fpext float ${x} to double`) : x);
+      return;
+    }
+    const store = STORES[leaf];
+    if (store !== undefined) {
+      const p = address(a(0));
+      let x: string;
+      if (store.as === "int") {
+        const i = toInt32(operand(a(1), "double"));
+        x = store.ty === "i32" ? i : op(`trunc i32 ${i} to ${store.ty}`);
+      } else if (store.as === "i64") x = op(`trunc i128 ${operand(a(1), "i128")} to i64`);
+      else {
+        const d = operand(a(1), "double");
+        x = store.ty === "float" ? op(`fptrunc double ${d} to float`) : d;
+      }
+      emit(`store ${store.ty} ${x}, ptr ${p}, align 1`);
+      if (out !== undefined) set(out, operand(a(1)));
+      return;
+    }
+    const o = out as ValueId;
+    switch (leaf) {
+      case "__ykU64":
+      case "__ykI64": {
+        const lo = op(`trunc i128 ${operand(a(0), "i128")} to i64`);
+        set(o, op(`${leaf === "__ykU64" ? "zext" : "sext"} i64 ${lo} to i128`));
+        return;
+      }
+      case "__ykNumToBig": {
+        // BigInt(x) of an integer its bits show fits 64 bits: exact by a conversion; of any
+        // other number, by the helper.
+        if (bitsOfValue(a(0)) > 64)
+          set(o, op(`call i128 @__ykc_numtobig(double ${operand(a(0), "double")})`));
+        else
+          set(o, op(`sext i64 ${op(`fptosi double ${operand(a(0), "double")} to i64`)} to i128`));
+        return;
+      }
+      case "__ykBigToF64":
+        if (bitsOfValue(a(0)) <= 64)
+          set(o, op(`sitofp i64 ${op(`trunc i128 ${operand(a(0), "i128")} to i64`)} to double`));
+        else set(o, op(`call double @__ykc_bigtof64(i128 ${exact(a(0), "Number()")})`));
+        return;
+      case "__ykBigToU32":
+      case "__ykBigToI32": {
+        const w = op(`trunc i128 ${operand(a(0), "i128")} to i32`);
+        set(o, op(`${leaf === "__ykBigToU32" ? "uitofp" : "sitofp"} i32 ${w} to double`));
+        return;
+      }
+      case "__ykI32Mul": {
+        const x = toInt32(operand(a(0), "double"));
+        const y = toInt32(operand(a(1), "double"));
+        set(o, op(`sitofp i32 ${op(`mul i32 ${x}, ${y}`)} to double`));
+        return;
+      }
+      case "__ykF64ToI64": {
+        // BigInt.asIntN(64, BigInt(Math.trunc(x))): modulo 2^64; NaN and the infinities throw.
+        const x = operand(a(0), "double");
+        const ab = op(`call double @llvm.fabs.f64(double ${x})`);
+        trapUnless(op(`fcmp one double ${ab}, 0x7FF0000000000000`));
+        set(o, op(`sext i64 ${op(`call i64 @__ykc_toint64(double ${x})`)} to i128`));
+        return;
+      }
+      case "__ykF32":
+        set(
+          o,
+          op(`fpext float ${op(`fptrunc double ${operand(a(0), "double")} to float`)} to double`),
+        );
+        return;
+      case "__ykF64Bits":
+        set(o, op(`zext i64 ${op(`bitcast double ${operand(a(0), "double")} to i64`)} to i128`));
+        return;
+      case "__ykF64FromBits":
+        set(o, op(`bitcast i64 ${op(`trunc i128 ${operand(a(0), "i128")} to i64`)} to double`));
+        return;
+      case "__ykAlloc": {
+        // A frame of the function's: in its entry block, zeroed where it is made, as the leaf's.
+        const size = numberLiteral(literalOf(a(0)) ?? "");
+        const align = numberLiteral(literalOf(a(1)) ?? "");
+        if (size === undefined || align === undefined)
+          throw new CLoweringError("a frame of a size not known when it is lowered");
+        const f = `%f${entry.length}`;
+        entry.push(`  ${f} = alloca [${Math.max(size, 1)} x i8], align ${Math.max(align, 1)}`);
+        declare("declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)");
+        emit(`call void @llvm.memset.p0.i64(ptr ${f}, i8 0, i64 ${Math.max(size, 1)}, i1 false)`);
+        set(o, fromAddress(f));
+        return;
+      }
+      case "__ykFree":
+        return;
+      case "__ykData": {
+        const kind = stringArg(a(0), "constant data's kind");
+        const arr = producer.get(resolve(a(1)));
+        if (arr?.label !== "ArrayLiteral") throw new CLoweringError("constant data not a literal");
+        set(o, fromAddress(dataSymbol(kind, a(1))));
+        return;
+      }
+      case "__ykStatic": {
+        const key = stringArg(a(0), "a static's key");
+        usedStatics.add(key);
+        set(o, fromAddress(staticSymbol(key)));
+        return;
+      }
+      case "__ykFnAddr": {
+        const f = atomOf.get(resolve(a(0)));
+        if (f === undefined) throw new CLoweringError("the address of a function not an atom");
+        // Its C entry point's: what C code, and a call through a pointer, call.
+        addresses.add(f);
+        set(o, fromAddress(external(f)));
+        return;
+      }
+    }
+    throw new CLoweringError(`the leaf ${leaf} is not lowered freestanding`);
+  };
+  /** A call of one of the machine's externals. */
+  const machineCall = (name: string, args: readonly ValueId[], out: ValueId | undefined): void => {
+    const arg = (i: number): ValueId => {
+      const v = args[i];
+      if (v === undefined) throw new CLoweringError(`${name} is called with too few arguments`);
+      return v;
+    };
+    switch (name) {
+      case "yk_sys": {
+        // C's long: each argument's low 64 bits, as C converts it.
+        const xs = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+          if (typeOfValue(arg(i)) !== "i128")
+            throw new CLoweringError("yk_sys is called with an argument not an integer");
+          return `i64 ${op(`trunc i128 ${operand(arg(i), "i128")} to i64`)}`;
+        });
+        declare("declare i64 @yk_sys(i64, i64, i64, i64, i64, i64, i64)");
+        const r = op(`call i64 @yk_sys(${xs.join(", ")})`);
+        if (out !== undefined) set(out, op(`sext i64 ${r} to i128`));
+        return;
+      }
+      case "copysign":
+        if (out !== undefined)
+          set(
+            out,
+            op(
+              `call double @llvm.copysign.f64(double ${operand(arg(0), "double")}, double ${operand(arg(1), "double")})`,
+            ),
+          );
+        return;
+      case "setjmp": {
+        // It returns twice: LLVM keeps what lives across it where a second return finds it.
+        declare("declare i32 @setjmp(ptr) returns_twice");
+        const r = op(`call i32 @setjmp(ptr ${address(arg(0))}) returns_twice`);
+        if (out !== undefined) set(out, op(`sitofp i32 ${r} to double`));
+        return;
+      }
+      case "yk_switch":
+        declare("declare void @yk_switch(ptr, ptr)");
+        emit(`call void @yk_switch(ptr ${address(arg(0))}, ptr ${address(arg(1))})`);
+        return;
+      case "longjmp":
+      case "yk_resume": {
+        // It does not return: what follows it in the graph is never reached.
+        const xs =
+          name === "longjmp"
+            ? `ptr ${address(arg(0))}, i32 ${toInt32(operand(arg(1), "double"))}`
+            : `ptr ${address(arg(0))}`;
+        declare(`declare void @${name}(${name === "longjmp" ? "ptr, i32" : "ptr"}) noreturn`);
+        emit(`call void @${name}(${xs}) noreturn`);
+        emit("unreachable");
+        body.push(`${freshLabel("after")}:`);
+        return;
+      }
+      case "__builtin_frame_address": {
+        const level = numberLiteral(literalOf(arg(0)) ?? "");
+        if (level !== 0) throw new CLoweringError("the frame address of a frame not this one");
+        declare("declare ptr @llvm.frameaddress.p0(i32)");
+        if (out !== undefined) set(out, fromAddress(op("call ptr @llvm.frameaddress.p0(i32 0)")));
+        return;
+      }
+    }
+    throw new CLoweringError(`it calls ${name}, which nothing raised defines`);
+  };
+  /** Constant data's symbol, from its kind and its array literal. */
+  const dataSymbol = (kind: string, array: ValueId): string => {
+    const arr = producer.get(resolve(array));
+    if (arr?.label !== "ArrayLiteral") throw new CLoweringError("constant data not a literal");
+    return shared.dataOf(kind, (arr.inputs as ValueId[]).map(constantOf));
+  };
+  /** An element of constant data: a literal, or the address of a datum, a static or a function. */
+  const constantOf = (v: ValueId): DataValue => {
+    const l = literalOf(v);
+    if (l !== undefined) {
+      const b = bigintLiteral(l);
+      if (b !== undefined) return b;
+      const n = numberLiteral(l);
+      if (n !== undefined) return n;
+    }
+    const p = producer.get(resolve(v));
+    if (p?.label === "u-" || (p?.label === "-" && p.inputs.length === 1)) {
+      const x = constantOf(p.inputs[0] as ValueId);
+      if (typeof x !== "object") return -x;
+    }
+    if (p?.label === "CallExpression") {
+      const leaf = leafOf.get(resolve(p.inputs[0] as ValueId));
+      const arg = (i: number): ValueId => p.inputs[i + 1] as ValueId;
+      if (leaf === "__ykData")
+        return { ref: dataSymbol(stringArg(arg(0), "constant data's kind"), arg(1)) };
+      if (leaf === "__ykStatic") {
+        const key = stringArg(arg(0), "a static's key");
+        usedStatics.add(key);
+        return { ref: staticSymbol(key) };
+      }
+      if (leaf === "__ykFnAddr") {
+        const f = atomOf.get(resolve(arg(0)));
+        if (f === undefined) throw new CLoweringError("the address of a function not an atom");
+        addresses.add(f);
+        return { ref: external(f) };
+      }
+      if (leaf === "__ykU64" || leaf === "__ykI64" || leaf === "__ykNumToBig") {
+        const x = constantOf(arg(0));
+        if (typeof x !== "object") {
+          const big = typeof x === "bigint" ? x : BigInt(x);
+          return leaf === "__ykU64"
+            ? BigInt.asUintN(64, big)
+            : leaf === "__ykI64"
+              ? BigInt.asIntN(64, big)
+              : big;
+        }
+      }
+    }
+    throw new CLoweringError("constant data of a value not a literal");
+  };
+  /** Where `ok` is false the program stops, as the leaf's throw would. */
+  const trapUnless = (ok: string): void => {
+    const good = freshLabel("ok");
+    const bad = freshLabel("trap");
+    emit(`br i1 ${ok}, label %${good}, label %${bad}`);
+    body.push(`${bad}:`);
+    emit("call void @llvm.trap()");
+    emit("unreachable");
+    body.push(`${good}:`);
+  };
+
+  const bigShift = (lbl: "<<" | ">>", x: string, n: ValueId): string => {
+    // A BigInt shift is exact: a negative amount shifts the other way; past 127 bits, the low
+    // bits are 0 (`<<`) or the sign (`>>`).
+    const k = exact(n, "a shift's amount");
+    const neg = op(`icmp slt i128 ${k}, 0`);
+    const mag = op(`select i1 ${neg}, i128 ${op(`sub i128 0, ${k}`)}, i128 ${k}`);
+    const big = op(`icmp sge i128 ${mag}, 128`);
+    const m = op(`select i1 ${big}, i128 127, i128 ${mag}`);
+    const left = op(`shl i128 ${x}, ${m}`);
+    const leftOk = op(`select i1 ${big}, i128 0, i128 ${left}`);
+    const right = op(`ashr i128 ${x}, ${m}`);
+    const shl = lbl === "<<";
+    return op(`select i1 ${neg}, i128 ${shl ? right : leftOk}, i128 ${shl ? leftOk : right}`);
+  };
+
+  const emitNode = (n: DucNode): void => {
+    if (["literal-source", "param-source", "carry-source", "diamond-source"].includes(n.kind))
+      return;
+    if (n.closure !== undefined) throw new CLoweringError("a closure");
+    const out = n.outputs[0] as ValueId | undefined;
+    const lbl = n.label ?? "";
+    const ins = n.inputs as readonly ValueId[];
+    if (n.kind === "sel") {
+      const t = types.get(out as ValueId) ?? "undef";
+      if (t === "undef") return;
+      const c = truthy(ins[0] as ValueId);
+      const a = operand(ins[1] as ValueId, t);
+      const b = operand(ins[2] as ValueId, t);
+      set(out as ValueId, op(`select i1 ${c}, ${t} ${a}, ${t} ${b}`));
+      return;
+    }
+    if (n.kind !== "op") throw new CLoweringError(`a ${n.kind} node`);
+    if (/^\.\w+$/.test(lbl)) {
+      if (memberOf(out as ValueId) === undefined)
+        throw new CLoweringError(`a member read (${lbl}) is not raised C's`);
+      return;
+    }
+    if (lbl === "NewExpression") return;
+    if (lbl === "ElementAccess" && rowOf(ins[0] as ValueId) !== null) {
+      // grid[s][i]: s out of the grid is undefined, whose element throws a TypeError; i out of
+      // the row is undefined, as a table's element.
+      const { grid, index } = rowOf(ins[0] as ValueId) as { grid: ValueId; index: ValueId };
+      const { rows, length } = gridOf(grid) as { rows: ValueId[]; length: number };
+      const t = gridElems(grid).t;
+      if (t === undefined || t === "undef")
+        throw new CLoweringError('"ElementAccess" of a table of no machine type');
+      const ty = `[${rows.length} x [${length} x ${t}]]`;
+      const base = gridTable(grid, ty);
+      const inRange = (v: ValueId, n: number): { i: string; ok: string } => {
+        const x = operand(v, "double");
+        const i = op(`fptosi double ${x} to i64`);
+        const whole = op(`fcmp oeq double ${op(`sitofp i64 ${i} to double`)}, ${x}`);
+        const ok = op(`and i1 ${whole}, ${op(`icmp ult i64 ${i}, ${n}`)}`);
+        return { i: op(`select i1 ${ok}, i64 ${i}, i64 0`), ok };
+      };
+      const r = inRange(index, rows.length);
+      trapUnless(r.ok);
+      const c = inRange(ins[1] as ValueId, length);
+      const at = op(`getelementptr ${ty}, ptr ${base}, i64 0, i64 ${r.i}, i64 ${c.i}`);
+      const got = op(`load ${t}, ptr ${at}`);
+      if (t === "double")
+        set(out as ValueId, op(`select i1 ${c.ok}, double ${got}, double 0x7FF8000000000000`));
+      else {
+        trapUnless(c.ok);
+        set(out as ValueId, got);
+      }
+      return;
+    }
+    if (lbl === "ElementAccess" && rootOf(ins[0] as ValueId) !== null) {
+      // A row of a grid, read by index: read through, above.
+      if (gridOf(rootOf(ins[0] as ValueId) as ValueId) !== null) return;
+    }
+    if (lbl === "ArrayLiteral" && out !== undefined && gridOf(resolve(out)) !== null) {
+      const grid = resolve(out);
+      const { rows, length } = gridOf(grid) as { rows: ValueId[]; length: number };
+      const t = gridElems(grid).t;
+      if (t === undefined || t === "undef") return;
+      const ty = `[${rows.length} x [${length} x ${t}]]`;
+      const base = gridTable(grid, ty);
+      rows.forEach((row, r) =>
+        (producer.get(row) as DucNode).inputs.forEach((v, c) =>
+          emit(
+            `store ${t} ${operand(v as ValueId, t)}, ptr ${op(`getelementptr ${ty}, ptr ${base}, i64 0, i64 ${r}, i64 ${c}`)}`,
+          ),
+        ),
+      );
+      return;
+    }
+    if (lbl === "ArrayLiteral" || lbl === "[]=" || lbl === "ElementAccess") {
+      const root = rootOf((lbl === "ArrayLiteral" ? out : ins[0]) as ValueId);
+      const e = root === null ? undefined : elems.get(root);
+      // A literal only constant data's argument (`__ykData("u8", [..])`) is no table.
+      if (lbl === "ArrayLiteral" && (e?.t === undefined || e.t === "undef")) return;
+      if (root === null || e?.t === undefined || e.t === "undef")
+        throw new CLoweringError(`"${lbl}" of a table of no machine type`);
+      const t = e.t;
+      const length = (producer.get(root) as DucNode).inputs.length;
+      const base = tableOf(root, t, length);
+      if (lbl === "ArrayLiteral") {
+        ins.forEach((v, i) =>
+          emit(
+            `store ${t} ${operand(v, t)}, ptr ${op(`getelementptr [${length} x ${t}], ptr ${base}, i64 0, i64 ${i}`)}`,
+          ),
+        );
+        return;
+      }
+      // The index: an integer in the table, else no element (a read: undefined; a write: one
+      // past the end, which C does not have).
+      const x = operand(ins[1] as ValueId, "double");
+      const i = op(`fptosi double ${x} to i64`);
+      const whole = op(`fcmp oeq double ${op(`sitofp i64 ${i} to double`)}, ${x}`);
+      const within = op(`and i1 ${whole}, ${op(`icmp ult i64 ${i}, ${length}`)}`);
+      const safe = op(`select i1 ${within}, i64 ${i}, i64 0`);
+      const at = op(`getelementptr [${length} x ${t}], ptr ${base}, i64 0, i64 ${safe}`);
+      if (lbl === "[]=") {
+        trapUnless(within);
+        emit(`store ${t} ${operand(ins[2] as ValueId, t)}, ptr ${at}`);
+        return;
+      }
+      const got = op(`load ${t}, ptr ${at}`);
+      if (t === "double")
+        // undefined, read as the number it is to every use of a C value: NaN.
+        set(out as ValueId, op(`select i1 ${within}, double ${got}, double 0x7FF8000000000000`));
+      else {
+        // undefined as a BigInt's operand throws a TypeError: the program stops.
+        trapUnless(within);
+        set(out as ValueId, got);
+      }
+      return;
+    }
+    if (lbl === "throw") {
+      // `throw new Error("unreachable")`: C has no path here.
+      emit("call void @llvm.trap()");
+      emit("unreachable");
+      body.push(`${freshLabel("after")}:`);
+      return;
+    }
+    if (lbl === ",") {
+      if (out !== undefined && (types.get(out) ?? "undef") !== "undef")
+        set(out, operand(ins[ins.length - 1] as ValueId, types.get(out)));
+      return;
+    }
+    if (lbl === "CallExpression") {
+      const callee = resolve(ins[0] as ValueId);
+      const args = ins.slice(1);
+      const leaf = leafOf.get(callee);
+      if (leaf !== undefined) {
+        leafCall(leaf, args, out);
+        return;
+      }
+      const mach = machine.get(callee);
+      if (mach !== undefined) {
+        machineCall(mach, args, out);
+        return;
+      }
+      const target = atomOf.get(callee);
+      if (target !== undefined) {
+        const h = shared.headers.get(target);
+        if (h === undefined) throw new CLoweringError(`it calls ${target}, which is refused`);
+        calls.add(target);
+        const callArgs = h.params.map((pt, i) => {
+          const v = args[i];
+          if (v === undefined) return `${pt} ${zero(pt)}`;
+          if (pt === "i128") {
+            const k = shared.atoms.get(target)?.signature?.params[i];
+            const w = KIND_BITS[k ?? ""] ?? 127;
+            if (bitsOfValue(v) > w)
+              throw new CLoweringError(`an argument of ${target} may not fit its parameter`);
+            return `i128 ${operand(v, "i128")}`;
+          }
+          return `${pt} ${operand(v, pt === "undef" ? undefined : pt)}`;
+        });
+        const call = `call ${h.result === "undef" ? "void" : h.result} ${internal(target)}(${callArgs.join(", ")})`;
+        if (h.result === "undef" || out === undefined || (types.get(out) ?? "undef") === "undef")
+          emit(call);
+        else set(out, op(call));
+        return;
+      }
+      const m = memberOf(callee);
+      if (m === undefined) throw new CLoweringError("a call of a value not a function here");
+      const x = (): string => operand(args[0] as ValueId, "double");
+      if (m.of === "Math" && (m.name === "trunc" || m.name === "floor")) {
+        set(out as ValueId, op(`call double @__ykc_${m.name}(double ${x()})`));
+        return;
+      }
+      if (m.of === "Math" && (m.name === "sqrt" || m.name === "abs")) {
+        // The machine's own instructions: IEEE's square root, exactly; the sign cleared.
+        const f = m.name === "abs" ? "fabs" : "sqrt";
+        set(
+          out as ValueId,
+          intrinsic(
+            `declare double @llvm.${f}.f64(double)`,
+            `call double @llvm.${f}.f64(double ${x()})`,
+          ),
+        );
+        return;
+      }
+      if (m.of === "Math" && m.name === "clz32") {
+        const i = toInt32(x());
+        const c = intrinsic(
+          "declare i32 @llvm.ctlz.i32(i32, i1)",
+          `call i32 @llvm.ctlz.i32(i32 ${i}, i1 false)`,
+        );
+        set(out as ValueId, op(`uitofp i32 ${c} to double`));
+        return;
+      }
+      if (m.of === "Number" && m.name === "isFinite") {
+        if (typeOf(args[0] as ValueId) !== "double") {
+          set(out as ValueId, "false");
+          return;
+        }
+        const ab = op(`call double @llvm.fabs.f64(double ${x()})`);
+        set(out as ValueId, op(`fcmp one double ${ab}, 0x7FF0000000000000`));
+        return;
+      }
+      throw new CLoweringError(`${m.of}.${m.name} is not lowered freestanding`);
+    }
+    if (out === undefined) throw new CLoweringError(`"${lbl}" has no result`);
+    const unary = ins.length === 1;
+    if (ins.length === 2 && COMPARE_F[lbl] !== undefined) {
+      const [a, b] = ins as [ValueId, ValueId];
+      const [ta, tb] = [typeOf(a), typeOf(b)];
+      const strictEq = /^[!=]==$/.test(lbl);
+      if (ta !== tb) {
+        if (strictEq) set(out, lbl.startsWith("!") ? "true" : "false");
+        else throw new CLoweringError(`"${lbl}" of a ${ta} and a ${tb}`);
+        return;
+      }
+      if (ta === "double")
+        set(out, op(`fcmp ${COMPARE_F[lbl]} double ${operand(a)}, ${operand(b)}`));
+      else if (ta === "i128")
+        set(
+          out,
+          op(`icmp ${COMPARE_I[lbl]} i128 ${exact(a, `"${lbl}"`)}, ${exact(b, `"${lbl}"`)}`),
+        );
+      else if (ta === "i1" && /^[!=]==?$/.test(lbl))
+        set(out, op(`icmp ${lbl.startsWith("!") ? "ne" : "eq"} i1 ${operand(a)}, ${operand(b)}`));
+      else throw new CLoweringError(`"${lbl}" of ${ta}`);
+      return;
+    }
+    if (unary && lbl === "!") {
+      set(out, op(`xor i1 ${truthy(ins[0] as ValueId)}, true`));
+      return;
+    }
+    if (ins.length === 2 && (lbl === "&&" || lbl === "||")) {
+      const t = types.get(out) ?? "undef";
+      if (t === "undef") return;
+      const [a, b] = ins as [ValueId, ValueId];
+      const c = truthy(a);
+      const x = operand(a, t);
+      const y = operand(b, t);
+      set(
+        out,
+        op(
+          lbl === "&&"
+            ? `select i1 ${c}, ${t} ${y}, ${t} ${x}`
+            : `select i1 ${c}, ${t} ${x}, ${t} ${y}`,
+        ),
+      );
+      return;
+    }
+    const t0 = typeOf(ins[0] as ValueId);
+    if (t0 === "i128" || (!unary && typeOf(ins[1] as ValueId) === "i128")) {
+      if (t0 !== "i128" || (!unary && typeOf(ins[1] as ValueId) !== "i128"))
+        throw new CLoweringError(`"${lbl}" of a BigInt and a number`);
+      const a = ins[0] as ValueId;
+      const b = ins[1] as ValueId;
+      if (unary) {
+        if (lbl === "-") set(out, op(`sub i128 0, ${operand(a)}`));
+        else if (lbl === "~") set(out, op(`xor i128 ${operand(a)}, -1`));
+        else throw new CLoweringError(`unary "${lbl}" of a BigInt`);
+        return;
+      }
+      const simple: Record<string, string> = {
+        "+": "add",
+        "-": "sub",
+        "*": "mul",
+        "&": "and",
+        "|": "or",
+        "^": "xor",
+      };
+      if (simple[lbl] !== undefined) {
+        set(out, op(`${simple[lbl]} i128 ${operand(a)}, ${operand(b)}`));
+        return;
+      }
+      if (lbl === "<<") {
+        set(out, bigShift("<<", operand(a), b));
+        return;
+      }
+      if (lbl === ">>") {
+        set(out, bigShift(">>", exact(a, '">>"'), b));
+        return;
+      }
+      if (lbl === "/" || lbl === "%") {
+        // Of C's 64-bit integers (each within 65 bits): by their magnitudes, which a u64 holds,
+        // the quotient's sign theirs, the remainder's the dividend's (as BigInt's / and %, which
+        // truncate). A wider one would need the toolchain's 128-bit division: refused.
+        if (bitsOfValue(a) > 65 || bitsOfValue(b) > 65)
+          throw new CLoweringError(`"${lbl}" of BigInts that may exceed 64 bits`);
+        const x = operand(a, "i128");
+        const y = operand(b, "i128");
+        // A BigInt divided by 0 throws a RangeError: the program stops.
+        trapUnless(op(`icmp ne i128 ${y}, 0`));
+        const xn = op(`icmp slt i128 ${x}, 0`);
+        const yn = op(`icmp slt i128 ${y}, 0`);
+        const mag = (v: string, neg: string): string =>
+          op(
+            `trunc i128 ${op(`select i1 ${neg}, i128 ${op(`sub i128 0, ${v}`)}, i128 ${v}`)} to i64`,
+          );
+        const ux = mag(x, xn);
+        const uy = mag(y, yn);
+        const q = op(`zext i64 ${op(`${lbl === "/" ? "udiv" : "urem"} i64 ${ux}, ${uy}`)} to i128`);
+        const neg = lbl === "/" ? op(`xor i1 ${xn}, ${yn}`) : xn;
+        set(out, op(`select i1 ${neg}, i128 ${op(`sub i128 0, ${q}`)}, i128 ${q}`));
+        return;
+      }
+      throw new CLoweringError(`"${lbl}" of BigInts`);
+    }
+    if (t0 !== "double" || (!unary && typeOf(ins[1] as ValueId) !== "double"))
+      throw new CLoweringError(`"${lbl}" of a ${t0}`);
+    if (unary) {
+      const x = operand(ins[0] as ValueId);
+      if (lbl === "-") set(out, op(`fneg double ${x}`));
+      else if (lbl === "+") set(out, x);
+      else if (lbl === "~") set(out, op(`sitofp i32 ${op(`xor i32 ${toInt32(x)}, -1`)} to double`));
+      else throw new CLoweringError(`unary "${lbl}"`);
+      return;
+    }
+    const x = operand(ins[0] as ValueId);
+    const y = operand(ins[1] as ValueId);
+    if (ARITH_F[lbl] !== undefined) {
+      set(out, op(`${ARITH_F[lbl]} double ${x}, ${y}`));
+      return;
+    }
+    if (lbl === "%") {
+      // C's `%` of integers: exact as an integer's remainder, the dividend's sign kept (-0 where
+      // a negative dividend leaves 0), NaN for 0. Of other numbers it is fmod, the C library's.
+      const [a, b] = ins as [ValueId, ValueId];
+      if (bitsOfValue(a) > 63 || bitsOfValue(b) > 63)
+        throw new CLoweringError('"%" of numbers not known to be integers');
+      const xi = op(`fptosi double ${x} to i64`);
+      const yi = op(`fptosi double ${y} to i64`);
+      const zero = op(`icmp eq i64 ${yi}, 0`);
+      const safe = op(`select i1 ${zero}, i64 1, i64 ${yi}`);
+      const r = op(`sitofp i64 ${op(`srem i64 ${xi}, ${safe}`)} to double`);
+      const signed = op(`call double @llvm.copysign.f64(double ${r}, double ${x})`);
+      set(out, op(`select i1 ${zero}, double 0x7FF8000000000000, double ${signed}`));
+      return;
+    }
+    const bitwise: Record<string, string> = { "&": "and", "|": "or", "^": "xor" };
+    if (bitwise[lbl] !== undefined) {
+      set(
+        out,
+        op(`sitofp i32 ${op(`${bitwise[lbl]} i32 ${toInt32(x)}, ${toInt32(y)}`)} to double`),
+      );
+      return;
+    }
+    if (lbl === "<<" || lbl === ">>" || lbl === ">>>") {
+      const k = op(`and i32 ${toInt32(y)}, 31`);
+      const v = toInt32(x);
+      const r = op(`${lbl === "<<" ? "shl" : lbl === ">>" ? "ashr" : "lshr"} i32 ${v}, ${k}`);
+      set(out, op(`${lbl === ">>>" ? "uitofp" : "sitofp"} i32 ${r} to double`));
+      return;
+    }
+    throw new CLoweringError(`the operation "${lbl}"`);
+  };
+
+  const emitItems = (items: readonly ScopeItem[]): void => {
+    for (const it of items) {
+      if (it.kind === "node") emitNode(it.node);
+      else if (it.kind === "branch") emitBranch(it.branch);
+      else emitLoop(it.node);
+    }
+  };
+  const emitScope = (scope: string | undefined): void =>
+    emitItems(planner.ordered(planner.itemsOf(scope)));
+  const block = (name: string): void => void body.push(`${name}:`);
+  const emitBranch = (b: DucBranch): void => {
+    const joins = g.nodes.filter((n) => owners.get(n.id)?.id === b.id);
+    const thenL = freshLabel("then");
+    const elseL = freshLabel("else");
+    const endL = freshLabel("end");
+    emit(`br i1 ${truthy(b.cond)}, label %${thenL}, label %${elseL}`);
+    for (const [side, name, input] of [
+      ["t", thenL, 1],
+      ["e", elseL, 2],
+    ] as const) {
+      block(name);
+      emitScope(sidePath(b, side));
+      for (const j of joins) {
+        const o = j.outputs[0] as ValueId;
+        const t = types.get(o) ?? "undef";
+        if (t !== "undef") set(o, operand(j.inputs[input] as ValueId, t));
+      }
+      emit(`br label %${endL}`);
+    }
+    block(endL);
+  };
+  const emitLoop = (loop: DucNode): void => {
+    const rec = loop.loop as DucLoop;
+    const bodyPath = bodyPathOf(loop);
+    const typed = (v: ValueId): T => types.get(v) ?? "undef";
+    rec.carry.forEach((c, i) => {
+      if (typed(c) !== "undef") set(c, operand(loop.inputs[i] as ValueId, typed(c)));
+    });
+    const head = freshLabel("loop");
+    const inner = freshLabel("body");
+    const exit = freshLabel("exit");
+    emit(`br label %${head}`);
+    block(head);
+    const items = planner.ordered(planner.itemsOf(bodyPath));
+    const forCond = new Set<ScopeItem>();
+    const want = [resolve(rec.cond as ValueId)];
+    const producedBy = new Map<ValueId, ScopeItem>();
+    for (const it of items) for (const v of planner.producesOf(it)) producedBy.set(v, it);
+    while (want.length > 0) {
+      const v = want.pop() as ValueId;
+      const it = producedBy.get(v);
+      if (it === undefined || forCond.has(it)) continue;
+      forCond.add(it);
+      want.push(...planner.needsOf(it));
+    }
+    emitItems(items.filter((it) => forCond.has(it)));
+    emit(`br i1 ${truthy(rec.cond as ValueId)}, label %${inner}, label %${exit}`);
+    block(inner);
+    emitItems(items.filter((it) => !forCond.has(it)));
+    const next = rec.next.map((nv, i) => {
+      const t = typed(rec.carry[i] as ValueId);
+      return t === "undef" ? undefined : operand(nv, t);
+    });
+    next.forEach((r, i) => {
+      if (r !== undefined) set(rec.carry[i] as ValueId, r);
+    });
+    emit(`br label %${head}`);
+    block(exit);
+    loop.outputs.forEach((v, i) => {
+      const t = typed(v);
+      if (t !== "undef") set(v, operand(rec.carry[i] as ValueId, t));
+    });
+  };
+
+  params.forEach((p, i) => {
+    if (header.params[i] !== "undef") set(p.outputs[0] as ValueId, `%p${i}`);
+  });
+  emitScope(undefined);
+  const resultValue = g.obs[0] as ValueId;
+  if (header.result === "undef") emit("ret void");
+  else if (resultValue === undefined) {
+    emit("call void @llvm.trap()");
+    emit("unreachable");
+  }
+  else if (header.result === "i128") {
+    const k = atom.signature?.ret;
+    const w = KIND_BITS[k ?? ""] ?? 127;
+    if (bitsOfValue(resultValue) > w)
+      throw new CLoweringError("its result may not fit its return type");
+    emit(`ret i128 ${operand(resultValue, "i128")}`);
+  } else emit(`ret ${header.result} ${operand(resultValue, header.result)}`);
+  const head = header.params.map((t, i) => `${t === "undef" ? "i1" : t} %p${i}`).join(", ");
+  const text = [
+    `define internal ${header.result === "undef" ? "void" : header.result} ${internal(name)}(${head}) nounwind {`,
+    "entry:",
+    ...entry,
+    ...body,
+    "}",
+    "",
+  ].join("\n");
+  return { text, calls, addresses, statics: usedStatics };
+}
