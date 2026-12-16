@@ -424,7 +424,9 @@ async function check(taskId, emitted, pkgOf) {
         const t = make({ limit: 2, interval: 50 })((x) => x * 2);
         const t0 = Date.now();
         const r = await Promise.all([1, 2, 3, 4].map(t));
-        return { r, slow: Date.now() - t0 >= 50 };
+        // Waited for the window: a timer of 50 ms can fire when Date.now() has moved 49 (its
+        // milliseconds are rounded); unthrottled, the four calls take about 1.
+        return { r, slow: Date.now() - t0 >= 40 };
       };
       const [a, b] = [await run(emitted.pThrottle), await run(pThrottle)];
       cases.push({ label: "4 calls, 2 per 50 ms", ok: same(a, b), emitted: a, pkg: b });
@@ -668,7 +670,9 @@ async function checkTask(taskId, a, b, pkgOf) {
         const t = f((x) => x * 2, 2, 50);
         const t0 = Date.now();
         const r = await Promise.all([1, 2, 3, 4].map(t));
-        return { r, slow: Date.now() - t0 >= 50 };
+        // Waited for the window: a timer of 50 ms can fire when Date.now() has moved 49 (its
+        // milliseconds are rounded); unthrottled, the four calls take about 1.
+        return { r, slow: Date.now() - t0 >= 40 };
       });
       break;
     case "parse-rfc3339-datetime":
