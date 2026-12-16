@@ -21,7 +21,7 @@ The commons keeps local files populated.
 ## Storage
 
 `@yakcc/registry` opens a SQLite database with the `sqlite-vec` extension:
-`openRegistry(path, options)`. Schema version 33 (`SCHEMA_VERSION`); migrations run on open.
+`openRegistry(path, options)`. Schema version 34 (`SCHEMA_VERSION`); migrations run on open.
 
 ### Schema
 
@@ -41,7 +41,7 @@ The commons keeps local files populated.
 | `root_names` | The root catalog of each shaved package: named top-level definitions, their graph roots, closures and rendered names. An exported module-level value computed by an expression (zod's `z`, the namespace `index.cjs` builds) is an entry too, marked `value`: its graph is its module's atom, since its declaration alone is not the value (#1832). A raised C, C++, Rust or Python unit is a package too: its functions nothing else in it calls, under the unit's file (DEC-CLI-SHAVE-RAISED-ROOTS-001). |
 | `root_catalog_sends` | Per package, the commons state of its root catalog: `0` queued when a global project's shave replaced it, a time once sent (schema 26, DEC-COMMONS-FEED-CATALOGS-001). No row: never offered. |
 | `behavior_fragments` | Per shaved package, each top-level function's outputs on fixed probe inputs and the package's code, for `yakcc_check_duplicates`. `emit-atom` stores one per atom too (`yakcc-atom/<root>`), its entries carrying the atom's root. |
-| `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory. |
+| `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory, and the package's licence as its `package.json` declares it (`licence`, schema 34, #2130 ask 3; null when it declares none or the row predates 34). |
 | `superseded_roots` | Graph roots a re-shave replaced, with their successors. The old root stays addressable. |
 | `equivalence_links` | Pairs of blocks run on the same inputs: `equivalent` or `near` (with counterexamples), the inputs, how many agreed, who ran them (#1342, schema 24), and how long each side took on those inputs when both were timed (`timing`, schema 28). Metadata, outside every root. `yakcc_check_duplicates` writes them when given the caller's stored root; `yakcc_find_modules` groups the roots linked equivalent and ranks each group by that timing, then size. |
 | `findings`, `finding_subjects` | Findings (#1693, schema 32): each by its id (the hash of what is checked), with its record, the status its check gave (`reproduced` for a probe that gave its verdict) and what checked it; and the graph roots of its subject and probe, which `yakcc audit` looks findings up by. Added once, never changed. Metadata, outside every root. See [FINDINGS.md](FINDINGS.md#what-is-built). |

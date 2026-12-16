@@ -929,6 +929,8 @@ export interface ServedRoot {
   readonly equivalentTo?: readonly string[];
   /** Of those, the ones timed against this root: this root's time ÷ theirs, by catalog id. */
   readonly speedVs?: Readonly<Record<string, number>>;
+  /** The licence the root's package declares, when the registry recorded one (#2130 ask 3). */
+  readonly licence?: string | null;
 }
 
 /**
@@ -968,10 +970,24 @@ export async function indexFromRoots(
       ...(r.trust ? { trust: r.trust } : {}),
       ...(r.equivalentTo && r.equivalentTo.length > 0 ? { equivalentTo: r.equivalentTo } : {}),
       ...(r.speedVs && Object.keys(r.speedVs).length > 0 ? { speedVs: r.speedVs } : {}),
+      ...(r.licence ? { licence: r.licence } : {}),
     })),
     vectors,
     sources,
   };
+}
+
+/**
+ * Each shaved package's licence as the registry recorded it (#2130 ask 3): the `licence` of its
+ * source rows (schema 34). A package with none recorded is absent.
+ */
+export async function packageLicences(registry: {
+  listSources?(): Promise<readonly { readonly pkg: string; readonly licence?: string | null }[]>;
+}): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const s of (await registry.listSources?.()) ?? [])
+    if (s.licence && !out.has(s.pkg)) out.set(s.pkg, s.licence);
+  return out;
 }
 
 /**
@@ -987,6 +1003,7 @@ export async function localRoots(): Promise<readonly ServedRoot[]> {
     const registry = await openRegistry(path);
     try {
       const rows = await registry.listRootNames();
+      const licences = await packageLicences(registry);
       const trust =
         (await registry.trustLevelsOf?.(
           rows.flatMap((r) => (r.graphRoot !== null ? [r.graphRoot] : [])),
@@ -1020,6 +1037,7 @@ export async function localRoots(): Promise<readonly ServedRoot[]> {
           trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
           ...(equivalentTo ? { equivalentTo } : {}),
           ...(speedVs ? { speedVs } : {}),
+          ...(licences.has(r.pkg) ? { licence: licences.get(r.pkg) as string } : {}),
         };
       });
     } finally {
@@ -1232,6 +1250,11 @@ export const defaultModuleDeps: ModuleToolDeps = {
  * How a candidate's trust is shown (#1570): its level, and for a claimed-only one, that nothing but
  * the sending peer's word stands behind its description and evidence.
  */
+/** The licence of a module's package, where it is offered (#2130 ask 3): "unknown" when none is recorded. */
+function licenceShown(e: { readonly licence?: string | null } | undefined): { licence: string } {
+  return { licence: e?.licence ?? "unknown" };
+}
+
 function trustShown(t: TrustLevel | null | undefined): { trust?: string; caution?: string } {
   if (!t) return {};
   return t === "claimed"
@@ -1815,6 +1838,7 @@ export function makeFindModulesTool(
               id: h.entry.id,
               module: h.entry.text,
               closureTokens: h.entry.closureTokens,
+              ...licenceShown(h.entry),
               ...trustShown(h.entry.trust),
               ...otherBuildsShown(h),
               ...equivalentsShown(h),
@@ -1902,6 +1926,7 @@ export function makeFindModulesTool(
             id: h.entry.id,
             module: h.entry.text,
             closureTokens: h.entry.closureTokens,
+            ...licenceShown(h.entry),
             ...trustShown(h.entry.trust),
             ...otherBuildsShown(h),
             ...equivalentsShown(h),
@@ -2011,6 +2036,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
               wrote: a.into,
               lines: bundle.split("\n").length + glue.split("\n").length - 1,
               defines: entry.name,
+              ...licenceShown(entry),
               note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete: do not copy the bundle again.`,
             });
           return text({
@@ -2018,6 +2044,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             wrote: a.into,
             lines: bundle.split("\n").length,
             defines: entry.name,
+            ...licenceShown(entry),
             definitions: parts.slice(0, 1),
             note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions). Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
           });
@@ -2030,6 +2057,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             id: a.id,
             definitions: parts.slice(0, 1),
             bundle,
+            ...licenceShown(entry),
             note: `Paste \`bundle\` into your file as it is: it defines \`${entry?.name}\` with every file it needs, the module-level values included, and imports nothing. Call ${entry?.name} from your code.`,
           });
         return text({ id: a.id, definitions: parts });

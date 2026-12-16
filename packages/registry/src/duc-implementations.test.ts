@@ -38,7 +38,7 @@ afterEach(async () => {
 
 describe("DUC implementations (#1291)", () => {
   it("is at schema 23", () => {
-    expect(SCHEMA_VERSION).toBe(33);
+    expect(SCHEMA_VERSION).toBe(34);
   });
 
   it("stores and loads an implementation by its contract and root", async () => {
@@ -157,7 +157,7 @@ describe("migration 19 (#1291)", () => {
     expect(columns).toContain("graph_root");
     expect(columns).toContain("trust_level");
     expect(db.prepare("SELECT count(*) AS n FROM duc_implementations").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 33 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 34 });
     // Graphs and module records carry their commons state (DEC-COMMONS-FEED-GRAPHS-001).
     expect(columns).toContain("submitted_at");
     db.close();
@@ -263,6 +263,24 @@ describe("root catalog (#1657, #1309)", () => {
 });
 
 describe("source identity, supersession and trust (#1570)", () => {
+  it("adds the licence column to source rows stored before schema 34 (#2130 ask 3)", () => {
+    const db = new Database(":memory:");
+    sqliteVec.load(db);
+    applyMigrations(db);
+    db.exec("ALTER TABLE shaved_sources DROP COLUMN licence");
+    db.exec("INSERT INTO shaved_sources VALUES ('p', 'a.js', '1.0.0', NULL, 'aa', 5, '/x/p')");
+    db.prepare("UPDATE schema_version SET version = ?").run(33);
+    applyMigrations(db);
+    expect(db.prepare("SELECT pkg, licence FROM shaved_sources").all()).toEqual([
+      { pkg: "p", licence: null },
+    ]);
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 34 });
+    // Run again: a column already there is kept.
+    db.prepare("UPDATE schema_version SET version = ?").run(33);
+    expect(() => applyMigrations(db)).not.toThrow();
+    db.close();
+  });
+
   it("replaces and lists a package's source rows", async () => {
     const src = (file: string, sha256: string) => ({
       pkg: "p",
@@ -272,6 +290,8 @@ describe("source identity, supersession and trust (#1570)", () => {
       sha256,
       shavedAt: 5,
       rootPath: "/x/p",
+      // The package's licence (#2130 ask 3, schema 34).
+      licence: "MIT",
     });
     await registry.replaceSources?.("p", [src("a.ts", "aa"), src("b.ts", "bb")]);
     await registry.replaceSources?.("q", [{ ...src("c.ts", "cc"), pkg: "q" }]);

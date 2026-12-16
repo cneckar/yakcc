@@ -189,6 +189,36 @@ export function packageVersion(root: string): string | null {
   }
 }
 
+/**
+ * The licence a package's package.json declares (#2130 ask 3): its `license` string (an SPDX
+ * expression), or the legacy `{ type }` object or `licenses: [{ type }]` list joined with OR. Null
+ * when it declares none.
+ */
+export function packageLicence(root: string): string | null {
+  try {
+    const pj = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+      license?: unknown;
+      licenses?: unknown;
+    };
+    const typeOf = (l: unknown): string | null =>
+      typeof l === "string" && l.trim() !== ""
+        ? l.trim()
+        : l !== null && typeof l === "object" && typeof (l as { type?: unknown }).type === "string"
+          ? (l as { type: string }).type.trim() || null
+          : null;
+    const one = typeOf(pj.license);
+    if (one !== null) return one;
+    if (Array.isArray(pj.licenses)) {
+      const all = pj.licenses.map(typeOf).filter((t): t is string => t !== null);
+      if (all.length === 1) return all[0] as string;
+      if (all.length > 1) return `(${all.join(" OR ")})`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** The commit of the git checkout holding `dir`, or null when it is in none (or git is absent). */
 export function gitCommit(dir: string): string | null {
   try {
@@ -220,6 +250,7 @@ export function sourceIdentity(
   shavedAt: number = Date.now(),
 ): ShavedSourceRow[] {
   const version = packageVersion(root);
+  const licence = packageLicence(root);
   const commit = gitCommit(root);
   return files.map((f) => ({
     pkg,
@@ -229,5 +260,6 @@ export function sourceIdentity(
     sha256: fileSha256(f),
     shavedAt,
     rootPath: root,
+    licence,
   }));
 }

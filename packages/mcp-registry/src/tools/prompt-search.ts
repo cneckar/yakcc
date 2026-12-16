@@ -24,16 +24,26 @@ import {
   defaultModuleDeps,
   indexFromRoots,
   makeFindModulesTool,
+  packageLicences,
 } from "./modules.js";
 
 /** The cache's key: the catalog's rows and the embedding model. */
 export function catalogKey(roots: readonly ServedRoot[], model: string): string {
   // The index's shape is in the key: format 2 indexes inner roots too (#2024), so an index cached
-  // before it is built again.
-  const h = createHash("sha256").update(model).update("module-index 2");
+  // before it is built again; format 3 carries each package's licence (#2130 ask 3).
+  const h = createHash("sha256").update(model).update("module-index 3");
   for (const r of roots)
     h.update(
-      JSON.stringify([r.pkg, r.id, r.exported, r.rendered, r.closure, r.closureChars, r.source]),
+      JSON.stringify([
+        r.pkg,
+        r.id,
+        r.exported,
+        r.rendered,
+        r.closure,
+        r.closureChars,
+        r.source,
+        r.licence ?? null,
+      ]),
     );
   return h.digest("hex");
 }
@@ -71,7 +81,11 @@ async function catalog(registryPath: string): Promise<ServedRoot[]> {
   const { openRegistry, rootCatalogEntry } = await import("@yakcc/registry");
   const registry = await openRegistry(registryPath);
   try {
-    return (await registry.listRootNames()).map(rootCatalogEntry);
+    const licences = await packageLicences(registry);
+    return (await registry.listRootNames()).map((r) => ({
+      ...rootCatalogEntry(r),
+      ...(licences.has(r.pkg) ? { licence: licences.get(r.pkg) as string } : {}),
+    }));
   } finally {
     await registry.close();
   }
@@ -115,11 +129,15 @@ export async function searchForPrompt(
       id: string;
       module: string;
       otherBuilds?: { id: string; host: string | null }[];
+      licence?: string;
     }[];
   };
+  // The package's licence on the card (#2130 ask 3), when the registry recorded one.
   return (r.candidates ?? []).map((c) => ({
     id: c.id,
-    module: withOtherBuilds(c.module, c.otherBuilds),
+    module:
+      withOtherBuilds(c.module, c.otherBuilds) +
+      (c.licence && c.licence !== "unknown" ? `\nlicence: ${c.licence}` : ""),
   }));
 }
 

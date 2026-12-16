@@ -86,6 +86,36 @@ describe("yakcc_find_modules (DEC-MCP-MODULES-001)", () => {
     expect(r.note).toMatch(/otherwise write it/);
   });
 
+  it("shows each candidate's licence, and unknown where none is recorded (#2130 ask 3)", async () => {
+    const licensed = parseModuleIndex({
+      ...index,
+      entries: index.entries.map((e) => (e.pkg === "csv" ? { ...e, licence: "MIT" } : e)),
+      vectors: index.vectors.map((v) => Array.from(v)),
+    });
+    const tool = makeFindModulesTool(deps({ loadIndex: async () => licensed }));
+    const r = await json(tool.handler({ need: "parse CSV text into records", k: 2 }, http));
+    expect(r.candidates.map((c: { licence: string }) => c.licence)).toEqual(["MIT", "unknown"]);
+  });
+
+  it("carries a root's licence into the index (#2130 ask 3)", async () => {
+    const root = {
+      pkg: "csv",
+      id: "sync.js#parse",
+      name: "parse",
+      file: "sync.js",
+      exported: true,
+      closureChars: 40,
+      rendered: "csv › parse(input)",
+      closure: [],
+      source: "function parse(input) { return input; }",
+    };
+    const built = await indexFromRoots(
+      [{ ...root, licence: "MIT" }, { ...root, id: "sync.js#other", name: "other" }],
+      async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
+    );
+    expect(built.entries.map((e) => e.licence)).toEqual(["MIT", undefined]);
+  });
+
   it("validates input and reports errors as content", async () => {
     const tool = makeFindModulesTool(deps());
     expect((await json(tool.handler({}, http))).error).toBe("invalid_input");
