@@ -13,6 +13,7 @@ import {
   auditRoot,
   checkFinding,
   checkFix,
+  collectClosure,
   findingRow,
   graphSubstitutions,
   resolveGraphRoot,
@@ -25,7 +26,7 @@ import {
   parseFinding,
 } from "@yakcc/duc";
 import { findingSandbox } from "@yakcc/mcp-registry/behavior";
-import { type RegistryOptions, openRegistry } from "@yakcc/registry";
+import { type Registry, type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 
@@ -33,12 +34,13 @@ type Opts = { readonly embeddings?: RegistryOptions["embeddings"] };
 
 export { findingSandbox };
 
-const FINDING_USAGE = `Usage: yakcc finding <submit <dir> | check <id> | show <id> | fix <id> <root>> [--registry <p>]
+const FINDING_USAGE = `Usage: yakcc finding <submit <dir> | check <id> | show <id> | fix <id> <root> | fix <id> --in <root>> [--registry <p>]
   submit: read <dir>/finding.json and <dir>/evidence/manifest.json, re-run the evidence, and store
           the finding if it reproduces (refused otherwise). Stored locally only; nothing is sent.
   check:  re-run a stored finding's evidence and say whether it still reproduces.
   show:   print a stored finding: its record, status and what checked it.
-  fix:    register <root> as a fix of the finding: it keeps the subject's contract, passes the
+  fix:    register <root> (or, with --in <root>, the function of the subject's name in that
+          root's closure) as a fix of the finding: it keeps the subject's contract, passes the
           graph-only improvement checks, and the finding's evidence, re-run on it, does not show
           the claim. Stored as a \`fix\` improvement of the subject (refused otherwise); the finding
           is then resolved. <root> is a graph or block root, a prefix of one, or file#name.
@@ -100,12 +102,42 @@ export function readFindingDir(dir: string): FindingRecord {
 
 const short = (hex: string): string => hex.slice(0, 12);
 
+/**
+ * The function standing where a finding's subject stands, in another root's closure: the atom of
+ * the subject's name (the name the probe's closure gives the subject, or the root catalog's), not
+ * the subject itself. Exactly one, or refused.
+ */
+async function counterpartIn(
+  registry: Registry,
+  record: FindingRecord,
+  root: { specHash: string; graphRoot: string },
+): Promise<{ graphRoot: string } | { refused: string }> {
+  if (!("implementation" in record.subject))
+    return { refused: "the finding's subject is a contract, not a function" };
+  const subject = record.subject.implementation.graphRoot;
+  let name: string | undefined;
+  if (record.evidence.form === "probe")
+    name = (await collectClosure(registry, [record.evidence.probe])).atoms.find(
+      (a) => a.graphRoot === subject,
+    )?.name;
+  name ??= ((await registry.listRootNames?.()) ?? []).find((r) => r.graphRoot === subject)?.name;
+  if (name === undefined) return { refused: "the subject has no name to look for" };
+  const there = (await collectClosure(registry, [root])).atoms.filter(
+    (a) => a.name === name && a.graphRoot !== undefined && a.graphRoot !== subject,
+  );
+  if (there.length !== 1)
+    return {
+      refused: `${there.length === 0 ? "no" : there.length} function${there.length === 1 ? "" : "s"} named ${name} in ${short(root.graphRoot)}'s closure, other than the subject`,
+    };
+  return { graphRoot: there[0]?.graphRoot as string };
+}
+
 export async function finding(
   argv: readonly string[],
   logger: Logger,
   opts?: Opts,
 ): Promise<number> {
-  let values: { registry?: string; help?: boolean };
+  let values: { registry?: string; help?: boolean; in?: string };
   let positionals: string[];
   try {
     ({ values, positionals } = parseArgs({
@@ -113,6 +145,7 @@ export async function finding(
       options: {
         registry: { type: "string", short: "r" },
         help: { type: "boolean", short: "h", default: false },
+        in: { type: "string" },
       },
       allowPositionals: true,
       strict: true,
@@ -129,7 +162,8 @@ export async function finding(
   if (
     !["submit", "check", "show", "fix"].includes(verb ?? "") ||
     arg === undefined ||
-    (verb === "fix") !== (fixRoot !== undefined)
+    (verb === "fix") !== (fixRoot !== undefined || values.in !== undefined) ||
+    (fixRoot !== undefined && values.in !== undefined)
   ) {
     logger.error(FINDING_USAGE);
     return 1;
@@ -169,7 +203,21 @@ export async function finding(
     }
     const stored = parseFinding(JSON.parse(row.record));
     if (verb === "fix") {
-      const by = await resolveGraphRoot(registry, fixRoot as string);
+      let by: { graphRoot: string };
+      if (values.in !== undefined) {
+        // `--in <root>`: the function of the subject's name in that root's closure (a patched
+        // version's probe or caller holds the patched function, which the catalog may not name).
+        const found = await counterpartIn(
+          registry,
+          stored,
+          await resolveGraphRoot(registry, values.in),
+        );
+        if ("refused" in found) {
+          logger.error(`refused: --in ${values.in}: ${found.refused}`);
+          return 1;
+        }
+        by = found;
+      } else by = await resolveGraphRoot(registry, fixRoot as string);
       const fixed = await checkFix(registry, stored, by.graphRoot, { sandbox: findingSandbox });
       if ("refused" in fixed) {
         logger.error(

@@ -20,15 +20,24 @@
  *     may throw.
  *   - `smt_result`: verify-l2, run on the fixing root against its contract with the callees its
  *     links reach, proves every obligation; one obligation it cannot decide leaves it unshown.
- *   Probe, graph-flow and disagreement evidence are refused with a reason: a probe and a witness name
- *   the subject's own graph (re-running them on the fix needs the probe's links retargeted, phase 2's
- *   apply), and a disagreement is about a contract, fixed by defining the corner (a tightening).
+ *   - `probe`: the probe, run again with the fixing root in the subject's place (collectClosure's
+ *     substitutions), still runs and no longer gives the finding's verdict.
+ *   Graph-flow and disagreement evidence are refused with a reason: a flow to the subject's parameter
+ *   reaches the fix's alike and says nothing of whether it misbehaves, and a disagreement is about a
+ *   contract, fixed by defining the corner (a tightening).
  *   The record (kind `fix`, claim: the finding; evidence: the form and what the re-run saw) is
  *   `checked`. The finding is not changed: it still stands against the original, and is shown
  *   `resolved` wherever a fix of it is stored (auditRoot).
  */
 import type { SpecYak } from "@yakcc/contracts";
-import { type FindingRecord, findingId } from "@yakcc/duc";
+import {
+  type FindingRecord,
+  type GraphClosure,
+  describeRun,
+  findingId,
+  runCClosure,
+  runMatches,
+} from "@yakcc/duc";
 import {
   type ImprovementRecord,
   type Registry,
@@ -38,6 +47,7 @@ import {
 import { type CheckOptions, FINDING_CHECKER, checkCounterexample } from "./findings.js";
 
 export { fixesOf } from "./findings.js";
+import { collectClosure } from "./emit-root.js";
 import { checkImprovementGraphs } from "./improvement-checks.js";
 import { verifyRootL2 } from "./l2-roots.js";
 
@@ -153,9 +163,39 @@ export async function checkFix(
     if (mine.verdict.verdict !== "proven")
       return refuse(`verify-l2 does not prove ${short(by)} (${mine.verdict.verdict})`);
     saw = `verify-l2 proves every obligation on ${short(by)} (${mine.encoder})`;
+  } else if (evidence.form === "probe") {
+    // The probe run again with the fix in the subject's place (collectClosure's substitutions): it
+    // must still run, and no longer give the finding's verdict.
+    const { probe, entry, args, verdict } = evidence;
+    if ((await registry.getDucImplementation(probe.specHash, probe.graphRoot)) === null)
+      return refuse(`the finding's probe ${short(probe.graphRoot)} is not in this registry`);
+    let closure: GraphClosure;
+    try {
+      closure = await collectClosure(registry, [probe], {
+        substitutions: new Map([[subject.graphRoot, by]]),
+      });
+    } catch (e) {
+      return refuse(
+        `the probe's closure, ${short(by)} in the subject's place, could not be collected: ${(e as Error).message}`,
+      );
+    }
+    if (!closure.atoms.some((a) => a.graphRoot === by))
+      return refuse(`the probe's closure does not reach ${short(by)} in the subject's place`);
+    const run = runCClosure(
+      closure,
+      entry,
+      args.map((a) => (Number.isSafeInteger(Number(a)) ? Number(a) : BigInt(a))),
+    );
+    if ("unrunnable" in run)
+      return refuse(`the probe could not be run with ${short(by)}: ${run.unrunnable}`);
+    if (runMatches(run, verdict))
+      return refuse(
+        `the finding still holds on ${short(by)}: the probe ${describeRun(run)}, its verdict (${JSON.stringify(verdict)})`,
+      );
+    saw = `the probe, ${short(by)} in the subject's place, ${describeRun(run)}, not its verdict ${JSON.stringify(verdict)}`;
   } else {
     return refuse(
-      `a fix of ${evidence.form} evidence is not checked yet: ${evidence.form === "disagreement" ? "a disagreement is fixed in the contract" : "it names the subject's own graph, which a fix does not have"}`,
+      `a fix of ${evidence.form} evidence is not checked yet: ${evidence.form === "disagreement" ? "a disagreement is fixed in the contract" : "a flow to the subject's parameter reaches the fix's alike; it does not say the fix misbehaves"}`,
     );
   }
   const content = {
