@@ -675,6 +675,50 @@ describe("collectClosure (#1651)", () => {
     expect(out.digest).toBe(createHash("sha256").update("a").digest("hex"));
     expect(() => emitClosure(closure, "llvm")).toThrow(/no Node built-ins/);
   });
+  it("ES modules: a Node built-in's import is the host's module or its member; its namespace is refused (#2128)", async () => {
+    const storeEsm = async (file: string, source: string, record: object) => {
+      const spec = contract(`m_${file.replace(".js", "")}`, [], "unknown");
+      const root = await store(registry, spec, source);
+      const identity = (await registry.getDucImplementation(specHash(spec), root))
+        ?.graphIdentity as string;
+      await registry.storeDucModule({
+        moduleRoot: `pkg/${file}`,
+        record: JSON.stringify({
+          id: `pkg/${file}`,
+          statements: [{ specHash: specHash(spec), identity, kind: "statement" }],
+          requires: {},
+          ...record,
+        }),
+      });
+      return { specHash: specHash(spec), graphRoot: root };
+    };
+    const hb = await storeEsm(
+      "hb.js",
+      'import crypto from "crypto"; import { createHash } from "crypto"; export const a = crypto.createHash("sha256").update("a").digest("hex"); export const b = createHash("md5").update("b").digest("hex");',
+      {
+        imports: [
+          { local: "crypto", module: "node:crypto", name: "default" },
+          { local: "createHash", module: "node:crypto", name: "createHash" },
+        ],
+        exports: { a: "a", b: "b" },
+      },
+    );
+    const closure = await collectClosure(registry, [hb]);
+    const file = join(work, "hb.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const out = (await import(pathToFileURL(file).href)) as { a: string; b: string };
+    expect(out.a).toBe(createHash("sha256").update("a").digest("hex"));
+    expect(out.b).toBe(createHash("md5").update("b").digest("hex"));
+    // A backend that links modules itself has no host module to name: refused.
+    expect(() => emitClosure(closure, "llvm")).toThrow();
+    // Node's namespace of a built-in is not its module object: refused, not approximated.
+    const hn = await storeEsm(
+      "hn.js",
+      'import * as c from "crypto"; export const n = typeof c.createHash;',
+      { imports: [{ local: "c", module: "node:crypto", name: "*" }], exports: { n: "n" } },
+    );
+    await expect(collectClosure(registry, [hn])).rejects.toThrow(/import \* from "node:crypto"/);
+  });
   it("ES modules: imports run first in their order and read what their exporters export, as Node runs them (#1882)", async () => {
     // Each module logs when it runs: the order is ECMAScript's, its first request of each module.
     const sources: Record<string, string> = {

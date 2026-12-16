@@ -140,7 +140,9 @@ const readModule = (r: ClosureRead): string =>
 export type ModuleRead =
   | { readonly binding: { readonly module: string; readonly name: string } }
   | { readonly exports: { readonly module: string; readonly name?: string } }
-  | { readonly namespace: Readonly<Record<string, ModuleRead>> };
+  | { readonly namespace: Readonly<Record<string, ModuleRead>> }
+  /** A Node built-in's module object (`default`), or a member of it (#2128). */
+  | { readonly host: { readonly module: string; readonly name: string } };
 
 /**
  * A closure: its atoms, each after the atoms it references, and the names it exports (its roots,
@@ -522,8 +524,15 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
         if (names?.every((n) => bound.has(n))) continue;
         imports.push(line);
       }
-      for (const m of Object.values(a.module.requires)) {
-        if (!m.startsWith("node:")) continue;
+      // A Node built-in it requires or imports (#2128): the host's module object.
+      const hosts = [
+        ...Object.values(a.module.requires).filter((m) => m.startsWith("node:")),
+        ...[
+          ...(a.module.imports ?? []).map((i) => i.read),
+          ...Object.values(a.module.exports ?? {}),
+        ].flatMap(hostModules),
+      ];
+      for (const m of hosts) {
         const line = `import ${hostModuleName(m)} from ${JSON.stringify(m)};`;
         if (!imports.includes(line)) imports.push(line);
       }
@@ -808,6 +817,10 @@ function loaderText(
 /** An ES import's read, in TypeScript (#1882), where the modules it reads have run. */
 function readText(r: ModuleRead, run: (m: string) => string = (m) => `${m}()`): string {
   if ("binding" in r) return `${run(r.binding.module)}.b[${JSON.stringify(r.binding.name)}]`;
+  if ("host" in r)
+    return r.host.name === "default"
+      ? hostModuleName(r.host.module)
+      : `${hostModuleName(r.host.module)}[${JSON.stringify(r.host.name)}]`;
   if ("exports" in r)
     return r.exports.name === undefined
       ? `${run(r.exports.module)}.exports`
@@ -1009,6 +1022,14 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>): 
 }
 
 const readsNamespace = (r: ModuleRead): boolean => "namespace" in r;
+
+/** The Node built-ins a read reads (#2128), a namespace's members' included. */
+const hostModules = (r: ModuleRead): string[] =>
+  "host" in r
+    ? [r.host.module]
+    : "namespace" in r
+      ? Object.values(r.namespace).flatMap(hostModules)
+      : [];
 
 /** A module's `require` over its table (#1958): one function for every module. */
 const REQUIRE_TEXT = [
