@@ -206,6 +206,48 @@ The bar for stage 4 is ≥ 70% of stage 1's 4, so at least 3 of 7.
 
 Unit missed on every one of the 15 jobs, so no fix upstream of it can show end to end until sessions ask for parts.
 
+## Rerun on 2026-12-16: after #2022 rules 7 and 8 and #2130's first packages
+
+The steward's plan of 12-16 on #2008, with the method and bars posted before the run. The corpus is fixed, as on 12-12. Every bar is unchanged.
+
+- **Build:** main with cneckar/yakcc#2176 (rules 7 and 8), plus the adapter fix below. B18's bench registry was rebuilt from that build and still has 3,143 named roots.
+- **Stage 0:** lane:c's run with the commons' packages (`results/stage0-commons-2026-12-16.json`, above). No floor fell.
+
+| Stage | Bar | 12-12 | 2026-12-16 | Results |
+|---|---|---|---|---|
+| 1, discovery | ≥ 80% of 7 | 4 of 7 (6 of 7 after #2024) | **6 of 7, holds**, no false reuse | `stage1-2026-12-16.json` |
+| 2, statement (shipped arm) | ≥ 4 of 7 | 1 | **2, missed** | `stage2.shipped-2026-12-16.json` |
+| 3/4, sessions | ≥ 3 of 7 | 0 | **0, missed** | `stage3-2026-12-16.*` |
+
+- **Stage 1:** the same 6 pairs as after #2024.
+  - format-ymd and is-uuid-v4 went from `none` to `unverified`. Neither has a floor, so the bar does not count them. zod roots are recalled for them, and their closures do not run alone.
+  - The specialized `isUUID(s, 4)` is not decided from the hand-written spec: validator's `isUUID` passes 1 of its 2 examples as called.
+- **Stage 2:** compare-versions as before. short-duration-ms is new: ms's inner `parse` is decided at fit 1 in 2 of 3 seeds (#2024).
+  - is-digits' three false reuses are gone (now ambiguous or none).
+  - One false reuse on the broad is-number-string (seed 0).
+  - 90 runs, $0.06.
+- **Stages 3 and 4:** all 45 jobs pass, $0.27.
+  - 1 of 45 sessions searched for its narrow part (plain-pointer-get), and it fetched nothing.
+  - Every other session ran one search for the whole job and wrote every part.
+- **Found and fixed on the way:** stage 1's first try ended the process after its summary, from a rejection in bcryptjs' `compare`.
+  - An adapter's each-mode (`filter`, `map`) and its `OUT` ran a candidate per element without the top-level promise check (#2023). The rejection reached the host, and in a session that is the MCP server.
+  - The adapter now makes such a result the failure `async` (`behavior.ts`, with a test). Stage 1 reran clean with the same result, and stages 2 to 4 ran on the fixed build.
+
+**Attribution, beside 12-12's:**
+
+| First miss | 12-12 | 2026-12-16 |
+|---|---|---|
+| supply (no tighter root) | 8 | 8 |
+| discovery | 3 (copy-flat-record, short-duration-ms, parse-ymd) | 1 (copy-flat-record) |
+| statement | 3 (base64-decode-standard, plain-pointer-get, get-two-level) | 4 (base64-decode-standard, plain-pointer-get, get-two-level, parse-ymd) |
+| unit | 1 (compare-versions) | 2 (compare-versions, short-duration-ms) |
+
+- **What moved:**
+  - Discovery's misses went from 3 to 1, through #2024's fit recall and inner roots.
+  - Of the two pairs it freed, short-duration-ms now passes stage 2 and stops at the unit. parse-ymd stops at statement.
+  - Rules 7 and 8 and the commons' packages moved no pair: supply stays at 8.
+- **What has not moved:** the unit. A session searches the whole job once and searches no part. So no pair reaches stage 4, whatever is fixed upstream.
+
 ## Tried and not adopted: search the parts when the whole decides none
 
 The prompt and `find_modules`' `none` note were changed to say: when the whole request decides none, spec-search each part one library call could do. This is in `docs/decisions/DEC-V3-DISCOVERY-D4-001.md`.

@@ -585,14 +585,23 @@ export function adapt(f: Loaded, adapter: Adapter): Loaded {
         );
   const fn = vm.runInContext(
     `(function (f, IN, OUT, SWAP, EACH, CARGS) {
+      // A promise the candidate returns is the failure async, here as at the top level: an
+      // adapter's OUT or an each-mode would otherwise drop it, and its rejection reached the host.
+      function SYNC(y) {
+        if (y !== null && (typeof y === "object" || typeof y === "function") && typeof y.then === "function") {
+          try { y.then(undefined, function () {}); } catch (e) {}
+          var err = new Error("async"); err.name = "async"; throw err;
+        }
+        return y;
+      }
       return function () {
         var a = Array.prototype.map.call(arguments, function (x) { return IN(x); });
         if (CARGS) a = CARGS(a);
         if (SWAP && a.length >= 2) { var t = a[0]; a[0] = a[1]; a[1] = t; }
-        if (!EACH) return OUT(f.apply(undefined, a));
+        if (!EACH) return OUT(SYNC(f.apply(undefined, a)));
         if (a.length !== 1 || !Array.isArray(a[0])) throw new TypeError("not one list");
-        if (EACH === "filter") return a[0].filter(function (x) { return f(x) === true; });
-        var ys = a[0].map(function (x) { return OUT(f(x)); });
+        if (EACH === "filter") return a[0].filter(function (x) { return SYNC(f(x)) === true; });
+        var ys = a[0].map(function (x) { return OUT(SYNC(f(x))); });
         return EACH === "distinct" ? Array.from(new Set(ys)) : ys;
       };
     })`,
