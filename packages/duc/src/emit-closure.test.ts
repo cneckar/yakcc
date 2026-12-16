@@ -353,6 +353,43 @@ int main(void) {
     );
   });
 
+  it("ts defines the C value leaves a closure calls, and still refuses memory (#2130 ask 5)", async () => {
+    // zlib's compressBound as raised: uLong arithmetic through the fixed-width value leaves.
+    const g = liftAtom(
+      "function compressBound(sourceLen) { return __ykU64(__ykU64(__ykU64(__ykU64(sourceLen + ((sourceLen >> __ykNumToBig(12)))) + ((sourceLen >> __ykNumToBig(14)))) + ((sourceLen >> __ykNumToBig(25)))) + __ykU64(__ykNumToBig(13))); }",
+    );
+    const closure: GraphClosure = {
+      atoms: [{ name: "compressBound", graph: g }],
+      exports: ["compressBound"],
+    };
+    const [file] = CLOSURE_BACKENDS.ts.lower(closure);
+    const text = String(file?.contents);
+    // Each once, first in the file, as C_LEAVES_JS defines it.
+    expect(text.match(/^const __ykU64 = /gm)).toHaveLength(1);
+    expect(text.match(/^const __ykNumToBig = /gm)).toHaveLength(1);
+    expect(text).not.toMatch(/__ykLoad|__ykI64 =/);
+    expect(text.indexOf("const __ykU64")).toBeLessThan(text.indexOf("function compressBound"));
+    const dir = written("ts", [{ path: "bound.mjs", contents: text }]);
+    const m = (await import(pathToFileURL(join(dir, "bound.mjs")).href)) as {
+      compressBound(n: bigint): bigint;
+    };
+    // zlib's own: n + n>>12 + n>>14 + n>>25 + 13, as a 64-bit unsigned value.
+    expect(m.compressBound(100n)).toBe(113n);
+    expect(m.compressBound(1n << 20n)).toBe((1n << 20n) + 256n + 64n + 13n);
+    // It wraps as uLong does: (2^64 - 1) + (2^52 - 1) + (2^50 - 1) + (2^39 - 1) + 13 mod 2^64.
+    expect(m.compressBound(2n ** 64n - 1n)).toBe(5630049290027017n);
+    // The other source backends do not define them yet.
+    for (const target of ["python", "go", "rust"] as const)
+      expect(() => emitClosure(closure, target)).toThrow(
+        /__ykNumToBig, __ykU64, which this backend/,
+      );
+    // Memory beside a value leaf: refused, naming only what it does not define.
+    const mixed = liftAtom("function peek(p) { return __ykU64(__ykLoad64(p)); }");
+    expect(() =>
+      emitClosure({ atoms: [{ name: "peek", graph: mixed }], exports: ["peek"] }, "ts"),
+    ).toThrow(/^ts: peek calls the leaf function __ykLoad64, which this backend does not define/);
+  });
+
   it("a source backend refuses a closure that calls a leaf function, naming it (#1852)", () => {
     // A raised C function's memory and statics: the leaves are the host's, and a source file has
     // none, so it would call names it never defines. llvm defines them.

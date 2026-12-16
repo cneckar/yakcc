@@ -110,7 +110,10 @@ describe("yakcc_find_modules (DEC-MCP-MODULES-001)", () => {
       source: "function parse(input) { return input; }",
     };
     const built = await indexFromRoots(
-      [{ ...root, licence: "MIT" }, { ...root, id: "sync.js#other", name: "other" }],
+      [
+        { ...root, licence: "MIT" },
+        { ...root, id: "sync.js#other", name: "other" },
+      ],
       async () => ({ vector: Float32Array.from([1, 0]), model: "m" }),
     );
     expect(built.entries.map((e) => e.licence)).toEqual(["MIT", undefined]);
@@ -1242,6 +1245,32 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       ["b", pass],
     ]);
     expect(decideByExamples(["a", "b"], runs, 2)).toMatchObject({ decision: "reuse", id: "b" });
+  });
+
+  it("passes integers as BigInt to a raised C function's 64-bit integers (#2130 ask 5)", () => {
+    // zlib's compressBound as raised: uLong in and out, as bigint.
+    const bound = loadFunction(
+      "function compressBound(n) { return BigInt.asUintN(64, n + (n >> 12n) + (n >> 14n) + (n >> 25n) + 13n); }",
+      "compressBound",
+    );
+    const r = runWithAdapters(bound, [
+      { args: [100], returns: 113 },
+      { args: [0], returns: 13 },
+    ]);
+    expect(r).toMatchObject({ executable: true, passed: 2, total: 2 });
+    expect((r as { adapter?: string }).adapter).toMatch(/BigInt\(n\).*Number\(result\)/);
+    // A result past 2^53 stays a bigint, so a number example cannot pass by rounding.
+    expect(
+      runWithAdapters(bound, [
+        { args: [2 ** 60], returns: 2 ** 60 + 2 ** 48 + 2 ** 46 + 2 ** 35 + 13 },
+      ]),
+    ).toMatchObject({ passed: 0 });
+    // A bigint parameter fits an integer example, not a fraction or a string.
+    const sig = { min: 1, max: 1, kinds: ["bigint" as const] };
+    expect(fitsExamples(sig, [{ args: [100] }])).toBe(true);
+    expect(kindsAdmit(sig, [{ args: [100] }])).toBe(true);
+    expect(fitsExamples(sig, [{ args: [1.5] }])).toBe(false);
+    expect(fitsExamples(sig, [{ args: ["100"] }])).toBe(false);
   });
 
   it("never rules a module out for 'time', which the index says for any use of Date", () => {

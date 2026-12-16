@@ -57,6 +57,7 @@ import {
   callChecked,
   isPostcondition,
   loadFunction,
+  stripTypes,
   valueKey,
   withArgument,
 } from "../behavior.js";
@@ -230,11 +231,21 @@ export function fitsExamples(sig: RootSignature, examples: readonly ModuleExampl
     (e) =>
       e.args.length >= sig.min &&
       e.args.length <= sig.max &&
-      e.args.every((v, i) => {
-        const want = sig.kinds[i];
-        const got = argKind(v);
-        return want === undefined || got === undefined || want === got;
-      }),
+      e.args.every((v, i) => kindFits(sig.kinds[i], v)),
+  );
+}
+
+/**
+ * Whether an example's argument is of its parameter's kind. A `bigint` parameter takes an integer
+ * too, through the bigint adapter (#2130 ask 5: a raised C function's 64-bit integers).
+ */
+function kindFits(want: ArgKind | undefined, v: unknown): boolean {
+  const got = argKind(v);
+  return (
+    want === undefined ||
+    got === undefined ||
+    want === got ||
+    (want === "bigint" && typeof v === "number" && Number.isInteger(v))
   );
 }
 
@@ -247,13 +258,7 @@ export function fitsExamples(sig: RootSignature, examples: readonly ModuleExampl
  */
 export function kindsAdmit(sig: RootSignature, examples: readonly ModuleExample[]): boolean {
   const admits = (order: (args: readonly unknown[]) => readonly unknown[]) =>
-    examples.every((e) =>
-      order(e.args).every((v, i) => {
-        const want = sig.kinds[i];
-        const got = argKind(v);
-        return want === undefined || got === undefined || want === got;
-      }),
-    );
+    examples.every((e) => order(e.args).every((v, i) => kindFits(sig.kinds[i], v)));
   return admits((a) => a) || admits((a) => (a.length < 2 ? a : [a[1], a[0], ...a.slice(2)]));
 }
 
@@ -1179,6 +1184,42 @@ async function saveServedIndex(roots: readonly ServedRoot[], index: ModuleIndex)
  * registry's root catalog (#1658), else the registry server's (GET /v1/roots, #1657); the local
  * embedding provider.
  */
+/**
+ * A root with no stored module files, emitted from the project's registry (#2130 ask 5): its
+ * closure collected by its links (as `yakcc emit` does) and lowered to TypeScript, with the C value
+ * leaves it calls. A raised C library's roots are offered this way. Its exports are plain
+ * declarations, as a bundle's are. Null where the closure cannot be emitted (a memory leaf, a hole),
+ * or when the index is the registry server's.
+ */
+export async function emittedRoot(
+  entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
+  registryPath?: string,
+): Promise<string | null> {
+  if (indexFromServer && registryPath === undefined) return null;
+  try {
+    const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
+    const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
+    const { emitClosure } = await import("@yakcc/duc");
+    const registry = await openRegistry(registryPath ?? projectRegistryPath());
+    try {
+      const root = await resolveGraphRoot(
+        registry,
+        `${entry.pkg}/${entry.sourceFile}#${entry.name}`,
+      );
+      const closure = await collectClosure(registry, [root]);
+      const [file] = emitClosure(closure, "ts", { name: entry.name });
+      if (file === undefined) return null;
+      return String(file.contents)
+        .replace(/^export \{[^}]*\};\n?/gm, "")
+        .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+    } finally {
+      await registry.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 export const defaultModuleDeps: ModuleToolDeps = {
   loadIndex(http) {
     const path = process.env.YAKCC_MODULE_INDEX;
@@ -1222,9 +1263,13 @@ export const defaultModuleDeps: ModuleToolDeps = {
   },
   async loadRunnable(entry, http) {
     const index = await behaviorFor(entry.pkg, http);
-    if (index === null) return null;
     const { loadStored } = await import("../behavior.js");
-    return loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
+    const stored =
+      index === null ? null : loadStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name);
+    if (stored !== null) return stored;
+    // No module files: a raised C root, run as its emitted closure (#2130 ask 5).
+    const code = await emittedRoot(entry);
+    return code === null ? null : loadFunction(code, entry.name);
   },
   async loadModuleSource(entry, http) {
     const index = await behaviorFor(entry.pkg, http);
@@ -1235,9 +1280,14 @@ export const defaultModuleDeps: ModuleToolDeps = {
   },
   async loadBundle(entry, http, lang) {
     const index = await behaviorFor(entry.pkg, http);
-    if (index === null) return null;
     const { bundleStored } = await import("../behavior.js");
-    return bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name, lang);
+    const stored =
+      index === null
+        ? null
+        : bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name, lang);
+    if (stored !== null) return stored;
+    const code = await emittedRoot(entry);
+    return code === null ? null : lang === "js" ? stripTypes(code) : code;
   },
   async embed(t) {
     cachedEmbedder ??= import("@yakcc/contracts").then((c) => c.createLocalEmbeddingProvider());

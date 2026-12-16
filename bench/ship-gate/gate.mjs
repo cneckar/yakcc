@@ -1997,6 +1997,83 @@ const STEPS = [
     },
   },
   {
+    id: "find-c-module",
+    part: 2,
+    issue: 2130,
+    needs: ["mcp-starts", "init"],
+    what: "A shaved C function with 64-bit integers is decided by yakcc_find_modules' examples, and yakcc_get_module writes it into a JavaScript file that runs",
+    async run(ctx) {
+      // #2130 ask 5: a C library offered as a JavaScript one is. Its uint64_t is a bigint in the
+      // emitted code, with the C value leaves it calls; the examples' numbers go in as BigInt.
+      mkdirSync(join(project, "src-c64"), { recursive: true });
+      writeFileSync(
+        join(project, "src-c64", "pages.c"),
+        "#include <stdint.h>\n/* The number of 4096-byte pages that hold a count of bytes, rounded up. */\nuint64_t pages_for_bytes(uint64_t bytes) { return (bytes + 4095) >> 12; }\n",
+      );
+      const shaved = yakcc(["shave", "src-c64/pages.c", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const file = join(project, "pages-run.mjs");
+      try {
+        const r = await mcpSession(ctx.mcpEntry, async (request) => {
+          const body = (a) =>
+            JSON.parse(a.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+          const found = body(
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_find_modules",
+                arguments: {
+                  need: "The number of 4096-byte pages needed to hold a count of bytes, rounded up",
+                  examples: [
+                    { args: [1], returns: 1 },
+                    { args: [4096], returns: 1 },
+                    { args: [4097], returns: 2 },
+                    { args: [0], returns: 0 },
+                  ],
+                },
+              },
+              240_000,
+            ),
+          );
+          if (found.decision !== "reuse") return { found };
+          const got = body(
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_get_module",
+                arguments: {
+                  id: found.id,
+                  into: "pages-run.mjs",
+                  append:
+                    "console.log(String(pages_for_bytes(8193n)), String(pages_for_bytes(2n ** 64n - 1n)));",
+                },
+              },
+              240_000,
+            ),
+          );
+          return { found, got };
+        });
+        if (r.found.decision !== "reuse")
+          return {
+            ok: false,
+            detail: `decided ${r.found.decision ?? r.found.error}: ${(r.found.candidates ?? [])
+              .slice(0, 3)
+              .map((c) => `${c.id} ${c.examples?.passed}/${c.examples?.total}`)
+              .join(", ")}`,
+          };
+        if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
+        const ran = run(process.execPath, [file]);
+        // 8193 bytes are 3 pages; 2^64 - 1 wraps as uint64_t does: 4095 >> 12 = 0.
+        return {
+          ok: /\bpages_for_bytes$/.test(r.found.id) && ran.code === 0 && ran.out.trim() === "3 0",
+          detail: `${r.found.id} decided; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "funnel-events",
     part: 2,
     issue: 2029,
