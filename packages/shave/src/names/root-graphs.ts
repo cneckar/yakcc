@@ -70,11 +70,18 @@
  *   parsed, not written as an object literal, whose `__proto__` key means something else. Only a
  *   file inside the package (`root`) is read, and one that is not valid JSON is left out.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { canonicalAstHash, canonicalize, specHash } from "@yakcc/contracts";
-import { declaredNamesOf, liftAtom, recordRoot, requireSpecifiers, unpackGraph } from "@yakcc/duc";
+import {
+  declaredNamesOf,
+  liftAtom,
+  recordRoot,
+  requireSpecifiers,
+  resolvePackageImport,
+  unpackGraph,
+} from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
 import { Node, Project, ScriptKind, SyntaxKind } from "ts-morph";
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
@@ -644,13 +651,48 @@ function foreignModuleId(from: string, specifier: string): string | undefined {
   return foreignModule(from, specifier)?.id;
 }
 
-/** foreignModuleId's module, with the file it resolves to. */
-function foreignModule(from: string, specifier: string): { id: string; path: string } | undefined {
+/**
+ * Whether Node runs a file as an ECMAScript module, so its `import` resolves a package by the
+ * import conditions (#2128): `.mjs` and `.mts`; `.js`, which Node 22 reads as a module when it
+ * imports or exports; and `.ts` in a package whose type is `module`. A `.ts` or `.cts` file of a
+ * CommonJS package compiles its imports to `require`, and `.cjs` is CommonJS.
+ */
+function runsAsModule(file: string): boolean {
+  if (/\.m[jt]s$/.test(file)) return true;
+  if (/\.js$/.test(file)) return true;
+  if (!/\.ts$/.test(file)) return false;
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    const pj = join(dir, "package.json");
+    if (existsSync(pj)) {
+      try {
+        return (JSON.parse(readFileSync(pj, "utf8")) as { type?: unknown }).type === "module";
+      } catch {
+        return false;
+      }
+    }
+    if (dirname(dir) === dir) return false;
+  }
+}
+
+/**
+ * foreignModuleId's module, with the file it resolves to. An ECMAScript import (`esm`) of a package
+ * resolves as Node's import does, by the package's import conditions, so a package that ships a
+ * module build and a CommonJS one is read where the importer's Node reads it (#2128).
+ */
+function foreignModule(
+  from: string,
+  specifier: string,
+  esm = false,
+): { id: string; path: string } | undefined {
   if (specifier.startsWith(".") || specifier.startsWith("/") || isBuiltin(specifier))
     return undefined;
   let path: string;
   try {
-    path = createRequire(from).resolve(specifier);
+    const imported = esm ? resolvePackageImport(specifier, from) : undefined;
+    path =
+      imported !== undefined && existsSync(imported)
+        ? realpathSync(imported)
+        : createRequire(from).resolve(specifier);
   } catch {
     return undefined;
   }
@@ -870,7 +912,7 @@ export function moduleImplementations(
     const target = resolveIn(from, spec, byPath);
     return target !== undefined
       ? { id: `${pkg}/${target.file}`, path: target.path }
-      : foreignModule(from, spec);
+      : foreignModule(from, spec, runsAsModule(from));
   };
   const esmById = new Map<string, { esm: ReturnType<typeof esmBindings>; assigned: Set<string> }>();
   const esmOf = (id: string, path: string, source?: string) => {

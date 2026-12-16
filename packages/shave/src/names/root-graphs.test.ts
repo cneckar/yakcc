@@ -274,6 +274,48 @@ describe("an ESM module's imports and exports are in its record (#1882)", () => 
   });
 });
 
+describe("an import of a package reads the build Node's import gives; a require, its require build (#2128)", () => {
+  it("by the package's export conditions, in their order", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-dual-"));
+    const dep = join(dir, "node_modules", "dual");
+    mkdirSync(join(dep, "esm"), { recursive: true });
+    mkdirSync(join(dep, "cjs"), { recursive: true });
+    writeFileSync(
+      join(dep, "package.json"),
+      JSON.stringify({
+        name: "dual",
+        version: "1.0.0",
+        main: "cjs/index.js",
+        exports: { ".": { node: { import: "./esm/index.js", require: "./cjs/index.js" } } },
+      }),
+    );
+    writeFileSync(join(dep, "esm", "index.js"), "export function f() { return 1; }\n");
+    writeFileSync(join(dep, "cjs", "index.js"), "exports.f = function f() { return 1; };\n");
+    const app = join(dir, "app");
+    mkdirSync(app);
+    const files = {
+      "main.mjs": "import { f } from 'dual';\nexport function g() { return f() + 1; }\n",
+      "req.js":
+        "const d = require('dual');\nmodule.exports = function h() { return d.f() + 1; };\n",
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(app, file), source);
+    const mods = moduleImplementations(
+      "app@1.0.0",
+      Object.entries(files).map(([file, source]) => ({ file, path: join(app, file), source })),
+      app,
+    );
+    const record = (file: string) =>
+      JSON.parse(mods.find((x) => x.file === file)?.record.record ?? "{}") as {
+        imports?: { local: string; module: string; name: string }[];
+        requires?: Record<string, string>;
+      };
+    expect(record("main.mjs").imports).toEqual([
+      { local: "f", module: `dual@1.0.0/${join("esm", "index.js")}`, name: "f" },
+    ]);
+    expect(record("req.js").requires).toEqual({ dual: `dual@1.0.0/${join("cjs", "index.js")}` });
+  });
+});
+
 describe("a TypeScript package's import of ./x.js is its x.ts (#1871)", () => {
   it("as NodeNext writes it", () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-ts-"));

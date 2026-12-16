@@ -104,8 +104,11 @@ function exportsTarget(
   return best === undefined ? undefined : target(map[best.key], best.star);
 }
 
-/** A bare specifier an ECMAScript module imports, by Node's ESM resolution (its exports' import conditions). */
-function resolvePackageImport(spec: string, from: string): string | undefined {
+/**
+ * A bare specifier an ECMAScript module imports, by Node's ESM resolution (its exports' import
+ * conditions); undefined when the package has no exports map (its `main`, as `require` reads it).
+ */
+export function resolvePackageImport(spec: string, from: string): string | undefined {
   const parts = spec.split("/");
   const name = spec.startsWith("@") ? parts.slice(0, 2).join("/") : (parts[0] as string);
   const subpath = `.${spec.slice(name.length)}`;
