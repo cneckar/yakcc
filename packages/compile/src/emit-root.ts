@@ -229,6 +229,131 @@ function requireUse(
   return keys === undefined ? "all" : { keys };
 }
 
+type Node = DucGraph["nodes"][number];
+
+/** The keys of the object literal that makes `value`, when every key is a constant name. */
+function objectKeysOf(g: DucGraph, value: Node["outputs"][number]): string[] | undefined {
+  const made = g.nodes.find((n) => n.outputs.includes(value));
+  if (made?.kind !== "op" || !made.label?.startsWith("object:")) return undefined;
+  let keys: unknown;
+  try {
+    keys = JSON.parse(made.label.slice("object:".length));
+  } catch {
+    return undefined;
+  }
+  return Array.isArray(keys) &&
+    keys.length === made.inputs.length &&
+    keys.every((k) => typeof k === "string" && /^[A-Za-z_$][\w$]*$/.test(k))
+    ? (keys as string[])
+    : undefined;
+}
+
+/**
+ * A statement `module.exports = { k: v, … }` with only the properties whose key is read (#2128):
+ * the module's exports are read by those keys alone. A property is left out only when leaving it
+ * out leaves out no effect: its value is a name, a literal or a function expression that nothing
+ * else in the graph uses, or `require("<specifier>")` (jsonwebtoken's `decode: require("./decode")`),
+ * which emit treats as it treats a `require` binding nothing reads. A member read, which may run a
+ * getter, and any other call stay. A left-out `require` call is taken out of the heap order: what
+ * the call ordered after it is ordered after what it was ordered after. Undefined when the
+ * statement is not of that form or nothing is left out.
+ */
+export function sliceExportObject(g: DucGraph, read: ReadonlySet<string>): DucGraph | undefined {
+  if (g.branches !== undefined && g.branches.length > 0) return undefined;
+  const write = g.nodes.filter((n) => n.kind === "op" && n.label === ".exports=");
+  if (write.length !== 1) return undefined;
+  const w = write[0] as Node;
+  const madeBy = (v: Node["outputs"][number]) => g.nodes.find((n) => n.outputs.includes(v));
+  const target = madeBy(w.inputs[0] as Node["outputs"][number]);
+  if (target?.kind !== "diamond-source" || target.diamond?.symbol !== "module") return undefined;
+  const value = w.inputs[1] as Node["outputs"][number];
+  const keys = objectKeysOf(g, value);
+  const object = madeBy(value);
+  if (keys === undefined || object === undefined) return undefined;
+  // Each value's uses: [node, input index]; and whether the graph's result or a branch names it.
+  const usesOf = (v: Node["outputs"][number], nodes: readonly Node[]) =>
+    nodes.flatMap((n) => n.inputs.flatMap((x, i) => (x === v ? [[n, i] as const] : [])));
+  const observed = new Set<string>(g.obs);
+  if (usesOf(value, g.nodes).length !== 1 || observed.has(value)) return undefined;
+  // `require("<string>")`: its callee the free `require`, its argument a string literal.
+  const isRequire = (n: Node): boolean => {
+    if (n.kind !== "op" || n.label !== "CallExpression" || n.region !== undefined) return false;
+    if (n.inputs.length !== (n.order === 1 ? 3 : 2)) return false;
+    const callee = madeBy(n.inputs[0] as Node["outputs"][number]);
+    const arg = madeBy(n.inputs[1] as Node["outputs"][number]);
+    return (
+      callee?.kind === "diamond-source" &&
+      callee.diamond?.symbol === "require" &&
+      callee.diamond.spec === undefined &&
+      arg?.kind === "literal-source" &&
+      typeof arg.label === "string" &&
+      arg.label.startsWith('"')
+    );
+  };
+  let nodes: Node[] = [...g.nodes];
+  const kept: number[] = [];
+  let dropped = 0;
+  for (const [i, k] of keys.entries()) {
+    const v = object.inputs[i] as Node["outputs"][number];
+    // The node as it is now (an earlier left-out call may have re-ordered it).
+    const made = nodes.find((n) => n.outputs.includes(v));
+    const uses = usesOf(v, nodes);
+    if (read.has(k) || made === undefined || observed.has(v) || made.outputs.length !== 1) {
+      kept.push(i);
+      continue;
+    }
+    const source =
+      (made.kind === "diamond-source" ||
+        made.kind === "literal-source" ||
+        (made.kind === "op" && made.label === "closure")) &&
+      made.inputs.length === 0 &&
+      made.region === undefined &&
+      uses.length === 1;
+    // A `require` call: used by the object, and otherwise only as the heap token of what follows it.
+    const tokens = uses.filter(([n]) => n !== object);
+    const required =
+      isRequire(made) &&
+      uses.length - tokens.length === 1 &&
+      tokens.every(([n, at]) => n.order === 1 && at === n.inputs.length - 1);
+    if (!source && !required) {
+      kept.push(i);
+      continue;
+    }
+    dropped++;
+    const before = made.order === 1 ? made.inputs[made.inputs.length - 1] : undefined;
+    nodes = nodes
+      .filter((n) => n !== made)
+      .map((n) => {
+        if (!tokens.some(([t]) => t === n)) return n;
+        if (before !== undefined)
+          return { ...n, inputs: [...n.inputs.slice(0, -1), before] } as Node;
+        // It was the first heap operation: what followed it is first now.
+        const { order: _order, ...rest } = n;
+        return { ...rest, inputs: n.inputs.slice(0, -1) } as Node;
+      });
+  }
+  if (dropped === 0) return undefined;
+  const sliced = nodes.map((n) =>
+    n === object
+      ? ({
+          ...n,
+          label: `object:${JSON.stringify(kept.map((i) => keys[i]))}`,
+          inputs: kept.map((i) => object.inputs[i] as Node["outputs"][number]),
+        } as Node)
+      : n,
+  );
+  // Sources nothing uses any more (a left-out call's callee and argument).
+  const used = new Set<string>([...g.obs, ...sliced.flatMap((n) => n.inputs as readonly string[])]);
+  const live = sliced.filter(
+    (n) =>
+      n.inputs.length > 0 ||
+      (n.kind !== "diamond-source" && n.kind !== "literal-source") ||
+      n.outputs.some((o) => used.has(o)),
+  );
+  const values = new Set<string>(live.flatMap((n) => n.outputs as readonly string[]));
+  return { ...g, nodes: live, values: g.values.filter((v) => values.has(v)) };
+}
+
 /**
  * The keys a statement writes to its module's exports (`exports.k = …`, `module.exports.k = …`,
  * `Object.defineProperty(exports, "k", …)`); undefined when it writes them any other way
@@ -265,7 +390,12 @@ function exportKeysWritten(g: DucGraph): Set<string> | undefined {
         for (const { node, at } of uses.get(n.outputs[0] as string) ?? []) {
           if (node.kind === "op" && at === 0 && node.label === ".exports")
             exportsValues.push(node.outputs[0] as string);
-          else return false;
+          else if (node.kind === "op" && at === 0 && node.label === ".exports=") {
+            // `module.exports = { k: …, … }`: it writes those keys.
+            const object = objectKeysOf(graph, node.inputs[1] as Node["outputs"][number]);
+            if (object === undefined) return false;
+            for (const k of object) keys.add(k);
+          } else return false;
         }
     }
     for (const v of exportsValues)
@@ -1128,6 +1258,8 @@ export async function collectClosure(
        * known what.
        */
       exportKeys: Set<string>;
+      /** Its statements kept sliced to `exportKeys` (`module.exports = { … }`, #2128). */
+      sliced: Set<number>;
       esm?: Awaited<ReturnType<typeof esmOf>>;
       /** A root that is its anonymous export (`module.exports = function …`): its name. */
       exported?: string;
@@ -1152,6 +1284,7 @@ export async function collectClosure(
         requires: {},
         exportsRead,
         exportKeys: new Set(keys),
+        sliced: new Set(),
       };
       splits.set(id, state);
       state.esm = await esmOf(mod.facts, state.self, false);
@@ -1162,8 +1295,16 @@ export async function collectClosure(
       for (const local of Object.values(mod.facts.exports ?? {}))
         if (typeof local === "string") await keepName(id, local, from);
     } else {
+      const wider =
+        (exportsRead && !state.exportsRead) || keys.some((k) => !state?.exportKeys.has(k));
       if (exportsRead && !state.exportsRead) state.exportsRead = true;
       for (const k of keys) state.exportKeys.add(k);
+      // A statement kept sliced to fewer keys is kept again, for what is read now.
+      if (wider)
+        for (const i of [...state.sliced]) {
+          state.kept.delete(i);
+          await keepStatement(id, i, from);
+        }
     }
     await keepWrites(id, from);
     return state.name;
@@ -1204,20 +1345,28 @@ export async function collectClosure(
     const state = splits.get(id);
     const st = mod.statements[i];
     if (state === undefined || st === undefined || state.kept.has(i)) return;
-    const impl = (await implementationsOf(registry, st.specHash)).find(
+    let impl = (await implementationsOf(registry, st.specHash)).find(
       (x) => x.row.graphIdentity === st.identity,
     );
     if (impl === undefined) {
       holes.push({ atom: from, symbol: mod.facts.id, kind: "unimplemented", spec: st.specHash });
       return;
     }
+    // `module.exports = { … }` while its exports are read by keys alone: only those properties
+    // (#2128), until more are read.
+    const sliced = state.exportsRead ? undefined : sliceExportObject(impl.graph, state.exportKeys);
+    if (sliced !== undefined) {
+      state.sliced.add(i);
+      impl = { row: impl.row, graph: sliced };
+    } else state.sliced.delete(i);
     state.kept.set(i, impl);
     const self = { specHash: impl.row.specHash, graphRoot: impl.row.graphRoot };
+    const graphReads = new Set(diamondsOf(impl.graph).map((d) => d.symbol));
     // Its reads: the module's names, each kept where it is bound. A name it reads is the module's
     // binding where it runs, whatever its link names (a function statement is stored as its root's
     // graph, whose `cloneArrayBuffer` links to the function the module's `require` gives): a linked
     // name no statement of the module binds is refused.
-    for (const r of st.reads)
+    for (const r of sliced === undefined ? st.reads : st.reads.filter((x) => graphReads.has(x)))
       if (!(await keepName(id, r, self))) holes.push({ atom: self, symbol: r, kind: "undeclared" });
     const refs = referencesOf(impl.graph);
     for (const [symbol, spec] of refs.linked)
