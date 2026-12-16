@@ -675,6 +675,34 @@ describe("collectClosure (#1651)", () => {
     expect(out.digest).toBe(createHash("sha256").update("a").digest("hex"));
     expect(() => emitClosure(closure, "llvm")).toThrow(/no Node built-ins/);
   });
+  it("a free name a module does not declare is its host's global: read in TypeScript, refused natively (#2128)", async () => {
+    const U = contract("umd", [], "unknown");
+    const h = specHash(U);
+    specs.amd = h;
+    const m = await store(
+      registry,
+      U,
+      'const amd = typeof define == "function" && define.amd ? 1 : 2; module.exports = { amd };',
+    );
+    delete specs.amd;
+    const identity = (await registry.getDucImplementation(h, m))?.graphIdentity as string;
+    await registry.storeDucModule({
+      moduleRoot: "pkg/umd.js",
+      record: JSON.stringify({
+        id: "pkg/umd.js",
+        statements: [{ specHash: h, identity, kind: "statement" }],
+        requires: {},
+      }),
+    });
+    const closure = await collectClosure(registry, [{ specHash: h, graphRoot: m }]);
+    expect(closure.atoms.find((x) => x.module?.id === "pkg/umd.js")?.globals).toEqual(["define"]);
+    const file = join(work, "umd.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    // Node has no `define`: the probe sees none, as the module did under Node.
+    const out = (await import(pathToFileURL(file).href)) as { amd: number };
+    expect(out.amd).toBe(2);
+    expect(() => emitClosure(closure, "llvm")).toThrow(/"define", its host's global/);
+  });
   it("ES modules: a Node built-in's import is the host's module or its member; its namespace is refused (#2128)", async () => {
     const storeEsm = async (file: string, source: string, record: object) => {
       const spec = contract(`m_${file.replace(".js", "")}`, [], "unknown");
