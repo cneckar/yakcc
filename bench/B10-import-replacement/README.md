@@ -183,8 +183,38 @@ every export, and nothing yet narrows that module to the keys the task reads:
   the task, it is 444 against 431: `z` is still the namespace object.
 
 A package shaved in part is shaved, rooted at the task, over what its main module requires
-(date-fns's `index.cjs`, 304 files). Emit now narrows an ES module's named import of a CommonJS
+(date-fns's `index.cjs`, 304 files). Since 2026-12-16 it is the module Node's ES `import` of the
+package gives, the build the task loads (see below). Emit now narrows an ES module's named import of a CommonJS
 module (`import { v4, validate } from "uuid"`) to the keys it imports.
+
+**Both arms on the build the task imports (2026-12-16, #2128).** The shave of a package shaved
+in part now starts from the module Node's ES `import` of the package resolves to
+(`import.meta.resolve`), the build arm B's counter follows, not the one `require` resolves to.
+Arm B's reference run of the task file falls back to what TypeScript compiles it to (CommonJS
+with `esModuleInterop`) where Node's ES loader cannot name a CommonJS module's export: lodash's
+UMD `lodash.js`, which `import { cloneDeep } from "lodash"` reads. Before that, the lodash checks
+could not run at all. Measured on main with lane:core's #2180 (a fall-through `switch` lifted,
+`export default <expression>` recorded). Bar, stated before the run: the three bars as above.
+Results: `results-linux-2026-12-16-es-entry.json`. Every task passes its check (15 of 15).
+
+| Bar | Needs | export-object run | Now | |
+|---|---:|---:|---:|---|
+| Never worse | 15 of 15 | 9 | **13** | miss: the two lodash tasks |
+| Tight | 12 of 15 | 13 | **15** | holds |
+| Reduction | 2/3 of those counted | 0 of 2 | **0 of 1** | miss: coerce-semver, 84% fewer |
+
+| Task | Arm B | Arm A | |
+|---|---:|---:|---|
+| cycle-safe-deep-clone | 692 | 697 | was refused; 5 worse |
+| debounce-with-flush-cancel | 692 | 697 | was refused; 5 worse |
+| uuid-v4-generate-validate | 38 | **26** | was 43, worse |
+
+- **lodash** emits now, and whole: `lodash.js` is one function that defines every export, and
+  nothing yet slices inside it. Its 5 extra functions are the emit's own module scaffolding
+  (`__yk_require` and its closure, with an empty require table; a loader function per module; the
+  export's getter): the next lever, lane:native's.
+- **coerce-semver** keeps 19 of semver's 119 (84% fewer; the bar is 90%): SemVer's class methods,
+  which a returned instance can call.
 
 **An exported object sliced to the keys read (2026-12-16, #2128).** Where a module's exports are
 read by constant keys alone, emit keeps of `module.exports = { k: v, … }` only the properties
