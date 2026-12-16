@@ -16,14 +16,22 @@
 //   files), lodash (1,048) and zod (176, 5 MB) are shaved over the modules their entry modules
 //   require, transitively, within the package (`requireClosure`): a selection made from the
 //   package's own requires, not by hand, and a superset of what the emit can reach from that
-//   entry. Shaving the whole of them takes hours.
+//   entry. Shaving the whole of them takes hours. Rooted at the task's own call, such a package is
+//   shaved over what the task's import reaches: the module `require(pkg)` loads, and what it
+//   requires (date-fns's `index.cjs`, lodash's `lodash.js`).
+//
+//   THE ROOT IS THE TASK'S OWN CALL (DEC-BENCH-B10-V2-001, the owner, 2026-12-16). Arm B is the
+//   task file importing the package (`fixtures/<task>/arm-b-response.json`). Arm A is the same
+//   file shaved beside the package and its function emitted with what it calls, so what the task
+//   never calls is not part of the program. `--root export` measures the package's export
+//   instead, as runs before 2026-12-16 did.
 //
 //   CHECKED, NOT ASSUMED. Each emitted closure is run against the package's own export on the
 //   same inputs (`check`) before it is measured: a closure that does not do what the import does
 //   is recorded as failing, not measured as a win.
 //
 // Usage:
-//   node harness/shave-emit.mjs [--tasks a,b] [--out dir] [--reuse]
+//   node harness/shave-emit.mjs [--tasks a,b] [--out dir] [--reuse] [--root task|export]
 // Writes <out>/<task>/closure.ts (+ node_modules/@yakcc/duc) and <out>/manifest.json, which
 // `run.mjs --arm-a <out>` measures as arm A.
 
@@ -36,6 +44,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -91,6 +100,38 @@ export const SHAVE_EMIT_TASKS = {
   "nanoid-generate": { pkg: "nanoid", root: "nanoid" },
   "validate-string-min-max": { pkg: "zod", entries: ["index.cjs"], root: "z" },
 };
+
+/** A task's own file, as arm B has it: the code of its fixture, and the function it exports. */
+export function taskFile(taskId) {
+  const r = JSON.parse(
+    readFileSync(join(BENCH, "fixtures", taskId, "arm-b-response.json"), "utf8"),
+  );
+  const text = r.content.map((c) => c.text ?? "").join("");
+  const m = /```(?:(?:typescript|ts)[^\n]*)?\n([\s\S]*?)```/.exec(text);
+  if (m === null) throw new Error(`${taskId}: no code in its arm B fixture`);
+  const fn = /export\s*\{\s*([\w$]+)/.exec(m[1]);
+  if (fn === null) throw new Error(`${taskId}: its arm B file exports no function by name`);
+  return { code: m[1], fn: fn[1] };
+}
+
+/**
+ * The task's file shaved into its package's registry (#2128): a package of its own, whose
+ * `node_modules` holds the package as shaved, so its import links to the package's records.
+ */
+function shaveTask(taskId, pkg, registry, pkgSource) {
+  const dir = join(dirname(registry), "tasks", taskId);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(join(dir, "node_modules"), { recursive: true });
+  const { code, fn } = taskFile(taskId);
+  writeFileSync(join(dir, "index.ts"), code);
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({ name: `b10-${taskId}`, version: "0.0.0", type: "module" }, null, 2),
+  );
+  symlinkSync(pkgSource, join(dir, "node_modules", pkg), "dir");
+  const r = yakcc(["shave", dir, "--offline", "--registry", registry], dir);
+  return { fn, log: `${r.out}\nexit ${r.status}\n`, status: r.status };
+}
 
 /** The files a package's entry modules require, transitively, within the package. */
 export function requireClosure(pkgDir, entries) {
@@ -178,15 +219,20 @@ export function dependenciesOf(pkgDir) {
 function shavePackage(pkg, entries, outDir, reuse) {
   const dir = join(outDir, "registries", pkg);
   const registry = join(dir, "registry.sqlite");
+  const pkgDir = realpathSync(join(NODE_MODULES, pkg));
+  const staged = join(dir, "package", pkg);
   if (reuse && existsSync(registry))
-    return { registry, log: readFileSync(join(dir, "shave.txt"), "utf8") };
+    return {
+      registry,
+      log: readFileSync(join(dir, "shave.txt"), "utf8"),
+      source: existsSync(staged) ? staged : pkgDir,
+    };
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const pkgDir = realpathSync(join(NODE_MODULES, pkg));
   const deps = dependenciesOf(pkgDir);
   let source = pkgDir;
   if (entries !== undefined || deps.size > 0) {
-    source = join(dir, "package", pkg);
+    source = staged;
     if (entries === undefined) cpSync(pkgDir, source, { recursive: true, dereference: true });
     else {
       cpSync(join(pkgDir, "package.json"), join(source, "package.json"));
@@ -216,22 +262,24 @@ function shavePackage(pkg, entries, outDir, reuse) {
   }
   log += `${Math.round((Date.now() - t0) / 1000)} s\n`;
   writeFileSync(join(dir, "shave.txt"), log);
-  return { registry, log };
+  return { registry, log, source };
 }
 
 /** The root `yakcc roots` names `name` in the package (an exported one first). */
-function findRoot(registry, pkg, name, entries) {
+function findRoot(registry, pkg, name, entries, owner) {
   const r = yakcc(["roots", "--all", "--full", "--registry", registry], dirname(registry));
   const rows = [];
   for (const line of r.out.split("\n")) {
     // A function root (`name(…)`), or an exported value (`name (a value)`, #1832: zod's `z`).
     const m = /^([0-9a-f]{12})\s+(\S+) › (?:.*[/›] )?([\w$]+)(?:\(| \(a value\))/.exec(line);
-    if (m && m[3] === name)
+    if (m && m[3] === name && (owner === undefined || m[2].startsWith(`${owner}@`)))
       rows.push({ root: m[1], line: line.trim(), entry: line.includes("[entry]") });
   }
   rows.sort((a, b) => Number(b.entry) - Number(a.entry));
   const found = rows[0];
-  if (found !== undefined) found.emitAs = catalogIdOf(registry, pkg, found.root, entries);
+  if (found !== undefined)
+    found.emitAs =
+      owner === undefined ? catalogIdOf(registry, pkg, found.root, entries) : found.root;
   return { found, candidates: rows.length, listing: r.out };
 }
 
@@ -535,15 +583,178 @@ async function check(taskId, emitted, pkgOf) {
   return { ok: cases.length > 0 && cases.every((c) => c.ok), cases };
 }
 
+/**
+ * Arm B's own function: the task file compiled to JavaScript under the bench, where its import
+ * is the package npm installed.
+ */
+async function armBFunction(taskId) {
+  const { code, fn } = taskFile(taskId);
+  const js = TS.transpileModule(code, {
+    compilerOptions: { module: TS.ModuleKind.ESNext, target: TS.ScriptTarget.ES2022 },
+  }).outputText;
+  const to = join(BENCH, "tmp", "arm-b-run", `${taskId}.mjs`);
+  mkdirSync(dirname(to), { recursive: true });
+  writeFileSync(to, js);
+  return (await import(`${pathToFileURL(to).href}?${Date.now()}`))[fn];
+}
+
+/**
+ * A task rooted at its own call (#2128): the emitted function against arm B's, the same task file
+ * over the package, on the same inputs. Where the result is random (uuid, nanoid) its form is
+ * checked; where it is timed (p-throttle, debounce) what is called and when.
+ */
+async function checkTask(taskId, a, b, pkgOf) {
+  const cases = [];
+  const compare = async (label, f) => {
+    const run = async (g) => {
+      try {
+        const v = await f(g);
+        return { v: v instanceof Date ? `Date(${v.getTime()})` : v };
+      } catch (e) {
+        return { threw: e?.name ?? String(e) };
+      }
+    };
+    const [x, y] = [await run(a), await run(b)];
+    cases.push({ label, ok: same(x, y), emitted: x, pkg: y });
+  };
+  const jwt = () =>
+    pkgOf("jsonwebtoken").sign({ sub: "u1", n: 2 }, "s3cret", { noTimestamp: true });
+  const d = new Date(Date.UTC(2024, 1, 28, 12, 30));
+  switch (taskId) {
+    case "validate-rfc5321-email":
+      for (const s of [
+        "a@b.co",
+        "foo.bar@example.com",
+        "no-at-sign",
+        "x@y",
+        '"q"@example.com',
+        "a@[127.0.0.1]",
+        `${"a".repeat(65)}@x.com`,
+      ])
+        await compare(s, (f) => f(s));
+      break;
+    case "verify-jwt-hs256": {
+      const t = jwt();
+      await compare("good", (f) => f(t, "s3cret"));
+      await compare("bad secret", (f) => f(t, "nope"));
+      await compare("garbage", (f) => f("a.b.c", "s3cret"));
+      break;
+    }
+    case "decode-jwt-header-claims": {
+      const t = jwt();
+      await compare("complete", (f) => f(t));
+      await compare("garbage", (f) => f("nope"));
+      break;
+    }
+    case "rate-limit-sliding-window":
+      await compare("4 calls, 2 per 50 ms", async (f) => {
+        const t = f((x) => x * 2, 2, 50);
+        const t0 = Date.now();
+        const r = await Promise.all([1, 2, 3, 4].map(t));
+        return { r, slow: Date.now() - t0 >= 50 };
+      });
+      break;
+    case "parse-rfc3339-datetime":
+      for (const s of [
+        "2024-02-28T12:30:00Z",
+        "2024-02-28",
+        "2024-02-28T12:30:00+05:30",
+        "nope",
+        "2024-13-01",
+      ])
+        await compare(s, (f) => String(f(s)));
+      break;
+    case "format-iso-date":
+      await compare("date", (f) => f(d));
+      break;
+    case "add-business-days":
+      for (const n of [0, 1, 2, -3, 365]) await compare(String(n), (f) => f(d, n));
+      break;
+    case "cycle-safe-deep-clone":
+      await compare("cycles, Date, Map", (f) => {
+        const o = { a: [1, { b: new Date(5) }], m: new Map([[1, { z: 1 }]]) };
+        o.self = o;
+        const c = f(o);
+        return (
+          c !== o &&
+          c.self === c &&
+          c.a[1] !== o.a[1] &&
+          c.a[1].b.getTime() === 5 &&
+          c.m.get(1).z === 1 &&
+          c.m !== o.m
+        );
+      });
+      break;
+    case "debounce-with-flush-cancel":
+      await compare("flush, cancel, trailing", async (f) => {
+        const seen = [];
+        const g = f((x) => seen.push(x), 20);
+        g(1);
+        g(2);
+        g.flush();
+        g(3);
+        g.cancel();
+        g(4);
+        await new Promise((r) => setTimeout(r, 60));
+        return seen;
+      });
+      break;
+    case "semver-range-satisfies":
+      for (const [v, r] of [
+        ["1.2.3", ">=1.0.0 <2.0.0"],
+        ["2.0.0", ">=1.0.0 <2.0.0"],
+        ["3.0.0", "<2.0.0 || >=3.0.0"],
+        ["1.2.3-beta.1", "^1.2.3-alpha"],
+        ["1.2.3", "~1.2"],
+        ["1.0.0", "*"],
+        ["v1.2.3", "1.x"],
+        ["1.2.3", "^0.1"],
+        ["x", "1"],
+      ])
+        await compare(`${v} ${r}`, (f) => f(v, r));
+      break;
+    case "coerce-semver":
+      for (const v of ["v2", "1.2.3.4", "x 3.4 y", "42.6.7.9.3-alpha", "nope", ""])
+        await compare(v, (f) => f(v));
+      break;
+    case "bcrypt-verify-constant-time": {
+      const hash = pkgOf("bcryptjs").hashSync("pw", 4);
+      await compare("right", (f) => f("pw", hash));
+      await compare("wrong", (f) => f("px", hash));
+      break;
+    }
+    case "uuid-v4-generate-validate":
+      await compare("a v4 uuid", (f) =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(f()),
+      );
+      for (const s of ["6ba7b810-9dad-41d1-80b4-00c04fd430c8", "nope", ""])
+        await compare(s, (f) => f(s));
+      break;
+    case "nanoid-generate":
+      await compare("21 url-safe characters", (f) => /^[A-Za-z0-9_-]{21}$/.test(f()));
+      await compare("10 of them", (f) => /^[A-Za-z0-9_-]{10}$/.test(f(10)));
+      break;
+    case "validate-string-min-max":
+      for (const s of ["", "ab", "abcde", "abcdef", 5]) await compare(String(s), (f) => f(s, 2, 5));
+      break;
+    default:
+      cases.push({ label: "no check", ok: false });
+  }
+  return { ok: cases.length > 0 && cases.every((c) => c.ok), cases };
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
       tasks: { type: "string" },
       out: { type: "string" },
       reuse: { type: "boolean", default: false },
+      root: { type: "string", default: "task" },
     },
   });
   const outDir = resolve(values.out ?? join(BENCH, "tmp/shave-emit"));
+  const byTask = values.root === "task";
+  if (!byTask && values.root !== "export") throw new Error("--root is task or export");
   const ids = values.tasks ? values.tasks.split(",") : Object.keys(SHAVE_EMIT_TASKS);
   mkdirSync(outDir, { recursive: true });
   const manifestPath = join(outDir, "manifest.json");
@@ -555,10 +766,24 @@ async function main() {
   for (const id of ids) {
     const t = SHAVE_EMIT_TASKS[id];
     if (t === undefined) throw new Error(`unknown task ${id}`);
-    console.log(`\n[${id}] ${t.pkg} › ${t.root}`);
-    const key = `${t.pkg}\0${(t.entries ?? []).join(",")}`;
-    if (!shaved.has(key)) shaved.set(key, shavePackage(t.pkg, t.entries, outDir, values.reuse));
-    const { registry, log } = shaved.get(key);
+    const own = byTask ? taskFile(id) : undefined;
+    const rootName = own?.fn ?? t.root;
+    console.log(
+      `\n[${id}] ${byTask ? `the task's ${rootName} over ${t.pkg}` : `${t.pkg} › ${t.root}`}`,
+    );
+    // Rooted at the task, a package shaved in part is shaved over what the task's import loads.
+    const entries =
+      byTask && t.entries !== undefined
+        ? [
+            relative(
+              realpathSync(join(NODE_MODULES, t.pkg)),
+              realpathSync(createRequire(join(NODE_MODULES, "x.js")).resolve(t.pkg)),
+            ),
+          ]
+        : t.entries;
+    const key = `${t.pkg}\0${(entries ?? []).join(",")}`;
+    if (!shaved.has(key)) shaved.set(key, shavePackage(t.pkg, entries, outDir, values.reuse));
+    const { registry, log, source } = shaved.get(key);
     const version = JSON.parse(
       readFileSync(join(NODE_MODULES, t.pkg, "package.json"), "utf8"),
     ).version;
@@ -568,13 +793,33 @@ async function main() {
       .map((l) => l.trim());
     const record = {
       pkg: `${t.pkg}@${version}`,
-      shaved: t.entries ? { entries: t.entries } : "whole",
+      shaved: entries ? { entries } : "whole",
       shave: shaveSummary,
-      root_name: t.root,
+      root_name: rootName,
+      rooted_at: byTask ? "task" : "export",
     };
-    const { found, candidates } = findRoot(registry, t.pkg, t.root, t.entries);
+    if (byTask) {
+      const s = shaveTask(id, t.pkg, registry, source);
+      record.task_shave = s.log
+        .split("\n")
+        .filter((l) => /roots:|stored:|refused:|^exit/.test(l.trim()))
+        .map((l) => l.trim());
+      if (s.status !== 0) {
+        record.error = "the task's file did not shave";
+        console.log(`  ${record.error}`);
+        manifest.tasks[id] = record;
+        continue;
+      }
+    }
+    const { found, candidates } = findRoot(
+      registry,
+      t.pkg,
+      rootName,
+      entries,
+      byTask ? `b10-${id}` : undefined,
+    );
     if (found === undefined) {
-      record.error = `no root named ${t.root} in the registry`;
+      record.error = `no root named ${rootName} in the registry`;
       console.log(`  ${record.error}`);
       manifest.tasks[id] = record;
       continue;
@@ -600,10 +845,12 @@ async function main() {
     }
     installRuntime(taskDir);
     record.emitPath = relative(BENCH, closure);
-    record.entryFunction = t.root;
+    record.entryFunction = rootName;
     try {
       const mod = await import(`${pathToFileURL(runnable(closure)).href}?${Date.now()}`);
-      record.check = await check(id, mod, pkgOf);
+      record.check = byTask
+        ? await checkTask(id, mod[rootName], await armBFunction(id), pkgOf)
+        : await check(id, mod, pkgOf);
     } catch (err) {
       record.check = {
         ok: false,
@@ -614,7 +861,7 @@ async function main() {
       };
     }
     console.log(
-      `  root ${found.root} (${candidates} named ${t.root}); ${record.emit.split("\n")[0]}; check ${record.check.ok ? "PASS" : "FAIL"}`,
+      `  root ${found.root} (${candidates} named ${rootName}); ${record.emit.split("\n")[0]}; check ${record.check.ok ? "PASS" : "FAIL"}`,
     );
     manifest.tasks[id] = record;
   }

@@ -813,11 +813,20 @@ export async function collectClosure(
    * An ES module's module atom, by its record's id (#1882): named and visited, or a hole for the
    * atom that needs it.
    */
-  const esmAtom = async (id: string, self: GraphRootRef, symbol: string) => {
+  const esmAtom = async (
+    id: string,
+    self: GraphRootRef,
+    symbol: string,
+    /**
+     * What the import reads of a CommonJS module (#2128): the keys a named import reads, or all
+     * of its exports (a default or namespace import, `export *`).
+     */
+    read: true | ReadonlySet<string> = true,
+  ) => {
     // A module stored as its statements (#1958): what an import reads of it is kept.
     const split = (await recordsOf()).split.get(id);
     if (split !== undefined) {
-      const n = await enterSplit(id, self, !isEsm(split.facts));
+      const n = await enterSplit(id, self, isEsm(split.facts) ? false : read);
       return n === undefined ? undefined : { name: n, facts: split.facts };
     }
     const target = (await recordsOf()).byId.get(id);
@@ -888,7 +897,12 @@ export async function collectClosure(
     self: GraphRootRef,
     seen = new Set<string>(),
   ): Promise<ModuleRead | undefined> => {
-    const at = await esmAtom(id, self, `import ${n} from ${JSON.stringify(id)}`);
+    const at = await esmAtom(
+      id,
+      self,
+      `import ${n} from ${JSON.stringify(id)}`,
+      n === "default" || n === "*" ? true : new Set([n]),
+    );
     if (at === undefined) return undefined;
     const { facts } = at;
     if (!isEsm(facts))
@@ -932,7 +946,8 @@ export async function collectClosure(
     if (!isEsm(facts) && facts.imports === undefined) return {};
     const requests: string[] = [];
     for (const id of requestOrder(facts)) {
-      const at = await esmAtom(id, self, `import ${JSON.stringify(id)}`);
+      // Requested, it runs; what is read of it is each import's.
+      const at = await esmAtom(id, self, `import ${JSON.stringify(id)}`, new Set());
       if (at !== undefined && !requests.includes(at.name)) requests.push(at.name);
     }
     const imports: { local: string; read: ModuleRead }[] = [];
@@ -941,24 +956,31 @@ export async function collectClosure(
       if (read !== undefined) imports.push({ local: i.local, read });
     }
     // The record, by atom names, for a backend that links modules itself.
-    const atomOf = async (id: string): Promise<string | undefined> =>
-      (await esmAtom(id, self, `import ${JSON.stringify(id)}`))?.name;
+    const atomOf = async (id: string, n: string): Promise<string | undefined> =>
+      (
+        await esmAtom(
+          id,
+          self,
+          `import ${JSON.stringify(id)}`,
+          n === "default" || n === "*" ? true : new Set([n]),
+        )
+      )?.name;
     const esmImports: Record<string, { module: string; name: string }> = {};
     for (const i of facts.imports ?? []) {
-      const m = await atomOf(i.module);
+      const m = await atomOf(i.module, i.name);
       if (m !== undefined) esmImports[i.local] = { module: m, name: i.name };
     }
     const esmExports: Record<string, { local: string } | { module: string; name: string }> = {};
     for (const [n, e] of Object.entries(facts.exports ?? {})) {
       if (typeof e === "string") esmExports[n] = { local: e };
       else {
-        const m = await atomOf(e.module);
+        const m = await atomOf(e.module, e.name);
         if (m !== undefined) esmExports[n] = { module: m, name: e.name };
       }
     }
     const stars: string[] = [];
     for (const id of facts.exportStar ?? []) {
-      const m = await atomOf(id);
+      const m = await atomOf(id, "*");
       if (m !== undefined) stars.push(m);
     }
     let exported: Record<string, ModuleRead> | undefined;
