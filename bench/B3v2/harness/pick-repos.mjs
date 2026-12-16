@@ -51,7 +51,8 @@ const TEST_MS = 20 * 60 * 1000;
 export const NOT_APP_DIRS =
   /^(examples?|playgrounds?|demos?|samples?|fixtures?|tests?|e2e|docs?|website|sandbox(es)?|templates?|bench(marks?)?|scripts|tools)\//i;
 
-export const gh = (args) => JSON.parse(execFileSync("gh", ["api", ...args], { encoding: "utf8" }));
+export const gh = (args) =>
+  JSON.parse(execFileSync("gh", ["api", ...args], { encoding: "utf8", maxBuffer: 1 << 28 }));
 export const git = (dir, args) =>
   execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", maxBuffer: 1 << 28 }).trim();
 
