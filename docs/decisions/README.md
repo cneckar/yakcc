@@ -67,6 +67,7 @@ where the note says so, built, without a formal sign-off.
 | Record | Decision | Status |
 |---|---|---|
 | [DEC-BENCH-B9-B2-DESIGN-001](DEC-BENCH-B9-B2-DESIGN-001.md) | B9 retires its reachable-function/LOC bars and keeps shape escapes, refusal, equivalence and capabilities; B2 holds its 90% size bar pending `#1997` while tracking end-to-end `ajv` correctness. | Accepted 2026-12-12 |
+| [DEC-BENCH-B10-V2-001](DEC-BENCH-B10-V2-001.md) | B10 has three bars: never more code than the package; within 1.25× of what the root reaches; 90% less where the root needs under half its package. | Accepted |
 | [DEC-BENCH-B3-V2-001](DEC-BENCH-B3-V2-001.md) | B3 v2: real merged changes in six application repositories; capture measured on tasks with a reuse opportunity, harm on the rest; per-category hit rates retired. | Accepted |
 
 ## Decisions cited only in code
