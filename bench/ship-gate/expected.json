@@ -70,6 +70,7 @@
     "emit-c-libc-startup": "pass",
     "audit-finding-zlib": "pass",
     "finding-counterexample": "pass",
+    "finding-fix": "pass",
     "finding-from-disagreement": "pass",
     "emit-atom": "pass",
     "finding-contract-disagreement": "pass",

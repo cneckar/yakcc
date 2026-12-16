@@ -4430,6 +4430,99 @@ const STEPS = [
     },
   },
   {
+    id: "finding-fix",
+    part: 1,
+    issue: 1694,
+    needs: ["init"],
+    what: "A function shaved again from patched source is registered as a fix of the finding verify-l2 filed against it (`yakcc finding fix`): the finding's evidence, re-run on the new root, no longer shows the claim; the finding's own subject is refused; `yakcc improve` lists the fix and `yakcc audit` shows the finding resolved",
+    async run() {
+      const source = (below) =>
+        [
+          "/**",
+          " * Clamp a percentage.",
+          " * @requires x >= -1000 && x <= 1000",
+          " * @ensures result >= 0",
+          " * @ensures result <= 100",
+          " */",
+          "export function clampPercent(x: number): number {",
+          "  if (x > 100) return 100;",
+          ...(below ? ["  if (x < 0) return 0;"] : []),
+          "  return x;",
+          "}",
+          "",
+        ].join("\n");
+      const registry = join(scratch, "fix.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaveAt = (name, below) => {
+        const pkg = join(scratch, name);
+        mkdirSync(join(pkg, "src"), { recursive: true });
+        writeFileSync(
+          join(pkg, "package.json"),
+          JSON.stringify({ name: "pct", version: below ? "1.0.1" : "1.0.0", main: "src/index.ts" }),
+        );
+        writeFileSync(join(pkg, "src", "index.ts"), source(below));
+        // (In local mode: the step's functions are not sent anywhere.)
+        writeFileSync(join(pkg, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+        return yakcc(["shave", ".", "--offline", "--registry", registry], { cwd: pkg });
+      };
+      const rootNow = () =>
+        /^[0-9a-f]{12}/.exec(
+          yakcc(["roots", "--registry", registry])
+            .out.split("\n")
+            .find((l) => / › clampPercent\(/.test(l)) ?? "",
+        )?.[0];
+      const auditOf = (prefix) => {
+        const r = yakcc(["audit", prefix, "--registry", registry, "--json"]);
+        try {
+          return JSON.parse(r.out.slice(r.out.indexOf("{")));
+        } catch {
+          return { error: tail(r.out, 2) };
+        }
+      };
+      const broken = shaveAt("fix-broken", false);
+      if (broken.code !== 0 || !/findings: 1 filed from verify-l2/.test(broken.out))
+        return { ok: false, detail: `the broken shave filed nothing: ${tail(broken.out, 3)}` };
+      const brokenPrefix = rootNow();
+      const before = auditOf(brokenPrefix ?? "?");
+      const id = before.findings?.[0]?.id;
+      if (id === undefined)
+        return { ok: false, detail: `no finding: ${JSON.stringify(before).slice(0, 200)}` };
+      const patched = shaveAt("fix-patched", true);
+      if (patched.code !== 0 || /findings: [1-9]/.test(patched.out))
+        return { ok: false, detail: `the patched shave: ${tail(patched.out, 3)}` };
+      const fixedPrefix = rootNow();
+      if (fixedPrefix === undefined || fixedPrefix === brokenPrefix)
+        return { ok: false, detail: "the patched shave gave no new clampPercent root" };
+      const self = yakcc(["finding", "fix", id.slice(0, 12), brokenPrefix, "--registry", registry]);
+      if (self.code === 0 || !/it is the finding's own subject/.test(self.out))
+        return { ok: false, detail: `the subject as its own fix: ${tail(self.out, 2)}` };
+      const fixed = yakcc(["finding", "fix", id.slice(0, 12), fixedPrefix, "--registry", registry]);
+      if (
+        fixed.code !== 0 ||
+        !/^stored fix [0-9a-f]{64}: .*on which postcondition \d+ holds/m.test(fixed.out)
+      )
+        return { ok: false, detail: `fix: ${tail(fixed.out, 2)}` };
+      const listed = yakcc(["improve", brokenPrefix, "--registry", registry]);
+      if (
+        !new RegExp(`→ ${fixedPrefix}  fix \\(finding ${id.slice(0, 12)}\\) \\[checked\\]`).test(
+          listed.out,
+        )
+      )
+        return { ok: false, detail: `improve: ${tail(listed.out, 2)}` };
+      const hit = auditOf(brokenPrefix).findings?.[0];
+      const ok =
+        hit?.status === "resolved" &&
+        hit.checked === "reproduced" &&
+        hit.fixes?.[0]?.by?.startsWith(fixedPrefix) === true;
+      return {
+        ok,
+        detail: ok
+          ? "verify-l2's finding fixed by the patched shave: re-run, the postcondition holds; the subject refused; improve lists it; the audit shows it resolved"
+          : `audit: ${JSON.stringify(hit).slice(0, 300)}`,
+      };
+    },
+  },
+  {
     id: "build-native",
     part: 3,
     issue: 1681,

@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { auditRoot, checkFinding, findingRow, resolveGraphRoot } from "@yakcc/compile";
+import { auditRoot, checkFinding, checkFix, findingRow, resolveGraphRoot } from "@yakcc/compile";
 import {
   FindingFormatError,
   type FindingRecord,
@@ -26,11 +26,15 @@ type Opts = { readonly embeddings?: RegistryOptions["embeddings"] };
 
 export { findingSandbox };
 
-const FINDING_USAGE = `Usage: yakcc finding <submit <dir> | check <id> | show <id>> [--registry <p>]
+const FINDING_USAGE = `Usage: yakcc finding <submit <dir> | check <id> | show <id> | fix <id> <root>> [--registry <p>]
   submit: read <dir>/finding.json and <dir>/evidence/manifest.json, re-run the evidence, and store
           the finding if it reproduces (refused otherwise). Stored locally only; nothing is sent.
   check:  re-run a stored finding's evidence and say whether it still reproduces.
   show:   print a stored finding: its record, status and what checked it.
+  fix:    register <root> as a fix of the finding: it keeps the subject's contract, passes the
+          graph-only improvement checks, and the finding's evidence, re-run on it, does not show
+          the claim. Stored as a \`fix\` improvement of the subject (refused otherwise); the finding
+          is then resolved. <root> is a graph or block root, a prefix of one, or file#name.
   An id may be given by a prefix that names one finding.`;
 
 /** One line for a person. */
@@ -108,12 +112,16 @@ export async function finding(
     logger.error(`error: ${(err as Error).message}`);
     return 1;
   }
-  const [verb, arg] = positionals;
+  const [verb, arg, fixRoot] = positionals;
   if (values.help === true) {
     logger.log(FINDING_USAGE);
     return 0;
   }
-  if (!["submit", "check", "show"].includes(verb ?? "") || arg === undefined) {
+  if (
+    !["submit", "check", "show", "fix"].includes(verb ?? "") ||
+    arg === undefined ||
+    (verb === "fix") !== (fixRoot !== undefined)
+  ) {
     logger.error(FINDING_USAGE);
     return 1;
   }
@@ -151,6 +159,24 @@ export async function finding(
       return 1;
     }
     const stored = parseFinding(JSON.parse(row.record));
+    if (verb === "fix") {
+      const by = await resolveGraphRoot(registry, fixRoot as string);
+      const fixed = await checkFix(registry, stored, by.graphRoot, { sandbox: findingSandbox });
+      if ("refused" in fixed) {
+        logger.error(
+          `refused: ${short(by.graphRoot)} as a fix of ${short(row.id)}: ${fixed.refused}`,
+        );
+        return 1;
+      }
+      const r = fixed.improvement;
+      if (registry.storeImprovement === undefined)
+        throw new Error("this registry does not store improvements");
+      await registry.storeImprovement(r);
+      logger.log(
+        `stored fix ${r.id}: ${short(r.by)} fixes finding ${short(row.id)} in ${short(r.improves)} (checked): ${fixed.checkedBy}`,
+      );
+      return 0;
+    }
     if (verb === "show") {
       logger.log(`finding ${row.id}`);
       logger.log(
@@ -215,7 +241,11 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
             holes: result.holes,
             findings: result.hits.map((h) => ({
               id: h.finding.id,
-              status: h.finding.status,
+              // A finding with a stored fix is resolved (FINDINGS.md "Status"); `checked` is the
+              // status its evidence gave.
+              status: h.fixes.length > 0 ? "resolved" : h.finding.status,
+              checked: h.finding.status,
+              fixes: h.fixes.map((f) => ({ improvement: f.id, by: f.by, status: f.status })),
               claim: h.record.claim,
               ...(h.record.class !== undefined ? { class: h.record.class } : {}),
               subject: {
@@ -245,9 +275,12 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
       );
     for (const h of result.hits) {
       const aliases = h.record.class?.aliases?.join(", ");
+      const status = h.fixes.length > 0 ? `resolved (${h.finding.status})` : h.finding.status;
       logger.log(
-        `  ${short(h.finding.id)} ${h.finding.status} ${h.record.claim.kind}${aliases !== undefined ? ` (${aliases})` : ""}: ${h.record.claim.statement}`,
+        `  ${short(h.finding.id)} ${status} ${h.record.claim.kind}${aliases !== undefined ? ` (${aliases})` : ""}: ${h.record.claim.statement}`,
       );
+      for (const f of h.fixes)
+        logger.log(`    fixed by: ${short(f.by)} (improvement ${short(f.id)}, ${f.status})`);
       logger.log(
         `    present: ${h.chain.map((c) => `${c.name} ${short(c.graphRoot)}`).join(" → ")}`,
       );

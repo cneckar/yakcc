@@ -114,6 +114,9 @@ export {
   fileL2Findings,
   findingRow,
 } from "./findings.js";
+// Improvements (#1694): the graph-only checks, and a fix checked by re-running a finding on it.
+export { type GraphCheck, checkImprovementGraphs } from "./improvement-checks.js";
+export { type FixCheck, checkFix, fixesOf } from "./fix.js";
 // verify-l2 on named roots (DEC-FINDINGS-PHASE2-001 §1): the calls between functions.
 export type { RootL2, RootL2Registry } from "./l2-roots.js";
 export { conditionedContracts, rootL2Inputs, verifyRootL2 } from "./l2-roots.js";

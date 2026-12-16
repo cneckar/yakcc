@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { parseProjectManifest } from "@yakcc/compile";
+import { parseProjectManifest, resolveGraphRoot } from "@yakcc/compile";
 import {
   type BlockMerkleRoot,
   type ImprovementRecord,
@@ -21,17 +21,21 @@ import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 const USAGE = `yakcc improve [<root>...] [--registry <p>] [--json]
 
 What the project could take: for each root .yakcc/manifest.json references (or each root given,
-a block or graph root), the improvements registered for it. Listing only.`;
+a block or graph root, a prefix of one, or file#name), the improvements registered for it: a
+faster equivalent, or a fix of a finding (\`yakcc finding fix\`). Listing only.`;
 
 /** One improvement's claim, in a line. */
 export function describeImprovement(r: ImprovementRecord): string {
   const perf = r.claims.performance as
     | { form?: string; inputs?: number; slowerMs?: number; fasterMs?: number }
     | undefined;
+  const fix = r.claims.fix as { finding?: string } | undefined;
   const parts = r.kinds.map((k) =>
     k === "performance" && perf !== undefined
       ? `performance (${perf.form ?? "?"}: ${perf.slowerMs} ms → ${perf.fasterMs} ms on ${perf.inputs} inputs)`
-      : k,
+      : k === "fix" && fix?.finding !== undefined
+        ? `fix (finding ${fix.finding.slice(0, 12)})`
+        : k,
   );
   return `${parts.join(", ")} [${r.status}]`;
 }
@@ -86,8 +90,14 @@ export async function improve(
   try {
     const found: { root: string; improvements: readonly ImprovementRecord[] }[] = [];
     for (const root of roots) {
-      // A block root is read as the graph root it is keyed on (#1656): improvements name graphs.
-      const graphRoot = (await registry.getBlock(root as BlockMerkleRoot))?.graphRoot ?? root;
+      // A block root is read as the graph root it is keyed on (#1656): improvements name graphs. A
+      // root given by a prefix or as file#name is resolved as `yakcc audit` resolves it.
+      const graphRoot =
+        (await registry.getBlock(root as BlockMerkleRoot))?.graphRoot ??
+        (await resolveGraphRoot(registry, root).then(
+          (r) => r.graphRoot,
+          () => root,
+        ));
       const improvements = (await registry.listImprovementsOf?.(graphRoot)) ?? [];
       found.push({ root, improvements });
     }

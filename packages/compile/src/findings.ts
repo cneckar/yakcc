@@ -31,7 +31,7 @@ import {
   runMatches,
   triggerableIn,
 } from "@yakcc/duc";
-import type { FindingRow, FindingStatus, Registry } from "@yakcc/registry";
+import type { FindingRow, FindingStatus, ImprovementRecord, Registry } from "@yakcc/registry";
 import { l2Counterexamples } from "@yakcc/shave";
 import { type GraphRootRef, collectClosure } from "./emit-root.js";
 import { type RootL2, verifyRootL2 } from "./l2-roots.js";
@@ -47,6 +47,15 @@ export type FindingCheck =
       readonly run?: CClosureRun | CounterexampleRun;
     }
   | { readonly id: string; readonly refused: string };
+
+/**
+ * A check's outcome inside this module: a `FindingCheck`, or the evidence ran and its claim does not
+ * hold on what it ran on. Through `checkFinding` that is a refusal; through `checkFix` it is the fix.
+ */
+export type Checked = FindingCheck | { readonly id: string; readonly holdsNot: string };
+
+const asFindingCheck = (c: Checked): FindingCheck =>
+  "holdsNot" in c ? { id: c.id, refused: c.holdsNot } : c;
 
 /** Who checks: the tool and the check's version. */
 export const FINDING_CHECKER = "yakcc finding check@1";
@@ -118,7 +127,17 @@ export async function checkFinding(
   if (evidence.form === "disagreement")
     return refuse("disagreement evidence is for a contract subject");
   if (evidence.form === "counterexample")
-    return checkCounterexample(registry, subject, evidence, options.sandbox, id, refuse);
+    return asFindingCheck(
+      await checkCounterexample(
+        registry,
+        subject,
+        subject.specHash,
+        evidence,
+        options.sandbox,
+        id,
+        refuse,
+      ),
+    );
   if (evidence.form === "smt_result")
     return checkSmtResult(registry, subject, evidence, id, refuse);
   if (evidence.form === "graph_flow")
@@ -235,17 +254,21 @@ async function checkProbe(
   return { id, status: "reproduced", checkedBy: `${FINDING_CHECKER}: ${describeRun(run)}`, run };
 }
 
-async function checkCounterexample(
+/**
+ * `contractHash` is the contract whose conditions are checked: the subject's own, or, for a fix, the
+ * contract of the finding's subject, which the fix keeps (checkFix).
+ */
+export async function checkCounterexample(
   registry: Registry,
   subject: FindingRef,
+  contractHash: string,
   evidence: CounterexampleEvidence,
   sandbox: FindingSandbox | undefined,
   id: string,
   refuse: (refused: string) => FindingCheck,
-): Promise<FindingCheck> {
-  const bytes = await registry.getDucContract(subject.specHash);
-  if (bytes === null)
-    return refuse(`its subject's contract ${short(subject.specHash)} is not stored`);
+): Promise<Checked> {
+  const bytes = await registry.getDucContract(contractHash);
+  if (bytes === null) return refuse(`its subject's contract ${short(contractHash)} is not stored`);
   let contract: SpecYak;
   try {
     contract = JSON.parse(new TextDecoder().decode(bytes)) as SpecYak;
@@ -294,9 +317,10 @@ async function checkCounterexample(
   if (typeof holds !== "boolean" || typeof result !== "string")
     return refuse("its subject's run gave no verdict");
   if (holds)
-    return refuse(
-      `its subject returns ${result}, on which postcondition ${evidence.postcondition} holds`,
-    );
+    return {
+      id,
+      holdsNot: `its subject returns ${result}, on which postcondition ${evidence.postcondition} holds`,
+    };
   return {
     id,
     status: "reproduced",
@@ -740,6 +764,12 @@ export interface AuditHit {
    * none through memory. Absent when none was found, which leaves `yes` an upper bound.
    */
   readonly shown?: FlowWitness;
+  /**
+   * The stored fixes of the finding (#1694 phase 3): improvements of its subject whose `fix` claim
+   * names it. With one, the finding is `resolved`: it still stands against the subject, and the
+   * fix's root (`by`) is what to take instead.
+   */
+  readonly fixes: readonly ImprovementRecord[];
 }
 
 export interface Audit {
@@ -833,9 +863,23 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
       chain,
       triggerable,
       ...(shown !== undefined ? { shown } : {}),
+      fixes: "implementation" in subject ? await fixesOf(registry, finding.id, want) : [],
     });
   }
   return { root, atoms: closure.atoms.length, hits, holes: open };
+}
+
+/** The stored fixes of a finding: improvements of its subject whose `fix` claim names it. */
+export async function fixesOf(
+  registry: Pick<Registry, "listImprovementsOf">,
+  findingIdHex: string,
+  subjectRoot: string,
+): Promise<readonly ImprovementRecord[]> {
+  return ((await registry.listImprovementsOf?.(subjectRoot)) ?? []).filter(
+    (r) =>
+      r.kinds.includes("fix") &&
+      (r.claims.fix as { finding?: unknown } | undefined)?.finding === findingIdHex,
+  );
 }
 
 const short = (hex: string): string => hex.slice(0, 12);
