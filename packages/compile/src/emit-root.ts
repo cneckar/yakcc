@@ -120,6 +120,15 @@ function referencesOf(g: DucGraph): { linked: Map<string, string>; unlinked: str
   return { linked, unlinked: [...unlinked].sort() };
 }
 
+/** The free names a graph reads (its closures' included): no binding the source makes. */
+function freeNamesOf(g: DucGraph): Set<string> {
+  return new Set(
+    diamondsOf(g)
+      .filter((d) => d.reason === "free-identifier" && d.spec === undefined)
+      .map((d) => d.symbol),
+  );
+}
+
 /** A member read with a constant key (`m.unsafeStringify`, `.default`). */
 const MEMBER_READ = /^\.([A-Za-z_$][\w$]*)$/;
 /** A member write with a constant key (`exports.unsafeStringify = …`). */
@@ -903,6 +912,8 @@ export async function collectClosure(
   const bindingOf = new Map<string, NonNullable<ClosureAtom["binding"]>>();
   // A module's names an atom defined outside it reads (#1832), by the atom.
   const readsOf = new Map<string, Record<string, NonNullable<ClosureAtom["reads"]>[string]>>();
+  // A module of its own's free names its source does not declare: its host's globals (#2128).
+  const globalsOf = new Map<string, string[]>();
   const readFrom = (key: string, symbol: string, r: NonNullable<ClosureAtom["reads"]>[string]) =>
     readsOf.set(key, { ...(readsOf.get(key) ?? {}), [symbol]: r });
 
@@ -1273,6 +1284,8 @@ export async function collectClosure(
       exportKeys: Set<string>;
       /** Its statements kept sliced to `exportKeys` (`module.exports = { … }`, #2128). */
       sliced: Set<number>;
+      /** The free names its kept statements read that none of its statements declares. */
+      globals: Set<string>;
       esm?: Awaited<ReturnType<typeof esmOf>>;
       /** A root that is its anonymous export (`module.exports = function …`): its name. */
       exported?: string;
@@ -1298,6 +1311,7 @@ export async function collectClosure(
         exportsRead,
         exportKeys: new Set(keys),
         sliced: new Set(),
+        globals: new Set(),
       };
       splits.set(id, state);
       state.esm = await esmOf(mod.facts, state.self, false);
@@ -1388,9 +1402,12 @@ export async function collectClosure(
       else await keepName(id, symbol, self);
     // A name it reads unlinked is the module's too, where a statement binds it (bcryptjs's
     // `_crypt` reading `nextTick`).
+    const free = freeNamesOf(impl.graph);
     for (const symbol of refs.unlinked) {
       if (MODULE_OWN.has(symbol) || symbol === "require") continue;
       if (mod.statements.some((x) => x.declares.includes(symbol))) await keepName(id, symbol, self);
+      // A free name no statement of the module declares: its host's global (#2128).
+      else if (free.has(symbol)) state.globals.add(symbol);
       else holes.push({ atom: self, symbol, kind: "unlinked" });
     }
     await requiresOf(impl.graph, mod.facts, self, state.requires, id);
@@ -1517,10 +1534,15 @@ export async function collectClosure(
     const imported = new Set((record?.imports ?? []).map((i) => i.local));
     // A definition its own module binds: that module gives it (its links are the module's).
     const own = bindingOf.has(key);
+    // A module of its own's free name, which its source does not declare: where the module runs,
+    // its host's global (#2128). In a definition that is no module, the name may be its module's.
+    const free = record !== undefined ? freeNamesOf(graph) : new Set<string>();
     if (!own)
       for (const symbol of refs.unlinked)
-        if (!(record !== undefined && symbol === "require") && !imported.has(symbol))
-          holes.push({ atom: self, symbol, kind: "unlinked" });
+        if (!(record !== undefined && symbol === "require") && !imported.has(symbol)) {
+          if (free.has(symbol)) globalsOf.set(key, [...(globalsOf.get(key) ?? []), symbol]);
+          else holes.push({ atom: self, symbol, kind: "unlinked" });
+        }
     for (const [symbol, spec] of own ? [] : [...refs.linked].sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (spec === row.specHash || imported.has(symbol)) continue;
       // A root's contract is the root's implementation, not one chosen.
@@ -1610,6 +1632,7 @@ export async function collectClosure(
     const mod = moduleOf.get(keyOf(row));
     const binding = bindingOf.get(keyOf(row));
     const reads = readsOf.get(keyOf(row));
+    const globals = globalsOf.get(keyOf(row));
     return {
       name: n,
       graph,
@@ -1619,6 +1642,7 @@ export async function collectClosure(
       ...(mod !== undefined ? { module: mod } : {}),
       ...(binding !== undefined ? { binding } : {}),
       ...(reads !== undefined ? { reads } : {}),
+      ...(globals !== undefined ? { globals } : {}),
     };
   };
   const signatureFor = (bytes: Uint8Array | null): { signature?: EmitSignature } => {
@@ -1725,6 +1749,7 @@ export async function collectClosure(
       graph: liftAtom(declared.length > 0 ? `var ${declared.join(", ")};` : "void 0;"),
       specHash: state.self.specHash,
       graphRoot: state.self.graphRoot,
+      ...(state.globals.size > 0 ? { globals: [...state.globals].sort() } : {}),
       module: {
         id: mod.facts.id,
         requires: state.requires,
