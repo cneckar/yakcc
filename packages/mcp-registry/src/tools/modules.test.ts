@@ -11,6 +11,7 @@ import { type HttpClient, HttpError } from "../http-client.js";
 import {
   type ExampleRun,
   type ModuleToolDeps,
+  checkClaim,
   decideByExamples,
   entryPointsFirst,
   fetchServedBehavior,
@@ -553,6 +554,88 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     });
     expect(parts.parts[0].fetch).toContain("yakcc_get_module");
     expect(parts.parts[1].decision).toBe("none");
+  });
+
+  it("with check-claims on, a failing candidate shows what it returned beside what was expected (#2129)", async () => {
+    const claims = makeFindModulesTool(
+      {
+        loadIndex: async () => runIndex,
+        embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+      },
+      { asks: false, checkClaims: true },
+    );
+    const examples = [
+      { args: ["42"], returns: 42 },
+      { args: ["4x"], throws: true },
+    ];
+    const r = await json(claims.handler({ need: "read a number from text", k: 2, examples }, http));
+    const loose = r.candidates.find((c: { id: string }) => c.id === "lib/parseLoose");
+    expect(loose.got).toEqual([{ example: 1, args: '["4x"]', expected: "throws", returns: "4" }]);
+    // A candidate that passes shows nothing more.
+    const strict = r.candidates.find((c: { id: string }) => c.id === "lib/parseStrict");
+    expect(strict.got).toBeUndefined();
+    // The arm off is as before: no values.
+    const before = await json(
+      off.handler({ need: "read a number from text", k: 2, examples }, http),
+    );
+    for (const c of before.candidates) expect(c.got).toBeUndefined();
+  });
+
+  it("shows a wrong expected value as wrong: the candidate's own result beside it (#2129)", async () => {
+    const claims = makeFindModulesTool(
+      {
+        loadIndex: async () => runIndex,
+        embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+      },
+      { asks: false, checkClaims: true },
+    );
+    const r = await json(
+      claims.handler(
+        {
+          need: "read a number from text",
+          k: 2,
+          examples: [
+            { args: ["42"], returns: 42 },
+            { args: ["7"], returns: 8 },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("none");
+    for (const c of r.candidates)
+      expect(c.got).toEqual([{ example: 1, args: '["7"]', expected: "8", returns: "7" }]);
+  });
+
+  it("checkClaim runs the root where a session says it differs and answers with its result (#2129)", async () => {
+    const d = { loadIndex: async () => runIndex };
+    expect(
+      await checkClaim(
+        "lib/parseLoose",
+        { input: ["12px"], expected: null, hasExpected: true },
+        http,
+        d,
+      ),
+    ).toEqual({ input: '["12px"]', returns: "12", expected: "null", matches: false });
+    expect(
+      await checkClaim(
+        "lib/parseLoose",
+        { input: ["12px"], expected: 12, hasExpected: true },
+        http,
+        d,
+      ),
+    ).toMatchObject({ returns: "12", matches: true });
+    expect(
+      await checkClaim("lib/parseStrict", { input: ["4x"], hasExpected: false }, http, d),
+    ).toEqual({ input: '["4x"]', throws: "TypeError" });
+    expect(await checkClaim("lib/none", { input: [], hasExpected: false }, http, d)).toEqual({
+      unchecked: "no module lib/none in the index",
+    });
+    expect(
+      await checkClaim("lib/parseLoose", { input: [], hasExpected: false }, http, {
+        loadIndex: async () => Promise.reject(new Error("down")),
+      }),
+    ).toEqual({ unchecked: "the module index is unavailable" });
   });
 
   it("the arm without asks is the tool before #2023: no round or parts, nothing asked (#2034)", async () => {

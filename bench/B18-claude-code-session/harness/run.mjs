@@ -181,6 +181,8 @@ async function session({ seed, task, arm }) {
       seed,
       arm,
       model,
+      // The experiment arm a yakcc session ran under (#2129): YAKCC_ARM, inherited by the session.
+      ...(arm === "yakcc" ? { yakccArm: process.env.YAKCC_ARM || null } : {}),
       pass: score.pass,
       error: score.error,
       ms,

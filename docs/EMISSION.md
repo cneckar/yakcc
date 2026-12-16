@@ -182,7 +182,13 @@ What works today:
   (`effect: "some"`), the statements binding a name something kept reads (a root, a statement, an
   atom outside the module, an import), a write (`writes`) to an object it keeps, and its writes to
   `module.exports` when its exports are read (a `require` of it, or an import of a CommonJS
-  module); an ES module keeps each binding it exports. A `require` in a kept statement runs its
+  module); an ES module keeps each binding it exports. Where every read of a module's exports is a
+  member read by a constant key (`(0, m.unsafeStringify)(x)`, `m.default`, through the module's
+  binding of its `require`), only the writes of those keys are kept (`exports.k = …`,
+  `Object.defineProperty(exports, "k", …)`), with any write whose key is not known
+  (`module.exports = …`) (#2128, ship gate `emit-exports-by-key`). Any other use reads them all:
+  a method call (`m.f(x)` passes `m` as `this`), the object passed or stored, a computed key, a
+  binding reassigned, a closure capturing it. A `require` in a kept statement runs its
   module. The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
   writes them in its loader, a function statement as its declaration; native gives them to the
   module as a program's statements. A name a kept statement reads that no statement of the module

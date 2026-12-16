@@ -40,6 +40,17 @@ describe("experiment arms (#2034)", () => {
     expect(projectArm(d, { YAKCC_ARM: "default" })).toMatchObject({ arm: "default", from: "env" });
   });
 
+  it("check-claims sets only checkClaims; every other arm leaves it off (#2129)", () => {
+    const d = dir();
+    expect(projectArm(d, { YAKCC_ARM: "check-claims" }).settings).toEqual({
+      asks: false,
+      checkClaims: true,
+    });
+    expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
+    expect(projectArm(d, {}).settings.checkClaims).toBe(false);
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("check-claims");
+  });
+
   it("an unknown arm is the default, and says so", () => {
     const d = dir();
     writeFileSync(join(d, ".yakccrc.json"), JSON.stringify({ arm: "no-such-arm" }));

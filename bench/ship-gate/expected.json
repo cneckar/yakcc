@@ -15,6 +15,7 @@
     "specialize-module-binding": "pass",
     "emit-ts-runtime-primitives": "pass",
     "emit-ts-one-scope": "pass",
+    "emit-exports-by-key": "pass",
     "specialize-drops-unreached": "pass",
     "specialize-decided": "pass",
     "prompt-in-project": "pass",

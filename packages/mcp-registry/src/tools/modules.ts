@@ -414,6 +414,151 @@ export function runLoadedExamples(
   return { executable: true, passed, total, ...(failed.length > 0 ? { failed } : {}) };
 }
 
+/** The most characters of one value a result shows (#2129): enough to read, never a dump. */
+export const SHOWN_VALUE_CHARS = 200;
+
+/** How many failing examples a candidate shows what it returned for (#2129). */
+export const SHOWN_FAILURES = 3;
+
+/** A call's output key as a model reads it: the value's JSON, cut short when long. */
+export function shownKey(key: string): string {
+  if (key.startsWith("#")) return "(a value too large to show)";
+  return key.length <= SHOWN_VALUE_CHARS ? key : `${key.slice(0, SHOWN_VALUE_CHARS)}…`;
+}
+
+/** A plain value as a model reads it, in the same encoding a call's output is shown in. */
+export function shownValue(value: unknown): string {
+  return shownKey(valueKey(value));
+}
+
+/** What a loaded root does on one input, in UTC (#2129): what it returns, or the error it throws. */
+export function callShown(
+  loaded: Loaded,
+  args: readonly unknown[],
+): { readonly returns: string; readonly key: string } | { readonly throws: string } {
+  const prev = process.env.TZ;
+  try {
+    process.env.TZ = EXAMPLE_ZONES[0];
+    const r = call(loaded, args);
+    return r.ok ? { returns: shownKey(r.key), key: r.key } : { throws: r.error };
+  } finally {
+    // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
+    if (prev === undefined) delete process.env.TZ;
+    else process.env.TZ = prev;
+  }
+}
+
+/** One example a candidate fails, with what it returned beside what was expected (#2129). */
+export interface FailureShown {
+  readonly example: number;
+  readonly args: string;
+  readonly expected: string;
+  readonly returns?: string;
+  readonly throws?: string;
+  /** The postconditions it fails on this example, where those are what fails. */
+  readonly postconditions?: readonly number[];
+}
+
+/**
+ * For a candidate that fails checks, what it returned on each failing example (#2129): the first
+ * SHOWN_FAILURES, so an expected value that is wrong can be seen as wrong. B16 phase 3b's
+ * `coerce-version`: sessions turned down semver's `coerce` on a belief about what it returns that
+ * the module's own run would have answered.
+ */
+export function failuresShown(
+  loaded: Loaded,
+  examples: readonly ModuleExample[],
+  run: ExampleRun | undefined,
+): FailureShown[] {
+  if (run === undefined || !run.executable || run.failed === undefined) return [];
+  const byExample = new Map<number, number[]>();
+  for (const label of run.failed) {
+    const m = /^(?:postconditions\[(\d+)\] on )?examples\[(\d+)\]$/.exec(label);
+    if (m === null) continue;
+    const i = Number(m[2]);
+    const posts = byExample.get(i) ?? [];
+    if (m[1] !== undefined) posts.push(Number(m[1]));
+    byExample.set(i, posts);
+  }
+  const out: FailureShown[] = [];
+  for (const [i, posts] of byExample) {
+    if (out.length >= SHOWN_FAILURES) break;
+    const ex = examples[i];
+    if (ex === undefined) continue;
+    const got = callShown(loaded, ex.args);
+    out.push({
+      example: i,
+      args: shownKey(JSON.stringify(ex.args) ?? "[]"),
+      expected: ex.throws === true ? "throws" : "returns" in ex ? shownValue(ex.returns) : "(any)",
+      ...("returns" in got ? { returns: got.returns } : { throws: got.throws }),
+      ...(posts.length > 0 ? { postconditions: posts } : {}),
+    });
+  }
+  return out;
+}
+
+/** What a `behaviour-differs` claim is answered with (#2129), or why it could not be checked. */
+export type ClaimChecked =
+  | {
+      readonly input: string;
+      readonly returns?: string;
+      readonly throws?: string;
+      readonly expected?: string;
+      /** Whether the root returns the expected value on the input, compared as examples are. */
+      readonly matches?: boolean;
+    }
+  | { readonly unchecked: string };
+
+/**
+ * Run a root on the input a session says it differs on, and say what it returns there (#2129). The
+ * tool settles the claim with the module itself; nothing is asked of the model (#2023's lesson).
+ * Loaded as find_modules loads a candidate: the stored module first, else its closure.
+ */
+export async function checkClaim(
+  id: string,
+  claim: {
+    readonly input: readonly unknown[];
+    readonly expected?: unknown;
+    readonly hasExpected: boolean;
+  },
+  http: HttpClient,
+  deps: Pick<ModuleToolDeps, "loadIndex" | "loadRunnable"> = defaultModuleDeps,
+): Promise<ClaimChecked> {
+  let index: ModuleIndex;
+  try {
+    index = await deps.loadIndex(http);
+  } catch {
+    return { unchecked: "the module index is unavailable" };
+  }
+  const entry = index.entries.find((e) => e.id === id);
+  if (entry === undefined) return { unchecked: `no module ${id} in the index` };
+  let loaded = await deps.loadRunnable?.(entry, http).catch(() => null);
+  if (!loaded) {
+    const source = (moduleSource(index, id) ?? []).map((p) => p.source).join("\n");
+    const asynchronous = asynchronousReason(source);
+    if (asynchronous !== null) return { unchecked: asynchronous };
+    const missing = await undefinedNames(source).catch(() => [] as string[]);
+    if (missing.length > 0)
+      return { unchecked: `its closure does not define ${missing.slice(0, 5).join(", ")}` };
+    try {
+      loaded = loadFunction(source, entry.name);
+    } catch (err) {
+      return { unchecked: err instanceof Error ? err.message : String(err) };
+    }
+  }
+  const got = callShown(loaded, claim.input);
+  return {
+    input: shownKey(JSON.stringify(claim.input) ?? "[]"),
+    ...("returns" in got ? { returns: got.returns } : { throws: got.throws }),
+    ...(claim.hasExpected
+      ? {
+          expected: shownValue(claim.expected),
+          matches: "key" in got && got.key === valueKey(claim.expected),
+        }
+      : {}),
+  };
+}
+
 /**
  * The zones every candidate is run in (B18 S3, r1854c). The sandbox shares the host's zone, so a
  * module that formats in local time (date-fns `formatISO`) reproduced UTC examples on a UTC machine
@@ -1287,9 +1432,10 @@ export type SpecializedRoot =
 
 export function makeFindModulesTool(
   deps: ModuleToolDeps = defaultModuleDeps,
-  opts: { readonly asks?: boolean } = {},
+  opts: { readonly asks?: boolean; readonly checkClaims?: boolean } = {},
 ): ToolModule {
   const asks = opts.asks ?? projectArm().settings.asks;
+  const checkClaims = opts.checkClaims ?? projectArm().settings.checkClaims;
   const tool: ToolModule = {
     name: "yakcc_find_modules",
     description:
@@ -1747,6 +1893,16 @@ export function makeFindModulesTool(
               ...otherBuildsShown(h),
               ...equivalentsShown(h),
               examples: runs.get(h.entry.id),
+              ...(checkClaims
+                ? ((got) => (got.length > 0 ? { got } : {}))(
+                    ((loaded) =>
+                      loaded === undefined
+                        ? []
+                        : failuresShown(loaded, examples, runs.get(h.entry.id)))(
+                      loadedById.get(h.entry.id),
+                    ),
+                  )
+                : {}),
               ...(h.entry.inner === true ? { inner: true } : {}),
               ...(fit.ids.has(h.entry.id) ? { recalled: "by fit" } : {}),
             })),
