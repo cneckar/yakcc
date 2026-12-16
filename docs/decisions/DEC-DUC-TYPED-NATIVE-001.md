@@ -146,6 +146,22 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   is converted as C converts it (a number to a narrow integer by ToInt32 and truncation, a BigInt
   by its low bits), and the result back by its kind. A variadic callee, a method, a record passed
   by value, and a pointer whose type is not known are refused.
+- **An address is an integer.** The native runtime's collector is conservative: it finds what is
+  live by the words on the stack and in registers that are heap addresses, and a double's bits are
+  not its value's. So a number known to be a C pointer lives as an `i64`, its value, and is a
+  double only where a use reads it as a number. Known: a frame, constant data, a static, a
+  function's address, a parameter or a call's result whose C kind is a pointer (or a record's
+  address); an address plus or minus a number, which in raised C is pointer arithmetic by an
+  integer; and a variable, join or select every source of which is one (or the null pointer). The
+  atoms' own calling convention passes and returns these as `i64`, and two addresses compare as
+  integers, so that no double copy made for a call is what stays live. A pointer that raised C
+  loads from memory or casts from an integer (`__ykBigToF64(__ykI64(..))`) is not yet known as one:
+  the raise does not say which conversions are pointers.
+- **A record returned by value is made in the caller's frame**, as C's temporary: the one block
+  the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
+  passed first. The callee's own frame ends when it returns.
+- **Every function is `"no-builtins"`**, as clang's `-ffreestanding` makes it: the unit defines the
+  C library's functions, so a copy loop in its own `memcpy` is not turned into a call to `memcpy`.
 - **A table of tables** (`[[a, b], [c, d]]`), never written, is one two-dimensional slot;
   `t[s][i]` with `s` outside it stops the program (`undefined[i]` throws a TypeError).
 
@@ -160,7 +176,10 @@ written function-local static as module state; unwinding only in C++), and nolib
 and leaves undefined only what the program link supplies: nolibc.h's assembly (`setjmp`,
 `longjmp`, `yk_switch`, `yk_resume`), the system call, the linker's symbols (`__ehdr_start`,
 `__init_array_*`), the frame and module tables, and the program's own `main`, its leaf
-`yk_leaf_free` and its V8 BigInt entry.
+`yk_leaf_free` and its V8 BigInt entry. Linked in place of the clang-compiled runtime (a prototype,
+#2153 step 3, with the raise's gaps stood in for), the native GC, BigInt, async and generator,
+buffer, regexp, number and system-call suites pass on it; the GC suite failed until addresses were
+integers and records were the caller's (`freestanding-addresses.c` covers both).
 
 ## Alternatives
 - **A second, separate typed emitter.** It duplicates the scope, loop and branch lowering, and gives no fallback for values outside its types.

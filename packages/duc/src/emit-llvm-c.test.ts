@@ -206,6 +206,17 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(d.undefinedSymbols).toBe("");
   });
 
+  it("carries pointers as integers: walked, offset, subtracted, joined with null, returned", () => {
+    const d = differential("addresses", here("./__fixtures__/c/freestanding-addresses.c"));
+    expect([...d.m.refused]).toEqual([]);
+    // (The collector finds what is live by the words that are heap addresses: a pointer is kept
+    // as one, not as a double's bits.)
+    expect(d.m.ir).toMatch(/alloca i64/);
+    expect(d.calls).toBeGreaterThan(0);
+    expect(d.actual).toEqual(d.expected);
+    expect(d.undefinedSymbols).toBe("");
+  });
+
   it("lowers statics, and a call through a static table of function pointers", () => {
     const d = differential("statics", here("./__fixtures__/c/statics.c"), [], ["statics_sum"]);
     expect([...d.m.refused]).toEqual([]);
