@@ -18,6 +18,7 @@ import {
   EMIT_TARGETS,
   type EmittedFile,
   type GraphClosure,
+  cValueLeavesFor,
   emitClosure,
   inlined,
 } from "./emit-closure.js";
@@ -351,6 +352,17 @@ int main(void) {
     expect(() => emitClosure({ atoms: [{ name: "a", graph: g }], exports: ["b"] }, "ts")).toThrow(
       /export b is not in the closure/,
     );
+  });
+
+  it("defines the value leaves a served text calls, and nothing it declares or that is not a value leaf (#2130)", () => {
+    const text = cValueLeavesFor(
+      "function f(a) { return __ykU64(__ykLoad64(a) + __ykNumToBig(1)); }",
+    ) as string;
+    expect(text.match(/^const (\w+) =/gm)).toEqual(["const __ykNumToBig =", "const __ykU64 ="]);
+    expect(cValueLeavesFor("function f(x) { return x; }")).toBeUndefined();
+    expect(
+      cValueLeavesFor("const __ykU64 = (v) => v; function f(a) { return __ykU64(a); }"),
+    ).toBeUndefined();
   });
 
   it("ts defines the C value leaves a closure calls, and still refuses memory (#2130 ask 5)", async () => {

@@ -2059,6 +2059,105 @@ const STEPS = [
     },
   },
   {
+    id: "commons-c-module",
+    part: 2,
+    issue: 2130,
+    needs: ["mcp-starts"],
+    what: "In a project with nothing shaved, a C library's function in a served registry (the commons) is decided by yakcc_find_modules' examples with its licence shown, and yakcc_get_module writes it into a file that runs",
+    async run(ctx) {
+      // The owner's decision on #2130: breadth lives in the commons, fetched on demand. A C
+      // library shaved there with the licence its list gives is served as text that calls the C
+      // value leaves; the client defines them, so the examples run and the file it writes runs.
+      const src = join(scratch, "commons-c");
+      mkdirSync(src, { recursive: true });
+      writeFileSync(
+        join(src, "align.c"),
+        "#include <stdint.h>\n/* Round a size up to a multiple of a power-of-two alignment. */\nuint64_t align_up(uint64_t n, uint64_t a) { return (n + a - 1) & ~(a - 1); }\n",
+      );
+      const registry = join(scratch, "commons-c.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(
+        ["shave", join(src, "align.c"), "--licence", "Zlib", "--registry", registry, "--offline"],
+        { cwd: src, timeout: 900_000 },
+      );
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const empty = join(scratch, "commons-c-project");
+      mkdirSync(empty, { recursive: true });
+      try {
+        const r = await whileServing(registry, (remote) =>
+          mcpSession(
+            {
+              command: bin(),
+              args: ["mcp"],
+              env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_REGISTRY_URL: remote },
+            },
+            async (request) => {
+              const body = (a) =>
+                JSON.parse(a.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+              const found = body(
+                await request(
+                  "tools/call",
+                  {
+                    name: "yakcc_find_modules",
+                    arguments: {
+                      need: "Round a size up to the next multiple of a power-of-two alignment",
+                      examples: [
+                        { args: [0, 8], returns: 0 },
+                        { args: [1, 8], returns: 8 },
+                        { args: [8, 8], returns: 8 },
+                        { args: [13, 16], returns: 16 },
+                      ],
+                    },
+                  },
+                  240_000,
+                ),
+              );
+              if (found.decision !== "reuse") return { found };
+              const got = body(
+                await request(
+                  "tools/call",
+                  {
+                    name: "yakcc_get_module",
+                    arguments: {
+                      id: found.id,
+                      into: "align-run.mjs",
+                      append: "console.log(String(align_up(4097n, 4096n)));",
+                    },
+                  },
+                  240_000,
+                ),
+              );
+              return { found, got };
+            },
+            empty,
+          ),
+        );
+        if (r.found.decision !== "reuse")
+          return {
+            ok: false,
+            detail: `decided ${r.found.decision ?? r.found.error}: ${(r.found.candidates ?? [])
+              .slice(0, 3)
+              .map((c) => `${c.id} ${c.examples?.passed ?? c.examples?.reason}`)
+              .join(", ")}`,
+          };
+        const licence = r.found.candidates?.find((c) => c.id === r.found.id)?.licence;
+        if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
+        const ran = run(process.execPath, [join(empty, "align-run.mjs")]);
+        return {
+          ok:
+            /#align_up$/.test(r.found.id) &&
+            licence === "Zlib" &&
+            r.got.licence === "Zlib" &&
+            ran.code === 0 &&
+            ran.out.trim() === "8192",
+          detail: `${r.found.id} decided, licence ${licence}; align-run.mjs prints ${ran.out.trim() || tail(ran.out, 2)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "funnel-events",
     part: 2,
     issue: 2029,
