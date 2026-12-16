@@ -80,7 +80,37 @@ get two identities.
 | Go | 36 / 61 | 8 | 17 | 3 |
 | Rust | 39 / 61 | 7 | 15 | 2 |
 
-**Measured again on 2026-12-16, after A1 was closed (#1313):**
+**Measured again on 2026-12-16, after A3 to A8 were closed (#1313):**
+
+| Target | Identical | Refused (with reason) | Disagrees |
+|---|---|---|---|
+| Python | 61 / 61 | 0 | 0 |
+| Go | 61 / 61 | 0 | 0 |
+| Rust | 61 / 61 | 0 | 0 |
+
+Every atom of the sample, and every probe, is identical on all three. Each runtime now has
+`ArrayBuffer`, `DataView` (every get and set, either byte order) and `Uint8Array` over one buffer,
+and ECMAScript's iterator protocol, which array destructuring is lifted to (`Symbol.iterator`,
+`next` called through `Function.prototype.call`, `return`), with iterators over arrays, strings,
+`Set` and `Map`. `Set` and `Map` key by SameValueZero, keep insertion order, and leave a hole for a
+deleted entry. An object's keys are in ECMAScript's order: array indexes first, ascending. Python
+rounds an integer result a double cannot hold as the double operation does (A5), and `**`, `%` and
+unary `-` follow ECMAScript at zero, infinity and NaN. Three new probes, `iteration`, `byte-views`
+and `integer-literals`, cover these; Go's `1 ** Infinity` (NaN, not 1) was found by the last.
+
+Regular expressions match over code units on all three as well. A fourth probe, `regex-units`,
+checks `.` against a surrogate pair and a lone surrogate, a class of surrogates, `exec`'s index,
+the index a replacer function is given, `split` on the empty pattern, and `\s` and `trim` at
+U+0085 (not whitespace in ECMAScript). Rust's engine reads the pattern and the text as code
+units. Go's `regexp` matches runes, so the prelude matches over a subject with one rune per code
+unit, a surrogate moved to U+100000 + (unit − 0xD800), and the pattern is moved the same way. A
+class range across the surrogates is split around them. The probe found that Go's `trim` and
+number parsing used `unicode.IsSpace`, which counts U+0085, and that Go's JSON reader turns a
+lone surrogate in the differential's input into U+FFFD. Such an input is now sent as its code
+units. `String.prototype.match` with a string pattern is refused at run time on Python and Go:
+the string is a pattern, which neither translates when the program runs.
+
+**Measured on 2026-12-16, after A1 was closed (#1313):**
 
 | Target | Identical | Refused (with reason) | Disagrees | Disagrees with characters past U+FFFF left out |
 |---|---|---|---|---|
@@ -123,12 +153,12 @@ left out, only these disagree:
 |---|---|---|---|
 | A1 | **Closed 2026-12-16 (#1313).** Each runtime now has ECMAScript's code-unit view: Python keeps `str` and counts, slices and orders through its UTF-16 code units, a lone surrogate being a surrogate code point; Go holds strings in WTF-8; Rust, whose `str` cannot hold a lone surrogate, writes one as U+FDD0 followed by U+E000 + (unit − 0xD800), an escape that is one-to-one. Was: **Strings are UTF-16 code units in JavaScript.** Python's `str` holds code points, Go's `string` and Rust's `str` hold UTF-8. So `length`, indexing, `slice`, `charCodeAt` and the comparisons of a string with a character past U+FFFF differ. The native runtime already settled this: strings are UTF-16 (DEC-DUC-NATIVE-RUNTIME-001). The same representation, or a code-unit view over UTF-8, closes it. | all | `truncate`, `renderAtomNewComment` and twelve seed parsers (`non-ascii-rejector` agrees on Rust) |
 | A2 | Template quasis are read as values. This is the lowering side of C1. If C1 is fixed, the lowerings need no change; if not, they must cook the text. | all | `emitEntry` |
-| A3 | `replace` with a function as the replacement | Python, Go | `stemToCamelCase` |
-| A4 | `split` with a regular expression (Python has it now) | Go, Rust | `tokenize` |
-| A5 | Python integers past 2^53 are exact, where JavaScript rounds. Python must round every integer result to a double, or use floats where the type inference does not show a safe integer (see B4). | Python | probe: integer precision |
-| A6 | `lastIndexOf`, and `indexOf` with a start position | Go, Rust | probe: `index-of` |
-| A7 | Platform functions refused with a reason: `Array.from`, `Object.entries`, `RegExp.prototype.exec`, `Array.prototype.sort`, `Number.prototype.toFixed`, `ArrayBuffer` / `DataView`, the optional call `a?.()` | all | `bytesToHex`, `parseArgv`, `extractFunctionName`, `worstHitRateEntries`, `buildSuggestion`, `f64Bytes`, `refBytesToHex` |
-| A8 | An object literal with a computed key (Rust has it) | Python, Go | `withHitIncrement` |
+| A3 | **Closed 2026-12-16 (#1313).** `replace` with a function as the replacement | Python, Go | `stemToCamelCase` |
+| A4 | **Closed 2026-12-16 (#1313).** `split` with a regular expression (Python has it now) | Go, Rust | `tokenize` |
+| A5 | **Closed 2026-12-16 (#1313).** Was: Python integers past 2^53 are exact, where JavaScript rounds. Python must round every integer result to a double, or use floats where the type inference does not show a safe integer (see B4). | Python | probe: integer precision |
+| A6 | **Closed 2026-12-16 (#1313).** `lastIndexOf`, and `indexOf` with a start position | Go, Rust | probe: `index-of` |
+| A7 | **Closed 2026-12-16 (#1313).** Was: platform functions refused with a reason: `Array.from`, `Object.entries`, `RegExp.prototype.exec`, `Array.prototype.sort`, `Number.prototype.toFixed`, `ArrayBuffer` / `DataView`, the optional call `a?.()` | all | `bytesToHex`, `parseArgv`, `extractFunctionName`, `worstHitRateEntries`, `buildSuggestion`, `f64Bytes`, `refBytesToHex` |
+| A8 | **Closed 2026-12-16 (#1313).** An object literal with a computed key (Rust has it) | Python, Go | `withHitIncrement` |
 
 None of these needs anything the graph does not carry: the operation's label, its inputs, and the heap token's order.
 

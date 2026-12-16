@@ -42,7 +42,7 @@ import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 
 /** The reducer's name and version, recorded with every specialization. */
-export const DERIVED_BY = "duc/specialize@2";
+export const DERIVED_BY = "duc/specialize@3";
 
 const USAGE = `yakcc specialize <root> --bind '<json>' [--registry <p>] [--json]
 
