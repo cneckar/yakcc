@@ -1,0 +1,114 @@
+# DEC-COMMONS-BREADTH-001: which packages the commons takes next
+
+**Status:** Accepted. The rule is fixed and the list it produced is committed (`commons/candidates.json`, queried 2026-12-16 03:07 UTC). The first admission (`commons/admitted.json`, 2026-12-16) admitted chalk 6.0.1 and commander 15.1.0, refused none, and stopped at bluebird 3.7.2 on the 25 MB budget: the two add 9.1 MB of registry and 77 s of shave, and bluebird alone adds 18.8 MB. At this rate 50 packages would cost about 450 MB of registry (about 175 MB as the seed ships it, Brotli). Raising the budget is the owner's decision (#2130).
+**Issue:** #2130
+
+---
+
+## Question
+
+Outside yakcc's own code, the seed and the commons hold the 18 packages the benchmarks were written
+around (`packages/shave/src/__fixtures__/module-graph`). B22 found "not in the library" to be one of
+the largest reasons a need gets nothing tight. Which packages go in next, chosen how, so that the
+choice is not made from any benchmark's answers?
+
+## Decision
+
+A rule, fixed before it was run (posted on #2130 at 03:04 UTC, before the query), applied by
+`scripts/commons-candidates.mjs`. Its output is committed with the date of the query and every search
+result it read, so the list can be checked against its inputs. The rule changes only by a revision of
+this record, never to admit or drop a particular package.
+
+### Candidates
+
+npm's registry search for `keywords:<k>`, 250 results per keyword, for these keywords in this order. A
+package's category is the category of the first keyword that found it.
+
+| Category | Keywords |
+|---|---|
+| strings | `slug`, `camelcase`, `string`, `escape`, `truncate` |
+| dates and times | `date`, `time`, `duration` |
+| validation | `validate`, `validator` |
+| parsing and formats | `csv`, `yaml`, `ini`, `querystring`, `url`, `json` |
+| encoding | `base64`, `hex`, `utf8`, `encoding` |
+| checksums | `hash`, `crc`, `checksum` |
+| async control | `retry`, `debounce`, `throttle`, `promise`, `queue`, `memoize` |
+| objects and collections | `merge`, `deep`, `clone`, `equal`, `object`, `array` |
+| identifiers | `uuid`, `id` |
+| versions | `semver`, `version` |
+| text comparison | `diff`, `levenshtein` |
+| colours | `color` |
+| numbers and sizes | `bytes`, `number`, `format` |
+| paths and patterns | `glob`, `path`, `match` |
+| arguments | `argv`, `arguments` |
+| web formats | `jwt`, `cookie`, `mime`, `header` |
+
+The categories are kinds of utility code. None names a benchmark's task, and B10, B12 to B14, B18
+and B22 keep their own registries.
+
+### Filters
+
+Read from the search result and from the manifest of the version found:
+
+- **Licence:** `MIT`, `ISC`, `BSD-2-Clause`, `BSD-3-Clause`, `Apache-2.0`, `0BSD` or `Unlicense`.
+  - An SPDX `OR` expression passes when one of its terms is allowed, since the user may take the
+    code under that term. An `AND` expression passes only when all its terms are.
+  - A string that is not an SPDX expression (`MIT/X11`) does not pass.
+- **Not deprecated.**
+- **No native code:** no `gypfile` and no `preinstall`, `install` or `postinstall` script.
+- **Not types-only:** `@types/*` is left out.
+- **No peer dependency on a UI framework:** `react`, `react-dom`, `vue`, `@angular/core`, `svelte`,
+  `preact` or `solid-js`.
+- **At most 5 runtime dependencies,** counted directly.
+- **Every runtime dependency, transitively, passes the same licence, deprecation, native-code and
+  peer filters.** Dependencies come with the package: jsonwebtoken's `decode` could not run without
+  `jws`. Each dependency is resolved to the version npm would pick for its range.
+- **At most 1 MB unpacked, with all its runtime dependencies counted in.** The size is the
+  manifest's `dist.unpackedSize`. An older manifest without one is measured by adding up the files in
+  its tarball.
+- **Not already in the corpus.**
+
+### Rank
+
+By npm's `dependents` count, descending, across all categories, with ties going to monthly
+downloads. At most 5 per category, so the list spans the categories. With 16 categories that is at
+most 80 candidates, and the query on 2026-12-16 reached all 80.
+
+### Admission
+
+In rank order, each candidate is installed from npm at its exact version, with its dependencies as
+npm resolves them and its integrity pinned in the admitted list, into a directory of its own, and
+shaved, then each dependency shaved as its own package so the package's requires link to it. It is
+not vendored into `packages/shave/src/__fixtures__/module-graph`: B11 and B12 read every package
+there as their corpus, and the benchmarks keep their own registries. The nightly bootstrap shaves
+the admitted list into the seed the same way, until the hosted commons takes them (#1886).
+
+- It goes in if the shave refuses at most 20% of its functions: of the roots the shave names in the
+  package, at most 20% have no graph.
+- Otherwise it is listed as refused, with the shave's reasons, and the next candidate is taken.
+
+### Budget
+
+Admission stops at 50 packages. It stops earlier if, against the last green nightly, the nightly
+bootstrap's shave grows by more than 30 minutes or the seed by more than 25 MB. What is left stays
+listed, in rank order, for the next round.
+
+The budget is a cap. `scripts/commons-admit.mjs` shaves the admitted packages into a registry of
+their own and measures its size uncompressed, with the time each shave takes. When a package takes
+either total past the budget, it is rolled back, admission stops there, and the package is named as
+the next to go in (`next`). The order is fixed, so no smaller package behind it is taken instead.
+
+### Licences
+
+Each package's licence, and each of its dependencies', is recorded in the list. It is shown where a
+module is offered (#2130, ask 3).
+
+## Consequences
+
+- The list is not what a person would pick by hand. Keyword search puts some packages in odd
+  categories (`diff` under parsing, by the keyword `json`), and some are tools more than libraries
+  (`eslint-plugin-promise`, `consola`). Admission's shave filters some of them. The rest are the
+  rule's answer, and a revision of the rule, not an edit of the list, is how that changes.
+- The query reads npm as it was at one moment. The next round re-runs it and commits a new list
+  beside this one.
+- The 30-minute and 25 MB budget is the owner's to raise; the order under it is fixed.

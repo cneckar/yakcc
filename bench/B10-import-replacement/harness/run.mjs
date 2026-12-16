@@ -524,6 +524,28 @@ async function main() {
     taskResults.map((r) => r.classification ?? { task_id: r.task_id, verdict: "PENDING", reason: r.error ?? "unknown" })
   );
 
+  // B10's three bars (DEC-BENCH-B10-V2-001), when arm A is shaved and emitted: "reached" is
+  // column (a) of arm-a-origins.mjs, the package's own functions each emitted root reaches.
+  let bars = null;
+  if (ARM_A_DIR) {
+    const { threeBars, barsText } = await import("./bars.mjs");
+    const { armAOrigins } = await import("./arm-a-origins.mjs");
+    const origins = armAOrigins(ARM_A_DIR);
+    bars = threeBars(
+      taskResults.map((r) => ({
+        task: r.task_id,
+        emitted: r.classification?.arm_a?.reachable_functions,
+        pkg: r.classification?.arm_b?.median_reachable_functions,
+        reached: origins.get(r.task_id)?.a,
+      })),
+    );
+    bars.reached = Object.fromEntries(
+      taskResults.map((r) => [r.task_id, origins.get(r.task_id)?.a ?? null]),
+    );
+    console.log("\n=== B10 bars (DEC-BENCH-B10-V2-001) ===");
+    console.log(barsText(bars));
+  }
+
   // Build the artifact.
   //
   // @decision B10-S1-SMOKE-FIXTURE-NONDETERMINISM-001
@@ -550,6 +572,7 @@ async function main() {
     smoke_corpus:    IS_SMOKE,
     tasks:           TASK_IDS,
     suite,
+    bars,
     task_results:    taskResults,
     total_cost_usd:  rollingCostUsd.value,
   };

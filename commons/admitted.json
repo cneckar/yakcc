@@ -1,0 +1,53 @@
+{
+ "rule": "DEC-COMMONS-BREADTH-001",
+ "candidates": "candidates.json (queried 2026-12-16T03:07:55.172Z)",
+ "admittedAt": "2026-12-16T03:26:01.517Z",
+ "maxRefused": 0.2,
+ "stoppedBy": "25000000 bytes of registry",
+ "shaveSeconds": 77,
+ "registryBytes": 9097216,
+ "next": {
+  "rank": 3,
+  "name": "bluebird",
+  "version": "3.7.2",
+  "roots": {
+   "named": 71,
+   "withGraph": 71
+  },
+  "seconds": 194,
+  "registryBytesAdded": 18759680
+ },
+ "admitted": [
+  {
+   "rank": 1,
+   "name": "chalk",
+   "version": "6.0.1",
+   "integrity": "sha512-/Ce6KNm3vIbWdMlNna6RVIZ/ICQxnJxCicet5LBKK9ZffBkqzDw0xh9EiKSljdRtiIQ1S1z4YgcscUUGzNCWrA==",
+   "category": "strings",
+   "licence": "MIT",
+   "roots": {
+    "named": 32,
+    "withGraph": 32
+   },
+   "seconds": 20,
+   "dependencies": [],
+   "registryBytesAdded": 3747840
+  },
+  {
+   "rank": 2,
+   "name": "commander",
+   "version": "15.1.0",
+   "integrity": "sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==",
+   "category": "arguments",
+   "licence": "MIT",
+   "roots": {
+    "named": 18,
+    "withGraph": 18
+   },
+   "seconds": 57,
+   "dependencies": [],
+   "registryBytesAdded": 5349376
+  }
+ ],
+ "refused": []
+}
