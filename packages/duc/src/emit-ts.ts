@@ -38,6 +38,22 @@ import {
 import { RUNTIME_MODULE } from "./runtime.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, NodeId, ValueId } from "./types.js";
 
+/**
+ * A class field's initializer that is one expression: its body `return E;`, or `const $v = E;` then
+ * `return $v;`, E on one line making no function or class. Undefined for any other body.
+ */
+function fieldValue(body: readonly string[]): string | undefined {
+  const lines = body.map((l) => l.trim());
+  let value: string | undefined;
+  if (lines.length === 1) value = /^return (.+);$/.exec(lines[0] as string)?.[1];
+  else if (lines.length === 2) {
+    const c = /^const ([\w$]+) = (.+);$/.exec(lines[0] as string);
+    if (c !== null && lines[1] === `return ${c[1]};`) value = c[2];
+  }
+  if (value === undefined || /\bfunction\b|=>|\bclass\b/.test(value)) return undefined;
+  return value;
+}
+
 /** A function's lines, a block's own lines nested (indented when written out). */
 type Lines = (string | { readonly indented: Lines })[];
 
@@ -1149,6 +1165,14 @@ function emitFunction(
         );
         const body = inner.body.map((l) => `    ${l}`);
         if (kind === "field") {
+          // An initializer that is one expression is written as it (#2128): it runs with the
+          // instance (or the class) as `this` and `super`, as the arrow would. Not one that makes a
+          // function or class, whose name would then be the field's, where the arrow's is not.
+          const value = fieldValue(inner.body);
+          if (value !== undefined) {
+            lines.push(`  ${isStatic === true ? "static " : ""}${key} = ${value};`);
+            continue;
+          }
           // The initializer runs with the instance (or the class) as `this`, as the arrow sees it.
           lines.push(
             `  ${isStatic === true ? "static " : ""}${key} = (() => {`,
