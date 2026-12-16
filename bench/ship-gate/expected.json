@@ -11,6 +11,7 @@
     "seed-has-catalog": "pass",
     "mcp-starts": "pass",
     "improve-from-duplicates": "pass",
+    "apply-fix": "pass",
     "specialize": "pass",
     "specialize-module-binding": "pass",
     "specialize-pure-call": "pass",

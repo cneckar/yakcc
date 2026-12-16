@@ -23,6 +23,11 @@
 //
 //   The alias collision-extension rule (12 chars → extend until unique) is defined here
 //   and is the single authority for alias computation. No other package re-declares it.
+//
+//   Amended (#1694 phase 2, DEC-IMPROVEMENTS-001): an optional `substitutions` list records the
+//   improvements the project took (`yakcc improve --apply`), each a block built in place of
+//   another. A reference keeps its root and alias when one is taken, so the alias stays a prefix
+//   of its root and no source changes. A manifest without substitutions serializes as before.
 
 import type { BlockMerkleRoot } from "@yakcc/contracts";
 
@@ -101,6 +106,20 @@ export interface AtomReference {
 export interface ProjectManifest {
   readonly version: 1;
   readonly references: AtomReference[];
+  /**
+   * Improvements the project took (#1694 phase 2, `yakcc improve --apply`): wherever its build would
+   * use the block `improves`, at a reference or deep in what one composes, it uses `by`. A reference
+   * keeps its root, alias and import path, so no source file changes. Absent when none was taken.
+   */
+  readonly substitutions?: Substitution[];
+}
+
+/** One improvement a project took: the block it replaces, the block it builds instead, and why. */
+export interface Substitution {
+  readonly improves: BlockMerkleRoot;
+  readonly by: BlockMerkleRoot;
+  /** The improvement record's id (`yakcc improve` lists it). */
+  readonly improvement: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -195,9 +214,14 @@ export function parseProjectManifest(text: string): ProjectManifest {
   if (typeof raw !== "object" || raw === null) {
     throw new ProjectManifestError("manifest root must be a JSON object");
   }
-  const { version: rawVersion, references: rawRefs } = raw as {
+  const {
+    version: rawVersion,
+    references: rawRefs,
+    substitutions: rawSubs,
+  } = raw as {
     version: unknown;
     references: unknown;
+    substitutions?: unknown;
   };
 
   if (rawVersion !== 1) {
@@ -221,7 +245,55 @@ export function parseProjectManifest(text: string): ProjectManifest {
     references.push(ref);
   }
 
-  return { version: 1, references };
+  if (rawSubs === undefined) return { version: 1, references };
+  if (!Array.isArray(rawSubs))
+    throw new ProjectManifestError("manifest.substitutions must be an array");
+  const substitutions: Substitution[] = [];
+  const replaced = new Set<string>();
+  for (const [i, sub] of rawSubs.entries()) {
+    const { improves, by, improvement } = (sub ?? {}) as Record<string, unknown>;
+    for (const [k, v] of [
+      ["improves", improves],
+      ["by", by],
+      ["improvement", improvement],
+    ] as const)
+      if (typeof v !== "string" || !isHex64(v))
+        throw new ProjectManifestError(
+          `substitutions[${i}].${k} must be 64 lowercase hex characters`,
+        );
+    if (improves === by)
+      throw new ProjectManifestError(`substitutions[${i}] replaces a block with itself`);
+    if (replaced.has(improves as string))
+      throw new ProjectManifestError(`substitutions[${i}].improves is replaced twice`);
+    replaced.add(improves as string);
+    substitutions.push({
+      improves: improves as BlockMerkleRoot,
+      by: by as BlockMerkleRoot,
+      improvement: improvement as string,
+    });
+  }
+  return { version: 1, references, substitutions };
+}
+
+/**
+ * The blocks a manifest's substitutions replace, followed to the end: a block replaced by one that
+ * is replaced in turn builds the last (a fix of a fix). A cycle is refused.
+ */
+export function substitutionMap(m: ProjectManifest): ReadonlyMap<BlockMerkleRoot, BlockMerkleRoot> {
+  const direct = new Map((m.substitutions ?? []).map((s) => [s.improves, s.by] as const));
+  const out = new Map<BlockMerkleRoot, BlockMerkleRoot>();
+  for (const start of direct.keys()) {
+    let at = start;
+    const seen = new Set<BlockMerkleRoot>([at]);
+    for (let next = direct.get(at); next !== undefined; next = direct.get(at)) {
+      if (seen.has(next))
+        throw new ProjectManifestError(`substitutions form a cycle through ${next}`);
+      seen.add(next);
+      at = next;
+    }
+    out.set(start, at);
+  }
+  return out;
 }
 
 /**
@@ -240,6 +312,16 @@ export function serializeProjectManifest(m: ProjectManifest): string {
       registry: ref.registry,
       version: ref.version,
     })),
+    // (Written only when some were taken: a manifest without them reads as it always did.)
+    ...(m.substitutions !== undefined && m.substitutions.length > 0
+      ? {
+          substitutions: m.substitutions.map((s) => ({
+            improves: s.improves,
+            by: s.by,
+            improvement: s.improvement,
+          })),
+        }
+      : {}),
   };
   return `${JSON.stringify(obj, null, 2)}\n`;
 }
@@ -323,7 +405,8 @@ export function addReference(
   const references = [...m.references, reference];
 
   return {
-    manifest: { version: 1, references },
+    // (Its substitutions stay: a reference added later builds with what the project took.)
+    manifest: { ...m, version: 1, references },
     reference,
   };
 }

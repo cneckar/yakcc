@@ -72,7 +72,7 @@ export type { AssertNoUnexpandedImportsOptions } from "./import-gate.js";
 // Compose-by-reference project manifest (#1044, DEC-COMPOSE-BY-REF-MANIFEST-001)
 // ProjectManifest is the project-level content-address registry for referenced atoms.
 // Consumed by: #1045 (build-inline/materialize), #1046 (.d.ts stubs), #1047 (MCP tool).
-export type { ProjectManifest, AtomReference } from "./project-manifest.js";
+export type { ProjectManifest, AtomReference, Substitution } from "./project-manifest.js";
 export {
   ProjectManifestError,
   PROJECT_MANIFEST_PATH,
@@ -83,6 +83,7 @@ export {
   materializedModulePath,
   materializedDtsPath,
   referenceImportLine,
+  substitutionMap,
 } from "./project-manifest.js";
 
 // Compose-by-reference .d.ts generator (#1046, DEC-COMPOSE-BY-REF-DTS-001)
@@ -117,6 +118,7 @@ export {
 // Improvements (#1694): the graph-only checks, and a fix checked by re-running a finding on it.
 export { type GraphCheck, checkImprovementGraphs } from "./improvement-checks.js";
 export { type FixCheck, checkFix, fixesOf } from "./fix.js";
+export { type ApplyPlan, type ApplyPolicy, DEFAULT_APPLY_POLICY, planApply } from "./apply.js";
 // verify-l2 on named roots (DEC-FINDINGS-PHASE2-001 §1): the calls between functions.
 export type { RootL2, RootL2Registry } from "./l2-roots.js";
 export { conditionedContracts, rootL2Inputs, verifyRootL2 } from "./l2-roots.js";

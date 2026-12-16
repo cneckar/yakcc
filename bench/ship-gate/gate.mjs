@@ -4523,6 +4523,112 @@ const STEPS = [
     },
   },
   {
+    id: "apply-fix",
+    part: 2,
+    issue: 1694,
+    needs: ["mcp-starts"],
+    what: "A project that references a function (`yakcc_reference`) takes a stored fix of it with `yakcc improve --apply`: the manifest gets a substitution, its reference unchanged, and `yakcc build` builds the fix in its place",
+    async run(ctx) {
+      const dir = join(scratch, "apply-fix");
+      const registry = join(dir, ".yakcc", "registry.sqlite");
+      mkdirSync(join(dir, ".yakcc"), { recursive: true });
+      // (In local mode: the step's functions are not sent anywhere.)
+      writeFileSync(join(dir, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+      yakcc(["registry", "init", "--path", registry]);
+      const shaveAt = (name, below) => {
+        const src = join(scratch, name, "src");
+        mkdirSync(src, { recursive: true });
+        writeFileSync(
+          join(src, "index.ts"),
+          [
+            "/**",
+            " * Clamp a percentage.",
+            " * @requires x >= -1000 && x <= 1000",
+            " * @ensures result >= 0",
+            " * @ensures result <= 100",
+            " */",
+            "export function clampPercent(x: number): number {",
+            "  if (x > 100) return 100;",
+            ...(below ? ["  if (x < 0) return 0;"] : []),
+            "  return x;",
+            "}",
+            "",
+          ].join("\n"),
+        );
+        return yakcc(["shave", src, "--offline", "--registry", registry]);
+      };
+      const broken = shaveAt("apply-broken", false);
+      const id = /^ {4}([0-9a-f]{12}) Clamp-a-percentage/m.exec(broken.out)?.[1];
+      if (broken.code !== 0 || id === undefined)
+        return { ok: false, detail: `the broken shave filed no finding: ${tail(broken.out, 3)}` };
+      const block = /block=([0-9a-f]{12})/.exec(
+        yakcc(["query", "Clamp a percentage", "--registry", registry]).out,
+      )?.[1];
+      if (block === undefined) return { ok: false, detail: "query found no block" };
+      let referenced;
+      try {
+        referenced = await mcpSession(
+          ctx.mcpEntry,
+          async (request) => {
+            const r = await request(
+              "tools/call",
+              { name: "yakcc_reference", arguments: { atom_id: block, project_root: dir } },
+              120_000,
+            );
+            return JSON.parse(r.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+          },
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: `yakcc_reference: ${e.message}` };
+      }
+      if (referenced.applied !== true)
+        return {
+          ok: false,
+          detail: `yakcc_reference: ${JSON.stringify(referenced).slice(0, 200)}`,
+        };
+      const manifestPath = join(dir, ".yakcc", "manifest.json");
+      const manifest = () => JSON.parse(readFileSync(manifestPath, "utf8"));
+      const atom = () => {
+        const alias = manifest().references?.[0]?.alias;
+        const p = join(dir, ".yakcc", "atoms", `${alias}.ts`);
+        return existsSync(p) ? readFileSync(p, "utf8") : "";
+      };
+      const b1 = yakcc(["build"], { cwd: dir, timeout: 600_000 });
+      if (b1.code !== 0 || !atom().includes("if (x > 100) return 100;") || atom().includes("x < 0"))
+        return { ok: false, detail: `the first build: ${tail(b1.out, 2)}` };
+      const references = JSON.stringify(manifest().references);
+      shaveAt("apply-patched", true);
+      const fixedRoot = /^[0-9a-f]{12}/.exec(
+        yakcc(["roots", "--registry", registry])
+          .out.split("\n")
+          .find((l) => / › clampPercent\(/.test(l)) ?? "",
+      )?.[0];
+      const fixed = yakcc(["finding", "fix", id, fixedRoot ?? "?", "--registry", registry]);
+      if (fixed.code !== 0) return { ok: false, detail: `finding fix: ${tail(fixed.out, 2)}` };
+      const applied = yakcc(["improve", "--apply"], { cwd: dir, timeout: 600_000 });
+      if (
+        applied.code !== 0 ||
+        !/^took [0-9a-f]{12} → [0-9a-f]{12}  fix \(finding/m.test(applied.out)
+      )
+        return { ok: false, detail: `apply: ${tail(applied.out, 2)}` };
+      const b2 = yakcc(["build"], { cwd: dir, timeout: 600_000 });
+      const listed = yakcc(["improve"], { cwd: dir });
+      const ok =
+        b2.code === 0 &&
+        atom().includes("if (x < 0) return 0;") &&
+        JSON.stringify(manifest().references) === references &&
+        manifest().substitutions?.length === 1 &&
+        /\[taken\]/.test(listed.out);
+      return {
+        ok,
+        detail: ok
+          ? "referenced, built; the fix taken as a substitution, the reference unchanged; built again: the fix; improve lists it taken"
+          : `build: ${tail(b2.out, 1)}; improve: ${tail(listed.out, 1)}; substitutions ${JSON.stringify(manifest().substitutions)?.slice(0, 120)}`,
+      };
+    },
+  },
+  {
     id: "build-native",
     part: 3,
     issue: 1681,
