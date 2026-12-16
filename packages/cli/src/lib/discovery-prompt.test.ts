@@ -5,6 +5,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ARM_SETTINGS } from "@yakcc/contracts";
 import { describe, expect, it } from "vitest";
 import {
   ASKS_PROMPT_EDITS,
@@ -46,14 +47,14 @@ describe("the project's discovery prompt", () => {
   it("the asks arm's prompt makes each of its edits once, and the default arm's is unchanged (#2034)", () => {
     const full = discoveryPromptText();
     for (const e of ASKS_PROMPT_EDITS) expect(full.split(e.from)).toHaveLength(2);
-    expect(promptForArm(full, { asks: false })).toBe(full);
-    const asks = promptForArm(full, { asks: true });
+    expect(promptForArm(full, { ...ARM_SETTINGS, asks: false })).toBe(full);
+    const asks = promptForArm(full, { ...ARM_SETTINGS, asks: true });
     expect(asks).toContain("ask.distinguish");
     expect(asks).toContain("round: 2");
     expect(asks).not.toContain("Add an example that tells them apart, and search again.");
     const dir = mkdtempSync(join(tmpdir(), "yakcc-prompt-"));
     try {
-      expect(readFileSync(writeProjectPrompt(dir, { asks: true }), "utf-8")).toBe(
+      expect(readFileSync(writeProjectPrompt(dir, { ...ARM_SETTINGS, asks: true }), "utf-8")).toBe(
         promptForModel(asks),
       );
     } finally {
