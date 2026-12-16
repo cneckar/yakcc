@@ -532,6 +532,38 @@ function esmFacts(rec: {
 }
 
 /** Whether a module exports by ESM: a CommonJS module's import reads its `module.exports`. */
+/** A stored module record, as `collectClosure` reads it. */
+interface StoredRecord {
+  readonly id: string;
+  readonly statements: readonly { readonly specHash?: unknown; readonly identity?: unknown }[];
+  readonly requires?: Record<string, unknown>;
+  readonly imports?: unknown;
+  readonly exports?: unknown;
+  readonly exportStar?: unknown;
+  readonly requests?: unknown;
+}
+
+/** A stored module record, parsed: undefined where it is not one. */
+function parseRecord(text: string): StoredRecord | undefined {
+  let rec: { id?: unknown; statements?: unknown };
+  try {
+    rec = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const st = rec.statements;
+  if (typeof rec.id !== "string" || !Array.isArray(st) || st.length === 0) return undefined;
+  return rec as StoredRecord;
+}
+
+/** The modules an ES module's record names: its imports', re-exports' and requests' modules. */
+function esmRequests(f: ModuleFacts): string[] {
+  const out = (f.imports ?? []).map((i) => i.module);
+  for (const v of Object.values(f.exports ?? {})) if (typeof v !== "string") out.push(v.module);
+  out.push(...(f.exportStar ?? []), ...(f.requests ?? []));
+  return out;
+}
+
 const isEsm = (f: ModuleFacts): boolean =>
   f.exports !== undefined || f.exportStar !== undefined || f.requests !== undefined;
 
@@ -835,31 +867,40 @@ export async function collectClosure(
   const recordsOf = async (): Promise<NonNullable<typeof records>> => {
     if (records === undefined) {
       records = { byAtom: new Map(), byId: new Map(), split: new Map(), bySpec: new Map() };
+      const parsed: { moduleRoot: string; rec: StoredRecord; facts: ModuleFacts }[] = [];
       for (const r of (await registry.listDucModules?.()) ?? []) {
-        let rec: {
-          id?: unknown;
-          statements?: { specHash?: unknown; identity?: unknown }[];
-          requires?: Record<string, unknown>;
-          imports?: unknown;
-          exports?: unknown;
-          exportStar?: unknown;
-        };
-        try {
-          rec = JSON.parse(r.record);
-        } catch {
-          continue;
-        }
-        const st = rec.statements;
-        if (typeof rec.id !== "string" || !Array.isArray(st) || st.length === 0) continue;
+        const rec = parseRecord(r.record);
+        if (rec === undefined) continue;
         const requires: Record<string, string> = {};
         for (const [k, v] of Object.entries(rec.requires ?? {}))
           if (typeof v === "string") requires[k] = v;
-        const facts: ModuleFacts = { id: rec.id, requires, ...esmFacts(rec) };
-        // A module stored as its statements (#1958): each its own atom.
-        if (st.length > 1) {
-          const statements = splitStatementsOf(st);
+        parsed.push({
+          moduleRoot: r.moduleRoot,
+          rec,
+          facts: { id: rec.id, requires, ...esmFacts(rec) },
+        });
+      }
+      // The modules another ES module names.
+      const requested = new Set(parsed.flatMap(({ facts }) => esmRequests(facts)));
+      for (const { moduleRoot, rec, facts } of parsed) {
+        const st = rec.statements;
+        // A module stored as its statements (#1958): each its own atom. An ES module that is its one
+        // function (#2128) is too: its statement's atom is the function, which reads the module's
+        // imports as its statements do.
+        // (Only an ES module's that imports a name or that another module names: one alone, a
+        // CommonJS module and a C unit of one function are the function, stored whole.)
+        const sole =
+          st.length === 1 &&
+          (st[0] as { kind?: unknown }).kind === "function" &&
+          isEsm(facts) &&
+          ((facts.imports?.length ?? 0) > 0 || requested.has(facts.id));
+        if (st.length > 1 || sole) {
+          // A module's one function reads no other statement of it, and declaring it does nothing.
+          const statements = splitStatementsOf(
+            sole ? [{ reads: [], effect: "none", ...(st[0] as object) }] : st,
+          );
           if (statements === undefined) continue;
-          records.split.set(rec.id, { moduleRoot: r.moduleRoot, facts, statements });
+          records.split.set(rec.id, { moduleRoot, facts, statements });
           for (const [index, x] of statements.entries())
             records.bySpec.set(x.specHash, [
               ...(records.bySpec.get(x.specHash) ?? []),
@@ -1396,15 +1437,20 @@ export async function collectClosure(
     for (const r of sliced === undefined ? st.reads : st.reads.filter((x) => graphReads.has(x)))
       if (!(await keepName(id, r, self))) holes.push({ atom: self, symbol: r, kind: "undeclared" });
     const refs = referencesOf(impl.graph);
-    for (const [symbol, spec] of refs.linked)
+    // An ES module's imported names are its record's (#1882): its imports read them, whatever a
+    // name links to.
+    const imported = new Set((mod.facts.imports ?? []).map((x) => x.local));
+    for (const [symbol, spec] of refs.linked) {
+      if (imported.has(symbol)) continue;
       if (!mod.statements.some((x) => x.declares.includes(symbol)))
         holes.push({ atom: self, symbol, kind: "undeclared", spec });
       else await keepName(id, symbol, self);
+    }
     // A name it reads unlinked is the module's too, where a statement binds it (bcryptjs's
     // `_crypt` reading `nextTick`).
     const free = freeNamesOf(impl.graph);
     for (const symbol of refs.unlinked) {
-      if (MODULE_OWN.has(symbol) || symbol === "require") continue;
+      if (MODULE_OWN.has(symbol) || symbol === "require" || imported.has(symbol)) continue;
       if (mod.statements.some((x) => x.declares.includes(symbol))) await keepName(id, symbol, self);
       // A free name no statement of the module declares: its host's global (#2128).
       else if (free.has(symbol)) state.globals.add(symbol);
