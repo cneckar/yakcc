@@ -48,6 +48,7 @@ import {
   materializedDtsPath,
   materializedModulePath,
   parseProjectManifest,
+  substitutionMap,
 } from "@yakcc/compile";
 import { assemble } from "@yakcc/compile";
 import type { SpecYak } from "@yakcc/contracts";
@@ -141,11 +142,14 @@ export async function build(
 
     // Materialize each atom reference.
     const materialized: string[] = [];
+    const substitutions = substitutionMap(manifest);
     for (const ref of manifest.references as AtomReference[]) {
       let artifact: Awaited<ReturnType<typeof assemble>>;
       try {
         artifact = await assemble(ref.root, registry, undefined, {
           knownMerkleRoots: seedResult.merkleRoots,
+          // The improvements the project took (`yakcc improve --apply`, #1694 phase 2).
+          substitutions,
         });
       } catch (err) {
         logger.error(`error: assembly failed for ${ref.alias} (${ref.root}): ${String(err)}`);
