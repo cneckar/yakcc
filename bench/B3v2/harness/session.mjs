@@ -97,3 +97,24 @@ export function typeCheckCommand(root, hasTsconfig) {
   if (hasTsconfig) return { bin: ["tsc", "--noEmit"] };
   return null;
 }
+
+/**
+ * Which of a pull request's test files the test command's output names: by path relative to its
+ * package, or by file name when only one test file in the pull request has that name.
+ */
+export function testsRun(files, output) {
+  const ESC = String.fromCharCode(27);
+  const plain = output
+    .split(ESC)
+    .map((p, i) => (i === 0 ? p : p.replace(/^\[[0-9;]*m/, "")))
+    .join("");
+  return files.filter((f) => {
+    const parts = f.split("/");
+    for (let i = 0; i < parts.length - 1; i++)
+      if (plain.includes(parts.slice(i).join("/"))) return true;
+    const name = parts[parts.length - 1];
+    return (
+      files.filter((g) => g.endsWith(`/${name}`) || g === name).length === 1 && plain.includes(name)
+    );
+  });
+}

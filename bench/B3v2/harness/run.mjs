@@ -251,6 +251,13 @@ function check(task, dir, { root, pe }) {
     timedOut: t.error !== undefined,
     log: tail(`${t.stdout}\n${t.stderr}`, 4000),
   };
+  if (out.kind === "tests") {
+    // The pull request's tests count only if the test command ran them: its output names the file.
+    // A root test script that covers part of the repository (moeru-ai/airi's runs only its CI
+    // scripts' tests) would otherwise pass a task whose own tests never ran.
+    out.ranTests = testsRun(task.tests, `${t.stdout}\n${t.stderr}`);
+    if (out.ranTests.length === 0) out.kind = "weak";
+  }
   if (out.kind === "weak") {
     const tc = typeCheckCommand(root, existsSync(join(dir, "tsconfig.json")));
     if (tc !== null) {

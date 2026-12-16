@@ -62,3 +62,11 @@ test("both arms may run commands; the turn budget is passed", () => {
   assert.equal(a[a.indexOf("--max-turns") + 1], "7");
   assert.ok(!a.includes("--no-session-persistence"));
 });
+
+test("a pull request's tests count as run only when the output names them", async () => {
+  const { testsRun } = await import("../harness/session.mjs");
+  const files = ["packages/a/src/x.test.ts", "packages/b/src/x.test.ts", "packages/c/y.spec.ts"];
+  assert.deepEqual(testsRun(files, " ✓ src/x.test.ts (3 tests)"), files.slice(0, 2));
+  assert.deepEqual(testsRun(files, "\u001b[32m ✓ y.spec.ts\u001b[39m"), [files[2]]);
+  assert.deepEqual(testsRun(files, " ✓ .github/scripts/z.test.ts"), []);
+});
