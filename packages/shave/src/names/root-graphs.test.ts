@@ -498,13 +498,49 @@ describe("a module split into its statements (#1958)", () => {
       // `module.exports` is no longer known there; `exports` still is.
       exportsWrite,
     ]);
-    // A getter defined on the exports, or an object with one put in their place: reading them runs
-    // code.
-    expect(effects("u.js")).toEqual([
+    // A getter defined on the exports is a write of that export, defined, not run (#2128); reading
+    // the exports after it, or an object with one put in their place, runs code.
+    expect(effects("u.js")).toEqual([exportsWrite, ["some", []]]);
+    expect(effects("v.js")).toEqual([exportsWrite, ["some", []]]);
+  });
+
+  it("defining a named property of its exports is writing that export (#2128)", () => {
+    const d = join(dir, "defs");
+    mkdirSync(d, { recursive: true });
+    const src: Record<string, string> = {
+      "t.js": [
+        '"use strict";',
+        'Object.defineProperty(exports, "a", { enumerable: true, get: function () { return f; } });',
+        'Object.defineProperty(module.exports, "b", { value: 2 });',
+        "Object.defineProperty(exports, k, { value: 3 });",
+        'Object.defineProperty(other, "c", { value: 4 });',
+        "function f() { return 1; }",
+        "var k = String(1), other = {};",
+        "",
+      ].join("\n"),
+      // A module that binds `Object` itself: its `Object.defineProperty` is not the global's.
+      "own.js": [
+        "var Object = { defineProperty: function () { globalThis.x = 1; } };",
+        'Object.defineProperty(exports, "a", { value: 1 });',
+        "",
+      ].join("\n"),
+    };
+    for (const [file, source] of Object.entries(src)) writeFileSync(join(d, file), source);
+    const mods = moduleImplementations(
+      "pkg@1.0.0",
+      Object.entries(src).map(([file, source]) => ({ file, path: join(d, file), source })),
+      d,
+      { split: true },
+    );
+    const t = recordOf(mods, "t.js").statements;
+    expect(t.slice(1, 5).map((s) => [s.effect, s.writes ?? []])).toEqual([
+      ["none", ["module.exports"]],
+      ["none", ["module.exports"]],
+      // A computed key, and another object: effects, as before.
       ["some", []],
       ["some", []],
     ]);
-    expect(effects("v.js")).toEqual([exportsWrite, ["some", []]]);
+    expect(recordOf(mods, "own.js").statements.map((s) => s.effect)).toEqual(["none", "some"]);
   });
 
   it("is off by default, and a module with ESM imports stays whole", () => {
