@@ -2592,7 +2592,11 @@ const STEPS = [
       const to = join(project, "rt");
       mkdirSync(to, { recursive: true });
       for (const f of readdirSync(from)) copyFileSync(join(from, f), join(to, f));
-      const r = yakcc(["shave", "rt/yk.c"], { timeout: 900_000 });
+      // Into a registry of its own: about a thousand blocks, which the steps that read the
+      // project's registry as "the seed and a few atoms" (init-mirror's peer) are not about.
+      const r = yakcc(["shave", "rt/yk.c", "--registry", join(scratch, "runtime.sqlite")], {
+        timeout: 900_000,
+      });
       const m = /functions: (\d+) seen, (\d+) raised, (\d+) stored, (\d+) refused/.exec(r.out);
       if (r.code !== 0 || m === null) return { ok: false, detail: tail(r.out, 3) };
       const [seen, , stored, refused] = m.slice(1).map(Number);
