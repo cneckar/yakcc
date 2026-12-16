@@ -132,6 +132,20 @@ describe("class fields, static blocks and computed names (#1330)", () => {
     expect(graphIdentity(liftAtom(emitTypeScript(g)))).toBe(graphIdentity(g));
   });
 
+  it("a field initializer that is one expression is written as it, with no function around it (#2128)", () => {
+    const source =
+      "export function f() { class P { priority = 140; tokens = ['R', 'u']; next = this.priority + 1; static s = 3; fn = () => this.priority; } const p = new P(); return [p.priority, p.tokens, p.next, P.s, p.fn(), p.fn.name]; }";
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    // `next` (several statements) and the arrow field keep their function; the rest are inline.
+    expect(code.match(/\(\(\) => \{/g)?.length, code).toBe(2);
+    expect(code).toMatch(/ priority = \(?140\)?;/);
+    expect(code).toMatch(/ tokens = \["R", "u"\];/);
+    expect(code).toMatch(/ static s = \(?3\)?;/);
+    expect(run(code)).toEqual(run(source.replace(/^export /, "")));
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+
   it("o.x++ and o[k]-- write the member, as += does (#1330)", () => {
     for (const source of [
       "export function f() { const o = { x: 1 }; o.x++; o.x += 2; return o.x; }",
