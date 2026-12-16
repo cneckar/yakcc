@@ -1,0 +1,1137 @@
+{
+  "model": "claude-haiku-5-5",
+  "seed": 20261216,
+  "budget": {
+    "maxTurns": 80,
+    "minutes": 40
+  },
+  "order": {
+    "excalidraw/excalidraw#13020": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#13013": [
+      "yakcc",
+      "plain"
+    ],
+    "excalidraw/excalidraw#13008": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#13009": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12957": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12949": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12948": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12920": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12883": [
+      "yakcc",
+      "plain"
+    ],
+    "excalidraw/excalidraw#12893": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12562": [
+      "yakcc",
+      "plain"
+    ],
+    "excalidraw/excalidraw#12882": [
+      "yakcc",
+      "plain"
+    ],
+    "excalidraw/excalidraw#12837": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12868": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12852": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12836": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12652": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12755": [
+      "yakcc",
+      "plain"
+    ],
+    "excalidraw/excalidraw#12742": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12737": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12735": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12712": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12718": [
+      "plain",
+      "yakcc"
+    ],
+    "excalidraw/excalidraw#12700": [
+      "yakcc",
+      "plain"
+    ],
+    "excalidraw/excalidraw#12692": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3796": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3788": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3756": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3784": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3759": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3763": [
+      "yakcc",
+      "plain"
+    ],
+    "moeru-ai/airi#3762": [
+      "yakcc",
+      "plain"
+    ],
+    "moeru-ai/airi#3760": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3741": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3751": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3746": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3744": [
+      "yakcc",
+      "plain"
+    ],
+    "moeru-ai/airi#3474": [
+      "yakcc",
+      "plain"
+    ],
+    "moeru-ai/airi#3743": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3742": [
+      "yakcc",
+      "plain"
+    ],
+    "moeru-ai/airi#3737": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3724": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3696": [
+      "yakcc",
+      "plain"
+    ],
+    "moeru-ai/airi#3722": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3718": [
+      "plain",
+      "yakcc"
+    ],
+    "moeru-ai/airi#3719": [
+      "yakcc",
+      "plain"
+    ],
+    "moeru-ai/airi#3720": [
+      "yakcc",
+      "plain"
+    ],
+    "moeru-ai/airi#3704": [
+      "yakcc",
+      "plain"
+    ],
+    "moeru-ai/airi#3708": [
+      "yakcc",
+      "plain"
+    ],
+    "moeru-ai/airi#3716": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#30546": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30461": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#30442": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30434": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30448": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#30385": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#30409": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30328": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#30354": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30171": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30190": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30135": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30140": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#30124": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30111": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#30088": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30096": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#29984": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#30039": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#30084": [
+      "plain",
+      "yakcc"
+    ],
+    "calcom/cal.diy#29940": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#29901": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#29740": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#29857": [
+      "yakcc",
+      "plain"
+    ],
+    "calcom/cal.diy#29865": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#4033": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#4018": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#4020": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#4013": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#4011": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#4000": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#4001": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#4002": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#4004": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#4003": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#4009": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#3963": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#3960": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#3956": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#3944": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#3943": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#3942": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#3941": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#3940": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#3939": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#3937": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#3935": [
+      "yakcc",
+      "plain"
+    ],
+    "reactive-resume/reactive-resume#3934": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#3933": [
+      "plain",
+      "yakcc"
+    ],
+    "reactive-resume/reactive-resume#3932": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1100": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1106": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1102": [
+      "plain",
+      "yakcc"
+    ],
+    "DayuanJiang/next-ai-draw-io#1089": [
+      "plain",
+      "yakcc"
+    ],
+    "DayuanJiang/next-ai-draw-io#1095": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1092": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1077": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1083": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1081": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1082": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1066": [
+      "plain",
+      "yakcc"
+    ],
+    "DayuanJiang/next-ai-draw-io#1062": [
+      "plain",
+      "yakcc"
+    ],
+    "DayuanJiang/next-ai-draw-io#1061": [
+      "plain",
+      "yakcc"
+    ],
+    "DayuanJiang/next-ai-draw-io#1060": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1053": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1049": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1048": [
+      "plain",
+      "yakcc"
+    ],
+    "DayuanJiang/next-ai-draw-io#1047": [
+      "plain",
+      "yakcc"
+    ],
+    "DayuanJiang/next-ai-draw-io#1044": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1039": [
+      "plain",
+      "yakcc"
+    ],
+    "DayuanJiang/next-ai-draw-io#1038": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1037": [
+      "plain",
+      "yakcc"
+    ],
+    "DayuanJiang/next-ai-draw-io#1026": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1036": [
+      "yakcc",
+      "plain"
+    ],
+    "DayuanJiang/next-ai-draw-io#1031": [
+      "yakcc",
+      "plain"
+    ]
+  },
+  "tasks": [
+    {
+      "task": "excalidraw/excalidraw#13020",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#13013",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#13008",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#13009",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12957",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12949",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "excalidraw/excalidraw#12948",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12920",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12883",
+      "class": "helper",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12893",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "excalidraw/excalidraw#12562",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12882",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12837",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12868",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12852",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12836",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12652",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12755",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "excalidraw/excalidraw#12742",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12737",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12735",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "excalidraw/excalidraw#12712",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12718",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12700",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "excalidraw/excalidraw#12692",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3796",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3788",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3756",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3784",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "moeru-ai/airi#3759",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3763",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "moeru-ai/airi#3762",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "moeru-ai/airi#3760",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3741",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3751",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3746",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3744",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3474",
+      "class": "helper",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3743",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "moeru-ai/airi#3742",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "moeru-ai/airi#3737",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "moeru-ai/airi#3724",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3696",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3722",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3718",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "moeru-ai/airi#3719",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "moeru-ai/airi#3720",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3704",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "moeru-ai/airi#3708",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "moeru-ai/airi#3716",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#30546",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#30461",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#30442",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#30434",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#30448",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#30385",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#30409",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#30328",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#30354",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#30171",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#30190",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#30135",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#30140",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#30124",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#30111",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#30088",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#30096",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#29984",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#30039",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#30084",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#29940",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#29901",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#29740",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "calcom/cal.diy#29857",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "calcom/cal.diy#29865",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4033",
+      "class": "helper",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4018",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4020",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4013",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4011",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4000",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4001",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4002",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4004",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4003",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#4009",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3963",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3960",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3956",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3944",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3943",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3942",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3941",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3940",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3939",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3937",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3935",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3934",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3933",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "reactive-resume/reactive-resume#3932",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1100",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1106",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1102",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1089",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1095",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1092",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1077",
+      "class": "helper",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1083",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1081",
+      "class": "helper",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1082",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1066",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1062",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1061",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1060",
+      "class": "helper",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1053",
+      "class": "helper",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1049",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1048",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1047",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1044",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1039",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1038",
+      "class": "none",
+      "check": "weak"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1037",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1026",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1036",
+      "class": "none",
+      "check": "tests"
+    },
+    {
+      "task": "DayuanJiang/next-ai-draw-io#1031",
+      "class": "none",
+      "check": "tests"
+    }
+  ]
+}
