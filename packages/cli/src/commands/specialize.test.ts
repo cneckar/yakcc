@@ -156,6 +156,18 @@ describe("yakcc specialize (#2022)", () => {
     );
   });
 
+  it("refuses a binding whose folds do not pay for its literal: the root would not be smaller", async () => {
+    // `1 + 2` folds, but the bound object's fields are more nodes than the fold saves.
+    const grows = await storeGeneral(
+      registry,
+      "export function grows(str: string, options: any): boolean { return check(str, options, 1 + 2); }",
+      { ...CONTRACT, name: "grows" },
+    );
+    await expect(
+      specializeRoot(registry, grows, { options: { a: 1, b: 2, c: 3 } }),
+    ).rejects.toThrow(/would not be smaller/);
+  });
+
   it("the command prints the numbers and exits 2 on a refusal", async () => {
     const path = join(dir, "r.sqlite");
     await registry.close();
