@@ -452,6 +452,10 @@ const FUNDAMENTAL_MANGLING: Readonly<Record<string, string>> = {
   "std::nullptr_t": "Dn",
 };
 /** The functions that do not return: a call of one ends its statement's path. */
+/** Whether a function's type (C++) says it throws nothing: `noexcept`, `noexcept(true)`, `throw()`. */
+function nonThrowing(type: string): boolean {
+  return /(?:\bnoexcept(?:\(true\))?|\bthrow\(\))$/.test(type.trim());
+}
 const NO_RETURN = new Set(["__builtin_unreachable", "__builtin_trap", "abort", "exit", "_Exit"]);
 
 /** The name of the function a call statement calls directly (`__builtin_trap()`'s), if any. */
@@ -2988,6 +2992,11 @@ export interface CxxUnit {
    * address point). Its destructor entries are made from `destroy` (complete, and deleting: then
    * freed).
    */
+  /**
+   * A thrown object's destroying and freeing, of a class whose destructor is not virtual (a
+   * handler finds a virtual one in the vtable): an atom's key, a function of its address.
+   */
+  readonly dropOf?: (record: string, destroy: (addr: string, t: CType) => string[]) => string;
   readonly vtableOf: (
     record: string,
     destroy: (addr: string, t: CType) => string[],
@@ -4422,16 +4431,39 @@ function raiseBody(
         const c = cond(k0);
         const outermost = armDepth === 0;
         const flagged = armFlags.length;
-        let a: Place;
-        let b: Place;
+        let a: Place | string;
+        let b: Place | string;
+        // (A throw, an arm with no place: the conditional is the other arm's, the throw
+        // evaluated in the throw's arm.)
+        const arm = (n: ClangNode): Place | string =>
+          stripParens(n).kind === "CXXThrowExpr" ? expr(n) : place(n);
         armDepth++;
         try {
-          a = place(kids[1] as ClangNode);
-          b = place(kids[2] as ClangNode);
+          a = arm(kids[1] as ClangNode);
+          b = arm(kids[2] as ClangNode);
         } finally {
           armDepth--;
         }
         const cleared = outermost ? armFlags.splice(flagged).map((f) => `(${f} = 0), `) : [];
+        if (typeof a === "string" || typeof b === "string") {
+          const other = typeof a === "string" ? b : a;
+          if (typeof other === "string")
+            return { k: "reg", e: `(${cleared.join("")}${c} ? ${a} : ${b})`, t: typeOf(e) };
+          const pick = (x: Place | string, own: string): string =>
+            typeof x === "string" ? x : own;
+          if (other.k === "mem")
+            return {
+              k: "mem",
+              addr: `(${cleared.join("")}${c} ? ${pick(a, other.addr)} : ${pick(b, other.addr)})`,
+              t: typeOf(e),
+            };
+          const v = read(other);
+          return {
+            k: "reg",
+            e: `(${cleared.join("")}${c} ? ${pick(a, v)} : ${pick(b, v)})`,
+            t: typeOf(e),
+          };
+        }
         // A conditional of two objects in memory (records): the chosen one, by address.
         if (a.k === "mem" && b.k === "mem")
           return {
@@ -5533,8 +5565,9 @@ function raiseBody(
         return `(((${r} = __ykDynCast(${o.addr}, ${ti})) === 0) ? (abort(), 0) : ${r})`;
       }
       // A throw (C++; no handler is raised): the program ends, as an uncaught exception does.
+      // With handlers, its statements in a function called where it is (it has no value).
       case "CXXThrowExpr":
-        if (unwinding) throw new RaiseCError("a throw inside an expression");
+        if (unwinding) return `(() => { ${throwLines(e).join(" ")} })()`;
         externals.add("abort");
         return "abort()";
       // A method call (C++): the object's address, then the arguments.
@@ -6945,13 +6978,22 @@ function raiseBody(
       push(`${made.made} = ${scope.length};`);
     }
   };
+  /** A pointer type's pointee's qualifiers, by its spelling: 1 const, 2 volatile. */
+  const pointeeQualifiers = (spelling: string): number => {
+    const of = spelling.replace(/\s*&&?\s*$/, "").replace(/\*[\s\w]*$/, "");
+    return (/\bconst\b/.test(of) ? 1 : 0) + (/\bvolatile\b/.test(of) ? 2 : 0);
+  };
   /**
    * A throw (C++, `unwinding`), as statements: its object made where it is allocated, then 40
    * bytes describing it, which a handler finds the object's class in with __ykDynCast as in an
    * object's vtable: at 0 the offset to the top (0), at 8 the thrown type's type_info, at 16 the
    * address 16 itself (what is thrown: its "vtable pointer"), at 24 the object, at 32 its class's
-   * deleting destructor's slot plus one (0: nothing to destroy). A class with a destructor to run
-   * that is not virtual is refused: its handler could not destroy it.
+   * deleting destructor's slot plus one (0: none). Then, for a pointer to a
+   * class, its class as an object's vtable again, for a handler of a pointer to a base to find
+   * the base in: at 40 the pointee's qualifiers (1 const, 2 volatile), at 48 the offset to the
+   * top (0), at 56 the pointee class's type_info (0: not a pointer to a class), at 64 the address
+   * 64 itself. At 72, a class's with a destructor to run that is not virtual: a function (its
+   * address) that destroys and frees the object (0: none).
    */
   const throwLines = (e: ClangNode): string[] => {
     const operand = (e.inner ?? [])[0];
@@ -6965,27 +7007,41 @@ function raiseBody(
     const t = typeOf(operand);
     let ti: string | undefined;
     let slot = 0;
+    let drop = "0";
     if (t.k === "rec") {
       ti = unitCxx.typeinfoOf(t.name);
       const deleting = unitCxx.deletingSlotOf(t.name);
       if (deleting !== undefined) slot = deleting + 1;
-      else if (destroy("__ykThrown", t).length > 0)
-        throw new RaiseCError(
-          `a thrown ${t.name}, whose destructor is neither trivial nor virtual`,
-        );
+      else if (destroy("__ykThrown", t).length > 0) {
+        if (unitCxx.dropOf === undefined)
+          throw new RaiseCError(
+            `a thrown ${t.name}, whose destructor is neither trivial nor virtual`,
+          );
+        drop = `__ykFnAddr(${unitCxx.dropOf(t.name, destroy)})`;
+      }
     } else ti = unitCxx.typeinfoOfType(operand.type?.qualType ?? "");
     if (ti === undefined) throw new RaiseCError(`a thrown ${operand.type?.qualType ?? t.k}`);
+    const pointee =
+      t.k === "ptr" && t.to.k === "rec"
+        ? `__ykStatic(${JSON.stringify(unitCxx.typeinfoOf(t.to.name))})`
+        : "0";
     const h = temp({ k: "f64" });
     const p = temp({ k: "f64" });
     const word = (o: number, v: string): string => `__ykStore64(${h} + ${o}, __ykNumToBig(${v}));`;
     return [
       `${p} = __ykAlloc(${Math.max(1, sizeOf(t))}, ${Math.max(8, alignOf(t))});`,
       ...initialize(p, t, operand),
-      `${h} = __ykAlloc(40, 8);`,
+      `${h} = __ykAlloc(80, 8);`,
+      word(0, "0"),
       word(8, `__ykStatic(${JSON.stringify(ti)})`),
       word(16, `${h} + 16`),
       word(24, p),
       word(32, String(slot)),
+      word(40, String(pointeeQualifiers(operand.type?.qualType ?? ""))),
+      word(48, "0"),
+      word(56, pointee),
+      word(64, `${h} + 64`),
+      word(72, drop),
       `throw ${h} + 16;`,
     ];
   };
@@ -7002,7 +7058,7 @@ function raiseBody(
     const obj = temp({ k: "f64" });
     const k = temp({ k: "f64" });
     const word = (a: string): string => `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
-    const gone = `((${k} = ${word(`${caught} + 16`)}) > 0 ? __ykFnAt(${word(`${word(obj)} + 8 * (${k} - 1)`)})(${obj}) : __ykFree(${obj})), __ykFree(${caught} - 16)`;
+    const gone = `((${k} = ${word(`${caught} + 16`)}) > 0 ? __ykFnAt(${word(`${word(obj)} + 8 * (${k} - 1)`)})(${obj}) : (${k} = ${word(`${caught} + 56`)}) !== 0 ? __ykFnAt(${k})(${obj}) : __ykFree(${obj})), __ykFree(${caught} - 16)`;
     push("try");
     stmt(block);
     push(`catch (${caught}) {`);
@@ -7042,15 +7098,29 @@ function raiseBody(
             };
           }
         } else {
-          if (ct.k === "ptr" && ct.to.k === "rec")
-            throw new RaiseCError("a handler catching a pointer to a class");
-          const ti = cxx.typeinfoOfType(spelled);
-          if (ti === undefined) throw new RaiseCError(`a handler catching ${spelled}`);
-          test = `${word(`${caught} - 8`)} === __ykStatic(${JSON.stringify(ti)})`;
-          if (name !== undefined) {
-            if (!ref && inMemory.has(v.id ?? ""))
-              throw new RaiseCError("a handler's variable whose address is taken");
-            bind = `let ${name} = ${ref ? obj : loadAt(obj, ct)};`;
+          if (ct.k === "ptr" && ct.to.k === "rec" && !ref) {
+            // A pointer to a class: the thrown pointer's class, or one derived from it, found
+            // among its bases as a reference's is, and the pointer adjusted to it (null stays
+            // null); its qualifiers the handler's or fewer. (A reference to a pointer catches only
+            // its own type, below.)
+            const m = temp({ k: "f64" });
+            const allowed = pointeeQualifiers(spelled);
+            test = `${word(`${caught} + 40`)} !== 0 && (${word(`${caught} + 24`)} & ${3 - allowed}) === 0 && (${m} = __ykDynCast(${caught} + 48, __ykStatic(${JSON.stringify(cxx.typeinfoOf(ct.to.name))}))) !== 0`;
+            if (name !== undefined) {
+              if (inMemory.has(v.id ?? ""))
+                throw new RaiseCError("a handler's variable whose address is taken");
+              const q = loadAt(obj, ct);
+              bind = `let ${name} = ${q} === 0 ? 0 : ${q} + (${m} - (${caught} + 48));`;
+            }
+          } else {
+            const ti = cxx.typeinfoOfType(spelled);
+            if (ti === undefined) throw new RaiseCError(`a handler catching ${spelled}`);
+            test = `${word(`${caught} - 8`)} === __ykStatic(${JSON.stringify(ti)})`;
+            if (name !== undefined) {
+              if (!ref && inMemory.has(v.id ?? ""))
+                throw new RaiseCError("a handler's variable whose address is taken");
+              bind = `let ${name} = ${ref ? obj : loadAt(obj, ct)};`;
+            }
           }
         }
       }
@@ -7441,6 +7511,9 @@ function raiseBody(
     // (A handler's block begins by owning its exception's destruction: see tryLines.)
     const scope: string[] = opening;
     opening = [];
+    // (Its exception, caught by the innermost handler: destroyed by another exception leaving the
+    // block too, but not by `throw;`, which throws it on.)
+    const owned = scope.length > 0 ? handling[handling.length - 1] : undefined;
     const open = lines.length;
     scopes.push(scope);
     scopeBlocks.set(scope, s);
@@ -7579,13 +7652,16 @@ function raiseBody(
       i = last;
     }
     // (Left by a C++ exception: the objects made, last first, then it goes on.)
-    const made = unwound.get(scope);
+    const made =
+      unwound.get(scope) ??
+      (owned !== undefined ? { made: `__ykMade${caughtNames++}`, at: [] } : undefined);
     if (made !== undefined) {
       const u = `__ykUnwound${caughtNames++}`;
       lines.splice(open, 0, `let ${made.made} = 0;`, "try {");
       push(`} catch (${u}) {`);
       push(`if (typeof ${u} === "number") {`);
       for (const i of [...made.at].reverse()) push(`if (${made.made} > ${i}) ${scope[i]};`);
+      if (owned !== undefined) push(`if (${u} !== ${owned}) ${scope[0]};`);
       push("}");
       push(`throw ${u};`);
       push("}");
@@ -8557,7 +8633,27 @@ function raiseBody(
   const [first, second] = used
     ? [top.filter(plain), [...consts, ...top.filter((l) => !plain(l))]]
     : [consts, top];
-  return `export function f(${sig}): ${tsType(result)} {\n${first.join("\n")}\n${second.join("\n")}\n${entry.join("\n")}\n${lines.join("\n")}\n}`;
+  // A function that throws nothing (C++, `noexcept`, `throw()`, a destructor's own) that a C++
+  // exception leaves: the program ends (std::terminate), its body and initializers a try's.
+  // Another that one leaves: its frame freed as the exception goes on, as a return frees it.
+  let raised = [...entry, ...lines];
+  if (unwinding && nonThrowing(fn.type?.qualType ?? "")) {
+    externals.add("abort");
+    raised = [
+      "try {",
+      ...raised,
+      '} catch (__ykLeaving) { if (typeof __ykLeaving === "number") abort(); throw __ykLeaving; }',
+    ];
+  } else if (unwinding && frame.length > 0)
+    raised = [
+      "try {",
+      ...raised,
+      `} catch (__ykLeaving) { if (typeof __ykLeaving === "number") { ${[...frame]
+        .reverse()
+        .map((a) => `__ykFree(${a});`)
+        .join(" ")} } throw __ykLeaving; }`,
+    ];
+  return `export function f(${sig}): ${tsType(result)} {\n${first.join("\n")}\n${second.join("\n")}\n${raised.join("\n")}\n}`;
 }
 
 const tsType = (t: CType): string =>
@@ -8891,6 +8987,11 @@ export function shaveCUnit(
    * program of one thread. Otherwise an atom that uses one is refused (see `oneThread`).
    */
   singleThreaded = false,
+  /**
+   * Another unit of the program has a handler (C++): this one's blocks destroy their objects as
+   * an exception leaves them, and its throws throw, though it catches nothing itself.
+   */
+  programCatches = false,
 ): ShavedUnit {
   // (The dumps it opens closed when it is done: a removed one holds its disk while open.)
   const opened = openIndexes.length;
@@ -8898,7 +8999,8 @@ export function shaveCUnit(
   // (C++ exceptions are raised when the unit has a handler that can catch one: see `unwinding`.)
   const unwoundBefore = unwinding;
   const threadsBefore = oneThread;
-  unwinding = catches(file);
+  // (Not with -fno-exceptions: no exception is thrown.)
+  unwinding = !args.includes("-fno-exceptions") && (programCatches || hasHandler(file));
   oneThread = singleThreaded;
   try {
     return shaveUnit(file, filters, args, clang, unit, defineStatics, bySymbol, v8ApiLeaves);
@@ -8919,10 +9021,9 @@ export function shaveCUnit(
 /**
  * C++ exceptions, raised (#1364): a throw makes its object and throws it; a try's handlers catch
  * what they match; a block left by an exception destroys the objects it made. Set while a unit is
- * shaved whose source has a handler (`catch (`), which a program without one does not need: there
- * a throw ends the program (abort, as an uncaught exception does) and its code is as it was.
- * Within one unit: a handler in one unit does not make another's blocks destroy their objects
- * (docs/ROADMAP.md, C++ exceptions).
+ * shaved whose source has a handler (`catch (`), or that of a program another unit of which has one
+ * (shaveCFiles), which a program without one does not need: there a throw ends the program (abort,
+ * as an uncaught exception does) and its code is as it was. Not with -fno-exceptions.
  */
 let unwinding = false;
 /**
@@ -8940,7 +9041,8 @@ const refuseThreadLocal = (n: ClangNode | undefined): void => {
       `the thread-local "${n?.name}": one per thread, and the shave was not told the program is single-threaded`,
     );
 };
-const catches = (file: string): boolean => {
+/** Whether a C or C++ file's source has a handler (`catch (`). */
+export const hasHandler = (file: string): boolean => {
   try {
     return /\bcatch\s*\(/.test(readFileSync(file, "utf8"));
   } catch {
@@ -10474,6 +10576,16 @@ function shaveUnit(
                 c.name === "operator delete" &&
                 /^void \(void \*(?:, (?:std::)?size_t)?\)/.test(c.type?.qualType ?? ""),
             ),
+          dropOf: (record, destroy) =>
+            synthAtom(
+              `${ident(simpleClass(record))}_drop`,
+              `export function f(__this: number): void {\n${[
+                ...destroy("__this", { k: "rec", name: record }),
+                "__ykFree(__this)",
+              ]
+                .map((x) => `${x};`)
+                .join("\n")}\n}`,
+            ),
           vtableOf: (record, destroy, free, classId) => {
             const simple = simpleClass(record);
             // (A local class, of a function, as each instance of a function template has its
@@ -10488,16 +10600,7 @@ function shaveUnit(
             const entries = vtables().tables.get(vk);
             if (entries === undefined) throw new RaiseCError(`the vtable of ${record}`);
             const rec: CType = { k: "rec", name: record };
-            const synth = (name: string, source: string): string => {
-              let k = name;
-              for (let n = 2; found.has(k) || (atoms.has(k) && !synthesized.has(k)); n++)
-                k = `${name}_${n}`;
-              if (!atoms.has(k)) {
-                atoms.set(k, { source, externals: [] });
-                synthesized.add(k);
-              }
-              return k;
-            };
+            const synth = synthAtom;
             const complete = (): string =>
               synth(
                 `${ident(simple)}_destroy`,
@@ -12378,6 +12481,16 @@ function shaveUnit(
   }
   const atoms = new Map<string, { source: string; externals: string[]; signature?: CSignature }>();
   const synthesized = new Set<string>(); // atoms written, not raised (a class's destructors)
+  /** An atom written, not raised, by its name (a new one's, if a raised atom has it). */
+  const synthAtom = (name: string, source: string): string => {
+    let k = name;
+    for (let n = 2; found.has(k) || (atoms.has(k) && !synthesized.has(k)); n++) k = `${name}_${n}`;
+    if (!atoms.has(k)) {
+      atoms.set(k, { source, externals: [] });
+      synthesized.add(k);
+    }
+    return k;
+  };
   const refused = new Map<string, string>();
   // A root asked for by a name or symbol no function of the unit has is refused, not dropped: a
   // shave of it otherwise reported nothing about it. (A base object's constructor or destructor,
