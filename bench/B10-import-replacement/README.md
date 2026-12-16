@@ -31,7 +31,7 @@ the task's inputs before it is measured. Arm A is the emitted closure plus `@yak
 which it imports. A task whose arm A cannot be made or fails its check is a FAIL. Results:
 `results-linux-2026-12-11-shave-emit.json` (linux-x64, Node 22.23.5).
 
-**Bars since 2026-12-16** ([DEC-BENCH-B10-V2-001](../../docs/decisions/DEC-BENCH-B10-V2-001.md)): never more than the package on all 15; within 1.25× of what the root reaches on ≥ 12; ≥ 90% fewer on two thirds of the tasks whose root reaches under half its package. On the 2026-12-14 run: 14 of 15, 15 of 15, 5 of 9. Rooted at the task's own call (the owner, 2026-12-16): 8 of 15, 13 of 15, none counted. A miss. The results below were measured against the bar those replace:
+**Bars since 2026-12-16** ([DEC-BENCH-B10-V2-001](../../docs/decisions/DEC-BENCH-B10-V2-001.md)): never more than the package on all 15; within 1.25× of what the root reaches on ≥ 12; ≥ 90% fewer on two thirds of the tasks whose root reaches under half its package. On the 2026-12-14 run: 14 of 15, 15 of 15, 5 of 9. Rooted at the task's own call (the owner, 2026-12-16): 8 of 15, 13 of 15, none counted; with re-export getters as writes (#2158) and an exported object sliced to the keys read, 9 of 15, 13 of 15, 0 of 2. A miss. The results below were measured against the bar those replace:
 
 **Bar (pre-registered):** ≥ 10 of 15 tasks with ≥ 90% fewer reachable functions.
 **Result: 5 of 15. A miss.** Every task's arm A is made and passes its check (15 of 15; 10 on
@@ -185,6 +185,31 @@ every export, and nothing yet narrows that module to the keys the task reads:
 A package shaved in part is shaved, rooted at the task, over what its main module requires
 (date-fns's `index.cjs`, 304 files). Emit now narrows an ES module's named import of a CommonJS
 module (`import { v4, validate } from "uuid"`) to the keys it imports.
+
+**An exported object sliced to the keys read (2026-12-16, #2128).** Where a module's exports are
+read by constant keys alone, emit keeps of `module.exports = { k: v, … }` only the properties
+read, and leaves out a property whose value is a name, a literal, a function expression or
+`require("<specifier>")` (one that leaves out no effect; an unread `require` is left out as an
+unread `require` binding is). Bar, stated before the run: the three bars as above; the lever's own
+target, the two semver tasks below arm B's 119. Results:
+`results-linux-2026-12-16-export-object.json`, measured on main with #2158 (a re-export getter is
+a write of that export, lane:core). The target is met, and B10 is still a miss: Never worse 9 of
+15, Tight 13 of 15 (holds), Reduction 0 of 2 counted (coerce-semver 84% fewer, uuid 82%; the bar
+is 90%).
+
+| Task | Arm B | Arm A, task root | Now | By |
+|---|---:|---:|---:|---|
+| coerce-semver | 119 | 119 | **19** | the object sliced |
+| semver-range-satisfies | 119 | 119 | **77** | the object sliced |
+| uuid-v4-generate-validate | 38 | 43 | **7** | #2158 |
+
+The other tasks are unchanged. date-fns's `index.cjs` re-exports in a loop over each module's keys
+(`Object.keys(_x).forEach(…)`), which writes keys not known to emit, so all of them are kept. The jsonwebtoken tasks `import jwt from 'jsonwebtoken'` and call
+`jwt.verify(…)`: a default import of a CommonJS module reads its exports whole, and so does a
+method call, which passes them as `this`, so jsonwebtoken's object (`decode: require("./decode")`,
+…) is kept whole. validator's `exports.default = { … }` is read through a default import too. The
+next levers: narrow a default import of a CommonJS module to the keys its importer reads, and
+treat a method call as a key read when the function does not read `this`.
 
 **Exports read by key (2026-12-16, #2128 item 1).** Where every read of a module's exports is by a
 constant key (`(0, stringify_js_1.unsafeStringify)(x)`), emit keeps only the writes of those keys
