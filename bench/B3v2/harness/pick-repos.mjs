@@ -262,7 +262,7 @@ export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
     spawnSync(pm, args, { cwd: dir, env, encoding: "utf8", timeout: ms, maxBuffer: 1 << 28 });
   const inst = run(lock[2], INSTALL_MS);
   r.install = `${pm} ${lock[2].join(" ")}`;
-  if (inst.status !== 0)
+  if (inst.status !== 0 || inst.error !== undefined)
     return {
       ...r,
       failed: `install: ${r.install} ${inst.error ? "timed out" : `exited ${inst.status}`}`,
@@ -274,7 +274,8 @@ export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
   // now, before the next check shares the machine with it.
   spawnSync("pkill", ["-9", "-f", dir]);
   r.test = { command: root.scripts.test, seconds: Math.round((Date.now() - t0) / 1000) };
-  if (test.status !== 0)
+  // A run stopped at the time limit fails whatever its exit code: pnpm can exit 0 on the signal.
+  if (test.status !== 0 || test.error !== undefined)
     return {
       ...r,
       failed: `test: \`${pm} test\` ${test.error ? "did not end in 20 minutes" : `exited ${test.status}`}`,

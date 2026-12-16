@@ -169,7 +169,7 @@ function prepare(task, dir, storeDir) {
     timeout: INSTALL_MS,
     maxBuffer: 1 << 28,
   });
-  if (inst.status !== 0)
+  if (inst.status !== 0 || inst.error !== undefined)
     throw new Error(`setup: install exited ${inst.status}: ${tail(inst.stderr ?? "", 600)}`);
   return { root, lock, pe };
 }
@@ -277,11 +277,15 @@ function check(task, dir, { root, pe }) {
       out.typeCheck = {
         command: tc.script ?? tc.bin.join(" "),
         exit: r.status,
+        timedOut: r.error !== undefined,
         log: tail(`${r.stdout}\n${r.stderr}`, 2000),
       };
     }
   }
-  out.pass = out.test.exit === 0 && (out.typeCheck === undefined || out.typeCheck.exit === 0);
+  out.pass =
+    out.test.exit === 0 &&
+    !out.test.timedOut &&
+    (out.typeCheck === undefined || (out.typeCheck.exit === 0 && !out.typeCheck.timedOut));
   return out;
 }
 
