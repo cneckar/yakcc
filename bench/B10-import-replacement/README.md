@@ -315,6 +315,11 @@ node bench/B10-import-replacement/harness/run.mjs --dry-run --arm-a=/tmp/b10 --t
 
 `--reuse` keeps the registries already shaved into `--out`; shaving the packages is the slow part.
 
+With `--arm-a`, `run.mjs` also reports B10's three bars (DEC-BENCH-B10-V2-001): Never worse, Tight
+and Reduction, each with its misses, and the tasks Reduction counts (those whose *reached*, column
+(a) of `harness/arm-a-origins.mjs`, is under half their package). The results file carries them as
+`bars`, with each task's *reached* (`harness/bars.mjs`, tested in `test/bars.test.mjs`).
+
 ### No-network (skips Arm B entirely)
 
 ```

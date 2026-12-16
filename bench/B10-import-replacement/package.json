@@ -13,7 +13,7 @@
     "validator: bench-local dep per DEC-BENCH-B10-SLICE2-VALIDATOR-DEP-001 -- NOT in root package.json or pnpm-workspace.yaml"
   ],
   "scripts": {
-    "test": "node --test test/measure-transitive-surface.test.mjs test/run.test.mjs test/classify-arm-b.test.mjs test/validate-rfc5321-email.test.mjs test/verify-jwt-hs256.test.mjs test/decode-jwt-header-claims.test.mjs test/rate-limit-sliding-window.test.mjs test/parse-rfc3339-datetime.test.mjs test/format-iso-date.test.mjs test/add-business-days.test.mjs test/cycle-safe-deep-clone.test.mjs test/semver-range-satisfies.test.mjs test/bcrypt-verify-constant-time.test.mjs test/uuid-v4-generate-validate.test.mjs test/nanoid-generate.test.mjs test/debounce-with-flush-cancel.test.mjs test/validate-string-min-max.test.mjs test/coerce-semver.test.mjs",
+    "test": "node --test test/measure-transitive-surface.test.mjs test/run.test.mjs test/bars.test.mjs test/classify-arm-b.test.mjs test/validate-rfc5321-email.test.mjs test/verify-jwt-hs256.test.mjs test/decode-jwt-header-claims.test.mjs test/rate-limit-sliding-window.test.mjs test/parse-rfc3339-datetime.test.mjs test/format-iso-date.test.mjs test/add-business-days.test.mjs test/cycle-safe-deep-clone.test.mjs test/semver-range-satisfies.test.mjs test/bcrypt-verify-constant-time.test.mjs test/uuid-v4-generate-validate.test.mjs test/nanoid-generate.test.mjs test/debounce-with-flush-cancel.test.mjs test/validate-string-min-max.test.mjs test/coerce-semver.test.mjs",
     "run:dry": "node harness/run.mjs --dry-run",
     "run:no-network": "node harness/run.mjs --no-network",
     "run:live": "node harness/run.mjs"
