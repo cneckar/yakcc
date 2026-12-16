@@ -231,6 +231,7 @@ export function projectEnv(dir, root, lock, cache = `${dir}.tools/cache`, base =
   env.npm_config_store_dir = join(cache, "pnpm-store");
   // pnpm 11 reads its own prefix, not npm's: without this its store is the machine's global one.
   env.pnpm_config_store_dir = join(cache, "pnpm-store");
+  env.pnpm_config_cache_dir = join(cache, "pnpm-cache");
   env.npm_config_cache = join(cache, "npm");
   env.YARN_CACHE_FOLDER = join(cache, "yarn");
   return { pm, env, toolchain: want };
