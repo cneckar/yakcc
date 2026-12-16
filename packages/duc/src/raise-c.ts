@@ -6945,13 +6945,22 @@ function raiseBody(
       push(`${made.made} = ${scope.length};`);
     }
   };
+  /** A pointer type's pointee's qualifiers, by its spelling: 1 const, 2 volatile. */
+  const pointeeQualifiers = (spelling: string): number => {
+    const of = spelling.replace(/\s*&&?\s*$/, "").replace(/\*[\s\w]*$/, "");
+    return (/\bconst\b/.test(of) ? 1 : 0) + (/\bvolatile\b/.test(of) ? 2 : 0);
+  };
   /**
    * A throw (C++, `unwinding`), as statements: its object made where it is allocated, then 40
    * bytes describing it, which a handler finds the object's class in with __ykDynCast as in an
    * object's vtable: at 0 the offset to the top (0), at 8 the thrown type's type_info, at 16 the
    * address 16 itself (what is thrown: its "vtable pointer"), at 24 the object, at 32 its class's
    * deleting destructor's slot plus one (0: nothing to destroy). A class with a destructor to run
-   * that is not virtual is refused: its handler could not destroy it.
+   * that is not virtual is refused: its handler could not destroy it. Then, for a pointer to a
+   * class, its class as an object's vtable again, for a handler of a pointer to a base to find
+   * the base in: at 40 the pointee's qualifiers (1 const, 2 volatile), at 48 the offset to the
+   * top (0), at 56 the pointee class's type_info (0: not a pointer to a class), at 64 the address
+   * 64 itself.
    */
   const throwLines = (e: ClangNode): string[] => {
     const operand = (e.inner ?? [])[0];
@@ -6975,17 +6984,26 @@ function raiseBody(
         );
     } else ti = unitCxx.typeinfoOfType(operand.type?.qualType ?? "");
     if (ti === undefined) throw new RaiseCError(`a thrown ${operand.type?.qualType ?? t.k}`);
+    const pointee =
+      t.k === "ptr" && t.to.k === "rec"
+        ? `__ykStatic(${JSON.stringify(unitCxx.typeinfoOf(t.to.name))})`
+        : "0";
     const h = temp({ k: "f64" });
     const p = temp({ k: "f64" });
     const word = (o: number, v: string): string => `__ykStore64(${h} + ${o}, __ykNumToBig(${v}));`;
     return [
       `${p} = __ykAlloc(${Math.max(1, sizeOf(t))}, ${Math.max(8, alignOf(t))});`,
       ...initialize(p, t, operand),
-      `${h} = __ykAlloc(40, 8);`,
+      `${h} = __ykAlloc(72, 8);`,
+      word(0, "0"),
       word(8, `__ykStatic(${JSON.stringify(ti)})`),
       word(16, `${h} + 16`),
       word(24, p),
       word(32, String(slot)),
+      word(40, String(pointeeQualifiers(operand.type?.qualType ?? ""))),
+      word(48, "0"),
+      word(56, pointee),
+      word(64, `${h} + 64`),
       `throw ${h} + 16;`,
     ];
   };
@@ -7042,15 +7060,29 @@ function raiseBody(
             };
           }
         } else {
-          if (ct.k === "ptr" && ct.to.k === "rec")
-            throw new RaiseCError("a handler catching a pointer to a class");
-          const ti = cxx.typeinfoOfType(spelled);
-          if (ti === undefined) throw new RaiseCError(`a handler catching ${spelled}`);
-          test = `${word(`${caught} - 8`)} === __ykStatic(${JSON.stringify(ti)})`;
-          if (name !== undefined) {
-            if (!ref && inMemory.has(v.id ?? ""))
-              throw new RaiseCError("a handler's variable whose address is taken");
-            bind = `let ${name} = ${ref ? obj : loadAt(obj, ct)};`;
+          if (ct.k === "ptr" && ct.to.k === "rec" && !ref) {
+            // A pointer to a class: the thrown pointer's class, or one derived from it, found
+            // among its bases as a reference's is, and the pointer adjusted to it (null stays
+            // null); its qualifiers the handler's or fewer. (A reference to a pointer catches only
+            // its own type, below.)
+            const m = temp({ k: "f64" });
+            const allowed = pointeeQualifiers(spelled);
+            test = `${word(`${caught} + 40`)} !== 0 && (${word(`${caught} + 24`)} & ${3 - allowed}) === 0 && (${m} = __ykDynCast(${caught} + 48, __ykStatic(${JSON.stringify(cxx.typeinfoOf(ct.to.name))}))) !== 0`;
+            if (name !== undefined) {
+              if (inMemory.has(v.id ?? ""))
+                throw new RaiseCError("a handler's variable whose address is taken");
+              const q = loadAt(obj, ct);
+              bind = `let ${name} = ${q} === 0 ? 0 : ${q} + (${m} - (${caught} + 48));`;
+            }
+          } else {
+            const ti = cxx.typeinfoOfType(spelled);
+            if (ti === undefined) throw new RaiseCError(`a handler catching ${spelled}`);
+            test = `${word(`${caught} - 8`)} === __ykStatic(${JSON.stringify(ti)})`;
+            if (name !== undefined) {
+              if (!ref && inMemory.has(v.id ?? ""))
+                throw new RaiseCError("a handler's variable whose address is taken");
+              bind = `let ${name} = ${ref ? obj : loadAt(obj, ct)};`;
+            }
           }
         }
       }

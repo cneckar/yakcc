@@ -145,3 +145,40 @@ extern "C" int yk_byvalue(int a, int b) {
   }
   return r * 100 + copies * 10 + drops;
 }
+
+// A pointer to a class caught: a base's handler given the pointer adjusted to its base (a second
+// base, at an offset), a null pointer still null; a handler adding `const`, never removing it.
+struct P1 {
+  int p;
+  explicit P1(int x) : p(x) {}
+};
+struct P2 {
+  int q;
+  explicit P2(int x) : q(x) {}
+};
+struct PD : P1, P2 {
+  int d;
+  explicit PD(int x) : P1(x), P2(x * 2), d(x * 3) {}
+};
+static int pointed(int a, int b, PD* d, const P2* c) {
+  try {
+    if (a > b) throw d;
+    if (a < -b) throw static_cast<PD*>(nullptr);
+    if ((a + b) % 4 == 0) throw static_cast<const PD*>(d);
+    if (a % 3 == 0) throw c;
+    return 1;
+  } catch (P2* q) {
+    return q == nullptr ? -5 : q->q * 10 + (q == static_cast<P2*>(d));
+  } catch (const P1* p) {
+    return p->p * 100 + (p == static_cast<const P1*>(d));
+  }
+}
+extern "C" int yk_pointer(int a, int b) {
+  PD d(a);
+  P2 c(b);
+  try {
+    return pointed(a, b, &d, &c);
+  } catch (const P2* x) {
+    return x->q * 1000 + (x == &c);
+  }
+}

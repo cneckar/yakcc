@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The C++ front end on exceptions (#1364): throw, try and catch by class (by reference or by value),
-// scalar and `...`, rethrow,
+// a pointer to a class (adjusted to a base), scalar and `...`, rethrow,
 // and the destructors an exception leaving a block runs. The fixture's entry points run shaved
 // over the memory leaves and compiled natively; each result must be the same.
 import { execFileSync } from "node:child_process";
@@ -30,6 +30,7 @@ const ENTRIES: readonly [string, number][] = [
   ["yk_loop", 2],
   ["yk_nested", 2],
   ["yk_byvalue", 2],
+  ["yk_pointer", 2],
 ];
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-raise-cpp-exceptions-"));
@@ -108,10 +109,6 @@ ${ENTRIES.map(([n, k]) => `    if (!strcmp(f, "${n}")) printf("%d\\n", ${n}(${k 
 
   it("refuses what it does not raise exactly, each with its reason", () => {
     const cases: [string, string][] = [
-      [
-        'struct E { int v; explicit E(int x) : v(x) {} virtual ~E() {} }; extern "C" int f(int a) { static E e(1); try { if (a) throw &e; } catch (E* p) { return p->v; } return 0; }',
-        "a handler catching a pointer to a class",
-      ],
       [
         'static int n; struct E { int v; ~E() { n++; } }; extern "C" int f(int a) { try { if (a) throw E{a}; } catch (E& e) { return e.v; } return n; }',
         "a thrown struct E, whose destructor is neither trivial nor virtual",

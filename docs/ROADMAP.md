@@ -102,13 +102,13 @@ connected to the product. **Open** means not built.
    C++ exceptions (#1364) are raised in a unit whose source has a handler (`catch (`): a throw
    makes its object, a try's handlers catch by class (a reference, found among the thrown class's
    bases, or by value: the handler's own copy, made by the class's copy constructor and destroyed
-   when the handler is left), by scalar or pointer type, and by `...`, `throw;` rethrows, and a block an exception
+   when the handler is left), by a pointer to a class (a derived class's pointer adjusted to the
+   base, null kept null, `const` added but never removed), by scalar or pointer type, and by `...`, `throw;` rethrows, and a block an exception
    leaves destroys the objects it made (`raise-cpp-exceptions.test.ts`, equal to native C++). In
    a unit with no handler a throw ends the program, as an uncaught one does, and the raised code
    is as before. Not yet: a handler in one unit does not make another unit's blocks destroy their
    objects as an exception passes; a frame's memory is freed only when it returns; a noexcept
-   function an exception leaves does not end the program; refused: catching a
-   pointer to a class, a throw inside an expression, and a thrown class whose destructor is
+   function an exception leaves does not end the program; refused: a throw inside an expression, and a thrown class whose destructor is
    neither trivial nor virtual.
    A C++ temporary whose class has a destructor is destroyed at the end of its full expression,
    an argument passed by value after the call, and one a local reference extends when the
