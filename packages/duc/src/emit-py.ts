@@ -559,22 +559,32 @@ def _min(*xs):
 def _try(body, handler, finalizer=UNDEFINED):
     # A try statement as the lifter writes it (#1276): the handler gets what the body threw (with no
     # handler, the throw goes on); the finalizer runs however that ends, and its return wins.
+    # Written without a return in a finally block (PEP 765): an abrupt finalizer's return replaces
+    # what the body or the handler ended with, a throw included.
+    def final():
+        if finalizer is UNDEFINED:
+            return None
+        done = finalizer()
+        return done if isinstance(done, list) and len(done) > 0 and done[0] == 1 else None
+
     try:
         try:
-            return body()
+            result = body()
         except JsThrow as t:
             if handler is UNDEFINED:
                 raise
-            return handler(t.value)
+            result = handler(t.value)
         except JsError as e:
             if handler is UNDEFINED:
                 raise
-            return handler(e)
-    finally:
-        if finalizer is not UNDEFINED:
-            done = finalizer()
-            if isinstance(done, list) and len(done) > 0 and done[0] == 1:
-                return done
+            result = handler(e)
+    except BaseException:
+        done = final()
+        if done is not None:
+            return done
+        raise
+    done = final()
+    return result if done is None else done
 
 
 # Each graph operation is a function of its own, so the lowering can be raised back (#1278).
