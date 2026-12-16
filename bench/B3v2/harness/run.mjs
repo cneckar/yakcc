@@ -31,7 +31,17 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeYakccShim } from "../../B18-claude-code-session/harness/session.mjs";
-import { INSTALL_MS, LOCKS, TEST_MS, gh, git, projectEnv, readJson, tail } from "./pick-repos.mjs";
+import {
+  INSTALL_MS,
+  LOCKS,
+  TEST_MS,
+  gh,
+  git,
+  projectEnv,
+  readJson,
+  removeTree,
+  tail,
+} from "./pick-repos.mjs";
 import { checkout, isSource, isTest } from "./pick-tasks.mjs";
 import { BUDGET, armOrder, claudeArgs, keptOf, requestText, typeCheckCommand } from "./session.mjs";
 
@@ -320,8 +330,7 @@ async function session({ task, request, arm, model, order }) {
     row.error = String(e.message).slice(0, 1000);
     row.pass = false;
   } finally {
-    for (const p of [dir, `${dir}.tools`, `${dir}.mcp.json`, `${dir}.telemetry`])
-      rmSync(p, { recursive: true, force: true });
+    for (const p of [dir, `${dir}.tools`, `${dir}.mcp.json`, `${dir}.telemetry`]) removeTree(p);
   }
   return row;
 }

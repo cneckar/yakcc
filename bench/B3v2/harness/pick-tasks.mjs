@@ -28,7 +28,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CUTOFF, LOCKS, gh, git, installAndTest, readJson } from "./pick-repos.mjs";
+import { CUTOFF, LOCKS, gh, git, installAndTest, readJson, removeTree } from "./pick-repos.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bench = resolve(here, "..");
@@ -122,7 +122,7 @@ function mergedBefore(repo, base, need, since = "2025-06-01", until = CUTOFF) {
 
 /** The base branch's history since `since`, blobless, and each pull request's commit on it. */
 function history(repo, base, dir, since = "2025-06-01") {
-  rmSync(dir, { recursive: true, force: true });
+  removeTree(dir);
   execFileSync(
     "git",
     [
@@ -239,7 +239,7 @@ function check(repo, p, dir, hist, byPr) {
     return { ...row, failed: "parent: test: package.json has no test command" };
   // One store for the repository's tasks: their parents share most dependencies.
   const r = installAndTest(dir, root, lock, `${dir}.cache`);
-  rmSync(`${dir}.tools`, { recursive: true, force: true });
+  removeTree(`${dir}.tools`);
   if (r.failed) return { ...row, ...r, failed: `parent: ${r.failed}` };
   return { ...row, ...r, passed: true };
 }
@@ -267,9 +267,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && argv.includes("--dry-r
       break;
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
     rmSync(hist, { recursive: true, force: true });
-    rmSync(`${dir}.cache`, { recursive: true, force: true });
+    removeTree(`${dir}.cache`);
   }
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const step2 = join(bench, "step2");
@@ -307,9 +307,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && argv.includes("--dry-r
         );
       }
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
       rmSync(hist, { recursive: true, force: true });
-      rmSync(`${dir}.cache`, { recursive: true, force: true });
+      removeTree(`${dir}.cache`);
     }
     console.log(`${repo}: ${passed} of ${WANT}`);
   }

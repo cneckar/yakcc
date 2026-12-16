@@ -191,6 +191,16 @@ function toolchain(root, pm, prefix) {
   return want;
 }
 
+/**
+ * Remove a checkout and what ran in it. A test command's time limit stops only the package
+ * manager it started; a runner it spawned (turbo, vitest workers) keeps running and writing into
+ * the tree, so every process started from it is killed first.
+ */
+export function removeTree(path) {
+  spawnSync("pkill", ["-9", "-f", path]);
+  rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 });
+}
+
 export const LOCKS = [
   ["pnpm-lock.yaml", "pnpm", ["install", "--frozen-lockfile"]],
   ["package-lock.json", "npm", ["ci"]],
@@ -260,6 +270,9 @@ export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
     };
   const t0 = Date.now();
   const test = run(["test"], TEST_MS);
+  // Whatever the test command left running (a runner past the time limit, a dev server) goes
+  // now, before the next check shares the machine with it.
+  spawnSync("pkill", ["-9", "-f", dir]);
   r.test = { command: root.scripts.test, seconds: Math.round((Date.now() - t0) / 1000) };
   if (test.status !== 0)
     return {
@@ -276,7 +289,7 @@ async function check(c) {
   if (c.fork) return { ...row, failed: "a fork" };
   if (c.template) return { ...row, failed: "a template" };
   const dir = join(WORK, c.repo.replace("/", "__"));
-  rmSync(dir, { recursive: true, force: true });
+  removeTree(dir);
   mkdirSync(WORK, { recursive: true });
   try {
     execFileSync(
@@ -353,7 +366,7 @@ async function check(c) {
     // The full tree: one shallow clone with every blob in one pack. A checkout of the
     // blobless clone fetches missing blobs in small batches, an hour on a large tree.
     const sha = git(dir, ["rev-parse", "HEAD"]).trim();
-    rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
     execFileSync("git", ["clone", "--quiet", "--depth", "1", `https://github.com/${c.repo}`, dir], {
       env: { ...process.env, GIT_LFS_SKIP_SMUDGE: "1" },
       stdio: "ignore",
@@ -364,8 +377,8 @@ async function check(c) {
     const result = installAndTest(dir, root, lock);
     return result.failed ? { ...row, ...result } : { ...row, ...result, passed: true };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
-    rmSync(`${dir}.tools`, { recursive: true, force: true });
+    removeTree(dir);
+    removeTree(`${dir}.tools`);
   }
 }
 
