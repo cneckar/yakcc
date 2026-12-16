@@ -602,7 +602,14 @@ async function dispatch(
       // .mcp.json; @yakcc/mcp-registry is bundled into @yakcc/cli, so it needs no other package.
       // stdout is the MCP wire: nothing else is printed (DEC-MCP-STDERR-LOGGING-005).
       const { startMcpServer } = await import("@yakcc/mcp-registry/server");
-      await startMcpServer({ name: "yakcc", version: CLI_VERSION });
+      // A decided fixed argument comes back as its specialized root (#2022 step 3): the
+      // specializer is the CLI's, which the MCP package cannot import.
+      const { projectSpecializer } = await import("./commands/specialize.js");
+      await startMcpServer({
+        name: "yakcc",
+        version: CLI_VERSION,
+        moduleDeps: { specialize: projectSpecializer() },
+      });
       // The server runs until the client closes stdin; the process stays up for the transport.
       return await new Promise<number>(() => {});
     }

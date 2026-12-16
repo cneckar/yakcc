@@ -347,6 +347,32 @@ module.exports = exports.default;
 module.exports.default = exports.default;
 `;
 
+/**
+ * A package of two CommonJS modules (#2124): `main.js` logs, then requires `helper.js`, which
+ * logs as it runs; its root has a try statement. Emitted to TypeScript: no loader and no runtime
+ * primitive, and it runs in the package's order.
+ */
+const SOURCE_ONE_SCOPE_MAIN = `var log = require("./log");
+log.push("main");
+var helper = require("./helper");
+log.push("end");
+function parsed(text) {
+  try {
+    return helper.twice(JSON.parse(text)) + ":" + log.join(",");
+  } catch (e) {
+    return "bad:" + log.join(",");
+  }
+}
+module.exports = { parsed: parsed };
+`;
+const SOURCE_ONE_SCOPE_HELPER = `var log = require("./log");
+log.push("helper");
+exports.twice = function (x) {
+  return x * 2;
+};
+`;
+const SOURCE_ONE_SCOPE_LOG = "module.exports = [];\n";
+
 // Two functions whose emitted TypeScript calls the DUC runtime's primitives: a try statement and
 // an object rest (#2004).
 const SOURCE_RUNTIME_PRIMITIVES = `/** The number a string parses to as JSON, or a fallback when it does not parse. */
@@ -386,6 +412,17 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.decimal = void 0;
 var decimal = { "en-US": ".", "de-DE": ",", "fr-FR": ",", "ar-EG": "\u066b", "markOfTheMarksTable": "." };
 exports.decimal = decimal;
+`;
+
+/** A general check whose option fixes the narrow need (#2022 step 3: the search decides the binding). */
+const SOURCE_SPECIALIZE_DECIDED = `/** Whether a string is hexadecimal, optionally only in upper case, or with a 0x prefix. */
+export function isHexText(str: string, options: { upper_only?: boolean; prefix?: boolean }): boolean {
+  if (options && options.upper_only) {
+    return /^[0-9A-F]+$/.test(str);
+  }
+  const body = options && options.prefix ? str.replace(/^0x/, "") : str;
+  return /^[0-9a-fA-F]+$/.test(body);
+}
 `;
 
 const SOURCE_SPECIALIZE = `const decimalBy: Record<string, string> = {
@@ -1126,6 +1163,45 @@ const STEPS = [
     },
   },
   {
+    id: "emit-ts-one-scope",
+    part: 2,
+    issue: 2124,
+    needs: ["init"],
+    what: "`yakcc emit --target ts` of a root in a package of CommonJS modules writes each module as a block of one scope and its try statement as a `try`: no loader, no `require`, no runtime primitive, and it runs in the package's order",
+    async run() {
+      const dir = join(project, "src-one-scope");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "main.js"), SOURCE_ONE_SCOPE_MAIN);
+      writeFileSync(join(dir, "helper.js"), SOURCE_ONE_SCOPE_HELPER);
+      writeFileSync(join(dir, "log.js"), SOURCE_ONE_SCOPE_LOG);
+      const shaved = yakcc(["shave", "src-one-scope", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-one-scope", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "parsed")?.graphRoot;
+      if (!root) return { ok: false, detail: "parsed has no root" };
+      const out = join(project, "out-one-scope");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      const kept = /function module_|__yk_require|__yakccTry/.exec(text);
+      if (kept) return { ok: false, detail: `still written: ${kept[0]}` };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.parsed("21"), m.parsed("{"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "42:main,helper,end bad:main,helper,end",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "specialize-drops-unreached",
     part: 2,
     issue: 2022,
@@ -1188,6 +1264,58 @@ const STEPS = [
           ran.stdout.trim() === "true false false TypeError",
         detail: `closure ${generalText.length}→${text.length} bytes, marks module ${dropped ? "dropped" : "kept"}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
       };
+    },
+  },
+  {
+    id: "specialize-decided",
+    part: 2,
+    issue: 2022,
+    needs: ["mcp-starts"],
+    what: "A need-spec nothing meets as called, but a shaved general check meets with one option fixed, decides that binding on held-out examples, and the answer names its specialized root",
+    async run(ctx) {
+      const dir = join(project, "src-spec-decided");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "hex.ts"), SOURCE_SPECIALIZE_DECIDED);
+      const shaved = yakcc(["shave", "src-spec-decided", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const spec = {
+        need: "Check that a string is made only of the digits 0-9 and the upper-case letters A to F.",
+        inputs: [{ name: "text", type: "string" }],
+        output: "boolean",
+        effects: [],
+        examples: [
+          { args: ["1F"], returns: true },
+          { args: ["1f"], returns: false },
+          { args: ["G1"], returns: false },
+        ],
+        heldOut: [
+          { args: ["ABC0"], returns: true },
+          { args: ["abc0"], returns: false },
+        ],
+      };
+      try {
+        const r = await mcpSession(ctx.mcpEntry, async (request) => {
+          const found = await request(
+            "tools/call",
+            { name: "yakcc_find_modules", arguments: { spec } },
+            300_000,
+          );
+          return JSON.parse(found.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+        });
+        const b = r.bound ?? {};
+        const detail = `decision ${r.decision ?? r.error}${r.id ? ` ${r.id}` : ""}; call ${b.call ?? "none"}; specialized ${b.specialized ? `${b.specialized.root.slice(0, 12)}… ${b.specialized.bytes.general}→${b.specialized.bytes.specialized} bytes` : (b.specializeRefused ?? "none")}`;
+        return {
+          ok:
+            r.decision === "reuse" &&
+            /isHexText/.test(r.id ?? "") &&
+            JSON.stringify(b.bind?.value) === JSON.stringify({ upper_only: true }) &&
+            typeof b.specialized?.root === "string" &&
+            b.specialized.bytes.specialized < b.specialized.bytes.general,
+          detail,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
     },
   },
   {

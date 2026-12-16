@@ -137,6 +137,7 @@ async function session({ seed, task }) {
       yakccCalls: s.yakccCalls,
       searched: s.searched,
       fetched: s.fetched,
+      decisions: s.decisions,
       shown: s.shown,
       hookFailures: s.hookFailures,
       toolNames: s.toolNames,

@@ -128,6 +128,48 @@ What this means:
   such `if`. Storage shares the repeats; emit writes them out. That is a bug in the lift, whatever
   B10 says (#2006).
 
+**One scope, and a `try` as a `try` (2026-12-14, #2124 items 1 and 2).** The TypeScript emit now
+writes a lifted `try` as a TypeScript `try` statement, not two closures passed to `__yakccTry`. It
+writes each module as a block of one scope where its first `require` runs it, not as a loader
+function behind a `require` table. Getters are kept only for a name reassigned after it is
+exported. A module that only a function reads runs inside a function of its own, once, at the first
+read, as its loader ran it. A `require` that may run later or more than once keeps the loaders.
+Results: `results-linux-2026-12-14-one-scope.json`.
+
+Bars from #2124 (stated there before the run): arm A at most arm B on all 15 tasks, and within
+1.25× of the package's own functions that the root reaches, column (a), on at least 12.
+
+| Task | Arm B (package) | Arm A (emitted) | (a) reached | (b) | (c) | Arm A ÷ (a) |
+|---|---:|---:|---:|---:|---:|---:|
+| add-business-days | 478 | 3 | 3 | 0 | 0 | 1.00 |
+| bcrypt-verify-constant-time | 57 | 56 | 56 | 0 | 0 | 1.00 |
+| coerce-semver | 119 | 18 | 18 | 0 | 0 | 1.00 |
+| cycle-safe-deep-clone | 692 | 100 | 100 | 0 | 0 | 1.00 |
+| debounce-with-flush-cancel | 692 | 20 | 20 | 0 | 0 | 1.00 |
+| decode-jwt-header-claims | 278 | 72 | 72 | 0 | 0 | 1.00 |
+| format-iso-date | 478 | 4 | 4 | 0 | 0 | 1.00 |
+| nanoid-generate | 7 | 6 | 6 | 0 | 0 | 1.00 |
+| parse-rfc3339-datetime | 478 | 18 | 18 | 0 | 0 | 1.00 |
+| rate-limit-sliding-window | 16 | 15 | 15 | 0 | 0 | 1.00 |
+| semver-range-satisfies | 119 | 76 | 76 | 0 | 0 | 1.00 |
+| uuid-v4-generate-validate | 38 | 5 | 5 | 0 | 0 | 1.00 |
+| validate-rfc5321-email | 511 | 23 | 23 | 0 | 0 | 1.00 |
+| validate-string-min-max | 431 | 443 | 443 | 0 | 0 | 1.00 |
+| verify-jwt-hs256 | 278 | 206 | 206 | 0 | 0 | 1.00 |
+
+- **At most the package: 14 of 15, a miss.** zod's arm A is 443 against 431. All 443 are zod's own
+  functions: `z` reaches every class through its namespace object, and arm B counts what the task
+  file reaches of the package.
+- uuid's `v4` is the same atom in `dist/cjs/v4.js` and `dist/cjs-browser/v4.js`, so its hash does
+  not say which module's names it reads, and emit refuses it ("which one … reads is not known").
+  The harness now names such a root by its catalog id in the file `require("uuid")` reaches
+  (`uuid@11.1.1/dist/cjs/v4.js#v4`, recorded as `root_id`).
+- **Within 1.25× of (a): 15 of 15, a pass.** On every task, arm A is (a): the lift and
+  the loader add nothing, (b) and (c) are 0, and no runtime is imported. verify-jwt-hs256 is 206,
+  down from 413.
+- **The 90% bar: 5 of 15, a miss**, the same five tasks as before. What is left is the package's
+  own code that the root reaches, which only slicing can cut.
+
 Since 2026-12-05 (1 of 15, five tasks failing): a function root reading its module's names
 (bcryptjs's `compareSync`), a root its module binds, and a module whose export is anonymous
 (jsonwebtoken's `decode.js`, `ms`) emit (#1832, lane:native); the harness shaves a package's

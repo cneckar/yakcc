@@ -415,6 +415,16 @@ const PROGRAMS: [string, string, number, string?][] = [
     2,
   ],
   [
+    "string builders one byte a unit until a part needs two: widened mid-loop, from a two-byte start, past their room; a built key found in a Map (#2025)",
+    "export function f(a, b) { const parts = ['ab', 'c', '\\u00e9', '\\u0100', 'd', '\\ud83d\\ude00', 'e']; const out = []; for (let k = 0; k < parts.length; k++) { let s = 'x'; for (let i = 0; i < 40; i++) s += i === 20 ? parts[k] : 'y' + (i % 10); out.push(s, s.length, s.charCodeAt(41), s.slice(38, 44)); } let w = '\\u0101'; for (let i = 0; i < 30; i++) w += 'z'; let t = ''; for (let i = 0; i < 100; i++) t += String.fromCharCode(i % 3 ? 98 : 250); const m = new Map([['abc', 1], ['ab\\u0100', 2]]); let k1 = ''; for (const c of ['a', 'b', 'c']) k1 += c; let k2 = ''; for (const c of ['a', 'b', '\\u0100']) k2 += c; return [out, w, w.length, t.length, t.slice(-6), m.get(k1), m.get(k2), k1 === 'abc', String(a) + b]; }",
+    2,
+  ],
+  [
+    "a template appended to a loop's string: ToString of each part in order (not valueOf), a throw leaving the string as it was, nine parts (#2025)",
+    "export function f(a, b) { const log = []; const o = { toString() { log.push('ts'); return 'T'; }, valueOf() { log.push('vo'); return 9; } }; let s = '>'; for (let i = 0; i < 3; i++) s += `/${i}${o}-${a}`; let t = 'x'; try { for (let i = 0; i < 3; i++) t += `[${i}]${i === 2 ? Symbol('q') : 'k'}`; } catch (e) { t += '!' + e.name; } let u = 0; for (let i = 0; i < 2; i++) u += `${i}`; let w = ''; for (let i = 0; i < 2; i++) w += `${1}${2}${3}${4}${5}${6}${7}${8}${9}${i}`; let v = '\\u0100'; for (let i = 0; i < 2; i++) v += `<${'\\u00e9'}${i}>`; return [s, log.join(), t, u, w, v, String(b)]; }",
+    2,
+  ],
+  [
     "a generator's loop appending across yields; === and !== against undefined, null, true and false (#1369)",
     "export function f(a, b) { function* g() { let acc = '>'; for (let i = 0; i < 3; i++) { acc += i; yield acc; } return acc + '!'; } const vals = [undefined, null, true, false, 0, '', NaN, 'undefined', a, b]; return [[...g()], g().next(), vals.map((v) => [v === undefined, v !== null, v === true, false === v, v !== undefined, null === v])]; }",
     2,
@@ -442,6 +452,31 @@ const PROGRAMS: [string, string, number, string?][] = [
   [
     "join: its length at the start, each element's ToString in order (one that grows the array), holes, null; JSON strings with and without escapes (#1369)",
     "export function f(a, b) { const t = (g) => { try { return g(); } catch (e) { return e.name; } }; const arr = [1, null, , undefined, 'x', [2, [3, 4]], { toString() { arr.push('late'); return 'O'; } }, -0, 1e21, b]; const j1 = arr.join(); const j2 = arr.join(' | '); const big = Array.from({ length: 50000 }, (_, i) => i % 7).join(''); return [j1, j2, arr.length, [].join(), [a].join('-'), [null].join(), big.length, big.slice(0, 9), JSON.parse('\"plain text\"'), JSON.parse('[\"a\\\\b\", \"\\\\u00e9\\\\n\", \"\"]'), JSON.parse('{\"k\": \"v\", \"\": 1}'), t(() => JSON.parse('\"tab\\there\"')), t(() => JSON.parse('\"open'))]; }",
+    2,
+  ],
+  [
+    "JSON.parse's numbers: integers of up to 9 digits at once, longer ones, -0, fractions, exponents, and malformed ones refused (#1369)",
+    "export function f(a, b) { const t = (s) => { try { const v = JSON.parse(s); return [v, Object.is(v, -0)]; } catch (e) { return e.name; } }; return ['0', '-0', '7', '-7', '123456789', '-999999999', '1234567890', '-2147483649', '9007199254740993', '00', '01', '-', '1.', '1.5', '-0.0', '12e3', '12E-1', '5e', '[1,-0,22,333]', '{\"a\":-123456789,\"b\":4294967296}', ' 42 ', '42x'].map(t).concat([String(a), String(b)]); }",
+    2,
+  ],
+  [
+    "numbers' strings again and again: integers and not, ones that share a cache slot, -0, NaN, the infinities, across many collections; each as a key and in a template (#1369)",
+    "export function f(a, b) { const xs = [0, -0, 1, -1, 16384, 16385, 32768, -16384, 2 ** 31 - 1, -(2 ** 31), 2 ** 31, 0.5, 1.5, 1 / 3, 1e21, -1e-7, NaN, Infinity, -Infinity, a]; const r = []; let junk = []; for (let pass = 0; pass < 40; pass++) { for (const x of xs) r.push(String(x) + `|${x}|` + (x + '')); for (let i = 0; i < 2000; i++) junk.push({ s: String(i + pass * 2000), t: [i] }); if (pass % 10 === 9) junk = []; } const o = {}; for (const x of xs) o[x] = String(x).length; return [r.length, r.slice(0, 40), r.slice(-20), Object.keys(o), String(b)]; }",
+    2,
+  ],
+  [
+    "typeof compared with a string literal, either side, === and !==: every type, Function.prototype, a callable Proxy, a name typeof never gives; and typeof read as a value too (#1369)",
+    "export function f(a, b) { const vs = [1, -0, NaN, 'x', '', true, false, undefined, null, () => 0, class {}, 10n, Symbol('s'), {}, [], Function.prototype, new Proxy(function () {}, {}), new Proxy({}, {}), a]; const names = ['number', 'string', 'boolean', 'undefined', 'function', 'bigint', 'symbol', 'object', 'foo', '']; const r = []; for (const v of vs) { r.push([typeof v === 'number', 'string' === typeof v, typeof v !== 'boolean', typeof v === 'undefined', typeof v === 'function', typeof v === 'bigint', typeof v === 'symbol', typeof v === 'object', typeof v === 'foo', typeof v !== '', typeof v === \"object\"].map(Number).join('')); const t = typeof v; r.push(t, t === 'object'); } let n = 0; for (let i = 0; i < 2000; i++) { const v = vs[i % vs.length]; if (typeof v === 'number') n += 1; else if (typeof v === 'string') n += 10; else if (typeof v !== 'object') n += 100; } return [r, n, names.length]; }",
+    2,
+  ],
+  [
+    "globals read at their sites again and again, across collections: Array, JSON, Number, String, Object, Math, globalThis (#1369)",
+    "export function f(a, b) { const r = []; let junk = []; const read = (i) => [Array.isArray([i]), JSON.stringify({ i }), Number.isInteger(i / 2), String(i).length, Object.keys({ a: i }).length, Math.max(i, 3), typeof globalThis, Array === globalThis.Array]; for (let i = 0; i < 400; i++) { r.push(read(i).join(',')); junk.push(new Array(50).fill(i)); if (junk.length > 30) junk = []; } return [r.length, r[0], r[7], r[399], new Set(r.map((x) => x.split(',')[7])).size]; }",
+    2,
+  ],
+  [
+    "a function's own method from one call site: Array.isArray, a function's own, replaced, deleted, a getter, a non-function, a Proxy's, a class's static and its subclass's inherited one (#1369)",
+    "export function f(a, b) { const G = function () {}; G.isArray = (x) => 'own:' + typeof x; const H = function () {}; Object.defineProperty(H, 'isArray', { get() { return (x) => 'got:' + x; } }); const N = function () {}; N.isArray = 3; const P = new Proxy(function () {}, { get: (t, k) => (x) => 'proxy:' + String(k) + x }); class S { static isArray(x) { return 'static:' + x; } } class T extends S {} const site = (F, x) => { try { return F.isArray(x); } catch (e) { return e.name; } }; const r = []; for (let i = 0; i < 4; i++) { for (const F of [Array, G, Array, H, N, P, S, T, Array]) r.push(site(F, i % 2 ? [i] : i)); if (i === 1) G.isArray = function (x) { return 'replaced:' + (this === G) + x; }; if (i === 2) { delete G.isArray; S.isArray = (x) => 'restatic:' + x; } } return [r, a, b]; }",
     2,
   ],
   [
@@ -617,6 +652,11 @@ const PROGRAMS: [string, string, number, string?][] = [
     "export function f(a, b) { const g = () => 0; const h = function own() {}; const o = { p: () => 1, 'a-b': function () {}, [Symbol.iterator]: () => 2, [Symbol()]: () => 3, ['k' + typeof a]: () => 4, q: function named() {} }; const C = class {}; class D {} const E = class Own {}; const pass = (x) => x; const anon = pass(() => 5); const ks = Object.getOwnPropertySymbols(o); return [g.name, h.name, o.p.name, o['a-b'].name, o[Symbol.iterator].name, o[ks[1]].name, o['k' + typeof a].name, o.q.name, C.name, D.name, E.name, anon.name, pass.name, String(a) + b]; }",
     2,
   ],
+  [
+    "a small function of two numeric operations lowered as numeric work, V8's BitField encode: numbers of every range, and any other value (a string, a BigInt mixed, an object) taking its own operation (#1369)",
+    "export function f(a, b) { return (a << b) >>> 0; }",
+    2,
+  ],
 ];
 
 describe.skipIf(!canRun("x86_64-linux"))("boxed values, natively on this host (#1292)", () => {
@@ -704,6 +744,21 @@ describe.skipIf(!canRun("x86_64-linux"))("async functions and promises, natively
     });
     expect(disagreements(source, inputs)).toEqual([]);
   }, 180_000);
+  it("tests typeof's operand where typeof is only compared with a string literal, making no string (#1369)", () => {
+    const only = emitLlvmBoxed(
+      liftAtom(
+        "export function f(v, w) { return [typeof v === 'number', 'object' !== typeof w, typeof v === 'bigint', typeof w === 'nope']; }",
+      ),
+    ).ir;
+    expect(only).not.toContain("@yk_typeof(");
+    expect(only).not.toContain("@yk_seq(");
+    expect(only).toContain("@yk_typeof_index(");
+    // Read as a value too: its string made where it is read.
+    const read = emitLlvmBoxed(
+      liftAtom("export function f(v) { const t = typeof v; return [t === 'number', t]; }"),
+    ).ir;
+    expect(read).toContain("call i64 @yk_typeof(");
+  });
   it("computes what Node computes: the runtime's bitwise operators on numbers (a compact function's calls)", () => {
     const source =
       "export function f(n, s) { const v = typeof n === 'number' ? n : 7; const w = typeof s === 'number' ? s : 3; const o = { a: s, b: [s, s], c: { d: s }, e: String(s), g: [o0(), s] }; function o0() { return { k: s, l: [s], m: { n: s } }; } const p = { x: o.a, y: o.b, z: o.c.d, t: typeof s, u: s === o.a, k: Object.keys(o), q: [o, o.g, o.e], r: { o }, h: o.c, i: o.b[0], j: o.g[1] }; return [v & w, v | w, v ^ w, v << w, v >> w, v >>> w, ~v, p.t, p.k.length]; }";

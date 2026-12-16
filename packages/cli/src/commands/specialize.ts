@@ -412,3 +412,41 @@ export async function specialize(
     await registry.close();
   }
 }
+
+/**
+ * The specializer `yakcc mcp` gives `yakcc_find_modules` (#2022 step 3, DEC-SPECIALIZE-001): when
+ * a search decides a root with one argument fixed, the specialized root is derived, checked
+ * against the general root and stored in the project's registry (`registryPath`, the project's by
+ * default), and the answer names it. A refusal says why, and the answer keeps the general root
+ * and the call to make. One registry is opened per call and closed after it.
+ */
+export function projectSpecializer(
+  registryPath?: string,
+  opts?: { readonly embeddings?: RegistryOptions["embeddings"] },
+): (
+  id: string,
+  position: number,
+  value: unknown,
+) => Promise<
+  | { root: string; exportName: string; bytes: { general: number; specialized: number } }
+  | { refused: string }
+> {
+  return async (id, position, value) => {
+    const { projectRegistryPath } = await import("@yakcc/registry");
+    const path = registryPath ?? projectRegistryPath();
+    if (!existsSync(path)) return { refused: "no project registry" };
+    const registry = await openRegistry(
+      path,
+      opts?.embeddings ? { embeddings: opts.embeddings } : {},
+    );
+    try {
+      const r = await specializeRoot(registry, id, { [String(position)]: value });
+      return { root: r.root, exportName: r.exportName, bytes: r.bytes };
+    } catch (e) {
+      if (e instanceof Refusal) return { refused: e.message };
+      throw e;
+    } finally {
+      await registry.close();
+    }
+  };
+}

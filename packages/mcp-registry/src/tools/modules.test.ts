@@ -1813,6 +1813,50 @@ describe("fixed arguments when nothing reproduces the examples as called (#2022 
     expect(no.bound).toBeUndefined();
   });
 
+  it("returns the specialized root when one is derived, and why not when it is refused", async () => {
+    const asked: unknown[] = [];
+    const held = { spec: { ...spec, heldOut: [{ args: ["1.0"], returns: false }] } };
+    const derived = makeFindModulesTool(
+      deps({
+        loadIndex: async () => digits,
+        fitBudgetMs: 0,
+        loadModuleSource: async () => source,
+        specialize: async (id, position, value) => {
+          asked.push([id, position, value]);
+          return {
+            root: "f".repeat(64),
+            exportName: "isDigits",
+            bytes: { general: 90, specialized: 40 },
+          };
+        },
+      }),
+      { asks: false },
+    );
+    const r = await json(derived.handler(held, http));
+    expect(asked).toEqual([["num/digits.js#isDigits", 1, "strict"]]);
+    expect(r.decision).toBe("reuse");
+    expect(r.bound.specialized).toEqual({
+      root: "f".repeat(64),
+      exportName: "isDigits",
+      bytes: { general: 90, specialized: 40 },
+    });
+    expect(r.why).toContain("specialized root");
+    const refused = makeFindModulesTool(
+      deps({
+        loadIndex: async () => digits,
+        fitBudgetMs: 0,
+        loadModuleSource: async () => source,
+        specialize: async () => ({ refused: "nothing folds" }),
+      }),
+      { asks: false },
+    );
+    const n = await json(refused.handler(held, http));
+    expect(n.decision).toBe("reuse");
+    expect(n.bound.specialized).toBeUndefined();
+    expect(n.bound.specializeRefused).toBe("nothing folds");
+    expect(n.bound.call).toBe('isDigits(x, "strict")');
+  });
+
   it("leaves a search that decides as called as it was", async () => {
     const r = await json(
       tool.handler(

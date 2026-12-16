@@ -214,7 +214,15 @@ What works today:
   could not resolve every request of, or made before it listed them), a module that imports and
   re-exports from different modules, or re-exports by name and by `export *` from different modules
   (such a record does not keep how those interleave); a named import two `export *` modules give
-  differently. A module of one function that imports is
+  differently. TypeScript writes the modules without a loader where nothing can tell (#2124, ship gate `emit-ts-one-scope`):
+  each module is a block of one scope, placed where its first `require` (or import) runs it, with
+  `module` and `exports` of its own and a getter only for a name reassigned after it is exported. A
+  module that only a function reads runs inside a function of its own, once, at the first read, with
+  the modules only it requires. Loaders are kept, refused-not-guessed, when a `require` may run later
+  or more than once, when a block would hide a name another reads, or when a module some other
+  module also runs is placed inside such a function. A lifted `try` is written there as a `try`
+  statement, not as closures passed to `__yakccTry` (the default `emitTypeScript` keeps the
+  round-trip form). A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
   (10 modules), exports the same 109 names as Node's import of it and gives the same results on
   parses, issues, unions, coercion and its `z` namespace; emitted natively, its object initializes

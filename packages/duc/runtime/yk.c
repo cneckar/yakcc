@@ -475,7 +475,21 @@ static __attribute__((noinline)) void *alloc_slow(size_t n) {
 }
 /* A block of at least n bytes, zeroed: most often a small one from its class's free list, here (a
    leaf, no frame); anything else alloc_slow's. */
-static void *alloc(size_t n) {
+/* A block from alloc_slow marked as holding no values (#1370): never scanned for pointers. */
+static void *noscan_mark(uint8_t *p) {
+  if (p < gc_heap || p >= gc_heap + (gc_top << GC_PAGE_SHIFT)) return p;
+  size_t off = (size_t)(p - gc_heap);
+  gc_page *g = &gc_pages[off >> GC_PAGE_SHIFT];
+  if (g->kind == 2) g->noscan[0] |= 1;
+  else if (g->kind == 1) {
+    uint32_t b = (uint32_t)(((off & (GC_PAGE - 1)) * gc_recip[g->cls]) >> 32);
+    g->noscan[b >> 6] |= (uint64_t)1 << (b & 63);
+  }
+  return p;
+}
+/* A block of n bytes, zeroed unless `zero` is 0 (a block its maker writes whole, #2025), holding no
+   values if `noscan` (its bit set here, where its page and index are at hand). */
+static inline void *alloc_block(size_t n, int zero, int noscan) {
   size_t m = n + 1; /* one past the end is inside */
   if ((gc_state == 2 || (gc_state == 1 && gc_since < gc_threshold)) && m <= GC_LARGE) {
     uint32_t c = gc_class_of[(m + 15) / 16];
@@ -486,14 +500,17 @@ static void *alloc(size_t n) {
       size_t off = (size_t)(p - gc_heap);
       gc_page *g = &gc_pages[off >> GC_PAGE_SHIFT];
       uint32_t b = (uint32_t)(((off & (GC_PAGE - 1)) * gc_recip[c]) >> 32);
-      g->used[b >> 6] |= (uint64_t)1 << (b & 63);
-      memset(p, 0, size);
+      uint64_t bit = (uint64_t)1 << (b & 63);
+      g->used[b >> 6] |= bit;
+      if (noscan) g->noscan[b >> 6] |= bit;
+      if (zero) memset(p, 0, size);
       gc_since += size;
       return p;
     }
   }
-  return alloc_slow(n);
+  return noscan ? noscan_mark(alloc_slow(n)) : alloc_slow(n);
 }
+static void *alloc(size_t n) { return alloc_block(n, 1, 0); }
 /* The bytes a block asked for with n has room for: its size class's, less the byte past the end
    (#2025). A capacity filled to it costs nothing; a block a byte bigger is a class bigger. */
 static size_t alloc_room(size_t n) {
@@ -639,8 +656,10 @@ static void gc_report(void) {
   fprintf(stderr, "yk gc: %zu collections, %zu bytes live after the last, %zu pages in use\n",
           gc_count, gc_live_last, gc_top);
 }
+static void number_string_cache_flush(void);
 static void gc_collect(void) {
   gc_count++;
+  number_string_cache_flush();
   gc_mark_roots();
   gc_sweep_coroutines();
   for (size_t c = 0; c < GC_NCLASS; c++) gc_free[c] = NULL;
@@ -689,21 +708,15 @@ static void gc_collect(void) {
      json's peak 806 MiB against 585, for no time measured.) */
   gc_threshold = gc_stress || live <= gc_floor ? gc_floor : live;
 }
-/* A block that will hold no values (#1370): marked when reached, never scanned for pointers. */
-static void *alloc_noscan(size_t n) {
-  uint8_t *p = alloc(n);
-  if (p < gc_heap || p >= gc_heap + (gc_top << GC_PAGE_SHIFT)) return p;
-  size_t off = (size_t)(p - gc_heap);
-  gc_page *g = &gc_pages[off >> GC_PAGE_SHIFT];
-  if (g->kind == 2) g->noscan[0] |= 1;
-  else if (g->kind == 1) {
-    uint32_t b = (uint32_t)(((off & (GC_PAGE - 1)) * gc_recip[g->cls]) >> 32);
-    g->noscan[b >> 6] |= (uint64_t)1 << (b & 63);
-  }
-  return p;
-}
+/* A block that will hold no values (#1370): marked when reached, never scanned for pointers. Its
+   bytes are zero unless `zero` is 0: then only its maker, which writes it whole, reads them. */
+static void *alloc_noscan_block(size_t n, int zero) { return alloc_block(n, zero, 1); }
+static void *alloc_noscan(size_t n) { return alloc_noscan_block(n, 1); }
+/* A block of bytes its maker writes whole (a one-byte string's): not zeroed first. */
+static void *alloc_bytes(size_t n) { return alloc_noscan_block(n, 0); }
 #else
 static void *alloc(size_t n) { return bump(n); }
+static void *alloc_bytes(size_t n) { return bump(n); }
 static size_t alloc_room(size_t n) { return n; }
 static void *alloc_noscan(size_t n) { return bump(n); }
 static uintptr_t gc_main_sp = 0;
@@ -747,7 +760,8 @@ static yk fresh_string(yk_string *s) { return string_of(narrow(s)); }
 /* A one-byte string of len units, its bytes yet to be written (U8): what a string of one-byte parts
    is made as, with no units widened and narrowed again. Only once the isolate gives the map. */
 static yk_string *new_bytes(uint32_t len) {
-  yk_string *s = alloc_noscan(sizeof(yk_string) + (size_t)len);
+  /* Its header set here and its bytes written whole by each maker (#2025): not zeroed first. */
+  yk_string *s = alloc_bytes(sizeof(yk_string) + (size_t)len);
   s->map = yk_v8_one_byte_map_word;
   s->hash = V8_EMPTY_HASH_FIELD;
   s->len = len;
@@ -1007,6 +1021,7 @@ static yk make_wrapper(yk prim);
 /* Proxies (below): their internal methods. */
 static int is_proxy(yk v);
 static int is_obj_proxy(yk v);
+static int is_fn_proxy(yk v);
 static yk proxy_get(yk proxy, yk key, yk receiver);
 static void proxy_set(yk proxy, yk key, yk value, yk receiver);
 static yk proxy_has(yk proxy, yk key);
@@ -1116,6 +1131,9 @@ static void v8_delete_array(char *p) { yk_leaf_free(v8p(p)); }
 static yk v8_isolate;        /* its address, as a BigInt (the atoms take it so) */
 static yk v8_hash_fn;        /* yk_v8_string_hash, found once made (finding a name hashes it) */
 static yk v8_one_byte_hash_fn; /* yk_v8_one_byte_string_hash: a one-byte string's */
+/* The isolate's HashSeed (one pointer, to its read-only roots' hash_seed bytes), made once by
+   V8's own constructor (yk_v8_hash_seed) and given to each hash, as V8's callers holding a seed do. */
+static uint64_t v8_hash_seed;
 static uint64_t big_low64(const yk_bigint *a);
 static yk_bigint *big(yk v);
 static void narrow_kept(void);
@@ -1130,6 +1148,7 @@ static void v8_isolate_make(void) {
   v8_isolate = isolate;
   v8_hash_fn = yk_get_named(v8_lib, "yk_v8_string_hash", 17);
   v8_one_byte_hash_fn = yk_get_named(v8_lib, "yk_v8_one_byte_string_hash", 26);
+  V8(yk_v8_hash_seed, isolate, v8p(&v8_hash_seed));
   v8_string_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_SEQ_TWO_BYTE_STRING_MAP];
   yk_v8_one_byte_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_SEQ_ONE_BYTE_STRING_MAP];
   yk_v8_cons_map_word = ((const uint64_t *)(uintptr_t)roots)[V8_ROOT_CONS_TWO_BYTE_STRING_MAP];
@@ -1208,13 +1227,30 @@ static yk concat(yk_string *a, yk_string *b) {
 #define V8_DOUBLE_TO_CSTRING _ZN2v88internal15DoubleToCStringEdNS_4base6VectorIcEE
 #define V8_INT_TO_CSTRING _ZN2v88internal12IntToCStringEiNS_4base6VectorIcEE
 #define V8_DOUBLE_TO_RADIX_CSTRING _ZN2v88internal20DoubleToRadixCStringEdi
+/* V8's number-string cache (Factory::NumberToString, #1369): a number's string at the slot its
+   value picks, a Smi's by its value and a heap number's by its bits' halves, as V8's
+   NumberToStringCacheHash does, at its largest size (16384 entries), and emptied before each
+   collection, as V8 flushes it in a mark-compact's prologue (so it keeps no string alive). */
+#define NUMBER_STRING_CACHE 16384
+static struct {
+  uint64_t bits;
+  yk value;
+} number_string_cache[NUMBER_STRING_CACHE];
+static void number_string_cache_flush(void) { memset(number_string_cache, 0, sizeof number_string_cache); }
 static yk number_to_string(double d) {
   char buf[100]; /* V8's kNumberToStringBufferSize */
   v8_vector v = v8v(buf, sizeof buf);
   int32_t i = (int32_t)d;
-  if (d == d && d >= -2147483648.0 && d <= 2147483647.0 && (double)i == d && !(d == 0 && signbit(d)))
-    return ascii(v8str(V8_(V8_INT_TO_CSTRING, v8i(i), v8p(&v))));
-  return ascii(v8str(V8_(V8_DOUBLE_TO_CSTRING, yk_number(d), v8p(&v))));
+  uint64_t bits;
+  memcpy(&bits, &d, sizeof bits);
+  int smi = d == d && d >= -2147483648.0 && d <= 2147483647.0 && (double)i == d && !(d == 0 && signbit(d));
+  uint32_t at = (smi ? (uint32_t)i : (uint32_t)bits ^ (uint32_t)(bits >> 32)) & (NUMBER_STRING_CACHE - 1);
+  if (number_string_cache[at].value != 0 && number_string_cache[at].bits == bits) return number_string_cache[at].value;
+  yk r = smi ? ascii(v8str(V8_(V8_INT_TO_CSTRING, v8i(i), v8p(&v))))
+             : ascii(v8str(V8_(V8_DOUBLE_TO_CSTRING, yk_number(d), v8p(&v))));
+  number_string_cache[at].bits = bits;
+  number_string_cache[at].value = r;
+  return r;
 }
 
 static yk to_string(yk v);
@@ -1638,16 +1674,41 @@ yk yk_sb_new(yk value) {
   b->value = value;
   return BOX(T_INTERNAL, b);
 }
-static void sb_reserve(yk_sb *b, uint64_t need) {
+/* Room for need units, in a buffer of one byte a unit while every part is one-byte (`bytes`), else
+   of two: a one-byte buffer widened when a two-byte part comes, never narrowed (#2025: a path made
+   of one-byte parts was widened as it was built and narrowed again when finished). */
+static void sb_reserve(yk_sb *b, uint64_t need, int bytes) {
   if (need > 536870888) range_error("Invalid string length");
-  if (b->buffer != NULL && need <= b->cap) return;
+  if (b->buffer != NULL && need <= b->cap && one_byte(b->buffer) == bytes) return;
   uint64_t cap = b->cap < 16 ? 16 : b->cap;
   while (cap < need) cap *= 2;
   if (cap > 536870888) cap = 536870888;
-  yk_string *n = new_string((uint32_t)cap);
-  if (b->buffer != NULL) copy_units(n->u16, b->buffer, 0, b->len);
+  yk_string *n = bytes ? new_bytes((uint32_t)cap) : new_string((uint32_t)cap);
+  if (b->buffer != NULL) {
+    if (bytes) memcpy(U8(n), U8(b->buffer), b->len);
+    else copy_units(n->u16, b->buffer, 0, b->len);
+  }
   b->buffer = n;
   b->cap = (uint32_t)cap;
+}
+static inline __attribute__((always_inline)) void copy_short(uint8_t *d, const uint8_t *s, size_t n);
+/* A builder whose value is a string: its units into its buffer, from then on appended in place. */
+static void sb_start(yk_sb *b) {
+  yk_string *v = str(b->value);
+  int bytes = one_byte(v);
+  sb_reserve(b, (uint64_t)v->len * 2, bytes);
+  if (bytes) memcpy(U8(b->buffer), U8(v), v->len);
+  else copy_units(b->buffer->u16, v, 0, v->len);
+  b->len = v->len;
+  b->value = YK_UNDEFINED;
+}
+/* A string's units after the builder's. */
+static void sb_put(yk_sb *b, yk_string *t) {
+  int bytes = one_byte(b->buffer) && one_byte(t);
+  sb_reserve(b, (uint64_t)b->len + t->len, bytes);
+  if (bytes) copy_short(U8(b->buffer) + b->len, U8(t), t->len);
+  else copy_units(b->buffer->u16 + b->len, t, 0, t->len);
+  b->len += t->len;
 }
 yk yk_sb_append(yk h, yk x) {
   yk_sb *b = (yk_sb *)PTR(h);
@@ -1656,21 +1717,63 @@ yk yk_sb_append(yk h, yk x) {
       b->value = yk_add(b->value, x);
       return h;
     }
-    yk_string *v = str(b->value);
-    sb_reserve(b, (uint64_t)v->len * 2);
-    copy_units(b->buffer->u16, v, 0, v->len);
-    b->len = v->len;
-    b->value = YK_UNDEFINED;
+    sb_start(b);
   }
-  yk_string *t = str(is_string(x) ? x : to_string(to_primitive(x)));
-  sb_reserve(b, (uint64_t)b->len + t->len);
-  copy_units(b->buffer->u16 + b->len, t, 0, t->len);
-  b->len += t->len;
+  sb_put(b, str(is_string(x) ? x : to_string(to_primitive(x))));
+  return h;
+}
+yk yk_template(uint64_t n, const yk *strings, const yk *subs);
+/* `s += `a${x}b``, the template used nowhere else (#2025): each substitution's ToString first, in
+   order, and the length checked, as yk_template does; then its pieces appended, the template's own
+   string never made. */
+yk yk_sb_append_template(yk h, uint64_t n, const yk *strings, const yk *subs) {
+  yk_sb *b = (yk_sb *)PTR(h);
+  if ((b->buffer == NULL && !is_string(b->value)) || n > 8) return yk_sb_append(h, yk_template(n, strings, subs));
+  /* Each piece in order, a string and a substitution's ToString in turn, flat once (#1369: each was
+     made flat again for its length, its width and its copy): the substitutions' strings kept in
+     `parts`, where the collector sees them. */
+  yk parts[8];
+  yk_string *pieces[17];
+  uint64_t total = 0;
+  int bytes = 1;
+  for (uint64_t i = 0; i <= 2 * n; i++) {
+    yk_string *t;
+    if (i % 2 == 0) t = str(strings[i / 2]);
+    else {
+      parts[i / 2] = is_string(subs[i / 2]) ? subs[i / 2] : to_string(subs[i / 2]);
+      t = str(parts[i / 2]);
+    }
+    pieces[i] = t;
+    total += t->len;
+    bytes &= one_byte(t);
+  }
+  /* (A later piece's ToString can run the program's code and the collector: a string's units never
+     change, the collector moves nothing, and it finds these pointers on the stack.) */
+  if (total > 536870888) range_error("Invalid string length");
+  /* The append's own check, before any piece goes in (as the whole string's would be refused). */
+  if ((b->buffer != NULL ? b->len : str(b->value)->len) + total > 536870888) range_error("Invalid string length");
+  if (b->buffer == NULL) sb_start(b);
+  /* Room for every piece at once, one byte a unit while they all are; then each copied (#1369: the
+     room was checked for each piece, an empty one too). */
+  bytes &= one_byte(b->buffer);
+  sb_reserve(b, (uint64_t)b->len + total, bytes);
+  for (uint64_t i = 0; i <= 2 * n; i++) {
+    yk_string *t = pieces[i];
+    if (t->len == 0) continue;
+    if (bytes) copy_short(U8(b->buffer) + b->len, U8(t), t->len);
+    else copy_units(b->buffer->u16 + b->len, t, 0, t->len);
+    b->len += t->len;
+  }
   return h;
 }
 yk yk_sb_finish(yk h) {
   yk_sb *b = (yk_sb *)PTR(h);
   if (b->buffer == NULL) return b->value;
+  if (one_byte(b->buffer)) {
+    yk_string *r = new_bytes(b->len);
+    memcpy(U8(r), U8(b->buffer), b->len);
+    return string_of(r);
+  }
   yk_string *r = new_string(b->len);
   copy_units(r->u16, b->buffer, 0, b->len);
   return fresh_string(r);
@@ -1678,21 +1781,40 @@ yk yk_sb_finish(yk h) {
 
 /* typeof's result: one string per type, made once. */
 static yk function_prototype_made = 0; /* Function.prototype, once made (intrinsic_proto) */
+/* typeof's answer as its index: number, string, boolean, undefined, function, bigint, symbol, object
+   (0 to 7); `typeof x === "number"` compares it, making no string (#1369). */
+int32_t yk_typeof_index(yk v) {
+  if (is_number(v)) return 0;
+  if (is_string(v)) return 1;
+  if (is_bool(v)) return 2;
+  if (v == YK_UNDEFINED) return 3;
+  if (is_closure(v)) return 4;
+  if (is_bigint(v)) return 5;
+  if (is_symbol(v)) return 6;
+  if (v != 0 && v == function_prototype_made) return 4; /* Function.prototype is callable */
+  return 7;
+}
 yk yk_typeof(yk v) {
   static yk made[8]; /* each made once (the collector sees this table) */
-#define YK_TYPE(k, s) (made[k] != 0 ? made[k] : (made[k] = interned(s, sizeof s - 1)))
-  if (is_number(v)) return YK_TYPE(0, "number");
-  if (is_string(v)) return YK_TYPE(1, "string");
-  if (is_bool(v)) return YK_TYPE(2, "boolean");
-  if (v == YK_UNDEFINED) return YK_TYPE(3, "undefined");
-  if (is_closure(v)) return YK_TYPE(4, "function");
-  if (is_bigint(v)) return YK_TYPE(5, "bigint");
-  if (is_symbol(v)) return YK_TYPE(6, "symbol");
-  if (v != 0 && v == function_prototype_made) return YK_TYPE(4, "function"); /* Function.prototype is callable */
-  return YK_TYPE(7, "object");
-#undef YK_TYPE
+  static const char *const names[8] = {"number", "string", "boolean", "undefined", "function", "bigint", "symbol", "object"};
+  int32_t k = yk_typeof_index(v);
+  return made[k] != 0 ? made[k] : (made[k] = interned(names[k], strlen(names[k])));
 }
 
+/* Bytes copied where most are a few (#2025: a template's pieces, "/" and a word): inline up to 16,
+   by two overlapping loads, else memcpy. */
+static inline __attribute__((always_inline)) void copy_short(uint8_t *d, const uint8_t *s, size_t n) {
+  if (n >= 8 && n <= 16) {
+    uint64_t a, b;
+    memcpy(&a, s, 8);
+    memcpy(&b, s + n - 8, 8);
+    memcpy(d, &a, 8);
+    memcpy(d + n - 8, &b, 8);
+  } else if (n < 8) {
+    for (size_t i = 0; i < n; i++) d[i] = s[i];
+  } else
+    memcpy(d, s, n);
+}
 /* A template literal: its strings (n + 1) around its substitutions (n), each by ToString. */
 yk yk_template(uint64_t n, const yk *strings, const yk *subs) {
   if (n == 0) return strings[0];
@@ -1713,11 +1835,11 @@ yk yk_template(uint64_t n, const yk *strings, const yk *subs) {
     uint64_t at = 0;
     for (uint64_t i = 0; i <= n; i++) {
       yk_string *a = str(strings[i]);
-      memcpy(U8(r) + at, U8(a), a->len);
+      copy_short(U8(r) + at, U8(a), a->len);
       at += a->len;
       if (i < n) {
         yk_string *b = str(parts[i]);
-        memcpy(U8(r) + at, U8(b), b->len);
+        copy_short(U8(r) + at, U8(b), b->len);
         at += b->len;
       }
     }
@@ -1841,6 +1963,11 @@ static yk length_key(void) {
   static yk k;
   return k != 0 ? k : (k = interned("length", 6));
 }
+/* The one string "get" (a Map's get, at a method call's site: #2025). */
+static yk get_key(void) {
+  static yk k;
+  return k != 0 ? k : (k = interned("get", 3));
+}
 /* A property read: its common cases here (a small function, no frame to set up), the rest in
    yk_get_slow. */
 yk yk_get(yk obj, yk key) {
@@ -1873,8 +2000,10 @@ yk yk_get(yk obj, yk key) {
           return resolve_slot(v, obj);
         }
     }
-  } else if (is_string(obj) && is_string(key) && key == length_key()) {
-    return yk_number(str_len(obj));
+  } else if (key == length_key()) {
+    /* A string's or an array's length (#2025: an array's took the slow path, a match's every call). */
+    if (is_string(obj)) return yk_number(str_len(obj));
+    if (is_array(obj)) return yk_number(arr(obj)->len);
   }
   return yk_get_slow(obj, key);
 }
@@ -2138,6 +2267,7 @@ static __attribute__((noinline)) uint32_t proto_slot_find(yk_object *p, yk key, 
   return UINT32_MAX;
 }
 static yk collection_proto(int map);
+static int64_t collection_find(yk_object *o, yk key);
 yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *argv) {
   if (is_object(recv)) {
     yk_object *o = (yk_object *)PTR(recv);
@@ -2168,7 +2298,27 @@ yk yk_call_method_ic(yk recv, yk key, uint32_t *site, uint64_t argc, const yk *a
         ours = i < p->len && is_thunk(p->values[i]);
       }
       yk out;
+      if (ours && o->kind == 1 && key == get_key()) {
+        /* map.get(k): the entry's value at once, without the other methods' names tried first. */
+        int64_t at = collection_find(o, argc > 0 ? argv[0] : YK_UNDEFINED);
+        return at >= 0 ? arr(MORE(o)->entries->items[at])->items[1] : YK_UNDEFINED;
+      }
       if (ours && collection_method(o, recv, key, argc, argv, &out)) return out;
+    }
+  } else if (is_closure(recv) && !is_fn_proxy(recv)) {
+    /* A function's own method (Array.isArray(v), #1369): at the index its site last found it in
+       the function's property object, called at once, as chain_get and call_method_key would. */
+    yk_closure *c = (yk_closure *)PTR(recv);
+    if (c->props != 0) {
+      yk_object *p = (yk_object *)PTR(c->props);
+      uint32_t i = *site;
+      /* (An equal key, not only the same string: the program's names are its own constants.) */
+      if (!(p->kind == 0 && i < p->len && (p->keys[i] == key || key_equal(p->keys[i], key))))
+        i = proto_slot_find(p, key, site);
+      if (i < p->len) {
+        yk f = p->values[i];
+        if (is_closure(f) && !is_thunk(f)) return call_value(f, recv, argc, argv);
+      }
     }
   } else if (is_string(recv)) {
     /* A string's slice, or split by no RegExp (#2025): the methods call_method_key reaches for
@@ -2643,7 +2793,7 @@ static uint32_t key_hash(yk key) {
       return (uint32_t)(h ^ (h >> 32));
     }
     v8_mapped(s);
-    yk argv[] = {v8_isolate, v8p(s->u16), v8i(s->len)};
+    yk argv[] = {v8p(&v8_hash_seed), v8p(s->u16), v8i(s->len)};
     s->hash = (uint32_t)num(yk_call(one_byte(s) ? v8_one_byte_hash_fn : v8_hash_fn, YK_UNDEFINED, 3, argv));
     return s->hash >> 2;
   } else
@@ -2709,7 +2859,7 @@ static uint32_t chars_hash(const char *p, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) h = (h ^ (uint8_t)p[i]) * 1099511628211ull;
     return (uint32_t)(h ^ (h >> 32));
   }
-  yk argv[] = {v8_isolate, v8p(p), v8i(n)};
+  yk argv[] = {v8p(&v8_hash_seed), v8p(p), v8i(n)};
   return (uint32_t)num(yk_call(v8_one_byte_hash_fn, YK_UNDEFINED, 3, argv)) >> 2;
 }
 static int64_t own_find_chars(yk_object *o, const char *p, uint32_t n) {
@@ -9339,11 +9489,20 @@ static yk json_number(json_reader *r) {
   uint32_t start = r->i;
   if (r->i < r->s->len && JU(r, r->i) == '-') r->i++;
   if (r->i >= r->s->len) json_error(r);
+  uint32_t first = r->i; /* its first digit's */
   if (JU(r, r->i) == '0') r->i++;
   else if (JU(r, r->i) >= '1' && JU(r, r->i) <= '9')
     while (r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9') r->i++;
   else
     json_error(r);
+  /* V8's JsonParser: an integer of at most kMaxSmiLength (9) digits, no fraction or exponent after
+     it, is its value at once, not StringToDouble's (#1369); "-0" is -0, as V8 makes it. */
+  if (r->i - first <= 9 &&
+      !(r->i < r->s->len && (JU(r, r->i) == '.' || JU(r, r->i) == 'e' || JU(r, r->i) == 'E'))) {
+    int32_t v = 0;
+    for (uint32_t k = first; k < r->i; k++) v = v * 10 + (JU(r, k) - '0');
+    return yk_number(first > start ? -(double)v : (double)v);
+  }
   if (r->i < r->s->len && JU(r, r->i) == '.') {
     r->i++;
     if (!(r->i < r->s->len && JU(r, r->i) >= '0' && JU(r, r->i) <= '9')) json_error(r);
@@ -9888,10 +10047,14 @@ static yk global_this(void);
    first read calls, its result the global's value from then on (Node's lazily loaded globals, such
    as Buffer). */
 static yk lazy_globals = 0;
+/* Changed whenever a defined global does: a call site's cached global (yk_global_site) is its value
+   while this is the same (#1369). Never 0, which is an empty site's. */
+uint64_t yk_global_epoch = 1;
 static yk builtin_define_global(void *c, yk s, uint64_t argc, const yk *argv) {
   (void)c, (void)s;
   if (defined_globals == 0) defined_globals = yk_object_of(0, NULL, NULL);
   yk name = to_string(arg_or_undefined(argc, argv, 0)), value = arg_or_undefined(argc, argv, 1);
+  yk_global_epoch++;
   if (argc > 2 && yk_truthy(argv[2])) {
     if (lazy_globals == 0) lazy_globals = yk_object_of(0, NULL, NULL);
     own_set((yk_object *)PTR(lazy_globals), name, value);
@@ -9909,6 +10072,7 @@ static yk defined_value(yk name, yk v) {
   if (lazy_globals == 0 || !own_get((yk_object *)PTR(lazy_globals), name, &f)) return v;
   yk_delete(lazy_globals, name);
   yk made = call_value(f, YK_UNDEFINED, 0, NULL);
+  yk_global_epoch++;
   own_set((yk_object *)PTR(defined_globals), name, made);
   own_set((yk_object *)PTR(global_this()), name, made);
   return made;
@@ -9937,6 +10101,15 @@ yk yk_global(const char *name, uint64_t n) {
   if (own_get((yk_object *)PTR(global_cache), key, &v)) return v;
   v = global_uncached(name, n);
   own_set((yk_object *)PTR(global_cache), key, v);
+  return v;
+}
+/* A global read at a call site: the value the site last found, while no defined global has changed
+   since; else yk_global's, kept. `site` is the call site's {value, epoch}. */
+yk yk_global_site(const char *name, uint64_t n, uint64_t *site) {
+  if (site[1] == yk_global_epoch) return site[0];
+  yk v = yk_global(name, n);
+  site[0] = v;
+  site[1] = yk_global_epoch;
   return v;
 }
 static yk global_uncached(const char *name, uint64_t n) {
