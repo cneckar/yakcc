@@ -77,6 +77,22 @@ twelve are unchanged. lodash and date-fns are one function per file already; sem
 and bcryptjs's roots reach most of their modules. bcryptjs's arm A (77) is larger than its whole
 package (57), so what remains is the emitted form of what a root reaches, not code it does not. The split shave is not the default yet.
 
+**Exports narrowed by name (2026-12-16, #2128).** With `YAKCC_SPLIT_MODULES=1`, emit now keeps of a
+module only the exports an importer reads by name (`m.a`, `const { a } = require(…)`), when that
+importer is split too and the module object is used for nothing else. Same commands;
+the arm A before the change was re-emitted from the same registries with main's emit
+(`results-linux-2026-12-16-split-exports.json`). **Result: unchanged on all 15 tasks, a miss for
+this lever on this corpus.** (uuid's root does not emit in either run: one of its statements is
+in two of its modules, `dist/cjs/v4.js` and `dist/cjs-browser/v4.js`, and emit refuses to pick
+one.) What stops it, by package:
+- Babel and TypeScript CommonJS read every `require` through `_interopRequireDefault(…)` or
+  `__importStar(…)`, a call, so the module is read whole (validator, zod, date-fns's own interop).
+- jws's `exports.sign = SignStream.sign` reads a member of another module's object, where a getter
+  could run, so shave records it as an effect and it is always kept.
+- zod's root is the namespace `z` itself, and `ZodString`'s methods name most of `types.cjs`'s
+  classes: kept whole, `ZodString` reaches 179 of its 329 functions; keeping only the methods
+  called by name among the classes constructed, 28 (37 run, over the whole package).
+
 **Where arm A's functions come from, and what any lever could reach (2026-12-12, #1997).**
 
 The counter had two bugs, both under-counting arm B; they are fixed (tests T8c and T8d):

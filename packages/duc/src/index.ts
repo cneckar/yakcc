@@ -313,3 +313,13 @@ export {
 export type { Differential, Literal, SpecializeReport } from "./specialize.js";
 /** The module the TypeScript lowering of one atom imports runtime primitives from (#1276, #2004). */
 export { RUNTIME_MODULE } from "./runtime.js";
+
+// How a graph uses a value: member reads, bindings or whole (#2128).
+export {
+  type MemberUses,
+  declaresOf,
+  exportWritesOf,
+  freeValuesOf,
+  memberUses,
+  requireCallsOf,
+} from "./member-uses.js";

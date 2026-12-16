@@ -20,8 +20,12 @@ import {
   type ModuleRead,
   type StaticDef,
   declaredNamesOf,
+  exportWritesOf,
+  freeValuesOf,
   isLeafFunction,
   liftAtom,
+  memberUses,
+  requireCallsOf,
   requireSpecifiers,
   staticKeys,
   staticsFromRecord,
@@ -811,6 +815,9 @@ export async function collectClosure(
     record: ModuleFacts,
     self: GraphRootRef,
     requires: Record<string, string>,
+    // A statement of a module stored as its statements: what it reads of each module it
+    // requires is narrowed after (#2128), so entering one reads none of its exports yet.
+    narrow = false,
   ): Promise<void> => {
     for (const s of requireSpecifiers(graph)) {
       if (s === null) {
@@ -827,7 +834,7 @@ export async function collectClosure(
       }
       // A module stored as its statements (#1958): run, and its exports read.
       if (id !== undefined && (await recordsOf()).split.has(id)) {
-        const n = await enterSplit(id, self, true);
+        const n = await enterSplit(id, self, !narrow);
         if (n !== undefined) requires[s] = n;
         continue;
       }
@@ -868,7 +875,13 @@ export async function collectClosure(
       self: GraphRootRef;
       kept: Map<number, { row: DucImplementationRow; graph: DucGraph }>;
       requires: Record<string, string>;
-      exportsRead: boolean;
+      /**
+       * What is read of its exports: all of them (`true`), or the names read (#2128: a module
+       * required only for `m.a` keeps the writes of `exports.a`, not every export's).
+       */
+      exportsRead: true | Set<string>;
+      /** Its names bound to a module it requires (`var m = require("./m")`), to that module. */
+      bindings: Map<string, string>;
       esm?: Awaited<ReturnType<typeof esmOf>>;
       /** A root that is its anonymous export (`module.exports = function …`): its name. */
       exported?: string;
@@ -877,7 +890,7 @@ export async function collectClosure(
   const enterSplit = async (
     id: string,
     from: GraphRootRef,
-    exportsRead: boolean,
+    exportsRead: boolean | ReadonlySet<string>,
   ): Promise<string | undefined> => {
     const mod = (await recordsOf()).split.get(id) as SplitModule;
     let state = splits.get(id);
@@ -889,7 +902,9 @@ export async function collectClosure(
         self: { specHash: mod.statements[0]?.specHash ?? "", graphRoot: mod.moduleRoot },
         kept: new Map(),
         requires: {},
-        exportsRead,
+        exportsRead:
+          exportsRead === true ? true : new Set(exportsRead === false ? [] : exportsRead),
+        bindings: new Map(),
       };
       splits.set(id, state);
       state.esm = await esmOf(mod.facts, state.self, false);
@@ -899,9 +914,99 @@ export async function collectClosure(
       // narrowed yet).
       for (const local of Object.values(mod.facts.exports ?? {}))
         if (typeof local === "string") await keepName(id, local, from);
-    } else if (exportsRead && !state.exportsRead) state.exportsRead = true;
+    } else if (exportsRead !== false) readExports(state, exportsRead);
     await keepWrites(id, from);
     return state.name;
+  };
+  /** Add to what is read of a split module's exports; whether that changed it. */
+  const readExports = (
+    state: { exportsRead: true | Set<string> },
+    what: true | Iterable<string>,
+  ): boolean => {
+    if (state.exportsRead === true) return false;
+    if (what === true) {
+      state.exportsRead = true;
+      return true;
+    }
+    const had = state.exportsRead.size;
+    for (const n of what) state.exportsRead.add(n);
+    return state.exportsRead.size !== had;
+  };
+  /** Read more of a split module's exports, and keep the writes that now are. */
+  const addExportReads = async (
+    id: string,
+    what: true | Iterable<string>,
+    from: GraphRootRef,
+  ): Promise<void> => {
+    const state = splits.get(id);
+    if (state !== undefined && readExports(state, what)) await keepWrites(id, from);
+  };
+  /**
+   * What a split importer reads of the modules it requires (#2128), from one statement it keeps:
+   * of a `require("…")` call in it, the members read, through the names it is bound as; of a name
+   * of the importer bound to a required module, the members this statement reads of it. Anything
+   * but a member read reads the module's exports whole.
+   */
+  const narrowRequires = async (id: string, graph: DucGraph, self: GraphRootRef): Promise<void> => {
+    const mod = (await recordsOf()).split.get(id) as SplitModule;
+    const state = splits.get(id);
+    if (state === undefined) return;
+    const splitTarget = async (spec: string) => {
+      const t = mod.facts.requires[spec];
+      return t !== undefined && (await recordsOf()).split.has(t) ? t : undefined;
+    };
+    // What the kept statements read of a binding: the members, or whole.
+    const readersOf = (b: string): true | Set<string> => {
+      const names = new Set<string>();
+      for (const k of state.kept.values()) {
+        const vals = freeValuesOf(k.graph, b);
+        if (vals.length === 0) continue;
+        const u = memberUses(k.graph, vals);
+        if (u.whole || u.binds.size > 0) return true;
+        for (const n of u.members) names.add(n);
+      }
+      return names;
+    };
+    for (const [spec, vals] of requireCallsOf(graph)) {
+      const target = await splitTarget(spec);
+      if (target === undefined) continue;
+      const u = memberUses(graph, vals);
+      if (u.whole) {
+        await addExportReads(target, true, self);
+        continue;
+      }
+      await addExportReads(target, u.members, self);
+      for (const b of u.binds) {
+        state.bindings.set(b, target);
+        await addExportReads(target, readersOf(b), self);
+      }
+    }
+    // This statement's reads of names already bound to a required module.
+    for (const [b, target] of state.bindings) {
+      const vals = freeValuesOf(graph, b);
+      if (vals.length === 0) continue;
+      const u = memberUses(graph, vals);
+      await addExportReads(target, u.whole || u.binds.size > 0 ? true : u.members, self);
+    }
+  };
+  /** The names a split module's statement writes to its exports; undefined: unknown. */
+  const exportWrites = new Map<string, Set<string> | undefined>();
+  const exportWritesOfStatement = async (
+    id: string,
+    i: number,
+  ): Promise<Set<string> | undefined> => {
+    const key = `${id}#${i}`;
+    if (exportWrites.has(key)) return exportWrites.get(key);
+    const st = (await recordsOf()).split.get(id)?.statements[i];
+    const impl =
+      st === undefined
+        ? undefined
+        : (await implementationsOf(registry, st.specHash)).find(
+            (x) => x.row.graphIdentity === st.identity,
+          );
+    const names = impl === undefined ? undefined : exportWritesOf(impl.graph);
+    exportWrites.set(key, names);
+    return names;
   };
   /** The statements of a module stored as its statements that bind a name: kept. */
   const keepName = async (id: string, n: string, from: GraphRootRef): Promise<boolean> => {
@@ -921,11 +1026,21 @@ export async function collectClosure(
     if (state === undefined) return;
     for (const [i, st] of mod.statements.entries()) {
       if (state.kept.has(i) || st.writes.length === 0) continue;
-      const kept = st.writes.some((w) =>
-        w === "module.exports"
-          ? state.exportsRead
-          : mod.statements.some((d, j) => state.kept.has(j) && d.declares.includes(w)),
-      );
+      let kept = false;
+      for (const w of st.writes) {
+        if (w !== "module.exports") {
+          kept = mod.statements.some((d, j) => state.kept.has(j) && d.declares.includes(w));
+        } else if (state.exportsRead === true) kept = true;
+        else if (state.exportsRead.size > 0) {
+          // Only the exports read (#2128): a write of another name is not kept; one whose
+          // names are not known is kept once any export is read.
+          const names = await exportWritesOfStatement(id, i);
+          kept =
+            names === undefined ||
+            [...names].some((n) => (state.exportsRead as Set<string>).has(n));
+        }
+        if (kept) break;
+      }
       if (kept) await keepStatement(id, i, from);
     }
   };
@@ -961,7 +1076,8 @@ export async function collectClosure(
       if (mod.statements.some((x) => x.declares.includes(symbol))) await keepName(id, symbol, self);
       else holes.push({ atom: self, symbol, kind: "unlinked" });
     }
-    await requiresOf(impl.graph, mod.facts, self, state.requires);
+    await requiresOf(impl.graph, mod.facts, self, state.requires, true);
+    await narrowRequires(id, impl.graph, self);
     // A statement that reads the module's `module` or `exports` (validator's `module.exports =
     // exports.default`, a function reading `exports.x`) reads what its writes to them set: those
     // are kept then, as when another module reads its exports. (A write to them alone, with pure
@@ -970,7 +1086,7 @@ export async function collectClosure(
       (d) => d.spec === undefined && MODULE_OWN.has(d.symbol),
     );
     if (readsExports && !(st.effect === "none" && st.writes.includes("module.exports")))
-      state.exportsRead = true;
+      readExports(state, true);
     await keepWrites(id, from);
   };
   /** The modules each graph root's definitions are in, by the root catalog (`<pkg>/<file>`). */
@@ -1106,6 +1222,9 @@ export async function collectClosure(
         const m = await enterSplit(part.id, self, exportsOnly);
         if (m === undefined) continue;
         await keepStatement(part.id, part.index, self);
+        // A name bound to a module it requires, read from outside: that module read whole.
+        const boundTo = splits.get(part.id)?.bindings.get(symbol);
+        if (boundTo !== undefined) await addExportReads(boundTo, true, self);
         readFrom(
           key,
           symbol,
@@ -1205,6 +1324,10 @@ export async function collectClosure(
       const anonymous = st !== undefined && st.declares.length === 0;
       const m = await enterSplit(part.id, self, anonymous);
       await keepStatement(part.id, part.index, self);
+      for (const n of st?.declares ?? []) {
+        const boundTo = splits.get(part.id)?.bindings.get(n);
+        if (boundTo !== undefined) await addExportReads(boundTo, true, self);
+      }
       if (anonymous && m !== undefined) {
         const n = await rootName(row);
         (splits.get(part.id) as { exported?: string }).exported = n;

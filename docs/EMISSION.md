@@ -182,7 +182,18 @@ What works today:
   (`effect: "some"`), the statements binding a name something kept reads (a root, a statement, an
   atom outside the module, an import), a write (`writes`) to an object it keeps, and its writes to
   `module.exports` when its exports are read (a `require` of it, or an import of a CommonJS
-  module); an ES module keeps each binding it exports. A `require` in a kept statement runs its
+  module); an ES module keeps each binding it exports. What is read of a module's exports is
+  narrowed by name (#2128): when a module that requires it is itself stored as its statements, and
+  what its `require` gives is used only for named members (`m.a`, `const { a } = require(…)`, a
+  binding its kept statements read only as `m.a`, through closures and loops), only the writes of
+  those exports are kept (`exports.a = …`, `module.exports.a = …`, and
+  `Object.defineProperty(exports, "a", { … })` with a literal descriptor, which shave records as a
+  write to `module.exports`), with what they read. A module object that is used any other way
+  (passed to a call such as `__importStar`, spread, read by a computed key, returned, or its
+  binding read from another module), a module read whole by a module stored whole, a write that
+  replaces `module.exports` or sets it by a computed key, and a module statement that reads its own
+  `exports` keep every export, as before; an export whose value reads another module's member
+  (`exports.sign = SignStream.sign`) is an effect, where a getter could run, and is always kept. A `require` in a kept statement runs its
   module. The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
   writes them in its loader, a function statement as its declaration; native gives them to the
   module as a program's statements. A name a kept statement reads that no statement of the module
