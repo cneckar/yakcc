@@ -169,7 +169,13 @@ export {
 export type { NativeModule, NativeModuleStatement, NativeModules } from "./emit-llvm-boxed.js";
 export { emitLlvmBoxed, emitNativeModules, moduleSymbol } from "./emit-llvm-boxed.js";
 export type { NativeEsm, NativeImport } from "./emit-llvm-boxed.js";
-export { DEFAULT_BINDING, ProgramError, programRecord, unwrapModuleFunction } from "./program.js";
+export {
+  DEFAULT_BINDING,
+  ProgramError,
+  programRecord,
+  resolvePackageImport,
+  unwrapModuleFunction,
+} from "./program.js";
 export type { ProgramRecord } from "./program.js";
 export { buildProgram } from "./build.js";
 export type { BuildOptions, BuildResult, BuildTimings } from "./build.js";

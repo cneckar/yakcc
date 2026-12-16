@@ -43,6 +43,17 @@ What moves it is what a root reaches (#2128), not how it is emitted.
 
 Any later run is measured against these bars as written here.
 
+## The root (amended 2026-12-16, decided by the owner, #2128)
+
+Both arms start from the task's own entry. Arm B is the task's file importing the package
+(`fixtures/<task>/arm-b-response.json`). Arm A is that same file shaved beside the package, and
+its function emitted with what it calls (`harness/shave-emit.mjs`, the default `--root task`). A
+method of a returned instance that the task never calls is therefore not part of the program.
+Where the task's function passes such an instance out, it is kept. What is dropped is only what
+the whole program provably never reads. *Reached* is counted from the same root. Before this
+amendment arm A was rooted at the package's export the task needs (`--root export`, the runs up
+to 2026-12-16). The three bars, their thresholds and the counter are unchanged.
+
 ## Consequences
 
 - B2's 90% size bar, held pending this decision (DEC-BENCH-B9-B2-DESIGN-001), follows the same
