@@ -179,6 +179,13 @@ function prepare(task, dir, storeDir) {
  * application source at the parent shaved into the project registry, file by file, and the prompt
  * hook's index built. The installed commands are pointed at the workspace build, as in B18.
  */
+/**
+ * Sends to the commons go nowhere: a benchmark run does not publish other people's code to the
+ * public commons. Only sending reads this variable after `init` (commons-submit.ts); search and
+ * the hooks read the local registry, so what the session sees is the default arm's.
+ */
+const NO_SEND = { YAKCC_COMMONS_URL: "http://127.0.0.1:9" };
+
 function installYakcc(dir) {
   const init = spawnSync(shim, ["init", "--ide", "claude-code"], {
     cwd: dir,
@@ -192,6 +199,7 @@ function installYakcc(dir) {
   const t0 = Date.now();
   const sh = spawnSync(shim, ["shave", ".", "--registry", registry, "--offline"], {
     cwd: dir,
+    env: { ...process.env, ...NO_SEND },
     encoding: "utf8",
     timeout: 120 * 60 * 1000,
     maxBuffer: 64 * 1024 * 1024,
@@ -209,7 +217,7 @@ function installYakcc(dir) {
   };
   spawnSync(shim, ["hook-prompt", "--build"], {
     cwd: dir,
-    env: { ...process.env, YAKCC_REGISTRY_PATH: registry },
+    env: { ...process.env, ...NO_SEND, YAKCC_REGISTRY_PATH: registry },
     timeout: 20 * 60 * 1000,
   });
   const settingsFile = join(dir, ".claude", "settings.json");
@@ -322,6 +330,7 @@ async function session({ task, request, arm, model, order }) {
       YARN_CACHE_FOLDER: prep.pe.env.YARN_CACHE_FOLDER,
       COREPACK_ENABLE_STRICT: "0",
       YAKCC_TELEMETRY_DIR: telemetry,
+      ...NO_SEND,
     };
     const t0 = Date.now();
     const r = await run("claude", claudeArgs({ prompt: requestText(request), model, mcpConfig }), {
