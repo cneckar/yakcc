@@ -19,6 +19,7 @@ import { parseArgs } from "node:util";
 import { type GraphRootRef, collectClosure, resolveGraphRoot } from "@yakcc/compile";
 import { type SpecYak, canonicalize, specHash as specHashOf } from "@yakcc/contracts";
 import {
+  type DucGraph,
   type GraphClosure,
   LIFTER_VERSION,
   type Literal,
@@ -41,7 +42,7 @@ import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 
 /** The reducer's name and version, recorded with every specialization. */
-export const DERIVED_BY = "duc/specialize@1";
+export const DERIVED_BY = "duc/specialize@2";
 
 const USAGE = `yakcc specialize <root> --bind '<json>' [--registry <p>] [--json]
 
@@ -200,10 +201,18 @@ export async function specializeRoot(
   }
 
   // A binding that decides nothing gives a root no smaller than the general one: refused, not
-  // stored (isURL's options go through a call, which the reduction does not evaluate).
+  // stored (isURL's options go through a call, which the reduction does not evaluate). So is one
+  // whose few folds do not pay for the literal it binds: the root, its closures' graphs counted,
+  // would be no smaller.
   if (report.folded === 0 && report.branches === 0)
     throw new Refusal(
       "nothing folds or is decided with these bindings: the root would not be smaller",
+    );
+  const before = nodesWithin(graph);
+  const after = nodesWithin(report.graph);
+  if (after >= before)
+    throw new Refusal(
+      `the root would not be smaller with these bindings: ${before} nodes, ${after} specialized`,
     );
 
   // The specialized implementation: the reduced graph under the derived contract.
@@ -322,6 +331,13 @@ export async function specializeRoot(
     evidence: JSON.stringify({ ran: vectors.length, agreed: vectors.length }),
   });
   return result;
+}
+
+/** A graph's nodes, its closures' own graphs included. */
+function nodesWithin(g: DucGraph): number {
+  let n = 0;
+  for (const node of g.nodes) n += 1 + (node.closure !== undefined ? nodesWithin(node.closure) : 0);
+  return n;
 }
 
 export async function specialize(

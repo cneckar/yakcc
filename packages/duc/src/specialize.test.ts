@@ -101,6 +101,136 @@ describe("specialize (#2022)", () => {
     expect(() => specialize(g, { 5: 1 })).toThrow(/no parameter 5/);
   });
 
+  it("a closure that captures a bound object reads it folded, in its own graph (rule 9)", () => {
+    const src = `export function f(s: string, options: any): string {
+  const tag = function (x: string): string { return options.upper ? x.toUpperCase() : x + options.suffix; };
+  return tag(s) + tag("b");
+}`;
+    const g = liftAtom(src);
+    const bind = { 1: { upper: false, suffix: "!" } };
+    const r = specialize(g, bind);
+    const closure = r.graph.nodes.find((n) => n.closure !== undefined);
+    expect(closure?.inputs).toHaveLength(0);
+    expect(printLineForm(closure?.closure as DucGraph)).not.toContain("toUpperCase");
+    expect(differential(load(g), load(r.graph), bind, [["a"], [""]])).toEqual({
+      agree: true,
+      ran: 2,
+    });
+  });
+
+  it("a closure that writes the object it captures keeps it (rule 9 refuses)", () => {
+    const src = `export function f(s: string, o: any): string {
+  const bump = function (): void { o.n = o.n + 1; };
+  bump();
+  return s + o.n;
+}`;
+    const r = specialize(liftAtom(src), { 1: { n: 1 } });
+    expect(r.graph.nodes.find((n) => n.closure !== undefined)?.inputs).toHaveLength(1);
+  });
+
+  it("reads before the object's one escaping use fold; reads after it read the object passed (rule 10)", () => {
+    const src = `export function f(s: string, o: any): string {
+  if (o.skip) return s;
+  const head = o.prefix + s + o.mid + o.mid + o.mid;
+  touch(o);
+  return head + o.prefix;
+}`;
+    const g = liftAtom(src);
+    const bind = { 1: { skip: false, prefix: "<", mid: "-" } };
+    const r = specialize(g, bind);
+    expect(r.branches).toBe(1);
+    // The read after `touch` stays: `touch` may change the object it is given.
+    expect(printLineForm(r.graph).match(/op \.prefix/g)).toHaveLength(1);
+    expect(printLineForm(r.graph)).not.toContain("op .mid");
+    const touch = (o: { prefix: string }) => {
+      o.prefix = ">";
+    };
+    expect(differential(load(g, { touch }), load(r.graph, { touch }), bind, [["a"], [""]])).toEqual(
+      { agree: true, ran: 2 },
+    );
+  });
+
+  it("a closure called after the object's last use is not folded inside (rules 9 and 10)", () => {
+    const src = `export function f(s: string, o: any): string {
+  const read = function (): string { return o.v + o.v + o.v; };
+  touch(o);
+  return read() + s;
+}`;
+    const g = liftAtom(src);
+    const bind = { 1: { v: "a" } };
+    const r = specialize(g, bind);
+    const touch = (o: { v: string }) => {
+      o.v = "b";
+    };
+    expect(differential(load(g, { touch }), load(r.graph, { touch }), bind, [["x"]])).toEqual({
+      agree: true,
+      ran: 1,
+    });
+  });
+
+  it("an array method that only reads its receiver is given a copy of the bound array (rule 11)", () => {
+    const src = `export function f(s: string, o: any): boolean {
+  if (o.check && o.allowed.indexOf(s) === -1) return false;
+  return o.allowed.includes(s) || o.open;
+}`;
+    const g = liftAtom(src);
+    const bind = { 1: { check: true, allowed: ["a", "b"], open: false } };
+    const r = specialize(g, bind);
+    expect(printLineForm(r.graph)).not.toContain("op .check");
+    expect(printLineForm(r.graph)).not.toContain("op .open");
+    expect(differential(load(g), load(r.graph), bind, [["a"], ["c"], [""]])).toEqual({
+      agree: true,
+      ran: 3,
+    });
+  });
+
+  it("an inherited member is not folded to undefined", () => {
+    const src = `export function f(s: string, o: any): any {
+  return [typeof o.toString, "toString" in o, "valueOf" in o.list, o.list.concat([s]).length];
+}`;
+    const g = liftAtom(src);
+    const bind = { 1: { list: [1, 2] } };
+    const r = specialize(g, bind);
+    expect(differential(load(g), load(r.graph), bind, [["a"]])).toEqual({ agree: true, ran: 1 });
+  });
+
+  it("a branch whose condition is a decided selection keeps its joins (`o.a ? .. : ..`, `o.a && ..`)", () => {
+    const g1 = (x: string) => x.length * 10;
+    for (const cond of ["o.a ? s.length > 1 : s.length > 2", "o.a && s.length > 1"]) {
+      const g = liftAtom(
+        `export function f(s: string, o: any): number { let n = 0; if (${cond}) { n = g1(s); } return n; }`,
+      );
+      for (const bound of [{ a: false }, { a: true }]) {
+        const bind = { 1: bound };
+        const r = specialize(g, bind);
+        expect(
+          differential(load(g, { g1 }), load(r.graph, { g1 }), bind, [["abc"], ["ab"], [""]]),
+        ).toEqual({ agree: true, ran: 3 });
+      }
+    }
+  });
+
+  it("a branch inside a side not taken goes with it", () => {
+    const src = `export function f(s: string, o: any): number {
+  let n = 0;
+  if (o.a) {
+    if (s.length > 2) { n = g1(s); } else { n = 2; }
+  } else {
+    n = 3;
+  }
+  return n;
+}`;
+    const g = liftAtom(src);
+    const bind = { 1: { a: false } };
+    const r = specialize(g, bind);
+    expect(r.graph.branches ?? []).toHaveLength(0);
+    const g1 = (x: string) => x.length;
+    expect(differential(load(g, { g1 }), load(r.graph, { g1 }), bind, [["abcd"], ["a"]])).toEqual({
+      agree: true,
+      ran: 2,
+    });
+  });
+
   it("a differing specialization is reported with the input", () => {
     const d = differential(
       (x) => (x as number) + 1,
