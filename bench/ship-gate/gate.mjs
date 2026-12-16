@@ -1194,7 +1194,13 @@ const STEPS = [
       }
       const general = rows.find((r) => r.name === "isWord")?.graphRoot;
       if (!general) return { ok: false, detail: "isWord has no root" };
-      const spec = yakcc(["specialize", general, "--bind", '{"options":{"strict":true}}', "--json"]);
+      const spec = yakcc([
+        "specialize",
+        general,
+        "--bind",
+        '{"options":{"strict":true}}',
+        "--json",
+      ]);
       let r;
       try {
         r = JSON.parse(spec.out);
@@ -4439,7 +4445,7 @@ const STEPS = [
     part: 1,
     issue: 1694,
     needs: ["init"],
-    what: "A function shaved again from patched source is registered as a fix of the finding verify-l2 filed against it (`yakcc finding fix`): the finding's evidence, re-run on the new root, no longer shows the claim; the finding's own subject is refused; `yakcc improve` lists the fix and `yakcc audit` shows the finding resolved",
+    what: "A function shaved again from patched source is registered as a fix of the finding verify-l2 filed against it (`yakcc finding fix`): the finding's evidence, re-run on the new root, no longer shows the claim; the finding's own subject is refused; `yakcc improve` lists the fix, also from a caller whose closure holds the function, and `yakcc audit` shows the finding resolved",
     async run() {
       const source = (below) =>
         [
@@ -4466,6 +4472,13 @@ const STEPS = [
           JSON.stringify({ name: "pct", version: below ? "1.0.1" : "1.0.0", main: "src/index.ts" }),
         );
         writeFileSync(join(pkg, "src", "index.ts"), source(below));
+        // (A caller in the broken package: its closure holds clampPercent, so the fix is listed
+        // from it with the chain down.)
+        if (!below)
+          writeFileSync(
+            join(pkg, "src", "score.ts"),
+            'import { clampPercent } from "./index.js";\n/** A score as a percentage. */\nexport function score(hits: number, total: number): number {\n  return clampPercent((hits * 100) / total);\n}\n',
+          );
         // (In local mode: the step's functions are not sent anywhere.)
         writeFileSync(join(pkg, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
         return yakcc(["shave", ".", "--offline", "--registry", registry], { cwd: pkg });
@@ -4507,6 +4520,18 @@ const STEPS = [
         !/^stored fix [0-9a-f]{64}: .*on which postcondition \d+ holds/m.test(fixed.out)
       )
         return { ok: false, detail: `fix: ${tail(fixed.out, 2)}` };
+      const scorePrefix = /^[0-9a-f]{12}/.exec(
+        yakcc(["roots", "--registry", registry])
+          .out.split("\n")
+          .find((l) => / › score\(/.test(l)) ?? "",
+      )?.[0];
+      const fromCaller = yakcc(["improve", scorePrefix ?? "?", "--registry", registry]);
+      if (
+        !/fix \(finding [0-9a-f]{12}\) \[checked\] .* in [0-9a-f]{12}: score › clampPercent/.test(
+          fromCaller.out,
+        )
+      )
+        return { ok: false, detail: `improve from the caller: ${tail(fromCaller.out, 2)}` };
       const listed = yakcc(["improve", brokenPrefix, "--registry", registry]);
       if (
         !new RegExp(`→ ${fixedPrefix}  fix \\(finding ${id.slice(0, 12)}\\) \\[checked\\]`).test(
@@ -4522,7 +4547,7 @@ const STEPS = [
       return {
         ok,
         detail: ok
-          ? "verify-l2's finding fixed by the patched shave: re-run, the postcondition holds; the subject refused; improve lists it; the audit shows it resolved"
+          ? "verify-l2's finding fixed by the patched shave: re-run, the postcondition holds; the subject refused; improve lists it, and from a caller with the chain down; the audit shows it resolved"
           : `audit: ${JSON.stringify(hit).slice(0, 300)}`,
       };
     },
