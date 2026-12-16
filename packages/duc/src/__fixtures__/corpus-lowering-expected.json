@@ -15,8 +15,8 @@
     "rust": "identical"
   },
   "stemToCamelCase": {
-    "python": "disagrees",
-    "go": "disagrees",
+    "python": "identical",
+    "go": "identical",
     "rust": "identical"
   },
   "emitEntry": {
@@ -30,9 +30,9 @@
     "rust": "identical"
   },
   "f64Bytes": {
-    "python": "refused",
-    "go": "refused",
-    "rust": "refused"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "valtypeByte": {
     "python": "identical",
@@ -40,9 +40,9 @@
     "rust": "identical"
   },
   "bytesToHex": {
-    "python": "refused",
-    "go": "refused",
-    "rust": "refused"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "isLocalTriplet": {
     "python": "identical",
@@ -65,9 +65,9 @@
     "rust": "identical"
   },
   "refBytesToHex": {
-    "python": "refused",
-    "go": "refused",
-    "rust": "refused"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "isAsciiDigit": {
     "python": "identical",
@@ -125,9 +125,9 @@
     "rust": "identical"
   },
   "parseArgv": {
-    "python": "refused",
-    "go": "refused",
-    "rust": "refused"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "insideSnapshot": {
     "python": "identical",
@@ -150,9 +150,9 @@
     "rust": "identical"
   },
   "extractFunctionName": {
-    "python": "refused",
-    "go": "refused",
-    "rust": "refused"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "renderAtomNewComment": {
     "python": "identical",
@@ -175,9 +175,9 @@
     "rust": "identical"
   },
   "worstHitRateEntries": {
-    "python": "refused",
-    "go": "refused",
-    "rust": "refused"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "computePrecisionAt1": {
     "python": "identical",
@@ -200,14 +200,14 @@
     "rust": "identical"
   },
   "buildSuggestion": {
-    "python": "refused",
-    "go": "refused",
-    "rust": "refused"
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
   },
   "tokenize": {
     "python": "identical",
-    "go": "disagrees",
-    "rust": "disagrees"
+    "go": "identical",
+    "rust": "identical"
   },
   "withCompletion": {
     "python": "identical",
@@ -215,8 +215,8 @@
     "rust": "identical"
   },
   "withHitIncrement": {
-    "python": "refused",
-    "go": "refused",
+    "python": "identical",
+    "go": "identical",
     "rust": "identical"
   },
   "makeBindingKey": {
@@ -305,7 +305,12 @@
     "rust": "identical"
   },
   "probe:integer-precision": {
-    "python": "disagrees",
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
+  },
+  "probe:integer-literals": {
+    "python": "identical",
     "go": "identical",
     "rust": "identical"
   },
@@ -341,10 +346,25 @@
   },
   "probe:index-of": {
     "python": "identical",
-    "go": "refused",
-    "rust": "refused"
+    "go": "identical",
+    "rust": "identical"
   },
   "probe:utf16-units": {
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
+  },
+  "probe:iteration": {
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
+  },
+  "probe:byte-views": {
+    "python": "identical",
+    "go": "identical",
+    "rust": "identical"
+  },
+  "probe:regex-units": {
     "python": "identical",
     "go": "identical",
     "rust": "identical"

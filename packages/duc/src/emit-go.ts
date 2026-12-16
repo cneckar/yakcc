@@ -35,14 +35,47 @@ export class GoEmitError extends Error {
 /** A missing argument: undefined, written apart from an undefined passed, so the raiser keeps arity. */
 const NONE = "NONE";
 
+/** Platform constructors called with `new`, as Go. Called without it, each is a TypeError. */
+const CONSTRUCTORS: Record<string, string> = {
+  Set: "newSet",
+  Map: "newMap",
+  ArrayBuffer: "newArrayBuffer",
+  DataView: "newDataView",
+  Uint8Array: "newUint8Array",
+};
+
 const METHODS: Record<string, (recv: string, args: readonly string[]) => string> = {
+  // Function.prototype.call, and the methods Set and Map share names with other values' own.
+  call: (r, a) => `fnCall(${[r, ...a].join(", ")})`,
+  has: (r, a) => `mHas(${[r, ...a].join(", ")})`,
+  get: (r, a) => `mGet(${[r, ...a].join(", ")})`,
+  set: (r, a) => `mSet(${[r, ...a].join(", ")})`,
+  add: (r, a) => `mAdd(${[r, ...a].join(", ")})`,
+  delete: (r, a) => `mDelete(${[r, ...a].join(", ")})`,
+  keys: (r, a) => `mIter(${['"keys"', r, ...a].join(", ")})`,
+  values: (r, a) => `mIter(${['"values"', r, ...a].join(", ")})`,
+  entries: (r, a) => `mIter(${['"entries"', r, ...a].join(", ")})`,
+  // DataView's methods.
+  ...Object.fromEntries(
+    ["Int8", "Uint8", "Int16", "Uint16", "Int32", "Uint32", "Float32", "Float64"].flatMap((k) => [
+      [
+        `get${k}`,
+        (r: string, a: readonly string[]) => `viewGet(${[`"${k}"`, r, ...a].join(", ")})`,
+      ],
+      [
+        `set${k}`,
+        (r: string, a: readonly string[]) => `viewSet(${[`"${k}"`, r, ...a].join(", ")})`,
+      ],
+    ]),
+  ),
   trim: (r) => `trim(${r})`,
   toUpperCase: (r) => `toUpper(${r})`,
   toLowerCase: (r) => `toLower(${r})`,
   startsWith: (r, a) => `startsWith(${r}, ${a[0] ?? NONE})`,
   endsWith: (r, a) => `endsWith(${r}, ${a[0] ?? NONE})`,
   includes: (r, a) => `includes(${r}, ${a[0] ?? NONE})`,
-  indexOf: (r, a) => `indexOf(${r}, ${a[0] ?? NONE})`,
+  indexOf: (r, a) => `indexOf(${[r, a[0] ?? NONE, ...a.slice(1, 2)].join(", ")})`,
+  lastIndexOf: (r, a) => `lastIndexOf(${[r, a[0] ?? NONE, ...a.slice(1, 2)].join(", ")})`,
   slice: (r, a) => `slice(${r}, ${a[0] ?? NONE}, ${a[1] ?? NONE})`,
   split: (r, a) => `split(${r}, ${a[0] ?? NONE})`,
   join: (r, a) => `join(${r}, ${a[0] ?? NONE})`,
@@ -62,6 +95,11 @@ const METHODS: Record<string, (recv: string, args: readonly string[]) => string>
   findIndex: (r, a) => `findIndexArr(${r}, ${a[0] ?? NONE})`,
   charAt: (r, a) => `charAt(${r}, ${a[0] ?? NONE})`,
   charCodeAt: (r, a) => `charCodeAt(${r}, ${a[0] ?? NONE})`,
+  padStart: (r, a) => `padStart(${[r, ...a.slice(0, 2)].join(", ")})`,
+  padEnd: (r, a) => `padEnd(${[r, ...a.slice(0, 2)].join(", ")})`,
+  toFixed: (r, a) => `toFixed(${[r, ...a.slice(0, 1)].join(", ")})`,
+  sort: (r, a) => `sortArr(${[r, ...a.slice(0, 1)].join(", ")})`,
+  exec: (r, a) => `exec(${r}, ${a[0] ?? NONE})`,
   at: (r, a) => `at(${r}, ${a[0] ?? NONE})`,
   match: (r, a) => `match(${r}, ${a[0] ?? NONE})`,
   pop: (r) => `pop(${r})`,
@@ -83,10 +121,14 @@ const AMBIENT_MEMBERS: Record<string, Record<string, (args: readonly string[]) =
   },
   Object: {
     keys: (a) => `objectKeys(${a[0] ?? NONE})`,
+    entries: (a) => `objectEntries(${a[0] ?? NONE})`,
     // Freezing changes nothing a lowered function can observe without a write to the frozen value.
     freeze: (a) => `freeze(${a[0] ?? NONE})`,
   },
-  Array: { isArray: (a) => `isArrayV(${a[0] ?? NONE})` },
+  Array: {
+    isArray: (a) => `isArrayV(${a[0] ?? NONE})`,
+    from: (a) => `arrayFrom(${a.slice(0, 2).join(", ") || NONE})`,
+  },
   JSON: {
     stringify: (a) => {
       if (a.length > 1)
@@ -122,6 +164,78 @@ const PLATFORM_VALUES: Record<string, string> = {
   NaN: "jsNaN",
 };
 
+/** A code unit as the rune the prelude's subjects hold it as: a surrogate moved to plane 16. */
+const unitRune = (c: number): number => (c >= 0xd800 && c <= 0xdfff ? c - 0xd800 + 0x100000 : c);
+const goRune = (c: number): string => `\\x{${c.toString(16)}}`;
+
+/**
+ * An RE2 pattern over code units (#1313): Go matches runes, so the prelude matches over a subject
+ * with one rune per UTF-16 code unit, a surrogate moved to U+100000 + (unit - 0xD800). The pattern
+ * is moved the same way: a surrogate (written, or from a character outside the BMP) becomes its
+ * rune, and a class range crossing the surrogates is split around them.
+ */
+function asUnits(p: string): string {
+  let out = "";
+  let inClass = false;
+  // A class member: its text, and its code unit when it is one character.
+  const atom = (i: number): { text: string; unit: number | null; end: number } => {
+    const c = p.charCodeAt(i);
+    if (p[i] === "\\") {
+      const hex = /^\\x\{([0-9a-fA-F]+)\}/.exec(p.slice(i));
+      if (hex) {
+        const unit = Number.parseInt(hex[1] as string, 16);
+        return { text: goRune(unitRune(unit)), unit, end: i + hex[0].length };
+      }
+      const n = p[i + 1] ?? "";
+      const unit = /[^0-9A-Za-z]/.test(n) ? n.charCodeAt(0) : null;
+      return { text: p.slice(i, i + 2), unit, end: i + 2 };
+    }
+    if (c >= 0xd800 && c <= 0xdfff) return { text: goRune(unitRune(c)), unit: c, end: i + 1 };
+    return { text: p[i] as string, unit: c, end: i + 1 };
+  };
+  for (let i = 0; i < p.length; ) {
+    if (!inClass && p[i] === "[") {
+      inClass = true;
+      out += "[";
+      i++;
+      if (p[i] === "^") {
+        out += "^";
+        i++;
+      }
+      continue;
+    }
+    if (inClass && p[i] === "]") {
+      inClass = false;
+      out += "]";
+      i++;
+      continue;
+    }
+    const a = atom(i);
+    if (inClass && p[a.end] === "-" && p[a.end + 1] !== "]" && a.end + 1 < p.length) {
+      const b = atom(a.end + 1);
+      if (a.unit === null || b.unit === null)
+        throw new GoEmitError("a class range between escapes has no Go form here");
+      const parts: [number, number][] = [
+        [a.unit, Math.min(b.unit, 0xd7ff)],
+        [unitRune(Math.max(a.unit, 0xd800)), unitRune(Math.min(b.unit, 0xdfff))],
+        [Math.max(a.unit, 0xe000), b.unit],
+      ];
+      out += parts
+        .filter(
+          ([lo, hi], k) =>
+            lo <= hi && (k !== 1 || ((a.unit as number) <= 0xdfff && (b.unit as number) >= 0xd800)),
+        )
+        .map(([lo, hi]) => `${goRune(lo)}-${goRune(hi)}`)
+        .join("");
+      i = b.end;
+      continue;
+    }
+    out += a.text;
+    i = a.end;
+  }
+  return out;
+}
+
 /** A regular expression literal as Go's RE2, where the two mean the same (see regexToPython). */
 function regexToGo(text: string): { pattern: string; global: boolean } {
   let py: ReturnType<typeof regexToPython>;
@@ -133,7 +247,9 @@ function regexToGo(text: string): { pattern: string; global: boolean } {
   const body = text.slice(1, text.lastIndexOf("/"));
   if (/\(\?[=!]|\\[1-9]/.test(body))
     throw new GoEmitError("lookahead and backreferences have no Go (RE2) form");
-  const pattern = py.pattern.replace(/\\Z/g, "\\z").replace(/\\u([0-9a-fA-F]{4})/g, "\\x{$1}");
+  const pattern = asUnits(
+    py.pattern.replace(/\\Z/g, "\\z").replace(/\\u([0-9a-fA-F]{4})/g, "\\x{$1}"),
+  );
   return {
     pattern: `${py.flags.includes("IGNORECASE") ? "(?i)" : ""}${pattern}`,
     global: py.global,
@@ -255,13 +371,16 @@ function goFunction(
       )
         inline.add(node.id);
     }
-    if (isMemberRead(label)) {
+    // A method's callee, by name or by a computed key, is written in the call, so it keeps its
+    // receiver.
+    if (isMemberRead(label) || label === "ElementAccess") {
       const users = consumers.get(node.outputs[0] as ValueId) ?? [];
       const only = users[0];
       if (
         users.length === 1 &&
         only !== undefined &&
-        (only.label === "CallExpression" || only.label === "NewExpression") &&
+        (only.label === "CallExpression" ||
+          (only.label === "NewExpression" && label !== "ElementAccess")) &&
         only.inputs[0] === node.outputs[0] &&
         only.inputs.indexOf(node.outputs[0] as ValueId, 1) === -1
       ) {
@@ -388,6 +507,17 @@ function goFunction(
       if (label === "+") return `pos(${arg(0)})`;
       if (label === "TypeOfExpression") return `any(typeOf(${arg(0)}))`;
       if (label === "VoidExpression") return `voidOf(${arg(0)})`;
+      const base = producer.get(outerOf(ins[0] as ValueId));
+      if (
+        isMemberRead(label) &&
+        base?.kind === "diamond-source" &&
+        base.diamond?.reason === "platform-primitive" &&
+        base.diamond.symbol === "Symbol"
+      ) {
+        const member = label.replace(/^\??\./, "");
+        if (member === "iterator") return "any(SymIterator)";
+        throw new GoEmitError(`${base.diamond.symbol}.${member} has no Go form here`);
+      }
       if (isMemberRead(label))
         return `${label.startsWith("?.") ? "getOpt" : "get"}(${arg(0)}, ${JSON.stringify(label.replace(/^\??\./, ""))})`;
     }
@@ -419,6 +549,12 @@ function goFunction(
         const sym = platform.diamond.symbol;
         if (ERRORS.has(sym))
           return `${label === "NewExpression" ? "newError" : "callError"}(${JSON.stringify(sym)}, ${args[0] ?? NONE})`;
+        const make = entry(CONSTRUCTORS, sym);
+        if (make !== undefined) {
+          if (label !== "NewExpression")
+            throw new GoEmitError(`${sym}(...) without new is a TypeError; it has no Go form here`);
+          return `${make}(${args.join(", ")})`;
+        }
         const call = entry(AMBIENT_CALLS, sym);
         if (call === undefined) throw new GoEmitError(`${sym}(...) has no Go form here`);
         return call(args);
@@ -434,6 +570,10 @@ function goFunction(
       }
       if (label === "NewExpression")
         throw new GoEmitError("new of a value other than an Error has no Go form here");
+      if (cp !== undefined && inline.has(cp.id) && cp.label === "ElementAccess" && !detached)
+        // A method call by a computed key: the function is read from the receiver before the
+        // arguments are evaluated, and called with it.
+        return `func() any { ykF, ykO := method(${ref(cp.inputs[0] as ValueId)}, ${ref(cp.inputs[1] as ValueId)}); return callThis(${["ykF", "ykO", ...args].join(", ")}) }()`;
       if (label === "CallExpression?.") return `callOpt(${[ref(callee), ...args].join(", ")})`;
       return `${detached ? "callDetached" : "call"}(${[ref(callee), ...args].join(", ")})`;
     }
@@ -455,9 +595,12 @@ function goFunction(
       const parts = entries.map((entry) => {
         if (entry === null) return `objSpread{${next()}}`;
         if (typeof entry === "string") return `${goString(entry)}, ${next()}`;
-        throw new GoEmitError(
-          "an object with a computed key, a method or an accessor has no Go form here",
-        );
+        if (entry === 1) {
+          // A computed key: the key's value, as a property key, then the entry's value.
+          const key = next();
+          return `str(${key}), ${next()}`;
+        }
+        throw new GoEmitError("an object with a method or an accessor has no Go form here");
       });
       return `obj(${parts.join(", ")})`;
     }

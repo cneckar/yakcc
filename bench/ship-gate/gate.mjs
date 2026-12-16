@@ -414,6 +414,21 @@ export function unitsOf(text: string): string {
 }
 `;
 
+// A function over the platform's collections and bytes: a Map and a Set iterated in insertion
+// order, array destructuring (the iterator protocol), and a double's bytes through a DataView (#1313).
+const SOURCE_PLATFORM = `/** Each word's count in order, the first two distinct words, and the bytes of a double. */
+export function tally(words: string[], x: number): string {
+  const counts = new Map<string, number>();
+  for (const w of words) counts.set(w, (counts.get(w) ?? 0) + 1);
+  const [first, second] = [...new Set(words)];
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, x, true);
+  const out: string[] = [];
+  for (const [w, n] of counts) out.push(w + n);
+  return JSON.stringify([out, first, second, Array.from(new Uint8Array(view.buffer))]);
+}
+`;
+
 // Two functions whose emitted TypeScript calls the DUC runtime's primitives: a try statement and
 // an object rest (#2004).
 const SOURCE_RUNTIME_PRIMITIVES = `/** The number a string parses to as JSON, or a fallback when it does not parse. */
@@ -2710,6 +2725,76 @@ const STEPS = [
           writeFileSync(
             main,
             `${readFileSync(file, "utf8")}\nfn main() { println!("{}", str_of(&Atom_unitsOf(vec![s("\\u{1F600}!")]))); }\n`,
+          );
+          const built = run("rustc", ["--edition", "2021", "-o", join(out, "prog"), main], {
+            timeout: 600_000,
+          });
+          ran = built.code === 0 ? run(join(out, "prog"), []) : built;
+        }
+        got[target] = ran.code === 0 ? ran.out.trim() : `exit ${ran.code}: ${tail(ran.out, 2)}`;
+      }
+      return {
+        ok: Object.values(got).every((g) => g === want),
+        detail: Object.entries(got)
+          .map(([t, g]) => `${t}: ${g}`)
+          .join(" ⏎ "),
+      };
+    },
+  },
+  {
+    id: "emit-source-platform",
+    part: 3,
+    issue: 1313,
+    needs: ["init"],
+    what: "`yakcc emit --target python|go|rust` of a function over a Map, a Set, array destructuring and a DataView gives what JavaScript gives",
+    async run() {
+      const dir = join(project, "src-platform");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "tally.ts"), SOURCE_PLATFORM);
+      const shaved = yakcc(["shave", "src-platform", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let root;
+      try {
+        root = JSON.parse(yakcc(["roots", "src-platform", "--json"]).out).find(
+          (r) => r.name === "tally",
+        )?.graphRoot;
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      if (!root) return { ok: false, detail: "tally has no root" };
+      // What JavaScript gives for tally(["b", "a", "b"], 1.5).
+      const want = '[["b2","a1"],"b","a",[0,0,0,0,0,0,248,63]]';
+      const got = {};
+      for (const [target, ext] of [
+        ["python", "py"],
+        ["go", "go"],
+        ["rust", "rs"],
+      ]) {
+        const out = join(project, `out-platform-${target}`);
+        const emitted = yakcc(["emit", root, "--target", target, "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: `${target}: ${tail(emitted.out, 2)}` };
+        const file = join(out, `closure.${ext}`);
+        let ran;
+        if (target === "python") {
+          ran = run("python3", [
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); from closure import tally; print(tally(['b', 'a', 'b'], 1.5))",
+            out,
+          ]);
+        } else if (target === "go") {
+          const prog = join(out, "prog");
+          mkdirSync(prog, { recursive: true });
+          writeFileSync(join(prog, "go.mod"), "module platform\n\ngo 1.21\n");
+          writeFileSync(
+            join(prog, "main.go"),
+            `${readFileSync(file, "utf8")}\nfunc main() { println(str(Atom_tally(arr("b", "a", "b"), 1.5))) }\n`,
+          );
+          ran = run("go", ["run", "."], { cwd: prog, timeout: 600_000 });
+        } else {
+          const main = join(out, "main.rs");
+          writeFileSync(
+            main,
+            `${readFileSync(file, "utf8")}\nfn main() { println!("{}", str_of(&Atom_tally(vec![arr(vec![s("b"), s("a"), s("b")]), n(1.5)]))); }\n`,
           );
           const built = run("rustc", ["--edition", "2021", "-o", join(out, "prog"), main], {
             timeout: 600_000,

@@ -36,14 +36,41 @@ const U = "V::Undef";
 const NONE = "NONE";
 const vec = (xs: readonly string[]): string => `vec![${xs.join(", ")}]`;
 
+/** Platform constructors called with `new`, as Rust. Called without it, each is a TypeError. */
+const CONSTRUCTORS: Record<string, (args: readonly string[]) => string> = {
+  Set: (a) => `new_set(${a[0] ?? NONE})`,
+  Map: (a) => `new_map(${a[0] ?? NONE})`,
+  ArrayBuffer: (a) => `new_array_buffer(${a[0] ?? NONE})`,
+  DataView: (a) => `new_data_view(${a[0] ?? NONE}, ${a[1] ?? NONE}, ${a[2] ?? NONE})`,
+  Uint8Array: (a) => `new_uint8_array(${a[0] ?? NONE}, ${a[1] ?? NONE}, ${a[2] ?? NONE})`,
+};
+
 const METHODS: Record<string, (recv: string, args: readonly string[]) => string> = {
+  // Function.prototype.call, and the methods Set and Map share names with other values' own.
+  call: (r, a) => `fn_call(${r}, ${vec(a)})`,
+  has: (r, a) => `m_has(${r}, ${vec(a)})`,
+  get: (r, a) => `m_get(${r}, ${vec(a)})`,
+  set: (r, a) => `m_set(${r}, ${vec(a)})`,
+  add: (r, a) => `m_add(${r}, ${vec(a)})`,
+  delete: (r, a) => `m_delete(${r}, ${vec(a)})`,
+  keys: (r, a) => `m_iter("keys", ${r}, ${vec(a)})`,
+  values: (r, a) => `m_iter("values", ${r}, ${vec(a)})`,
+  entries: (r, a) => `m_iter("entries", ${r}, ${vec(a)})`,
+  // DataView's methods.
+  ...Object.fromEntries(
+    ["Int8", "Uint8", "Int16", "Uint16", "Int32", "Uint32", "Float32", "Float64"].flatMap((k) => [
+      [`get${k}`, (r: string, a: readonly string[]) => `view_get("${k}", ${r}, ${vec(a)})`],
+      [`set${k}`, (r: string, a: readonly string[]) => `view_set("${k}", ${r}, ${vec(a)})`],
+    ]),
+  ),
   trim: (r) => `trim(${r})`,
   toUpperCase: (r) => `to_upper(${r})`,
   toLowerCase: (r) => `to_lower(${r})`,
   startsWith: (r, a) => `starts_with(${r}, ${a[0] ?? NONE})`,
   endsWith: (r, a) => `ends_with(${r}, ${a[0] ?? NONE})`,
   includes: (r, a) => `includes(${r}, ${a[0] ?? NONE})`,
-  indexOf: (r, a) => `index_of(${r}, ${a[0] ?? NONE})`,
+  indexOf: (r, a) => `index_of(${r}, ${a[0] ?? NONE}, ${a[1] ?? NONE})`,
+  lastIndexOf: (r, a) => `last_index_of(${r}, ${a[0] ?? NONE}, ${a[1] ?? NONE})`,
   slice: (r, a) => `slice(${r}, ${a[0] ?? NONE}, ${a[1] ?? NONE})`,
   split: (r, a) => `split(${r}, ${a[0] ?? NONE})`,
   join: (r, a) => `join(${r}, ${a[0] ?? NONE})`,
@@ -62,6 +89,11 @@ const METHODS: Record<string, (recv: string, args: readonly string[]) => string>
   findIndex: (r, a) => `find_index_arr(${r}, ${a[0] ?? NONE})`,
   charAt: (r, a) => `char_at(${r}, ${a[0] ?? NONE})`,
   charCodeAt: (r, a) => `char_code_at(${r}, ${a[0] ?? NONE})`,
+  padStart: (r, a) => `pad_start(${r}, ${a[0] ?? NONE}, ${a[1] ?? NONE})`,
+  padEnd: (r, a) => `pad_end(${r}, ${a[0] ?? NONE}, ${a[1] ?? NONE})`,
+  toFixed: (r, a) => `to_fixed(${r}, ${a[0] ?? NONE})`,
+  sort: (r, a) => `sort_arr(${r}, ${a[0] ?? NONE})`,
+  exec: (r, a) => `exec(${r}, ${a[0] ?? NONE})`,
   at: (r, a) => `at(${r}, ${a[0] ?? NONE})`,
   pop: (r) => `pop(${r})`,
   test: (r, a) => `re_test(${r}, ${a[0] ?? NONE})`,
@@ -89,10 +121,14 @@ const AMBIENT_MEMBERS: Record<string, Record<string, (args: readonly string[]) =
   },
   Object: {
     keys: (a) => `object_keys(${a[0] ?? NONE})`,
+    entries: (a) => `object_entries(${a[0] ?? NONE})`,
     // Freezing changes nothing a lowered function can observe without a write to the frozen value.
     freeze: (a) => `freeze(${a[0] ?? NONE})`,
   },
-  Array: { isArray: (a) => `is_array(${a[0] ?? NONE})` },
+  Array: {
+    isArray: (a) => `is_array(${a[0] ?? NONE})`,
+    from: (a) => `array_from(${a[0] ?? NONE}, ${a[1] ?? NONE})`,
+  },
   JSON: {
     stringify: (a) => {
       if (a.length > 1)
@@ -252,13 +288,16 @@ function rustFunction(
       )
         inline.add(node.id);
     }
-    if (isMemberRead(label)) {
+    // A method's callee, by name or by a computed key, is written in the call, so it keeps its
+    // receiver.
+    if (isMemberRead(label) || label === "ElementAccess") {
       const users = consumers.get(node.outputs[0] as ValueId) ?? [];
       const only = users[0];
       if (
         users.length === 1 &&
         only !== undefined &&
-        (only.label === "CallExpression" || only.label === "NewExpression") &&
+        (only.label === "CallExpression" ||
+          (only.label === "NewExpression" && label !== "ElementAccess")) &&
         only.inputs[0] === node.outputs[0] &&
         only.inputs.indexOf(node.outputs[0] as ValueId, 1) === -1
       ) {
@@ -382,6 +421,17 @@ function rustFunction(
       if (label === "+") return `pos(${arg(0)})`;
       if (label === "TypeOfExpression") return `type_of(${arg(0)})`;
       if (label === "VoidExpression") return `void_of(${arg(0)})`;
+      const base = producer.get(outerOf(ins[0] as ValueId));
+      if (
+        isMemberRead(label) &&
+        base?.kind === "diamond-source" &&
+        base.diamond?.reason === "platform-primitive" &&
+        base.diamond.symbol === "Symbol"
+      ) {
+        const member = label.replace(/^\??\./, "");
+        if (member === "iterator") return "sym_iterator()";
+        throw new RustEmitError(`${base.diamond.symbol}.${member} has no Rust form here`);
+      }
       if (isMemberRead(label))
         return `${label.startsWith("?.") ? "get_opt" : "get"}(${arg(0)}, ${rustString(label.replace(/^\??\./, ""))})`;
     }
@@ -416,6 +466,14 @@ function rustFunction(
           return `re_new(${args[0] ?? NONE}, ${args[1] ?? NONE})`;
         if (ERRORS.has(sym))
           return `${label === "NewExpression" ? "new_error" : "call_error"}(${rustString(sym)}, ${args[0] ?? NONE})`;
+        const make = entry(CONSTRUCTORS, sym);
+        if (make !== undefined) {
+          if (label !== "NewExpression")
+            throw new RustEmitError(
+              `${sym}(...) without new is a TypeError; it has no Rust form here`,
+            );
+          return make(args);
+        }
         const call = entry(AMBIENT_CALLS, sym);
         if (call === undefined) throw new RustEmitError(`${sym}(...) has no Rust form here`);
         return call(args);
@@ -431,6 +489,10 @@ function rustFunction(
       }
       if (label === "NewExpression")
         throw new RustEmitError("new of a value other than an Error has no Rust form here");
+      if (cp !== undefined && inline.has(cp.id) && cp.label === "ElementAccess" && !detached)
+        // A method call by a computed key: the function is read from the receiver before the
+        // arguments are evaluated, and called with it.
+        return `{ let (yk_f, yk_o) = method(${ref(cp.inputs[0] as ValueId)}, ${ref(cp.inputs[1] as ValueId)}); call_this(yk_f, yk_o, ${vec(args)}) }`;
       if (label === "CallExpression?.") return `call_opt(${ref(callee)}, ${vec(args)})`;
       return `${detached ? "call_detached" : "call"}(${ref(callee)}, ${vec(args)})`;
     }

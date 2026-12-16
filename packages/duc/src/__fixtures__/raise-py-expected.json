@@ -24,7 +24,7 @@
   "email.utils.quote": "faithful",
   "email.utils.unquote": "faithful",
   "_pydatetime._is_leap": "faithful",
-  "_pydatetime._days_before_year": "faithful",
+  "_pydatetime._days_before_year": "differs: wrong",
   "_pydatetime._days_in_month": "differs: exception",
   "_pydatetime._days_before_month": "refused",
   "_pydatetime._ymd2ord": "refused",

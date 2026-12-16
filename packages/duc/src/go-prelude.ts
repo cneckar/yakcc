@@ -9,6 +9,7 @@
 export const GO_PRELUDE = `package main
 
 import (
+	"encoding/binary"
 	"math"
 	"regexp"
 	"sort"
@@ -105,7 +106,11 @@ type undefinedT struct{}
 
 var Undefined any = undefinedT{}
 
-type Array struct{ Items []any }
+// An array; Props holds the named members RegExp.prototype.exec's result has (index, input).
+type Array struct {
+	Items []any
+	Props map[string]any
+}
 
 type Object struct {
 	Keys []string
@@ -121,11 +126,528 @@ type JsError struct {
 
 func NewObject() *Object { return &Object{Vals: map[string]any{}} }
 
+// An object's keys are in ECMAScript's order (OrdinaryOwnPropertyKeys): array indexes ascending,
+// then the other keys in the order they were made.
 func (o *Object) Set(k string, v any) {
 	if _, ok := o.Vals[k]; !ok {
-		o.Keys = append(o.Keys, k)
+		if i, isIndex := indexKey(k); isIndex {
+			at := 0
+			for at < len(o.Keys) {
+				j, ok := indexKey(o.Keys[at])
+				if !ok || j > i {
+					break
+				}
+				at++
+			}
+			o.Keys = append(o.Keys, "")
+			copy(o.Keys[at+1:], o.Keys[at:])
+			o.Keys[at] = k
+		} else {
+			o.Keys = append(o.Keys, k)
+		}
 	}
 	o.Vals[k] = v
+}
+
+func indexKey(k string) (uint64, bool) {
+	if k == "" || len(k) > 10 || (len(k) > 1 && k[0] == '0') {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(k, 10, 64)
+	if err != nil || n >= 4294967295 {
+		return 0, false
+	}
+	return n, true
+}
+
+type Symbol struct{ Description string }
+
+// %Symbol.iterator%, the one well-known symbol the lowering has.
+var SymIterator = &Symbol{"Symbol.iterator"}
+
+// A platform function that reads its receiver: called with one, or with undefined when called on
+// its own.
+type Builtin struct{ Fn func(this any, args ...any) any }
+
+// Set and Map (ECMA-262 24.1, 24.2): entries in insertion order, keyed by SameValueZero. A deleted
+// entry leaves a hole, so an iterator going through the entries sees what JavaScript's sees when
+// the collection changes under it.
+type Collection struct {
+	IsMap   bool
+	Entries []*collEntry
+	Where   map[any]int
+	Size    int
+}
+
+type collEntry struct{ K, V any }
+
+type nanKey struct{}
+
+func svzKey(k any) any {
+	switch v := k.(type) {
+	case float64:
+		if v != v {
+			return nanKey{}
+		}
+		if v == 0 {
+			return float64(0)
+		}
+	case func(...any) any:
+		return throw(&JsError{"TypeError", "a function as a Set or Map key has no Go form here"})
+	}
+	return k
+}
+
+func (c *Collection) find(k any) (int, bool) {
+	i, ok := c.Where[svzKey(k)]
+	return i, ok
+}
+
+func (c *Collection) put(k, v any) {
+	if i, ok := c.find(k); ok {
+		c.Entries[i].V = v
+		return
+	}
+	if f, ok := k.(float64); ok && f == 0 {
+		k = float64(0)
+	}
+	c.Where[svzKey(k)] = len(c.Entries)
+	c.Entries = append(c.Entries, &collEntry{k, v})
+	c.Size++
+}
+
+func (c *Collection) remove(k any) bool {
+	key := svzKey(k)
+	i, ok := c.Where[key]
+	if !ok {
+		return false
+	}
+	delete(c.Where, key)
+	c.Entries[i] = nil
+	c.Size--
+	return true
+}
+
+func newCollection(isMap bool, src any) any {
+	c := &Collection{IsMap: isMap, Where: map[any]int{}}
+	if src == nil || src == Undefined {
+		return c
+	}
+	for _, e := range values(src) {
+		if isMap {
+			switch e.(type) {
+			case *Array, *Object, *Collection:
+			default:
+				return throw(&JsError{"TypeError", "Iterator value " + str(e) + " is not an entry object"})
+			}
+			c.put(idx(e, 0.0), idx(e, 1.0))
+		} else {
+			c.put(e, e)
+		}
+	}
+	return c
+}
+
+func newSet(args ...any) any { return newCollection(false, arg(args, 0)) }
+func newMap(args ...any) any { return newCollection(true, arg(args, 0)) }
+
+// An array, string, Set or Map iterator: what it goes through, and where it is.
+type Iter struct {
+	Src  any
+	Kind string
+	At   int
+	Done bool
+}
+
+func iterStep(it *Iter) (bool, any) {
+	if it.Done {
+		return true, Undefined
+	}
+	switch o := it.Src.(type) {
+	case *Array:
+		if it.At < len(o.Items) {
+			i := it.At
+			it.At++
+			switch it.Kind {
+			case "keys":
+				return false, float64(i)
+			case "entries":
+				return false, arr(float64(i), o.Items[i])
+			}
+			return false, o.Items[i]
+		}
+	case string:
+		u := units(o)
+		if it.At < len(u) {
+			n := 1
+			if u[it.At] >= 0xD800 && u[it.At] <= 0xDBFF && it.At+1 < len(u) && u[it.At+1] >= 0xDC00 && u[it.At+1] <= 0xDFFF {
+				n = 2
+			}
+			it.At += n
+			return false, fromUnits(u[it.At-n : it.At])
+		}
+	case *ByteView:
+		if it.At < o.Length {
+			i := it.At
+			it.At++
+			x := float64(o.Buffer.Data[o.Offset+i])
+			switch it.Kind {
+			case "keys":
+				return false, float64(i)
+			case "entries":
+				return false, arr(float64(i), x)
+			}
+			return false, x
+		}
+	case *Collection:
+		for it.At < len(o.Entries) {
+			e := o.Entries[it.At]
+			it.At++
+			if e != nil {
+				switch {
+				case it.Kind == "entries" && !o.IsMap:
+					return false, arr(e.V, e.V)
+				case it.Kind == "entries":
+					return false, arr(e.K, e.V)
+				case it.Kind == "values":
+					return false, e.V
+				}
+				return false, e.K
+			}
+		}
+	}
+	it.Done = true
+	return true, Undefined
+}
+
+func iteratorOf(this any, args ...any) any {
+	switch v := this.(type) {
+	case *Iter:
+		return v
+	case *Array, string:
+		return &Iter{Src: v, Kind: "values"}
+	case *ByteView:
+		if v.Typed {
+			return &Iter{Src: v, Kind: "values"}
+		}
+	case *Collection:
+		if v.IsMap {
+			return &Iter{Src: v, Kind: "entries"}
+		}
+		return &Iter{Src: v, Kind: "values"}
+	}
+	return throw(&JsError{"TypeError", "Method [Symbol.iterator] called on an incompatible receiver"})
+}
+
+func iteratorNext(this any, args ...any) any {
+	it, ok := this.(*Iter)
+	if !ok {
+		return throw(&JsError{"TypeError", "next method called on an incompatible receiver"})
+	}
+	done, v := iterStep(it)
+	return obj("value", v, "done", done)
+}
+
+var iteratorMethod = &Builtin{iteratorOf}
+var nextMethod = &Builtin{iteratorNext}
+
+// A method call: the function read from the receiver, called with it.
+func callThis(f any, this any, args ...any) any {
+	if b, ok := f.(*Builtin); ok {
+		return b.Fn(this, args...)
+	}
+	return call(f, args...)
+}
+
+// A method call by a computed key: the function is read before the arguments are evaluated.
+func method(o any, k any) (any, any) { return idx(o, k), o }
+
+// Function.prototype.call: the first argument is the receiver. On a value that is not a function,
+// its own call member, called with it.
+func fnCall(f any, args ...any) any {
+	switch f.(type) {
+	case *Builtin, func(...any) any:
+		return callThis(f, arg(args, 0), restOf(args, 1)...)
+	}
+	return callThis(get(f, "call"), f, args...)
+}
+
+func restOf(args []any, from int) []any {
+	if from >= len(args) {
+		return nil
+	}
+	return args[from:]
+}
+
+func collection(o any, name string, wantMap bool) *Collection {
+	c, ok := o.(*Collection)
+	if !ok || c.IsMap != wantMap {
+		kind := "Set"
+		if wantMap {
+			kind = "Map"
+		}
+		throw(&JsError{"TypeError", "Method " + kind + ".prototype." + name + " called on an incompatible receiver"})
+	}
+	return c
+}
+
+// The methods Set and Map share names with other values' own: on a Set or Map, the collection's;
+// on anything else, the member it has.
+func mHas(o any, args ...any) any {
+	if c, ok := o.(*Collection); ok {
+		_, found := c.find(arg(args, 0))
+		return found
+	}
+	return callThis(get(o, "has"), o, args...)
+}
+
+func mGet(o any, args ...any) any {
+	if _, ok := o.(*Collection); ok {
+		c := collection(o, "get", true)
+		if i, found := c.find(arg(args, 0)); found {
+			return c.Entries[i].V
+		}
+		return Undefined
+	}
+	return callThis(get(o, "get"), o, args...)
+}
+
+func mSet(o any, args ...any) any {
+	if _, ok := o.(*Collection); ok {
+		collection(o, "set", true).put(arg(args, 0), arg(args, 1))
+		return o
+	}
+	return callThis(get(o, "set"), o, args...)
+}
+
+func mAdd(o any, args ...any) any {
+	if _, ok := o.(*Collection); ok {
+		x := arg(args, 0)
+		collection(o, "add", false).put(x, x)
+		return o
+	}
+	return callThis(get(o, "add"), o, args...)
+}
+
+func mDelete(o any, args ...any) any {
+	if c, ok := o.(*Collection); ok {
+		return c.remove(arg(args, 0))
+	}
+	return callThis(get(o, "delete"), o, args...)
+}
+
+func mIter(kind string, o any, args ...any) any {
+	switch c := o.(type) {
+	case *Array:
+		return &Iter{Src: c, Kind: kind}
+	case *ByteView:
+		if c.Typed {
+			return &Iter{Src: c, Kind: kind}
+		}
+	case *Collection:
+		if !c.IsMap && kind == "keys" {
+			kind = "values"
+		}
+		return &Iter{Src: c, Kind: kind}
+	}
+	return callThis(get(o, kind), o, args...)
+}
+
+type ArrayBuffer struct{ Data []byte }
+
+// A DataView, or a Uint8Array: a window on an ArrayBuffer.
+type ByteView struct {
+	Buffer *ArrayBuffer
+	Offset int
+	Length int
+	Typed  bool
+}
+
+// ToIndex (ECMA-262 7.1.22).
+func toIndex(v any, message string) int {
+	if v == Undefined {
+		return 0
+	}
+	i := position(v, 0)
+	if i < 0 || i > 9007199254740991 {
+		throw(&JsError{"RangeError", message})
+	}
+	return int(i)
+}
+
+func newArrayBuffer(args ...any) any {
+	return &ArrayBuffer{make([]byte, toIndex(arg(args, 0), "Invalid array buffer length"))}
+}
+
+func newDataView(args ...any) any {
+	buf, ok := arg(args, 0).(*ArrayBuffer)
+	if !ok {
+		return throw(&JsError{"TypeError", "First argument to DataView constructor must be an ArrayBuffer"})
+	}
+	off, length := arg(args, 1), arg(args, 2)
+	o := toIndex(off, "Start offset "+str(off)+" is outside the bounds of the buffer")
+	size := len(buf.Data)
+	if o > size {
+		return throw(&JsError{"RangeError", "Start offset " + strconv.Itoa(o) + " is outside the bounds of the buffer"})
+	}
+	n := size - o
+	if length != Undefined {
+		n = toIndex(length, "Invalid DataView length "+str(length))
+	}
+	if o+n > size {
+		return throw(&JsError{"RangeError", "Invalid DataView length " + str(length)})
+	}
+	return &ByteView{buf, o, n, false}
+}
+
+func toUint8(x any) byte {
+	f := num(x)
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+	return byte(int64(math.Mod(math.Trunc(f), 256)+256) % 256)
+}
+
+func toLength(x any) int {
+	f := position(x, 0)
+	if f <= 0 {
+		return 0
+	}
+	return int(math.Min(f, 9007199254740991))
+}
+
+func isIterable(x any) bool {
+	switch v := x.(type) {
+	case *Array, string, *Collection, *Iter:
+		return true
+	case *ByteView:
+		return v.Typed
+	}
+	return false
+}
+
+func newUint8Array(args ...any) any {
+	src := arg(args, 0)
+	switch v := src.(type) {
+	case *ArrayBuffer:
+		off, length := arg(args, 1), arg(args, 2)
+		o := toIndex(off, "Start offset "+str(off)+" is outside the bounds of the buffer")
+		size := len(v.Data)
+		if o > size {
+			return throw(&JsError{"RangeError", "Start offset " + strconv.Itoa(o) + " is outside the bounds of the buffer"})
+		}
+		n := size - o
+		if length != Undefined {
+			n = toIndex(length, "Invalid typed array length: "+str(length))
+		}
+		if o+n > size {
+			return throw(&JsError{"RangeError", "Invalid typed array length: " + strconv.Itoa(n)})
+		}
+		return &ByteView{v, o, n, true}
+	case nil, undefinedT, bool, string, float64:
+		n := 0
+		if src != nil && src != Undefined {
+			n = toIndex(src, "Invalid typed array length: "+str(src))
+		}
+		return &ByteView{&ArrayBuffer{make([]byte, n)}, 0, n, true}
+	}
+	var items []any
+	if isIterable(src) {
+		items = values(src)
+	} else {
+		n := toLength(get(src, "length"))
+		for i := 0; i < n; i++ {
+			items = append(items, idx(src, float64(i)))
+		}
+	}
+	out := &ByteView{&ArrayBuffer{make([]byte, len(items))}, 0, len(items), true}
+	for i, e := range items {
+		out.Buffer.Data[i] = toUint8(e)
+	}
+	return out
+}
+
+func viewOf(v any, name string) *ByteView {
+	b, ok := v.(*ByteView)
+	if !ok || b.Typed {
+		throw(&JsError{"TypeError", "Method DataView.prototype." + name + " called on incompatible receiver " + str(v)})
+	}
+	return b
+}
+
+var viewSizes = map[string]int{"Int8": 1, "Uint8": 1, "Int16": 2, "Uint16": 2, "Int32": 4, "Uint32": 4, "Float32": 4, "Float64": 8}
+
+func byteOrder(little any) binary.ByteOrder {
+	if truthy(little) {
+		return binary.LittleEndian
+	}
+	return binary.BigEndian
+}
+
+func viewGet(kind string, v any, args ...any) any {
+	b := viewOf(v, "get"+kind)
+	size := viewSizes[kind]
+	i := toIndex(arg(args, 0), "Offset is outside the bounds of the DataView")
+	if i+size > b.Length {
+		return throw(&JsError{"RangeError", "Offset is outside the bounds of the DataView"})
+	}
+	p := b.Buffer.Data[b.Offset+i : b.Offset+i+size]
+	order := byteOrder(arg(args, 1))
+	switch kind {
+	case "Int8":
+		return float64(int8(p[0]))
+	case "Uint8":
+		return float64(p[0])
+	case "Int16":
+		return float64(int16(order.Uint16(p)))
+	case "Uint16":
+		return float64(order.Uint16(p))
+	case "Int32":
+		return float64(int32(order.Uint32(p)))
+	case "Uint32":
+		return float64(order.Uint32(p))
+	case "Float32":
+		return float64(math.Float32frombits(order.Uint32(p)))
+	}
+	return math.Float64frombits(order.Uint64(p))
+}
+
+func viewSet(kind string, v any, args ...any) any {
+	b := viewOf(v, "set"+kind)
+	size := viewSizes[kind]
+	i := toIndex(arg(args, 0), "Offset is outside the bounds of the DataView")
+	x := num(arg(args, 1))
+	if i+size > b.Length {
+		return throw(&JsError{"RangeError", "Offset is outside the bounds of the DataView"})
+	}
+	p := b.Buffer.Data[b.Offset+i : b.Offset+i+size]
+	order := byteOrder(arg(args, 2))
+	var bits uint64
+	if !math.IsNaN(x) && !math.IsInf(x, 0) {
+		// ToInt8 ... ToUint32: the integer part, modulo 2^(8 size).
+		m := math.Mod(math.Trunc(x), 18446744073709551616)
+		if m < 0 {
+			m += 18446744073709551616
+		}
+		if m >= 9223372036854775808 {
+			bits = uint64(m-9223372036854775808) + 9223372036854775808
+		} else {
+			bits = uint64(m)
+		}
+	}
+	switch kind {
+	case "Int8", "Uint8":
+		p[0] = byte(bits)
+	case "Int16", "Uint16":
+		order.PutUint16(p, uint16(bits))
+	case "Int32", "Uint32":
+		order.PutUint32(p, uint32(bits))
+	case "Float32":
+		order.PutUint32(p, math.Float32bits(float32(x)))
+	case "Float64":
+		order.PutUint64(p, math.Float64bits(x))
+	}
+	return Undefined
 }
 
 func throw(v any) any { panic(&JsThrow{v}) }
@@ -224,7 +746,7 @@ func num(x any) float64 {
 	case nil:
 		return 0
 	case string:
-		s := strings.TrimSpace(v)
+		s := jsTrim(v)
 		if s == "" {
 			return 0
 		}
@@ -409,6 +931,36 @@ func str(x any) string {
 		return joinStrings(parts, ",")
 	case *JsError:
 		return v.Kind + ": " + v.Message
+	case *Symbol:
+		return throw(&JsError{"TypeError", "Cannot convert a Symbol value to a string"}).(string)
+	case *Collection:
+		if v.IsMap {
+			return "[object Map]"
+		}
+		return "[object Set]"
+	case *ArrayBuffer:
+		return "[object ArrayBuffer]"
+	case *ByteView:
+		if !v.Typed {
+			return "[object DataView]"
+		}
+		parts := []string{}
+		for _, b := range v.Buffer.Data[v.Offset : v.Offset+v.Length] {
+			parts = append(parts, strconv.Itoa(int(b)))
+		}
+		return strings.Join(parts, ",")
+	case *Iter:
+		switch s := v.Src.(type) {
+		case *Array:
+			return "[object Array Iterator]"
+		case string:
+			return "[object String Iterator]"
+		case *Collection:
+			if s.IsMap {
+				return "[object Map Iterator]"
+			}
+			return "[object Set Iterator]"
+		}
 	}
 	return "[object Object]"
 }
@@ -441,7 +993,15 @@ func sub(a, b any) any { return num(a) - num(b) }
 func mul(a, b any) any { return num(a) * num(b) }
 func div(a, b any) any { return num(a) / num(b) }
 func rem(a, b any) any { return math.Mod(num(a), num(b)) }
-func pow(a, b any) any { return math.Pow(num(a), num(b)) }
+// Number::exponentiate (ECMA-262 6.1.6.1.3): as Go's Pow, except that 1 and -1 to an infinite
+// power are NaN, and a NaN exponent is NaN.
+func pow(a, b any) any {
+	x, y := num(a), num(b)
+	if math.IsNaN(y) || (math.IsInf(y, 0) && math.Abs(x) == 1) {
+		return math.NaN()
+	}
+	return math.Pow(x, y)
+}
 func neg(a any) any    { return -num(a) }
 
 func lt(a, b any) bool {
@@ -493,8 +1053,10 @@ func typeOf(x any) string {
 		return "number"
 	case string:
 		return "string"
-	case func(...any) any:
+	case func(...any) any, *Builtin:
 		return "function"
+	case *Symbol:
+		return "symbol"
 	}
 	return "object"
 }
@@ -510,6 +1072,9 @@ func get(o any, k string) any {
 		if k == "length" {
 			return float64(len(v.Items))
 		}
+		if x, ok := v.Props[k]; ok {
+			return x
+		}
 	case string:
 		if k == "length" {
 			return float64(len(units(v)))
@@ -521,6 +1086,31 @@ func get(o any, k string) any {
 		if k == "name" {
 			return v.Kind
 		}
+	case *Iter:
+		if k == "next" {
+			return nextMethod
+		}
+	case *Collection:
+		if k == "size" {
+			return float64(v.Size)
+		}
+	case *ArrayBuffer:
+		if k == "byteLength" {
+			return float64(len(v.Data))
+		}
+	case *ByteView:
+		switch {
+		case k == "byteLength" || (k == "length" && v.Typed):
+			return float64(v.Length)
+		case k == "byteOffset":
+			return float64(v.Offset)
+		case k == "buffer":
+			return v.Buffer
+		}
+		if _, ok := indexKey(k); ok && v.Typed {
+			f, _ := strconv.ParseFloat(k, 64)
+			return idx(v, f)
+		}
 	case nil, undefinedT:
 		return throw(&JsError{"TypeError", "Cannot read properties of " + str(o) + " (reading '" + k + "')"})
 	}
@@ -528,7 +1118,27 @@ func get(o any, k string) any {
 }
 
 func idx(o any, i any) any {
+	if i == SymIterator {
+		switch o.(type) {
+		case nil, undefinedT:
+			return throw(&JsError{"TypeError", "Cannot read properties of " + str(o) + " (reading 'Symbol(Symbol.iterator)')"})
+		}
+		if isIterable(o) {
+			return iteratorMethod
+		}
+		return Undefined
+	}
 	switch v := o.(type) {
+	case *ByteView:
+		if v.Typed {
+			if f, ok := i.(float64); ok {
+				if f == math.Trunc(f) && f >= 0 && f < float64(v.Length) {
+					return float64(v.Buffer.Data[v.Offset+int(f)])
+				}
+				return Undefined
+			}
+		}
+		return get(v, str(i))
 	case *Array:
 		f := num(i)
 		if f == math.Trunc(f) && f >= 0 && int(f) < len(v.Items) {
@@ -552,6 +1162,22 @@ func idx(o any, i any) any {
 
 func put(o any, k any, v any) any {
 	switch x := o.(type) {
+	case *ByteView:
+		// A Uint8Array element: the value converted (ToUint8); outside the array, nothing is written.
+		if x.Typed {
+			f := math.NaN()
+			if g, ok := k.(float64); ok {
+				f = g
+			} else if s, ok := k.(string); ok {
+				if _, isIndex := indexKey(s); isIndex {
+					f, _ = strconv.ParseFloat(s, 64)
+				}
+			}
+			b := toUint8(v)
+			if f == math.Trunc(f) && f >= 0 && f < float64(x.Length) {
+				x.Buffer.Data[x.Offset+int(f)] = b
+			}
+		}
 	case *Object:
 		x.Set(str(k), v)
 	case *Array:
@@ -581,6 +1207,16 @@ func values(o any) []any {
 			}
 		}
 		return out
+	case *Collection, *Iter, *ByteView:
+		it := iteratorOf(v).(*Iter)
+		out := []any{}
+		for {
+			done, x := iterStep(it)
+			if done {
+				return out
+			}
+			out = append(out, x)
+		}
 	}
 	return throw(&JsError{"TypeError", str(o) + " is not iterable"}).([]any)
 }
@@ -614,6 +1250,9 @@ func spread(parts ...[]any) any {
 }
 
 func call(f any, args ...any) any {
+	if b, ok := f.(*Builtin); ok {
+		return b.Fn(Undefined, args...)
+	}
 	fn, ok := f.(func(...any) any)
 	if !ok {
 		return throw(&JsError{"TypeError", str(f) + " is not a function"})
@@ -674,13 +1313,72 @@ func strMethod(s any) string {
 	return v
 }
 
-func indexOf(s any, x any) any {
+// position is ToIntegerOrInfinity of an optional argument: d when absent, 0 for NaN, truncated.
+func position(x any, d float64) float64 {
+	if x == Undefined {
+		return d
+	}
+	f := num(x)
+	if math.IsNaN(f) {
+		return 0
+	}
+	return math.Trunc(f)
+}
+
+func clampF(f float64, lo, hi int) int {
+	if f < float64(lo) {
+		return lo
+	}
+	if f > float64(hi) {
+		return hi
+	}
+	return int(f)
+}
+
+func indexOf(s any, x any, rest ...any) any {
+	pos := arg(rest, 0)
 	if v, ok := s.(string); ok {
-		return float64(unitIndex(units(v), units(str(x)), 0))
+		u, d := units(v), units(str(x))
+		return float64(unitIndex(u, d, clampF(position(pos, 0), 0, len(u))))
 	}
 	if a, ok := s.(*Array); ok {
-		for i, e := range a.Items {
-			if seq(e, x) {
+		n := len(a.Items)
+		p := position(pos, 0)
+		if p < 0 {
+			p += float64(n)
+		}
+		for i := clampF(p, 0, n); i < n; i++ {
+			if seq(a.Items[i], x) {
+				return float64(i)
+			}
+		}
+	}
+	return float64(-1)
+}
+
+func lastIndexOf(s any, x any, rest ...any) any {
+	pos := arg(rest, 0)
+	if v, ok := s.(string); ok {
+		u, d := units(v), units(str(x))
+		p := math.Inf(1)
+		if pos != Undefined && !math.IsNaN(num(pos)) {
+			p = position(pos, 0)
+		}
+		for i := clampF(p, 0, len(u)-len(d)); i >= 0; i-- {
+			if i+len(d) <= len(u) && unitLess(u[i:i+len(d)], d) == 0 {
+				return float64(i)
+			}
+		}
+		return float64(-1)
+	}
+	if a, ok := s.(*Array); ok {
+		n := len(a.Items)
+		p := position(pos, float64(n-1))
+		if p < 0 {
+			p += float64(n)
+		}
+		for i := clampF(p, -1, n-1); i >= 0; i-- {
+			if seq(a.Items[i], x) {
 				return float64(i)
 			}
 		}
@@ -747,6 +1445,9 @@ func split(s any, sep any) any {
 	if sep == Undefined {
 		return arr(v)
 	}
+	if r, ok := sep.(*RegExp); ok {
+		return splitRegExp(v, r)
+	}
 	var parts []string
 	u, d := units(v), units(str(sep))
 	if len(d) == 0 {
@@ -770,6 +1471,183 @@ func split(s any, sep any) any {
 		out[i] = p
 	}
 	return &Array{Items: out}
+}
+
+// splitRegExp is String.prototype.split with a RegExp (ECMA-262 22.2.6.14): captures are spliced
+// in, and an empty match where the last piece ended does not split. Go's FindAll gives the same
+// matches over the whole string (it too skips an empty match abutting the one before), so only
+// an empty match at the start and one at the very end are left to drop.
+func splitRegExp(v string, re *RegExp) any {
+	sub := newSubject(v)
+	if v == "" {
+		if re.find(sub) != nil {
+			return &Array{Items: []any{}}
+		}
+		return arr(v)
+	}
+	out := []any{}
+	p := 0
+	for _, loc := range re.findAll(sub) {
+		if loc[0] >= len(sub.u) || loc[1] == p {
+			continue
+		}
+		out = append(out, sub.text(p, loc[0]))
+		for k := 2; k+1 < len(loc); k += 2 {
+			out = append(out, sub.group(loc, k/2))
+		}
+		p = loc[1]
+	}
+	out = append(out, sub.text(p, len(sub.u)))
+	return &Array{Items: out}
+}
+
+// pad is String.prototype.padStart / padEnd: in code units, the filler repeated and cut to fit.
+func pad(s any, n any, fill any, atStart bool) any {
+	u := units(strMethod(s))
+	m := num(n)
+	if math.IsNaN(m) {
+		m = 0
+	}
+	f := []uint16{' '}
+	if fill != Undefined {
+		f = units(str(fill))
+	}
+	if m <= float64(len(u)) || len(f) == 0 {
+		return fromUnits(u)
+	}
+	k := int(m) - len(u)
+	p := make([]uint16, 0, k)
+	for len(p) < k {
+		p = append(p, f...)
+	}
+	p = p[:k]
+	if atStart {
+		return fromUnits(append(p, u...))
+	}
+	return fromUnits(append(append([]uint16{}, u...), p...))
+}
+
+func padStart(s any, rest ...any) any { return pad(s, arg(rest, 0), arg(rest, 1), true) }
+func padEnd(s any, rest ...any) any   { return pad(s, arg(rest, 0), arg(rest, 1), false) }
+
+// toFixed is Number.prototype.toFixed (ECMA-262 21.1.3.3): the exact decimal value, rounded half
+// up on the magnitude, the sign put back after.
+func toFixed(x any, rest ...any) any {
+	f := position(arg(rest, 0), 0)
+	if f < 0 || f > 100 {
+		return throw(&JsError{"RangeError", "toFixed() digits argument must be between 0 and 100"})
+	}
+	v := num(x)
+	if math.IsNaN(v) {
+		return "NaN"
+	}
+	if math.Abs(v) >= 1e21 || math.IsInf(v, 0) {
+		return str(v)
+	}
+	d := int(f)
+	exact := strconv.FormatFloat(math.Abs(v), 'f', 1100, 64)
+	dot := strings.IndexByte(exact, '.')
+	digits := []byte(exact[:dot] + exact[dot+1:dot+1+d])
+	if exact[dot+1+d] >= '5' {
+		i := len(digits) - 1
+		for i >= 0 && digits[i] == '9' {
+			digits[i] = '0'
+			i--
+		}
+		if i < 0 {
+			digits = append([]byte{'1'}, digits...)
+		} else {
+			digits[i]++
+		}
+	}
+	whole := len(digits) - d
+	out := string(digits[:whole])
+	if d > 0 {
+		out += "." + string(digits[whole:])
+	}
+	if v < 0 {
+		out = "-" + out
+	}
+	return out
+}
+
+// sortArr is Array.prototype.sort: stable; undefined last and never passed to the comparator;
+// without one, by the elements' strings in code-unit order.
+func sortArr(xs any, rest ...any) any {
+	a := xs.(*Array)
+	cmp := arg(rest, 0)
+	present := []any{}
+	holes := 0
+	for _, e := range a.Items {
+		if e == Undefined {
+			holes++
+		} else {
+			present = append(present, e)
+		}
+	}
+	sort.SliceStable(present, func(i, j int) bool {
+		if cmp == Undefined {
+			return unitLess(units(str(present[i])), units(str(present[j]))) < 0
+		}
+		r := num(call(cmp, present[i], present[j]))
+		return r < 0
+	})
+	for ; holes > 0; holes-- {
+		present = append(present, Undefined)
+	}
+	a.Items = present
+	return a
+}
+
+// exec is RegExp.prototype.exec without lastIndex: a global one is refused when called.
+func exec(r any, s any) any {
+	re := r.(*RegExp)
+	if re.Global {
+		return throw(&JsError{"TypeError", "exec on a global regular expression (lastIndex) has no Go form here"})
+	}
+	v := str(s)
+	sub := newSubject(v)
+	loc := re.find(sub)
+	if loc == nil {
+		return nil
+	}
+	items := []any{}
+	for k := 0; k+1 < len(loc); k += 2 {
+		items = append(items, sub.group(loc, k/2))
+	}
+	return &Array{Items: items, Props: map[string]any{"index": float64(loc[0]), "input": v}}
+}
+
+func objectEntries(x any) any {
+	if x == nil || x == Undefined {
+		return throw(&JsError{"TypeError", "Cannot convert undefined or null to object"})
+	}
+	out := []any{}
+	for _, k := range keys(x) {
+		out = append(out, arr(k, idx(x, k)))
+	}
+	return &Array{Items: out}
+}
+
+func arrayFrom(x any, rest ...any) any {
+	if x == nil || x == Undefined {
+		return throw(&JsError{"TypeError", str(x) + " is not iterable"})
+	}
+	items := []any{}
+	if isIterable(x) {
+		items = values(x)
+	} else {
+		n := toLength(get(x, "length"))
+		for i := 0; i < n; i++ {
+			items = append(items, idx(x, float64(i)))
+		}
+	}
+	if f := arg(rest, 0); f != Undefined {
+		for i, e := range items {
+			items[i] = call(f, e, float64(i))
+		}
+	}
+	return &Array{Items: items}
 }
 
 func join(xs any, sep any) any {
@@ -855,7 +1733,7 @@ func everyArr(xs any, f any) any {
 }
 
 func parseInt(s any, radix any) any {
-	t := strings.TrimSpace(str(s))
+	t := jsTrim(str(s))
 	base := 10
 	if radix != Undefined && num(radix) != 0 {
 		base = int(num(radix))
@@ -906,6 +1784,69 @@ type RegExp struct {
 	Global bool
 }
 
+// A subject is a string as the regular expressions here see it (#1313): each UTF-16 code unit is
+// one rune, a surrogate moved to U+100000 + (unit - 0xD800) so that a lone one is a rune too (the
+// patterns are written the same way). Every match is reported in code units.
+type subject struct {
+	u  []uint16
+	m  string
+	at []int
+}
+
+func newSubject(v string) *subject {
+	u := units(v)
+	var b strings.Builder
+	at := make([]int, 0, len(u)+1)
+	for k, c := range u {
+		for b.Len() >= len(at) {
+			at = append(at, k)
+		}
+		if c >= 0xD800 && c <= 0xDFFF {
+			b.WriteRune(rune(c) - 0xD800 + 0x100000)
+		} else {
+			b.WriteRune(rune(c))
+		}
+	}
+	for b.Len() >= len(at) {
+		at = append(at, len(u))
+	}
+	return &subject{u, b.String(), at}
+}
+
+func (s *subject) units(loc []int) []int {
+	if loc == nil {
+		return nil
+	}
+	out := make([]int, len(loc))
+	for i, x := range loc {
+		out[i] = -1
+		if x >= 0 {
+			out[i] = s.at[x]
+		}
+	}
+	return out
+}
+
+func (s *subject) text(a, b int) string { return fromUnits(s.u[a:b]) }
+
+// group is capture k of a match in code units: undefined when it took no part.
+func (s *subject) group(loc []int, k int) any {
+	if loc[2*k] < 0 {
+		return Undefined
+	}
+	return s.text(loc[2*k], loc[2*k+1])
+}
+
+func (r *RegExp) find(s *subject) []int { return s.units(r.Re.FindStringSubmatchIndex(s.m)) }
+
+func (r *RegExp) findAll(s *subject) [][]int {
+	var out [][]int
+	for _, loc := range r.Re.FindAllStringSubmatchIndex(s.m, -1) {
+		out = append(out, s.units(loc))
+	}
+	return out
+}
+
 var regexCache = map[string]*RegExp{}
 
 func re(pattern string, global bool) any {
@@ -921,10 +1862,10 @@ func re(pattern string, global bool) any {
 	return r
 }
 
-func reTest(r any, s any) any { return r.(*RegExp).Re.MatchString(str(s)) }
+func reTest(r any, s any) any { return r.(*RegExp).find(newSubject(str(s))) != nil }
 
 // expandReplacement applies JavaScript's replacement patterns ($$, $&, $\`, $', $n and $nn) to one match.
-func expandReplacement(rep string, v string, loc []int) string {
+func expandReplacement(rep string, sub *subject, loc []int) string {
 	var b strings.Builder
 	groups := len(loc)/2 - 1
 	for i := 0; i < len(rep); i++ {
@@ -939,13 +1880,13 @@ func expandReplacement(rep string, v string, loc []int) string {
 			b.WriteByte('$')
 			i++
 		case n == '&':
-			b.WriteString(v[loc[0]:loc[1]])
+			b.WriteString(sub.text(loc[0], loc[1]))
 			i++
 		case n == '\`':
-			b.WriteString(v[:loc[0]])
+			b.WriteString(sub.text(0, loc[0]))
 			i++
 		case n == '\\'':
-			b.WriteString(v[loc[1]:])
+			b.WriteString(sub.text(loc[1], len(sub.u)))
 			i++
 		case n >= '0' && n <= '9':
 			k := int(n - '0')
@@ -961,7 +1902,7 @@ func expandReplacement(rep string, v string, loc []int) string {
 				continue
 			}
 			if loc[2*k] >= 0 {
-				b.WriteString(v[loc[2*k]:loc[2*k+1]])
+				b.WriteString(sub.text(loc[2*k], loc[2*k+1]))
 			}
 			i += used
 		default:
@@ -971,32 +1912,61 @@ func expandReplacement(rep string, v string, loc []int) string {
 	return b.String()
 }
 
+// replaceBy is one replacement of a match at code-unit offsets loc: the text with JavaScript's
+// replacement patterns, or what a function replacement returns for the match, its captures, the
+// match's index and the whole string.
+func replaceBy(rep any, sub *subject, v string, loc []int) []uint16 {
+	fn, ok := rep.(func(...any) any)
+	if !ok {
+		return units(expandReplacement(str(rep), sub, loc))
+	}
+	args := []any{sub.text(loc[0], loc[1])}
+	for k := 2; k+1 < len(loc); k += 2 {
+		args = append(args, sub.group(loc, k/2))
+	}
+	args = append(args, float64(loc[0]), v)
+	return units(str(fn(args...)))
+}
+
+// indexUnits is the first index of d in u at or after from, or -1.
+func indexUnits(u, d []uint16, from int) int {
+	for i := from; i+len(d) <= len(u); i++ {
+		j := 0
+		for j < len(d) && u[i+j] == d[j] {
+			j++
+		}
+		if j == len(d) {
+			return i
+		}
+	}
+	return -1
+}
+
 func replace(s any, pattern any, rep any) any {
 	v := strMethod(s)
-	t := str(rep)
+	sub := newSubject(v)
+	var locs [][]int
 	if r, ok := pattern.(*RegExp); ok {
-		var locs [][]int
 		if r.Global {
-			locs = r.Re.FindAllStringSubmatchIndex(v, -1)
-		} else if loc := r.Re.FindStringSubmatchIndex(v); loc != nil {
+			locs = r.findAll(sub)
+		} else if loc := r.find(sub); loc != nil {
 			locs = [][]int{loc}
 		}
-		var b strings.Builder
-		last := 0
-		for _, loc := range locs {
-			b.WriteString(v[last:loc[0]])
-			b.WriteString(expandReplacement(t, v, loc))
-			last = loc[1]
+	} else {
+		d := units(str(pattern))
+		if i := indexUnits(sub.u, d, 0); i >= 0 {
+			locs = [][]int{{i, i + len(d)}}
 		}
-		b.WriteString(v[last:])
-		return b.String()
 	}
-	p := str(pattern)
-	i := strings.Index(v, p)
-	if i < 0 {
-		return v
+	out := []uint16{}
+	last := 0
+	for _, loc := range locs {
+		out = append(out, sub.u[last:loc[0]]...)
+		out = append(out, replaceBy(rep, sub, v, loc)...)
+		last = loc[1]
 	}
-	return v[:i] + expandReplacement(t, v, []int{i, i + len(p)}) + v[i+len(p):]
+	out = append(out, sub.u[last:]...)
+	return fromUnits(out)
 }
 
 func concat(s any, parts ...any) any {
@@ -1142,34 +2112,23 @@ func at(s any, i any) any {
 	return a.Items[k]
 }
 
+// match is String.prototype.match: with the g flag every match, else exec's result.
 func match(s any, r any) any {
-	v := str(s)
 	re, ok := r.(*RegExp)
 	if !ok {
-		re = &RegExp{Re: regexp.MustCompile(regexp.QuoteMeta(str(r)))}
+		return throw(&JsError{"TypeError", "match with a pattern that is not a regular expression literal has no Go form here"})
 	}
-	if re.Global {
-		all := re.Re.FindAllString(v, -1)
-		if all == nil {
-			return nil
-		}
-		out := &Array{}
-		for _, m := range all {
-			out.Items = append(out.Items, m)
-		}
-		return out
+	if !re.Global {
+		return exec(re, s)
 	}
-	loc := re.Re.FindStringSubmatchIndex(v)
-	if loc == nil {
+	sub := newSubject(str(s))
+	all := re.findAll(sub)
+	if all == nil {
 		return nil
 	}
 	out := &Array{}
-	for g := 0; g < len(loc)/2; g++ {
-		if loc[2*g] < 0 {
-			out.Items = append(out.Items, Undefined)
-		} else {
-			out.Items = append(out.Items, v[loc[2*g]:loc[2*g+1]])
-		}
+	for _, loc := range all {
+		out.Items = append(out.Items, sub.text(loc[0], loc[1]))
 	}
 	return out
 }
@@ -1310,7 +2269,19 @@ func isNaNNumber(x any) any       { f, ok := x.(float64); return ok && math.IsNa
 func globalIsNaN(x any) any       { return math.IsNaN(num(x)) }
 func globalIsFinite(x any) any    { f := num(x); return !math.IsNaN(f) && !math.IsInf(f, 0) }
 func booleanOf(x any) any         { return truthy(x) }
-func trim(x any) any              { return strings.TrimSpace(strMethod(x)) }
+func trim(x any) any              { return jsTrim(strMethod(x)) }
+
+// jsSpace is ECMAScript's WhiteSpace and LineTerminator (not Go's unicode.IsSpace: U+0085 is not
+// one, U+FEFF is).
+func jsSpace(r rune) bool {
+	switch r {
+	case '\\t', '\\n', '\\v', '\\f', '\\r', ' ', 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF:
+		return true
+	}
+	return r >= 0x2000 && r <= 0x200A
+}
+
+func jsTrim(s string) string { return strings.TrimFunc(s, jsSpace) }
 func toUpper(x any) any           { return mapWellFormed(strMethod(x), strings.ToUpper) }
 func toLower(x any) any           { return mapWellFormed(strMethod(x), strings.ToLower) }
 
