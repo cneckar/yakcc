@@ -96,8 +96,11 @@ C's fixed-width types, two's complement. Converting a float to an integer trunca
 
 The TypeScript backend defines these 11 integer and float-bit leaves in the file it emits, as
 `C_LEAVES_JS` defines them, so a raised C function that reads no memory runs there (#2130 ask 5).
-It defines none of the memory, static or system leaves below, and refuses a closure that calls
-one, naming it (#1852).
+It also defines the memory and static leaves below, with the closure's statics, as the memory model
+`createCMemory` does, and exports `ykBytes` (bytes copied in, their address) and `ykRead` (bytes
+copied out) for pointer parameters (#2130). It defines none of the system leaves, and refuses a
+closure that calls one, or that reads what the C library's startup sets (`__libc`, the thread
+pointer), naming it (#1852).
 
 ### Memory (15)
 

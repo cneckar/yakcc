@@ -249,6 +249,11 @@ export interface Loaded {
   readonly arity: number;
   /** The name it was loaded by, when loaded from source (loadFunction). */
   readonly name?: string;
+  /**
+   * Which of its parameters are declared `bigint` (a raised C function's 64-bit integers, #2130),
+   * where the source declares the function with types; the C adapter passes those as BigInt.
+   */
+  readonly bigints?: readonly boolean[];
 }
 
 export const stripTypes = (code: string): string => {
@@ -307,7 +312,8 @@ export function loadFunction(
   // the code is not caught there: find_modules does not run code that reaches one (#2024).
   if (/\bimport\s*\(/.test(code))
     throw new Error("it loads code with import(), which the sandbox does not run");
-  let js = /:\s*\w|<\w|\binterface\b|\btype\s+\w+\s*=/.test(code) ? stripTypes(code) : code;
+  const typed = /:\s*\w|<\w|\binterface\b|\btype\s+\w+\s*=/.test(code);
+  let js = typed ? stripTypes(code) : code;
   js = js.replace(/^(\s*)export\s+(default\s+)?/gm, "$1");
   const declared =
     /\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)|\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/.exec(js);
@@ -315,14 +321,24 @@ export function loadFunction(
   if (!pick || !/^[A-Za-z_$][\w$]*$/.test(pick)) throw new Error("no function found in the code");
   const context = vm.createContext({});
   vm.runInContext(CODEC, context);
+  // A C closure's memory helpers, for the C adapter (#2130): bytes in, bytes out.
   vm.runInContext(
-    `globalThis.__fn = (function(){ ${js}\n; return typeof ${pick} === "function" ? ${pick} : undefined; })();`,
+    `globalThis.__fn = (function(){ ${js}\n; if (typeof ykBytes === "function" && typeof ykRead === "function") globalThis.__ykC = { put: ykBytes, read: ykRead }; return typeof ${pick} === "function" ? ${pick} : undefined; })();`,
     context,
     { timeout: 2000 },
   );
   const fn = (context as { __fn?: unknown }).__fn;
   if (typeof fn !== "function") throw new Error(`${pick} is not a function`);
-  return { context, fn, arity: fn.length, name: pick };
+  const bigints = typed ? declaredBigints(code, pick) : undefined;
+  return { context, fn, arity: fn.length, name: pick, ...(bigints ? { bigints } : {}) };
+}
+
+/** Which parameters of `function name(...)` in TypeScript source are declared `bigint`. */
+export function declaredBigints(code: string, name: string): boolean[] | undefined {
+  const m = new RegExp(`\\bfunction\\s+${name.replace(/\$/g, "\\$")}\\s*\\(([^)]*)\\)`).exec(code);
+  if (m === null || (m[1] as string).trim() === "") return undefined;
+  const flags = (m[1] as string).split(",").map((p) => /:\s*bigint\s*$/.test(p.trim()));
+  return flags.some((f) => f) ? flags : undefined;
 }
 
 /**
@@ -475,6 +491,12 @@ export const ADAPTERS = {
    * integers (`uint64_t`, `long`) as bigint, where a need's examples write numbers.
    */
   bigint: 'function (v) { return typeof v === "number" && Number.isInteger(v) ? BigInt(v) : v; }',
+  /**
+   * A C function's pointer result as the NUL-terminated UTF-8 string it points to, read through the
+   * closure's `ykRead` (#2130: zlib's `zError(-2)` gives the address of "stream error").
+   */
+  cstring:
+    'function (v) { var C = globalThis.__ykC; if (!C || typeof v !== "number" || !Number.isInteger(v) || v <= 0) return v; var s = ""; for (var i = 0; i < 65536; i++) { var b = C.read(v + i, 1)[0]; if (b === 0) return decodeURIComponent(s); s += "%" + (b < 16 ? "0" : "") + b.toString(16); } return v; }',
   /** A bigint result as a number, when it is one exactly. */
   number:
     'function (v) { return typeof v === "bigint" && v >= -9007199254740991n && v <= 9007199254740991n ? Number(v) : v; }',
@@ -488,7 +510,13 @@ export interface Adapter {
    * name); lodash `set(object, path, value)` for a need of (path, object, value)).
    */
   readonly swap?: true;
-  readonly out?: "array" | "hex" | "ms" | "string" | "number";
+  readonly out?: "array" | "hex" | "ms" | "string" | "number" | "cstring";
+  /**
+   * A raised C function's boundary (#2130): each string or byte argument is copied into the C
+   * memory (`ykBytes`, NUL-terminated) and passed as its address, followed by its length (`len`) or
+   * not (`nolen`); each integer goes in as BigInt where its parameter is declared `bigint`.
+   */
+  readonly c?: "len" | "nolen";
   /**
    * The need takes a list where the module takes one item (B18 S3: specs of "keep the valid URLs",
    * "canonicalize the emails" for isURL and normalizeEmail): call it on each element and keep the
@@ -511,15 +539,55 @@ export const ADAPTER_TRIALS: readonly Adapter[] = [
   { each: "filter" },
   { each: "distinct" },
   { in: "bigint", out: "number" },
+  // A C function's string result, its arguments as they are (zlib's zError).
+  { out: "cstring" },
+  // Without the length first: a function that reads to the NUL would pass with it as well, the
+  // length an argument it ignores, and the note would tell the caller to pass it.
+  { c: "nolen" },
+  { c: "nolen", out: "number" },
+  { c: "nolen", out: "cstring" },
+  { c: "len" },
+  { c: "len", out: "number" },
+  { c: "len", out: "cstring" },
 ];
+
+/** The C adapter's arguments, in the function's context (#2130). */
+const C_ARGS = `(function (C, LEN, BIG) {
+  return function (args) {
+    var out = [];
+    for (var k = 0; k < args.length; k++) {
+      var v = args[k];
+      var bytes = typeof v === "string" ? Array.from(UTF8(v))
+        : v instanceof Uint8Array ? Array.from(v)
+        : Array.isArray(v) && v.length > 0 && v.every(function (x) { return Number.isInteger(x) && x >= 0 && x < 256; }) ? v
+        : null;
+      if (bytes === null) { out.push(v); continue; }
+      out.push(C.put(bytes.concat([0])));
+      if (LEN) out.push(bytes.length);
+    }
+    return out.map(function (x, i) { return BIG[i] && typeof x === "number" && Number.isInteger(x) ? BigInt(x) : x; });
+  };
+})`;
 
 /** The loaded function behind an adapter, in its own sandbox. */
 export function adapt(f: Loaded, adapter: Adapter): Loaded {
   const id = "function (v) { return v; }";
+  const cHelpers = (f.context as { __ykC?: unknown }).__ykC;
+  if (adapter.c !== undefined && cHelpers === undefined)
+    throw new Error("not a C closure: it defines no ykBytes");
+  const cArgs =
+    adapter.c === undefined
+      ? null
+      : vm.runInContext(`var UTF8 = (${ADAPTERS.utf8}); ${C_ARGS}`, f.context)(
+          cHelpers,
+          adapter.c === "len",
+          f.bigints ?? [],
+        );
   const fn = vm.runInContext(
-    `(function (f, IN, OUT, SWAP, EACH) {
+    `(function (f, IN, OUT, SWAP, EACH, CARGS) {
       return function () {
         var a = Array.prototype.map.call(arguments, function (x) { return IN(x); });
+        if (CARGS) a = CARGS(a);
         if (SWAP && a.length >= 2) { var t = a[0]; a[0] = a[1]; a[1] = t; }
         if (!EACH) return OUT(f.apply(undefined, a));
         if (a.length !== 1 || !Array.isArray(a[0])) throw new TypeError("not one list");
@@ -535,6 +603,7 @@ export function adapt(f: Loaded, adapter: Adapter): Loaded {
     vm.runInContext(`(${adapter.out ? ADAPTERS[adapter.out] : id})`, f.context),
     adapter.swap === true,
     adapter.each ?? null,
+    cArgs,
   );
   return { context: f.context, fn, arity: f.arity };
 }
@@ -565,6 +634,13 @@ export function adapterNote(adapter: Adapter): string {
   if (adapter.in === "utf8")
     parts.push("pass string arguments as their UTF-8 bytes (new TextEncoder().encode(s))");
   if (adapter.in === "bigint") parts.push("pass integer arguments as BigInt (BigInt(n))");
+  if (adapter.c !== undefined)
+    parts.push(
+      adapter.c === "len"
+        ? "pass each string or byte argument as its address and length: ykBytes(bytes), bytes.length (the module defines ykBytes; a string's UTF-8 bytes)"
+        : "pass each string or byte argument as its address: ykBytes(bytes) (the module defines ykBytes; a string's UTF-8 bytes)",
+      "pass integers as BigInt where the function declares a bigint parameter",
+    );
   if (adapter.swap) parts.push("pass the first two arguments in the other order");
   if (adapter.each === "map")
     parts.push("call it on each element of the list (list.map((x) => f(x)))");
@@ -575,6 +651,10 @@ export function adapterNote(adapter: Adapter): string {
       "call it on each element and keep the first of each result ([...new Set(list.map((x) => f(x)))])",
     );
   if (adapter.out === "number") parts.push("turn the bigint result into a number (Number(result))");
+  if (adapter.out === "cstring")
+    parts.push(
+      "read the result as the NUL-terminated UTF-8 string at that address (bytes from ykRead(result + i, 1) up to the first 0)",
+    );
   if (adapter.out === "ms")
     parts.push("turn the Date result into epoch milliseconds (result.getTime())");
   if (adapter.out === "string")
@@ -681,6 +761,11 @@ export interface BehaviorEntry {
 export interface StoredFile {
   readonly js: string;
   readonly deps: Readonly<Record<string, string>>;
+  /**
+   * A raised C unit's file (#2130): which parameters of each definition are 64-bit integers,
+   * passed as BigInt (the C adapter's; the stored code has no types to read them from).
+   */
+  readonly bigints?: Readonly<Record<string, readonly boolean[]>>;
 }
 
 export interface BehaviorIndex {
@@ -747,6 +832,10 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
       };
       const m = load(sourceFile);
       picked = { ...(m.__picked ?? {}), __exports: m.exports, __context: context };
+      // A C unit's file (#2130): its memory helpers, for the C adapter.
+      const p = m.__picked ?? {};
+      if (typeof p.ykBytes === "function" && typeof p.ykRead === "function")
+        (context as { __ykC?: unknown }).__ykC = { put: p.ykBytes, read: p.ykRead };
     } catch {
       picked = null;
     }
@@ -759,7 +848,13 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
       ? picked.__exports
       : undefined);
   if (!picked || typeof fn !== "function") return null;
-  return { context: picked.__context as vm.Context, fn, arity: (fn as () => void).length };
+  const bigints = files[sourceFile]?.bigints?.[name];
+  return {
+    context: picked.__context as vm.Context,
+    fn,
+    arity: (fn as () => void).length,
+    ...(bigints !== undefined ? { bigints } : {}),
+  };
 }
 
 /**
@@ -801,7 +896,7 @@ export function bundleStored(
         `    ${JSON.stringify(path)}: [function (exports, require, module) {\n${files[path]?.js}\n    }, ${JSON.stringify(files[path]?.deps ?? {})}],`,
     )
     .join("\n");
-  return [
+  const bundle = [
     `// ${name}, from ${sourceFile}: the published package's own code, bundled by yakcc with every`,
     "// file it requires. It imports nothing.",
     `const ${name}${t(": (...args: any[]) => any", "")} = (() => {`,
@@ -826,6 +921,32 @@ export function bundleStored(
       : `  return load(${JSON.stringify(sourceFile)}).__picked[${JSON.stringify(name)}];`,
     "})();",
   ].join("\n");
+  // A raised C unit's file (#2130): the root and the unit's memory helpers, from one load, so
+  // the bytes ykBytes copies in are in the memory the root reads.
+  const c =
+    !fileExport &&
+    name !== "ykBytes" &&
+    name !== "ykRead" &&
+    /"ykBytes":/.test(files[sourceFile]?.js ?? "") &&
+    /"ykRead":/.test(files[sourceFile]?.js ?? "");
+  if (!c) return bundle;
+  return bundle
+    .replace(
+      `const ${name}${t(": (...args: any[]) => any", "")} = (() => {`,
+      `const __ykUnit${t(": Record<string, any>", "")} = (() => {`,
+    )
+    .replace(
+      `  return load(${JSON.stringify(sourceFile)}).__picked[${JSON.stringify(name)}];\n})();`,
+      [
+        `  return load(${JSON.stringify(sourceFile)}).__picked;`,
+        "})();",
+        `const ${name}${t(": (...args: any[]) => any", "")} = __ykUnit[${JSON.stringify(name)}];`,
+        "/** Bytes copied into the C memory: their address, for a pointer parameter. */",
+        `const ykBytes${t(": (bytes: Uint8Array | readonly number[]) => number", "")} = __ykUnit.ykBytes;`,
+        "/** The bytes at an address in the C memory, copied out. */",
+        `const ykRead${t(": (address: number, length: number) => Uint8Array", "")} = __ykUnit.ykRead;`,
+      ].join("\n"),
+    );
 }
 
 /** Validate a parsed behavior index (shape only). */

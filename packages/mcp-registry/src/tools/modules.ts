@@ -131,6 +131,38 @@ export interface RootSignature {
   readonly max: number;
   /** Each parameter's annotated kind, where the source annotates one this can read. */
   readonly kinds: readonly (ArgKind | undefined)[];
+  /**
+   * A raised C function's (#2130): its pointers are numbers, so a string or byte argument fits one,
+   * passed through the C adapter as an address, with or without its length after it.
+   */
+  readonly c?: boolean;
+}
+
+/** Whether a root was raised from C or C++ (its source file's extension): its pointers are numbers. */
+export function isCRoot(e: { readonly sourceFile: string }): boolean {
+  return /\.(c|h|cc|cpp|cxx|hpp)$/i.test(e.sourceFile);
+}
+
+/** An argument the C adapter copies into the C memory: a string, bytes, or a list of byte values. */
+function byteish(v: unknown): boolean {
+  return (
+    typeof v === "string" ||
+    (v !== null && typeof v === "object" && "$bytes" in v) ||
+    (Array.isArray(v) &&
+      v.length > 0 &&
+      v.every((x) => Number.isInteger(x) && (x as number) >= 0 && (x as number) < 256))
+  );
+}
+
+/** Whether a C root's signature takes an example's arguments, through the C adapter. */
+function cFits(sig: RootSignature, args: readonly unknown[]): boolean {
+  const n = args.length;
+  const expanded = n + args.filter(byteish).length;
+  const count = (k: number) => k >= sig.min && k <= sig.max;
+  return (
+    (count(n) || count(expanded)) &&
+    args.every((v) => byteish(v) || kindFits("bigint", v) || kindFits("number", v))
+  );
 }
 
 /** The kinds an example's argument and an annotated parameter are compared by. */
@@ -227,6 +259,7 @@ export async function rootSignature(source: string, name: string): Promise<RootS
  * and takes, and no argument is of another kind than its parameter's annotation.
  */
 export function fitsExamples(sig: RootSignature, examples: readonly ModuleExample[]): boolean {
+  if (sig.c === true) return examples.every((e) => cFits(sig, e.args));
   return examples.every(
     (e) =>
       e.args.length >= sig.min &&
@@ -257,6 +290,8 @@ function kindFits(want: ArgKind | undefined, v: unknown): boolean {
  * isShallowAllowed took "dot" for its `readonly string[]` and matched each letter).
  */
 export function kindsAdmit(sig: RootSignature, examples: readonly ModuleExample[]): boolean {
+  if (sig.c === true)
+    return examples.every((e) => cFits({ ...sig, min: 0, max: Number.POSITIVE_INFINITY }, e.args));
   const admits = (order: (args: readonly unknown[]) => readonly unknown[]) =>
     examples.every((e) => order(e.args).every((v, i) => kindFits(sig.kinds[i], v)));
   return admits((a) => a) || admits((a) => (a.length < 2 ? a : [a[1], a[0], ...a.slice(2)]));
@@ -1421,7 +1456,8 @@ export async function recallByFit(
     if (Date.now() - start >= budgetMs) break;
     const source = index.sources[e.closure[0] as string];
     if (source === undefined) continue;
-    const sig = await rootSignature(source, e.name).catch(() => null);
+    const read = await rootSignature(source, e.name).catch(() => null);
+    const sig = read !== null && isCRoot(e) ? { ...read, c: true } : read;
     if (sig === null || !fitsExamples(sig, examples)) continue;
     fitting++;
     const r = await runOne(e);
@@ -1722,8 +1758,9 @@ export function makeFindModulesTool(
             const asynchronous = asynchronousReason(source);
             if (asynchronous !== null) return { executable: false, reason: asynchronous };
             const own = index.sources[entry.closure[0] as string];
-            const sig =
+            const read =
               own === undefined ? null : await rootSignature(own, entry.name).catch(() => null);
+            const sig = read !== null && isCRoot(entry) ? { ...read, c: true } : read;
             if (sig !== null && !kindsAdmit(sig, examples))
               return {
                 executable: false,

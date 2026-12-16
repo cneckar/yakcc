@@ -59,6 +59,7 @@ import {
   shave as shaveImpl,
   words,
 } from "@yakcc/shave";
+import { cUnitFiles, isCSource } from "./c-unit-files.js";
 import { findingSandbox } from "./finding.js";
 
 import type { Logger } from "../index.js";
@@ -293,13 +294,16 @@ export async function shave(
       // C, C++, a compilation database, rustc's IR, a Cargo crate (#1652,
       // DEC-CLI-SHAVE-RAISED-ROUTE-001): the front end raises, the pipeline below shaves the unit.
       // The registry as persist sees it, storeBlock counted as the TypeScript route counts it.
+      let modules: string | undefined;
       const report = await shaveRaisedPath(
         resolve(sourcePath),
         raisePath,
         (atoms, language, leaves) => persistRaisedUnit(atoms, counting, language, leaves),
         undefined,
         (unit) => storeRaisedUnit(registry, unit),
-        (roots) => storeRaisedRoots(registry, resolve(sourcePath), roots, licence),
+        async (roots) => {
+          modules = await storeRaisedRoots(registry, resolve(sourcePath), roots, licence);
+        },
       );
       logger.log(`Shaved ${sourcePath} (${report.language}):`);
       logger.log(
@@ -311,6 +315,7 @@ export async function shave(
           : `  evidence: ${report.conforming} reproduce the native original's vectors (conforming)`,
       );
       logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
+      if (modules !== undefined) logger.log(`  modules: ${modules}`);
       if (report.refused.length > 0) {
         logger.log("  refused:");
         for (const [reason, names] of groupRefusals(report.refused))
@@ -547,11 +552,26 @@ async function storeRaisedRoots(
   path: string,
   roots: readonly RaisedRoot[],
   licence?: string,
-): Promise<void> {
+): Promise<string | undefined> {
   const unitFile = /^(compile_commands\.json|Cargo\.toml)$/.test(basename(path));
   const pkg = unitFile ? basename(dirname(path)) : basename(path);
   const rows = await raisedRootRows(registry, pkg, roots);
   if (rows.length > 0) await registry.replaceRootNames(pkg, rows);
+  // A C unit's roots as one module file, with its statics (#2130 ask 5): what a reader of the
+  // commons runs and writes for a C root that reads memory.
+  let modules: string | undefined;
+  const cRoots = rows.filter((r) => r.graphRoot !== null && isCSource(r.file));
+  if (cRoots.length > 0) {
+    const built = await cUnitFiles(registry, pkg, cRoots);
+    if (Object.keys(built.files).length > 0)
+      await registry.replaceBehavior?.(pkg, {
+        pkg,
+        version: 1,
+        entries: "[]",
+        files: JSON.stringify(built.files),
+      });
+    modules = `${built.emitted} of ${cRoots.length} roots stored in their unit's module file, emitted to TypeScript${built.refused > 0 ? ` (${built.refused} do not emit to TypeScript)` : ""}${built.unstarted > 0 ? `; ${built.unstarted} not tried in the time` : ""}`;
+  }
   // Source identity (#1570) and licence (#2130 ask 5) of the files its roots are defined in, as
   // the TypeScript route records them: a C library is offered with its licence too.
   const dir = unitFile || !isDirectory(path) ? dirname(path) : path;
@@ -563,6 +583,7 @@ async function storeRaisedRoots(
   const at = files.every((f) => f.startsWith(`${dir}${sep}`)) ? dir : commonDirectory(files);
   if (files.length > 0)
     await registry.replaceSources?.(pkg, withLicence(sourceIdentity(at, pkg, files), licence));
+  return modules;
 }
 
 /** The deepest directory that holds every one of the files. */

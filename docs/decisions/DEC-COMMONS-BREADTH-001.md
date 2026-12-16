@@ -125,9 +125,14 @@ The C libraries lane:c already shaves (#2130, ask 5) are not chosen by this rule
 `commons/c-libraries.json`, each shaved with `yakcc shave --licence <spdx>` (a C library declares no
 licence in a `package.json`), into the commons with the packages admitted after the seed's, under
 the same 30 minutes. A shaved C
-function is offered as a module is: the TypeScript backend defines the C value leaves, so search
-runs it on examples and `yakcc_get_module` writes it into a file. One that reads memory is still
-found but not run there (#1852).
+function is offered as a module is: the TypeScript backend defines the C value leaves, and the
+memory and static leaves with the closure's statics, so search runs it on examples and
+`yakcc_get_module` writes it into a file. A string or byte example is passed through the C memory
+(`ykBytes`) to a pointer parameter, and a pointer result is read back as a C string. The shave
+stores each unit's roots as one module file emitted to TypeScript, flushed to the commons with the
+catalog, since the catalog's text for a root holds no statics. A root that needs the C library's
+startup (zlib's `compress`: malloc sets errno through the thread pointer) or a system call is still
+found but not run (#1852).
 
 ## Consequences
 
