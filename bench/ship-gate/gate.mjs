@@ -2682,7 +2682,7 @@ const STEPS = [
     part: 1,
     issue: 2150,
     needs: ["init"],
-    what: "`yakcc shave` stores every function of the native runtime's own C source, refusing none",
+    what: "`yakcc shave` stores every function of the native runtime's own C source, refusing none, at least 200 of them reproducing the native original",
     async run() {
       if (run("clang", ["--version"]).code !== 0) return { skipped: "clang is not on the PATH" };
       // The runtime as the package ships it, copied into the project: the source a native build
@@ -2691,13 +2691,22 @@ const STEPS = [
       const to = join(project, "rt");
       mkdirSync(to, { recursive: true });
       for (const f of readdirSync(from)) copyFileSync(join(from, f), join(to, f));
-      const r = yakcc(["shave", "rt/yk.c"], { timeout: 900_000 });
+      // Into a registry of its own: about a thousand blocks, which the steps that read the
+      // project's registry as "the seed and a few atoms" (init-mirror's peer) are not about.
+      const r = yakcc(["shave", "rt/yk.c", "--registry", join(scratch, "runtime.sqlite")], {
+        timeout: 900_000,
+      });
       const m = /functions: (\d+) seen, (\d+) raised, (\d+) stored, (\d+) refused/.exec(r.out);
       if (r.code !== 0 || m === null) return { ok: false, detail: tail(r.out, 3) };
       const [seen, , stored, refused] = m.slice(1).map(Number);
+      // (260 on 2026-12-16: the bar leaves room for a slow runner, where a call that takes more
+      // than its second is no vector.)
+      const confirmed = Number(
+        /evidence: (\d+) reproduce the native original/.exec(r.out)?.[1] ?? 0,
+      );
       return {
-        ok: refused === 0 && stored >= seen && seen > 700,
-        detail: `${seen} seen, ${stored} stored, ${refused} refused`,
+        ok: refused === 0 && stored >= seen && seen > 700 && confirmed >= 200,
+        detail: `${seen} seen, ${stored} stored, ${refused} refused, ${confirmed} reproduce native`,
       };
     },
   },

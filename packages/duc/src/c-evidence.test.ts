@@ -69,13 +69,14 @@ describe.skipIf(!hasClang)("differential vectors against the native original", (
     for (const n of ["adler32_combine", "crc32_combine", "crc32", "adler32", "crc32_z"])
       expect(by.get(n)?.vectors.length, n).toBeGreaterThan(8);
     // (zcalloc and zcfree call malloc and free, the C library's: with zlib alone, nothing defines
-    // them.)
-    expect(skipped.find((s) => s.name === "zcalloc")?.reason).toMatch(/^calls malloc, /);
-    expect(skipped.find((s) => s.name === "zcfree")?.reason).toMatch(/^calls free, /);
+    // them, and a vector of theirs is outside the model.)
+    const alone = new Set(["zcalloc", "zcfree"]);
+    expect(by.get("zcalloc")?.vectors.length).toBeGreaterThan(8);
     for (const fv of vectors) {
       const c = checkVectors(linked, fv);
       expect(c.failures, fv.name).toEqual([]);
-      expect(c.passed).toBe(fv.vectors.length);
+      expect(c.passed, fv.name).toBe(alone.has(fv.name) ? 0 : fv.vectors.length);
+      if (alone.has(fv.name)) expect(c.outside, fv.name).toBe(fv.vectors.length);
     }
   }, 900_000);
 
@@ -1079,7 +1080,67 @@ void yk_init(struct yk_state *s) { s->desc = &yk_d; s->f = yk_twice; s->name = "
     expect(checkVectors(linkRaised(changed), init as never).failures.length).toBeGreaterThan(0);
   }, 900_000);
 
-  it("a call reaching a refused function is skipped; a bool a pointer reaches is 0 or 1", () => {
+  it("a function that prints, ends the process, or calls what nothing defines: its other calls are vectors", () => {
+    const file = join(work, "reaches.c");
+    writeFileSync(
+      file,
+      `#include <stdio.h>
+#include <stdlib.h>
+int yk_host(int);
+int yk_say(int a) { if (a & 1) puts("7"); return a + 1; }
+int yk_quit(int a) { if ((a & 3) == 0) exit(0); return a * 2; }
+int yk_asks(int a) { return a < 0 ? yk_host(a) : a - 1; }
+int yk_put(FILE *f, int a) { return fputc(a, f); }
+__attribute__((noinline)) unsigned yk_step(unsigned x) { return x * 3u + 1u; }
+unsigned yk_long(unsigned a) { unsigned x = a; for (int i = 0; i < 60000000; i++) x = yk_step(x); return x; }
+`,
+    );
+    const r = raisePath(file);
+    expect(r.refused).toEqual([]);
+    expect([...r.externals].sort()).toEqual(["exit", "fputc", "puts", "yk_host"]);
+    const original = { kind: "c", files: [file], args: [] } as const;
+    const { vectors, skipped } = differentialVectors(original, r, {
+      count: 60,
+      only: ["yk_say", "yk_quit", "yk_asks", "yk_put"],
+    });
+    // A stream is its C library's record: random bytes are none, to either library.
+    expect(skipped).toEqual([
+      { name: "yk_put", reason: "a stream (FILE *), whose bytes are its C library's own" },
+    ]);
+    const linked = linkRaised(r);
+    const of = (name: string) => {
+      const fv = vectors.find((v) => v.name === name);
+      return { fv, check: checkVectors(linked, fv as never) };
+    };
+    // What the original prints is not taken for its result: every call returned one, a number.
+    const say = of("yk_say");
+    expect(say.fv?.unreturned).toBe(0);
+    expect(say.fv?.vectors.every((v) => /^-?\d+$/.test(v.result))).toBe(true);
+    expect(say.check.failures).toEqual([]);
+    expect(say.check.outside).toBeGreaterThan(5);
+    expect(say.check.reproduced.length).toBeGreaterThan(5);
+    // A call that ends the process, with status 0 too, is no vector.
+    const quit = of("yk_quit");
+    expect(quit.fv?.unreturned).toBeGreaterThan(2);
+    expect(quit.check.failures).toEqual([]);
+    expect(quit.check.outside).toBe(0);
+    expect(quit.check.reproduced.length).toBeGreaterThan(20);
+    // A function no object here defines traps natively (no vector); the rest are checked.
+    const asks = of("yk_asks");
+    expect(asks.fv?.unreturned).toBeGreaterThan(5);
+    expect(asks.check.failures).toEqual([]);
+    expect(asks.check.reproduced.length).toBeGreaterThan(5);
+    // A call the original finishes within its second and the model not within its budget (60
+    // million calls here) is outside the model: it neither reproduces nor fails, and it ends.
+    const long = differentialVectors(original, r, { count: 2, only: ["yk_long"] }).vectors[0];
+    expect(long?.vectors.length).toBeGreaterThan(0);
+    const spent = checkVectors(linked, long as never);
+    expect(spent.failures).toEqual([]);
+    expect(spent.reproduced).toEqual([]);
+    expect(spent.outside).toBe(long?.vectors.length);
+  }, 900_000);
+
+  it("a call reaching a refused function is outside the model; a bool a pointer reaches is 0 or 1", () => {
     const file = join(work, "refusals.c");
     writeFileSync(
       file,
@@ -1097,7 +1158,15 @@ int yk_count_on(const struct yk_flags *f) { return f->on ? f->n : -1; }
     const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
       count: 60,
     });
-    expect(skipped).toEqual([{ name: "yk_twice", reason: "calls yk_odd, which was refused" }]);
+    // A function that calls a refused one has vectors, and the model has no such call: each is
+    // outside it, none reproduced and none failed.
+    expect(skipped).toEqual([]);
+    const twice = vectors.find((v) => v.name === "yk_twice");
+    expect(twice?.vectors.length).toBeGreaterThan(40);
+    const viaRefused = checkVectors(linkRaised(r), twice as never);
+    expect(viaRefused.failures).toEqual([]);
+    expect(viaRefused.reproduced).toEqual([]);
+    expect(viaRefused.outside).toBe(twice?.vectors.length);
     // The struct a pointer reaches has its bool's byte 0 or 1 (254 of 256 random bytes are no
     // bool, and the original traps on them): every call a vector.
     const on = vectors.find((v) => v.name === "yk_count_on");

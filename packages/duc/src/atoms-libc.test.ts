@@ -59,12 +59,13 @@ int yk_up(int c) { return toupper(c & 0x7f); }
     const r = raise({ kind: "c", files: [file] });
     expect(r.refused).toEqual([]);
     const original = { kind: "c", files: [file] } as const;
-    // Without the library, each calls what nothing raised here defines.
-    expect(
-      differentialVectors(original, r)
-        .skipped.map((s) => s.name)
-        .sort(),
-    ).toEqual(["yk_cmp", "yk_heap", "yk_len", "yk_num", "yk_up"]);
+    // Without the library, each calls what nothing raised here defines: no vector is reproduced.
+    const bare = linkRaised(r);
+    for (const fv of differentialVectors(original, r).vectors) {
+      const check = checkVectors(bare, fv);
+      expect(check.failures, fv.name).toEqual([]);
+      expect(check.reproduced, fv.name).toEqual([]);
+    }
     const { vectors, skipped } = differentialVectors(original, r, { library: C_LIBRARY });
     expect(skipped).toEqual([]);
     expect(vectors.map((v) => v.name).sort()).toEqual([

@@ -1027,6 +1027,15 @@ export async function collectClosure(
     self: GraphRootRef,
     seen = new Set<string>(),
   ): Promise<ModuleRead | undefined> => {
+    // A Node built-in (`import { randomFillSync } from "crypto"`, #2128): the host's module object,
+    // or a member of it, as a `require` of it gives. Its namespace is not the module object.
+    if (isBuiltin(id)) {
+      if (n === "*") {
+        holes.push({ atom: self, symbol: `import * from ${JSON.stringify(id)}`, kind: "unlinked" });
+        return undefined;
+      }
+      return { host: { module: id.startsWith("node:") ? id : `node:${id}`, name: n } };
+    }
     const at = await esmAtom(
       id,
       self,
@@ -1076,6 +1085,8 @@ export async function collectClosure(
     if (!isEsm(facts) && facts.imports === undefined) return {};
     const requests: string[] = [];
     for (const id of requestOrder(facts)) {
+      // A Node built-in runs nothing of the program's: its import line is the host reads'.
+      if (isBuiltin(id)) continue;
       // Requested, it runs; what is read of it is each import's.
       const at = await esmAtom(id, self, `import ${JSON.stringify(id)}`, new Set());
       if (at !== undefined && !requests.includes(at.name)) requests.push(at.name);
@@ -1097,6 +1108,8 @@ export async function collectClosure(
       )?.name;
     const esmImports: Record<string, { module: string; name: string }> = {};
     for (const i of facts.imports ?? []) {
+      // A Node built-in is no atom: a backend that links modules itself refuses its name.
+      if (isBuiltin(i.module)) continue;
       const m = await atomOf(i.module, i.name);
       if (m !== undefined) esmImports[i.local] = { module: m, name: i.name };
     }

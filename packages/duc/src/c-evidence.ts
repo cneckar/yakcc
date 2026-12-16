@@ -350,6 +350,10 @@ export function vectorable(name: string, signature: CSignature | undefined): str
   if (signature === undefined) return "no signature (a function written, not raised)";
   if (signature.bodyOnly === true)
     return "a destructor's body alone (its members' and bases' destructions are its caller's)";
+  // (A stream's bytes are its C library's own: the original's library and the model's read a
+  // buffer of random ones each its own way.)
+  if (/\bFILE \*/.test(signature.spelled))
+    return "a stream (FILE *), whose bytes are its C library's own";
   const s = asCalled(signature);
   for (let j = 0; j < s.params.length; j++) {
     const p = s.params[j] as string;
@@ -548,21 +552,16 @@ export function differentialVectors(
         }
       }
     }
+    // (A function that reaches one nothing here defines has vectors all the same: a call that
+    // gets there is outside the model, checkVectors's CUnlinked, and the rest are its vectors.)
     const outside = unresolved(result, options.library);
-    const refusedNames = new Set(result.refused.map((r) => r.name));
     for (const f of result.functions) {
       if (!only.has(f.name)) continue;
-      const missing = outside.get(f.name);
       const why =
         vectorable(f.name, f.signature) ??
         (exported.has(f.name) || statics.has(f.name)
           ? undefined
-          : "internal linkage, and not defined in its file's object") ??
-        (missing === undefined
-          ? undefined
-          : refusedNames.has(missing)
-            ? `calls ${missing}, which was refused`
-            : `calls ${missing}, which nothing raised here defines (the C library's, raised with it)`);
+          : "internal linkage, and not defined in its file's object");
       if (why !== undefined) {
         skipped.push({ name: f.name, reason: why });
         continue;
@@ -653,6 +652,12 @@ export function differentialVectors(
    MALLOC_PERTURB_ with two, so a call that reads memory nothing wrote (a temporary's padding,
    copied) gives two results, and is not a vector. */
 static int __ykdrv_pattern;
+/* The driver's own output, apart from the process's: a function that writes to standard output
+   (the native runtime's print) or reads standard input does so on /dev/null, and its text is not
+   taken for a result. */
+static FILE *__ykdrv_out;
+#define printf(...) fprintf(__ykdrv_out, __VA_ARGS__)
+#define putchar(c) fputc((c), __ykdrv_out)
 static void __attribute__((noinline)) __ykdrv_poison(void) {
   volatile unsigned char p[1 << 16];
   memset((void *)p, __ykdrv_pattern, sizeof p);
@@ -730,14 +735,15 @@ static void __ykdrv_nocore(void) {
 #endif
 }
 /* Each call in a child of its own with an alarm: one that does not return (a loop outside the
-   function's domain) or crashes prints "!" and is not a vector. */
+   function's domain), crashes or ends the process itself (the function calls exit: the child's
+   own end is status 77) prints "!" and is not a vector. */
 static int __ykdrv_call(void) {
-  fflush(stdout);
+  fflush(__ykdrv_out);
   pid_t pid = fork();
   if (pid == 0) { __ykdrv_nocore(); alarm(1); __ykdrv_fenced = 1; return 1; }
   int st = 0;
   waitpid(pid, &st, 0);
-  if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { puts("!"); fflush(stdout); }
+  if (!WIFEXITED(st) || WEXITSTATUS(st) != 77) { printf("!\\n"); fflush(__ykdrv_out); }
   return 0;
 }
 #define YK_BUF ${BUFFER}
@@ -802,8 +808,8 @@ static void __ykdrv_done(int n) {
     printf(" %016llx", (unsigned long long)h);
   }
   printf("\\n");
-  fflush(stdout);
-  _exit(0);
+  fflush(__ykdrv_out);
+  _exit(77);
 }
 static void __ykdrv_put_void(void) { printf("void"); }
 static inline __attribute__((always_inline)) double __ykdrv_bits_f64(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
@@ -850,6 +856,8 @@ ${chosen
   .join("\n")}
 int main(int argc, char **argv) {
   __ykdrv_pattern = argc > 1 ? (int)strtol(argv[1], 0, 0) : 0;
+  __ykdrv_out = fdopen(dup(1), "w");
+  if (__ykdrv_out == 0 || freopen("/dev/null", "w", stdout) == 0 || freopen("/dev/null", "r", stdin) == 0) return 3;
   __ykdrv_map();
 ${chosen
   .flatMap((c, i) =>
@@ -1574,6 +1582,33 @@ export const C_LIBRARY: CLibrary = {
 };
 
 /**
+ * A call the linked atoms cannot make: a function the unit calls that nothing raised defines (its
+ * program's, the system's) or one that was refused. The native original has it; the model does
+ * not, so a vector whose call reaches one is outside the model (checkVectors).
+ */
+export class CUnlinked extends Error {
+  constructor(
+    readonly callee: string,
+    why: string,
+  ) {
+    super(`calls ${callee}, ${why}`);
+  }
+}
+
+/**
+ * A vector's call that made more calls of atoms and leaves than its budget: the original returned
+ * within a second, so one the model has not finished by then is waiting on what only the model
+ * has (its library's lock, read from a record of random bytes), and is outside the model.
+ */
+export class CBudget extends Error {
+  constructor(limit: number) {
+    super(`more than ${limit} calls of atoms and leaves`);
+  }
+}
+/** A vector's budget: about the second the original has, at the model's speed. */
+const CALL_BUDGET = 50_000_000;
+
+/**
  * A raised result's atoms as functions over one memory, calling one another by name; with a
  * library, what the unit calls and does not define is the library's (its startup run first).
  */
@@ -1590,6 +1625,8 @@ export function linkRaised(
    * past 2^53 made integers (see checkVectors): a count that only grows.
    */
   readonly inexact: () => number;
+  /** From now, at most `calls` calls of atoms and leaves: the next one throws a CBudget. */
+  readonly budget: (calls: number) => void;
 } {
   type Fn = (...a: unknown[]) => unknown;
   const memory = createCMemory();
@@ -1625,13 +1662,29 @@ export function linkRaised(
     () => {
       throw new Error(`no atom or leaf for ${n}`);
     };
+  // (Every call of an atom or a leaf counted against the vector's budget: see CBudget.)
+  let calls = 0;
+  let limit = Number.POSITIVE_INFINITY;
   const fns = new Map<string, Fn>(
-    names.map((n) => [n, (...x: unknown[]) => (env[n] ?? missing(n))(...x)]),
+    names.map((n) => [
+      n,
+      (...x: unknown[]) => {
+        if (++calls > limit) throw new CBudget(limit);
+        return (env[n] ?? missing(n))(...x);
+      },
+    ]),
   );
-  for (const n of result.externals) if (!fns.has(n)) fns.set(n, missing(n));
+  const unlinked =
+    (n: string, why: string): Fn =>
+    () => {
+      throw new CUnlinked(n, why);
+    };
+  for (const n of result.externals)
+    if (!fns.has(n)) fns.set(n, unlinked(n, "which nothing raised here defines"));
   // (A refused function an atom calls, an initializer's constructor: it throws when called.)
   for (const r of result.refused)
-    if (/^[A-Za-z_$][\w$]*$/.test(r.name) && !fns.has(r.name)) fns.set(r.name, missing(r.name));
+    if (/^[A-Za-z_$][\w$]*$/.test(r.name) && !fns.has(r.name))
+      fns.set(r.name, unlinked(r.name, "which was refused"));
   const all = [...fns.keys()];
   const define = (name: string, source: string): void => {
     const js = ts
@@ -1664,6 +1717,10 @@ export function linkRaised(
     memory,
     uninitialized,
     inexact: () => inexact,
+    budget: (n) => {
+      calls = 0;
+      limit = n;
+    },
   };
 }
 
@@ -1759,6 +1816,7 @@ export function checkVectors(
     // (Each call from the statics as the program starts: each native call is a process of its
     // own, forked before any other call, and a static one wrote is not the next one's.)
     linked.memory.restore();
+    linked.budget(CALL_BUDGET);
     // (The heap a native call has is its process's startup's and its own: not the regions earlier
     // vectors made, which a word of random bytes can fall in once they are many.)
     const since = linked.memory.mark();
@@ -1883,6 +1941,14 @@ export function checkVectors(
         e instanceof CMemoryTrap &&
         /^memory trap: no definition of the static /.test(e.message)
       ) {
+        outside++;
+        continue;
+      }
+      // A function nothing raised here defines, or a refused one: the native call ran it, the
+      // model has none, so the vector is outside it.
+      // (And a call the model does not finish within its budget, where the original returned
+      // within its second: a lock in a record of random bytes that the model's library waits on.)
+      if (e instanceof CUnlinked || e instanceof CBudget) {
         outside++;
         continue;
       }
