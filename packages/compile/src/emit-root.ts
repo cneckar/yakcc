@@ -120,6 +120,181 @@ function referencesOf(g: DucGraph): { linked: Map<string, string>; unlinked: str
   return { linked, unlinked: [...unlinked].sort() };
 }
 
+/** A member read with a constant key (`m.unsafeStringify`, `.default`). */
+const MEMBER_READ = /^\.([A-Za-z_$][\w$]*)$/;
+/** A member write with a constant key (`exports.unsafeStringify = …`). */
+const MEMBER_WRITE = /^\.([A-Za-z_$][\w$]*)=$/;
+
+/** Each value's uses in one graph (not its closures'): the node and the input's position. */
+function usesOf(g: DucGraph): Map<string, { node: DucGraph["nodes"][number]; at: number }[]> {
+  const uses = new Map<string, { node: DucGraph["nodes"][number]; at: number }[]>();
+  for (const node of g.nodes)
+    for (const [at, v] of node.inputs.entries()) {
+      // An ordered operation's last input is its heap token, not a value it reads.
+      if (node.order === 1 && at === node.inputs.length - 1 && at > 0) continue;
+      const list = uses.get(v);
+      if (list === undefined) uses.set(v, [{ node, at }]);
+      else list.push({ node, at });
+    }
+  return uses;
+}
+
+/**
+ * The keys a value is read by, when every use of it is a member read with a constant key (#2128);
+ * undefined when it is used any other way (called with it as the receiver, passed, stored, read by
+ * a computed key, captured by a closure): then all of it may be read.
+ */
+function memberKeysOfValue(
+  uses: ReadonlyMap<string, readonly { node: DucGraph["nodes"][number]; at: number }[]>,
+  value: string,
+): Set<string> | undefined {
+  const keys = new Set<string>();
+  for (const { node, at } of uses.get(value) ?? []) {
+    const m = node.kind === "op" && at === 0 ? MEMBER_READ.exec(node.label ?? "") : null;
+    if (m === null) return undefined;
+    // `m.f(x)` calls `f` with `m` as `this` (the call's callee is the read itself; `(0, m.f)(x)`
+    // is not): `f` may read any of it.
+    const read = node.outputs[0] as string;
+    if (
+      (uses.get(read) ?? []).some(
+        (u) => u.at === 0 && u.node.kind === "op" && u.node.label?.startsWith("CallExpression"),
+      )
+    )
+      return undefined;
+    keys.add(m[1] as string);
+  }
+  return keys;
+}
+
+/**
+ * The keys a graph reads of the free name `symbol` (a module's binding of a `require`), its
+ * closures' included; undefined when any read of it is not by a constant key.
+ */
+function memberKeysOfName(g: DucGraph, symbol: string): Set<string> | undefined {
+  const keys = new Set<string>();
+  const visit = (graph: DucGraph): boolean => {
+    const uses = usesOf(graph);
+    for (const n of graph.nodes) {
+      if (n.closure !== undefined && !visit(n.closure)) return false;
+      if (n.kind !== "diamond-source" || n.diamond?.symbol !== symbol) continue;
+      if (n.diamond.reason !== "free-identifier") return false;
+      const k = memberKeysOfValue(uses, n.outputs[0] as string);
+      if (k === undefined) return false;
+      for (const x of k) keys.add(x);
+    }
+    return true;
+  };
+  return visit(g) ? keys : undefined;
+}
+
+/**
+ * How a statement uses the result of its `require(specifier)` (#2128): read by constant keys, or
+ * bound to one name it declares (whose readers say which keys), or used any other way ("all").
+ */
+function requireUse(
+  g: DucGraph,
+  specifier: string,
+): { keys: Set<string> } | { binding: string } | "all" {
+  const requireValues = new Set<string>();
+  const literal = new Map<string, string>();
+  for (const n of g.nodes) {
+    if (n.kind === "diamond-source" && n.diamond?.symbol === "require")
+      requireValues.add(n.outputs[0] as string);
+    if (n.kind === "literal-source")
+      try {
+        const v = JSON.parse(n.label ?? "") as unknown;
+        if (typeof v === "string") literal.set(n.outputs[0] as string, v);
+      } catch {
+        // not a string literal
+      }
+  }
+  const uses = usesOf(g);
+  const calls = g.nodes.filter(
+    (n) =>
+      n.kind === "op" &&
+      n.label === "CallExpression" &&
+      requireValues.has(n.inputs[0] as string) &&
+      literal.get(n.inputs[1] as string) === specifier,
+  );
+  if (calls.length !== 1) return "all";
+  const result = (calls[0] as DucGraph["nodes"][number]).outputs[0] as string;
+  const all = uses.get(result) ?? [];
+  const only = all.length === 1 ? all[0] : undefined;
+  if (only !== undefined && only.node.kind === "op" && only.node.label?.startsWith("declares:")) {
+    const names = JSON.parse(only.node.label.slice("declares:".length)) as string[];
+    const name = names[only.at];
+    return typeof name === "string" ? { binding: name } : "all";
+  }
+  const keys = memberKeysOfValue(uses, result);
+  return keys === undefined ? "all" : { keys };
+}
+
+/**
+ * The keys a statement writes to its module's exports (`exports.k = …`, `module.exports.k = …`,
+ * `Object.defineProperty(exports, "k", …)`); undefined when it writes them any other way
+ * (`module.exports = …`, a computed key, `exports` passed): then what it writes is not known.
+ */
+function exportKeysWritten(g: DucGraph): Set<string> | undefined {
+  const keys = new Set<string>();
+  const visit = (graph: DucGraph): boolean => {
+    const uses = usesOf(graph);
+    const literal = new Map<string, string>();
+    const objectDefine = new Set<string>();
+    const objects = new Set<string>();
+    for (const n of graph.nodes) {
+      if (n.kind === "literal-source")
+        try {
+          const v = JSON.parse(n.label ?? "") as unknown;
+          if (typeof v === "string") literal.set(n.outputs[0] as string, v);
+        } catch {
+          // not a string literal
+        }
+      if (n.kind === "diamond-source" && n.diamond?.symbol === "Object")
+        objects.add(n.outputs[0] as string);
+    }
+    for (const n of graph.nodes)
+      if (n.kind === "op" && n.label === ".defineProperty" && objects.has(n.inputs[0] as string))
+        objectDefine.add(n.outputs[0] as string);
+    // `exports`, and `module.exports` read off `module`.
+    const exportsValues: string[] = [];
+    for (const n of graph.nodes) {
+      if (n.closure !== undefined && !visit(n.closure)) return false;
+      if (n.kind !== "diamond-source" || n.diamond === undefined) continue;
+      if (n.diamond.symbol === "exports") exportsValues.push(n.outputs[0] as string);
+      else if (n.diamond.symbol === "module")
+        for (const { node, at } of uses.get(n.outputs[0] as string) ?? []) {
+          if (node.kind === "op" && at === 0 && node.label === ".exports")
+            exportsValues.push(node.outputs[0] as string);
+          else return false;
+        }
+    }
+    for (const v of exportsValues)
+      for (const { node, at } of uses.get(v) ?? []) {
+        const w = node.kind === "op" && at === 0 ? MEMBER_WRITE.exec(node.label ?? "") : null;
+        if (w !== null) {
+          keys.add(w[1] as string);
+          continue;
+        }
+        // Object.defineProperty(exports, "k", …): the call's callee, then its arguments.
+        const key = node.inputs[at + 1];
+        if (
+          node.kind === "op" &&
+          node.label === "CallExpression" &&
+          objectDefine.has(node.inputs[0] as string) &&
+          key !== undefined &&
+          literal.has(key) &&
+          (node.inputs as readonly unknown[]).indexOf(v) === at
+        ) {
+          keys.add(literal.get(key) as string);
+          continue;
+        }
+        return false;
+      }
+    return true;
+  };
+  return visit(g) ? keys : undefined;
+}
+
 /** A module record's facts for a closure (#1290, #1882): its `require`s, its ES imports and exports. */
 interface ModuleFacts {
   readonly id: string;
@@ -811,24 +986,27 @@ export async function collectClosure(
     record: ModuleFacts,
     self: GraphRootRef,
     requires: Record<string, string>,
+    /** The module stored as its statements whose statement `graph` is (#2128). */
+    within?: string,
   ): Promise<void> => {
     for (const s of requireSpecifiers(graph)) {
       if (s === null) {
         holes.push({ atom: self, symbol: "require(<computed>)", kind: "unlinked" });
         continue;
       }
-      if (Object.hasOwn(requires, s)) continue;
       const id = record.requires[s];
+      // A module stored as its statements (#1958): run, and of its exports what is read (#2128).
+      if (id !== undefined && (await recordsOf()).split.has(id)) {
+        const read = within === undefined ? true : await requireRead(within, graph, s, id);
+        const n = await enterSplit(id, self, read);
+        if (n !== undefined) requires[s] = n;
+        continue;
+      }
+      if (Object.hasOwn(requires, s)) continue;
       // A Node built-in module (`require("crypto")`): the host's, not an atom (#1659). The
       // closure names it `node:<name>`, for a backend to give or refuse.
       if (id === undefined && isBuiltin(s)) {
         requires[s] = s.startsWith("node:") ? s : `node:${s}`;
-        continue;
-      }
-      // A module stored as its statements (#1958): run, and its exports read.
-      if (id !== undefined && (await recordsOf()).split.has(id)) {
-        const n = await enterSplit(id, self, true);
-        if (n !== undefined) requires[s] = n;
         continue;
       }
       const target = id === undefined ? undefined : (await recordsOf()).byId.get(id);
@@ -861,6 +1039,58 @@ export async function collectClosure(
    * those that bind a name something kept reads, and a write to an object it keeps (to
    * `module.exports` when its exports are read). What a statement it keeps reads is kept too.
    */
+  /**
+   * A module's binding of a `require` of a module stored as its statements (#2128), by
+   * `<module>\0<name>`: the module it requires. Each statement the module keeps that reads the
+   * name says which of its exports are read.
+   */
+  const requireBindings = new Map<string, string>();
+  /**
+   * What a statement of `within` reads of the module `target` its `require(specifier)` runs: the
+   * keys every use reads (#2128), or `true` when any use is not a member read by a constant key.
+   */
+  const requireRead = async (
+    within: string,
+    graph: DucGraph,
+    specifier: string,
+    target: string,
+  ): Promise<true | Set<string>> => {
+    const use = requireUse(graph, specifier);
+    if (use === "all") return true;
+    if ("keys" in use) return use.keys;
+    const mod = (await recordsOf()).split.get(within) as SplitModule;
+    // One statement binds it, and none writes it.
+    if (
+      mod.statements.filter((x) => x.declares.includes(use.binding)).length !== 1 ||
+      mod.statements.some((x) => x.writes.includes(use.binding))
+    )
+      return true;
+    requireBindings.set(`${within}\0${use.binding}`, target);
+    const keys = new Set<string>();
+    for (const { graph: g } of splits.get(within)?.kept.values() ?? []) {
+      if (!diamondsOf(g).some((d) => d.symbol === use.binding)) continue;
+      const k = memberKeysOfName(g, use.binding);
+      if (k === undefined) return true;
+      for (const x of k) keys.add(x);
+    }
+    return keys;
+  };
+  /** The keys a statement writes to its module's exports, by its graph (#2128); cached. */
+  const exportKeysCache = new Map<string, Set<string> | undefined>();
+  const exportKeysOf = async (id: string, i: number): Promise<Set<string> | undefined> => {
+    const key = `${id}\0${i}`;
+    if (exportKeysCache.has(key)) return exportKeysCache.get(key);
+    const st = ((await recordsOf()).split.get(id) as SplitModule).statements[i];
+    const impl =
+      st === undefined
+        ? undefined
+        : (await implementationsOf(registry, st.specHash)).find(
+            (x) => x.row.graphIdentity === st.identity,
+          );
+    const keys = impl === undefined ? undefined : exportKeysWritten(impl.graph);
+    exportKeysCache.set(key, keys);
+    return keys;
+  };
   const splits = new Map<
     string,
     {
@@ -868,7 +1098,14 @@ export async function collectClosure(
       self: GraphRootRef;
       kept: Map<number, { row: DucImplementationRow; graph: DucGraph }>;
       requires: Record<string, string>;
+      /** All of its exports may be read (a `require` of it used whole, an ES import, a root). */
       exportsRead: boolean;
+      /**
+       * The keys its exports are read by, where every read is a member read with a constant key
+       * (#2128): a write to its exports is kept when it writes one of them, or writes it is not
+       * known what.
+       */
+      exportKeys: Set<string>;
       esm?: Awaited<ReturnType<typeof esmOf>>;
       /** A root that is its anonymous export (`module.exports = function …`): its name. */
       exported?: string;
@@ -877,8 +1114,10 @@ export async function collectClosure(
   const enterSplit = async (
     id: string,
     from: GraphRootRef,
-    exportsRead: boolean,
+    read: boolean | ReadonlySet<string>,
   ): Promise<string | undefined> => {
+    const exportsRead = read === true;
+    const keys = typeof read === "boolean" ? [] : [...read];
     const mod = (await recordsOf()).split.get(id) as SplitModule;
     let state = splits.get(id);
     if (state === undefined) {
@@ -890,6 +1129,7 @@ export async function collectClosure(
         kept: new Map(),
         requires: {},
         exportsRead,
+        exportKeys: new Set(keys),
       };
       splits.set(id, state);
       state.esm = await esmOf(mod.facts, state.self, false);
@@ -899,7 +1139,10 @@ export async function collectClosure(
       // narrowed yet).
       for (const local of Object.values(mod.facts.exports ?? {}))
         if (typeof local === "string") await keepName(id, local, from);
-    } else if (exportsRead && !state.exportsRead) state.exportsRead = true;
+    } else {
+      if (exportsRead && !state.exportsRead) state.exportsRead = true;
+      for (const k of keys) state.exportKeys.add(k);
+    }
     await keepWrites(id, from);
     return state.name;
   };
@@ -921,11 +1164,16 @@ export async function collectClosure(
     if (state === undefined) return;
     for (const [i, st] of mod.statements.entries()) {
       if (state.kept.has(i) || st.writes.length === 0) continue;
-      const kept = st.writes.some((w) =>
-        w === "module.exports"
-          ? state.exportsRead
-          : mod.statements.some((d, j) => state.kept.has(j) && d.declares.includes(w)),
-      );
+      let kept = false;
+      for (const w of st.writes) {
+        if (w !== "module.exports")
+          kept ||= mod.statements.some((d, j) => state.kept.has(j) && d.declares.includes(w));
+        else if (state.exportsRead) kept = true;
+        else if (state.exportKeys.size > 0) {
+          const written = await exportKeysOf(id, i);
+          kept ||= written === undefined || [...written].some((k) => state.exportKeys.has(k));
+        }
+      }
       if (kept) await keepStatement(id, i, from);
     }
   };
@@ -961,7 +1209,13 @@ export async function collectClosure(
       if (mod.statements.some((x) => x.declares.includes(symbol))) await keepName(id, symbol, self);
       else holes.push({ atom: self, symbol, kind: "unlinked" });
     }
-    await requiresOf(impl.graph, mod.facts, self, state.requires);
+    await requiresOf(impl.graph, mod.facts, self, state.requires, id);
+    // What it reads of a module the module requires (#2128): each binding's member keys, or all.
+    for (const symbol of new Set(diamondsOf(impl.graph).map((d) => d.symbol))) {
+      const target = requireBindings.get(`${id}\0${symbol}`);
+      if (target === undefined) continue;
+      await enterSplit(target, self, memberKeysOfName(impl.graph, symbol) ?? true);
+    }
     // A statement that reads the module's `module` or `exports` (validator's `module.exports =
     // exports.default`, a function reading `exports.x`) reads what its writes to them set: those
     // are kept then, as when another module reads its exports. (A write to them alone, with pure
@@ -969,7 +1223,12 @@ export async function collectClosure(
     const readsExports = diamondsOf(impl.graph).some(
       (d) => d.spec === undefined && MODULE_OWN.has(d.symbol),
     );
-    if (readsExports && !(st.effect === "none" && st.writes.includes("module.exports")))
+    // Nor does one that only writes them by constant keys (`exports.k = void 0`, #2128).
+    if (
+      readsExports &&
+      !(st.effect === "none" && st.writes.includes("module.exports")) &&
+      exportKeysWritten(impl.graph) === undefined
+    )
       state.exportsRead = true;
     await keepWrites(id, from);
   };

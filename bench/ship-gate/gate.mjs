@@ -373,6 +373,39 @@ exports.twice = function (x) {
 `;
 const SOURCE_ONE_SCOPE_LOG = "module.exports = [];\n";
 
+// #2128: TypeScript's CommonJS shape. `use.js` reads `quiet` of `str.js` by key; `loud`, and the
+// `check.js` only it needs, are not what `shout` reaches.
+const SOURCE_KEYS_CHECK = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+function ok(x) {
+  return typeof x === "string";
+}
+exports.ok = ok;
+`;
+const SOURCE_KEYS_STR = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.loud = exports.quiet = void 0;
+const check_1 = require("./check");
+function quiet(x) {
+  return x + ".";
+}
+exports.quiet = quiet;
+function loud(x) {
+  if (!(0, check_1.ok)(x)) {
+    throw new TypeError("not a string");
+  }
+  return x.toUpperCase();
+}
+exports.loud = loud;
+`;
+const SOURCE_KEYS_USE = `"use strict";
+const str_1 = require("./str");
+function shout(x) {
+  return (0, str_1.quiet)(x) + "!";
+}
+exports.shout = shout;
+`;
+
 // Two functions whose emitted TypeScript calls the DUC runtime's primitives: a try statement and
 // an object rest (#2004).
 const SOURCE_RUNTIME_PRIMITIVES = `/** The number a string parses to as JSON, or a fallback when it does not parse. */
@@ -1197,6 +1230,46 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "42:main,helper,end bad:main,helper,end",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-exports-by-key",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a root that reads one export of a module (`(0, m.quiet)(x)`, modules stored as their statements) leaves out the module's other exports and the module only they require, and runs",
+    async run() {
+      const dir = join(project, "src-keys");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "check.js"), SOURCE_KEYS_CHECK);
+      writeFileSync(join(dir, "str.js"), SOURCE_KEYS_STR);
+      writeFileSync(join(dir, "use.js"), SOURCE_KEYS_USE);
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-keys", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-keys", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "shout")?.graphRoot;
+      if (!root) return { ok: false, detail: "shout has no root" };
+      const out = join(project, "out-keys");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      const kept = /toUpperCase|typeof|function loud/.exec(text);
+      if (kept) return { ok: false, detail: `still written: ${kept[0]}` };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.shout("a"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "a.!",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
