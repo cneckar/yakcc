@@ -16,22 +16,14 @@
 //
 // Usage:
 //   node harness/arm-a-origins.mjs --arm-a <shave-emit dir> [--results <results.json>] [--json]
-// The arm B count, for the last columns, is read from a results file of run.mjs.
+// The arm B count, for the last columns, is read from a results file of run.mjs. run.mjs imports
+// armAOrigins for column (a), "reached", in B10's bars (DEC-BENCH-B10-V2-001).
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-
-const { values } = parseArgs({
-  options: {
-    "arm-a": { type: "string" },
-    results: { type: "string" },
-    json: { type: "boolean", default: false },
-  },
-});
-if (!values["arm-a"]) throw new Error("--arm-a <shave-emit dir> is required");
-const ARM_A = values["arm-a"];
 
 const { ts } = await import("ts-morph");
 
@@ -83,38 +75,41 @@ const boundName = (n) => {
   return q && ts.isVariableDeclaration(q) && ts.isIdentifier(q.name) ? q.name.text : undefined;
 };
 
-// Module names → the source file the shave read, from every registry under <arm-a>/registries.
-const sourceOf = new Map();
-const regDir = join(ARM_A, "registries");
-for (const pkg of existsSync(regDir) ? readdirSync(regDir) : []) {
-  const file = join(regDir, pkg, "registry.sqlite");
-  if (!existsSync(file)) continue;
-  const db = new DatabaseSync(file, { readOnly: true });
-  const roots = new Map();
-  for (const { pkg: p, file: f, root_path } of db
-    .prepare("select pkg, file, root_path from shaved_sources")
-    .all())
-    roots.set(`${p}/${f}`, join(root_path, f));
-  const byIdentity = new Map();
-  for (const { module_root, record } of db
-    .prepare("select module_root, record from duc_modules")
-    .all()) {
-    const r = JSON.parse(record);
-    const path = roots.get(r.id);
-    if (!path) continue;
-    sourceOf.set(module_root.slice(0, 12), path);
-    for (const st of r.statements ?? []) if (st.identity) byIdentity.set(st.identity, path);
+/** Module names → the source file the shave read, from every registry under <arm-a>/registries. */
+function sourcesOf(armA) {
+  const sourceOf = new Map();
+  const regDir = join(armA, "registries");
+  for (const pkg of existsSync(regDir) ? readdirSync(regDir) : []) {
+    const file = join(regDir, pkg, "registry.sqlite");
+    if (!existsSync(file)) continue;
+    const db = new DatabaseSync(file, { readOnly: true });
+    const roots = new Map();
+    for (const { pkg: p, file: f, root_path } of db
+      .prepare("select pkg, file, root_path from shaved_sources")
+      .all())
+      roots.set(`${p}/${f}`, join(root_path, f));
+    const byIdentity = new Map();
+    for (const { module_root, record } of db
+      .prepare("select module_root, record from duc_modules")
+      .all()) {
+      const r = JSON.parse(record);
+      const path = roots.get(r.id);
+      if (!path) continue;
+      sourceOf.set(module_root.slice(0, 12), path);
+      for (const st of r.statements ?? []) if (st.identity) byIdentity.set(st.identity, path);
+    }
+    for (const { spec_hash, graph_identity, graph_root } of db
+      .prepare("select spec_hash, graph_identity, graph_root from duc_implementations")
+      .all()) {
+      const path = byIdentity.get(graph_identity) ?? byIdentity.get(graph_root);
+      if (path && !sourceOf.has(spec_hash.slice(0, 12))) sourceOf.set(spec_hash.slice(0, 12), path);
+    }
+    db.close();
   }
-  for (const { spec_hash, graph_identity, graph_root } of db
-    .prepare("select spec_hash, graph_identity, graph_root from duc_implementations")
-    .all()) {
-    const path = byIdentity.get(graph_identity) ?? byIdentity.get(graph_root);
-    if (path && !sourceOf.has(spec_hash.slice(0, 12))) sourceOf.set(spec_hash.slice(0, 12), path);
-  }
-  db.close();
+  return sourceOf;
 }
 
-function origins(closure) {
+function origins(closure, sourceOf) {
   const sf = parse(closure);
   const r = {
     loaders: 0,
@@ -164,8 +159,8 @@ function origins(closure) {
     ts.forEachChild(n, (c) => visit(c, nowInRequire));
   };
   visit(sf, false);
-  let a = r.root,
-    duplicated = 0;
+  let a = r.root;
+  let duplicated = 0;
   const files = [];
   for (const [file, n] of r.perFile) {
     const own = countFns(file);
@@ -192,27 +187,46 @@ function origins(closure) {
   };
 }
 
-const armB = new Map();
-if (values.results)
-  for (const t of JSON.parse(readFileSync(values.results, "utf8")).task_results ?? [])
-    armB.set(t.task_id, t.classification?.arm_b?.median_reachable_functions);
-
-const rows = [];
-for (const task of readdirSync(ARM_A).sort()) {
-  const closure = join(ARM_A, task, "closure.ts");
-  if (!existsSync(closure)) continue;
-  rows.push({ task, armB: armB.get(task), ...origins(closure) });
+/** Each task's origins under a shave-emit directory: task id → origins (`a` is "reached"). */
+export function armAOrigins(armA) {
+  const sourceOf = sourcesOf(armA);
+  const out = new Map();
+  for (const task of readdirSync(armA).sort()) {
+    const closure = join(armA, task, "closure.ts");
+    if (existsSync(closure)) out.set(task, origins(closure, sourceOf));
+  }
+  return out;
 }
-if (values.json) console.log(JSON.stringify(rows, null, 2));
-else {
-  console.log(
-    "| Task | Arm B | Arm A | (a) | (b) try + duplicated | (c) loaders + runtime | A at (a) |",
-  );
-  console.log("|---|---:|---:|---:|---|---|---:|");
-  for (const r of rows) {
-    const at = r.armB ? `${(100 * (1 - r.a / r.armB)).toFixed(1)}%` : "";
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const { values } = parseArgs({
+    options: {
+      "arm-a": { type: "string" },
+      results: { type: "string" },
+      json: { type: "boolean", default: false },
+    },
+  });
+  if (!values["arm-a"]) throw new Error("--arm-a <shave-emit dir> is required");
+  const armB = new Map();
+  if (values.results)
+    for (const t of JSON.parse(readFileSync(values.results, "utf8")).task_results ?? [])
+      armB.set(t.task_id, t.classification?.arm_b?.median_reachable_functions);
+  const rows = [...armAOrigins(values["arm-a"])].map(([task, o]) => ({
+    task,
+    armB: armB.get(task),
+    ...o,
+  }));
+  if (values.json) console.log(JSON.stringify(rows, null, 2));
+  else {
     console.log(
-      `| ${r.task} | ${r.armB ?? ""} | ${r.total} | ${r.a} | ${r.b} = ${r.tryClosures} + ${r.duplicated} | ${r.c} = ${r.loaders} + ${r.runtime} | ${at} |`,
+      "| Task | Arm B | Arm A | (a) | (b) try + duplicated | (c) loaders + runtime | A at (a) |",
     );
+    console.log("|---|---:|---:|---:|---|---|---:|");
+    for (const r of rows) {
+      const at = r.armB ? `${(100 * (1 - r.a / r.armB)).toFixed(1)}%` : "";
+      console.log(
+        `| ${r.task} | ${r.armB ?? ""} | ${r.total} | ${r.a} | ${r.b} = ${r.tryClosures} + ${r.duplicated} | ${r.c} = ${r.loaders} + ${r.runtime} | ${at} |`,
+      );
+    }
   }
 }
