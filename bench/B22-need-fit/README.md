@@ -45,6 +45,34 @@ node harness/stage1.mjs --out results/stage1.json         # discovery, hand-writ
 
 So 7 of the 15 narrow needs have no root of their own. In 4 of them, the least module that does the job is the broad one called with fixed arguments.
 
+### Stage 0 rerun with the commons' packages (#2130 ask 6, 2026-12-16)
+
+The question was whether adding the commons' packages to the library moves "not in the library". It was stated on #2130 before the run, with no bar to pass.
+
+```sh
+node harness/stage0-with.mjs --registry <commons registry> --install ../../commons/install-commons \
+  --out results/stage0-commons-2026-12-16.json
+```
+
+**Library.**
+- B18's 18 packages, from this stage's committed `results/stage0.json`. Stage 0 judges each root alone, so the base needs no rebuild.
+- Added: the commons registry of the 12-16 commons round, 54 JavaScript packages (the 16 admitted and their dependencies), each called from `commons/install-commons` at the version the registry names.
+- Same sandbox and globals. A relative require resolves within the installed package, as within a fixture; a bare one is refused, as for the base.
+- Of 989 added named roots, 333 are callable. The rest:
+  - 436 do not load (a bare require of another package or a Node built-in, or `process`);
+  - 197 are not top-level functions (153 of them dayjs's, 29 bluebird's);
+  - 23 are classes.
+
+**Result: "not in the library" did not move.**
+
+| | Before | After |
+|---|---|---|
+| Narrow needs with no root of their own | 7 | 7 |
+| Floors that fell | — | 0 |
+| Ceilings that fell | — | 1: `is-number-string`, from validator's `isNumeric` (2) to minimist's `isNumber` (1) |
+
+Two added roots also pass `copy-flat-record`, at the same floor (1). B22's tasks are semver, clone, URL, CSV, durations, dates, UUIDs, base64, JSON pointer, paths, cycles and case conversion. None of the 16 packages the admission rule took (by npm dependents in utility categories) does one of the seven narrow needs.
+
 ### Stage 1: discovery
 
 **Bar:** fit ≤ 2 on ≥ 80% of the pairs whose floor exists, with no false reuse.
