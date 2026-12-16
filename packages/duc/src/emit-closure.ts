@@ -91,6 +91,12 @@ export interface ClosureAtom {
    */
   readonly binding?: { readonly module: string; readonly name: string };
   /**
+   * A module of its own's free names that none of its statements declares (#2128): read where it
+   * runs, they are its host's globals (lodash's UMD probe `typeof define == "function"`). A target
+   * that runs on a JavaScript host reads them as the module did; any other refuses them.
+   */
+  readonly globals?: readonly string[];
+  /**
    * A module of its own stored as its top-level statements (#1958): the statements the closure
    * keeps, in the module's order, each its own graph. `graph` then only declares their names.
    */
@@ -222,6 +228,12 @@ export class ClosureEmitError extends Error {
 function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
   const names = new Set<string>();
   for (const a of closure.atoms) {
+    // A host's global is read where the program runs: only a JavaScript host has it to give.
+    if (target !== "ts" && a.globals !== undefined && a.globals.length > 0)
+      throw new ClosureEmitError(
+        target,
+        `${a.name} reads ${a.globals.map((g) => JSON.stringify(g)).join(", ")}, its host's global, which ${target} has no host to give`,
+      );
     if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(a.name))
       throw new ClosureEmitError(target, `the atom name ${JSON.stringify(a.name)} is not a name`);
     if (names.has(a.name))

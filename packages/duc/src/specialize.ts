@@ -23,6 +23,10 @@
  *    from a bound array and called at once, is called on a copy: no use of the bound array.
  * 7. (built-ins) a method of String.prototype, or a reader of Array.prototype, on a literal string
  *    or an array of literals with literal arguments is evaluated, on a copy;
+ * 7. (linked atoms) a call of a free name's member chain on literal arguments is folded to what the
+ *    caller's evaluator gives (`evaluateCall`, which has established the callee); an argument it
+ *    changed, or that its result is, must have no other use and not be a module constant; an
+ *    object result is bound like a parameter, so the rules that read bound objects read it;
  * 8. (the reducer's half) a free name given as a module constant reads as its literal where the
  *    root reads it by member, in the root and its closures; one the root lets escape is not read
  *    through anywhere, and never takes a last use, since the module shares it.
@@ -191,6 +195,8 @@ function callBuiltin(
     return undefined;
   }
 }
+/** The first index a folded call's object result is bound under (rule 7), past any parameter's. */
+const RESULT_BASE = 1_000_000;
 /** Short-circuit operators: the result is one operand. */
 const SHORT = new Set(["js.or", "js.and", "js.nullish"]);
 
@@ -238,7 +244,42 @@ export interface SpecializeOptions {
    * changes. An object constant folds only where it never escapes the root: the module shares it.
    */
   readonly constants?: ReadonlyMap<string, Literal> | Readonly<Record<string, Literal>>;
+  /**
+   * Rule 7, linked atoms: a call of a free name's member chain (`(0, _merge.default)(o, d)`) on
+   * literal arguments, evaluated by the caller where it has established the callee (DEC-SPECIALIZE-001):
+   * the result, each argument as the call left it, and the argument the result is, if it is one.
+   * Undefined leaves the call in place.
+   */
+  readonly evaluateCall?: CallEvaluator;
 }
+
+/** A call the reduction asks to have evaluated (rule 7): its callee and literal arguments. */
+export interface EvaluatedCall {
+  readonly symbol: string;
+  readonly path: readonly string[];
+  /**
+   * A method call (`a.b.f(x)`): the function is called with the value `path` reads up to its last
+   * member as `this`. Through a comma (`(0, a.b.f)(x)`), `this` is undefined.
+   */
+  readonly method: boolean;
+  readonly args: readonly Literal[];
+}
+
+/** What an evaluated call gave. */
+export interface CallResult {
+  readonly value: Literal;
+  /** Each argument after the call: a callee may write the objects it is given. */
+  readonly argsAfter: readonly Literal[];
+  /** The argument position whose object the result is, when it is one of them. */
+  readonly resultIs?: number;
+  /**
+   * Every member the callee's chain reads is a data property (no getter runs): the reads go with
+   * the call. Otherwise they stay, as reads.
+   */
+  readonly calleeReadsData?: boolean;
+}
+
+export type CallEvaluator = (call: EvaluatedCall) => CallResult | undefined;
 
 export function specialize(
   general: DucGraph,
@@ -278,9 +319,9 @@ export function specialize(
   }
 
   // Rule 10 makes an object for a last use: kept only where the result is smaller for it.
-  let run: Attempt = settle(general, bound, true, constants);
+  let run: Attempt = settle(general, bound, true, constants, options.evaluateCall);
   if ((run as ReturnType<typeof settle>).lastUse.size > 0) {
-    const plain = settle(general, bound, false, constants);
+    const plain = settle(general, bound, false, constants, options.evaluateCall);
     if (plain.graph.nodes.length <= run.graph.nodes.length) run = plain;
   }
   return {
@@ -305,6 +346,15 @@ interface Context {
   readonly lastUse: ReadonlyMap<number, string>;
   /** Module constants (rule 8): a free name's index in `bound`, below 0. */
   readonly constants: ReadonlyMap<string, number>;
+  /**
+   * Rule 7's evaluated calls: the evaluator, and each folded call's object result bound under an
+   * index of its own (from RESULT_BASE, by the call's node), added to `bound`.
+   */
+  readonly calls?: {
+    readonly evaluate: CallEvaluator;
+    readonly index: Map<string, number>;
+    readonly bound: Map<number, Literal>;
+  };
   readonly freshValue: () => ValueId;
   readonly freshNode: () => NodeId;
 }
@@ -316,9 +366,10 @@ interface Context {
  */
 function settle(
   general: DucGraph,
-  bound: ReadonlyMap<number, Literal>,
+  given: ReadonlyMap<number, Literal>,
   lastUses: boolean,
   constants: ReadonlyMap<string, number>,
+  evaluate?: CallEvaluator,
 ): Attempt & { unknownObjects: ReadonlySet<number>; lastUse: ReadonlyMap<number, string> } {
   // Fresh ids past the graph's own.
   let nextValue =
@@ -330,13 +381,18 @@ function settle(
 
   const unknownObjects = new Set<number>();
   const lastUse = new Map<number, string>();
-  // Each parameter moves at most twice (to a last use, then to unknown).
-  for (let round = 0; round <= 2 * bound.size + 1; round++) {
+  // Rule 7's object results join the bound values as the walk folds their calls.
+  const bound = new Map(given);
+  const calls =
+    evaluate !== undefined ? { evaluate, index: new Map<string, number>(), bound } : undefined;
+  // Each bound value moves at most twice (to a last use, then to unknown).
+  for (let round = 0; round <= 2 * bound.size + 3; round++) {
     const attempt = reduce(general, {
       bound,
       unknownObjects,
       lastUse,
       constants,
+      ...(calls !== undefined ? { calls } : {}),
       freshValue,
       freshNode,
     });
@@ -424,6 +480,141 @@ function reduce(g: DucGraph, ctx: Context): Attempt {
     if (read.order !== 1) return;
     tokenAlias.set(callee, read.inputs[read.inputs.length - 1] as ValueId);
     out.splice(at, 1);
+  };
+  /** The free name and member chain a callee value reads (through commas), from the graph. */
+  const producerInG = new Map<ValueId, DucNode>();
+  for (const m of g.nodes) for (const v of m.outputs) producerInG.set(v as ValueId, m);
+  const calleeChain = (
+    v: ValueId,
+  ): { symbol: string; path: string[]; method: boolean } | undefined => {
+    const path: string[] = [];
+    let method: boolean | undefined;
+    let x: ValueId | undefined = v;
+    for (let d = 0; x !== undefined && d < 16; d++) {
+      const p = producerInG.get(x);
+      if (p === undefined) return undefined;
+      if (p.kind === "diamond-source" && p.diamond !== undefined)
+        return p.diamond.symbol === "arguments" || p.diamond.symbol === "require"
+          ? undefined
+          : { symbol: p.diamond.symbol, path: path.reverse(), method: method ?? false };
+      const read = p.kind === "op" ? readName(p.label) : undefined;
+      if (read !== undefined && !(p.label ?? "").startsWith("?.")) {
+        method ??= true;
+        path.push(read);
+        x = p.inputs[0] as ValueId;
+      } else if (p.kind === "op" && p.label === "," && p.order !== 1 && method === undefined) {
+        method = false;
+        x = p.inputs[p.inputs.length - 1] as ValueId;
+      } else return undefined;
+    }
+    return undefined;
+  };
+  /**
+   * A folded call's callee chain (its member reads and commas): a read the chain or the call alone
+   * used is dropped, its token handed on to what it was ordered after; one that begins the heap's
+   * order stays, as the first.
+   */
+  const dropChain = (callee: ValueId, callId: string): void => {
+    const chain = new Set<string>([callId]);
+    const reads: DucNode[] = [];
+    for (let x: ValueId | undefined = callee, d = 0; x !== undefined && d < 16; d++) {
+      const p = producerInG.get(x);
+      if (p === undefined || p.kind !== "op") break;
+      chain.add(p.id);
+      if (p.label === ",") x = p.inputs[p.inputs.length - 1] as ValueId;
+      else if (readName(p.label) !== undefined) {
+        reads.push(p);
+        x = p.inputs[0] as ValueId;
+      } else break;
+    }
+    for (const read of reads) {
+      if (read.order !== 1) continue;
+      const v = read.outputs[0] as ValueId;
+      const usedElsewhere =
+        g.obs.includes(v) || g.nodes.some((m) => !chain.has(m.id) && m.inputs.includes(v));
+      if (usedElsewhere) continue;
+      const at = out.findIndex((m) => m.id === read.id);
+      if (at < 0) continue;
+      tokenAlias.set(v, read.inputs[read.inputs.length - 1] as ValueId);
+      out.splice(at, 1);
+    }
+  };
+  /**
+   * Rule 7, linked atoms: a call the caller evaluates. Every argument must be a literal the walk
+   * knows; an argument the call changed must have no other use, and must not be a module constant
+   * (the module shares it); so must one the result is. An object result is bound under an index of
+   * its own, so the rules that read bound objects read it.
+   */
+  const evaluateCall = (
+    n: DucNode,
+    valueInputs: readonly ValueId[],
+    tokenIn: ValueId | undefined,
+    region: string | undefined,
+  ): boolean => {
+    const calls = ctx.calls;
+    if (calls === undefined) return false;
+    const chain = calleeChain(valueInputs[0] as ValueId);
+    if (chain === undefined) return false;
+    const argIds = valueInputs.slice(1);
+    const argKnown = argIds.map((v) => knownValue(v));
+    const args: Literal[] = [];
+    for (const k of argKnown) {
+      if (k === undefined) return false;
+      if (isObjectLike(k.value) && (k.param === undefined || unknownObjects.has(k.param)))
+        return false;
+      args.push(k.value as Literal);
+    }
+    let r: CallResult | undefined;
+    try {
+      r = calls.evaluate({
+        symbol: chain.symbol,
+        path: chain.path,
+        method: chain.method,
+        args: structuredClone(args),
+      });
+    } catch {
+      return false;
+    }
+    if (r === undefined || !isPlainLiteral(r.value) || r.argsAfter.length !== args.length)
+      return false;
+    const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+    for (let i = 0; i < args.length; i++) {
+      const k = argKnown[i] as { value: unknown; param?: number };
+      const changed = !same(args[i], r.argsAfter[i]);
+      if (!changed && r.resultIs !== i) continue;
+      // A module constant changed, or handed back, would be the module's object: left in place.
+      if (k.param !== undefined && k.param < 0) return false;
+      // Changed or handed back: the argument's object is the call's from here, so it has no other
+      // use, and it is a whole bound object (a nested one's parent would still be read).
+      if (k.param !== undefined && k.value !== bound.get(k.param)) return false;
+      if (!onlyUsedBy(argIds[i] as ValueId, n.id)) return false;
+    }
+    if (r.calleeReadsData === true) dropChain(valueInputs[0] as ValueId, n.id);
+    const result = n.outputs[0] as ValueId;
+    if (!isObjectLike(r.value)) {
+      if (
+        literalLabel(r.value) === undefined &&
+        !(typeof r.value === "number" && Number.isFinite(r.value))
+      )
+        return false;
+      alias.set(result, materialize(r.value, region));
+      if (tokenIn !== undefined) tokenAlias.set(result, tokenIn);
+      folded++;
+      return true;
+    }
+    let index = calls.index.get(n.id);
+    if (index === undefined) {
+      index = RESULT_BASE + calls.index.size;
+      calls.index.set(n.id, index);
+    }
+    calls.bound.set(index, r.value);
+    const value = materialize(r.value, region);
+    if (!unknownObjects.has(index)) known.set(value, { value: r.value, param: index });
+    if (lastUse.has(index)) lateObject.set(index, materialize(r.value, undefined));
+    alias.set(result, value);
+    if (tokenIn !== undefined) tokenAlias.set(result, tokenIn);
+    folded++;
+    return true;
   };
   /** Reads of a built-in method on a literal receiver, by the value read: rule 7's callees. */
   const methodRead = new Map<ValueId, { recv: unknown; method: string }>();
@@ -651,6 +842,10 @@ function reduce(g: DucGraph, ctx: Context): Attempt {
           }
         }
       }
+      // 7. A call of a free name's member chain on literal arguments, evaluated by the caller.
+      if ((label === "CallExpression" || label === "CallExpression?.") && ctx.calls !== undefined) {
+        if (evaluateCall(n, valueInputs, tokenIn, region)) continue;
+      }
       // 1. Pure operators on primitives.
       const pure = PURE[label];
       if (pure !== undefined && vals.every((x) => x !== undefined && !isObjectLike(x.value))) {
@@ -864,7 +1059,7 @@ function reduceCaptures(
     if (!outer.unknownObjects.has(index)) bound.set(index, outer.bound.get(index) as Literal);
   for (;;) {
     const kept = [...bound.keys()].filter((p) => p >= 0);
-    const r = settle(closure, bound, false, outer.constants);
+    const r = settle(closure, bound, false, outer.constants, outer.calls?.evaluate);
     const lost = [...r.unknownObjects].filter((p) => p >= 0);
     const lostConstants = [...r.unknownObjects].filter((p) => p < 0);
     if (lostConstants.length > 0) return { lostConstants };
