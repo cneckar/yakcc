@@ -130,6 +130,27 @@ What this means:
   such `if`. Storage shares the repeats; emit writes them out. That is a bug in the lift, whatever
   B10 says (#2006).
 
+**Exports read by key (2026-12-16, #2128 item 1).** Where every read of a module's exports is by a
+constant key (`(0, stringify_js_1.unsafeStringify)(x)`), emit keeps only the writes of those keys
+and what they reach; any other use (a method call, the object passed whole, a computed key) keeps
+them all. Results: `results-linux-2026-12-16-keys.json`, the three bars of DEC-BENCH-B10-V2-001
+as `run.mjs` reports them. Every task passes its check (15 of 15).
+
+| Bar | Needs | 2026-12-14 | 2026-12-16 | |
+|---|---:|---:|---:|---|
+| Never worse | 15 of 15 | 14 | 14 | miss: zod |
+| Tight | 12 of 15 | 15 | 15 | holds |
+| Reduction | 6 of 9 | 5 | **6** | holds |
+
+- uuid's `v4` is 3 functions (was 5; package 38): `stringify` and `validate.js` were kept only by
+  `stringify.js`'s `exports.default = stringify`, which `v4` does not read. 92.1% fewer, a pass.
+- jsonwebtoken's `decode` is unchanged (72): `decode.js` calls `jws.decode(…)` as a method, which
+  passes `jws` as `this`, so all of `jws`'s exports may be read; kept whole.
+- `coerce` (18) and `cloneDeep` (100) keep class and prototype methods (SemVer's `compare`, `inc`;
+  `Stack`'s and `MapCache`'s), which a returned instance can call: item 2 of #2128.
+- zod's root is `z`, the namespace itself: every class is its value. B10 is still a miss, on Never
+  worse alone.
+
 **One scope, and a `try` as a `try` (2026-12-14, #2124 items 1 and 2).** The TypeScript emit now
 writes a lifted `try` as a TypeScript `try` statement, not two closures passed to `__yakccTry`. It
 writes each module as a block of one scope where its first `require` runs it, not as a loader
