@@ -271,6 +271,34 @@ The change, which would have been revision 10:
 
 The change missed its bar, so the prompt stays at revision 8. `yakcc_feedback` and the `said` fields stay (#2095). They cost nothing unless called, and the edit hook already reads a code when a NONE gives one.
 
+## Tried and not adopted: the tools check a session's claim about a candidate it turns down (#2129)
+
+The change, as the experiment arm `check-claims` (#2133; off by default and not offered):
+- `yakcc_feedback` took an `input` and an `expected` with code `behaviour-differs`. It ran the candidate on that input and answered with what it returns, and whether that matches the claim.
+- `yakcc_find_modules` showed a failing candidate's actual output beside each failing example's expected one (`got`).
+
+**The bars, posted on #2129 before any run:** the 11 hard B16 tasks at parity (H1); B18 small tasks ≤ 1.43×, three runs pooled. Both had to hold.
+
+**The result (`bench/B16-frontier-parity/results/phase4-*`, `bench/B18-claude-code-session/results/claude-haiku-5-5.r2129*`):**
+
+| | check-claims | Default control |
+|---|---|---|
+| B16 hard, mean pass@1 | 0.89 | 0.91 |
+| H1, mean (G − best scratch) | −0.073 [−0.164, +0.018]: **missed** | −0.055 [−0.145, +0.055]: missed |
+| B18 small tasks, pooled | **1.37×**: held | 1.38× |
+| `yakcc_feedback` calls | 0 of 110 (B16), 0 of 351 (B18) | 0 |
+
+The claim check was built and unit-tested, but no session called it. B16 missed, so the arm is not adopted.
+
+## What #2023, #2030 and #2129 show: a session does not take up anything optional
+
+In three changes, each added something a session could choose to use, and none was used:
+- an ask to answer: 0 answers in about 35 sessions shown one (#2023);
+- a tool to name: 0 calls (#2030);
+- a claim to have checked: 0 calls in 461 sessions (#2129).
+
+What a session does use is what it is already doing: it calls `yakcc_find_modules` and reads the cards and the decision. So a change that is to reach sessions goes in what those return, or in what the tools do without being asked. It does not go in a further step the session may take. A proposal for an optional step states why this finding does not apply to it.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
