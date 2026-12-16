@@ -1,8 +1,8 @@
 # DEC-BENCH-B3-V2-001: B3 v2 measures reuse where there is something to reuse, and harm where there is not
 
-Status: **proposed** (2026-12-13, #2089). Nothing is run until the owner accepts it. Steps 1 to 3
-below (choosing repositories, choosing tasks, classing them) look at no catalog and run no
-session, and are done and committed first so the owner can check them against this record.
+Status: **accepted** by the owner, 2026-12-16 (#2089). Steps 1 to 3 below (choosing repositories,
+choosing tasks, classing them) look at no catalog and run no session, and are done and committed
+before any session runs.
 
 ## The case
 
