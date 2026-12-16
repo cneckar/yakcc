@@ -241,3 +241,29 @@ and `_interopRequireDefault`. Across B10's packages each lifts to one graph (`_t
 files, `_interopRequireDefault` in 103). On a real shave of validator's `util/merge.js`, the stored
 `_typeof` atom is recognised. The table only names helpers. The probe, the purity check and the
 run that use it come next, as posted on #2022.
+
+### Rule 7, linked atoms: which argument objects a callee may write (2026-12-16)
+
+`duc`'s `purityOf(graph, resolveCallee)` reads, from a function's graph, which of its arguments'
+objects it may write, or why that is not established. It holds for arguments that are plain data,
+the literals rule 7 runs a callee on. A write passes when it lands on:
+- an object a parameter holds, or one read from it (through `arguments[i]`, loops' carries and
+  closures' captures);
+- an object the function makes.
+
+A call passes when its callee is a free name's member chain whose summary the caller gives (a
+known helper, or a linked atom that passed this analysis). The callee's writes then land on what
+the call passes.
+
+These fail, with the reason:
+- a write to anything else;
+- a free name read as data (module state may change between calls);
+- a call of a callback, of an argument's method, or of a closure;
+- a function the graph makes, handed to a callee;
+- `new`;
+- an async function or a generator.
+
+Validator's `merge`, as Babel ships it, with `_typeof` known by its graph, writes its first
+argument and nothing else. The probe that resolves `isURL`'s callee to `merge`'s atom, and the run
+on copies, come next.
+
