@@ -76,10 +76,15 @@ most 80 candidates, and the query on 2026-12-16 reached all 80.
 
 ### Admission
 
-In rank order, each candidate is vendored with its dependencies into the corpus, with a
-`PROVENANCE.md` as the corpus's packages have, and shaved.
+In rank order, each candidate is installed from npm at its exact version, with its dependencies as
+npm resolves them and its integrity pinned in the admitted list, into a directory of its own, and
+shaved, then each dependency shaved as its own package so the package's requires link to it. It is
+not vendored into `packages/shave/src/__fixtures__/module-graph`: B11 and B12 read every package
+there as their corpus, and the benchmarks keep their own registries. The nightly bootstrap shaves
+the admitted list into the seed the same way, until the hosted commons takes them (#1886).
 
-- It goes in if the shave refuses at most 20% of its functions.
+- It goes in if the shave refuses at most 20% of its functions: of the roots the shave names in the
+  package, at most 20% have no graph.
 - Otherwise it is listed as refused, with the shave's reasons, and the next candidate is taken.
 
 ### Budget
