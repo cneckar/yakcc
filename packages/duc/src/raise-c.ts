@@ -7511,6 +7511,9 @@ function raiseBody(
     // (A handler's block begins by owning its exception's destruction: see tryLines.)
     const scope: string[] = opening;
     opening = [];
+    // (Its exception, caught by the innermost handler: destroyed by another exception leaving the
+    // block too, but not by `throw;`, which throws it on.)
+    const owned = scope.length > 0 ? handling[handling.length - 1] : undefined;
     const open = lines.length;
     scopes.push(scope);
     scopeBlocks.set(scope, s);
@@ -7649,13 +7652,16 @@ function raiseBody(
       i = last;
     }
     // (Left by a C++ exception: the objects made, last first, then it goes on.)
-    const made = unwound.get(scope);
+    const made =
+      unwound.get(scope) ??
+      (owned !== undefined ? { made: `__ykMade${caughtNames++}`, at: [] } : undefined);
     if (made !== undefined) {
       const u = `__ykUnwound${caughtNames++}`;
       lines.splice(open, 0, `let ${made.made} = 0;`, "try {");
       push(`} catch (${u}) {`);
       push(`if (typeof ${u} === "number") {`);
       for (const i of [...made.at].reverse()) push(`if (${made.made} > ${i}) ${scope[i]};`);
+      if (owned !== undefined) push(`if (${u} !== ${owned}) ${scope[0]};`);
       push("}");
       push(`throw ${u};`);
       push("}");
@@ -8629,6 +8635,7 @@ function raiseBody(
     : [consts, top];
   // A function that throws nothing (C++, `noexcept`, `throw()`, a destructor's own) that a C++
   // exception leaves: the program ends (std::terminate), its body and initializers a try's.
+  // Another that one leaves: its frame freed as the exception goes on, as a return frees it.
   let raised = [...entry, ...lines];
   if (unwinding && nonThrowing(fn.type?.qualType ?? "")) {
     externals.add("abort");
@@ -8637,7 +8644,15 @@ function raiseBody(
       ...raised,
       '} catch (__ykLeaving) { if (typeof __ykLeaving === "number") abort(); throw __ykLeaving; }',
     ];
-  }
+  } else if (unwinding && frame.length > 0)
+    raised = [
+      "try {",
+      ...raised,
+      `} catch (__ykLeaving) { if (typeof __ykLeaving === "number") { ${[...frame]
+        .reverse()
+        .map((a) => `__ykFree(${a});`)
+        .join(" ")} } throw __ykLeaving; }`,
+    ];
   return `export function f(${sig}): ${tsType(result)} {\n${first.join("\n")}\n${second.join("\n")}\n${raised.join("\n")}\n}`;
 }
 

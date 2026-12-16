@@ -112,8 +112,8 @@ connected to the product. **Open** means not built.
    that an exception leaves ends the program, as std::terminate does. All equal native C++
    (`raise-cpp-exceptions.test.ts`). In a program with no handler, or built with
    `-fno-exceptions`, a throw ends the program, as an uncaught one does, and the raised code is
-   as before. Not yet: a frame's memory is freed only when it returns, not when an exception
-   leaves it.
+   as before. A frame an exception leaves is freed, and so is a handler's exception when another
+   exception leaves the handler.
    A C++ temporary whose class has a destructor is destroyed at the end of its full expression,
    an argument passed by value after the call, and one a local reference extends when the
    reference's block is left (#1564, `raise-cpp-temporaries.test.ts`). One only one arm of a

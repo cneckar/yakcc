@@ -110,6 +110,31 @@ ${ENTRIES.map(([n, k]) => `    if (!strcmp(f, "${n}")) printf("%d\\n", ${n}(${k 
     }, 900_000);
   }
 
+  it("frees what each call allocates, the frames an exception leaves and its objects", () => {
+    for (const lowered of [false, true]) {
+      const memory = createCMemory();
+      const leaves = memory.leaves as unknown as Record<string, Fn>;
+      let live = 0;
+      const env = link(unit.atoms, lowered, memory, [unit], {
+        __ykAlloc: (n, a) => {
+          live++;
+          return (leaves.__ykAlloc as Fn)(n, a);
+        },
+        __ykFree: (p) => {
+          if (p !== 0) live--;
+          return (leaves.__ykFree as Fn)(p);
+        },
+      });
+      const arity = new Map(ENTRIES);
+      const leaks = cases(7).flatMap(([n, a, b]) => {
+        const before = live;
+        (env[n] as Fn)(...(arity.get(n) === 1 ? [a] : [a, b]));
+        return live === before ? [] : [`${n} ${a} ${b}: ${live - before}`];
+      });
+      expect(leaks.slice(0, 8)).toEqual([]);
+    }
+  }, 900_000);
+
   it("ends the program when an exception leaves a function that throws nothing, as C++ does", () => {
     const driver = join(work, "noexcept.c");
     writeFileSync(
