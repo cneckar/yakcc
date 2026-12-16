@@ -45,11 +45,11 @@ export const CUTOFF = "2026-12-13";
 export const PR_WINDOW = "2025-12-13..2026-12-12";
 export const MIN_MERGED_PRS = 50;
 /** Install and test each get this long; a test command that does not end in it fails. */
-const INSTALL_MS = 30 * 60 * 1000;
-const TEST_MS = 20 * 60 * 1000;
-/** Workspace directories that hold examples, docs or test apps, not the deployable application. */
+export const INSTALL_MS = 30 * 60 * 1000;
+export const TEST_MS = 20 * 60 * 1000;
+/** Workspace directories, at any depth and as any dash-separated word of a directory's name, that hold examples, docs, benchmarks or test apps, not the deployable application. */
 export const NOT_APP_DIRS =
-  /^(examples?|playgrounds?|demos?|samples?|fixtures?|tests?|e2e|docs?|website|sandbox(es)?|templates?|bench(marks?)?|scripts|tools)\//i;
+  /(^|\/)[^/]*\b(examples?|playgrounds?|demos?|samples?|fixtures?|tests?|e2e|docs?|website|www|sandbox(es)?|templates?|bench(marks?)?|showcases?|scripts|tools)\b[^/]*\//i;
 
 export const gh = (args) =>
   JSON.parse(execFileSync("gh", ["api", ...args], { encoding: "utf8", maxBuffer: 1 << 28 }));
@@ -191,36 +191,45 @@ function toolchain(root, pm, prefix) {
   return want;
 }
 
+/**
+ * Remove a checkout and what ran in it. A test command's time limit stops only the package
+ * manager it started; a runner it spawned (turbo, vitest workers) keeps running and writing into
+ * the tree, so every process started from it is killed first.
+ */
+export function removeTree(path) {
+  spawnSync("pkill", ["-9", "-f", path]);
+  rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 });
+}
+
 export const LOCKS = [
   ["pnpm-lock.yaml", "pnpm", ["install", "--frozen-lockfile"]],
   ["package-lock.json", "npm", ["ci"]],
   ["yarn.lock", "yarn", ["install", "--frozen-lockfile"]],
 ];
 
-function tail(s, n = 12000) {
+export function tail(s, n = 12000) {
   return s.length <= n ? s : s.slice(-n);
 }
 
-/** Every check of §1 for one candidate, stopping at the first that fails. */
 /**
- * Install by lockfile with the toolchain the repository names, then run its test command, in
- * `dir` (a full checkout). Returns what it ran, and `failed` (with the output's tail) when a step
- * did not succeed. Used by step 1 at the newest commit and by step 2 at each task's parent.
+ * The environment a project's own commands run in: no secrets, none of this session's git
+ * configuration, the toolchain the repository names first on PATH, and package stores of its own
+ * under `cache`. Returns `failed` when the toolchain could not be installed.
  */
-export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
-  const r = {};
-  const env = { ...process.env, CI: "1", GIT_LFS_SKIP_SMUDGE: "1" };
+export function projectEnv(dir, root, lock, cache = `${dir}.tools/cache`, base = process.env) {
+  const env = { ...base, CI: "1", GIT_LFS_SKIP_SMUDGE: "1" };
+  // No secrets, and none of this session's git configuration: dropping one GIT_CONFIG_KEY_n
+  // without its GIT_CONFIG_COUNT leaves git unable to start in the project's own scripts.
   for (const k of Object.keys(env))
-    // No secrets, and none of this session's git configuration: dropping one GIT_CONFIG_KEY_n
-    // without its GIT_CONFIG_COUNT leaves git unable to start in the project's own scripts.
     if (/TOKEN|SECRET|KEY|PASSWORD|GH_|GITHUB_|^GIT_CONFIG_/i.test(k)) delete env[k];
   const pm = lock[1];
   const prefix = `${dir}.tools`;
+  let want;
   try {
-    r.toolchain = toolchain(root, pm, prefix);
+    want = toolchain(root, pm, prefix);
   } catch (e) {
     return {
-      ...r,
+      pm,
       failed: "install: the toolchain it names",
       detail: String(e.message).slice(0, 300),
     };
@@ -230,13 +239,30 @@ export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
   // Package stores and caches of its own, removed with it: the shared ones would keep every
   // candidate's dependencies on the bench's disk.
   env.npm_config_store_dir = join(cache, "pnpm-store");
+  // pnpm 11 reads its own prefix, not npm's: without this its store is the machine's global one.
+  env.pnpm_config_store_dir = join(cache, "pnpm-store");
+  env.pnpm_config_cache_dir = join(cache, "pnpm-cache");
   env.npm_config_cache = join(cache, "npm");
   env.YARN_CACHE_FOLDER = join(cache, "yarn");
+  return { pm, env, toolchain: want };
+}
+
+/**
+ * Install by lockfile with the toolchain the repository names, then run its test command, in
+ * `dir` (a full checkout). Returns what it ran, and `failed` (with the output's tail) when a step
+ * did not succeed. Used by step 1 at the newest commit and by step 2 at each task's parent.
+ */
+export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
+  const r = {};
+  const pe = projectEnv(dir, root, lock, cache);
+  if (pe.failed) return { failed: pe.failed, detail: pe.detail };
+  r.toolchain = pe.toolchain;
+  const { pm, env } = pe;
   const run = (args, ms) =>
     spawnSync(pm, args, { cwd: dir, env, encoding: "utf8", timeout: ms, maxBuffer: 1 << 28 });
   const inst = run(lock[2], INSTALL_MS);
   r.install = `${pm} ${lock[2].join(" ")}`;
-  if (inst.status !== 0)
+  if (inst.status !== 0 || inst.error !== undefined)
     return {
       ...r,
       failed: `install: ${r.install} ${inst.error ? "timed out" : `exited ${inst.status}`}`,
@@ -244,8 +270,12 @@ export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
     };
   const t0 = Date.now();
   const test = run(["test"], TEST_MS);
+  // Whatever the test command left running (a runner past the time limit, a dev server) goes
+  // now, before the next check shares the machine with it.
+  spawnSync("pkill", ["-9", "-f", dir]);
   r.test = { command: root.scripts.test, seconds: Math.round((Date.now() - t0) / 1000) };
-  if (test.status !== 0)
+  // A run stopped at the time limit fails whatever its exit code: pnpm can exit 0 on the signal.
+  if (test.status !== 0 || test.error !== undefined)
     return {
       ...r,
       failed: `test: \`${pm} test\` ${test.error ? "did not end in 20 minutes" : `exited ${test.status}`}`,
@@ -260,7 +290,7 @@ async function check(c) {
   if (c.fork) return { ...row, failed: "a fork" };
   if (c.template) return { ...row, failed: "a template" };
   const dir = join(WORK, c.repo.replace("/", "__"));
-  rmSync(dir, { recursive: true, force: true });
+  removeTree(dir);
   mkdirSync(WORK, { recursive: true });
   try {
     execFileSync(
@@ -337,7 +367,7 @@ async function check(c) {
     // The full tree: one shallow clone with every blob in one pack. A checkout of the
     // blobless clone fetches missing blobs in small batches, an hour on a large tree.
     const sha = git(dir, ["rev-parse", "HEAD"]).trim();
-    rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
     execFileSync("git", ["clone", "--quiet", "--depth", "1", `https://github.com/${c.repo}`, dir], {
       env: { ...process.env, GIT_LFS_SKIP_SMUDGE: "1" },
       stdio: "ignore",
@@ -348,8 +378,8 @@ async function check(c) {
     const result = installAndTest(dir, root, lock);
     return result.failed ? { ...row, ...result } : { ...row, ...result, passed: true };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
-    rmSync(`${dir}.tools`, { recursive: true, force: true });
+    removeTree(dir);
+    removeTree(`${dir}.tools`);
   }
 }
 
