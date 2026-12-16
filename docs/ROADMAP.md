@@ -50,7 +50,9 @@ connected to the product. **Open** means not built.
    writing atoms and graphs to the registry the way the TypeScript path does. The separate
    `shave-python`, `shave-go` and `shave-rust` packages are removed (#1663). The front-end half for C, C++
    and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR, a `.rs`
-   file or a Cargo crate in, atoms, refusals and coverage out. `differentialVectors()` gives each function of
+   file or a Cargo crate in, atoms, refusals and coverage out, with the C signature of each
+   function, of each external it calls and of each call through a function pointer (`calls`,
+   `externalSignatures`, #2153). `differentialVectors()` gives each function of
    scalars and pointers (each pointer a seeded buffer between inaccessible pages, so a call that
    reaches outside its buffers crashes and is not a vector), a file's static one too, a C++
    method too (its object a buffer), vectors from the original compiled natively; `yakcc shave`

@@ -18,12 +18,19 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deserialize, serialize } from "node:v8";
-import { type CSignature, type ShavedUnit, hasHandler, isV8Api, shaveCUnit } from "./raise-c.js";
+import {
+  type CCalls,
+  type CSignature,
+  type ShavedUnit,
+  hasHandler,
+  isV8Api,
+  shaveCUnit,
+} from "./raise-c.js";
 
 export interface ShavedFiles {
   readonly atoms: Map<
     string,
-    { source: string; externals: readonly string[]; signature?: CSignature }
+    { source: string; externals: readonly string[]; signature?: CSignature; calls?: CCalls }
   >;
   readonly units: ShavedUnit[];
   readonly refused: string[];
@@ -355,7 +362,7 @@ export function shaveCFiles(
   const unwound = cxx && files.some(hasHandler);
   const atoms = new Map<
     string,
-    { source: string; externals: readonly string[]; signature?: CSignature }
+    { source: string; externals: readonly string[]; signature?: CSignature; calls?: CCalls }
   >();
   const units: ShavedUnit[] = [];
   const refused: string[] = [];

@@ -2689,6 +2689,22 @@ export interface UnitTypes {
   readonly cxx?: CxxUnit;
   /** Told the function's C signature as it is raised (see CSignature). */
   readonly signature?: (s: CSignature) => void;
+  /** Told the C signatures of what it calls that is not raised with it (see CCalls). */
+  readonly calls?: (c: CCalls) => void;
+}
+
+/**
+ * The C signatures of what a raised function calls that is not raised with it, for a backend
+ * that calls at the C ABI (#2153). Not part of the atom's text, so not of its identity.
+ */
+export interface CCalls {
+  /** Each external it calls or takes the address of (a C library function's), by its name. */
+  readonly externals?: Readonly<Record<string, CSignature>>;
+  /**
+   * Each call through a function pointer in its text (`__ykFnAt(..)(..)`), in the text's order:
+   * the pointee's signature (a method's, `method`, its object first); undefined where unknown.
+   */
+  readonly indirect?: readonly (CSignature | undefined)[];
 }
 
 /**
@@ -3559,6 +3575,70 @@ function emissionOrder(fn: ClangNode): Map<ClangNode, number> {
   return out;
 }
 
+/** The function being raised's calls' signatures (see CCalls), while it is raised. */
+let callSigs: { externals: Map<string, CSignature>; indirect: CSignature[] } | undefined;
+/**
+ * A call through a function pointer, `__ykFnAt(addr)`, marked with its signature for CCalls:
+ * the mark, a comment, is taken out of the text when the function is done.
+ */
+function markedFnAt(addr: string, sig: CSignature | undefined): string {
+  if (callSigs === undefined || sig === undefined) return `__ykFnAt(${addr})`;
+  callSigs.indirect.push(sig);
+  return `__ykFnAt(/*ykSig:${callSigs.indirect.length - 1}*/${addr})`;
+}
+/**
+ * A function type's signature, by its spelling (a pointer's, `int (*)(int)`, or a member
+ * pointer's, `int (C::*)(int)`: its pointee's): each type by its kind, a reference a pointer, as
+ * a raised function's own; a variadic one's fixed parameters. Undefined when not a function type.
+ */
+function fnTypeSignature(spelled: string, method = false): CSignature | undefined {
+  const t = spelled.replace(/\(\s*(?:[\w:<>, ]+::)?\*\s*(?:const\s*)?\)/, "").trim();
+  const bare = t.replace(/\s*noexcept\b.*$/, "").replace(/(?:\s*(?:const|volatile|&&?))+\s*$/, "");
+  const m = /\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$/.exec(bare);
+  if (m === null) return undefined;
+  const list = (m[1] as string).replace(/,?\s*\.\.\.\s*$/, "").trim();
+  const kindOf = (x: string): string => {
+    if (/&&?$/.test(x.trim())) return "ptr";
+    try {
+      return parseType(x).k;
+    } catch {
+      return "?";
+    }
+  };
+  const params = list === "" || list === "void" ? [] : splitTemplateArgs(list);
+  return { params: params.map(kindOf), ret: kindOf(returnTypeOf(bare)), method, spelled: t };
+}
+/** A function's signature, by its declaration (an external's: see CCalls). */
+function declSignature(d: ClangNode): CSignature | undefined {
+  const spelled = d.type?.desugaredQualType ?? d.type?.qualType ?? "";
+  const sig = fnTypeSignature(spelled);
+  return sig === undefined ? undefined : { ...sig, spelled: d.type?.qualType ?? spelled };
+}
+/** An external's signature, for CCalls. */
+function noteExternal(name: string, sig: CSignature | undefined): void {
+  if (callSigs !== undefined && sig !== undefined && !callSigs.externals.has(name))
+    callSigs.externals.set(name, sig);
+}
+const ABORT_SIGNATURE: CSignature = {
+  params: [],
+  ret: "void",
+  method: false,
+  spelled: "void (void)",
+};
+/** A deleting or complete destructor through a vtable, or a thrown object's drop function. */
+const DESTRUCTOR_SIGNATURE: CSignature = {
+  params: [],
+  ret: "void",
+  method: true,
+  spelled: "void ()",
+};
+const DROP_SIGNATURE: CSignature = {
+  params: ["ptr"],
+  ret: "void",
+  method: false,
+  spelled: "void (void *)",
+};
+
 export function raiseCFunction(
   fn: ClangNode,
   resolve: CalleeResolver,
@@ -3579,8 +3659,23 @@ export function raiseCFunction(
   const savedFn = raisingFn;
   raisingFn = fn;
   localTypedefs.clear();
+  const savedCalls = callSigs;
+  callSigs = { externals: new Map(), indirect: [] };
   try {
-    const source = raiseBody(fn, resolve, externals, resolveGlobal, types.static);
+    const marked = raiseBody(fn, resolve, externals, resolveGlobal, types.static);
+    // (Each call through a pointer's signature, by its place in the text: the marks taken out.)
+    const indirect: (CSignature | undefined)[] = [];
+    const sigs = callSigs.indirect;
+    const source = marked.replace(/__ykFnAt\((?:\/\*ykSig:(\d+)\*\/)?/g, (_, k?: string) => {
+      indirect.push(k === undefined ? undefined : sigs[Number(k)]);
+      return "__ykFnAt(";
+    });
+    const ext = [...callSigs.externals].filter(([n]) => externals.has(n));
+    if (types.calls !== undefined && (ext.length > 0 || indirect.some((x) => x !== undefined)))
+      types.calls({
+        ...(ext.length > 0 ? { externals: Object.fromEntries(ext) } : {}),
+        ...(indirect.some((x) => x !== undefined) ? { indirect } : {}),
+      });
     if (types.signature !== undefined) {
       const params = (fn.inner ?? []).filter((c) => c.kind === "ParmVarDecl");
       const method =
@@ -3695,6 +3790,7 @@ export function raiseCFunction(
     [unitEnumValue, unitOffsetOf, unitCxx] = savedEnum;
     unitAsmText = savedAsm;
     raisingFn = savedFn;
+    callSigs = savedCalls;
     localTypedefs.clear();
     localScopes = [];
   }
@@ -5008,6 +5104,7 @@ function raiseBody(
           const there = outside(d.id);
           if (there !== undefined) return `__ykFnAddr(${there})`;
           externals.add(d.name ?? "");
+          noteExternal(d.name ?? "", declSignature(d));
           return `__ykFnAddr(${ident(d.name ?? "")})`;
         }
         // A static member function as a value (`umtx_initOnce(initOnce, CollationRoot::load, ..)`):
@@ -5503,7 +5600,7 @@ function raiseBody(
         const slot = t.to.k === "rec" ? unitCxx?.deletingSlotOf(t.to.name) : undefined;
         if (slot !== undefined) {
           const vt = `__ykBigToF64(__ykI64(__ykLoad64(${p})))`;
-          gone = `__ykFnAt(__ykBigToF64(__ykI64(__ykLoad64(${vt} + ${8 * slot}))))(${p})`;
+          gone = `${markedFnAt(`__ykBigToF64(__ykI64(__ykLoad64(${vt} + ${8 * slot})))`, DESTRUCTOR_SIGNATURE)}(${p})`;
         } else {
           // (A class's own operator delete, called with the object's size when it takes one.)
           const ownDelete = (e as { operatorDeleteDecl?: ClangNode }).operatorDeleteDecl;
@@ -5562,6 +5659,7 @@ function raiseBody(
         if (o.k !== "mem") throw new RaiseCError("a dynamic_cast of an object not in memory");
         const r = temp({ k: "f64" });
         externals.add("abort");
+        noteExternal("abort", ABORT_SIGNATURE);
         return `(((${r} = __ykDynCast(${o.addr}, ${ti})) === 0) ? (abort(), 0) : ${r})`;
       }
       // A throw (C++; no handler is raised): the program ends, as an uncaught exception does.
@@ -5569,6 +5667,7 @@ function raiseBody(
       case "CXXThrowExpr":
         if (unwinding) return `(() => { ${throwLines(e).join(" ")} })()`;
         externals.add("abort");
+        noteExternal("abort", ABORT_SIGNATURE);
         return "abort()";
       // A method call (C++): the object's address, then the arguments.
       case "CXXMemberCallExpr": {
@@ -5586,7 +5685,11 @@ function raiseBody(
             self = p.addr;
           }
           const o = temp({ k: "f64" });
-          return `((${o} = ${self}), __ykFnAt(${expr(rhs)})(${[...ret.slot(), o, ...kids.slice(1).map(argOf)].join(", ")}))`;
+          const pointee = fnTypeSignature(
+            rhs.type?.desugaredQualType ?? rhs.type?.qualType ?? "",
+            true,
+          );
+          return `((${o} = ${self}), ${markedFnAt(expr(rhs), pointee)}(${[...ret.slot(), o, ...kids.slice(1).map(argOf)].join(", ")}))`;
         }
         if (m.kind !== "MemberExpr") throw new RaiseCError(`a method call through ${m.kind}`);
         const base = (m.inner ?? [])[0] as ClangNode;
@@ -5679,6 +5782,7 @@ function raiseBody(
         // libstdc++'s throws and failed assertions: the program ends (no handler is raised).
         if (/^(__throw_\w+|__glibcxx_assert_fail)$/.test(name)) {
           externals.add("abort");
+          noteExternal("abort", ABORT_SIGNATURE);
           return "abort()";
         }
         // SSE2's and SSSE3's integer intrinsics (ada's, simdutf's and Node's zlib's fast paths):
@@ -5817,7 +5921,10 @@ function raiseBody(
           return { callArgs: [...args.slice(0, fixed), area], pack, area };
         };
         if (!direct && ct.k === "ptr" && ct.to.k === "fn") {
-          const at = `__ykFnAt(${expr(k0)})`;
+          const at = markedFnAt(
+            expr(k0),
+            fnTypeSignature(k0.type?.desugaredQualType ?? k0.type?.qualType ?? ""),
+          );
           // (Variadic through the pointer, `(ERR_new(), .., ERR_set_error)(lib, r, fmt, ..)`: as a
           // direct call packs them.)
           const fixedThere = variadicParams(k0.type?.desugaredQualType ?? k0.type?.qualType ?? "");
@@ -5859,8 +5966,11 @@ function raiseBody(
           const back = wide(R) ? out : `__ykNumToBig(${out})`;
           return `((${exact} = ${big(kids[1] as ClangNode)} ${checked} ${big(kids[2] as ClangNode)}), (${out} = ${narrowed}), ${storeAt(expr(kids[3] as ClangNode), R, out)}, ${back} !== ${exact})`;
         }
-        if (callee.kind === "UnaryOperator" && callee.opcode === "*")
-          return `__ykFnAt(${expr((callee.inner as ClangNode[])[0] as ClangNode)})(${[...ret.slot(), ...viaPointer()].join(", ")})`;
+        if (callee.kind === "UnaryOperator" && callee.opcode === "*") {
+          const fp = (callee.inner as ClangNode[])[0] as ClangNode;
+          const pointee = fnTypeSignature(fp.type?.desugaredQualType ?? fp.type?.qualType ?? "");
+          return `${markedFnAt(expr(fp), pointee)}(${[...ret.slot(), ...viaPointer()].join(", ")})`;
+        }
         if (d === undefined || d.kind === "VarDecl" || d.kind === "ParmVarDecl")
           throw new RaiseCError(`a call of ${callee.kind}`);
         // (A class's own `operator new` is its member, raised: not the global one.)
@@ -5892,7 +6002,10 @@ function raiseBody(
         });
         const there = key === undefined ? outside(d.id) : undefined;
         const target = key ?? there ?? ident(name);
-        if (key === undefined && there === undefined) externals.add(name);
+        if (key === undefined && there === undefined) {
+          externals.add(name);
+          noteExternal(name, declSignature(d));
+        }
         // C++: an argument bound to a reference parameter is its object's address; a default
         // argument, the callee's.
         // (A record or array argument written at the call is `args`' own: raised once, its
@@ -7058,7 +7171,7 @@ function raiseBody(
     const obj = temp({ k: "f64" });
     const k = temp({ k: "f64" });
     const word = (a: string): string => `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
-    const gone = `((${k} = ${word(`${caught} + 16`)}) > 0 ? __ykFnAt(${word(`${word(obj)} + 8 * (${k} - 1)`)})(${obj}) : (${k} = ${word(`${caught} + 56`)}) !== 0 ? __ykFnAt(${k})(${obj}) : __ykFree(${obj})), __ykFree(${caught} - 16)`;
+    const gone = `((${k} = ${word(`${caught} + 16`)}) > 0 ? ${markedFnAt(word(`${word(obj)} + 8 * (${k} - 1)`), DESTRUCTOR_SIGNATURE)}(${obj}) : (${k} = ${word(`${caught} + 56`)}) !== 0 ? ${markedFnAt(k, DROP_SIGNATURE)}(${obj}) : __ykFree(${obj})), __ykFree(${caught} - 16)`;
     push("try");
     stmt(block);
     push(`catch (${caught}) {`);
@@ -7857,6 +7970,12 @@ function raiseBody(
         push(`${leaf} = ${expr(leafOf)} >>> 0;`);
         push(`${sub} = ${subOf === undefined ? "0" : `${expr(subOf)} >>> 0`};`);
         externals.add("__yk_cpuid");
+        noteExternal("__yk_cpuid", {
+          params: ["u32", "u32", "i32"],
+          ret: "u32",
+          method: false,
+          spelled: "unsigned int (unsigned int, unsigned int, int)",
+        });
         kids.slice(0, 4).forEach((out, reg) => {
           const t = typeOf(out);
           push(
@@ -8639,6 +8758,7 @@ function raiseBody(
   let raised = [...entry, ...lines];
   if (unwinding && nonThrowing(fn.type?.qualType ?? "")) {
     externals.add("abort");
+    noteExternal("abort", ABORT_SIGNATURE);
     raised = [
       "try {",
       ...raised,
@@ -8936,6 +9056,8 @@ export interface ShavedUnit {
       readonly externals: readonly string[];
       /** Its C signature (a function raised, not one written). */
       readonly signature?: CSignature;
+      /** The signatures of what it calls that is not raised with it (see CCalls). */
+      readonly calls?: CCalls;
     }
   >;
   readonly refused: ReadonlyMap<string, string>;
@@ -12479,7 +12601,10 @@ function shaveUnit(
       [unitTypedef, unitLayout, unitLongDouble64, unitEnumValue, unitOffsetOf] = saved;
     }
   }
-  const atoms = new Map<string, { source: string; externals: string[]; signature?: CSignature }>();
+  const atoms = new Map<
+    string,
+    { source: string; externals: string[]; signature?: CSignature; calls?: CCalls }
+  >();
   const synthesized = new Set<string>(); // atoms written, not raised (a class's destructors)
   /** An atom written, not raised, by its name (a new one's, if a raised atom has it). */
   const synthAtom = (name: string, source: string): string => {
@@ -12520,6 +12645,7 @@ function shaveUnit(
       raising = fn;
       try {
         let signature: CSignature | undefined;
+        let calls: CCalls | undefined;
         const source = raiseCFunction(fn, resolve, externals, resolveGlobal, {
           typedef,
           layout,
@@ -12532,11 +12658,15 @@ function shaveUnit(
           signature: (s) => {
             signature = s;
           },
+          calls: (c) => {
+            calls = c;
+          },
         });
         atoms.set(key, {
           source,
           externals: [...externals],
           ...(signature !== undefined ? { signature } : {}),
+          ...(calls !== undefined ? { calls } : {}),
         });
       } catch (e) {
         // (A machine out of a resource, a full disk while a layout is dumped, is not a refusal of
