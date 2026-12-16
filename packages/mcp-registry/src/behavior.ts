@@ -334,7 +334,7 @@ export function loadFunction(
 }
 
 /** Which parameters of `function name(...)` in TypeScript source are declared `bigint`. */
-function declaredBigints(code: string, name: string): boolean[] | undefined {
+export function declaredBigints(code: string, name: string): boolean[] | undefined {
   const m = new RegExp(`\\bfunction\\s+${name.replace(/\$/g, "\\$")}\\s*\\(([^)]*)\\)`).exec(code);
   if (m === null || (m[1] as string).trim() === "") return undefined;
   const flags = (m[1] as string).split(",").map((p) => /:\s*bigint\s*$/.test(p.trim()));
@@ -761,6 +761,11 @@ export interface BehaviorEntry {
 export interface StoredFile {
   readonly js: string;
   readonly deps: Readonly<Record<string, string>>;
+  /**
+   * A raised C unit's file (#2130): which parameters of each definition are 64-bit integers,
+   * passed as BigInt (the C adapter's; the stored code has no types to read them from).
+   */
+  readonly bigints?: Readonly<Record<string, readonly boolean[]>>;
 }
 
 export interface BehaviorIndex {
@@ -827,6 +832,10 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
       };
       const m = load(sourceFile);
       picked = { ...(m.__picked ?? {}), __exports: m.exports, __context: context };
+      // A C unit's file (#2130): its memory helpers, for the C adapter.
+      const p = m.__picked ?? {};
+      if (typeof p.ykBytes === "function" && typeof p.ykRead === "function")
+        (context as { __ykC?: unknown }).__ykC = { put: p.ykBytes, read: p.ykRead };
     } catch {
       picked = null;
     }
@@ -839,7 +848,13 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
       ? picked.__exports
       : undefined);
   if (!picked || typeof fn !== "function") return null;
-  return { context: picked.__context as vm.Context, fn, arity: (fn as () => void).length };
+  const bigints = files[sourceFile]?.bigints?.[name];
+  return {
+    context: picked.__context as vm.Context,
+    fn,
+    arity: (fn as () => void).length,
+    ...(bigints !== undefined ? { bigints } : {}),
+  };
 }
 
 /**
@@ -881,7 +896,7 @@ export function bundleStored(
         `    ${JSON.stringify(path)}: [function (exports, require, module) {\n${files[path]?.js}\n    }, ${JSON.stringify(files[path]?.deps ?? {})}],`,
     )
     .join("\n");
-  return [
+  const bundle = [
     `// ${name}, from ${sourceFile}: the published package's own code, bundled by yakcc with every`,
     "// file it requires. It imports nothing.",
     `const ${name}${t(": (...args: any[]) => any", "")} = (() => {`,
@@ -906,6 +921,32 @@ export function bundleStored(
       : `  return load(${JSON.stringify(sourceFile)}).__picked[${JSON.stringify(name)}];`,
     "})();",
   ].join("\n");
+  // A raised C unit's file (#2130): the root and the unit's memory helpers, from one load, so
+  // the bytes ykBytes copies in are in the memory the root reads.
+  const c =
+    !fileExport &&
+    name !== "ykBytes" &&
+    name !== "ykRead" &&
+    /"ykBytes":/.test(files[sourceFile]?.js ?? "") &&
+    /"ykRead":/.test(files[sourceFile]?.js ?? "");
+  if (!c) return bundle;
+  return bundle
+    .replace(
+      `const ${name}${t(": (...args: any[]) => any", "")} = (() => {`,
+      `const __ykUnit${t(": Record<string, any>", "")} = (() => {`,
+    )
+    .replace(
+      `  return load(${JSON.stringify(sourceFile)}).__picked[${JSON.stringify(name)}];\n})();`,
+      [
+        `  return load(${JSON.stringify(sourceFile)}).__picked;`,
+        "})();",
+        `const ${name}${t(": (...args: any[]) => any", "")} = __ykUnit[${JSON.stringify(name)}];`,
+        "/** Bytes copied into the C memory: their address, for a pointer parameter. */",
+        `const ykBytes${t(": (bytes: Uint8Array | readonly number[]) => number", "")} = __ykUnit.ykBytes;`,
+        "/** The bytes at an address in the C memory, copied out. */",
+        `const ykRead${t(": (address: number, length: number) => Uint8Array", "")} = __ykUnit.ykRead;`,
+      ].join("\n"),
+    );
 }
 
 /** Validate a parsed behavior index (shape only). */

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { EmbeddingProvider } from "@yakcc/contracts";
+import { loadStored } from "@yakcc/mcp-registry/behavior";
 import { openRegistry } from "@yakcc/registry";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
@@ -78,5 +79,20 @@ describe.skipIf(!tools)("yakcc emit of a C root whose statics name functions (#2
     };
     // twice(5) + 7, thrice(5) + 9, as the C gives.
     expect([m.apply_op(0, 5), m.apply_op(1, 5), m.apply_op(2, -4)]).toEqual([17, 25, -1]);
+  });
+
+  it("stores the unit's roots as one module file the module tools run (#2130 ask 5)", async () => {
+    const r = await openRegistry(registry, { embeddings });
+    const fragment = (await r.listBehavior?.("ops.c"))?.[0];
+    await r.close();
+    expect(fragment, "no module file stored").toBeDefined();
+    const files = JSON.parse(fragment?.files ?? "{}");
+    expect(Object.keys(files)).toEqual(["ops.c/ops.c"]);
+    const loaded = loadStored({ version: 1, entries: [], files }, "ops.c/ops.c", "apply_op");
+    expect(loaded).not.toBeNull();
+    const run = loaded?.fn as (i: number, x: number) => number;
+    expect([run(0, 5), run(1, 5)]).toEqual([17, 25]);
+    // Its memory helpers, for the C adapter.
+    expect(typeof (loaded?.context as { __ykC?: { put?: unknown } }).__ykC?.put).toBe("function");
   });
 });

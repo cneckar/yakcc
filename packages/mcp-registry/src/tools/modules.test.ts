@@ -1382,6 +1382,34 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect(isCRoot({ sourceFile: "lib/index.js" })).toBe(false);
   });
 
+  it("writes a stored C unit's root with the unit's ykBytes and ykRead, over one memory (#2130)", () => {
+    const js = [
+      "const M = new Uint8Array(256); let top = 16;",
+      "const ykBytes = (b) => { const a = top; M.set(b, a); top += b.length; return a; };",
+      "const ykRead = (a, n) => M.slice(a, a + n);",
+      "function sum_bytes(p, n) { let s = 0n; for (let i = 0; i < Number(n); i++) s += BigInt(M[p + i]); return s; }",
+      "module.exports = { ykBytes, ykRead, sum_bytes };",
+      'module.__picked = { "ykBytes": ykBytes, "ykRead": ykRead, "sum_bytes": sum_bytes };',
+    ].join("\n");
+    const index = {
+      version: 1 as const,
+      entries: [],
+      files: { "u.c/u.c": { js, deps: {}, bigints: { sum_bytes: [false, true] } } },
+    };
+    const code = bundleStored(index, "u.c/u.c", "sum_bytes", "js");
+    expect(code).not.toBeNull();
+    const out = vm.runInNewContext(
+      `${code}\nconst b = ykBytes([1, 2, 250]); String(sum_bytes(b, 3n)) + " " + Array.from(ykRead(b, 3)).join(",");`,
+    );
+    expect(out).toBe("253 1,2,250");
+    // Run on examples behind the C adapter, its 64-bit length from the stored file.
+    const loaded = loadStored(index, "u.c/u.c", "sum_bytes");
+    expect(loaded?.bigints).toEqual([false, true]);
+    expect(
+      runWithAdapters(loaded as NonNullable<typeof loaded>, [{ args: ["hi"], returns: 209 }]),
+    ).toMatchObject({ passed: 1, total: 1 });
+  });
+
   it("never rules a module out for 'time', which the index says for any use of Date", () => {
     expect(outsideEffects("uses time", [])).toEqual([]);
     expect(outsideEffects("uses node:crypto, time", [])).toEqual(["node:crypto"]);
