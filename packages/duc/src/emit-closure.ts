@@ -959,8 +959,11 @@ function loaderText(
         : `${JSON.stringify(s)}: ${m}`,
     )
     .join(", ");
-  // Its `require`: the one shared function over its table (#1958).
-  const requiresTable = Object.keys(requires).length > 0 || /\brequire\b/.test(text);
+  // Its `require`: the one shared function over its table (#1958), where it reads `require` free
+  // (not `freeModule.require`, not in a string).
+  const requiresTable =
+    Object.keys(requires).length > 0 ||
+    /(?<![.\w$])require\b/.test(text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""'));
   return [
     `function ${name}(): { exports: any; b: any } {`,
     `  const __yk_cached = __yk_modules[${JSON.stringify(name)}];`,
@@ -1075,10 +1078,12 @@ function hoistedText(
       "ts",
       `${name} declares ${wrapper}, the CommonJS wrapper's own name`,
     );
+  // Its code, its strings' contents left out (lodash's template source holds `"var __t"`).
+  const code = text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
   // A `var` would be the file's, not the block's.
-  if (/\bvar\s/.test(text)) throw new ClosureEmitError("ts", `${name} declares a var`);
+  if (/\bvar\s/.test(code)) throw new ClosureEmitError("ts", `${name} declares a var`);
   // Its `require` calls are written as their modules: `require` read any other way has no loader.
-  if (/(?<![.\w$])require\b/.test(text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""')))
+  if (/(?<![.\w$])require\b/.test(code))
     throw new ClosureEmitError("ts", `${name} reads \`require\` other than as a call`);
   const local = (n: string): string => (n === "default" ? "__yakccExportDefault" : n);
   const read = declares.filter((n) => readable.has(n));

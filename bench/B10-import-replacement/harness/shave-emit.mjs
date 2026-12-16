@@ -424,7 +424,9 @@ async function check(taskId, emitted, pkgOf) {
         const t = make({ limit: 2, interval: 50 })((x) => x * 2);
         const t0 = Date.now();
         const r = await Promise.all([1, 2, 3, 4].map(t));
-        return { r, slow: Date.now() - t0 >= 50 };
+        // Waited for the window: a timer of 50 ms can fire when Date.now() has moved 49 (its
+        // milliseconds are rounded); unthrottled, the four calls take about 1.
+        return { r, slow: Date.now() - t0 >= 40 };
       };
       const [a, b] = [await run(emitted.pThrottle), await run(pThrottle)];
       cases.push({ label: "4 calls, 2 per 50 ms", ok: same(a, b), emitted: a, pkg: b });
@@ -595,7 +597,24 @@ async function armBFunction(taskId) {
   const to = join(BENCH, "tmp", "arm-b-run", `${taskId}.mjs`);
   mkdirSync(dirname(to), { recursive: true });
   writeFileSync(to, js);
-  return (await import(`${pathToFileURL(to).href}?${Date.now()}`))[fn];
+  try {
+    return (await import(`${pathToFileURL(to).href}?${Date.now()}`))[fn];
+  } catch (e) {
+    // Node's ES loader names a CommonJS module's exports only where it can find them in its text
+    // (lodash's UMD file it cannot). The task then means what TypeScript compiles it to: CommonJS
+    // with esModuleInterop, where `import { k } from "p"` reads `require("p").k`.
+    if (!(e instanceof SyntaxError) || !/Named export .* not found/.test(e.message)) throw e;
+    const cjs = TS.transpileModule(code, {
+      compilerOptions: {
+        module: TS.ModuleKind.CommonJS,
+        target: TS.ScriptTarget.ES2022,
+        esModuleInterop: true,
+      },
+    }).outputText;
+    const toCjs = to.replace(/\.mjs$/, ".cjs");
+    writeFileSync(toCjs, cjs);
+    return createRequire(toCjs)(toCjs)[fn];
+  }
 }
 
 /**
@@ -651,7 +670,9 @@ async function checkTask(taskId, a, b, pkgOf) {
         const t = f((x) => x * 2, 2, 50);
         const t0 = Date.now();
         const r = await Promise.all([1, 2, 3, 4].map(t));
-        return { r, slow: Date.now() - t0 >= 50 };
+        // Waited for the window: a timer of 50 ms can fire when Date.now() has moved 49 (its
+        // milliseconds are rounded); unthrottled, the four calls take about 1.
+        return { r, slow: Date.now() - t0 >= 40 };
       });
       break;
     case "parse-rfc3339-datetime":
@@ -771,13 +792,14 @@ async function main() {
     console.log(
       `\n[${id}] ${byTask ? `the task's ${rootName} over ${t.pkg}` : `${t.pkg} › ${t.root}`}`,
     );
-    // Rooted at the task, a package shaved in part is shaved over what the task's import loads.
+    // Rooted at the task, a package shaved in part is shaved over what the task's import loads:
+    // the build Node's ES `import` gives (the shave links an ES import to it, #2159).
     const entries =
       byTask && t.entries !== undefined
         ? [
             relative(
               realpathSync(join(NODE_MODULES, t.pkg)),
-              realpathSync(createRequire(join(NODE_MODULES, "x.js")).resolve(t.pkg)),
+              realpathSync(fileURLToPath(import.meta.resolve(t.pkg))),
             ),
           ]
         : t.entries;
