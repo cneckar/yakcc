@@ -3,8 +3,9 @@
 import { describe, expect, it } from "vitest";
 import { knownHelper } from "./helpers.js";
 import { liftAtom } from "./lift.js";
-import { type CalleeResolver, purityOf } from "./purity.js";
+import { type CallSummary, type CalleeResolver, purityOf } from "./purity.js";
 import { packGraph } from "./store.js";
+import type { DucGraph, DucNode } from "./types.js";
 
 const TYPEOF =
   'function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }';
@@ -90,4 +91,70 @@ describe("purityOf (#2022 rule 7)", () => {
       s === "make" || s === "each" ? { writes: [] } : undefined;
     for (const src of refused) expect(purity(src, lenient).pure, src).toBe(false);
   });
+
+  it("a function a module makes: its captures are module state; a cell's helper is called through it", () => {
+    // validator 13.15's util/merge.js as it ships: `_typeof` reassigns its own binding, so the module
+    // keeps it in a cell that `merge` captures.
+    const module = liftAtom(`"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = merge;
+${TYPEOF}
+function merge() {
+  var obj = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+  var defaults = arguments.length > 1 ? arguments[1] : undefined;
+  if (_typeof(obj) !== 'object' || obj === null) { obj = {}; }
+  for (var key in defaults) { if (typeof obj[key] === 'undefined') { obj[key] = defaults[key]; } }
+  return obj;
+}
+module.exports = exports.default;
+module.exports.default = exports.default;
+`);
+    const { node, cells } = madeIn(module, "merge");
+    expect(cells.get(0)).toMatchObject({ writes: [] });
+    expect(
+      purityOf(node.closure as DucGraph, () => undefined, { count: 1, called: new Map(), cells }),
+    ).toEqual({ pure: true, writes: [0] });
+    // Without the cell's helper established, calling through it is not.
+    expect(
+      purityOf(node.closure as DucGraph, () => undefined, { count: 1, called: new Map() }).pure,
+    ).toBe(false);
+  });
+
+  it("a capture read as data, or written, is module state and fails", () => {
+    for (const src of [
+      "var limit = 3; function f(a) { return a.length > limit; } exports.f = f; limit = 4;",
+      "var seen = {}; function f(a) { seen[a] = true; return a; } exports.f = f;",
+    ]) {
+      const { node } = madeIn(liftAtom(src), "f");
+      expect(
+        purityOf(node.closure as DucGraph, () => undefined, {
+          count: node.inputs.length,
+          called: new Map(),
+        }).pure,
+        src,
+      ).toBe(false);
+    }
+  });
 });
+
+/** The closure node a module makes under `name`, and the helpers held in the cells it captures. */
+function madeIn(
+  module: DucGraph,
+  name: string,
+): { node: DucNode; cells: Map<number, CallSummary> } {
+  const producer = new Map(module.nodes.flatMap((n) => n.outputs.map((v) => [v, n] as const)));
+  const node = module.nodes.find((n) => n.closure !== undefined && n.name === name) as DucNode;
+  const cells = new Map<number, CallSummary>();
+  node.inputs.forEach((v, i) => {
+    if (producer.get(v)?.label !== 'object:["value"]') return;
+    const assigned = module.nodes
+      .filter((w) => w.label === ".value=" && w.inputs[0] === v)
+      .map((w) => producer.get(w.inputs[1] as never)?.closure);
+    const helper =
+      assigned.length === 1 && assigned[0] !== undefined
+        ? knownHelper(packGraph(assigned[0]).identity)
+        : undefined;
+    if (helper !== undefined) cells.set(i, helper);
+  });
+  return { node, cells };
+}
