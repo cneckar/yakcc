@@ -790,12 +790,28 @@ export interface Audit {
  * is *present*: the closure follows only the references the root's atoms make, so what is present
  * is what its calls reach; telling the two apart needs an analysis of which branches run.
  */
-export async function auditRoot(registry: Registry, root: GraphRootRef): Promise<Audit> {
+export async function auditRoot(
+  registry: Registry,
+  given: GraphRootRef,
+  options: { readonly substitutions?: ReadonlyMap<string, string> } = {},
+): Promise<Audit> {
   const open: { symbol: string; kind: string }[] = [];
-  const closure = await collectClosure(registry, [root], {
+  // With substitutions (`yakcc audit --improved`), the closure the improved root collects: a root
+  // that is itself replaced is audited as its replacement.
+  const replaced = options.substitutions?.get(given.graphRoot);
+  const root: GraphRootRef =
+    replaced !== undefined
+      ? {
+          specHash:
+            (await registry.findDucImplementationsByRoot(replaced))[0]?.specHash ?? given.specHash,
+          graphRoot: replaced,
+        }
+      : given;
+  const closure = await collectClosure(registry, [given], {
     onHoles: (hs) => {
       for (const h of hs) open.push({ symbol: h.symbol, kind: h.kind });
     },
+    ...(options.substitutions !== undefined ? { substitutions: options.substitutions } : {}),
   });
   // The root itself, too: a function read from its module (#1651) is in its closure as its module's
   // atom, under the module's root, and a finding against the function is a finding against the root.

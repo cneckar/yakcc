@@ -84,7 +84,7 @@ type RegistryView = Pick<
   | "getDucContract"
   | "getBlock"
 > &
-  Partial<Pick<Registry, "listRootNames" | "listDucModules">>;
+  Partial<Pick<Registry, "listRootNames" | "listDucModules" | "findDucImplementationsByRoot">>;
 
 /** The diamonds a graph reads, its closures' included. */
 function diamondsOf(g: DucGraph): { symbol: string; reason: string; spec?: string }[] {
@@ -780,6 +780,26 @@ export interface CollectOptions {
    * emit, which cannot lower a reference to nothing.
    */
   readonly onHoles?: (holes: readonly ClosureHole[]) => void;
+  /**
+   * Graph roots to collect in place of others (#1694 phase 2, improvements taken): wherever the
+   * closure would take the implementation `improves` (a root given, or one a link chooses), it takes
+   * the stored implementation of `by`. Only a function's graph is replaced by a function's; a module,
+   * or a statement of one, as either side is refused (SubstitutionError): its names and its record
+   * would have to be replaced with it, which is not built.
+   */
+  readonly substitutions?: ReadonlyMap<string, string>;
+}
+
+/** A substitution the closure cannot make, with the reason. */
+export class SubstitutionError extends Error {
+  constructor(
+    readonly improves: string,
+    readonly by: string,
+    reason: string,
+  ) {
+    super(`cannot take ${by.slice(0, 12)} in place of ${improves.slice(0, 12)}: ${reason}`);
+    this.name = "SubstitutionError";
+  }
 }
 
 /**
@@ -1592,7 +1612,8 @@ export async function collectClosure(
     for (const [symbol, spec] of own ? [] : [...refs.linked].sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (spec === row.specHash || imported.has(symbol)) continue;
       // A root's contract is the root's implementation, not one chosen.
-      const impl = fixed.get(spec) ?? chosen(await implementationsOf(registry, spec));
+      const picked = fixed.get(spec) ?? chosen(await implementationsOf(registry, spec));
+      const impl = picked !== undefined ? ((await substituteFor(picked)) ?? picked) : undefined;
       if (impl === undefined) {
         holes.push({ atom: self, symbol, kind: "unimplemented", spec });
         continue;
@@ -1696,6 +1717,35 @@ export async function collectClosure(
     return s !== undefined ? { signature: s } : {};
   };
 
+  /** The stored implementation of a graph root that substitutes for another, and its graph. */
+  const substituteFor = async (a: { row: DucImplementationRow; graph: DucGraph }): Promise<
+    { row: DucImplementationRow; graph: DucGraph } | undefined
+  > => {
+    const to = options.substitutions?.get(a.row.graphRoot);
+    if (to === undefined || to === a.row.graphRoot) return undefined;
+    let rows: readonly DucImplementationRow[] =
+      (await registry.findDucImplementationsByRoot?.(to)) ?? [];
+    if (rows.length === 0) {
+      const found: DucImplementationRow[] = [];
+      for (const spec of await registry.enumerateDucSpecs())
+        if ((await registry.listDucImplementations(spec)).includes(to)) {
+          const r = await registry.getDucImplementation(spec, to);
+          if (r !== null) found.push(r);
+        }
+      rows = found;
+    }
+    const [b] = rows;
+    if (b === undefined) throw new SubstitutionError(a.row.graphRoot, to, "it is not stored");
+    const graph = graphOf(b);
+    if (declaredNamesOf(a.graph) !== undefined || declaredNamesOf(graph) !== undefined)
+      throw new SubstitutionError(
+        a.row.graphRoot,
+        to,
+        "one of them is a module or a module's statement; only a function's graph is replaced",
+      );
+    return { row: b, graph };
+  };
+
   const rows: { row: DucImplementationRow; graph: DucGraph }[] = [];
   const fixed = new Map<string, { row: DucImplementationRow; graph: DucGraph }>();
   const moduleExports: string[] = [];
@@ -1704,9 +1754,11 @@ export async function collectClosure(
   // `Ajv2020`). Exported under its own name, not as module statements of their own.
   const definitions = new Set<string>();
   for (const r of roots) {
-    const row = await registry.getDucImplementation(r.specHash, r.graphRoot);
-    if (row === null) throw new Error(`no implementation ${r.specHash}:${r.graphRoot}`);
-    const entry = { row, graph: graphOf(row) };
+    const given = await registry.getDucImplementation(r.specHash, r.graphRoot);
+    if (given === null) throw new Error(`no implementation ${r.specHash}:${r.graphRoot}`);
+    const asGiven = { row: given, graph: graphOf(given) };
+    const entry = (await substituteFor(asGiven)) ?? asGiven;
+    const row = entry.row;
     // A root that is a statement of a module stored as its statements (#1958): its module keeps
     // it, and it is exported under the names it binds, read from the module.
     const self = { specHash: row.specHash, graphRoot: row.graphRoot };
