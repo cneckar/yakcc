@@ -914,9 +914,11 @@ describe("collectClosure (#1651)", () => {
     writeFileSync(file, text);
     const out = (await import(pathToFileURL(file).href)) as { r: number };
     expect(out.r).toBe(21);
-    // `n` alone is a getter: `eu` is written as the block runs, so its value at the end is its value.
-    expect(text.match(/Object\.defineProperties/g)).toHaveLength(1);
-    expect(text).not.toMatch(/"eu": \{ get/);
+    // `n` alone is a getter: `eu` is written as the block runs, so its value at the end is its value,
+    // and the namespace's member for it is that value.
+    expect(text.match(/Object\.defineProperties\(module_[0-9a-f]+\.b/g)).toHaveLength(1);
+    expect(text).toMatch(/"n": \{ get: \(\) => module_[0-9a-f]+\.b\["n"\], enumerable: true \}/);
+    expect(text).toMatch(/"eu": \{ value: module_[0-9a-f]+\.b\["eu"\], enumerable: true \}/);
     // An import is read once its exporter has run: `n` would be 0, where Node gives 1.
     await expect(rootOf("stale.js").then((c) => emitClosure(c, "ts"))).rejects.toThrow(
       /imports n of module_[0-9a-f]+, which a function of that module assigns/,

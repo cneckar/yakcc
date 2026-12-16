@@ -543,7 +543,6 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
   const bodies: string[] = [];
   let usesModule = false;
   let usesLoader = false;
-  let usesNamespace = false;
   const ownBound = new Set<string>();
   const readFromOutside = bindingReads(closure);
   // Where a module of its own is run: its loader's call, or (hoisted) its block, written there.
@@ -551,6 +550,12 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
   // A module read where it is read, inside a function: it has run as the file loaded (hoisted).
   const read = (m: string): string => `${READ}${m}`;
   const blocks = new Map<string, HoistedModule>();
+  // A binding no function of its module writes, read once the module has run (hoisted): its value
+  // no longer changes (#2128).
+  const later = new Map(
+    closure.atoms.map((a) => [a.name, new Set([...(a.cells ?? []), ...laterWrites(a)])]),
+  );
+  const settled = (m: string, n: string): boolean => hoist && later.get(m)?.has(n) === false;
   for (const a of closure.atoms) {
     const declares = moduleDeclares(a);
     if (a.binding !== undefined) {
@@ -601,7 +606,6 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
         const line = `import ${hostModuleName(m)} from ${JSON.stringify(m)};`;
         if (!imports.includes(line)) imports.push(line);
       }
-      usesNamespace ||= (a.module.imports ?? []).some((i) => readsNamespace(i.read));
       if (hoist) {
         const imported = (a.module.imports ?? []).map((i) => i.local);
         blocks.set(a.name, {
@@ -619,7 +623,7 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
             [
               ...(a.module.requests ?? []).map((r) => `${run(r)};`),
               ...(a.module.imports ?? []).map(
-                (i) => `const ${i.local} = ${readText(i.read, run)};`,
+                (i) => `const ${i.local} = ${readText(i.read, run, settled)};`,
               ),
             ],
           ),
@@ -672,10 +676,9 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
     const esm = closure.atoms.find((a) => a.module?.exports?.[n] !== undefined);
     const read = esm?.module?.exports?.[n];
     if (esm !== undefined && read !== undefined) {
-      usesNamespace ||= readsNamespace(read);
       const local = `__yk_export_${n}`;
       bodies.push(
-        `${run(esm.name)};\nconst ${local} = ${readText(read, run)};\nexport { ${local} as ${n} };`,
+        `${run(esm.name)};\nconst ${local} = ${readText(read, run, settled)};\nexport { ${local} as ${n} };`,
       );
       continue;
     }
@@ -688,7 +691,6 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
   if (hoist) hoisted(bodies, blocks);
   // A module's own CommonJS object, for the module atoms that write it.
   if (usesModule) bodies.unshift("const module = { exports: {} };");
-  if (usesNamespace) bodies.unshift(NAMESPACE_TEXT);
   if (usesLoader)
     bodies.unshift(
       [
@@ -881,8 +883,17 @@ function loaderText(
   ].join("\n");
 }
 
-/** An ES import's read, in TypeScript (#1882), where the modules it reads have run. */
-function readText(r: ModuleRead, run: (m: string) => string = (m) => `${m}()`): string {
+/**
+ * An ES import's read, in TypeScript (#1882), where the modules it reads have run. A namespace is
+ * the object ECMAScript makes: no prototype, each export in order, `Symbol.toStringTag` "Module",
+ * not extensible. Its member is its binding's value where `settled` says the binding no longer
+ * changes once its module has run (#2128); otherwise a getter that reads it.
+ */
+function readText(
+  r: ModuleRead,
+  run: (m: string) => string = (m) => `${m}()`,
+  settled: (module: string, name: string) => boolean = () => false,
+): string {
   if ("binding" in r) return `${run(r.binding.module)}.b[${JSON.stringify(r.binding.name)}]`;
   if ("host" in r)
     return r.host.name === "default"
@@ -892,10 +903,21 @@ function readText(r: ModuleRead, run: (m: string) => string = (m) => `${m}()`): 
     return r.exports.name === undefined
       ? `${run(r.exports.module)}.exports`
       : `${run(r.exports.module)}.exports[${JSON.stringify(r.exports.name)}]`;
-  const members = Object.entries(r.namespace)
-    .map(([n, m]) => `${JSON.stringify(n)}: () => ${readText(m, run)}`)
-    .join(", ");
-  return `__yk_namespace({ ${members} })`;
+  const members = Object.keys(r.namespace)
+    .sort()
+    .map((n) => {
+      const m = r.namespace[n] as ModuleRead;
+      const text = readText(m, run, settled);
+      const value =
+        ("binding" in m && settled(m.binding.module, m.binding.name)) || "namespace" in m
+          ? `value: ${text}`
+          : `get: () => ${text}`;
+      return `${JSON.stringify(n)}: { ${value}, enumerable: true }`;
+    });
+  return `Object.preventExtensions(Object.defineProperties(Object.create(null), { ${[
+    ...members,
+    '[Symbol.toStringTag]: { value: "Module" }',
+  ].join(", ")} }))`;
 }
 
 /** The text a module first runs at, hoisted (#2124): its block is written before the statement. */
@@ -1088,8 +1110,6 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>): 
     );
 }
 
-const readsNamespace = (r: ModuleRead): boolean => "namespace" in r;
-
 /** The Node built-ins a read reads (#2128), a namespace's members' included. */
 const hostModules = (r: ModuleRead): string[] =>
   "host" in r
@@ -1136,20 +1156,6 @@ function bindingReads(closure: GraphClosure): Map<string, Set<string>> {
       if (a.module !== undefined && (moduleDeclares(a) ?? []).includes(n)) add(a.name, n);
   return out;
 }
-
-/**
- * A module namespace object, as ECMAScript makes one: no prototype, each export a getter that reads
- * its binding, `Symbol.toStringTag` "Module", not extensible.
- */
-const NAMESPACE_TEXT = [
-  "function __yk_namespace(members: Record<string, () => unknown>): any {",
-  "  const ns = Object.create(null);",
-  "  for (const n of Object.keys(members).sort())",
-  "    Object.defineProperty(ns, n, { get: members[n], enumerable: true });",
-  '  Object.defineProperty(ns, Symbol.toStringTag, { value: "Module" });',
-  "  return Object.preventExtensions(ns);",
-  "}",
-].join("\n");
 
 /** The name a Node built-in module (`node:<name>`) is imported under. */
 const hostModuleName = (m: string): string => `__yk_${m.replace(/[^A-Za-z0-9]/g, "_")}`;
