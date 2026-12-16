@@ -197,6 +197,15 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     ]);
   });
 
+  it("lowers a unit's own memset and memcpy as their loops, not as calls to themselves", () => {
+    const d = differential("libc", here("./__fixtures__/c/freestanding-libc.c"));
+    expect([...d.m.refused]).toEqual([]);
+    expect(d.m.ir).toMatch(/define ptr @"memcpy"\(.*\) nounwind "no-builtins" \{/);
+    expect(d.calls).toBeGreaterThan(0);
+    expect(d.actual).toEqual(d.expected);
+    expect(d.undefinedSymbols).toBe("");
+  });
+
   it("lowers statics, and a call through a static table of function pointers", () => {
     const d = differential("statics", here("./__fixtures__/c/statics.c"), [], ["statics_sum"]);
     expect([...d.m.refused]).toEqual([]);
