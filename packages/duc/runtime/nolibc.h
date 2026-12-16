@@ -806,9 +806,7 @@ static void makecontext(ucontext_t *c, void (*f)(void), int argc, ...) {
   *(uint64_t *)top = 0;
   c->regs[0] = top;
   c->regs[1] = (uint64_t)(uintptr_t)f;
-  uint32_t mxcsr;
-  __asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
-  c->regs[8] = mxcsr;
+  c->regs[8] = __builtin_ia32_stmxcsr();
 #elif defined(__aarch64__)
   c->regs[11] = (uint64_t)(uintptr_t)f; /* x30 */
   c->regs[12] = top;                    /* sp */

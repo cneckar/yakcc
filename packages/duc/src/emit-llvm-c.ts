@@ -100,6 +100,8 @@ const MACHINE: Readonly<Record<string, MachineExternal>> = {
   yk_sys: { result: ["i128", 64] },
   copysign: { result: ["double", UNKNOWN] },
   __builtin_frame_address: { result: ["double", KIND_BITS.ptr as number] },
+  // x86-64's SSE control and status register, as `stmxcsr` stores it (nolibc.h's makecontext).
+  __builtin_ia32_stmxcsr: { result: ["double", KIND_BITS.u32 as number] },
   // The machine's own control, as nolibc.h declares it (each architecture's assembly).
   setjmp: { result: ["double", 32] },
   longjmp: { result: ["undef", 0] },
@@ -1431,6 +1433,15 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         emit(`call void @${name}(${xs}) noreturn`);
         emit("unreachable");
         body.push(`${freshLabel("after")}:`);
+        return;
+      }
+      case "__builtin_ia32_stmxcsr": {
+        const slot = fresh();
+        entry.push(`  ${slot} = alloca i32, align 4`);
+        declare("declare void @llvm.x86.sse.stmxcsr(ptr)");
+        emit(`call void @llvm.x86.sse.stmxcsr(ptr ${slot})`);
+        const v = op(`load i32, ptr ${slot}, align 4`);
+        if (out !== undefined) set(out, op(`uitofp i32 ${v} to double`));
         return;
       }
       case "__builtin_frame_address": {

@@ -152,16 +152,15 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
 Evidence: on the fixtures `semantics.c`, `memory.c`, `freestanding.c`, `freestanding-sys.c`,
 `freestanding-calls.c` and `statics.c`, every lowered function returns what clang's compile of
 the same C returns, on sample arguments, and the object leaves undefined only the externals the
-fixture's stub defines (`emit-llvm-c.test.ts`). Of `yk.c`'s 871 raised functions (with
-`-fno-exceptions`; see below), 326 lower; the rest call one that is refused, and three refusals
-are the root of all of them, each a gap in the raise (lane:c, #2153):
-- 431 behind `async_member`: a function-local `static yk fns[9]` that it writes is raised as a
-  table local to each call, which loses C's meaning; written as a static it lowers.
-- 96 behind `coro_resume`: it calls nolibc.h's `makecontext`, which is not raised.
-- 18 behind `global_raw`: the same written function-local static table.
-Without `-fno-exceptions`, a C file whose text contains `catch (` (yk.c's does, in a comment and
-a string) is raised with C++'s unwinding, a `try` around each function with a frame, which this
-lowering does not take: that too is the raise's (#2153).
+fixture's stub defines (`emit-llvm-c.test.ts`). **All of `yk.c`'s 872 raised functions lower**
+(`-DYK_NOLIBC -ffreestanding`), with the raise's fixes of #2183 and #2188 (calls' signatures; a
+written function-local static as module state; unwinding only in C++), and nolibc.h's
+`makecontext` reading MXCSR by `__builtin_ia32_stmxcsr()` instead of an `asm` the raise refuses
+(the machine's register, LLVM's `llvm.x86.sse.stmxcsr`). The module compiles with `clang -O2`,
+and leaves undefined only what the program link supplies: nolibc.h's assembly (`setjmp`,
+`longjmp`, `yk_switch`, `yk_resume`), the system call, the linker's symbols (`__ehdr_start`,
+`__init_array_*`), the frame and module tables, and the program's own `main`, its leaf
+`yk_leaf_free` and its V8 BigInt entry.
 
 ## Alternatives
 - **A second, separate typed emitter.** It duplicates the scope, loop and branch lowering, and gives no fallback for values outside its types.

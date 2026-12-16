@@ -167,12 +167,13 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(d.undefinedSymbols).toBe("");
   });
 
-  it("calls the machine's externals: the system call at C's ABI, copysign as LLVM's", () => {
+  it("calls the machine's externals: the system call at C's ABI, copysign and stmxcsr as LLVM's", () => {
     const d = differential("sys", here("./__fixtures__/c/freestanding-sys.c"), [
       here("./__fixtures__/c/yk-sys-stub.c"),
     ]);
     expect([...d.m.refused]).toEqual([]);
     expect(d.m.ir).toContain("declare i64 @yk_sys(i64, i64, i64, i64, i64, i64, i64)");
+    expect(d.m.ir).toContain("call void @llvm.x86.sse.stmxcsr(ptr");
     expect(d.actual).toEqual(d.expected);
     // What the program link supplies: the system module's system call.
     expect(d.undefinedSymbols.split("\n").map((l) => l.trim())).toEqual(["U yk_sys"]);
