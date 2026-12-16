@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// bench/B10-import-replacement/harness/bars.mjs
+//
+// B10's three bars (DEC-BENCH-B10-V2-001), from each task's counts:
+//   emitted  arm A's functions (the counter's total);
+//   pkg      arm B's functions (importing the package);
+//   reached  column (a) of arm-a-origins.mjs: the package's own functions the root reaches.
+// A task with no count (its arm A was not made) is a miss on Never worse and Tight, and is listed
+// as unmeasured for Reduction, which then cannot pass: its set is computed from reached.
+
+/** Never worse: emitted ≤ pkg on all tasks. */
+export const NEVER_WORSE = "never_worse";
+/** Tight: emitted ≤ 1.25 × reached on at least 12 of 15. */
+export const TIGHT = "tight";
+/** Reduction: ≥ 90% fewer than pkg on two thirds of the tasks whose reached is under half of pkg. */
+export const REDUCTION = "reduction";
+
+const known = (n) => typeof n === "number" && Number.isFinite(n);
+
+/**
+ * @param {{ task: string, emitted?: number, pkg?: number, reached?: number }[]} rows
+ * @param {{ tightNeeded?: number }} [opts] Tight's count (12 of 15; scaled for fewer tasks)
+ */
+export function threeBars(rows, opts = {}) {
+  const n = rows.length;
+  const tightNeeded = opts.tightNeeded ?? Math.ceil((12 * n) / 15);
+  const measured = (r) => known(r.emitted) && known(r.pkg);
+
+  const neverWorse = rows.filter((r) => measured(r) && r.emitted <= r.pkg).map((r) => r.task);
+  const tight = rows
+    .filter((r) => known(r.emitted) && known(r.reached) && r.emitted <= 1.25 * r.reached)
+    .map((r) => r.task);
+
+  const unmeasured = rows.filter((r) => !measured(r) || !known(r.reached)).map((r) => r.task);
+  const counted = rows
+    .filter((r) => measured(r) && known(r.reached) && r.reached < r.pkg / 2)
+    .map((r) => r.task);
+  const reduced = rows
+    .filter((r) => counted.includes(r.task) && r.emitted <= 0.1 * r.pkg)
+    .map((r) => r.task);
+  // At least two thirds: passed × 3 ≥ 2 × counted.
+  const reductionNeeded = Math.ceil((2 * counted.length) / 3);
+
+  const misses = (passed) => rows.map((r) => r.task).filter((t) => !passed.includes(t));
+  const bars = {
+    [NEVER_WORSE]: {
+      claim: "emitted functions ≤ the package's, on every task",
+      passed: neverWorse.length,
+      needed: n,
+      of: n,
+      misses: misses(neverWorse),
+    },
+    [TIGHT]: {
+      claim: "emitted ≤ 1.25 × reached",
+      passed: tight.length,
+      needed: tightNeeded,
+      of: n,
+      misses: misses(tight),
+    },
+    [REDUCTION]: {
+      claim: "≥ 90% fewer than the package, on two thirds of the tasks whose reached is under half",
+      passed: reduced.length,
+      needed: reductionNeeded,
+      of: counted.length,
+      counted,
+      misses: counted.filter((t) => !reduced.includes(t)),
+      unmeasured,
+    },
+  };
+  for (const b of Object.values(bars)) b.holds = b.passed >= b.needed;
+  bars[REDUCTION].holds &&= unmeasured.length === 0;
+  return { ...bars, holds: Object.values(bars).every((b) => b.holds) };
+}
+
+/** The bars as lines for a terminal or a README. */
+export function barsText(bars) {
+  const line = (name, b) =>
+    `  ${name}: ${b.passed} of ${b.of} (needs ${b.needed}) ${b.holds ? "HOLDS" : "MISS"}${b.misses.length > 0 ? ` | misses: ${b.misses.join(", ")}` : ""}`;
+  const r = bars[REDUCTION];
+  return [
+    line("Never worse", bars[NEVER_WORSE]),
+    line("Tight", bars[TIGHT]),
+    line("Reduction", r),
+    `    counted (reached < half the package): ${r.counted.join(", ") || "none"}`,
+    ...(r.unmeasured.length > 0 ? [`    unmeasured: ${r.unmeasured.join(", ")}`] : []),
+    `  B10: ${bars.holds ? "PASS" : "MISS"}`,
+  ].join("\n");
+}
