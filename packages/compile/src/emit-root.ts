@@ -855,9 +855,15 @@ export async function collectClosure(
         for (const [k, v] of Object.entries(rec.requires ?? {}))
           if (typeof v === "string") requires[k] = v;
         const facts: ModuleFacts = { id: rec.id, requires, ...esmFacts(rec) };
-        // A module stored as its statements (#1958): each its own atom.
-        if (st.length > 1) {
-          const statements = splitStatementsOf(st);
+        // A module stored as its statements (#1958): each its own atom. An ES module that is its one
+        // function (#2128) is too: its statement's atom is the function, which reads the module's
+        // imports as its statements do.
+        const sole = st.length === 1 && (st[0] as { kind?: unknown }).kind === "function";
+        if (st.length > 1 || sole) {
+          // A module's one function reads no other statement of it, and declaring it does nothing.
+          const statements = splitStatementsOf(
+            sole ? [{ reads: [], effect: "none", ...(st[0] as object) }] : st,
+          );
           if (statements === undefined) continue;
           records.split.set(rec.id, { moduleRoot: r.moduleRoot, facts, statements });
           for (const [index, x] of statements.entries())
@@ -1396,15 +1402,20 @@ export async function collectClosure(
     for (const r of sliced === undefined ? st.reads : st.reads.filter((x) => graphReads.has(x)))
       if (!(await keepName(id, r, self))) holes.push({ atom: self, symbol: r, kind: "undeclared" });
     const refs = referencesOf(impl.graph);
-    for (const [symbol, spec] of refs.linked)
+    // An ES module's imported names are its record's (#1882): its imports read them, whatever a
+    // name links to.
+    const imported = new Set((mod.facts.imports ?? []).map((x) => x.local));
+    for (const [symbol, spec] of refs.linked) {
+      if (imported.has(symbol)) continue;
       if (!mod.statements.some((x) => x.declares.includes(symbol)))
         holes.push({ atom: self, symbol, kind: "undeclared", spec });
       else await keepName(id, symbol, self);
+    }
     // A name it reads unlinked is the module's too, where a statement binds it (bcryptjs's
     // `_crypt` reading `nextTick`).
     const free = freeNamesOf(impl.graph);
     for (const symbol of refs.unlinked) {
-      if (MODULE_OWN.has(symbol) || symbol === "require") continue;
+      if (MODULE_OWN.has(symbol) || symbol === "require" || imported.has(symbol)) continue;
       if (mod.statements.some((x) => x.declares.includes(symbol))) await keepName(id, symbol, self);
       // A free name no statement of the module declares: its host's global (#2128).
       else if (free.has(symbol)) state.globals.add(symbol);

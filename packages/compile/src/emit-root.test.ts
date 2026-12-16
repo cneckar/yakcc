@@ -819,6 +819,55 @@ describe("collectClosure (#1651)", () => {
     expect(Object.isExtensible(out.ns)).toBe(false);
   });
 
+  it("ES modules: a module that is its one function reads its imports as a module of statements does (#2128)", async () => {
+    // As the shave stores date-fns's `_lib/normalizeInterval.js`: one statement, the function.
+    const sources: Record<string, string> = {
+      "nd.js": "export function nd(x) { return x * 2; }",
+      "ni.js": "export function ni(x) { return nd(x) + 1; }",
+      "main.js": 'import { ni } from "./ni.js"; export const r = ni(5);',
+    };
+    const records: Record<string, object> = {
+      "nd.js": { exports: { nd: "nd" } },
+      "ni.js": {
+        imports: [{ local: "nd", module: "pkg/nd.js", name: "nd" }],
+        requests: ["pkg/nd.js"],
+        exports: { ni: "ni" },
+      },
+      "main.js": {
+        imports: [{ local: "ni", module: "pkg/ni.js", name: "ni" }],
+        requests: ["pkg/ni.js"],
+        exports: { r: "r" },
+      },
+    };
+    const kinds: Record<string, object> = {
+      "nd.js": { kind: "function", declares: ["nd"] },
+      "ni.js": { kind: "function", declares: ["ni"] },
+      "main.js": { kind: "statement" },
+    };
+    const stored: Record<string, { spec: string; root: string }> = {};
+    for (const [file, source] of Object.entries(sources)) {
+      const spec = contract(`f_${file.replace(".js", "")}`, [], "unknown");
+      stored[file] = { spec: specHash(spec), root: await store(registry, spec, source) };
+      const identity = (await registry.getDucImplementation(stored[file].spec, stored[file].root))
+        ?.graphIdentity as string;
+      await registry.storeDucModule({
+        moduleRoot: createHash("sha256").update(`one-function:${file}`).digest("hex"),
+        record: JSON.stringify({
+          id: `pkg/${file}`,
+          statements: [{ specHash: stored[file].spec, identity, ...kinds[file] }],
+          requires: {},
+          ...records[file],
+        }),
+      });
+    }
+    const main = stored["main.js"] as { spec: string; root: string };
+    const closure = await collectClosure(registry, [{ specHash: main.spec, graphRoot: main.root }]);
+    const file = join(work, "esm-one-function.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const out = (await import(pathToFileURL(file).href)) as { r: number };
+    expect(out.r).toBe(11);
+  });
+
   it("ES modules: a record's `requests` gives the order, side-effect imports and re-exports included (#1882)", async () => {
     // The module the refusal below cannot order (an import and an `export *` of different
     // modules), plus a side-effect import, which no other field records.
