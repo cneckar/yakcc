@@ -289,6 +289,7 @@ async function session({ task, request, arm, model, order }) {
       ...process.env,
       PATH: prep.pe.env.PATH,
       npm_config_store_dir: prep.pe.env.npm_config_store_dir,
+      pnpm_config_store_dir: prep.pe.env.pnpm_config_store_dir,
       npm_config_cache: prep.pe.env.npm_config_cache,
       YARN_CACHE_FOLDER: prep.pe.env.YARN_CACHE_FOLDER,
       COREPACK_ENABLE_STRICT: "0",

@@ -229,6 +229,8 @@ export function projectEnv(dir, root, lock, cache = `${dir}.tools/cache`, base =
   // Package stores and caches of its own, removed with it: the shared ones would keep every
   // candidate's dependencies on the bench's disk.
   env.npm_config_store_dir = join(cache, "pnpm-store");
+  // pnpm 11 reads its own prefix, not npm's: without this its store is the machine's global one.
+  env.pnpm_config_store_dir = join(cache, "pnpm-store");
   env.npm_config_cache = join(cache, "npm");
   env.YARN_CACHE_FOLDER = join(cache, "yarn");
   return { pm, env, toolchain: want };
