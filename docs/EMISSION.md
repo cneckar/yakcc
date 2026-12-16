@@ -138,8 +138,13 @@ What works today:
 - **A registry root and its closure, to any backend.** `yakcc emit <root>… --target <t>` (#1651):
 
   ```
-  yakcc emit <root> --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--emit obj]
+  yakcc emit <root> --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--emit obj] [--improved]
   ```
+
+  `--improved` (#1694) collects the closure with the stored improvements the default policy takes
+  (fixes and attestations, `checked` or better) in place of what they improve, and prints each one
+  taken. A function's graph replaces a function's; a module or a module's statement on either side
+  is refused with the reason (`SubstitutionError`).
 
   A root is a graph root, a contract (spec hash), `<spec>:<root>` or a block id (what `yakcc query`
   prints; #1819), each in full or by a prefix

@@ -4445,7 +4445,7 @@ const STEPS = [
     part: 1,
     issue: 1694,
     needs: ["init"],
-    what: "A function shaved again from patched source is registered as a fix of the finding verify-l2 filed against it (`yakcc finding fix`): the finding's evidence, re-run on the new root, no longer shows the claim; the finding's own subject is refused; `yakcc improve` lists the fix, also from a caller whose closure holds the function, and `yakcc audit` shows the finding resolved",
+    what: "A function shaved again from patched source is registered as a fix of the finding verify-l2 filed against it (`yakcc finding fix`): the finding's evidence, re-run on the new root, no longer shows the claim; the finding's own subject is refused; `yakcc improve` lists the fix, also from a caller whose closure holds the function; the caller emitted and audited `--improved` has the fix and no finding; and `yakcc audit` shows the finding resolved",
     async run() {
       const source = (below) =>
         [
@@ -4532,6 +4532,39 @@ const STEPS = [
         )
       )
         return { ok: false, detail: `improve from the caller: ${tail(fromCaller.out, 2)}` };
+      // Emitted and audited with the fix in clampPercent's place (`--improved`).
+      const outDir = join(scratch, "fix-improved");
+      const emitted = yakcc([
+        "emit",
+        scorePrefix ?? "?",
+        "--target",
+        "ts",
+        "--improved",
+        "--registry",
+        registry,
+        "--out",
+        outDir,
+      ]);
+      const code = existsSync(outDir)
+        ? readdirSync(outDir)
+            .map((f) => readFileSync(join(outDir, f), "utf8"))
+            .join("\n")
+        : "";
+      if (
+        emitted.code !== 0 ||
+        !/^took .* fix \[checked\]/m.test(emitted.out) ||
+        !/< \(0\)/.test(code)
+      )
+        return { ok: false, detail: `emit --improved: ${tail(emitted.out, 2)}` };
+      const improvedAudit = yakcc([
+        "audit",
+        scorePrefix ?? "?",
+        "--improved",
+        "--registry",
+        registry,
+      ]);
+      if (!/\(improved\): \d+ atom\(s\) in its closure, 0 finding\(s\)/.test(improvedAudit.out))
+        return { ok: false, detail: `audit --improved: ${tail(improvedAudit.out, 2)}` };
       const listed = yakcc(["improve", brokenPrefix, "--registry", registry]);
       if (
         !new RegExp(`→ ${fixedPrefix}  fix \\(finding ${id.slice(0, 12)}\\) \\[checked\\]`).test(
@@ -4547,7 +4580,7 @@ const STEPS = [
       return {
         ok,
         detail: ok
-          ? "verify-l2's finding fixed by the patched shave: re-run, the postcondition holds; the subject refused; improve lists it, and from a caller with the chain down; the audit shows it resolved"
+          ? "verify-l2's finding fixed by the patched shave: re-run, the postcondition holds; the subject refused; improve lists it, and from a caller with the chain down; the caller emitted --improved has the fix and audits clean; the audit shows it resolved"
           : `audit: ${JSON.stringify(hit).slice(0, 300)}`,
       };
     },

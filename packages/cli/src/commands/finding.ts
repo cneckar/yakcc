@@ -9,7 +9,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { auditRoot, checkFinding, checkFix, findingRow, resolveGraphRoot } from "@yakcc/compile";
+import {
+  auditRoot,
+  checkFinding,
+  checkFix,
+  findingRow,
+  graphSubstitutions,
+  resolveGraphRoot,
+} from "@yakcc/compile";
 import {
   FindingFormatError,
   type FindingRecord,
@@ -57,13 +64,15 @@ function describeWitness(w: FlowWitness): string {
   return `${from} reaches parameter ${w.param}, through ${atoms.join(" → ")} (${w.steps.length} value edges, none through memory)`;
 }
 
-const AUDIT_USAGE = `Usage: yakcc audit <root> [--registry <p>] [--json]
+const AUDIT_USAGE = `Usage: yakcc audit <root> [--registry <p>] [--json] [--improved]
   The findings whose subject is in the root's closure (the closure yakcc emit collects), each with
   its claim, status and the chain of links from the root down to the subject, and whether it is
   triggerable: whether a value the root does not control (its parameters, what the system hands
   in, a reference outside the closure) may reach the inputs the finding's trigger names. "no" is
   sound; "yes" names the value, and "shown" gives a chain of value edges that carries it there,
-  when one is found (none through memory). Exit 0 either way.`;
+  when one is found (none through memory). With --improved, the closure \`yakcc emit --improved\`
+  collects: the improvements the default policy takes (fixes and attestations, checked or better)
+  in place of what they improve. Exit 0 either way.`;
 
 async function open(path: string | undefined, opts: Opts | undefined, logger: Logger) {
   const registryPath = path ?? DEFAULT_REGISTRY_PATH;
@@ -202,7 +211,7 @@ export async function finding(
 }
 
 export async function audit(argv: readonly string[], logger: Logger, opts?: Opts): Promise<number> {
-  let values: { registry?: string; json?: boolean; help?: boolean };
+  let values: { registry?: string; json?: boolean; help?: boolean; improved?: boolean };
   let positionals: string[];
   try {
     ({ values, positionals } = parseArgs({
@@ -211,6 +220,7 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
         registry: { type: "string", short: "r" },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
+        improved: { type: "boolean", default: false },
       },
       allowPositionals: true,
       strict: true,
@@ -231,7 +241,13 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
   if (registry === null) return 1;
   try {
     const root = await resolveGraphRoot(registry, positionals[0] as string);
-    const result = await auditRoot(registry, root);
+    const improved =
+      values.improved === true ? await graphSubstitutions(registry, [root]) : undefined;
+    const result = await auditRoot(
+      registry,
+      root,
+      improved !== undefined ? { substitutions: improved.map } : {},
+    );
     if (values.json === true) {
       logger.log(
         JSON.stringify(
@@ -239,6 +255,15 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
             root: { specHash: root.specHash, graphRoot: root.graphRoot },
             atoms: result.atoms,
             holes: result.holes,
+            ...(improved !== undefined
+              ? {
+                  taken: improved.taken.map((r) => ({
+                    improvement: r.id,
+                    improves: r.improves,
+                    by: r.by,
+                  })),
+                }
+              : {}),
             findings: result.hits.map((h) => ({
               id: h.finding.id,
               // A finding with a stored fix is resolved (FINDINGS.md "Status"); `checked` is the
@@ -266,8 +291,10 @@ export async function audit(argv: readonly string[], logger: Logger, opts?: Opts
       );
       return 0;
     }
+    for (const r of improved?.taken ?? [])
+      logger.log(`took ${short(r.improves)} → ${short(r.by)}  ${r.kinds.join(", ")} [${r.status}]`);
     logger.log(
-      `audit of ${short(root.graphRoot)}: ${result.atoms} atom(s) in its closure, ${result.hits.length} finding(s)`,
+      `audit of ${short(root.graphRoot)}${improved !== undefined ? " (improved)" : ""}: ${result.atoms} atom(s) in its closure, ${result.hits.length} finding(s)`,
     );
     if (result.holes.length > 0)
       logger.log(

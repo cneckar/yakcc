@@ -28,6 +28,8 @@ import type {
   Registry,
 } from "@yakcc/registry";
 import { assemble } from "./assemble.js";
+import type { GraphRootRef } from "./emit-root.js";
+import { improvementsIn } from "./findings.js";
 import { type ProjectManifest, type Substitution, substitutionMap } from "./project-manifest.js";
 
 export interface ApplyPolicy {
@@ -125,4 +127,53 @@ export async function planApply(
     taken,
     skipped: [...skipped].map(([improvement, why]) => ({ improvement, why })),
   };
+}
+
+/**
+ * The improvements a root's closure would take under `policy`, as graph substitutions for
+ * `collectClosure` (`yakcc emit --improved`, `yakcc audit --improved`): for each atom of the closure
+ * (the root's own included), the best the policy allows, with the record. One that leads to another
+ * that is improved in turn is followed (a fix of a fix), as the manifest's are.
+ */
+export async function graphSubstitutions(
+  registry: Registry,
+  roots: readonly GraphRootRef[],
+  policy: ApplyPolicy = DEFAULT_APPLY_POLICY,
+): Promise<{ map: Map<string, string>; taken: ImprovementRecord[] }> {
+  const map = new Map<string, string>();
+  const taken: ImprovementRecord[] = [];
+  const pick = (records: readonly ImprovementRecord[]): ImprovementRecord | undefined =>
+    records
+      .filter(
+        (r) =>
+          r.status !== "refuted" &&
+          RANK[r.status] >= RANK[policy.minStatus] &&
+          r.kinds.some((k) => policy.kinds.includes(k)),
+      )
+      .sort(
+        (a, b) => RANK[b.status] - RANK[a.status] || (a.createdAt ?? 0) - (b.createdAt ?? 0),
+      )[0];
+  for (const root of roots)
+    for (const hit of (await improvementsIn(registry, root)).hits) {
+      if (map.has(hit.atom.graphRoot)) continue;
+      const best = pick(hit.improvements);
+      if (best === undefined) continue;
+      map.set(hit.atom.graphRoot, best.by);
+      taken.push(best);
+    }
+  // Followed to the end, bounded: a fix of a fix.
+  for (const [from] of map) {
+    let to = map.get(from) as string;
+    const seen = new Set([from]);
+    for (let i = 0; i < 16; i++) {
+      if (seen.has(to)) break;
+      seen.add(to);
+      const next = pick((await registry.listImprovementsOf?.(to)) ?? []);
+      if (next === undefined) break;
+      taken.push(next);
+      to = next.by;
+    }
+    map.set(from, to);
+  }
+  return { map, taken };
 }
