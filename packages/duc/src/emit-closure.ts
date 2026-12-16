@@ -205,6 +205,12 @@ export interface BackendOptions {
    * caller to link into its own program; the default links them into one relocatable object.
    */
   readonly emit?: "obj" | "linked";
+  /**
+   * For `ts`, a probe's emit (#2022 rule 7): each function an atom's graph makes carries its origin
+   * in a non-enumerable `__yakccNode` property, `<atom>:<node path>`, so a function a run gives back
+   * is found in the closure. Not for code anyone keeps.
+   */
+  readonly tagFunctions?: boolean;
 }
 
 /** A backend: a closure lowered to files. A construct the backend cannot lower is refused. */
@@ -447,13 +453,14 @@ export const tsClosureBackend: GraphBackend = {
     const closure = noLeaves("ts", checked("ts", input), definesValueLeaf);
     // Its modules of their own in one scope where nothing can tell (#2124), else each in a loader.
     let contents: string | undefined;
+    const tag = options?.tagFunctions === true;
     if (hoistable(closure))
       try {
-        contents = tsClosureText(closure, true);
+        contents = tsClosureText(closure, true, tag);
       } catch (e) {
         if (!(e instanceof ClosureEmitError)) throw e;
       }
-    const text = contents ?? tsClosureText(closure, false);
+    const text = contents ?? tsClosureText(closure, false, tag);
     const leaves = valueLeavesText(closure);
     return [
       {
@@ -484,7 +491,7 @@ const hoistable = (closure: GraphClosure): boolean =>
  * loads), and its `require` calls are its modules' objects: what each loader would have done, in
  * the same order. Throws a ClosureEmitError where that cannot be shown; the loaders are then kept.
  */
-function tsClosureText(closure: GraphClosure, hoist: boolean): string {
+function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false): string {
   const exported = new Set(closure.exports);
   const imports: string[] = [];
   const bodies: string[] = [];
@@ -517,12 +524,13 @@ function tsClosureText(closure: GraphClosure, hoist: boolean): string {
     const requires = hoist && a.module !== undefined ? requireText(a.module.requires) : undefined;
     const code = refusing("ts", a.name, () =>
       a.parts !== undefined
-        ? partsText(a.parts, requires)
+        ? partsText(a.parts, requires, tag ? a.name : undefined)
         : emitTypeScript(a.graph, a.signature, {
             name: a.name,
             tryStatements: true,
             ...(reads !== undefined ? { reads } : {}),
             ...(requires !== undefined ? { requires } : {}),
+            ...(tag ? { tag: a.name } : {}),
           }),
     );
     if (a.module !== undefined) {
@@ -687,25 +695,30 @@ function withoutRuntimeImports(imports: readonly string[], bodies: string[]): st
 function partsText(
   parts: readonly ModulePart[],
   requires?: (specifier: string, topLevel: boolean) => RequireWritten,
+  /** A probe's emit: each part's functions tagged `<tag>#<part>:<path>`, a function part `<tag>#<part>:`. */
+  tag?: string,
 ): string {
   const bound = new Set<string>();
   const imports: string[] = [];
   const body: string[] = [];
-  for (const p of parts) {
+  for (const [i, p] of parts.entries()) {
     for (const n of p.declares) {
       if (bound.has(n)) throw new Error(`two statements of the module bind ${n}`);
       bound.add(n);
     }
+    const tagged = tag !== undefined ? { tag: `${tag}#${i}` } : {};
     const code =
       p.kind === "function"
         ? emitTypeScript(p.graph, undefined, {
             name: p.declares[0] as string,
             tryStatements: true,
             ...(requires !== undefined ? { requires } : {}),
+            ...tagged,
           })
         : emitTypeScript(p.graph, undefined, {
             tryStatements: true,
             ...(requires !== undefined ? { requires } : {}),
+            ...tagged,
           });
     const lines: string[] = [];
     for (const line of code.split("\n"))
@@ -714,6 +727,10 @@ function partsText(
       } else lines.push(line);
     const text = moduleText(lines.join("\n")).text;
     body.push(p.kind === "function" ? text.replace(/^export\s+/, "") : text);
+    if (tag !== undefined && p.kind === "function")
+      body.push(
+        `Object.defineProperty(${p.declares[0] as string}, "__yakccNode", { value: ${JSON.stringify(`${tag}#${i}:`)} });`,
+      );
   }
   return [...imports, ...body].join("\n");
 }

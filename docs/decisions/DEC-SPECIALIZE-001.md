@@ -317,3 +317,42 @@ On validator 13.15.35's `isURL`, bound to `{protocols: ['https'], require_protoc
 The CLI's half comes next: the probe that resolves the callee to its atom, the run on copies, and
 establishing module constants.
 
+### Rule 7 and rule 8, the CLI's half (2026-12-16)
+
+`yakcc specialize` now gives the reducer a module's constants and an evaluator for its own
+functions. Both are read by running the root's own closure, through a probe: a root that returns
+the values of the root's linked free names. The probe is collected with the root, in the root's
+module, and emitted with each function tagged with where its graph makes it (`tagFunctions`,
+probe only).
+
+**A module constant (rule 8)** is a free name whose value is plain data:
+- In a whole module, the module's graph must capture it into the root's function alone. A `var`
+  kept in a cell must be written once, at its declaration, and the root must not write it.
+- In a module stored as its statements, the module record (every statement, kept or not, since a
+  function it exports can be called by anyone) must show one statement declaring it, and no other
+  reading or writing it but the root's.
+
+**A call (rule 7)** of a free name's member chain is evaluated only when all of these hold:
+- every member the chain reads is a data property;
+- the function it reaches is tagged;
+- `purityOf` establishes that function's graph, which includes:
+  - its helpers, known by graph;
+  - the cells holding them;
+  - the module's other functions, established the same way (four deep);
+  - in a module stored as its statements, the function parts its free names name, which no other
+    part rebinds.
+
+It then runs in the sandbox, on copies, under a time limit, and its result and its arguments after
+it must be plain data.
+
+**Measured** on validator 13.15.35's `isURL`, shaved with the files it requires, bound to
+`{protocols: ['https'], require_protocol: true}`:
+- It now derives (before: refused, "the root would not be smaller"): **388 → 339 nodes**, 44 folded,
+  9 branches decided, agreeing with the general root on 48 probe inputs.
+- Shaved as statements (`YAKCC_SPLIT_MODULES=1`): the emitted closure goes from 63,271 to 60,572
+  bytes. `merge` and `includesString` are no longer reached; `isFQDN`, `isIP` and `checkHost` are.
+- Shaved as whole modules (the default): the closure grows, 80,196 to 117,747 bytes. The whole module
+  keeps the general function, and the specialized root links the module's helpers again on its own.
+
+The reducer is `duc/specialize@4`. Ship-gate step `specialize-pure-call`.
+

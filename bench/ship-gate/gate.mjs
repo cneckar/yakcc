@@ -339,6 +339,46 @@ function isDigitText(str, options) {
 module.exports = exports.default;
 module.exports.default = exports.default;
 `;
+/**
+ * validator 13.15's util/merge.js as Babel ships it (`_typeof` reassigns its own binding), and a
+ * check that merges its options with a module constant (isURL's shape, #2022 rules 7 and 8).
+ */
+const SOURCE_SPECIALIZE_MERGE = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = merge;
+function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
+function merge() {
+  var obj = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+  var defaults = arguments.length > 1 ? arguments[1] : undefined;
+  if (_typeof(obj) !== 'object' || obj === null) {
+    obj = {};
+  }
+  for (var key in defaults) {
+    if (typeof obj[key] === 'undefined') {
+      obj[key] = defaults[key];
+    }
+  }
+  return obj;
+}
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
+const SOURCE_SPECIALIZE_MERGED = `"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = isWord;
+var _merge = _interopRequireDefault(require("./merge"));
+function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
+var defaults = { strict: false, suffix: "!", min: 3 };
+function isWord(s, options) {
+  options = (0, _merge.default)(options, defaults);
+  if (options.strict) {
+    return s.length > options.min && s.indexOf(" ") < 0;
+  }
+  return (s + options.suffix).length > options.min;
+}
+module.exports = exports.default;
+module.exports.default = exports.default;
+`;
 const SOURCE_SPECIALIZE_CHECK = `"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.default = check;
@@ -1125,6 +1165,50 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "true false false",
         detail: `${numbers}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
+    id: "specialize-pure-call",
+    part: 2,
+    issue: 2022,
+    needs: ["init"],
+    what: "`yakcc specialize` of a function that merges its options with a module constant through its module's own `merge` (validator's isURL, as Babel ships it) folds the merge by running `merge` once its graph shows it writes only its first argument, stores the smaller root, and its emitted TypeScript runs",
+    async run() {
+      const dir = join(project, "src-spec-merge");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "merge.js"), SOURCE_SPECIALIZE_MERGE);
+      writeFileSync(join(dir, "isWord.js"), SOURCE_SPECIALIZE_MERGED);
+      const shaved = yakcc(["shave", "src-spec-merge", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-spec-merge", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const general = rows.find((r) => r.name === "isWord")?.graphRoot;
+      if (!general) return { ok: false, detail: "isWord has no root" };
+      const spec = yakcc(["specialize", general, "--bind", '{"options":{"strict":true}}', "--json"]);
+      let r;
+      try {
+        r = JSON.parse(spec.out);
+      } catch {
+        return { ok: false, detail: tail(spec.out, 2) };
+      }
+      if (!r.stored || r.branches < 1)
+        return { ok: false, detail: `not folded through merge: ${tail(spec.out, 2)}` };
+      const out = join(project, "out-spec-merge");
+      const emitted = yakcc(["emit", r.root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); const f = m[${JSON.stringify(r.exportName)}]; console.log(f("abcd"), f("ab cd"), f("ab"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false false",
+        detail: `nodes ${r.nodes.general}→${r.nodes.specialized}, folded ${r.folded}, branches ${r.branches}, agreed on ${r.checked}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
       };
     },
   },
