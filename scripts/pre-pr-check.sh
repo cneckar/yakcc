@@ -63,3 +63,16 @@ echo
 echo "Reminder: also confirm the diff stat matches your scope manifest's"
 echo "expected size. A clean diff stat is necessary but not sufficient;"
 echo "additions in files outside your scope are also a stale-rebase signal."
+
+# The hand-written native runtime is frozen: its ceiling only falls (runtime-inventory.test.ts).
+ceiling_of() {
+  git show "$1:packages/duc/src/runtime-inventory.test.ts" 2>/dev/null |
+    sed -n 's/^const CEILING = \([0-9_]*\);.*/\1/p' | tr -d '_' | head -1
+}
+main_ceiling=$(ceiling_of origin/main)
+head_ceiling=$(ceiling_of HEAD)
+if [ -n "$main_ceiling" ] && [ -n "$head_ceiling" ] && [ "$head_ceiling" -gt "$main_ceiling" ]; then
+  echo "error: the native runtime's ceiling rose from $main_ceiling to $head_ceiling." >&2
+  echo "       Nothing is added to packages/duc/runtime: shave it, or do it in the lowering." >&2
+  exit 1
+fi
