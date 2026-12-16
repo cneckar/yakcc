@@ -6,7 +6,15 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { MAX_REFUSED, admits, rootsOf } from "./commons-admit.mjs";
+import {
+  MAX_REFUSED,
+  ROUNDS,
+  admits,
+  afterSeed,
+  cLibrarySeconds,
+  refusal,
+  rootsOf,
+} from "./commons-admit.mjs";
 import { cUnitOf, packagesOf, storedOf } from "./commons-shave.mjs";
 
 test("a shave's report gives the roots it named and those with a graph", () => {
@@ -74,4 +82,36 @@ test("a C library with include directories is shaved through a compile database 
       ["clang", "-c", `-I${join(repo, "lib", "include")}`, f],
     ]),
   );
+});
+
+test("a commons round starts after the seed's round and has no byte budget (#2130)", () => {
+  const list = ["chalk", "commander", "bluebird", "ws"].map((name, i) => ({ rank: i + 1, name }));
+  const seed = { admitted: [{ name: "chalk" }, { name: "commander" }], refused: [{ name: "ws" }] };
+  assert.deepEqual(
+    afterSeed(list, seed).map((c) => c.name),
+    ["bluebird"],
+  );
+  assert.equal(ROUNDS.seed.budgetBytes, 25_000_000);
+  assert.equal(ROUNDS.commons.budgetBytes, Number.POSITIVE_INFINITY);
+  assert.notEqual(ROUNDS.seed.install, ROUNDS.commons.install);
+});
+
+test("a refusal says when the shave named no roots, not that none of none lack a graph", () => {
+  const out = "roots: 0 named (0 exported, 0 with a graph) as js-cookie@3.0.8\nrefused: 1";
+  assert.match(
+    refusal({ roots: rootsOf(out), code: 0, out }),
+    /^the shave named no roots \(exit 0\)/,
+  );
+  assert.equal(
+    refusal({ roots: { named: 10, withGraph: 7 }, code: 0, out: "" }),
+    "3 of 10 roots have no graph",
+  );
+});
+
+test("a commons round leaves the C libraries' measured time out of its budget", () => {
+  const list = JSON.parse(
+    readFileSync(new URL("../commons/c-libraries.json", import.meta.url), "utf8"),
+  );
+  assert.equal(cLibrarySeconds(list), 219 + 278);
+  assert.equal(cLibrarySeconds({ libraries: [{ name: "x" }] }), 0);
 });

@@ -1,6 +1,6 @@
 # DEC-COMMONS-BREADTH-001: which packages the commons takes next
 
-**Status:** Accepted, revised 2026-12-16 by the owner's decision on where admitted packages are stored (#2130): the seed stays small, and breadth lives in the commons, fetched on demand. The rule is fixed and the list it produced is committed (`commons/candidates.json`, queried 2026-12-16 03:07 UTC). The first admission (`commons/admitted.json`) admitted chalk 6.0.1 and commander 15.1.0 into the seed (9.1 MB of registry, 77 s of shave) and stopped at bluebird 3.7.2, which alone adds 18.8 MB, on the seed's 25 MB budget. Those two stay in the seed; admission goes on in the rule's order from bluebird into the commons. The C libraries of `commons/c-libraries.json` go to the commons too: zlib 1.3.1 (101 of 101 functions stored, 3.5 min, 13.7 MB) and llhttp 9.4.4 (126 of 127, 4.6 min, 19.3 MB).
+**Status:** Accepted, revised 2026-12-16 by the owner's decision on where admitted packages are stored (#2130): the seed stays small, and breadth lives in the commons, fetched on demand. The rule is fixed and the list it produced is committed (`commons/candidates.json`, queried 2026-12-16 03:07 UTC). The first admission (`commons/admitted.json`) admitted chalk 6.0.1 and commander 15.1.0 into the seed (9.1 MB of registry, 77 s of shave) and stopped at bluebird 3.7.2, which alone adds 18.8 MB, on the seed's 25 MB budget. Those two stay in the seed; admission goes on in the rule's order from bluebird into the commons. The first commons round (`commons/admitted-commons.json`, `node scripts/commons-admit.mjs --into commons`) admitted 16 packages, ranks 3 to 19: bluebird, dayjs, minimist, qs, path, deepmerge, fast-glob, mime-types, diff, strip-ansi, cookie-parser, object-assign, mime, bignumber.js, query-string and string-width, every named root of each with a graph. It refused js-cookie (rank 15), whose one export is a value a call builds, so the shave names no roots (#1309). It took 1,224 s of shave and 95.8 MB of registry, and stopped at jose 6.3.1 (131 s) on 1,303 s: the 30 minutes less the 497 s the C libraries take in the same nightly step. The C libraries of `commons/c-libraries.json` go to the commons too: zlib 1.3.1 (101 of 101 functions stored, 3.5 min, 13.7 MB) and llhttp 9.4.4 (126 of 127, 4.6 min, 19.3 MB).
 **Issue:** #2130
 
 ---
@@ -90,7 +90,7 @@ the admitted list into the seed the same way, until the hosted commons takes the
 ### Where an admitted package is stored
 
 Revised 2026-12-16 (the owner, #2130). The seed holds the packages `commons/install` pins: chalk and
-commander, the first round's. Every package admitted after them is to be pinned in
+commander, the first round's. Every package admitted after them is pinned in
 `commons/install-commons` and stored in the commons, as the C libraries are: the nightly shaves them
 into a registry of their own (`scripts/commons-shave.mjs --into commons`), flushes it to the commons
 (#1886's path) and never packages it as the seed. A client finds them in the commons' catalog and
@@ -101,8 +101,8 @@ receiver is redeployed, nothing reaches the hosted commons.
 
 Admission stops at 50 packages. Into the seed, it stops earlier if, against the last green nightly,
 the seed grows by more than 25 MB; that budget is the seed's and stays. Into the commons, it stops
-earlier if the nightly's shave grows by more than 30 minutes, and each package's registry bytes are
-reported. What is left stays listed, in rank order, for the next round.
+earlier if the nightly's shave grows by more than 30 minutes, less the measured time of the C
+libraries that the same step shaves, and each package's registry bytes are reported. What is left stays listed, in rank order, for the next round.
 
 The budget is a cap. `scripts/commons-admit.mjs` shaves the admitted packages into a registry of
 their own and measures its size uncompressed, with the time each shave takes. When a package takes
