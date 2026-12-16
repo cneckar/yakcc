@@ -1696,6 +1696,23 @@ export async function collectClosure(
     }
     await visit(row, graph);
   }
+  // The functions a static's initializer names (#2130: zlib's `configuration_table` names
+  // `deflate_fast` and `deflate_slow`, which nothing else calls): in the closure too, under their
+  // own names, until no static the closure reads names one it lacks.
+  const sought = new Set<string>();
+  for (;;) {
+    const wanted = await staticFunctions(registry, atoms, done);
+    const defined = new Set(named.values());
+    const missing = wanted.filter((w) => !defined.has(w.name) && !sought.has(w.name));
+    if (missing.length === 0) break;
+    for (const w of missing) {
+      sought.add(w.name);
+      const impl = await unitFunction(registry, w);
+      if (impl === null) continue;
+      name(keyOf(impl.row), w.name);
+      await visit(impl.row, impl.graph);
+    }
+  }
   // The modules stored as their statements, each one atom of the statements it keeps (#1958).
   for (const [id, state] of splits) {
     const mod = (await recordsOf()).split.get(id) as SplitModule;
@@ -1744,6 +1761,74 @@ export async function collectClosure(
     ...(options.signatures !== undefined ? { signatures: options.signatures } : {}),
     ...(statics !== undefined ? { statics } : {}),
   };
+}
+
+/**
+ * The functions named by the initializers of the statics a closure's atoms read, and of the statics
+ * those reach, each with the static that names it (#2130).
+ */
+async function staticFunctions(
+  registry: RegistryView,
+  atoms: readonly ClosureAtom[],
+  done: ReadonlySet<string>,
+): Promise<{ name: string; static: string }[]> {
+  const read = atoms.flatMap((a) =>
+    (a.parts?.map((p) => p.graph) ?? [a.graph]).flatMap(staticKeys),
+  );
+  if (read.length === 0) return [];
+  const defs = await closureStatics(registry, done);
+  const seen = new Set<string>();
+  const out: { name: string; static: string }[] = [];
+  const queue = [...new Set(read)];
+  while (queue.length > 0) {
+    const k = queue.pop() as string;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    for (const item of defs.get(k)?.init ?? []) {
+      if ("fn" in item) out.push({ name: item.fn, static: k });
+      else if ("static" in item) queue.push(item.static);
+    }
+  }
+  return out;
+}
+
+/**
+ * The function a C unit's record declares by this name, with its graph: of the unit that defines
+ * the static naming it, else of the one unit that declares it. Null when none does, or several.
+ */
+async function unitFunction(
+  registry: RegistryView,
+  wanted: { name: string; static: string },
+): Promise<{ row: DucImplementationRow; graph: DucGraph } | null> {
+  const found: { own: boolean; specHash: string; identity: string }[] = [];
+  for (const r of (await registry.listDucModules?.()) ?? []) {
+    let rec: {
+      kind?: unknown;
+      statements?: { specHash?: unknown; identity?: unknown; declares?: unknown }[];
+      statics?: unknown;
+    };
+    try {
+      rec = JSON.parse(r.record);
+    } catch {
+      continue;
+    }
+    if (rec.kind !== "c-unit" || !Array.isArray(rec.statements)) continue;
+    const st = rec.statements.find(
+      (x) => Array.isArray(x.declares) && x.declares.includes(wanted.name),
+    );
+    if (st === undefined) continue;
+    const own =
+      rec.statics !== null && typeof rec.statics === "object" && wanted.static in rec.statics;
+    found.push({ own, specHash: String(st.specHash), identity: String(st.identity) });
+  }
+  const owners = found.filter((f) => f.own);
+  const pick = owners.length === 1 ? owners[0] : found.length === 1 ? found[0] : undefined;
+  if (pick === undefined) return null;
+  for (const root of await registry.listDucImplementations(pick.specHash)) {
+    const row = await registry.getDucImplementation(pick.specHash, root);
+    if (row !== null && row.graphIdentity === pick.identity) return { row, graph: graphOf(row) };
+  }
+  return null;
 }
 
 /**
