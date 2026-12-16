@@ -32,6 +32,7 @@
     "commons-modules-decide": "pass",
     "commons-modules-inner": "pass",
     "shave-c": "pass",
+    "shave-runtime": "pass",
     "shave-c-libc-evidence": "pass",
     "shave-c-budget": "pass",
     "shave-cpp": "pass",

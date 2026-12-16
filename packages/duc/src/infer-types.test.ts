@@ -250,6 +250,31 @@ describe("a return inside a loop (#1652)", () => {
       expect(mismatches(body), body).toEqual([]);
   });
 
+  it("does not take a C function's capitalized name for a constructor", () => {
+    // `return UNIT__yk(s, i);` as the C front end raises a call of `static inline uint16_t UNIT`.
+    for (const body of ["return UNIT__yk(n, 1);", "return UNIT(n);", "return EVP_Size(n);"])
+      expect(mismatches(body), body).toEqual([]);
+    // A constructor called as a function still makes its object, which is not a number.
+    expect(mismatches('return Widget("x");').join()).toMatch(/Widget/);
+  });
+
+  it("has no result to check where the function never returns", () => {
+    // C's `exit(code);` at the end of a function declared to return a value, as the C front end
+    // raises it: no return on any path, and a throw nothing guards.
+    for (const body of [
+      'throw new Error("unreachable");',
+      'if (n > 0) { n = n + 1; }\nthrow new Error("unreachable");',
+    ])
+      expect(mismatches(body), body).toEqual([]);
+    // A throw some path skips leaves an end the function can fall off: undefined.
+    for (const body of [
+      'if (n > 0) { throw new Error("no"); }',
+      'while (n > 0) { throw new Error("no"); }',
+      "n = n + 1;",
+    ])
+      expect(mismatches(body).join(), body).toMatch(/undefined/);
+  });
+
   it("is still undefined where the function can end without returning", () => {
     for (const body of [
       "while (n < 10) { if (n === 5) { return 1; } n = n + 1; }",
