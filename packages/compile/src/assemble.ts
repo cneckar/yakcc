@@ -73,6 +73,11 @@ export interface Artifact {
  */
 export interface AssembleOptions {
   readonly knownMerkleRoots?: Iterable<BlockMerkleRoot>;
+  /**
+   * Blocks to build in place of others (#1694 phase 2, a project's `substitutions`): the entry and
+   * every sub-block resolved are looked up here first, each mapped to the block it ends at.
+   */
+  readonly substitutions?: ReadonlyMap<BlockMerkleRoot, BlockMerkleRoot>;
   readonly granularity?: Granularity;
 }
 
@@ -196,6 +201,7 @@ export async function assemble(
     ? [...options.knownMerkleRoots]
     : [];
   const stemSpecHashIndex = await buildStemSpecHashIndex(knownRoots, registry);
+  const substitute = options.substitutions ?? new Map<BlockMerkleRoot, BlockMerkleRoot>();
 
   // Step 2: SubBlockResolver — maps import path to BlockMerkleRoot via selectBlocks.
   const subBlockResolver = async (importedFrom: string): Promise<BlockMerkleRoot | null> => {
@@ -208,13 +214,18 @@ export async function assemble(
 
     // selectBlocks returns candidates in deterministic selection order (T03).
     const candidates = await registry.selectBlocks(specHashValue);
-    return candidates[0] ?? null;
+    const chosen = candidates[0] ?? null;
+    return chosen !== null ? (substitute.get(chosen) ?? chosen) : null;
   };
 
   // Step 3: resolve the composition graph.
   let resolution: ResolutionResult;
   try {
-    resolution = await resolveComposition(entry, registry, subBlockResolver);
+    resolution = await resolveComposition(
+      substitute.get(entry) ?? entry,
+      registry,
+      subBlockResolver,
+    );
   } catch (err) {
     if (err instanceof ResolutionError) throw err;
     throw new Error(`Assembly failed: ${String(err)}`);

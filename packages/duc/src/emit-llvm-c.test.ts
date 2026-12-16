@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * The freestanding lowering of raised C (#2153): each function lowered runs as the C compiled by
+ * clang does, on sample arguments, and its object needs nothing linked: no runtime, no C library,
+ * no compiler runtime.
+ */
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+import { canRun } from "./__fixtures__/native-harness.js";
+import { type RaisedCAtom, emitFreestandingC } from "./emit-llvm-c.js";
+import { raise } from "./raise.js";
+
+const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
+const hasClang = (() => {
+  try {
+    execFileSync("clang", ["--version"], { stdio: "ignore" });
+    execFileSync("nm", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+const work = mkdtempSync(join(tmpdir(), "yakcc-freestanding-"));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+const C_TYPE: Readonly<Record<string, string>> = {
+  i8: "int8_t",
+  u8: "uint8_t",
+  i16: "int16_t",
+  u16: "uint16_t",
+  i32: "int32_t",
+  u32: "uint32_t",
+  i64: "int64_t",
+  u64: "uint64_t",
+  f64: "double",
+};
+const SAMPLES: Readonly<Record<string, readonly string[]>> = {
+  i8: ["-128", "-1", "0", "7", "127"],
+  u8: ["0", "1", "200", "255"],
+  i16: ["-32768", "-3", "0", "9", "32767"],
+  u16: ["0", "5", "65535"],
+  i32: ["0", "1", "-1", "7", "-13", "100", "2147483647", "(-2147483647-1)", "65536", "-100000"],
+  u32: ["0u", "1u", "7u", "31u", "33u", "4294967295u", "2147483648u", "100000u"],
+  i64: [
+    "0ll",
+    "1ll",
+    "-1ll",
+    "123456789012ll",
+    "(-9223372036854775807ll-1)",
+    "9223372036854775807ll",
+  ],
+  u64: [
+    "0ull",
+    "1ull",
+    "18446744073709551615ull",
+    "9223372036854775808ull",
+    "0x9E3779B97F4A7C15ull",
+  ],
+  f64: ["0.0", "-0.0", "1.5", "-2.75", "1e300", "3.0e9", "-7.0", "0.1", "1.8e19", "-9.1e18"],
+};
+const PRINT: Readonly<Record<string, [string, string]>> = {
+  i8: ["%d", "int"],
+  u8: ["%u", "unsigned"],
+  i16: ["%d", "int"],
+  u16: ["%u", "unsigned"],
+  i32: ["%d", "int"],
+  u32: ["%u", "unsigned"],
+  i64: ["%lld", "long long"],
+  u64: ["%llu", "unsigned long long"],
+  f64: ["%a", "double"],
+};
+
+/** Raises a C file, lowers it freestanding, and runs its functions both ways. */
+function differential(name: string, file: string, linked: readonly string[] = []) {
+  const dir = join(work, name);
+  execFileSync("mkdir", ["-p", dir]);
+  const r = raise({ kind: "c", files: [file], args: ["-std=c11"] });
+  const atoms = new Map<string, RaisedCAtom>(
+    r.functions.map((f) => [f.name, { source: f.typescript, signature: f.signature }]),
+  );
+  const m = emitFreestandingC(atoms, r.statics);
+  writeFileSync(join(dir, "m.ll"), m.ir);
+  const decls: string[] = [];
+  const body: string[] = [];
+  for (const n of m.lowered) {
+    const sig = atoms.get(n)?.signature;
+    // (A file's static functions are not called from outside it.)
+    if (sig === undefined || /__\w+$/.test(n)) continue;
+    if (![...sig.params, sig.ret].every((k) => C_TYPE[k] !== undefined || k === "void")) continue;
+    const ret = sig.ret === "void" ? "void" : (C_TYPE[sig.ret] as string);
+    decls.push(`${ret} ${n}(${sig.params.map((k) => C_TYPE[k]).join(", ") || "void"});`);
+    let combos: string[][] = [[]];
+    for (const k of sig.params)
+      combos = combos.flatMap((c) => (SAMPLES[k] ?? []).map((s) => [...c, s])).slice(0, 200);
+    for (const c of combos) {
+      const call = `${n}(${c.join(", ")})`;
+      if (sig.ret === "void") body.push(`${call}; printf("${n} ok\\n");`);
+      else {
+        const [f, cast] = PRINT[sig.ret] as [string, string];
+        body.push(`printf("${n}(${c.join(",")}) = ${f}\\n", (${cast})${call});`);
+      }
+    }
+  }
+  const driver = join(dir, "driver.c");
+  writeFileSync(
+    driver,
+    `#include <stdio.h>\n#include <stdint.h>\n${decls.join("\n")}\nint main(void) {\n${body.join("\n")}\nreturn 0;\n}\n`,
+  );
+  const orig = join(dir, "orig");
+  const low = join(dir, "low");
+  const obj = join(dir, "m.o");
+  execFileSync("clang", ["-O0", "-std=c11", driver, file, ...linked, "-o", orig]);
+  execFileSync("clang", ["-O2", "-c", "-x", "ir", join(dir, "m.ll"), "-o", obj], {
+    stdio: "ignore",
+  });
+  execFileSync("clang", ["-O0", "-std=c11", driver, obj, ...linked, "-o", low]);
+  const expected = execFileSync(orig, { encoding: "utf8" }).split("\n");
+  const actual = execFileSync(low, { encoding: "utf8" }).split("\n");
+  const undefinedSymbols = execFileSync("nm", ["-u", obj], { encoding: "utf8" }).trim();
+  return { m, calls: body.length, expected, actual, undefinedSymbols };
+}
+
+describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freestanding", () => {
+  it("lowers every function of the semantics fixture, as clang compiles it, with nothing to link", () => {
+    const d = differential("semantics", here("./__fixtures__/c/semantics.c"));
+    expect([...d.m.refused]).toEqual([]);
+    expect(d.calls).toBeGreaterThan(1000);
+    expect(d.actual).toEqual(d.expected);
+    expect(d.undefinedSymbols).toBe("");
+  });
+
+  it("converts between 64-bit integers and doubles with no compiler runtime; lays out tables of addresses", () => {
+    const d = differential("freestanding", here("./__fixtures__/c/freestanding.c"));
+    expect([...d.m.refused]).toEqual([]);
+    expect(d.m.ir).toContain("@__ykc_bigtof64(i128");
+    // Tables of addresses passed by pointer: constant data of other data's and functions' addresses.
+    expect(d.m.ir).toMatch(/constant <\{ ptr, ptr, ptr \}> <\{ ptr @"d\.\d+"/);
+    expect(d.m.ir).toMatch(/constant <\{ ptr, ptr \}> <\{ ptr @"twice__freestanding"/);
+    expect(d.actual).toEqual(d.expected);
+    expect(d.undefinedSymbols).toBe("");
+  });
+
+  it("lowers memory: frames, loads and stores, constant data", () => {
+    const d = differential("memory", here("./__fixtures__/c/memory.c"));
+    expect(d.m.lowered.length).toBeGreaterThanOrEqual(17);
+    expect(d.actual).toEqual(d.expected);
+    expect(d.undefinedSymbols).toBe("");
+  });
+
+  it("calls the machine's externals: the system call at C's ABI, copysign as LLVM's", () => {
+    const d = differential("sys", here("./__fixtures__/c/freestanding-sys.c"), [
+      here("./__fixtures__/c/yk-sys-stub.c"),
+    ]);
+    expect([...d.m.refused]).toEqual([]);
+    expect(d.m.ir).toContain("declare i64 @yk_sys(i64, i64, i64, i64, i64, i64, i64)");
+    expect(d.actual).toEqual(d.expected);
+    // What the program link supplies: the system module's system call.
+    expect(d.undefinedSymbols.split("\n").map((l) => l.trim())).toEqual(["U yk_sys"]);
+  });
+
+  it("refuses with a reason what it does not lower, and what calls it", () => {
+    const d = differential("statics", here("./__fixtures__/c/statics.c"));
+    expect(d.m.refused.get("statics_sum")).toMatch(/function pointer/);
+    expect(d.actual).toEqual(d.expected);
+    expect(d.undefinedSymbols).toBe("");
+  });
+
+  it("makes BigInt(x) and Number(x) of any width as JavaScript does", () => {
+    // The helpers are the module's own; a main in the same module calls them.
+    const m = emitFreestandingC(new Map(), []);
+    const xs = [
+      0,
+      3,
+      -5,
+      2 ** 63,
+      -(2 ** 63),
+      2 ** 64 + 2 ** 12,
+      2 ** 80,
+      -(2 ** 100),
+      2 ** 126 * 1.5,
+      2 ** 127,
+      -(2 ** 127),
+      2 ** 130,
+      2 ** 200 * 1.25,
+      1e300,
+      2 ** 53 + 2,
+      1.2345678901234568e29,
+    ];
+    const lines = xs.map((x, i) =>
+      [
+        `  %r${i} = call i128 @__ykc_numtobig(double ${x.toExponential(20).replace("e+", "e")})`,
+        `  %h${i}a = lshr i128 %r${i}, 64`,
+        `  %h${i} = trunc i128 %h${i}a to i64`,
+        `  %l${i} = trunc i128 %r${i} to i64`,
+        `  %d${i} = call double @__ykc_bigtof64(i128 %r${i})`,
+        `  call i32 (ptr, ...) @printf(ptr @fmt, i64 %h${i}, i64 %l${i}, double %d${i})`,
+      ].join("\n"),
+    );
+    const ir = [
+      m.ir,
+      "declare i32 @printf(ptr, ...)",
+      '@fmt = private constant [19 x i8] c"%016llx%016llx %a\\0A\\00"',
+      "define i32 @main() {",
+      ...lines,
+      "  ret i32 0",
+      "}",
+    ].join("\n");
+    const file = join(work, "helpers.ll");
+    const exe = join(work, "helpers");
+    writeFileSync(file, ir);
+    execFileSync("clang", ["-O2", "-Wno-override-module", file, "-o", exe]);
+    const out = execFileSync(exe, { encoding: "utf8" }).trim().split("\n");
+    xs.forEach((x, i) => {
+      const [bits, number] = (out[i] as string).split(" ");
+      expect(bits).toBe(BigInt.asUintN(128, BigInt(x)).toString(16).padStart(32, "0"));
+      expect(Number(BigInt.asIntN(128, BigInt(x)))).toBe(hexFloat(number as string));
+    });
+  });
+});
+
+/** A C `%a` hexadecimal float. */
+function hexFloat(s: string): number {
+  const m = /^(-?)0x([01])\.?([0-9a-f]*)p([+-]\d+)$/.exec(s);
+  if (m === null) throw new Error(`not a %a float: ${s}`);
+  const frac =
+    m[3] === "" ? 0 : Number.parseInt(m[3] as string, 16) / 16 ** (m[3] as string).length;
+  return (m[1] === "-" ? -1 : 1) * (Number(m[2]) + frac) * 2 ** Number(m[4]);
+}
