@@ -1,0 +1,420 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+// B3 v2 steps 4-5 (DEC-BENCH-B3-V2-001 §4-6): Claude Code sessions on the picked pull requests,
+// built on B18's session runner. Per task, two arms, one session each, in a committed seeded order:
+//   plain   the parent commit, installed by its lockfile with the toolchain it names
+//   yakcc   the same, then `yakcc init` (a fresh init, as a user runs it) and the project's own
+//           source shaved into its registry (§4)
+// The request is the pull request's title and description, then "Make this change in this
+// repository." The check is the pull request's own test files laid over the session's final tree
+// and the test command run; a task that changed no test file gets the test command and the type
+// check instead, and is reported apart. Kept is read from the session's funnel events.
+//
+//   node harness/run.mjs --requests                 the pull requests' texts → step2/requests.jsonl
+//   node harness/run.mjs --plan --model <m> --seed <n>   the run plan → step4/plan.json
+//   node harness/run.mjs --dry-run <owner/repo#N>   both arms on one task outside the plan
+//   node harness/run.mjs --run [--concurrency 2] [--max-dollars 40]
+// Rows are appended as sessions finish, so a stopped run resumes.
+process.env.TZ = "UTC";
+
+import { spawn, spawnSync } from "node:child_process";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { writeYakccShim } from "../../B18-claude-code-session/harness/session.mjs";
+import { INSTALL_MS, LOCKS, TEST_MS, gh, git, projectEnv, readJson, tail } from "./pick-repos.mjs";
+import { checkout, isSource, isTest } from "./pick-tasks.mjs";
+import { BUDGET, armOrder, claudeArgs, keptOf, requestText, typeCheckCommand } from "./session.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const bench = resolve(here, "..");
+const repoRoot = resolve(bench, "..", "..");
+const cliBin = join(repoRoot, "packages", "cli", "dist", "bin.js");
+const { readFunnelEnvelopes } = await import(
+  join(repoRoot, "packages", "hooks-base", "dist", "index.js")
+);
+
+const argv = process.argv.slice(2);
+const arg = (k, d) => {
+  const i = argv.indexOf(`--${k}`);
+  return i >= 0 ? argv[i + 1] : d;
+};
+const WORK = arg("work", join(tmpdir(), "b3v2-run"));
+const cache = join(bench, ".cache");
+const shim = writeYakccShim(join(cache, "bin"), cliBin);
+const readRows = (f) =>
+  existsSync(f)
+    ? readFileSync(f, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+    : [];
+const key = (t) => `${t.repo}#${t.number}`;
+
+/** The picked tasks, by repository in step 1's order, each list in step 2's order. */
+export function pickedTasks() {
+  const repos = readRows(join(bench, "step1", "candidates.jsonl")).filter((r) => r.passed);
+  return repos.flatMap((r) =>
+    readRows(join(bench, "step2", `${r.repo.replace("/", "__")}.jsonl`)).filter((t) => t.passed),
+  );
+}
+
+/** The pull request's title and body as written, read by issue search on its merge day. */
+function fetchRequest(t) {
+  const day = t.mergedAt.slice(0, 10);
+  for (let page = 1; page <= 10; page++) {
+    const r = gh([
+      "-X",
+      "GET",
+      "search/issues",
+      "-f",
+      `q=repo:${t.repo} is:pr is:merged merged:${day}..${day}`,
+      "-f",
+      "per_page=100",
+      "-f",
+      `page=${page}`,
+    ]);
+    const hit = r.items.find((p) => p.number === t.number);
+    if (hit) return { repo: t.repo, number: t.number, title: hit.title, body: hit.body ?? "" };
+    if (r.items.length < 100) break;
+  }
+  throw new Error(`${key(t)}: not found by search on ${day}`);
+}
+
+function run(cmd, args, opts) {
+  return new Promise((res) => {
+    const p = spawn(cmd, args, { ...opts, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    p.stdout.on("data", (d) => {
+      out += d;
+    });
+    p.stderr.on("data", (d) => {
+      err += d;
+    });
+    const timer = setTimeout(() => p.kill("SIGTERM"), opts.timeoutMs);
+    p.on("close", (code, signal) => {
+      clearTimeout(timer);
+      res({ code, signal, out, err });
+    });
+  });
+}
+
+/** Claude Code's stream-json lines: the result, the tools called, the MCP servers' state. */
+function readStream(text) {
+  const events = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch {
+      // A partial last line from a killed session.
+    }
+  }
+  const init = events.find((e) => e.type === "system" && e.subtype === "init");
+  const result = events.find((e) => e.type === "result");
+  const tools = [];
+  for (const e of events)
+    if (e.type === "assistant")
+      for (const c of e.message?.content ?? []) if (c.type === "tool_use") tools.push(c.name);
+  return {
+    status: result?.subtype ?? "no-result",
+    dollars: result?.total_cost_usd ?? null,
+    turns: result?.num_turns ?? null,
+    usage: result?.usage ?? null,
+    mcp: init?.mcp_servers?.map((s) => `${s.name}:${s.status}`) ?? [],
+    toolCalls: tools.length,
+    yakccCalls: tools.filter((n) => n.startsWith("mcp__yakcc__")).length,
+    bashCalls: tools.filter((n) => n === "Bash").length,
+    hookFailures: events.filter(
+      (e) => e.subtype === "hook_response" && /^exit [1-9]/.test(e.output ?? ""),
+    ).length,
+  };
+}
+
+/**
+ * The starting tree: the parent commit alone, with no remote, so the merged change is not in the
+ * checkout's history. Installed by its lockfile in the project's environment.
+ */
+function prepare(task, dir, storeDir) {
+  checkout(task.repo, dir, task.parent);
+  git(dir, ["remote", "remove", "origin"]);
+  const root = readJson(dir, "package.json");
+  const lock = LOCKS.find(([f]) => existsSync(join(dir, f)));
+  const pe = projectEnv(dir, root, lock, storeDir);
+  if (pe.failed) throw new Error(`setup: ${pe.failed}`);
+  const inst = spawnSync(pe.pm, lock[2], {
+    cwd: dir,
+    env: pe.env,
+    encoding: "utf8",
+    timeout: INSTALL_MS,
+    maxBuffer: 1 << 28,
+  });
+  if (inst.status !== 0)
+    throw new Error(`setup: install exited ${inst.status}: ${tail(inst.stderr ?? "", 600)}`);
+  return { root, lock, pe };
+}
+
+/**
+ * The yakcc arm's additions (§4): a fresh `yakcc init` for Claude Code, then the project's own
+ * application source at the parent shaved into the project registry, file by file, and the prompt
+ * hook's index built. The installed commands are pointed at the workspace build, as in B18.
+ */
+function installYakcc(dir) {
+  const init = spawnSync(shim, ["init", "--ide", "claude-code"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 20 * 60 * 1000,
+  });
+  if (init.status !== 0) throw new Error(`setup: yakcc init exited ${init.status}`);
+  const registry = join(dir, ".yakcc", "registry.sqlite");
+  const files = git(dir, ["ls-files"])
+    .split("\n")
+    .filter((f) => isSource(f) && /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(f));
+  let shaved = 0;
+  const t0 = Date.now();
+  for (const f of files) {
+    const r = spawnSync(shim, ["shave", f, "--registry", registry, "--offline"], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 5 * 60 * 1000,
+    });
+    if (r.status === 0) shaved++;
+  }
+  spawnSync(shim, ["hook-prompt", "--build"], {
+    cwd: dir,
+    env: { ...process.env, YAKCC_REGISTRY_PATH: registry },
+    timeout: 20 * 60 * 1000,
+  });
+  const settingsFile = join(dir, ".claude", "settings.json");
+  writeFileSync(
+    settingsFile,
+    readFileSync(settingsFile, "utf8").replace(/"command": "yakcc /g, `"command": "${shim} `),
+  );
+  const mcp = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8"));
+  mcp.mcpServers.yakcc = { command: shim, args: ["mcp"] };
+  const mcpConfig = join(dir, "..", `${dir.split("/").pop()}.mcp.json`);
+  writeFileSync(mcpConfig, JSON.stringify(mcp));
+  return {
+    mcpConfig,
+    shave: { files: files.length, shaved, seconds: Math.round((Date.now() - t0) / 1000) },
+    initOut: tail(`${init.stdout}\n${init.stderr}`, 1500),
+  };
+}
+
+/**
+ * The check on the session's final tree (§2). With test files in the pull request: they are laid
+ * over the tree from the merge commit and the test command runs. Without: the test command and the
+ * type check run on the tree as it is.
+ */
+function check(task, dir, { root, pe }) {
+  const runIn = (cmd, args) =>
+    spawnSync(cmd, args, {
+      cwd: dir,
+      env: pe.env,
+      encoding: "utf8",
+      timeout: TEST_MS,
+      maxBuffer: 1 << 28,
+    });
+  const out = { kind: task.tests.length > 0 ? "tests" : "weak" };
+  if (out.kind === "tests") {
+    const f = spawnSync(
+      "git",
+      [
+        "-C",
+        dir,
+        "fetch",
+        "--quiet",
+        "--depth",
+        "1",
+        `https://github.com/${task.repo}`,
+        task.mergeCommit,
+      ],
+      { encoding: "utf8", timeout: 15 * 60 * 1000 },
+    );
+    if (f.status !== 0)
+      return { ...out, pass: false, error: "the merge commit could not be fetched" };
+    git(dir, ["checkout", task.mergeCommit, "--", ...task.tests]);
+  }
+  const t = runIn(pe.pm, ["test"]);
+  out.test = {
+    exit: t.status,
+    timedOut: t.error !== undefined,
+    log: tail(`${t.stdout}\n${t.stderr}`, 4000),
+  };
+  if (out.kind === "weak") {
+    const tc = typeCheckCommand(root, existsSync(join(dir, "tsconfig.json")));
+    if (tc !== null) {
+      const r = tc.script
+        ? runIn(pe.pm, ["run", tc.script])
+        : runIn("npx", ["--no-install", ...tc.bin]);
+      out.typeCheck = {
+        command: tc.script ?? tc.bin.join(" "),
+        exit: r.status,
+        log: tail(`${r.stdout}\n${r.stderr}`, 2000),
+      };
+    }
+  }
+  out.pass = out.test.exit === 0 && (out.typeCheck === undefined || out.typeCheck.exit === 0);
+  return out;
+}
+
+async function session({ task, request, arm, model, order }) {
+  mkdirSync(WORK, { recursive: true });
+  const dir = mkdtempSync(join(WORK, `${task.repo.replace("/", "__")}-${task.number}-${arm}-`));
+  const store = join(WORK, `${task.repo.replace("/", "__")}.store`);
+  const row = { task: key(task), repo: task.repo, number: task.number, arm, order, model };
+  try {
+    const prep = prepare(task, dir, store);
+    let mcpConfig = `${dir}.mcp.json`;
+    if (arm === "yakcc") {
+      const y = installYakcc(dir);
+      mcpConfig = y.mcpConfig;
+      row.shave = y.shave;
+      row.init = y.initOut;
+    } else writeFileSync(mcpConfig, JSON.stringify({ mcpServers: {} }));
+    const telemetry = `${dir}.telemetry`;
+    // The session's commands run with the project's toolchain and stores, and Claude Code's own
+    // credentials: the same for both arms.
+    const env = {
+      ...process.env,
+      PATH: prep.pe.env.PATH,
+      npm_config_store_dir: prep.pe.env.npm_config_store_dir,
+      npm_config_cache: prep.pe.env.npm_config_cache,
+      YARN_CACHE_FOLDER: prep.pe.env.YARN_CACHE_FOLDER,
+      COREPACK_ENABLE_STRICT: "0",
+      YAKCC_TELEMETRY_DIR: telemetry,
+    };
+    const t0 = Date.now();
+    const r = await run("claude", claudeArgs({ prompt: requestText(request), model, mcpConfig }), {
+      cwd: dir,
+      env,
+      timeoutMs: BUDGET.minutes * 60 * 1000,
+    });
+    row.ms = Date.now() - t0;
+    row.timedOut = r.signal === "SIGTERM";
+    Object.assign(row, readStream(r.out));
+    row.funnel = readFunnelEnvelopes(telemetry).envelopes;
+    Object.assign(row, keptOf(row.funnel));
+    row.diff = tail(git(dir, ["diff", "--stat"]), 3000);
+    row.check = check(task, dir, prep);
+    row.pass = row.check.pass;
+  } catch (e) {
+    row.error = String(e.message).slice(0, 1000);
+    row.pass = false;
+  } finally {
+    for (const p of [dir, `${dir}.tools`, `${dir}.mcp.json`, `${dir}.telemetry`])
+      rmSync(p, { recursive: true, force: true });
+  }
+  return row;
+}
+
+async function runAll(items, out, concurrency, maxDollars) {
+  const done = new Set(readRows(out).map((r) => `${r.task}|${r.arm}`));
+  let spent = readRows(out).reduce((s, r) => s + (r.dollars ?? 0), 0);
+  // Both arms of a task run one after the other, in the drawn order; tasks run side by side.
+  const todo = items.filter((it) => it.arms.some((a) => !done.has(`${key(it.task)}|${a}`)));
+  let next = 0;
+  async function worker() {
+    while (next < todo.length) {
+      if (spent >= maxDollars) {
+        console.log(`stopped: $${spent.toFixed(2)} spent, cap $${maxDollars}`);
+        return;
+      }
+      const it = todo[next++];
+      for (const [i, arm] of it.arms.entries()) {
+        if (done.has(`${key(it.task)}|${arm}`)) continue;
+        const row = await session({ ...it, arm, order: i });
+        spent += row.dollars ?? 0;
+        appendFileSync(out, `${JSON.stringify(row)}\n`);
+        console.log(
+          `${row.task} ${arm}: ${row.pass ? "pass" : `FAIL${row.error ? ` (${row.error.slice(0, 120)})` : ""}`} $${(row.dollars ?? 0).toFixed(3)} ${row.turns} turns, ${Math.round((row.ms ?? 0) / 1000)}s, yakcc calls ${row.yakccCalls ?? "-"}, kept ${row.kept ?? "-"} [$${spent.toFixed(2)}]`,
+        );
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, worker));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const requestsFile = join(bench, "step2", "requests.jsonl");
+  const planFile = join(bench, "step4", "plan.json");
+  if (argv.includes("--requests")) {
+    const have = new Set(readRows(requestsFile).map((r) => `${r.repo}#${r.number}`));
+    for (const t of pickedTasks()) {
+      if (have.has(key(t))) continue;
+      appendFileSync(requestsFile, `${JSON.stringify(fetchRequest(t))}\n`);
+      console.log(`${key(t)}: request read`);
+    }
+  } else if (argv.includes("--plan")) {
+    const model = arg("model");
+    const seed = Number(arg("seed"));
+    if (!model || !Number.isInteger(seed)) throw new Error("--plan needs --model and --seed");
+    const classes = new Map(
+      readRows(join(bench, "step3", "classes.jsonl")).map((c) => [
+        c.task ?? `${c.repo}#${c.number}`,
+        c,
+      ]),
+    );
+    const tasks = pickedTasks().map((t) => ({
+      task: key(t),
+      class: classes.get(key(t))?.class ?? null,
+      check: t.tests.length > 0 ? "tests" : "weak",
+    }));
+    mkdirSync(dirname(planFile), { recursive: true });
+    writeFileSync(
+      planFile,
+      `${JSON.stringify(
+        {
+          model,
+          seed,
+          budget: BUDGET,
+          order: armOrder(
+            tasks.map((t) => t.task),
+            seed,
+          ),
+          tasks,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    console.log(`${tasks.length} tasks planned, ${model}, seed ${seed}`);
+  } else if (argv.includes("--dry-run")) {
+    const which = argv[argv.indexOf("--dry-run") + 1];
+    const [repo, num] = which.split("#");
+    const t = JSON.parse(readFileSync(arg("task-file"), "utf8"));
+    if (t.repo !== repo || t.number !== Number(num))
+      throw new Error("--task-file is not that task");
+    if (pickedTasks().some((p) => key(p) === which)) throw new Error(`${which} is in the plan`);
+    const model = arg("model", "claude-haiku-5-5");
+    await runAll(
+      [{ task: t, request: fetchRequest(t), model, arms: ["plain", "yakcc"] }],
+      join(bench, "step4", "dry-run.jsonl"),
+      1,
+      Number(arg("max-dollars", "3")),
+    );
+  } else if (argv.includes("--run")) {
+    const plan = JSON.parse(readFileSync(planFile, "utf8"));
+    const requests = new Map(readRows(requestsFile).map((r) => [`${r.repo}#${r.number}`, r]));
+    const byKey = new Map(pickedTasks().map((t) => [key(t), t]));
+    const items = plan.tasks.map((p) => ({
+      task: byKey.get(p.task),
+      request: requests.get(p.task),
+      model: plan.model,
+      arms: plan.order[p.task],
+    }));
+    const out = join(bench, "results", `${plan.model}.jsonl`);
+    mkdirSync(dirname(out), { recursive: true });
+    await runAll(items, out, Number(arg("concurrency", "2")), Number(arg("max-dollars", "40")));
+  }
+}

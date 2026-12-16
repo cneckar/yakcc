@@ -17,7 +17,14 @@
 //   5. its parent commit installs and its test command runs (step 1's check, at that commit).
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,7 +79,7 @@ export function descriptionText(body) {
 }
 
 /** The repository's default branch, from the remote's HEAD. */
-function defaultBranch(repo) {
+export function defaultBranch(repo) {
   const out = execFileSync("git", ["ls-remote", "--symref", `https://github.com/${repo}`, "HEAD"], {
     encoding: "utf8",
     timeout: 120000,
@@ -84,9 +91,9 @@ function defaultBranch(repo) {
  * Merged pull requests into `base`, merged before the cutoff, newest merge first. Read by issue
  * search (it reaches any public repository), a month of merges at a time, back to `since`.
  */
-function mergedBefore(repo, base, need, since = "2025-06-01") {
+function mergedBefore(repo, base, need, since = "2025-06-01", until = CUTOFF) {
   const got = [];
-  let end = new Date(`${CUTOFF}T00:00:00Z`);
+  let end = new Date(`${until}T00:00:00Z`);
   while (got.length < need && end.toISOString().slice(0, 10) > since) {
     const start = new Date(end);
     start.setUTCMonth(start.getUTCMonth() - 1);
@@ -109,7 +116,7 @@ function mergedBefore(repo, base, need, since = "2025-06-01") {
     end = start;
   }
   return got
-    .filter((p) => p.pull_request?.merged_at && p.pull_request.merged_at < CUTOFF)
+    .filter((p) => p.pull_request?.merged_at && p.pull_request.merged_at < until)
     .sort((a, b) => (a.pull_request.merged_at < b.pull_request.merged_at ? 1 : -1));
 }
 
@@ -162,7 +169,7 @@ function changed(dir, parent, sha) {
 }
 
 /** A full checkout of `sha` in `dir`, by a shallow fetch of that commit. */
-function checkout(repo, dir, sha) {
+export function checkout(repo, dir, sha) {
   if (!existsSync(join(dir, ".git"))) {
     mkdirSync(dir, { recursive: true });
     git(dir, ["init", "--quiet"]);
@@ -237,7 +244,34 @@ function check(repo, p, dir, hist, byPr) {
   return { ...row, ...r, passed: true };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url) && argv.includes("--dry-run-task")) {
+  // Step 4's dry run needs one task outside the 60 that passes the same checks: the first pull
+  // request of the repository merged on or after the cutoff, oldest first. No such task can ever
+  // be picked, by the list or by the extension rule.
+  const repo = ONLY;
+  const base = defaultBranch(repo);
+  const today = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const prs = mergedBefore(repo, base, 1, CUTOFF, today)
+    .filter((p) => p.pull_request.merged_at >= CUTOFF)
+    .reverse();
+  const dir = join(WORK, `${repo.replace("/", "__")}.dry`);
+  const hist = `${dir}.history.git`;
+  try {
+    const byPr = history(repo, base, hist, "2026-11-01");
+    for (const p of prs) {
+      const row = check(repo, p, dir, hist, byPr);
+      console.log(`${repo}#${p.number}: ${row.passed ? "PASSED" : row.failed}`);
+      if (!row.passed) continue;
+      mkdirSync(join(bench, "step4"), { recursive: true });
+      writeFileSync(join(bench, "step4", "dry-run-task.json"), `${JSON.stringify(row, null, 2)}\n`);
+      break;
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(hist, { recursive: true, force: true });
+    rmSync(`${dir}.cache`, { recursive: true, force: true });
+  }
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const step2 = join(bench, "step2");
   mkdirSync(step2, { recursive: true });
   const picked = readFileSync(join(bench, "step1", "candidates.jsonl"), "utf8")

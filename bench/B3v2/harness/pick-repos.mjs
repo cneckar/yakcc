@@ -45,8 +45,8 @@ export const CUTOFF = "2026-12-13";
 export const PR_WINDOW = "2025-12-13..2026-12-12";
 export const MIN_MERGED_PRS = 50;
 /** Install and test each get this long; a test command that does not end in it fails. */
-const INSTALL_MS = 30 * 60 * 1000;
-const TEST_MS = 20 * 60 * 1000;
+export const INSTALL_MS = 30 * 60 * 1000;
+export const TEST_MS = 20 * 60 * 1000;
 /** Workspace directories that hold examples, docs or test apps, not the deployable application. */
 export const NOT_APP_DIRS =
   /^(examples?|playgrounds?|demos?|samples?|fixtures?|tests?|e2e|docs?|website|sandbox(es)?|templates?|bench(marks?)?|scripts|tools)\//i;
@@ -197,30 +197,29 @@ export const LOCKS = [
   ["yarn.lock", "yarn", ["install", "--frozen-lockfile"]],
 ];
 
-function tail(s, n = 12000) {
+export function tail(s, n = 12000) {
   return s.length <= n ? s : s.slice(-n);
 }
 
-/** Every check of §1 for one candidate, stopping at the first that fails. */
 /**
- * Install by lockfile with the toolchain the repository names, then run its test command, in
- * `dir` (a full checkout). Returns what it ran, and `failed` (with the output's tail) when a step
- * did not succeed. Used by step 1 at the newest commit and by step 2 at each task's parent.
+ * The environment a project's own commands run in: no secrets, none of this session's git
+ * configuration, the toolchain the repository names first on PATH, and package stores of its own
+ * under `cache`. Returns `failed` when the toolchain could not be installed.
  */
-export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
-  const r = {};
-  const env = { ...process.env, CI: "1", GIT_LFS_SKIP_SMUDGE: "1" };
+export function projectEnv(dir, root, lock, cache = `${dir}.tools/cache`, base = process.env) {
+  const env = { ...base, CI: "1", GIT_LFS_SKIP_SMUDGE: "1" };
+  // No secrets, and none of this session's git configuration: dropping one GIT_CONFIG_KEY_n
+  // without its GIT_CONFIG_COUNT leaves git unable to start in the project's own scripts.
   for (const k of Object.keys(env))
-    // No secrets, and none of this session's git configuration: dropping one GIT_CONFIG_KEY_n
-    // without its GIT_CONFIG_COUNT leaves git unable to start in the project's own scripts.
     if (/TOKEN|SECRET|KEY|PASSWORD|GH_|GITHUB_|^GIT_CONFIG_/i.test(k)) delete env[k];
   const pm = lock[1];
   const prefix = `${dir}.tools`;
+  let want;
   try {
-    r.toolchain = toolchain(root, pm, prefix);
+    want = toolchain(root, pm, prefix);
   } catch (e) {
     return {
-      ...r,
+      pm,
       failed: "install: the toolchain it names",
       detail: String(e.message).slice(0, 300),
     };
@@ -232,6 +231,20 @@ export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
   env.npm_config_store_dir = join(cache, "pnpm-store");
   env.npm_config_cache = join(cache, "npm");
   env.YARN_CACHE_FOLDER = join(cache, "yarn");
+  return { pm, env, toolchain: want };
+}
+
+/**
+ * Install by lockfile with the toolchain the repository names, then run its test command, in
+ * `dir` (a full checkout). Returns what it ran, and `failed` (with the output's tail) when a step
+ * did not succeed. Used by step 1 at the newest commit and by step 2 at each task's parent.
+ */
+export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
+  const r = {};
+  const pe = projectEnv(dir, root, lock, cache);
+  if (pe.failed) return { failed: pe.failed, detail: pe.detail };
+  r.toolchain = pe.toolchain;
+  const { pm, env } = pe;
   const run = (args, ms) =>
     spawnSync(pm, args, { cwd: dir, env, encoding: "utf8", timeout: ms, maxBuffer: 1 << 28 });
   const inst = run(lock[2], INSTALL_MS);
