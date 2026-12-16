@@ -17,6 +17,7 @@ import {
   fetchServedBehavior,
   fitsExamples,
   indexFromRoots,
+  isCRoot,
   kindsAdmit,
   localRoots,
   makeFindModulesTool,
@@ -1327,6 +1328,58 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect(kindsAdmit(sig, [{ args: [100] }])).toBe(true);
     expect(fitsExamples(sig, [{ args: [1.5] }])).toBe(false);
     expect(fitsExamples(sig, [{ args: ["100"] }])).toBe(false);
+  });
+
+  it("passes strings and bytes to a raised C function through its memory, and reads a C string back (#2130)", () => {
+    // A C closure as the TypeScript backend emits one: its memory, ykBytes and ykRead, numbers for
+    // pointers, bigint for 64-bit integers.
+    const closure = [
+      "const M = new Uint8Array(4096); let top = 16;",
+      "export const ykBytes = (b: Uint8Array | readonly number[]): number => { const a = top; M.set(b, a); top += b.length; return a; };",
+      "export const ykRead = (a: number, n: number): Uint8Array => M.slice(a, a + n);",
+      "const MSG = ykBytes([115, 116, 114, 101, 97, 109, 32, 101, 114, 114, 111, 114, 0]);",
+      "export function sum_bytes(p: number, n: bigint): bigint { let s = 0n; for (let i = 0; i < Number(n); i++) s += BigInt(M[p + i] as number); return s; }",
+      "export function str_len(p: number): number { let i = 0; while (M[p + i]) i++; return i; }",
+      "export function err_msg(e: number): number { return e === -2 ? MSG : 0; }",
+    ].join("\n");
+    // A pointer and a uint64_t length: the bytes' address and their length, as BigInt.
+    const sum = runWithAdapters(loadFunction(closure, "sum_bytes"), [
+      { args: ["hi"], returns: 209 },
+      { args: [[1, 2, 3]], returns: 6 },
+      { args: [{ $bytes: [250, 5] }], returns: 255 },
+    ]);
+    expect(sum).toMatchObject({ executable: true, passed: 3, total: 3 });
+    expect((sum as { adapter?: string }).adapter).toMatch(
+      /ykBytes\(bytes\), bytes\.length.*BigInt.*Number\(result\)/,
+    );
+    // A NUL-terminated string: its address alone.
+    const len = runWithAdapters(loadFunction(closure, "str_len"), [
+      { args: ["hello"], returns: 5 },
+      { args: [""], returns: 0 },
+    ]);
+    expect(len).toMatchObject({ passed: 2, total: 2 });
+    expect((len as { adapter?: string }).adapter).toMatch(/its address: ykBytes\(bytes\)/);
+    // zlib's zError: an integer in, the address of a message out.
+    const msg = runWithAdapters(loadFunction(closure, "err_msg"), [
+      { args: [-2], returns: "stream error" },
+    ]);
+    expect(msg).toMatchObject({ passed: 1, total: 1 });
+    expect((msg as { adapter?: string }).adapter).toMatch(/NUL-terminated UTF-8 string/);
+    // A function that is not a C closure's is not given addresses.
+    expect(
+      runWithAdapters(loadFunction("function len(p) { return p * 2; }", "len"), [
+        { args: ["ab"], returns: 2 },
+      ]),
+    ).toMatchObject({ passed: 0 });
+    // A C root's number parameters take strings and bytes, with or without the length after them.
+    const sig = { min: 2, max: 2, kinds: ["number" as const, "bigint" as const], c: true };
+    expect(fitsExamples(sig, [{ args: ["hi"] }, { args: [[1, 2]] }])).toBe(true);
+    expect(fitsExamples(sig, [{ args: ["hi", 2] }])).toBe(true);
+    expect(fitsExamples(sig, [{ args: [{ a: 1 }] }])).toBe(false);
+    expect(fitsExamples({ ...sig, c: false }, [{ args: ["hi"] }])).toBe(false);
+    expect(kindsAdmit(sig, [{ args: ["hi"] }])).toBe(true);
+    expect(isCRoot({ sourceFile: "zlib/crc32.c" })).toBe(true);
+    expect(isCRoot({ sourceFile: "lib/index.js" })).toBe(false);
   });
 
   it("never rules a module out for 'time', which the index says for any use of Date", () => {

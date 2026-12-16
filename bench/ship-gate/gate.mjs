@@ -2074,6 +2074,91 @@ const STEPS = [
     },
   },
   {
+    id: "find-c-memory-module",
+    part: 2,
+    issue: 2130,
+    needs: ["mcp-starts", "init"],
+    what: "A shaved C function that reads a buffer through a pointer is decided by yakcc_find_modules' string examples, and yakcc_get_module writes it, with ykBytes, into a JavaScript file that runs",
+    async run(ctx) {
+      // #2130 ask 5, step 2: a C function's (pointer, length) takes the need's strings through
+      // the C memory (ykBytes), its size_t as BigInt.
+      mkdirSync(join(project, "src-cbuf"), { recursive: true });
+      writeFileSync(
+        join(project, "src-cbuf", "vowels.c"),
+        "#include <stddef.h>\n/* The number of vowels (a, e, i, o, u, either case) in a buffer of bytes. */\nsize_t count_vowels(const char *s, size_t n) {\n  size_t k = 0;\n  for (size_t i = 0; i < n; i++) {\n    char c = s[i] | 32;\n    if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') k++;\n  }\n  return k;\n}\n",
+      );
+      const shaved = yakcc(["shave", "src-cbuf/vowels.c", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const file = join(project, "vowels-run.mjs");
+      try {
+        const r = await mcpSession(ctx.mcpEntry, async (request) => {
+          const body = (a) =>
+            JSON.parse(a.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+          const found = body(
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_find_modules",
+                arguments: {
+                  need: "Count the vowels (a, e, i, o, u, upper or lower case) in a string",
+                  examples: [
+                    { args: ["hello"], returns: 2 },
+                    { args: ["AEIOU xyz"], returns: 5 },
+                    { args: ["rhythm"], returns: 0 },
+                  ],
+                },
+              },
+              240_000,
+            ),
+          );
+          if (found.decision !== "reuse") return { found };
+          const got = body(
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_get_module",
+                arguments: {
+                  id: found.id,
+                  into: "vowels-run.mjs",
+                  append:
+                    'const b = new TextEncoder().encode("Programming in C");\nconsole.log(String(count_vowels(ykBytes(b), BigInt(b.length))));',
+                },
+              },
+              240_000,
+            ),
+          );
+          return { found, got };
+        });
+        if (r.found.decision !== "reuse")
+          return {
+            ok: false,
+            detail: `decided ${r.found.decision ?? r.found.error}: ${(r.found.candidates ?? [])
+              .slice(0, 3)
+              .map(
+                (c) =>
+                  `${c.id} ${c.examples?.passed}/${c.examples?.total} ${c.examples?.reason ?? ""}`,
+              )
+              .join(", ")}`,
+          };
+        const adapter = (r.found.candidates ?? []).find((c) => c.id === r.found.id)?.examples
+          ?.adapter;
+        if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
+        const ran = run(process.execPath, [file]);
+        // o, a, i, i: 4 vowels.
+        return {
+          ok:
+            /\bcount_vowels$/.test(r.found.id) &&
+            /ykBytes/.test(adapter ?? "") &&
+            ran.code === 0 &&
+            ran.out.trim() === "4",
+          detail: `${r.found.id} decided (${adapter ?? "no adapter"}); ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "commons-c-module",
     part: 2,
     issue: 2130,

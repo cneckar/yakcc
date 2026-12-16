@@ -27,6 +27,7 @@
     "commons-wanted": "pass",
     "module-licence": "pass",
     "find-c-module": "pass",
+    "find-c-memory-module": "pass",
     "commons-c-module": "pass",
     "emit-c-ts-memory": "pass",
     "kept-after-fetch": "pass",
