@@ -21,7 +21,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { type FileArgs, definedFunctions, shaveCFiles } from "./c-files.js";
-import { type CSignature, type StaticDef, shaveCUnit } from "./raise-c.js";
+import { type CCalls, type CSignature, type StaticDef, shaveCUnit } from "./raise-c.js";
 import { llvmToC } from "./raise-llvm.js";
 
 /** What to raise. */
@@ -54,6 +54,11 @@ export interface RaisedFunction {
   readonly links: readonly string[];
   /** Its C signature, each type by its kind (a function raised, not one written). */
   readonly signature?: CSignature;
+  /**
+   * The C signatures of what it calls that is not raised with it: each external by name, and each
+   * call through a function pointer in `typescript`, in its order (see raise-c's CCalls).
+   */
+  readonly calls?: CCalls;
   /** Where it is defined (C and C++ given as files, from the objects' debug information). */
   readonly source?: { readonly file: string; readonly line: number };
   /**
@@ -79,6 +84,8 @@ export interface RaiseResult {
   readonly statics: ReadonlyMap<string, StaticDef>;
   /** Names the atoms link that nothing raised here defines. */
   readonly externals: readonly string[];
+  /** Each of `externals`' C signature, as its declaration gives it, where an atom calls it. */
+  readonly externalSignatures?: Readonly<Record<string, CSignature>>;
   /**
    * C++: the atoms (of `functions`) that construct the units' globals whose initializers run code
    * (a `static const strong_ordering less{...}` made by its constructor), in order: a program's
@@ -257,7 +264,7 @@ function raiseLlvm(ir: readonly string[], roots?: readonly string[]): RaiseResul
     const refusals: Refusal[] = [];
     const atoms = new Map<
       string,
-      { source: string; externals: readonly string[]; signature?: CSignature }
+      { source: string; externals: readonly string[]; signature?: CSignature; calls?: CCalls }
     >();
     const statics = new Map<string, StaticDef>();
     const own: string[] = [];
@@ -285,7 +292,7 @@ function result(
   own: readonly string[],
   atoms: ReadonlyMap<
     string,
-    { source: string; externals: readonly string[]; signature?: CSignature }
+    { source: string; externals: readonly string[]; signature?: CSignature; calls?: CCalls }
   >,
   refused: readonly Refusal[],
   statics: ReadonlyMap<string, StaticDef>,
@@ -305,12 +312,17 @@ function result(
       typescript: a.source,
       links: [...new Set([...a.externals, ...[...own].sort()])],
       ...(a.signature !== undefined ? { signature: a.signature } : {}),
+      ...(a.calls !== undefined ? { calls: a.calls } : {}),
       ...(source !== undefined ? { source } : {}),
     };
   });
   const externals = [...new Set(functions.flatMap((f) => f.links))]
     .filter((x) => !unit.has(x))
     .sort();
+  const externalSignatures: Record<string, CSignature> = {};
+  for (const f of functions)
+    for (const [n, sig] of Object.entries(f.calls?.externals ?? {}))
+      if (!unit.has(n) && externalSignatures[n] === undefined) externalSignatures[n] = sig;
   const ownSet = new Set(own);
   return {
     language,
@@ -319,6 +331,7 @@ function result(
     refused,
     statics,
     externals,
+    ...(Object.keys(externalSignatures).length > 0 ? { externalSignatures } : {}),
     initializers: initializers.filter((n) => atoms.has(n)),
     counts: {
       seen: own.length,

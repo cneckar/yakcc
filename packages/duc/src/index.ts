@@ -269,7 +269,7 @@ export {
   linkRaised,
   vectorable,
 } from "./c-evidence.js";
-export type { CRecordAbi, CSignature } from "./raise-c.js";
+export type { CCalls, CRecordAbi, CSignature } from "./raise-c.js";
 // Findings (#1693): the record, its id, and a stored C closure run over the C memory model.
 export type {
   CClosureRun,
