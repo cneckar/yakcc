@@ -285,3 +285,35 @@ after its captures.
 On validator 13.15's `util/merge.js` as one module, `merge`, with `_typeof` reached through its
 cell, writes its first argument and nothing else.
 
+### Rule 7, linked atoms: the reducer's half (2026-12-16)
+
+`specialize` takes `evaluateCall`. A call whose callee is a free name's member chain
+(`(0, _merge.default)(options, default_url_options)`), with every argument a literal the walk
+knows, is offered to it as `{ symbol, path, method, args }`. `method` says whether the function is
+called with the chain's object as `this`, which `(0, f)` avoids.
+
+The evaluator is the caller's, which has established the callee (#2161, #2165). It answers with:
+- the result;
+- each argument as the call left it;
+- the argument the result is, if it is one;
+- whether every member the chain read was a data property.
+
+The reducer folds the call, unless:
+- an argument the call changed, or that the result is, has another use;
+- an argument the call changed, or that the result is, is a module constant;
+- an argument the call changed, or that the result is, is a nested part of a bound object.
+
+An object result is bound under an index of its own (from 1,000,000), so rules 2, 3, 9 and 10 read
+it as they read a parameter. The chain's member reads go with the call only when they were data
+properties. A read that begins the heap's order stays.
+
+On validator 13.15.35's `isURL`, bound to `{protocols: ['https'], require_protocol: true}`, with
+`default_url_options` given as a constant, and an evaluator that runs validator's own `merge`
+(which #2165 establishes):
+- the function goes from **390 to 343 nodes**, with 47 folded and 9 branches;
+- `_merge`, `_includesString` and `default_url_options` leave its links;
+- it agrees with the general function on 16 URLs.
+
+The CLI's half comes next: the probe that resolves the callee to its atom, the run on copies, and
+establishing module constants.
+
