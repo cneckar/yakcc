@@ -145,6 +145,28 @@ const ERRORS = new Set(["Error", "TypeError", "RangeError", "SyntaxError", "Refe
 const isMemberRead = (label: string): boolean =>
   (label.startsWith(".") || label.startsWith("?.")) && !label.endsWith("=") && label !== "...";
 
+/**
+ * A Go string literal for an ECMAScript string (#1313). The prelude holds strings in WTF-8, so a
+ * lone surrogate is written as its three bytes; everything else is UTF-8, as JSON escapes it.
+ */
+export function goString(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    const next = text.charCodeAt(i + 1);
+    if (c >= 0xd800 && c <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      out += text.slice(i, i + 2);
+      i++;
+    } else if (c >= 0xd800 && c <= 0xdfff) {
+      const bytes = [0xed, 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f)];
+      out += bytes.map((b) => `\\x${b.toString(16)}`).join("");
+    } else {
+      out += JSON.stringify(text[i]).slice(1, -1);
+    }
+  }
+  return `"${out}"`;
+}
+
 function literal(label: string): string {
   if (label.startsWith("/") && label.lastIndexOf("/") > 0) {
     const r = regexToGo(label);
@@ -154,7 +176,7 @@ function literal(label: string): string {
   if (label === "true" || label === "false") return `any(${label})`;
   if (label === "null") return "any(nil)";
   if (label === "undefined" || label === "Uninitialized") return "Undefined";
-  if (label.startsWith('"')) return `any(${JSON.stringify(JSON.parse(label) as string)})`;
+  if (label.startsWith('"')) return `any(${goString(JSON.parse(label) as string)})`;
   if (/^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(label)) return `any(float64(${label}))`;
   throw new GoEmitError(`the literal ${label} has no Go form here`);
 }
@@ -432,7 +454,7 @@ function goFunction(
       const next = (): string => ref(ins[at++] as ValueId);
       const parts = entries.map((entry) => {
         if (entry === null) return `objSpread{${next()}}`;
-        if (typeof entry === "string") return `${JSON.stringify(entry)}, ${next()}`;
+        if (typeof entry === "string") return `${goString(entry)}, ${next()}`;
         throw new GoEmitError(
           "an object with a computed key, a method or an accessor has no Go form here",
         );
@@ -441,7 +463,7 @@ function goFunction(
     }
     if (label.startsWith("template:")) {
       const texts = JSON.parse(label.slice("template:".length)) as string[];
-      return `template([]string{${texts.map((t) => JSON.stringify(t)).join(", ")}}${ins.map((v) => `, ${ref(v)}`).join("")})`;
+      return `template([]string{${texts.map((t) => goString(t)).join(", ")}}${ins.map((v) => `, ${ref(v)}`).join("")})`;
     }
     // An operation reference (#1362), as the member call it is written as.
     const opRef = /^Math\.(\w+)$/.exec(label)?.[1];

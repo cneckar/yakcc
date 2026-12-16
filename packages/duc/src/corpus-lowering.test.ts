@@ -105,6 +105,13 @@ const PROBES: SampleAtom[] = [
     [{ str: "abca", max: 6 }, { lit: ["a", "bc", "", "z"] }, { union: ["idx", "num"] }],
   ],
   [
+    // ECMAScript's string model (#1313): length, indexes, slices, order and split count UTF-16
+    // code units, so a character past U+FFFF is two of them and a slice can split it.
+    "probe:utf16-units",
+    "export function f(s: string, i: number) { const c = s.slice(i, i + 1); return [s.length, c, s.charCodeAt(i), s[i], c + s.slice(i + 1, i + 2), s < '\\uffff', s.split(''), s.indexOf('\\ude00'), JSON.stringify(c), s.substring(i, i + 3).toUpperCase(), [...s].length]; }",
+    [{ str: "a😀é\u{10428}", max: 4 }, "idx"],
+  ],
+  [
     "probe:caught-throw",
     "export function f(a: number) { try { if (a < 0) throw new RangeError('negative ' + a); return a * 2; } catch (e) { return (e as Error).name + ':' + (e as Error).message; } }",
     ["int"],

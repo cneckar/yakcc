@@ -117,6 +117,32 @@ def _numstr(x):
     return sign + digits[0] + ("." + digits[1:] if k > 1 else "") + "e" + es
 
 
+_ASTRAL = chr(0x10000)
+
+
+def _u16(s):
+    # ECMAScript's view of a string (#1313): one character per UTF-16 code unit, so a character
+    # past U+FFFF is its two surrogates. length, indexes, slices and order are all in these units.
+    if not s or max(s) < _ASTRAL:
+        return s
+    out = []
+    for c in s:
+        n = ord(c)
+        if n < 0x10000:
+            out.append(c)
+        else:
+            n -= 0x10000
+            out.append(chr(0xD800 + (n >> 10)) + chr(0xDC00 + (n & 0x3FF)))
+    return "".join(out)
+
+
+def _w16(u):
+    # Back from code units: a surrogate pair is one character again, a lone surrogate stays one.
+    if not any(0xD800 <= ord(c) <= 0xDFFF for c in u):
+        return u
+    return u.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+
+
 def _str(x):
     if isinstance(x, str):
         return x
@@ -129,7 +155,7 @@ def _str(x):
     if _isnum(x):
         return _numstr(x)
     if isinstance(x, list):
-        return ",".join("" if e is None or e is UNDEFINED else _str(e) for e in x)
+        return _w16(",".join("" if e is None or e is UNDEFINED else _str(e) for e in x))
     if isinstance(x, dict):
         return "[object Object]"
     return str(x)
@@ -137,7 +163,7 @@ def _str(x):
 
 def _add(a, b):
     if isinstance(a, (str, list, dict)) or isinstance(b, (str, list, dict)):
-        return _str(a) + _str(b)
+        return _w16(_str(a) + _str(b))
     return _num(a) + _num(b)
 
 
@@ -231,7 +257,9 @@ def _typeof(x):
 def _get(o, k):
     if isinstance(o, dict):
         return o.get(k, UNDEFINED)
-    if k == "length" and isinstance(o, (str, list)):
+    if k == "length" and isinstance(o, str):
+        return len(_u16(o))
+    if k == "length" and isinstance(o, list):
         return len(o)
     if isinstance(o, JsError):
         # A caught error: its message and its name.
@@ -242,6 +270,8 @@ def _get(o, k):
 
 
 def _idx(o, i):
+    if isinstance(o, str):
+        o = _u16(o)
     if isinstance(o, (list, str)):
         if _isnum(i) and i == int(i) and 0 <= int(i) < len(o):
             return o[int(i)]
@@ -261,7 +291,9 @@ def _put(o, k, v):
 def _keys(o):
     if isinstance(o, dict):
         return list(o.keys())
-    if isinstance(o, (list, str)):
+    if isinstance(o, str):
+        return [str(i) for i in range(len(_u16(o)))]
+    if isinstance(o, list):
         return [str(i) for i in range(len(o))]
     return []
 
@@ -291,7 +323,8 @@ def _position(pos, default):
 def _index_of(s, x=UNDEFINED, pos=UNDEFINED):
     p = _position(pos, 0)
     if isinstance(s, str):
-        return s.find(_str(x), int(min(max(p, 0), len(s))))
+        u = _u16(s)
+        return u.find(_u16(_str(x)), int(min(max(p, 0), len(u))))
     start = int(max(len(s) + p, 0) if p < 0 else min(p, len(s)))
     for i in range(start, len(s)):
         if _seq(s[i], x):
@@ -301,7 +334,7 @@ def _index_of(s, x=UNDEFINED, pos=UNDEFINED):
 
 def _last_index_of(s, x=UNDEFINED, pos=UNDEFINED):
     if isinstance(s, str):
-        t = _str(x)
+        s, t = _u16(s), _u16(_str(x))
         n = _num(pos) if pos is not UNDEFINED else math.nan
         p = len(s) if n != n else int(min(max(_position(pos, 0), 0), len(s)))
         return s.rfind(t, 0, min(p + len(t), len(s)))
@@ -315,11 +348,17 @@ def _last_index_of(s, x=UNDEFINED, pos=UNDEFINED):
 
 def _includes(s, x=UNDEFINED):
     if isinstance(s, str):
-        return _str(x) in s
+        return _u16(_str(x)) in _u16(s)
     return any(_seq(e, x) or (isinstance(e, float) and isinstance(x, float) and math.isnan(e) and math.isnan(x)) for e in s)
 
 
 def _slice(s, start=UNDEFINED, end=UNDEFINED):
+    if isinstance(s, str):
+        return _w16(_slice_of(_u16(s), start, end))
+    return _slice_of(s, start, end)
+
+
+def _slice_of(s, start, end):
     n = len(s)
     a = 0 if start is UNDEFINED else int(_num(start))
     b = n if end is UNDEFINED else int(_num(end))
@@ -329,6 +368,7 @@ def _slice(s, start=UNDEFINED, end=UNDEFINED):
 
 
 def _substring(s, start=UNDEFINED, end=UNDEFINED):
+    s = _u16(s)
     n = len(s)
     def clamp(x, d):
         if x is UNDEFINED:
@@ -338,12 +378,16 @@ def _substring(s, start=UNDEFINED, end=UNDEFINED):
             return 0
         return max(0, min(int(v), n))
     a, b = clamp(start, 0), clamp(end, n)
-    return s[min(a, b):max(a, b)]
+    return _w16(s[min(a, b):max(a, b)])
 
 
 def _split(s, sep=UNDEFINED):
     if sep is UNDEFINED:
         return [s]
+    return [e if e is UNDEFINED else _w16(e) for e in _split_units(_u16(s), sep)]
+
+
+def _split_units(s, sep):
     if isinstance(sep, JsRegExp):
         # String.prototype.split with a RegExp (ECMA-262 22.2.6.14): a match at the current
         # position that is empty there does not split; captures are spliced in.
@@ -361,12 +405,12 @@ def _split(s, sep=UNDEFINED):
             p = q = m.end()
         out.append(s[p:])
         return out
-    return list(s) if sep == "" else s.split(sep)
+    return list(s) if sep == "" else s.split(_u16(_str(sep)))
 
 
 def _join(xs, sep=","):
     sep = "," if sep is UNDEFINED else _str(sep)
-    return sep.join("" if e is None or e is UNDEFINED else _str(e) for e in xs)
+    return _w16(sep.join("" if e is None or e is UNDEFINED else _str(e) for e in xs))
 
 
 def _parse_int(s, radix=UNDEFINED):
@@ -408,11 +452,12 @@ class JsRegExp:
 @functools.lru_cache(maxsize=None)
 def _re(pattern, flags, is_global):
     import re
-    return JsRegExp(re.compile(pattern, flags), is_global)
+    # Matched over code units (_u16): no regular expression here has the u flag.
+    return JsRegExp(re.compile(_u16(pattern), flags), is_global)
 
 
 def _test(r, s=UNDEFINED):
-    return r.compiled.search(_str(s)) is not None
+    return r.compiled.search(_u16(_str(s))) is not None
 
 
 def _replace(s, pattern=UNDEFINED, replacement=UNDEFINED):
@@ -422,8 +467,8 @@ def _replace(s, pattern=UNDEFINED, replacement=UNDEFINED):
         # $1, $& and $$ in JavaScript's replacement text, as Python's.
         py = rep.replace("\\\\", "\\\\\\\\")
         py = re.sub(r"\\$(\\d{1,2})", r"\\\\g<\\1>", py).replace("$&", "\\\\g<0>").replace("$$", "$")
-        return pattern.compiled.sub(py, s, count=0 if pattern.is_global else 1)
-    return s.replace(_str(pattern), _str(replacement), 1)
+        return _w16(pattern.compiled.sub(_u16(py), _u16(s), count=0 if pattern.is_global else 1))
+    return _w16(_u16(s).replace(_u16(_str(pattern)), _u16(_str(replacement)), 1))
 
 
 def _push(xs, *items):
@@ -514,22 +559,32 @@ def _min(*xs):
 def _try(body, handler, finalizer=UNDEFINED):
     # A try statement as the lifter writes it (#1276): the handler gets what the body threw (with no
     # handler, the throw goes on); the finalizer runs however that ends, and its return wins.
+    # Written without a return in a finally block (PEP 765): an abrupt finalizer's return replaces
+    # what the body or the handler ended with, a throw included.
+    def final():
+        if finalizer is UNDEFINED:
+            return None
+        done = finalizer()
+        return done if isinstance(done, list) and len(done) > 0 and done[0] == 1 else None
+
     try:
         try:
-            return body()
+            result = body()
         except JsThrow as t:
             if handler is UNDEFINED:
                 raise
-            return handler(t.value)
+            result = handler(t.value)
         except JsError as e:
             if handler is UNDEFINED:
                 raise
-            return handler(e)
-    finally:
-        if finalizer is not UNDEFINED:
-            done = finalizer()
-            if isinstance(done, list) and len(done) > 0 and done[0] == 1:
-                return done
+            result = handler(e)
+    except BaseException:
+        done = final()
+        if done is not None:
+            return done
+        raise
+    done = final()
+    return result if done is None else done
 
 
 # Each graph operation is a function of its own, so the lowering can be raised back (#1278).
@@ -564,18 +619,26 @@ def _pow(a, b):
 
 
 def _lt(a, b):
+    if isinstance(a, str) and isinstance(b, str):
+        return _u16(a) < _u16(b)
     return a < b
 
 
 def _gt(a, b):
+    if isinstance(a, str) and isinstance(b, str):
+        return _u16(a) > _u16(b)
     return a > b
 
 
 def _le(a, b):
+    if isinstance(a, str) and isinstance(b, str):
+        return _u16(a) <= _u16(b)
     return a <= b
 
 
 def _ge(a, b):
+    if isinstance(a, str) and isinstance(b, str):
+        return _u16(a) >= _u16(b)
     return a >= b
 
 
@@ -700,15 +763,15 @@ def _to_lower(s):
 
 
 def _starts_with(s, x=""):
-    return s.startswith(_str(x))
+    return _u16(s).startswith(_u16(_str(x)))
 
 
 def _ends_with(s, x=""):
-    return s.endswith(_str(x))
+    return _u16(s).endswith(_u16(_str(x)))
 
 
 def _repeat(s, n=0):
-    return s * int(_num(n))
+    return _w16(s * int(_num(n)))
 
 
 def _char_at(s, i=0):
@@ -716,11 +779,12 @@ def _char_at(s, i=0):
 
 
 def _char_code_at(s, i=0):
-    return ord(s[int(_num(i))])
+    u, n = _u16(s), _position(i, 0)
+    return ord(u[int(n)]) if 0 <= n < len(u) else math.nan
 
 
 def _concat(s, *xs):
-    return s + "".join(_str(x) for x in xs)
+    return _w16(s + "".join(_str(x) for x in xs))
 
 
 def _to_string_m(x, radix=UNDEFINED):
@@ -921,7 +985,7 @@ def _template(texts, *vals):
         out += t
         if i < len(vals):
             out += _str(vals[i])
-    return out
+    return _w16(out)
 
 
 def _re_js(js, pattern, flags, is_global):

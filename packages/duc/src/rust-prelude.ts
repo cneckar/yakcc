@@ -77,6 +77,82 @@ pub fn s(x: &str) -> V {
     V::Str(Rc::from(x))
 }
 
+// A string is ECMAScript's (#1313): a sequence of UTF-16 code units. A Rust str cannot hold a lone
+// surrogate, so one is written as U+FDD0 (a noncharacter) followed by U+E000 + (unit - 0xD800), and
+// U+FDD0 itself as two of them. The escape is one-to-one, so equality is a str's; length,
+// indexes, slices and order are all in code units (units / from_units).
+const LONE: char = '\u{FDD0}';
+
+pub fn units(t: &str) -> Vec<u16> {
+    if !t.contains(LONE) {
+        return t.encode_utf16().collect();
+    }
+    let mut out = Vec::new();
+    let mut cs = t.chars();
+    while let Some(c) = cs.next() {
+        if c == LONE {
+            match cs.next() {
+                Some(d) if d == LONE => out.push(0xFDD0),
+                Some(d) => out.push(0xD800 + (d as u32 - 0xE000) as u16),
+                None => out.push(0xFDD0),
+            }
+        } else {
+            let mut b = [0u16; 2];
+            out.extend_from_slice(c.encode_utf16(&mut b));
+        }
+    }
+    out
+}
+
+pub fn from_units(u: &[u16]) -> String {
+    let mut out = String::new();
+    let mut i = 0;
+    while i < u.len() {
+        let c = u[i] as u32;
+        if (0xD800..0xDC00).contains(&c) && i + 1 < u.len() && (0xDC00..0xE000).contains(&(u[i + 1] as u32)) {
+            out.push(char::from_u32(0x10000 + ((c - 0xD800) << 10) + (u[i + 1] as u32 - 0xDC00)).unwrap());
+            i += 2;
+            continue;
+        }
+        if (0xD800..0xE000).contains(&c) {
+            out.push(LONE);
+            out.push(char::from_u32(0xE000 + c - 0xD800).unwrap());
+        } else if c == 0xFDD0 {
+            out.push(LONE);
+            out.push(LONE);
+        } else {
+            out.push(char::from_u32(c).unwrap());
+        }
+        i += 1;
+    }
+    out
+}
+
+pub fn su(u: &[u16]) -> V {
+    s(&from_units(u))
+}
+
+// cat joins two strings; a lone high surrogate meeting a lone low one makes one character.
+pub fn cat(a: &str, b: &str) -> String {
+    if a.contains(LONE) && b.contains(LONE) {
+        let mut u = units(a);
+        u.extend(units(b));
+        return from_units(&u);
+    }
+    format!("{}{}", a, b)
+}
+
+fn cat_all(parts: &[String], sep: &str) -> String {
+    let mut out = String::new();
+    for (i, p) in parts.iter().enumerate() {
+        if i > 0 {
+            out = cat(&out, sep);
+        }
+        out = cat(&out, p);
+    }
+    out
+}
+
 pub fn n(x: f64) -> V {
     V::Num(x)
 }
@@ -116,8 +192,8 @@ pub fn obj(entries: Vec<Entry>) -> V {
                     }
                 }
                 V::Str(t) => {
-                    for (i, c) in t.chars().enumerate() {
-                        o.set(i.to_string(), s(&c.to_string()));
+                    for (i, c) in units(t).iter().enumerate() {
+                        o.set(i.to_string(), su(&[*c]));
                     }
                 }
                 _ => {}
@@ -230,7 +306,16 @@ pub fn num_str(f: f64) -> String {
 
 pub fn json_quote(t: &str) -> String {
     let mut o = String::from("\"");
-    for c in t.chars() {
+    let mut cs = t.chars();
+    while let Some(c) = cs.next() {
+        if c == LONE {
+            match cs.next() {
+                Some(d) if d == LONE => o.push(LONE),
+                Some(d) => o.push_str(&format!("\\u{:04x}", 0xD800 + d as u32 - 0xE000)),
+                None => {}
+            }
+            continue;
+        }
         match c {
             '"' => o.push_str("\\\""),
             '\\' => o.push_str("\\\\"),
@@ -275,12 +360,10 @@ pub fn str_of(x: &V) -> String {
         V::Undef => "undefined".to_string(),
         V::Bool(v) => if *v { "true".to_string() } else { "false".to_string() },
         V::Num(f) => num_str(*f),
-        V::Arr(a) => a
-            .borrow()
-            .iter()
-            .map(|e| if is_nullish(e) { String::new() } else { str_of(e) })
-            .collect::<Vec<_>>()
-            .join(","),
+        V::Arr(a) => cat_all(
+            &a.borrow().iter().map(|e| if is_nullish(e) { String::new() } else { str_of(e) }).collect::<Vec<_>>(),
+            ",",
+        ),
         V::Err(e) => if e.message.is_empty() { e.kind.clone() } else { format!("{}: {}", e.kind, e.message) },
         V::Fun(_) => "function () { [native code] }".to_string(),
         V::Re(r) => format!("/{}/{}", r.source, r.flags),
@@ -298,7 +381,7 @@ pub fn str_v(x: V) -> V {
 pub fn add(a: V, b: V) -> V {
     let stringy = |x: &V| matches!(x, V::Str(_) | V::Arr(_) | V::Obj(_) | V::Err(_) | V::Fun(_));
     if stringy(&a) || stringy(&b) {
-        return s(&(str_of(&a) + &str_of(&b)));
+        return s(&cat(&str_of(&a), &str_of(&b)));
     }
     n(num(&a) + num(&b))
 }
@@ -330,8 +413,8 @@ pub fn neg(a: V) -> V { n(-num(&a)) }
 
 fn compare(a: &V, b: &V) -> Option<std::cmp::Ordering> {
     if let (V::Str(x), V::Str(y)) = (a, b) {
-        let xs: Vec<u16> = x.encode_utf16().collect();
-        let ys: Vec<u16> = y.encode_utf16().collect();
+        let xs: Vec<u16> = units(x);
+        let ys: Vec<u16> = units(y);
         return Some(xs.cmp(&ys));
     }
     let pa = match a { V::Arr(_) | V::Obj(_) => s(&str_of(a)), _ => a.clone() };
@@ -382,7 +465,7 @@ pub fn type_of(x: V) -> V {
 }
 
 pub fn char_len(t: &str) -> usize {
-    t.chars().count()
+    units(t).len()
 }
 
 pub fn get(o: V, k: &str) -> V {
@@ -428,8 +511,8 @@ pub fn idx(o: V, i: V) -> V {
         V::Str(t) => {
             let f = num(&i);
             if f == f.trunc() && f >= 0.0 {
-                if let Some(c) = t.chars().nth(f as usize) {
-                    return s(&c.to_string());
+                if let Some(c) = units(t).get(f as usize) {
+                    return su(&[*c]);
                 }
             }
             if let V::Str(k) = &i {
@@ -470,7 +553,19 @@ pub fn put(o: V, k: V, v: V) -> V {
 pub fn values(o: V) -> Vec<V> {
     match &o {
         V::Arr(a) => a.borrow().clone(),
-        V::Str(t) => t.chars().map(|c| s(&c.to_string())).collect(),
+        // Iterating a string gives its code points: a pair is one, a lone surrogate is one.
+        V::Str(t) => {
+            let u = units(t);
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i < u.len() {
+                let pair = (0xD800..0xDC00).contains(&u[i]) && i + 1 < u.len() && (0xDC00..0xE000).contains(&u[i + 1]);
+                let w = if pair { 2 } else { 1 };
+                out.push(su(&u[i..i + w]));
+                i += w;
+            }
+            out
+        }
         _ => type_error(format!("{} is not iterable", str_of(&o))),
     }
 }
@@ -572,9 +667,9 @@ pub fn void_of(a: V) -> V { V::Undef }
 pub fn template(texts: &[&str], vals: Vec<V>) -> V {
     let mut out = String::new();
     for (i, t) in texts.iter().enumerate() {
-        out.push_str(t);
+        out = cat(&out, t);
         if let Some(v) = vals.get(i) {
-            out.push_str(&str_of(v));
+            out = cat(&out, &str_of(v));
         }
     }
     s(&out)
@@ -684,8 +779,8 @@ pub fn index_of(x: V, y: V) -> V {
     match &x {
         V::Arr(a) => n(a.borrow().iter().position(|e| seq_b(e, &y)).map(|i| i as f64).unwrap_or(-1.0)),
         _ => {
-            let t: Vec<char> = str_method(&x).chars().collect();
-            let p: Vec<char> = str_of(&y).chars().collect();
+            let t: Vec<u16> = units(&str_method(&x));
+            let p: Vec<u16> = units(&str_of(&y));
             if p.is_empty() {
                 return n(0.0);
             }
@@ -702,7 +797,10 @@ pub fn index_of(x: V, y: V) -> V {
 pub fn includes(x: V, y: V) -> V {
     match &x {
         V::Arr(a) => B(a.borrow().iter().any(|e| seq_b(e, &y) || (matches!((e, &y), (V::Num(p), V::Num(q)) if p.is_nan() && q.is_nan())))),
-        _ => B(str_method(&x).contains(&str_of(&y))),
+        _ => {
+            let (t, p) = (units(&str_method(&x)), units(&str_of(&y)));
+            B(p.is_empty() || t.windows(p.len()).any(|w| w == p.as_slice()))
+        }
     }
 }
 
@@ -714,15 +812,15 @@ pub fn slice(x: V, a: V, b: V) -> V {
             arr(if i < j { items[i..j].to_vec() } else { Vec::new() })
         }
         _ => {
-            let t: Vec<char> = str_method(&x).chars().collect();
+            let t: Vec<u16> = units(&str_method(&x));
             let (i, j) = (clamp_index(a, t.len(), 0), clamp_index(b, t.len(), t.len()));
-            s(&(if i < j { t[i..j].iter().collect::<String>() } else { String::new() }))
+            if i < j { su(&t[i..j]) } else { s("") }
         }
     }
 }
 
 pub fn substring(x: V, a: V, b: V) -> V {
-    let t: Vec<char> = str_method(&x).chars().collect();
+    let t: Vec<u16> = units(&str_method(&x));
     let clamp = |v: V, d: usize| -> usize {
         if let V::Undef = v {
             return d;
@@ -734,7 +832,7 @@ pub fn substring(x: V, a: V, b: V) -> V {
     if i > j {
         std::mem::swap(&mut i, &mut j);
     }
-    s(&t[i..j].iter().collect::<String>())
+    su(&t[i..j])
 }
 
 pub fn split(x: V, sep: V) -> V {
@@ -742,11 +840,23 @@ pub fn split(x: V, sep: V) -> V {
     match sep {
         V::Undef => arr(vec![s(&t)]),
         other => {
-            let p = str_of(&other);
+            let (u, p) = (units(&t), units(&str_of(&other)));
             if p.is_empty() {
-                return arr(t.chars().map(|c| s(&c.to_string())).collect());
+                return arr(u.iter().map(|c| su(&[*c])).collect());
             }
-            arr(t.split(p.as_str()).map(s).collect())
+            let mut out = Vec::new();
+            let (mut from, mut i) = (0, 0);
+            while i + p.len() <= u.len() {
+                if u[i..i + p.len()] == p[..] {
+                    out.push(su(&u[from..i]));
+                    i += p.len();
+                    from = i;
+                } else {
+                    i += 1;
+                }
+            }
+            out.push(su(&u[from..]));
+            arr(out)
         }
     }
 }
@@ -754,12 +864,10 @@ pub fn split(x: V, sep: V) -> V {
 pub fn join(x: V, sep: V) -> V {
     let p = match sep { V::Undef => ",".to_string(), other => str_of(&other) };
     match &x {
-        V::Arr(a) => s(&a
-            .borrow()
-            .iter()
-            .map(|e| if is_nullish(e) { String::new() } else { str_of(e) })
-            .collect::<Vec<_>>()
-            .join(&p)),
+        V::Arr(a) => s(&cat_all(
+            &a.borrow().iter().map(|e| if is_nullish(e) { String::new() } else { str_of(e) }).collect::<Vec<_>>(),
+            &p,
+        )),
         _ => type_error("join is not a function".to_string()),
     }
 }
@@ -881,13 +989,13 @@ pub fn concat(x: V, rest: Vec<V>) -> V {
 }
 
 pub fn char_at(x: V, i: V) -> V {
-    let t: Vec<char> = str_method(&x).chars().collect();
+    let t: Vec<u16> = units(&str_method(&x));
     let f = if let V::Undef = i { 0.0 } else { num(&i).trunc() };
-    if f >= 0.0 && (f as usize) < t.len() { s(&t[f as usize].to_string()) } else { s("") }
+    if f >= 0.0 && (f as usize) < t.len() { su(&t[f as usize..f as usize + 1]) } else { s("") }
 }
 
 pub fn char_code_at(x: V, i: V) -> V {
-    let t: Vec<u16> = str_method(&x).encode_utf16().collect();
+    let t: Vec<u16> = units(&str_method(&x));
     let f = if let V::Undef = i { 0.0 } else { num(&i).trunc() };
     if f >= 0.0 && (f as usize) < t.len() { n(t[f as usize] as f64) } else { n(f64::NAN) }
 }
@@ -902,9 +1010,9 @@ pub fn at(x: V, i: V) -> V {
             if k >= 0.0 && (k as usize) < a.len() { a[k as usize].clone() } else { V::Undef }
         }
         _ => {
-            let t: Vec<char> = str_method(&x).chars().collect();
+            let t: Vec<u16> = units(&str_method(&x));
             let k = if f < 0.0 { t.len() as f64 + f } else { f };
-            if k >= 0.0 && (k as usize) < t.len() { s(&t[k as usize].to_string()) } else { V::Undef }
+            if k >= 0.0 && (k as usize) < t.len() { su(&t[k as usize..k as usize + 1]) } else { V::Undef }
         }
     }
 }
@@ -939,8 +1047,8 @@ pub fn reverse(x: V) -> V {
 pub fn trim(x: V) -> V { s(str_method(&x).trim()) }
 pub fn to_upper(x: V) -> V { s(&str_method(&x).to_uppercase()) }
 pub fn to_lower(x: V) -> V { s(&str_method(&x).to_lowercase()) }
-pub fn starts_with(x: V, y: V) -> V { B(str_method(&x).starts_with(str_of(&y).as_str())) }
-pub fn ends_with(x: V, y: V) -> V { B(str_method(&x).ends_with(str_of(&y).as_str())) }
+pub fn starts_with(x: V, y: V) -> V { B(units(&str_method(&x)).starts_with(&units(&str_of(&y)))) }
+pub fn ends_with(x: V, y: V) -> V { B(units(&str_method(&x)).ends_with(&units(&str_of(&y)))) }
 
 pub fn replace_str(x: V, pat: V, with: V) -> V {
     if let V::Re(r) = &pat {
