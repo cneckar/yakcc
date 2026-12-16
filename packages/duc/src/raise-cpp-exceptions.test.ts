@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The C++ front end on exceptions (#1364): throw, try and catch by class (by reference or by value),
-// a pointer to a class (adjusted to a base), scalar and `...`, rethrow, a throw in an expression,
+// a pointer to a class (adjusted to a base), scalar and `...`, rethrow, a throw in an expression, noexcept,
 // and the destructors an exception leaving a block runs. The fixture's entry points run shaved
 // over the memory leaves and compiled natively; each result must be the same.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,7 +41,7 @@ afterAll(() => rmSync(work, { recursive: true, force: true }));
 describe.skipIf(!hasClang)("C++ exceptions, shaved", () => {
   const unit = shaveCUnit(
     FIXTURE,
-    ENTRIES.map(([n]) => n),
+    [...ENTRIES.map(([n]) => n), "yk_noexcept"],
     ["-std=c++17"],
     "clang++",
     "exceptions.cpp",
@@ -108,6 +108,42 @@ ${ENTRIES.map(([n, k]) => `    if (!strcmp(f, "${n}")) printf("%d\\n", ${n}(${k 
       expect(bad.slice(0, 8)).toEqual([]);
     }, 900_000);
   }
+
+  it("ends the program when an exception leaves a function that throws nothing, as C++ does", () => {
+    const driver = join(work, "noexcept.c");
+    writeFileSync(
+      driver,
+      '#include <stdio.h>\n#include <stdlib.h>\nint yk_noexcept(int);\nint main(int c, char **v) { printf("%d\\n", yk_noexcept(atoi(v[1]))); return 0; }\n',
+    );
+    const obj = join(work, "noexcept.o");
+    const bin = join(work, "noexcept");
+    execFileSync("clang++", ["-std=c++17", "-O0", "-fwrapv", "-c", FIXTURE, "-o", obj]);
+    execFileSync("clang++", ["-O0", "-x", "c", driver, "-x", "none", obj, "-o", bin]);
+    // Caught inside, returned, an exception leaving the noexcept function, and one leaving a
+    // destructor (noexcept of its own).
+    const inputs = [4, 3, -4, -3, 250, 150, 120];
+    const want = inputs.map((a) => {
+      const r = spawnSync(bin, [String(a)], { encoding: "utf8" });
+      return r.signal === "SIGABRT" ? "abort" : r.stdout.trim();
+    });
+    expect(want.filter((w) => w === "abort").length).toBe(3);
+    for (const lowered of [false, true]) {
+      const env = link(unit.atoms, lowered, createCMemory(), [unit], {
+        abort: () => {
+          throw new Error("abort");
+        },
+      });
+      const got = inputs.map((a) => {
+        try {
+          return String((env.yk_noexcept as Fn)(a));
+        } catch (e) {
+          if ((e as Error).message === "abort") return "abort";
+          throw e;
+        }
+      });
+      expect(got).toEqual(want);
+    }
+  }, 300_000);
 
   it("refuses what it does not raise exactly, each with its reason", () => {
     const cases: [string, string][] = [

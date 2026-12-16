@@ -452,6 +452,10 @@ const FUNDAMENTAL_MANGLING: Readonly<Record<string, string>> = {
   "std::nullptr_t": "Dn",
 };
 /** The functions that do not return: a call of one ends its statement's path. */
+/** Whether a function's type (C++) says it throws nothing: `noexcept`, `noexcept(true)`, `throw()`. */
+function nonThrowing(type: string): boolean {
+  return /(?:\bnoexcept(?:\(true\))?|\bthrow\(\))$/.test(type.trim());
+}
 const NO_RETURN = new Set(["__builtin_unreachable", "__builtin_trap", "abort", "exit", "_Exit"]);
 
 /** The name of the function a call statement calls directly (`__builtin_trap()`'s), if any. */
@@ -8623,7 +8627,18 @@ function raiseBody(
   const [first, second] = used
     ? [top.filter(plain), [...consts, ...top.filter((l) => !plain(l))]]
     : [consts, top];
-  return `export function f(${sig}): ${tsType(result)} {\n${first.join("\n")}\n${second.join("\n")}\n${entry.join("\n")}\n${lines.join("\n")}\n}`;
+  // A function that throws nothing (C++, `noexcept`, `throw()`, a destructor's own) that a C++
+  // exception leaves: the program ends (std::terminate), its body and initializers a try's.
+  let raised = [...entry, ...lines];
+  if (unwinding && nonThrowing(fn.type?.qualType ?? "")) {
+    externals.add("abort");
+    raised = [
+      "try {",
+      ...raised,
+      '} catch (__ykLeaving) { if (typeof __ykLeaving === "number") abort(); throw __ykLeaving; }',
+    ];
+  }
+  return `export function f(${sig}): ${tsType(result)} {\n${first.join("\n")}\n${second.join("\n")}\n${raised.join("\n")}\n}`;
 }
 
 const tsType = (t: CType): string =>

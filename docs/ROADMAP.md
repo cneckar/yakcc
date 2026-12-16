@@ -107,8 +107,9 @@ connected to the product. **Open** means not built.
    leaves destroys the objects it made (`raise-cpp-exceptions.test.ts`, equal to native C++). In
    a unit with no handler a throw ends the program, as an uncaught one does, and the raised code
    is as before. Not yet: a handler in one unit does not make another unit's blocks destroy their
-   objects as an exception passes; a frame's memory is freed only when it returns; a noexcept
-   function an exception leaves does not end the program. A thrown class whose destructor is not
+   objects as an exception passes; a frame's memory is freed only when it returns. A function
+   that throws nothing (`noexcept`, `throw()`, a destructor) that an exception leaves ends the
+   program, as std::terminate does. A thrown class whose destructor is not
    virtual is destroyed by a function the throw records (its destructor, then its members' and
    bases').
    A C++ temporary whose class has a destructor is destroyed at the end of its full expression,

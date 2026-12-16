@@ -242,3 +242,31 @@ extern "C" int yk_dropped(int a, int b) {
   }
   return r * 31 + trail;
 }
+
+// A function that throws nothing (noexcept, a destructor) that an exception leaves ends the
+// program; one caught inside it does not. (Run on its own: the program ends.)
+static int quiet(int a) noexcept {
+  try {
+    if (a % 2 == 0) throw a;
+  } catch (int x) {
+    return x * 3;
+  }
+  if (a < 0) throw Err(a);
+  return a + 1;
+}
+struct Loud {
+  int v;
+  ~Loud() {
+    if (v < 0) throw 7;
+  }
+};
+extern "C" int yk_noexcept(int a) {
+  try {
+    if (a > 100) {
+      Loud l{a - 200};
+    }
+    return quiet(a);
+  } catch (...) {
+    return -1;
+  }
+}
