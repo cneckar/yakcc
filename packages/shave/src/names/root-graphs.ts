@@ -733,9 +733,10 @@ export interface ModuleImport extends ModuleBindingRef {
 /**
  * A module's ESM imports and exports (#1882), for its record: each import in the order it is
  * declared, its local name, the module and the name that module exports; each exported name, to the local binding it reads or a
- * re-export; and the modules `export *` re-exports. An import or re-export whose specifier does not
- * resolve to a module (relative within the package, or another package's, as `require`s are) is
- * left out, and its name stays a hole. A CommonJS module has none.
+ * re-export; and the modules `export *` re-exports. An import of a Node built-in names it as
+ * `node:<name>`. An import or re-export whose specifier does not resolve to a module (relative within
+ * the package, another package's, as `require`s are, or a built-in) is left out, and its name stays a
+ * hole. A CommonJS module has none.
  */
 export function esmBindings(
   m: ModuleSource,
@@ -767,8 +768,17 @@ export function esmBindings(
   for (const st of sf.getStatements()) {
     if (Node.isImportDeclaration(st)) {
       if (st.isTypeOnly()) continue;
-      const id = idOf(st.getModuleSpecifierValue());
-      request(st.getModuleSpecifierValue(), id);
+      const spec = st.getModuleSpecifierValue();
+      const resolved = idOf(spec);
+      request(spec, resolved);
+      // A Node built-in (`import crypto from "crypto"`, `import { randomFillSync } from "crypto"`):
+      // named for emit as the host's module, `node:<name>` (#2128). It is the platform's, so it is
+      // not among the modules the record requests.
+      const id =
+        resolved ??
+        (isBuiltin(spec) && !spec.startsWith(".")
+          ? `node:${spec.replace(/^node:/, "")}`
+          : undefined);
       if (id === undefined) continue;
       const clause = st.getImportClause();
       // `import "./x.js"`: requested, binding nothing.
@@ -958,6 +968,8 @@ export function moduleImplementations(
     return esm.exportStar.some((star) => settled(star, name, depth + 1));
   };
   const out: ModuleImplementation[] = [];
+  /** The ESM imports of each module that is its one function, by its index in `out`. */
+  const soleFunctionImports = new Map<number, ReturnType<typeof esmBindings>["imports"]>();
   for (const file of modules) {
     // A UMD build is stored as the module CommonJS runs: its factory's body (#1832).
     const umd = umdFactoryModule(file.source);
@@ -989,7 +1001,10 @@ export function moduleImplementations(
       if (r !== undefined && !pathOfId.has(r.id)) esmOf(r.id, r.path);
       return r?.id;
     });
-    const esm = { ...all, imports: all.imports.filter((i) => settled(i.module, i.name)) };
+    const esm = {
+      ...all,
+      imports: all.imports.filter((i) => i.module.startsWith("node:") || settled(i.module, i.name)),
+    };
     // A file that lifts as its one function (its imports run nothing of their own) is a module of
     // one function statement when it imports or exports by ESM: the record its imports need.
     const fnName = declaredNamesOf(graph) === undefined ? soleFunctionName(esm) : undefined;
@@ -1056,6 +1071,24 @@ export function moduleImplementations(
           }
         : {}),
     });
+    if (fnName !== undefined) soleFunctionImports.set(out.length - 1, esm.imports);
+  }
+  // A module that is its one function (#2128): its atom is the function's, so a name it imports,
+  // linked to its own module, is a link to the function itself, and emit cannot read the import
+  // through the module (it is no module of statements). Where the name is another such module's
+  // one function (date-fns's ES build: `import { toDate } from "./toDate.js"`), it links to that
+  // function's atom. Any other import keeps its module's link, read through its record (#1882).
+  const byId = new Map<string, number>(out.map((o, i) => [`${pkg}/${o.file}`, i]));
+  for (const [i, imports] of soleFunctionImports) {
+    const m = out[i] as ModuleImplementation;
+    const links = new Map(m.declaredBy ?? []);
+    for (const imp of imports) {
+      const at = byId.get(imp.module);
+      const target = at !== undefined ? out[at] : undefined;
+      if (target === undefined || at === undefined || !soleFunctionImports.has(at)) continue;
+      if (target.declares[0] === imp.name) links.set(imp.local, target.row.specHash);
+    }
+    if (links.size > 0) out[i] = { ...m, declaredBy: links };
   }
   return out;
 }
