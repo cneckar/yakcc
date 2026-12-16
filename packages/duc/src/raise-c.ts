@@ -6923,6 +6923,11 @@ function raiseBody(
   const handling: string[] = [];
   const unwound = new Map<string[], { made: string; at: number[] }>();
   let opening: string[] = [];
+  /**
+   * What a handler's block does first, inside its scope (C++: a class caught by value, its copy
+   * made there and registered for destruction however the block is left).
+   */
+  let handlerEntry: (() => void) | undefined;
   let caughtNames = 0;
   /** A destruction the innermost block runs when left (C++: an object it made, or a temporary). */
   const atScopeEnd = (dtor: string): void => {
@@ -7018,10 +7023,24 @@ function raiseBody(
         // (A local of the handler's block, as a declaration's.)
         vars.set(v.id ?? "", ctype(v.type));
         if (ct.k === "rec") {
-          if (!ref) throw new RaiseCError(`a handler catching ${ct.name} by value`);
           const m = temp({ k: "f64" });
           test = `(${m} = __ykDynCast(${caught}, __ykStatic(${JSON.stringify(cxx.typeinfoOf(ct.name))}))) !== 0`;
-          if (name !== undefined) bind = `let ${name} = ${obj} + (${m} - ${caught});`;
+          const found = `${obj} + (${m} - ${caught})`;
+          if (name !== undefined && ref) bind = `let ${name} = ${found};`;
+          else if (name !== undefined) {
+            // By value: the handler's own object, copied from the caught one's subobject of its
+            // class (its copy constructor, or its bytes) and destroyed when the handler's block
+            // is left, by an exception too, before the exception's object is.
+            // (An object in memory, as a declared local of its class is.)
+            mems.set(v.id ?? "", { k: "mem", addr: name, t: ct });
+            // (Declared outside the block: what an exception leaving it runs is outside its body.)
+            bind = `let ${name} = 0;`;
+            handlerEntry = () => {
+              push(`${name} = __ykAlloc(${Math.max(1, sizeOf(ct))}, ${Math.max(8, alignOf(ct))});`);
+              push(`${relocate(name, `(${found})`, ct, false).join(", ")};`);
+              atScopeEnd(`(${[...destroy(name, ct), `__ykFree(${name})`].join(", ")})`);
+            };
+          }
         } else {
           if (ct.k === "ptr" && ct.to.k === "rec")
             throw new RaiseCError("a handler catching a pointer to a class");
@@ -7043,6 +7062,7 @@ function raiseBody(
         stmt(body);
       } finally {
         opening = [];
+        handlerEntry = undefined;
         handling.pop();
       }
       push("}");
@@ -7424,6 +7444,9 @@ function raiseBody(
     const open = lines.length;
     scopes.push(scope);
     scopeBlocks.set(scope, s);
+    const enter = handlerEntry;
+    handlerEntry = undefined;
+    enter?.();
     // A forward goto to a label of this block, from inside a statement before it: the
     // statements from that one up to the label are a labelled block the goto breaks out of,
     // written `L: do { .. } while (false)` (the lifter's form of a block left by a jump).
