@@ -406,6 +406,14 @@ function shout(x) {
 exports.shout = shout;
 `;
 
+// A function over a string's UTF-16 code units: its length, a slice that splits a character past
+// U+FFFF, and a code unit's number (#1313).
+const SOURCE_UTF16 = `/** A string's length in code units, its first code unit as JSON, and the code of its second. */
+export function unitsOf(text: string): string {
+  return \`\${text.length} \${JSON.stringify(text.slice(0, 1))} \${text.charCodeAt(1)}\`;
+}
+`;
+
 // Two functions whose emitted TypeScript calls the DUC runtime's primitives: a try statement and
 // an object rest (#2004).
 const SOURCE_RUNTIME_PRIMITIVES = `/** The number a string parses to as JSON, or a fallback when it does not parse. */
@@ -1593,7 +1601,8 @@ const STEPS = [
         nonFunctional: { purity: "pure", threadSafety: "safe" },
         propertyTests: [{ id: "capped", description: "The result is at most 100." }],
       };
-      const PLAIN = "export function capPercent(x: number): number {\n  if (x > 100) return 100;\n  return x;\n}\n";
+      const PLAIN =
+        "export function capPercent(x: number): number {\n  if (x > 100) return 100;\n  return x;\n}\n";
       const FLOORED =
         "export function capPercent(x: number): number {\n  if (x > 100) return 100;\n  if (x < 0) return 0;\n  return x;\n}\n";
       const roots = [];
@@ -1619,7 +1628,9 @@ const STEPS = [
             "",
           ].join("\n"),
         );
-        const emitted = yakcc(["emit-atom", join("atoms-dx", name), "--json"], { timeout: 300_000 });
+        const emitted = yakcc(["emit-atom", join("atoms-dx", name), "--json"], {
+          timeout: 300_000,
+        });
         let out;
         try {
           out = JSON.parse(emitted.out.slice(emitted.out.lastIndexOf("{")));
@@ -1627,7 +1638,10 @@ const STEPS = [
           return { ok: false, detail: `emit-atom ${name}: ${tail(emitted.out, 3)}` };
         }
         if (typeof out.graphRoot !== "string")
-          return { ok: false, detail: `emit-atom ${name} stored no graph: ${tail(emitted.out, 2)}` };
+          return {
+            ok: false,
+            detail: `emit-atom ${name} stored no graph: ${tail(emitted.out, 2)}`,
+          };
         roots.push({ name, specHash: out.specHash, graphRoot: out.graphRoot });
       }
       if (roots[0].specHash !== roots[1].specHash)
@@ -2589,6 +2603,76 @@ const STEPS = [
         // The graph's Python backend refuses what it cannot express: compile is pass or error.
         ok: r.code === 0 && cells[1] === "pass" && cells[2] === "pass",
         detail: row.trim() || tail(r.out, 3),
+      };
+    },
+  },
+  {
+    id: "emit-source-utf16",
+    part: 3,
+    issue: 1313,
+    needs: ["init"],
+    what: "`yakcc emit --target python|go|rust` of a string function counts, slices and reads UTF-16 code units as JavaScript does, past U+FFFF too",
+    async run() {
+      const dir = join(project, "src-u16");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "units.ts"), SOURCE_UTF16);
+      const shaved = yakcc(["shave", "src-u16", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let root;
+      try {
+        root = JSON.parse(yakcc(["roots", "src-u16", "--json"]).out).find(
+          (r) => r.name === "unitsOf",
+        )?.graphRoot;
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      if (!root) return { ok: false, detail: "unitsOf has no root" };
+      // What JavaScript gives for "😀!": three code units, a lone high surrogate, the low one's code.
+      const want = '3 "\\ud83d" 56832';
+      const got = {};
+      for (const [target, ext] of [
+        ["python", "py"],
+        ["go", "go"],
+        ["rust", "rs"],
+      ]) {
+        const out = join(project, `out-u16-${target}`);
+        const emitted = yakcc(["emit", root, "--target", target, "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: `${target}: ${tail(emitted.out, 2)}` };
+        const file = join(out, `closure.${ext}`);
+        let ran;
+        if (target === "python") {
+          ran = run("python3", [
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); from closure import unitsOf; print(unitsOf('\\U0001F600!'))",
+            out,
+          ]);
+        } else if (target === "go") {
+          const prog = join(out, "prog");
+          mkdirSync(prog, { recursive: true });
+          writeFileSync(join(prog, "go.mod"), "module u16\n\ngo 1.21\n");
+          writeFileSync(
+            join(prog, "main.go"),
+            `${readFileSync(file, "utf8")}\nfunc main() { println(str(Atom_unitsOf("\\U0001F600!"))) }\n`,
+          );
+          ran = run("go", ["run", "."], { cwd: prog, timeout: 600_000 });
+        } else {
+          const main = join(out, "main.rs");
+          writeFileSync(
+            main,
+            `${readFileSync(file, "utf8")}\nfn main() { println!("{}", str_of(&Atom_unitsOf(vec![s("\\u{1F600}!")]))); }\n`,
+          );
+          const built = run("rustc", ["--edition", "2021", "-o", join(out, "prog"), main], {
+            timeout: 600_000,
+          });
+          ran = built.code === 0 ? run(join(out, "prog"), []) : built;
+        }
+        got[target] = ran.code === 0 ? ran.out.trim() : `exit ${ran.code}: ${tail(ran.out, 2)}`;
+      }
+      return {
+        ok: Object.values(got).every((g) => g === want),
+        detail: Object.entries(got)
+          .map(([t, g]) => `${t}: ${g}`)
+          .join(" ⏎ "),
       };
     },
   },

@@ -80,6 +80,20 @@ get two identities.
 | Go | 36 / 61 | 8 | 17 | 3 |
 | Rust | 39 / 61 | 7 | 15 | 2 |
 
+**Measured again on 2026-12-16, after A1 was closed (#1313):**
+
+| Target | Identical | Refused (with reason) | Disagrees | Disagrees with characters past U+FFFF left out |
+|---|---|---|---|---|
+| Python | 52 / 61 | 8 | 1 | 1 |
+| Go | 51 / 61 | 8 | 2 | 2 |
+| Rust | 53 / 61 | 7 | 1 | 1 |
+
+No disagreement depends on a character past U+FFFF any more: the two columns are equal. What
+still disagrees is `stemToCamelCase` on Python and Go (A3) and `tokenize` on Go and Rust (A4).
+A 13th probe, `utf16-units` (length, indexes, slices, `charCodeAt`, order, `split("")`, a lone
+surrogate in `JSON.stringify`, case mapping, and iteration by code point), is identical on all
+three. The table below is the 2026-11-23 measurement.
+
 On the 12 probes, Python is identical on 11. The other is integer precision (A5). Go and Rust are identical on 11, and refuse `lastIndexOf` on the twelfth. Nothing fails to build.
 
 Most disagreements are one gap: **the UTF-16 string model** (A1). With characters past U+FFFF
@@ -107,7 +121,7 @@ left out, only these disagree:
 
 | # | Gap | Targets | Atoms |
 |---|---|---|---|
-| A1 | **Strings are UTF-16 code units in JavaScript.** Python's `str` holds code points, Go's `string` and Rust's `str` hold UTF-8. So `length`, indexing, `slice`, `charCodeAt` and the comparisons of a string with a character past U+FFFF differ. The native runtime already settled this: strings are UTF-16 (DEC-DUC-NATIVE-RUNTIME-001). The same representation, or a code-unit view over UTF-8, closes it. | all | `truncate`, `renderAtomNewComment` and twelve seed parsers (`non-ascii-rejector` agrees on Rust) |
+| A1 | **Closed 2026-12-16 (#1313).** Each runtime now has ECMAScript's code-unit view: Python keeps `str` and counts, slices and orders through its UTF-16 code units, a lone surrogate being a surrogate code point; Go holds strings in WTF-8; Rust, whose `str` cannot hold a lone surrogate, writes one as U+FDD0 followed by U+E000 + (unit − 0xD800), an escape that is one-to-one. Was: **Strings are UTF-16 code units in JavaScript.** Python's `str` holds code points, Go's `string` and Rust's `str` hold UTF-8. So `length`, indexing, `slice`, `charCodeAt` and the comparisons of a string with a character past U+FFFF differ. The native runtime already settled this: strings are UTF-16 (DEC-DUC-NATIVE-RUNTIME-001). The same representation, or a code-unit view over UTF-8, closes it. | all | `truncate`, `renderAtomNewComment` and twelve seed parsers (`non-ascii-rejector` agrees on Rust) |
 | A2 | Template quasis are read as values. This is the lowering side of C1. If C1 is fixed, the lowerings need no change; if not, they must cook the text. | all | `emitEntry` |
 | A3 | `replace` with a function as the replacement | Python, Go | `stemToCamelCase` |
 | A4 | `split` with a regular expression (Python has it now) | Go, Rust | `tokenize` |

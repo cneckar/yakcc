@@ -14,7 +14,92 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 )
+
+// A string is ECMAScript's (#1313): a sequence of UTF-16 code units. It is held as a Go string in
+// WTF-8, so a well-formed one is ordinary UTF-8 and a lone surrogate is kept, encoded as UTF-8
+// would encode its code point. length, indexes, slices and order are all in code units.
+func units(s string) []uint16 {
+	out := make([]uint16, 0, len(s))
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c < 0x80 {
+			out = append(out, uint16(c))
+			i++
+			continue
+		}
+		if c == 0xED && i+2 < len(s) && s[i+1] >= 0xA0 && s[i+1] <= 0xBF {
+			out = append(out, 0xD000|uint16(s[i+1]&0x3F)<<6|uint16(s[i+2]&0x3F))
+			i += 3
+			continue
+		}
+		r, w := utf8.DecodeRuneInString(s[i:])
+		if r >= 0x10000 {
+			r1, r2 := utf16.EncodeRune(r)
+			out = append(out, uint16(r1), uint16(r2))
+		} else {
+			out = append(out, uint16(r))
+		}
+		i += w
+	}
+	return out
+}
+
+// fromUnits is units' inverse: a surrogate pair is one character again, a lone surrogate stays.
+func fromUnits(u []uint16) string {
+	var b strings.Builder
+	for i := 0; i < len(u); i++ {
+		c := rune(u[i])
+		if c >= 0xD800 && c <= 0xDBFF && i+1 < len(u) && u[i+1] >= 0xDC00 && u[i+1] <= 0xDFFF {
+			b.WriteRune(utf16.DecodeRune(c, rune(u[i+1])))
+			i++
+		} else if c >= 0xD800 && c <= 0xDFFF {
+			b.WriteByte(0xED)
+			b.WriteByte(byte(0x80 | (c>>6)&0x3F))
+			b.WriteByte(byte(0x80 | c&0x3F))
+		} else {
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
+// cat joins two strings; a lone high surrogate meeting a lone low one makes one character.
+func cat(a, b string) string {
+	n := len(a)
+	if n >= 3 && len(b) >= 3 && a[n-3] == 0xED && a[n-2] >= 0xA0 && a[n-2] <= 0xAF && b[0] == 0xED && b[1] >= 0xB0 && b[1] <= 0xBF {
+		return a[:n-3] + fromUnits(append(units(a[n-3:]), units(b[:3])...)) + b[3:]
+	}
+	return a + b
+}
+
+// unitIndex is the first code-unit index at or after from where needle starts in hay, or -1.
+func unitIndex(hay, needle []uint16, from int) int {
+	for i := from; i+len(needle) <= len(hay); i++ {
+		j := 0
+		for j < len(needle) && hay[i+j] == needle[j] {
+			j++
+		}
+		if j == len(needle) {
+			return i
+		}
+	}
+	return -1
+}
+
+func unitLess(a, b []uint16) int {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] != b[i] {
+			if a[i] < b[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	return len(a) - len(b)
+}
 
 type undefinedT struct{}
 
@@ -198,10 +283,23 @@ func numStr(f float64) string {
 	return sign + digits[:1] + "." + digits[1:] + "e" + es
 }
 
+// jsonLone writes the lone surrogate whose first byte was just read as \\uXXXX, past its other
+// two bytes; a byte that is not one is U+FFFD, as Go decodes it.
+func jsonLone(s string, i *int) string {
+	j := *i - 1
+	if s[j] == 0xED && j+2 < len(s) && s[j+1] >= 0xA0 && s[j+1] <= 0xBF {
+		*i = j + 3
+		return "\\\\u" + strconv.FormatInt(int64(units(s[j:j+3])[0]), 16)
+	}
+	return string(utf8.RuneError)
+}
+
 func jsonQuote(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
-	for _, r := range s {
+	for i := 0; i < len(s); {
+		r, w := utf8.DecodeRuneInString(s[i:])
+		i += w
 		switch r {
 		case '"':
 			b.WriteString("\\\\\\"")
@@ -222,6 +320,9 @@ func jsonQuote(s string) string {
 				b.WriteString("\\\\u00")
 				b.WriteString(strconv.FormatInt(int64(r)>>4, 16))
 				b.WriteString(strconv.FormatInt(int64(r)&15, 16))
+			} else if r == utf8.RuneError && w == 1 {
+				// A lone surrogate (WTF-8) is escaped, as well-formed JSON.stringify does.
+				b.WriteString(jsonLone(s, &i))
 			} else {
 				b.WriteRune(r)
 			}
@@ -305,11 +406,22 @@ func str(x any) string {
 				parts[i] = str(e)
 			}
 		}
-		return strings.Join(parts, ",")
+		return joinStrings(parts, ",")
 	case *JsError:
 		return v.Kind + ": " + v.Message
 	}
 	return "[object Object]"
+}
+
+func joinStrings(parts []string, sep string) string {
+	out := ""
+	for i, p := range parts {
+		if i > 0 {
+			out = cat(out, sep)
+		}
+		out = cat(out, p)
+	}
+	return out
 }
 
 func add(a, b any) any {
@@ -320,7 +432,7 @@ func add(a, b any) any {
 	_, ao := a.(*Object)
 	_, bo := b.(*Object)
 	if as || bs || aa || ba || ao || bo {
-		return str(a) + str(b)
+		return cat(str(a), str(b))
 	}
 	return num(a) + num(b)
 }
@@ -335,7 +447,7 @@ func neg(a any) any    { return -num(a) }
 func lt(a, b any) bool {
 	if as, ok := a.(string); ok {
 		if bs, ok := b.(string); ok {
-			return as < bs
+			return unitLess(units(as), units(bs)) < 0
 		}
 	}
 	return num(a) < num(b)
@@ -344,7 +456,7 @@ func gt(a, b any) bool { return lt(b, a) }
 func le(a, b any) bool {
 	if as, ok := a.(string); ok {
 		if bs, ok := b.(string); ok {
-			return as <= bs
+			return unitLess(units(as), units(bs)) <= 0
 		}
 	}
 	x, y := num(a), num(b)
@@ -400,7 +512,7 @@ func get(o any, k string) any {
 		}
 	case string:
 		if k == "length" {
-			return float64(len([]rune(v)))
+			return float64(len(units(v)))
 		}
 	case *JsError:
 		if k == "message" {
@@ -424,10 +536,10 @@ func idx(o any, i any) any {
 		}
 		return Undefined
 	case string:
-		r := []rune(v)
+		r := units(v)
 		f := num(i)
 		if f == math.Trunc(f) && f >= 0 && int(f) < len(r) {
-			return string(r[int(f)])
+			return fromUnits(r[int(f) : int(f)+1])
 		}
 		return Undefined
 	case *Object:
@@ -457,9 +569,16 @@ func values(o any) []any {
 	case *Array:
 		return append([]any{}, v.Items...)
 	case string:
+		// Iterating a string gives its code points: a pair is one, a lone surrogate is one.
 		out := []any{}
-		for _, r := range v {
-			out = append(out, string(r))
+		u := units(v)
+		for i := 0; i < len(u); i++ {
+			if u[i] >= 0xD800 && u[i] <= 0xDBFF && i+1 < len(u) && u[i+1] >= 0xDC00 && u[i+1] <= 0xDFFF {
+				out = append(out, fromUnits(u[i:i+2]))
+				i++
+			} else {
+				out = append(out, fromUnits(u[i:i+1]))
+			}
 		}
 		return out
 	}
@@ -557,11 +676,7 @@ func strMethod(s any) string {
 
 func indexOf(s any, x any) any {
 	if v, ok := s.(string); ok {
-		i := strings.Index(v, str(x))
-		if i < 0 {
-			return float64(-1)
-		}
-		return float64(len([]rune(v[:i])))
+		return float64(unitIndex(units(v), units(str(x)), 0))
 	}
 	if a, ok := s.(*Array); ok {
 		for i, e := range a.Items {
@@ -575,7 +690,7 @@ func indexOf(s any, x any) any {
 
 func includes(s any, x any) any {
 	if v, ok := s.(string); ok {
-		return strings.Contains(v, str(x))
+		return unitIndex(units(v), units(str(x)), 0) >= 0
 	}
 	if a, ok := s.(*Array); ok {
 		for _, e := range a.Items {
@@ -610,12 +725,12 @@ func clampIndex(x any, n int, d int) int {
 
 func slice(s any, a any, b any) any {
 	if v, ok := s.(string); ok {
-		r := []rune(v)
+		r := units(v)
 		i, j := clampIndex(a, len(r), 0), clampIndex(b, len(r), len(r))
 		if i >= j {
 			return ""
 		}
-		return string(r[i:j])
+		return fromUnits(r[i:j])
 	}
 	if v, ok := s.(*Array); ok {
 		i, j := clampIndex(a, len(v.Items), 0), clampIndex(b, len(v.Items), len(v.Items))
@@ -633,12 +748,22 @@ func split(s any, sep any) any {
 		return arr(v)
 	}
 	var parts []string
-	if str(sep) == "" {
-		for _, r := range v {
-			parts = append(parts, string(r))
+	u, d := units(v), units(str(sep))
+	if len(d) == 0 {
+		for i := range u {
+			parts = append(parts, fromUnits(u[i:i+1]))
 		}
 	} else {
-		parts = strings.Split(v, str(sep))
+		from := 0
+		for {
+			i := unitIndex(u, d, from)
+			if i < 0 {
+				break
+			}
+			parts = append(parts, fromUnits(u[from:i]))
+			from = i + len(d)
+		}
+		parts = append(parts, fromUnits(u[from:]))
 	}
 	out := make([]any, len(parts))
 	for i, p := range parts {
@@ -663,7 +788,7 @@ func join(xs any, sep any) any {
 			}
 		}
 	}
-	return strings.Join(parts, s)
+	return joinStrings(parts, s)
 }
 
 func push(xs any, items ...any) any {
@@ -877,13 +1002,13 @@ func replace(s any, pattern any, rep any) any {
 func concat(s any, parts ...any) any {
 	out := strMethod(s)
 	for _, p := range parts {
-		out += str(p)
+		out = cat(out, str(p))
 	}
 	return out
 }
 
 func substring(s any, a any, b any) any {
-	r := []rune(strMethod(s))
+	r := units(strMethod(s))
 	n := len(r)
 	clamp := func(x any, d int) int {
 		if x == Undefined {
@@ -902,7 +1027,7 @@ func substring(s any, a any, b any) any {
 	if i > j {
 		i, j = j, i
 	}
-	return string(r[i:j])
+	return fromUnits(r[i:j])
 }
 
 func forEachArr(xs any, f any) any {
@@ -968,7 +1093,7 @@ func isArray(x any) any {
 }
 
 func charAt(s any, i any) any {
-	r := []rune(strMethod(s))
+	r := units(strMethod(s))
 	k := 0
 	if i != Undefined {
 		f := math.Trunc(num(i))
@@ -983,7 +1108,7 @@ func charAt(s any, i any) any {
 	if k >= len(r) {
 		return ""
 	}
-	return string(r[k])
+	return fromUnits(r[k : k+1])
 }
 
 func charCodeAt(s any, i any) any {
@@ -991,12 +1116,12 @@ func charCodeAt(s any, i any) any {
 	if c == "" {
 		return math.NaN()
 	}
-	return float64([]rune(c)[0])
+	return float64(units(c)[0])
 }
 
 func at(s any, i any) any {
 	if v, ok := s.(string); ok {
-		r := []rune(v)
+		r := units(v)
 		k := int(math.Trunc(num(i)))
 		if k < 0 {
 			k += len(r)
@@ -1004,7 +1129,7 @@ func at(s any, i any) any {
 		if k < 0 || k >= len(r) {
 			return Undefined
 		}
-		return string(r[k])
+		return fromUnits(r[k : k+1])
 	}
 	a := s.(*Array)
 	k := int(math.Trunc(num(i)))
@@ -1186,10 +1311,33 @@ func globalIsNaN(x any) any       { return math.IsNaN(num(x)) }
 func globalIsFinite(x any) any    { f := num(x); return !math.IsNaN(f) && !math.IsInf(f, 0) }
 func booleanOf(x any) any         { return truthy(x) }
 func trim(x any) any              { return strings.TrimSpace(strMethod(x)) }
-func toUpper(x any) any           { return strings.ToUpper(strMethod(x)) }
-func toLower(x any) any           { return strings.ToLower(strMethod(x)) }
-func startsWith(x, y any) any     { return strings.HasPrefix(strMethod(x), str(y)) }
-func endsWith(x, y any) any       { return strings.HasSuffix(strMethod(x), str(y)) }
+func toUpper(x any) any           { return mapWellFormed(strMethod(x), strings.ToUpper) }
+func toLower(x any) any           { return mapWellFormed(strMethod(x), strings.ToLower) }
+
+// mapWellFormed applies f to the runs between lone surrogates, which Go's strings functions would
+// turn into U+FFFD; a lone surrogate is kept as it is.
+func mapWellFormed(s string, f func(string) string) string {
+	var b strings.Builder
+	from := 0
+	for i := 0; i+2 < len(s); i++ {
+		if s[i] == 0xED && s[i+1] >= 0xA0 && s[i+1] <= 0xBF {
+			b.WriteString(f(s[from:i]))
+			b.WriteString(s[i : i+3])
+			i += 2
+			from = i + 1
+		}
+	}
+	b.WriteString(f(s[from:]))
+	return b.String()
+}
+func startsWith(x, y any) any {
+	a, b := units(strMethod(x)), units(str(y))
+	return len(b) <= len(a) && unitLess(a[:len(b)], b) == 0
+}
+func endsWith(x, y any) any {
+	a, b := units(strMethod(x)), units(str(y))
+	return len(b) <= len(a) && unitLess(a[len(a)-len(b):], b) == 0
+}
 
 func stringOf(args ...any) any {
 	if len(args) == 0 {
@@ -1240,7 +1388,7 @@ func template(texts []string, vals ...any) any {
 			b.WriteString(str(vals[i]))
 		}
 	}
-	return b.String()
+	return fromUnits(units(b.String()))
 }
 
 func toStringM(x any, rest ...any) any {
