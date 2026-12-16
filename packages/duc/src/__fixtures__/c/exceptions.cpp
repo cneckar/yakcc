@@ -1,4 +1,4 @@
-// C++ exceptions (#1364): throw, try and catch, by class (a base's handler catching a derived
+// C++ exceptions (#1364): throw (a statement, or inside an expression), try and catch, by class (a base's handler catching a derived
 // class), by scalar and by `...`; `throw;` from a handler; destructors run as an exception leaves
 // each block; a handler left by return, break and continue; nested trys. Each entry is compared
 // with this file compiled natively.
@@ -181,4 +181,27 @@ extern "C" int yk_pointer(int a, int b) {
   } catch (const P2* x) {
     return x->q * 1000 + (x == &c);
   }
+}
+
+// A throw inside an expression: an arm of a conditional, as a function's result and as an
+// operand, and a rethrow as one, the objects made before it destroyed as it leaves.
+static int checked(int a) {
+  Guard g(a & 7);
+  return a > 0 ? a * 2 : throw Err(a);
+}
+extern "C" int yk_throwexpr(int a, int b) {
+  trail = 0;
+  int r = 0;
+  try {
+    try {
+      r = checked(a) + (b % 4 == 0 ? throw b : b);
+    } catch (Err& e) {
+      r = e.code < -30 ? throw : e.code - 7;
+    }
+  } catch (const Err& e) {
+    r = 500 + e.code;
+  } catch (int x) {
+    r = 900 + x;
+  }
+  return r * 31 + trail;
 }

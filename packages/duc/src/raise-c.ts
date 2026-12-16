@@ -4422,16 +4422,39 @@ function raiseBody(
         const c = cond(k0);
         const outermost = armDepth === 0;
         const flagged = armFlags.length;
-        let a: Place;
-        let b: Place;
+        let a: Place | string;
+        let b: Place | string;
+        // (A throw, an arm with no place: the conditional is the other arm's, the throw
+        // evaluated in the throw's arm.)
+        const arm = (n: ClangNode): Place | string =>
+          stripParens(n).kind === "CXXThrowExpr" ? expr(n) : place(n);
         armDepth++;
         try {
-          a = place(kids[1] as ClangNode);
-          b = place(kids[2] as ClangNode);
+          a = arm(kids[1] as ClangNode);
+          b = arm(kids[2] as ClangNode);
         } finally {
           armDepth--;
         }
         const cleared = outermost ? armFlags.splice(flagged).map((f) => `(${f} = 0), `) : [];
+        if (typeof a === "string" || typeof b === "string") {
+          const other = typeof a === "string" ? b : a;
+          if (typeof other === "string")
+            return { k: "reg", e: `(${cleared.join("")}${c} ? ${a} : ${b})`, t: typeOf(e) };
+          const pick = (x: Place | string, own: string): string =>
+            typeof x === "string" ? x : own;
+          if (other.k === "mem")
+            return {
+              k: "mem",
+              addr: `(${cleared.join("")}${c} ? ${pick(a, other.addr)} : ${pick(b, other.addr)})`,
+              t: typeOf(e),
+            };
+          const v = read(other);
+          return {
+            k: "reg",
+            e: `(${cleared.join("")}${c} ? ${pick(a, v)} : ${pick(b, v)})`,
+            t: typeOf(e),
+          };
+        }
         // A conditional of two objects in memory (records): the chosen one, by address.
         if (a.k === "mem" && b.k === "mem")
           return {
@@ -5533,8 +5556,9 @@ function raiseBody(
         return `(((${r} = __ykDynCast(${o.addr}, ${ti})) === 0) ? (abort(), 0) : ${r})`;
       }
       // A throw (C++; no handler is raised): the program ends, as an uncaught exception does.
+      // With handlers, its statements in a function called where it is (it has no value).
       case "CXXThrowExpr":
-        if (unwinding) throw new RaiseCError("a throw inside an expression");
+        if (unwinding) return `(() => { ${throwLines(e).join(" ")} })()`;
         externals.add("abort");
         return "abort()";
       // A method call (C++): the object's address, then the arguments.
