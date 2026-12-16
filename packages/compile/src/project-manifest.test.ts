@@ -29,6 +29,7 @@ import {
   parseProjectManifest,
   referenceImportLine,
   serializeProjectManifest,
+  substitutionMap,
 } from "./project-manifest.js";
 
 // ---------------------------------------------------------------------------
@@ -592,5 +593,58 @@ describe("compound production sequence: build manifest → serialize → parse �
     // Step 7: path helpers produce the expected file paths for #1045/#1046
     expect(materializedModulePath(ref1.alias)).toBe(`.yakcc/atoms/${ref1.alias}.ts`);
     expect(materializedDtsPath(ref1.alias)).toBe(`.yakcc/atoms/${ref1.alias}.d.ts`);
+  });
+});
+
+describe("substitutions (#1694 phase 2)", () => {
+  const A = "a".repeat(64) as BlockMerkleRoot;
+  const B = "b".repeat(64) as BlockMerkleRoot;
+  const C = "c".repeat(64) as BlockMerkleRoot;
+  const I = "1".repeat(64);
+  const base = addReference(emptyManifest(), { root: A, symbol: "f" }).manifest;
+
+  it("a manifest without them serializes as before; with them it round-trips", () => {
+    expect(serializeProjectManifest(base)).not.toContain("substitutions");
+    const m = { ...base, substitutions: [{ improves: A, by: B, improvement: I }] };
+    expect(parseProjectManifest(serializeProjectManifest(m))).toEqual(m);
+    // A reference added later keeps what the project took.
+    const more = addReference(m, { root: C, symbol: "g" }).manifest;
+    expect(more.substitutions).toEqual(m.substitutions);
+  });
+
+  it("a chain is followed to its end; a cycle, a self-substitution and a block replaced twice are refused", () => {
+    const chain = {
+      ...base,
+      substitutions: [
+        { improves: A, by: B, improvement: I },
+        { improves: B, by: C, improvement: I },
+      ],
+    };
+    expect(substitutionMap(chain).get(A)).toBe(C);
+    expect(() =>
+      substitutionMap({
+        ...base,
+        substitutions: [
+          { improves: A, by: B, improvement: I },
+          { improves: B, by: A, improvement: I },
+        ],
+      }),
+    ).toThrow(/cycle/);
+    const text = (subs: unknown) =>
+      JSON.stringify({ ...JSON.parse(serializeProjectManifest(base)), substitutions: subs });
+    expect(() => parseProjectManifest(text([{ improves: A, by: A, improvement: I }]))).toThrow(
+      /with itself/,
+    );
+    expect(() =>
+      parseProjectManifest(
+        text([
+          { improves: A, by: B, improvement: I },
+          { improves: A, by: C, improvement: I },
+        ]),
+      ),
+    ).toThrow(/replaced twice/);
+    expect(() => parseProjectManifest(text([{ improves: A, by: "xyz", improvement: I }]))).toThrow(
+      /substitutions\[0\]\.by/,
+    );
   });
 });

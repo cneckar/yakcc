@@ -12,6 +12,9 @@
 //
 // Usage:
 //   node bench/ship-gate/gate.mjs [--tarball <path>] [--keep] [--json <out>] [--only <step,step>]
+//     [--shard <i>/<n>] [--plan]
+//
+// With --shard, one of n parts of the run, for CI to run side by side; join.mjs joins them.
 //
 // Environment it sets for every command it runs, so a run publishes nothing:
 //   YAKCC_COMMONS_URL=<a closed local port> (the commons push goes nowhere),
@@ -38,6 +41,7 @@ import { createRequire } from "node:module";
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fails, report, verdictOf } from "./report.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
@@ -48,6 +52,7 @@ const flag = (name) => {
 };
 const KEEP = argv.includes("--keep");
 const ONLY = flag("--only")?.split(",");
+const SHARD = flag("--shard");
 const EXPECTED = JSON.parse(readFileSync(join(HERE, "expected.json"), "utf8")).steps;
 
 const scratch = mkdtempSync(join(tmpdir(), "yakcc-ship-gate-"));
@@ -4430,6 +4435,205 @@ const STEPS = [
     },
   },
   {
+    id: "finding-fix",
+    part: 1,
+    issue: 1694,
+    needs: ["init"],
+    what: "A function shaved again from patched source is registered as a fix of the finding verify-l2 filed against it (`yakcc finding fix`): the finding's evidence, re-run on the new root, no longer shows the claim; the finding's own subject is refused; `yakcc improve` lists the fix and `yakcc audit` shows the finding resolved",
+    async run() {
+      const source = (below) =>
+        [
+          "/**",
+          " * Clamp a percentage.",
+          " * @requires x >= -1000 && x <= 1000",
+          " * @ensures result >= 0",
+          " * @ensures result <= 100",
+          " */",
+          "export function clampPercent(x: number): number {",
+          "  if (x > 100) return 100;",
+          ...(below ? ["  if (x < 0) return 0;"] : []),
+          "  return x;",
+          "}",
+          "",
+        ].join("\n");
+      const registry = join(scratch, "fix.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaveAt = (name, below) => {
+        const pkg = join(scratch, name);
+        mkdirSync(join(pkg, "src"), { recursive: true });
+        writeFileSync(
+          join(pkg, "package.json"),
+          JSON.stringify({ name: "pct", version: below ? "1.0.1" : "1.0.0", main: "src/index.ts" }),
+        );
+        writeFileSync(join(pkg, "src", "index.ts"), source(below));
+        // (In local mode: the step's functions are not sent anywhere.)
+        writeFileSync(join(pkg, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+        return yakcc(["shave", ".", "--offline", "--registry", registry], { cwd: pkg });
+      };
+      const rootNow = () =>
+        /^[0-9a-f]{12}/.exec(
+          yakcc(["roots", "--registry", registry])
+            .out.split("\n")
+            .find((l) => / › clampPercent\(/.test(l)) ?? "",
+        )?.[0];
+      const auditOf = (prefix) => {
+        const r = yakcc(["audit", prefix, "--registry", registry, "--json"]);
+        try {
+          return JSON.parse(r.out.slice(r.out.indexOf("{")));
+        } catch {
+          return { error: tail(r.out, 2) };
+        }
+      };
+      const broken = shaveAt("fix-broken", false);
+      if (broken.code !== 0 || !/findings: 1 filed from verify-l2/.test(broken.out))
+        return { ok: false, detail: `the broken shave filed nothing: ${tail(broken.out, 3)}` };
+      const brokenPrefix = rootNow();
+      const before = auditOf(brokenPrefix ?? "?");
+      const id = before.findings?.[0]?.id;
+      if (id === undefined)
+        return { ok: false, detail: `no finding: ${JSON.stringify(before).slice(0, 200)}` };
+      const patched = shaveAt("fix-patched", true);
+      if (patched.code !== 0 || /findings: [1-9]/.test(patched.out))
+        return { ok: false, detail: `the patched shave: ${tail(patched.out, 3)}` };
+      const fixedPrefix = rootNow();
+      if (fixedPrefix === undefined || fixedPrefix === brokenPrefix)
+        return { ok: false, detail: "the patched shave gave no new clampPercent root" };
+      const self = yakcc(["finding", "fix", id.slice(0, 12), brokenPrefix, "--registry", registry]);
+      if (self.code === 0 || !/it is the finding's own subject/.test(self.out))
+        return { ok: false, detail: `the subject as its own fix: ${tail(self.out, 2)}` };
+      const fixed = yakcc(["finding", "fix", id.slice(0, 12), fixedPrefix, "--registry", registry]);
+      if (
+        fixed.code !== 0 ||
+        !/^stored fix [0-9a-f]{64}: .*on which postcondition \d+ holds/m.test(fixed.out)
+      )
+        return { ok: false, detail: `fix: ${tail(fixed.out, 2)}` };
+      const listed = yakcc(["improve", brokenPrefix, "--registry", registry]);
+      if (
+        !new RegExp(`→ ${fixedPrefix}  fix \\(finding ${id.slice(0, 12)}\\) \\[checked\\]`).test(
+          listed.out,
+        )
+      )
+        return { ok: false, detail: `improve: ${tail(listed.out, 2)}` };
+      const hit = auditOf(brokenPrefix).findings?.[0];
+      const ok =
+        hit?.status === "resolved" &&
+        hit.checked === "reproduced" &&
+        hit.fixes?.[0]?.by?.startsWith(fixedPrefix) === true;
+      return {
+        ok,
+        detail: ok
+          ? "verify-l2's finding fixed by the patched shave: re-run, the postcondition holds; the subject refused; improve lists it; the audit shows it resolved"
+          : `audit: ${JSON.stringify(hit).slice(0, 300)}`,
+      };
+    },
+  },
+  {
+    id: "apply-fix",
+    part: 2,
+    issue: 1694,
+    needs: ["mcp-starts"],
+    what: "A project that references a function (`yakcc_reference`) takes a stored fix of it with `yakcc improve --apply`: the manifest gets a substitution, its reference unchanged, and `yakcc build` builds the fix in its place",
+    async run(ctx) {
+      const dir = join(scratch, "apply-fix");
+      const registry = join(dir, ".yakcc", "registry.sqlite");
+      mkdirSync(join(dir, ".yakcc"), { recursive: true });
+      // (In local mode: the step's functions are not sent anywhere.)
+      writeFileSync(join(dir, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+      yakcc(["registry", "init", "--path", registry]);
+      const shaveAt = (name, below) => {
+        const src = join(scratch, name, "src");
+        mkdirSync(src, { recursive: true });
+        writeFileSync(
+          join(src, "index.ts"),
+          [
+            "/**",
+            " * Clamp a percentage.",
+            " * @requires x >= -1000 && x <= 1000",
+            " * @ensures result >= 0",
+            " * @ensures result <= 100",
+            " */",
+            "export function clampPercent(x: number): number {",
+            "  if (x > 100) return 100;",
+            ...(below ? ["  if (x < 0) return 0;"] : []),
+            "  return x;",
+            "}",
+            "",
+          ].join("\n"),
+        );
+        return yakcc(["shave", src, "--offline", "--registry", registry]);
+      };
+      const broken = shaveAt("apply-broken", false);
+      const id = /^ {4}([0-9a-f]{12}) Clamp-a-percentage/m.exec(broken.out)?.[1];
+      if (broken.code !== 0 || id === undefined)
+        return { ok: false, detail: `the broken shave filed no finding: ${tail(broken.out, 3)}` };
+      const block = /block=([0-9a-f]{12})/.exec(
+        yakcc(["query", "Clamp a percentage", "--registry", registry]).out,
+      )?.[1];
+      if (block === undefined) return { ok: false, detail: "query found no block" };
+      let referenced;
+      try {
+        referenced = await mcpSession(
+          ctx.mcpEntry,
+          async (request) => {
+            const r = await request(
+              "tools/call",
+              { name: "yakcc_reference", arguments: { atom_id: block, project_root: dir } },
+              120_000,
+            );
+            return JSON.parse(r.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+          },
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: `yakcc_reference: ${e.message}` };
+      }
+      if (referenced.applied !== true)
+        return {
+          ok: false,
+          detail: `yakcc_reference: ${JSON.stringify(referenced).slice(0, 200)}`,
+        };
+      const manifestPath = join(dir, ".yakcc", "manifest.json");
+      const manifest = () => JSON.parse(readFileSync(manifestPath, "utf8"));
+      const atom = () => {
+        const alias = manifest().references?.[0]?.alias;
+        const p = join(dir, ".yakcc", "atoms", `${alias}.ts`);
+        return existsSync(p) ? readFileSync(p, "utf8") : "";
+      };
+      const b1 = yakcc(["build"], { cwd: dir, timeout: 600_000 });
+      if (b1.code !== 0 || !atom().includes("if (x > 100) return 100;") || atom().includes("x < 0"))
+        return { ok: false, detail: `the first build: ${tail(b1.out, 2)}` };
+      const references = JSON.stringify(manifest().references);
+      shaveAt("apply-patched", true);
+      const fixedRoot = /^[0-9a-f]{12}/.exec(
+        yakcc(["roots", "--registry", registry])
+          .out.split("\n")
+          .find((l) => / › clampPercent\(/.test(l)) ?? "",
+      )?.[0];
+      const fixed = yakcc(["finding", "fix", id, fixedRoot ?? "?", "--registry", registry]);
+      if (fixed.code !== 0) return { ok: false, detail: `finding fix: ${tail(fixed.out, 2)}` };
+      const applied = yakcc(["improve", "--apply"], { cwd: dir, timeout: 600_000 });
+      if (
+        applied.code !== 0 ||
+        !/^took [0-9a-f]{12} → [0-9a-f]{12}  fix \(finding/m.test(applied.out)
+      )
+        return { ok: false, detail: `apply: ${tail(applied.out, 2)}` };
+      const b2 = yakcc(["build"], { cwd: dir, timeout: 600_000 });
+      const listed = yakcc(["improve"], { cwd: dir });
+      const ok =
+        b2.code === 0 &&
+        atom().includes("if (x < 0) return 0;") &&
+        JSON.stringify(manifest().references) === references &&
+        manifest().substitutions?.length === 1 &&
+        /\[taken\]/.test(listed.out);
+      return {
+        ok,
+        detail: ok
+          ? "referenced, built; the fix taken as a substitution, the reference unchanged; built again: the fix; improve lists it taken"
+          : `build: ${tail(b2.out, 1)}; improve: ${tail(listed.out, 1)}; substitutions ${JSON.stringify(manifest().substitutions)?.slice(0, 120)}`,
+      };
+    },
+  },
+  {
     id: "build-native",
     part: 3,
     issue: 1681,
@@ -4549,21 +4753,81 @@ function pack() {
   return join(scratch, tarball);
 }
 
-/** With --only: the named steps and, transitively, the steps they need. */
-const WANTED = ONLY && new Set(ONLY);
-if (WANTED) {
+/** The steps a set of steps needs, transitively, with them. */
+function withNeeds(ids) {
+  const all = new Set(ids);
   for (let grew = true; grew; ) {
     grew = false;
     for (const step of STEPS) {
-      if (!WANTED.has(step.id)) continue;
+      if (!all.has(step.id)) continue;
       for (const need of step.needs ?? []) {
-        if (!WANTED.has(need)) {
-          WANTED.add(need);
+        if (!all.has(need)) {
+          all.add(need);
           grew = true;
         }
       }
     }
   }
+  return all;
+}
+/**
+ * With --shard i/n: the steps this shard reports, the i-th of n slices of the steps in their
+ * order (a slice keeps each step after the steps it follows in a whole run). The slices are those
+ * whose longest shard is shortest, a shard's time being its slice's steps and those they need, by
+ * each step's seconds in durations.json (one not there counts a minute).
+ */
+function shardOf(spec) {
+  const m = /^(\d+)\/(\d+)$/.exec(spec);
+  const [i, n] = m === null ? [0, 0] : [Number(m[1]), Number(m[2])];
+  if (!(n >= 1 && i >= 1 && i <= n && n <= STEPS.length))
+    throw new Error(`--shard ${spec}: expected <i>/<n>, 1 <= i <= n`);
+  const seconds = JSON.parse(readFileSync(join(HERE, "durations.json"), "utf8"));
+  const weight = (id) => seconds[id] ?? 60;
+  const ids = STEPS.map((s) => s.id);
+  const cost = (from, to) => {
+    let t = 0;
+    for (const id of withNeeds(ids.slice(from, to))) t += weight(id);
+    return t;
+  };
+  // best[k][j]: the least longest shard of the first j steps in k slices, and where the last begins.
+  const best = [ids.map((_, j) => (j === 0 ? { t: 0, from: 0 } : { t: Infinity, from: 0 }))];
+  best[0].push({ t: Infinity, from: 0 });
+  for (let k = 1; k <= n; k++) {
+    const row = [];
+    for (let j = 0; j <= ids.length; j++) {
+      let pick = { t: Infinity, from: 0 };
+      for (let f = k - 1; f < j; f++) {
+        const t = Math.max(best[k - 1][f].t, cost(f, j));
+        if (t < pick.t) pick = { t, from: f };
+      }
+      row.push(pick);
+    }
+    best.push(row);
+  }
+  const bounds = [ids.length];
+  for (let k = n; k >= 1; k--) bounds.unshift(best[k][bounds[0]].from);
+  return { i, n, owned: ids.slice(bounds[i - 1], bounds[i]) };
+}
+if (SHARD !== undefined && ONLY) throw new Error("--shard and --only together");
+const shard = SHARD === undefined ? undefined : shardOf(SHARD);
+const OWNED = shard && new Set(shard.owned);
+
+/** With --only or --shard: those steps and, transitively, the steps they need. */
+const WANTED = ONLY ? withNeeds(ONLY) : OWNED && withNeeds(OWNED);
+
+// --plan: what this run would do (with --shard, which steps it reports and which it runs for
+// them), without doing it.
+if (argv.includes("--plan")) {
+  const runs = STEPS.filter((s) => !WANTED || WANTED.has(s.id)).map((s) => s.id);
+  console.log(
+    JSON.stringify(
+      { owned: shard?.owned ?? runs, needed: runs.filter((id) => OWNED && !OWNED.has(id)) },
+      null,
+      2,
+    ),
+  );
+  rmSync(scratch, { recursive: true, force: true });
+  process.exit(0);
 }
 
 const results = [];
@@ -4576,6 +4840,7 @@ try {
     const expected = EXPECTED[step.id];
     let outcome;
     let detail;
+    const began = Date.now();
     const blockedBy = (step.needs ?? []).filter((n) => !passed.has(n));
     if (blockedBy.length > 0) {
       outcome = "fail";
@@ -4596,15 +4861,13 @@ try {
       }
     }
     if (outcome === "pass") passed.add(step.id);
-    const verdict =
-      outcome === "skipped"
-        ? "skipped"
-        : outcome === expected
-          ? "as expected"
-          : outcome === "pass"
-            ? "CLOSED: flip expected.json"
-            : "REGRESSION";
-    if (verdict === "REGRESSION" || verdict.startsWith("CLOSED")) exit = 1;
+    // (A step a shard runs only because one of its own needs it: its own shard reports it.)
+    if (OWNED && !OWNED.has(step.id)) {
+      process.stderr.write(`[ship-gate] ${step.id}: ${outcome} (needed here)\n`);
+      continue;
+    }
+    const verdict = verdictOf(outcome, expected);
+    if (fails(verdict)) exit = 1;
     results.push({
       id: step.id,
       part: step.part,
@@ -4614,6 +4877,7 @@ try {
       outcome,
       verdict,
       detail,
+      seconds: Math.round((Date.now() - began) / 1000),
     });
     process.stderr.write(`[ship-gate] ${step.id}: ${outcome} (${verdict})\n`);
   }
@@ -4625,24 +4889,21 @@ try {
   else process.stderr.write(`[ship-gate] kept ${scratch}\n`);
 }
 
-const cell = (s) =>
-  String(s ?? "")
-    .replace(/\|/g, "\\|")
-    .replace(/\s*\n\s*/g, " ⏎ ")
-    .slice(0, 200);
-const lines = [
-  "| Step | Part | Outcome | Expected | Issue | Detail |",
-  "|---|---|---|---|---|---|",
-  ...results.map(
-    (r) =>
-      `| ${r.id}: ${cell(r.what)} | ${r.part} | **${r.outcome}**${r.verdict === "as expected" || r.verdict === "skipped" ? "" : ` — ${r.verdict}`} | ${r.expected} | ${r.issue ? `#${r.issue}` : ""} | ${cell(r.detail)} |`,
-  ),
-];
-const passing = results.filter((r) => r.outcome === "pass").length;
-const counted = results.filter((r) => r.outcome !== "skipped").length;
-console.log(lines.join("\n"));
-console.log(`\n${passing} of ${counted} steps pass. Shipped means all of them do.`);
+const { text, passing, counted } = report(results);
+console.log(text);
 const jsonOut = flag("--json");
 if (jsonOut)
-  writeFileSync(resolve(jsonOut), `${JSON.stringify({ passing, counted, results }, null, 2)}\n`);
+  writeFileSync(
+    resolve(jsonOut),
+    `${JSON.stringify(
+      {
+        passing,
+        counted,
+        ...(shard && { shard: { i: shard.i, n: shard.n }, steps: STEPS.map((s) => s.id), exit }),
+        results,
+      },
+      null,
+      2,
+    )}\n`,
+  );
 process.exit(exit);

@@ -18,12 +18,19 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deserialize, serialize } from "node:v8";
-import { type CSignature, type ShavedUnit, isV8Api, shaveCUnit } from "./raise-c.js";
+import {
+  type CCalls,
+  type CSignature,
+  type ShavedUnit,
+  hasHandler,
+  isV8Api,
+  shaveCUnit,
+} from "./raise-c.js";
 
 export interface ShavedFiles {
   readonly atoms: Map<
     string,
-    { source: string; externals: readonly string[]; signature?: CSignature }
+    { source: string; externals: readonly string[]; signature?: CSignature; calls?: CCalls }
   >;
   readonly units: ShavedUnit[];
   readonly refused: string[];
@@ -210,6 +217,7 @@ export interface PoolUnit {
   readonly cxx: boolean;
   readonly v8ApiLeaves: boolean;
   readonly singleThreaded: boolean;
+  readonly unwound: boolean;
 }
 
 /**
@@ -244,9 +252,22 @@ export function resumableUnit(
   cxx: boolean,
   v8ApiLeaves: boolean,
   singleThreaded = false,
+  /** Another unit of the program has a handler (see shaveCUnit). */
+  unwound = false,
 ): ShavedUnit {
   const shave = (): ShavedUnit =>
-    shaveCUnit(file, names, args, clang, basename(file), statics, cxx, v8ApiLeaves, singleThreaded);
+    shaveCUnit(
+      file,
+      names,
+      args,
+      clang,
+      basename(file),
+      statics,
+      cxx,
+      v8ApiLeaves,
+      singleThreaded,
+      unwound,
+    );
   const dir = process.env.YAKCC_UNIT_CACHE;
   if (dir === undefined || dir === "") return shave();
   const key = createHash("sha256")
@@ -261,7 +282,8 @@ export function resumableUnit(
         cxx,
         v8ApiLeaves,
         // (Only when set: a cache made before the option keys the default as it did.)
-        ...(singleThreaded ? [true] : []),
+        ...(singleThreaded || unwound ? [singleThreaded] : []),
+        ...(unwound ? [true] : []),
       ]),
     )
     .digest("hex");
@@ -335,9 +357,12 @@ export function shaveCFiles(
   const strong = new Set<string>();
   const defs = index ?? definitions(files, args, clang, undefined, undefined, strong);
   const cxx = /\+\+$/.test(clang);
+  // (C++ whose any file has a handler: every unit's blocks destroy their objects as an exception
+  // leaves them, the handler's unit or not.)
+  const unwound = cxx && files.some(hasHandler);
   const atoms = new Map<
     string,
-    { source: string; externals: readonly string[]; signature?: CSignature }
+    { source: string; externals: readonly string[]; signature?: CSignature; calls?: CCalls }
   >();
   const units: ShavedUnit[] = [];
   const refused: string[] = [];
@@ -451,6 +476,7 @@ export function shaveCFiles(
             cxx,
             v8ApiLeaves,
             singleThreaded,
+            unwound,
           })),
       );
       for (const [file, names] of byFile) {
@@ -468,6 +494,7 @@ export function shaveCFiles(
                 cxx,
                 v8ApiLeaves,
                 singleThreaded,
+                unwound,
               )
             : resumableUnit(
                 file,
@@ -478,6 +505,7 @@ export function shaveCFiles(
                 cxx,
                 v8ApiLeaves,
                 singleThreaded,
+                unwound,
               );
         } catch (e) {
           onUnit?.(file, names, e as Error, Date.now() - t);
@@ -519,12 +547,23 @@ export function shaveCFiles(
           cxx,
           v8ApiLeaves,
           singleThreaded,
+          unwound,
         })),
       );
       for (const [f, keys] of staticsByFile) {
         try {
           take(
-            resumableUnit(f, [], argsFor(args, f), clang, keys, cxx, v8ApiLeaves, singleThreaded),
+            resumableUnit(
+              f,
+              [],
+              argsFor(args, f),
+              clang,
+              keys,
+              cxx,
+              v8ApiLeaves,
+              singleThreaded,
+              unwound,
+            ),
             f,
           );
         } catch (e) {

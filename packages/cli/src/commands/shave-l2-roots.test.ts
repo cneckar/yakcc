@@ -157,6 +157,48 @@ describe("verify-l2 on named roots (DEC-FINDINGS-PHASE2-001 §1)", () => {
     }
   });
 
+  it("a caller that no longer breaks the precondition, shaved from patched source, is stored as a fix (#1694 phase 3)", async () => {
+    const { registryPath, logger } = await shaveProject("fixable", "x - 10");
+    const id = /^ {4}([0-9a-f]{12}) Half-of-a-number-shifted/m.exec(
+      logger.logLines.join("\n"),
+    )?.[1] as string;
+    // The patched source, shaved into the same registry: the same contract under another name.
+    const proj = join(root, "fixable-patched");
+    mkdirSync(join(proj, "src"), { recursive: true });
+    writeFileSync(join(proj, "src", "half.ts"), HALF);
+    writeFileSync(join(proj, "src", "shifted.ts"), caller("x >= 10 ? x - 10 : 0"));
+    const patched = new CollectingLogger();
+    expect(
+      await shave([join(proj, "src"), "--offline", "--registry", registryPath], patched, {
+        embeddings,
+      }),
+    ).toBe(0);
+    expect(patched.logLines).toContain(
+      "  verify-l2: 1 root checked with its callees; 0 calls can break a callee's precondition",
+    );
+    // The catalog keeps the latest shave's row for the name; the finding names the broken root.
+    const registry = await openRegistry(registryPath, { embeddings });
+    let broken: string;
+    let fixed: string;
+    try {
+      fixed = (await registry.listRootNames()).find((r) => r.name === "shifted")
+        ?.graphRoot as string;
+      broken = (await registry.getFinding?.(id))?.subjects[0]?.graphRoot as string;
+    } finally {
+      await registry.close();
+    }
+    expect(fixed).not.toBe(broken);
+    const run = async (by: string) => {
+      const l = new CollectingLogger();
+      const code = await finding(["fix", id, by, "--registry", registryPath], l, { embeddings });
+      return { code, out: [...l.logLines, ...l.errLines].join("\n") };
+    };
+    expect((await run(broken)).out).toMatch(/it is the finding's own subject/);
+    const stored = await run(fixed);
+    expect(stored.code, stored.out).toBe(0);
+    expect(stored.out).toMatch(/^stored fix [0-9a-f]{64}: .*verify-l2 proves every obligation on/);
+  }, 120000);
+
   it("a call that keeps its callee's precondition is proven there", async () => {
     const { code, logger, registryPath } = await shaveProject("keeps", "4");
     expect(code).toBe(0);

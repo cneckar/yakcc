@@ -50,7 +50,9 @@ connected to the product. **Open** means not built.
    writing atoms and graphs to the registry the way the TypeScript path does. The separate
    `shave-python`, `shave-go` and `shave-rust` packages are removed (#1663). The front-end half for C, C++
    and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR, a `.rs`
-   file or a Cargo crate in, atoms, refusals and coverage out. `differentialVectors()` gives each function of
+   file or a Cargo crate in, atoms, refusals and coverage out, with the C signature of each
+   function, of each external it calls and of each call through a function pointer (`calls`,
+   `externalSignatures`, #2153). `differentialVectors()` gives each function of
    scalars and pointers (each pointer a seeded buffer between inaccessible pages, so a call that
    reaches outside its buffers crashes and is not a vector), a file's static one too, a C++
    method too (its object a buffer), vectors from the original compiled natively; `yakcc shave`
@@ -99,17 +101,21 @@ connected to the product. **Open** means not built.
    evidence), and QuickJS's `quickjs.c` (through a `compile_commands.json`) all 1457 of its
    functions, with no evidence because the rest of QuickJS is not vendored; the ship gate shaves
    a C file, C calling the C library, and a Cargo crate.
-   C++ exceptions (#1364) are raised in a unit whose source has a handler (`catch (`): a throw
-   makes its object, a try's handlers catch by class (a reference, found among the thrown class's
-   bases, or by value: the handler's own copy, made by the class's copy constructor and destroyed
-   when the handler is left), by scalar or pointer type, and by `...`, `throw;` rethrows, and a block an exception
-   leaves destroys the objects it made (`raise-cpp-exceptions.test.ts`, equal to native C++). In
-   a unit with no handler a throw ends the program, as an uncaught one does, and the raised code
-   is as before. Not yet: a handler in one unit does not make another unit's blocks destroy their
-   objects as an exception passes; a frame's memory is freed only when it returns; a noexcept
-   function an exception leaves does not end the program; refused: catching a
-   pointer to a class, a throw inside an expression, and a thrown class whose destructor is
-   neither trivial nor virtual.
+   C++ exceptions (#1364) are raised in a unit whose source has a handler (`catch (`), and in
+   every unit of a C++ project (`shaveCFiles`) any of whose files has one: a throw, a statement
+   or inside an expression, makes its object; a try's handlers catch by class (a reference, found
+   among the thrown class's bases, or by value: the handler's own copy, made by the class's copy
+   constructor and destroyed when the handler is left), by a pointer to a class (a derived
+   class's pointer adjusted to the base, null kept null, `const` added but never removed), by
+   scalar or pointer type, and by `...`; `throw;` rethrows; and a block an exception leaves
+   destroys the objects it made, in the handler's unit or another. A thrown class whose
+   destructor is not virtual is destroyed by a function the throw records (its destructor, then
+   its members' and bases'). A function that throws nothing (`noexcept`, `throw()`, a destructor)
+   that an exception leaves ends the program, as std::terminate does. All equal native C++
+   (`raise-cpp-exceptions.test.ts`). In a program with no handler, or built with
+   `-fno-exceptions`, a throw ends the program, as an uncaught one does, and the raised code is
+   as before. A frame an exception leaves is freed, and so is a handler's exception when another
+   exception leaves the handler.
    A C++ temporary whose class has a destructor is destroyed at the end of its full expression,
    an argument passed by value after the call, and one a local reference extends when the
    reference's block is left (#1564, `raise-cpp-temporaries.test.ts`). One only one arm of a
@@ -197,7 +203,7 @@ connected to the product. **Open** means not built.
 | Graph to Python, Go, Rust source | **Partial** | Strings are ECMAScript's UTF-16 code units on all three (#1313). On #1299's 61-atom sample, all 61 agree exactly on each of the three, as do the 17 probes. Each has the iterator protocol, `Set`, `Map`, `ArrayBuffer`, `DataView` and `Uint8Array`, and regular expressions that match over code units. Python rounds integers as doubles do. `match` with a string pattern is refused at run time on Python and Go. |
 | Emit the closure of a registry root to any target | **Partial** | `yakcc emit <root> --target <t>` (#1651): closures to every backend; a shaved semver module emitted from its root to TypeScript and native matches the original. A shaved C root that reads memory emits to llvm and native, with its unit's statics and the C library's (#1652); one that reads what the C library's startup sets (malloc, the locale) runs musl's startup (`yk_musl_init`) first, as a program does before main. TypeScript defines the C value leaves (`__ykU64`, `__ykNumToBig`, …) as `C_LEAVES_JS` does, and the memory and static leaves with the closure's statics, so a C root that reads memory emits to it and runs, with `ykBytes`/`ykRead` for pointer parameters (33 of zlib's 35 roots; #2130). A closure takes in the functions its statics' initializers name, which nothing calls by name (zlib's `configuration_table` names `deflate_fast` and `deflate_slow`; #2130). It refuses a root that needs the C library's startup (zlib's `compress`) or a system call. To Python, Go and Rust a root that reads memory is still refused, naming the leaf functions it calls (#1852). |
 | Emit a chosen sub-graph of a project | **Works** | `yakcc emit <root> <root>…`: exactly the roots' union, as one library. |
-| Native runtime made of atoms | **Partial** | A hand-written C runtime is linked today and is being replaced. |
+| Native runtime made of atoms | **Partial** | A hand-written C runtime is linked today and is being replaced. Its own C, raised by yakcc's C front end, lowers freestanding (`emit-llvm-c.ts`, #2153): no runtime, no C library, no compiler runtime linked (the system call is the system module's), each function equal to clang's on the fixtures. 247 of `yk.c`'s 871 functions lower so far; most of the rest wait on calls through function pointers, which need their C signatures from the raise. |
 | CLI access to every target | **Works** | `yakcc emit --target` reaches every graph backend. |
 
 **Next**
@@ -305,7 +311,7 @@ started.
 | Extension | What it gives | Design | Issue |
 |---|---|---|---|
 | **Findings** | Known bugs and vulnerabilities recorded against the exact atoms needed for them to appear, with evidence a receiver can re-check (a Lean proof of an undefined or contract-breaking corner, an SMT counterexample, a flow derived from the graph, or an instrumented probe). `yakcc audit` shows every finding anywhere in a project's graph, whether it is reachable, and whether an input the program does not control can trigger it. **Partial:** the record, its store, `yakcc finding submit\|check\|show`, `yakcc audit <root>` (present, with the chain of links, and triggerable: whether a value the program does not control may reach the trigger), `probe` evidence run over the C memory model, and `counterexample` evidence against a contract's postcondition work, the last also filed automatically when verify-l2 disproves a postcondition at shave or a near-equivalent's disagreement breaks one; verify-l2 runs on each named root that links a callee with conditions at `yakcc shave <dir>`, filing each call that can break a callee's precondition as an `smt_result` finding; `yakcc audit` shows a witness of value edges when a value the program does not control reaches a finding's trigger, which `graph_flow` evidence re-derives; a contract subject with `disagreement` evidence is filed when `yakcc_check_duplicates` finds two implementations of one contract disagreeing, reached from the CLI through `yakcc emit-atom` (ship gate `finding-contract-disagreement`), though not from shave, which never stores two implementations of one contract; CVE-2022-37434 (zlib 1.2.12) is carried end to end in the ship gate (`audit-finding-zlib`), triggerable from a root that inflates its caller's bytes and not from the probe. | [FINDINGS.md](FINDINGS.md) | [#1693](https://github.com/cneckar/yakcc/issues/1693) |
-| **Improvements** | A root registers as an improvement of another, with proof: faster, tighter, better attested, or a fix for a finding. An improvement may tighten a contract and may not change contracted behavior, so it can be taken by swapping a sub-graph with no change to callers. `yakcc improvements` lists what is available anywhere in a graph; `yakcc improve --apply` takes it. **Started:** records, the graph-only checks, `performance` improvements from timed equivalence links, and `yakcc improve` listing them (#1694, ship gate `improve-from-duplicates`). | [IMPROVEMENTS.md](IMPROVEMENTS.md) | [#1694](https://github.com/cneckar/yakcc/issues/1694) |
+| **Improvements** | A root registers as an improvement of another, with proof: faster, tighter, better attested, or a fix for a finding. An improvement may tighten a contract and may not change contracted behavior, so it can be taken by swapping a sub-graph with no change to callers. `yakcc improvements` lists what is available anywhere in a graph; `yakcc improve --apply` takes it. **Started:** records, the graph-only checks, `performance` improvements from timed equivalence links, and `yakcc improve` listing them (#1694, ship gate `improve-from-duplicates`); `fix` improvements from a finding's `counterexample` or `smt_result` evidence re-run on the fixing root, the finding shown `resolved` in the audit (`yakcc finding fix`, ship gate `finding-fix`); `yakcc improve --apply` takes them as substitutions in the project's manifest that `yakcc build` builds (ship gate `apply-fix`). | [IMPROVEMENTS.md](IMPROVEMENTS.md) | [#1694](https://github.com/cneckar/yakcc/issues/1694) |
 
 **How they fit the four parts.** Both are records in the registry beside atoms, content-addressed,
 unowned and append-only, propagated through the same links that make a project a graph. They make

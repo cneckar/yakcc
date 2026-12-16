@@ -142,7 +142,7 @@ submitter.
 | `reproduced` | An observed form was re-run and gave the stated verdict. |
 | `proved` | A proved form was checked. |
 | `refuted` | A later record shows the claim does not hold. See below. |
-| `resolved` | An [improvement](IMPROVEMENTS.md) exists that the finding does not apply to. The finding still stands against the original. |
+| `resolved` | An [improvement](IMPROVEMENTS.md) exists that the finding does not apply to. The finding still stands against the original. **Built** as read, not stored: `yakcc audit` shows a finding `resolved` while a `fix` improvement of it is stored (`yakcc finding fix`, #1694 phase 3). |
 
 **Nothing is deleted.** A wrong finding is answered by a **refutation**: a record naming the
 finding and carrying evidence of the opposite (a proof that the claimed input cannot exist; a

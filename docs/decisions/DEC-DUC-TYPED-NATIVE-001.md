@@ -108,6 +108,48 @@ Compile with `-O2` without fast-math and without FP contraction (`-ffp-contract=
 
 What makes the integer loops fast: each proven integer keeps its int64 beside its box, through operations, loop carries and loads; fast paths are marked likely. What the byte loop still pays for is its memory region check on each load: one unsigned compare of the offset against the region's length less the access's size, the region's base and length carried by the loop.
 
+## Amendment 1: the freestanding lowering of raised C (#2153)
+
+**Date:** 2026-12-16
+
+The native runtime's own C (`yk.c`), raised by yakcc's C front end, cannot be lowered by the boxed
+lowering to replace the runtime: each boxed operation calls the runtime, so the result would link
+the runtime it is meant to replace. For this, and only for raised C, there is a second lowering,
+`emit-llvm-c.ts`, which revises the first alternative below for that case:
+
+- **Every value has a machine type or the function is refused.** Numbers are `double`, booleans
+  `i1`, BigInts `i128` under the bit-width analysis above. There are no boxes and no runtime calls;
+  a function with a value outside these types is refused, with the reason, and so is every function
+  that calls it or takes its address.
+- **A BigInt wider than 127 bits keeps its low 128 bits.** That is exact for every use that wraps it
+  (`__ykU64`, `__ykI64`, the bitwise operators, `+`, `-`, `*`, a left shift); a use that needs the
+  whole value (a compare, a right shift, a division, `Number()`, a result or an argument wider than
+  its C kind) refuses the function.
+- **Memory is the machine's.** The memory leaves are loads and stores; a constant-size `__ykAlloc`
+  is a stack slot, zeroed; `__ykData` is a constant global; `__ykStatic` is the unit's static, laid
+  out from its initializer; `__ykFnAddr` is the function's C entry point.
+- **Nothing is linked.** No libm, no compiler runtime: `Math.trunc`, `Math.floor`, `ToInt32`, a
+  number's `%`, `BigInt()` and `Number()` of any width are written in the module as helpers over
+  bits, and BigInt division by more than 64 bits is refused rather than calling `__divti3`.
+- **Each function is also its C entry point**, with the calling convention of its raised
+  `CSignature`, so the object stands in for the C it was raised from. A unit's own static is the
+  module's; a C global of external linkage keeps its C name, so other objects link it.
+- **The machine's externals are called, not raised:** the system call is the system module's
+  `yk_sys` (`native-system.ts`) at C's ABI; `setjmp` (returning twice), `longjmp`, `yk_switch` and
+  `yk_resume` are nolibc.h's assembly at the signatures it declares; `copysign` and
+  `__builtin_frame_address(0)` are LLVM's intrinsics. What the object leaves undefined is what the
+  program link supplies: those, and the program's own frame table.
+- **A table of tables** (`[[a, b], [c, d]]`), never written, is one two-dimensional slot;
+  `t[s][i]` with `s` outside it stops the program (`undefined[i]` throws a TypeError).
+
+Evidence: on the fixtures `semantics.c`, `memory.c`, `freestanding.c` and `freestanding-sys.c`,
+every lowered function returns what clang's compile of the same C returns, on sample arguments,
+and the object has no undefined symbol but `yk_sys` (`emit-llvm-c.test.ts`). Of `yk.c`'s 871
+raised functions, 247 lower; the rest call one that is refused. Of those, about 540 wait on calls
+through function pointers (`exit` runs its handlers through them) and 77 on an extern the unit
+declares (`YK_V8_BIGINT_ENTRY`): both need the callee's C signature, which the raised form does
+not record yet (asked of lane:c on #2153).
+
 ## Alternatives
 - **A second, separate typed emitter.** It duplicates the scope, loop and branch lowering, and gives no fallback for values outside its types.
 - **Trusting TypeScript annotations.** That is unsound: annotations aren't enforced at run time, and a graph's identity doesn't include them.

@@ -7756,7 +7756,8 @@ function isInert(node: Node): boolean {
  * Whether a switch lowers to one pass of a loop (see lowerSwitchAsPass), and the continues and
  * returns it leaves the pass by: those with no loop or switch between them and it, of its own
  * function. Undefined for a labelled break or continue of its own, a continue of a loop or switch
- * within it, and a name a clause declares and another clause reads (the clauses share one scope).
+ * within it, and a name a clause declares by `let`, `const`, `function` or `class` and another
+ * clause reads (the clauses share one scope; a `var` is the function's).
  */
 function switchPassShape(sw: import("ts-morph").SwitchStatement):
   | {
@@ -7796,15 +7797,16 @@ function switchPassShape(sw: import("ts-morph").SwitchStatement):
   )
     return undefined;
   for (const clause of clauses) {
-    const declared = clause
-      .getStatements()
-      .flatMap((st) =>
-        Node.isVariableStatement(st)
-          ? st.getDeclarations().flatMap((d) => patternNames(d.getNameNode()))
-          : Node.isFunctionDeclaration(st) || Node.isClassDeclaration(st)
-            ? [st.getName() ?? ""]
-            : [],
-      );
+    const declared = clause.getStatements().flatMap((st) =>
+      // A `var` is the function's binding, hoisted before the body is lifted (hoistVars), so
+      // another clause reads the same binding in the pass as in the switch (#2128: lodash's
+      // `equalByTag`, whose `mapTag` clause's `var convert` the `setTag` clause reads).
+      Node.isVariableStatement(st) && st.getDeclarationKind() !== VariableDeclarationKind.Var
+        ? st.getDeclarations().flatMap((d) => patternNames(d.getNameNode()))
+        : Node.isFunctionDeclaration(st) || Node.isClassDeclaration(st)
+          ? [st.getName() ?? ""]
+          : [],
+    );
     // A property's name (`declaration.type`) is not the name `type` (#1368).
     const elsewhere = clauses
       .filter((c) => c !== clause)

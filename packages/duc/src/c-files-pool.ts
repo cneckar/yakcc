@@ -41,6 +41,7 @@ if (isMainThread) {
         u.cxx,
         u.v8ApiLeaves,
         u.singleThreaded,
+        u.unwound,
       );
     } catch {
       // (Refused as a whole: the shave makes it again, and refuses it there.)
