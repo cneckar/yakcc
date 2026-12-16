@@ -5,7 +5,7 @@
 // a C++ file, and a Cargo crate each give vectors their atoms reproduce; an atom changed is caught;
 // a function the vectors cannot call (a pointer, a static function) is skipped with its reason.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,6 +79,34 @@ describe.skipIf(!hasClang)("differential vectors against the native original", (
       if (alone.has(fv.name)) expect(c.outside, fv.name).toBe(fv.vectors.length);
     }
   }, 900_000);
+
+  it("a function that writes a file writes it in the run's own directory, not the caller's", () => {
+    // SQLite's open, called through its table of system calls with a generated name, made files
+    // where the shave was run (#2130).
+    const file = join(work, "touch.c");
+    writeFileSync(
+      file,
+      `#include <fcntl.h>
+#include <stdint.h>
+#include <unistd.h>
+static int (*os_open)(const char *, int, ...) = open;
+static int (*os_close)(int) = close;
+int32_t yk_touch(int32_t n) {
+  int fd = os_open("yk-evidence-touched", O_CREAT | O_WRONLY, 0644);
+  if (fd >= 0) os_close(fd);
+  return n + (fd >= 0);
+}
+`,
+    );
+    const r = raisePath(file);
+    const before = existsSync(join(process.cwd(), "yk-evidence-touched"));
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file], args: [] }, r, {
+      library: C_LIBRARY,
+    });
+    expect(skipped).toEqual([]);
+    expect(vectors.map((v) => v.name)).toContain("yk_touch");
+    expect(existsSync(join(process.cwd(), "yk-evidence-touched"))).toBe(before);
+  });
 
   it("every scalar kind, and a changed atom caught", () => {
     const file = join(work, "kinds.c");

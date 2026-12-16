@@ -996,8 +996,11 @@ ${chosen
     }
     // (What a crashing call writes to stderr, glibc's "free(): invalid pointer", is not shown: the
     // driver records the crash, "!", and the vector is not one.)
+    // (In its own directory, removed after: a function the driver calls can make files, as
+    // SQLite's open given a generated name does through its table of system calls, #2130.)
     const run = (pattern: number): string[] =>
       execFileSync(exe, [String(pattern)], {
+        cwd: work,
         encoding: "utf8",
         maxBuffer: 1 << 28,
         stdio: ["ignore", "pipe", "ignore"],
