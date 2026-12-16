@@ -398,13 +398,32 @@ const definesValueLeaf = (leaf: string): boolean => Object.hasOwn(C_LEAVES_JS, l
 function valueLeavesText(closure: GraphClosure): string | undefined {
   const used = new Set<string>();
   for (const a of closure.atoms) for (const g of graphsOf(a)) leafCalls(g, used);
-  const defined = [...used]
-    .filter(definesValueLeaf)
+  return leavesText([...used].filter(definesValueLeaf));
+}
+
+/** Each value leaf named, defined from its function's own text; none when none is named. */
+function leavesText(names: readonly string[]): string | undefined {
+  const defined = [...names]
     .sort()
     .map((n) => `const ${n} = ${(C_LEAVES_JS as Record<string, unknown>)[n]?.toString()};`);
   return defined.length > 0
     ? ["// The C value leaves this closure calls (#2130 ask 5).", ...defined].join("\n")
     : undefined;
+}
+
+/**
+ * The definitions of the C value leaves a TypeScript text calls and does not declare, as
+ * `valueLeavesText` writes them; none when it calls none. For a closure served as text, not as
+ * graphs: a raised C root's source in the commons' catalog (#2130).
+ */
+export function cValueLeavesFor(source: string): string | undefined {
+  const used = new Set(source.match(/\b__yk[A-Za-z0-9_]+(?=\s*\()/g) ?? []);
+  return leavesText(
+    [...used].filter(
+      (n) =>
+        definesValueLeaf(n) && !new RegExp(`\\b(const|let|var|function)\\s+${n}\\b`).test(source),
+    ),
+  );
 }
 
 /** TypeScript: one module, each atom a function under its name, the roots exported. */

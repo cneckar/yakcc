@@ -67,7 +67,7 @@ import { FOREIGN_POLICY_DEFAULT } from "@yakcc/shave";
 import Database from "better-sqlite3";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
-import { shave } from "./shave.js";
+import { shave, withLicence } from "./shave.js";
 
 // ---------------------------------------------------------------------------
 // Fixture directory — real on-disk .ts files (L5-I1)
@@ -834,7 +834,7 @@ describe("a raised unit's roots in the catalog (#1819, DEC-CLI-SHAVE-RAISED-ROOT
     const file = join(dir, "sum.c");
     writeFileSync(
       file,
-      // Additions only: the TypeScript backend refuses C's multiply leaf (emit to llvm or native).
+      // No memory: the TypeScript backend defines C's value leaves but not memory (#1852, #2130).
       "/* The sum 0 + 1 + ... + n. */\nunsigned sum_to(unsigned n) { return n == 0 ? 0u : n + sum_to(n - 1); }\nunsigned use_sum(unsigned n) { return sum_to(n) + 1u; }\n",
     );
     const registryPath = join(dir, "registry.sqlite");
@@ -864,6 +864,99 @@ describe("a raised unit's roots in the catalog (#1819, DEC-CLI-SHAVE-RAISED-ROOT
       ),
     ).toBe(0);
   }, 300_000);
+});
+
+describe("a raised unit's source identity and licence (#2130 ask 5)", () => {
+  it("records the C files its roots are in, with the licence --licence gives", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "c-licence-"));
+    const file = join(dir, "pages.c");
+    writeFileSync(
+      file,
+      "#include <stdint.h>\nuint64_t pages_for_bytes(uint64_t bytes) { return (bytes + 4095) >> 12; }\n",
+    );
+    const registryPath = join(dir, "registry.sqlite");
+    expect(
+      await shave(
+        [file, "--offline", "--registry", registryPath, "--licence", "Zlib"],
+        new CollectingLogger(),
+        { embeddings },
+      ),
+    ).toBe(0);
+    const { openRegistry } = await import("@yakcc/registry");
+    const registry = await openRegistry(registryPath, { embeddings });
+    try {
+      const rows = (await registry.listSources?.("pages.c")) ?? [];
+      expect(rows.map((r) => [r.file, r.licence, r.rootPath])).toEqual([["pages.c", "Zlib", dir]]);
+      expect(rows[0]?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    } finally {
+      await registry.close();
+    }
+  }, 300_000);
+
+  it("records files a compile database names outside its own directory, where they are", async () => {
+    // commons/c-libraries.json's llhttp: its compile database is written elsewhere, named after it.
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "c-cdb-"));
+    mkdirSync(join(dir, "lib", "src"), { recursive: true });
+    mkdirSync(join(dir, "lib", "include"), { recursive: true });
+    writeFileSync(join(dir, "lib", "include", "twice.h"), "unsigned twice(unsigned x);\n");
+    writeFileSync(
+      join(dir, "lib", "src", "twice.c"),
+      '#include "twice.h"\nunsigned twice(unsigned x) { return x + x; }\n',
+    );
+    mkdirSync(join(dir, "work", "twicelib"), { recursive: true });
+    const db = join(dir, "work", "twicelib", "compile_commands.json");
+    writeFileSync(
+      db,
+      JSON.stringify([
+        {
+          directory: join(dir, "lib", "src"),
+          file: join(dir, "lib", "src", "twice.c"),
+          arguments: ["clang", "-c", `-I${join(dir, "lib", "include")}`, "twice.c"],
+        },
+      ]),
+    );
+    const registryPath = join(dir, "registry.sqlite");
+    expect(
+      await shave(
+        [db, "--offline", "--registry", registryPath, "--licence", "MIT"],
+        new CollectingLogger(),
+        { embeddings },
+      ),
+    ).toBe(0);
+    const { openRegistry } = await import("@yakcc/registry");
+    const registry = await openRegistry(registryPath, { embeddings });
+    try {
+      const rows = (await registry.listSources?.("twicelib")) ?? [];
+      expect(rows.map((r) => [r.file, r.licence, r.rootPath])).toEqual([
+        ["twice.c", "MIT", join(dir, "lib", "src")],
+      ]);
+    } finally {
+      await registry.close();
+    }
+  }, 300_000);
+
+  it("refuses a --licence that differs from the one the package declares", () => {
+    const row = {
+      pkg: "p",
+      file: "a.js",
+      version: "1.0.0",
+      commit: null,
+      sha256: "aa",
+      shavedAt: 1,
+      rootPath: "/p",
+      licence: "MIT",
+    };
+    expect(() => withLicence([row], "Apache-2.0")).toThrow(
+      /--licence Apache-2.0, but the package declares MIT/,
+    );
+    expect(withLicence([row], "MIT")).toEqual([row]);
+    expect(withLicence([{ ...row, licence: null }], "ISC")[0]?.licence).toBe("ISC");
+    expect(withLicence([row], undefined)).toEqual([row]);
+  });
 });
 
 describe("shave <file.rs> (#1652, DEC-CLI-SHAVE-RAISED-ROUTE-001)", () => {

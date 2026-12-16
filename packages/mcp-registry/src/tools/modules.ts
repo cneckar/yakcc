@@ -534,7 +534,9 @@ export async function checkClaim(
   if (entry === undefined) return { unchecked: `no module ${id} in the index` };
   let loaded = await deps.loadRunnable?.(entry, http).catch(() => null);
   if (!loaded) {
-    const source = (moduleSource(index, id) ?? []).map((p) => p.source).join("\n");
+    const source = await withValueLeaves(
+      (moduleSource(index, id) ?? []).map((p) => p.source).join("\n"),
+    );
     const asynchronous = asynchronousReason(source);
     if (asynchronous !== null) return { unchecked: asynchronous };
     const missing = await undefinedNames(source).catch(() => [] as string[]);
@@ -1191,6 +1193,32 @@ async function saveServedIndex(roots: readonly ServedRoot[], index: ModuleIndex)
  * declarations, as a bundle's are. Null where the closure cannot be emitted (a memory leaf, a hole),
  * or when the index is the registry server's.
  */
+/**
+ * A closure's text with the C value leaves it calls defined first (#2130): a raised C root served
+ * as text by the commons calls `__ykU64` and its kin, which the TypeScript backend defines when it
+ * emits from graphs. Unchanged for a text that calls none; memory leaves stay undefined.
+ */
+export async function withValueLeaves(text: string): Promise<string> {
+  const { cValueLeavesFor } = await import("@yakcc/duc");
+  const leaves = cValueLeavesFor(text);
+  return leaves === undefined ? text : `${leaves}\n${text}`;
+}
+
+/**
+ * A served C root's closure as a file (#2130): its text with the value leaves it calls, its
+ * exports plain declarations as a bundle's are. Null for a text that calls none (an npm package's
+ * root has stored files) or that still reads a name it does not define (a memory leaf).
+ */
+export async function servedCRoot(index: ModuleIndex, id: string): Promise<string | null> {
+  const text = (moduleSource(index, id) ?? []).map((p) => p.source).join("\n");
+  const code = await withValueLeaves(text);
+  if (code === text) return null;
+  if ((await undefinedNames(code).catch(() => ["?"])).length > 0) return null;
+  return code
+    .replace(/^export \{[^}]*\};\n?/gm, "")
+    .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+}
+
 export async function emittedRoot(
   entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
   registryPath?: string,
@@ -1286,7 +1314,14 @@ export const defaultModuleDeps: ModuleToolDeps = {
         ? null
         : bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name, lang);
     if (stored !== null) return stored;
-    const code = await emittedRoot(entry);
+    const code =
+      (await emittedRoot(entry)) ??
+      (indexFromServer && http !== undefined
+        ? await servedCRoot(
+            await defaultModuleDeps.loadIndex(http),
+            `${entry.pkg}/${entry.sourceFile}#${entry.name}`,
+          )
+        : null);
     return code === null ? null : lang === "js" ? stripTypes(code) : code;
   },
   async embed(t) {
@@ -1682,7 +1717,7 @@ export function makeFindModulesTool(
                 reason: `uses ${ruledOut.join(", ")}, which the spec's effects do not allow`,
               };
             const parts = moduleSource(index, entry.id) ?? [];
-            const source = parts.map((p) => p.source).join("\n");
+            const source = await withValueLeaves(parts.map((p) => p.source).join("\n"));
             // What the root reaches, not its whole file: a sync root beside an async one runs.
             const asynchronous = asynchronousReason(source);
             if (asynchronous !== null) return { executable: false, reason: asynchronous };

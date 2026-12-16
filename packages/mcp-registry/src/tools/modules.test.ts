@@ -24,8 +24,10 @@ import {
   outsideEffects,
   rootSignature,
   runWithAdapters,
+  servedCRoot,
   suspectChecks,
   undefinedNames,
+  withValueLeaves,
 } from "./modules.js";
 
 const http = {} as HttpClient;
@@ -95,6 +97,60 @@ describe("yakcc_find_modules (DEC-MCP-MODULES-001)", () => {
     const tool = makeFindModulesTool(deps({ loadIndex: async () => licensed }));
     const r = await json(tool.handler({ need: "parse CSV text into records", k: 2 }, http));
     expect(r.candidates.map((c: { licence: string }) => c.licence)).toEqual(["MIT", "unknown"]);
+  });
+
+  it("defines the C value leaves a served C root calls, so it runs and can be written (#2130)", async () => {
+    // A raised C root as the commons serves it: TypeScript text calling the value leaves.
+    const source =
+      "export function pages_for_bytes(bytes: bigint): bigint {\nreturn ((__ykU64(bytes + __ykU64(__ykNumToBig(4095)))) >> __ykNumToBig(12));\n}";
+    const served = parseModuleIndex({
+      version: 1,
+      model: "m",
+      entries: [
+        {
+          id: "pages.c/pages.c#pages_for_bytes",
+          pkg: "pages.c",
+          sourceFile: "pages.c",
+          name: "pages_for_bytes",
+          text: "pages.c › pages_for_bytes(p1: u64) → u64",
+          closureTokens: 59,
+          closure: ["pages.c/pages.c#pages_for_bytes"],
+        },
+        {
+          id: "peek.c/peek.c#peek",
+          pkg: "peek.c",
+          sourceFile: "peek.c",
+          name: "peek",
+          text: "peek.c › peek(p1: ptr) → u64",
+          closureTokens: 20,
+          closure: ["peek.c/peek.c#peek"],
+        },
+      ],
+      vectors: [
+        [1, 0],
+        [0, 1],
+      ],
+      sources: {
+        "pages.c/pages.c#pages_for_bytes": source,
+        "peek.c/peek.c#peek":
+          "export function peek(p: number): bigint { return __ykU64(__ykLoad64(p)); }",
+      },
+    });
+    expect(await undefinedNames(source)).toEqual(["__ykNumToBig", "__ykU64"]);
+    expect(await undefinedNames(await withValueLeaves(source))).toEqual([]);
+    // A text that calls no leaf is left as it is.
+    expect(await withValueLeaves("function f(x) { return x; }")).toBe(
+      "function f(x) { return x; }",
+    );
+    const code = await servedCRoot(served, "pages.c/pages.c#pages_for_bytes");
+    expect(code).not.toMatch(/^export /m);
+    const pages = loadFunction(code as string, "pages_for_bytes");
+    const run = pages.fn as (n: bigint) => bigint;
+    expect([0n, 1n, 4096n, 4097n].map((n) => run(n))).toEqual([0n, 1n, 1n, 2n]);
+    // Memory is not a value leaf: a root that reads it is still not written.
+    expect(await servedCRoot(served, "peek.c/peek.c#peek")).toBeNull();
+    // An npm root's text has no leaves: it is served by its stored files, not this.
+    expect(await servedCRoot(index, "csv/parse")).toBeNull();
   });
 
   it("carries a root's licence into the index (#2130 ask 3)", async () => {

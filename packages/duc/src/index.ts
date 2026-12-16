@@ -233,6 +233,7 @@ export {
   CLOSURE_BACKENDS,
   ClosureEmitError,
   EMIT_TARGETS,
+  cValueLeavesFor,
   closureModule,
   emitClosure,
   inlined,
