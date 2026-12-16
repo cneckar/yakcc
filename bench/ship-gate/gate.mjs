@@ -1520,7 +1520,8 @@ const STEPS = [
         nonFunctional: { purity: "pure", threadSafety: "safe" },
         propertyTests: [{ id: "capped", description: "The result is at most 100." }],
       };
-      const PLAIN = "export function capPercent(x: number): number {\n  if (x > 100) return 100;\n  return x;\n}\n";
+      const PLAIN =
+        "export function capPercent(x: number): number {\n  if (x > 100) return 100;\n  return x;\n}\n";
       const FLOORED =
         "export function capPercent(x: number): number {\n  if (x > 100) return 100;\n  if (x < 0) return 0;\n  return x;\n}\n";
       const roots = [];
@@ -1546,7 +1547,9 @@ const STEPS = [
             "",
           ].join("\n"),
         );
-        const emitted = yakcc(["emit-atom", join("atoms-dx", name), "--json"], { timeout: 300_000 });
+        const emitted = yakcc(["emit-atom", join("atoms-dx", name), "--json"], {
+          timeout: 300_000,
+        });
         let out;
         try {
           out = JSON.parse(emitted.out.slice(emitted.out.lastIndexOf("{")));
@@ -1554,7 +1557,10 @@ const STEPS = [
           return { ok: false, detail: `emit-atom ${name}: ${tail(emitted.out, 3)}` };
         }
         if (typeof out.graphRoot !== "string")
-          return { ok: false, detail: `emit-atom ${name} stored no graph: ${tail(emitted.out, 2)}` };
+          return {
+            ok: false,
+            detail: `emit-atom ${name} stored no graph: ${tail(emitted.out, 2)}`,
+          };
         roots.push({ name, specHash: out.specHash, graphRoot: out.graphRoot });
       }
       if (roots[0].specHash !== roots[1].specHash)
@@ -1838,6 +1844,56 @@ const STEPS = [
           detail: top
             ? `${top.count}× ${top.types} (${Object.keys(top.reasons).join(", ")})`
             : "no shape listed",
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "module-licence",
+    part: 2,
+    issue: 2130,
+    needs: ["mcp-starts", "init"],
+    what: "A shaved package's licence, from its package.json, is shown on its modules where yakcc_find_modules offers them",
+    async run(ctx) {
+      // DEC-COMMONS-BREADTH-001 (#2130 ask 3): recorded at the shave, shown where it is offered.
+      const dir = join(project, "vendor-licensed");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "licensed-ruler",
+          version: "1.0.0",
+          license: "MIT",
+          main: "index.js",
+        }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        "/** Draw a ruler line of the given width with a tick every ten columns. */\nmodule.exports = function drawRuler(width) {\n  let s = '';\n  for (let i = 0; i < width; i++) s += i % 10 === 0 ? '|' : '-';\n  return s;\n};\n",
+      );
+      const shaved = yakcc(["shave", "vendor-licensed", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      try {
+        const r = await mcpSession(ctx.mcpEntry, async (request) => {
+          const found = await request(
+            "tools/call",
+            {
+              name: "yakcc_find_modules",
+              arguments: { need: "Draw a ruler line with a tick every ten columns", k: 10 },
+            },
+            240_000,
+          );
+          return JSON.parse(found.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+        });
+        const hit = (r.candidates ?? []).find((c) => c.id?.startsWith("licensed-ruler@"));
+        const others = (r.candidates ?? []).filter((c) => !c.id?.startsWith("licensed-ruler@"));
+        return {
+          ok: hit?.licence === "MIT" && others.every((c) => typeof c.licence === "string"),
+          detail: hit
+            ? `${hit.id}: licence ${hit.licence}`
+            : `not offered: ${(r.candidates ?? []).map((c) => c.id).join(", ") || r.error}`,
         };
       } catch (e) {
         return { ok: false, detail: e.message };

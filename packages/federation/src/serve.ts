@@ -664,12 +664,17 @@ async function handleGetRoots(
     (await local.trustLevelsOf?.(
       rows.flatMap((r) => (r.graphRoot !== null ? [r.graphRoot] : [])),
     )) ?? new Map();
+  // Each package's licence as recorded at its shave (#2130 ask 3, schema 34).
+  const licences = new Map<string, string>();
+  for (const s of (await local.listSources?.(pkg)) ?? [])
+    if (s.licence && !licences.has(s.pkg)) licences.set(s.pkg, s.licence);
   sendJson(res, 200, {
     roots: rows.map((r) => ({
       ...rootCatalogEntry(r),
       // The name record whole, so a mirror stores the catalog as it is here (#1657).
       record: r.record,
       trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
+      ...(licences.has(r.pkg) ? { licence: licences.get(r.pkg) } : {}),
     })),
   });
 }
