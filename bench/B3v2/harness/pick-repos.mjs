@@ -49,7 +49,7 @@ export const INSTALL_MS = 30 * 60 * 1000;
 export const TEST_MS = 20 * 60 * 1000;
 /** Workspace directories, at any depth and as any dash-separated word of a directory's name, that hold examples, docs, benchmarks or test apps, not the deployable application. */
 export const NOT_APP_DIRS =
-  /(^|\/)[^/]*\b(examples?|playgrounds?|demos?|samples?|fixtures?|tests?|e2e|docs?|website|sandbox(es)?|templates?|bench(marks?)?|showcases?|scripts|tools)\b[^/]*\//i;
+  /(^|\/)[^/]*\b(examples?|playgrounds?|demos?|samples?|fixtures?|tests?|e2e|docs?|website|www|sandbox(es)?|templates?|bench(marks?)?|showcases?|scripts|tools)\b[^/]*\//i;
 
 export const gh = (args) =>
   JSON.parse(execFileSync("gh", ["api", ...args], { encoding: "utf8", maxBuffer: 1 << 28 }));
