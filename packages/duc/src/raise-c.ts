@@ -4033,7 +4033,24 @@ function raiseBody(
       n.kind === "CompoundAssignOperator" ||
       (n.kind === "UnaryOperator" && (n.opcode === "++" || n.opcode === "--"));
     if (writes) {
-      const target = stripParens((n.inner ?? [])[0] as ClangNode);
+      // (The variable an element or member written belongs to: `fns[i] = ..`, `s.f++`.)
+      let target = stripParens((n.inner ?? [])[0] as ClangNode);
+      for (;;) {
+        const base = (target.inner ?? [])[0];
+        if (
+          target.kind === "ArraySubscriptExpr" &&
+          base?.kind === "ImplicitCastExpr" &&
+          base.castKind === "ArrayToPointerDecay"
+        )
+          target = stripParens((base.inner ?? [])[0] as ClangNode);
+        else if (
+          target.kind === "MemberExpr" &&
+          (target as { isArrow?: boolean }).isArrow !== true &&
+          base !== undefined
+        )
+          target = stripParens(base);
+        else break;
+      }
       if (target.kind === "DeclRefExpr") written.add(target.referencedDecl?.id ?? "");
     }
     if (n.kind === "ImplicitCastExpr" && n.castKind === "ArrayToPointerDecay") {
@@ -9122,7 +9139,11 @@ export function shaveCUnit(
   const unwoundBefore = unwinding;
   const threadsBefore = oneThread;
   // (Not with -fno-exceptions: no exception is thrown.)
-  unwinding = !args.includes("-fno-exceptions") && (programCatches || hasHandler(file));
+  // (C++ only: C has no exceptions. Not with -fno-exceptions: no exception is thrown.)
+  unwinding =
+    /\+\+$/.test(clang) &&
+    !args.includes("-fno-exceptions") &&
+    (programCatches || hasHandler(file));
   oneThread = singleThreaded;
   try {
     return shaveUnit(file, filters, args, clang, unit, defineStatics, bySymbol, v8ApiLeaves);
@@ -9165,11 +9186,19 @@ const refuseThreadLocal = (n: ClangNode | undefined): void => {
 };
 /** Whether a C or C++ file's source has a handler (`catch (`). */
 export const hasHandler = (file: string): boolean => {
+  let text: string;
   try {
-    return /\bcatch\s*\(/.test(readFileSync(file, "utf8"));
+    text = readFileSync(file, "utf8");
   } catch {
     return false;
   }
+  // (Not in a comment or a string or character literal: yk.c's comment `} catch (t) {` and its
+  // message `.. handled with .catch(). ..` are no handler.)
+  const code = text.replace(
+    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g,
+    (m) => (m.startsWith("/") ? " " : '""'),
+  );
+  return /\bcatch\s*\(/.test(code);
 };
 /** The indexes open, in the order opened (see shaveCUnit). */
 const openIndexes: UnitIndex[] = [];

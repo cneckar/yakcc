@@ -2,7 +2,8 @@
 // C forms the native runtime's own source uses (#2151, shaving runtime/yk.c): a GNU statement
 // expression, where its macros need statements in an expression; a record with an unnamed
 // bit-field; a compound literal's address in a static's initializer; and two statics of one name
-// in one function. Each equal to the same C compiled natively, on generated vectors.
+// in one function; a static local written by element or member, state between calls. Each equal
+// to the same C compiled natively, on generated vectors.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,6 +54,26 @@ int yk_se(int a, int b) {
   int y = twice(M(b));
   int z = a > b ? M(a, a, b) : M(b, x);
   return x ^ y ^ z ^ M(a + 1, M(b - 1));
+}`,
+    );
+  }, 120_000);
+
+  it("a static local written by element or member (yk.c's cached closures): state, kept between calls", () => {
+    equalNative(
+      "yk_static_written",
+      `static int made;
+static int make(int i) { return ++made * 10 + i; }
+static int member(int i, int reset) {
+  static int fns[4];
+  static struct { int hits; } st;
+  if (reset) { for (int k = 0; k < 4; k++) fns[k] = 0; st.hits = 0; made = 0; return 0; }
+  if (fns[i & 3] == 0) fns[i & 3] = make(i & 3); else st.hits++;
+  return fns[i & 3] * 100 + st.hits;
+}
+int yk_static_written(int a, int b) {
+  member(0, 1);
+  int x = member(a, 0), y = member(b, 0), z = member(a, 0);
+  return (x == z) * 1000000 + x * 1000 + y + z;
 }`,
     );
   }, 120_000);

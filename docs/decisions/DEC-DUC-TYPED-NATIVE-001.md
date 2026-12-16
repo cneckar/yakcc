@@ -139,16 +139,28 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   `yk_resume` are nolibc.h's assembly at the signatures it declares; `copysign` and
   `__builtin_frame_address(0)` are LLVM's intrinsics. What the object leaves undefined is what the
   program link supplies: those, and the program's own frame table.
+- **A call at the C calling convention** is typed by the signature the raise records of its
+  callee (`calls`, #2183): a call through a function pointer (`__ykFnAt(p)(..)`, by its place in
+  the text) is an indirect call of the C entry point the pointer holds, and an external no atom
+  defines is declared at its C types and called, for the program link to supply. Each argument
+  is converted as C converts it (a number to a narrow integer by ToInt32 and truncation, a BigInt
+  by its low bits), and the result back by its kind. A variadic callee, a method, a record passed
+  by value, and a pointer whose type is not known are refused.
 - **A table of tables** (`[[a, b], [c, d]]`), never written, is one two-dimensional slot;
   `t[s][i]` with `s` outside it stops the program (`undefined[i]` throws a TypeError).
 
-Evidence: on the fixtures `semantics.c`, `memory.c`, `freestanding.c` and `freestanding-sys.c`,
-every lowered function returns what clang's compile of the same C returns, on sample arguments,
-and the object has no undefined symbol but `yk_sys` (`emit-llvm-c.test.ts`). Of `yk.c`'s 871
-raised functions, 247 lower; the rest call one that is refused. Of those, about 540 wait on calls
-through function pointers (`exit` runs its handlers through them) and 77 on an extern the unit
-declares (`YK_V8_BIGINT_ENTRY`): both need the callee's C signature, which the raised form does
-not record yet (asked of lane:c on #2153).
+Evidence: on the fixtures `semantics.c`, `memory.c`, `freestanding.c`, `freestanding-sys.c`,
+`freestanding-calls.c` and `statics.c`, every lowered function returns what clang's compile of
+the same C returns, on sample arguments, and the object leaves undefined only the externals the
+fixture's stub defines (`emit-llvm-c.test.ts`). **All of `yk.c`'s 872 raised functions lower**
+(`-DYK_NOLIBC -ffreestanding`), with the raise's fixes of #2183 and #2188 (calls' signatures; a
+written function-local static as module state; unwinding only in C++), and nolibc.h's
+`makecontext` reading MXCSR by `__builtin_ia32_stmxcsr()` instead of an `asm` the raise refuses
+(the machine's register, LLVM's `llvm.x86.sse.stmxcsr`). The module compiles with `clang -O2`,
+and leaves undefined only what the program link supplies: nolibc.h's assembly (`setjmp`,
+`longjmp`, `yk_switch`, `yk_resume`), the system call, the linker's symbols (`__ehdr_start`,
+`__init_array_*`), the frame and module tables, and the program's own `main`, its leaf
+`yk_leaf_free` and its V8 BigInt entry.
 
 ## Alternatives
 - **A second, separate typed emitter.** It duplicates the scope, loop and branch lowering, and gives no fallback for values outside its types.

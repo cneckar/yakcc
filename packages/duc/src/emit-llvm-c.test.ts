@@ -76,12 +76,21 @@ const PRINT: Readonly<Record<string, [string, string]>> = {
 };
 
 /** Raises a C file, lowers it freestanding, and runs its functions both ways. */
-function differential(name: string, file: string, linked: readonly string[] = []) {
+function differential(
+  name: string,
+  file: string,
+  linked: readonly string[] = [],
+  /** Functions whose C is defined only for arguments not negative (`t[i % 5]`). */
+  nonNegative: readonly string[] = [],
+) {
   const dir = join(work, name);
   execFileSync("mkdir", ["-p", dir]);
   const r = raise({ kind: "c", files: [file], args: ["-std=c11"] });
   const atoms = new Map<string, RaisedCAtom>(
-    r.functions.map((f) => [f.name, { source: f.typescript, signature: f.signature }]),
+    r.functions.map((f) => [
+      f.name,
+      { source: f.typescript, signature: f.signature, calls: f.calls },
+    ]),
   );
   const m = emitFreestandingC(atoms, r.statics);
   writeFileSync(join(dir, "m.ll"), m.ir);
@@ -96,7 +105,13 @@ function differential(name: string, file: string, linked: readonly string[] = []
     decls.push(`${ret} ${n}(${sig.params.map((k) => C_TYPE[k]).join(", ") || "void"});`);
     let combos: string[][] = [[]];
     for (const k of sig.params)
-      combos = combos.flatMap((c) => (SAMPLES[k] ?? []).map((s) => [...c, s])).slice(0, 200);
+      combos = combos
+        .flatMap((c) =>
+          (SAMPLES[k] ?? [])
+            .filter((s) => !nonNegative.includes(n) || !/^\(?-/.test(s))
+            .map((s) => [...c, s]),
+        )
+        .slice(0, 200);
     for (const c of combos) {
       const call = `${n}(${c.join(", ")})`;
       if (sig.ret === "void") body.push(`${call}; printf("${n} ok\\n");`);
@@ -152,20 +167,39 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(d.undefinedSymbols).toBe("");
   });
 
-  it("calls the machine's externals: the system call at C's ABI, copysign as LLVM's", () => {
+  it("calls the machine's externals: the system call at C's ABI, copysign and stmxcsr as LLVM's", () => {
     const d = differential("sys", here("./__fixtures__/c/freestanding-sys.c"), [
       here("./__fixtures__/c/yk-sys-stub.c"),
     ]);
     expect([...d.m.refused]).toEqual([]);
     expect(d.m.ir).toContain("declare i64 @yk_sys(i64, i64, i64, i64, i64, i64, i64)");
+    expect(d.m.ir).toContain("call void @llvm.x86.sse.stmxcsr(ptr");
     expect(d.actual).toEqual(d.expected);
     // What the program link supplies: the system module's system call.
     expect(d.undefinedSymbols.split("\n").map((l) => l.trim())).toEqual(["U yk_sys"]);
   });
 
-  it("refuses with a reason what it does not lower, and what calls it", () => {
-    const d = differential("statics", here("./__fixtures__/c/statics.c"));
-    expect(d.m.refused.get("statics_sum")).toMatch(/function pointer/);
+  it("calls through a function pointer and an external at C's calling convention, by their signatures", () => {
+    const d = differential("calls", here("./__fixtures__/c/freestanding-calls.c"), [
+      here("./__fixtures__/c/freestanding-calls-stub.c"),
+    ]);
+    expect([...d.m.refused]).toEqual([["call_variadic", expect.stringMatching(/a variadic call/)]]);
+    // Calls through a pointer, and the externals declared at their C types.
+    expect(d.m.ir).toMatch(/call zeroext i8 %\w+\(i32 /);
+    expect(d.m.ir).toMatch(/call signext i16 %\w+\(i16 signext /);
+    expect(d.m.ir).toContain('declare i64 @"ext_scale"(i64, i32)');
+    expect(d.m.ir).toContain('declare zeroext i8 @"ext_low"(i32)');
+    expect(d.actual).toEqual(d.expected);
+    // What the program link supplies: the two externals.
+    expect(d.undefinedSymbols.split("\n").map((l) => l.trim())).toEqual([
+      "U ext_low",
+      "U ext_scale",
+    ]);
+  });
+
+  it("lowers statics, and a call through a static table of function pointers", () => {
+    const d = differential("statics", here("./__fixtures__/c/statics.c"), [], ["statics_sum"]);
+    expect([...d.m.refused]).toEqual([]);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
   });

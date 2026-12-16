@@ -790,15 +790,39 @@ export interface Audit {
  * is *present*: the closure follows only the references the root's atoms make, so what is present
  * is what its calls reach; telling the two apart needs an analysis of which branches run.
  */
-export async function auditRoot(registry: Registry, root: GraphRootRef): Promise<Audit> {
+export async function auditRoot(
+  registry: Registry,
+  given: GraphRootRef,
+  options: { readonly substitutions?: ReadonlyMap<string, string> } = {},
+): Promise<Audit> {
   const open: { symbol: string; kind: string }[] = [];
-  const closure = await collectClosure(registry, [root], {
+  // With substitutions (`yakcc audit --improved`), the closure the improved root collects: a root
+  // that is itself replaced is audited as its replacement.
+  const replaced = options.substitutions?.get(given.graphRoot);
+  const root: GraphRootRef =
+    replaced !== undefined
+      ? {
+          specHash:
+            (await registry.findDucImplementationsByRoot(replaced))[0]?.specHash ?? given.specHash,
+          graphRoot: replaced,
+        }
+      : given;
+  const closure = await collectClosure(registry, [given], {
     onHoles: (hs) => {
       for (const h of hs) open.push({ symbol: h.symbol, kind: h.kind });
     },
+    ...(options.substitutions !== undefined ? { substitutions: options.substitutions } : {}),
   });
-  const roots = closure.atoms.flatMap((a) => (a.graphRoot !== undefined ? [a.graphRoot] : []));
-  const specs = closure.atoms.flatMap((a) => (a.specHash !== undefined ? [a.specHash] : []));
+  // The root itself, too: a function read from its module (#1651) is in its closure as its module's
+  // atom, under the module's root, and a finding against the function is a finding against the root.
+  const roots = [
+    root.graphRoot,
+    ...closure.atoms.flatMap((a) => (a.graphRoot !== undefined ? [a.graphRoot] : [])),
+  ];
+  const specs = [
+    root.specHash,
+    ...closure.atoms.flatMap((a) => (a.specHash !== undefined ? [a.specHash] : [])),
+  ];
   // An implementation's findings by its root; a contract's in any implementation of it.
   const rows = [
     ...new Map(
@@ -810,9 +834,11 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
   ];
   const hits: AuditHit[] = [];
   if (rows.length === 0) return { root, atoms: closure.atoms.length, hits, holes: open };
-  // (Each atom's callees, by the names its links call: the closure names a function by its symbol.)
-  const byName = new Map(closure.atoms.map((a) => [a.name, a]));
   const top = closure.atoms.find((a) => a.graphRoot === root.graphRoot);
+  const chainTo = chainsFrom(closure, root.graphRoot);
+  const rootName = async (): Promise<string> =>
+    ((await registry.listRootNames?.()) ?? []).find((r) => r.graphRoot === root.graphRoot)?.name ??
+    `root_${root.graphRoot.slice(0, 12)}`;
   for (const finding of rows) {
     const record = JSON.parse(finding.record) as FindingRecord;
     const subject = record.subject;
@@ -820,29 +846,34 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
       "contract" in subject
         ? closure.atoms.find((a) => a.specHash === subject.contract)
         : closure.atoms.find((a) => a.graphRoot === subject.implementation.graphRoot);
-    if (target === undefined) continue;
+    if (target === undefined) {
+      // The root itself, held in its closure by its module's atom: the subject is the root, and
+      // the parameters its trigger names are the root's own, which its caller gives.
+      const isRoot =
+        top === undefined &&
+        ("contract" in subject
+          ? subject.contract === root.specHash
+          : subject.implementation.graphRoot === root.graphRoot);
+      if (!isRoot) continue;
+      const name = await rootName();
+      const params = record.trigger.params;
+      const first = params?.[0];
+      hits.push({
+        finding,
+        record,
+        subject: { name, graphRoot: root.graphRoot },
+        chain: [{ name, graphRoot: root.graphRoot }],
+        triggerable:
+          first === undefined
+            ? { verdict: "unknown", why: "the finding's trigger names no parameters" }
+            : { verdict: "yes", by: { kind: "parameter", index: first } },
+        fixes:
+          "implementation" in subject ? await fixesOf(registry, finding.id, root.graphRoot) : [],
+      });
+      continue;
+    }
     const want = target.graphRoot ?? "";
-    // (The shortest chain, breadth first from the root.)
-    const from = new Map<string, string | null>();
-    const queue: string[] = [];
-    if (top !== undefined) {
-      from.set(top.name, null);
-      queue.push(top.name);
-    }
-    while (queue.length > 0 && !from.has(target.name)) {
-      const name = queue.shift() as string;
-      for (const n of byName.get(name)?.graph.nodes ?? []) {
-        const callee = n.diamond?.spec !== undefined ? n.diamond.symbol : undefined;
-        if (callee === undefined || from.has(callee) || !byName.has(callee)) continue;
-        from.set(callee, name);
-        queue.push(callee);
-      }
-    }
-    const chain: { name: string; graphRoot: string }[] = [];
-    for (let at: string | null | undefined = target.name; at != null; at = from.get(at)) {
-      chain.unshift({ name: at, graphRoot: byName.get(at)?.graphRoot ?? "" });
-      if (!from.has(at)) break;
-    }
+    const chain = chainTo(target.name);
     const params = record.trigger.params;
     const triggerable: Triggerable =
       params === undefined
@@ -866,6 +897,107 @@ export async function auditRoot(registry: Registry, root: GraphRootRef): Promise
       fixes: "implementation" in subject ? await fixesOf(registry, finding.id, want) : [],
     });
   }
+  return { root, atoms: closure.atoms.length, hits, holes: open };
+}
+
+/**
+ * The chain of links from a closure's root down to an atom, each atom by name and root: the
+ * shortest, breadth first, by the names the atoms' links call (the closure names a function by its
+ * symbol). An atom the root does not reach by its calls is its own chain.
+ */
+export function chainsFrom(
+  closure: GraphClosure,
+  rootGraphRoot: string,
+): (name: string) => { name: string; graphRoot: string }[] {
+  const byName = new Map(closure.atoms.map((a) => [a.name, a]));
+  const top = closure.atoms.find((a) => a.graphRoot === rootGraphRoot);
+  const from = new Map<string, string | null>();
+  const queue: string[] = [];
+  if (top !== undefined) {
+    from.set(top.name, null);
+    queue.push(top.name);
+  }
+  while (queue.length > 0) {
+    const name = queue.shift() as string;
+    for (const n of byName.get(name)?.graph.nodes ?? []) {
+      const callee = n.diamond?.spec !== undefined ? n.diamond.symbol : undefined;
+      if (callee === undefined || from.has(callee) || !byName.has(callee)) continue;
+      from.set(callee, name);
+      queue.push(callee);
+    }
+  }
+  return (name) => {
+    const chain: { name: string; graphRoot: string }[] = [];
+    for (let at: string | null | undefined = name; at != null; at = from.get(at)) {
+      chain.unshift({ name: at, graphRoot: byName.get(at)?.graphRoot ?? "" });
+      if (!from.has(at)) break;
+    }
+    return chain;
+  };
+}
+
+/** The improvements available in a root's closure: each atom's, with the chain down to it. */
+export interface ImprovementsIn {
+  readonly root: GraphRootRef;
+  /** How many atoms the closure has. */
+  readonly atoms: number;
+  readonly hits: readonly {
+    /** The atom improved upon, as the closure names it. */
+    readonly atom: { readonly name: string; readonly graphRoot: string };
+    readonly chain: readonly { readonly name: string; readonly graphRoot: string }[];
+    readonly improvements: readonly ImprovementRecord[];
+  }[];
+  /** The references the closure does not resolve: an improvement in what they would link is not seen. */
+  readonly holes: readonly { readonly symbol: string; readonly kind: string }[];
+}
+
+/**
+ * Every improvement registered for an atom of a root's closure (IMPROVEMENTS.md "Seeing and taking
+ * improvements", #1694): what swapping a sub-graph could take, each with the chain of links from the
+ * root down to the atom it replaces. The root's own come first; a closure with holes is listed as
+ * far as it goes.
+ */
+export async function improvementsIn(
+  registry: Registry,
+  root: GraphRootRef,
+): Promise<ImprovementsIn> {
+  const open: { symbol: string; kind: string }[] = [];
+  const closure = await collectClosure(registry, [root], {
+    onHoles: (hs) => {
+      for (const h of hs) open.push({ symbol: h.symbol, kind: h.kind });
+    },
+  });
+  const chainTo = chainsFrom(closure, root.graphRoot);
+  const hits: ImprovementsIn["hits"][number][] = [];
+  const seen = new Set<string>();
+  // The root's own, first: it may be in its closure only as its module's atom (#1651).
+  if (!closure.atoms.some((a) => a.graphRoot === root.graphRoot)) {
+    seen.add(root.graphRoot);
+    const own = (await registry.listImprovementsOf?.(root.graphRoot)) ?? [];
+    if (own.length > 0) {
+      const name =
+        ((await registry.listRootNames?.()) ?? []).find((r) => r.graphRoot === root.graphRoot)
+          ?.name ?? `root_${root.graphRoot.slice(0, 12)}`;
+      hits.push({
+        atom: { name, graphRoot: root.graphRoot },
+        chain: [{ name, graphRoot: root.graphRoot }],
+        improvements: own,
+      });
+    }
+  }
+  for (const a of closure.atoms) {
+    const graphRoot = a.graphRoot;
+    if (graphRoot === undefined || seen.has(graphRoot)) continue;
+    seen.add(graphRoot);
+    const improvements = (await registry.listImprovementsOf?.(graphRoot)) ?? [];
+    if (improvements.length === 0) continue;
+    hits.push({ atom: { name: a.name, graphRoot }, chain: chainTo(a.name), improvements });
+  }
+  hits.sort(
+    (x, y) =>
+      Number(y.atom.graphRoot === root.graphRoot) - Number(x.atom.graphRoot === root.graphRoot) ||
+      x.chain.length - y.chain.length,
+  );
   return { root, atoms: closure.atoms.length, hits, holes: open };
 }
 
