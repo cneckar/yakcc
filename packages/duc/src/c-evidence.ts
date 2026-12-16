@@ -938,26 +938,54 @@ ${chosen
     const main = join(work, "driver.c");
     writeFileSync(main, driver);
     const exe = join(work, "original");
-    execFileSync(
-      "clang++",
-      [
-        "-x",
-        "c",
-        main,
-        "-x",
-        "none",
-        ...objects,
-        "-Wl,--gc-sections",
-        "-o",
-        exe,
-        "-lm",
-        "-lpthread",
-        "-ldl",
-      ],
-      {
-        stdio: ["ignore", "ignore", "pipe"],
-      },
-    );
+    const link = (more: readonly string[]): void => {
+      execFileSync(
+        "clang++",
+        [
+          "-x",
+          "c",
+          main,
+          ...more,
+          "-x",
+          "none",
+          ...objects,
+          "-Wl,--gc-sections",
+          "-o",
+          exe,
+          "-lm",
+          "-lpthread",
+          "-ldl",
+        ],
+        {
+          stdio: ["ignore", "ignore", "pipe"],
+        },
+      );
+    };
+    try {
+      link([]);
+    } catch (err) {
+      // A function the unit calls that no object or library here defines (one its program
+      // provides: the native runtime's `yk_leaf_free`, a leaf the lowering writes): a body that
+      // traps, so a call that reaches it crashes and is not a vector, and the rest have theirs.
+      // Only names the raised functions link to; anything else undefined fails as before.
+      const text = String((err as { stderr?: unknown }).stderr ?? "");
+      const external = new Set(result.externals);
+      const missing = [
+        ...new Set([...text.matchAll(/undefined reference to `([^']+)'/g)].map((m) => m[1] ?? "")),
+      ];
+      if (missing.length === 0 || !missing.every((n) => external.has(n))) throw err;
+      const stubs = join(work, "undefined.c");
+      writeFileSync(
+        stubs,
+        missing
+          .map(
+            (n, i) =>
+              `void __ykdrv_undefined_${i}(void) __asm__(${JSON.stringify(n)});\nvoid __ykdrv_undefined_${i}(void) { __builtin_trap(); }`,
+          )
+          .join("\n"),
+      );
+      link([stubs]);
+    }
     // (What a crashing call writes to stderr, glibc's "free(): invalid pointer", is not shown: the
     // driver records the crash, "!", and the vector is not one.)
     const run = (pattern: number): string[] =>
@@ -1116,8 +1144,8 @@ function buildOriginal(
             "-O0",
             "-Xclang",
             "-femit-all-decls",
-            "-fsanitize=bool,array-bounds,builtin",
-            "-fsanitize-trap=bool,array-bounds,builtin",
+            "-fsanitize=bool,array-bounds,builtin,float-cast-overflow",
+            "-fsanitize-trap=bool,array-bounds,builtin,float-cast-overflow",
             // (Before the always-inliner, which clang runs even for IR at -O0.)
             "-Xclang",
             "-disable-llvm-passes",
@@ -1149,8 +1177,8 @@ function buildOriginal(
           "-Xclang",
           "-femit-all-decls",
           "-ffunction-sections",
-          "-fsanitize=bool,array-bounds,builtin",
-          "-fsanitize-trap=bool,array-bounds,builtin",
+          "-fsanitize=bool,array-bounds,builtin,float-cast-overflow",
+          "-fsanitize-trap=bool,array-bounds,builtin,float-cast-overflow",
           "-c",
           src,
           "-o",
@@ -1723,6 +1751,7 @@ export function checkVectors(
   let outside = 0;
   for (const v of fv.vectors) {
     let got: string;
+    let gotAsNumbers: string | undefined;
     const inexactBefore = linked.inexact();
     // (Each call from the statics as the program starts: each native call is a process of its
     // own, forked before any other call, and a static one wrote is not the next one's.)
@@ -1808,6 +1837,7 @@ export function checkVectors(
           : fv.signature.ret === "ptr"
             ? pointerOf(Number(r), buffers)
             : resultOf(fv.signature.ret, r);
+      const head = got;
       for (const at of buffers)
         got += ` ${fnv(
           canonical(
@@ -1818,11 +1848,38 @@ export function checkVectors(
             inputs.get(at),
           ),
         )}`;
+      // The buffers again with no word read as an address (of a buffer, the image or the heap).
+      // The model's addresses are small numbers (its memory starts at 0x10000), so a number the
+      // function stored can be one by value: a 64-bit product of 65536, taken for a pointer here
+      // and for the number it is natively, where no address is that small. Read as numbers, the
+      // bytes are the native ones exactly or they are not; a buffer that holds a real pointer
+      // does not compare equal this way, since natively that word is written as its place.
+      gotAsNumbers = head;
+      for (const at of buffers)
+        gotAsNumbers += ` ${fnv(
+          canonical(
+            linked.memory.get(at, BUFFER),
+            [],
+            () => false,
+            () => false,
+            inputs.get(at),
+          ),
+        )}`;
     } catch (e) {
       // A pointer read from a buffer's bytes is a 64-bit pattern, not an address: a native
       // process has none at or past 2^47, nor does the memory model. A call that dereferences one
       // is outside the model, and neither reproduces nor fails its vector.
       if (e instanceof CMemoryTrap && wild(e.message)) {
+        outside++;
+        continue;
+      }
+      // A static no raised unit defines (the C library's `stderr`, a table its program provides:
+      // the native runtime's `yk_frame_count`) is the native process's, from what it links, and
+      // not the model's: a call that reads one is outside it too.
+      if (
+        e instanceof CMemoryTrap &&
+        /^memory trap: no definition of the static /.test(e.message)
+      ) {
         outside++;
         continue;
       }
@@ -1841,6 +1898,7 @@ export function checkVectors(
     const [n, ...nRest] = v.result.split(" ");
     if (
       got === v.result ||
+      gotAsNumbers === v.result ||
       (nan(g as string) && nan(n as string) && gRest.join(" ") === nRest.join(" "))
     )
       reproduced.push(v);

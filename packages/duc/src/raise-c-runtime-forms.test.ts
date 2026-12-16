@@ -111,3 +111,54 @@ int yk_cl(int a) {
     );
   }, 120_000);
 });
+
+describe.skipIf(!hasClang)("evidence for a unit its program completes (#2152)", () => {
+  /** The unit's vectors against its raised functions: per function, what passed and what failed. */
+  const evidence = (name: string, source: string) => {
+    const { file, r } = raised(name, source);
+    expect(r.refused).toEqual([]);
+    const { vectors, skipped } = differentialVectors({ kind: "c", files: [file] }, r, {
+      count: 60,
+    });
+    const linked = linkRaised(r);
+    const by = new Map(
+      vectors.map((fv) => {
+        const c = checkVectors(linked, fv as never);
+        return [fv.name, { vectors: fv.vectors.length, passed: c.passed, failures: c.failures }];
+      }),
+    );
+    return { by, skipped };
+  };
+
+  it("a function its program provides: the native original builds, and a call that reaches it is not a vector", () => {
+    // (`provided` is defined nowhere here: the unit links with a body that traps in its place.)
+    const { by } = evidence(
+      "yk_alone",
+      `int provided(int);
+int yk_alone(int a, int b) { return a * 31 + b; }
+int yk_calls(int a) { return provided(a) + 1; }`,
+    );
+    expect(by.get("yk_alone")?.failures).toEqual([]);
+    expect(by.get("yk_alone")?.passed).toBeGreaterThan(60);
+    expect(by.get("yk_calls")?.passed ?? 0).toBe(0);
+    expect(by.get("yk_calls")?.failures ?? []).toEqual([]);
+  }, 120_000);
+
+  it("a double out of an int's range converted to one is undefined, and not a vector", () => {
+    const { by } = evidence("yk_cast", "int yk_cast(double d) { return (int)d; }");
+    expect(by.get("yk_cast")?.failures).toEqual([]);
+    expect(by.get("yk_cast")?.passed).toBeGreaterThan(0);
+  }, 120_000);
+
+  it("a number the function stores that is an address of the model by value compares as the number it is", () => {
+    // (65536 is 0x10000, where the model's memory starts; the static puts something there.)
+    const { by } = evidence(
+      "yk_store",
+      `#include <stdint.h>
+static int64_t cell = 7;
+void yk_store(uint64_t a, uint64_t *out) { cell += (int64_t)(a & 1); *out = ((a & 3) + 1) * 65536; }`,
+    );
+    expect(by.get("yk_store")?.failures.map((f) => f.slice(0, 220))).toEqual([]);
+    expect(by.get("yk_store")?.passed).toBeGreaterThan(60);
+  }, 120_000);
+});
