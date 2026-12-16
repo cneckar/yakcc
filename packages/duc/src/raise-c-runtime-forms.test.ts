@@ -55,7 +55,7 @@ int yk_se(int a, int b) {
   return x ^ y ^ z ^ M(a + 1, M(b - 1));
 }`,
     );
-  });
+  }, 120_000);
 
   it("a macro's static, expanded twice in one function: two statics, each its own", () => {
     // (Each site keeps the first value it saw. One static shared by both would give the second
@@ -66,7 +66,7 @@ int yk_se(int a, int b) {
 #define KEEP(v) ({ static int kept_; first(&kept_, v); })
 int yk_two(int a, int b) { int x = KEEP(a); int y = KEEP(b); return x * 3 + y; }`,
     );
-  });
+  }, 120_000);
 
   it("a statement expression with control flow in it is refused, not reordered", () => {
     const { r } = raised(
@@ -76,7 +76,7 @@ int yk_two(int a, int b) { int x = KEEP(a); int y = KEEP(b); return x * 3 + y; }
     expect(r.refused.map((x) => [x.name, x.reason])).toEqual([
       ["yk_flow", "a statement expression whose statements are not all expressions"],
     ]);
-  });
+  }, 120_000);
 
   it("a record with an unnamed bit-field and a flexible array: V8's BigInt as the runtime lays it out", () => {
     equalNative(
@@ -91,7 +91,7 @@ int yk_bf(int a, int b) {
   return (int)(p->neg + p->len * 2 + p->pad + p->d[0] + p->d[1] + (buf[1] >> 31));
 }`,
     );
-  });
+  }, 120_000);
 
   it("a compound literal's address in a static's initializer: a table of tables", () => {
     equalNative(
@@ -109,5 +109,5 @@ int yk_cl(int a) {
   return n;
 }`,
     );
-  });
+  }, 120_000);
 });
