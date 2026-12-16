@@ -2988,6 +2988,11 @@ export interface CxxUnit {
    * address point). Its destructor entries are made from `destroy` (complete, and deleting: then
    * freed).
    */
+  /**
+   * A thrown object's destroying and freeing, of a class whose destructor is not virtual (a
+   * handler finds a virtual one in the vtable): an atom's key, a function of its address.
+   */
+  readonly dropOf?: (record: string, destroy: (addr: string, t: CType) => string[]) => string;
   readonly vtableOf: (
     record: string,
     destroy: (addr: string, t: CType) => string[],
@@ -6979,12 +6984,12 @@ function raiseBody(
    * bytes describing it, which a handler finds the object's class in with __ykDynCast as in an
    * object's vtable: at 0 the offset to the top (0), at 8 the thrown type's type_info, at 16 the
    * address 16 itself (what is thrown: its "vtable pointer"), at 24 the object, at 32 its class's
-   * deleting destructor's slot plus one (0: nothing to destroy). A class with a destructor to run
-   * that is not virtual is refused: its handler could not destroy it. Then, for a pointer to a
+   * deleting destructor's slot plus one (0: none). Then, for a pointer to a
    * class, its class as an object's vtable again, for a handler of a pointer to a base to find
    * the base in: at 40 the pointee's qualifiers (1 const, 2 volatile), at 48 the offset to the
    * top (0), at 56 the pointee class's type_info (0: not a pointer to a class), at 64 the address
-   * 64 itself.
+   * 64 itself. At 72, a class's with a destructor to run that is not virtual: a function (its
+   * address) that destroys and frees the object (0: none).
    */
   const throwLines = (e: ClangNode): string[] => {
     const operand = (e.inner ?? [])[0];
@@ -6998,14 +7003,18 @@ function raiseBody(
     const t = typeOf(operand);
     let ti: string | undefined;
     let slot = 0;
+    let drop = "0";
     if (t.k === "rec") {
       ti = unitCxx.typeinfoOf(t.name);
       const deleting = unitCxx.deletingSlotOf(t.name);
       if (deleting !== undefined) slot = deleting + 1;
-      else if (destroy("__ykThrown", t).length > 0)
-        throw new RaiseCError(
-          `a thrown ${t.name}, whose destructor is neither trivial nor virtual`,
-        );
+      else if (destroy("__ykThrown", t).length > 0) {
+        if (unitCxx.dropOf === undefined)
+          throw new RaiseCError(
+            `a thrown ${t.name}, whose destructor is neither trivial nor virtual`,
+          );
+        drop = `__ykFnAddr(${unitCxx.dropOf(t.name, destroy)})`;
+      }
     } else ti = unitCxx.typeinfoOfType(operand.type?.qualType ?? "");
     if (ti === undefined) throw new RaiseCError(`a thrown ${operand.type?.qualType ?? t.k}`);
     const pointee =
@@ -7018,7 +7027,7 @@ function raiseBody(
     return [
       `${p} = __ykAlloc(${Math.max(1, sizeOf(t))}, ${Math.max(8, alignOf(t))});`,
       ...initialize(p, t, operand),
-      `${h} = __ykAlloc(72, 8);`,
+      `${h} = __ykAlloc(80, 8);`,
       word(0, "0"),
       word(8, `__ykStatic(${JSON.stringify(ti)})`),
       word(16, `${h} + 16`),
@@ -7028,6 +7037,7 @@ function raiseBody(
       word(48, "0"),
       word(56, pointee),
       word(64, `${h} + 64`),
+      word(72, drop),
       `throw ${h} + 16;`,
     ];
   };
@@ -7044,7 +7054,7 @@ function raiseBody(
     const obj = temp({ k: "f64" });
     const k = temp({ k: "f64" });
     const word = (a: string): string => `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
-    const gone = `((${k} = ${word(`${caught} + 16`)}) > 0 ? __ykFnAt(${word(`${word(obj)} + 8 * (${k} - 1)`)})(${obj}) : __ykFree(${obj})), __ykFree(${caught} - 16)`;
+    const gone = `((${k} = ${word(`${caught} + 16`)}) > 0 ? __ykFnAt(${word(`${word(obj)} + 8 * (${k} - 1)`)})(${obj}) : (${k} = ${word(`${caught} + 56`)}) !== 0 ? __ykFnAt(${k})(${obj}) : __ykFree(${obj})), __ykFree(${caught} - 16)`;
     push("try");
     stmt(block);
     push(`catch (${caught}) {`);
@@ -10530,6 +10540,16 @@ function shaveUnit(
                 c.name === "operator delete" &&
                 /^void \(void \*(?:, (?:std::)?size_t)?\)/.test(c.type?.qualType ?? ""),
             ),
+          dropOf: (record, destroy) =>
+            synthAtom(
+              `${ident(simpleClass(record))}_drop`,
+              `export function f(__this: number): void {\n${[
+                ...destroy("__this", { k: "rec", name: record }),
+                "__ykFree(__this)",
+              ]
+                .map((x) => `${x};`)
+                .join("\n")}\n}`,
+            ),
           vtableOf: (record, destroy, free, classId) => {
             const simple = simpleClass(record);
             // (A local class, of a function, as each instance of a function template has its
@@ -10544,16 +10564,7 @@ function shaveUnit(
             const entries = vtables().tables.get(vk);
             if (entries === undefined) throw new RaiseCError(`the vtable of ${record}`);
             const rec: CType = { k: "rec", name: record };
-            const synth = (name: string, source: string): string => {
-              let k = name;
-              for (let n = 2; found.has(k) || (atoms.has(k) && !synthesized.has(k)); n++)
-                k = `${name}_${n}`;
-              if (!atoms.has(k)) {
-                atoms.set(k, { source, externals: [] });
-                synthesized.add(k);
-              }
-              return k;
-            };
+            const synth = synthAtom;
             const complete = (): string =>
               synth(
                 `${ident(simple)}_destroy`,
@@ -12434,6 +12445,16 @@ function shaveUnit(
   }
   const atoms = new Map<string, { source: string; externals: string[]; signature?: CSignature }>();
   const synthesized = new Set<string>(); // atoms written, not raised (a class's destructors)
+  /** An atom written, not raised, by its name (a new one's, if a raised atom has it). */
+  const synthAtom = (name: string, source: string): string => {
+    let k = name;
+    for (let n = 2; found.has(k) || (atoms.has(k) && !synthesized.has(k)); n++) k = `${name}_${n}`;
+    if (!atoms.has(k)) {
+      atoms.set(k, { source, externals: [] });
+      synthesized.add(k);
+    }
+    return k;
+  };
   const refused = new Map<string, string>();
   // A root asked for by a name or symbol no function of the unit has is refused, not dropped: a
   // shave of it otherwise reported nothing about it. (A base object's constructor or destructor,

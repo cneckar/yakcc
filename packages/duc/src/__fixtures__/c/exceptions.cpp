@@ -205,3 +205,40 @@ extern "C" int yk_throwexpr(int a, int b) {
   }
   return r * 31 + trail;
 }
+
+// A thrown class whose destructor is not virtual (its own, or only its member's): destroyed, its
+// members after it, when its handler is left, by a rethrow's handler too; one caught by value
+// destroyed twice, its copy and itself.
+struct Note {
+  int n;
+  explicit Note(int x) : n(x) {}
+  ~Note() { trail = (trail * 7 + n) % 100003; }
+};
+struct Fault {
+  int code;
+  Note note;
+  explicit Fault(int c) : code(c), note(c + 1) {}
+  ~Fault() { trail = (trail * 5 + code) % 100003; }
+};
+struct Holder {
+  Note n;
+};
+extern "C" int yk_dropped(int a, int b) {
+  trail = 0;
+  int r = 0;
+  try {
+    try {
+      if (a > b) throw Fault(a);
+      if (a < -b) throw Holder{Note(b)};
+      r = 1;
+    } catch (Fault& f) {
+      r = f.code + f.note.n;
+      if (a % 3 == 0) throw;
+    }
+  } catch (const Fault& f) {
+    r = r * 1000 + f.code;
+  } catch (Holder h) {
+    r = h.n.n * 3;
+  }
+  return r * 31 + trail;
+}

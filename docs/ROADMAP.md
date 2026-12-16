@@ -108,8 +108,9 @@ connected to the product. **Open** means not built.
    a unit with no handler a throw ends the program, as an uncaught one does, and the raised code
    is as before. Not yet: a handler in one unit does not make another unit's blocks destroy their
    objects as an exception passes; a frame's memory is freed only when it returns; a noexcept
-   function an exception leaves does not end the program; refused: a thrown class whose destructor is
-   neither trivial nor virtual.
+   function an exception leaves does not end the program. A thrown class whose destructor is not
+   virtual is destroyed by a function the throw records (its destructor, then its members' and
+   bases').
    A C++ temporary whose class has a destructor is destroyed at the end of its full expression,
    an argument passed by value after the call, and one a local reference extends when the
    reference's block is left (#1564, `raise-cpp-temporaries.test.ts`). One only one arm of a

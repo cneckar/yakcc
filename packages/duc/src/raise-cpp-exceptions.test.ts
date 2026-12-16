@@ -32,6 +32,7 @@ const ENTRIES: readonly [string, number][] = [
   ["yk_byvalue", 2],
   ["yk_pointer", 2],
   ["yk_throwexpr", 2],
+  ["yk_dropped", 2],
 ];
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-raise-cpp-exceptions-"));
@@ -111,8 +112,8 @@ ${ENTRIES.map(([n, k]) => `    if (!strcmp(f, "${n}")) printf("%d\\n", ${n}(${k 
   it("refuses what it does not raise exactly, each with its reason", () => {
     const cases: [string, string][] = [
       [
-        'static int n; struct E { int v; ~E() { n++; } }; extern "C" int f(int a) { try { if (a) throw E{a}; } catch (E& e) { return e.v; } return n; }',
-        "a thrown struct E, whose destructor is neither trivial nor virtual",
+        'static int g(int* p) { return *p + 1; } extern "C" int f(int a) { try { if (a) throw a; } catch (int x) { return g(&x); } return 0; }',
+        "a handler's variable whose address is taken",
       ],
     ];
     cases.forEach(([source, reason], i) => {
