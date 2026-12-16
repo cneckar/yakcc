@@ -31,8 +31,18 @@
       }
     }
   ],
-  "notMeasured": [
-    "SQLite (packages/duc/vendor/node/deps/sqlite)",
-    "OpenSSL's reachable parts (packages/duc/vendor/node/deps/openssl)"
+  "notMeasured": ["OpenSSL's reachable parts (packages/duc/vendor/node/deps/openssl)"],
+  "notShaved": [
+    {
+      "name": "sqlite",
+      "version": "3.54.1",
+      "path": "packages/duc/vendor/node/deps/sqlite/sqlite3.c",
+      "licence": "blessing",
+      "measured": {
+        "at": "2026-12-16",
+        "result": "the shave of the amalgamation did not finish in 45 minutes; nothing stored",
+        "note": "its evidence run made files where the shave ran (fixed: the driver runs in its own directory)"
+      }
+    }
   ]
 }
