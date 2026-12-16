@@ -13,7 +13,8 @@
 //   node harness/run.mjs --requests                 the pull requests' texts → step2/requests.jsonl
 //   node harness/run.mjs --plan --model <m> --seed <n>   the run plan → step4/plan.json
 //   node harness/run.mjs --dry-run <owner/repo#N>   both arms on one task outside the plan
-//   node harness/run.mjs --run [--shard i/n] [--max-dollars 40]   (one process per shard)
+//   node harness/run.mjs --run [--shard i/n] [--max-dollars 40] [--start-by-minutes 60]
+//     (one process per shard; no task starts after --start-by-minutes)
 // Rows are appended as sessions finish, so a stopped run resumes.
 process.env.TZ = "UTC";
 
@@ -363,7 +364,7 @@ async function session({ task, request, arm, model, order }) {
   return row;
 }
 
-async function runAll(items, out, concurrency, maxDollars) {
+async function runAll(items, out, concurrency, maxDollars, startBy = Number.POSITIVE_INFINITY) {
   const done = new Set(readRows(out).map((r) => `${r.task}|${r.arm}`));
   let spent = readRows(out).reduce((s, r) => s + (r.dollars ?? 0), 0);
   // Both arms of a task run one after the other, in the drawn order; tasks run side by side.
@@ -373,6 +374,12 @@ async function runAll(items, out, concurrency, maxDollars) {
     while (next < todo.length) {
       if (spent >= maxDollars) {
         console.log(`stopped: $${spent.toFixed(2)} spent, cap $${maxDollars}`);
+        return;
+      }
+      // A task is not started past this time, so a process with a wall-clock limit ends between
+      // tasks instead of in one; run it again and it resumes.
+      if (Date.now() > startBy) {
+        console.log("stopped: no task starts after --start-by-minutes");
         return;
       }
       const it = todo[next++];
@@ -465,6 +472,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       .filter((_, i) => i % shards === shard);
     const out = join(bench, "results", `${plan.model}.jsonl`);
     mkdirSync(dirname(out), { recursive: true });
-    await runAll(items, out, 1, Number(arg("max-dollars", "40")));
+    const startBy = Date.now() + Number(arg("start-by-minutes", "Infinity")) * 60 * 1000;
+    await runAll(items, out, 1, Number(arg("max-dollars", "40")), startBy);
   }
 }
