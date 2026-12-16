@@ -11,6 +11,7 @@
 //
 //   node harness/session-arm.mjs --prepare               rebuild the bench registry's index cache
 //   node harness/session-arm.mjs [--seeds 5] [--tasks a,b] [--concurrency 4] [--max-dollars 40]
+// YAKCC_ARM=<arm> runs the sessions under an experiment arm (#2129); each row records it.
 // Rows go to results/<run>/rows.jsonl (default run: phase3-session) as sessions finish, so a
 // stopped run resumes. Analyze with B16_PRIMARY=G-haiku harness/analyze.mjs --run phase1-scratch
 // --run phase2 --run phase3-session.
@@ -138,6 +139,9 @@ async function session({ seed, task }) {
       searched: s.searched,
       fetched: s.fetched,
       decisions: s.decisions,
+      // The experiment arm the sessions ran under (#2129): YAKCC_ARM, inherited by Claude Code
+      // and the MCP server; null is the project's own, which `init --airgapped` leaves unset.
+      yakccArm: process.env.YAKCC_ARM || null,
       shown: s.shown,
       hookFailures: s.hookFailures,
       toolNames: s.toolNames,
