@@ -94,6 +94,11 @@ C's fixed-width types, two's complement. Converting a float to an integer trunca
 | `__ykF64FromBits` | `(i64) → f64` | The float whose bits are the low 64 bits |
 | `__ykF32` | `(f64) → f64` | Rounded to binary32, ties to even, widened back |
 
+The TypeScript backend defines these 11 integer and float-bit leaves in the file it emits, as
+`C_LEAVES_JS` defines them, so a raised C function that reads no memory runs there (#2130 ask 5).
+It defines none of the memory, static or system leaves below, and refuses a closure that calls
+one, naming it (#1852).
+
 ### Memory (15)
 
 One flat, byte-addressed, little-endian memory per program. Address arithmetic is ordinary float

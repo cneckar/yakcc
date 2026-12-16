@@ -32,7 +32,7 @@ import { isLeafFunction } from "./leaves.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
 import { needsLibcStartup, undefinedStatics, withStatics } from "./native-statics.js";
 import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
-import type { StaticDef } from "./raise-c.js";
+import { C_LEAVES_JS, type StaticDef } from "./raise-c.js";
 import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
 import type { DucGraph } from "./types.js";
@@ -366,9 +366,15 @@ function leafCalls(g: DucGraph, out = new Set<string>()): Set<string> {
  * (#1852). A closure that calls one is refused, naming it, as wasm-gc refuses; llvm and native
  * define them.
  */
-function noLeaves(target: EmitTarget, closure: GraphClosure): GraphClosure {
+function noLeaves(
+  target: EmitTarget,
+  closure: GraphClosure,
+  defines: (leaf: string) => boolean = () => false,
+): GraphClosure {
   for (const a of closure.atoms) {
-    const leaves = [...graphsOf(a).reduce((out, g) => leafCalls(g, out), new Set<string>())].sort();
+    const leaves = [...graphsOf(a).reduce((out, g) => leafCalls(g, out), new Set<string>())]
+      .filter((l) => !defines(l))
+      .sort();
     if (leaves.length > 0)
       throw new ClosureEmitError(
         target,
@@ -380,11 +386,32 @@ function noLeaves(target: EmitTarget, closure: GraphClosure): GraphClosure {
 
 const baseName = (options: BackendOptions | undefined): string => options?.name ?? "closure";
 
+/**
+ * The C leaves a source backend defines (#2130 ask 5): the fixed-width value leaves, which need no
+ * host. Each is written into the output as `C_LEAVES_JS` defines it (its function's own text, not
+ * a second copy), as the DUC runtime's primitives are. Memory, statics and the C library's system
+ * calls are a host's, and a closure that calls one is still refused.
+ */
+const definesValueLeaf = (leaf: string): boolean => Object.hasOwn(C_LEAVES_JS, leaf);
+
+/** The definitions of the value leaves a closure calls, first in its file; none when it calls none. */
+function valueLeavesText(closure: GraphClosure): string | undefined {
+  const used = new Set<string>();
+  for (const a of closure.atoms) for (const g of graphsOf(a)) leafCalls(g, used);
+  const defined = [...used]
+    .filter(definesValueLeaf)
+    .sort()
+    .map((n) => `const ${n} = ${(C_LEAVES_JS as Record<string, unknown>)[n]?.toString()};`);
+  return defined.length > 0
+    ? ["// The C value leaves this closure calls (#2130 ask 5).", ...defined].join("\n")
+    : undefined;
+}
+
 /** TypeScript: one module, each atom a function under its name, the roots exported. */
 export const tsClosureBackend: GraphBackend = {
   target: "ts",
   lower(input, options) {
-    const closure = noLeaves("ts", checked("ts", input));
+    const closure = noLeaves("ts", checked("ts", input), definesValueLeaf);
     // Its modules of their own in one scope where nothing can tell (#2124), else each in a loader.
     let contents: string | undefined;
     if (hoistable(closure))
@@ -393,11 +420,26 @@ export const tsClosureBackend: GraphBackend = {
       } catch (e) {
         if (!(e instanceof ClosureEmitError)) throw e;
       }
+    const text = contents ?? tsClosureText(closure, false);
+    const leaves = valueLeavesText(closure);
     return [
-      { path: `${baseName(options)}.ts`, contents: contents ?? tsClosureText(closure, false) },
+      {
+        path: `${baseName(options)}.ts`,
+        contents: leaves === undefined ? text : withPreamble(text, leaves),
+      },
     ];
   },
 };
+
+/** A file with a block written after its imports, before everything else. */
+function withPreamble(text: string, block: string): string {
+  const lines = text.split("\n");
+  let i = 0;
+  while (i < lines.length && /^import\s/.test(lines[i] as string)) i++;
+  const head = lines.slice(0, i);
+  const rest = lines.slice(i).join("\n").replace(/^\n+/, "");
+  return [...head, ...(head.length > 0 ? [""] : []), block, "", rest].join("\n");
+}
 
 /** Whether a closure has modules of their own, to write as blocks of one scope (#2124). */
 const hoistable = (closure: GraphClosure): boolean =>

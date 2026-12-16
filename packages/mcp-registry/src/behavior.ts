@@ -251,7 +251,7 @@ export interface Loaded {
   readonly name?: string;
 }
 
-const stripTypes = (code: string): string => {
+export const stripTypes = (code: string): string => {
   const strip = (nodeModule as unknown as { stripTypeScriptTypes?: (s: string) => string })
     .stripTypeScriptTypes;
   if (typeof strip !== "function")
@@ -470,17 +470,25 @@ export const ADAPTERS = {
     'function (v) { if (v === null || typeof v !== "object" || Array.isArray(v) || v instanceof Date) return v; var p = Object.getPrototypeOf(v); return p && p !== Object.prototype && typeof v.toString === "function" && v.toString !== Object.prototype.toString ? String(v) : v; }',
   /** A byte result (typed array or array of numbers) as lowercase hex. */
   hex: 'function (v) { return ArrayBuffer.isView(v) || (Array.isArray(v) && v.every(function (x) { return typeof x === "number"; })) ? Array.from(v, function (x) { return (x & 255).toString(16).padStart(2, "0"); }).join("") : v; }',
+  /**
+   * An integer argument as a BigInt (#2130 ask 5): a raised C function takes and returns its 64-bit
+   * integers (`uint64_t`, `long`) as bigint, where a need's examples write numbers.
+   */
+  bigint: 'function (v) { return typeof v === "number" && Number.isInteger(v) ? BigInt(v) : v; }',
+  /** A bigint result as a number, when it is one exactly. */
+  number:
+    'function (v) { return typeof v === "bigint" && v >= -9007199254740991n && v <= 9007199254740991n ? Number(v) : v; }',
 } as const;
 
 /** An adapter pair: how arguments go in, how the result comes out. */
 export interface Adapter {
-  readonly in?: "utf8";
+  readonly in?: "utf8" | "bigint";
   /**
    * The first two arguments in the other order (`v5(name, namespace)` for a need of (namespace,
    * name); lodash `set(object, path, value)` for a need of (path, object, value)).
    */
   readonly swap?: true;
-  readonly out?: "array" | "hex" | "ms" | "string";
+  readonly out?: "array" | "hex" | "ms" | "string" | "number";
   /**
    * The need takes a list where the module takes one item (B18 S3: specs of "keep the valid URLs",
    * "canonicalize the emails" for isURL and normalizeEmail): call it on each element and keep the
@@ -502,6 +510,7 @@ export const ADAPTER_TRIALS: readonly Adapter[] = [
   { each: "map" },
   { each: "filter" },
   { each: "distinct" },
+  { in: "bigint", out: "number" },
 ];
 
 /** The loaded function behind an adapter, in its own sandbox. */
@@ -555,6 +564,7 @@ export function adapterNote(adapter: Adapter): string {
   const parts: string[] = [];
   if (adapter.in === "utf8")
     parts.push("pass string arguments as their UTF-8 bytes (new TextEncoder().encode(s))");
+  if (adapter.in === "bigint") parts.push("pass integer arguments as BigInt (BigInt(n))");
   if (adapter.swap) parts.push("pass the first two arguments in the other order");
   if (adapter.each === "map")
     parts.push("call it on each element of the list (list.map((x) => f(x)))");
@@ -564,6 +574,7 @@ export function adapterNote(adapter: Adapter): string {
     parts.push(
       "call it on each element and keep the first of each result ([...new Set(list.map((x) => f(x)))])",
     );
+  if (adapter.out === "number") parts.push("turn the bigint result into a number (Number(result))");
   if (adapter.out === "ms")
     parts.push("turn the Date result into epoch milliseconds (result.getTime())");
   if (adapter.out === "string")

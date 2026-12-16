@@ -25,6 +25,7 @@
     "funnel-events": "pass",
     "commons-wanted": "pass",
     "module-licence": "pass",
+    "find-c-module": "pass",
     "kept-after-fetch": "pass",
     "stats-funnel": "pass",
     "commons-modules-run": "pass",
