@@ -82,9 +82,8 @@ module only the exports an importer reads by name (`m.a`, `const { a } = require
 importer is split too and the module object is used for nothing else. Same commands;
 the arm A before the change was re-emitted from the same registries with main's emit
 (`results-linux-2026-12-16-split-exports.json`). **Result: unchanged on all 15 tasks, a miss for
-this lever on this corpus.** (uuid's root does not emit in either run: one of its statements is
-in two of its modules, `dist/cjs/v4.js` and `dist/cjs-browser/v4.js`, and emit refuses to pick
-one.) What stops it, by package:
+this lever on this corpus.** (uuid, run again with the harness's catalog id for the module Node
+loads, #2134: 5 functions before and after.) What stops it, by package:
 - Babel and TypeScript CommonJS read every `require` through `_interopRequireDefault(…)` or
   `__importStar(…)`, a call, so the module is read whole (validator, zod, date-fns's own interop).
 - jws's `exports.sign = SignStream.sign` reads a member of another module's object, where a getter
