@@ -43,7 +43,15 @@ import {
   tail,
 } from "./pick-repos.mjs";
 import { checkout, isTest } from "./pick-tasks.mjs";
-import { BUDGET, armOrder, claudeArgs, keptOf, requestText, typeCheckCommand } from "./session.mjs";
+import {
+  BUDGET,
+  armOrder,
+  claudeArgs,
+  keptOf,
+  requestText,
+  testsRun,
+  typeCheckCommand,
+} from "./session.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bench = resolve(here, "..");
