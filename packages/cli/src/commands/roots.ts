@@ -229,8 +229,8 @@ async function emitRoot(
 }
 
 /**
- * The TypeScript of an implementation stored without its cache: a graph too large to keep it
- * (TS_CACHE_MAX_NODES, llhttp's parser), emitted now; a comment when the emitter does not express it.
+ * The TypeScript of an implementation stored without its cache (a shaved one keeps none, #2143),
+ * emitted now; a comment when the emitter does not express it.
  */
 function typeScriptOf(impl: DucImplementationRow): string {
   try {

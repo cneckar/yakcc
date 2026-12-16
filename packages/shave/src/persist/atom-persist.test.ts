@@ -4,14 +4,7 @@ import {
   type EmbeddingProvider,
   proofRoot,
 } from "@yakcc/contracts";
-import {
-  ducBlockRoot,
-  emitTypeScript,
-  graphIdentity,
-  graphRoot,
-  liftAtom,
-  unpackGraph,
-} from "@yakcc/duc";
+import { ducBlockRoot, graphIdentity, graphRoot, liftAtom, unpackGraph } from "@yakcc/duc";
 import type { BlockTripletRow } from "@yakcc/registry";
 import type { Registry } from "@yakcc/registry";
 import { openRegistry } from "@yakcc/registry";
@@ -694,9 +687,8 @@ describe("#1279: the graph is stored beside the block", () => {
       expect(block.graphRoot).toBe(stored?.graphRoot);
       // biome-ignore lint/style/noNonNullAssertion: asserted above
       expect(graphIdentity(unpackGraph(stored!))).toBe(expected);
-      // The TypeScript text is a cache of the graph: what the emitter generates from it.
-      // biome-ignore lint/style/noNonNullAssertion: asserted above
-      expect(stored?.tsCache).toBe(emitTypeScript(unpackGraph(stored!)));
+      // No TypeScript cache is kept (#2143): it is emitted from the graph when asked.
+      expect(stored?.tsCache ?? null).toBeNull();
     } finally {
       await registry.close();
     }

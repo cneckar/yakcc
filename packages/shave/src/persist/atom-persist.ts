@@ -38,7 +38,6 @@ import {
   byMeaning,
   contractSignature,
   ducBlockRoot,
-  emitTypeScript,
   inferTypes,
   liftAtom,
   linkReferences,
@@ -685,12 +684,12 @@ export function ducImplementationOf(
   const lifted = linkedGraphOf(source, spec, mutableOuter, declared, checkTypes);
   if (lifted === undefined) return undefined;
   const packed = packGraph(lifted.linked);
-  return rowOf(source, specHash, blockMerkleRoot, proof, lifted, packed, tsCacheOf(lifted.linked));
+  return rowOf(source, specHash, blockMerkleRoot, proof, lifted, packed);
 }
 
 /**
- * ducImplementationOf, with the graph's bytes compressed on the thread pool while its TypeScript is
- * emitted (#1652): the same row. A shave's largest graphs spend most of their packing compressing.
+ * ducImplementationOf, with the graph's bytes compressed on the thread pool (#1652): the same row. A
+ * shave's largest graphs spend most of their packing compressing.
  */
 export async function ducImplementationOfAsync(
   ...args: Parameters<typeof ducImplementationOf>
@@ -699,12 +698,8 @@ export async function ducImplementationOfAsync(
     args;
   const lifted = linkedGraphOf(source, spec, mutableOuter, declared, checkTypes ?? false);
   if (lifted === undefined) return undefined;
-  const packing = packGraphAsync(lifted.linked);
-  // The compression is under way: emit meanwhile. A failed emit leaves no cache, as in the sync path;
-  // the packing is awaited either way, so its rejection is not left unhandled.
-  const tsCache = tsCacheOf(lifted.linked);
-  const packed = await packing;
-  return rowOf(source, specHash, blockMerkleRoot, proof, lifted, packed, tsCache);
+  const packed = await packGraphAsync(lifted.linked);
+  return rowOf(source, specHash, blockMerkleRoot, proof, lifted, packed);
 }
 
 interface LinkedGraph {
@@ -752,22 +747,10 @@ function linkedGraphOf(
 }
 
 /**
- * Graphs over this many nodes keep no TypeScript cache: it is emitted when asked (`yakcc roots`).
- * llhttp's parser is 677,069 nodes, a 154 MB text and most of a minute to emit; the next largest
- * graph stored is 3,533 (#1877, #1652).
+ * A shaved implementation keeps no TypeScript cache (#2143): it was 55% of zlib's registry (7.5 of
+ * 13.7 MB, 6.0 MB of it inflate's), and its one reader, `yakcc roots`, emits it from the graph when
+ * asked (4.8 s for inflate's 56,480 nodes, under 0.3 s for the next largest).
  */
-export const TS_CACHE_MAX_NODES = 100_000;
-
-/** The graph's TypeScript, or null when the emitter does not express it or the graph is too large to keep it. */
-function tsCacheOf(linked: ReturnType<typeof liftAtom>): string | null {
-  if (linked.nodes.length > TS_CACHE_MAX_NODES) return null;
-  try {
-    return emitTypeScript(linked);
-  } catch {
-    return null;
-  }
-}
-
 function rowOf(
   source: string,
   specHash: string,
@@ -775,7 +758,6 @@ function rowOf(
   proof: string | undefined,
   lifted: LinkedGraph,
   packed: PackedGraph,
-  tsCache: string | null,
 ): DucImplementationRow {
   return {
     specHash,
@@ -788,7 +770,7 @@ function rowOf(
     links: packed.links,
     annotations: packed.annotations ?? null,
     blockMerkleRoot,
-    tsCache,
+    tsCache: null,
     signature: lifted.signature,
     // The smallest base set the graph closes on (DEC-SHAVE-PLATFORM-OF-001, #1770).
     baseSet: baseSetText(platformOf(source).baseSet),
