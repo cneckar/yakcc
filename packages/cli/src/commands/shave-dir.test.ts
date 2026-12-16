@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { collectShaveSources } from "./shave-dir.js";
+import { collectShaveSources, packageLicence, sourceIdentity } from "./shave-dir.js";
 
 const root = mkdtempSync(join(tmpdir(), "yakcc-shave-dir-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -67,5 +67,36 @@ describe("collectShaveSources", () => {
       "dist/cjs/index.js",
       "dist/esm/index.js",
     ]);
+  });
+});
+
+describe("packageLicence (#2130 ask 3)", () => {
+  const pkgDir = (pj: unknown): string => {
+    const d = mkdtempSync(join(tmpdir(), "yakcc-licence-"));
+    if (pj !== undefined) writeFileSync(join(d, "package.json"), JSON.stringify(pj));
+    return d;
+  };
+
+  it("reads the SPDX string, the legacy object and the legacy list", () => {
+    expect(packageLicence(pkgDir({ license: "MIT" }))).toBe("MIT");
+    expect(packageLicence(pkgDir({ license: "(MIT OR Apache-2.0)" }))).toBe("(MIT OR Apache-2.0)");
+    expect(packageLicence(pkgDir({ license: { type: "BSD-3-Clause" } }))).toBe("BSD-3-Clause");
+    expect(packageLicence(pkgDir({ licenses: [{ type: "MIT" }] }))).toBe("MIT");
+    expect(packageLicence(pkgDir({ licenses: [{ type: "MIT" }, { type: "GPL-2.0" }] }))).toBe(
+      "(MIT OR GPL-2.0)",
+    );
+  });
+
+  it("is null when the package declares none or has no package.json", () => {
+    expect(packageLicence(pkgDir({ name: "x" }))).toBeNull();
+    expect(packageLicence(pkgDir({ license: "" }))).toBeNull();
+    expect(packageLicence(pkgDir(undefined))).toBeNull();
+  });
+
+  it("goes on every source row of the package", () => {
+    const d = pkgDir({ version: "1.2.3", license: "ISC" });
+    writeFileSync(join(d, "a.js"), "module.exports = 1;\n");
+    const [row] = sourceIdentity(d, "p", [join(d, "a.js")], 7);
+    expect(row).toMatchObject({ pkg: "p", file: "a.js", version: "1.2.3", licence: "ISC" });
   });
 });

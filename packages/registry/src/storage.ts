@@ -2870,13 +2870,22 @@ class SqliteRegistry implements Registry {
   async replaceSources(pkg: string, rows: readonly ShavedSourceRow[]): Promise<void> {
     this.assertOpen();
     const ins = this.db.prepare(
-      `INSERT INTO shaved_sources(pkg, file, version, commit_sha, sha256, shaved_at, root_path)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO shaved_sources(pkg, file, version, commit_sha, sha256, shaved_at, root_path, licence)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     this.db.transaction(() => {
       this.db.prepare("DELETE FROM shaved_sources WHERE pkg = ?").run(pkg);
       for (const r of rows)
-        ins.run(pkg, r.file, r.version, r.commit, r.sha256, r.shavedAt, r.rootPath);
+        ins.run(
+          pkg,
+          r.file,
+          r.version,
+          r.commit,
+          r.sha256,
+          r.shavedAt,
+          r.rootPath,
+          r.licence ?? null,
+        );
     })();
   }
 
@@ -2894,6 +2903,7 @@ class SqliteRegistry implements Registry {
       sha256: string;
       shaved_at: number;
       root_path: string;
+      licence: string | null;
     }[];
     return rows.map((r) => ({
       pkg: r.pkg,
@@ -2903,6 +2913,7 @@ class SqliteRegistry implements Registry {
       sha256: r.sha256,
       shavedAt: r.shaved_at,
       rootPath: r.root_path,
+      licence: r.licence,
     }));
   }
 

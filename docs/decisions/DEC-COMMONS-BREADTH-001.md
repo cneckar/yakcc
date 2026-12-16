@@ -100,8 +100,12 @@ the next to go in (`next`). The order is fixed, so no smaller package behind it 
 
 ### Licences
 
-Each package's licence, and each of its dependencies', is recorded in the list. It is shown where a
-module is offered (#2130, ask 3).
+Each package's licence, and each of its dependencies', is recorded in the list. The shave records
+it too, from the package's `package.json`, beside the version in `shaved_sources` (schema 34), and
+`yakcc_find_modules`, `yakcc_get_module`, the prompt hook's cards and `GET /v1/roots` show it with
+every module of the package (`unknown` where none is recorded) (#2130, ask 3). A catalog fed to
+the hosted commons (`POST /v1/roots/submit`) does not carry it yet, so until the commons records it,
+its modules read `unknown` there.
 
 ## Consequences
 

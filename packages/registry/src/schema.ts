@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 33;
+export const SCHEMA_VERSION = 34;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1867,6 +1867,21 @@ export function applyMigrations(db: MigrationsDb): void {
       PRIMARY KEY (graph_root, spec_hash, record_hash)
     )`);
     db.prepare("UPDATE schema_version SET version = ?").run(33);
+  }
+
+  // Migration 33 → 34: the licence of a shaved package (#2130 ask 3, DEC-COMMONS-BREADTH-001). The
+  // `license` its package.json declares, as an SPDX expression, kept beside the version in
+  // shaved_sources and shown wherever a module of the package is offered. Metadata, outside every
+  // identity. Pure DDL: rows shaved before it read null (unknown) until the package is shaved again.
+  if (currentVersion < 34) {
+    // No ADD COLUMN IF NOT EXISTS: a column already there (a migration cut short) is kept.
+    try {
+      db.exec("ALTER TABLE shaved_sources ADD COLUMN licence TEXT NULL");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/duplicate column name: licence/i.test(msg)) throw err;
+    }
+    db.prepare("UPDATE schema_version SET version = ?").run(34);
   }
 }
 

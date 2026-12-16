@@ -927,6 +927,11 @@ export interface ShavedSourceRow {
   readonly shavedAt: number;
   /** The directory the package was shaved from. */
   readonly rootPath: string;
+  /**
+   * The licence its package.json declares, as an SPDX expression (#2130 ask 3, schema 34); null
+   * when it declares none or the row predates schema 34.
+   */
+  readonly licence?: string | null;
 }
 
 /** A graph root that a re-shave replaced (#1570). */

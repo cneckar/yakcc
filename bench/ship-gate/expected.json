@@ -25,6 +25,7 @@
     "mcp-resolve": "pass",
     "funnel-events": "pass",
     "commons-wanted": "pass",
+    "module-licence": "pass",
     "kept-after-fetch": "pass",
     "stats-funnel": "pass",
     "commons-modules-run": "pass",

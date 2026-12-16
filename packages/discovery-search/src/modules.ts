@@ -58,6 +58,11 @@ export interface ModuleEntry {
    * divided by theirs, by id (below 1, this one is faster). What a search ranks equivalents by.
    */
   readonly speedVs?: Readonly<Record<string, number>>;
+  /**
+   * The licence the entry's package declares, as an SPDX expression (#2130 ask 3,
+   * DEC-COMMONS-BREADTH-001), shown wherever the module is offered. Absent or null: not recorded.
+   */
+  readonly licence?: string | null;
 }
 
 /** A receiver's trust level (DEC-DUC-TRUST-MODEL-001). */
