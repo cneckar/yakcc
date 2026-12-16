@@ -51,10 +51,31 @@ const callee = (call) =>
   ts.isIdentifier(call.expression) || ts.isPropertyAccessExpression(call.expression)
     ? call.expression.getText()
     : "";
+// A module is its loader, `function module_<hex>() {…}`, or, hoisted (#2124), its block, which
+// opens by binding its own object: `{ let module = module_<hex>; …}`. The nearest one is the module.
+const hoistedModule = (q) => {
+  if (!ts.isBlock(q)) return undefined;
+  for (const st of q.statements) {
+    if (!ts.isVariableStatement(st)) continue;
+    for (const d of st.declarationList.declarations)
+      if (
+        ts.isIdentifier(d.name) &&
+        d.name.text === "module" &&
+        d.initializer &&
+        ts.isIdentifier(d.initializer) &&
+        /^module_[0-9a-f]+/.test(d.initializer.text)
+      )
+        return d.initializer.text.slice(7, 19);
+  }
+  return undefined;
+};
 const moduleOf = (n) => {
-  for (let q = n.parent; q; q = q.parent)
+  for (let q = n.parent; q; q = q.parent) {
     if (ts.isFunctionDeclaration(q) && q.name && /^module_[0-9a-f]+/.test(q.name.text))
       return q.name.text.slice(7, 19);
+    const h = hoistedModule(q);
+    if (h !== undefined) return h;
+  }
   return undefined;
 };
 const insideCall = (n, name) => {
