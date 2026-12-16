@@ -684,7 +684,7 @@ describe("collectClosure (#1651)", () => {
       U,
       'const amd = typeof define == "function" && define.amd ? 1 : 2; module.exports = { amd };',
     );
-    delete specs.amd;
+    Reflect.deleteProperty(specs, "amd");
     const identity = (await registry.getDucImplementation(h, m))?.graphIdentity as string;
     await registry.storeDucModule({
       moduleRoot: "pkg/umd.js",
