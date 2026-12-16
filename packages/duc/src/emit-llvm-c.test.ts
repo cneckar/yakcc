@@ -150,7 +150,8 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
   });
 
   it("converts between 64-bit integers and doubles with no compiler runtime; lays out tables of addresses", () => {
-    const d = differential("freestanding", here("./__fixtures__/c/freestanding.c"));
+    // (clang at -O0 calls the C library's floor and trunc; the lowered module calls nothing.)
+    const d = differential("freestanding", here("./__fixtures__/c/freestanding.c"), ["-lm"]);
     expect([...d.m.refused]).toEqual([]);
     expect(d.m.ir).toContain("@__ykc_bigtof64(i128");
     // Tables of addresses passed by pointer: constant data of other data's and functions' addresses.
@@ -201,6 +202,17 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     const d = differential("libc", here("./__fixtures__/c/freestanding-libc.c"));
     expect([...d.m.refused]).toEqual([]);
     expect(d.m.ir).toMatch(/define ptr @"memcpy"\(.*\) nounwind "no-builtins" \{/);
+    expect(d.calls).toBeGreaterThan(0);
+    expect(d.actual).toEqual(d.expected);
+    expect(d.undefinedSymbols).toBe("");
+  });
+
+  it("carries pointers as integers: walked, offset, subtracted, joined with null, returned", () => {
+    const d = differential("addresses", here("./__fixtures__/c/freestanding-addresses.c"));
+    expect([...d.m.refused]).toEqual([]);
+    // (The collector finds what is live by the words that are heap addresses: a pointer is kept
+    // as one, not as a double's bits.)
+    expect(d.m.ir).toMatch(/alloca i64/);
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");

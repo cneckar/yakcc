@@ -56,3 +56,10 @@ uint64_t grid_u64(int s, int i) {
   static const uint64_t g[2][3] = {{1, 0xFFFFFFFFFFFFFFFFull, 3}, {4, 5, 0x8000000000000000ull}};
   return g[s & 1][(i & 3) % 3];
 }
+
+/* floor and trunc keep NaN and the infinities (not a conversion's out-of-range integer). */
+double floor_trunc_special(int k) {
+  int j = k & 7;
+  double x = j == 0 ? __builtin_nan("") : j == 1 ? __builtin_inf() : j == 2 ? -__builtin_inf() : j - 3.5;
+  return k & 8 ? __builtin_trunc(x) : __builtin_floor(x);
+}
