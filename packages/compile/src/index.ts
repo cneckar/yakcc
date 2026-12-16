@@ -103,6 +103,7 @@ export type {
   CounterexampleRun,
   FindingCheck,
   FindingSandbox,
+  ImprovementsIn,
   L2Filing,
 } from "./findings.js";
 export {
@@ -114,6 +115,7 @@ export {
   fileDisagreementFindings,
   fileL2Findings,
   findingRow,
+  improvementsIn,
 } from "./findings.js";
 // Improvements (#1694): the graph-only checks, and a fix checked by re-running a finding on it.
 export { type GraphCheck, checkImprovementGraphs } from "./improvement-checks.js";

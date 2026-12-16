@@ -9,7 +9,8 @@
 > graph-only checks, and the finding's `counterexample` or `smt_result` evidence, re-run on it, does
 > not show the claim; stored `checked`, and the finding shown `resolved` by `yakcc audit`; and
 > `yakcc improve [<root>...]`, which lists the improvements of a project's roots
-> (`.yakcc/manifest.json`) or of the roots given; and `yakcc improve --apply` (phase 2, first
+> (`.yakcc/manifest.json`) or of the roots given, and of every atom in their closures with the chain
+> of links down to it (`improvementsIn`); and `yakcc improve --apply` (phase 2, first
 > slice), which takes them as block substitutions in the project's manifest that `yakcc build`
 > builds, references unchanged. Derived improvement records, a fix of probe, graph-flow or
 > disagreement evidence, and every other kind, are not built. The rest of
