@@ -1,6 +1,6 @@
 # DEC-COMMONS-BREADTH-001: which packages the commons takes next
 
-**Status:** Proposed. The rule is fixed and the list it produced is committed (`commons/candidates.json`, queried 2026-12-16 03:07 UTC); admission has not started.
+**Status:** Accepted. The rule is fixed and the list it produced is committed (`commons/candidates.json`, queried 2026-12-16 03:07 UTC). The first admission (`commons/admitted.json`, 2026-12-16) admitted chalk 6.0.1 and commander 15.1.0, refused none, and stopped at bluebird 3.7.2 on the 25 MB budget: the two add 9.1 MB of registry and 77 s of shave, and bluebird alone adds 18.8 MB. At this rate 50 packages would cost about 450 MB of registry (about 175 MB as the seed ships it, Brotli). Raising the budget is the owner's decision (#2130).
 **Issue:** #2130
 
 ---
@@ -92,6 +92,11 @@ the admitted list into the seed the same way, until the hosted commons takes the
 Admission stops at 50 packages. It stops earlier if, against the last green nightly, the nightly
 bootstrap's shave grows by more than 30 minutes or the seed by more than 25 MB. What is left stays
 listed, in rank order, for the next round.
+
+The budget is a cap. `scripts/commons-admit.mjs` shaves the admitted packages into a registry of
+their own and measures its size uncompressed, with the time each shave takes. When a package takes
+either total past the budget, it is rolled back, admission stops there, and the package is named as
+the next to go in (`next`). The order is fixed, so no smaller package behind it is taken instead.
 
 ### Licences
 

@@ -139,6 +139,18 @@ jobs:
               sys.exit(1)
           PY
 
+      - name: Shave the commons' admitted packages into the seed
+        # DEC-COMMONS-BREADTH-001 (#2130): the packages admitted by its rule, installed with
+        # `npm ci` from commons/install (its lockfile pins every package's integrity) and each
+        # shaved as a package of its own, with its dependencies, so their requires link. They go
+        # in the seed until the hosted commons takes them (#1886); the flush below sends what this
+        # queued too. A package that fails is listed in the summary and the rest go on.
+        continue-on-error: true
+        env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+          YAKCC_COMMONS_PUSH_MINUTES: "0"
+        run: node scripts/commons-shave.mjs --registry bootstrap/yakcc.registry.sqlite --summary "$GITHUB_STEP_SUMMARY"
+
       - name: Feed the commons what the shave queued and it did not confirm
         # The shave sends as it goes; what was not answered, or failed, stays queued in the
         # registry and is sent here (`yakcc commons flush`). A commons that is down does not stop

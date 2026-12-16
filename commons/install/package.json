@@ -1,0 +1,9 @@
+{
+  "name": "yakcc-commons",
+  "private": true,
+  "description": "DEC-COMMONS-BREADTH-001",
+  "dependencies": {
+    "chalk": "6.0.1",
+    "commander": "15.1.0"
+  }
+}
