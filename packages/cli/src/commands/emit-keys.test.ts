@@ -101,7 +101,9 @@ async function closures(name: string) {
       shout: await of("shout"),
       method: await of("method"),
       names: await of("names"),
-      hush: await collectClosure(registry, [await resolveGraphRoot(registry, `${name}/named.mjs#hush`)]),
+      hush: await collectClosure(registry, [
+        await resolveGraphRoot(registry, `${name}/named.mjs#hush`),
+      ]),
       proj,
       emitClosure,
     };
@@ -178,6 +180,5 @@ describe("yakcc emit: exports read by constant keys (#2128)", () => {
     expect(h["check.js"]).toBeUndefined();
     const hm = await run<{ hush: (x: string) => string }>(hush, "hush.ts");
     expect(hm.hush("a")).toBe("a.?");
-
   }, 900_000);
 });
