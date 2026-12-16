@@ -1451,3 +1451,54 @@ ${Array.from({ length: rest }, (_, i) => `  log.push(x + ${i});`).join("\n")}
     );
   });
 });
+
+describe("a switch whose clause declares by `var` a name a later clause reads (#2128)", () => {
+  // lodash's `equalByTag`: case tests read names, the first clause falls through, and the `mapTag`
+  // clause's `var convert` is read by the `setTag` clause it falls into. A `var` is the function's
+  // binding wherever its clause is, so the switch lowers to a pass, not one opaque region.
+  it("lowers to a pass that agrees with the source", () => {
+    agrees(
+      `export function f(tag: string, object: any, other: any, tags: any) {
+  switch (tag) {
+    case tags.view:
+      if (object.length != other.length) {
+        return false;
+      }
+      object = object.buffer;
+      other = other.buffer;
+    case tags.buffer:
+      return object.join() == other.join();
+    case tags.map:
+      var convert = (x: any) => x.map((p: any) => p[0]);
+    case tags.set:
+      convert || (convert = (x: any) => x.slice());
+      if (object.length != other.length) {
+        return false;
+      }
+      return convert(object).join() == convert(other).join();
+  }
+  return convert === undefined ? "none" : "other";
+}`,
+      [
+        [
+          "v",
+          { length: 1, buffer: [1] },
+          { length: 1, buffer: [1] },
+          { view: "v", buffer: "b", map: "m", set: "s" },
+        ],
+        [
+          "v",
+          { length: 1, buffer: [1] },
+          { length: 2, buffer: [1] },
+          { view: "v", buffer: "b", map: "m", set: "s" },
+        ],
+        ["b", [1, 2], [1, 2], { view: "v", buffer: "b", map: "m", set: "s" }],
+        ["m", [[1, 2]], [[1, 3]], { view: "v", buffer: "b", map: "m", set: "s" }],
+        ["m", [[1, 2]], [[2, 3]], { view: "v", buffer: "b", map: "m", set: "s" }],
+        ["s", [1, 2], [1, 2], { view: "v", buffer: "b", map: "m", set: "s" }],
+        ["s", [1, 2], [1], { view: "v", buffer: "b", map: "m", set: "s" }],
+        ["x", [], [], { view: "v", buffer: "b", map: "m", set: "s" }],
+      ],
+    );
+  });
+});

@@ -818,13 +818,19 @@ export function esmBindings(
         exports[as] = id !== undefined ? { module: id, name: local } : local;
       }
     } else if (Node.isExportAssignment(st)) {
-      if (!st.isExportEquals() && Node.isIdentifier(st.getExpression()))
-        exports.default = st.getExpression().getText();
+      // `export default x` exports the binding x; `export default <expression>` exports the
+      // value its statement binds to `default` (#2128): without the entry the module reads as
+      // CommonJS, and an import of its default gets the exports object.
+      if (!st.isExportEquals())
+        exports.default = Node.isIdentifier(st.getExpression())
+          ? st.getExpression().getText()
+          : "default";
     } else if (
       (Node.isFunctionDeclaration(st) || Node.isClassDeclaration(st)) &&
       st.hasExportKeyword()
     ) {
-      const name = st.getName();
+      // An anonymous `export default function () {}` is bound to `default`, as an expression is.
+      const name = st.getName() ?? (st.hasDefaultKeyword() ? "default" : undefined);
       if (name !== undefined) exports[st.hasDefaultKeyword() ? "default" : name] = name;
     } else if (Node.isVariableStatement(st) && st.hasExportKeyword()) {
       for (const d of st.getDeclarations()) {
