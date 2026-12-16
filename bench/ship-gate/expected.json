@@ -40,6 +40,7 @@
     "shave-rust-file": "pass",
     "shave-python-file": "pass",
     "roundtrip-python": "pass",
+    "emit-source-utf16": "pass",
     "roots": "pass",
     "roots-made-by-call": "pass",
     "emit-ts": "pass",
