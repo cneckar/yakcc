@@ -37,6 +37,13 @@ export class CLoweringError extends Error {
   }
 }
 
+/**
+ * Every function's attributes: it does not unwind, and it is freestanding (clang's `-ffreestanding`,
+ * `"no-builtins"`): the module defines the C library's functions itself, so LLVM must not turn a
+ * loop in `memcpy` into a call to `memcpy` (#2153).
+ */
+const FREESTANDING = 'nounwind "no-builtins"';
+
 /** A raised C function: its TypeScript over the memory leaves, and its C signature. */
 export interface RaisedCAtom {
   readonly source: string;
@@ -564,7 +571,7 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
     })
     .join(", ");
   return [
-    `define ${ret.ext === "" ? "" : `${ret.ext} `}${ret.ty} ${external(name)}(${head}) nounwind {`,
+    `define ${ret.ext === "" ? "" : `${ret.ext} `}${ret.ty} ${external(name)}(${head}) ${FREESTANDING} {`,
     ...body,
     "}",
     "",
@@ -2066,7 +2073,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   } else emit(`ret ${header.result} ${operand(resultValue, header.result)}`);
   const head = header.params.map((t, i) => `${t === "undef" ? "i1" : t} %p${i}`).join(", ");
   const text = [
-    `define internal ${header.result === "undef" ? "void" : header.result} ${internal(name)}(${head}) nounwind {`,
+    `define internal ${header.result === "undef" ? "void" : header.result} ${internal(name)}(${head}) ${FREESTANDING} {`,
     "entry:",
     ...entry,
     ...body,
