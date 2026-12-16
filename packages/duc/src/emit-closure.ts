@@ -30,9 +30,9 @@ import { emitWasmGc } from "./emit-wasm-gc.js";
 import { GO_PRELUDE } from "./go-prelude.js";
 import { isLeafFunction } from "./leaves.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
-import { needsLibcStartup, undefinedStatics, withStatics } from "./native-statics.js";
+import { needsLibcStartup, staticKeys, undefinedStatics, withStatics } from "./native-statics.js";
 import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
-import { C_LEAVES_JS, type StaticDef } from "./raise-c.js";
+import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef, createCMemory } from "./raise-c.js";
 import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
 import type { DucGraph } from "./types.js";
@@ -440,11 +440,94 @@ export function cValueLeavesFor(source: string): string | undefined {
   );
 }
 
+const MEMORY_LEAVES: ReadonlySet<string> = new Set(C_MEMORY_LEAVES);
+
+/** The C leaves the TypeScript backend defines: the value leaves, and memory with its statics. */
+const definesCLeaf = (leaf: string): boolean => definesValueLeaf(leaf) || MEMORY_LEAVES.has(leaf);
+
+/** A value as a JavaScript literal: JSON's, with a bigint as `123n` (a static's 64-bit values). */
+function literal(v: unknown): string {
+  if (typeof v === "bigint") return `${v}n`;
+  if (Array.isArray(v)) return `[${v.map(literal).join(", ")}]`;
+  if (v !== null && typeof v === "object")
+    return `{ ${Object.entries(v)
+      .map(([k, x]) => `${JSON.stringify(k)}: ${literal(x)}`)
+      .join(", ")} }`;
+  return JSON.stringify(v);
+}
+
+/**
+ * The C memory a closure reads and writes (#2130 ask 5): `createCMemory`, the model the evidence
+ * runs C atoms on, written from its own text, the memory leaves the closure calls taken from it,
+ * and each static it reads defined in it, with the functions their initializers name. None when it
+ * calls no memory leaf. What the C library's startup sets (`__libc`, the thread pointer) is not
+ * there without that startup, which this backend does not run: such a closure is refused.
+ */
+function memoryText(closure: GraphClosure): string | undefined {
+  const used = new Set<string>();
+  for (const a of closure.atoms) for (const g of graphsOf(a)) leafCalls(g, used);
+  const memory = [...used].filter((l) => MEMORY_LEAVES.has(l)).sort();
+  if (memory.length === 0) return undefined;
+  const statics = closure.statics ?? new Map<string, StaticDef>();
+  const keys = [
+    ...new Set(closure.atoms.flatMap((a) => graphsOf(a).flatMap((g) => staticKeys(g)))),
+  ];
+  for (let i = 0; i < keys.length; i++)
+    for (const item of statics.get(keys[i] as string)?.init ?? [])
+      if ("static" in item && !keys.includes(item.static)) keys.push(item.static);
+  if (keys.includes("__libc") || used.has("__yk_tp"))
+    throw new ClosureEmitError(
+      "ts",
+      "the closure reads what the C library's startup sets (__libc, the thread pointer), which this backend does not run (emit to llvm or native)",
+    );
+  const missing = keys.filter((k) => !statics.has(k)).sort();
+  if (missing.length > 0)
+    throw new ClosureEmitError(
+      "ts",
+      `the static${missing.length > 1 ? "s" : ""} ${missing.join(", ")} ${missing.length > 1 ? "have" : "has"} no definition in the closure's units`,
+    );
+  const names = new Set(closure.atoms.map((a) => a.name));
+  const taken = ["ykBytes", "ykRead"].filter((n) => names.has(n));
+  if (taken.length > 0)
+    throw new ClosureEmitError(
+      "ts",
+      `the closure defines ${taken.join(", ")}, the names its memory's helpers are written under`,
+    );
+  const fns = new Set<string>();
+  for (const k of keys)
+    for (const item of statics.get(k)?.init ?? []) if ("fn" in item) fns.add(item.fn);
+  const unknown = [...fns].filter((f) => !names.has(f)).sort();
+  if (unknown.length > 0)
+    throw new ClosureEmitError(
+      "ts",
+      `a static's initializer names ${unknown.join(", ")}, which the closure does not define`,
+    );
+  return [
+    "// The C memory this closure reads and writes, and its statics (#2130 ask 5).",
+    // (In a function of its own: its `process` is the host's where there is one, and the file's
+    // own names are not touched.)
+    `const __ykMem = ((process) => {\nclass CMemoryTrap extends Error {}\nconst createCMemory = ${createCMemory.toString()};\nreturn createCMemory();\n})(typeof process === "undefined" ? { env: {} } : process);`,
+    `const { ${memory.join(", ")} } = __ykMem.leaves;`,
+    ...keys
+      .sort()
+      .map((k) => `__ykMem.defineStatic(${JSON.stringify(k)}, ${literal(statics.get(k))});`),
+    ...(fns.size > 0
+      ? [`__ykMem.resolveFunctions((name) => ({ ${[...fns].sort().join(", ")} })[name]);`]
+      : []),
+    // What a caller's bytes are to a C function's pointer parameter: copied in, their address
+    // passed; and a result's bytes read back out. (Plain JavaScript, as the rest of this block.)
+    "/** Bytes copied into the C memory: their address, for a pointer parameter. */",
+    "export const ykBytes = (bytes) => __ykMem.put(bytes);",
+    "/** The bytes at an address in the C memory, copied out. */",
+    "export const ykRead = (address, length) => __ykMem.get(address, length);",
+  ].join("\n");
+}
+
 /** TypeScript: one module, each atom a function under its name, the roots exported. */
 export const tsClosureBackend: GraphBackend = {
   target: "ts",
   lower(input, options) {
-    const closure = noLeaves("ts", checked("ts", input), definesValueLeaf);
+    const closure = noLeaves("ts", checked("ts", input), definesCLeaf);
     // Its modules of their own in one scope where nothing can tell (#2124), else each in a loader.
     let contents: string | undefined;
     if (hoistable(closure))
@@ -454,11 +537,13 @@ export const tsClosureBackend: GraphBackend = {
         if (!(e instanceof ClosureEmitError)) throw e;
       }
     const text = contents ?? tsClosureText(closure, false);
-    const leaves = valueLeavesText(closure);
+    const blocks = [valueLeavesText(closure), memoryText(closure)].filter(
+      (b): b is string => b !== undefined,
+    );
     return [
       {
         path: `${baseName(options)}.ts`,
-        contents: leaves === undefined ? text : withPreamble(text, leaves),
+        contents: blocks.length === 0 ? text : withPreamble(text, blocks.join("\n")),
       },
     ];
   },
