@@ -214,19 +214,21 @@ describe("yakcc roots: closure holes (#1657)", () => {
       ).toBe(0);
       return out.logLines.join("\n");
     };
-    const cached = await emit();
-    expect(cached).toMatch(/export function/);
-    // The cache dropped, as the shave stores a graph over TS_CACHE_MAX_NODES.
+    const first = await emit();
+    expect(first).toMatch(/export function/);
+    // No cache, as the shave stores none (#2143), and as a specialized root may lack one.
     const db = new Database(registryPath);
     try {
       expect(
-        db.prepare("UPDATE duc_implementations SET ts_cache = NULL").run().changes,
-      ).toBeGreaterThan(0);
+        db
+          .prepare("SELECT COUNT(*) AS n FROM duc_implementations WHERE ts_cache IS NOT NULL")
+          .get(),
+      ).toEqual({ n: 0 });
     } finally {
       db.close();
     }
     const emitted = await emit();
     expect(emitted).not.toContain("no TypeScript lowering");
-    expect(emitted).toBe(cached);
+    expect(emitted).toBe(first);
   }, 180_000);
 });
