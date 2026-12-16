@@ -231,6 +231,73 @@ describe("specialize (#2022)", () => {
     });
   });
 
+  it("a built-in method on a literal receiver with literal arguments is evaluated (rule 7, isUUID 13.12)", () => {
+    const src = `export function u(str: string, version: any): boolean {
+  if ([undefined, null].includes(version)) { version = "all"; }
+  return version in uuid ? uuid[version].test(str) : false;
+}`;
+    const g = liftAtom(src);
+    const r = specialize(g, { 1: 4 });
+    const text = printLineForm(r.graph);
+    // The read begins the heap's order, so it stays; the call and the branch go.
+    expect(text.match(/CallExpression/g)).toHaveLength(1); // `uuid[version].test(str)` only
+    // `version = "all"` is a selection on the folded call: decided, `"all"` goes.
+    expect(text).not.toContain('"all"');
+    const uuid = { 4: /^4/, all: /./ };
+    expect(
+      differential(load(g, { uuid }), load(r.graph, { uuid }), { 1: 4 }, [["4a"], ["x"]]),
+    ).toEqual({ agree: true, ran: 2 });
+  });
+
+  it("string methods and lengths of literal strings fold; of unknown ones they stay (rule 7)", () => {
+    const src = `export function f(s: string, o: any): string {
+  return o.prefix.toUpperCase() + s.slice(o.n) + o.sep.length + o.sep.repeat(2);
+}`;
+    const g = liftAtom(src);
+    const bind = { 1: { prefix: "ab", n: 1, sep: "--" } };
+    const r = specialize(g, bind);
+    const text = printLineForm(r.graph);
+    expect(text).not.toContain(".toUpperCase");
+    expect(text).not.toContain(".repeat");
+    expect(text).toContain(".slice");
+    expect(differential(load(g), load(r.graph), bind, [["xyz"], [""]])).toEqual({
+      agree: true,
+      ran: 2,
+    });
+  });
+
+  it("a module constant read by member folds, in the root and in its closures (rule 8)", () => {
+    const src = `export function f(s: string, o: any): string {
+  const tail = function (): string { return DEFAULTS.suffix; };
+  return DEFAULTS.mode === "x" ? s : s + tail() + o.k;
+}`;
+    const g = liftAtom(src);
+    const DEFAULTS = { mode: "y", suffix: "!" };
+    const r = specialize(g, { 1: { k: 1 } }, { constants: { DEFAULTS } });
+    expect(printLineForm(r.graph)).not.toContain("free DEFAULTS");
+    expect(r.branches).toBe(1);
+    expect(
+      differential(load(g, { DEFAULTS }), load(r.graph, { DEFAULTS }), { 1: { k: 1 } }, [["a"]]),
+    ).toEqual({ agree: true, ran: 1 });
+  });
+
+  it("a module constant that escapes, in the root or in a closure, is not read through (rule 8)", () => {
+    const DEFAULTS = { a: "1" };
+    const touch = (d: { a: string }) => {
+      d.a = "2";
+    };
+    for (const src of [
+      "export function f(s: string): string { touch(DEFAULTS); return DEFAULTS.a + s; }",
+      "export function f(s: string): string { const g = function (): void { touch(DEFAULTS); }; g(); return DEFAULTS.a + s; }",
+    ]) {
+      const g = liftAtom(src);
+      const r = specialize(g, {}, { constants: { DEFAULTS } });
+      expect(printLineForm(r.graph)).toContain("op .a");
+      const run = (h: DucGraph) => load(h, { DEFAULTS: { ...DEFAULTS }, touch })("x");
+      expect(run(r.graph)).toBe(run(g));
+    }
+  });
+
   it("a differing specialization is reported with the input", () => {
     const d = differential(
       (x) => (x as number) + 1,

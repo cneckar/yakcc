@@ -138,7 +138,7 @@ own meaning" counts the inputs where the TypeScript reference of the raised grap
 | `email.utils.quote` | faithful | 40/40 | 40/40 | — |
 | `email.utils.unquote` | faithful | 40/40 | 40/40 | — |
 | `_pydatetime._is_leap` | faithful | 40/40 | 40/40 | — |
-| `_pydatetime._days_before_year` | faithful | 40/40 | 39/40 | graph: big-int 1 |
+| `_pydatetime._days_before_year` | differs | 39/40 | 39/40 | round trip and graph: big-int 1. Since 2026-12-16 (#1313, A5) `emitPython` rounds integers past 2^53 as the graph's doubles do; before, its Python ints stayed exact, so the round trip agreed with CPython by an error in the lowering |
 | `_pydatetime._days_in_month` | differs | 31/40 | 31/40 | round trip: exception 9; graph: exception 9 |
 | `_pydatetime._days_before_month` | refused | — | — | reads the module name _DAYS_BEFORE_MONTH, which module statements compute |
 | `_pydatetime._ymd2ord` | refused | — | — | reads the module name _DAYS_BEFORE_MONTH, which module statements compute |

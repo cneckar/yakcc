@@ -205,3 +205,28 @@ So the trailer is kept. Because it reads `exports.default`, it keeps `exports.de
 the general function, and through it `_alpha`. All three statements touch only the module's own
 exports, which this closure does not read. The lever is the shave recording them as writes to the
 module's exports, so that a closure that does not read the exports drops them.
+
+### Rule 7's built-in half, and rule 8's reducer half (2026-12-16)
+
+- **Rule 7, built-ins.** These are evaluated when the receiver is a literal string, or an array of
+  literals that only this read takes, and every argument is a literal:
+  - the methods of `String.prototype` that run no user code on primitive operands and do not
+    depend on a locale (`slice`, `toLowerCase`, `includes`, `replace` with string arguments, …);
+  - the readers of `Array.prototype` (`indexOf`, `lastIndexOf`, `includes`, `join`).
+
+  A string's `length` folds. A call that throws, or would make a string longer than 64 KiB, stays.
+  This folds 13.12's `[undefined, null].includes(version)` in `isUUID`.
+- **Rule 8, the reducer's half.** `specialize` takes `constants`: free names, each with a literal
+  value. A constant is read as its literal where the root reads it by member, in the root and in its
+  closures. If the root lets it escape, there or in a closure, it is not read through anywhere, and
+  it never takes a last use, because the module shares the one object.
+- **Rule 8, the CLI's half,** is still to build: establishing that a name is a constant (a module
+  statement that builds a literal, which no statement writes and which the module's other code
+  reads only by member). It lands with rule 7's linked half. Neither moves a shipped root alone:
+  isURL passes `default_url_options` to `merge`.
+
+The reducer is `duc/specialize@3`.
+
+Next for linked atoms (rule 7) is recognising Babel's and TypeScript's helpers by their graph.
+`merge` calls `_typeof`, which reassigns its own module binding on its first call, so without
+that recognition `merge` cannot be established pure.

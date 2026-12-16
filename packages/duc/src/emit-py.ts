@@ -29,6 +29,7 @@ export class PyEmitError extends Error {
 export const PY_PRELUDE = `import functools
 import math
 import re
+import struct as _struct_mod
 
 
 class _Undefined:
@@ -76,19 +77,39 @@ def _num(x):
     if _isnum(x):
         return x
     if isinstance(x, str):
-        s = x.strip()
-        if s == "":
-            return 0
-        try:
-            return int(s) if s.lstrip("+-").isdigit() else float(s)
-        except ValueError:
-            return math.nan
+        return _string_to_number(x)
     return math.nan
+
+
+def _string_to_number(x):
+    # StringToNumber (ECMA-262 7.1.4.1.1): JavaScript's grammar, not Python's (no "inf", "nan",
+    # underscores or non-ASCII digits; 0x, 0o and 0b prefixes).
+    import re
+    s = x.strip(_JS_WS)
+    if s == "":
+        return 0
+    if s[:2].lower() in ("0x", "0o", "0b"):
+        base = {"x": 16, "o": 8, "b": 2}[s[1].lower()]
+        body = s[2:].lower()
+        if body and all(c in _DIGITS36[:base] for c in body):
+            return _dbl(int(body, base))
+        return math.nan
+    if not re.match(r"[+-]?(?:Infinity|(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\\Z", s):
+        return math.nan
+    if s.endswith("Infinity"):
+        return -math.inf if s[0] == "-" else math.inf
+    if s.lstrip("+-").isdigit():
+        n = int(s)
+        return -0.0 if n == 0 and s[0] == "-" else _dbl(n)
+    return float(s)
 
 
 def _numstr(x):
     if isinstance(x, int):
-        return str(x)
+        if -9007199254740992 <= x <= 9007199254740992:
+            return str(x)
+        # Past 2^53 a double is printed by its shortest digits, as any other double is.
+        x = float(x)
     if math.isnan(x):
         return "NaN"
     if math.isinf(x):
@@ -158,13 +179,31 @@ def _str(x):
         return _w16(",".join("" if e is None or e is UNDEFINED else _str(e) for e in x))
     if isinstance(x, dict):
         return "[object Object]"
+    if isinstance(x, _JsSet):
+        return "[object Map]" if x.is_map else "[object Set]"
+    if isinstance(x, _ArrayBuffer):
+        return "[object ArrayBuffer]"
+    if isinstance(x, _ByteView):
+        return ",".join(str(b) for b in x.buffer.data[x.offset:x.offset + x.length]) if x.typed else "[object DataView]"
+    if isinstance(x, _Iter):
+        what = "Array" if isinstance(x.src, list) else "String" if isinstance(x.src, str) else "Map" if x.src.is_map else "Set"
+        return "[object " + what + " Iterator]"
     return str(x)
+
+
+def _dbl(r):
+    # JavaScript's numbers are doubles (A5, #1313). A Python int is kept only while a double holds
+    # it exactly; an exact result a double cannot hold is rounded as the double operation rounds
+    # it (to nearest, ties to even), since every int operand is itself a double.
+    if isinstance(r, int) and not -9007199254740992 <= r <= 9007199254740992 and float(r) != r:
+        return float(r)
+    return r
 
 
 def _add(a, b):
     if isinstance(a, (str, list, dict)) or isinstance(b, (str, list, dict)):
         return _w16(_str(a) + _str(b))
-    return _num(a) + _num(b)
+    return _dbl(_num(a) + _num(b))
 
 
 def _div(a, b):
@@ -178,8 +217,10 @@ def _div(a, b):
 
 def _rem(a, b):
     a, b = _num(a), _num(b)
-    if b == 0:
+    if b == 0 or a != a or b != b or (isinstance(a, float) and math.isinf(a)):
         return math.nan
+    if isinstance(b, float) and math.isinf(b):
+        return a
     if isinstance(a, int) and isinstance(b, int):
         r = abs(a) % abs(b)
         # The remainder has the dividend's sign, zero included: -4 % 2 is -0.
@@ -257,6 +298,24 @@ def _typeof(x):
 def _get(o, k):
     if isinstance(o, dict):
         return o.get(k, UNDEFINED)
+    if isinstance(o, _Match) and k in ("index", "input"):
+        return getattr(o, k)
+    if isinstance(o, _Iter):
+        return _NEXT_METHOD if k == "next" else UNDEFINED
+    if isinstance(o, _ArrayBuffer):
+        return len(o.data) if k == "byteLength" else UNDEFINED
+    if isinstance(o, _ByteView):
+        if k == "byteLength" or (k == "length" and o.typed):
+            return o.length
+        if k == "byteOffset":
+            return o.offset
+        if k == "buffer":
+            return o.buffer
+        if o.typed and _is_index_key(k):
+            return _idx(o, int(k))
+        return UNDEFINED
+    if isinstance(o, _JsSet):
+        return o.size if k == "size" else UNDEFINED
     if k == "length" and isinstance(o, str):
         return len(_u16(o))
     if k == "length" and isinstance(o, list):
@@ -270,6 +329,15 @@ def _get(o, k):
 
 
 def _idx(o, i):
+    if i is _SYM_ITERATOR:
+        if o is None or o is UNDEFINED:
+            raise JsError("Cannot read properties of " + _str(o) + " (reading 'Symbol(Symbol.iterator)')", "TypeError")
+        return _ITERATOR_METHOD if _is_iterable(o) else UNDEFINED
+    if isinstance(o, _ByteView) and o.typed:
+        f = _num(i)
+        if f == f and not math.isinf(f) and f == int(f) and 0 <= f < o.length:
+            return o.buffer.data[o.offset + int(f)]
+        return UNDEFINED if _isnum(i) else _get(o, _str(i))
     if isinstance(o, str):
         o = _u16(o)
     if isinstance(o, (list, str)):
@@ -284,13 +352,33 @@ def _idx(o, i):
 
 
 def _put(o, k, v):
+    if isinstance(o, _ByteView) and o.typed:
+        # A Uint8Array element: the value converted (ToUint8); outside the array, nothing is written.
+        f = _num(k) if _isnum(k) or (isinstance(k, str) and _is_index_key(k)) else math.nan
+        x = _to_uint8(v)
+        if f == f and not math.isinf(f) and f == int(f) and 0 <= f < o.length:
+            o.buffer.data[o.offset + int(f)] = x
+        return o
     o[k] = v
     return o
 
 
+def _is_index_key(k):
+    return k.isascii() and k.isdigit() and (k == "0" or k[0] != "0") and int(k) < 4294967295
+
+
+def _own_keys(d):
+    # An object's own keys in ECMAScript's order (OrdinaryOwnPropertyKeys): array indexes
+    # ascending, then the other keys in the order they were made.
+    idx = [k for k in d if _is_index_key(k)]
+    if not idx:
+        return list(d)
+    return sorted(idx, key=int) + [k for k in d if not _is_index_key(k)]
+
+
 def _keys(o):
     if isinstance(o, dict):
-        return list(o.keys())
+        return _own_keys(o)
     if isinstance(o, str):
         return [str(i) for i in range(len(_u16(o)))]
     if isinstance(o, list):
@@ -299,9 +387,7 @@ def _keys(o):
 
 
 def _values(o):
-    if isinstance(o, (list, str)):
-        return list(o)
-    raise JsError(_str(o) + " is not iterable", "TypeError")
+    return list(_iterate(o))
 
 
 def _round(x):
@@ -413,28 +499,49 @@ def _join(xs, sep=","):
     return _w16(sep.join("" if e is None or e is UNDEFINED else _str(e) for e in xs))
 
 
+# WhiteSpace and LineTerminator (ECMA-262 12.2, 12.3): what trim and ToNumber strip. Python's own
+# whitespace has U+0085 and U+001C to U+001F besides.
+_JS_WS = "\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff"
+_DIGITS36 = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+
 def _parse_int(s, radix=UNDEFINED):
-    t = _str(s).strip()
-    base = 10 if radix is UNDEFINED or _num(radix) == 0 else int(_num(radix))
-    sign = -1 if t.startswith("-") else 1
-    t = t.lstrip("+-")
-    if base == 16 and t[:2].lower() == "0x":
+    # parseInt (ECMA-262 19.2.5).
+    t = _str(s).strip(_JS_WS)
+    sign = 1
+    if t[:1] in ("-", "+"):
+        sign = -1 if t[0] == "-" else 1
+        t = t[1:]
+    f = 0 if radix is UNDEFINED else _num(radix)
+    r = 0 if f != f or math.isinf(f) else (int(f) + 2**31) % 2**32 - 2**31
+    prefix = True
+    if r != 0:
+        if r < 2 or r > 36:
+            return math.nan
+        prefix = r == 16
+    else:
+        r = 10
+    if prefix and t[:2] in ("0x", "0X"):
         t = t[2:]
+        r = 16
     digits = ""
     for ch in t:
-        if ch.isdigit() and int(ch) < base or ch.isalpha() and 10 <= int(ch, 36) < base:
-            digits += ch
-        else:
+        v = _DIGITS36.find(ch.lower()) if ch.isascii() else -1
+        if v < 0 or v >= r:
             break
-    return sign * int(digits, base) if digits else math.nan
+        digits += ch
+    if not digits:
+        return math.nan
+    n = int(digits, r)
+    return -0.0 if n == 0 and sign < 0 else _dbl(sign * n)
 
 
 def _parse_float(s):
     import re
-    m = re.match(r"\\s*[+-]?(\\d+\\.?\\d*([eE][+-]?\\d+)?|\\.\\d+([eE][+-]?\\d+)?|Infinity)", _str(s))
+    m = re.match(r"[+-]?([0-9]+\\.?[0-9]*([eE][+-]?[0-9]+)?|\\.[0-9]+([eE][+-]?[0-9]+)?|Infinity)", _str(s).lstrip(_JS_WS))
     if m is None:
         return math.nan
-    t = m.group(0).strip()
+    t = m.group(0)
     return math.copysign(math.inf, -1 if t.startswith("-") else 1) if t.lstrip("+-") == "Infinity" else float(t)
 
 
@@ -461,6 +568,19 @@ def _test(r, s=UNDEFINED):
 
 
 def _replace(s, pattern=UNDEFINED, replacement=UNDEFINED):
+    if isinstance(pattern, JsRegExp) and callable(replacement):
+        # A function replacement is called with the match, its captures, the index and the text.
+        u = _u16(s)
+        def call(m):
+            groups = [UNDEFINED if g is None else _w16(g) for g in m.groups()]
+            return _u16(_str(replacement(_w16(m.group(0)), *groups, m.start(), s)))
+        return _w16(pattern.compiled.sub(call, u, count=0 if pattern.is_global else 1))
+    if callable(replacement):
+        u, p = _u16(s), _u16(_str(pattern))
+        i = u.find(p)
+        if i < 0:
+            return s
+        return _w16(u[:i] + _u16(_str(replacement(_w16(p), i, s))) + u[i + len(p):])
     if isinstance(pattern, JsRegExp):
         import re
         rep = _str(replacement)
@@ -607,15 +727,42 @@ def _unread(f):
 
 
 def _sub(a, b):
-    return _num(a) - _num(b)
+    return _dbl(_num(a) - _num(b))
 
 
 def _mul(a, b):
-    return _num(a) * _num(b)
+    a, b = _num(a), _num(b)
+    r = a * b
+    if r == 0 and isinstance(r, int) and (a < 0) != (b < 0):
+        # 0 * -5 is -0 in JavaScript.
+        return -0.0
+    return _dbl(r)
 
 
 def _pow(a, b):
-    return _num(a) ** _num(b)
+    # Number::exponentiate (ECMA-262 6.1.6.1.3).
+    a, b = _num(a), _num(b)
+    if b != b:
+        return math.nan
+    if b == 0:
+        return 1
+    if a != a:
+        return math.nan
+    if isinstance(a, int) and isinstance(b, int) and b > 0 and (a == 0 or b * abs(a).bit_length() <= 1100):
+        return _dbl(a ** b)
+    a, b = float(a), float(b)
+    if math.isinf(b) and abs(a) == 1:
+        return math.nan
+    try:
+        return math.pow(a, b)
+    except OverflowError:
+        return -math.inf if a < 0 and b == int(b) and int(b) % 2 == 1 else math.inf
+    except ValueError:
+        if a == 0:
+            # 0 to a negative power: an infinity, negative for -0 to an odd integer power.
+            odd = b == int(b) and int(b) % 2 == 1
+            return -math.inf if odd and math.copysign(1, a) < 0 else math.inf
+        return math.nan
 
 
 def _lt(a, b):
@@ -689,7 +836,8 @@ def _not(a):
 
 
 def _neg(a):
-    return -_num(a)
+    x = _num(a)
+    return -0.0 if isinstance(x, int) and x == 0 else -x
 
 
 def _pos(a):
@@ -714,6 +862,387 @@ def _lazy_or(c, f):
 
 def _lazy_sel(c, f, g):
     return f() if _truthy(c) else g()
+
+
+class _Symbol:
+    def __init__(self, description):
+        self.description = description
+
+
+# %Symbol.iterator%, the one well-known symbol the lowering has.
+_SYM_ITERATOR = _Symbol("Symbol.iterator")
+
+
+class _Builtin:
+    # A platform function that reads its receiver: called with one, or with undefined when called
+    # on its own.
+    def __init__(self, fn):
+        self.fn = fn
+
+    def __call__(self, *args):
+        return self.fn(UNDEFINED, *args)
+
+
+class _JsSet:
+    # Set and Map (ECMA-262 24.1, 24.2): entries in insertion order, keyed by SameValueZero. A
+    # deleted entry leaves a hole, so an iterator going through the entries sees what JavaScript's
+    # sees when the collection changes under it.
+    def __init__(self, is_map):
+        self.is_map = is_map
+        self.entries = []
+        self.where = {}
+        self.size = 0
+
+    def find(self, k):
+        return self.where.get(_svz_key(k))
+
+    def put(self, k, v):
+        i = self.find(k)
+        if i is not None:
+            self.entries[i] = (self.entries[i][0], v)
+            return
+        if _isnum(k) and k == 0:
+            k = 0
+        self.where[_svz_key(k)] = len(self.entries)
+        self.entries.append((k, v))
+        self.size += 1
+
+    def remove(self, k):
+        i = self.where.pop(_svz_key(k), None)
+        if i is None:
+            return False
+        self.entries[i] = None
+        self.size -= 1
+        return True
+
+
+def _svz_key(k):
+    if isinstance(k, bool):
+        return ("b", k)
+    if _isnum(k):
+        return ("nan",) if k != k else ("n", float(k))
+    if isinstance(k, str):
+        return ("s", k)
+    if k is None:
+        return ("null",)
+    if k is UNDEFINED:
+        return ("u",)
+    return ("o", id(k))
+
+
+def _new_collection(is_map, src=UNDEFINED):
+    out = _JsSet(is_map)
+    if _is_nullish(src):
+        return out
+    for e in _iterate(src):
+        if is_map:
+            if not isinstance(e, (list, dict, _JsSet)):
+                raise JsError("Iterator value " + _str(e) + " is not an entry object", "TypeError")
+            out.put(_idx(e, 0), _idx(e, 1))
+        else:
+            out.put(e, e)
+    return out
+
+
+def _new_set(src=UNDEFINED):
+    return _new_collection(False, src)
+
+
+def _new_map(src=UNDEFINED):
+    return _new_collection(True, src)
+
+
+class _Iter:
+    # An array, string, Set or Map iterator: what it goes through, and where it is.
+    def __init__(self, src, kind):
+        self.src = src
+        self.kind = kind
+        self.at = 0
+        self.done = False
+
+
+def _iter_step(it):
+    if it.done:
+        return (True, UNDEFINED)
+    o = it.src
+    if isinstance(o, list):
+        if it.at < len(o):
+            it.at += 1
+            i = it.at - 1
+            return (False, i if it.kind == "keys" else [i, o[i]] if it.kind == "entries" else o[i])
+    elif isinstance(o, _ByteView):
+        if it.at < o.length:
+            i = it.at
+            it.at += 1
+            x = o.buffer.data[o.offset + i]
+            return (False, i if it.kind == "keys" else [i, x] if it.kind == "entries" else x)
+    elif isinstance(o, str):
+        u = _u16(o)
+        if it.at < len(u):
+            c = u[it.at]
+            n = 1
+            if 0xD800 <= ord(c) <= 0xDBFF and it.at + 1 < len(u) and 0xDC00 <= ord(u[it.at + 1]) <= 0xDFFF:
+                n = 2
+            it.at += n
+            return (False, _w16("".join(u[it.at - n:it.at])))
+    else:
+        while it.at < len(o.entries):
+            e = o.entries[it.at]
+            it.at += 1
+            if e is not None:
+                if it.kind == "entries" and not o.is_map:
+                    return (False, [e[1], e[1]])
+                if it.kind == "entries":
+                    return (False, [e[0], e[1]])
+                return (False, e[1] if it.kind == "values" else e[0])
+    it.done = True
+    return (True, UNDEFINED)
+
+
+def _iterate(o):
+    # The values iterating o gives, for the iterables the lowering has.
+    if isinstance(o, _Iter):
+        it = o
+    elif isinstance(o, (list, str)) or (isinstance(o, _ByteView) and o.typed):
+        it = _Iter(o, "values")
+    elif isinstance(o, _JsSet):
+        it = _Iter(o, "entries" if o.is_map else "values")
+    else:
+        raise JsError(_str(o) + " is not iterable", "TypeError")
+    while True:
+        done, v = _iter_step(it)
+        if done:
+            return
+        yield v
+
+
+def _iterator_of(this, *args):
+    if isinstance(this, _Iter):
+        return this
+    if isinstance(this, (list, str)) or (isinstance(this, _ByteView) and this.typed):
+        return _Iter(this, "values")
+    if isinstance(this, _JsSet):
+        return _Iter(this, "entries" if this.is_map else "values")
+    raise JsError("Method [Symbol.iterator] called on an incompatible receiver", "TypeError")
+
+
+def _iterator_next(this, *args):
+    if not isinstance(this, _Iter):
+        raise JsError("next method called on an incompatible receiver", "TypeError")
+    done, v = _iter_step(this)
+    return {"value": v, "done": done}
+
+
+_ITERATOR_METHOD = _Builtin(_iterator_of)
+_NEXT_METHOD = _Builtin(_iterator_next)
+
+
+def _call_this(f, this, *args):
+    # A method call: the function read from the receiver, called with it.
+    if isinstance(f, _Builtin):
+        return f.fn(this, *args)
+    if not callable(f) or isinstance(f, (JsError, JsRegExp)):
+        raise JsError(_str(f) + " is not a function", "TypeError")
+    return f(*args)
+
+
+def _method(o, k):
+    return (_idx(o, k), o)
+
+
+def _fn_call(f, *args):
+    # Function.prototype.call: the first argument is the receiver. On a value that is not a function,
+    # its own call member, called with it.
+    if isinstance(f, _Builtin) or (callable(f) and not isinstance(f, (JsError, JsRegExp))):
+        return _call_this(f, args[0] if args else UNDEFINED, *args[1:])
+    return _call_this(_get(f, "call"), f, *args)
+
+
+def _collection(o, name, want_map):
+    if not isinstance(o, _JsSet) or o.is_map != want_map:
+        raise JsError("Method " + ("Map" if want_map else "Set") + ".prototype." + name + " called on an incompatible receiver", "TypeError")
+    return o
+
+
+def _member_call(o, name, fallback, *args):
+    # A method whose name Set and Map share with other values: on a Set or Map, the collection's;
+    # on anything else, the member it has.
+    if isinstance(o, _JsSet):
+        return fallback(o, *args)
+    return _call_this(_get(o, name), o, *args)
+
+
+def _m_has(o, k=UNDEFINED):
+    return _member_call(o, "has", lambda c, x=UNDEFINED: c.find(x) is not None, k)
+
+
+def _m_get(o, k=UNDEFINED):
+    def get(c, x=UNDEFINED):
+        _collection(c, "get", True)
+        i = c.find(x)
+        return UNDEFINED if i is None else c.entries[i][1]
+    return _member_call(o, "get", get, k)
+
+
+def _m_set(o, k=UNDEFINED, v=UNDEFINED):
+    def put(c, x=UNDEFINED, y=UNDEFINED):
+        _collection(c, "set", True).put(x, y)
+        return c
+    return _member_call(o, "set", put, k, v)
+
+
+def _m_add(o, k=UNDEFINED):
+    def add(c, x=UNDEFINED):
+        _collection(c, "add", False).put(x, x)
+        return c
+    return _member_call(o, "add", add, k)
+
+
+def _m_iter(kind):
+    def method(o, *args):
+        if isinstance(o, (list, _JsSet)) or (isinstance(o, _ByteView) and o.typed):
+            # A Set's keys are its values, and its entries are [value, value].
+            k = kind if not (isinstance(o, _JsSet) and not o.is_map and kind == "keys") else "values"
+            return _Iter(o, k)
+        return _call_this(_get(o, kind), o, *args)
+    return method
+
+
+_m_keys = _m_iter("keys")
+_m_values = _m_iter("values")
+_m_entries = _m_iter("entries")
+
+
+def _m_delete(o, k=UNDEFINED):
+    return _member_call(o, "delete", lambda c, x=UNDEFINED: c.remove(x), k)
+
+
+class _ArrayBuffer:
+    def __init__(self, n):
+        self.data = bytearray(n)
+
+
+class _ByteView:
+    # A DataView, or a Uint8Array: a window on an ArrayBuffer.
+    def __init__(self, buffer, offset, length, typed):
+        self.buffer = buffer
+        self.offset = offset
+        self.length = length
+        self.typed = typed
+
+
+def _to_index(v, message):
+    # ToIndex (ECMA-262 7.1.22).
+    if v is UNDEFINED:
+        return 0
+    i = _position(v, 0)
+    if i < 0 or i > 9007199254740991:
+        raise JsError(message, "RangeError")
+    return int(i)
+
+
+def _new_array_buffer(n=UNDEFINED):
+    return _ArrayBuffer(_to_index(n, "Invalid array buffer length"))
+
+
+def _new_data_view(buf=UNDEFINED, off=UNDEFINED, length=UNDEFINED):
+    if not isinstance(buf, _ArrayBuffer):
+        raise JsError("First argument to DataView constructor must be an ArrayBuffer", "TypeError")
+    o = _to_index(off, "Start offset " + _str(off) + " is outside the bounds of the buffer")
+    size = len(buf.data)
+    if o > size:
+        raise JsError("Start offset " + str(o) + " is outside the bounds of the buffer", "RangeError")
+    n = size - o if length is UNDEFINED else _to_index(length, "Invalid DataView length " + _str(length))
+    if o + n > size:
+        raise JsError("Invalid DataView length " + _str(length), "RangeError")
+    return _ByteView(buf, o, n, False)
+
+
+def _to_uint8(x):
+    f = _num(x)
+    if f != f or math.isinf(f):
+        return 0
+    return int(f) % 256
+
+
+def _new_uint8_array(src=UNDEFINED, off=UNDEFINED, length=UNDEFINED):
+    if isinstance(src, _ArrayBuffer):
+        o = _to_index(off, "Start offset " + _str(off) + " is outside the bounds of the buffer")
+        size = len(src.data)
+        if o > size:
+            raise JsError("Start offset " + str(o) + " is outside the bounds of the buffer", "RangeError")
+        n = size - o if length is UNDEFINED else _to_index(length, "Invalid typed array length: " + _str(length))
+        if o + n > size:
+            raise JsError("Invalid typed array length: " + str(n), "RangeError")
+        return _ByteView(src, o, n, True)
+    if src is UNDEFINED or src is None or isinstance(src, (bool, str)) or _isnum(src):
+        n = 0 if src is UNDEFINED or src is None else _to_index(src, "Invalid typed array length: " + _str(src))
+        return _ByteView(_ArrayBuffer(n), 0, n, True)
+    items = _values(src) if _is_iterable(src) else [_idx(src, i) for i in range(_to_length(_get(src, "length")))]
+    out = _ByteView(_ArrayBuffer(len(items)), 0, len(items), True)
+    for i, e in enumerate(items):
+        out.buffer.data[i] = _to_uint8(e)
+    return out
+
+
+def _to_length(x):
+    f = _position(x, 0)
+    return 0 if f <= 0 else int(min(f, 9007199254740991))
+
+
+def _is_iterable(x):
+    return isinstance(x, (list, str, _JsSet, _Iter)) or (isinstance(x, _ByteView) and x.typed)
+
+
+_VIEW_FORMATS = {
+    "Int8": ("b", 1), "Uint8": ("B", 1), "Int16": ("h", 2), "Uint16": ("H", 2),
+    "Int32": ("i", 4), "Uint32": ("I", 4), "Float32": ("f", 4), "Float64": ("d", 8),
+}
+
+
+def _view_of(v, name):
+    if not isinstance(v, _ByteView) or v.typed:
+        raise JsError("Method DataView.prototype." + name + " called on incompatible receiver " + _str(v), "TypeError")
+    return v
+
+
+def _view_get(kind):
+    def get(v, at=UNDEFINED, little=False):
+        fmt, size = _VIEW_FORMATS[kind]
+        v = _view_of(v, "get" + kind)
+        i = _to_index(at, "Offset is outside the bounds of the DataView")
+        if i + size > v.length:
+            raise JsError("Offset is outside the bounds of the DataView", "RangeError")
+        start = v.offset + i
+        x = _struct_mod.unpack(("<" if _truthy(little) else ">") + fmt, bytes(v.buffer.data[start:start + size]))[0]
+        return float(x) if fmt in "fd" else x
+    return get
+
+
+def _view_set(kind):
+    def put(v, at=UNDEFINED, value=UNDEFINED, little=False):
+        fmt, size = _VIEW_FORMATS[kind]
+        v = _view_of(v, "set" + kind)
+        i = _to_index(at, "Offset is outside the bounds of the DataView")
+        x = _num(value)
+        if i + size > v.length:
+            raise JsError("Offset is outside the bounds of the DataView", "RangeError")
+        order = "<" if _truthy(little) else ">"
+        if fmt == "d":
+            raw = _struct_mod.pack(order + "d", x)
+        elif fmt == "f":
+            try:
+                raw = _struct_mod.pack(order + "f", x)
+            except OverflowError:
+                # The value rounds past the largest float32: it is an infinity.
+                raw = _struct_mod.pack(order + "f", math.copysign(math.inf, x))
+        else:
+            n = 0 if x != x or math.isinf(x) else int(x) % (1 << (8 * size))
+            raw = n.to_bytes(size, "little" if order == "<" else "big")
+        start = v.offset + i
+        v.buffer.data[start:start + size] = raw
+        return UNDEFINED
+    return put
 
 
 def _call(f, *args):
@@ -743,15 +1272,15 @@ def _throw(x):
 
 
 def _trim(s):
-    return s.strip()
+    return s.strip(_JS_WS)
 
 
 def _trim_start(s):
-    return s.lstrip()
+    return s.lstrip(_JS_WS)
 
 
 def _trim_end(s):
-    return s.rstrip()
+    return s.rstrip(_JS_WS)
 
 
 def _to_upper(s):
@@ -785,6 +1314,112 @@ def _char_code_at(s, i=0):
 
 def _concat(s, *xs):
     return _w16(s + "".join(_str(x) for x in xs))
+
+
+def _pad(s, n, fill, at_start):
+    # String.prototype.padStart / padEnd: in code units, the filler repeated and cut to fit.
+    u, m = _u16(s), _num(n)
+    m = 0 if m != m else m
+    f = " " if fill is UNDEFINED else _u16(_str(fill))
+    if m <= len(u) or f == "":
+        return s
+    k = int(m) - len(u)
+    pad = (f * (k // len(f) + 1))[:k]
+    return _w16(pad + u if at_start else u + pad)
+
+
+def _pad_start(s, n=UNDEFINED, fill=UNDEFINED):
+    return _pad(s, n, fill, True)
+
+
+def _pad_end(s, n=UNDEFINED, fill=UNDEFINED):
+    return _pad(s, n, fill, False)
+
+
+def _to_fixed(x, digits=UNDEFINED):
+    # Number.prototype.toFixed (ECMA-262 21.1.3.3): the exact value, rounded half up on the
+    # magnitude, the sign put back after.
+    import decimal
+    f = _position(digits, 0)
+    if f < 0 or f > 100:
+        raise JsError("toFixed() digits argument must be between 0 and 100", "RangeError")
+    v = _num(x)
+    if v != v:
+        return "NaN"
+    if abs(v) >= 1e21 or math.isinf(v):
+        return _str(v)
+    with decimal.localcontext() as ctx:
+        ctx.prec = 200
+        d = decimal.Decimal(abs(v)).quantize(decimal.Decimal(1).scaleb(-int(f)), rounding=decimal.ROUND_HALF_UP)
+        t = format(d, "f")
+    return ("-" if v < 0 else "") + t
+
+
+def _sort(xs, cmp=UNDEFINED):
+    # Array.prototype.sort: stable; undefined last and never passed to the comparator; without
+    # one, by the elements' strings in code-unit order.
+    present = [e for e in xs if e is not UNDEFINED]
+    holes = len(xs) - len(present)
+    if cmp is UNDEFINED:
+        key = functools.cmp_to_key(lambda a, b: -1 if _u16(_str(a)) < _u16(_str(b)) else (1 if _u16(_str(a)) > _u16(_str(b)) else 0))
+    else:
+        def order(a, b):
+            r = _num(cmp(a, b))
+            return 0 if r != r else (-1 if r < 0 else (1 if r > 0 else 0))
+        key = functools.cmp_to_key(order)
+    xs[:] = sorted(present, key=key) + [UNDEFINED] * holes
+    return xs
+
+
+class _Match(list):
+    # RegExp.prototype.exec's result: the match and its captures, with index and input.
+    pass
+
+
+def _match_str(s, r=UNDEFINED):
+    # String.prototype.match: with the g flag every match, else exec's result.
+    if not isinstance(r, JsRegExp):
+        raise JsError("match with a pattern that is not a regular expression literal has no Python form here", "TypeError")
+    text = _str(s)
+    if not r.is_global:
+        m = r.compiled.search(_u16(text))
+        if m is None:
+            return None
+        out = _Match([_w16(m.group(0))] + [UNDEFINED if g is None else _w16(g) for g in m.groups()])
+        out.index = m.start()
+        out.input = text
+        return out
+    found = [_w16(m.group(0)) for m in r.compiled.finditer(_u16(text))]
+    return found if found else None
+
+
+def _exec(r, s=UNDEFINED):
+    if r.is_global:
+        raise JsError("exec on a global regular expression (lastIndex) has no Python form here", "TypeError")
+    text = _str(s)
+    m = r.compiled.search(_u16(text))
+    if m is None:
+        return None
+    out = _Match([_w16(m.group(0))] + [UNDEFINED if g is None else _w16(g) for g in m.groups()])
+    out.index = m.start()
+    out.input = text
+    return out
+
+
+def _object_entries(x=UNDEFINED):
+    if x is None or x is UNDEFINED:
+        raise JsError("Cannot convert undefined or null to object", "TypeError")
+    return [[k, _idx(x, k) if not isinstance(x, dict) else x[k]] for k in _keys(x)]
+
+
+def _array_from(x=UNDEFINED, f=UNDEFINED):
+    if x is None or x is UNDEFINED:
+        raise JsError(_str(x) + " is not iterable", "TypeError")
+    if _is_iterable(x):
+        items = _values(x)
+    else:
+        items = [_idx(x, i) for i in range(_to_length(_get(x, "length")))]
+    return items if f is UNDEFINED else [f(e, i) for i, e in enumerate(items)]
 
 
 def _to_string_m(x, radix=UNDEFINED):
@@ -851,7 +1486,7 @@ def _math_sqrt(x):
 
 
 def _math_pow(a, b):
-    return _num(a) ** _num(b)
+    return _pow(a, b)
 
 
 def _object_keys(x):
@@ -897,8 +1532,8 @@ def _json_str(x):
         return "[" + ",".join("null" if (t := _json_str(e)) is None else t for e in x) + "]"
     if isinstance(x, dict):
         parts = []
-        for k, v in x.items():
-            t = _json_str(v)
+        for k in _own_keys(x):
+            t = _json_str(x[k])
             if t is not None:
                 parts.append(_json_quote(k) + ":" + t)
         return "{" + ",".join(parts) + "}"
@@ -1013,19 +1648,19 @@ def _rem_assign(a, b):
 
 
 def _pre_inc(a):
-    return _num(a) + 1
+    return _dbl(_num(a) + 1)
 
 
 def _post_inc(a):
-    return _num(a) + 1
+    return _dbl(_num(a) + 1)
 
 
 def _pre_dec(a):
-    return _num(a) - 1
+    return _dbl(_num(a) - 1)
 
 
 def _post_dec(a):
-    return _num(a) - 1
+    return _dbl(_num(a) - 1)
 
 
 def _put_member(o, k, v):
@@ -1060,6 +1695,11 @@ const METHODS: Record<string, string> = {
   repeat: "_repeat",
   charAt: "_char_at",
   charCodeAt: "_char_code_at",
+  padStart: "_pad_start",
+  padEnd: "_pad_end",
+  toFixed: "_to_fixed",
+  sort: "_sort",
+  exec: "_exec",
   concat: "_concat",
   toString: "_to_string_m",
   test: "_test",
@@ -1072,6 +1712,24 @@ const METHODS: Record<string, string> = {
   findIndex: "_find_index",
   reduce: "_reduce",
   replace: "_replace",
+  // Function.prototype.call, and the methods Set and Map share names with other values' own.
+  call: "_fn_call",
+  match: "_match_str",
+  has: "_m_has",
+  get: "_m_get",
+  set: "_m_set",
+  add: "_m_add",
+  delete: "_m_delete",
+  keys: "_m_keys",
+  // DataView's methods.
+  ...Object.fromEntries(
+    ["Int8", "Uint8", "Int16", "Uint16", "Int32", "Uint32", "Float32", "Float64"].flatMap((k) => [
+      [`get${k}`, `_view_get("${k}")`],
+      [`set${k}`, `_view_set("${k}")`],
+    ]),
+  ),
+  values: "_m_values",
+  entries: "_m_entries",
   push: "_push",
   pop: "_pop",
 };
@@ -1089,8 +1747,8 @@ const AMBIENT_MEMBERS: Record<string, Record<string, string>> = {
     min: "_min",
     pow: "_math_pow",
   },
-  Object: { keys: "_object_keys" },
-  Array: { isArray: "_is_array" },
+  Object: { keys: "_object_keys", entries: "_object_entries" },
+  Array: { isArray: "_is_array", from: "_array_from" },
   JSON: { stringify: "_json_stringify" },
   // Number.parseInt and Number.parseFloat are the global functions (ECMA-262 21.1.2.12–13).
   Number: {
@@ -1116,6 +1774,8 @@ const AMBIENT_CALLS: Record<string, string> = {
 
 /** Platform functions used as values (passed, stored), as the prelude functions that are them. */
 const PLATFORM_VALUES: Record<string, string> = {
+  Infinity: "_JS_INF",
+  NaN: "_JS_NAN",
   parseInt: "_fn_parse_int",
   parseFloat: "_fn_parse_float",
   String: "_fn_string",
@@ -1125,6 +1785,15 @@ const PLATFORM_VALUES: Record<string, string> = {
 };
 
 const ERRORS = new Set(["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError"]);
+
+/** Platform constructors called with `new`, as Python. Called without it, each is a TypeError. */
+const CONSTRUCTORS: Record<string, string> = {
+  Set: "_new_set",
+  Map: "_new_map",
+  ArrayBuffer: "_new_array_buffer",
+  DataView: "_new_data_view",
+  Uint8Array: "_new_uint8_array",
+};
 
 const isMemberRead = (label: string): boolean =>
   (label.startsWith(".") || label.startsWith("?.")) && !label.endsWith("=") && label !== "...";
@@ -1163,7 +1832,11 @@ export function regexToPython(text: string): {
         if (inClass) throw new PyEmitError("\\S inside a character class has no Python form here");
         out += `[^${JS_SPACE}]`;
       } else if (n === "/") out += "/";
-      else if (n === "u" || n === "p" || n === "P" || n === "c" || n === "k")
+      else if (n === "u" && /^[0-9a-fA-F]{4}$/.test(body.slice(i + 1, i + 5))) {
+        // A code unit, a surrogate included: the pattern and the text are both code units.
+        out += `\\u${body.slice(i + 1, i + 5)}`;
+        i += 4;
+      } else if (n === "u" || n === "p" || n === "P" || n === "c" || n === "k")
         throw new PyEmitError(`the escape \\${n} has no Python form here`);
       else out += `\\${n}`;
       continue;
@@ -1285,8 +1958,8 @@ function pyFunction(
     return `${prefix}${v}`;
   };
 
-  // Inline: literals, spreads, a method's callee and a platform namespace's member, the condition of
-  // a while loop.
+  // Inline: literals, spreads, a method's callee (by name or by a computed key) and a platform
+  // namespace's member, the condition of a while loop.
   const inline = new Set<NodeId>();
   const lazyBranches = new Set<string>();
   for (const node of g.nodes) {
@@ -1304,13 +1977,14 @@ function pyFunction(
       )
         inline.add(node.id);
     }
-    if (isMemberRead(label)) {
+    if (isMemberRead(label) || label === "ElementAccess") {
       const users = consumers.get(node.outputs[0] as ValueId) ?? [];
       const only = users[0];
       if (
         users.length === 1 &&
         only !== undefined &&
-        (only.label === "CallExpression" || only.label === "NewExpression") &&
+        (only.label === "CallExpression" ||
+          (only.label === "NewExpression" && label !== "ElementAccess")) &&
         only.inputs[0] === node.outputs[0] &&
         only.inputs.indexOf(node.outputs[0] as ValueId, 1) === -1
       ) {
@@ -1450,6 +2124,15 @@ function pyFunction(
       if (label === "...") return `*_values(${arg(0)})`;
       if (isMemberRead(label)) {
         const name = label.replace(/^\??\./, "");
+        const base = producer.get(outerOf(ins[0] as ValueId));
+        if (
+          base?.kind === "diamond-source" &&
+          base.diamond?.reason === "platform-primitive" &&
+          base.diamond.symbol === "Symbol"
+        ) {
+          if (name === "iterator") return "_SYM_ITERATOR";
+          throw new PyEmitError(`${base.diamond.symbol}.${name} has no Python form here`);
+        }
         return `${label.startsWith("?.") ? "_get_opt" : "_get"}(${arg(0)}, ${JSON.stringify(name)})`;
       }
     }
@@ -1489,6 +2172,14 @@ function pyFunction(
       if (sym !== undefined) {
         if (ERRORS.has(sym))
           return `${label === "NewExpression" ? "_new_error" : "_call_error"}(${[JSON.stringify(sym), ...args].join(", ")})`;
+        const make = entry(CONSTRUCTORS, sym);
+        if (make !== undefined) {
+          if (label !== "NewExpression")
+            throw new PyEmitError(
+              `${sym}(...) without new is a TypeError; it has no Python form here`,
+            );
+          return `${make}(${args.join(", ")})`;
+        }
         const call = entry(AMBIENT_CALLS, sym);
         if (call === undefined) throw new PyEmitError(`${sym}(...) has no Python form here`);
         return `${call}(${args.join(", ")})`;
@@ -1503,6 +2194,10 @@ function pyFunction(
       }
       if (label === "NewExpression")
         throw new PyEmitError("new of a value other than an Error has no Python form here");
+      if (cp !== undefined && inline.has(cp.id) && cp.label === "ElementAccess" && !detached)
+        // A method call by a computed key: the function read from the receiver, called with it.
+        // The function is read before the arguments are evaluated, as JavaScript reads it.
+        return `_call_this(*_method(${ref(cp.inputs[0] as ValueId)}, ${ref(cp.inputs[1] as ValueId)})${args.map((a) => `, ${a}`).join("")})`;
       const call =
         label === "CallExpression?." ? "_call_opt" : detached ? "_call_detached" : "_call";
       return `${call}(${[ref(callee), ...args].join(", ")})`;
@@ -1524,9 +2219,12 @@ function pyFunction(
       const parts = entries.map((entry) => {
         if (entry === null) return `_ospread(${next()})`;
         if (typeof entry === "string") return `_key(${JSON.stringify(entry)}, ${next()})`;
-        throw new PyEmitError(
-          "an object with a computed key, a method or an accessor has no Python form here",
-        );
+        if (entry === 1) {
+          // A computed key: the key's value, as a property key, then the entry's value.
+          const key = next();
+          return `_key(_str(${key}), ${next()})`;
+        }
+        throw new PyEmitError("an object with a method or an accessor has no Python form here");
       });
       return `_obj(${parts.join(", ")})`;
     }
