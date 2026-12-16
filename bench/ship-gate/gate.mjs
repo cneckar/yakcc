@@ -12,6 +12,9 @@
 //
 // Usage:
 //   node bench/ship-gate/gate.mjs [--tarball <path>] [--keep] [--json <out>] [--only <step,step>]
+//     [--shard <i>/<n>] [--plan]
+//
+// With --shard, one of n parts of the run, for CI to run side by side; join.mjs joins them.
 //
 // Environment it sets for every command it runs, so a run publishes nothing:
 //   YAKCC_COMMONS_URL=<a closed local port> (the commons push goes nowhere),
@@ -38,6 +41,7 @@ import { createRequire } from "node:module";
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fails, report, verdictOf } from "./report.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
@@ -48,6 +52,7 @@ const flag = (name) => {
 };
 const KEEP = argv.includes("--keep");
 const ONLY = flag("--only")?.split(",");
+const SHARD = flag("--shard");
 const EXPECTED = JSON.parse(readFileSync(join(HERE, "expected.json"), "utf8")).steps;
 
 const scratch = mkdtempSync(join(tmpdir(), "yakcc-ship-gate-"));
@@ -4748,21 +4753,81 @@ function pack() {
   return join(scratch, tarball);
 }
 
-/** With --only: the named steps and, transitively, the steps they need. */
-const WANTED = ONLY && new Set(ONLY);
-if (WANTED) {
+/** The steps a set of steps needs, transitively, with them. */
+function withNeeds(ids) {
+  const all = new Set(ids);
   for (let grew = true; grew; ) {
     grew = false;
     for (const step of STEPS) {
-      if (!WANTED.has(step.id)) continue;
+      if (!all.has(step.id)) continue;
       for (const need of step.needs ?? []) {
-        if (!WANTED.has(need)) {
-          WANTED.add(need);
+        if (!all.has(need)) {
+          all.add(need);
           grew = true;
         }
       }
     }
   }
+  return all;
+}
+/**
+ * With --shard i/n: the steps this shard reports, the i-th of n slices of the steps in their
+ * order (a slice keeps each step after the steps it follows in a whole run). The slices are those
+ * whose longest shard is shortest, a shard's time being its slice's steps and those they need, by
+ * each step's seconds in durations.json (one not there counts a minute).
+ */
+function shardOf(spec) {
+  const m = /^(\d+)\/(\d+)$/.exec(spec);
+  const [i, n] = m === null ? [0, 0] : [Number(m[1]), Number(m[2])];
+  if (!(n >= 1 && i >= 1 && i <= n && n <= STEPS.length))
+    throw new Error(`--shard ${spec}: expected <i>/<n>, 1 <= i <= n`);
+  const seconds = JSON.parse(readFileSync(join(HERE, "durations.json"), "utf8"));
+  const weight = (id) => seconds[id] ?? 60;
+  const ids = STEPS.map((s) => s.id);
+  const cost = (from, to) => {
+    let t = 0;
+    for (const id of withNeeds(ids.slice(from, to))) t += weight(id);
+    return t;
+  };
+  // best[k][j]: the least longest shard of the first j steps in k slices, and where the last begins.
+  const best = [ids.map((_, j) => (j === 0 ? { t: 0, from: 0 } : { t: Infinity, from: 0 }))];
+  best[0].push({ t: Infinity, from: 0 });
+  for (let k = 1; k <= n; k++) {
+    const row = [];
+    for (let j = 0; j <= ids.length; j++) {
+      let pick = { t: Infinity, from: 0 };
+      for (let f = k - 1; f < j; f++) {
+        const t = Math.max(best[k - 1][f].t, cost(f, j));
+        if (t < pick.t) pick = { t, from: f };
+      }
+      row.push(pick);
+    }
+    best.push(row);
+  }
+  const bounds = [ids.length];
+  for (let k = n; k >= 1; k--) bounds.unshift(best[k][bounds[0]].from);
+  return { i, n, owned: ids.slice(bounds[i - 1], bounds[i]) };
+}
+if (SHARD !== undefined && ONLY) throw new Error("--shard and --only together");
+const shard = SHARD === undefined ? undefined : shardOf(SHARD);
+const OWNED = shard && new Set(shard.owned);
+
+/** With --only or --shard: those steps and, transitively, the steps they need. */
+const WANTED = ONLY ? withNeeds(ONLY) : OWNED && withNeeds(OWNED);
+
+// --plan: what this run would do (with --shard, which steps it reports and which it runs for
+// them), without doing it.
+if (argv.includes("--plan")) {
+  const runs = STEPS.filter((s) => !WANTED || WANTED.has(s.id)).map((s) => s.id);
+  console.log(
+    JSON.stringify(
+      { owned: shard?.owned ?? runs, needed: runs.filter((id) => OWNED && !OWNED.has(id)) },
+      null,
+      2,
+    ),
+  );
+  rmSync(scratch, { recursive: true, force: true });
+  process.exit(0);
 }
 
 const results = [];
@@ -4775,6 +4840,7 @@ try {
     const expected = EXPECTED[step.id];
     let outcome;
     let detail;
+    const began = Date.now();
     const blockedBy = (step.needs ?? []).filter((n) => !passed.has(n));
     if (blockedBy.length > 0) {
       outcome = "fail";
@@ -4795,15 +4861,13 @@ try {
       }
     }
     if (outcome === "pass") passed.add(step.id);
-    const verdict =
-      outcome === "skipped"
-        ? "skipped"
-        : outcome === expected
-          ? "as expected"
-          : outcome === "pass"
-            ? "CLOSED: flip expected.json"
-            : "REGRESSION";
-    if (verdict === "REGRESSION" || verdict.startsWith("CLOSED")) exit = 1;
+    // (A step a shard runs only because one of its own needs it: its own shard reports it.)
+    if (OWNED && !OWNED.has(step.id)) {
+      process.stderr.write(`[ship-gate] ${step.id}: ${outcome} (needed here)\n`);
+      continue;
+    }
+    const verdict = verdictOf(outcome, expected);
+    if (fails(verdict)) exit = 1;
     results.push({
       id: step.id,
       part: step.part,
@@ -4813,6 +4877,7 @@ try {
       outcome,
       verdict,
       detail,
+      seconds: Math.round((Date.now() - began) / 1000),
     });
     process.stderr.write(`[ship-gate] ${step.id}: ${outcome} (${verdict})\n`);
   }
@@ -4824,24 +4889,21 @@ try {
   else process.stderr.write(`[ship-gate] kept ${scratch}\n`);
 }
 
-const cell = (s) =>
-  String(s ?? "")
-    .replace(/\|/g, "\\|")
-    .replace(/\s*\n\s*/g, " ⏎ ")
-    .slice(0, 200);
-const lines = [
-  "| Step | Part | Outcome | Expected | Issue | Detail |",
-  "|---|---|---|---|---|---|",
-  ...results.map(
-    (r) =>
-      `| ${r.id}: ${cell(r.what)} | ${r.part} | **${r.outcome}**${r.verdict === "as expected" || r.verdict === "skipped" ? "" : ` — ${r.verdict}`} | ${r.expected} | ${r.issue ? `#${r.issue}` : ""} | ${cell(r.detail)} |`,
-  ),
-];
-const passing = results.filter((r) => r.outcome === "pass").length;
-const counted = results.filter((r) => r.outcome !== "skipped").length;
-console.log(lines.join("\n"));
-console.log(`\n${passing} of ${counted} steps pass. Shipped means all of them do.`);
+const { text, passing, counted } = report(results);
+console.log(text);
 const jsonOut = flag("--json");
 if (jsonOut)
-  writeFileSync(resolve(jsonOut), `${JSON.stringify({ passing, counted, results }, null, 2)}\n`);
+  writeFileSync(
+    resolve(jsonOut),
+    `${JSON.stringify(
+      {
+        passing,
+        counted,
+        ...(shard && { shard: { i: shard.i, n: shard.n }, steps: STEPS.map((s) => s.id), exit }),
+        results,
+      },
+      null,
+      2,
+    )}\n`,
+  );
 process.exit(exit);

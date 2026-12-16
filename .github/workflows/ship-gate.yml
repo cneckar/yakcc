@@ -31,10 +31,17 @@ permissions:
   contents: read
 
 jobs:
-  gate:
+  # The steps in 5 shards side by side (#2171): each packs and installs once and runs its slice of
+  # the steps, in their order, with the steps they need (gate.mjs --shard). `gate` joins them.
+  shard:
+    name: gate shard ${{ matrix.shard }}/5
     runs-on: ubuntu-latest
-    # (73 steps took 39 minutes on a slow runner on 2026-12-16.)
-    timeout-minutes: 75
+    # (The slowest shard's steps took about 14 minutes on 2026-12-16's timings: durations.json.)
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
 
@@ -64,13 +71,49 @@ jobs:
       - name: Build workspace
         run: pnpm -r --filter '!website' build
 
-      - name: Run the ship gate
+      - name: Run the ship gate's shard
         # pipefail: without it the step's status is tee's, which is always 0. From the day this
         # workflow was written until 2026-12-10 it could not fail, and it reported success on
         # runs where up to every step had failed.
         run: |
           set -o pipefail
-          node bench/ship-gate/gate.mjs --json ship-gate.json | tee ship-gate.md
+          node bench/ship-gate/gate.mjs --shard ${{ matrix.shard }}/5 --json ship-gate-${{ matrix.shard }}.json | tee ship-gate-${{ matrix.shard }}.md
+
+      - name: Keep the shard's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ship-gate-shard-${{ matrix.shard }}-${{ github.run_number }}-${{ github.run_attempt }}
+          path: ship-gate-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The one table and verdict: every step reported once, each against expected.json. It fails on a
+  # regression, on a gap closed without its entry flipped, and on a shard with no results.
+  gate:
+    needs: shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch the shards' results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ship-gate-shard-*-${{ github.run_number }}-${{ github.run_attempt }}
+          path: shards
+          merge-multiple: true
+
+      - name: Join the shards
+        run: |
+          set -o pipefail
+          node bench/ship-gate/join.mjs --shards 5 --json ship-gate.json shards/*.json | tee ship-gate.md
 
       - name: Summary
         if: always()
