@@ -176,6 +176,8 @@ export function numberOfBits(hex: string): number {
 
 const units = (s: string): number[] => Array.from({ length: s.length }, (_, i) => s.charCodeAt(i));
 
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
 /** The input form the drivers read. */
 export function encodeInput(args: readonly unknown[]): string {
   const enc = (x: unknown): unknown => {
@@ -184,6 +186,8 @@ export function encodeInput(args: readonly unknown[]): string {
     if (Array.isArray(x)) return x.map(enc);
     if (x !== null && typeof x === "object")
       return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, enc(v)]));
+    // A string with a lone surrogate is its code units: not every JSON reader keeps one.
+    if (typeof x === "string" && LONE_SURROGATE.test(x)) return { $s: units(x) };
     return x;
   };
   return JSON.stringify(enc(args));
@@ -281,6 +285,8 @@ def _dec(x):
             if v == v and not math.isinf(v) and v == int(v) and abs(v) < 2 ** 53 and not (v == 0 and math.copysign(1.0, v) < 0):
                 return int(v)
             return v
+        if len(x) == 1 and "$s" in x:
+            return _struct.pack("<%dH" % len(x["$s"]), *x["$s"]).decode("utf-16-le", "surrogatepass")
         return {k: _dec(e) for k, e in x.items()}
     if isinstance(x, list):
         return [_dec(e) for e in x]
@@ -308,9 +314,14 @@ def _enc(x):
     if isinstance(x, list):
         return [_enc(e) for e in x]
     if isinstance(x, dict):
-        return {"$o": [[_enc(k), _enc(v)] for k, v in x.items()]}
+        return {"$o": [[_enc(k), _enc(x[k])] for k in _own_keys(x)]}
     if isinstance(x, JsError):
         return {"$e": _enc(x.kind + ": " + x.message)}
+    if isinstance(x, _JsSet):
+        live = [e for e in x.entries if e is not None]
+        if x.is_map:
+            return {"$m": [[_enc(k), _enc(v)] for k, v in live]}
+        return {"$set": [_enc(v) for _, v in live]}
     if callable(x):
         return {"$f": 1}
     return {"$x": "py:" + type(x).__name__}
@@ -370,6 +381,13 @@ func dDecode(dec *json.Decoder) any {
 		if len(o.Keys) == 1 && o.Keys[0] == "$u" {
 			return Undefined
 		}
+		if len(o.Keys) == 1 && o.Keys[0] == "$s" {
+			u := []uint16{}
+			for _, c := range o.Vals["$s"].(*Array).Items {
+				u = append(u, uint16(c.(float64)))
+			}
+			return fromUnits(u)
+		}
 		if len(o.Keys) == 1 && o.Keys[0] == "$n" {
 			b, _ := strconv.ParseUint(o.Vals["$n"].(string), 16, 64)
 			return math.Float64frombits(b)
@@ -422,6 +440,24 @@ func dEncode(x any) string {
 		return "{\"$o\":[" + strings.Join(parts, ",") + "]}"
 	case *JsError:
 		return "{\"$e\":" + dUnits(v.Kind+": "+v.Message) + "}"
+	case *Builtin:
+		return "{\"$f\":1}"
+	case *Collection:
+		parts := []string{}
+		for _, e := range v.Entries {
+			if e == nil {
+				continue
+			}
+			if v.IsMap {
+				parts = append(parts, "["+dEncode(e.K)+","+dEncode(e.V)+"]")
+			} else {
+				parts = append(parts, dEncode(e.V))
+			}
+		}
+		if v.IsMap {
+			return "{\"$m\":[" + strings.Join(parts, ",") + "]}"
+		}
+		return "{\"$set\":[" + strings.Join(parts, ",") + "]}"
 	}
 	if x != nil && reflect.TypeOf(x).Kind() == reflect.Func {
 		return "{\"$f\":1}"
@@ -528,6 +564,12 @@ impl<'a> DP<'a> {
                     self.ws(); let d = self.s[self.i]; self.i += 1; if d == b'}' { break; }
                 }
                 if es.len() == 1 && es[0].0 == "$u" { return V::Undef; }
+                if es.len() == 1 && es[0].0 == "$s" {
+                    if let V::Arr(a) = &es[0].1 {
+                        let u: Vec<u16> = a.borrow().iter().map(|c| if let V::Num(x) = c { *x as u16 } else { 0 }).collect();
+                        return s(&from_units(&u));
+                    }
+                }
                 if es.len() == 1 && es[0].0 == "$n" {
                     if let V::Str(h) = &es[0].1 { return n(f64::from_bits(u64::from_str_radix(h, 16).unwrap())); }
                 }
@@ -570,6 +612,16 @@ fn d_encode(x: &V) -> String {
         V::Fun(_) => "{\"$f\":1}".to_string(),
         V::Err(e) => format!("{{\"$e\":{}}}", d_units(&format!("{}: {}", e.kind, e.message))),
         V::Re(_) => "{\"$x\":\"rust:RegExp\"}".to_string(),
+        V::Builtin(_) => "{\"$f\":1}".to_string(),
+        V::Coll(c) => {
+            let c = c.borrow();
+            let parts: Vec<String> = c.entries.iter().flatten().map(|(k, v)| if c.is_map { format!("[{},{}]", d_encode(k), d_encode(v)) } else { d_encode(v) }).collect();
+            if c.is_map { format!("{{\"$m\":[{}]}}", parts.join(",")) } else { format!("{{\"$set\":[{}]}}", parts.join(",")) }
+        }
+        V::Sym(_) => "{\"$x\":\"rust:Symbol\"}".to_string(),
+        V::Iter(_) => "{\"$x\":\"rust:Iterator\"}".to_string(),
+        V::Buf(_) => "{\"$x\":\"rust:ArrayBuffer\"}".to_string(),
+        V::View(_) => "{\"$x\":\"rust:ByteView\"}".to_string(),
     }
 }
 

@@ -74,6 +74,12 @@ const PROBES: SampleAtom[] = [
     [{ lit: [2 ** 53 - 1, 2 ** 52 + 1, 3, -7, 2 ** 60] }, { lit: [2, 1, 0.5, -3] }],
   ],
   [
+    // Integer literals past 2^53, and the operations on integers that leave it (A5, #1313).
+    "probe:integer-literals",
+    "export function f(a: number) { let i = 9007199254740991; i++; const big = 1152921504606846976; return [i + a, big * 3 + a, 3 ** 40, 2 ** 64 + a, -0 * a, 0 * -5, -(a - a), String(big + 1), 7 % a, Infinity % a, (-8) ** (1 / 3), 0 ** -1, (-0) ** -3, 1 ** Infinity]; }",
+    [{ lit: [0, 1, 2, -1, 3, 0.5, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY] }],
+  ],
+  [
     "probe:integer-division",
     "export function f(a: number, b: number) { return [a / b, a % b, Math.floor(a / b), (a | 0) / (b | 0)]; }",
     ["int", "int"],
@@ -110,6 +116,30 @@ const PROBES: SampleAtom[] = [
     "probe:utf16-units",
     "export function f(s: string, i: number) { const c = s.slice(i, i + 1); return [s.length, c, s.charCodeAt(i), s[i], c + s.slice(i + 1, i + 2), s < '\\uffff', s.split(''), s.indexOf('\\ude00'), JSON.stringify(c), s.substring(i, i + 3).toUpperCase(), [...s].length]; }",
     [{ str: "a😀é\u{10428}", max: 4 }, "idx"],
+  ],
+  [
+    // The iterator protocol (#1313): array destructuring steps an iterator, and Set and Map are
+    // iterated in insertion order, a deleted entry skipped.
+    "probe:iteration",
+    "export function f(s: string, xs: string[]) { const [a, b, ...r] = s; const set = new Set<string>(xs); set.add(s); const had = set.has(a ?? ''); set.delete(xs[0] ?? ''); const m = new Map<string, number>(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); const out: string[] = []; for (const [k, v] of m) out.push(k + v); const [p, q] = [...set]; return [a, b, r, had, set.size, [...set], out, p, q, m.size, [...m.keys()].length]; }",
+    [
+      { str: "a😀é", max: 3 },
+      { arr: { str: "ab", max: 2 }, max: 4 },
+    ],
+  ],
+  [
+    // ArrayBuffer, DataView and Uint8Array (#1313): one buffer seen three ways, each read and
+    // write in range or a RangeError.
+    "probe:byte-views",
+    "export function f(x: number, i: number) { const buf = new ArrayBuffer(8); const v = new DataView(buf); v.setFloat64(0, x, true); const u = new Uint8Array(buf); u[i] = 300; const w = new DataView(buf, 2); return [Array.from(u), v.getFloat64(0, true), v.getFloat32(i, false), w.getInt16(i), w.getUint32(0, true), v.getInt8(i), u.length, w.byteLength, [...new Uint8Array([1, 257, -1])], String(u)]; }",
+    ["num", "idx"],
+  ],
+  [
+    // Regular expressions over UTF-16 code units (#1313): without the u flag a character past
+    // U+FFFF is two units to `.`, a class and an index; with it, one.
+    "probe:regex-units",
+    "export function f(s: string) { const m = /(.)(.)/.exec(s); return [/^.$/.test(s), s.replace(/./g, '[$&]'), s.replace(/./g, (c, i) => c.charCodeAt(0) + ':' + i), m ? [m[1], m[2], m.index] : null, s.split(/(?:)/), s.replace('é', (c, i) => i + c), s.match(/[\\uD800-\\uDBFF]/g), s.replace(/\\s+/g, '_').trim()]; }",
+    [{ str: "a😀é \u0085\ud800", max: 4 }],
   ],
   [
     "probe:caught-throw",
