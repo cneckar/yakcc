@@ -222,6 +222,37 @@ describe("an ESM module's imports and exports are in its record (#1882)", () => 
     expect(record("x.js").requests).toBeUndefined();
   });
 
+  it("records `export default <expression>` and an anonymous default function as the default export (#2128)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-"));
+    const files = {
+      "regex.js": "export default /^[0-9a-f]{8}$/i;\n",
+      "anon.js": "export default function (x) { return x + 1; }\n",
+      "named.js": "function validate(x) { return x > 0; }\nexport default validate;\n",
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const sources = Object.entries(files).map(([file, source]) => ({
+      file,
+      path: join(dir, file),
+      source,
+    }));
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir);
+    const record = (file: string) =>
+      JSON.parse(mods.find((x) => x.file === file)?.record.record ?? "{}") as Record<
+        string,
+        unknown
+      >;
+    // The expression's value is the module's binding `default`, which its statement declares.
+    expect(record("regex.js").exports).toEqual({ default: "default" });
+    expect(record("regex.js").statements).toEqual([
+      expect.objectContaining({ declares: ["default"] }),
+    ]);
+    expect(record("anon.js").exports).toEqual({ default: "default" });
+    expect(record("anon.js").statements).toEqual([
+      expect.objectContaining({ declares: ["default"] }),
+    ]);
+    expect(record("named.js").exports).toEqual({ default: "validate" });
+  });
+
   it("names each import's module and exported name; a root's uses link to its own module", () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-"));
     const files = {
