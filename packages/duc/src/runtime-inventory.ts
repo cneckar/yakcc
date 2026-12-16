@@ -21,7 +21,8 @@
  * - `host`: the test harnesses' boundary (values in a text form), outside a program's closure.
  *
  * The metric is the hand-written lines that are not `leaf` or `control`: #1516 drives it to zero.
- * `runtime-inventory.test.ts` checks that every section is classified, and that the count only falls.
+ * `runtime-inventory.test.ts` checks that every section is classified, and that the count equals a
+ * ceiling that only falls: the runtime is frozen, and nothing is added to it.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
