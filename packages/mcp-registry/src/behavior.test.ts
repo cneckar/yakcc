@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { call, loadFunction } from "./behavior.js";
+import { adapt, call, loadFunction } from "./behavior.js";
 
 describe("a candidate that returns a promise (B22 stage 2, #2023)", () => {
   it("is the failure async, and its rejection does not reach the host", async () => {
@@ -12,6 +12,28 @@ describe("a candidate that returns a promise (B22 stage 2, #2023)", () => {
     try {
       const f = loadFunction("async function f(n) { return crypto.getRandomValues(n); }", "f");
       expect(call(f, [3])).toEqual({ ok: false, error: "async" });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).toBe(0);
+    } finally {
+      process.off("unhandledRejection", count);
+    }
+  });
+
+  it("is the failure async through an adapter that runs it per element (B22 stage 1 rerun)", async () => {
+    let unhandled = 0;
+    const count = () => {
+      unhandled++;
+    };
+    process.on("unhandledRejection", count);
+    try {
+      // As bcryptjs' compare: a promise whose executor throws.
+      const f = loadFunction(
+        "function f(s) { return new Promise(function () { throw new TypeError('x'); }); }",
+        "f",
+      );
+      for (const each of ["filter", "map"] as const)
+        expect(call(adapt(f, { each }), [["a", "b"]])).toEqual({ ok: false, error: "async" });
+      expect(call(adapt(f, {}), ["a"])).toEqual({ ok: false, error: "async" });
       await new Promise((r) => setTimeout(r, 20));
       expect(unhandled).toBe(0);
     } finally {
