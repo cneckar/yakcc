@@ -243,11 +243,12 @@ describe("an ESM module's imports and exports are in its record (#1882)", () => 
         string,
         unknown
       >;
-    // A built-in stays out, as a `require` of one does.
+    // A built-in is the host's module, `node:<name>` (#2128): emit reads it there.
     expect(record("main.js").imports).toEqual([
       { local: "inc", module: "pkg@1.0.0/m.js", name: "a" },
       { local: "k", module: "pkg@1.0.0/m.js", name: "k" },
       { local: "M", module: "pkg@1.0.0/m.js", name: "*" },
+      { local: "fs", module: "node:fs", name: "default" },
     ]);
     expect(record("m.js").exports).toEqual({ a: "a", k: "k", b: "a" });
     expect(record("m.js").exportStar).toEqual(["pkg@1.0.0/n.js"]);
@@ -313,6 +314,61 @@ describe("an import of a package reads the build Node's import gives; a require,
       { local: "f", module: `dual@1.0.0/${join("esm", "index.js")}`, name: "f" },
     ]);
     expect(record("req.js").requires).toEqual({ dual: `dual@1.0.0/${join("cjs", "index.js")}` });
+  });
+});
+
+describe("an ES import of a Node built-in is in the record, as the host's module (#2128)", () => {
+  it("default and named, `node:<name>`; not among the modules it requests", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-builtin-"));
+    const source =
+      "import crypto from 'crypto';\nimport { randomFillSync } from 'node:crypto';\nexport function rng(b) { return randomFillSync(b) && crypto; }\n";
+    writeFileSync(join(dir, "rng.js"), source);
+    const [mod] = moduleImplementations(
+      "pkg@1.0.0",
+      [{ file: "rng.js", path: join(dir, "rng.js"), source }],
+      dir,
+    );
+    const record = JSON.parse(mod?.record.record ?? "{}") as Record<string, unknown>;
+    expect(record.imports).toEqual([
+      { local: "crypto", module: "node:crypto", name: "default" },
+      { local: "randomFillSync", module: "node:crypto", name: "randomFillSync" },
+    ]);
+    expect(record.requests ?? []).toEqual([]);
+  });
+});
+
+describe("a module that is its one function links what it imports where that comes from (#2128)", () => {
+  it("not to itself: date-fns's ES build, one exported function per file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-sole-"));
+    const files: Record<string, string> = {
+      "toDate.js": "export function toDate(x) { return x + 1; }\n",
+      "normalize.js":
+        'import { toDate } from "./toDate.js";\nexport function normalize(y) { return toDate(y) * 2; }\n',
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const modules = moduleImplementations(
+      "pkg@1.0.0",
+      Object.entries(files).map(([file, source]) => ({ file, path: join(dir, file), source })),
+      dir,
+    );
+    const of = (file: string) => modules.find((m) => m.file === file);
+    const [root] = rootImplementations(
+      [
+        {
+          name: {
+            id: "normalize.js#normalize",
+            file: "normalize.js",
+            name: "normalize",
+            callees: ["toDate"],
+          } as unknown as NamedSource["name"],
+          source: files["normalize.js"] as string,
+        },
+      ],
+      modules,
+    );
+    const links = new Map(root?.row.links.map((l) => [l.symbol, l.spec]));
+    expect(links.get("toDate")).toBe(of("toDate.js")?.row.specHash);
+    expect(links.get("toDate")).not.toBe(root?.row.specHash);
   });
 });
 
