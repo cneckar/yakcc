@@ -197,7 +197,7 @@ export const LOCKS = [
   ["yarn.lock", "yarn", ["install", "--frozen-lockfile"]],
 ];
 
-function tail(s, n = 3000) {
+function tail(s, n = 12000) {
   return s.length <= n ? s : s.slice(-n);
 }
 
@@ -211,7 +211,9 @@ export function installAndTest(dir, root, lock, cache = `${dir}.tools/cache`) {
   const r = {};
   const env = { ...process.env, CI: "1", GIT_LFS_SKIP_SMUDGE: "1" };
   for (const k of Object.keys(env))
-    if (/TOKEN|SECRET|KEY|PASSWORD|GH_|GITHUB_/i.test(k)) delete env[k];
+    // No secrets, and none of this session's git configuration: dropping one GIT_CONFIG_KEY_n
+    // without its GIT_CONFIG_COUNT leaves git unable to start in the project's own scripts.
+    if (/TOKEN|SECRET|KEY|PASSWORD|GH_|GITHUB_|^GIT_CONFIG_/i.test(k)) delete env[k];
   const pm = lock[1];
   const prefix = `${dir}.tools`;
   try {
