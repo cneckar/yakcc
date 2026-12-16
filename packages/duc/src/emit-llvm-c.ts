@@ -21,8 +21,8 @@
  * refused one: there is no boxed value to fall back on. Each atom is also exported under its C
  * name with the C calling convention of its signature (`CSignature`), as the compiled C exports it.
  */
-import { bodyPathOf, joinOwners, sidePath } from "./line-form.js";
 import { liftAtom } from "./lift.js";
+import { bodyPathOf, joinOwners, sidePath } from "./line-form.js";
 import { ecmaScriptView } from "./ops.js";
 import { loweringView } from "./ordering.js";
 import { paramIndex } from "./params.js";
@@ -220,8 +220,7 @@ const internal = (name: string): string => `@"c.${name}"`;
 const external = (name: string): string => `@"${name}"`;
 /** A static's symbol: a unit's own (`unit:name`) is the module's; a C global of external linkage
  * (a key with no unit) is its C name, which other objects link. */
-const staticSymbol = (key: string): string =>
-  key.includes(":") ? `@"s.${key}"` : `@"${key}"`;
+const staticSymbol = (key: string): string => (key.includes(":") ? `@"s.${key}"` : `@"${key}"`);
 
 /** An atom's own parameter and result types, from its TypeScript's declaration. */
 function headerOf(source: string): Header {
@@ -1908,8 +1907,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   else if (resultValue === undefined) {
     emit("call void @llvm.trap()");
     emit("unreachable");
-  }
-  else if (header.result === "i128") {
+  } else if (header.result === "i128") {
     const k = atom.signature?.ret;
     const w = KIND_BITS[k ?? ""] ?? 127;
     if (bitsOfValue(resultValue) > w)

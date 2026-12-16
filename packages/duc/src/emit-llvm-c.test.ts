@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { canRun } from "./__fixtures__/native-harness.js";
-import { emitFreestandingC, type RaisedCAtom } from "./emit-llvm-c.js";
+import { type RaisedCAtom, emitFreestandingC } from "./emit-llvm-c.js";
 import { raise } from "./raise.js";
 
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
@@ -46,8 +46,21 @@ const SAMPLES: Readonly<Record<string, readonly string[]>> = {
   u16: ["0", "5", "65535"],
   i32: ["0", "1", "-1", "7", "-13", "100", "2147483647", "(-2147483647-1)", "65536", "-100000"],
   u32: ["0u", "1u", "7u", "31u", "33u", "4294967295u", "2147483648u", "100000u"],
-  i64: ["0ll", "1ll", "-1ll", "123456789012ll", "(-9223372036854775807ll-1)", "9223372036854775807ll"],
-  u64: ["0ull", "1ull", "18446744073709551615ull", "9223372036854775808ull", "0x9E3779B97F4A7C15ull"],
+  i64: [
+    "0ll",
+    "1ll",
+    "-1ll",
+    "123456789012ll",
+    "(-9223372036854775807ll-1)",
+    "9223372036854775807ll",
+  ],
+  u64: [
+    "0ull",
+    "1ull",
+    "18446744073709551615ull",
+    "9223372036854775808ull",
+    "0x9E3779B97F4A7C15ull",
+  ],
   f64: ["0.0", "-0.0", "1.5", "-2.75", "1e300", "3.0e9", "-7.0", "0.1", "1.8e19", "-9.1e18"],
 };
 const PRINT: Readonly<Record<string, [string, string]>> = {
@@ -175,8 +188,8 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
       2 ** 130,
       2 ** 200 * 1.25,
       1e300,
-      9007199254740993,
-      123456789012345678901234567890,
+      2 ** 53 + 2,
+      1.2345678901234568e29,
     ];
     const lines = xs.map((x, i) =>
       [
@@ -214,6 +227,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
 function hexFloat(s: string): number {
   const m = /^(-?)0x([01])\.?([0-9a-f]*)p([+-]\d+)$/.exec(s);
   if (m === null) throw new Error(`not a %a float: ${s}`);
-  const frac = m[3] === "" ? 0 : Number.parseInt(m[3] as string, 16) / 16 ** (m[3] as string).length;
+  const frac =
+    m[3] === "" ? 0 : Number.parseInt(m[3] as string, 16) / 16 ** (m[3] as string).length;
   return (m[1] === "-" ? -1 : 1) * (Number(m[2]) + frac) * 2 ** Number(m[4]);
 }
