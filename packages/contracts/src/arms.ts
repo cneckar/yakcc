@@ -22,6 +22,12 @@ import { findProjectRc } from "./network-mode.js";
 export const ARM_SETTINGS = {
   /** `yakcc_find_modules` asks once when it cannot decide (#2023, not adopted in the lab). */
   asks: false as boolean,
+  /**
+   * The tools check what a session claims about a candidate it turns down (#2129): a
+   * `behaviour-differs` report with an input is answered with what the candidate returns there, and
+   * a candidate that fails an example shows what it returned beside what was expected.
+   */
+  checkClaims: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -30,6 +36,7 @@ export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof 
 export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   default: {},
   "asks-on": { asks: true },
+  "check-claims": { checkClaims: true },
 };
 
 /**
