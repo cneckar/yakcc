@@ -13,7 +13,7 @@
 //   node harness/run.mjs --requests                 the pull requests' texts → step2/requests.jsonl
 //   node harness/run.mjs --plan --model <m> --seed <n>   the run plan → step4/plan.json
 //   node harness/run.mjs --dry-run <owner/repo#N>   both arms on one task outside the plan
-//   node harness/run.mjs --run [--concurrency 2] [--max-dollars 40]
+//   node harness/run.mjs --run [--shard i/n] [--max-dollars 40]   (one process per shard)
 // Rows are appended as sessions finish, so a stopped run resumes.
 process.env.TZ = "UTC";
 
@@ -444,14 +444,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const plan = JSON.parse(readFileSync(planFile, "utf8"));
     const requests = new Map(readRows(requestsFile).map((r) => [`${r.repo}#${r.number}`, r]));
     const byKey = new Map(pickedTasks().map((t) => [key(t), t]));
-    const items = plan.tasks.map((p) => ({
-      task: byKey.get(p.task),
-      request: requests.get(p.task),
-      model: plan.model,
-      arms: plan.order[p.task],
-    }));
+    // Setup and checks block (spawnSync), so tasks in one process do not overlap: run side by side
+    // as shards, one process each (`--shard 0/2` and `--shard 1/2`), appending to the same file.
+    const [shard, shards] = arg("shard", "0/1").split("/").map(Number);
+    const items = plan.tasks
+      .map((p) => ({
+        task: byKey.get(p.task),
+        request: requests.get(p.task),
+        model: plan.model,
+        arms: plan.order[p.task],
+      }))
+      .filter((_, i) => i % shards === shard);
     const out = join(bench, "results", `${plan.model}.jsonl`);
     mkdirSync(dirname(out), { recursive: true });
-    await runAll(items, out, Number(arg("concurrency", "2")), Number(arg("max-dollars", "40")));
+    await runAll(items, out, 1, Number(arg("max-dollars", "40")));
   }
 }
