@@ -1,0 +1,17 @@
+{
+  "name": "@yakcc-bench/b3v2",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "B3 v2 (DEC-BENCH-B3-V2-001): reuse measured on real pull requests where there is something to reuse.",
+  "notes": [
+    "Not in the pnpm workspace. Install: npm --prefix bench/B3v2 ci",
+    "ts-morph: classify.mjs (§3) parses each task's merged diff."
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "ts-morph": "28.0.0"
+  }
+}
