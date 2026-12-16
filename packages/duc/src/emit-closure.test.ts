@@ -365,7 +365,7 @@ int main(void) {
     ).toBeUndefined();
   });
 
-  it("ts defines the C value leaves a closure calls, and still refuses memory (#2130 ask 5)", async () => {
+  it("ts defines the C value leaves a closure calls, and still refuses a system call (#2130 ask 5)", async () => {
     // zlib's compressBound as raised: uLong arithmetic through the fixed-width value leaves.
     const g = liftAtom(
       "function compressBound(sourceLen) { return __ykU64(__ykU64(__ykU64(__ykU64(sourceLen + ((sourceLen >> __ykNumToBig(12)))) + ((sourceLen >> __ykNumToBig(14)))) + ((sourceLen >> __ykNumToBig(25)))) + __ykU64(__ykNumToBig(13))); }",
@@ -395,21 +395,58 @@ int main(void) {
       expect(() => emitClosure(closure, target)).toThrow(
         /__ykNumToBig, __ykU64, which this backend/,
       );
-    // Memory beside a value leaf: refused, naming only what it does not define.
-    const mixed = liftAtom("function peek(p) { return __ykU64(__ykLoad64(p)); }");
+    // A system call beside a value leaf and memory: refused, naming only what it does not define.
+    const mixed = liftAtom(
+      "function sys(p) { return __ykU64(__ykLoad64(p)) + __yk_syscall(__ykNumToBig(39)); }",
+    );
     expect(() =>
-      emitClosure({ atoms: [{ name: "peek", graph: mixed }], exports: ["peek"] }, "ts"),
-    ).toThrow(/^ts: peek calls the leaf function __ykLoad64, which this backend does not define/);
+      emitClosure({ atoms: [{ name: "sys", graph: mixed }], exports: ["sys"] }, "ts"),
+    ).toThrow(/^ts: sys calls the leaf function __yk_syscall, which this backend does not define/);
   });
 
-  it("a source backend refuses a closure that calls a leaf function, naming it (#1852)", () => {
-    // A raised C function's memory and statics: the leaves are the host's, and a source file has
-    // none, so it would call names it never defines. llvm defines them.
+  it("ts runs a C closure's memory and statics; the other source backends refuse them (#1852, #2130)", async () => {
+    // A raised C function's memory and statics. TypeScript defines them from the memory model the
+    // evidence runs on (#2130 ask 5); Python, Go and Rust do not yet, and llvm defines them.
     const g = liftAtom(
       'function take(k) { const p = __ykStatic("t.c:next"); const t = __ykLoad32(p); __ykStore32(p, t + k); return t; }',
     );
     const closure: GraphClosure = { atoms: [{ name: "take", graph: g }], exports: ["take"] };
-    for (const target of ["ts", "python", "go", "rust"] as const)
+    // Without the static's definition, ts refuses, naming it, rather than guess its initial value.
+    expect(() => emitClosure(closure, "ts")).toThrow(
+      /^ts: the static t\.c:next has no definition in the closure's units/,
+    );
+    const defined: GraphClosure = {
+      ...closure,
+      statics: new Map([
+        ["t.c:next", { size: 4, align: 4, init: [{ offset: 0, kind: "i32", value: 5 }] }],
+      ]),
+    };
+    const [file] = emitClosure(defined, "ts");
+    const dir = written("ts", [{ path: "take.mjs", contents: String(file?.contents) }]);
+    const m = (await import(pathToFileURL(join(dir, "take.mjs")).href)) as {
+      take(k: number): number;
+    };
+    // Each call returns the static and adds to it, as the C does.
+    expect([m.take(1), m.take(2), m.take(0)]).toEqual([5, 6, 8]);
+    // A pointer parameter takes bytes the caller copies in (ykBytes), and what the function
+    // writes is read back out (ykRead).
+    const bump = liftAtom(
+      "function bump(p, n) { let s = 0; for (let i = 0; i < n; i++) { const b = __ykLoad8(p + i); s = s + b; __ykStore8(p + i, b + 1); } return s; }",
+    );
+    const [bumped] = emitClosure(
+      { atoms: [{ name: "bump", graph: bump }], exports: ["bump"] },
+      "ts",
+    );
+    const bdir = written("ts", [{ path: "bump.ts", contents: String(bumped?.contents) }]);
+    const b = (await import(pathToFileURL(join(bdir, "bump.ts")).href)) as {
+      bump(p: number, n: number): number;
+      ykBytes(bytes: readonly number[]): number;
+      ykRead(p: number, n: number): Uint8Array;
+    };
+    const p = b.ykBytes([1, 2, 250]);
+    expect(b.bump(p, 3)).toBe(253);
+    expect([...b.ykRead(p, 3)]).toEqual([2, 3, 251]);
+    for (const target of ["python", "go", "rust"] as const)
       expect(() => emitClosure(closure, target)).toThrow(
         new RegExp(
           `^${target}: take calls the leaf functions __ykLoad32, __ykStatic, __ykStore32, which this backend does not define`,
@@ -418,8 +455,13 @@ int main(void) {
     // In a closure inside it too.
     const inner = liftAtom("function outer(p) { const f = () => __ykLoad8(p); return f(); }");
     expect(() =>
-      emitClosure({ atoms: [{ name: "outer", graph: inner }], exports: ["outer"] }, "ts"),
+      emitClosure({ atoms: [{ name: "outer", graph: inner }], exports: ["outer"] }, "python"),
     ).toThrow(/outer calls the leaf function __ykLoad8,/);
+    // What the C library's startup sets is not there without it: refused, not run on zeros.
+    const errno = liftAtom('function err() { return __ykLoad32(__ykStatic("__libc")); }');
+    expect(() =>
+      emitClosure({ atoms: [{ name: "err", graph: errno }], exports: ["err"] }, "ts"),
+    ).toThrow(/^ts: the closure reads what the C library's startup sets/);
     // A closure with no leaf call is lowered as before.
     expect(
       emitClosure(

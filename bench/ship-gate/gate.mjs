@@ -3498,6 +3498,47 @@ const STEPS = [
     },
   },
   {
+    id: "emit-c-ts-memory",
+    part: 3,
+    issue: 2130,
+    needs: ["init"],
+    what: "`yakcc emit --target ts` of a shaved C function that reads its caller's buffer and a static table writes TypeScript that runs: the bytes go in through ykBytes",
+    async run() {
+      // #2130 ask 5: the TypeScript backend defines C's memory and statics from the memory model
+      // the evidence runs on, so a C function that reads memory runs from JavaScript.
+      mkdirSync(join(project, "src-cmem"), { recursive: true });
+      writeFileSync(
+        join(project, "src-cmem", "wsum.c"),
+        "#include <stddef.h>\n#include <stdint.h>\nstatic const uint8_t weights[4] = {1, 3, 7, 9};\n/* The bytes' sum, each weighted by its position modulo 4. */\nuint32_t weighted_sum(const uint8_t *buf, size_t len) {\n  uint32_t s = 0;\n  for (size_t i = 0; i < len; i++) s += buf[i] * weights[i & 3];\n  return s;\n}\n",
+      );
+      const shaved = yakcc(["shave", "src-cmem/wsum.c", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const listed = yakcc(["roots", "wsum.c", "--json"]);
+      let root;
+      try {
+        const j = JSON.parse(listed.out);
+        root = (Array.isArray(j) ? j : j.roots)?.find((r) => r.name === "weighted_sum")?.graphRoot;
+      } catch {
+        return { ok: false, detail: tail(listed.out, 2) };
+      }
+      if (!root) return { ok: false, detail: "weighted_sum has no root" };
+      const out = join(project, "out-cmem");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const file = join(out, "closure.ts");
+      // "hello": 104*1 + 101*3 + 108*7 + 108*9 + 111*1.
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${file}`)}); const b = new TextEncoder().encode("hello"); console.log(m.weighted_sum(m.ykBytes(b), BigInt(b.length)));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "2246",
+        detail: `weighted_sum("hello") prints ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "roots-raised",
     part: 3,
     issue: 1819,

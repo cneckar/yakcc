@@ -834,7 +834,8 @@ describe("a raised unit's roots in the catalog (#1819, DEC-CLI-SHAVE-RAISED-ROOT
     const file = join(dir, "sum.c");
     writeFileSync(
       file,
-      // No memory: the TypeScript backend defines C's value leaves but not memory (#1852, #2130).
+      // Values only; TypeScript defines C's memory and statics too since #2130, refusing only a
+      // closure that needs the C library's startup.
       "/* The sum 0 + 1 + ... + n. */\nunsigned sum_to(unsigned n) { return n == 0 ? 0u : n + sum_to(n - 1); }\nunsigned use_sum(unsigned n) { return sum_to(n) + 1u; }\n",
     );
     const registryPath = join(dir, "registry.sqlite");
