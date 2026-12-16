@@ -267,3 +267,21 @@ Validator's `merge`, as Babel ships it, with `_typeof` known by its graph, write
 argument and nothing else. The probe that resolves `isURL`'s callee to `merge`'s atom, and the run
 on copies, come next.
 
+### Rule 7, linked atoms: a function its module makes (2026-12-16)
+
+A shaved module is one atom, and its functions are closure nodes of its graph. Each function's
+first parameters are what it captures from the module: module state. `purityOf` takes them as
+`captures`:
+- a capture may only be called, with a summary the caller establishes;
+- a capture read as data, or written, fails.
+
+A module binding the module reassigns lives in a cell. Babel's `_typeof` reassigns itself, so
+`merge` captures `_typeof`'s cell and calls its `.value`. Such a cell is accepted when every write
+of it in the module's own graph is of one known helper; the helper's own rewrite of itself keeps
+its results. The helper table now also knows each helper as a function a module makes (its
+captures, the cell, give it another graph). `arguments[i]` is the function's i-th own parameter,
+after its captures.
+
+On validator 13.15's `util/merge.js` as one module, `merge`, with `_typeof` reached through its
+cell, writes its first argument and nothing else.
+
