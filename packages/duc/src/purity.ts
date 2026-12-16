@@ -39,12 +39,40 @@ const READ = /^\??\.([^=]+)$/;
 const isCall = (label: string | undefined): boolean =>
   label === "CallExpression" || label === "CallExpression?.";
 
-/** Which argument objects a function graph may write, or why that is not established. */
-export function purityOf(g: DucGraph, resolveCallee: CalleeResolver): Purity {
+/**
+ * A function made inside a module (a closure node of the module's graph): its first `count`
+ * parameters are what it captures, module state, and `called` gives the summary of each it calls
+ * (a function of the module: a known helper, or one that passed).
+ */
+export interface Captures {
+  readonly count: number;
+  readonly called: ReadonlyMap<number, CallSummary>;
+  /**
+   * Captures that are a module binding's cell (a binding the module reassigns, as Babel's `_typeof`
+   * reassigns itself): its `.value` is a function with this summary, read only to call it.
+   */
+  readonly cells?: ReadonlyMap<number, CallSummary>;
+}
+
+/**
+ * Which argument objects a function graph may write, or why that is not established. With
+ * `captures`, the writes are numbered by the function's own parameters, after its captures; a
+ * capture it reads other than to call it, or writes, is module state, and fails.
+ */
+export function purityOf(
+  g: DucGraph,
+  resolveCallee: CalleeResolver,
+  captures: Captures = { count: 0, called: new Map() },
+): Purity {
   try {
     const writes = new Set<number>();
-    analyse(g, new Map(), resolveCallee, writes);
-    return { pure: true, writes: [...writes].sort((a, b) => a - b) };
+    analyse(g, new Map(), resolveCallee, writes, captures);
+    if ([...writes].some((w) => w < captures.count))
+      return { pure: false, reason: "writes an object it captures (module state)" };
+    return {
+      pure: true,
+      writes: [...writes].map((w) => w - captures.count).sort((a, b) => a - b),
+    };
   } catch (e) {
     if (e instanceof Impure) return { pure: false, reason: e.message };
     throw e;
@@ -60,15 +88,12 @@ function analyse(
   outer: ReadonlyMap<number, ReadonlySet<string>>,
   resolveCallee: CalleeResolver,
   writes: Set<number>,
+  captures: Captures = { count: 0, called: new Map() },
 ): void {
   // An async function or a generator suspends: what runs between its steps is not its own.
   if (g.mode !== undefined) throw new Impure(`is ${g.mode}`);
   const producer = new Map<ValueId, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v as ValueId, n);
-  const params = g.nodes
-    .filter((n) => n.kind === "param-source")
-    .map((n) => Number.parseInt(n.label ?? "", 10));
-  const allParams = (): string[] => params.map((i) => `p${i}`);
 
   const origins = new Map<ValueId, Set<string>>();
   const of = (v: ValueId | undefined): ReadonlySet<string> =>
@@ -87,9 +112,12 @@ function analyse(
         changed = true;
       }
   };
-  /** A value read from `x`: its objects' origins, `arguments` read as every parameter. */
+  /**
+   * A value read from `x`: its objects' origins, `arguments` read as any argument (`p*`). Its
+   * arguments are numbered after its captures: `arguments[0]` is its first own parameter.
+   */
   const readFrom = (x: ReadonlySet<string>): string[] =>
-    [...x].flatMap((o) => (o === "args" ? allParams() : [o]));
+    [...x].flatMap((o) => (o === "args" ? ["p*"] : [o]));
 
   while (changed) {
     changed = false;
@@ -139,7 +167,10 @@ function analyse(
         const index = key?.kind === "literal-source" ? Number(key.label) : Number.NaN;
         const recv = of(ins[0]);
         for (const o of recv)
-          add(out, o !== "args" ? [o] : Number.isInteger(index) ? [`p${index}`] : allParams());
+          add(
+            out,
+            o !== "args" ? [o] : Number.isInteger(index) ? [`p${captures.count + index}`] : ["p*"],
+          );
       } else if (label.startsWith("object:") || label === "ArrayLiteral") add(out, ["own"]);
       else if (label === "js.or" || label === "js.and" || label === "js.nullish")
         for (const v of ins) add(out, of(v));
@@ -166,6 +197,7 @@ function analyse(
         }
         continue;
       }
+      if (o === "p*") throw new Impure(`${what} writes an argument it does not name`);
       throw new Impure(`${what} writes ${o === "args" ? "arguments" : `a ${o} object`}`);
     }
   };
@@ -213,6 +245,35 @@ function analyse(
     }
   }
 
+  // A capture is module state: called, never read as data.
+  for (const n of g.nodes) {
+    if (n.kind !== "param-source") continue;
+    const i = Number.parseInt(n.label ?? "", 10);
+    if (!(i < captures.count)) continue;
+    const v = n.outputs[0] as ValueId;
+    const cell = captures.cells?.has(i) === true;
+    // A cell's `.value`, read to call it (directly, or through a comma).
+    const calledOnly = (x: ValueId): boolean =>
+      !g.obs.includes(x) &&
+      g.nodes.every((m) =>
+        (m.order === 1 ? m.inputs.slice(0, -1) : m.inputs).every(
+          (y, k) =>
+            y !== x ||
+            (k === 0 && m.kind === "op" && isCall(m.label)) ||
+            (m.kind === "op" && m.label === "," && calledOnly(m.outputs[0] as ValueId)),
+        ),
+      );
+    const asData = g.nodes.some((m) =>
+      (m.order === 1 ? m.inputs.slice(0, -1) : m.inputs).some(
+        (x, k) =>
+          x === v &&
+          !(!cell && k === 0 && m.kind === "op" && isCall(m.label)) &&
+          !(cell && k === 0 && m.label === ".value" && calledOnly(m.outputs[0] as ValueId)),
+      ),
+    );
+    if (asData || g.obs.includes(v))
+      throw new Impure(`reads the value it captures as ${i} (module state), which may change`);
+  }
   for (const n of g.nodes) {
     const label = n.label ?? "";
     const ordered = n.order === 1;
@@ -243,6 +304,29 @@ function analyse(
       continue;
     }
     if (!isCall(label)) continue;
+    // The callee through commas: a capture, or a capture's cell's `.value`.
+    let calleeNode = producer.get(ins[0] as ValueId);
+    for (let d = 0; calleeNode?.kind === "op" && calleeNode.label === "," && d < 8; d++)
+      calleeNode = producer.get(calleeNode.inputs[calleeNode.inputs.length - 1] as ValueId);
+    const viaCell =
+      calleeNode?.kind === "op" && calleeNode.label === ".value"
+        ? producer.get(calleeNode.inputs[0] as ValueId)
+        : undefined;
+    const source = viaCell ?? calleeNode;
+    const capture =
+      source?.kind === "param-source" ? Number.parseInt(source.label ?? "", 10) : Number.NaN;
+    if (capture < captures.count) {
+      const summary =
+        viaCell !== undefined ? captures.cells?.get(capture) : captures.called.get(capture);
+      if (summary === undefined)
+        throw new Impure(`calls the function it captures as ${capture}, which is not established`);
+      const args = ins.slice(1);
+      for (const a of args)
+        if (of(a).has("fn"))
+          throw new Impure("passes a function it makes to a function it captures");
+      for (const j of summary.writes) written(args[j], `its capture ${capture} (argument ${j})`);
+      continue;
+    }
     const chain = calleeChain(ins[0] as ValueId);
     if (chain === undefined) throw new Impure("calls a value it does not resolve to a free name");
     const summary = resolveCallee(chain.symbol, chain.path);

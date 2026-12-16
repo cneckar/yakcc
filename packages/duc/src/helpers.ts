@@ -62,7 +62,14 @@ function table(): Map<string, KnownHelper> {
   if (byIdentity !== undefined) return byIdentity;
   const map = new Map<string, KnownHelper>();
   for (const { sources, ...helper } of HELPERS)
-    for (const source of sources) map.set(packGraph(liftAtom(source)).identity, helper);
+    for (const source of sources) {
+      map.set(packGraph(liftAtom(source)).identity, helper);
+      // As a function a module makes (a closure node of the module's graph), where a helper that
+      // reassigns its own binding (`_typeof`) captures that binding's cell: another graph.
+      const module = liftAtom(`${source}\nexports.__yakccHelper = ${helper.name};\n`);
+      const made = module.nodes.find((n) => n.closure !== undefined && n.name === helper.name);
+      if (made?.closure !== undefined) map.set(packGraph(made.closure).identity, helper);
+    }
   byIdentity = map;
   return map;
 }
