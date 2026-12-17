@@ -75,6 +75,14 @@ export const WATCHES = [
       "packages/compile/src/emit-root.test.ts",
     ],
   },
+  // The C front end writes the text of the shaved libraries under atoms/, which these two compare
+  // with a fresh shave of musl and of ICU (#2181 dropped an empty line from every function and
+  // turned four files red on 2026-12-17). About a minute together; V8's two (20 minutes) are the
+  // nightly's.
+  {
+    files: /^packages\/duc\/src\/raise-c\.ts$/,
+    tests: ["packages/duc/src/atoms-libc.test.ts", "packages/duc/src/atoms-icu-case.test.ts"],
+  },
   // This selection itself (#2131).
   { files: /^scripts\/pr-tests(\.test)?\.mjs$/, tests: ["scripts/pr-tests.test.mjs"] },
 ];
