@@ -1569,6 +1569,11 @@ let unitStaticMember: (record: string, member: string) => ClangNode | undefined 
 let unitLayout: LayoutResolver = () => undefined;
 // Whether the unit is parsed with -mlong-double-64 (long double is IEEE double).
 let unitLongDouble64 = false;
+/**
+ * Whether the unit's target is ILP32 (32-bit arm, i386): a pointer and a long are 4 bytes, where
+ * every other target here is LP64.
+ */
+let unitPointer32 = false;
 /** The unit's enumeration constants, by name (UnitTypes.enumValue). */
 let unitEnumValue: (name: string, id?: string) => bigint | undefined = () => undefined;
 /** The unit's classes (UnitTypes.cxx). */
@@ -2006,6 +2011,9 @@ function parseType(spelled: string, depth = 0): CType {
     }
   }
   const builtin = BUILTIN[raw];
+  // (ILP32: a long is 4 bytes, as a pointer is; a long long is still 8.)
+  if (unitPointer32 && builtin !== undefined && /^(?:signed |unsigned )?long(?: int)?$/.test(raw))
+    return { k: builtin.k === "u64" ? "u32" : "i32" };
   if (builtin !== undefined) return builtin;
   if (/^(struct|union|class) /.test(raw)) {
     // (An enumeration a layout's field spells with a class's tag, `class StandardPlural::Form`:
@@ -2240,8 +2248,9 @@ function sizeOf(t: CType): number {
     case "i64":
     case "u64":
     case "f64":
-    case "ptr":
       return 8;
+    case "ptr":
+      return unitPointer32 ? 4 : 8;
     case "i128":
     case "u128":
       return 16;
@@ -2324,6 +2333,9 @@ function convert(e: string, from: CType, to: CType): string {
   }
   // A pointer is an address (an integer below 2^53); to and from integers, its value. The high
   // addresses (MAP_FAILED, (void *)-1) are negative, whatever integer type they came from.
+  // (ILP32: an address is the integer's low 32 bits, unsigned, as a load of one reads it back.)
+  if (to.k === "ptr" && unitPointer32)
+    return wide(from) ? `(__ykBigToI32(${e}) >>> 0)` : from.k === "ptr" ? e : `(${e} >>> 0)`;
   if (to.k === "ptr") return wide(from) ? `__ykBigToF64(__ykI64(${e}))` : e;
   if (from.k === "ptr") {
     if (to.k === "i64") return `__ykNumToBig(${e})`;
@@ -2676,6 +2688,8 @@ export interface UnitTypes {
   readonly static?: (decl: ClangNode, fn?: string, dynamic?: boolean) => string | undefined;
   /** The unit is parsed with clang's -mlong-double-64: long double is double. */
   readonly longDouble64?: boolean;
+  /** The unit's target is ILP32: a pointer and a long are 4 bytes. */
+  readonly pointer32?: boolean;
   /** An enumeration constant's value, by its name (one scope in C; ids differ between dumps). */
   /** An enumeration constant's value, by its declaration's id when known (C++'s scoped
    * enumerations reuse names: `state::FILE`, `scheme::FILE`), else by its name. */
@@ -3138,7 +3152,7 @@ function loadAt(a: string, t: CType): string {
     case "bool":
       return `(__ykLoad8(${a}) !== 0)`;
     case "ptr":
-      return `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
+      return unitPointer32 ? `(__ykLoad32(${a}) >>> 0)` : `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
     // (A 128-bit integer, a bigint: its two 64-bit halves, the low one first.)
     case "u128":
     case "i128":
@@ -3170,7 +3184,9 @@ function storeAt(a: string, t: CType, v: string): string {
     case "bool":
       return `(__ykStore8(${a}, (${v}) ? 1 : 0) !== 0)`;
     case "ptr":
-      return `__ykBigToF64(__ykI64(__ykStore64(${a}, __ykNumToBig(${v}))))`;
+      return unitPointer32
+        ? `(__ykStore32(${a}, ${v}) >>> 0)`
+        : `__ykBigToF64(__ykI64(__ykStore64(${a}, __ykNumToBig(${v}))))`;
     case "u128":
     case "i128":
       return `((p, x) => (__ykStore64(p, x & 0xffffffffffffffffn), __ykStore64(p + 8, (x >> 64n) & 0xffffffffffffffffn), x))(${a}, ${v})`;
@@ -3243,7 +3259,8 @@ function cStringUnits(literal: string): { kind: "u8" | "u16" | "u32"; values: nu
 }
 
 /** The element kind the data leaf lays out (little-endian): C's scalar kinds. */
-const dataKind = (t: CType): string => (t.k === "ptr" ? "u64" : t.k === "bool" ? "u8" : t.k);
+const dataKind = (t: CType): string =>
+  t.k === "ptr" ? (unitPointer32 ? "u32" : "u64") : t.k === "bool" ? "u8" : t.k;
 
 /** An array's innermost element type (an array of arrays' scalars). */
 const elementOf = (t: CType): CType => (t.k === "arr" ? elementOf(t.of) : t);
@@ -3646,10 +3663,11 @@ export function raiseCFunction(
   resolveGlobal: GlobalResolver = () => undefined,
   types: UnitTypes = {},
 ): string {
-  const saved = [unitTypedef, unitLayout, unitLongDouble64] as const;
+  const saved = [unitTypedef, unitLayout, unitLongDouble64, unitPointer32] as const;
   unitTypedef = types.typedef ?? (() => undefined);
   unitLayout = types.layout ?? (() => undefined);
   unitLongDouble64 = types.longDouble64 === true;
+  unitPointer32 = types.pointer32 === true;
   const savedEnum = [unitEnumValue, unitOffsetOf, unitCxx] as const;
   unitCxx = types.cxx;
   unitEnumValue = types.enumValue ?? (() => undefined);
@@ -3786,7 +3804,7 @@ export function raiseCFunction(
     }
     return source;
   } finally {
-    [unitTypedef, unitLayout, unitLongDouble64] = saved;
+    [unitTypedef, unitLayout, unitLongDouble64, unitPointer32] = saved;
     [unitEnumValue, unitOffsetOf, unitCxx] = savedEnum;
     unitAsmText = savedAsm;
     raisingFn = savedFn;
@@ -5427,7 +5445,8 @@ function raiseBody(
           const size = ta.to.k === "void" ? 1 : sizeOf(ta.to);
           const d =
             size === 1 ? `(${expr(a)} - ${expr(b)})` : `((${expr(a)} - ${expr(b)}) / ${size})`;
-          return `__ykNumToBig(${d})`;
+          // (A ptrdiff_t: a long, 4 bytes on an ILP32 target.)
+          return wide(typeOf(e)) ? `__ykNumToBig(${d})` : `(${d} | 0)`;
         }
         return arith(op, expr(a), expr(b), typeOf(e), tb);
       }
@@ -6768,13 +6787,17 @@ function raiseBody(
       return { prepare: "", get: read(p), set: (v) => write(p, v) };
     }
     if (cat === "lvalue" && t.k === "rec") {
-      // (aarch64: a record of 32 bytes, its first word the cursor.)
-      if (sizeOf(t) < 8)
-        throw new RaiseCError("a va_list narrower than an address (a 32-bit target's)");
+      // (aarch64: a record of 32 bytes; 32-bit arm: one of a pointer. Its first word the cursor.)
+      const word: CType = { k: "ptr", to: { k: "void" } };
+      if (sizeOf(t) < sizeOf(word)) throw new RaiseCError("a va_list narrower than an address");
       const p = place(n);
       if (p.k !== "mem") throw new RaiseCError("a va_list record not in memory");
       const a = temp({ k: "f64" });
-      return { prepare: `(${a} = ${p.addr}), `, ...inWord(a) };
+      return {
+        prepare: `(${a} = ${p.addr}), `,
+        get: loadAt(a, word),
+        set: (v) => storeAt(a, word, v),
+      };
     }
     // (x86-64: the address of the list's element, the array decayed, or a parameter's pointer.)
     const a = temp({ k: "f64" });
@@ -9305,6 +9328,19 @@ function shaveUnit(
           stdio: ["ignore", "pipe", "ignore"],
         });
   const large = preprocessed === undefined || preprocessed.length > 200_000;
+  // (A target other than the host's may be ILP32: 32-bit arm, i386. Asked of clang.)
+  const pointer32 =
+    args.some((a) => /^(?:--target=|-target$|--target$|-m32$|-arch$)/.test(a)) &&
+    /#define __SIZEOF_POINTER__ 4\b/.test(
+      execFileSync(
+        clang,
+        [...args, "-dM", "-E", "-x", /\+\+$/.test(clang) ? "c++" : "c", "/dev/null"],
+        {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        },
+      ),
+    );
   const indexed = large ? indexUnit(clang, args, file) : undefined;
   // The unit's LLVM IR, once, when a constexpr constant's value is needed (constexprValue).
   let globalsIR: Map<string, string> | undefined;
@@ -12710,10 +12746,18 @@ function shaveUnit(
   // Statics another unit uses and this one defines (first: the functions their initializers
   // name in this unit are then raised with the rest).
   if (defineStatics.length > 0) {
-    const saved = [unitTypedef, unitLayout, unitLongDouble64, unitEnumValue, unitOffsetOf] as const;
+    const saved = [
+      unitTypedef,
+      unitLayout,
+      unitLongDouble64,
+      unitEnumValue,
+      unitOffsetOf,
+      unitPointer32,
+    ] as const;
     unitTypedef = typedef;
     unitLayout = layout;
     unitLongDouble64 = args.includes("-mlong-double-64");
+    unitPointer32 = pointer32;
     unitEnumValue = enumValue;
     unitOffsetOf = offsetOf;
     try {
@@ -12730,7 +12774,8 @@ function shaveUnit(
         );
       }
     } finally {
-      [unitTypedef, unitLayout, unitLongDouble64, unitEnumValue, unitOffsetOf] = saved;
+      [unitTypedef, unitLayout, unitLongDouble64, unitEnumValue, unitOffsetOf, unitPointer32] =
+        saved;
     }
   }
   const atoms = new Map<
@@ -12783,6 +12828,7 @@ function shaveUnit(
           layout,
           static: staticHook,
           longDouble64: args.includes("-mlong-double-64"),
+          pointer32,
           enumValue,
           offsetOf,
           asmText: asmOf,
@@ -13474,13 +13520,23 @@ function staticDefinitionOf(
       const v =
         ty.k === "f64" || ty.k === "f32"
           ? Number(c.v)
-          : wide(ty) || ty.k === "ptr"
-            ? BigInt.asUintN(64, BigInt(c.v))
-            : Number(BigInt.asIntN(32, BigInt(c.v)));
-      init.push({ offset, kind: kind === "u64" && ty.k === "ptr" ? "u64" : kind, value: v });
-    } else if (c.k === "static") init.push({ offset, static: c.key, addend: c.addend });
-    else if (c.k === "fn") init.push({ offset, fn: c.key });
-    else init.push({ offset, data: { kind: c.kind, values: c.values } });
+          : ty.k === "ptr" && unitPointer32
+            ? Number(BigInt.asIntN(32, BigInt(c.v)))
+            : wide(ty) || ty.k === "ptr"
+              ? BigInt.asUintN(64, BigInt(c.v))
+              : Number(BigInt.asIntN(32, BigInt(c.v)));
+      init.push({
+        offset,
+        kind: ty.k === "ptr" ? (unitPointer32 ? "u32" : "u64") : kind,
+        value: v,
+      });
+    } else {
+      // (An address: 4 bytes on an ILP32 target, 8 otherwise.)
+      const width = unitPointer32 ? { width: 4 as const } : {};
+      if (c.k === "static") init.push({ offset, static: c.key, addend: c.addend, ...width });
+      else if (c.k === "fn") init.push({ offset, fn: c.key, ...width });
+      else init.push({ offset, data: { kind: c.kind, values: c.values }, ...width });
+    }
   };
   put(initOf(decl), t, 0);
   for (const [at, value] of bitBytes) init.push({ offset: at, kind: "u8", value });
@@ -14996,13 +15052,23 @@ export class CMemoryTrap extends Error {}
  * memory: a kind's values laid out once per distinct content, read-only.
  */
 /** One item of a static's initializer: a value of a kind at an offset, or an address. */
+/**
+ * An item of a static's initializer: a value of a kind, or an address (of a static, a function or
+ * constant data), 8 bytes, or 4 where `width` says so (an ILP32 target's).
+ */
 export type StaticItem =
   | { readonly offset: number; readonly kind: string; readonly value: number | bigint }
-  | { readonly offset: number; readonly static: string; readonly addend: number }
-  | { readonly offset: number; readonly fn: string }
+  | {
+      readonly offset: number;
+      readonly static: string;
+      readonly addend: number;
+      readonly width?: 4;
+    }
+  | { readonly offset: number; readonly fn: string; readonly width?: 4 }
   | {
       readonly offset: number;
       readonly data: { readonly kind: string; readonly values: readonly (number | bigint)[] };
+      readonly width?: 4;
     };
 
 /** A variable with static storage (module state): its size, alignment and initializer. */
@@ -15172,7 +15238,8 @@ export function createCMemory() {
           : "fn" in item
             ? fnAddr(fnByName(item.fn))
             : leaves.__ykData(item.data.kind, item.data.values);
-      r.view.setBigUint64(item.offset, BigInt(target), true);
+      if (item.width === 4) r.view.setUint32(item.offset, target, true);
+      else r.view.setBigUint64(item.offset, BigInt(target), true);
     }
     baseline?.set(r, r.bytes.slice());
     return a;
