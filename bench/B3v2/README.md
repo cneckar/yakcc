@@ -32,7 +32,7 @@ The steward stopped the run on 12-17 (#2089, comment 7824200416). Run 1 is what 
 - **Why kept is 0.** Every opportunity session searched once and kept nothing.
   - In four, no shown candidate had run and passed, and the could-not-run candidates were listed first (#2200).
   - In next-ai #1053, all 8 candidates passed, the search called it ambiguous, and the agent dropped it (#2201).
-- **Scoring gap.** next-ai #1077 plain and #1082 yakcc passed with an empty diff. Those checks pass an unchanged tree, so they do not test the task.
+- **Scoring gap.** next-ai #1077 plain and #1082 yakcc passed with no tracked file changed. Run 1 recorded `git diff --stat`, which does not count new files, so whether they wrote nothing is not known. Both were scored by the weak check (the repo's test command and type check), as were 56 of the 120 rows. Run 2 counts every changed file, new ones included, fails a session that changed none, and first drops every task whose check passes on the unchanged parent tree (`--preflight`).
 
 **Beside run 1, not pooled:**
 - airi: 1 task.
@@ -49,4 +49,4 @@ The steward stopped the run on 12-17 (#2089, comment 7824200416). Run 1 is what 
 
 ## Run 2
 
-Not yet run. It will use the fixed product (#2200, #2201 and the empty-diff check), with one shave per repository at its earliest task's parent commit. The protocol will be posted on #2089 before any session runs, and its results reported here, beside run 1.
+Not yet run. It will use the fixed product (#2200, #2201) and the fixed scoring, with one shave per repository at the parent commit of its earliest-merged task (`--shave-once`), the steward's option (b) and a departure from section 4. The protocol will be posted on #2089 before any session runs, and its results reported here, beside run 1.
