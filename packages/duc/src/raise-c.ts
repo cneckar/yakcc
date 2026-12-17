@@ -5758,6 +5758,21 @@ function raiseBody(
           /^__builtin_((?:mem|str)\w+|tanhf?|(?:fma|copysign|fmax|fmin|round|roundeven|rint|nearbyint|ldexp|scalbn|frexp|nextafter)f?)$/,
           "$1",
         );
+        // The compiler's own copy inside the unit's function of that name (a freestanding
+        // `memcpy` that moves words by `__builtin_memcpy(&w, q, 8)`): not a call to itself. A
+        // constant size of one integer is that integer loaded, then stored, as clang folds it;
+        // any other is refused.
+        if ((callee.referencedDecl?.name ?? "") === `__builtin_${name}` && name === fn.name) {
+          const size = stripCasts(kids[3] ?? { kind: "" });
+          const bytes = size.kind === "IntegerLiteral" ? Number(size.value) : Number.NaN;
+          if (name !== "memcpy" || kids.length !== 4 || ![1, 2, 4, 8].includes(bytes))
+            throw new RaiseCError(
+              `__builtin_${name} inside ${name} itself, other than a copy of 1, 2, 4 or 8 constant bytes`,
+            );
+          const to = temp({ k: "f64" });
+          const from = argOf(kids[2] as ClangNode);
+          return `((${to} = ${argOf(kids[1] as ClangNode)}), __ykStore${bytes * 8}(${to}, __ykLoad${bytes * 8}(${from})), ${to})`;
+        }
         // std::move, forward, addressof, as_const (clang's builtins, C++): the object's address.
         // (Those the unit has no definition of: clang folds them.)
         if (

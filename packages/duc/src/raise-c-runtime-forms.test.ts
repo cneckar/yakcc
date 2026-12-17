@@ -89,6 +89,59 @@ int yk_two(int a, int b) { int x = KEEP(a); int y = KEEP(b); return x * 3 + y; }
     );
   }, 120_000);
 
+  it("a freestanding memcpy that moves words by __builtin_memcpy: a load and a store, not a call to itself", () => {
+    const file = join(work, "own_memcpy.c");
+    writeFileSync(
+      file,
+      `typedef unsigned long size_t;
+typedef unsigned long long u64;
+void *memcpy(void *restrict d, const void *restrict s, size_t n) {
+  unsigned char *p = d;
+  const unsigned char *q = s;
+  for (; n >= 8; n -= 8, p += 8, q += 8) { u64 w; __builtin_memcpy(&w, q, 8); __builtin_memcpy(p, &w, 8); }
+  for (; n >= 2; n -= 2, p += 2, q += 2) { unsigned short h; __builtin_memcpy(&h, q, 2); __builtin_memcpy(p, &h, 2); }
+  while (n--) *p++ = *q++;
+  return d;
+}
+u64 yk_own_memcpy(const unsigned char *src, unsigned n) {
+  unsigned char buf[40];
+  for (int i = 0; i < 40; i++) buf[i] = (unsigned char)(i * 7);
+  unsigned char *end = memcpy(buf + 3, src, n % 31);
+  u64 h = (u64)(end - buf);
+  for (int i = 0; i < 40; i++) h = h * 1099511628211ULL + buf[i];
+  return h;
+}`,
+    );
+    const args = ["-ffreestanding", "-fno-builtin"];
+    const r = raise({ kind: "c", files: [file], args });
+    expect(r.refused).toEqual([]);
+    // The atom calls nothing: its copy is the memory's own loads and stores.
+    expect(r.functions.find((f) => f.name === "memcpy")?.links).toEqual([]);
+    const { vectors } = differentialVectors({ kind: "c", files: [file], args }, r, {
+      count: 200,
+      only: ["yk_own_memcpy"],
+    });
+    const fv = vectors.find((v) => v.name === "yk_own_memcpy");
+    expect(fv?.vectors.length).toBeGreaterThan(200);
+    const c = checkVectors(linkRaised(r), fv as never);
+    expect(c.failures).toEqual([]);
+    expect(c.passed).toBe(fv?.vectors.length);
+  }, 120_000);
+
+  it("__builtin_memcpy of a size not constant inside memcpy itself is refused, not made a call to itself", () => {
+    const { r } = raised(
+      "self_memcpy",
+      `typedef unsigned long size_t;
+void *memcpy(void *restrict d, const void *restrict s, size_t n) { return __builtin_memcpy(d, s, n); }`,
+    );
+    expect(r.refused.map((x) => [x.name, x.reason])).toEqual([
+      [
+        "memcpy",
+        "__builtin_memcpy inside memcpy itself, other than a copy of 1, 2, 4 or 8 constant bytes",
+      ],
+    ]);
+  }, 120_000);
+
   it("a statement expression with control flow in it is refused, not reordered", () => {
     const { r } = raised(
       "yk_flow",
