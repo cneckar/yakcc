@@ -8772,7 +8772,9 @@ function raiseBody(
   // A function that throws nothing (C++, `noexcept`, `throw()`, a destructor's own) that a C++
   // exception leaves: the program ends (std::terminate), its body and initializers a try's.
   // Another that one leaves: its frame freed as the exception goes on, as a return frees it.
-  let raised = [...entry, ...lines];
+  // (The entry's lines are one line of the text, an empty one where there are none: the form the
+  // shaved libraries under atoms/ are written in, which their tests compare by text.)
+  let raised = [entry.join("\n"), ...lines];
   if (unwinding && nonThrowing(fn.type?.qualType ?? "")) {
     externals.add("abort");
     noteExternal("abort", ABORT_SIGNATURE);
