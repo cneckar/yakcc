@@ -20,7 +20,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
-import { type FileArgs, definedFunctions, shaveCFiles } from "./c-files.js";
+import { type FileArgs, definedFunctions, definedVariables, shaveCFiles } from "./c-files.js";
 import { type CCalls, type CSignature, type StaticDef, shaveCUnit } from "./raise-c.js";
 import { llvmToC } from "./raise-llvm.js";
 
@@ -92,6 +92,16 @@ export interface RaiseResult {
    * startup, run once before any call. Optional: results made before this field have none.
    */
   readonly initializers?: readonly string[];
+  /**
+   * The units' file-scope asm (`__asm__(...)` outside any function, a `setjmp` in assembly), which
+   * no atom holds: each line as code generation emits it, in order. Absent when there is none.
+   */
+  readonly moduleAsm?: readonly string[];
+  /**
+   * The statics the atoms use that the units declare weak and none defines: a link that defines
+   * none leaves each at address 0 (`&yk_frame_count == NULL`). Absent when there are none.
+   */
+  readonly weak?: readonly string[];
   /**
    * Coverage: the functions asked for (the roots, or every function the files define), how many
    * of them raised, and how many were refused; `raised` counts the closure (what they call too).
@@ -211,11 +221,17 @@ function raiseC(files: readonly string[], args: FileArgs, roots?: readonly strin
     roots === undefined
       ? definedFunctions(files, args, clang)
       : roots.map((name) => ({ name, file: undefined }));
+  // (Every file raised whole, C: the variables each defines with external linkage too, used by
+  // its own functions or not. They are its interface to the program it is linked into.)
+  const variables =
+    roots === undefined && !cxx ? [...definedVariables(files, args, clang).keys()] : [];
   const r = shaveCFiles(
     files,
     defs.map((d) => d.name),
     args,
     clang,
+    undefined,
+    variables,
   );
   const statics = new Map<string, StaticDef>();
   for (const u of r.units) for (const [k, d] of u.statics) if (!statics.has(k)) statics.set(k, d);
@@ -255,6 +271,9 @@ function raiseC(files: readonly string[], args: FileArgs, roots?: readonly strin
     statics,
     sources,
     r.units.flatMap((u) => u.initializers ?? []),
+    // (A file shaved again for its statics is the same unit: its asm once.)
+    [...new Map(r.units.map((u) => [u.file, u.moduleAsm ?? []] as const)).values()].flat(),
+    [...new Set(r.units.flatMap((u) => u.weak ?? []))].filter((k) => !statics.has(k)).sort(),
   );
 }
 
@@ -298,6 +317,8 @@ function result(
   statics: ReadonlyMap<string, StaticDef>,
   sources?: ReadonlyMap<string, { file: string; line: number }>,
   initializers: readonly string[] = [],
+  moduleAsm: readonly string[] = [],
+  weak: readonly string[] = [],
 ): RaiseResult {
   // What each calls of this unit's own (an atom here, or one refused), by the identifiers its
   // source uses: the front end records only the names outside the unit.
@@ -333,6 +354,8 @@ function result(
     externals,
     ...(Object.keys(externalSignatures).length > 0 ? { externalSignatures } : {}),
     initializers: initializers.filter((n) => atoms.has(n)),
+    ...(moduleAsm.length > 0 ? { moduleAsm } : {}),
+    ...(weak.length > 0 ? { weak } : {}),
     counts: {
       seen: own.length,
       roots: own.filter((n) => atoms.has(n)).length,

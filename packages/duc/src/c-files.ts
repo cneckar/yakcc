@@ -71,6 +71,19 @@ export function definedFunctions(
   );
 }
 
+/**
+ * The variables the files define with external linkage (C): each by name, with its file. A unit's
+ * interface, read by the program it is linked into whether or not a function of its own uses it
+ * (`FILE *stdin = &yk_stdin;`).
+ */
+export function definedVariables(
+  files: readonly string[],
+  args: FileArgs,
+  clang = "clang",
+): Map<string, string> {
+  return definitions(files, args, clang, /^[0-9a-f]+ [DRBC] (\w+)$/);
+}
+
 function definitions(
   files: readonly string[],
   args: FileArgs,

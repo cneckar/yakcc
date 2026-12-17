@@ -5752,6 +5752,28 @@ function raiseBody(
         }
         const ret = claimRet(e);
         const callee = stripCasts(k0);
+        // `__builtin_memcpy` of a constant size: the compiler's copy, loads and stores of that
+        // width, as clang folds it, never a call (a unit's own `memcpy` that copies a word with
+        // it calls no memcpy, itself included). Of another size it is a call of memcpy, as below.
+        if (callee.referencedDecl?.name === "__builtin_memcpy" && kids.length === 4) {
+          let n = stripCasts(kids[3] as ClangNode);
+          while (n.kind === "ParenExpr" || n.kind === "ConstantExpr")
+            n =
+              n.kind === "ConstantExpr" && (n as { value?: string }).value !== undefined
+                ? ({ kind: "IntegerLiteral", value: (n as { value: string }).value } as ClangNode)
+                : stripCasts((n.inner ?? [])[0] as ClangNode);
+          const size = n.kind === "IntegerLiteral" ? Number(n.value) : Number.NaN;
+          if (Number.isInteger(size) && size >= 0 && size <= 64) {
+            const d = temp({ k: "f64" });
+            const s = temp({ k: "f64" });
+            const steps = [
+              `(${d} = ${argOf(kids[1] as ClangNode)})`,
+              `(${s} = ${argOf(kids[2] as ClangNode)})`,
+              ...copyBytes(d, s, size),
+            ];
+            return `(${[...steps, d].join(", ")})`;
+          }
+        }
         // (The C library's builtins are its functions: `__builtin_memcpy` is memcpy, and
         // `__builtin_fma` is libm's fma, as CORE-MATH calls them.)
         const name = (callee.referencedDecl?.name ?? "").replace(
@@ -9097,6 +9119,18 @@ export interface ShavedUnit {
    * library's (see c-link's runInitializers).
    */
   readonly initializers?: readonly string[];
+  /**
+   * The unit's file-scope asm (`__asm__(...)` outside any function: a `setjmp` written in
+   * assembly), which no atom holds, as code generation emits it: each line, in order. Absent when
+   * it has none.
+   */
+  readonly moduleAsm?: readonly string[];
+  /**
+   * The statics of `staticRefs` the unit declares weak and does not define
+   * (`extern const int64_t yk_frame_count __attribute__((weak))`): a link that defines none leaves
+   * each at address 0. Absent when there are none.
+   */
+  readonly weak?: readonly string[];
 }
 
 /**
@@ -9219,14 +9253,15 @@ function shaveUnit(
 ): ShavedUnit {
   // A large unit (an amalgamation), and any C++ one, is dumped once and indexed by declaration id;
   // a small C one, filtered per name.
-  const large =
-    /\+\+$/.test(clang) ||
-    statSync(file).size > 2_000_000 ||
-    execFileSync(clang, [...args, "-E", file], {
-      encoding: "utf8",
-      maxBuffer: 1 << 30,
-      stdio: ["ignore", "pipe", "ignore"],
-    }).length > 200_000;
+  const preprocessed =
+    /\+\+$/.test(clang) || statSync(file).size > 2_000_000
+      ? undefined
+      : execFileSync(clang, [...args, "-E", file], {
+          encoding: "utf8",
+          maxBuffer: 1 << 30,
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+  const large = preprocessed === undefined || preprocessed.length > 200_000;
   const indexed = large ? indexUnit(clang, args, file) : undefined;
   // The unit's LLVM IR, once, when a constexpr constant's value is needed (constexprValue).
   let globalsIR: Map<string, string> | undefined;
@@ -12279,6 +12314,26 @@ function shaveUnit(
     for (const n of dumpOf(name)) walk(n, false);
     return decl ?? tentative;
   };
+  /** Whether the unit declares a global of the name weak (`__attribute__((weak))`). */
+  const weakDecl = (name: string): boolean => {
+    let hit = false;
+    const walk = (n: ClangNode, inFunction: boolean): void => {
+      if (hit) return;
+      if (
+        n.kind === "VarDecl" &&
+        !inFunction &&
+        n.name === name &&
+        (n.inner ?? []).some((k) => k.kind === "WeakAttr")
+      )
+        hit = true;
+      const fn = n.kind === "FunctionDecl" || n.kind === "CXXMethodDecl";
+      for (const k of n.inner ?? []) walk(k, inFunction || fn);
+    };
+    for (const n of dumpOf(name)) walk(n, false);
+    return hit;
+  };
+  /** The globals the atoms use that the unit declares weak and does not define. */
+  const weakRefs = new Set<string>();
   /** A thread-local global of the name this unit declares, if any. */
   const threadLocalDecl = (name: string): ClangNode | undefined => {
     let hit: ClangNode | undefined;
@@ -12508,6 +12563,9 @@ function shaveUnit(
       if (tl !== undefined && !oneThread) staticKeys.delete(id);
       refuseIfThreadLocal(tl);
       key = decl?.storageClass === "static" ? `${unit}:${d.name}` : (d.name ?? "");
+      // (Declared weak and not defined here: the link may leave it at 0, `&yk_frame_count ==
+      // NULL` in a program with no frame table.)
+      if (decl === undefined && weakDecl(d.name ?? "")) weakRefs.add(key);
     }
     staticKeys.set(id, key);
     if (decl !== undefined) {
@@ -12715,17 +12773,42 @@ function shaveUnit(
       }
     }
   }
+  // The unit's file-scope asm (`__asm__(".globl setjmp ...")`), which no atom holds: as code
+  // generation emits it, exact. (Looked for only when the unit may have one: a top-level asm
+  // declaration in the index, or `asm` in the preprocessed text.)
+  const mayAsm =
+    indexed !== undefined
+      ? indexed.decls.some((d) => d.kind === "FileScopeAsmDecl")
+      : /\b(?:__asm__|__asm|asm)\b/.test(preprocessed ?? "asm");
+  const moduleAsm = mayAsm ? moduleAsmOf(unitIR()) : [];
   return {
     file,
     atoms,
     refused,
     statics,
     staticRefs: new Set([...staticKeys.values()].filter((k): k is string => k !== undefined)),
+    ...(moduleAsm.length > 0 ? { moduleAsm } : {}),
+    ...(weakRefs.size > 0 ? { weak: [...weakRefs].sort() } : {}),
     initializers: initializers
       .filter((i) => atoms.has(i.key))
       .sort((a, b) => a.order - b.order)
       .map((i) => i.key),
   };
+}
+
+/**
+ * A unit's file-scope asm from its LLVM IR: each `module asm` line's text, in order (LLVM's
+ * `\XX` escapes read back).
+ */
+export function moduleAsmOf(ir: string): string[] {
+  const lines: string[] = [];
+  for (const m of ir.matchAll(/^module asm "(.*)"$/gm))
+    lines.push(
+      (m[1] as string).replace(/\\([0-9A-Fa-f]{2})/g, (_, h: string) =>
+        String.fromCharCode(Number.parseInt(h, 16)),
+      ),
+    );
+  return lines;
 }
 
 /**
