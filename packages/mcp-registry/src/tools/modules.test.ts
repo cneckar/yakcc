@@ -11,6 +11,7 @@ import { type HttpClient, HttpError } from "../http-client.js";
 import {
   type ExampleRun,
   type ModuleToolDeps,
+  byFixedRule,
   checkClaim,
   decideByExamples,
   entryPointsFirst,
@@ -2218,5 +2219,78 @@ describe("fixed arguments when nothing reproduces the examples as called (#2022 
     expect(r.decision).toBe("reuse");
     expect(r.bound).toBeUndefined();
     expect(r.bindingSearch).toBeUndefined();
+  });
+});
+
+describe("yakcc_find_modules decides when several pass and nothing tells them apart (#2201)", () => {
+  // Two modules that take no argument and return the same default: no generated input can be made
+  // from examples with no arguments, so nothing can tell them apart. Before #2201 the result was
+  // "ambiguous" with no ask, and the session dropped it (B3 v2 next-ai #1053: ran 8, passed 8).
+  const defaultsIndex = parseModuleIndex({
+    version: 1,
+    model: "test-model",
+    entries: [
+      {
+        id: "lib/defaultsLarge",
+        pkg: "lib",
+        sourceFile: "lib/large.js",
+        name: "defaultsLarge",
+        text: "lib › defaultsLarge() [entry]\nThe default options.\nno host APIs",
+        closureTokens: 80,
+        closure: ["lib/defaultsLarge"],
+      },
+      {
+        id: "lib/defaultsSmall",
+        pkg: "lib",
+        sourceFile: "lib/small.js",
+        name: "defaultsSmall",
+        text: "lib › defaultsSmall() [entry]\nThe default options.\nno host APIs",
+        closureTokens: 30,
+        closure: ["lib/defaultsSmall"],
+      },
+    ],
+    vectors: [
+      [1, 0],
+      [0.9, 0.1],
+    ],
+    sources: {
+      "lib/defaultsLarge":
+        "function defaultsLarge() { const o = {}; o.width = 320; o.open = true; return o; }",
+      "lib/defaultsSmall": "function defaultsSmall() { return { width: 320, open: true }; }",
+    },
+  });
+  const deps = {
+    loadIndex: async () => defaultsIndex,
+    embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+  };
+  const examples = [
+    { args: [], returns: { width: 320, open: true } },
+    { args: [], returns: { open: true, width: 320 } },
+  ];
+
+  it("decides the smallest, listing the other as equivalent on the examples", async () => {
+    const tool = makeFindModulesTool(deps, { asks: true });
+    const r = await json(tool.handler({ spec: { need: "the default options", examples } }, http));
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("lib/defaultsSmall");
+    expect(r.equivalent).toEqual(["lib/defaultsLarge"]);
+    expect(r.why).toContain("nothing given tells them apart");
+    expect(r.ask).toBeUndefined();
+  });
+
+  it("leaves the arm without asks as before (#2034)", async () => {
+    const off = makeFindModulesTool(deps, { asks: false });
+    const r = await json(off.handler({ spec: { need: "the default options", examples } }, http));
+    expect(r.decision).toBe("ambiguous");
+  });
+
+  it("orders by size, then trust, then name", () => {
+    const entries = [
+      { id: "b", name: "beta", closureTokens: 10 },
+      { id: "a", name: "alpha", closureTokens: 10 },
+      { id: "c", name: "gamma", closureTokens: 5 },
+    ];
+    expect(byFixedRule(["a", "b", "c"], entries)).toBe("c");
+    expect(byFixedRule(["a", "b"], entries)).toBe("a");
   });
 });
