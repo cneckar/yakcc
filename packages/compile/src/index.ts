@@ -93,7 +93,12 @@ export { generateAtomDts } from "./atom-dts.js";
 
 // Emitting a registry root and its closure to a backend (#1651).
 export type { ClosureHole, CollectOptions, GraphRootRef } from "./emit-root.js";
-export { ClosureHolesError, collectClosure, resolveGraphRoot } from "./emit-root.js";
+export {
+  ClosureHolesError,
+  SubstitutionError,
+  collectClosure,
+  resolveGraphRoot,
+} from "./emit-root.js";
 
 // Findings (#1693): a finding's evidence re-run before it is stored, and the audit of a root.
 export type {
@@ -103,6 +108,7 @@ export type {
   CounterexampleRun,
   FindingCheck,
   FindingSandbox,
+  ImprovementsIn,
   L2Filing,
 } from "./findings.js";
 export {
@@ -114,11 +120,18 @@ export {
   fileDisagreementFindings,
   fileL2Findings,
   findingRow,
+  improvementsIn,
 } from "./findings.js";
 // Improvements (#1694): the graph-only checks, and a fix checked by re-running a finding on it.
 export { type GraphCheck, checkImprovementGraphs } from "./improvement-checks.js";
 export { type FixCheck, checkFix, fixesOf } from "./fix.js";
-export { type ApplyPlan, type ApplyPolicy, DEFAULT_APPLY_POLICY, planApply } from "./apply.js";
+export {
+  type ApplyPlan,
+  type ApplyPolicy,
+  DEFAULT_APPLY_POLICY,
+  graphSubstitutions,
+  planApply,
+} from "./apply.js";
 // verify-l2 on named roots (DEC-FINDINGS-PHASE2-001 §1): the calls between functions.
 export type { RootL2, RootL2Registry } from "./l2-roots.js";
 export { conditionedContracts, rootL2Inputs, verifyRootL2 } from "./l2-roots.js";

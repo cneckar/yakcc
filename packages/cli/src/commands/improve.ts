@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 import {
   DEFAULT_APPLY_POLICY,
   type ProjectManifest,
+  improvementsIn,
   parseProjectManifest,
   planApply,
   resolveGraphRoot,
@@ -34,8 +35,9 @@ const USAGE = `yakcc improve [<root>...] [--registry <p>] [--json]
 yakcc improve --apply [--only <kind,...>] [--min-status <status>] [--registry <p>] [--json]
 
 What the project could take: for each root .yakcc/manifest.json references (or each root given,
-a block or graph root, a prefix of one, or file#name), the improvements registered for it: a
-faster equivalent, or a fix of a finding (\`yakcc finding fix\`). One the project took is marked
+a block or graph root, a prefix of one, or file#name), the improvements registered for it and for
+every atom in its closure, each with the chain of links down to the atom it replaces ("in <root>:
+a › b"): a faster equivalent, or a fix of a finding (\`yakcc finding fix\`). One the project took is marked
 [taken].
 
 --apply takes them, in a project: for each block its build reaches, at a reference or deep in
@@ -199,29 +201,56 @@ export async function improve(
       return 0;
     }
     const takenIds = new Set((project?.substitutions ?? []).map((s) => s.improvement));
-    const found: { root: string; improvements: readonly ImprovementRecord[] }[] = [];
+    type Within = {
+      atom: { name: string; graphRoot: string };
+      chain: readonly { name: string; graphRoot: string }[];
+      improvements: readonly ImprovementRecord[];
+    };
+    const found: {
+      root: string;
+      improvements: readonly ImprovementRecord[];
+      within: Within[];
+    }[] = [];
     for (const root of roots) {
       // A block root is read as the graph root it is keyed on (#1656): improvements name graphs. A
       // root given by a prefix or as file#name is resolved as `yakcc audit` resolves it.
-      const graphRoot =
-        (await registry.getBlock(root as BlockMerkleRoot))?.graphRoot ??
-        (await resolveGraphRoot(registry, root).then(
-          (r) => r.graphRoot,
-          () => root,
-        ));
+      const block = await registry.getBlock(root as BlockMerkleRoot);
+      const ref =
+        block?.graphRoot !== undefined && block?.graphRoot !== null
+          ? await resolveGraphRoot(registry, block.graphRoot).catch(() => undefined)
+          : await resolveGraphRoot(registry, root).catch(() => undefined);
+      const graphRoot = ref?.graphRoot ?? block?.graphRoot ?? root;
       const improvements = (await registry.listImprovementsOf?.(graphRoot)) ?? [];
-      found.push({ root, improvements });
+      // What its closure could take: each atom's improvements, with the chain down to it (#1694,
+      // IMPROVEMENTS.md "Seeing and taking improvements"). A root with no stored graph has none.
+      const within: Within[] = [];
+      if (ref !== undefined) {
+        const deep = await improvementsIn(registry, ref).catch(() => undefined);
+        for (const h of deep?.hits ?? [])
+          if (h.atom.graphRoot !== graphRoot) within.push({ ...h, chain: [...h.chain] });
+      }
+      found.push({ root, improvements, within });
     }
     if (values.json === true) {
       logger.log(JSON.stringify({ roots: found }, null, 2));
       return 0;
     }
-    const total = found.reduce((n, f) => n + f.improvements.length, 0);
-    for (const f of found)
-      for (const r of f.improvements)
-        logger.log(
-          `${f.root.slice(0, 12)} → ${r.by.slice(0, 12)}  ${describeImprovement(r)}${takenIds.has(r.id) ? " [taken]" : ""}  id=${r.id.slice(0, 12)}`,
-        );
+    const line = (from: string, r: ImprovementRecord) =>
+      `${from.slice(0, 12)} → ${r.by.slice(0, 12)}  ${describeImprovement(r)}${takenIds.has(r.id) ? " [taken]" : ""}  id=${r.id.slice(0, 12)}`;
+    let total = 0;
+    for (const f of found) {
+      for (const r of f.improvements) {
+        logger.log(line(f.root, r));
+        total++;
+      }
+      for (const w of f.within)
+        for (const r of w.improvements) {
+          logger.log(
+            `${line(w.atom.graphRoot, r)}  in ${f.root.slice(0, 12)}: ${w.chain.map((c) => c.name).join(" › ")}`,
+          );
+          total++;
+        }
+    }
     logger.log(
       `${total} improvement${total === 1 ? "" : "s"} for ${found.length} root${found.length === 1 ? "" : "s"}`,
     );

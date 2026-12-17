@@ -1194,7 +1194,13 @@ const STEPS = [
       }
       const general = rows.find((r) => r.name === "isWord")?.graphRoot;
       if (!general) return { ok: false, detail: "isWord has no root" };
-      const spec = yakcc(["specialize", general, "--bind", '{"options":{"strict":true}}', "--json"]);
+      const spec = yakcc([
+        "specialize",
+        general,
+        "--bind",
+        '{"options":{"strict":true}}',
+        "--json",
+      ]);
       let r;
       try {
         r = JSON.parse(spec.out);
@@ -4234,7 +4240,7 @@ const STEPS = [
     part: 1,
     issue: 1693,
     needs: ["init"],
-    what: "A real finding (CVE-2022-37434 in zlib 1.2.12's inflate) is re-checked and stored; `yakcc audit` reports it on a root reaching that inflate, not on one that does not, and says it is triggerable from a root that hands inflate its caller's bytes and not from the probe, whose bytes are constants; on zlib 1.3.1 the same probe's claim is refused",
+    what: "A real finding (CVE-2022-37434 in zlib 1.2.12's inflate) is re-checked and stored; `yakcc audit` reports it on a root reaching that inflate, not on one that does not, and says it is triggerable from a root that hands inflate its caller's bytes and not from the probe, whose bytes are constants; on zlib 1.3.1 the same probe's claim is refused; 1.3.1's inflate is registered as the fix (`yakcc finding fix --in`), the finding shows resolved, and the probe audited `--improved` has none",
     async run() {
       if (run("clang", ["--version"]).code !== 0) return { skipped: "clang is not on the PATH" };
       const vendor = join(REPO, "packages", "duc", "vendor");
@@ -4245,14 +4251,14 @@ const STEPS = [
       // A program's use of inflate on bytes its caller hands it (ours, like the probe).
       const READER = "gzip_header_reader.c";
       // Each version's inflate and what it needs, with the same probe, shaved into its own registry.
-      const shaveVersion = (name, from) => {
+      const shaveVersion = (name, from, into) => {
         const dir = join(project, name);
         mkdirSync(dir, { recursive: true });
         for (const f of [...SOURCES, ...HEADERS, "inffixed.h", "crc32.h", "gzguts.h"])
           copyFileSync(join(from, f), join(dir, f));
         for (const f of [PROBE, READER]) copyFileSync(join(fixture, f), join(dir, f));
-        const registry = join(scratch, `${name}.sqlite`);
-        yakcc(["registry", "init", "--path", registry]);
+        const registry = into ?? join(scratch, `${name}.sqlite`);
+        if (into === undefined) yakcc(["registry", "init", "--path", registry]);
         const r = yakcc(["shave", name, "--offline", "--registry", registry], {
           cwd: project,
           timeout: 900_000,
@@ -4268,7 +4274,8 @@ const STEPS = [
         "--registry",
         vulnerable.registry,
       ]);
-      if (!/stored finding [0-9a-f]{64} \(reproduced\)/.test(submitted.out))
+      const findingId = /stored finding ([0-9a-f]{64}) \(reproduced\)/.exec(submitted.out)?.[1];
+      if (findingId === undefined)
         return { ok: false, detail: `submit: ${tail(submitted.out, 2)}` };
       const manifest = JSON.parse(
         readFileSync(join(fixture, "finding", "evidence", "manifest.json"), "utf8"),
@@ -4314,12 +4321,18 @@ const STEPS = [
           ok: false,
           detail: `audit of inflateCopy: ${JSON.stringify(clean).slice(0, 300)}`,
         };
-      // zlib 1.3.1, fixed: the probe, as a finding against itself, does not give the trap.
-      const fixed = shaveVersion("zlib-1.3.1", join(vendor, "zlib"));
+      // zlib 1.3.1, fixed, into the same registry: the probe, as a finding against itself, does not
+      // give the trap.
+      const fixed = shaveVersion("zlib-1.3.1", join(vendor, "zlib"), vulnerable.registry);
       if (fixed.r.code !== 0) return { ok: false, detail: tail(fixed.r.out, 3) };
       const line = yakcc(["roots", "--registry", fixed.registry])
         .out.split("\n")
-        .find((l) => / › yk_cve_2022_37434\(/.test(l));
+        // (Both versions' probes are in the catalog: 1.3.1's is the one that is not 1.2.12's.)
+        .find(
+          (l) =>
+            / › yk_cve_2022_37434\(/.test(l) &&
+            !l.startsWith(manifest.probe.graphRoot.slice(0, 12)),
+        );
       const probe = auditOf(/^[0-9a-f]{12}/.exec(line ?? "")?.[0] ?? "none", fixed.registry).root;
       if (probe === undefined)
         return { ok: false, detail: "the 1.3.1 probe is not in the catalog" };
@@ -4335,12 +4348,37 @@ const STEPS = [
         JSON.stringify({ ...manifest, probe }),
       );
       const refused = yakcc(["finding", "submit", against, "--registry", fixed.registry]);
-      const ok = refused.code !== 0 && /does not give its verdict .*returned 0/.test(refused.out);
+      if (refused.code === 0 || !/does not give its verdict .*returned 0/.test(refused.out))
+        return { ok: false, detail: `1.3.1 submit: ${tail(refused.out, 2)}` };
+      // 1.3.1's inflate, the function of the subject's name in 1.3.1's probe, registered as the fix
+      // of 1.2.12's (#1694): the probe run with it in inflate's place returns Z_OK.
+      const fix = yakcc([
+        "finding",
+        "fix",
+        findingId,
+        "--in",
+        probe.graphRoot,
+        "--registry",
+        vulnerable.registry,
+      ]);
+      if (fix.code !== 0 || !/^stored fix .*returned 0, not its verdict/m.test(fix.out))
+        return { ok: false, detail: `finding fix: ${tail(fix.out, 2)}` };
+      const resolved = auditOf(manifest.probe.graphRoot, vulnerable.registry).findings?.[0];
+      const improvedAudit = yakcc([
+        "audit",
+        manifest.probe.graphRoot,
+        "--improved",
+        "--registry",
+        vulnerable.registry,
+      ]);
+      const ok =
+        resolved?.status === "resolved" &&
+        /\(improved\): \d+ atom\(s\) in its closure, 0 finding\(s\)/.test(improvedAudit.out);
       return {
         ok,
         detail: ok
-          ? `1.2.12: ${chain}, not triggerable; yk_read_gzip_header → inflate, triggerable by its parameter 0; 1.3.1: refused, the probe returns Z_OK`
-          : `1.3.1 submit: ${tail(refused.out, 2)}`,
+          ? `1.2.12: ${chain}, not triggerable; yk_read_gzip_header → inflate, triggerable by its parameter 0; 1.3.1: refused, the probe returns Z_OK; 1.3.1's inflate stored as the fix, the finding resolved, the probe audited --improved clean`
+          : `resolved: ${JSON.stringify(resolved ?? null).slice(0, 200)}; improved: ${tail(improvedAudit.out, 1)}`,
       };
     },
   },
@@ -4439,7 +4477,7 @@ const STEPS = [
     part: 1,
     issue: 1694,
     needs: ["init"],
-    what: "A function shaved again from patched source is registered as a fix of the finding verify-l2 filed against it (`yakcc finding fix`): the finding's evidence, re-run on the new root, no longer shows the claim; the finding's own subject is refused; `yakcc improve` lists the fix and `yakcc audit` shows the finding resolved",
+    what: "A function shaved again from patched source is registered as a fix of the finding verify-l2 filed against it (`yakcc finding fix`): the finding's evidence, re-run on the new root, no longer shows the claim; the finding's own subject is refused; `yakcc improve` lists the fix, also from a caller whose closure holds the function; the caller emitted and audited `--improved` has the fix and no finding; and `yakcc audit` shows the finding resolved",
     async run() {
       const source = (below) =>
         [
@@ -4466,6 +4504,13 @@ const STEPS = [
           JSON.stringify({ name: "pct", version: below ? "1.0.1" : "1.0.0", main: "src/index.ts" }),
         );
         writeFileSync(join(pkg, "src", "index.ts"), source(below));
+        // (A caller in the broken package: its closure holds clampPercent, so the fix is listed
+        // from it with the chain down.)
+        if (!below)
+          writeFileSync(
+            join(pkg, "src", "score.ts"),
+            'import { clampPercent } from "./index.js";\n/** A score as a percentage. */\nexport function score(hits: number, total: number): number {\n  return clampPercent((hits * 100) / total);\n}\n',
+          );
         // (In local mode: the step's functions are not sent anywhere.)
         writeFileSync(join(pkg, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
         return yakcc(["shave", ".", "--offline", "--registry", registry], { cwd: pkg });
@@ -4507,6 +4552,51 @@ const STEPS = [
         !/^stored fix [0-9a-f]{64}: .*on which postcondition \d+ holds/m.test(fixed.out)
       )
         return { ok: false, detail: `fix: ${tail(fixed.out, 2)}` };
+      const scorePrefix = /^[0-9a-f]{12}/.exec(
+        yakcc(["roots", "--registry", registry])
+          .out.split("\n")
+          .find((l) => / › score\(/.test(l)) ?? "",
+      )?.[0];
+      const fromCaller = yakcc(["improve", scorePrefix ?? "?", "--registry", registry]);
+      if (
+        !/fix \(finding [0-9a-f]{12}\) \[checked\] .* in [0-9a-f]{12}: score › clampPercent/.test(
+          fromCaller.out,
+        )
+      )
+        return { ok: false, detail: `improve from the caller: ${tail(fromCaller.out, 2)}` };
+      // Emitted and audited with the fix in clampPercent's place (`--improved`).
+      const outDir = join(scratch, "fix-improved");
+      const emitted = yakcc([
+        "emit",
+        scorePrefix ?? "?",
+        "--target",
+        "ts",
+        "--improved",
+        "--registry",
+        registry,
+        "--out",
+        outDir,
+      ]);
+      const code = existsSync(outDir)
+        ? readdirSync(outDir)
+            .map((f) => readFileSync(join(outDir, f), "utf8"))
+            .join("\n")
+        : "";
+      if (
+        emitted.code !== 0 ||
+        !/^took .* fix \[checked\]/m.test(emitted.out) ||
+        !/< \(0\)/.test(code)
+      )
+        return { ok: false, detail: `emit --improved: ${tail(emitted.out, 2)}` };
+      const improvedAudit = yakcc([
+        "audit",
+        scorePrefix ?? "?",
+        "--improved",
+        "--registry",
+        registry,
+      ]);
+      if (!/\(improved\): \d+ atom\(s\) in its closure, 0 finding\(s\)/.test(improvedAudit.out))
+        return { ok: false, detail: `audit --improved: ${tail(improvedAudit.out, 2)}` };
       const listed = yakcc(["improve", brokenPrefix, "--registry", registry]);
       if (
         !new RegExp(`→ ${fixedPrefix}  fix \\(finding ${id.slice(0, 12)}\\) \\[checked\\]`).test(
@@ -4522,7 +4612,7 @@ const STEPS = [
       return {
         ok,
         detail: ok
-          ? "verify-l2's finding fixed by the patched shave: re-run, the postcondition holds; the subject refused; improve lists it; the audit shows it resolved"
+          ? "verify-l2's finding fixed by the patched shave: re-run, the postcondition holds; the subject refused; improve lists it, and from a caller with the chain down; the caller emitted --improved has the fix and audits clean; the audit shows it resolved"
           : `audit: ${JSON.stringify(hit).slice(0, 300)}`,
       };
     },

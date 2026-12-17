@@ -10,3 +10,6 @@ long parent_id(void) { return yk_sys(110, 0, 0, 0, 0, 0, 0); }
 long write_nothing(int fd) { return yk_sys(1, fd, 0, 0, 0, 0, 0); }
 long bad_call(int n) { return yk_sys(100000 + (n & 7), -1, 0, 0, 0, 0, 0); }
 double signed_zero(double x) { return copysign(0, x); }
+
+/* x86-64's SSE control and status register (nolibc.h's makecontext reads it). */
+unsigned sse_control(void) { return __builtin_ia32_stmxcsr(); }

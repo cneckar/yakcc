@@ -9,7 +9,7 @@ leaves in LLVM (`src/native-leaves.ts`; the system call, the thread pointer and 
 entry per target in `src/native-system.ts`). Every other section is hand-written scaffolding,
 deleted as the atom shaved from its source replaces it.
 
-**Lines to replace: 12396** of 12846 (kept: leaf 0, control 450).
+**Lines to replace: 12396** of 12844 (kept: leaf 0, control 448).
 
 Also hand-written, outside `runtime/`: the boot program's `runtime.*` bindings in
 `packages/duc/src/program.ts` (contextify, task_queue, async_wrap, messaging, worker, …), V8's and
@@ -22,7 +22,7 @@ node/src's part of Node's bindings, replaced as #1367 shaves node/src over V8's 
 | collector | 693 |
 | libc | 689 |
 | node | 688 |
-| control | 450 |
+| control | 448 |
 | host | 134 |
 
 | where | section | lines | kind | replaced by |
@@ -84,6 +84,6 @@ node/src's part of Node's bindings, replaced as #1367 shaves node/src over V8's 
 | `nolibc.h:271` | doubles' bits | 138 | libc | musl: src/math/ (#1365) |
 | `nolibc.h:409` | formatted output | 147 | libc | musl: src/stdio/vfprintf.c (#1365) |
 | `nolibc.h:556` | stdio | 116 | libc | musl: src/stdio/ (#1365) |
-| `nolibc.h:672` | setjmp | 158 | control | setjmp and a coroutine's switch, per architecture |
-| `nolibc.h:830` | the program's ELF segments | 40 | collector | the collector's roots: the program's writable segments |
-| `nolibc.h:870` | the entry | 18 | libc | musl: src/env/__libc_start_main.c (#1365); _start is the system module's |
+| `nolibc.h:672` | setjmp | 156 | control | setjmp and a coroutine's switch, per architecture |
+| `nolibc.h:828` | the program's ELF segments | 40 | collector | the collector's roots: the program's writable segments |
+| `nolibc.h:868` | the entry | 18 | libc | musl: src/env/__libc_start_main.c (#1365); _start is the system module's |

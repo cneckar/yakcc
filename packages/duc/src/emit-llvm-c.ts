@@ -26,7 +26,7 @@ import { bodyPathOf, joinOwners, sidePath } from "./line-form.js";
 import { ecmaScriptView } from "./ops.js";
 import { loweringView } from "./ordering.js";
 import { paramIndex } from "./params.js";
-import type { CSignature, StaticDef } from "./raise-c.js";
+import type { CCalls, CSignature, StaticDef } from "./raise-c.js";
 import { type ScopeItem, scopePlanner } from "./scopes.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, ValueId } from "./types.js";
 
@@ -37,10 +37,20 @@ export class CLoweringError extends Error {
   }
 }
 
+/**
+ * Every function's attributes: it does not unwind, and it is freestanding (clang's `-ffreestanding`,
+ * `"no-builtins"`): the module defines the C library's functions itself, so LLVM must not turn a
+ * loop in `memcpy` into a call to `memcpy` (#2153).
+ */
+const FREESTANDING = 'nounwind "no-builtins"';
+
 /** A raised C function: its TypeScript over the memory leaves, and its C signature. */
 export interface RaisedCAtom {
   readonly source: string;
   readonly signature?: CSignature;
+  /** The C signatures of what it calls that no atom defines: externals, and calls through a
+   * pointer in its text's order (raise's `calls`). */
+  readonly calls?: CCalls;
 }
 
 export interface FreestandingModule {
@@ -97,12 +107,29 @@ const MACHINE: Readonly<Record<string, MachineExternal>> = {
   yk_sys: { result: ["i128", 64] },
   copysign: { result: ["double", UNKNOWN] },
   __builtin_frame_address: { result: ["double", KIND_BITS.ptr as number] },
+  // x86-64's SSE control and status register, as `stmxcsr` stores it (nolibc.h's makecontext).
+  __builtin_ia32_stmxcsr: { result: ["double", KIND_BITS.u32 as number] },
   // The machine's own control, as nolibc.h declares it (each architecture's assembly).
   setjmp: { result: ["double", 32] },
   longjmp: { result: ["undef", 0] },
   yk_switch: { result: ["undef", 0] },
   yk_resume: { result: ["undef", 0] },
 };
+
+/** What a call at the C calling convention calls: an external, or a function pointer's address. */
+interface CCallee {
+  readonly sig: CSignature;
+  readonly name?: string;
+  readonly addr?: ValueId;
+}
+
+/** A C result's value in raised C: a 64-bit integer is a BigInt, any other value a number. */
+function cResult(kind: string): [T, number] {
+  if (kind === "void") return ["undef", 0];
+  if (kind === "i64" || kind === "u64") return ["i128", KIND_BITS[kind] as number];
+  if (kind === "f64" || kind === "f32") return ["double", UNKNOWN];
+  return ["double", KIND_BITS[kind] ?? UNKNOWN];
+}
 
 /** The machine types of a C kind at the C calling convention, and its extension attribute. */
 const C_ABI: Readonly<Record<string, { readonly ty: string; readonly ext: string }>> = {
@@ -365,6 +392,34 @@ class Shared {
     readonly statics: ReadonlyMap<string, StaticDef>,
   ) {}
 
+  private readonly records = new Map<string, { size: number; align: number } | string>();
+  /**
+   * The block an atom returns its C record in (`ret` kind `rec`): the one block of its frame it
+   * does not free, which C's caller holds. Lowered as C's: a slot of the caller's frame, at each
+   * call, passed first (`%ret`), so the record outlives the call as long as the caller's frame.
+   */
+  recordOf(name: string): { size: number; align: number } | undefined {
+    if (this.atoms.get(name)?.signature?.ret !== "rec") return undefined;
+    let r = this.records.get(name);
+    if (r === undefined) {
+      const source = this.atoms.get(name)?.source ?? "";
+      const blocks = [
+        ...source.matchAll(/(?:const (\w+) = |\((\w+) = )__ykAlloc\((\d+), (\d+)\)/g),
+      ];
+      const kept = blocks.filter((m) => !source.includes(`__ykFree(${m[1] ?? m[2]})`));
+      r =
+        kept.length === 1
+          ? {
+              size: Number((kept[0] as RegExpMatchArray)[3]),
+              align: Number((kept[0] as RegExpMatchArray)[4]),
+            }
+          : `its record result is made in ${kept.length} blocks it does not free, not one`;
+      this.records.set(name, r);
+    }
+    if (typeof r === "string") throw new CLoweringError(r);
+    return r;
+  }
+
   /** Constant data of a kind: one global per distinct content. */
   dataOf(kind: string, values: readonly DataValue[]): string {
     const ty = DATA_KINDS[kind];
@@ -479,6 +534,22 @@ function elementConstant(ty: string, v: number | bigint): string {
 }
 
 /** An atom's C entry point: its C signature's arguments to the atom's, its result back. */
+/**
+ * The atoms' own calling convention passes a C pointer (and the address of a record returned) as an
+ * `i64`, as the atom holds it: a double copy of an address made for a call would be what a later
+ * call reuses, live where the collector cannot see it (#2153).
+ */
+function addressParam(sig: CSignature | undefined, h: Header, i: number): boolean {
+  return sig?.params[i] === "ptr" && h.params[i] === "double";
+}
+function addressResult(sig: CSignature | undefined, h: Header): boolean {
+  return (sig?.ret === "ptr" || sig?.ret === "rec") && h.result === "double";
+}
+/** An atom's own result type: its header's, an address's `i64`. */
+function internalResult(sig: CSignature | undefined, h: Header): string {
+  return h.result === "undef" ? "void" : addressResult(sig, h) ? "i64" : h.result;
+}
+
 function cEntry(name: string, sig: CSignature | undefined, h: Header): string | undefined {
   if (sig === undefined) return undefined;
   if (sig.params.length !== h.params.length) return undefined;
@@ -506,12 +577,14 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
     if (ty === "double") return `double ${p}`;
     if (ty === "float") return `double ${op(`fpext float ${p} to double`)}`;
     if (ty === "ptr")
-      return `double ${op(`uitofp i64 ${op(`ptrtoint ptr ${p} to i64`)} to double`)}`;
+      return addressParam(sig, h, i)
+        ? `i64 ${op(`ptrtoint ptr ${p} to i64`)}`
+        : `double ${op(`uitofp i64 ${op(`ptrtoint ptr ${p} to i64`)} to double`)}`;
     const signed = k.startsWith("i");
     return `double ${op(`${signed ? "sitofp" : "uitofp"} ${ty} ${p} to double`)}`;
   });
   if (args.some((a) => a === undefined)) return undefined;
-  const call = `call ${h.result === "undef" ? "void" : h.result} ${internal(name)}(${args.join(", ")})`;
+  const call = `call ${internalResult(sig, h)} ${internal(name)}(${args.join(", ")})`;
   if (ret.ty === "void") {
     body.push(`  ${call}`);
     body.push("  ret void");
@@ -524,8 +597,7 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
     } else if (h.result === "double") {
       if (ret.ty === "double") body.push(`  ret double ${r}`);
       else if (ret.ty === "float") body.push(`  ret float ${op(`fptrunc double ${r} to float`)}`);
-      else if (ret.ty === "ptr")
-        body.push(`  ret ptr ${op(`inttoptr i64 ${op(`fptoui double ${r} to i64`)} to ptr`)}`);
+      else if (ret.ty === "ptr") body.push(`  ret ptr ${op(`inttoptr i64 ${r} to ptr`)}`);
       else {
         // An integer result is in its kind's range (the atom wraps it): ToInt32, then its width.
         const i = op(`call i32 @__ykc_toint32(double ${r})`);
@@ -544,7 +616,7 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
     })
     .join(", ");
   return [
-    `define ${ret.ext === "" ? "" : `${ret.ext} `}${ret.ty} ${external(name)}(${head}) nounwind {`,
+    `define ${ret.ext === "" ? "" : `${ret.ext} `}${ret.ty} ${external(name)}(${head}) ${FREESTANDING} {`,
     ...body,
     "}",
     "",
@@ -587,7 +659,7 @@ const HELPERS = [
   "}",
   "define internal double @__ykc_trunc(double %x) alwaysinline nounwind {",
   "  %a = call double @llvm.fabs.f64(double %x)",
-  "  %int = fcmp ult double %a, 0x4330000000000000",
+  "  %int = fcmp olt double %a, 0x4330000000000000",
   "  %i = fptosi double %x to i64",
   "  %f = sitofp i64 %i to double",
   "  %z = call double @llvm.copysign.f64(double %f, double %x)",
@@ -674,9 +746,13 @@ const HELPERS = [
 /** One atom lowered: its function's text, and the atoms it calls. */
 function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   const header = shared.headers.get(name) as Header;
+  // Each call through a pointer is named by its place in the text (`__ykFnAt_<k>`), which is
+  // the order of its signature in `calls.indirect`.
+  let site = 0;
+  const sited = atom.source.replace(/\b__ykFnAt\(/g, () => `__ykFnAt_${site++}(`);
   let lifted: DucGraph;
   try {
-    lifted = liftAtom(atom.source);
+    lifted = liftAtom(sited);
   } catch (e) {
     throw new CLoweringError(`it does not lift: ${(e as Error).message}`);
   }
@@ -702,19 +778,27 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     return a === undefined ? v : resolve(a);
   };
   const planner = scopePlanner(g, owners, resolve, (m) => new CLoweringError(m), after);
+  const record = shared.recordOf(name);
 
   // What each free name is: a leaf, another atom, Math's or Number's member, a constant.
   const machine = new Map<ValueId, string>();
   const leafOf = new Map<ValueId, string>();
   const atomOf = new Map<ValueId, string>();
   const platform = new Map<ValueId, string>();
+  const fnAtOf = new Map<ValueId, CSignature>();
+  const externOf = new Map<ValueId, { name: string; sig: CSignature }>();
   for (const n of g.nodes) {
     if (n.kind !== "diamond-source") continue;
     const sym = n.diamond?.symbol ?? "";
     const v = n.outputs[0] as ValueId;
     if (n.diamond?.reason === "free-identifier" && LEAVES.has(sym)) leafOf.set(v, sym);
-    else if (n.diamond?.reason === "free-identifier" && sym === "__ykFnAt")
-      throw new CLoweringError("a call through a function pointer is not lowered yet");
+    else if (n.diamond?.reason === "free-identifier" && /^__ykFnAt_\d+$/.test(sym)) {
+      const sig = atom.calls?.indirect?.[Number(sym.slice("__ykFnAt_".length))];
+      if (sig === undefined)
+        throw new CLoweringError("a call through a function pointer of a type not known");
+      fnAtOf.set(v, sig);
+    } else if (n.diamond?.reason === "free-identifier" && sym === "__ykFnAt")
+      throw new CLoweringError("a function pointer not called");
     else if (n.diamond?.reason === "free-identifier" && sym.startsWith("__yk"))
       throw new CLoweringError(`the leaf ${sym} is not lowered freestanding`);
     else if (n.diamond?.reason === "free-identifier" && shared.atoms.has(sym)) atomOf.set(v, sym);
@@ -725,6 +809,8 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       platform.set(v, sym);
     else if (n.diamond?.reason === "free-identifier" && MACHINE[sym] !== undefined)
       machine.set(v, sym);
+    else if (n.diamond?.reason === "free-identifier" && atom.calls?.externals?.[sym] !== undefined)
+      externOf.set(v, { name: sym, sig: atom.calls.externals[sym] as CSignature });
     else if (n.diamond?.reason === "free-identifier")
       throw new CLoweringError(`it calls ${sym}, which nothing raised defines`);
     else throw new CLoweringError(`"${sym}" is not raised C's`);
@@ -736,6 +822,18 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     return of === undefined ? undefined : { of, name: (p.label as string).slice(1) };
   };
   const calleeOf = (n: DucNode): ValueId => resolve(n.inputs[0] as ValueId);
+  /** What a call at the C calling convention calls: an external by its name, or the address a
+   * function pointer (`__ykFnAt_<k>(addr)`) holds. */
+  const cCallee = (callee: ValueId): CCallee | undefined => {
+    const e = externOf.get(callee);
+    if (e !== undefined) return e;
+    const p = producer.get(resolve(callee));
+    if (p?.label !== "CallExpression") return undefined;
+    const sig = fnAtOf.get(resolve(p.inputs[0] as ValueId));
+    const addr = p.inputs[1];
+    if (sig === undefined || addr === undefined) return undefined;
+    return { sig, addr: resolve(addr) };
+  };
   const literalOf = (v: ValueId): string | undefined => {
     const p = producer.get(resolve(v));
     return p?.kind === "literal-source" ? p.label : undefined;
@@ -931,6 +1029,10 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       }
       const mach = machine.get(callee);
       if (mach !== undefined) return (MACHINE[mach] as MachineExternal).result;
+      // A function pointer is no value: only the call of it is.
+      if (fnAtOf.has(callee)) return ["undef", 0];
+      const sig = cCallee(callee)?.sig;
+      if (sig !== undefined) return cResult(sig.ret);
       const target = atomOf.get(callee);
       if (target !== undefined) {
         const h = shared.headers.get(target);
@@ -1104,6 +1206,106 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     }
   }
 
+  // ---- Addresses: the numbers that are C's pointers, carried as integers (#2153). ----
+  // A number is a double, and an address in one is exact; but the native runtime's collector finds
+  // what is live by the words on the stack and in registers that are heap addresses, and a double's
+  // bits are not its value's. So a number known to be an address lives as an `i64` (its value,
+  // signed: an address is below 2^63), and is a double only where a use reads it as a number.
+  // Known: a frame, constant data, a static, a function's address, a parameter or a call's result
+  // whose C type is a pointer (or a record, its address); an address plus or minus a number, which
+  // is C's pointer arithmetic, by an integer; and a variable, a join or a select every source of
+  // which is one (or the null pointer, 0).
+  const seeds = new Set<ValueId>();
+  /** Where an address may come from: its sources, and how they make it. */
+  const derived = new Map<ValueId, { how: "+" | "-" | "all"; from: ValueId[] }>();
+  params.forEach((p, i) => {
+    if (paramKinds?.[i] === "ptr") seeds.add(p.outputs[0] as ValueId);
+  });
+  const ADDRESS_LEAVES = new Set(["__ykAlloc", "__ykData", "__ykStatic", "__ykFnAddr"]);
+  for (const n of g.nodes) {
+    const out = n.outputs[0] as ValueId | undefined;
+    if (out === undefined || types.get(out) !== "double") continue;
+    const ins = (n.inputs as ValueId[]).map(resolve);
+    const lbl = n.label ?? "";
+    if (n.kind === "sel") derived.set(out, { how: "all", from: [ins[1], ins[2]] as ValueId[] });
+    else if (owners.get(n.id) !== undefined)
+      derived.set(out, { how: "all", from: [ins[1], ins[2]] as ValueId[] });
+    else if (n.kind === "op" && lbl === "CallExpression") {
+      const callee = ins[0] as ValueId;
+      const leaf = leafOf.get(callee);
+      const target = atomOf.get(callee);
+      if (
+        (leaf !== undefined && ADDRESS_LEAVES.has(leaf)) ||
+        machine.get(callee) === "__builtin_frame_address" ||
+        (leaf === undefined && cCallee(callee)?.sig.ret === "ptr") ||
+        (target !== undefined &&
+          ["ptr", "rec"].includes(shared.atoms.get(target)?.signature?.ret ?? ""))
+      )
+        seeds.add(out);
+    } else if (n.kind === "op" && (lbl === "+" || lbl === "-") && ins.length === 2)
+      derived.set(out, { how: lbl, from: ins });
+    else if (n.kind === "op" && lbl === ",")
+      derived.set(out, { how: "all", from: [ins[ins.length - 1] as ValueId] });
+    if (n.kind === "loop") {
+      const rec = n.loop as DucLoop;
+      rec.carry.forEach((c, i) => {
+        const from = [resolve(n.inputs[i] as ValueId), resolve(rec.next[i] as ValueId)];
+        if (types.get(c) === "double") derived.set(c, { how: "all", from });
+        const o = n.outputs[i] as ValueId;
+        if (types.get(o) === "double") derived.set(o, { how: "all", from: [c] });
+      });
+    }
+  }
+  /** The numbers that are addresses: those a seed reaches, less those a source of is not one. */
+  const addrs = new Set<ValueId>(seeds);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [v, d] of derived)
+      if (!addrs.has(v) && d.from.some((x) => addrs.has(x))) {
+        addrs.add(v);
+        grew = true;
+      }
+  }
+  const nullPointer = (v: ValueId): boolean => {
+    const l = literalOf(v);
+    return (l !== undefined && numberLiteral(l) === 0) || typeOfValue(v) === "undef";
+  };
+  for (let shrank = true; shrank; ) {
+    shrank = false;
+    for (const v of [...addrs]) {
+      const d = derived.get(v);
+      if (seeds.has(v) || d === undefined) continue;
+      const [a, b] = d.from as [ValueId, ValueId];
+      // (An address plus or minus a number is C's pointer arithmetic: the number is an integer.)
+      const ok =
+        d.how === "+"
+          ? addrs.has(a) !== addrs.has(b)
+          : d.how === "-"
+            ? addrs.has(a) && !addrs.has(b)
+            : d.from.every((x) => addrs.has(x) || nullPointer(x));
+      if (!ok) {
+        addrs.delete(v);
+        shrank = true;
+      }
+    }
+  }
+
+  /** The blocks the function frees (its frame's): every other is the record it returns. */
+  let freedBlocks: Set<ValueId> | undefined;
+  const freed = (): Set<ValueId> => {
+    if (freedBlocks === undefined) {
+      freedBlocks = new Set();
+      for (const n of g.nodes)
+        if (
+          n.label === "CallExpression" &&
+          leafOf.get(resolve(n.inputs[0] as ValueId)) === "__ykFree"
+        )
+          freedBlocks.add(resolve(n.inputs[1] as ValueId));
+    }
+    return freedBlocks;
+  };
+  let recordMade = false;
+
   // ---- Emission: every value in a stack slot, which LLVM promotes to a register. ----
   const body: string[] = [];
   const entry: string[] = [];
@@ -1127,7 +1329,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (t === undefined) throw new CLoweringError(`value ${v} has no machine type`);
     return t;
   };
-  const slotOf = (v: ValueId, t: T): string => {
+  const slotOf = (v: ValueId, t: T | "i64"): string => {
     const s = slots.get(v);
     if (s !== undefined) return s;
     const name = `%s${slots.size}`;
@@ -1177,14 +1379,38 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (p === "Infinity") return doubleConstant(Number.POSITIVE_INFINITY);
     if (p === "NaN") return doubleConstant(Number.NaN);
     if (t === "undef") return zero(want ?? "i1");
+    if (addrs.has(v)) return op(`sitofp i64 ${addressBits(v)} to double`);
     const r = fresh();
     emit(`${r} = load ${t}, ptr ${slotOf(v, t)}`);
     return r;
   };
+  /** An address's value as an `i64`: its own, a literal's, or a number's made one. */
+  const addressBits = (v0: ValueId): string => {
+    const v = resolve(v0);
+    if (addrs.has(v)) return op(`load i64, ptr ${slotOf(v, "i64")}`);
+    const n = numberLiteral(literalOf(v) ?? "");
+    if (n !== undefined && Number.isInteger(n)) return BigInt(n).toString();
+    return op(`fptosi double ${operand(v, "double")} to i64`);
+  };
   const set = (v: ValueId, r: string): void => {
     const t = types.get(v);
     if (t === undefined || t === "undef") return;
+    if (addrs.has(v)) {
+      setBits(v, op(`fptosi double ${r} to i64`));
+      return;
+    }
     emit(`store ${t} ${r}, ptr ${slotOf(v, t)}`);
+  };
+  /** A number made from an address's `i64` (as it is, where the number is one). */
+  const setBits = (v: ValueId, r: string): void => {
+    if (addrs.has(v)) emit(`store i64 ${r}, ptr ${slotOf(v, "i64")}`);
+    else set(v, op(`sitofp i64 ${r} to double`));
+  };
+  const setAddress = (v: ValueId, p: string): void => setBits(v, op(`ptrtoint ptr ${p} to i64`));
+  /** One value's copied to another (a join's, a variable's): an address as one. */
+  const copy = (dst: ValueId, src: ValueId, t: T): void => {
+    if (addrs.has(dst)) setBits(dst, addressBits(src));
+    else set(dst, operand(src, t));
   };
   /** A BigInt operand whose whole value a use needs: refused where it may not fit 127 bits. */
   const exact = (v: ValueId, what: string): string => {
@@ -1200,10 +1426,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     return "false";
   };
   const toInt32 = (x: string): string => op(`call i32 @__ykc_toint32(double ${x})`);
-  const address = (v: ValueId): string =>
-    op(`inttoptr i64 ${op(`fptoui double ${operand(v, "double")} to i64`)} to ptr`);
-  const fromAddress = (p: string): string =>
-    op(`uitofp i64 ${op(`ptrtoint ptr ${p} to i64`)} to double`);
+  const address = (v: ValueId): string => op(`inttoptr i64 ${addressBits(v)} to ptr`);
   const intrinsic = (decl: string, call: string): string => {
     declare(decl);
     return op(call);
@@ -1300,11 +1523,18 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         const align = numberLiteral(literalOf(a(1)) ?? "");
         if (size === undefined || align === undefined)
           throw new CLoweringError("a frame of a size not known when it is lowered");
-        const f = `%f${entry.length}`;
-        entry.push(`  ${f} = alloca [${Math.max(size, 1)} x i8], align ${Math.max(align, 1)}`);
+        let f = `%f${entry.length}`;
+        if (record !== undefined && !freed().has(o)) {
+          // The record it returns: the caller's slot.
+          if (recordMade || size !== record.size || align !== record.align)
+            throw new CLoweringError("its record result is not the one block it does not free");
+          recordMade = true;
+          f = "%ret";
+        } else
+          entry.push(`  ${f} = alloca [${Math.max(size, 1)} x i8], align ${Math.max(align, 1)}`);
         declare("declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)");
         emit(`call void @llvm.memset.p0.i64(ptr ${f}, i8 0, i64 ${Math.max(size, 1)}, i1 false)`);
-        set(o, fromAddress(f));
+        setAddress(o, f);
         return;
       }
       case "__ykFree":
@@ -1313,13 +1543,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         const kind = stringArg(a(0), "constant data's kind");
         const arr = producer.get(resolve(a(1)));
         if (arr?.label !== "ArrayLiteral") throw new CLoweringError("constant data not a literal");
-        set(o, fromAddress(dataSymbol(kind, a(1))));
+        setAddress(o, dataSymbol(kind, a(1)));
         return;
       }
       case "__ykStatic": {
         const key = stringArg(a(0), "a static's key");
         usedStatics.add(key);
-        set(o, fromAddress(staticSymbol(key)));
+        setAddress(o, staticSymbol(key));
         return;
       }
       case "__ykFnAddr": {
@@ -1327,7 +1557,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         if (f === undefined) throw new CLoweringError("the address of a function not an atom");
         // Its C entry point's: what C code, and a call through a pointer, call.
         addresses.add(f);
-        set(o, fromAddress(external(f)));
+        setAddress(o, external(f));
         return;
       }
     }
@@ -1386,15 +1616,110 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         body.push(`${freshLabel("after")}:`);
         return;
       }
+      case "__builtin_ia32_stmxcsr": {
+        const slot = fresh();
+        entry.push(`  ${slot} = alloca i32, align 4`);
+        declare("declare void @llvm.x86.sse.stmxcsr(ptr)");
+        emit(`call void @llvm.x86.sse.stmxcsr(ptr ${slot})`);
+        const v = op(`load i32, ptr ${slot}, align 4`);
+        if (out !== undefined) set(out, op(`uitofp i32 ${v} to double`));
+        return;
+      }
       case "__builtin_frame_address": {
-        const level = numberLiteral(literalOf(arg(0)) ?? "");
+        const level = constantNumber(arg(0));
         if (level !== 0) throw new CLoweringError("the frame address of a frame not this one");
         declare("declare ptr @llvm.frameaddress.p0(i32)");
-        if (out !== undefined) set(out, fromAddress(op("call ptr @llvm.frameaddress.p0(i32 0)")));
+        if (out !== undefined) setAddress(out, op("call ptr @llvm.frameaddress.p0(i32 0)"));
         return;
       }
     }
     throw new CLoweringError(`it calls ${name}, which nothing raised defines`);
+  };
+  /** A number C's constant expression gives (`0`, `(0 >>> 0)`, `(1 | 0)`), where it is one. */
+  const constantNumber = (v: ValueId): number | undefined => {
+    const l = literalOf(v);
+    if (l !== undefined) return numberLiteral(l);
+    const p = producer.get(resolve(v));
+    if (p?.kind !== "op" || p.inputs.length !== 2) return undefined;
+    const x = constantNumber(p.inputs[0] as ValueId);
+    const y = constantNumber(p.inputs[1] as ValueId);
+    if (x === undefined || y === undefined) return undefined;
+    switch (p.label) {
+      case ">>>":
+        return x >>> y;
+      case "|":
+        return x | y;
+      case "&":
+        return x & y;
+      default:
+        return undefined;
+    }
+  };
+  /** A call at the C calling convention: of an external, or through a function pointer. */
+  const cCall = (c: CCallee, args: readonly ValueId[], out: ValueId | undefined): void => {
+    const { sig } = c;
+    if (sig.method) throw new CLoweringError("a call of a method through a pointer");
+    if (sig.spelled.includes("...")) throw new CLoweringError(`a variadic call (${sig.spelled})`);
+    if (args.length !== sig.params.length)
+      throw new CLoweringError(`a call of ${sig.spelled} with ${args.length} arguments`);
+    const ret = sig.ret === "void" ? { ty: "void", ext: "" } : C_ABI[sig.ret];
+    if (ret === undefined) throw new CLoweringError(`a C result of kind ${sig.ret}`);
+    const xs = sig.params.map((k, i) => {
+      const abi = C_ABI[k];
+      if (abi === undefined) throw new CLoweringError(`a C argument of kind ${k}`);
+      const v = args[i] as ValueId;
+      const t = typeOfValue(v);
+      const ext = abi.ext === "" ? "" : ` ${abi.ext}`;
+      let x: string;
+      if (t === "i128") {
+        // C's 64-bit integers: the low 64 bits, as C converts them.
+        if (abi.ty === "double" || abi.ty === "float")
+          throw new CLoweringError("a BigInt passed as a C floating point value");
+        const lo = op(`trunc i128 ${operand(v, "i128")} to i64`);
+        x =
+          abi.ty === "i64"
+            ? lo
+            : abi.ty === "ptr"
+              ? op(`inttoptr i64 ${lo} to ptr`)
+              : op(`trunc i64 ${lo} to ${abi.ty}`);
+      } else if (t === "double") {
+        if (abi.ty === "double") x = operand(v, "double");
+        else if (abi.ty === "float") x = op(`fptrunc double ${operand(v, "double")} to float`);
+        else if (abi.ty === "ptr") x = address(v);
+        else if (abi.ty === "i64")
+          throw new CLoweringError("a number passed as a C 64-bit integer");
+        else {
+          const i = toInt32(operand(v, "double"));
+          x = abi.ty === "i32" ? i : op(`trunc i32 ${i} to ${abi.ty}`);
+        }
+      } else throw new CLoweringError(`a ${t ?? "value of no type"} passed as C's ${k}`);
+      return `${abi.ty}${ext} ${x}`;
+    });
+    const retAttr = ret.ext === "" ? "" : `${ret.ext} `;
+    let fn: string;
+    if (c.name !== undefined) {
+      const head = sig.params
+        .map((k) => {
+          const a = C_ABI[k] as { ty: string; ext: string };
+          return a.ext === "" ? a.ty : `${a.ty} ${a.ext}`;
+        })
+        .join(", ");
+      declare(`declare ${retAttr}${ret.ty} @"${c.name}"(${head})`);
+      fn = `@"${c.name}"`;
+    } else fn = address(c.addr as ValueId);
+    const call = `call ${retAttr}${ret.ty} ${fn}(${xs.join(", ")})`;
+    if (ret.ty === "void") {
+      emit(call);
+      return;
+    }
+    const r = op(call);
+    if (out === undefined) return;
+    const [want] = cResult(sig.ret);
+    if (want === "i128") set(out, op(`${sig.ret === "i64" ? "sext" : "zext"} i64 ${r} to i128`));
+    else if (ret.ty === "double") set(out, r);
+    else if (ret.ty === "float") set(out, op(`fpext float ${r} to double`));
+    else if (ret.ty === "ptr") setAddress(out, r);
+    else set(out, op(`${sig.ret.startsWith("i") ? "sitofp" : "uitofp"} ${ret.ty} ${r} to double`));
   };
   /** Constant data's symbol, from its kind and its array literal. */
   const dataSymbol = (kind: string, array: ValueId): string => {
@@ -1483,6 +1808,11 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       const t = types.get(out as ValueId) ?? "undef";
       if (t === "undef") return;
       const c = truthy(ins[0] as ValueId);
+      if (addrs.has(out as ValueId)) {
+        const [a, b] = [addressBits(ins[1] as ValueId), addressBits(ins[2] as ValueId)];
+        setBits(out as ValueId, op(`select i1 ${c}, i64 ${a}, i64 ${b}`));
+        return;
+      }
       const a = operand(ins[1] as ValueId, t);
       const b = operand(ins[2] as ValueId, t);
       set(out as ValueId, op(`select i1 ${c}, ${t} ${a}, ${t} ${b}`));
@@ -1596,7 +1926,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     }
     if (lbl === ",") {
       if (out !== undefined && (types.get(out) ?? "undef") !== "undef")
-        set(out, operand(ins[ins.length - 1] as ValueId, types.get(out)));
+        copy(out, ins[ins.length - 1] as ValueId, types.get(out) as T);
       return;
     }
     if (lbl === "CallExpression") {
@@ -1612,13 +1942,21 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         machineCall(mach, args, out);
         return;
       }
+      if (fnAtOf.has(callee)) return;
+      const c = cCallee(callee);
+      if (c !== undefined) {
+        cCall(c, args, out);
+        return;
+      }
       const target = atomOf.get(callee);
       if (target !== undefined) {
         const h = shared.headers.get(target);
         if (h === undefined) throw new CLoweringError(`it calls ${target}, which is refused`);
         calls.add(target);
+        const tsig = shared.atoms.get(target)?.signature;
         const callArgs = h.params.map((pt, i) => {
           const v = args[i];
+          if (addressParam(tsig, h, i)) return `i64 ${v === undefined ? "0" : addressBits(v)}`;
           if (v === undefined) return `${pt} ${zero(pt)}`;
           if (pt === "i128") {
             const k = shared.atoms.get(target)?.signature?.params[i];
@@ -1629,9 +1967,19 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
           }
           return `${pt} ${operand(v, pt === "undef" ? undefined : pt)}`;
         });
-        const call = `call ${h.result === "undef" ? "void" : h.result} ${internal(target)}(${callArgs.join(", ")})`;
+        const rec = shared.recordOf(target);
+        if (rec !== undefined) {
+          // (Its record: a slot of this frame's, one for each call, as C's temporary.)
+          const slot = `%r${entry.length}`;
+          entry.push(
+            `  ${slot} = alloca [${Math.max(rec.size, 1)} x i8], align ${Math.max(rec.align, 1)}`,
+          );
+          callArgs.unshift(`ptr ${slot}`);
+        }
+        const call = `call ${internalResult(tsig, h)} ${internal(target)}(${callArgs.join(", ")})`;
         if (h.result === "undef" || out === undefined || (types.get(out) ?? "undef") === "undef")
           emit(call);
+        else if (addressResult(tsig, h)) setBits(out, op(call));
         else set(out, op(call));
         return;
       }
@@ -1685,7 +2033,16 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         else throw new CLoweringError(`"${lbl}" of a ${ta} and a ${tb}`);
         return;
       }
-      if (ta === "double")
+      const pointer = (v: ValueId): boolean => addrs.has(resolve(v)) || nullPointer(resolve(v));
+      if (
+        ta === "double" &&
+        (addrs.has(resolve(a)) || addrs.has(resolve(b))) &&
+        pointer(a) &&
+        pointer(b)
+      )
+        // (Addresses compared as the integers they are.)
+        set(out, op(`icmp ${COMPARE_I[lbl]} i64 ${addressBits(a)}, ${addressBits(b)}`));
+      else if (ta === "double")
         set(out, op(`fcmp ${COMPARE_F[lbl]} double ${operand(a)}, ${operand(b)}`));
       else if (ta === "i128")
         set(
@@ -1785,6 +2142,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       else throw new CLoweringError(`unary "${lbl}"`);
       return;
     }
+    if (addrs.has(out) && (lbl === "+" || lbl === "-")) {
+      // An address and an integer: exact as integers, as it is as numbers below 2^53.
+      const [a, b] = (ins as [ValueId, ValueId]).map(resolve) as [ValueId, ValueId];
+      const [p, k] = addrs.has(a) ? [a, b] : [b, a];
+      setBits(out, op(`${lbl === "+" ? "add" : "sub"} i64 ${addressBits(p)}, ${addressBits(k)}`));
+      return;
+    }
     const x = operand(ins[0] as ValueId);
     const y = operand(ins[1] as ValueId);
     if (ARITH_F[lbl] !== undefined) {
@@ -1849,7 +2213,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       for (const j of joins) {
         const o = j.outputs[0] as ValueId;
         const t = types.get(o) ?? "undef";
-        if (t !== "undef") set(o, operand(j.inputs[input] as ValueId, t));
+        if (t !== "undef") copy(o, j.inputs[input] as ValueId, t);
       }
       emit(`br label %${endL}`);
     }
@@ -1860,7 +2224,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     const bodyPath = bodyPathOf(loop);
     const typed = (v: ValueId): T => types.get(v) ?? "undef";
     rec.carry.forEach((c, i) => {
-      if (typed(c) !== "undef") set(c, operand(loop.inputs[i] as ValueId, typed(c)));
+      if (typed(c) !== "undef") copy(c, loop.inputs[i] as ValueId, typed(c));
     });
     const head = freshLabel("loop");
     const inner = freshLabel("body");
@@ -1883,23 +2247,29 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     emit(`br i1 ${truthy(rec.cond as ValueId)}, label %${inner}, label %${exit}`);
     block(inner);
     emitItems(items.filter((it) => !forCond.has(it)));
+    // (Every next value read before any is written: they are the next round's together.)
     const next = rec.next.map((nv, i) => {
-      const t = typed(rec.carry[i] as ValueId);
-      return t === "undef" ? undefined : operand(nv, t);
+      const c = rec.carry[i] as ValueId;
+      const t = typed(c);
+      return t === "undef" ? undefined : addrs.has(c) ? addressBits(nv) : operand(nv, t);
     });
     next.forEach((r, i) => {
-      if (r !== undefined) set(rec.carry[i] as ValueId, r);
+      const c = rec.carry[i] as ValueId;
+      if (r === undefined) return;
+      if (addrs.has(c)) setBits(c, r);
+      else set(c, r);
     });
     emit(`br label %${head}`);
     block(exit);
     loop.outputs.forEach((v, i) => {
       const t = typed(v);
-      if (t !== "undef") set(v, operand(rec.carry[i] as ValueId, t));
+      if (t !== "undef") copy(v, rec.carry[i] as ValueId, t);
     });
   };
 
   params.forEach((p, i) => {
-    if (header.params[i] !== "undef") set(p.outputs[0] as ValueId, `%p${i}`);
+    if (addressParam(atom.signature, header, i)) setBits(p.outputs[0] as ValueId, `%p${i}`);
+    else if (header.params[i] !== "undef") set(p.outputs[0] as ValueId, `%p${i}`);
   });
   emitScope(undefined);
   const resultValue = g.obs[0] as ValueId;
@@ -1913,10 +2283,19 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (bitsOfValue(resultValue) > w)
       throw new CLoweringError("its result may not fit its return type");
     emit(`ret i128 ${operand(resultValue, "i128")}`);
-  } else emit(`ret ${header.result} ${operand(resultValue, header.result)}`);
-  const head = header.params.map((t, i) => `${t === "undef" ? "i1" : t} %p${i}`).join(", ");
+  } else if (addressResult(atom.signature, header)) emit(`ret i64 ${addressBits(resultValue)}`);
+  else emit(`ret ${header.result} ${operand(resultValue, header.result)}`);
+  if (record !== undefined && !recordMade)
+    throw new CLoweringError("its record result is not made in a block of its own");
+  const head = [
+    ...(record !== undefined ? ["ptr %ret"] : []),
+    ...header.params.map(
+      (t, i) =>
+        `${addressParam(atom.signature, header, i) ? "i64" : t === "undef" ? "i1" : t} %p${i}`,
+    ),
+  ].join(", ");
   const text = [
-    `define internal ${header.result === "undef" ? "void" : header.result} ${internal(name)}(${head}) nounwind {`,
+    `define internal ${internalResult(atom.signature, header)} ${internal(name)}(${head}) ${FREESTANDING} {`,
     "entry:",
     ...entry,
     ...body,

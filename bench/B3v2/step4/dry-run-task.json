@@ -1,0 +1,24 @@
+{
+  "repo": "DayuanJiang/next-ai-draw-io",
+  "number": 1022,
+  "title": "feat(site): all install tabs in the MCP page's HTML, IndexNow after each deploy",
+  "mergedAt": "2026-10-17T20:58:53Z",
+  "author": "DayuanJiang",
+  "readAt": "2026-12-16T16:30:14.261Z",
+  "mergeCommit": "90fe0d27fb02c882596fde8e9c22fdb00451655d",
+  "parent": "6ae9021a5297502818076790c850cc7d7e9ac19c",
+  "source": [
+    "app/[lang]/mcp/install-tabs.tsx",
+    "scripts/indexnow.mjs"
+  ],
+  "tests": [],
+  "sourceLines": 171,
+  "description": 1601,
+  "toolchain": [],
+  "install": "npm ci",
+  "test": {
+    "command": "vitest",
+    "seconds": 20
+  },
+  "passed": true
+}

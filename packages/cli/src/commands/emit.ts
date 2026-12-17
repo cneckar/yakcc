@@ -17,7 +17,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { ClosureHolesError, collectClosure, resolveGraphRoot } from "@yakcc/compile";
+import {
+  ClosureHolesError,
+  collectClosure,
+  graphSubstitutions,
+  resolveGraphRoot,
+} from "@yakcc/compile";
 import { EMIT_TARGETS, type EmitTarget, emitClosure } from "@yakcc/duc";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
@@ -45,6 +50,7 @@ export async function emit(
         "native-target": { type: "string" },
         export: { type: "string", multiple: true },
         signature: { type: "string", multiple: true },
+        improved: { type: "boolean" },
       },
       allowPositionals: true,
     });
@@ -91,9 +97,18 @@ export async function emit(
   try {
     const roots = [];
     for (const text of parsed.positionals) roots.push(await resolveGraphRoot(registry, text));
+    // `--improved` (#1694 phase 2): the closure with the improvements the default policy takes
+    // (fixes and attestations, checked or better) in place of what they improve.
+    const improved =
+      parsed.values.improved === true ? await graphSubstitutions(registry, roots) : undefined;
+    for (const r of improved?.taken ?? [])
+      logger.log(
+        `took ${r.improves.slice(0, 12)} → ${r.by.slice(0, 12)}  ${r.kinds.join(", ")} [${r.status}]  id=${r.id.slice(0, 12)}`,
+      );
     const closure = await collectClosure(registry, roots, {
       ...(chosen !== undefined ? { exports: chosen } : {}),
       ...(Object.keys(signatures).length > 0 ? { signatures } : {}),
+      ...(improved !== undefined ? { substitutions: improved.map } : {}),
     });
     const out = (parsed.values.out as string | undefined) ?? "yakcc-emit";
     const name = parsed.values.name as string | undefined;

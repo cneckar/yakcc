@@ -42,7 +42,7 @@ import {
   removeTree,
   tail,
 } from "./pick-repos.mjs";
-import { checkout, isSource, isTest } from "./pick-tasks.mjs";
+import { checkout, isTest } from "./pick-tasks.mjs";
 import { BUDGET, armOrder, claudeArgs, keptOf, requestText, typeCheckCommand } from "./session.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -179,6 +179,13 @@ function prepare(task, dir, storeDir) {
  * application source at the parent shaved into the project registry, file by file, and the prompt
  * hook's index built. The installed commands are pointed at the workspace build, as in B18.
  */
+/**
+ * Sends to the commons go nowhere: a benchmark run does not publish other people's code to the
+ * public commons. Only sending reads this variable after `init` (commons-submit.ts); search and
+ * the hooks read the local registry, so what the session sees is the default arm's.
+ */
+const NO_SEND = { YAKCC_COMMONS_URL: "http://127.0.0.1:9" };
+
 function installYakcc(dir) {
   const init = spawnSync(shim, ["init", "--ide", "claude-code"], {
     cwd: dir,
@@ -187,22 +194,30 @@ function installYakcc(dir) {
   });
   if (init.status !== 0) throw new Error(`setup: yakcc init exited ${init.status}`);
   const registry = join(dir, ".yakcc", "registry.sqlite");
-  const files = git(dir, ["ls-files"])
-    .split("\n")
-    .filter((f) => isSource(f) && /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(f));
-  let shaved = 0;
+  // The project's own code at the task's parent commit (DEC-BENCH-B3-V2-001 §4), shaved as a
+  // directory in one process (DEC-CLI-SHAVE-DIR-001): its files, its roots catalog and its modules.
   const t0 = Date.now();
-  for (const f of files) {
-    const r = spawnSync(shim, ["shave", f, "--registry", registry, "--offline"], {
-      cwd: dir,
-      encoding: "utf8",
-      timeout: 5 * 60 * 1000,
-    });
-    if (r.status === 0) shaved++;
-  }
+  const sh = spawnSync(shim, ["shave", ".", "--registry", registry, "--offline"], {
+    cwd: dir,
+    env: { ...process.env, ...NO_SEND },
+    encoding: "utf8",
+    timeout: 120 * 60 * 1000,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const shOut = `${sh.stdout ?? ""}\n${sh.stderr ?? ""}`;
+  const num = (re) => Number(re.exec(shOut)?.[1] ?? Number.NaN);
+  const shave = {
+    status: sh.status,
+    files: num(/files: (\d+) TypeScript/),
+    stored: num(/stored: (\d+) new/),
+    present: num(/(\d+) already present/),
+    refused: num(/^ {2}refused: (\d+)$/m),
+    seconds: Math.round((Date.now() - t0) / 1000),
+    out: tail(shOut, 1500),
+  };
   spawnSync(shim, ["hook-prompt", "--build"], {
     cwd: dir,
-    env: { ...process.env, YAKCC_REGISTRY_PATH: registry },
+    env: { ...process.env, ...NO_SEND, YAKCC_REGISTRY_PATH: registry },
     timeout: 20 * 60 * 1000,
   });
   const settingsFile = join(dir, ".claude", "settings.json");
@@ -216,7 +231,7 @@ function installYakcc(dir) {
   writeFileSync(mcpConfig, JSON.stringify(mcp));
   return {
     mcpConfig,
-    shave: { files: files.length, shaved, seconds: Math.round((Date.now() - t0) / 1000) },
+    shave,
     initOut: tail(`${init.stdout}\n${init.stderr}`, 1500),
   };
 }
@@ -315,6 +330,7 @@ async function session({ task, request, arm, model, order }) {
       YARN_CACHE_FOLDER: prep.pe.env.YARN_CACHE_FOLDER,
       COREPACK_ENABLE_STRICT: "0",
       YAKCC_TELEMETRY_DIR: telemetry,
+      ...NO_SEND,
     };
     const t0 = Date.now();
     const r = await run("claude", claudeArgs({ prompt: requestText(request), model, mcpConfig }), {
