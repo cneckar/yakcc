@@ -1802,11 +1802,15 @@ export function makeFindModulesTool(
           const fit = await recallByFit(index, hits, examples, runOne, deps.fitBudgetMs);
           for (const [id, r] of fit.runs) runs.set(id, r);
           hits.push(...fit.hits);
-          // Those that reproduce every example first; then those that could not run; then the rest.
+          // Those that reproduce every example first; then those that ran and reproduce some; then
+          // those that ran and reproduce none; then those that could not run. One that ran tells
+          // the agent more (its failed examples, what it got) than one that could not: with those
+          // that could not run first, a list cut at k could hold none that ran while the decision
+          // says none reproduces the examples (#2200).
           const tier = (id: string): number => {
             const r = runs.get(id);
-            if (r?.executable !== true) return 1;
-            return r.passed === r.total ? 0 : r.passed > 0 ? 2 : 3;
+            if (r?.executable !== true) return 3;
+            return r.passed === r.total ? 0 : r.passed > 0 ? 1 : 2;
           };
           // Within a tier, by trust (#1570): corroborated first, a peer's claimed-only one last.
           const ordered = hits

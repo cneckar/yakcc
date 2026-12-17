@@ -867,6 +867,70 @@ describe("a closure that does not define what it reads is not judged by running 
     });
     expect(r.decision).toBe("unverified");
   });
+
+  // B3 v2 (#2200): five candidates that could not run ranked above the one that ran and failed,
+  // so the shown five held none that ran while the decision said none reproduces the examples.
+  it("shows a candidate that ran and failed above those that could not run (#2200)", async () => {
+    const broken = [0, 1, 2, 3, 4].map((i) => ({
+      id: `semver/s${i}`,
+      pkg: "semver",
+      sourceFile: `semver/s${i}.js`,
+      name: `s${i}`,
+      text: `semver › s${i}(version, range) [entry]`,
+      closureTokens: 100,
+      closure: [`semver/s${i}`],
+    }));
+    const index = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        ...broken,
+        {
+          id: "lib/never",
+          pkg: "lib",
+          sourceFile: "lib/never.js",
+          name: "never",
+          text: "lib › never(version, range) [entry]",
+          closureTokens: 10,
+          closure: ["lib/never"],
+        },
+      ],
+      vectors: [
+        [1, 0],
+        [1, 0],
+        [1, 0],
+        [1, 0],
+        [1, 0],
+        [0.6, 0.8],
+      ],
+      sources: {
+        ...Object.fromEntries(
+          broken.map((e) => [e.id, `function ${e.name}(v, r) { return new Range(r).test(v); }`]),
+        ),
+        "lib/never": "function never(v, r) { return false; }",
+      },
+    });
+    const tool = makeFindModulesTool({
+      loadIndex: async () => index,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+    });
+    const r = await json(
+      tool.handler(
+        {
+          need: "version satisfies a range",
+          examples: [
+            { args: ["1.2.3", "^1.0.0"], returns: true },
+            { args: ["2.0.0", "^1.0.0"], returns: false },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("none");
+    expect(r.candidates.length).toBe(5);
+    expect(r.candidates[0].id).toBe("lib/never");
+    expect(r.candidates[0].examples).toMatchObject({ executable: true, passed: 1, total: 2 });
+  });
 });
 
 describe("trust in retrieval, and planted evidence (#1570)", () => {
