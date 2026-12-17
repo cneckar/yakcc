@@ -6022,10 +6022,15 @@ function raiseBody(
         // copies a cursor; va_end does nothing.
         if (name === "__builtin_va_start" || name === "__builtin_c23_va_start") {
           if (!variadic) throw new RaiseCError("va_start outside a variadic function");
-          return `__ykStore64(${args[0]}, __ykNumToBig(__va))`;
+          const c = vaCursor(kids[1] as ClangNode);
+          return `(${c.prepare}${c.set("__va")})`;
         }
         if (name === "__builtin_va_end") return "undefined";
-        if (name === "__builtin_va_copy") return `__ykStore64(${args[0]}, __ykLoad64(${args[1]}))`;
+        if (name === "__builtin_va_copy") {
+          const to = vaCursor(kids[1] as ClangNode);
+          const from = vaCursor(kids[2] as ClangNode);
+          return `(${to.prepare}${from.prepare}${to.set(from.get)})`;
+        }
         const fixed = variadicParams(d.type?.qualType ?? "");
         let callArgs = args;
         let pack: string[] = [];
@@ -6073,9 +6078,9 @@ function raiseBody(
       case "VAArgExpr": {
         // The next variable argument: read at the list's cursor, which moves 8 bytes on.
         const t = typeOf(e);
-        const list = temp({ k: "f64" });
+        const cursor = vaCursor(k0);
         const at = temp({ k: "f64" });
-        return `((${list} = ${expr(k0)}), (${at} = __ykBigToF64(__ykI64(__ykLoad64(${list})))), __ykStore64(${list}, __ykNumToBig(${at} + 8)), ${loadAt(at, t)})`;
+        return `(${cursor.prepare}(${at} = ${cursor.get}), ${cursor.set(`${at} + 8`)}, ${loadAt(at, t)})`;
       }
       case "InitListExpr": {
         const t = typeOf(e);
@@ -6736,6 +6741,44 @@ function raiseBody(
       return `(${parts.join(", ")}${parts.length > 0 ? ", " : ""}(${t} = __ykAlloc(16, 16)), ${lanes.map((l) => l.replaceAll("@R", t)).join(", ")}, (${r} = ${into ?? "__ykAlloc(16, 16)"}), __ykStore64(${r}, __ykLoad64(${t})), __ykStore64((${r} + 8), __ykLoad64((${t} + 8))), __ykFree(${t}), ${r})`;
     }
     return `(${parts.join(", ")}${parts.length > 0 ? ", " : ""}${op.lanes(vals, "")[0]})`;
+  };
+  /**
+   * A `va_list`'s cursor, the address of the next variable argument in the pack (see `__va`), as
+   * the list is on the unit's target: x86-64's, an array whose element holds it (the list given
+   * as its address); riscv's, a pointer that is the cursor itself; aarch64's, a record whose first
+   * word holds it. A list is given to va_start, va_copy and va_arg as itself (an lvalue), or as
+   * the address of what holds the cursor. `prepare` evaluates the list once, before `get` and `set`.
+   */
+  const vaCursor = (x: ClangNode): { prepare: string; get: string; set: (v: string) => string } => {
+    let n = x;
+    while (n.kind === "ParenExpr" && n.inner?.[0] !== undefined) n = n.inner[0] as ClangNode;
+    const cat = (n as { valueCategory?: string }).valueCategory;
+    const t = typeOf(n);
+    const inWord = (addr: string): { get: string; set: (v: string) => string } => ({
+      get: `__ykBigToF64(__ykI64(__ykLoad64(${addr})))`,
+      set: (v) => `__ykStore64(${addr}, __ykNumToBig(${v}))`,
+    });
+    if (cat === "lvalue" && t.k === "ptr") {
+      // (riscv: the list is the cursor.)
+      const p = place(n);
+      if (p.k === "mem") {
+        const a = temp({ k: "f64" });
+        return { prepare: `(${a} = ${p.addr}), `, get: loadAt(a, t), set: (v) => storeAt(a, t, v) };
+      }
+      return { prepare: "", get: read(p), set: (v) => write(p, v) };
+    }
+    if (cat === "lvalue" && t.k === "rec") {
+      // (aarch64: a record of 32 bytes, its first word the cursor.)
+      if (sizeOf(t) < 8)
+        throw new RaiseCError("a va_list narrower than an address (a 32-bit target's)");
+      const p = place(n);
+      if (p.k !== "mem") throw new RaiseCError("a va_list record not in memory");
+      const a = temp({ k: "f64" });
+      return { prepare: `(${a} = ${p.addr}), `, ...inWord(a) };
+    }
+    // (x86-64: the address of the list's element, the array decayed, or a parameter's pointer.)
+    const a = temp({ k: "f64" });
+    return { prepare: `(${a} = ${expr(n)}), `, ...inWord(a) };
   };
   const argOf = (x: ClangNode): string => {
     const cat = (x as { valueCategory?: string }).valueCategory;
