@@ -12,6 +12,8 @@
 //
 //   node harness/run.mjs --requests                 the pull requests' texts → step2/requests.jsonl
 //   node harness/run.mjs --plan --model <m> --seed <n>   the run plan → step4/plan.json
+//   node harness/run.mjs --preflight [--repo owner/name]   each check on its unchanged parent tree
+//                                                          → step5/preflight.jsonl (#2089)
 //   node harness/run.mjs --dry-run <owner/repo#N>   both arms on one task outside the plan
 //   node harness/run.mjs --run [--shard i/n] [--max-dollars 40] [--start-by-minutes 60]
 //     (one process per shard; no task starts after --start-by-minutes)
@@ -47,10 +49,12 @@ import { checkout, isTest } from "./pick-tasks.mjs";
 import {
   BUDGET,
   armOrder,
+  changedPaths,
   claudeArgs,
   keptOf,
   requestText,
   testsRun,
+  treeState,
   typeCheckCommand,
 } from "./session.mjs";
 
@@ -327,6 +331,7 @@ async function session({ task, request, arm, model, order }) {
       row.shave = y.shave;
       row.init = y.initOut;
     } else writeFileSync(mcpConfig, JSON.stringify({ mcpServers: {} }));
+    const before = treeState(dir);
     const telemetry = `${dir}.telemetry`;
     // The session's commands run with the project's toolchain and stores, and Claude Code's own
     // credentials: the same for both arms.
@@ -353,8 +358,14 @@ async function session({ task, request, arm, model, order }) {
     row.funnel = readFunnelEnvelopes(telemetry).envelopes;
     Object.assign(row, keptOf(row.funnel));
     row.diff = tail(git(dir, ["diff", "--stat"]), 3000);
+    // Every file the session changed, tracked or new, and not what setup wrote: a session that
+    // changed nothing fails, whatever the check says (#2089: a check an unchanged tree passes).
+    const changed = changedPaths(before, treeState(dir));
+    row.changed = changed.slice(0, 50);
+    row.changedCount = changed.length;
     row.check = check(task, dir, prep);
-    row.pass = row.check.pass;
+    row.pass = row.check.pass && changed.length > 0;
+    if (changed.length === 0) row.noChange = true;
   } catch (e) {
     row.error = String(e.message).slice(0, 1000);
     row.pass = false;
@@ -441,6 +452,43 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       )}\n`,
     );
     console.log(`${tasks.length} tasks planned, ${model}, seed ${seed}`);
+  } else if (argv.includes("--preflight")) {
+    // Each task's check on its unchanged parent tree, as a session's check runs it (#2089): a task
+    // whose check passes there is not a task, and run 2 drops it. Resumable; `--repo` as for --run.
+    const out = join(bench, "step5", "preflight.jsonl");
+    mkdirSync(dirname(out), { recursive: true });
+    const done = new Set(readRows(out).map((r) => r.task));
+    for (const task of pickedTasks()) {
+      if (done.has(key(task)) || (arg("repo") && task.repo !== arg("repo"))) continue;
+      mkdirSync(WORK, { recursive: true });
+      const dir = mkdtempSync(join(WORK, `${task.repo.replace("/", "__")}-${task.number}-pre-`));
+      const store = join(WORK, `${task.repo.replace("/", "__")}.store`);
+      const row = { task: key(task), repo: task.repo, number: task.number };
+      const t0 = Date.now();
+      try {
+        const prep = prepare(task, dir, store);
+        const c = check(task, dir, prep);
+        Object.assign(row, {
+          kind: c.kind,
+          ranTests: c.ranTests,
+          testExit: c.test?.exit ?? null,
+          typeCheckExit: c.typeCheck?.exit ?? null,
+          error: c.error,
+          unchangedPasses: c.pass,
+          log: tail(`${c.test?.log ?? ""}\n${c.typeCheck?.log ?? ""}`, 1500),
+        });
+      } catch (e) {
+        row.error = String(e.message).slice(0, 1000);
+        row.unchangedPasses = null;
+      } finally {
+        removeTree(dir);
+      }
+      row.ms = Date.now() - t0;
+      appendFileSync(out, `${JSON.stringify(row)}\n`);
+      console.log(
+        `${row.task}: ${row.kind ?? "-"} ${row.unchangedPasses === null ? `setup failed (${row.error?.slice(0, 120)})` : row.unchangedPasses ? "PASSES unchanged → dropped" : "fails unchanged → kept"} ${Math.round(row.ms / 1000)}s`,
+      );
+    }
   } else if (argv.includes("--dry-run")) {
     const which = argv[argv.indexOf("--dry-run") + 1];
     const [repo, num] = which.split("#");
