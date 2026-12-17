@@ -469,7 +469,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         model: plan.model,
         arms: plan.order[p.task],
       }))
-      .filter((_, i) => i % shards === shard);
+      .filter((_, i) => i % shards === shard)
+      // `--repo owner/name` runs only that repository's tasks of the shard (e.g. to finish one
+      // repository while disk space is short); the rows are the same as without it.
+      .filter((it) => !arg("repo") || it.task.repo === arg("repo"));
     const out = join(bench, "results", `${plan.model}.jsonl`);
     mkdirSync(dirname(out), { recursive: true });
     const startBy = Date.now() + Number(arg("start-by-minutes", "Infinity")) * 60 * 1000;
