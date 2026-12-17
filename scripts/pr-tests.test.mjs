@@ -20,6 +20,9 @@ const TESTS = {
     "packages/duc/src/operations.test.ts",
     "packages/duc/src/runtime-inventory.test.ts",
     "packages/duc/src/raise-c-zlib.test.ts",
+    "packages/duc/src/atoms-libc.test.ts",
+    "packages/duc/src/atoms-icu-case.test.ts",
+    "packages/duc/src/atoms-v8.test.ts",
   ],
   "packages/compile": ["packages/compile/src/emit-root.test.ts"],
   "packages/hooks-claude-code": ["packages/hooks-claude-code/test/system-prompt.test.ts"],
@@ -92,4 +95,11 @@ test("every watched test exists in the repository", async () => {
   const { fileURLToPath } = await import("node:url");
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   for (const w of WATCHES) for (const t of w.tests) assert.ok(existsSync(join(root, t)), t);
+});
+
+test("a change to the C front end runs the shaved libraries' text checks, not V8's or the heavy suites", () => {
+  assert.deepEqual(select(["packages/duc/src/raise-c.ts"]), [
+    "packages/duc/src/atoms-icu-case.test.ts",
+    "packages/duc/src/atoms-libc.test.ts",
+  ]);
 });
