@@ -70,3 +70,31 @@ test("a pull request's tests count as run only when the output names them", asyn
   assert.deepEqual(testsRun(files, "\u001b[32m ✓ y.spec.ts\u001b[39m"), [files[2]]);
   assert.deepEqual(testsRun(files, " ✓ .github/scripts/z.test.ts"), []);
 });
+
+test("a change is any file the session wrote, tracked or new, and not what setup wrote (#2089)", async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const { treeState, changedPaths } = await import("../harness/session.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "b3v2-tree-"));
+  const git = (...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8" });
+  try {
+    git("init", "-q");
+    writeFileSync(join(dir, "a.ts"), "export const a = 1;\n");
+    git("add", ".");
+    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "parent");
+    // Setup wrote these before the session (as `yakcc init` writes CLAUDE.md).
+    writeFileSync(join(dir, "CLAUDE.md"), "setup\n");
+    const before = treeState(dir);
+    assert.deepEqual(changedPaths(before, treeState(dir)), []);
+    // The session adds a new file only: `git diff --stat` shows nothing, the change is counted.
+    writeFileSync(join(dir, "b.ts"), "export const b = 2;\n");
+    assert.deepEqual(changedPaths(before, treeState(dir)), ["b.ts"]);
+    // And edits a tracked file.
+    writeFileSync(join(dir, "a.ts"), "export const a = 3;\n");
+    assert.deepEqual(changedPaths(before, treeState(dir)), ["a.ts", "b.ts"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
+import { spawnSync } from "node:child_process";
 // B3 v2 session core (DEC-BENCH-B3-V2-001 §5-6): the request both arms get, the Claude Code command
 // line, the arm order, and what a session's funnel events say was kept. Nothing here starts a model
-// or touches a checkout; run.mjs does.
+// or changes a checkout (treeState only reads one); run.mjs does.
 
 /** What follows the pull request's text in both arms (§5). */
 export const REQUEST_TAIL = "Make this change in this repository.";
@@ -117,4 +118,41 @@ export function testsRun(files, output) {
       files.filter((g) => g.endsWith(`/${name}`) || g === name).length === 1 && plain.includes(name)
     );
   });
+}
+
+/**
+ * The tree's state as git sees it, tracked and untracked files alike: path → content hash, for
+ * every path `git status` lists. Taken once the arm is set up (after install, and after `yakcc
+ * init` and the shave in the yakcc arm) and again after the session, so what setup wrote is not
+ * counted as the session's change (#2089, the scoring fix).
+ */
+export function treeState(dir) {
+  const r = spawnSync(
+    "git",
+    ["-C", dir, "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+    {
+      encoding: "utf8",
+      maxBuffer: 1 << 28,
+    },
+  );
+  const state = new Map();
+  const parts = (r.stdout ?? "").split("\0").filter(Boolean);
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i];
+    const status = entry.slice(0, 2);
+    const path = entry.slice(3);
+    // A rename names its source next; the destination is what is in the tree.
+    if (status.startsWith("R") || status.startsWith("C")) i++;
+    const h = spawnSync("git", ["-C", dir, "hash-object", "--", path], { encoding: "utf8" });
+    state.set(path, h.status === 0 ? h.stdout.trim() : `deleted:${status}`);
+  }
+  return state;
+}
+
+/** The paths whose state differs between two `treeState` snapshots. */
+export function changedPaths(before, after) {
+  const out = [];
+  for (const [p, h] of after) if (before.get(p) !== h) out.push(p);
+  for (const p of before.keys()) if (!after.has(p)) out.push(p);
+  return out.sort();
 }
