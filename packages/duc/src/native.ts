@@ -229,7 +229,14 @@ function compileObjectWithTables(
  * (#1361 P2), not by a part in the middle.
  */
 function frameEndObject(dir: string, llcArgs: readonly string[]): string {
-  writeFileSync(join(dir, "end.ll"), "define void @yk_frame_end() noinline {\n  ret void\n}\n");
+  // In a section of its own name: the lowering's weak sentinel is in `.text.yk_frame_end` in one
+  // part, and `ld.lld -r` joins sections of one name where the first is, so a sentinel in that
+  // section would land in the middle of the parts, and the code after it would be no program's
+  // to the stack traces (#2215).
+  writeFileSync(
+    join(dir, "end.ll"),
+    'define void @yk_frame_end() noinline section ".text.yk_frame_end.last" {\n  ret void\n}\n',
+  );
   const run = spawnSync("llc", [...llcArgs, "-o", join(dir, "end.o"), join(dir, "end.ll")]);
   if (run.error !== undefined || run.status !== 0)
     throw new NativeToolError(`llc failed for the program's end: ${run.stderr?.toString().trim()}`);
