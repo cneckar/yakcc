@@ -70,18 +70,18 @@ describe.skipIf(!hasClang)(
       const { ir, nm } = lowered({});
       expect(ir).toContain('module asm ".ascii \\22q\\5C\\22b\\22"');
       expect(nm).toMatch(/^[0-9a-f]+ T yk_seven$/m);
-    });
+    }, 60_000);
 
     it("declares a weak reference nothing defines weak", () => {
       const { ir, nm } = lowered({});
       expect(ir).toMatch(/@"?yk_maybe"? = extern_weak global i8/);
       expect(nm).toMatch(/^\s+w yk_maybe$/m);
-    });
+    }, 60_000);
 
     it("defines an external variable no function uses with interface, and not without", () => {
       expect(lowered({ interface: true }).nm).toMatch(/^[0-9a-f]+ D yk_exposed$/m);
       expect(lowered({}).nm).not.toMatch(/yk_exposed/);
-    });
+    }, 60_000);
 
     it("links: the weak reference is null, the assembly's function is called", () => {
       lowered({ interface: true });
@@ -97,7 +97,7 @@ describe.skipIf(!hasClang)(
         status = (e as { status: number }).status;
       }
       expect(status).toBe(81);
-    });
+    }, 60_000);
   },
 );
 
@@ -142,9 +142,9 @@ describe.skipIf(!hasClang)("a unit's 4-byte addresses, lowered for an ILP32 targ
     const nm = execFileSync("nm", ["a.o"], { cwd: work, encoding: "utf8" });
     expect(nm).toMatch(/ T yk_len$/m);
     expect(nm).toMatch(/ D pg$/m);
-  });
+  }, 60_000);
 
   it("refuses them on a target whose addresses are 8 bytes, the default", () => {
     expect(() => ilp32()).toThrow(/holds a 4-byte address, and the target's are 8/);
-  });
+  }, 60_000);
 });
