@@ -156,6 +156,8 @@ function usesOf(g: DucGraph): Map<string, { node: DucGraph["nodes"][number]; at:
 function memberKeysOfValue(
   uses: ReadonlyMap<string, readonly { node: DucGraph["nodes"][number]; at: number }[]>,
   value: string,
+  /** Where given, the keys called as methods (`m.f(x)`), which the caller shows safe. */
+  methods?: Set<string>,
 ): Set<string> | undefined {
   const keys = new Set<string>();
   for (const { node, at } of uses.get(value) ?? []) {
@@ -168,8 +170,10 @@ function memberKeysOfValue(
       (uses.get(read) ?? []).some(
         (u) => u.at === 0 && u.node.kind === "op" && u.node.label?.startsWith("CallExpression"),
       )
-    )
-      return undefined;
+    ) {
+      if (methods === undefined) return undefined;
+      methods.add(m[1] as string);
+    }
     keys.add(m[1] as string);
   }
   return keys;
@@ -184,6 +188,7 @@ function memberKeysOfName(
   symbol: string,
   /** An ES import's local, which may be linked: any name but the platform's. */
   imported = false,
+  methods?: Set<string>,
 ): Set<string> | undefined {
   const keys = new Set<string>();
   const visit = (graph: DucGraph): boolean => {
@@ -197,7 +202,7 @@ function memberKeysOfName(
           : n.diamond.reason !== "free-identifier"
       )
         return false;
-      const k = memberKeysOfValue(uses, n.outputs[0] as string);
+      const k = memberKeysOfValue(uses, n.outputs[0] as string, methods);
       if (k === undefined) return false;
       for (const x of k) keys.add(x);
     }
@@ -928,12 +933,9 @@ export async function collectClosure(
           (st[0] as { kind?: unknown }).kind === "function" &&
           isEsm(facts) &&
           ((facts.imports?.length ?? 0) > 0 || requested.has(facts.id));
-        // An ES module split into one statement (#2128): its statement says its effect, which a
+        // A module split into one statement (#2128): its statement says its effect, which a
         // module stored whole does not.
-        const one =
-          st.length === 1 &&
-          isEsm(facts) &&
-          typeof (st[0] as { effect?: unknown }).effect === "string";
+        const one = st.length === 1 && typeof (st[0] as { effect?: unknown }).effect === "string";
         if (st.length > 1 || sole || one) {
           // A module's one function reads no other statement of it, and declaring it does nothing.
           const statements = splitStatementsOf(
@@ -1485,20 +1487,106 @@ export async function collectClosure(
     const reads = new Set(diamondsOf(kept.graph).map((d) => d.symbol));
     const facts = (await recordsOf()).split.get(id)?.facts;
     for (const x of imports)
-      if (reads.has(x.local)) await keepRead(x.read, from, importKeys(facts, x.local, kept.graph));
+      if (reads.has(x.local))
+        await keepRead(x.read, from, await importKeys(facts, x.local, kept.graph));
   };
   /**
    * The keys a default import of a CommonJS module is read by, in a graph (#2128): its uses' constant
    * member keys, or all of it. A named import reads its name; a namespace, all of it.
    */
-  const importKeys = (
+  const importKeys = async (
     facts: ModuleFacts | undefined,
     local: string,
     graph: DucGraph,
-  ): true | ReadonlySet<string> =>
-    facts?.imports?.find((i) => i.local === local)?.name === "default"
-      ? (memberKeysOfName(graph, local, true) ?? true)
-      : true;
+  ): Promise<true | ReadonlySet<string>> => {
+    const imp = facts?.imports?.find((i) => i.local === local);
+    if (imp?.name !== "default") return true;
+    const methods = new Set<string>();
+    const keys = memberKeysOfName(graph, local, true, methods);
+    if (keys === undefined) return true;
+    // A method call passes the object as `this`: only where the function each key gives never
+    // reads `this` is that nothing (#2128).
+    for (const k of methods) if (!(await methodSafe(imp.module, k))) return true;
+    return keys;
+  };
+  /**
+   * Whether what module `id`'s exports give under `key` (the whole exports, with none) is a
+   * function that never reads `this`: a function expression or declaration whose own graph has no
+   * `this` and no `eval`, found through `require` and the module's own names. Anything else is not
+   * shown.
+   */
+  const methodSafe = async (id: string, key: string | undefined, depth = 0): Promise<boolean> => {
+    if (depth > 8) return false;
+    const r = await recordsOf();
+    const split = r.split.get(id);
+    const whole = r.byId.get(id);
+    const facts = split?.facts ?? whole?.facts;
+    if (facts === undefined) return false;
+    const graphs: DucGraph[] = [];
+    for (const st of split?.statements ?? (whole !== undefined ? [whole] : [])) {
+      const impl = (await implementationsOf(registry, st.specHash)).find(
+        (x) => x.row.graphIdentity === st.identity,
+      );
+      if (impl === undefined) return false;
+      graphs.push(impl.graph);
+    }
+    const noThis = (g: DucGraph): boolean =>
+      !g.nodes.some(
+        (n) => n.label === "this" || (n.kind === "diamond-source" && n.diamond?.symbol === "eval"),
+      );
+    const valueSafe = async (g: DucGraph, v: string): Promise<boolean> => {
+      const p = g.nodes.find((n) => (n.outputs as readonly string[]).includes(v));
+      if (p === undefined) return false;
+      if (p.closure !== undefined) return noThis(p.closure);
+      if (p.kind === "op" && p.label?.startsWith("CallExpression") === true) {
+        const callee = g.nodes.find((n) =>
+          (n.outputs as readonly string[]).includes(p.inputs[0] as string),
+        );
+        const arg = g.nodes.find((n) =>
+          (n.outputs as readonly string[]).includes(p.inputs[1] as string),
+        );
+        if (callee?.diamond?.symbol !== "require" || arg?.kind !== "literal-source") return false;
+        let spec: unknown;
+        try {
+          spec = JSON.parse(arg.label ?? "");
+        } catch {
+          return false;
+        }
+        const target = typeof spec === "string" ? facts.requires[spec] : undefined;
+        return target !== undefined && methodSafe(target, undefined, depth + 1);
+      }
+      if (p.kind === "diamond-source" && split !== undefined) {
+        const decl = split.statements.findIndex(
+          (x) => x.kind === "function" && x.declares.includes(p.diamond?.symbol ?? ""),
+        );
+        return decl >= 0 && noThis(graphs[decl] as DucGraph);
+      }
+      return false;
+    };
+    let found = false;
+    for (const g of graphs) {
+      const producer = (v: string) =>
+        g.nodes.find((n) => (n.outputs as readonly string[]).includes(v));
+      for (const n of g.nodes) {
+        if (n.kind !== "op" || n.label !== ".exports=") continue;
+        if (producer(n.inputs[0] as string)?.diamond?.symbol !== "module") continue;
+        const value = n.inputs[1] as string;
+        if (key === undefined) {
+          found = true;
+          if (!(await valueSafe(g, value))) return false;
+          continue;
+        }
+        const obj = producer(value);
+        if (obj?.kind !== "op" || obj.label?.startsWith("object:") !== true) continue;
+        const entries = JSON.parse(obj.label.slice("object:".length)) as unknown[];
+        const at = entries.indexOf(key);
+        if (at < 0) continue;
+        found = true;
+        if (!(await valueSafe(g, obj.inputs[at] as string))) return false;
+      }
+    }
+    return found;
+  };
   const enterSplit = async (
     id: string,
     from: GraphRootRef,
@@ -1740,7 +1828,7 @@ export async function collectClosure(
       const esm = await esmOf(record, self, fixed.get(row.specHash)?.row === row);
       // A module kept whole reads every import; a root, every export.
       for (const x of esm.imports ?? [])
-        await keepRead(x.read, self, importKeys(record, x.local, graph));
+        await keepRead(x.read, self, await importKeys(record, x.local, graph));
       for (const r of Object.values(esm.exports ?? {})) await keepRead(r, self);
       moduleOf.set(key, { id: record.id, requires, ...esm });
     } else if (await exportsAtom(row, graph)) {
