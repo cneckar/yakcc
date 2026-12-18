@@ -38,14 +38,14 @@ describe.skipIf(!hasClang)("YAKCC_CLANG_CACHE", () => {
     return d;
   };
   afterEach(() => {
-    if (saved === undefined) delete process.env.YAKCC_CLANG_CACHE;
+    if (saved === undefined) Reflect.deleteProperty(process.env, "YAKCC_CLANG_CACHE");
     else process.env.YAKCC_CLANG_CACHE = saved;
     for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
   });
 
   it("a raise with the cache, empty then filled, is the raise without it", () => {
     const shave = () => shaveCUnit(FIXTURE, NAMES, ["-ffreestanding"], "clang", "ilp32.c");
-    delete process.env.YAKCC_CLANG_CACHE;
+    Reflect.deleteProperty(process.env, "YAKCC_CLANG_CACHE");
     const plain = shave();
     const dir = fresh();
     process.env.YAKCC_CLANG_CACHE = dir;
@@ -66,7 +66,7 @@ describe.skipIf(!hasClang)("YAKCC_CLANG_CACHE", () => {
     writeFileSync(file, '#include "k.h"\nint f(void) { return K; }\n');
     const args = [`-I${src}`];
     const argv = [...args, "-fsyntax-only", "-Xclang", "-ast-print", file];
-    delete process.env.YAKCC_CLANG_CACHE;
+    Reflect.deleteProperty(process.env, "YAKCC_CLANG_CACHE");
     const plain = clangCached("clang", args, file, argv);
     expect(plain).toContain("return 1;");
     const dir = fresh();
