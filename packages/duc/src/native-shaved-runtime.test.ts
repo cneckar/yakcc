@@ -81,3 +81,21 @@ describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", ()
       expect(shaved.results).toEqual(node);
     }, 900_000);
 });
+
+/** The other Linux targets, under QEMU: aarch64, riscv64, and 32-bit arm (ILP32: 4-byte addresses). */
+for (const target of ["aarch64-linux", "riscv64-linux", "arm-linux"])
+  describe.skipIf(!canRun(target))(`the native runtime shaved, on ${target} (#2153)`, () => {
+    for (const [i, p] of PROGRAMS.entries())
+      it(`program ${i + 1}: the shaved runtime gives what clang's runtime and Node give`, async () => {
+        const m = emitLlvmBoxed(liftAtom(p.src));
+        const shaved = harness(m, work, target, { shaved: true })(p.calls);
+        const compiled = harness(m, work, target, { shaved: false })(p.calls);
+        const mod = (await import(`data:text/javascript,${encodeURIComponent(p.src)}`)) as {
+          f: (...a: unknown[]) => unknown;
+        };
+        const node = p.calls.map((c) => mod.f(...c));
+        expect(shaved.stderr).toBe("");
+        expect(shaved.results).toEqual(compiled.results);
+        expect(shaved.results).toEqual(node);
+      }, 900_000);
+  });
