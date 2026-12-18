@@ -178,7 +178,7 @@ jobs:
           YAKCC_AST_CACHE_GB: "3"
         # The file that does not finish has a job of its own (duc-alone, below), so the files
         # queued behind it here run.
-        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/raise-cpp-icu.test.ts
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/raise-cpp-icu.test.ts,src/atoms-v8.test.ts,src/atoms-v8-torque.test.ts
       - name: Keep each file's test log
         if: always()
         uses: actions/upload-artifact@v4
@@ -230,10 +230,50 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # ---------------------------------------------------------------------------
+  # duc-v8 — the two checks of the shaved V8 libraries (atoms-v8, atoms-v8-torque), with clang's
+  # outputs kept (YAKCC_CLANG_CACHE) and saved for pr-ci's shaved-v8 job (#1664). The cache starts
+  # empty each night, so it holds what main's sources need now and nothing older; a PR restores the
+  # latest one, made on main, and runs clang again only for what it changes.
+  # ---------------------------------------------------------------------------
+  duc-v8:
+    name: duc tests, the shaved V8 libraries (and pr-ci's clang cache)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+          # clang's AST dumps of V8's units are 0.6 to 2.7 GB each; a runner has about 14 GB (#1896).
+          YAKCC_AST_CACHE_GB: "3"
+          YAKCC_CLANG_CACHE: ${{ runner.temp }}/yakcc-clang
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --just src/atoms-v8.test.ts,src/atoms-v8-torque.test.ts
+      - name: Save clang's outputs for pull requests
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/yakcc-clang
+          key: yakcc-clang-ubuntu-24.04-${{ github.run_id }}
+      - name: Keep the files' test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-duc-v8
+          path: nightly-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [full-test, duc-tests, duc-alone, bootstrap-verify]
+    needs: [full-test, duc-tests, duc-alone, duc-v8, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write
