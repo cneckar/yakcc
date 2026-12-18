@@ -93,13 +93,17 @@ describe.skipIf(!hasClang)("YAKCC_CLANG_CACHE", () => {
     expect(entries(dir)).toHaveLength(2);
   }, 60_000);
 
-  it("reads an indexed unit back as its index and the slices read, without its dump", () => {
+  it("reads an indexed unit back as its index and the slices read, of the dump kept only", () => {
     const shave = () => shaveCUnit(CPP, CPP_NAMES, ["-std=c++17"], "clang++", "classes.cpp");
     const pick = (u: ReturnType<typeof shave>) => [[...u.atoms.entries()], [...u.refused]];
     // (Each shave with a temporary directory of its own: no local dump of the unit.)
     const tmp = (): void => {
       process.env.TMPDIR = fresh();
     };
+    const dumped = (): boolean =>
+      readdirSync(process.env.TMPDIR as string, { recursive: true }).some((f) =>
+        String(f).endsWith(".json"),
+      );
     Reflect.deleteProperty(process.env, "YAKCC_CLANG_CACHE");
     tmp();
     const plain = pick(shave());
@@ -108,19 +112,24 @@ describe.skipIf(!hasClang)("YAKCC_CLANG_CACHE", () => {
     tmp();
     expect(pick(shave())).toEqual(plain);
     const kept = entries(dir);
-    expect(kept.some((f) => f.endsWith(".index.gz"))).toBe(true);
-    expect(kept.some((f) => f.endsWith(".slices.gz"))).toBe(true);
-    // Its dump gone from the cache: read back from the index and the slices alone.
-    const dump = kept.find(
-      (f) => kept.includes(f.replace(/\.gz$/, ".index.gz")) && !/\.(index|slices)\.gz$/.test(f),
-    ) as string;
+    const index = kept.filter((f) => /\.index-[0-9a-f]+\.gz$/.test(f));
+    expect(index).toHaveLength(1);
+    expect(kept.some((f) => /\.slices-[0-9a-f]+\.gz$/.test(f))).toBe(true);
+    // Read back from the index and the slices alone: no dump made.
+    tmp();
+    expect(pick(shave())).toEqual(plain);
+    expect(dumped()).toBe(false);
+    // A read outside the slices (none kept): the kept dump, decompressed, is read.
+    for (const f of entries(dir)) if (/\.slices-/.test(f)) rmSync(join(dir, f));
+    tmp();
+    expect(pick(shave())).toEqual(plain);
+    expect(dumped()).toBe(true);
+    // The dump gone from the cache: clang's next dump of the unit is another (its declarations'
+    // ids are addresses), so the index and slices of the old one are not read; the raise is the same.
+    const dump = (index[0] as string).replace(/\.index-[0-9a-f]+\.gz$/, ".gz");
     rmSync(join(dir, dump));
     tmp();
     expect(pick(shave())).toEqual(plain);
-    expect(
-      readdirSync(process.env.TMPDIR as string, { recursive: true }).some((f) =>
-        String(f).endsWith(".json"),
-      ),
-    ).toBe(false);
-  }, 180_000);
+    expect(entries(dir).filter((f) => /\.index-[0-9a-f]+\.gz$/.test(f))).toHaveLength(2);
+  }, 240_000);
 });

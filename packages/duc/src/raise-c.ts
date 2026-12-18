@@ -38,7 +38,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve as resolvePath } from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync, constants as zlibConstants } from "node:zlib";
 
 export class RaiseCError extends Error {}
 
@@ -134,6 +134,12 @@ const dumpsOpen = new FinalizationRegistry<{ fd: number }>((box) => {
 interface SparseDump {
   /** The dump's path in the cache: its index and its slices are kept beside it. */
   readonly kept: string;
+  /**
+   * Which dump this is (dumpStamp of the one kept, when the index's dump is that one): clang's
+   * dumps of one unit differ run to run (each declaration's id is its address), so an index and
+   * slices are of one dump only. Undefined: none is kept of it.
+   */
+  readonly stamp: string | undefined;
   /** The ranges kept, merged and in order, and their bytes, one after another. */
   store:
     | {
@@ -208,8 +214,9 @@ function keepSlices(ix: object): void {
     }
     return out;
   };
-  // (Read from its dump: the slices kept by other shaves of the unit are kept with these.)
-  if (sp.store === undefined) sp.store = loadSlices(sp.kept);
+  if (sp.stamp === undefined) return;
+  // (Read from its dump: the slices kept by other shaves of the same dump are kept with these.)
+  if (sp.store === undefined) sp.store = loadSlices(sp.kept, sp.stamp);
   const kept = sp.store?.ranges ?? [];
   const covered = (a: number, b: number): boolean => kept.some(([s, e]) => s <= a && b <= e);
   if (sp.reads.every(([a, b]) => covered(a, b))) return;
@@ -225,10 +232,10 @@ function keepSlices(ix: object): void {
       readSync(sp.box.fd, bytes, at, b - a, a);
       at += b - a;
     }
-    const head = Buffer.from(JSON.stringify(ranges));
+    const head = Buffer.from(JSON.stringify({ stamp: sp.stamp, ranges }));
     const len = Buffer.alloc(4);
     len.writeUInt32LE(head.length);
-    const path = sp.kept.replace(/\.gz$/, ".slices.gz");
+    const path = besideDump(sp.kept, "slices", sp.stamp);
     const part = `${path}.${process.pid}.part`;
     writeFileSync(part, gzipSync(Buffer.concat([len, head, bytes]), { level: 1 }));
     renameSync(part, path);
@@ -237,12 +244,17 @@ function keepSlices(ix: object): void {
   }
 }
 
-/** The slices kept beside a dump in the cache, if any. */
-function loadSlices(kept: string): SparseDump["store"] {
+/** The slices kept beside a dump in the cache, if any are of the dump `stamp` names. */
+function loadSlices(kept: string, stamp: string): SparseDump["store"] {
   try {
-    const all = gunzipSync(readFileSync(kept.replace(/\.gz$/, ".slices.gz")));
+    const all = gunzipSync(readFileSync(besideDump(kept, "slices", stamp)));
     const n = all.readUInt32LE(0);
-    const ranges = JSON.parse(all.subarray(4, 4 + n).toString("utf8")) as [number, number][];
+    const head = JSON.parse(all.subarray(4, 4 + n).toString("utf8")) as {
+      stamp?: string;
+      ranges?: [number, number][];
+    };
+    if (head.stamp !== stamp || !Array.isArray(head.ranges)) return undefined;
+    const ranges = head.ranges;
     const at: number[] = [];
     let sum = 0;
     for (const [a, b] of ranges) {
@@ -252,6 +264,47 @@ function loadSlices(kept: string): SparseDump["store"] {
     return { ranges, at, bytes: all.subarray(4 + n) };
   } catch {
     return undefined;
+  }
+}
+
+/** A file kept beside a dump in the cache, of the dump `stamp` names (`index`, `slices`). */
+function besideDump(kept: string, what: string, stamp: string): string {
+  const h = createHash("sha256").update(stamp).digest("hex").slice(0, 16);
+  return kept.replace(/\.gz$/, `.${what}-${h}.gz`);
+}
+/** Which dump a kept one is: its compressed size and its first compressed bytes; none if not kept. */
+function dumpStamp(kept: string): string | undefined {
+  try {
+    const fd = openSync(kept, "r");
+    try {
+      const size = fstatSync(fd).size;
+      const head = Buffer.alloc(Math.min(size, 1 << 16));
+      readSync(fd, head, 0, head.length, 0);
+      return `${size}:${createHash("sha256").update(head).digest("hex").slice(0, 32)}`;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
+}
+/** Whether an open dump is the one kept: its first bytes are the kept one's, decompressed. */
+function isKeptDump(fd: number, kept: string): boolean {
+  try {
+    const z = openSync(kept, "r");
+    let packed: Buffer;
+    try {
+      packed = Buffer.alloc(Math.min(fstatSync(z).size, 1 << 18));
+      readSync(z, packed, 0, packed.length, 0);
+    } finally {
+      closeSync(z);
+    }
+    const start = gunzipSync(packed, { finishFlush: zlibConstants.Z_SYNC_FLUSH });
+    const own = Buffer.alloc(Math.min(start.length, 1 << 16));
+    const n = readSync(fd, own, 0, own.length, 0);
+    return n > 0 && own.subarray(0, n).equals(start.subarray(0, n));
+  } catch {
+    return false;
   }
 }
 
@@ -376,7 +429,14 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     .update(JSON.stringify([clang, toolchainOf(clang), args, file, st.size, st.mtimeMs]))
     .digest("hex")
     .slice(0, 32);
-  const path = join(dir, `${key}.json`);
+  // (With YAKCC_CLANG_CACHE, the dump made from the one kept there, or kept there when made, by
+  // the kept one's key: an index or slices kept are of that dump, see keptPath below.)
+  const argv = [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file];
+  const keptDump = keptPath(clang, args, file, argv);
+  const path = join(
+    dir,
+    `${keptDump !== undefined ? `kept-${keptDump.replace(/^.*\//, "").replace(/\.gz$/, "")}` : key}.json`,
+  );
   // (And past 8 GB in all, the least recently used: ICU's 456 dumps are 80 MB each, node/src's
   // up to 350 MB, and two shaves at once must fit a session's disk.)
   const kept: { file: string; size: number; used: number }[] = [];
@@ -415,11 +475,9 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     total -= k.size;
     free += k.size;
   }
-  const argv = [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file];
   // (With YAKCC_CLANG_CACHE, a dump is also kept there by what it is computed from, compressed,
   // and read back from there: the local cache above is keyed by the file's time, which a fresh
   // checkout changes. Its index and the slices of it a shave read are kept beside it.)
-  const keptDump = keptPath(clang, args, file, argv);
   const dump = (): void => {
     const part = `${path}.${process.pid}.part`;
     const out = openSync(part, "w");
@@ -514,8 +572,12 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     0 | 1,
     string | null,
   ];
-  const indexPath = keptDump?.replace(/\.gz$/, ".index.gz");
-  const made = (box: { fd: number }, materialize: (() => number) | undefined): UnitIndex => {
+
+  const made = (
+    box: { fd: number },
+    materialize: (() => number) | undefined,
+    stamp: string | undefined,
+  ): UnitIndex => {
     const ix: UnitIndex = {
       path,
       get fd() {
@@ -531,7 +593,11 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     if (keptDump !== undefined)
       sparseDumps.set(ix, {
         kept: keptDump,
-        store: materialize !== undefined ? loadSlices(keptDump) : undefined,
+        stamp,
+        store:
+          materialize !== undefined && stamp !== undefined
+            ? loadSlices(keptDump, stamp)
+            : undefined,
         reads: [],
         materialize,
         box,
@@ -544,10 +610,17 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   };
   // Kept in the cache, and no dump here: the index as kept, its dump made only if a shave reads
   // what was not kept of it.
-  if (indexPath !== undefined && !existsSync(path)) {
+  const stampNow = keptDump !== undefined ? dumpStamp(keptDump) : undefined;
+  if (keptDump !== undefined && stampNow !== undefined && !existsSync(path)) {
+    const indexPath = besideDump(keptDump, "index", stampNow);
     let stored: KeptDecl[] | undefined;
     try {
-      stored = JSON.parse(gunzipSync(readFileSync(indexPath)).toString("utf8")) as KeptDecl[];
+      const k = JSON.parse(gunzipSync(readFileSync(indexPath)).toString("utf8")) as {
+        stamp?: string;
+        decls?: KeptDecl[];
+      };
+      // (Of the dump kept now, or of none.)
+      stored = k.stamp === stampNow && Array.isArray(k.decls) ? k.decls : undefined;
     } catch {
       stored = undefined;
     }
@@ -582,10 +655,34 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
           top === 1,
           before ?? undefined,
         );
-      return made({ fd: -1 }, open);
+      // (The dump made for a read outside the slices is the kept one, decompressed: checked,
+      // since another process may have kept another meanwhile.)
+      return made(
+        { fd: -1 },
+        () => {
+          const fd = open();
+          if (dumpStamp(keptDump as string) !== stampNow || !isKeptDump(fd, keptDump as string)) {
+            closeSync(fd);
+            throw new RaiseCError(
+              `${file}: the dump kept in YAKCC_CLANG_CACHE changed while its index was read`,
+            );
+          }
+          return fd;
+        },
+        stampNow,
+      );
     }
   }
   const fd = open();
+  // (This dump's stamp, if it is the one kept: an index and slices are kept only of that one.)
+  const stamp =
+    keptDump !== undefined && dumpStamp(keptDump) !== undefined && isKeptDump(fd, keptDump)
+      ? dumpStamp(keptDump)
+      : undefined;
+  const indexPath =
+    keptDump !== undefined && stamp !== undefined
+      ? besideDump(keptDump, "index", stamp)
+      : undefined;
   const keep: KeptDecl[] | undefined =
     indexPath !== undefined && !existsSync(indexPath) ? [] : undefined;
   // The open containers: an object's start, its id, kind, name and previous declaration as they
@@ -772,12 +869,12 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     try {
       mkdirSync(dirname(indexPath), { recursive: true });
       const part = `${indexPath}.${process.pid}.part`;
-      writeFileSync(part, gzipSync(JSON.stringify(keep), { level: 1 }));
+      writeFileSync(part, gzipSync(JSON.stringify({ stamp, decls: keep }), { level: 1 }));
       renameSync(part, indexPath);
     } catch {
       // (A cache that cannot be written is not one: the index stands.)
     }
-  return made({ fd }, undefined);
+  return made({ fd }, undefined, stamp);
 }
 
 /** Itanium's mangling of C++'s fundamental types, as clang spells them (a type_info's name). */
