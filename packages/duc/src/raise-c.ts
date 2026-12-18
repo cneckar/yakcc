@@ -13382,8 +13382,9 @@ export function moduleAsmOf(ir: string): string[] {
   const lines: string[] = [];
   for (const m of ir.matchAll(/^module asm "(.*)"$/gm))
     lines.push(
-      (m[1] as string).replace(/\\([0-9A-Fa-f]{2})/g, (_, h: string) =>
-        String.fromCharCode(Number.parseInt(h, 16)),
+      // (LLVM's string escapes: `\\` a backslash, `\XX` a byte by its hex.)
+      (m[1] as string).replace(/\\(\\|[0-9A-Fa-f]{2})/g, (_, h: string) =>
+        h === "\\" ? "\\" : String.fromCharCode(Number.parseInt(h, 16)),
       ),
     );
   return lines;

@@ -275,7 +275,18 @@ function headerOf(source: string): Header {
 export function emitFreestandingC(
   atoms: ReadonlyMap<string, RaisedCAtom>,
   statics: ReadonlyMap<string, StaticDef> = new Map(),
-  options: { readonly exports?: ReadonlySet<string> } = {},
+  options: {
+    readonly exports?: ReadonlySet<string>;
+    /** The units' file-scope assembly, line by line (raise's `moduleAsm`), kept as the module's. */
+    readonly moduleAsm?: readonly string[];
+    /** The statics the units declare weak and none defines (raise's `weak`): null where none is. */
+    readonly weak?: ReadonlySet<string>;
+    /**
+     * Every external variable the statics define is defined, used or not, as the compiled C defines
+     * it (raise's `interface`: another object reads it, a program's `stdin`).
+     */
+    readonly interface?: boolean;
+  } = {},
 ): FreestandingModule {
   const headers = new Map<string, Header>();
   const refused = new Map<string, string>();
@@ -286,7 +297,7 @@ export function emitFreestandingC(
       refused.set(name, (e as Error).message);
     }
   }
-  const shared = new Shared(atoms, headers, statics);
+  const shared = new Shared(atoms, headers, statics, options.weak ?? new Set());
   const bodies = new Map<string, Lowered>();
   for (const [name, a] of atoms) {
     if (refused.has(name)) continue;
@@ -353,7 +364,11 @@ export function emitFreestandingC(
   }
   const lowered = [...bodies.keys()].filter((n) => !refused.has(n));
   const { lines: globals, addressed } = shared.globals(
-    new Set(lowered.flatMap((n) => [...(bodies.get(n) as Lowered).statics])),
+    new Set([
+      ...lowered.flatMap((n) => [...(bodies.get(n) as Lowered).statics]),
+      // (An external variable's key is its name; a unit's own has its unit's.)
+      ...(options.interface === true ? [...statics.keys()].filter((k) => !k.includes(":")) : []),
+    ]),
   );
   for (const n of lowered) for (const f of (bodies.get(n) as Lowered).addresses) addressed.add(f);
   const exported = lowered.filter(
@@ -368,6 +383,7 @@ export function emitFreestandingC(
     "; yakcc freestanding lowering of raised C (#2153)",
     'source_filename = "raised-c"',
     "",
+    ...(options.moduleAsm ?? []).map((l) => `module asm "${asmString(l)}"`),
     ...globals,
     ...data,
     "",
@@ -382,6 +398,18 @@ export function emitFreestandingC(
   return { ir: lines.join("\n"), lowered, refused };
 }
 
+/** A line of assembly as an LLVM string's text: a quote, a backslash and what is not printable escaped. */
+function asmString(line: string): string {
+  let out = "";
+  for (const b of Buffer.from(line, "utf8")) {
+    out +=
+      b < 0x20 || b >= 0x7f || b === 0x22 || b === 0x5c
+        ? `\\${b.toString(16).toUpperCase().padStart(2, "0")}`
+        : String.fromCharCode(b);
+  }
+  return out;
+}
+
 /** The module's state its atoms share: statics, constant data, the intrinsics they declare. */
 class Shared {
   readonly declarations = new Set<string>();
@@ -390,6 +418,7 @@ class Shared {
     readonly atoms: ReadonlyMap<string, RaisedCAtom>,
     readonly headers: ReadonlyMap<string, Header>,
     readonly statics: ReadonlyMap<string, StaticDef>,
+    readonly weak: ReadonlySet<string>,
   ) {}
 
   private readonly records = new Map<string, { size: number; align: number } | string>();
@@ -457,8 +486,11 @@ class Shared {
       done.add(key);
       const def = this.statics.get(key);
       if (def === undefined) {
-        // Another unit's: the linker's.
-        out.push(`${staticSymbol(key)} = external global i8`);
+        // Another unit's: the linker's. (Weak, where the units declare it weak: null if no unit
+        // defines it, as the linker makes it, `__ehdr_start` in a program without one.)
+        out.push(
+          `${staticSymbol(key)} = ${this.weak.has(key) ? "extern_weak" : "external"} global i8`,
+        );
         continue;
       }
       if (def.at !== undefined)
