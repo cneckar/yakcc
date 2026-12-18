@@ -35,7 +35,7 @@ import {
   cachedObject,
   runtimeAtomsObject,
 } from "./native-runtime-atoms.js";
-import { systemModuleIr } from "./native-system.js";
+import { pointerBytesOf, systemModuleIr } from "./native-system.js";
 import { raise } from "./raise.js";
 
 export class NativeToolError extends Error {
@@ -481,7 +481,7 @@ export function compileRuntime(
  * control: setjmp, yk_switch) and its weak references. A function raise or the lowering refuses
  * is an error: the runtime is whole or it is not linked.
  */
-function shavedRuntimeIr(args: readonly string[]): string {
+function shavedRuntimeIr(args: readonly string[], pointerBytes: 4 | 8): string {
   const r = raise({
     kind: "c",
     files: [RUNTIME_SOURCE],
@@ -509,6 +509,7 @@ function shavedRuntimeIr(args: readonly string[]): string {
     moduleAsm: r.moduleAsm ?? [],
     weak: new Set(r.weak ?? []),
     interface: true,
+    pointerBytes,
   });
   if (m.refused.size > 0)
     throw new NativeToolError(
@@ -550,7 +551,10 @@ function linkRuntime(
     if (shaved) {
       writeFileSync(
         join(dir, "yk.ll"),
-        shavedRuntimeIr([...target, ...cflags, `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`]),
+        shavedRuntimeIr(
+          [...target, ...cflags, `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`],
+          pointerBytesOf(triple),
+        ),
       );
       tool("llvm-as", ["yk.ll", "-o", "yk.bc"], "the runtime needs LLVM's llvm-as");
     } else

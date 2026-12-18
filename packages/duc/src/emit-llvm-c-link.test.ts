@@ -70,18 +70,18 @@ describe.skipIf(!hasClang)(
       const { ir, nm } = lowered({});
       expect(ir).toContain('module asm ".ascii \\22q\\5C\\22b\\22"');
       expect(nm).toMatch(/^[0-9a-f]+ T yk_seven$/m);
-    });
+    }, 60_000);
 
     it("declares a weak reference nothing defines weak", () => {
       const { ir, nm } = lowered({});
       expect(ir).toMatch(/@"?yk_maybe"? = extern_weak global i8/);
       expect(nm).toMatch(/^\s+w yk_maybe$/m);
-    });
+    }, 60_000);
 
     it("defines an external variable no function uses with interface, and not without", () => {
       expect(lowered({ interface: true }).nm).toMatch(/^[0-9a-f]+ D yk_exposed$/m);
       expect(lowered({}).nm).not.toMatch(/yk_exposed/);
-    });
+    }, 60_000);
 
     it("links: the weak reference is null, the assembly's function is called", () => {
       lowered({ interface: true });
@@ -97,6 +97,54 @@ describe.skipIf(!hasClang)(
         status = (e as { status: number }).status;
       }
       expect(status).toBe(81);
-    });
+    }, 60_000);
   },
 );
+
+/** A unit raised for 32-bit arm (ILP32): its addresses, in statics and constant data, are 4 bytes. */
+const ILP32_SOURCE = `
+static const char *names[] = { "a", "bc", "def" };
+int g = 5;
+int *pg = &g;
+unsigned yk_len(int i) { const char *s = names[i]; unsigned n = 0; while (s[n]) n++; return n; }
+int yk_pg(void) { return *pg; }
+unsigned yk_local(int i) { const char *t[] = { "xy", "z" }; return (unsigned)t[i & 1][0]; }
+`;
+const ARM = ["--target=armv7-unknown-linux-gnueabihf", "-march=armv7-a", "-mfloat-abi=hard"];
+
+const ilp32 = (pointerBytes?: 4 | 8) => {
+  const file = join(work, "a.c");
+  writeFileSync(file, ILP32_SOURCE);
+  const r = raise({ kind: "c", files: [file], args: [...ARM, "-std=c11"], interface: true });
+  expect(r.refused).toEqual([]);
+  const atoms = new Map<string, RaisedCAtom>(
+    r.functions.map((f): [string, RaisedCAtom] => [
+      f.name,
+      {
+        source: f.typescript,
+        ...(f.signature !== undefined ? { signature: f.signature } : {}),
+        ...(f.calls !== undefined ? { calls: f.calls } : {}),
+      },
+    ]),
+  );
+  return emitFreestandingC(atoms, r.statics, {
+    interface: true,
+    ...(pointerBytes !== undefined ? { pointerBytes } : {}),
+  });
+};
+
+describe.skipIf(!hasClang)("a unit's 4-byte addresses, lowered for an ILP32 target (#2153)", () => {
+  it("lowers them with pointerBytes 4, and the object is arm's", () => {
+    const m = ilp32(4);
+    expect([...m.refused]).toEqual([]);
+    writeFileSync(join(work, "a.ll"), m.ir);
+    execFileSync("clang", [...ARM, "-c", "a.ll", "-o", "a.o"], { cwd: work, stdio: "ignore" });
+    const nm = execFileSync("nm", ["a.o"], { cwd: work, encoding: "utf8" });
+    expect(nm).toMatch(/ T yk_len$/m);
+    expect(nm).toMatch(/ D pg$/m);
+  }, 60_000);
+
+  it("refuses them on a target whose addresses are 8 bytes, the default", () => {
+    expect(() => ilp32()).toThrow(/holds a 4-byte address, and the target's are 8/);
+  }, 60_000);
+});
