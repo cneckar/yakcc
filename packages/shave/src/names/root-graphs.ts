@@ -58,7 +58,9 @@
  *   modules it lists in `runs`, and writes to the module's own literal objects or its exports, which
  *   it lists in `writes`). Babel's export trailer is such a write (#2022):
  *   `Object.defineProperty(exports, "__esModule", { value: true })`, and `module.exports =
- *   exports.default` while the exports can have no accessor. A declaration list is one statement per declarator. Each statement's reads
+ *   exports.default` while the exports can have no accessor. In an ES module, reading,
+ *   constructing or calling what an import gives is no effect where the package's sources show it
+ *   (DEC-SHAVE-ES-PURITY-001, es-purity.ts). A declaration list is one statement per declarator. Each statement's reads
  *   link to the statements that declare them, as a root's do, so a function statement is its
  *   root's graph. A root's module-level name links to the statement declaring it. A module splits
  *   whole or not at all. Off by default until emit, which keeps only the statements a closure
@@ -89,6 +91,7 @@ import { staticExtract } from "../intent/static-extract.js";
 import { validateIntentCard } from "../intent/validate-intent-card.js";
 import { ducImplementationOf } from "../persist/atom-persist.js";
 import { specFromIntent } from "../persist/spec-from-intent.js";
+import { type PureNames, esPurity } from "./es-purity.js";
 import type { RootName } from "./root-names.js";
 import { umdFactoryModule } from "./umd.js";
 
@@ -166,7 +169,16 @@ interface SplitStatement {
  * and export-from declarations are the record's `imports` / `exports` / `requests`, not statements;
  * type-only declarations run nothing.
  */
-function splitStatements(source: string): SplitStatement[] | undefined {
+function splitStatements(
+  source: string,
+  /**
+   * An ES module (#2128): its imports are the record's, `export default <a name it declares>` is
+   * too, and a module of one statement is split as well, so that emit keeps it only when read.
+   */
+  esm = false,
+  /** What its imports are shown to do (DEC-SHAVE-ES-PURITY-001): for its statements' effects. */
+  pure?: PureNames,
+): SplitStatement[] | undefined {
   const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("m.ts", source, {
     scriptKind: ScriptKind.TS,
   });
@@ -179,7 +191,11 @@ function splitStatements(source: string): SplitStatement[] | undefined {
     }
     if (Node.isInterfaceDeclaration(st) || Node.isTypeAliasDeclaration(st)) continue;
     if (Node.isModuleDeclaration(st) || Node.isEnumDeclaration(st)) return undefined;
-    if (Node.isExportAssignment(st)) return undefined;
+    if (Node.isExportAssignment(st)) {
+      // `export default name`: the record's `exports.default`, the binding `name`; it runs nothing.
+      if (esm && !st.isExportEquals() && Node.isIdentifier(st.getExpression())) continue;
+      return undefined;
+    }
     // `var a = …, b = …`: one statement per declarator, which runs the same (in order, each binding
     // as it did), so a slice can keep one without the others.
     if (Node.isVariableStatement(st) && st.getDeclarations().length > 1) {
@@ -199,7 +215,7 @@ function splitStatements(source: string): SplitStatement[] | undefined {
     if (node === undefined || rest.length > 0) return undefined;
     parts.push({ node, text });
   }
-  if (parts.length < 2) return undefined;
+  if (parts.length < (esm ? 1 : 2)) return undefined;
   // Each statement's contract and the names it declares, then each lifted with its reads linked to
   // the statements declaring them, as a root's are: a function statement is then its root's graph,
   // one implementation of their shared contract, not two.
@@ -210,6 +226,21 @@ function splitStatements(source: string): SplitStatement[] | undefined {
     declares: string[];
   }[] = [];
   for (const part of parts) {
+    // An ES module's `const f = (…) => …` alone lifts as its function, not as a statement binding
+    // `f` (#2128): with a statement that does nothing after it, it lifts as the statement.
+    if (
+      esm &&
+      Node.isVariableStatement(part.node) &&
+      part.node.getDeclarations().length === 1 &&
+      (() => {
+        try {
+          return declaredNamesOf(liftAtom(part.text)) === undefined;
+        } catch {
+          return false;
+        }
+      })()
+    )
+      part.text = `${part.text}\nvoid 0;`;
     let spec: ReturnType<typeof contractOf>;
     try {
       spec = contractOf(part.text);
@@ -299,8 +330,14 @@ function splitStatements(source: string): SplitStatement[] | undefined {
     ({ node }) => !Node.isExpressionStatement(node) && namesExports(node),
   );
   const clean = { exports: true, moduleExports: true };
+  // The names an effect check may read: the module's own, and the imports shown pure; with the
+  // calls and constructions shown to have no effect (DEC-SHAVE-ES-PURITY-001).
+  const effectNames: Names = Object.assign(new Set([...moduleNames, ...(pure?.reads ?? [])]), {
+    calls: pure?.calls ?? new Set<string>(),
+    news: pure?.news ?? new Set<string>(),
+  });
   return lifted.map((l) => {
-    const e = effectOf(l.part.node, moduleNames, literalObjects, { clean, functionNames });
+    const e = effectOf(l.part.node, effectNames, literalObjects, { clean, functionNames });
     if (e === undefined && (declarationNamesExports || namesExports(l.part.node))) {
       clean.exports = false;
       clean.moduleExports = false;
@@ -352,7 +389,7 @@ function readsOf(st: Node, moduleNames: ReadonlySet<string>, own: readonly strin
  */
 function effectOf(
   st: Node,
-  moduleNames: ReadonlySet<string>,
+  moduleNames: Names,
   /** Module-level names bound to an object or array the module made as a literal. */
   literalObjects: ReadonlySet<string>,
   exportsState: {
@@ -466,7 +503,26 @@ function effectOf(
         e = e.getRight();
         continue;
       }
-      if (obj === undefined || !Node.isIdentifier(obj) || !literalObjects.has(obj.getText()))
+      // A property of a function the module declares (uuid's `v3.DNS = DNS`, #2128): its own
+      // object, as a literal is, but for the keys a function has as its own or from
+      // `Function.prototype`, whose write may throw or run an accessor.
+      const fnKey = (): string | undefined => {
+        if (Node.isPropertyAccessExpression(target)) return target.getName();
+        const k = Node.isElementAccessExpression(target)
+          ? target.getArgumentExpression()
+          : undefined;
+        return k !== undefined && Node.isStringLiteral(k) ? k.getLiteralValue() : undefined;
+      };
+      const ownFunction =
+        obj !== undefined &&
+        Node.isIdentifier(obj) &&
+        functionNames.has(obj.getText()) &&
+        !FUNCTION_OWN_KEYS.has(fnKey() ?? "prototype");
+      if (
+        obj === undefined ||
+        !Node.isIdentifier(obj) ||
+        (!literalObjects.has(obj.getText()) && !ownFunction)
+      )
         return undefined;
       if (Node.isElementAccessExpression(target)) {
         const key = target.getArgumentExpression();
@@ -500,6 +556,17 @@ function effectOf(
   }
   return undefined;
 }
+
+/** Keys a function has as its own, or from `Function.prototype` as accessors: a write may throw. */
+const FUNCTION_OWN_KEYS = new Set([
+  "name",
+  "length",
+  "prototype",
+  "caller",
+  "arguments",
+  "__proto__",
+  "constructor",
+]);
 
 /** `exports` or `module.exports`, exactly. */
 function isExportsObject(e: Node): boolean {
@@ -546,7 +613,13 @@ function requiredSpecifier(e: Node): string | undefined {
   return arg !== undefined && Node.isStringLiteral(arg) ? arg.getLiteralValue() : undefined;
 }
 
-function pureClass(c: Node, moduleNames: ReadonlySet<string>): boolean {
+/** Names a purity check may read; with the calls and constructions it may take as pure. */
+type Names = ReadonlySet<string> & {
+  readonly calls?: ReadonlySet<string>;
+  readonly news?: ReadonlySet<string>;
+};
+
+function pureClass(c: Node, moduleNames: Names): boolean {
   if (!Node.isClassDeclaration(c) && !Node.isClassExpression(c)) return false;
   for (const h of c.getHeritageClauses())
     for (const t of h.getTypeNodes()) {
@@ -563,8 +636,20 @@ function pureClass(c: Node, moduleNames: ReadonlySet<string>): boolean {
   return true;
 }
 
-function pureExpression(e: Node, moduleNames: ReadonlySet<string>): boolean {
+function pureExpression(e: Node, moduleNames: Names): boolean {
   if (Node.isParenthesizedExpression(e)) return pureExpression(e.getExpression(), moduleNames);
+  // A call or `new` of a name shown to have no effect, with pure arguments (#2128).
+  if (Node.isCallExpression(e) || Node.isNewExpression(e)) {
+    const callee = e.getExpression();
+    const known = Node.isNewExpression(e) ? moduleNames.news : moduleNames.calls;
+    return (
+      Node.isIdentifier(callee) &&
+      known?.has(callee.getText()) === true &&
+      (e.getArguments() ?? []).every(
+        (a) => !Node.isSpreadElement(a) && pureExpression(a, moduleNames),
+      )
+    );
+  }
   if (
     Node.isStringLiteral(e) ||
     Node.isNumericLiteral(e) ||
@@ -973,6 +1058,19 @@ export function moduleImplementations(
     if (Object.keys(esm.exports).length === 0 && esm.exportStar.length === 0) return true;
     return esm.exportStar.some((star) => settled(star, name, depth + 1));
   };
+  // What the package's ES modules' exports are shown to do (DEC-SHAVE-ES-PURITY-001): from their
+  // own sources, a module of another package not read.
+  const purity = esPurity(
+    (id) => {
+      const path = pathOfId.get(id);
+      return path === undefined ? undefined : modules.find((x) => x.path === path)?.source;
+    },
+    (id) => {
+      const path = pathOfId.get(id);
+      if (path === undefined) return undefined;
+      return esmOf(id, path, modules.find((x) => x.path === path)?.source)?.esm;
+    },
+  );
   const out: ModuleImplementation[] = [];
   /** The ESM imports of each module that is its one function, by its index in `out`. */
   const soleFunctionImports = new Map<number, ReturnType<typeof esmBindings>["imports"]>();
@@ -1022,11 +1120,20 @@ export function moduleImplementations(
       const id = idOf(s);
       if (id !== undefined) requires[s] = id;
     }
-    // Split into its statements (#1958), when asked: a module with ESM imports stays whole, since
-    // an imported name links to the module's atom, which a split module does not store.
+    // Split into its statements (#1958), when asked. An ES module's imported names are its record's
+    // (#2128): a statement reads them free, and emit binds them as the record's imports say.
+    const isEsModule =
+      esm.imports.length > 0 ||
+      Object.keys(esm.exports).length > 0 ||
+      esm.exportStar.length > 0 ||
+      (esm.requests?.length ?? 0) > 0;
     const split =
-      options.split === true && fnName === undefined && esm.imports.length === 0
-        ? splitStatements(m.source)
+      options.split === true && fnName === undefined
+        ? splitStatements(
+            m.source,
+            isEsModule,
+            isEsModule ? purity.namesFor(`${pkg}/${m.file}`) : undefined,
+          )
         : undefined;
     const text = canonicalText({
       id: `${pkg}/${m.file}`,
