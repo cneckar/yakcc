@@ -169,6 +169,14 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: The native harness's tools (LLVM's llc, lld; the other Linux targets under QEMU)
+        # The native tests (native-harness.ts's canRun) skip without them (#1664). clang is the
+        # runner's own: the shave checks are pinned to it (#1562), so it is not installed here.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm lld qemu-user \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf gcc-riscv64-linux-gnu \
+            libc6-dev-arm64-cross libc6-dev-armhf-cross libc6-dev-riscv64-cross
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
       - env:

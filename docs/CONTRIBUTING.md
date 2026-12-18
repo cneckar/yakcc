@@ -24,7 +24,9 @@ pnpm build
 
 Some suites need external tools: LLVM (`clang`, `llc`, `opt`, `lld`) for the C front end and
 native backend, a JDK for the JVM backend, `python3`, `go` and `cargo` for the language front
-ends. Tests that need a missing tool skip.
+ends. Tests that need a missing tool skip. The native harness tests also run the other Linux
+targets under QEMU (`qemu-user` and each target's cross C library and GCC, as pr-ci's test job
+installs them).
 
 ## Ways to contribute
 
