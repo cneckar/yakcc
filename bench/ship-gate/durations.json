@@ -76,5 +76,6 @@
   "finding-counterexample": 8,
   "build-native": 1,
   "build-native-recursion": 1,
+  "build-native-shaved": 2,
   "uninstall-clean": 1
 }
