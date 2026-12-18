@@ -278,10 +278,53 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # ---------------------------------------------------------------------------
+  # duc-native-shaved — the native harness tests again, with the runtime shaved (#2153): runtime/yk.c
+  # raised by yakcc's C front end and lowered freestanding (YAKCC_SHAVED_RUNTIME=1), with no C library
+  # (YK_NOLIBC=1), the switch's one mode. The duc shards run them with clang's compile of it and
+  # the C library; this job with neither, so each native test runs both ways.
+  # ---------------------------------------------------------------------------
+  duc-native-shaved:
+    name: duc native tests, with the runtime shaved
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: The native harness's tools (LLVM's llc, lld; the other Linux targets under QEMU)
+        # As the duc shards' (#1664); clang is the runner's own (#1562).
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm lld qemu-user \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf gcc-riscv64-linux-gnu \
+            libc6-dev-arm64-cross libc6-dev-armhf-cross libc6-dev-riscv64-cross
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+          YK_NOLIBC: "1"
+          YAKCC_SHAVED_RUNTIME: "1"
+        # The files that use the native harness, one at a time.
+        run: |
+          files=$(cd packages/duc && grep -l -E "canRun|native-harness" src/*.test.ts | paste -sd, -)
+          node scripts/nightly-tests.mjs --files @yakcc/duc --just "$files"
+      - name: Keep the files' test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-duc-native-shaved
+          path: nightly-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [full-test, duc-tests, duc-alone, duc-v8, bootstrap-verify]
+    needs: [full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write
