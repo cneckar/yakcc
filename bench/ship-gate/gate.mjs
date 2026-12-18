@@ -443,6 +443,15 @@ function loud(x) {
 }
 exports.loud = loud;
 `;
+/** A package's ES entry of `export *` lines (#2128): `twice` imports `inc` through it. */
+const SOURCE_ENTRY = {
+  "inc.mjs": "export function inc(x) {\n  return x + 1;\n}\nexport default inc;\n",
+  "dec.mjs": 'export function dec(x) {\n  return x - 1;\n}\nexport const label = "unused";\n',
+  "fx.mjs": "globalThis.__entryRan = (globalThis.__entryRan ?? 0) + 1;\nexport const on = true;\n",
+  "index.mjs": 'export * from "./inc.mjs";\nexport * from "./dec.mjs";\nexport * from "./fx.mjs";\n',
+  "twice.mjs": 'import { inc } from "./index.mjs";\nexport function twice(x) {\n  return inc(x * 2);\n}\n',
+};
+
 const SOURCE_KEYS_USE = `"use strict";
 const str_1 = require("./str");
 function shout(x) {
@@ -1388,6 +1397,44 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "a.!",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-entry-import",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function that imports one name through a package's ES entry (`export * from` lines; modules stored as their statements) leaves out the entry's other exports, keeps a re-exported module's effect, and runs",
+    async run() {
+      const dir = join(project, "src-entry");
+      mkdirSync(dir, { recursive: true });
+      for (const [f, text] of Object.entries(SOURCE_ENTRY)) writeFileSync(join(dir, f), text);
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-entry", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-entry", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "twice")?.graphRoot;
+      if (!root) return { ok: false, detail: "twice has no root" };
+      const out = join(project, "out-entry");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      const kept = /x - 1|"unused"/.exec(text);
+      if (kept) return { ok: false, detail: `still written: ${kept[0]}` };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.twice(4), globalThis.__entryRan);`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "9 1",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },

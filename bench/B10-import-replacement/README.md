@@ -187,6 +187,63 @@ A package shaved in part is shaved, rooted at the task, over what its main modul
 package gives, the build the task loads (see below). Emit now narrows an ES module's named import of a CommonJS
 module (`import { v4, validate } from "uuid"`) to the keys it imports.
 
+**An import through a package's entry (2026-12-18, #2128).** Under the amended decision (#2204):
+need is arm A rooted at the export the task calls, shipped is arm A rooted at the task. The change:
+with modules stored as their statements (`YAKCC_SPLIT_MODULES=1`, as the recorded runs), an ES
+module keeps a binding it exports only when an import reads it, so `import { addDays } from
+"date-fns"` keeps `addDays` and what it reaches; every module the entry requests still runs, with
+its statements that have an effect. The shave now stores an ES module with imports as its
+statements too (its imports and `export default <name>` are its record's), and reading,
+constructing or calling what an import gives is no effect where the package's own sources show it
+(DEC-SHAVE-ES-PURITY-001: an import outside a cycle, a class whose fields and constructor chain are
+pure, a function that only returns pure values); a property set on the module's own function
+(`v3.DNS = DNS`) is a write to it; and a lone `const f = (…) => …` is stored as a statement. A
+default import of a CommonJS module reads the keys its uses read. Bars, stated before the run: the
+three, as amended.
+Need below is the 2026-12-14 export-root run (lane:native's harness will measure it). Results:
+`results-linux-2026-12-18-entry-import.json`; every task passes its check (15 of 15).
+
+| Task | Package | Need (export, 12-14) | Shipped before (task, 12-17) | Shipped now |
+|---|---:|---:|---:|---:|
+| add-business-days | 478 | 3 | 478 | **4** |
+| format-iso-date | 478 | 4 | 478 | **5** |
+| parse-rfc3339-datetime | 478 | 18 | 478 | **19** |
+| uuid-v4-generate-validate | 38 | 5 | 26 | **5** |
+| semver-range-satisfies | 119 | 76 | 119 | **77** |
+| coerce-semver | 119 | 18 | 19 | 19 |
+| debounce-with-flush-cancel | 692 | 20 | 692 | 692 |
+| cycle-safe-deep-clone | 692 | 100 | 692 | 692 |
+| validate-rfc5321-email | 511 | 23 | 511 | 511 |
+| decode-jwt-header-claims | 278 | 72 | 274 | 274 |
+| verify-jwt-hs256 | 278 | 206 | 274 | 274 |
+| bcrypt-verify-constant-time | 57 | 56 | 55 | 55 |
+| nanoid-generate | 7 | 6 | 7 | **3** |
+| rate-limit-sliding-window | 16 | 15 | 16 | 16 |
+| validate-string-min-max | 431 | 443 | 431 | 430 |
+
+| Bar (amended) | Needs | Now | |
+|---|---:|---:|---|
+| Never worse | 15 of 15 | 15 | holds |
+| Tight (shipped ≤ 1.25 × need) | 12 of 15 | 10 | **miss** |
+| Reduction (≥ 90% under the package, of the 9 whose need is under half) | 6 of 9 | 3 (the date-fns tasks) | **miss** |
+
+B10 is a miss. What each package still ships, and why (refused, not guessed):
+
+- **date-fns (4, 5, 19 against 3, 4, 18).** Reduction holds on all three and Tight on two: what is
+  shipped is what the export needs plus the task's own function. add-business-days misses Tight by
+  that one function (4 against 3.75).
+- **uuid (5 against 5).** Tight holds; Reduction cannot, since the need itself is 13% of the
+  package.
+- **lodash (692).** `lodash.js` is one UMD statement; there is nothing to slice by statement. It
+  would take slicing inside `runInContext`'s body, and showing that `mixin(lodash, …)` and
+  `baseForOwn(lodash, …)` (which copy every function onto the wrapper's prototype by key) cannot
+  reach a computed read the task makes.
+- **validator, jsonwebtoken (511, 274).** The task calls `validator.isEmail(s)` and `jwt.decode(t)`:
+  a method call passes the object as `this`, so every key is kept. It would take showing that the
+  called function never reads `this`.
+- **coerce-semver (19 against 18).** Within Tight; Reduction needs 11. Class-member slicing
+  (parked behind this, #2128) takes it to 14.
+
 **lodash in one scope (2026-12-16, #2128).** The emit's test for a `var` in a module, which keeps
 it in a loader function, read inside strings, and its test for a free `require` read
 `freeModule.require`: lodash's template source (`"var __t, __p = ''"`) and its `util` probe kept
