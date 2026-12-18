@@ -37,7 +37,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, join, resolve as resolvePath } from "node:path";
+import { dirname, extname, join, resolve as resolvePath } from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 export class RaiseCError extends Error {}
 
@@ -126,6 +127,80 @@ const dumpsOpen = new FinalizationRegistry<number>((fd) => {
 });
 
 /**
+ * YAKCC_CLANG_CACHE=<dir>: what clang writes for a unit (a dump, its layouts, its IR), kept and
+ * read back by what it is computed from: the toolchain, the command, and the unit's preprocessed
+ * text (`clang -E`, its headers in it). A change to the front end changes none of these, so a
+ * second shave of the same sources (a CI job's, with the cache restored) runs clang only for -E.
+ * Unset, clang is run each time.
+ */
+const unitTexts = new Map<string, string>();
+function unitTextKey(clang: string, args: readonly string[], file: string): string {
+  // (Remembered for the process by the command and the file as last changed: a header changed
+  // while a process runs, under a file that did not, is not seen.)
+  const st = statSync(file);
+  const k = JSON.stringify([clang, args, file, st.size, st.mtimeMs]);
+  let h = unitTexts.get(k);
+  if (h === undefined) {
+    h = createHash("sha256")
+      .update(
+        execFileSync(clang, [...args, "-E", file], {
+          maxBuffer: 1 << 30,
+          stdio: ["ignore", "pipe", "ignore"],
+        }),
+      )
+      .digest("hex");
+    unitTexts.set(k, h);
+  }
+  return h;
+}
+/** Where YAKCC_CLANG_CACHE keeps clang's output for `argv` over `file`; undefined when unset. */
+function keptPath(
+  clang: string,
+  args: readonly string[],
+  file: string,
+  argv: readonly string[],
+): string | undefined {
+  const dir = process.env.YAKCC_CLANG_CACHE;
+  if (dir === undefined || dir === "") return undefined;
+  const key = createHash("sha256")
+    .update(JSON.stringify([toolchainOf(clang), argv, unitTextKey(clang, args, file)]))
+    .digest("hex")
+    .slice(0, 40);
+  return join(dir, key.slice(0, 2), `${key}.gz`);
+}
+/** clang's output for `argv`, a command over `file` compiled with `args` (see YAKCC_CLANG_CACHE). */
+export function clangCached(
+  clang: string,
+  args: readonly string[],
+  file: string,
+  argv: readonly string[],
+): string {
+  const run = (): string =>
+    execFileSync(clang, [...argv], {
+      encoding: "utf8",
+      maxBuffer: 1 << 30,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  const path = keptPath(clang, args, file, argv);
+  if (path === undefined) return run();
+  try {
+    return gunzipSync(readFileSync(path)).toString("utf8");
+  } catch {
+    // not kept yet
+  }
+  const out = run();
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    const part = `${path}.${process.pid}.part`;
+    writeFileSync(part, gzipSync(out, { level: 1 }));
+    renameSync(part, path);
+  } catch {
+    // (A cache that cannot be written is not one: the output stands.)
+  }
+  return out;
+}
+
+/**
  * The toolchain a clang command means: its version and the GCC installation (whose libstdc++
  * and headers it compiles against) it selects. A dump depends on them as much as on its file.
  */
@@ -195,17 +270,39 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     total -= k.size;
     free += k.size;
   }
+  const argv = [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file];
   const dump = (): void => {
     const part = `${path}.${process.pid}.part`;
+    // (With YAKCC_CLANG_CACHE, a dump is also kept there by what it is computed from, compressed,
+    // and read back from there: the local cache above is keyed by the file's time, which a
+    // fresh checkout changes.)
+    const kept = keptPath(clang, args, file, argv);
     const out = openSync(part, "w");
     try {
-      execFileSync(clang, [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file], {
-        stdio: ["ignore", out, "ignore"],
-        maxBuffer: 1 << 30,
-      });
+      if (kept !== undefined && existsSync(kept))
+        execFileSync("gzip", ["-dc", kept], { stdio: ["ignore", out, "ignore"] });
+      else
+        execFileSync(clang, argv, {
+          stdio: ["ignore", out, "ignore"],
+          maxBuffer: 1 << 30,
+        });
     } finally {
       closeSync(out);
     }
+    if (kept !== undefined && !existsSync(kept))
+      try {
+        mkdirSync(dirname(kept), { recursive: true });
+        const kpart = `${kept}.${process.pid}.part`;
+        const z = openSync(kpart, "w");
+        try {
+          execFileSync("gzip", ["-1", "-c", part], { stdio: ["ignore", z, "ignore"] });
+        } finally {
+          closeSync(z);
+        }
+        renameSync(kpart, kept);
+      } catch {
+        // (A cache that cannot be written is not one: the dump stands.)
+      }
     renameSync(part, path);
   };
   if (!existsSync(path)) dump();
@@ -1188,7 +1285,13 @@ function symbolIn(ix: UnitIndex, id: string): string | undefined {
 }
 
 /** clang's output for `args` (an AST dump). */
-export function clangDump(clang: string, args: readonly string[]): string {
+export function clangDump(
+  clang: string,
+  args: readonly string[],
+  /** The unit it is over and the unit's own arguments: kept by YAKCC_CLANG_CACHE. */
+  unit?: { readonly args: readonly string[]; readonly file: string },
+): string {
+  if (unit !== undefined) return clangCached(clang, unit.args, unit.file, args);
   return execFileSync(clang, [...args], {
     encoding: "utf8",
     maxBuffer: 1 << 30,
@@ -1204,15 +1307,19 @@ export function clangFunctions(
 ): Map<string, ClangNode> {
   const out = new Map<string, ClangNode>();
   for (const filter of filters) {
-    const json = clangDump(clang, [
-      ...args,
-      "-fsyntax-only",
-      "-Xclang",
-      "-ast-dump=json",
-      "-Xclang",
-      `-ast-dump-filter=${filter}`,
-      file,
-    ]);
+    const json = clangDump(
+      clang,
+      [
+        ...args,
+        "-fsyntax-only",
+        "-Xclang",
+        "-ast-dump=json",
+        "-Xclang",
+        `-ast-dump-filter=${filter}`,
+        file,
+      ],
+      { args, file },
+    );
     // The filtered dump is a sequence of JSON values, one per matching declaration.
     let i = 0;
     while (i < json.length) {
@@ -9390,11 +9497,15 @@ function shaveUnit(
     if (globalsIR === undefined) {
       globalsIR = new Map();
       try {
-        const ir = execFileSync(clang, [...args, "-S", "-emit-llvm", "-O0", "-o", "-", file], {
-          encoding: "utf8",
-          maxBuffer: 1 << 30,
-          stdio: ["ignore", "pipe", "ignore"],
-        });
+        const ir = clangCached(clang, args, file, [
+          ...args,
+          "-S",
+          "-emit-llvm",
+          "-O0",
+          "-o",
+          "-",
+          file,
+        ]);
         const global = /^@([\w.$]+) = (?:[a-z_]+ )*constant (.*?)(?:, align \d+)?$/gm;
         for (let m = global.exec(ir); m !== null; m = global.exec(ir))
           globalsIR.set(m[1] as string, m[2] as string);
@@ -9569,11 +9680,17 @@ function shaveUnit(
   let calls: Map<string, string[]> | undefined;
   let irText: string | undefined;
   const unitIR = (): string => {
-    irText ??= execFileSync(
-      clang,
-      [...args, "-S", "-emit-llvm", "-O0", "-Xclang", "-disable-llvm-passes", "-o", "-", file],
-      { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] },
-    );
+    irText ??= clangCached(clang, args, file, [
+      ...args,
+      "-S",
+      "-emit-llvm",
+      "-O0",
+      "-Xclang",
+      "-disable-llvm-passes",
+      "-o",
+      "-",
+      file,
+    ]);
     return irText;
   };
   const irCalls = (caller: string): string[] => {
@@ -9613,15 +9730,19 @@ function shaveUnit(
     }
     if (nodes === undefined) {
       nodes = [];
-      const json = clangDump(clang, [
-        ...args,
-        "-fsyntax-only",
-        "-Xclang",
-        "-ast-dump=json",
-        "-Xclang",
-        `-ast-dump-filter=${name}`,
-        file,
-      ]);
+      const json = clangDump(
+        clang,
+        [
+          ...args,
+          "-fsyntax-only",
+          "-Xclang",
+          "-ast-dump=json",
+          "-Xclang",
+          `-ast-dump-filter=${name}`,
+          file,
+        ],
+        { args, file },
+      );
       let i = 0;
       while (i < json.length) {
         while (i < json.length && /\s/.test(json[i] as string)) i++;
@@ -11134,8 +11255,10 @@ function shaveUnit(
     | undefined;
   const vtables = (): NonNullable<typeof vt> => {
     if (vt !== undefined) return vt;
-    const text = execFileSync(
+    const text = clangCached(
       clang,
+      args,
+      file,
       // (Every class's, also one whose vtable another unit emits, `-fforce-emit-vtables`: a
       // destructor here sets its vptr, a call here takes its slots.)
       [
@@ -11149,7 +11272,6 @@ function shaveUnit(
         "-fdump-vtable-layouts",
         file,
       ],
-      { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] },
     );
     const tables = new Map<string, string[]>();
     const indices = new Map<string, Map<string, number>>();
@@ -11229,7 +11351,10 @@ function shaveUnit(
   let whole: ClangNode | undefined;
   const wholeUnit = (): ClangNode => {
     whole ??= parseClang(
-      clangDump(clang, [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file]),
+      clangDump(clang, [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file], {
+        args,
+        file,
+      }),
     );
     return whole;
   };
@@ -11268,19 +11393,15 @@ function shaveUnit(
     const out: string[] = [];
     printedBlocks.set(key, out);
     if (name === "") return out;
-    const printed = execFileSync(
-      clang,
-      [
-        ...args,
-        "-fsyntax-only",
-        "-Xclang",
-        "-ast-print",
-        "-Xclang",
-        `-ast-dump-filter=${name}`,
-        file,
-      ],
-      { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] },
-    );
+    const printed = clangCached(clang, args, file, [
+      ...args,
+      "-fsyntax-only",
+      "-Xclang",
+      "-ast-print",
+      "-Xclang",
+      `-ast-dump-filter=${name}`,
+      file,
+    ]);
     const blocks = printed.split(/^Printing (.*):$/m);
     let full: string | undefined;
     const at = fn.id === undefined ? undefined : indexed?.byId.get(fn.id);
@@ -11383,15 +11504,13 @@ function shaveUnit(
       return d === undefined ? undefined : offsetOfDesignator(...d);
     }
     if (offsets === undefined) {
-      const printed = execFileSync(
-        clang,
-        [...args, "-fsyntax-only", "-Xclang", "-ast-print", file],
-        {
-          encoding: "utf8",
-          maxBuffer: 1 << 30,
-          stdio: ["ignore", "pipe", "ignore"],
-        },
-      );
+      const printed = clangCached(clang, args, file, [
+        ...args,
+        "-fsyntax-only",
+        "-Xclang",
+        "-ast-print",
+        file,
+      ]);
       // (A type may be an unnamed record's, `struct (unnamed struct at f.c:110:51)`.)
       const written = [
         ...printed.matchAll(/__builtin_offsetof\(((?:[^,()]|\([^()]*\))+),([^()]*)\)/g),
@@ -11906,11 +12025,7 @@ function shaveUnit(
   const layout: LayoutResolver = (name) => {
     if (layouts === undefined) {
       const run = (more: readonly string[]): string =>
-        execFileSync(clang, [...args, ...more, file], {
-          encoding: "utf8",
-          maxBuffer: 1 << 30,
-          stdio: ["ignore", "pipe", "ignore"],
-        });
+        clangCached(clang, args, file, [...args, ...more, file]);
       let dump: string;
       try {
         // (No crash reproducer left behind: 15 MB a unit of V8.)
