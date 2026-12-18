@@ -249,6 +249,9 @@ jobs:
           fetch-depth: 0
 
       - name: Branch hygiene (pre-pr-check)
+        env:
+          # Read by the script as data: a line "Intentional deletions: <why>" accepts deletions.
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: bash scripts/pre-pr-check.sh
 
   # ---------------------------------------------------------------------------
