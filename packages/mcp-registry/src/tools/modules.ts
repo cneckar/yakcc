@@ -765,6 +765,33 @@ export function decideByExamples(
     : { decision: "unverified", why: "no candidate could be run on the examples" };
 }
 
+/**
+ * The fixed rule among candidates that each reproduce every example and that nothing tells apart
+ * (#2201): the smallest closure, then the most trusted, then the name, then the id.
+ */
+export function byFixedRule(
+  ids: readonly string[],
+  entries: readonly {
+    readonly id: string;
+    readonly name?: string;
+    readonly closureTokens?: number;
+    readonly trust?: Parameters<typeof trustRank>[0];
+  }[],
+): string {
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  return [...ids].sort((x, y) => {
+    const a = byId.get(x);
+    const b = byId.get(y);
+    return (
+      (a?.closureTokens ?? Number.MAX_SAFE_INTEGER) -
+        (b?.closureTokens ?? Number.MAX_SAFE_INTEGER) ||
+      trustRank(a?.trust) - trustRank(b?.trust) ||
+      (a?.name ?? "").localeCompare(b?.name ?? "") ||
+      x.localeCompare(y)
+    );
+  })[0] as string;
+}
+
 /** How many roots a search tries fixed arguments of (#2022 step 3). */
 export const BINDING_ROOTS = 3;
 
@@ -1802,11 +1829,15 @@ export function makeFindModulesTool(
           const fit = await recallByFit(index, hits, examples, runOne, deps.fitBudgetMs);
           for (const [id, r] of fit.runs) runs.set(id, r);
           hits.push(...fit.hits);
-          // Those that reproduce every example first; then those that could not run; then the rest.
+          // Those that reproduce every example first; then those that ran and reproduce some; then
+          // those that ran and reproduce none; then those that could not run. One that ran tells
+          // the agent more (its failed examples, what it got) than one that could not: with those
+          // that could not run first, a list cut at k could hold none that ran while the decision
+          // says none reproduces the examples (#2200).
           const tier = (id: string): number => {
             const r = runs.get(id);
-            if (r?.executable !== true) return 1;
-            return r.passed === r.total ? 0 : r.passed > 0 ? 2 : 3;
+            if (r?.executable !== true) return 3;
+            return r.passed === r.total ? 0 : r.passed > 0 ? 1 : 2;
           };
           // Within a tier, by trust (#1570): corroborated first, a peer's claimed-only one last.
           const ordered = hits
@@ -1857,10 +1888,10 @@ export function makeFindModulesTool(
             );
             if (picked.length > 0) distinguishAsk = picked;
             else if (tried > 0) {
-              const tokens = new Map(hits.map((h) => [h.entry.id, h.entry.closureTokens]));
-              const smallest = [...among].sort(
-                (x, y) => (tokens.get(x) ?? 0) - (tokens.get(y) ?? 0),
-              )[0] as string;
+              const smallest = byFixedRule(
+                among,
+                hits.map((h) => h.entry),
+              );
               decided = {
                 decision: "reuse",
                 id: smallest,
@@ -1869,6 +1900,28 @@ export function makeFindModulesTool(
                 why: `${among.length} candidates reproduce every example and give the same result on ${tried} generated inputs of the spec's types: equivalent on that evidence, so the smallest is decided`,
               };
             }
+          }
+          // Several still pass and nothing tells them apart (#2201): no generated input could be
+          // made, or one of them needs an adapter or did not load, so none was run. They agree on
+          // every input given, so a fixed rule decides instead of leaving the session a result it
+          // drops (B3 v2 next-ai #1053: ran 8, passed 8, kept 0). Candidates that disagree keep
+          // their ask; the answer round and the arm without asks (#2034) are as before.
+          if (
+            decided.decision === "ambiguous" &&
+            !answering &&
+            distinguishAsk === undefined &&
+            among.length > 1
+          ) {
+            const chosen = byFixedRule(
+              among,
+              hits.map((h) => h.entry),
+            );
+            decided = {
+              decision: "reuse",
+              id: chosen,
+              equivalent: among.filter((i) => i !== chosen),
+              why: `${among.length} candidates reproduce every example and nothing given tells them apart: the smallest is decided (then the most trusted, then by name); the others are listed as equivalent on the examples`,
+            };
           }
           // Nothing reproduces the examples as called (#2022 step 3): a candidate may with one
           // more argument fixed to a value its own source names. Held-out examples decide it.

@@ -12,14 +12,19 @@
 //
 //   node harness/run.mjs --requests                 the pull requests' texts → step2/requests.jsonl
 //   node harness/run.mjs --plan --model <m> --seed <n>   the run plan → step4/plan.json
+//   node harness/run.mjs --preflight [--repo owner/name]   each check on its unchanged parent tree
+//                                                          → step5/preflight.jsonl (#2089)
 //   node harness/run.mjs --dry-run <owner/repo#N>   both arms on one task outside the plan
-//   node harness/run.mjs --run [--concurrency 2] [--max-dollars 40]
+//   node harness/run.mjs --shave-cache [--repo owner/name]   run 2's one shave per repository
+//   node harness/run.mjs --run [--shard i/n] [--max-dollars 40] [--start-by-minutes 60] [--shave-once]
+//     (one process per shard; no task starts after --start-by-minutes)
 // Rows are appended as sessions finish, so a stopped run resumes.
 process.env.TZ = "UTC";
 
 import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -43,7 +48,17 @@ import {
   tail,
 } from "./pick-repos.mjs";
 import { checkout, isTest } from "./pick-tasks.mjs";
-import { BUDGET, armOrder, claudeArgs, keptOf, requestText, typeCheckCommand } from "./session.mjs";
+import {
+  BUDGET,
+  armOrder,
+  changedPaths,
+  claudeArgs,
+  keptOf,
+  requestText,
+  testsRun,
+  treeState,
+  typeCheckCommand,
+} from "./session.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bench = resolve(here, "..");
@@ -59,6 +74,8 @@ const arg = (k, d) => {
   return i >= 0 ? argv[i + 1] : d;
 };
 const WORK = arg("work", join(tmpdir(), "b3v2-run"));
+// Run 2 (#2089): one shave per repository at its earliest task's parent, copied into each session.
+const SHAVE_ONCE = argv.includes("--shave-once");
 const cache = join(bench, ".cache");
 const shim = writeYakccShim(join(cache, "bin"), cliBin);
 const readRows = (f) =>
@@ -186,16 +203,22 @@ function prepare(task, dir, storeDir) {
  */
 const NO_SEND = { YAKCC_COMMONS_URL: "http://127.0.0.1:9" };
 
-function installYakcc(dir) {
+/** `yakcc init` for Claude Code in a prepared tree. */
+function initYakcc(dir) {
   const init = spawnSync(shim, ["init", "--ide", "claude-code"], {
     cwd: dir,
     encoding: "utf8",
     timeout: 20 * 60 * 1000,
   });
   if (init.status !== 0) throw new Error(`setup: yakcc init exited ${init.status}`);
-  const registry = join(dir, ".yakcc", "registry.sqlite");
-  // The project's own code at the task's parent commit (DEC-BENCH-B3-V2-001 §4), shaved as a
-  // directory in one process (DEC-CLI-SHAVE-DIR-001): its files, its roots catalog and its modules.
+  return init;
+}
+
+/**
+ * The project's own code in `dir` (DEC-BENCH-B3-V2-001 §4), shaved as a directory in one process
+ * (DEC-CLI-SHAVE-DIR-001) into `registry`: its files, its roots catalog and its modules.
+ */
+function shaveInto(dir, registry) {
   const t0 = Date.now();
   const sh = spawnSync(shim, ["shave", ".", "--registry", registry, "--offline"], {
     cwd: dir,
@@ -206,7 +229,7 @@ function installYakcc(dir) {
   });
   const shOut = `${sh.stdout ?? ""}\n${sh.stderr ?? ""}`;
   const num = (re) => Number(re.exec(shOut)?.[1] ?? Number.NaN);
-  const shave = {
+  return {
     status: sh.status,
     files: num(/files: (\d+) TypeScript/),
     stored: num(/stored: (\d+) new/),
@@ -215,6 +238,56 @@ function installYakcc(dir) {
     seconds: Math.round((Date.now() - t0) / 1000),
     out: tail(shOut, 1500),
   };
+}
+
+/**
+ * Run 2's departure from §4 (#2089, the steward's decision of 12-17, option b): each repository is
+ * shaved once, at the parent commit of its earliest-merged picked task, and every yakcc session of
+ * that repository starts from a copy of that registry. It holds no task's answer (every task merged
+ * after it); for later tasks it is older than the tree, which can only cost the yakcc arm.
+ * Built once and kept beside the repository's store; `--shave-cache` builds it ahead of a run.
+ */
+export function earliestTask(repo, tasks = pickedTasks()) {
+  return tasks
+    .filter((t) => t.repo === repo)
+    .sort((a, b) => a.mergedAt.localeCompare(b.mergedAt) || a.number - b.number)[0];
+}
+
+function repoRegistry(repo) {
+  const first = earliestTask(repo);
+  if (first === undefined) throw new Error(`${repo}: no picked task`);
+  const cacheDir = join(WORK, `${repo.replace("/", "__")}.shaved-${first.parent.slice(0, 12)}`);
+  const registry = join(cacheDir, "registry.sqlite");
+  const metaFile = join(cacheDir, "shave.json");
+  if (existsSync(metaFile)) return { registry, meta: JSON.parse(readFileSync(metaFile, "utf8")) };
+  mkdirSync(WORK, { recursive: true });
+  const dir = mkdtempSync(join(WORK, `${repo.replace("/", "__")}-${first.number}-shave-`));
+  try {
+    prepare(first, dir, join(WORK, `${repo.replace("/", "__")}.store`));
+    initYakcc(dir);
+    const shave = shaveInto(dir, join(dir, ".yakcc", "registry.sqlite"));
+    if (shave.status !== 0)
+      throw new Error(`setup: shave of ${key(first)}'s parent exited ${shave.status}`);
+    mkdirSync(cacheDir, { recursive: true });
+    copyFileSync(join(dir, ".yakcc", "registry.sqlite"), registry);
+    const meta = { cached: true, from: key(first), parent: first.parent, ...shave };
+    writeFileSync(metaFile, `${JSON.stringify(meta)}\n`);
+    return { registry, meta };
+  } finally {
+    removeTree(dir);
+  }
+}
+
+function installYakcc(dir, task, { shaveOnce = false } = {}) {
+  const init = initYakcc(dir);
+  const registry = join(dir, ".yakcc", "registry.sqlite");
+  let shave;
+  if (shaveOnce) {
+    const cached = repoRegistry(task.repo);
+    for (const side of ["-wal", "-shm"]) removeTree(`${registry}${side}`);
+    copyFileSync(cached.registry, registry);
+    shave = cached.meta;
+  } else shave = shaveInto(dir, registry);
   spawnSync(shim, ["hook-prompt", "--build"], {
     cwd: dir,
     env: { ...process.env, ...NO_SEND, YAKCC_REGISTRY_PATH: registry },
@@ -313,11 +386,12 @@ async function session({ task, request, arm, model, order }) {
     const prep = prepare(task, dir, store);
     let mcpConfig = `${dir}.mcp.json`;
     if (arm === "yakcc") {
-      const y = installYakcc(dir);
+      const y = installYakcc(dir, task, { shaveOnce: SHAVE_ONCE });
       mcpConfig = y.mcpConfig;
       row.shave = y.shave;
       row.init = y.initOut;
     } else writeFileSync(mcpConfig, JSON.stringify({ mcpServers: {} }));
+    const before = treeState(dir);
     const telemetry = `${dir}.telemetry`;
     // The session's commands run with the project's toolchain and stores, and Claude Code's own
     // credentials: the same for both arms.
@@ -344,8 +418,14 @@ async function session({ task, request, arm, model, order }) {
     row.funnel = readFunnelEnvelopes(telemetry).envelopes;
     Object.assign(row, keptOf(row.funnel));
     row.diff = tail(git(dir, ["diff", "--stat"]), 3000);
+    // Every file the session changed, tracked or new, and not what setup wrote: a session that
+    // changed nothing fails, whatever the check says (#2089: a check an unchanged tree passes).
+    const changed = changedPaths(before, treeState(dir));
+    row.changed = changed.slice(0, 50);
+    row.changedCount = changed.length;
     row.check = check(task, dir, prep);
-    row.pass = row.check.pass;
+    row.pass = row.check.pass && changed.length > 0;
+    if (changed.length === 0) row.noChange = true;
   } catch (e) {
     row.error = String(e.message).slice(0, 1000);
     row.pass = false;
@@ -355,7 +435,7 @@ async function session({ task, request, arm, model, order }) {
   return row;
 }
 
-async function runAll(items, out, concurrency, maxDollars) {
+async function runAll(items, out, concurrency, maxDollars, startBy = Number.POSITIVE_INFINITY) {
   const done = new Set(readRows(out).map((r) => `${r.task}|${r.arm}`));
   let spent = readRows(out).reduce((s, r) => s + (r.dollars ?? 0), 0);
   // Both arms of a task run one after the other, in the drawn order; tasks run side by side.
@@ -365,6 +445,12 @@ async function runAll(items, out, concurrency, maxDollars) {
     while (next < todo.length) {
       if (spent >= maxDollars) {
         console.log(`stopped: $${spent.toFixed(2)} spent, cap $${maxDollars}`);
+        return;
+      }
+      // A task is not started past this time, so a process with a wall-clock limit ends between
+      // tasks instead of in one; run it again and it resumes.
+      if (Date.now() > startBy) {
+        console.log("stopped: no task starts after --start-by-minutes");
         return;
       }
       const it = todo[next++];
@@ -426,6 +512,54 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       )}\n`,
     );
     console.log(`${tasks.length} tasks planned, ${model}, seed ${seed}`);
+  } else if (argv.includes("--shave-cache")) {
+    // Run 2's registry of each repository (or `--repo`'s), built ahead of the sessions.
+    const repos = [...new Set(pickedTasks().map((t) => t.repo))].filter(
+      (r) => !arg("repo") || r === arg("repo"),
+    );
+    for (const repo of repos) {
+      const { meta } = repoRegistry(repo);
+      console.log(
+        `${repo}: shaved at ${meta.from}'s parent ${meta.parent.slice(0, 12)}, ${meta.stored} stored, ${meta.seconds}s`,
+      );
+    }
+  } else if (argv.includes("--preflight")) {
+    // Each task's check on its unchanged parent tree, as a session's check runs it (#2089): a task
+    // whose check passes there is not a task, and run 2 drops it. Resumable; `--repo` as for --run.
+    const out = join(bench, "step5", "preflight.jsonl");
+    mkdirSync(dirname(out), { recursive: true });
+    const done = new Set(readRows(out).map((r) => r.task));
+    for (const task of pickedTasks()) {
+      if (done.has(key(task)) || (arg("repo") && task.repo !== arg("repo"))) continue;
+      mkdirSync(WORK, { recursive: true });
+      const dir = mkdtempSync(join(WORK, `${task.repo.replace("/", "__")}-${task.number}-pre-`));
+      const store = join(WORK, `${task.repo.replace("/", "__")}.store`);
+      const row = { task: key(task), repo: task.repo, number: task.number };
+      const t0 = Date.now();
+      try {
+        const prep = prepare(task, dir, store);
+        const c = check(task, dir, prep);
+        Object.assign(row, {
+          kind: c.kind,
+          ranTests: c.ranTests,
+          testExit: c.test?.exit ?? null,
+          typeCheckExit: c.typeCheck?.exit ?? null,
+          error: c.error,
+          unchangedPasses: c.pass,
+          log: tail(`${c.test?.log ?? ""}\n${c.typeCheck?.log ?? ""}`, 1500),
+        });
+      } catch (e) {
+        row.error = String(e.message).slice(0, 1000);
+        row.unchangedPasses = null;
+      } finally {
+        removeTree(dir);
+      }
+      row.ms = Date.now() - t0;
+      appendFileSync(out, `${JSON.stringify(row)}\n`);
+      console.log(
+        `${row.task}: ${row.kind ?? "-"} ${row.unchangedPasses === null ? `setup failed (${row.error?.slice(0, 120)})` : row.unchangedPasses ? "PASSES unchanged → dropped" : "fails unchanged → kept"} ${Math.round(row.ms / 1000)}s`,
+      );
+    }
   } else if (argv.includes("--dry-run")) {
     const which = argv[argv.indexOf("--dry-run") + 1];
     const [repo, num] = which.split("#");
@@ -444,14 +578,40 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const plan = JSON.parse(readFileSync(planFile, "utf8"));
     const requests = new Map(readRows(requestsFile).map((r) => [`${r.repo}#${r.number}`, r]));
     const byKey = new Map(pickedTasks().map((t) => [key(t), t]));
-    const items = plan.tasks.map((p) => ({
-      task: byKey.get(p.task),
-      request: requests.get(p.task),
-      model: plan.model,
-      arms: plan.order[p.task],
-    }));
-    const out = join(bench, "results", `${plan.model}.jsonl`);
+    // Setup and checks block (spawnSync), so tasks in one process do not overlap: run side by side
+    // as shards, one process each (`--shard 0/2` and `--shard 1/2`), appending to the same file.
+    const [shard, shards] = arg("shard", "0/1").split("/").map(Number);
+    const items = plan.tasks
+      .map((p) => ({
+        task: byKey.get(p.task),
+        request: requests.get(p.task),
+        model: plan.model,
+        arms: plan.order[p.task],
+      }))
+      .filter((_, i) => i % shards === shard)
+      // `--repo owner/name` runs only that repository's tasks of the shard (e.g. to finish one
+      // repository while disk space is short); the rows are the same as without it.
+      .filter((it) => !arg("repo") || it.task.repo === arg("repo"));
+    // Run 2 (#2089) leaves out each task whose check its unchanged parent tree passes, and each
+    // whose parent could not be set up, as --preflight found; every task must have been checked.
+    let run = items;
+    if (SHAVE_ONCE) {
+      const pre = new Map(
+        readRows(join(bench, "step5", "preflight.jsonl")).map((r) => [r.task, r]),
+      );
+      const unchecked = items.filter((it) => !pre.has(key(it.task)));
+      if (unchecked.length > 0)
+        throw new Error(
+          `--preflight has not checked ${unchecked.map((it) => key(it.task)).join(", ")}`,
+        );
+      run = items.filter((it) => pre.get(key(it.task)).unchangedPasses === false);
+      console.log(
+        `run 2: ${run.length} of ${items.length} tasks; ${items.length - run.length} left out by --preflight`,
+      );
+    }
+    const out = join(bench, "results", SHAVE_ONCE ? "run2" : "", `${plan.model}.jsonl`);
     mkdirSync(dirname(out), { recursive: true });
-    await runAll(items, out, Number(arg("concurrency", "2")), Number(arg("max-dollars", "40")));
+    const startBy = Date.now() + Number(arg("start-by-minutes", "Infinity")) * 60 * 1000;
+    await runAll(run, out, 1, Number(arg("max-dollars", "40")), startBy);
   }
 }
