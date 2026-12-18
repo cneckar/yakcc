@@ -32,6 +32,14 @@ export type RaiseInput =
       readonly files: readonly string[];
       readonly args?: FileArgs;
       readonly roots?: readonly string[];
+      /**
+       * C, every file raised whole as a program's part (a runtime linked in place of its compiled
+       * object): the variables each defines with external linkage are defined too, read by its own
+       * functions or not (`FILE *stdin`, read by the program's `main`). Not for a library stored
+       * in a registry: there a static is keyed by its name, and two versions' unread globals
+       * (zlib's `inflate_copyright`) would differ under one key.
+       */
+      readonly interface?: boolean;
     }
   /** A compilation database (`compile_commands.json`): each file with its own arguments. */
   | { readonly kind: "compile-commands"; readonly path: string; readonly roots?: readonly string[] }
@@ -120,7 +128,7 @@ const CXX = /\.(cc|cpp|cxx|c\+\+|C|mm)$/;
 export function raise(input: RaiseInput): RaiseResult {
   switch (input.kind) {
     case "c":
-      return raiseC(input.files, input.args ?? [], input.roots);
+      return raiseC(input.files, input.args ?? [], input.roots, input.interface === true);
     case "compile-commands": {
       const db = compileCommands(input.path);
       return raiseC(
@@ -214,17 +222,22 @@ function sourcesUnder(dir: string): string[] {
   return out.sort();
 }
 
-function raiseC(files: readonly string[], args: FileArgs, roots?: readonly string[]): RaiseResult {
+function raiseC(
+  files: readonly string[],
+  args: FileArgs,
+  roots?: readonly string[],
+  whole = false,
+): RaiseResult {
   const cxx = files.some((f) => CXX.test(f));
   const clang = cxx ? "clang++" : "clang";
   const defs =
     roots === undefined
       ? definedFunctions(files, args, clang)
       : roots.map((name) => ({ name, file: undefined }));
-  // (Every file raised whole, C: the variables each defines with external linkage too, used by
-  // its own functions or not. They are its interface to the program it is linked into.)
+  // (Asked for, every file raised whole, C: the variables each defines with external linkage too,
+  // used by its own functions or not. They are its interface to the program it is linked into.)
   const variables =
-    roots === undefined && !cxx ? [...definedVariables(files, args, clang).keys()] : [];
+    whole && roots === undefined && !cxx ? [...definedVariables(files, args, clang).keys()] : [];
   const r = shaveCFiles(
     files,
     defs.map((d) => d.name),

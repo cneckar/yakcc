@@ -2,8 +2,8 @@
 /**
  * What a C unit is to the program it is linked into, beyond its functions (#2153): its file-scope
  * asm (`moduleAsm`, a `setjmp` written in assembly), the globals it declares weak and does not
- * define (`weak`), and the variables it defines with external linkage that none of its own
- * functions reads (`stdin`, read by the program's `main`). And `__builtin_memcpy` of a constant
+ * define (`weak`), and, asked for (`interface`), the variables it defines with external linkage
+ * that none of its own functions reads (`stdin`, read by the program's `main`). And `__builtin_memcpy` of a constant
  * size is the compiler's copy, never a call: a unit's own `memcpy` that copies a word with it does
  * not call itself.
  */
@@ -54,7 +54,12 @@ long other(void) { return defined_elsewhere; }
 describe.skipIf(!hasClang)("raise: a C unit's interface", () => {
   const file = join(work, "rt.c");
   writeFileSync(file, SOURCE);
-  const r = raise({ kind: "c", files: [file], args: ["-ffreestanding", "-fno-builtin"] });
+  const r = raise({
+    kind: "c",
+    files: [file],
+    args: ["-ffreestanding", "-fno-builtin"],
+    interface: true,
+  });
 
   it("raises every function", () => {
     expect(r.refused).toEqual([]);
@@ -81,6 +86,18 @@ describe.skipIf(!hasClang)("raise: a C unit's interface", () => {
     expect(m?.links).toEqual([]);
     expect(m?.typescript).not.toMatch(/\bmemcpy\(/);
     expect(m?.typescript).toContain("__ykStore64(");
+  });
+});
+
+describe.skipIf(!hasClang)("raise: a C unit's unread variables, not asked for", () => {
+  it("defines only what its functions read: a registry keys a static by its name", () => {
+    const file = join(work, "lib.c");
+    writeFileSync(
+      file,
+      'const char lib_copyright[] = " lib 1.0 ";\nint used;\nint bump(void) { return ++used; }\n',
+    );
+    const r = raise({ kind: "c", files: [file] });
+    expect([...r.statics.keys()]).toEqual(["used"]);
   });
 });
 

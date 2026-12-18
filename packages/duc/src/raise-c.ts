@@ -6042,13 +6042,17 @@ function raiseBody(
         if (name === "__builtin_va_start" || name === "__builtin_c23_va_start") {
           if (!variadic) throw new RaiseCError("va_start outside a variadic function");
           const c = vaCursor(kids[1] as ClangNode);
+          if (c === undefined) return `__ykStore64(${args[0]}, __ykNumToBig(__va))`;
           return `(${c.prepare}${c.set("__va")})`;
         }
         if (name === "__builtin_va_end") return "undefined";
         if (name === "__builtin_va_copy") {
           const to = vaCursor(kids[1] as ClangNode);
           const from = vaCursor(kids[2] as ClangNode);
-          return `(${to.prepare}${from.prepare}${to.set(from.get)})`;
+          if (to === undefined && from === undefined)
+            return `__ykStore64(${args[0]}, __ykLoad64(${args[1]}))`;
+          const [t, f] = [to ?? vaWord(args[0] as string), from ?? vaWord(args[1] as string)];
+          return `(${t.prepare}${f.prepare}${t.set(f.get)})`;
         }
         const fixed = variadicParams(d.type?.qualType ?? "");
         let callArgs = args;
@@ -6098,6 +6102,12 @@ function raiseBody(
         // The next variable argument: read at the list's cursor, which moves 8 bytes on.
         const t = typeOf(e);
         const cursor = vaCursor(k0);
+        if (cursor === undefined) {
+          // (x86-64: the list's address, then its cursor.)
+          const list = temp({ k: "f64" });
+          const at = temp({ k: "f64" });
+          return `((${list} = ${expr(k0)}), (${at} = __ykBigToF64(__ykI64(__ykLoad64(${list})))), __ykStore64(${list}, __ykNumToBig(${at} + 8)), ${loadAt(at, t)})`;
+        }
         const at = temp({ k: "f64" });
         return `(${cursor.prepare}(${at} = ${cursor.get}), ${cursor.set(`${at} + 8`)}, ${loadAt(at, t)})`;
       }
@@ -6767,16 +6777,16 @@ function raiseBody(
    * as its address); riscv's, a pointer that is the cursor itself; aarch64's, a record whose first
    * word holds it. A list is given to va_start, va_copy and va_arg as itself (an lvalue), or as
    * the address of what holds the cursor. `prepare` evaluates the list once, before `get` and `set`.
+   * Undefined for x86-64's, whose cursor is the first word at the address the list is given as
+   * (raised as it was before the other targets').
    */
-  const vaCursor = (x: ClangNode): { prepare: string; get: string; set: (v: string) => string } => {
+  const vaCursor = (
+    x: ClangNode,
+  ): { prepare: string; get: string; set: (v: string) => string } | undefined => {
     let n = x;
     while (n.kind === "ParenExpr" && n.inner?.[0] !== undefined) n = n.inner[0] as ClangNode;
     const cat = (n as { valueCategory?: string }).valueCategory;
     const t = typeOf(n);
-    const inWord = (addr: string): { get: string; set: (v: string) => string } => ({
-      get: `__ykBigToF64(__ykI64(__ykLoad64(${addr})))`,
-      set: (v) => `__ykStore64(${addr}, __ykNumToBig(${v}))`,
-    });
     if (cat === "lvalue" && t.k === "ptr") {
       // (riscv: the list is the cursor.)
       const p = place(n);
@@ -6800,9 +6810,14 @@ function raiseBody(
       };
     }
     // (x86-64: the address of the list's element, the array decayed, or a parameter's pointer.)
-    const a = temp({ k: "f64" });
-    return { prepare: `(${a} = ${expr(n)}), `, ...inWord(a) };
+    return undefined;
   };
+  /** x86-64's list, given as `addr` (evaluated once by the caller): its cursor, the first word. */
+  const vaWord = (addr: string): { prepare: string; get: string; set: (v: string) => string } => ({
+    prepare: "",
+    get: `__ykBigToF64(__ykI64(__ykLoad64(${addr})))`,
+    set: (v) => `__ykStore64(${addr}, __ykNumToBig(${v}))`,
+  });
   const argOf = (x: ClangNode): string => {
     const cat = (x as { valueCategory?: string }).valueCategory;
     // A record by value: a copy in a slot of this frame, its address. The caller's temporary (the
