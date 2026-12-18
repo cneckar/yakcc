@@ -135,4 +135,5 @@ they take a long time and run on a schedule. Details in
 
 - Work on a branch, never on `main`.
 - One logical change per pull request, with `Closes #<n>`.
-- `scripts/pre-pr-check.sh` runs in CI and checks branch hygiene.
+- `scripts/pre-pr-check.sh` runs in CI and checks branch hygiene. A pull request that deletes files
+  says why in its description, on a line `Intentional deletions: <why>`.

@@ -349,5 +349,3 @@ Known inconsistencies that are not design questions:
   ids are still useful as labels; the files are in version-control history.
 - `bootstrap/CORPUS_STATS.md` quotes old counts, and two hash fields in
   `bootstrap/expected-roots.json` are the same placeholder value for every entry.
-- `.intentional-deletions` at the repository root permanently disables the deletion guard in
-  `scripts/pre-pr-check.sh`.
