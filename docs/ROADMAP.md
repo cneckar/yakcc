@@ -52,7 +52,13 @@ connected to the product. **Open** means not built.
    and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR, a `.rs`
    file or a Cargo crate in, atoms, refusals and coverage out, with the C signature of each
    function, of each external it calls and of each call through a function pointer (`calls`,
-   `externalSignatures`, #2153). `differentialVectors()` gives each function of
+   `externalSignatures`, #2153), and what a C unit is beyond its functions: its file-scope asm
+   (`moduleAsm`), the globals it declares weak and does not define (`weak`), and, asked for
+   (`interface`, a runtime linked in place of its object), every variable it defines with external
+   linkage, read by its own functions or not. A C unit raises for its
+   target: LP64 (x86-64, aarch64, riscv64) or ILP32 (32-bit arm: a pointer and a long are 4 bytes,
+   an address in a static 4 bytes, `StaticItem.width`), and each target's `va_list`.
+   `differentialVectors()` gives each function of
    scalars and pointers (each pointer a seeded buffer between inaccessible pages, so a call that
    reaches outside its buffers crashes and is not a vector), a file's static one too, a C++
    method too (its object a buffer), vectors from the original compiled natively; `yakcc shave`
