@@ -221,13 +221,23 @@ jobs:
 
       - name: Shave V8's libraries and compare them with atoms/
         if: steps.changes.outputs.run == 'true'
-        working-directory: packages/duc
         env:
           NODE_OPTIONS: "--max-old-space-size=12288"
           # clang's AST dumps of V8's units are 0.6 to 2.7 GB each; a runner has about 14 GB (#1896).
           YAKCC_AST_CACHE_GB: "3"
           YAKCC_CLANG_CACHE: ${{ runner.temp }}/yakcc-clang
-        run: npx vitest run src/atoms-v8.test.ts src/atoms-v8-torque.test.ts
+        # One file at a time, as the nightly runs them: vitest runs files at once, and two V8
+        # shaves together need more memory than the runner has.
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --just src/atoms-v8.test.ts,src/atoms-v8-torque.test.ts
+
+      - name: Keep the files' test logs
+        if: always() && steps.changes.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shaved-v8-logs-${{ github.run_id }}
+          path: nightly-logs/
+          if-no-files-found: ignore
+          retention-days: 7
 
   branch-hygiene:
     name: branch hygiene check
