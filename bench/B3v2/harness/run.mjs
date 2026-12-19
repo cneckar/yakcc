@@ -274,7 +274,7 @@ function repoRegistry(repo) {
     writeFileSync(metaFile, `${JSON.stringify(meta)}\n`);
     return { registry, meta };
   } finally {
-    removeTree(dir);
+    for (const p of [dir, `${dir}.tools`]) removeTree(p);
   }
 }
 
@@ -552,7 +552,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         row.error = String(e.message).slice(0, 1000);
         row.unchangedPasses = null;
       } finally {
-        removeTree(dir);
+        for (const p of [dir, `${dir}.tools`]) removeTree(p);
       }
       row.ms = Date.now() - t0;
       appendFileSync(out, `${JSON.stringify(row)}\n`);

@@ -47,6 +47,67 @@ The steward stopped the run on 12-17 (#2089, comment 7824200416). Run 1 is what 
 - Sessions left stray files in the run directory, outside every task tree.
 - The yakcc arm's diff includes the CLAUDE.md that init writes.
 
-## Run 2
+## Run 2 (2026-12-18/19): capture misses, no harm misses on cost
 
-Not yet run. It will use the fixed product (#2200, #2201) and the fixed scoring, with one shave per repository at the parent commit of its earliest-merged task (`--shave-once`), the steward's option (b) and a departure from section 4. The protocol will be posted on #2089 before any session runs, and its results reported here, beside run 1.
+Run 2 used the fixed product (#2200, #2201) and the fixed scoring. Each repository had one shave, at the parent commit of its earliest-merged task (`--shave-once`). That was the steward's option (b), and it departs from section 4. The tasks, arms and bars were the same as run 1's. The protocol was posted on #2089 before any session ran.
+
+**Pooled: excalidraw and next-ai-draw-io** (the same pair as run 1)
+
+| Class | Tasks | plain pass | yakcc pass | Δ pass | plain $ | yakcc $ | cost × | kept (Wilson 95%) |
+|---|---|---|---|---|---|---|---|---|
+| helper | 2 | 1/2 | 1/2 | 0.000 | 0.070 | 0.328 | 4.70 | 0/2 [0.00, 0.66] |
+| none | 30 | 17/30 | 15/30 | −0.067 | 2.395 | 2.930 | 1.22 | 0/30 [0.00, 0.11] |
+| all | 32 | 18/32 | 16/32 | −0.063 | 2.465 | 3.258 | 1.32 | 0/32 [0.00, 0.11] |
+
+**Beside, not pooled: calcom/cal.diy**
+
+| Class | Tasks | plain pass | yakcc pass | Δ pass | plain $ | yakcc $ | cost × | kept (Wilson 95%) |
+|---|---|---|---|---|---|---|---|---|
+| none | 13 | 7/13 | 7/13 | 0.000 | 1.300 | 1.332 | 1.02 | 0/13 [0.00, 0.23] |
+| all | 13 | 7/13 | 7/13 | 0.000 | 1.300 | 1.332 | 1.02 | 0/13 [0.00, 0.23] |
+
+**Beside, not pooled: reactive-resume/reactive-resume**
+
+| Class | Tasks | plain pass | yakcc pass | Δ pass | plain $ | yakcc $ | cost × | kept (Wilson 95%) |
+|---|---|---|---|---|---|---|---|---|
+| helper | 1 | 0/1 | 0/1 | 0.000 | 0.910 | 0.958 | 1.05 | 0/1 [0.00, 0.79] |
+| none | 22 | 9/22 | 9/22 | 0.000 | 1.401 | 1.679 | 1.20 | 0/22 [0.00, 0.15] |
+| all | 23 | 9/23 | 9/23 | 0.000 | 2.310 | 2.637 | 1.14 | 0/23 [0.00, 0.14] |
+
+- **Capture misses.** Kept is 0 in all 68 tasks scored (0/30 none plus 0/2 helper pooled; 0/36 beside). Every helper task scored kept nothing: excalidraw #12883, reactive-resume #4033 and next-ai #1081. airi is paused after one session (#3796 plain, a FAIL, not in the tables). Its preflight showed 21 of 25 tasks with a type check killed on the unchanged tree. Its one helper task, #3474, could move capture only to 1 of 4, still under the 30% bar. Whether to run it is the steward’s call (#2089, comments 7843597881, 7847820022 and 7860816503); until then capture stands at 0 of 3, the KILL line.
+- **No harm misses on cost.** The bar is a none-class cost of at most 1.05× plain. Run 2's ratios were: excalidraw and next-ai pooled 1.22×, cal.diy 1.02×, and reactive-resume 1.20× (cal.diy is the only repository within the bar). The pooled pass rate is also outside the bar, at −0.067. Run 1's none tasks cost 1.016×, so run 2 cost more on tasks with nothing to reuse. The two runs differ in the product, the shave and the scoring, so this does not say which change caused it.
+- **Why kept is still 0.** The helper funnels:
+
+  | Task | Result | yakcc calls | Searches | Recalled | Ran | Passed | Decision |
+  |---|---|---|---|---|---|---|---|
+  | excalidraw #12883 | pass | 2 | 1 | 5 | 5 | 0 | none (none-passes) |
+  | reactive-resume #4033 | FAIL | 2 | 2 | 5, 5 | 2, 2 | 0, 0 | unverified (too few examples), then none (none-passes) |
+  | next-ai #1081 | FAIL | 1 | 1 | 5 | 5 | 0 | none (none-passes) |
+
+  The #2200 fix did its job: candidates ran. None passed the task’s examples, so nothing was fetched, settled or kept. Across all 68 yakcc sessions, 59 called yakcc; the only fetches were 4, in cal.diy none tasks, and none was kept.
+- **Pass flips:**
+  - Plain passed and yakcc failed: excalidraw #13020 and #12692, cal.diy #30328, reactive-resume #4020.
+  - yakcc passed and plain failed: cal.diy #29857, reactive-resume #4018.
+
+**Scoring: run 2 did not keep its empty-diff promise.**
+- Run 1's notes said run 2 "fails a session that changed none". It does not: the report counts empty diffs, but the check does not fail them.
+- **cal.diy #30135 shows the hole.** Plain made no change, yet its test command exited 0, although preflight on the same unchanged tree had `embed.test.ts` failing. It was scored a fail only because the weak type check hit an unrelated error. Without that error it would have passed with an empty diff (#2089, comment 7850429376).
+- **The weak check.** A tests task stays kind "tests" only if the test output names the pull request's test file. Only excalidraw's output does. cal.diy, reactive-resume and next-ai name a file only when it fails, so their passes were scored by the weak check: the test exit code plus a type check.
+- **Setup errors.** A failed `git fetch` was written as a $0 FAIL. Six such reactive-resume rows were moved to `results/run2/setup-errors.jsonl`, and those arms were re-run.
+- **Proposed for run 3** (#2089):
+  - Fail an empty diff at check time.
+  - Run a task's target test files by path.
+  - Retry a setup error, or stop the run, rather than score it.
+
+**Run notes:**
+- Two CLI versions were in play: the hooks reported 0.6.0-alpha.0 and the MCP server 0.7.0-alpha.3.
+- cal.diy #30434 hit 2 `invalid_input` errors.
+- Two container restarts, at about 19:40 and 22:46, each killed a session mid-arm. Each arm was redone from scratch.
+- The 2-hour limit on background jobs killed one job, mid cal.diy #30354. That arm was also redone.
+- Jobs stopped cleanly at `--start-by-minutes` several times and were resumed. The harness skips completed rows.
+- reactive-resume task trees peaked at about 3.6 GB each, so the run worked close to the disk limit.
+- 137 rows (68 tasks × 2 arms, plus the one airi session) and $13.36 in all, plus the 6 set-apart setup-error rows at $0.
+
+```bash
+node harness/report.cjs . results/run2/claude-haiku-5-5.jsonl
+```
