@@ -169,6 +169,14 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: The native harness's tools (LLVM's llc, lld; the other Linux targets under QEMU)
+        # The native tests (native-harness.ts's canRun) skip without them (#1664). clang is the
+        # runner's own: the shave checks are pinned to it (#1562), so it is not installed here.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm lld qemu-user \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf gcc-riscv64-linux-gnu \
+            libc6-dev-arm64-cross libc6-dev-armhf-cross libc6-dev-riscv64-cross
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
       - env:
@@ -178,7 +186,7 @@ jobs:
           YAKCC_AST_CACHE_GB: "3"
         # The file that does not finish has a job of its own (duc-alone, below), so the files
         # queued behind it here run.
-        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/raise-cpp-icu.test.ts
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/raise-cpp-icu.test.ts,src/atoms-v8.test.ts,src/atoms-v8-torque.test.ts
       - name: Keep each file's test log
         if: always()
         uses: actions/upload-artifact@v4
@@ -230,10 +238,93 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # ---------------------------------------------------------------------------
+  # duc-v8 — the two checks of the shaved V8 libraries (atoms-v8, atoms-v8-torque), with clang's
+  # outputs kept (YAKCC_CLANG_CACHE) and saved for pr-ci's shaved-v8 job (#1664). The cache starts
+  # empty each night, so it holds what main's sources need now and nothing older; a PR restores the
+  # latest one, made on main, and runs clang again only for what it changes.
+  # ---------------------------------------------------------------------------
+  duc-v8:
+    name: duc tests, the shaved V8 libraries (and pr-ci's clang cache)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+          # clang's AST dumps of V8's units are 0.6 to 2.7 GB each; a runner has about 14 GB (#1896).
+          YAKCC_AST_CACHE_GB: "3"
+          YAKCC_CLANG_CACHE: ${{ runner.temp }}/yakcc-clang
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --just src/atoms-v8.test.ts,src/atoms-v8-torque.test.ts
+      - name: Save clang's outputs for pull requests
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/yakcc-clang
+          key: yakcc-clang-ubuntu-24.04-${{ github.run_id }}
+      - name: Keep the files' test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-duc-v8
+          path: nightly-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # duc-native-shaved — the native harness tests again, with the runtime shaved (#2153): runtime/yk.c
+  # raised by yakcc's C front end and lowered freestanding (YAKCC_SHAVED_RUNTIME=1), with no C library
+  # (YK_NOLIBC=1), the switch's one mode. The duc shards run them with clang's compile of it and
+  # the C library; this job with neither, so each native test runs both ways.
+  # ---------------------------------------------------------------------------
+  duc-native-shaved:
+    name: duc native tests, with the runtime shaved
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: The native harness's tools (LLVM's llc, lld; the other Linux targets under QEMU)
+        # As the duc shards' (#1664); clang is the runner's own (#1562).
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm lld qemu-user \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf gcc-riscv64-linux-gnu \
+            libc6-dev-arm64-cross libc6-dev-armhf-cross libc6-dev-riscv64-cross
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+          YK_NOLIBC: "1"
+          YAKCC_SHAVED_RUNTIME: "1"
+        # The files that use the native harness, one at a time.
+        run: |
+          files=$(cd packages/duc && grep -l -E "canRun|native-harness" src/*.test.ts | paste -sd, -)
+          node scripts/nightly-tests.mjs --files @yakcc/duc --just "$files"
+      - name: Keep the files' test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-duc-native-shaved
+          path: nightly-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [full-test, duc-tests, duc-alone, bootstrap-verify]
+    needs: [full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write

@@ -37,7 +37,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, join, resolve as resolvePath } from "node:path";
+import { dirname, extname, join, resolve as resolvePath } from "node:path";
+import { gunzipSync, gzipSync, constants as zlibConstants } from "node:zlib";
 
 export class RaiseCError extends Error {}
 
@@ -117,13 +118,285 @@ const FUNCTION_KINDS = new Set([
 ]);
 
 /** Each index's open dump, closed once the index is collected. */
-const dumpsOpen = new FinalizationRegistry<number>((fd) => {
+const dumpsOpen = new FinalizationRegistry<{ fd: number }>((box) => {
   try {
-    closeSync(fd);
+    if (box.fd >= 0) closeSync(box.fd);
   } catch {
     // closed already
   }
 });
+
+/**
+ * An index read back from YAKCC_CLANG_CACHE without its dump (#1664): its declarations, and the
+ * bytes of the dump a shave of its unit read last time. A read outside them makes the dump (from
+ * the cache) and reads it there, so what is read is the dump's bytes either way.
+ */
+interface SparseDump {
+  /** The dump's path in the cache: its index and its slices are kept beside it. */
+  readonly kept: string;
+  /**
+   * Which dump this is (dumpStamp of the one kept, when the index's dump is that one): clang's
+   * dumps of one unit differ run to run (each declaration's id is its address), so an index and
+   * slices are of one dump only. Undefined: none is kept of it.
+   */
+  readonly stamp: string | undefined;
+  /** The ranges kept, merged and in order, and their bytes, one after another. */
+  store:
+    | {
+        readonly ranges: readonly (readonly [number, number])[];
+        /** Where each range's bytes begin in `bytes`. */
+        readonly at: readonly number[];
+        readonly bytes: Buffer;
+      }
+    | undefined;
+  /** What was read of the dump, to keep. */
+  readonly reads: [number, number][];
+  /** Opens the dump, made if it is not; set while the index has none open. */
+  materialize: (() => number) | undefined;
+  readonly box: { fd: number };
+}
+const sparseDumps = new WeakMap<object, SparseDump>();
+/** The most bytes of a dump kept as slices: a shave that reads more keeps none. */
+const SLICES_LIMIT = 256 * 2 ** 20;
+
+/** Reads a dump's bytes (readSync's arguments), from its slices when the index has no dump open. */
+function readDump(
+  ix: Pick<UnitIndex, "fd">,
+  buf: Buffer,
+  off: number,
+  len: number,
+  pos: number,
+): number {
+  const sp = sparseDumps.get(ix);
+  if (sp === undefined) return readSync(ix.fd, buf, off, len, pos);
+  if (sp.box.fd < 0 && sp.store !== undefined) {
+    const { ranges, at, bytes } = sp.store;
+    let lo = 0;
+    let hi = ranges.length - 1;
+    let base = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const r = ranges[mid] as readonly [number, number];
+      if (r[1] <= pos) lo = mid + 1;
+      else if (r[0] > pos) hi = mid - 1;
+      else {
+        if (pos + len <= r[1]) base = mid;
+        break;
+      }
+    }
+    if (base >= 0) {
+      const from = (at[base] as number) + pos - (ranges[base] as readonly [number, number])[0];
+      bytes.copy(buf, off, from, from + len);
+      sp.reads.push([pos, pos + len]);
+      return len;
+    }
+  }
+  if (sp.box.fd < 0) {
+    const open = sp.materialize as () => number;
+    sp.box.fd = open();
+    sp.materialize = undefined;
+  }
+  const n = readSync(sp.box.fd, buf, off, len, pos);
+  sp.reads.push([pos, pos + n]);
+  return n;
+}
+
+/** Keeps what a shave read of an index's dump beside it in the cache, if more than is kept. */
+function keepSlices(ix: object): void {
+  const sp = sparseDumps.get(ix);
+  if (sp === undefined || sp.reads.length === 0) return;
+  const merge = (list: (readonly [number, number])[]): [number, number][] => {
+    const out: [number, number][] = [];
+    for (const [a, b] of [...list].sort((x, y) => x[0] - y[0])) {
+      const last = out[out.length - 1];
+      if (last !== undefined && a <= last[1]) last[1] = Math.max(last[1], b);
+      else out.push([a, b]);
+    }
+    return out;
+  };
+  if (sp.stamp === undefined) return;
+  // (Read from its dump: the slices kept by other shaves of the same dump are kept with these.)
+  if (sp.store === undefined) sp.store = loadSlices(sp.kept, sp.stamp);
+  const kept = sp.store?.ranges ?? [];
+  const covered = (a: number, b: number): boolean => kept.some(([s, e]) => s <= a && b <= e);
+  if (sp.reads.every(([a, b]) => covered(a, b))) return;
+  // (A read outside them opened the dump: every range is read from it.)
+  if (sp.box.fd < 0) return;
+  const ranges = merge([...kept, ...sp.reads]);
+  const total = ranges.reduce((n, [a, b]) => n + b - a, 0);
+  if (total > SLICES_LIMIT) return;
+  try {
+    const bytes = Buffer.alloc(total);
+    let at = 0;
+    for (const [a, b] of ranges) {
+      readSync(sp.box.fd, bytes, at, b - a, a);
+      at += b - a;
+    }
+    const head = Buffer.from(JSON.stringify({ stamp: sp.stamp, ranges }));
+    const len = Buffer.alloc(4);
+    len.writeUInt32LE(head.length);
+    const path = besideDump(sp.kept, "slices", sp.stamp);
+    const part = `${path}.${process.pid}.part`;
+    writeFileSync(part, gzipSync(Buffer.concat([len, head, bytes]), { level: 1 }));
+    renameSync(part, path);
+  } catch {
+    // (A cache that cannot be written is not one.)
+  }
+}
+
+/** The slices kept beside a dump in the cache, if any are of the dump `stamp` names. */
+function loadSlices(kept: string, stamp: string): SparseDump["store"] {
+  try {
+    const all = gunzipSync(readFileSync(besideDump(kept, "slices", stamp)));
+    const n = all.readUInt32LE(0);
+    const head = JSON.parse(all.subarray(4, 4 + n).toString("utf8")) as {
+      stamp?: string;
+      ranges?: [number, number][];
+    };
+    if (head.stamp !== stamp || !Array.isArray(head.ranges)) return undefined;
+    const ranges = head.ranges;
+    const at: number[] = [];
+    let sum = 0;
+    for (const [a, b] of ranges) {
+      at.push(sum);
+      sum += b - a;
+    }
+    return { ranges, at, bytes: all.subarray(4 + n) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** A file kept beside a dump in the cache, of the dump `stamp` names (`index`, `slices`). */
+function besideDump(kept: string, what: string, stamp: string): string {
+  const h = createHash("sha256").update(stamp).digest("hex").slice(0, 16);
+  return kept.replace(/\.gz$/, `.${what}-${h}.gz`);
+}
+/** Which dump a kept one is: its compressed size and its first compressed bytes; none if not kept. */
+function dumpStamp(kept: string): string | undefined {
+  try {
+    const fd = openSync(kept, "r");
+    try {
+      const size = fstatSync(fd).size;
+      const head = Buffer.alloc(Math.min(size, 1 << 16));
+      readSync(fd, head, 0, head.length, 0);
+      return `${size}:${createHash("sha256").update(head).digest("hex").slice(0, 32)}`;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
+}
+/** Whether an open dump is the one kept: its first bytes are the kept one's, decompressed. */
+function isKeptDump(fd: number, kept: string): boolean {
+  try {
+    const z = openSync(kept, "r");
+    let packed: Buffer;
+    try {
+      packed = Buffer.alloc(Math.min(fstatSync(z).size, 1 << 18));
+      readSync(z, packed, 0, packed.length, 0);
+    } finally {
+      closeSync(z);
+    }
+    const start = gunzipSync(packed, { finishFlush: zlibConstants.Z_SYNC_FLUSH });
+    const own = Buffer.alloc(Math.min(start.length, 1 << 16));
+    const n = readSync(fd, own, 0, own.length, 0);
+    return n > 0 && own.subarray(0, n).equals(start.subarray(0, n));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * YAKCC_CLANG_CACHE=<dir>: what clang writes for a unit (a dump, its layouts, its IR), kept and
+ * read back by what it is computed from: the toolchain, the command, and the unit's preprocessed
+ * text (`clang -E`, its headers in it). A change to the front end changes none of these, so a
+ * second shave of the same sources (a CI job's, with the cache restored) runs clang only for -E.
+ * Unset, clang is run each time.
+ */
+const unitTexts = new Map<string, string>();
+function unitTextKey(clang: string, args: readonly string[], file: string): string {
+  // (Remembered for the process by the command and the file as last changed: a header changed
+  // while a process runs, under a file that did not, is not seen.)
+  const st = statSync(file);
+  const k = JSON.stringify([clang, args, file, st.size, st.mtimeMs]);
+  let h = unitTexts.get(k);
+  if (h === undefined) {
+    h = createHash("sha256")
+      .update(
+        execFileSync(clang, [...args, "-E", file], {
+          maxBuffer: 1 << 30,
+          stdio: ["ignore", "pipe", "ignore"],
+        }),
+      )
+      .digest("hex");
+    unitTexts.set(k, h);
+  }
+  return h;
+}
+/**
+ * Where YAKCC_CLANG_CACHE keeps clang's output for `what` (a command over `file`, or a probe of it
+ * named by what it asks) over `file`; undefined when unset.
+ */
+function keptPath(
+  clang: string,
+  args: readonly string[],
+  file: string,
+  what: readonly string[],
+): string | undefined {
+  const dir = process.env.YAKCC_CLANG_CACHE;
+  if (dir === undefined || dir === "") return undefined;
+  const key = createHash("sha256")
+    .update(JSON.stringify([toolchainOf(clang), what, unitTextKey(clang, args, file)]))
+    .digest("hex")
+    .slice(0, 40);
+  return join(dir, key.slice(0, 2), `${key}.gz`);
+}
+/**
+ * `compute()`, clang's output for `what` over `file` (see keptPath), kept by YAKCC_CLANG_CACHE.
+ * For a probe whose command names a temporary file: `what` names what it asks instead.
+ */
+function keptText(
+  clang: string,
+  args: readonly string[],
+  file: string,
+  what: readonly string[],
+  compute: () => string,
+): string {
+  const path = keptPath(clang, args, file, what);
+  if (path === undefined) return compute();
+  try {
+    return gunzipSync(readFileSync(path)).toString("utf8");
+  } catch {
+    // not kept yet
+  }
+  const out = compute();
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    const part = `${path}.${process.pid}.part`;
+    writeFileSync(part, gzipSync(out, { level: 1 }));
+    renameSync(part, path);
+  } catch {
+    // (A cache that cannot be written is not one: the output stands.)
+  }
+  return out;
+}
+/** clang's output for `argv`, a command over `file` compiled with `args` (see YAKCC_CLANG_CACHE). */
+export function clangCached(
+  clang: string,
+  args: readonly string[],
+  file: string,
+  argv: readonly string[],
+): string {
+  return keptText(clang, args, file, argv, () =>
+    execFileSync(clang, [...argv], {
+      encoding: "utf8",
+      maxBuffer: 1 << 30,
+      stdio: ["ignore", "pipe", "ignore"],
+    }),
+  );
+}
 
 /**
  * The toolchain a clang command means: its version and the GCC installation (whose libstdc++
@@ -156,7 +429,14 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     .update(JSON.stringify([clang, toolchainOf(clang), args, file, st.size, st.mtimeMs]))
     .digest("hex")
     .slice(0, 32);
-  const path = join(dir, `${key}.json`);
+  // (With YAKCC_CLANG_CACHE, the dump made from the one kept there, or kept there when made, by
+  // the kept one's key: an index or slices kept are of that dump, see keptPath below.)
+  const argv = [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file];
+  const keptDump = keptPath(clang, args, file, argv);
+  const path = join(
+    dir,
+    `${keptDump !== undefined ? `kept-${keptDump.replace(/^.*\//, "").replace(/\.gz$/, "")}` : key}.json`,
+  );
   // (And past 8 GB in all, the least recently used: ICU's 456 dumps are 80 MB each, node/src's
   // up to 350 MB, and two shaves at once must fit a session's disk.)
   const kept: { file: string; size: number; used: number }[] = [];
@@ -195,50 +475,216 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
     total -= k.size;
     free += k.size;
   }
+  // (With YAKCC_CLANG_CACHE, a dump is also kept there by what it is computed from, compressed,
+  // and read back from there: the local cache above is keyed by the file's time, which a fresh
+  // checkout changes. Its index and the slices of it a shave read are kept beside it.)
   const dump = (): void => {
     const part = `${path}.${process.pid}.part`;
     const out = openSync(part, "w");
     try {
-      execFileSync(clang, [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file], {
-        stdio: ["ignore", out, "ignore"],
-        maxBuffer: 1 << 30,
-      });
+      if (keptDump !== undefined && existsSync(keptDump))
+        execFileSync("gzip", ["-dc", keptDump], { stdio: ["ignore", out, "ignore"] });
+      else
+        execFileSync(clang, argv, {
+          stdio: ["ignore", out, "ignore"],
+          maxBuffer: 1 << 30,
+        });
     } finally {
       closeSync(out);
     }
+    if (keptDump !== undefined && !existsSync(keptDump))
+      try {
+        mkdirSync(dirname(keptDump), { recursive: true });
+        const kpart = `${keptDump}.${process.pid}.part`;
+        const z = openSync(kpart, "w");
+        try {
+          execFileSync("gzip", ["-1", "-c", part], { stdio: ["ignore", z, "ignore"] });
+        } finally {
+          closeSync(z);
+        }
+        renameSync(kpart, keptDump);
+      } catch {
+        // (A cache that cannot be written is not one: the dump stands.)
+      }
     renameSync(part, path);
   };
-  if (!existsSync(path)) dump();
-  else {
-    // (Used now: kept before older ones.)
-    const now = new Date();
-    try {
-      utimesSync(path, now, now);
-    } catch {
-      // removed meanwhile by another process: made again below
+  const open = (): number => {
+    if (!existsSync(path)) dump();
+    else {
+      // (Used now: kept before older ones.)
+      const now = new Date();
+      try {
+        utimesSync(path, now, now);
+      } catch {
+        // removed meanwhile by another process: made again below
+      }
     }
-  }
-  // (Opened once, and kept: removed by another process before this, made again.)
-  let fd: number;
-  try {
-    fd = openSync(path, "r");
-  } catch {
-    dump();
-    fd = openSync(path, "r");
-  }
-  // A dump larger than the cache's cap is not kept (#1896: one of V8's units dumps 5.3 GB): it is
-  // unlinked now, while open, and its space comes back when the index lets go of it.
-  try {
-    if (fstatSync(fd).size > cap) rmSync(path, { force: true });
-  } catch {
-    // gone already
-  }
+    // (Opened once, and kept: removed by another process before this, made again.)
+    let fd: number;
+    try {
+      fd = openSync(path, "r");
+    } catch {
+      dump();
+      fd = openSync(path, "r");
+    }
+    // A dump larger than the cache's cap is not kept (#1896: one of V8's units dumps 5.3 GB): it
+    // is unlinked now, while open, and its space comes back when the index lets go of it.
+    try {
+      if (fstatSync(fd).size > cap) rmSync(path, { force: true });
+    } catch {
+      // gone already
+    }
+    return fd;
+  };
   const decls: IndexedDecl[] = [];
   const byName = new Map<string, IndexedDecl[]>();
   const byId = new Map<string, IndexedDecl>();
   const byMangled = new Map<string, IndexedDecl>();
   const next = new Map<string, string>();
   const previous = new Map<string, string>();
+  /** A declaration indexed, in the dump's order (the same whether read from the dump or kept). */
+  const accept = (d: IndexedDecl, top: boolean, before: string | undefined): void => {
+    // A template's specialization is dumped in full once, and as a reference elsewhere.
+    const seen = byId.get(d.id);
+    if (seen !== undefined && seen.end - seen.start > d.end - d.start) return;
+    byId.set(d.id, d);
+    if (d.mangled !== undefined && d.body) byMangled.set(d.mangled, d);
+    if (before !== undefined) {
+      next.set(before, d.id);
+      previous.set(d.id, before);
+    }
+    if (top) decls.push(d);
+    const named = byName.get(d.name);
+    if (named === undefined) byName.set(d.name, [d]);
+    else named.push(d);
+  };
+  type KeptDecl = [
+    string,
+    string,
+    string,
+    number,
+    number,
+    0 | 1,
+    string | null,
+    string | null,
+    string | null,
+    string | null,
+    0 | 1,
+    string | null,
+  ];
+
+  const made = (
+    box: { fd: number },
+    materialize: (() => number) | undefined,
+    stamp: string | undefined,
+  ): UnitIndex => {
+    const ix: UnitIndex = {
+      path,
+      get fd() {
+        return box.fd;
+      },
+      decls,
+      byName,
+      byId,
+      byMangled,
+      next,
+      previous,
+    };
+    if (keptDump !== undefined)
+      sparseDumps.set(ix, {
+        kept: keptDump,
+        stamp,
+        store:
+          materialize !== undefined && stamp !== undefined
+            ? loadSlices(keptDump, stamp)
+            : undefined,
+        reads: [],
+        materialize,
+        box,
+      });
+    // (Closed when the shave that opened it is done, see shaveCUnit; one made outside a shave,
+    // when it is collected. Never both: an fd closed twice may be another file's by then.)
+    dumpsOpen.register(ix, box, ix);
+    openIndexes.push(ix);
+    return ix;
+  };
+  // Kept in the cache, and no dump here: the index as kept, its dump made only if a shave reads
+  // what was not kept of it.
+  const stampNow = keptDump !== undefined ? dumpStamp(keptDump) : undefined;
+  if (keptDump !== undefined && stampNow !== undefined && !existsSync(path)) {
+    const indexPath = besideDump(keptDump, "index", stampNow);
+    let stored: KeptDecl[] | undefined;
+    try {
+      const k = JSON.parse(gunzipSync(readFileSync(indexPath)).toString("utf8")) as {
+        stamp?: string;
+        decls?: KeptDecl[];
+      };
+      // (Of the dump kept now, or of none.)
+      stored = k.stamp === stampNow && Array.isArray(k.decls) ? k.decls : undefined;
+    } catch {
+      stored = undefined;
+    }
+    if (stored !== undefined) {
+      for (const [
+        id,
+        kind,
+        name,
+        start,
+        end,
+        body,
+        mangled,
+        parent,
+        tag,
+        owner,
+        top,
+        before,
+      ] of stored)
+        accept(
+          {
+            id,
+            kind,
+            name,
+            start,
+            end,
+            body: body === 1,
+            mangled: mangled ?? undefined,
+            parent: parent ?? undefined,
+            tag: tag ?? undefined,
+            owner: owner ?? undefined,
+          },
+          top === 1,
+          before ?? undefined,
+        );
+      // (The dump made for a read outside the slices is the kept one, decompressed: checked,
+      // since another process may have kept another meanwhile.)
+      return made(
+        { fd: -1 },
+        () => {
+          const fd = open();
+          if (dumpStamp(keptDump as string) !== stampNow || !isKeptDump(fd, keptDump as string)) {
+            closeSync(fd);
+            throw new RaiseCError(
+              `${file}: the dump kept in YAKCC_CLANG_CACHE changed while its index was read`,
+            );
+          }
+          return fd;
+        },
+        stampNow,
+      );
+    }
+  }
+  const fd = open();
+  // (This dump's stamp, if it is the one kept: an index and slices are kept only of that one.)
+  const stamp =
+    keptDump !== undefined && dumpStamp(keptDump) !== undefined && isKeptDump(fd, keptDump)
+      ? dumpStamp(keptDump)
+      : undefined;
+  const indexPath =
+    keptDump !== undefined && stamp !== undefined
+      ? besideDump(keptDump, "index", stamp)
+      : undefined;
+  const keep: KeptDecl[] | undefined =
+    indexPath !== undefined && !existsSync(indexPath) ? [] : undefined;
   // The open containers: an object's start, its id, kind, name and previous declaration as they
   // are read, whether a child of it is a body; an array is null.
   interface Frame {
@@ -396,19 +842,21 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
             tag: f.tag,
             owner,
           };
-          // A template's specialization is dumped in full once, and as a reference elsewhere.
-          const seen = byId.get(d.id);
-          if (seen !== undefined && seen.end - seen.start > d.end - d.start) continue;
-          byId.set(d.id, d);
-          if (d.mangled !== undefined && d.body) byMangled.set(d.mangled, d);
-          if (f.previous !== undefined) {
-            next.set(f.previous, d.id);
-            previous.set(d.id, f.previous);
-          }
-          if (top) decls.push(d);
-          const named = byName.get(d.name);
-          if (named === undefined) byName.set(d.name, [d]);
-          else named.push(d);
+          accept(d, top, f.previous);
+          keep?.push([
+            d.id,
+            d.kind,
+            d.name,
+            d.start,
+            d.end,
+            d.body ? 1 : 0,
+            d.mangled ?? null,
+            d.parent ?? null,
+            d.tag ?? null,
+            d.owner ?? null,
+            top ? 1 : 0,
+            f.previous ?? null,
+          ]);
         }
       }
       at += n;
@@ -417,12 +865,16 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   } finally {
     if (!ok) closeSync(fd);
   }
-  const ix = { path, fd, decls, byName, byId, byMangled, next, previous };
-  // (Closed when the shave that opened it is done, see shaveCUnit; one made outside a shave, when
-  // it is collected. Never both: an fd closed twice may be another file's by then.)
-  dumpsOpen.register(ix, fd, ix);
-  openIndexes.push(ix);
-  return ix;
+  if (keep !== undefined && indexPath !== undefined)
+    try {
+      mkdirSync(dirname(indexPath), { recursive: true });
+      const part = `${indexPath}.${process.pid}.part`;
+      writeFileSync(part, gzipSync(JSON.stringify({ stamp, decls: keep }), { level: 1 }));
+      renameSync(part, indexPath);
+    } catch {
+      // (A cache that cannot be written is not one: the index stands.)
+    }
+  return made({ fd }, undefined, stamp);
 }
 
 /** Itanium's mangling of C++'s fundamental types, as clang spells them (a type_info's name). */
@@ -670,7 +1122,7 @@ export function oversizedDecl(
   let pending = -1;
   const chunk = Buffer.alloc(Math.min(size, 1 << 24));
   for (let at = d.start; at < d.end; ) {
-    const n = readSync(ix.fd, chunk, 0, Math.min(chunk.length, d.end - at), at);
+    const n = readDump(ix, chunk, 0, Math.min(chunk.length, d.end - at), at);
     if (n <= 0) break;
     for (let i = 0; i < n; i++) {
       const c = chunk[i] as number;
@@ -713,7 +1165,7 @@ export function oversizedDecl(
   }
   if (cut < 0) refuse(", its children not found");
   const b = Buffer.alloc(cut);
-  readSync(ix.fd, b, 0, cut, d.start);
+  readDump(ix, b, 0, cut, d.start);
   const head = parseClang(`${b.toString("utf8").replace(/,\s*$/, "")}}`);
   if (!record) return { ...head, inner: [{ kind: OVERSIZED_INIT } as ClangNode] } as ClangNode;
   return {
@@ -721,11 +1173,11 @@ export function oversizedDecl(
     inner: children.map(([start, end]) => {
       if (end - start < STRING_LIMIT) {
         const t = Buffer.alloc(end - start);
-        readSync(ix.fd, t, 0, t.length, start);
+        readDump(ix, t, 0, t.length, start);
         return parseClang(t.toString("utf8"));
       }
       const k = Buffer.alloc(Math.min(end - start, 4096));
-      readSync(ix.fd, k, 0, k.length, start);
+      readDump(ix, k, 0, k.length, start);
       const text = k.toString("utf8");
       const field = (f: string): string => new RegExp(`"${f}":\\s*"([^"]*)"`).exec(text)?.[1] ?? "";
       return oversizedDecl(ix, { kind: field("kind"), name: field("name"), start, end });
@@ -737,7 +1189,7 @@ export function oversizedDecl(
 function readDecl(ix: UnitIndex, d: IndexedDecl): ClangNode {
   if (d.end - d.start >= STRING_LIMIT) return oversizedDecl(ix, d);
   const b = Buffer.alloc(d.end - d.start);
-  readSync(ix.fd, b, 0, b.length, d.start);
+  readDump(ix, b, 0, b.length, d.start);
   const text = b.toString("utf8");
   if (text.includes('"SourceLocExpr"') || text.includes('"TypeTraitExpr"'))
     sourceLocations(ix, d.start, text);
@@ -986,7 +1438,7 @@ function sourceLocations(ix: UnitIndex, start: number, text: string): void {
   // (The state before the declaration: the last file and line written, backward from it.)
   let { file, line, presumed } = locationBefore((from, length) => {
     const b = Buffer.alloc(length);
-    const n = readSync(ix.fd, b, 0, length, from);
+    const n = readDump(ix, b, 0, length, from);
     return b.subarray(0, n).toString("utf8");
   }, start);
   // Forward through the declaration, in the dump's order: at each SourceLocExpr, its range's
@@ -1188,7 +1640,13 @@ function symbolIn(ix: UnitIndex, id: string): string | undefined {
 }
 
 /** clang's output for `args` (an AST dump). */
-export function clangDump(clang: string, args: readonly string[]): string {
+export function clangDump(
+  clang: string,
+  args: readonly string[],
+  /** The unit it is over and the unit's own arguments: kept by YAKCC_CLANG_CACHE. */
+  unit?: { readonly args: readonly string[]; readonly file: string },
+): string {
+  if (unit !== undefined) return clangCached(clang, unit.args, unit.file, args);
   return execFileSync(clang, [...args], {
     encoding: "utf8",
     maxBuffer: 1 << 30,
@@ -1204,15 +1662,19 @@ export function clangFunctions(
 ): Map<string, ClangNode> {
   const out = new Map<string, ClangNode>();
   for (const filter of filters) {
-    const json = clangDump(clang, [
-      ...args,
-      "-fsyntax-only",
-      "-Xclang",
-      "-ast-dump=json",
-      "-Xclang",
-      `-ast-dump-filter=${filter}`,
-      file,
-    ]);
+    const json = clangDump(
+      clang,
+      [
+        ...args,
+        "-fsyntax-only",
+        "-Xclang",
+        "-ast-dump=json",
+        "-Xclang",
+        `-ast-dump-filter=${filter}`,
+        file,
+      ],
+      { args, file },
+    );
     // The filtered dump is a sequence of JSON values, one per matching declaration.
     let i = 0;
     while (i < json.length) {
@@ -1569,6 +2031,11 @@ let unitStaticMember: (record: string, member: string) => ClangNode | undefined 
 let unitLayout: LayoutResolver = () => undefined;
 // Whether the unit is parsed with -mlong-double-64 (long double is IEEE double).
 let unitLongDouble64 = false;
+/**
+ * Whether the unit's target is ILP32 (32-bit arm, i386): a pointer and a long are 4 bytes, where
+ * every other target here is LP64.
+ */
+let unitPointer32 = false;
 /** The unit's enumeration constants, by name (UnitTypes.enumValue). */
 let unitEnumValue: (name: string, id?: string) => bigint | undefined = () => undefined;
 /** The unit's classes (UnitTypes.cxx). */
@@ -2006,6 +2473,9 @@ function parseType(spelled: string, depth = 0): CType {
     }
   }
   const builtin = BUILTIN[raw];
+  // (ILP32: a long is 4 bytes, as a pointer is; a long long is still 8.)
+  if (unitPointer32 && builtin !== undefined && /^(?:signed |unsigned )?long(?: int)?$/.test(raw))
+    return { k: builtin.k === "u64" ? "u32" : "i32" };
   if (builtin !== undefined) return builtin;
   if (/^(struct|union|class) /.test(raw)) {
     // (An enumeration a layout's field spells with a class's tag, `class StandardPlural::Form`:
@@ -2240,8 +2710,9 @@ function sizeOf(t: CType): number {
     case "i64":
     case "u64":
     case "f64":
-    case "ptr":
       return 8;
+    case "ptr":
+      return unitPointer32 ? 4 : 8;
     case "i128":
     case "u128":
       return 16;
@@ -2324,6 +2795,9 @@ function convert(e: string, from: CType, to: CType): string {
   }
   // A pointer is an address (an integer below 2^53); to and from integers, its value. The high
   // addresses (MAP_FAILED, (void *)-1) are negative, whatever integer type they came from.
+  // (ILP32: an address is the integer's low 32 bits, unsigned, as a load of one reads it back.)
+  if (to.k === "ptr" && unitPointer32)
+    return wide(from) ? `(__ykBigToI32(${e}) >>> 0)` : from.k === "ptr" ? e : `(${e} >>> 0)`;
   if (to.k === "ptr") return wide(from) ? `__ykBigToF64(__ykI64(${e}))` : e;
   if (from.k === "ptr") {
     if (to.k === "i64") return `__ykNumToBig(${e})`;
@@ -2676,6 +3150,8 @@ export interface UnitTypes {
   readonly static?: (decl: ClangNode, fn?: string, dynamic?: boolean) => string | undefined;
   /** The unit is parsed with clang's -mlong-double-64: long double is double. */
   readonly longDouble64?: boolean;
+  /** The unit's target is ILP32: a pointer and a long are 4 bytes. */
+  readonly pointer32?: boolean;
   /** An enumeration constant's value, by its name (one scope in C; ids differ between dumps). */
   /** An enumeration constant's value, by its declaration's id when known (C++'s scoped
    * enumerations reuse names: `state::FILE`, `scheme::FILE`), else by its name. */
@@ -3138,7 +3614,7 @@ function loadAt(a: string, t: CType): string {
     case "bool":
       return `(__ykLoad8(${a}) !== 0)`;
     case "ptr":
-      return `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
+      return unitPointer32 ? `(__ykLoad32(${a}) >>> 0)` : `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
     // (A 128-bit integer, a bigint: its two 64-bit halves, the low one first.)
     case "u128":
     case "i128":
@@ -3170,7 +3646,9 @@ function storeAt(a: string, t: CType, v: string): string {
     case "bool":
       return `(__ykStore8(${a}, (${v}) ? 1 : 0) !== 0)`;
     case "ptr":
-      return `__ykBigToF64(__ykI64(__ykStore64(${a}, __ykNumToBig(${v}))))`;
+      return unitPointer32
+        ? `(__ykStore32(${a}, ${v}) >>> 0)`
+        : `__ykBigToF64(__ykI64(__ykStore64(${a}, __ykNumToBig(${v}))))`;
     case "u128":
     case "i128":
       return `((p, x) => (__ykStore64(p, x & 0xffffffffffffffffn), __ykStore64(p + 8, (x >> 64n) & 0xffffffffffffffffn), x))(${a}, ${v})`;
@@ -3243,7 +3721,8 @@ function cStringUnits(literal: string): { kind: "u8" | "u16" | "u32"; values: nu
 }
 
 /** The element kind the data leaf lays out (little-endian): C's scalar kinds. */
-const dataKind = (t: CType): string => (t.k === "ptr" ? "u64" : t.k === "bool" ? "u8" : t.k);
+const dataKind = (t: CType): string =>
+  t.k === "ptr" ? (unitPointer32 ? "u32" : "u64") : t.k === "bool" ? "u8" : t.k;
 
 /** An array's innermost element type (an array of arrays' scalars). */
 const elementOf = (t: CType): CType => (t.k === "arr" ? elementOf(t.of) : t);
@@ -3646,10 +4125,11 @@ export function raiseCFunction(
   resolveGlobal: GlobalResolver = () => undefined,
   types: UnitTypes = {},
 ): string {
-  const saved = [unitTypedef, unitLayout, unitLongDouble64] as const;
+  const saved = [unitTypedef, unitLayout, unitLongDouble64, unitPointer32] as const;
   unitTypedef = types.typedef ?? (() => undefined);
   unitLayout = types.layout ?? (() => undefined);
   unitLongDouble64 = types.longDouble64 === true;
+  unitPointer32 = types.pointer32 === true;
   const savedEnum = [unitEnumValue, unitOffsetOf, unitCxx] as const;
   unitCxx = types.cxx;
   unitEnumValue = types.enumValue ?? (() => undefined);
@@ -3786,7 +4266,7 @@ export function raiseCFunction(
     }
     return source;
   } finally {
-    [unitTypedef, unitLayout, unitLongDouble64] = saved;
+    [unitTypedef, unitLayout, unitLongDouble64, unitPointer32] = saved;
     [unitEnumValue, unitOffsetOf, unitCxx] = savedEnum;
     unitAsmText = savedAsm;
     raisingFn = savedFn;
@@ -5427,7 +5907,8 @@ function raiseBody(
           const size = ta.to.k === "void" ? 1 : sizeOf(ta.to);
           const d =
             size === 1 ? `(${expr(a)} - ${expr(b)})` : `((${expr(a)} - ${expr(b)}) / ${size})`;
-          return `__ykNumToBig(${d})`;
+          // (A ptrdiff_t: a long, 4 bytes on an ILP32 target.)
+          return wide(typeOf(e)) ? `__ykNumToBig(${d})` : `(${d} | 0)`;
         }
         return arith(op, expr(a), expr(b), typeOf(e), tb);
       }
@@ -5752,6 +6233,28 @@ function raiseBody(
         }
         const ret = claimRet(e);
         const callee = stripCasts(k0);
+        // `__builtin_memcpy` of a constant size: the compiler's copy, loads and stores of that
+        // width, as clang folds it, never a call (a unit's own `memcpy` that copies a word with
+        // it calls no memcpy, itself included). Of another size it is a call of memcpy, as below.
+        if (callee.referencedDecl?.name === "__builtin_memcpy" && kids.length === 4) {
+          let n = stripCasts(kids[3] as ClangNode);
+          while (n.kind === "ParenExpr" || n.kind === "ConstantExpr")
+            n =
+              n.kind === "ConstantExpr" && (n as { value?: string }).value !== undefined
+                ? ({ kind: "IntegerLiteral", value: (n as { value: string }).value } as ClangNode)
+                : stripCasts((n.inner ?? [])[0] as ClangNode);
+          const size = n.kind === "IntegerLiteral" ? Number(n.value) : Number.NaN;
+          if (Number.isInteger(size) && size >= 0 && size <= 64) {
+            const d = temp({ k: "f64" });
+            const s = temp({ k: "f64" });
+            const steps = [
+              `(${d} = ${argOf(kids[1] as ClangNode)})`,
+              `(${s} = ${argOf(kids[2] as ClangNode)})`,
+              ...copyBytes(d, s, size),
+            ];
+            return `(${[...steps, d].join(", ")})`;
+          }
+        }
         // (The C library's builtins are its functions: `__builtin_memcpy` is memcpy, and
         // `__builtin_fma` is libm's fma, as CORE-MATH calls them.)
         const name = (callee.referencedDecl?.name ?? "").replace(
@@ -6000,10 +6503,19 @@ function raiseBody(
         // copies a cursor; va_end does nothing.
         if (name === "__builtin_va_start" || name === "__builtin_c23_va_start") {
           if (!variadic) throw new RaiseCError("va_start outside a variadic function");
-          return `__ykStore64(${args[0]}, __ykNumToBig(__va))`;
+          const c = vaCursor(kids[1] as ClangNode);
+          if (c === undefined) return `__ykStore64(${args[0]}, __ykNumToBig(__va))`;
+          return `(${c.prepare}${c.set("__va")})`;
         }
         if (name === "__builtin_va_end") return "undefined";
-        if (name === "__builtin_va_copy") return `__ykStore64(${args[0]}, __ykLoad64(${args[1]}))`;
+        if (name === "__builtin_va_copy") {
+          const to = vaCursor(kids[1] as ClangNode);
+          const from = vaCursor(kids[2] as ClangNode);
+          if (to === undefined && from === undefined)
+            return `__ykStore64(${args[0]}, __ykLoad64(${args[1]}))`;
+          const [t, f] = [to ?? vaWord(args[0] as string), from ?? vaWord(args[1] as string)];
+          return `(${t.prepare}${f.prepare}${t.set(f.get)})`;
+        }
         const fixed = variadicParams(d.type?.qualType ?? "");
         let callArgs = args;
         let pack: string[] = [];
@@ -6051,9 +6563,15 @@ function raiseBody(
       case "VAArgExpr": {
         // The next variable argument: read at the list's cursor, which moves 8 bytes on.
         const t = typeOf(e);
-        const list = temp({ k: "f64" });
+        const cursor = vaCursor(k0);
+        if (cursor === undefined) {
+          // (x86-64: the list's address, then its cursor.)
+          const list = temp({ k: "f64" });
+          const at = temp({ k: "f64" });
+          return `((${list} = ${expr(k0)}), (${at} = __ykBigToF64(__ykI64(__ykLoad64(${list})))), __ykStore64(${list}, __ykNumToBig(${at} + 8)), ${loadAt(at, t)})`;
+        }
         const at = temp({ k: "f64" });
-        return `((${list} = ${expr(k0)}), (${at} = __ykBigToF64(__ykI64(__ykLoad64(${list})))), __ykStore64(${list}, __ykNumToBig(${at} + 8)), ${loadAt(at, t)})`;
+        return `(${cursor.prepare}(${at} = ${cursor.get}), ${cursor.set(`${at} + 8`)}, ${loadAt(at, t)})`;
       }
       case "InitListExpr": {
         const t = typeOf(e);
@@ -6715,6 +7233,53 @@ function raiseBody(
     }
     return `(${parts.join(", ")}${parts.length > 0 ? ", " : ""}${op.lanes(vals, "")[0]})`;
   };
+  /**
+   * A `va_list`'s cursor, the address of the next variable argument in the pack (see `__va`), as
+   * the list is on the unit's target: x86-64's, an array whose element holds it (the list given
+   * as its address); riscv's, a pointer that is the cursor itself; aarch64's, a record whose first
+   * word holds it. A list is given to va_start, va_copy and va_arg as itself (an lvalue), or as
+   * the address of what holds the cursor. `prepare` evaluates the list once, before `get` and `set`.
+   * Undefined for x86-64's, whose cursor is the first word at the address the list is given as
+   * (raised as it was before the other targets').
+   */
+  const vaCursor = (
+    x: ClangNode,
+  ): { prepare: string; get: string; set: (v: string) => string } | undefined => {
+    let n = x;
+    while (n.kind === "ParenExpr" && n.inner?.[0] !== undefined) n = n.inner[0] as ClangNode;
+    const cat = (n as { valueCategory?: string }).valueCategory;
+    const t = typeOf(n);
+    if (cat === "lvalue" && t.k === "ptr") {
+      // (riscv: the list is the cursor.)
+      const p = place(n);
+      if (p.k === "mem") {
+        const a = temp({ k: "f64" });
+        return { prepare: `(${a} = ${p.addr}), `, get: loadAt(a, t), set: (v) => storeAt(a, t, v) };
+      }
+      return { prepare: "", get: read(p), set: (v) => write(p, v) };
+    }
+    if (cat === "lvalue" && t.k === "rec") {
+      // (aarch64: a record of 32 bytes; 32-bit arm: one of a pointer. Its first word the cursor.)
+      const word: CType = { k: "ptr", to: { k: "void" } };
+      if (sizeOf(t) < sizeOf(word)) throw new RaiseCError("a va_list narrower than an address");
+      const p = place(n);
+      if (p.k !== "mem") throw new RaiseCError("a va_list record not in memory");
+      const a = temp({ k: "f64" });
+      return {
+        prepare: `(${a} = ${p.addr}), `,
+        get: loadAt(a, word),
+        set: (v) => storeAt(a, word, v),
+      };
+    }
+    // (x86-64: the address of the list's element, the array decayed, or a parameter's pointer.)
+    return undefined;
+  };
+  /** x86-64's list, given as `addr` (evaluated once by the caller): its cursor, the first word. */
+  const vaWord = (addr: string): { prepare: string; get: string; set: (v: string) => string } => ({
+    prepare: "",
+    get: `__ykBigToF64(__ykI64(__ykLoad64(${addr})))`,
+    set: (v) => `__ykStore64(${addr}, __ykNumToBig(${v}))`,
+  });
   const argOf = (x: ClangNode): string => {
     const cat = (x as { valueCategory?: string }).valueCategory;
     // A record by value: a copy in a slot of this frame, its address. The caller's temporary (the
@@ -9097,6 +9662,18 @@ export interface ShavedUnit {
    * library's (see c-link's runInitializers).
    */
   readonly initializers?: readonly string[];
+  /**
+   * The unit's file-scope asm (`__asm__(...)` outside any function: a `setjmp` written in
+   * assembly), which no atom holds, as code generation emits it: each line, in order. Absent when
+   * it has none.
+   */
+  readonly moduleAsm?: readonly string[];
+  /**
+   * The statics of `staticRefs` the unit declares weak and does not define
+   * (`extern const int64_t yk_frame_count __attribute__((weak))`): a link that defines none leaves
+   * each at address 0. Absent when there are none.
+   */
+  readonly weak?: readonly string[];
 }
 
 /**
@@ -9155,8 +9732,9 @@ export function shaveCUnit(
     for (const dir of unitTemps.splice(temps)) rmSync(dir, { recursive: true, force: true });
     for (const ix of openIndexes.splice(opened)) {
       dumpsOpen.unregister(ix);
+      keepSlices(ix);
       try {
-        closeSync(ix.fd);
+        if (ix.fd >= 0) closeSync(ix.fd);
       } catch {
         // closed already
       }
@@ -9219,14 +9797,28 @@ function shaveUnit(
 ): ShavedUnit {
   // A large unit (an amalgamation), and any C++ one, is dumped once and indexed by declaration id;
   // a small C one, filtered per name.
-  const large =
-    /\+\+$/.test(clang) ||
-    statSync(file).size > 2_000_000 ||
-    execFileSync(clang, [...args, "-E", file], {
-      encoding: "utf8",
-      maxBuffer: 1 << 30,
-      stdio: ["ignore", "pipe", "ignore"],
-    }).length > 200_000;
+  const preprocessed =
+    /\+\+$/.test(clang) || statSync(file).size > 2_000_000
+      ? undefined
+      : execFileSync(clang, [...args, "-E", file], {
+          encoding: "utf8",
+          maxBuffer: 1 << 30,
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+  const large = preprocessed === undefined || preprocessed.length > 200_000;
+  // (A target other than the host's may be ILP32: 32-bit arm, i386. Asked of clang.)
+  const pointer32 =
+    args.some((a) => /^(?:--target=|-target$|--target$|-m32$|-arch$)/.test(a)) &&
+    /#define __SIZEOF_POINTER__ 4\b/.test(
+      execFileSync(
+        clang,
+        [...args, "-dM", "-E", "-x", /\+\+$/.test(clang) ? "c++" : "c", "/dev/null"],
+        {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        },
+      ),
+    );
   const indexed = large ? indexUnit(clang, args, file) : undefined;
   // The unit's LLVM IR, once, when a constexpr constant's value is needed (constexprValue).
   let globalsIR: Map<string, string> | undefined;
@@ -9261,11 +9853,15 @@ function shaveUnit(
     if (globalsIR === undefined) {
       globalsIR = new Map();
       try {
-        const ir = execFileSync(clang, [...args, "-S", "-emit-llvm", "-O0", "-o", "-", file], {
-          encoding: "utf8",
-          maxBuffer: 1 << 30,
-          stdio: ["ignore", "pipe", "ignore"],
-        });
+        const ir = clangCached(clang, args, file, [
+          ...args,
+          "-S",
+          "-emit-llvm",
+          "-O0",
+          "-o",
+          "-",
+          file,
+        ]);
         const global = /^@([\w.$]+) = (?:[a-z_]+ )*constant (.*?)(?:, align \d+)?$/gm;
         for (let m = global.exec(ir); m !== null; m = global.exec(ir))
           globalsIR.set(m[1] as string, m[2] as string);
@@ -9440,11 +10036,17 @@ function shaveUnit(
   let calls: Map<string, string[]> | undefined;
   let irText: string | undefined;
   const unitIR = (): string => {
-    irText ??= execFileSync(
-      clang,
-      [...args, "-S", "-emit-llvm", "-O0", "-Xclang", "-disable-llvm-passes", "-o", "-", file],
-      { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] },
-    );
+    irText ??= clangCached(clang, args, file, [
+      ...args,
+      "-S",
+      "-emit-llvm",
+      "-O0",
+      "-Xclang",
+      "-disable-llvm-passes",
+      "-o",
+      "-",
+      file,
+    ]);
     return irText;
   };
   const irCalls = (caller: string): string[] => {
@@ -9484,15 +10086,19 @@ function shaveUnit(
     }
     if (nodes === undefined) {
       nodes = [];
-      const json = clangDump(clang, [
-        ...args,
-        "-fsyntax-only",
-        "-Xclang",
-        "-ast-dump=json",
-        "-Xclang",
-        `-ast-dump-filter=${name}`,
-        file,
-      ]);
+      const json = clangDump(
+        clang,
+        [
+          ...args,
+          "-fsyntax-only",
+          "-Xclang",
+          "-ast-dump=json",
+          "-Xclang",
+          `-ast-dump-filter=${name}`,
+          file,
+        ],
+        { args, file },
+      );
       let i = 0;
       while (i < json.length) {
         while (i < json.length && /\s/.test(json[i] as string)) i++;
@@ -11005,8 +11611,10 @@ function shaveUnit(
     | undefined;
   const vtables = (): NonNullable<typeof vt> => {
     if (vt !== undefined) return vt;
-    const text = execFileSync(
+    const text = clangCached(
       clang,
+      args,
+      file,
       // (Every class's, also one whose vtable another unit emits, `-fforce-emit-vtables`: a
       // destructor here sets its vptr, a call here takes its slots.)
       [
@@ -11020,7 +11628,6 @@ function shaveUnit(
         "-fdump-vtable-layouts",
         file,
       ],
-      { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] },
     );
     const tables = new Map<string, string[]>();
     const indices = new Map<string, Map<string, number>>();
@@ -11100,7 +11707,10 @@ function shaveUnit(
   let whole: ClangNode | undefined;
   const wholeUnit = (): ClangNode => {
     whole ??= parseClang(
-      clangDump(clang, [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file]),
+      clangDump(clang, [...args, "-fsyntax-only", "-Xclang", "-ast-dump=json", file], {
+        args,
+        file,
+      }),
     );
     return whole;
   };
@@ -11139,19 +11749,15 @@ function shaveUnit(
     const out: string[] = [];
     printedBlocks.set(key, out);
     if (name === "") return out;
-    const printed = execFileSync(
-      clang,
-      [
-        ...args,
-        "-fsyntax-only",
-        "-Xclang",
-        "-ast-print",
-        "-Xclang",
-        `-ast-dump-filter=${name}`,
-        file,
-      ],
-      { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] },
-    );
+    const printed = clangCached(clang, args, file, [
+      ...args,
+      "-fsyntax-only",
+      "-Xclang",
+      "-ast-print",
+      "-Xclang",
+      `-ast-dump-filter=${name}`,
+      file,
+    ]);
     const blocks = printed.split(/^Printing (.*):$/m);
     let full: string | undefined;
     const at = fn.id === undefined ? undefined : indexed?.byId.get(fn.id);
@@ -11254,15 +11860,13 @@ function shaveUnit(
       return d === undefined ? undefined : offsetOfDesignator(...d);
     }
     if (offsets === undefined) {
-      const printed = execFileSync(
-        clang,
-        [...args, "-fsyntax-only", "-Xclang", "-ast-print", file],
-        {
-          encoding: "utf8",
-          maxBuffer: 1 << 30,
-          stdio: ["ignore", "pipe", "ignore"],
-        },
-      );
+      const printed = clangCached(clang, args, file, [
+        ...args,
+        "-fsyntax-only",
+        "-Xclang",
+        "-ast-print",
+        file,
+      ]);
       // (A type may be an unnamed record's, `struct (unnamed struct at f.c:110:51)`.)
       const written = [
         ...printed.matchAll(/__builtin_offsetof\(((?:[^,()]|\([^()]*\))+),([^()]*)\)/g),
@@ -11777,11 +12381,7 @@ function shaveUnit(
   const layout: LayoutResolver = (name) => {
     if (layouts === undefined) {
       const run = (more: readonly string[]): string =>
-        execFileSync(clang, [...args, ...more, file], {
-          encoding: "utf8",
-          maxBuffer: 1 << 30,
-          stdio: ["ignore", "pipe", "ignore"],
-        });
+        clangCached(clang, args, file, [...args, ...more, file]);
       let dump: string;
       try {
         // (No crash reproducer left behind: 15 MB a unit of V8.)
@@ -12184,33 +12784,36 @@ function shaveUnit(
       forced.add(bare);
       const work = mkdtempSync(join(tmpdir(), "yakcc-layout-"));
       try {
-        const probe = join(work, "probe.cpp");
-        // (The unit once, precompiled: a probe that includes it compiles all of it again, 85
-        // times a raise of ada, each as long as a V8 unit's compile.)
-        const pch = unitPch();
-        writeFileSync(
-          probe,
-          pch !== undefined
-            ? `static_assert(sizeof(${bare}) > 0, "");\n`
-            : `#include ${JSON.stringify(file)}\nstatic_assert(sizeof(${bare}) > 0, "");\n`,
-        );
+        // (Kept by the type it lays out: the probe's and the header's paths are temporary.)
         const more = recordLayouts(
-          execFileSync(
-            clang,
-            [
-              ...args,
-              ...(pch !== undefined ? ["-include-pch", pch] : []),
-              "-fsyntax-only",
-              "-Xclang",
-              "-fdump-record-layouts",
+          keptText(clang, args, file, ["layout of", bare, ...args], () => {
+            const probe = join(work, "probe.cpp");
+            // (The unit once, precompiled: a probe that includes it compiles all of it again, 85
+            // times a raise of ada, each as long as a V8 unit's compile.)
+            const pch = unitPch();
+            writeFileSync(
               probe,
-            ],
-            {
-              encoding: "utf8",
-              maxBuffer: 1 << 30,
-              stdio: ["ignore", "pipe", "ignore"],
-            },
-          ),
+              pch !== undefined
+                ? `static_assert(sizeof(${bare}) > 0, "");\n`
+                : `#include ${JSON.stringify(file)}\nstatic_assert(sizeof(${bare}) > 0, "");\n`,
+            );
+            return execFileSync(
+              clang,
+              [
+                ...args,
+                ...(pch !== undefined ? ["-include-pch", pch] : []),
+                "-fsyntax-only",
+                "-Xclang",
+                "-fdump-record-layouts",
+                probe,
+              ],
+              {
+                encoding: "utf8",
+                maxBuffer: 1 << 30,
+                stdio: ["ignore", "pipe", "ignore"],
+              },
+            );
+          }),
         );
         let added = false;
         for (const [k, l] of more)
@@ -12279,6 +12882,26 @@ function shaveUnit(
     for (const n of dumpOf(name)) walk(n, false);
     return decl ?? tentative;
   };
+  /** Whether the unit declares a global of the name weak (`__attribute__((weak))`). */
+  const weakDecl = (name: string): boolean => {
+    let hit = false;
+    const walk = (n: ClangNode, inFunction: boolean): void => {
+      if (hit) return;
+      if (
+        n.kind === "VarDecl" &&
+        !inFunction &&
+        n.name === name &&
+        (n.inner ?? []).some((k) => k.kind === "WeakAttr")
+      )
+        hit = true;
+      const fn = n.kind === "FunctionDecl" || n.kind === "CXXMethodDecl";
+      for (const k of n.inner ?? []) walk(k, inFunction || fn);
+    };
+    for (const n of dumpOf(name)) walk(n, false);
+    return hit;
+  };
+  /** The globals the atoms use that the unit declares weak and does not define. */
+  const weakRefs = new Set<string>();
   /** A thread-local global of the name this unit declares, if any. */
   const threadLocalDecl = (name: string): ClangNode | undefined => {
     let hit: ClangNode | undefined;
@@ -12508,6 +13131,9 @@ function shaveUnit(
       if (tl !== undefined && !oneThread) staticKeys.delete(id);
       refuseIfThreadLocal(tl);
       key = decl?.storageClass === "static" ? `${unit}:${d.name}` : (d.name ?? "");
+      // (Declared weak and not defined here: the link may leave it at 0, `&yk_frame_count ==
+      // NULL` in a program with no frame table.)
+      if (decl === undefined && weakDecl(d.name ?? "")) weakRefs.add(key);
     }
     staticKeys.set(id, key);
     if (decl !== undefined) {
@@ -12609,10 +13235,18 @@ function shaveUnit(
   // Statics another unit uses and this one defines (first: the functions their initializers
   // name in this unit are then raised with the rest).
   if (defineStatics.length > 0) {
-    const saved = [unitTypedef, unitLayout, unitLongDouble64, unitEnumValue, unitOffsetOf] as const;
+    const saved = [
+      unitTypedef,
+      unitLayout,
+      unitLongDouble64,
+      unitEnumValue,
+      unitOffsetOf,
+      unitPointer32,
+    ] as const;
     unitTypedef = typedef;
     unitLayout = layout;
     unitLongDouble64 = args.includes("-mlong-double-64");
+    unitPointer32 = pointer32;
     unitEnumValue = enumValue;
     unitOffsetOf = offsetOf;
     try {
@@ -12629,7 +13263,8 @@ function shaveUnit(
         );
       }
     } finally {
-      [unitTypedef, unitLayout, unitLongDouble64, unitEnumValue, unitOffsetOf] = saved;
+      [unitTypedef, unitLayout, unitLongDouble64, unitEnumValue, unitOffsetOf, unitPointer32] =
+        saved;
     }
   }
   const atoms = new Map<
@@ -12682,6 +13317,7 @@ function shaveUnit(
           layout,
           static: staticHook,
           longDouble64: args.includes("-mlong-double-64"),
+          pointer32,
           enumValue,
           offsetOf,
           asmText: asmOf,
@@ -12715,17 +13351,43 @@ function shaveUnit(
       }
     }
   }
+  // The unit's file-scope asm (`__asm__(".globl setjmp ...")`), which no atom holds: as code
+  // generation emits it, exact. (Looked for only when the unit may have one: a top-level asm
+  // declaration in the index, or `asm` in the preprocessed text.)
+  const mayAsm =
+    indexed !== undefined
+      ? indexed.decls.some((d) => d.kind === "FileScopeAsmDecl")
+      : /\b(?:__asm__|__asm|asm)\b/.test(preprocessed ?? "asm");
+  const moduleAsm = mayAsm ? moduleAsmOf(unitIR()) : [];
   return {
     file,
     atoms,
     refused,
     statics,
     staticRefs: new Set([...staticKeys.values()].filter((k): k is string => k !== undefined)),
+    ...(moduleAsm.length > 0 ? { moduleAsm } : {}),
+    ...(weakRefs.size > 0 ? { weak: [...weakRefs].sort() } : {}),
     initializers: initializers
       .filter((i) => atoms.has(i.key))
       .sort((a, b) => a.order - b.order)
       .map((i) => i.key),
   };
+}
+
+/**
+ * A unit's file-scope asm from its LLVM IR: each `module asm` line's text, in order (LLVM's
+ * `\XX` escapes read back).
+ */
+export function moduleAsmOf(ir: string): string[] {
+  const lines: string[] = [];
+  for (const m of ir.matchAll(/^module asm "(.*)"$/gm))
+    lines.push(
+      // (LLVM's string escapes: `\\` a backslash, `\XX` a byte by its hex.)
+      (m[1] as string).replace(/\\(\\|[0-9A-Fa-f]{2})/g, (_, h: string) =>
+        h === "\\" ? "\\" : String.fromCharCode(Number.parseInt(h, 16)),
+      ),
+    );
+  return lines;
 }
 
 /**
@@ -13348,13 +14010,23 @@ function staticDefinitionOf(
       const v =
         ty.k === "f64" || ty.k === "f32"
           ? Number(c.v)
-          : wide(ty) || ty.k === "ptr"
-            ? BigInt.asUintN(64, BigInt(c.v))
-            : Number(BigInt.asIntN(32, BigInt(c.v)));
-      init.push({ offset, kind: kind === "u64" && ty.k === "ptr" ? "u64" : kind, value: v });
-    } else if (c.k === "static") init.push({ offset, static: c.key, addend: c.addend });
-    else if (c.k === "fn") init.push({ offset, fn: c.key });
-    else init.push({ offset, data: { kind: c.kind, values: c.values } });
+          : ty.k === "ptr" && unitPointer32
+            ? Number(BigInt.asIntN(32, BigInt(c.v)))
+            : wide(ty) || ty.k === "ptr"
+              ? BigInt.asUintN(64, BigInt(c.v))
+              : Number(BigInt.asIntN(32, BigInt(c.v)));
+      init.push({
+        offset,
+        kind: ty.k === "ptr" ? (unitPointer32 ? "u32" : "u64") : kind,
+        value: v,
+      });
+    } else {
+      // (An address: 4 bytes on an ILP32 target, 8 otherwise.)
+      const width = unitPointer32 ? { width: 4 as const } : {};
+      if (c.k === "static") init.push({ offset, static: c.key, addend: c.addend, ...width });
+      else if (c.k === "fn") init.push({ offset, fn: c.key, ...width });
+      else init.push({ offset, data: { kind: c.kind, values: c.values }, ...width });
+    }
   };
   put(initOf(decl), t, 0);
   for (const [at, value] of bitBytes) init.push({ offset: at, kind: "u8", value });
@@ -14870,13 +15542,23 @@ export class CMemoryTrap extends Error {}
  * memory: a kind's values laid out once per distinct content, read-only.
  */
 /** One item of a static's initializer: a value of a kind at an offset, or an address. */
+/**
+ * An item of a static's initializer: a value of a kind, or an address (of a static, a function or
+ * constant data), 8 bytes, or 4 where `width` says so (an ILP32 target's).
+ */
 export type StaticItem =
   | { readonly offset: number; readonly kind: string; readonly value: number | bigint }
-  | { readonly offset: number; readonly static: string; readonly addend: number }
-  | { readonly offset: number; readonly fn: string }
+  | {
+      readonly offset: number;
+      readonly static: string;
+      readonly addend: number;
+      readonly width?: 4;
+    }
+  | { readonly offset: number; readonly fn: string; readonly width?: 4 }
   | {
       readonly offset: number;
       readonly data: { readonly kind: string; readonly values: readonly (number | bigint)[] };
+      readonly width?: 4;
     };
 
 /** A variable with static storage (module state): its size, alignment and initializer. */
@@ -15046,7 +15728,8 @@ export function createCMemory() {
           : "fn" in item
             ? fnAddr(fnByName(item.fn))
             : leaves.__ykData(item.data.kind, item.data.values);
-      r.view.setBigUint64(item.offset, BigInt(target), true);
+      if (item.width === 4) r.view.setUint32(item.offset, target, true);
+      else r.view.setBigUint64(item.offset, BigInt(target), true);
     }
     baseline?.set(r, r.bytes.slice());
     return a;

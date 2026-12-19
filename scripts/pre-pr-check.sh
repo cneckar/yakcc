@@ -32,33 +32,31 @@ if [ -n "$deleted_files" ]; then
   echo
   echo "$deleted_files" | sed 's/^/  /'
   echo
-  # Honor a .intentional-deletions FILE marker at repo root.
-  # A file is in the worktree tree regardless of git ref semantics, making it
-  # CI-reliable even when actions/checkout@v4 uses an ephemeral merge-commit ref
-  # whose log walk may not traverse PR-side parent commits as expected.
-  # (Prior mechanism checked commit-log grep, which failed in CI — replaced here.)
-  # Operator/reviewer must still confirm the deletions match the WI's scope manifest.
-  if [ -f ".intentional-deletions" ]; then
-    echo "OK — .intentional-deletions marker file present; deletions accepted."
-    echo "Operator/reviewer should still confirm the deletions match the WI's scope manifest."
-    echo "Marker file content (rationale):"
-    sed 's/^/  /' .intentional-deletions
+  # Deletions are accepted for one pull request at a time: its description has a line
+  # "Intentional deletions: <why>" (pr-ci passes the description in PR_BODY; locally,
+  # set PR_BODY yourself). Nothing committed can accept them for every later PR (#1664).
+  reason=$(printf '%s\n' "${PR_BODY:-}" | tr -d '\r' | grep -i -m1 '^[[:space:]]*intentional deletions:' || true)
+  if [ -n "$reason" ] && [ -n "$(printf '%s' "$reason" | sed 's/^[^:]*://' | tr -d '[:space:]')" ]; then
+    echo "OK — the pull request's description accepts these deletions:"
+    echo "  $(printf '%s' "$reason" | sed 's/^[[:space:]]*//')"
+    echo "The reviewer should still confirm they are what the change is about."
     echo
   else
-    echo "If any of these files are outside your WI's scope manifest, your"
-    echo "branch is in stale-rebase damage. See AGENTS.md \"Before you open"
-    echo "a PR\" for the cherry-pick-onto-fresh recovery path."
+    echo "If any of these files are outside your change, your branch is in"
+    echo "stale-rebase damage: cherry-pick your commits onto a fresh branch."
     echo
-    echo "If the deletions are intentional (subtractive refactor per WI DEC),"
-    echo "add a \".intentional-deletions\" file at the repo root with a brief"
-    echo "rationale (commit it to your branch) and re-push. The hygiene check"
-    echo "reads the file's existence and rationale."
+    echo "If the deletions are intentional, add a line to the pull request's"
+    echo "description:"
+    echo
+    echo "  Intentional deletions: <why these files go>"
+    echo
+    echo "and push again (the check reads the description at the time of the run)."
     echo
     exit 1
   fi
 fi
 
-echo "OK — no deletions detected against origin/main."
+echo "OK — the deletion check passed."
 echo
 echo "Reminder: also confirm the diff stat matches your scope manifest's"
 echo "expected size. A clean diff stat is necessary but not sufficient;"

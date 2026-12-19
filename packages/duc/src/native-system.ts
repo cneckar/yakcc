@@ -222,6 +222,11 @@ const RUNTIME: Readonly<Record<string, string>> = {
   yk_throw: "declare void @yk_throw(i64) noreturn",
 };
 
+/** A target's address width in bytes: 4 on an ILP32 target (32-bit arm, x86), 8 on the others. */
+export function pointerBytesOf(triple: string): 4 | 8 {
+  return archOf(triple) === "arm" || /^(armv|arm-|thumb|i[3-6]86)/.test(triple) ? 4 : 8;
+}
+
 /**
  * The system module for a target triple: `yk_leaf_syscall`, `yk_leaf_tp`, the allocator's entry the
  * leaves call (`yk_mem_alloc`, `yk_mem_free`: the C library's, with its size type), `yk_sys`, and
@@ -229,7 +234,7 @@ const RUNTIME: Readonly<Record<string, string>> = {
  */
 export function systemModuleIr(triple: string, options: { noLibc?: boolean } = {}): string {
   const arch = archOf(triple);
-  const bits32 = arch === "arm" || /^(armv|arm-|thumb|i[3-6]86)/.test(triple);
+  const bits32 = pointerBytesOf(triple) === 4;
   const long = bits32 ? "i32" : "i64";
   const numbers =
     arch === "x86_64" ? X86_64 : arch === "arm" ? ARM : arch === "other" ? {} : GENERIC;
