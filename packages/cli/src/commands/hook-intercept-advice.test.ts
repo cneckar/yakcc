@@ -167,7 +167,7 @@ describe("the reuse gate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
           JSON.stringify({
             session_id: session,
             tool_name: "Write",
-            tool_input: { file_path: "/p/solution.ts", content: fn("solve", 4) },
+            tool_input: { file_path: "/p/solution.ts", content: fn("solve", 20) },
             transcript_path: transcriptPath,
           }),
         ),

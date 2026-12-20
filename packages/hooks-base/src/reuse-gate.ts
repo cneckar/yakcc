@@ -26,6 +26,15 @@
  *   looking. A gate that never lets go would trap a session, so it denies at most
  *   REUSE_GATE_MAX_DENIALS times per request. Each request is its own: a later request's
  *   candidates start a new gate.
+ *
+ *   A floor (#1667, the steward's order of 12-20; B3 v2 run 2, #2089): the gate holds a write
+ *   only when the code it adds is at least REUSE_GATE_MIN_LINES code lines, unless a search has
+ *   already decided a module. That hold applies at any size. On real pull requests with nothing to
+ *   reuse, yakcc cost about 1.2× plain, and most of the extra was held writes. 79 of 84 holds were
+ *   "not-searched": a search of about 26 s found nothing that passes in 43 of 54 searches, and the
+ *   session then wrote the same code. That code had a median of 8 lines, and 33 of 42 such writes
+ *   were at most 20 lines; on helper tasks the code written was 71 and 76 lines. A smaller write
+ *   still gets the prompt hook's cards; it is only not held.
  */
 import { codeLines } from "./code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "./prompt-context.js";
@@ -38,6 +47,12 @@ export const REUSE_GATE_NONE = "yakcc: NONE";
 
 /** Denials per request before the gate lets a write through regardless. */
 export const REUSE_GATE_MAX_DENIALS = 2;
+
+/**
+ * The fewest code lines a write must add for the gate to hold it before a search (#1667): fixed
+ * from B3 v2 run 2's numbers before the change was built.
+ */
+export const REUSE_GATE_MIN_LINES = 20;
 
 /** Files the gate applies to: code. */
 const CODE_FILE = /\.(?:[cm]?[jt]sx?)$/i;
@@ -151,6 +166,8 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
       `If you have found that it does not do what is asked, write the code with a first-line comment "// ${REUSE_GATE_NONE} <how the decided module fails>"; that write goes through.`,
     ].join(" ");
   if (specSearched) return undefined;
+  // The floor (#1667): a write smaller than a module worth fetching goes through unsearched.
+  if (codeLines(input.code) < REUSE_GATE_MIN_LINES) return undefined;
   // A NONE is not enough on its own (#1854, revision 6b): the shown modules were found from the
   // words of the request, so "none of these" is not "none in the library". In B18's S3 run, 14
   // of 39 sessions said NONE without any search and wrote what the registry held.
