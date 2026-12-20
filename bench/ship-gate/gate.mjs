@@ -569,14 +569,32 @@ const SOURCE_BABEL_ENTRY = {
     "return bTable[s] === true;",
     "var bTable = exports.bTable = { b: true };\nvar extra = ['bb'];\nfor (var i = 0, k; i < extra.length; i++) { k = extra[i]; bTable[k] = true; }",
   ),
+  // validator's isSemVer and isCreditCard (cause E): a function of a clean module called on
+  // literals, and an IIFE filling a local array, at load; neither has an effect.
+  "lib/mre.js": BABEL_LIB(
+    "multilineRegexp",
+    "var s = parts.join(''); return new RegExp(s, flags);",
+  ).replace("function multilineRegexp(s)", "function multilineRegexp(parts, flags)"),
+  "lib/isC.js": BABEL_LIB(
+    "isC",
+    "return cRe.test(s) && cAll.length > 0;",
+    [
+      'var _mre = _interopRequireDefault(require("./mre"));',
+      "function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }",
+      "var cRe = (0, _mre.default)(['^c', '$']);",
+      "var cCards = { visa: /^4/, amex: /^3[47]/ };",
+      "var cAll = function () { var t = []; for (var p in cCards) { if (cCards.hasOwnProperty(p)) { t.push(cCards[p]); } } return t; }();",
+    ].join("\n"),
+  ),
   "index.js": [
     '"use strict";',
     'Object.defineProperty(exports, "__esModule", { value: true });',
     "exports.default = void 0;",
     'var _isA = _interopRequireDefault(require("./lib/isA"));',
     'var _isB = _interopRequireDefault(require("./lib/isB"));',
+    'var _isC = _interopRequireDefault(require("./lib/isC"));',
     "function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }",
-    "var api = { isA: _isA.default, isB: _isB.default, toString: toString };",
+    "var api = { isA: _isA.default, isB: _isB.default, isC: _isC.default, toString: toString };",
     "var _default = exports.default = api;",
     "module.exports = exports.default;",
     "module.exports.default = exports.default;",
@@ -1615,6 +1633,8 @@ const STEPS = [
       if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
       const text = readFileSync(join(out, "closure.ts"), "utf8");
       if (/bTable/.test(text)) return { ok: false, detail: "isB's module is still written" };
+      if (/cCards|multilineRegexp/.test(text))
+        return { ok: false, detail: "isC's load-time call or IIFE kept its modules" };
       const ran = run(process.execPath, [
         "--input-type=module",
         "-e",
@@ -1622,7 +1642,7 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "true false",
-        detail: `isB left out; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+        detail: `isB, isC left out; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
   },
