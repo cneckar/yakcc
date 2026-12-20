@@ -7,7 +7,7 @@ Five open-source TypeScript repositories, 25 merged pull requests each. Every ta
 Design and decisions: cneckar/yakcc#2089 (DEC-BENCH-B3-V2-001). Model: claude-haiku-5-5, seed 20261216, with no commons send.
 
 **Bars,** stated before the run:
-- **Capture:** yakcc is kept on at least 30% of the opportunity ("helper") tasks, with the yakcc pass rate no more than 0.05 below plain. Below 10% kept is KILL.
+- **Capture (retired as mis-aimed, #2232, 12-20: for 18 to 19 of 20 new helper functions nothing published does the job; see the last section):** yakcc is kept on at least 30% of the opportunity ("helper") tasks, with the yakcc pass rate no more than 0.05 below plain. Below 10% kept is KILL.
 - **No harm:** on the "none" tasks, yakcc cost is at most 1.05× plain, and the pass rate is within 0.05 of plain.
 - All rates carry Wilson 95% intervals.
 

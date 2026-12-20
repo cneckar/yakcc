@@ -157,6 +157,33 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   integers, so that no double copy made for a call is what stays live. A pointer that raised C
   loads from memory or casts from an integer (`__ykBigToF64(__ykI64(..))`) is not yet known as one:
   the raise does not say which conversions are pointers.
+- **An integer is an integer** (#2228, and the calling convention after it). A number the graph
+  proves one of C's integers lives as an `i64`, as an address does, and is a double only where a
+  use reads it as a number. Proven: a bitwise operation's result, `__ykI32Mul`'s, `__ykBigToU32`'s
+  and `__ykBigToI32`'s, a narrow load's; a parameter or a call's result whose C kind is `i8` … `u32`;
+  the sum or difference of two such below 2^53 by its bits; and a variable, join, select, sequence
+  or loop carry every source of which is one or an integer literal. The set is the greatest closed
+  under these rules (every candidate, less those with a source that is neither, until none is taken
+  out), so a counter that starts at a literal and steps by one is an integer, and so is a join of
+  literals (`return 0` … `return 1`); each rule keeps an integer an integer, so the induction is
+  sound. `Infinity` and `NaN` are free identifiers, not literals, and are no source of an integer.
+  Their bitwise operations, comparisons, truth
+  tests and pointer offsets are integer operations, and a load of one or `BigInt()` of one makes no
+  double. The atoms' own calling convention passes and returns an `i8` … `u32` as an `i64`: each
+  side converts the value as C converts it to that kind (ToInt32, then the kind's width, sign- or
+  zero-extended), which is what C's call means, so a call makes no double of an integer and the
+  callee holds its parameter as one (`freestanding-integers.c`). The B17 json program at 20,000
+  records runs 1.697G instructions on the shaved runtime with this, from 1.762G after #2234
+  (callgrind; the same output).
+- **An address stays an address.** A loop's carries are each classed by their own type. The
+  address derivation had skipped any loop whose first carry was not a number, so `memcpy`'s
+  pointers, counted by a `size_t`, were doubles converted at every access. An address's offset that
+  is a 64-bit C integer made a number (`__ykBigToF64`), or such an integer times a positive integer
+  literal (an element's size), is taken as that integer, or its product, in 64 bits: C's pointer
+  arithmetic, which differs from the number's only past 2^53, where neither sum is an address. And
+  an integer times a positive integer literal is an integer: never -0, and exact below 2^53 by its
+  bits. The B17 json program at 20,000 records runs 1.476G instructions with these, from 1.653G
+  after #2243 (callgrind; the same output).
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
