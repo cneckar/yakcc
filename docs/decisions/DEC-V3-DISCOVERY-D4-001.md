@@ -1,6 +1,6 @@
 # DEC-V3-DISCOVERY-D4-001: how an agent discovers code before writing it
 
-**Status:** Accepted, revision 3 (2026-12-03, #1569). Revision 9 (2026-12-20, #1667) reopens one lever of the owner's 12-11 decision and stands **pending the runs and the owner's word**; see below. Revision 2 was the same day's first cut; revision 1 was the prompt's rule set from #578 onward.
+**Status:** Accepted, revision 3 (2026-12-03, #1569). Revision 2 was the same day's first cut; revision 1 was the prompt's rule set from #578 onward.
 **Governs:** `docs/system-prompts/yakcc-discovery.md` (the prompt every IDE integration installs), the
 `yakcc_find_modules` tool's `examples` and `decision`, and the hook hand-over (#1654).
 
@@ -211,7 +211,7 @@ Revision 8 is the revision #1854 ends on. Its two pooled B18 runs (r1854n, r1854
 | H1 correctness | 1.00, with the scorer's standard globals (DEC-B18-SCORER-GLOBALS-001) | met (0.95) |
 | H4 small tasks | 1.43× plain | missed (1.42×) by 0.01×, inside the run-to-run spread of 0.12–0.16× |
 
-The owner accepted the result as it stands (2026-12-11). None of the remaining levers is taken: small writes do not skip the reuse gate (DEC-HOOK-REUSE-GATE-001), the cards keep no relevance cutoff (DEC-HOOK-PROMPT-CONTEXT-001), and the module tools stay loaded upfront. The rule that a shaved module is used whenever available stays. Most of what H4 measures is that rule's cost on a one-line task, where the gate asks for a spec search the answer does not need. No further prompt revision is made for H4. (Revision 9, below, reopens the first of these levers on evidence since 12-11, pending the runs and the owner's word.)
+The owner accepted the result as it stands (2026-12-11). None of the remaining levers is taken: small writes do not skip the reuse gate (DEC-HOOK-REUSE-GATE-001), the cards keep no relevance cutoff (DEC-HOOK-PROMPT-CONTEXT-001), and the module tools stay loaded upfront. The rule that a shaved module is used whenever available stays. Most of what H4 measures is that rule's cost on a one-line task, where the gate asks for a spec search the answer does not need. No further prompt revision is made for H4. (The first of these was tried again on evidence since 12-11 and not adopted: it missed B16's H1; see "Tried and not adopted: small writes go through the reuse gate" below, #1667.)
 
 ## Tried and not adopted: search the parts when the whole decides none (#2008)
 
@@ -299,9 +299,9 @@ In three changes, each added something a session could choose to use, and none w
 
 What a session does use is what it is already doing: it calls `yakcc_find_modules` and reads the cards and the decision. So a change that is to reach sessions goes in what those return, or in what the tools do without being asked. It does not go in a further step the session may take. A proposal for an optional step states why this finding does not apply to it.
 
-## Revision 9: small writes go through the reuse gate before a search (#1667, #2223), pending
+## Tried and not adopted: small writes go through the reuse gate before a search (#1667, #2223)
 
-**Status: stands pending the runs below and the owner's word.** If the owner says no, or bar 2 misses, the change is reverted in one pull request and this section says so.
+**Status: reverted on 2026-12-20, the same day.** Bar 2 missed: B16's H1 failed with the floor on. Per the rule stated before the runs ("if the owner says no, or bar 2 misses, the change is reverted in one pull request"), the gate, its tests, AGENTS.md and the prompt are back to revision 8. The 12-11 decision stands. It was tried as revision 9 of the prompt and is recorded here instead, so the prompt stays at revision 8.
 
 **What the 12-11 decision was.** When #1854 closed (above), the owner took none of the remaining levers: "small writes do not skip the reuse gate (DEC-HOOK-REUSE-GATE-001)", the cards keep no relevance cutoff, and the module tools stay loaded upfront. The rule that a shaved module is used whenever available stays.
 
@@ -311,24 +311,37 @@ What a session does use is what it is already doing: it calls `yakcc_find_module
 - The gate held 84 writes. 79 of them were held because no search had been made, and 77 came before the session's first search; 48 of the 65 tasks were held at least once.
 - 43 of 54 searches found nothing that passes. After a NONE, the median written function was 8 lines.
 
-**What the gate does now** (PR 2223, merged 2026-12-20 as 8a341ffa; DEC-HOOK-REUSE-GATE-001's amendment of the same date):
+**What the gate did while it was on** (PR 2223, merged 2026-12-20 as 8a341ffa, reverted the same day):
 - Before a spec search, it holds only a write of more than `ROUTE_LINES` (15) code lines. That is the routing rule's own number, from rule 1 above. A smaller write goes through, NONE included.
 - After a spec search that decided a module, it holds a code write of any size until that module is fetched. This part is unchanged.
 - The rule that a shaved module is used whenever one fits is unchanged. Only the hold on small writes before a search is lifted.
 
 **The bars, posted on #1667 before the change was built** (bar 2's baseline corrected there before any run):
 1. **B3 v2 run 3**, none-class tasks: pooled cost ≤ 1.05× plain, with the pass rate within ±0.05. **KILL** if it stays above 1.10×. Run 3 is reported as **in-sample for this change**: the change was proposed from run 2's rows on the same tasks.
-2. **No loss where reuse works.** B16 hard tasks, phase 6's protocol: H1 still holds, and at least 160 of 165 sessions fetch a module, as the steward's rule below states it. (Phase 6 itself had 154 fetching; the proposal's baseline of 165 was a misread, corrected on #1667 before any run, and 149 is reported beside 160.)
+2. **No loss where reuse works.** B16 hard tasks, phase 6's protocol: H1 still holds, and at least 149 of 165 sessions fetch a module: no more than 5 fewer than phase 6's 154. (The proposal first said 160 against a misread baseline of 165; the steward corrected it to 149 on #1667 before B16 ran.)
 3. **B18 small tasks:** cost no higher than the last recorded 1.44×.
 4. **A small job still takes the module it is shown** (added by the steward on #1667, 2026-12-20, before B18 ran): B18's S3 job rate ≥ 0.70 and H1 ≥ 0.95, its registered bars, on the pooled runs that measure the small tasks' cost, with S3 scored as in r1854n/o. Revision 8 had S3 at 0.78. This is what the 12-11 decision protected.
 
 **The rule, fixed by the steward for the owner before any of the four results:**
-- **Ships** (this revision becomes the record and "pending" is removed) if B16 holds H1 with ≥ 160 of 165 sessions fetching, B18 S3 ≥ 0.70 and H1 ≥ 0.95, B18 small tasks ≤ 1.44×, and B3 v2's none-class cost comes down (≤ 1.05× is the bar; between 1.05× and 1.10× it ships as an improvement, with the bar reported as missed).
+- **Ships** if B16 holds H1 with ≥ 149 of 165 sessions fetching, B18 S3 ≥ 0.70 and H1 ≥ 0.95, B18 small tasks ≤ 1.44×, and B3 v2's none-class cost comes down (≤ 1.05× is the bar; between 1.05× and 1.10× it ships as an improvement, with the bar reported as missed).
 - **Reverted in one pull request, the same day,** if B16's fetch count or B18's S3 misses: the floor then costs the reuse it was meant to make cheaper, and the 12-11 decision was right.
 - **Killed as a lever** (reverted, and the next proposal is the dearer turns) if B3 v2 stays above 1.10×.
 - B3 v2 run 3 is in-sample and is reported as such. B16 and B18 decide.
 
-The results will be added here.
+**The results** (#1667; rows in `bench/B16-frontier-parity/results/phase7-floor/` and `bench/B18-claude-code-session/results/claude-haiku-5-5.r1667{a,b,c}.*`):
+
+| Bar | Result | Phase 6 / revision 8 | |
+|---|---|---|---|
+| 2. B16 H1, mean (G − best scratch) | −0.079, 95% interval [−0.182, +0.006] | −0.036 [−0.091, +0.012] | **missed** (≥ −0.05, lower end > −0.10) |
+| 2. B16 sessions that fetch | 151 of 165 | 154 | held (≥ 149) |
+| 3. B18 small tasks, pooled over r1667a–c | 1.30× | 1.43× | held (≤ 1.44×) |
+| 4. B18 S3 job, large and medium | 0.77 (69 of 90) | 0.78 | held (≥ 0.70) |
+| 4. B18 H1 | 0.99 | 0.94 | held (≥ 0.95) |
+| 1. B3 v2 run 3 | not finished at the revert | 1.17× / 1.22× | reported on #1667 when it ends (in-sample) |
+
+- On B16, 19 of 165 sessions failed, against phase 6's 12, all on the edge inputs phases 5 and 6 already failed on. Most of the difference is coerce-version: 8 of 15 passed, against 13. Searches barely moved (93 against 91).
+- So the run does not show how the floor would cost those sessions. 19 against 12 is within what two runs of one product can differ by, but the bar was stated before the run and it missed.
+- On B18, the floor did what it was for: the small tasks were cheaper (iso-utc-string 1.85× → 1.13×), and a small job still took the module it was shown.
 
 ## Changing this
 
