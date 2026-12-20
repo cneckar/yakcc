@@ -187,7 +187,12 @@ What works today:
   (`effect: "some"`), the statements binding a name something kept reads (a root, a statement, an
   atom outside the module, an import), a write (`writes`) to an object it keeps, and its writes to
   `module.exports` when its exports are read (a `require` of it, or an import of a CommonJS
-  module); an ES module keeps each binding it exports. Where every read of a module's exports is a
+  module). An ES module keeps a binding it exports only when an import reads it (#2128): an import
+  through a package's entry (`import { x } from "pkg"`, where the entry is `export * from …` lines)
+  keeps the statement binding `x` and what it reaches, while every other module the entry requests
+  runs and keeps only its statements with an effect; a namespace import keeps every export, and a
+  module kept whole keeps what each of its imports reads. A default import of a CommonJS module reads
+  the keys its uses read by constant keys, as a `require` binding does (below). Where every read of a module's exports is a
   member read by a constant key (`(0, m.unsafeStringify)(x)`, `m.default`, through the module's
   binding of its `require`), only the writes of those keys are kept (`exports.k = …`,
   `Object.defineProperty(exports, "k", …)`), with any write whose key is not known
