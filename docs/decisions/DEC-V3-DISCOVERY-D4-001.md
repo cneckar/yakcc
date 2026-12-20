@@ -1,6 +1,6 @@
 # DEC-V3-DISCOVERY-D4-001: how an agent discovers code before writing it
 
-**Status:** Accepted, revision 3 (2026-12-03, #1569). Revision 2 was the same day's first cut; revision 1 was the prompt's rule set from #578 onward.
+**Status:** Accepted, revision 3 (2026-12-03, #1569). Revision 9 (2026-12-20, #1667) reopens one lever of the owner's 12-11 decision and stands **pending the runs and the owner's word**; see below. Revision 2 was the same day's first cut; revision 1 was the prompt's rule set from #578 onward.
 **Governs:** `docs/system-prompts/yakcc-discovery.md` (the prompt every IDE integration installs), the
 `yakcc_find_modules` tool's `examples` and `decision`, and the hook hand-over (#1654).
 
@@ -211,7 +211,7 @@ Revision 8 is the revision #1854 ends on. Its two pooled B18 runs (r1854n, r1854
 | H1 correctness | 1.00, with the scorer's standard globals (DEC-B18-SCORER-GLOBALS-001) | met (0.95) |
 | H4 small tasks | 1.43× plain | missed (1.42×) by 0.01×, inside the run-to-run spread of 0.12–0.16× |
 
-The owner accepted the result as it stands (2026-12-11). None of the remaining levers is taken: small writes do not skip the reuse gate (DEC-HOOK-REUSE-GATE-001), the cards keep no relevance cutoff (DEC-HOOK-PROMPT-CONTEXT-001), and the module tools stay loaded upfront. The rule that a shaved module is used whenever available stays. Most of what H4 measures is that rule's cost on a one-line task, where the gate asks for a spec search the answer does not need. No further prompt revision is made for H4.
+The owner accepted the result as it stands (2026-12-11). None of the remaining levers is taken: small writes do not skip the reuse gate (DEC-HOOK-REUSE-GATE-001), the cards keep no relevance cutoff (DEC-HOOK-PROMPT-CONTEXT-001), and the module tools stay loaded upfront. The rule that a shaved module is used whenever available stays. Most of what H4 measures is that rule's cost on a one-line task, where the gate asks for a spec search the answer does not need. No further prompt revision is made for H4. (Revision 9, below, reopens the first of these levers on evidence since 12-11, pending the runs and the owner's word.)
 
 ## Tried and not adopted: search the parts when the whole decides none (#2008)
 
@@ -298,6 +298,30 @@ In three changes, each added something a session could choose to use, and none w
 - a claim to have checked: 0 calls in 461 sessions (#2129).
 
 What a session does use is what it is already doing: it calls `yakcc_find_modules` and reads the cards and the decision. So a change that is to reach sessions goes in what those return, or in what the tools do without being asked. It does not go in a further step the session may take. A proposal for an optional step states why this finding does not apply to it.
+
+## Revision 9: small writes go through the reuse gate before a search (#1667, #2223), pending
+
+**Status: stands pending the runs below and the owner's word.** If the owner says no, or bar 2 misses, the change is reverted in one pull request and this section says so.
+
+**What the 12-11 decision was.** When #1854 closed (above), the owner took none of the remaining levers: "small writes do not skip the reuse gate (DEC-HOOK-REUSE-GATE-001)", the cards keep no relevance cutoff, and the module tools stay loaded upfront. The rule that a shaved module is used whenever available stays.
+
+**What B3 v2 showed since** (#2089, run 2; the split on #2089 and #1667). On real work in four outside repositories, 65 paired none-class tasks:
+- The yakcc arm cost 1.17× plain (1.22× pooled, 95% interval [1.06, 1.53]), and no module was kept.
+- 71% of the extra cost is more turns and 29% is dearer turns.
+- The gate held 84 writes. 79 of them were held because no search had been made, and 77 came before the session's first search; 48 of the 65 tasks were held at least once.
+- 43 of 54 searches found nothing that passes. After a NONE, the median written function was 8 lines.
+
+**What the gate does now** (PR 2223, merged 2026-12-20 as 8a341ffa; DEC-HOOK-REUSE-GATE-001's amendment of the same date):
+- Before a spec search, it holds only a write of more than `ROUTE_LINES` (15) code lines. That is the routing rule's own number, from rule 1 above. A smaller write goes through, NONE included.
+- After a spec search that decided a module, it holds a code write of any size until that module is fetched. This part is unchanged.
+- The rule that a shaved module is used whenever one fits is unchanged. Only the hold on small writes before a search is lifted.
+
+**The bars, posted on #1667 before the change was built** (bar 2's baseline corrected there before any run):
+1. **B3 v2 run 3**, none-class tasks: pooled cost ≤ 1.05× plain, with the pass rate within ±0.05. **KILL** if it stays above 1.10×. Run 3 is reported as **in-sample for this change**: the change was proposed from run 2's rows on the same tasks.
+2. **No loss where reuse works.** B16 hard tasks, phase 6's protocol: H1 still holds, and at least 149 of 165 sessions fetch a module (phase 6: 154; 160 is reported beside it). A miss here means the change does not ship, whatever B3 v2 says.
+3. **B18 small tasks:** cost no higher than the last recorded 1.44×.
+
+B16 and B18 are the out-of-sample checks. The results will be added here.
 
 ## Changing this
 
