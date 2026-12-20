@@ -198,6 +198,13 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   `alloc_block` on #2153 (a `(size_t)(p - gc_heap)` and `gc_sizes[c]` made doubles). B17 json:
   1.446G → 1.396G instructions (callgrind; the same output), and `alloc` with `alloc_block` from
   112M to 65M against the compiled runtime's 64M.
+- **A 64-bit integer is passed as its `i64`.** A `uint64_t` or `int64_t` parameter or result,
+  a BigInt to the atom, is passed and returned as its 64 bits in the atoms' own calling
+  convention: the caller truncates (C's conversion of an argument to its parameter's type), the
+  callee zero- or sign-extends it by its kind. Passed whole as an `i128`, its high bits were hidden
+  from the optimizer, so every comparison and sum of a `size_t` in the callee was 128 bits wide
+  (`yk_string_utf8`'s `i < n` a `cmp` and an `sbb` per character). B17 json: 1.396G → 1.301G
+  instructions (callgrind; the same output).
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.

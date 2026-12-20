@@ -251,6 +251,13 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     // (An address less an address is the integer of their difference, made of no double; a table
     // of integer constants is constant data of 32-bit integers, an element read as one.)
     expect(fn("span__freestanding_integers")).toMatch(/sub i64 %/);
+    // (A 64-bit integer is passed and returned as its i64, extended by its kind by the callee.)
+    expect(fn("span__freestanding_integers")).toMatch(
+      /^define internal i64 @"c\.span__freestanding_integers"\(i64 %p0, i64 %p1\)/,
+    );
+    expect(fn("fold64__freestanding_integers")).toMatch(
+      /\(i64 %p0, i64 %p1\)[^]*zext i64 %p0 to i128[^]*sext i64 %p1 to i128/,
+    );
     expect(fn("span__freestanding_integers")).not.toMatch(/sitofp|fsub|fptosi/);
     expect(d.m.ir).toMatch(/constant \[8 x i32\] \[i32 16, i32 32, i32 48, i32 -294967296,/);
     expect(d.m.ir).toMatch(/constant \[4 x i32\] \[i32 -3, i32 7, i32 -32768, i32 32767\]/);

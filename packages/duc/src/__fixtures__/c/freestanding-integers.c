@@ -140,3 +140,11 @@ unsigned long long tables(int n) {
   unsigned c = (unsigned)n & 7u;
   return classes[c] * 3ull + (unsigned long long)(long long)deltas[(n >> 3) & 3] + classes[7 - c];
 }
+
+// 64-bit integers passed to and returned from the unit's own functions, a signed one to an unsigned
+// parameter and back, converted as C converts them at the call and the return.
+static uint64_t fold64(uint64_t a, int64_t b) { return (a >> 3) ^ (uint64_t)(b >> 5) ^ (uint64_t)(b < 0); }
+static int64_t back64(uint64_t a) { return (int64_t)(a * 3u) >> 2; }
+uint64_t calls64(int64_t n) {
+  return fold64((uint64_t)n, n) + (uint64_t)back64((uint64_t)n + 7u) + fold64(n, (int64_t)((uint64_t)n << 1));
+}
