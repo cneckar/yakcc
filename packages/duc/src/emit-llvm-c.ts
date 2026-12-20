@@ -420,6 +420,13 @@ export function emitFreestandingC(
     "",
     ...texts,
     ...exported.map((n) => cEntry(n, atoms.get(n)?.signature, headers.get(n) as Header) as string),
+    // (A variadic definition's entry point makes its va_list: #2225.)
+    ...(exported.some((n) => {
+      const s = atoms.get(n)?.signature;
+      return s !== undefined && variadicSig(s);
+    })
+      ? ["declare void @llvm.va_start(ptr)", "declare void @llvm.va_end(ptr)"]
+      : []),
     // (The helpers declare their own intrinsics.)
     ...[...shared.declarations].filter((d) => !HELPERS.includes(d)).sort(),
     "",
@@ -643,9 +650,22 @@ function internalResult(sig: CSignature | undefined, h: Header): string {
   return h.result === "undef" ? "void" : addressResult(sig, h) ? "i64" : h.result;
 }
 
+/** Whether a C signature is variadic (`int (const char *, ...)`): its atom takes `__va` last. */
+function variadicSig(sig: CSignature): boolean {
+  return /\.\.\.\)\s*$/.test(sig.spelled.replace(/\s+(?:noexcept|const|&&?)\s*$/, ""));
+}
+
+/**
+ * The C entry point of an atom: its C signature, converting each argument to what the atom takes
+ * and its result back. A variadic definition's makes its own `va_list` with `va_start` in its
+ * frame and gives the atom its address, `__va`, which the raise reads in the target's layout
+ * (#2225): 32 bytes aligned to 16 hold every target's list.
+ */
 function cEntry(name: string, sig: CSignature | undefined, h: Header): string | undefined {
   if (sig === undefined) return undefined;
-  if (sig.params.length !== h.params.length) return undefined;
+  const variadic = variadicSig(sig);
+  if (sig.params.length + (variadic ? 1 : 0) !== h.params.length) return undefined;
+  if (variadic && h.params[sig.params.length] !== "double") return undefined;
   const abi = (k: string): { ty: string; ext: string } | undefined => C_ABI[k];
   const params = sig.params.map(abi);
   const ret = sig.ret === "void" ? { ty: "void", ext: "" } : abi(sig.ret);
@@ -677,6 +697,10 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
     return `double ${op(`${signed ? "sitofp" : "uitofp"} ${ty} ${p} to double`)}`;
   });
   if (args.some((a) => a === undefined)) return undefined;
+  if (variadic) {
+    body.unshift("  %va = alloca [32 x i8], align 16", "  call void @llvm.va_start(ptr %va)");
+    args.push(`double ${op(`uitofp i64 ${op("ptrtoint ptr %va to i64")} to double`)}`);
+  }
   const call = `call ${internalResult(sig, h)} ${internal(name)}(${args.join(", ")})`;
   if (ret.ty === "void") {
     body.push(`  ${call}`);
@@ -702,12 +726,17 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
       }
     } else return undefined;
   }
-  const head = sig.params
-    .map((_, i) => {
+  if (variadic) {
+    const ret = body.findIndex((l) => l.startsWith("  ret "));
+    body.splice(ret, 0, "  call void @llvm.va_end(ptr %va)");
+  }
+  const head = [
+    ...sig.params.map((_, i) => {
       const p = params[i] as { ty: string; ext: string };
       return `${p.ty}${p.ext === "" ? "" : ` ${p.ext}`} %p${i}`;
-    })
-    .join(", ");
+    }),
+    ...(variadic ? ["..."] : []),
+  ].join(", ");
   return [
     `define ${ret.ext === "" ? "" : `${ret.ext} `}${ret.ty} ${external(name)}(${head}) ${FREESTANDING} {`,
     ...body,

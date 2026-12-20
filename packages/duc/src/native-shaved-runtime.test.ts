@@ -9,7 +9,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { canRun, harness } from "./__fixtures__/native-harness.js";
+import { canRun, harness, runCWithRuntime } from "./__fixtures__/native-harness.js";
 import { emitLlvmBoxed } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { compileRuntime } from "./native.js";
@@ -81,6 +81,69 @@ describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", ()
       expect(shaved.results).toEqual(node);
     }, 900_000);
 });
+
+/**
+ * A C program that calls the runtime's variadic functions (#2225): each gets its C entry point,
+ * which makes the caller's va_list and gives its address to the raised body, so the C caller's
+ * integers and pointers are read where the target's convention put them (in registers, then on
+ * the stack). Where a `va_list` is a pointer (x86-64's decays to one; riscv64's is one), `vfprintf`
+ * and `vsnprintf` read a C caller's own list too; where it is a record passed by value (aarch64,
+ * 32-bit arm), the lowering has no C entry point for them yet (#2225).
+ */
+const stdioC = (lists: boolean): string => `
+typedef struct FILE FILE; extern FILE *stdout; int fflush(FILE *);
+typedef __SIZE_TYPE__ size_t;
+int printf(const char *, ...); int fprintf(FILE *, const char *, ...);
+int snprintf(char *, size_t, const char *, ...);
+${
+  lists
+    ? `int vfprintf(FILE *, const char *, __builtin_va_list);
+int vsnprintf(char *, size_t, const char *, __builtin_va_list);
+static int pf(const char *fmt, ...) { __builtin_va_list ap; __builtin_va_start(ap, fmt); int n = vfprintf(stdout, fmt, ap); __builtin_va_end(ap); return n; }
+static int sf(char *b, size_t n, const char *fmt, ...) { __builtin_va_list ap; __builtin_va_start(ap, fmt); int r = vsnprintf(b, n, fmt, ap); __builtin_va_end(ap); return r; }`
+    : ""
+}
+int main(void) {
+  char buf[64];
+  printf("p %d %s %c %lld %u %x\\n", -42, "str", 'z', 1234567890123ll, 4000000000u, 255);
+  printf("many %d %d %d %d %d %d %d %d %d %d %s\\n", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, "end");
+  fprintf(stdout, "fp %d %s\\n", 9, "x");
+  int n = snprintf(buf, sizeof buf, "sn %d-%s-%d", 3, "y", -1);
+  printf("%s %d\\n", buf, n);
+${
+  lists
+    ? `  pf("vf %d %s %lld %d %d %d %d %d\\n", 42, "q", -5ll, 1, 2, 3, 4, 5);
+  sf(buf, sizeof buf, "vs %d %d", 5, 6);
+  printf("%s\\n", buf);`
+    : ""
+}
+  fflush(stdout);
+  return 0;
+}
+`;
+const stdioOut = (lists: boolean): string =>
+  [
+    "p -42 str z 1234567890123 4000000000 ff",
+    "many 1 2 3 4 5 6 7 8 9 10 end",
+    "fp 9 x",
+    "sn 3-y--1 9",
+    ...(lists ? ["vf 42 q -5 1 2 3 4 5", "vs 5 6"] : []),
+    "",
+  ].join("\n");
+
+for (const target of ["x86_64-linux", "aarch64-linux", "riscv64-linux", "arm-linux"])
+  describe.skipIf(!canRun(target))(
+    `the shaved runtime's variadic functions, called from C, on ${target} (#2225)`,
+    () => {
+      const lists = target === "x86_64-linux" || target === "riscv64-linux";
+      it(`printf, fprintf, snprintf${lists ? ", vfprintf and vsnprintf" : ""} print what clang's runtime's print`, () => {
+        const shaved = runCWithRuntime(target, work, stdioC(lists), true);
+        const compiled = runCWithRuntime(target, work, stdioC(lists), false);
+        expect(compiled).toEqual({ stdout: stdioOut(lists), status: 0 });
+        expect(shaved).toEqual({ stdout: stdioOut(lists), status: 0 });
+      }, 900_000);
+    },
+  );
 
 /** The other Linux targets, under QEMU: aarch64, riscv64, and 32-bit arm (ILP32: 4-byte addresses). */
 for (const target of ["aarch64-linux", "riscv64-linux", "arm-linux"])

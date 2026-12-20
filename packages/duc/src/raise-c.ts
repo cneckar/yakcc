@@ -2036,6 +2036,8 @@ let unitLongDouble64 = false;
  * every other target here is LP64.
  */
 let unitPointer32 = false;
+/** The unit's variable-argument model (UnitTypes.vaModel), while one of its functions is raised. */
+let unitVaModel: VaModel | undefined;
 /** The unit's enumeration constants, by name (UnitTypes.enumValue). */
 let unitEnumValue: (name: string, id?: string) => bigint | undefined = () => undefined;
 /** The unit's classes (UnitTypes.cxx). */
@@ -2657,13 +2659,67 @@ function parseType(spelled: string, depth = 0): CType {
 }
 
 /**
- * x86-64's `va_list` element (`struct __va_list_tag`, 24 bytes). The raised code keeps one thing
- * in it: at offset 0, the address of the next variable argument (see `__va` below).
+ * A target's variable arguments, as its C calling convention passes them and its `va_list` reads
+ * them (#2225). A raised variadic function's `__va` is the address of a `va_list` in the target's
+ * layout, so the C entry point of a variadic definition passes the list its own `va_start` made,
+ * and a function given a C caller's `va_list` reads it as C does.
+ * - `sysv64`: x86-64 System V, a 24-byte `__va_list_tag`: `gp_offset` (u32), `fp_offset` (u32),
+ *   `overflow_arg_area`, `reg_save_area`. An integer or pointer is read from the register save area
+ *   while `gp_offset` < 48, a double while `fp_offset` < 176 (16 bytes each), else from the
+ *   overflow area, 8 bytes each.
+ * - `aapcs64`: AArch64's (not Apple's), a 32-byte record: `__stack`, `__gr_top`, `__vr_top`,
+ *   `__gr_offs` (i32), `__vr_offs` (i32). An offset below 0 reads the registers' area below its
+ *   top (8 bytes for an integer, 16 for a double), else the stack, 8 bytes each.
+ * - `slots8`: a pointer to 8-byte slots in call order (riscv64, whose doubles travel in integer
+ *   registers; Apple's arm64).
+ * - `slots4`: a pointer to 4-byte slots, an 8-byte value at an 8-aligned address (32-bit arm, riscv32).
+ * An internal call of a variadic function builds such a list with the register areas used up, its
+ * arguments the stack's 8-byte (or 4-byte) slots in call order.
+ */
+export type VaModel = "sysv64" | "aapcs64" | "slots8" | "slots4";
+
+/** The variable-argument model of a target, from clang's predefined macros (`-dM -E`). */
+export function vaModelOf(macros: string): VaModel | undefined {
+  const has = (m: string): boolean => new RegExp(`#define ${m}\\b`).test(macros);
+  if (has("_WIN32") || !has("__LITTLE_ENDIAN__")) return undefined;
+  if (has("__x86_64__")) return "sysv64";
+  if (has("__aarch64__")) return has("__APPLE__") ? "slots8" : "aapcs64";
+  if (has("__riscv")) return /#define __riscv_xlen 64\b/.test(macros) ? "slots8" : "slots4";
+  if (has("__arm__")) return "slots4";
+  return undefined;
+}
+
+/** A raised `va_list`'s fields, by offset (raiseCFunction's vaList). */
+interface VaList {
+  readonly prepare: string;
+  /** Its address, where it is in memory (a riscv cursor in a variable is not). */
+  readonly addr?: string;
+  readonly get: (offset: number, t: CType) => string;
+  readonly set: (offset: number, t: CType, v: string) => string;
+}
+/** A `va_list`'s size on each model, as va_start and va_copy copy it. */
+const VA_LIST_BYTES: Readonly<Record<VaModel, number>> = {
+  sysv64: 24,
+  aapcs64: 32,
+  slots8: 8,
+  slots4: 4,
+};
+/** The kinds va_arg reads as an integer (a double is the other; nothing else is passed). */
+const VA_INTS: ReadonlySet<string> = new Set(["i32", "u32", "i64", "u64", "ptr"]);
+
+/**
+ * x86-64's `va_list` element (`struct __va_list_tag`, 24 bytes), as the System V ABI lays it out
+ * and the raised va_arg reads it (VaModel `sysv64`; its addresses as 8-byte integers).
  */
 const VA_LIST_TAG: RecordLayout = {
   size: 24,
   align: 8,
-  fields: new Map([["cursor", { offset: 0, type: "unsigned long" }]]),
+  fields: new Map([
+    ["gp_offset", { offset: 0, type: "unsigned int" }],
+    ["fp_offset", { offset: 4, type: "unsigned int" }],
+    ["overflow_arg_area", { offset: 8, type: "unsigned long" }],
+    ["reg_save_area", { offset: 16, type: "unsigned long" }],
+  ]),
 };
 
 /** A vector's lane sizes, by the type its size is counted in. */
@@ -3152,6 +3208,12 @@ export interface UnitTypes {
   readonly longDouble64?: boolean;
   /** The unit's target is ILP32: a pointer and a long are 4 bytes. */
   readonly pointer32?: boolean;
+  /**
+   * How the unit's target passes variable arguments, so that a raised `va_list` is the target's
+   * own (#2225; see VaModel). Undefined when the target's is not one of these: va_start, va_arg,
+   * va_copy and a call that passes variable arguments are refused.
+   */
+  readonly vaModel?: VaModel;
   /** An enumeration constant's value, by its name (one scope in C; ids differ between dumps). */
   /** An enumeration constant's value, by its declaration's id when known (C++'s scoped
    * enumerations reuse names: `state::FILE`, `scheme::FILE`), else by its name. */
@@ -4134,11 +4196,12 @@ export function raiseCFunction(
   resolveGlobal: GlobalResolver = () => undefined,
   types: UnitTypes = {},
 ): string {
-  const saved = [unitTypedef, unitLayout, unitLongDouble64, unitPointer32] as const;
+  const saved = [unitTypedef, unitLayout, unitLongDouble64, unitPointer32, unitVaModel] as const;
   unitTypedef = types.typedef ?? (() => undefined);
   unitLayout = types.layout ?? (() => undefined);
   unitLongDouble64 = types.longDouble64 === true;
   unitPointer32 = types.pointer32 === true;
+  unitVaModel = types.vaModel;
   const savedEnum = [unitEnumValue, unitOffsetOf, unitCxx] as const;
   unitCxx = types.cxx;
   unitEnumValue = types.enumValue ?? (() => undefined);
@@ -4283,7 +4346,7 @@ export function raiseCFunction(
       types.pointerConversions(pointers);
     return text;
   } finally {
-    [unitTypedef, unitLayout, unitLongDouble64, unitPointer32] = saved;
+    [unitTypedef, unitLayout, unitLongDouble64, unitPointer32, unitVaModel] = saved;
     [unitEnumValue, unitOffsetOf, unitCxx] = savedEnum;
     unitAsmText = savedAsm;
     raisingFn = savedFn;
@@ -6443,25 +6506,55 @@ function raiseBody(
         const direct =
           callee.kind === "DeclRefExpr" &&
           (d?.kind === "FunctionDecl" || d?.kind === "CXXMethodDecl");
-        // A call of a variadic function: the arguments past its parameters (promoted by clang)
-        // are packed into 8-byte slots, and the slots' address is its last argument, `__va`.
+        // A call of a variadic function (#2225): the arguments past its parameters (promoted by
+        // clang) are put as the target's stack would hold them, after a va_list in the target's
+        // layout whose register areas are used up, and the list's address is the last argument,
+        // `__va`.
         const packVariadic = (
           fixed: number,
         ): { callArgs: string[]; pack: string[]; area: string } => {
+          const model = vaModel();
           const area = temp({ k: "f64" });
           const extras = kids.slice(1 + fixed);
-          const pack = [
-            `(${area} = __ykAlloc(${Math.max(8, 8 * extras.length)}, 8))`,
-            ...extras.map((x, i) => {
-              const xt = typeOf(x);
-              const slot = i === 0 ? area : `(${area} + ${8 * i})`;
-              const v = args[fixed + i] as string;
-              if (xt.k === "f64") return `__ykStoreF64(${slot}, ${v})`;
-              if (wide(xt)) return `__ykStore64(${slot}, ${v})`;
-              if (xt.k === "ptr" || xt.k === "i32" || xt.k === "u32")
-                return `__ykStore64(${slot}, __ykNumToBig(${v}))`;
+          const head = model === "sysv64" ? 24 : model === "aapcs64" ? 32 : 8;
+          const off = (o: number): string => (o === 0 ? area : `(${area} + ${o})`);
+          const stores: string[] = [];
+          let next = head;
+          extras.forEach((x, i) => {
+            const xt = typeOf(x);
+            const v = args[fixed + i] as string;
+            const size = model === "slots4" && xt.k !== "f64" && !wide(xt) ? 4 : 8;
+            if (size === 8 && next % 8 !== 0) next += 8 - (next % 8);
+            const slot = off(next);
+            next += size;
+            if (xt.k === "f64") stores.push(`__ykStoreF64(${slot}, ${v})`);
+            else if (wide(xt)) stores.push(`__ykStore64(${slot}, ${v})`);
+            else if (xt.k !== "ptr" && xt.k !== "i32" && xt.k !== "u32")
               throw new RaiseCError(`a variable argument of ${xt.k}`);
-            }),
+            else if (size === 4) stores.push(storeAt(slot, xt, v));
+            else stores.push(`__ykStore64(${slot}, __ykNumToBig(${v}))`);
+          });
+          const list =
+            model === "sysv64"
+              ? [
+                  storeAt(off(0), { k: "u32" }, "48"),
+                  storeAt(off(4), { k: "u32" }, "176"),
+                  storeAt(off(8), VA_PTR, off(head)),
+                  storeAt(off(16), VA_PTR, "0"),
+                ]
+              : model === "aapcs64"
+                ? [
+                    storeAt(off(0), VA_PTR, off(head)),
+                    storeAt(off(8), VA_PTR, "0"),
+                    storeAt(off(16), VA_PTR, "0"),
+                    storeAt(off(24), { k: "i32" }, "0"),
+                    storeAt(off(28), { k: "i32" }, "0"),
+                  ]
+                : [storeAt(off(0), VA_PTR, off(head))];
+          const pack = [
+            `(${area} = __ykAlloc(${Math.max(next, head + 8)}, 8))`,
+            ...list,
+            ...stores,
           ];
           return { callArgs: [...args.slice(0, fixed), area], pack, area };
         };
@@ -6524,22 +6617,18 @@ function raiseBody(
             ? LEAF_CALLS[name]
             : undefined;
         if (leaf !== undefined) return leaf(args);
-        // Variable arguments: va_start sets the list's cursor to this function's `__va`; va_copy
-        // copies a cursor; va_end does nothing.
+        // Variable arguments (#2225): va_start copies the list at this function's `__va`, which
+        // is in the target's layout; va_copy copies a list; va_end does nothing.
         if (name === "__builtin_va_start" || name === "__builtin_c23_va_start") {
           if (!variadic) throw new RaiseCError("va_start outside a variadic function");
-          const c = vaCursor(kids[1] as ClangNode);
-          if (c === undefined) return `__ykStore64(${args[0]}, __ykNumToBig(__va))`;
-          return `(${c.prepare}${c.set("__va")})`;
+          const l = vaList(kids[1] as ClangNode);
+          return `(${l.prepare}${vaCopy(l, vaAt("__va"))})`;
         }
         if (name === "__builtin_va_end") return "undefined";
         if (name === "__builtin_va_copy") {
-          const to = vaCursor(kids[1] as ClangNode);
-          const from = vaCursor(kids[2] as ClangNode);
-          if (to === undefined && from === undefined)
-            return `__ykStore64(${args[0]}, __ykLoad64(${args[1]}))`;
-          const [t, f] = [to ?? vaWord(args[0] as string), from ?? vaWord(args[1] as string)];
-          return `(${t.prepare}${f.prepare}${t.set(f.get)})`;
+          const to = vaList(kids[1] as ClangNode);
+          const from = vaList(kids[2] as ClangNode);
+          return `(${to.prepare}${from.prepare}${vaCopy(to, from)})`;
         }
         const fixed = variadicParams(d.type?.qualType ?? "");
         let callArgs = args;
@@ -6586,17 +6675,33 @@ function raiseBody(
         return `(${pack.join(", ")}, (${r} = ${call}), __ykFree(${area}), ${r})`;
       }
       case "VAArgExpr": {
-        // The next variable argument: read at the list's cursor, which moves 8 bytes on.
+        // The next variable argument, read as the target reads its va_list (#2225; VaModel).
         const t = typeOf(e);
-        const cursor = vaCursor(k0);
-        if (cursor === undefined) {
-          // (x86-64: the list's address, then its cursor.)
-          const list = temp({ k: "f64" });
-          const at = temp({ k: "f64" });
-          return `((${list} = ${expr(k0)}), (${at} = __ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${list})))), __ykStore64(${list}, __ykNumToBig(${at} + 8)), ${loadAt(at, t)})`;
-        }
+        const model = vaModel();
+        const float = t.k === "f64";
+        if (!float && !VA_INTS.has(t.k)) throw new RaiseCError(`va_arg of ${t.k}`);
+        const l = vaList(k0);
         const at = temp({ k: "f64" });
-        return `(${cursor.prepare}(${at} = ${cursor.get}), ${cursor.set(`${at} + 8`)}, ${loadAt(at, t)})`;
+        const value = loadAt(at, t);
+        if (model === "sysv64") {
+          const o = temp({ k: "u32" });
+          const [field, limit, step] = float ? [4, 176, 16] : [0, 48, 8];
+          return `(${l.prepare}((${o} = ${l.get(field, { k: "u32" })}) < ${limit} ? ((${at} = ${l.get(16, VA_PTR)} + ${o}), ${l.set(field, { k: "u32" }, `${o} + ${step}`)}) : ((${at} = ${l.get(8, VA_PTR)}), ${l.set(8, VA_PTR, `${at} + 8`)})), ${value})`;
+        }
+        if (model === "aapcs64") {
+          const o = temp({ k: "i32" });
+          const [field, top, step] = float ? [28, 16, 16] : [24, 8, 8];
+          const stack = `((${at} = ${l.get(0, VA_PTR)}), ${l.set(0, VA_PTR, `${at} + 8`)})`;
+          return `(${l.prepare}(${o} = ${l.get(field, { k: "i32" })}), (${o} >= 0 ? ${stack} : (${l.set(field, { k: "i32" }, `${o} + ${step}`)}, ${o} + ${step} > 0 ? ${stack} : (${at} = ${l.get(top, VA_PTR)} + ${o}))), ${value})`;
+        }
+        if (model === "slots8")
+          return `(${l.prepare}(${at} = ${l.get(0, VA_PTR)}), ${l.set(0, VA_PTR, `${at} + 8`)}, ${value})`;
+        // (slots4: an 8-byte value at the next 8-aligned address.)
+        const size = float || wide(t) ? 8 : 4;
+        const c = temp({ k: "f64" });
+        const next =
+          size === 8 ? `((${c} = ${l.get(0, VA_PTR)} + 7) - ${c} % 8)` : l.get(0, VA_PTR);
+        return `(${l.prepare}(${at} = ${next}), ${l.set(0, VA_PTR, `${at} + ${size}`)}, ${value})`;
       }
       case "InitListExpr": {
         const t = typeOf(e);
@@ -7258,53 +7363,69 @@ function raiseBody(
     }
     return `(${parts.join(", ")}${parts.length > 0 ? ", " : ""}${op.lanes(vals, "")[0]})`;
   };
+  /** The unit's variable-argument model (#2225), or a refusal where its target's is not raised. */
+  const vaModel = (): VaModel => {
+    if (unitVaModel === undefined)
+      throw new RaiseCError("variable arguments on a target whose va_list is not raised");
+    return unitVaModel;
+  };
+  const VA_PTR: CType = { k: "ptr", to: { k: "void" } };
+  /** A `va_list` at an address: its fields read and written by offset. */
+  const vaAt = (a: string): VaList => {
+    const at = (o: number): string => (o === 0 ? a : `(${a} + ${o})`);
+    return {
+      prepare: "",
+      addr: a,
+      get: (o, ty) => loadAt(at(o), ty),
+      set: (o, ty, v) => storeAt(at(o), ty, v),
+    };
+  };
   /**
-   * A `va_list`'s cursor, the address of the next variable argument in the pack (see `__va`), as
-   * the list is on the unit's target: x86-64's, an array whose element holds it (the list given
-   * as its address); riscv's, a pointer that is the cursor itself; aarch64's, a record whose first
-   * word holds it. A list is given to va_start, va_copy and va_arg as itself (an lvalue), or as
-   * the address of what holds the cursor. `prepare` evaluates the list once, before `get` and `set`.
-   * Undefined for x86-64's, whose cursor is the first word at the address the list is given as
-   * (raised as it was before the other targets').
+   * A `va_list` as va_start, va_copy and va_arg are given it (#2225): on x86-64 the address of the
+   * list's element (the array decayed, or a parameter's pointer); on riscv64 and Apple's arm64 the
+   * list is a pointer, the cursor itself (an lvalue); on aarch64 and 32-bit arm a record (an
+   * lvalue in memory). `prepare` evaluates the list once, before its fields are read or written.
    */
-  const vaCursor = (
-    x: ClangNode,
-  ): { prepare: string; get: string; set: (v: string) => string } | undefined => {
+  const vaList = (x: ClangNode): VaList => {
+    const model = vaModel();
     let n = x;
     while (n.kind === "ParenExpr" && n.inner?.[0] !== undefined) n = n.inner[0] as ClangNode;
+    if (model === "sysv64") {
+      const a = temp({ k: "f64" });
+      return { ...vaAt(a), prepare: `(${a} = ${expr(x)}), ` };
+    }
     const cat = (n as { valueCategory?: string }).valueCategory;
     const t = typeOf(n);
-    if (cat === "lvalue" && t.k === "ptr") {
-      // (riscv: the list is the cursor.)
-      const p = place(n);
-      if (p.k === "mem") {
-        const a = temp({ k: "f64" });
-        return { prepare: `(${a} = ${p.addr}), `, get: loadAt(a, t), set: (v) => storeAt(a, t, v) };
-      }
-      return { prepare: "", get: read(p), set: (v) => write(p, v) };
-    }
-    if (cat === "lvalue" && t.k === "rec") {
-      // (aarch64: a record of 32 bytes; 32-bit arm: one of a pointer. Its first word the cursor.)
-      const word: CType = { k: "ptr", to: { k: "void" } };
-      if (sizeOf(t) < sizeOf(word)) throw new RaiseCError("a va_list narrower than an address");
-      const p = place(n);
-      if (p.k !== "mem") throw new RaiseCError("a va_list record not in memory");
+    const want = model === "slots8" ? "ptr" : "rec";
+    if (cat !== "lvalue" || t.k !== want)
+      throw new RaiseCError(`a va_list given as a ${cat ?? "value"} of ${t.k}`);
+    if (t.k === "rec" && sizeOf(t) < sizeOf(VA_PTR))
+      throw new RaiseCError("a va_list narrower than an address");
+    const p = place(n);
+    if (p.k === "mem") {
       const a = temp({ k: "f64" });
-      return {
-        prepare: `(${a} = ${p.addr}), `,
-        get: loadAt(a, word),
-        set: (v) => storeAt(a, word, v),
-      };
+      return { ...vaAt(a), prepare: `(${a} = ${p.addr}), ` };
     }
-    // (x86-64: the address of the list's element, the array decayed, or a parameter's pointer.)
-    return undefined;
+    if (t.k === "rec") throw new RaiseCError("a va_list record not in memory");
+    // (riscv: a cursor held in a variable, not in memory: its one field.)
+    return {
+      prepare: "",
+      get: () => read(p),
+      set: (_o, _ty, v) => write(p, v),
+    };
   };
-  /** x86-64's list, given as `addr` (evaluated once by the caller): its cursor, the first word. */
-  const vaWord = (addr: string): { prepare: string; get: string; set: (v: string) => string } => ({
-    prepare: "",
-    get: `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${addr})))`,
-    set: (v) => `__ykStore64(${addr}, __ykNumToBig(${v}))`,
-  });
+  /** The bytes of a `va_list` copied from `from` to `to` (va_start from `__va`, va_copy). */
+  const vaCopy = (to: VaList, from: VaList): string => {
+    const size = VA_LIST_BYTES[vaModel()];
+    if (size <= 8 || to.addr === undefined || from.addr === undefined)
+      return to.set(0, VA_PTR, from.get(0, VA_PTR));
+    const words: string[] = [];
+    for (let o = 0; o < size; o += 8)
+      words.push(
+        `__ykStore64(${o === 0 ? to.addr : `(${to.addr} + ${o})`}, __ykLoad64(${o === 0 ? from.addr : `(${from.addr} + ${o})`}))`,
+      );
+    return `(${words.join(", ")})`;
+  };
   const argOf = (x: ClangNode): string => {
     const cat = (x as { valueCategory?: string }).valueCategory;
     // A record by value: a copy in a slot of this frame, its address. The caller's temporary (the
@@ -9832,18 +9953,16 @@ function shaveUnit(
         });
   const large = preprocessed === undefined || preprocessed.length > 200_000;
   // (A target other than the host's may be ILP32: 32-bit arm, i386. Asked of clang.)
+  // (Its predefined macros: its pointer width and how it passes variable arguments.)
+  const macros = execFileSync(
+    clang,
+    [...args, "-dM", "-E", "-x", /\+\+$/.test(clang) ? "c++" : "c", "/dev/null"],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+  );
   const pointer32 =
     args.some((a) => /^(?:--target=|-target$|--target$|-m32$|-arch$)/.test(a)) &&
-    /#define __SIZEOF_POINTER__ 4\b/.test(
-      execFileSync(
-        clang,
-        [...args, "-dM", "-E", "-x", /\+\+$/.test(clang) ? "c++" : "c", "/dev/null"],
-        {
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "ignore"],
-        },
-      ),
-    );
+    /#define __SIZEOF_POINTER__ 4\b/.test(macros);
+  const vaModel = vaModelOf(macros);
   const indexed = large ? indexUnit(clang, args, file) : undefined;
   // The unit's LLVM IR, once, when a constexpr constant's value is needed (constexprValue).
   let globalsIR: Map<string, string> | undefined;
@@ -13379,6 +13498,7 @@ function shaveUnit(
           static: staticHook,
           longDouble64: args.includes("-mlong-double-64"),
           pointer32,
+          ...(vaModel !== undefined ? { vaModel } : {}),
           enumValue,
           offsetOf,
           asmText: asmOf,
