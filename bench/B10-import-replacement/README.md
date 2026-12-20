@@ -187,6 +187,39 @@ A package shaved in part is shaved, rooted at the task, over what its main modul
 package gives, the build the task loads (see below). Emit now narrows an ES module's named import of a CommonJS
 module (`import { v4, validate } from "uuid"`) to the keys it imports.
 
+**Need measured by the harness (2026-12-20, #2128).** Until now the need was the 2026-12-14
+export-root run, a stand-in. `shave-emit.mjs`, rooted at the task, now also emits the export the task
+calls (as `--root export` does), and `run.mjs` counts it with arm A's counter and uses it in the bars.
+No emit changed. Bars, stated before the run: the three, as amended. Every task and every need passes
+its check. Results: `results-linux-2026-12-20-need.json`.
+
+| Task | Package | Need (12-14) | Need (measured) | Shipped |
+|---|---:|---:|---:|---:|
+| validate-rfc5321-email | 511 | 23 | 23 | 511 |
+| verify-jwt-hs256 | 278 | 206 | 206 | 207 |
+| decode-jwt-header-claims | 278 | 72 | 72 | 73 |
+| rate-limit-sliding-window | 16 | 15 | 15 | 16 |
+| parse-rfc3339-datetime | 478 | 18 | 18 | 19 |
+| format-iso-date | 478 | 4 | 4 | 5 |
+| add-business-days | 478 | 3 | 3 | 4 |
+| cycle-safe-deep-clone | 692 | 100 | 100 | 692 |
+| debounce-with-flush-cancel | 692 | 20 | 20 | 692 |
+| semver-range-satisfies | 119 | 76 | 76 | 117 |
+| coerce-semver | 119 | 18 | 18 | 117 |
+| bcrypt-verify-constant-time | 57 | 56 | 56 | 55 |
+| uuid-v4-generate-validate | 38 | 5 | **3** | 5 |
+| nanoid-generate | 7 | 6 | 6 | 3 |
+| validate-string-min-max | 431 | 443 | 443 | 430 |
+
+| Bar (amended) | Needs | Now | |
+|---|---:|---:|---|
+| Never worse | 15 of 15 | 15 | holds |
+| Tight | 12 of 15 | 8 | **miss** (uuid now misses: 5 against 3.75) |
+| Reduction | 6 of 9 | 3 | **miss** |
+
+uuid's `v4` needs 3 now (shave and emit have changed since 12-14). Its task calls `v4` and
+`validate`; the need roots at `v4` alone, as the 12-14 run did.
+
 **‡ A correction (2026-12-20).** The Tight tallies of 2026-12-18 and 2026-12-20 (#2206, #2209 and
 the method calls below) were miscounted by hand, one too many each time; the per-task figures were
 right. Recounted from their results files against the 2026-12-14 needs: 9 (written 10), 7 (written 8)
@@ -269,7 +302,7 @@ pure, a function that only returns pure values); a property set on the module's 
 (`v3.DNS = DNS`) is a write to it; and a lone `const f = (…) => …` is stored as a statement. A
 default import of a CommonJS module reads the keys its uses read. Bars, stated before the run: the
 three, as amended.
-Need below is the 2026-12-14 export-root run (lane:native's harness will measure it). Results:
+Need below is the 2026-12-14 export-root run (the harness measures it since 2026-12-20, above). Results:
 `results-linux-2026-12-18-entry-import.json`; every task passes its check (15 of 15).
 
 | Task | Package | Need (export, 12-14) | Shipped before (task, 12-17) | Shipped now |
@@ -597,10 +630,17 @@ shaved beside its package and its function emitted. `--root export` roots it at 
 as runs before 2026-12-16 did. Set `YAKCC_SPLIT_MODULES=1` to shave each module as its statements, as the
 recorded runs do.
 
+Rooted at the task, each task also emits what it needs: the package's export it calls, as `--root
+export` emits it (the package shaved over its entries, in `registries/<pkg>.export`, or whole), into
+`<task>/need/closure.ts`, checked against the package's export.
+
 With `--arm-a`, `run.mjs` also reports B10's three bars (DEC-BENCH-B10-V2-001): Never worse, Tight
-and Reduction, each with its misses, and the tasks Reduction counts (those whose *reached*, column
-(a) of `harness/arm-a-origins.mjs`, is under half their package). The results file carries them as
-`bars`, with each task's *reached* (`harness/bars.mjs`, tested in `test/bars.test.mjs`).
+and Reduction, each with its misses, and the tasks Reduction counts (those whose *reached* is under
+half their package). Rooted at the task, *reached* is the need, counted with arm A's counter (a need
+that was not made or fails its check is unknown: a Tight miss, and Reduction unmeasured); rooted at
+the export, it is column (a) of `harness/arm-a-origins.mjs`. The results file carries them as
+`bars`, with each task's *reached* and what it is (`bars.reached_is`; `harness/bars.mjs`, tested in
+`test/bars.test.mjs`).
 
 ### No-network (skips Arm B entirely)
 
