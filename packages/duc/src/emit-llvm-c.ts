@@ -660,15 +660,34 @@ function intParam(sig: CSignature | undefined, h: Header, i: number): boolean {
 function intResult(sig: CSignature | undefined, h: Header): boolean {
   return intKind(sig?.ret) && h.result === "double";
 }
+/**
+ * A 64-bit C integer, a BigInt to the atom: passed and returned as its `i64`, extended by its kind
+ * at the other side, as C converts an argument or a result to its type (#2153). The callee then
+ * knows its high bits, which an `i128` passed whole hides from the optimizer.
+ */
+function bigKind(k: string | undefined): k is "i64" | "u64" {
+  return k === "i64" || k === "u64";
+}
+function bigParam(sig: CSignature | undefined, h: Header, i: number): boolean {
+  return bigKind(sig?.params[i]) && h.params[i] === "i128";
+}
+function bigResult(sig: CSignature | undefined, h: Header): boolean {
+  return bigKind(sig?.ret) && h.result === "i128";
+}
+const bigExt = (k: string | undefined): string => (k === "i64" ? "sext" : "zext");
 /** An atom's own parameter type: its header's, an address's or an integer's `i64`. */
 function internalParam(sig: CSignature | undefined, h: Header, i: number): string {
   const t = h.params[i] as T;
-  return addressParam(sig, h, i) || intParam(sig, h, i) ? "i64" : t === "undef" ? "i1" : t;
+  return addressParam(sig, h, i) || intParam(sig, h, i) || bigParam(sig, h, i)
+    ? "i64"
+    : t === "undef"
+      ? "i1"
+      : t;
 }
 function internalResult(sig: CSignature | undefined, h: Header): string {
   return h.result === "undef"
     ? "void"
-    : addressResult(sig, h) || intResult(sig, h)
+    : addressResult(sig, h) || intResult(sig, h) || bigResult(sig, h)
       ? "i64"
       : h.result;
 }
@@ -694,6 +713,7 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
     const ty = (params[i] as { ty: string }).ty;
     if (want === "i128") {
       if (ty !== "i64") return undefined;
+      if (bigParam(sig, h, i)) return `i64 ${p}`;
       return `i128 ${op(`${k === "i64" ? "sext" : "zext"} i64 ${p} to i128`)}`;
     }
     if (want !== "double") return undefined;
@@ -717,7 +737,7 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
     const r = op(call);
     if (h.result === "i128") {
       if (ret.ty !== "i64") return undefined;
-      body.push(`  ret i64 ${op(`trunc i128 ${r} to i64`)}`);
+      body.push(`  ret i64 ${bigResult(sig, h) ? r : op(`trunc i128 ${r} to i64`)}`);
     } else if (h.result === "double") {
       if (ret.ty === "double") body.push(`  ret double ${r}`);
       else if (ret.ty === "float") body.push(`  ret float ${op(`fptrunc double ${r} to float`)}`);
@@ -2391,6 +2411,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
             const w = KIND_BITS[k ?? ""] ?? 127;
             if (bitsOfValue(v) > w)
               throw new CLoweringError(`an argument of ${target} may not fit its parameter`);
+            if (bigParam(tsig, h, i)) return `i64 ${op(`trunc i128 ${operand(v, "i128")} to i64`)}`;
             return `i128 ${operand(v, "i128")}`;
           }
           return `${pt} ${operand(v, pt === "undef" ? undefined : pt)}`;
@@ -2408,6 +2429,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         if (h.result === "undef" || out === undefined || (types.get(out) ?? "undef") === "undef")
           emit(call);
         else if (addressResult(tsig, h) || intResult(tsig, h)) setBits(out, op(call));
+        else if (bigResult(tsig, h)) set(out, op(`${bigExt(tsig?.ret)} i64 ${op(call)} to i128`));
         else set(out, op(call));
         return;
       }
@@ -2715,6 +2737,8 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   params.forEach((p, i) => {
     if (addressParam(atom.signature, header, i) || intParam(atom.signature, header, i))
       setBits(p.outputs[0] as ValueId, `%p${i}`);
+    else if (bigParam(atom.signature, header, i))
+      set(p.outputs[0] as ValueId, op(`${bigExt(atom.signature?.params[i])} i64 %p${i} to i128`));
     else if (header.params[i] !== "undef") set(p.outputs[0] as ValueId, `%p${i}`);
   });
   emitScope(undefined);
@@ -2728,7 +2752,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     const w = KIND_BITS[k ?? ""] ?? 127;
     if (bitsOfValue(resultValue) > w)
       throw new CLoweringError("its result may not fit its return type");
-    emit(`ret i128 ${operand(resultValue, "i128")}`);
+    if (bigResult(atom.signature, header))
+      emit(`ret i64 ${op(`trunc i128 ${operand(resultValue, "i128")} to i64`)}`);
+    else emit(`ret i128 ${operand(resultValue, "i128")}`);
   } else if (addressResult(atom.signature, header)) emit(`ret i64 ${addressBits(resultValue)}`);
   else if (intResult(atom.signature, header) && intKind(atom.signature?.ret))
     emit(`ret i64 ${intOfKind(resultValue, atom.signature.ret)}`);
