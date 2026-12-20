@@ -120,7 +120,7 @@ number and a field number are the same computation:
 
 | # | Bar | Why this value |
 |---|---|---|
-| 1 | **Capture.** On opportunity tasks: kept on ≥ 30% of them, and the yakcc arm's pass rate no more than 0.05 below plain's. | A third of the cases where real work reached for a package or wrote a general helper is the least that would change how a team works. A capture bought with broken work is not capture. |
+| 1 | **Retired as mis-aimed (#2232, 2026-12-20; see below).** ~~**Capture.** On opportunity tasks: kept on ≥ 30% of them, and the yakcc arm's pass rate no more than 0.05 below plain's. | A third of the cases where real work reached for a package or wrote a general helper is the least that would change how a team works. A capture bought with broken work is not capture.~~ |
 | 2 | **No harm.** On none tasks: total cost ≤ 1.05× plain's, and pass rate within 0.05 of plain's. | Installing yakcc must be close to free where it cannot help, or no one leaves it on. B18 measured 0.83–0.96× over its suite; 1.05× allows noise, not a tax. |
 | 3 | **Reported, no bar.** The share of tasks with an opportunity; kept on (a) and on (b) apart; fetched but not kept; the reasons given under a NONE (`REASON_CODES`); cost on opportunity tasks against plain. | They say where a miss is: supply, discovery, or fit. |
 
@@ -148,6 +148,22 @@ is kept as it is.
 4. Build the harness on B18's session runner (`bench/B18-claude-code-session/harness/session.mjs`)
    with a dry run on one task outside the 60.
 5. The run, once, and the report against the bars, misses as misses.
+
+## Revision (#2232, 2026-12-20): the capture bar is retired as mis-aimed
+
+The steward's ruling on #2232, on step 3's result. A helper task is one where a person wrote a new
+function. 20 such functions, picked by the classifier's rule from the pull requests after the 25
+used per repository and committed before any lookup (`bench/B3v2/supply/`), were looked up by
+running the reference and the candidate on the same inputs: 0 have an equivalent in the bench
+corpus, 2 in a published package (1 if a wrapper that keeps the app's own policy does not count),
+18 are project-specific. For 18 to 19 of 20 such functions nothing published does the job, so bar
+1 measured a kind of reuse that mostly does not exist. It is retired; bar 2 stands.
+
+The claim, in the steward's words: on real work today yakcc costs about 1.17× where there is nothing to reuse, and there was something to reuse from published code for about one new helper function in ten to twenty.
+
+Nothing more is built for supply, and no breadth by popularity (#2130). What is measured next
+(#2232) is what the session itself writes that already exists: in the project, in the corpus, or in
+a published package, on run 2's plain arm, with a bar of 1 in 10 fixed before the list.
 
 ## Evidence
 
