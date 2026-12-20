@@ -76,9 +76,12 @@ closures that are the package itself:
 A bar whose denominator shrinks as the product gets worse measures nothing. So:
 
 - **What a task needs is measured apart from what arm A ships.** A task is counted by Reduction
-  when its *need* is under half its package, where *need* is arm A's closure rooted at the
-  package's export the task calls (`--root export`). What is compared with the package is still
-  arm A rooted at the task (`--root task`), the program a user gets.
+  when its *need* is under half its package, where *need* is arm A's closure rooted at every
+  export of the package the task calls, as one closure (`--root export`; uuid's task calls `v4` and
+  `validate`, bcryptjs's calls `compare`). What is compared with the package is still arm A rooted
+  at the task (`--root task`), the program a user gets. (Amended 2026-12-20 by the steward, #2238:
+  this read "the package's export the task calls", written with one export in mind; a task's need
+  is what it asks of the package. The B10 harness measures it since then.)
 - **Tight compares with the need too:** emitted (task root) ≤ 1.25 × need (export root).
 - Never worse, the thresholds (90%, two thirds, 1.25, 12 of 15), the 15 tasks and the counter are
   unchanged.

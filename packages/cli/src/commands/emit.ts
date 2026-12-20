@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * `yakcc emit <root>… --target <t> [-o <dir>] [--registry <p>] [--emit obj] [--native-target <t>]
- *   [--export <name>]… [--signature <name>=<in>,<in>:<out>]… [--improved] [--keep-members]`
+ *   [--export <name>]… [--signature <name>=<in>,<in>:<out>]… [--improved] [--slice-members]`
  * (#1651): a registry root and its closure, or the union of several roots' as one library, emitted
  * to a backend: ts, llvm, native, wasm-gc, jvm, python, go or rust.
  *
@@ -12,8 +12,8 @@
  * chooses; `--signature` gives an export's types where its contract does not (WasmGC, JVM). The
  * closure is collected by following the stored links (collectClosure); a closure
  * with a hole fails with its holes, and a backend that cannot lower a construct refuses. The same
- * roots and target give the same bytes. A class keeps only the members the closure can reach
- * (DEC-EMIT-MEMBER-SLICE-001); `--keep-members` keeps every member.
+ * roots and target give the same bytes. `--slice-members` leaves out the class members the closure
+ * cannot reach (DEC-EMIT-MEMBER-SLICE-001), opt-in until a recorded benchmark shows a task it moves.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -52,7 +52,7 @@ export async function emit(
         export: { type: "string", multiple: true },
         signature: { type: "string", multiple: true },
         improved: { type: "boolean" },
-        "keep-members": { type: "boolean" },
+        "slice-members": { type: "boolean" },
       },
       allowPositionals: true,
     });
@@ -111,7 +111,7 @@ export async function emit(
       ...(chosen !== undefined ? { exports: chosen } : {}),
       ...(Object.keys(signatures).length > 0 ? { signatures } : {}),
       ...(improved !== undefined ? { substitutions: improved.map } : {}),
-      ...(parsed.values["keep-members"] === true ? { keepMembers: true } : {}),
+      ...(parsed.values["slice-members"] === true ? { sliceMembers: true } : {}),
       onMemberSlice: (slice) => {
         for (const d of slice.dropped)
           logger.log(

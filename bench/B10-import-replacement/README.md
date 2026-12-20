@@ -218,7 +218,31 @@ its check. Results: `results-linux-2026-12-20-need.json`.
 | Reduction | 6 of 9 | 3 | **miss** |
 
 uuid's `v4` needs 3 now (shave and emit have changed since 12-14). Its task calls `v4` and
-`validate`; the need roots at `v4` alone, as the 12-14 run did.
+`validate`; the need rooted at `v4` alone, as the 12-14 run did.
+
+**The need rooted at every export a task calls (2026-12-20, #2238).** The steward's answer: a task's
+need is what it asks of the package, every export it calls, as one closure (DEC-BENCH-B10-V2-001's
+sentence amended). Two tasks change: uuid's task calls `v4` and `validate`, and bcryptjs's calls
+`compare`, not `compareSync` (`calls` in `shave-emit.mjs`; each export is checked against the
+package's). Arm A is unchanged, and member slicing is off by default from this change on
+(`--slice-members`, DEC-EMIT-MEMBER-SLICE-001): it moved no task. Bars, stated before the run: the
+three, as amended. Every task and need passes its check. Results:
+`results-linux-2026-12-20-need-calls.json`.
+
+| Task | Package | Need before | Need now | Shipped |
+|---|---:|---:|---:|---:|
+| uuid-v4-generate-validate | 38 | 3 (`v4`) | **4** (`v4`, `validate`) | 5 |
+| bcrypt-verify-constant-time | 57 | 56 (`compareSync`) | **60** (`compare`) | 55 |
+
+| Bar (amended) | Needs | Now | |
+|---|---:|---:|---|
+| Never worse | 15 of 15 | 15 | holds |
+| Tight | 12 of 15 | 9 | **miss** (uuid holds again: 5 against 5) |
+| Reduction | 6 of 9 | 3 | **miss** |
+
+Tight's misses: validator (511 against 23), add-business-days (4 against 3.75), lodash's two (692
+against 100 and 20), semver's two (117 against 76 and 18). Five of the six are a module's load-time
+work that cannot be shown unobservable, or a module that is one statement.
 
 **‡ A correction (2026-12-20).** The Tight tallies of 2026-12-18 and 2026-12-20 (#2206, #2209 and
 the method calls below) were miscounted by hand, one too many each time; the per-task figures were
@@ -226,7 +250,9 @@ right. Recounted from their results files against the 2026-12-14 needs: 9 (writt
 and 9 (written 10). The passes now are verify, decode, rate-limit, parse, format, bcrypt, uuid, nanoid
 and zod.
 
-**Class members (2026-12-20, #2128, DEC-EMIT-MEMBER-SLICE-001).** Emit now leaves out a class's
+**Class members (2026-12-20, #2128, DEC-EMIT-MEMBER-SLICE-001).** Opt-in since the steward's read of
+the same day (`yakcc emit --slice-members`, `shave-emit.mjs --slice-members`): it moved no task. With
+it, emit leaves out a class's
 method, getter or setter that no reached code reads by name, where no instance or prototype of the
 class may meet a computed read with an unknown key, reflection, code outside the closure or a
 class not in the closure; anything it cannot show keeps every member. Bars, stated before the run
@@ -630,7 +656,7 @@ shaved beside its package and its function emitted. `--root export` roots it at 
 as runs before 2026-12-16 did. Set `YAKCC_SPLIT_MODULES=1` to shave each module as its statements, as the
 recorded runs do.
 
-Rooted at the task, each task also emits what it needs: the package's export it calls, as `--root
+Rooted at the task, each task also emits what it needs: every export of the package it calls (`calls`), as `--root
 export` emits it (the package shaved over its entries, in `registries/<pkg>.export`, or whole), into
 `<task>/need/closure.ts`, checked against the package's export.
 

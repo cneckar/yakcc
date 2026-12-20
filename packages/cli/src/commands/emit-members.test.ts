@@ -64,6 +64,7 @@ describe("yakcc emit: a class keeps the members the closure reads (#2128)", () =
         registry,
         [await resolveGraphRoot(registry, `members/${name}.ts#${name}`)],
         {
+          sliceMembers: true,
           onMemberSlice: (s) => {
             slices[name] = {
               dropped: s.dropped.flatMap((d) => d.members),
@@ -73,11 +74,10 @@ describe("yakcc emit: a class keeps the members the closure reads (#2128)", () =
           },
         },
       );
-      const whole = await collectClosure(
-        registry,
-        [await resolveGraphRoot(registry, `members/${name}.ts#${name}`)],
-        { keepMembers: true },
-      );
+      // Off by default (opt-in, the steward 2026-12-20): every member kept.
+      const whole = await collectClosure(registry, [
+        await resolveGraphRoot(registry, `members/${name}.ts#${name}`),
+      ]);
       return { closure, whole };
     };
     const named = await of("named");
