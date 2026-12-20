@@ -487,6 +487,26 @@ class Shared {
     return name;
   }
 
+  /**
+   * A table of constants nothing writes (C's `static const` array, raised as a local table of
+   * literals): one constant global per distinct content, where a stack array would be filled again
+   * at every call.
+   */
+  constantTable(ty: string, items: readonly string[]): string {
+    const key = `table:${ty}:${items.join(",")}`;
+    let name = this.data.get(key);
+    if (name === undefined) {
+      name = `@"d.${this.data.size}"`;
+      this.data.set(key, name);
+      const align = ty === "i128" ? 16 : ty === "double" ? 8 : 1;
+      this.data.set(
+        `\0${name}`,
+        `${name} = private unnamed_addr constant [${items.length} x ${ty}] [${items.map((x) => `${ty} ${x}`).join(", ")}], align ${align}`,
+      );
+    }
+    return name;
+  }
+
   /** The globals: each static used (and those its initializer points to), each constant datum. */
   globals(used: ReadonlySet<string>): { lines: string[]; addressed: Set<string> } {
     const out: string[] = [];
@@ -2039,8 +2059,23 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         throw new CLoweringError(`"${lbl}" of a table of no machine type`);
       const t = e.t;
       const length = (producer.get(root) as DucNode).inputs.length;
+      // A table of literals that nothing writes is constant data, not a frame filled at each call.
+      if (
+        lbl === "ArrayLiteral" &&
+        !tables.has(root) &&
+        !isWritten(root) &&
+        ins.every((v) => literalOf(resolve(v)) !== undefined)
+      )
+        tables.set(
+          root,
+          shared.constantTable(
+            t,
+            ins.map((v) => operand(v, t)),
+          ),
+        );
       const base = tableOf(root, t, length);
       if (lbl === "ArrayLiteral") {
+        if (base.startsWith("@")) return;
         ins.forEach((v, i) =>
           emit(
             `store ${t} ${operand(v, t)}, ptr ${op(`getelementptr [${length} x ${t}], ptr ${base}, i64 0, i64 ${i}`)}`,
