@@ -26,8 +26,25 @@
  *   looking. A gate that never lets go would trap a session, so it denies at most
  *   REUSE_GATE_MAX_DENIALS times per request. Each request is its own: a later request's
  *   candidates start a new gate.
+ *
+ *
+ *   Amendment, 2026-12-20 (#1667, #2223; the steward's read): the gate holds only what the
+ *   routing rule sends to the library. Code of ROUTE_LINES lines or fewer is written, not looked
+ *   up (DEC-V3-DISCOVERY-D4-001), so a write that adds that little goes through unsearched. A
+ *   write for which a search has already decided a module is still held at any size. The reason
+ *   is B3 v2 run 2 (#2089): on real pull requests with nothing to reuse, yakcc cost about 1.2×
+ *   plain, and most of the extra was turns spent on held writes. 79 of 84 holds were
+ *   "not-searched": a search of about 26 s found nothing in 43 of 54 cases, and the session then
+ *   wrote the same code, a median of 8 lines. The floor is the routing rule's number, fixed before
+ *   that run, not one fitted to it. A smaller write still gets the prompt hook's cards.
+ *   Bars, stated before it was built (#1667):
+ *   (1) B3 v2 run 3, none-class tasks: pooled cost ≤ 1.05× plain and pass rate within ±0.05,
+ *   KILL above 1.10×. This is in-sample for this change: the finding came from these tasks.
+ *   (2) B16 hard tasks, phase 6's protocol: H1 holds, and ≥ 160 of 165 sessions fetch. This
+ *   decides whether it ships.
+ *   (3) B18 small tasks: cost ≤ 1.44×.
  */
-import { codeLines } from "./code-intent.js";
+import { ROUTE_LINES, codeLines } from "./code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "./prompt-context.js";
 
 /** The first words of the gate's denial; it counts its own denials by them. */
@@ -151,6 +168,9 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
       `If you have found that it does not do what is asked, write the code with a first-line comment "// ${REUSE_GATE_NONE} <how the decided module fails>"; that write goes through.`,
     ].join(" ");
   if (specSearched) return undefined;
+  // The routing rule's floor (#1667, amendment above): code of ROUTE_LINES lines or fewer is
+  // written, not looked up, so the gate does not hold it.
+  if (codeLines(input.code) <= ROUTE_LINES) return undefined;
   // A NONE is not enough on its own (#1854, revision 6b): the shown modules were found from the
   // words of the request, so "none of these" is not "none in the library". In B18's S3 run, 14
   // of 39 sessions said NONE without any search and wrote what the registry held.
