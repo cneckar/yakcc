@@ -1144,12 +1144,11 @@ export async function collectClosure(
           (x) => x.row.graphIdentity === st.identity,
         );
         const onlyLiterals =
-          impl !== undefined &&
-          impl.graph.nodes.every(
+          impl?.graph.nodes.every(
             (n) =>
               n.kind === "literal-source" ||
               (n.kind === "op" && n.inputs.length === 0 && n.label?.startsWith("declares:")),
-          );
+          ) === true;
         if (!onlyLiterals) return true;
       }
     }
