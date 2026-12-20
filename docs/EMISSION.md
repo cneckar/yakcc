@@ -207,13 +207,18 @@ What works today:
   member read by a constant key (`(0, m.unsafeStringify)(x)`, `m.default`, through the module's
   binding of its `require`), only the writes of those keys are kept (`exports.k = …`,
   `Object.defineProperty(exports, "k", …)`), with any write whose key is not known
-  (`module.exports = …`) (#2128, ship gate `emit-exports-by-key`). A re-export TypeScript and Babel
+  (`module.exports = …`) (#2128, ship gate `emit-exports-by-key`). A statement reading the module's
+  own `exports.k` (`module.exports = exports.default`) keeps the writes of `k`. Where the record
+  names the binding the exports are (`exportsAlias`, Babel's `var o = { … }; exports.default = o;
+  module.exports = exports.default`) and that statement has no effect, it is kept with only the
+  keys read off the exports (ship gate `emit-babel-entry`). A re-export TypeScript and Babel
   write as a getter (`Object.defineProperty(exports, "k", { enumerable: true, get: function () { … } })`)
   is such a write, with no effect: the getter is defined, not run. Every read of the exports after
   one may run it, so those are effects. Any other use reads them all:
   a method call (`m.f(x)` passes `m` as `this`), unless what the exports give under `f` is a
   function whose own graph never reads `this`, found through `require` (jsonwebtoken's
-  `jwt.decode(t)`, #2128), the object passed or stored, a computed key, a
+  `jwt.decode(t)`, #2128), or through a Babel entry's object, its interop helper (known by its graph)
+  and the module's `exports.k = f` (validator's `validator.isEmail(s)`), the object passed or stored, a computed key, a
   binding reassigned, a closure capturing it. A `require` in a kept statement runs its
   module, and a statement that only requires a module (`var a = require("./b")`, nothing reading
   `a`) is kept when that module may do something as it runs (a statement with an effect in it, or
