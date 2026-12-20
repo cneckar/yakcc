@@ -3,7 +3,8 @@
 // bitwise operations, shifts, multiplication that wraps, negation, comparisons across signs,
 // remainders, mixed with doubles, Infinity and NaN beside them, a constant table, and integers of
 // every narrow kind passed to and returned from the unit's own functions, converted to the kind
-// as C converts them at the call. Each function's result as clang's.
+// as C converts them at the call; and addresses offset by them. Each function's result as clang's.
+#include <stddef.h>
 #include <stdint.h>
 
 static const unsigned char class_of[16] = {0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5};
@@ -82,4 +83,21 @@ int narrow_calls(int n) {
   unsigned r = mix(n, (unsigned)n, to_short(n), to_byte((unsigned)n), (signed char)(n * 7), (unsigned short)(n * 999));
   r ^= mix((int)big, (unsigned)(big >> 3), (short)big, (unsigned char)big, (signed char)big, (unsigned short)big);
   return (int)(r ^ (r >> 15)) + to_short(n << 4) - to_byte(r);
+}
+
+// Addresses: a pointer walked by a loop whose first carry is a count, and an address offset by a
+// size_t, and by an element's size times one.
+static void copy_back(unsigned char *d, const unsigned char *s, size_t n) {
+  while (n--) *d++ = *s++;
+}
+static long long element(const long long *p, size_t i) { return p[i] + *(p + i - 1); }
+int walk(int n) {
+  unsigned char a[16], b[16];
+  long long w[4];
+  size_t k = (size_t)(n & 15) + 1;
+  for (int i = 0; i < 16; i++) a[i] = (unsigned char)(i * 37 + n);
+  for (int i = 0; i < 4; i++) w[i] = (long long)n * (i * 1000003 - 77);
+  copy_back(b, a, k);
+  long long e = element(w, (size_t)(n & 3) | 1);
+  return b[k - 1] + (b[0] << 8) + (int)(e >> 7) + (int)e;
 }

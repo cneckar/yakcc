@@ -1360,6 +1360,17 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     "__ykBigToAddr",
   ]);
   for (const n of g.nodes) {
+    // (A loop's carries, each by its own type: its first output's need not be a number.)
+    if (n.kind === "loop") {
+      const rec = n.loop as DucLoop;
+      rec.carry.forEach((c, i) => {
+        const from = [resolve(n.inputs[i] as ValueId), resolve(rec.next[i] as ValueId)];
+        if (types.get(c) === "double") derived.set(c, { how: "all", from });
+        const o = n.outputs[i] as ValueId;
+        if (types.get(o) === "double") derived.set(o, { how: "all", from: [c] });
+      });
+      continue;
+    }
     const out = n.outputs[0] as ValueId | undefined;
     if (out === undefined || types.get(out) !== "double") continue;
     const ins = (n.inputs as ValueId[]).map(resolve);
@@ -1383,15 +1394,6 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       derived.set(out, { how: lbl, from: ins });
     else if (n.kind === "op" && lbl === ",")
       derived.set(out, { how: "all", from: [ins[ins.length - 1] as ValueId] });
-    if (n.kind === "loop") {
-      const rec = n.loop as DucLoop;
-      rec.carry.forEach((c, i) => {
-        const from = [resolve(n.inputs[i] as ValueId), resolve(rec.next[i] as ValueId)];
-        if (types.get(c) === "double") derived.set(c, { how: "all", from });
-        const o = n.outputs[i] as ValueId;
-        if (types.get(o) === "double") derived.set(o, { how: "all", from: [c] });
-      });
-    }
   }
   /** The numbers that are addresses: those a seed reaches, less those a source of is not one. */
   const addrs = new Set<ValueId>(seeds);
@@ -1435,7 +1437,8 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   // reads it as a number. Proven: a bitwise operation's result, `__ykI32Mul`'s, a narrow load's;
   // the sum or difference of two such, below 2^53 by its bits (exact in 64 bits, and never -0); and
   // a variable, a join, a select or a sequence every source of which is one or an integer literal.
-  // Not a product, a negation (both can be -0), a quotient, a parameter or another call's result.
+  // a product of one such by a positive integer literal (never -0). Not another product, a negation
+  // (both can be -0), a quotient, a parameter or another call's result.
   const INT_LEAVES = new Set(["__ykI32Mul", "__ykBigToU32", "__ykBigToI32"]);
   const INT_OPS = new Set(["|", "&", "^", "<<", ">>", ">>>", "~"]);
   const intLiteral = (v: ValueId): bigint | undefined => {
@@ -1470,6 +1473,11 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     } else if (n.kind === "op" && INT_OPS.has(lbl)) intSeeds.add(out);
     else if (n.kind === "op" && (lbl === "+" || lbl === "-") && ins.length === 2) {
       if (bitsOfValue(out) <= 53) intDerived.set(out, ins);
+    } else if (n.kind === "op" && lbl === "*" && ins.length === 2) {
+      // (By a positive integer literal: never -0, as an integer is not.)
+      const k = ins.map((x) => intLiteral(x));
+      if (bitsOfValue(out) <= 53 && k.some((x) => x !== undefined && x > 0n))
+        intDerived.set(out, ins);
     } else if (n.kind === "op" && lbl === ",")
       intDerived.set(out, [ins[ins.length - 1] as ValueId]);
   }
@@ -1607,6 +1615,34 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     const n = numberLiteral(literalOf(v) ?? "");
     if (n !== undefined && Number.isInteger(n)) return BigInt(n).toString();
     return op(`fptosi double ${operand(v, "double")} to i64`);
+  };
+  /**
+   * An address's offset as an `i64`. One that is a C integer made a number (`__ykBigToF64` of a
+   * 64-bit one), or such a one times a positive integer literal (an element's size), is that
+   * integer, or its product in 64 bits, as C's pointer arithmetic has it: the number differs from
+   * it only past 2^53, where neither sum is an address.
+   */
+  const offsetBits = (v0: ValueId): string => {
+    const v = resolve(v0);
+    const integer = (x: ValueId): string | undefined => {
+      const from = wide(x) ? undefined : producer.get(x);
+      const ins = (from?.inputs as ValueId[] | undefined)?.map(resolve) ?? [];
+      return from?.kind === "op" &&
+        from.label === "CallExpression" &&
+        leafOf.get(ins[0] as ValueId) === "__ykBigToF64"
+        ? op(`trunc i128 ${operand(ins[1] as ValueId, "i128")} to i64`)
+        : undefined;
+    };
+    const big = integer(v);
+    if (big !== undefined) return big;
+    const from = wide(v) ? undefined : producer.get(v);
+    if (from?.kind === "op" && from.label === "*" && from.inputs.length === 2) {
+      const [a, b] = (from.inputs as ValueId[]).map(resolve) as [ValueId, ValueId];
+      const [x, k] = intLiteral(b) !== undefined ? [a, intLiteral(b)] : [b, intLiteral(a)];
+      const xBits = integer(x);
+      if (k !== undefined && k > 0n && xBits !== undefined) return op(`mul i64 ${xBits}, ${k}`);
+    }
+    return addressBits(v);
   };
   const set = (v: ValueId, r: string): void => {
     const t = types.get(v);
@@ -2457,13 +2493,19 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       // An address and an integer: exact as integers, as it is as numbers below 2^53.
       const [a, b] = (ins as [ValueId, ValueId]).map(resolve) as [ValueId, ValueId];
       const [p, k] = addrs.has(a) ? [a, b] : [b, a];
-      setBits(out, op(`${lbl === "+" ? "add" : "sub"} i64 ${addressBits(p)}, ${addressBits(k)}`));
+      setBits(out, op(`${lbl === "+" ? "add" : "sub"} i64 ${addressBits(p)}, ${offsetBits(k)}`));
       return;
     }
     if (ints.has(out) && (lbl === "+" || lbl === "-")) {
       // Two integers: their sum in 64 bits, which is the number's (below 2^53 by its bits).
       const [a, b] = ins as [ValueId, ValueId];
       setBits(out, op(`${lbl === "+" ? "add" : "sub"} i64 ${addressBits(a)}, ${addressBits(b)}`));
+      return;
+    }
+    if (ints.has(out) && lbl === "*") {
+      // An integer by a positive literal: exact in 64 bits, as below 2^53 by its bits.
+      const [a, b] = ins as [ValueId, ValueId];
+      setBits(out, op(`mul i64 ${addressBits(a)}, ${addressBits(b)}`));
       return;
     }
     const bitwise: Record<string, string> = { "&": "and", "|": "or", "^": "xor" };

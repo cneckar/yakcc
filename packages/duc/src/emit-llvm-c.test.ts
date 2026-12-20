@@ -224,7 +224,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     // (An integer of a narrow C kind is an i64 in the atoms' own calling convention: no double
     // is made of it for a call, on either side, and none is in a function only of integers.)
     const fn = (name: string): string => {
-      const at = d.m.ir.indexOf(`define internal i64 @"c.${name}"(`);
+      const at = d.m.ir.search(new RegExp(`define internal \\w+ @"c\\.${name}"\\(`));
       expect(at).toBeGreaterThanOrEqual(0);
       return d.m.ir.slice(at, d.m.ir.indexOf("\n}\n", at));
     };
@@ -234,6 +234,10 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     // (Of a value computed: a constant's conversion is folded when the module compiles.)
     for (const name of ["mix__freestanding_integers", "hash_mix", "narrow_calls"])
       expect(fn(name)).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|__ykc_toint32/);
+    // (An address is an address: walked by a loop counted by a size_t, and offset by a size_t and
+    // an element's size times one, no number is made an address.)
+    for (const name of ["copy_back__freestanding_integers", "element__freestanding_integers"])
+      expect(fn(name)).not.toMatch(/fptosi double %/);
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
