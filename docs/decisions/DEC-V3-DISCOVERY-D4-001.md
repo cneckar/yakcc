@@ -318,10 +318,17 @@ What a session does use is what it is already doing: it calls `yakcc_find_module
 
 **The bars, posted on #1667 before the change was built** (bar 2's baseline corrected there before any run):
 1. **B3 v2 run 3**, none-class tasks: pooled cost ≤ 1.05× plain, with the pass rate within ±0.05. **KILL** if it stays above 1.10×. Run 3 is reported as **in-sample for this change**: the change was proposed from run 2's rows on the same tasks.
-2. **No loss where reuse works.** B16 hard tasks, phase 6's protocol: H1 still holds, and at least 149 of 165 sessions fetch a module (phase 6: 154; 160 is reported beside it). A miss here means the change does not ship, whatever B3 v2 says.
+2. **No loss where reuse works.** B16 hard tasks, phase 6's protocol: H1 still holds, and at least 160 of 165 sessions fetch a module, as the steward's rule below states it. (Phase 6 itself had 154 fetching; the proposal's baseline of 165 was a misread, corrected on #1667 before any run, and 149 is reported beside 160.)
 3. **B18 small tasks:** cost no higher than the last recorded 1.44×.
+4. **A small job still takes the module it is shown** (added by the steward on #1667, 2026-12-20, before B18 ran): B18's S3 job rate ≥ 0.70 and H1 ≥ 0.95, its registered bars, on the pooled runs that measure the small tasks' cost, with S3 scored as in r1854n/o. Revision 8 had S3 at 0.78. This is what the 12-11 decision protected.
 
-B16 and B18 are the out-of-sample checks. The results will be added here.
+**The rule, fixed by the steward for the owner before any of the four results:**
+- **Ships** (this revision becomes the record and "pending" is removed) if B16 holds H1 with ≥ 160 of 165 sessions fetching, B18 S3 ≥ 0.70 and H1 ≥ 0.95, B18 small tasks ≤ 1.44×, and B3 v2's none-class cost comes down (≤ 1.05× is the bar; between 1.05× and 1.10× it ships as an improvement, with the bar reported as missed).
+- **Reverted in one pull request, the same day,** if B16's fetch count or B18's S3 misses: the floor then costs the reuse it was meant to make cheaper, and the 12-11 decision was right.
+- **Killed as a lever** (reverted, and the next proposal is the dearer turns) if B3 v2 stays above 1.10×.
+- B3 v2 run 3 is in-sample and is reported as such. B16 and B18 decide.
+
+The results will be added here.
 
 ## Changing this
 
