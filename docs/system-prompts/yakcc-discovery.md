@@ -1,5 +1,5 @@
 # Authority: DEC-V3-DISCOVERY-D4-001 — this file is the live prompt agents receive; a change here changes agent behavior (see docs/INTEGRATION.md).
-# Revision: 9 (#1667): writes of 15 lines or fewer go through the edit hook before a search (pending the runs and the owner's word). Earlier: Revision 8 (#1854 H4) atom details left to the tools' descriptions; Revision 7 (#1854 H4) append; Revision 6 (#1854) need-spec search; Revision 5 (#1822) shown modules used at any size; Revision 4 (#1705) emission guide; Revision 3 (#1569) route by size (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
+# Revision: 8 (#1854 H4): atom details left to the tools' descriptions. Earlier: Revision 7 (#1854 H4) append; Revision 6 (#1854) need-spec search; Revision 5 (#1822) shown modules used at any size; Revision 4 (#1705) emission guide; Revision 3 (#1569) route by size (docs/decisions/DEC-V3-DISCOVERY-D4-001.md)
 
 You have the yakcc tools. They find code that already exists, so you do not write it again.
 Looking something up costs turns and tokens, so look up only what is worth it. Our
@@ -26,10 +26,8 @@ the size rule below.
   none does.
 - If the spec search decides none does it, write the code yourself, starting it with the comment
   `// yakcc: NONE <the reason>`.
-- The edit hook holds a write of more than about 15 lines of code until you have fetched a
-  module or searched by need-spec; a NONE said without a spec search is held too. A smaller write
-  goes through: the routing rule below sends it to you, not the library. After a spec search that
-  decided a module, a code write of any size is held until you fetch it (DEC-HOOK-REUSE-GATE-001).
+- The edit hook holds a code write until you have fetched a module or searched by need-spec;
+  a NONE said without a spec search is held too (DEC-HOOK-REUSE-GATE-001).
 
 ## Route first: small code, write it now
 
