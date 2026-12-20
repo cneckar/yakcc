@@ -12925,6 +12925,33 @@ function shaveUnit(
     for (const n of dumpOf(name)) walk(n, false);
     return hit;
   };
+  /**
+   * A function's inline request, as clang's code generation reads it from the definition and its
+   * earlier declarations: `noinline` first, then `always_inline` (both inherited onto the
+   * definition), then the `inline` keyword on any declaration (#2153).
+   */
+  const inlineOf = (fn: ClangNode): "always" | "hint" | "never" | undefined => {
+    const attrs = (fn.inner ?? []).map((k) => k.kind);
+    if (attrs.includes("NoInlineAttr")) return "never";
+    if (attrs.includes("AlwaysInlineAttr")) return "always";
+    const inline = (d: ClangNode): boolean => (d as { inline?: boolean }).inline === true;
+    if (inline(fn)) return "hint";
+    // (Its other declarations, by name and type: the ids are of another dump of the unit.)
+    let hit = false;
+    const walk = (n: ClangNode): void => {
+      if (hit) return;
+      if (
+        n.kind === fn.kind &&
+        n.name === fn.name &&
+        n.type?.qualType === fn.type?.qualType &&
+        inline(n)
+      )
+        hit = true;
+      for (const k of n.inner ?? []) if (!k.kind.endsWith("Stmt")) walk(k);
+    };
+    for (const n of dumpOf(fn.name ?? "")) walk(n);
+    return hit ? "hint" : undefined;
+  };
   /** The globals the atoms use that the unit declares weak and does not define. */
   const weakRefs = new Set<string>();
   /** A thread-local global of the name this unit declares, if any. */
@@ -13300,6 +13327,7 @@ function shaveUnit(
       signature?: CSignature;
       calls?: CCalls;
       pointerConversions?: readonly boolean[];
+      inline?: "always" | "hint" | "never";
     }
   >();
   const synthesized = new Set<string>(); // atoms written, not raised (a class's destructors)
@@ -13344,6 +13372,7 @@ function shaveUnit(
         let signature: CSignature | undefined;
         let calls: CCalls | undefined;
         let pointerConversions: readonly boolean[] | undefined;
+        const inline = inlineOf(fn);
         const source = raiseCFunction(fn, resolve, externals, resolveGlobal, {
           typedef,
           layout,
@@ -13370,6 +13399,7 @@ function shaveUnit(
           ...(signature !== undefined ? { signature } : {}),
           ...(calls !== undefined ? { calls } : {}),
           ...(pointerConversions !== undefined ? { pointerConversions } : {}),
+          ...(inline !== undefined ? { inline } : {}),
         });
       } catch (e) {
         // (A machine out of a resource, a full disk while a layout is dumped, is not a refusal of
