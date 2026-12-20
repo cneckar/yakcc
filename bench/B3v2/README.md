@@ -99,6 +99,8 @@ Run 2 used the fixed product (#2200, #2201) and the fixed scoring. Each reposito
   - **A task's target test files run by path,** with the runner that owns each one: the nearest vitest or jest config, or the test script that calls one, above the file. A file no runner claims, such as a playwright spec, falls back to the test command as before. Each run's runner, directory, files and exit code are kept in the row (`check.byPath`). `--preflight --task <owner/name#N> --out <file>` tries it on unchanged trees: on one task each of excalidraw, reactive-resume, next-ai-draw-io and cal.diy it ran the pull request's own test file, which failed on an assertion each time, as it should before the change (`step5/run3-bypath-check.jsonl`).
   - **A setup error is retried once, then the run stops.** A setup error is a failure before the model starts. Both attempts go to `setup-errors.jsonl` beside the results, never into them, and the process exits 2.
 
+**Run 3: stopped, no result** (#1667, 12-20). Run 3 started for the reuse gate's small-write floor (PR 2223) with the scoring fixes above. It stopped after 3 excalidraw task pairs (#13020, #13013, #13008; both arms failed each one), when cal.diy #30546's install failed twice before the model started (`results/run3/setup-errors.jsonl`, most likely the disk). The floor was reverted the same day on B16's miss, and the steward ruled not to restart the run. Its 6 rows are in `results/run3/` and count toward nothing.
+
 **Where the 1.2× goes** (the steward's order on #1667, 12-20; from run 2's own rows, no new sessions): `node harness/cost-split.cjs`.
 
 **Run notes:**

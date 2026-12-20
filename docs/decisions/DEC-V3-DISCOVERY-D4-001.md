@@ -337,11 +337,13 @@ What a session does use is what it is already doing: it calls `yakcc_find_module
 | 3. B18 small tasks, pooled over r1667a–c | 1.30× | 1.43× | held (≤ 1.44×) |
 | 4. B18 S3 job, large and medium | 0.77 (69 of 90) | 0.78 | held (≥ 0.70) |
 | 4. B18 H1 | 0.99 | 0.94 | held (≥ 0.95) |
-| 1. B3 v2 run 3 | not finished at the revert | 1.17× / 1.22× | reported on #1667 when it ends (in-sample) |
+| 1. B3 v2 run 3 | stopped after 3 task pairs, no result | 1.17× / 1.22× | not restarted (the steward, #1667) |
 
 - On B16, 19 of 165 sessions failed, against phase 6's 12, all on the edge inputs phases 5 and 6 already failed on. Most of the difference is coerce-version: 8 of 15 passed, against 13. Searches barely moved (93 against 91).
 - So the run does not show how the floor would cost those sessions. 19 against 12 is within what two runs of one product can differ by, but the bar was stated before the run and it missed.
 - On B18, the floor did what it was for: the small tasks were cheaper (iso-utc-string 1.85× → 1.13×), and a small job still took the module it was shown.
+- B18's small-task cost fell from 1.43× to 1.30× with S3 unchanged, so the gate's hold on small writes is real cost with no reuse behind it. The harm is on tasks where the code is long and the session wrote it instead of fetching. That is not a reason to try a variant of the floor now.
+- B3 v2 run 3 stopped after 3 task pairs (excalidraw #13020, #13013 and #13008; both arms failed on all three). cal.diy's install then failed twice before the model started, and the run stopped as its rule says, most likely on disk. The steward ruled on #1667 not to restart it once the floor was reverted: it has no result. Its rows are in `bench/B3v2/results/run3/`.
 
 ## Changing this
 
