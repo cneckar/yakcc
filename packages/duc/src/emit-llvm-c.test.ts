@@ -236,8 +236,18 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
       expect(fn(name)).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|__ykc_toint32/);
     // (An address is an address: walked by a loop counted by a size_t, and offset by a size_t and
     // an element's size times one, no number is made an address.)
-    for (const name of ["copy_back__freestanding_integers", "element__freestanding_integers"])
+    for (const name of [
+      "copy_back__freestanding_integers",
+      "element__freestanding_integers",
+      "units__freestanding_integers",
+    ])
       expect(fn(name)).not.toMatch(/fptosi double %/);
+    // (A product by a literal is an integer only where it is one: past 2^53 by its bits, or by 0,
+    // which makes -0 of a negative number, it is a double's.)
+    for (const name of ["wide_product", "zero_product"]) {
+      expect(fn(name)).toMatch(/fmul double/);
+      expect(fn(name)).not.toMatch(/mul i64/);
+    }
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
