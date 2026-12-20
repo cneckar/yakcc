@@ -256,7 +256,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
       /^define internal i64 @"c\.span__freestanding_integers"\(i64 %p0, i64 %p1\)/,
     );
     expect(fn("fold64__freestanding_integers")).toMatch(
-      /\(i64 %p0, i64 %p1\)[^]*zext i64 %p0 to i128[^]*sext i64 %p1 to i128/,
+      /\(i64 %p0, i64 %p1\)[\s\S]*zext i64 %p0 to i128[\s\S]*sext i64 %p1 to i128/,
     );
     expect(fn("span__freestanding_integers")).not.toMatch(/sitofp|fsub|fptosi/);
     expect(d.m.ir).toMatch(/constant \[8 x i32\] \[i32 16, i32 32, i32 48, i32 -294967296,/);
