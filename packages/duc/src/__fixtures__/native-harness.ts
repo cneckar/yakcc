@@ -197,6 +197,126 @@ const NOLIBC_CFLAGS = [
 ];
 
 /**
+ * The runtime as `harness` links it, for a test that links its own C harness on x86-64 (#2153): with
+ * no C library under YK_NOLIBC=1, and then shaved under YAKCC_SHAVED_RUNTIME=1 too.
+ */
+export function harnessRuntime(): Uint8Array {
+  return compileRuntime({ cflags: NOLIBC ? NOLIBC_CFLAGS : [] });
+}
+
+/**
+ * The top of such a test's C harness: the C library's headers, or under YK_NOLIBC=1 the declarations
+ * of what the runtime defines for itself (nolibc.h), which has no scanf. So the harness reads its
+ * input with these two, on fgetc, either way: a word (skipping blanks before it, and taking the one
+ * blank after it), and an unsigned decimal word. Each returns 0 at the end of the input.
+ */
+export const C_PRELUDE = `${
+  NOLIBC
+    ? `#include <stddef.h>
+#include <stdint.h>
+typedef struct FILE FILE; extern FILE *stdin, *stdout, *stderr;
+int fgetc(FILE *); int fputc(int, FILE *); int fflush(FILE *);
+size_t strlen(const char *); int strcmp(const char *, const char *);
+void *memcpy(void *, const void *, size_t); void *memset(void *, int, size_t);
+void *malloc(size_t); void free(void *); void exit(int); void abort(void);
+/* printf and fprintf here, on fputc: %s %c %d %u %llu and %%, the ones these harnesses use. Not the
+   runtime's: the shaved runtime exports no variadic function and reads no C caller's va_list yet
+   (#2225). Any other conversion is written as "<bad format>", so a test sees it. */
+static void __attribute__((unused)) h_digits(FILE *f, unsigned long long u, int neg) {
+  char d[24];
+  int n = 0;
+  do d[n++] = (char)('0' + u % 10); while ((u /= 10) != 0);
+  if (neg) fputc('-', f);
+  while (n > 0) fputc(d[--n], f);
+}
+static int __attribute__((unused)) h_fprintf(FILE *f, const char *fmt, ...) {
+  __builtin_va_list ap;
+  __builtin_va_start(ap, fmt);
+  for (const char *p = fmt; *p; p++) {
+    if (*p != '%') { fputc(*p, f); continue; }
+    p++;
+    if (*p == '%') fputc('%', f);
+    else if (*p == 'c') fputc(__builtin_va_arg(ap, int), f);
+    else if (*p == 's') for (const char *x = __builtin_va_arg(ap, const char *); *x; x++) fputc(*x, f);
+    else if (*p == 'd') { int v = __builtin_va_arg(ap, int); h_digits(f, v < 0 ? 0u - (unsigned)v : (unsigned)v, v < 0); }
+    else if (*p == 'u') h_digits(f, __builtin_va_arg(ap, unsigned), 0);
+    else if (p[0] == 'l' && p[1] == 'l' && p[2] == 'u') { h_digits(f, __builtin_va_arg(ap, unsigned long long), 0); p += 2; }
+    else { for (const char *x = "<bad format>"; *x; x++) fputc(*x, f); break; }
+  }
+  __builtin_va_end(ap);
+  return 0;
+}
+#define fprintf h_fprintf
+#define printf(...) h_fprintf(stdout, __VA_ARGS__)`
+    : `#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>`
+}
+/* A number as text, for printf's %s: its integer digits when it is one, else "non-integer"
+   (nolibc.h's printf has no %g, and every number these harnesses print is an integer). */
+static const char *__attribute__((unused)) h_num(double v) {
+  static char bufs[8][32];
+  static unsigned next = 0;
+  char *b = bufs[next++ % 8];
+  if (!(v == v && v > -9.0e18 && v < 9.0e18 && (double)(long long)v == v)) return "non-integer";
+  long long x = (long long)v;
+  unsigned long long u = x < 0 ? 0ull - (unsigned long long)x : (unsigned long long)x;
+  char d[24];
+  int n = 0, i = 0;
+  do d[n++] = (char)('0' + u % 10); while ((u /= 10) != 0);
+  if (x < 0) b[i++] = '-';
+  while (n > 0) b[i++] = d[--n];
+  b[i] = 0;
+  return b;
+}
+static int __attribute__((unused)) h_blank(int c) { return c == ' ' || c == '\\n' || c == '\\t' || c == '\\r'; }
+static int __attribute__((unused)) h_word(char *b, int cap) {
+  int c, n = 0;
+  do c = fgetc(stdin); while (h_blank(c));
+  if (c < 0) return 0;
+  for (; c >= 0 && !h_blank(c); c = fgetc(stdin)) if (n < cap - 1) b[n++] = (char)c;
+  b[n] = 0;
+  return 1;
+}
+static int __attribute__((unused)) h_uint(unsigned *v) {
+  char b[24];
+  if (!h_word(b, sizeof b)) return 0;
+  unsigned x = 0;
+  for (const char *p = b; *p; p++) {
+    if (*p < '0' || *p > '9') return 0;
+    x = x * 10 + (unsigned)(*p - '0');
+  }
+  *v = x;
+  return 1;
+}
+`;
+
+/**
+ * Link such a harness in `dir` (its C sources and objects, with any -D flags, in `args`) into `run`:
+ * as before with the C library, or under YK_NOLIBC=1 with none, as `harness` links.
+ */
+export function linkHarness(dir: string, args: readonly string[]) {
+  return spawnSync(
+    "cc",
+    NOLIBC
+      ? [
+          ...NOLIBC_CFLAGS,
+          "-nostdlib",
+          "-static",
+          "-no-pie",
+          ...libgccFlags("x86_64-linux"),
+          ...args,
+          "-lgcc",
+          "-o",
+          "run",
+        ]
+      : [...args, "-lm", "-o", "run"],
+    { cwd: dir },
+  );
+}
+
+/**
  * The module and the runtime linked into a harness for the target. The harness reads each call's
  * arguments and writes its result, one line each; a call that throws ends the run with the error.
  */

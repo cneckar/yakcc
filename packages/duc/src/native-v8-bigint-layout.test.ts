@@ -10,14 +10,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { canRun } from "./__fixtures__/native-harness.js";
-import { compileRuntime } from "./native.js";
+import { C_PRELUDE, canRun, harnessRuntime, linkHarness } from "./__fixtures__/native-harness.js";
 import { V8_INSTANCE_TYPE, V8_LAYOUT, V8_ROOT_INDEX, V8_TAGGING } from "./v8-layout.js";
 
-const HARNESS = `#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
-typedef uint64_t yk;
+const HARNESS = `${C_PRELUDE}typedef uint64_t yk;
 yk yk_string_utf8(const char *, uint64_t);
 yk yk_number(double);
 yk yk_add(yk, yk);
@@ -60,9 +56,9 @@ describe("the native runtime's BigInts are V8's (#1563)", () => {
     () => {
       const dir = mkdtempSync(join(tmpdir(), "yakcc-v8-bigint-"));
       try {
-        writeFileSync(join(dir, "yk.o"), compileRuntime());
+        writeFileSync(join(dir, "yk.o"), harnessRuntime());
         writeFileSync(join(dir, "h.c"), HARNESS);
-        const cc = spawnSync("cc", ["h.c", "yk.o", "-lm", "-o", "run"], { cwd: dir });
+        const cc = linkHarness(dir, ["h.c", "yk.o"]);
         expect(cc.stderr.toString()).toBe("");
         const run = spawnSync(join(dir, "run"), [], { input: "" });
         expect(run.stderr.toString()).toBe("");

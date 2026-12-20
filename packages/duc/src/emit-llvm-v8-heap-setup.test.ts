@@ -16,7 +16,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { type Fn, link } from "./__fixtures__/c-link.js";
-import { canRun, decode } from "./__fixtures__/native-harness.js";
+import {
+  C_PRELUDE,
+  canRun,
+  decode,
+  harnessRuntime,
+  linkHarness,
+} from "./__fixtures__/native-harness.js";
 import { V8_HEAP_SETUP } from "./__fixtures__/v8-heap-setup-library.js";
 import {
   V8_HEAP_SETUP_ATOM_SOURCES,
@@ -27,7 +33,7 @@ import { V8_READ_ONLY_SNAPSHOT_SETUP } from "./atoms/v8-read-only-snapshot.js";
 import { emitNativeModules } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { withStatics } from "./native-statics.js";
-import { compileObject, compileRuntime } from "./native.js";
+import { compileObject } from "./native.js";
 import { type StaticDef, createCMemory, createCSystem } from "./raise-c.js";
 import { V8_INSTANCE_TYPE, V8_ISOLATE, V8_LAYOUT, V8_ROOT_INDEX } from "./v8-layout.js";
 import {
@@ -149,10 +155,7 @@ const DRIVER = `export function f(): unknown {
   return [out, madeMetas, [size, same, ...types]];
 }`;
 
-const HARNESS = `#include <stdio.h>
-#include <stdint.h>
-#include <string.h>
-typedef uint64_t yk;
+const HARNESS = `${C_PRELUDE}typedef uint64_t yk;
 yk yk_read(FILE *); void yk_write(FILE *, yk);
 yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);
 extern yk ENTRY(void);
@@ -189,13 +192,9 @@ function runModule(
     join(dir, "m.o"),
     compileObject({ ir: irParts.join("\n"), irFile, symbol: "", params: [], result: "i64" }),
   );
-  writeFileSync(join(dir, "yk.o"), compileRuntime());
+  writeFileSync(join(dir, "yk.o"), harnessRuntime());
   writeFileSync(join(dir, "h.c"), HARNESS);
-  const cc = spawnSync(
-    "cc",
-    [`-DENTRY=${symbols["heap.js"]}`, "h.c", "m.o", "yk.o", "-lm", "-o", "run"],
-    { cwd: dir },
-  );
+  const cc = linkHarness(dir, [`-DENTRY=${symbols["heap.js"]}`, "h.c", "m.o", "yk.o"]);
   if (cc.status !== 0) throw new Error(cc.stderr.toString());
   const run = spawnSync(join(dir, "run"), [], { input: "", maxBuffer: 1 << 26 });
   if (run.status !== 0) throw new Error(`the run failed (${run.status}): ${run.stderr}`);

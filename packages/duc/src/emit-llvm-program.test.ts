@@ -15,27 +15,32 @@ import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { canonicalizeText } from "../../contracts/src/canonicalize.js";
 import { contractId } from "../../contracts/src/contract-id.js";
-import { canRun, decode, encode, same } from "./__fixtures__/native-harness.js";
+import {
+  C_PRELUDE,
+  canRun,
+  decode,
+  encode,
+  harnessRuntime,
+  linkHarness,
+  same,
+} from "./__fixtures__/native-harness.js";
 import { buildProgram } from "./build.js";
 import { emitNativeModules } from "./emit-llvm-boxed.js";
-import { compileObject, compileRuntime } from "./native.js";
+import { compileObject } from "./native.js";
 import { programRecord } from "./program.js";
 
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "yakcc-program-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
-const HARNESS = `#include <stdio.h>
-#include <stdint.h>
-#include <string.h>
-typedef uint64_t yk;
+const HARNESS = `${C_PRELUDE}typedef uint64_t yk;
 yk yk_read(FILE *); void yk_write(FILE *, yk);
 yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);
 extern yk ENTRY(void);
 int main(void) {
   yk exports = ENTRY();
   char member[128]; unsigned argc;
-  while (scanf("%127s %u", member, &argc) == 2) {
+  while (h_word(member, sizeof member) && h_uint(&argc)) {
     yk argv[8];
     for (unsigned i = 0; i < argc; i++) argv[i] = yk_read(stdin);
     yk_write(stdout, yk_call_method(exports, member, strlen(member), argc, argv));
@@ -55,15 +60,9 @@ function nativeProgram(
   const dir = join(work, name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "p.o"), compileObject({ ir, symbol: "", params: [], result: "i64" }));
-  writeFileSync(join(dir, "yk.o"), compileRuntime());
+  writeFileSync(join(dir, "yk.o"), harnessRuntime());
   writeFileSync(join(dir, "h.c"), HARNESS);
-  const cc = spawnSync(
-    "cc",
-    [`-DENTRY=${symbols[program.entry]}`, "h.c", "p.o", "yk.o", "-lm", "-o", "run"],
-    {
-      cwd: dir,
-    },
-  );
+  const cc = linkHarness(dir, [`-DENTRY=${symbols[program.entry]}`, "h.c", "p.o", "yk.o"]);
   if (cc.status !== 0) throw new Error(cc.stderr.toString());
   return (calls) => {
     const input = calls.map(([m, a]) => `${m} ${a.length} ${a.map(encode).join(" ")}`).join("\n");

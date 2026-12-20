@@ -15,7 +15,14 @@ import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { type Fn, link } from "./__fixtures__/c-link.js";
 import { shaveMusl } from "./__fixtures__/c-musl.js";
-import { canRun, decode, encode } from "./__fixtures__/native-harness.js";
+import {
+  C_PRELUDE,
+  canRun,
+  decode,
+  encode,
+  harnessRuntime,
+  linkHarness,
+} from "./__fixtures__/native-harness.js";
 import { v8BuiltinLeavesSource } from "./__fixtures__/v8-builtin-leaves.js";
 import { V8_HEAP_SETUP, v8HeapSetupArgs } from "./__fixtures__/v8-heap-setup-library.js";
 import {
@@ -26,7 +33,7 @@ import {
 import { emitNativeModules } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { withStatics } from "./native-statics.js";
-import { compileObject, compileRuntime } from "./native.js";
+import { compileObject } from "./native.js";
 import { type StaticDef, createCMemory, createCSystem, shaveCUnit } from "./raise-c.js";
 import { type TfGraph, turbofanToCpp } from "./raise-turbofan.js";
 
@@ -214,10 +221,7 @@ function runRaised(fns: string[], args: number[][]): (number | boolean)[] {
   return (env.go as Fn)(fns, args) as (number | boolean)[];
 }
 
-const HARNESS = `#include <stdio.h>
-#include <stdint.h>
-#include <string.h>
-typedef uint64_t yk;
+const HARNESS = `${C_PRELUDE}typedef uint64_t yk;
 yk yk_read(FILE *); void yk_write(FILE *, yk);
 yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);
 extern yk ENTRY(void);
@@ -252,13 +256,9 @@ function runNative(fns: string[], args: number[][]): (number | boolean)[] {
     join(dir, "m.o"),
     compileObject({ ir, irFile, symbol: "", params: [], result: "i64" }),
   );
-  writeFileSync(join(dir, "yk.o"), compileRuntime());
+  writeFileSync(join(dir, "yk.o"), harnessRuntime());
   writeFileSync(join(dir, "h.c"), HARNESS);
-  const cc = spawnSync(
-    "cc",
-    [`-DENTRY=${symbols["builtins.js"]}`, "h.c", "m.o", "yk.o", "-lm", "-o", "run"],
-    { cwd: dir },
-  );
+  const cc = linkHarness(dir, [`-DENTRY=${symbols["builtins.js"]}`, "h.c", "m.o", "yk.o"]);
   if (cc.status !== 0) throw new Error(cc.stderr.toString());
   const run = spawnSync(join(dir, "run"), [], {
     input: `${encode(fns)}\n${encode(args)}\n`,
