@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a CommonJS module does at load, shown from its sources (#2128, the load-time purity proof
+// for validator): Babel's interop helpers on a module whose exports can have no accessor, a loop
+// filling the module's own literal tables, built-ins on literals and computed strings, and the
+// binding the exports are. Refused, not guessed: a helper on a module with an accessor, a RegExp
+// that throws, an environment read and a call of a module function stay effects.
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { moduleImplementations } from "./root-graphs.js";
+
+const INTEROP =
+  "function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }";
+const WILDCARD =
+  'function _interopRequireWildcard(e, t) { if ("function" == typeof WeakMap) var r = new WeakMap(), n = new WeakMap(); return (_interopRequireWildcard = function _interopRequireWildcard(e, t) { if (!t && e && e.__esModule) return e; var o, i, f = { __proto__: null, default: e }; if (null === e || "object" != _typeof(e) && "function" != typeof e) return f; if (o = t ? n : r) { if (o.has(e)) return o.get(e); o.set(e, f); } for (var _t in e) "default" !== _t && {}.hasOwnProperty.call(e, _t) && ((i = (o = Object.defineProperty) && Object.getOwnPropertyDescriptor(e, _t)) && (i.get || i.set) ? o(f, _t, i) : f[_t] = e[_t]); return f; })(e, t); }';
+const TYPEOF =
+  'function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }';
+
+const FILES: Record<string, string> = {
+  // A clean module: its exports can have no accessor. Its tables are filled at load.
+  "clean.js": [
+    '"use strict";',
+    'Object.defineProperty(exports, "__esModule", { value: true });',
+    "exports.default = f;",
+    "var table = exports.table = { a: /^a$/, b: /^b$/ };",
+    "var extra = exports.extra = ['x', 'y'];",
+    "for (var key, i = 0; i < extra.length; i++) {",
+    '  key = "a-".concat(extra[i]);',
+    "  table[key] = table.a;",
+    "}",
+    "var keys = exports.keys = Object.keys(table);",
+    "var codes = new Set(['AA', 'BB']);",
+    "var part = '(a)|' + '(b)';",
+    'var seg = "[0-9]";',
+    'var re = new RegExp("^".concat(seg, "+$"));',
+    'var re2 = new RegExp("(".concat(re.source, ")?"));',
+    "function f(s) { return codes.has(s) || re2.test(s) || part.length > 0; }",
+    "",
+  ].join("\n"),
+  // Its exports get a getter: reading them may run code.
+  "getter.js": [
+    '"use strict";',
+    'Object.defineProperty(exports, "x", { enumerable: true, get: function () { return 1; } });',
+    "",
+  ].join("\n"),
+  "user.js": [
+    '"use strict";',
+    TYPEOF,
+    'Object.defineProperty(exports, "__esModule", { value: true });',
+    "exports.default = void 0;",
+    'var _clean = _interopRequireDefault(require("./clean.js"));',
+    'var _wild = _interopRequireWildcard(require("./clean.js"));',
+    'var _getter = _interopRequireDefault(require("./getter.js"));',
+    INTEROP,
+    WILDCARD,
+    "var api = { f: _clean.default, keys: _wild.keys };",
+    "var _default = exports.default = api;",
+    "module.exports = exports.default;",
+    "module.exports.default = exports.default;",
+    "",
+  ].join("\n"),
+  // Refused: a RegExp that throws, the environment, a call of a module function.
+  "refused.js": [
+    '"use strict";',
+    'var bad = new RegExp("(");',
+    "var dbg = process.env.NODE_DEBUG;",
+    "function make(p) { return new RegExp(p.join('')); }",
+    "var made = make(['a', 'b']);",
+    // The loop runs before its array and table are bound: `later.length` throws.
+    "for (var j = 0; j < later.length; j++) { tbl[later[j]] = 1; }",
+    "var tbl = {};",
+    "var later = ['a'];",
+    "",
+  ].join("\n"),
+};
+
+describe("load-time purity (#2128)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-load-purity-"));
+  mkdirSync(dir, { recursive: true });
+  for (const [f, s] of Object.entries(FILES)) writeFileSync(join(dir, f), s);
+  const sources = Object.entries(FILES).map(([file, source]) => ({
+    file,
+    path: join(dir, file),
+    source,
+  }));
+  const mods = moduleImplementations("pkg@1.0.0", sources, dir, { split: true });
+  type Statement = { declares: string[]; effect: string; runs?: string[]; writes?: string[] };
+  const record = (file: string) =>
+    JSON.parse(mods.find((x) => x.file === file)?.record.record ?? "{}") as {
+      statements: Statement[];
+      exportsAlias?: string;
+    };
+  const effects = (file: string) =>
+    Object.fromEntries(
+      record(file).statements.map((s, i) => [
+        s.declares.join("|") || `#${i}`,
+        [s.effect, s.runs ?? [], s.writes ?? []],
+      ]),
+    );
+
+  it("a module's tables, built-ins on literals and computed RegExps are no effect", () => {
+    const e = effects("clean.js");
+    // The directive stays as it is.
+    expect(e["#0"]).toEqual(["some", [], []]);
+    expect(e.table).toEqual(["none", [], ["module.exports"]]);
+    expect(e.extra).toEqual(["none", [], ["module.exports"]]);
+    // The loop fills the module's own table: a write to it, kept with it.
+    const loop = record("clean.js").statements[5];
+    expect([loop?.effect, loop?.writes]).toEqual(["none", ["table"]]);
+    expect(e.keys).toEqual(["none", [], ["module.exports"]]);
+    expect(e.codes).toEqual(["none", [], []]);
+    expect(e.part).toEqual(["none", [], []]);
+    expect(e.re).toEqual(["none", [], []]);
+    expect(e.re2).toEqual(["none", [], []]);
+  });
+
+  it("Babel's interop helpers on a clean module only run it; on one with a getter they stay", () => {
+    const e = effects("user.js");
+    expect(e._clean).toEqual(["none", ["./clean.js"], []]);
+    expect(e._wild).toEqual(["none", ["./clean.js"], []]);
+    expect(e._getter?.[0]).toBe("some");
+    // Reading what they gave is reading data.
+    expect(e.api).toEqual(["none", [], []]);
+    // The binding the exports are, by the trailer.
+    expect(record("user.js").exportsAlias).toBe("api");
+  });
+
+  it("a RegExp that throws, the environment and a module function's call stay effects", () => {
+    const e = effects("refused.js");
+    expect(e.bad?.[0]).toBe("some");
+    expect(e.dbg?.[0]).toBe("some");
+    expect(e.made?.[0]).toBe("some");
+    // Read before they are bound: an effect (it throws), not a write to the table.
+    expect(record("refused.js").statements[5]?.effect).toBe("some");
+  });
+});
