@@ -23,6 +23,7 @@
     "emit-cjs-arrows": "pass",
     "emit-class-members": "pass",
     "specialize-drops-unreached": "pass",
+    "specialize-shared-statement": "pass",
     "specialize-decided": "pass",
     "prompt-in-project": "pass",
     "shave-ts": "pass",
