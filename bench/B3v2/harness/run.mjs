@@ -161,7 +161,30 @@ function readStream(text) {
   for (const e of events)
     if (e.type === "assistant")
       for (const c of e.message?.content ?? []) if (c.type === "tool_use") tools.push(c.name);
+  // Each yakcc tool call's input and answer, cut short (#2232 step 2: which candidates a search
+  // recalled and ran, and what was fetched, read from the session itself).
+  const results = new Map();
+  for (const e of events)
+    if (e.type === "user")
+      for (const c of e.message?.content ?? [])
+        if (c.type === "tool_result") {
+          const text = Array.isArray(c.content)
+            ? c.content.map((x) => x.text ?? "").join("\n")
+            : String(c.content ?? "");
+          results.set(c.tool_use_id, text);
+        }
+  const yakccTrace = [];
+  for (const e of events)
+    if (e.type === "assistant")
+      for (const c of e.message?.content ?? [])
+        if (c.type === "tool_use" && c.name.startsWith("mcp__yakcc__"))
+          yakccTrace.push({
+            tool: c.name.slice("mcp__yakcc__".length),
+            input: JSON.stringify(c.input).slice(0, 3000),
+            answer: (results.get(c.id) ?? "").slice(0, 12000),
+          });
   return {
+    yakccTrace,
     status: result?.subtype ?? "no-result",
     dollars: result?.total_cost_usd ?? null,
     turns: result?.num_turns ?? null,
