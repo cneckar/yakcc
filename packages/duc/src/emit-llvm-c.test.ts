@@ -231,8 +231,8 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(fn("mix__freestanding_integers")).toMatch(
       /\(i64 %p0, i64 %p1, i64 %p2, i64 %p3, i64 %p4, i64 %p5\)/,
     );
+    // (Of a value computed: a constant's conversion is folded when the module compiles.)
     for (const name of ["mix__freestanding_integers", "hash_mix", "narrow_calls"])
-      // (Of a value computed: a constant's conversion is folded when the module compiles.)
       expect(fn(name)).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|__ykc_toint32/);
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
