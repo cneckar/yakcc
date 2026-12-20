@@ -72,6 +72,11 @@ export interface RaisedFunction {
    * pointer (#2153; raise-c's UnitTypes.pointerConversions). Absent when none is.
    */
   readonly pointerConversions?: readonly boolean[];
+  /**
+   * Its C declarations' inline request (#2153): `"never"` for `noinline`, `"always"` for
+   * `always_inline`, `"hint"` for the `inline` keyword on any declaration. Absent for none.
+   */
+  readonly inline?: "always" | "hint" | "never";
   /** Where it is defined (C and C++ given as files, from the objects' debug information). */
   readonly source?: { readonly file: string; readonly line: number };
   /**
@@ -307,6 +312,7 @@ function raiseLlvm(ir: readonly string[], roots?: readonly string[]): RaiseResul
         signature?: CSignature;
         calls?: CCalls;
         pointerConversions?: readonly boolean[];
+        inline?: "always" | "hint" | "never";
       }
     >();
     const statics = new Map<string, StaticDef>();
@@ -341,6 +347,7 @@ function result(
       signature?: CSignature;
       calls?: CCalls;
       pointerConversions?: readonly boolean[];
+      inline?: "always" | "hint" | "never";
     }
   >,
   refused: readonly Refusal[],
@@ -365,6 +372,7 @@ function result(
       ...(a.signature !== undefined ? { signature: a.signature } : {}),
       ...(a.calls !== undefined ? { calls: a.calls } : {}),
       ...(a.pointerConversions !== undefined ? { pointerConversions: a.pointerConversions } : {}),
+      ...(a.inline !== undefined ? { inline: a.inline } : {}),
       ...(source !== undefined ? { source } : {}),
     };
   });

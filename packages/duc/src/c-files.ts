@@ -36,6 +36,7 @@ export interface ShavedFiles {
       signature?: CSignature;
       calls?: CCalls;
       pointerConversions?: readonly boolean[];
+      inline?: "always" | "hint" | "never";
     }
   >;
   readonly units: ShavedUnit[];
@@ -387,6 +388,7 @@ export function shaveCFiles(
       signature?: CSignature;
       calls?: CCalls;
       pointerConversions?: readonly boolean[];
+      inline?: "always" | "hint" | "never";
     }
   >();
   const units: ShavedUnit[] = [];

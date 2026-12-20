@@ -54,7 +54,8 @@ goal's preregistered bars pass by a margin of about one session.
    file or a Cargo crate in, atoms, refusals and coverage out, with the C signature of each
    function, of each external it calls and of each call through a function pointer (`calls`,
    `externalSignatures`, #2153), which of its 64-bit conversions to a number are of pointers
-   (`pointerConversions`, #2153: a `long` converted to `double` raises to the same text), and what
+   (`pointerConversions`, #2153: a `long` converted to `double` raises to the same text), its
+   declarations' inline request (`inline`: `noinline`, `always_inline` or the `inline` keyword), and what
    a C unit is beyond its functions: its file-scope asm
    (`moduleAsm`), the globals it declares weak and does not define (`weak`), and, asked for
    (`interface`, a runtime linked in place of its object), every variable it defines with external
