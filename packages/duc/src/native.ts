@@ -471,15 +471,13 @@ export function compileRuntime(
     );
   if (shaved)
     // (The front end's own sources too: the shaved runtime is what they make of yk.c. Built, they
-    // are `.js` beside this file; run from source, as the tests run, `.ts`. A name alone would
-    // keep a runtime made by an earlier lowering.)
+    // are `.js` beside this file; run from source, as the tests run, `.ts`; bundled, as the CLI is
+    // published, in this file. A name alone would keep a runtime made by an earlier lowering.)
     for (const f of ["raise", "raise-c", "c-files", "emit-llvm-c"]) {
       const source = [".js", ".ts"]
         .map((ext) => fileURLToPath(new URL(`./${f}${ext}`, import.meta.url)))
         .find((path) => existsSync(path));
-      if (source === undefined)
-        throw new NativeToolError(`the shaved runtime: the front end's ${f} is not beside native`);
-      key.update(readFileSync(source));
+      key.update(readFileSync(source ?? fileURLToPath(import.meta.url)));
     }
   return cachedObject(`runtime\0${key.digest("hex")}`, () =>
     linkRuntime(triple, target, clang, options.cflags ?? [], system, atomsObject, shaved),
