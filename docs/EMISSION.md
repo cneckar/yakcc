@@ -200,7 +200,9 @@ What works today:
   write as a getter (`Object.defineProperty(exports, "k", { enumerable: true, get: function () { … } })`)
   is such a write, with no effect: the getter is defined, not run. Every read of the exports after
   one may run it, so those are effects. Any other use reads them all:
-  a method call (`m.f(x)` passes `m` as `this`), the object passed or stored, a computed key, a
+  a method call (`m.f(x)` passes `m` as `this`), unless what the exports give under `f` is a
+  function whose own graph never reads `this`, found through `require` (jsonwebtoken's
+  `jwt.decode(t)`, #2128), the object passed or stored, a computed key, a
   binding reassigned, a closure capturing it. A `require` in a kept statement runs its
   module, and a statement that only requires a module (`var a = require("./b")`, nothing reading
   `a`) is kept when that module may do something as it runs (a statement with an effect in it, or

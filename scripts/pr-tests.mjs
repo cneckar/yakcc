@@ -83,6 +83,17 @@ export const WATCHES = [
     files: /^packages\/duc\/src\/raise-c\.ts$/,
     tests: ["packages/duc/src/atoms-libc.test.ts", "packages/duc/src/atoms-icu-case.test.ts"],
   },
+  // The collector over modules stored as their statements, and the shave's records it reads: the
+  // CLI's tests that shave a package and check what emit keeps (#2226 turned emit-keys red, and
+  // only emit-entry ran).
+  {
+    files: /^packages\/(compile\/src\/emit-root|shave\/src\/names\/root-graphs)\.ts$/,
+    tests: [
+      "packages/cli/src/commands/emit-keys.test.ts",
+      "packages/cli/src/commands/emit-split.test.ts",
+      "packages/cli/src/commands/emit-entry.test.ts",
+    ],
+  },
   // This selection itself (#2131).
   { files: /^scripts\/pr-tests(\.test)?\.mjs$/, tests: ["scripts/pr-tests.test.mjs"] },
 ];

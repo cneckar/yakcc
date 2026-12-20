@@ -187,6 +187,29 @@ A package shaved in part is shaved, rooted at the task, over what its main modul
 package gives, the build the task loads (see below). Emit now narrows an ES module's named import of a CommonJS
 module (`import { v4, validate } from "uuid"`) to the keys it imports.
 
+**A method call on a default import (2026-12-20, #2128).** `jwt.decode(t)` passes `jwt` as `this`, so
+every key of jsonwebtoken's exports was kept. The key is now kept alone where what the exports give
+under it is a function whose own graph never reads `this` (no `this`, no `eval`), found through
+`require`; and a CommonJS module whose one statement sets `module.exports` (jsonwebtoken's
+`index.js`, `{ decode: require("./decode"), … }`) splits, so it is sliced by key. Bars, stated
+before the run: the three, as amended. Every task passes its check. Results:
+`results-linux-2026-12-20-jwt-methods.json`; the other 13 tasks are unchanged.
+
+| Task | Package | Need | Before | Now |
+|---|---:|---:|---:|---:|
+| decode-jwt-header-claims | 278 | 72 | 274 | **73** |
+| verify-jwt-hs256 | 278 | 206 | 274 | **207** |
+
+| Bar (amended) | Needs | Now | |
+|---|---:|---:|---|
+| Never worse | 15 of 15 | 15 | holds |
+| Tight | 12 of 15 | 10 | **miss** (both jsonwebtoken tasks now hold it) |
+| Reduction | 6 of 9 | 3 | **miss** (jsonwebtoken's needs are over a tenth of the package) |
+
+validator (511, need 23) is still whole: `validator.isEmail` is read off `exports.default`, an object
+the method proof does not follow, and each `_interopRequireDefault(require(…))` in its index is not
+shown to have no effect.
+
 **A required module's load-time effects (2026-12-20, #2209).** † marks the semver figures recorded
 from 2026-12-16 until this change: they were measured with a gap. With modules stored as their
 statements, `collectClosure` ignored a statement's `runs`, so an unread `var a = require("./b")` was
