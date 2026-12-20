@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
+import { ROUTE_LINES } from "../src/code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "../src/prompt-context.js";
 import {
   REUSE_GATE_MARKER,
   REUSE_GATE_MAX_DENIALS,
-  REUSE_GATE_MIN_LINES,
   REUSE_GATE_NONE,
   reuseGate,
 } from "../src/reuse-gate.js";
@@ -29,7 +29,7 @@ const fn = (n: number) =>
     { length: n - 3 },
     (_, i) => `  const v${i} = x.trim();`,
   ).join("\n")}\n  return x;\n}\n`;
-const code = fn(REUSE_GATE_MIN_LINES);
+const code = fn(ROUTE_LINES + 1);
 const gate = (transcript: string[], filePath = "/p/solution.ts", text = code) =>
   reuseGate({ transcript: transcript.join("\n"), filePath, code: text });
 
@@ -159,21 +159,21 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
   });
 });
 
-describe("reuseGate floor (#1667)", () => {
+describe("reuseGate floor: the routing rule's ROUTE_LINES (#1667)", () => {
   it("counts the helper's code lines as the floor does", () => {
     expect(
-      fn(REUSE_GATE_MIN_LINES)
+      fn(ROUTE_LINES + 1)
         .split("\n")
         .filter((l) => /\S/.test(l) && !l.trim().startsWith("//")).length,
-    ).toBe(REUSE_GATE_MIN_LINES);
+    ).toBe(ROUTE_LINES + 1);
   });
 
   it("lets a write under the floor through before any search", () => {
     expect(
-      gate([user("write solve"), shown, toolUse("Read")], "/p/s.ts", fn(REUSE_GATE_MIN_LINES - 1)),
+      gate([user("write solve"), shown, toolUse("Read")], "/p/s.ts", fn(ROUTE_LINES)),
     ).toBeUndefined();
     expect(
-      gate([user("write solve"), shown, toolUse("Read")], "/p/s.ts", fn(REUSE_GATE_MIN_LINES)),
+      gate([user("write solve"), shown, toolUse("Read")], "/p/s.ts", fn(ROUTE_LINES + 1)),
     ).toContain(REUSE_GATE_MARKER);
   });
 
