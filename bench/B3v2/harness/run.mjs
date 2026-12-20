@@ -51,10 +51,13 @@ import { checkout, isTest } from "./pick-tasks.mjs";
 import {
   BUDGET,
   armOrder,
+  byPathArgs,
   changedPaths,
   claudeArgs,
   keptOf,
   requestText,
+  sessionChanges,
+  testGroups,
   testsRun,
   treeState,
   typeCheckCommand,
@@ -309,12 +312,27 @@ function installYakcc(dir, task, { shaveOnce = false } = {}) {
   };
 }
 
+/** A runner's binary, from `node_modules/.bin` in `from` or the nearest directory above it. */
+function runnerBin(dir, from, runner) {
+  const parts = from === "" ? [] : from.split("/");
+  for (let i = parts.length; i >= 0; i--) {
+    const bin = join(dir, ...parts.slice(0, i), "node_modules", ".bin", runner);
+    if (existsSync(bin)) return bin;
+  }
+  return null;
+}
+
 /**
  * The check on the session's final tree (§2). With test files in the pull request: they are laid
- * over the tree from the merge commit and the test command runs. Without: the test command and the
- * type check run on the tree as it is.
+ * over the tree from the merge commit and run by path with the runner that owns them (run 3); a
+ * file no runner claims falls back to the test command, counted only if its output names the file.
+ * Without: the test command and the type check run on the tree as it is. `changed` is the
+ * session's own change; when given and empty, the check fails without running (run 3). Preflight
+ * leaves it out: it checks the unchanged tree on purpose.
  */
-function check(task, dir, { root, pe }) {
+function check(task, dir, { root, pe }, changed) {
+  if (changed !== undefined && changed.length === 0)
+    return { kind: task.tests.length > 0 ? "tests" : "weak", pass: false, noChange: true };
   const runIn = (cmd, args) =>
     spawnSync(cmd, args, {
       cwd: dir,
@@ -342,6 +360,48 @@ function check(task, dir, { root, pe }) {
     if (f.status !== 0)
       return { ...out, pass: false, error: "the merge commit could not be fetched" };
     git(dir, ["checkout", task.mergeCommit, "--", ...task.tests]);
+    const rel = (f) => join(dir, f);
+    const { groups, unrunnable } = testGroups(
+      task.tests,
+      (f) => existsSync(rel(f)),
+      (f) => {
+        try {
+          return JSON.parse(readFileSync(rel(f), "utf8"));
+        } catch {
+          return null;
+        }
+      },
+    );
+    const runs = [];
+    for (const g of groups) {
+      const bin = runnerBin(dir, g.dir, g.runner);
+      if (bin === null) {
+        unrunnable.push(...g.files.map((f) => (g.dir === "" ? f : `${g.dir}/${f}`)));
+        continue;
+      }
+      const r = spawnSync(bin, byPathArgs(g.runner, g.files), {
+        cwd: join(dir, g.dir),
+        env: { ...pe.env, CI: "1" },
+        encoding: "utf8",
+        timeout: TEST_MS,
+        maxBuffer: 1 << 28,
+      });
+      runs.push({
+        runner: g.runner,
+        dir: g.dir,
+        files: g.files,
+        exit: r.status,
+        timedOut: r.error !== undefined,
+        log: tail(`${r.stdout}\n${r.stderr}`, 3000),
+      });
+    }
+    if (runs.length > 0) {
+      out.byPath = runs;
+      out.unrunnable = unrunnable;
+      out.ranTests = runs.flatMap((r) => r.files.map((f) => (r.dir === "" ? f : `${r.dir}/${f}`)));
+      out.pass = runs.every((r) => r.exit === 0 && !r.timedOut);
+      return out;
+    }
   }
   const t = runIn(pe.pm, ["test"]);
   out.test = {
@@ -423,12 +483,16 @@ async function session({ task, request, arm, model, order }) {
     const changed = changedPaths(before, treeState(dir));
     row.changed = changed.slice(0, 50);
     row.changedCount = changed.length;
-    row.check = check(task, dir, prep);
-    row.pass = row.check.pass && changed.length > 0;
-    if (changed.length === 0) row.noChange = true;
+    const own = sessionChanges(changed);
+    row.check = check(task, dir, prep, own);
+    row.pass = row.check.pass && own.length > 0;
+    if (own.length === 0) row.noChange = true;
   } catch (e) {
     row.error = String(e.message).slice(0, 1000);
     row.pass = false;
+    // Before the model started, a failure is the harness's, not the arm's (run 3): retried once,
+    // then the run stops; it is never scored.
+    if (row.ms === undefined) row.setupError = true;
   } finally {
     for (const p of [dir, `${dir}.tools`, `${dir}.mcp.json`, `${dir}.telemetry`]) removeTree(p);
   }
@@ -437,12 +501,14 @@ async function session({ task, request, arm, model, order }) {
 
 async function runAll(items, out, concurrency, maxDollars, startBy = Number.POSITIVE_INFINITY) {
   const done = new Set(readRows(out).map((r) => `${r.task}|${r.arm}`));
+  const setupErrors = join(dirname(out), "setup-errors.jsonl");
+  let halted = false;
   let spent = readRows(out).reduce((s, r) => s + (r.dollars ?? 0), 0);
   // Both arms of a task run one after the other, in the drawn order; tasks run side by side.
   const todo = items.filter((it) => it.arms.some((a) => !done.has(`${key(it.task)}|${a}`)));
   let next = 0;
   async function worker() {
-    while (next < todo.length) {
+    while (next < todo.length && !halted) {
       if (spent >= maxDollars) {
         console.log(`stopped: $${spent.toFixed(2)} spent, cap $${maxDollars}`);
         return;
@@ -456,7 +522,21 @@ async function runAll(items, out, concurrency, maxDollars, startBy = Number.POSI
       const it = todo[next++];
       for (const [i, arm] of it.arms.entries()) {
         if (done.has(`${key(it.task)}|${arm}`)) continue;
-        const row = await session({ ...it, arm, order: i });
+        let row = await session({ ...it, arm, order: i });
+        if (row.setupError) {
+          appendFileSync(setupErrors, `${JSON.stringify({ ...row, attempt: 1 })}\n`);
+          console.log(
+            `${row.task} ${arm}: setup failed, retrying once (${row.error.slice(0, 120)})`,
+          );
+          row = await session({ ...it, arm, order: i });
+        }
+        if (row.setupError) {
+          appendFileSync(setupErrors, `${JSON.stringify({ ...row, attempt: 2 })}\n`);
+          console.log(`${row.task} ${arm}: setup failed twice; the run stops, nothing scored`);
+          halted = true;
+          process.exitCode = 2;
+          return;
+        }
         spent += row.dollars ?? 0;
         appendFileSync(out, `${JSON.stringify(row)}\n`);
         console.log(
@@ -526,11 +606,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (argv.includes("--preflight")) {
     // Each task's check on its unchanged parent tree, as a session's check runs it (#2089): a task
     // whose check passes there is not a task, and run 2 drops it. Resumable; `--repo` as for --run.
-    const out = join(bench, "step5", "preflight.jsonl");
+    // `--out` and `--task owner/name#N` check some tasks elsewhere (run 3's by-path check, tried
+    // on unchanged trees before any session).
+    const out = arg("out", join(bench, "step5", "preflight.jsonl"));
     mkdirSync(dirname(out), { recursive: true });
     const done = new Set(readRows(out).map((r) => r.task));
+    const only = arg("task") ? arg("task").split(",") : null;
     for (const task of pickedTasks()) {
       if (done.has(key(task)) || (arg("repo") && task.repo !== arg("repo"))) continue;
+      if (only !== null && !only.includes(key(task))) continue;
       mkdirSync(WORK, { recursive: true });
       const dir = mkdtempSync(join(WORK, `${task.repo.replace("/", "__")}-${task.number}-pre-`));
       const store = join(WORK, `${task.repo.replace("/", "__")}.store`);
@@ -542,6 +626,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         Object.assign(row, {
           kind: c.kind,
           ranTests: c.ranTests,
+          byPath: c.byPath?.map(({ log, ...r }) => ({ ...r, log: tail(log, 800) })),
+          unrunnable: c.unrunnable,
           testExit: c.test?.exit ?? null,
           typeCheckExit: c.typeCheck?.exit ?? null,
           error: c.error,

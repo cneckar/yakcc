@@ -4,9 +4,13 @@ import { test } from "node:test";
 import {
   REQUEST_TAIL,
   armOrder,
+  byPathArgs,
   claudeArgs,
+  findRunner,
   keptOf,
   requestText,
+  sessionChanges,
+  testGroups,
   typeCheckCommand,
 } from "../harness/session.mjs";
 
@@ -97,4 +101,68 @@ test("a change is any file the session wrote, tracked or new, and not what setup
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** A fake tree: path → file content (an object for JSON). */
+function tree(files) {
+  return [(p) => p in files, (p) => (typeof files[p] === "object" ? files[p] : null)];
+}
+
+test("run 3: what yakcc writes under .yakcc/ is not the session's change", () => {
+  assert.deepEqual(
+    sessionChanges([".yakcc/registry.sqlite", ".yakcc/registry.sqlite-wal", "src/a.ts"]),
+    ["src/a.ts"],
+  );
+  assert.deepEqual(sessionChanges([".yakcc/registry.sqlite-shm"]), []);
+  assert.deepEqual(sessionChanges(["docs/.yakcc/x"]), ["docs/.yakcc/x"]);
+});
+
+test("run 3: a test file's runner is the nearest config or test script above it", () => {
+  const [exists, readJson] = tree({
+    "package.json": { scripts: { test: "turbo run test" } },
+    "vitest.workspace.ts": "",
+    "packages/a/package.json": { scripts: { test: "vitest" } },
+    "packages/b/jest.config.js": "",
+    "packages/c/package.json": { jest: {} },
+    "apps/e2e/package.json": { scripts: { test: "playwright test" } },
+  });
+  assert.deepEqual(findRunner("packages/a/src/x.test.ts", exists, readJson), {
+    runner: "vitest",
+    dir: "packages/a",
+  });
+  assert.deepEqual(findRunner("packages/b/x.test.ts", exists, readJson), {
+    runner: "jest",
+    dir: "packages/b",
+  });
+  assert.deepEqual(findRunner("packages/c/t/x.test.ts", exists, readJson), {
+    runner: "jest",
+    dir: "packages/c",
+  });
+  assert.deepEqual(findRunner("lib/x.test.ts", exists, readJson), { runner: "vitest", dir: "" });
+  assert.equal(findRunner("apps/e2e/x.test.ts", exists, readJson), null);
+  assert.equal(findRunner("tests/e2e/a.spec.ts", exists, readJson), null);
+});
+
+test("run 3: a file no runner claims is left to the test command", () => {
+  const [exists, readJson] = tree({ "package.json": { scripts: { test: "node test.js" } } });
+  assert.equal(findRunner("src/x.test.ts", exists, readJson), null);
+});
+
+test("run 3: test files are grouped by runner and directory, paths relative to it", () => {
+  const [exists, readJson] = tree({
+    "vitest.config.mts": "",
+    "packages/b/jest.config.ts": "",
+  });
+  const { groups, unrunnable } = testGroups(
+    ["src/a.test.ts", "packages/b/x.test.ts", "src/b.test.ts", "tests/e2e/z.spec.ts"],
+    exists,
+    readJson,
+  );
+  assert.deepEqual(groups, [
+    { runner: "vitest", dir: "", files: ["src/a.test.ts", "src/b.test.ts"] },
+    { runner: "jest", dir: "packages/b", files: ["x.test.ts"] },
+  ]);
+  assert.deepEqual(unrunnable, ["tests/e2e/z.spec.ts"]);
+  assert.deepEqual(byPathArgs("vitest", ["a.ts"]), ["run", "a.ts"]);
+  assert.deepEqual(byPathArgs("jest", ["a.ts"]), ["--runTestsByPath", "a.ts"]);
 });
