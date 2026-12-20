@@ -15,14 +15,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { canRun } from "./__fixtures__/native-harness.js";
-import { compileRuntime } from "./native.js";
+import { C_PRELUDE, canRun, harnessRuntime, linkHarness } from "./__fixtures__/native-harness.js";
 import { V8_INSTANCE_TYPE, V8_LAYOUT, V8_ROOT_INDEX, V8_TAGGING } from "./v8-layout.js";
 
-const HARNESS = `#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
-typedef uint64_t yk;
+const HARNESS = `${C_PRELUDE}typedef uint64_t yk;
 yk yk_string_utf8(const char *, uint64_t);
 yk yk_number(double);
 yk yk_object_of(uint64_t, const yk *, const yk *);
@@ -48,10 +44,10 @@ int main(void) {
   yk o = yk_object_of(10, keys, values);
   /* Each looked up by a string of its own, equal to the key: found by its hash. */
   for (int i = 0; i < 9; i++)
-    printf("found %s %g\\n", names[i], number(yk_get(o, yk_string_utf8(names[i], strlen(names[i])))));
-  printf("found pi %g\\n", number(yk_get(o, yk_string_utf8(names[9], strlen(names[9])))));
+    printf("found %s %s\\n", names[i], h_num(number(yk_get(o, yk_string_utf8(names[i], strlen(names[i]))))));
+  printf("found pi %s\\n", h_num(number(yk_get(o, yk_string_utf8(names[9], strlen(names[9]))))));
   /* The one-byte key looked up by the two-byte string made before the isolate. */
-  printf("found early %g\\n", number(yk_get(o, early)));
+  printf("found early %s\\n", h_num(number(yk_get(o, early))));
   for (int i = 7; i < 11; i++) {
     yk s = i == 10 ? early : keys[i];
     const char *name = i == 10 ? "early" : i == 9 ? "pi" : names[i];
@@ -83,9 +79,9 @@ describe("the native runtime's strings are V8's (#1563)", () => {
     () => {
       const dir = mkdtempSync(join(tmpdir(), "yakcc-v8-strings-"));
       try {
-        writeFileSync(join(dir, "yk.o"), compileRuntime());
+        writeFileSync(join(dir, "yk.o"), harnessRuntime());
         writeFileSync(join(dir, "h.c"), HARNESS);
-        const cc = spawnSync("cc", ["h.c", "yk.o", "-lm", "-o", "run"], { cwd: dir });
+        const cc = linkHarness(dir, ["h.c", "yk.o"]);
         expect(cc.stderr.toString()).toBe("");
         const run = spawnSync(join(dir, "run"), [], { input: "" });
         expect(run.stderr.toString()).toBe("");

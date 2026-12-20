@@ -11,14 +11,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { canRun } from "./__fixtures__/native-harness.js";
-import { compileRuntime } from "./native.js";
+import { C_PRELUDE, canRun, harnessRuntime, linkHarness } from "./__fixtures__/native-harness.js";
 import { V8_INSTANCE_TYPE, V8_LAYOUT, V8_ROOT_INDEX, V8_TAGGING } from "./v8-layout.js";
 
-const HARNESS = `#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
-typedef uint64_t yk;
+const HARNESS = `${C_PRELUDE}typedef uint64_t yk;
 yk yk_string_utf8(const char *, uint64_t);
 yk yk_number(double);
 yk yk_add(yk, yk);
@@ -46,7 +42,7 @@ int main(void) {
   /* A key: made flat, and found. */
   yk v = yk_number(7);
   yk o = yk_object_of(1, &r, &v);
-  printf("found %g\\n", number(yk_get(o, yk_add(x, y))));
+  printf("found %s\\n", h_num(number(yk_get(o, yk_add(x, y)))));
   uint64_t first = u64(p, ${V8_LAYOUT.ConsString.first}) - ${V8_TAGGING.heapObjectTag};
   uint64_t second = u64(p, ${V8_LAYOUT.ConsString.second}) - ${V8_TAGGING.heapObjectTag};
   /* Its last unit at its encoding's offset: a one-byte string's byte, a two-byte string's unit. */
@@ -71,9 +67,9 @@ describe("the native runtime's ropes are V8's ConsStrings (#1563)", () => {
     () => {
       const dir = mkdtempSync(join(tmpdir(), "yakcc-v8-cons-"));
       try {
-        writeFileSync(join(dir, "yk.o"), compileRuntime());
+        writeFileSync(join(dir, "yk.o"), harnessRuntime());
         writeFileSync(join(dir, "h.c"), HARNESS);
-        const cc = spawnSync("cc", ["h.c", "yk.o", "-lm", "-o", "run"], { cwd: dir });
+        const cc = linkHarness(dir, ["h.c", "yk.o"]);
         expect(cc.stderr.toString()).toBe("");
         const run = spawnSync(join(dir, "run"), [], { input: "" });
         expect(run.stderr.toString()).toBe("");

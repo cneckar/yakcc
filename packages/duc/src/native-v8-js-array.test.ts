@@ -11,14 +11,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { canRun } from "./__fixtures__/native-harness.js";
-import { compileRuntime } from "./native.js";
+import { C_PRELUDE, canRun, harnessRuntime, linkHarness } from "./__fixtures__/native-harness.js";
 import { V8_INSTANCE_TYPE, V8_LAYOUT, V8_ROOT_INDEX, V8_TAGGING } from "./v8-layout.js";
 
-const HARNESS = `#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
-typedef uint64_t yk;
+const HARNESS = `${C_PRELUDE}typedef uint64_t yk;
 yk yk_string_utf8(const char *, uint64_t);
 yk yk_number(double);
 yk yk_array_of(uint64_t, const yk *);
@@ -38,11 +34,11 @@ static void show(const char *what, yk a) {
   uint64_t elements = u64(p, ${V8_LAYOUT.JSObject.elements});
   uint64_t f = elements - ${V8_TAGGING.heapObjectTag};
   uint64_t length = u64(p, ${V8_LAYOUT.JSArray.length});
-  printf("%s tagged %d length %llu length-low %llu elements-type %u capacity %llu first %g last %g\\n", what,
+  printf("%s tagged %d length %llu length-low %llu elements-type %u capacity %llu first %s last %s\\n", what,
          (int)(elements & 1), (unsigned long long)(length >> 32), (unsigned long long)(length & 0xFFFFFFFFu),
          type(f), (unsigned long long)(u64(f, ${V8_LAYOUT.FixedArray.length}) >> 32),
-         number(u64(f, ${V8_LAYOUT.FixedArray.headerSize})),
-         number(u64(f, ${V8_LAYOUT.FixedArray.headerSize} + 8 * (int)((length >> 32) - 1))));
+         h_num(number(u64(f, ${V8_LAYOUT.FixedArray.headerSize}))),
+         h_num(number(u64(f, ${V8_LAYOUT.FixedArray.headerSize} + 8 * (int)((length >> 32) - 1)))));
 }
 int main(void) {
   /* A rope made: the isolate made first. */
@@ -50,7 +46,7 @@ int main(void) {
   memset(s, 's', sizeof s);
   yk half = yk_string_utf8(s, sizeof s);
   yk n = yk_string_utf8("length", 6);
-  printf("rope %g\\n", number(yk_get(yk_add(half, half), n)));
+  printf("rope %s\\n", h_num(number(yk_get(yk_add(half, half), n))));
   yk items[3] = {yk_number(10), yk_number(20), yk_number(30)};
   yk a = yk_array_of(3, items);
   show("made", a);
@@ -59,7 +55,7 @@ int main(void) {
     yk_call_method(a, "push", 4, 1, &v);
   }
   show("grown", a);
-  printf("length %g\\n", number(yk_get(a, n)));
+  printf("length %s\\n", h_num(number(yk_get(a, n))));
   return 0;
 }
 `;
@@ -79,9 +75,9 @@ describe("the native runtime's arrays are V8's JSArray over a FixedArray (#1563)
     () => {
       const dir = mkdtempSync(join(tmpdir(), "yakcc-v8-array-"));
       try {
-        writeFileSync(join(dir, "yk.o"), compileRuntime());
+        writeFileSync(join(dir, "yk.o"), harnessRuntime());
         writeFileSync(join(dir, "h.c"), HARNESS);
-        const cc = spawnSync("cc", ["h.c", "yk.o", "-lm", "-o", "run"], { cwd: dir });
+        const cc = linkHarness(dir, ["h.c", "yk.o"]);
         expect(cc.stderr.toString()).toBe("");
         const run = spawnSync(join(dir, "run"), [], { input: "" });
         expect(run.stderr.toString()).toBe("");
