@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: Apache-2.0
+// C's integers, which the freestanding lowering holds as integers (emit-llvm-c.test.ts, #2153):
+// bitwise operations, shifts, multiplication that wraps, negation, comparisons across signs,
+// remainders, mixed with doubles, Infinity and NaN beside them, a constant table, and integers of
+// every narrow kind passed to and returned from the unit's own functions, converted to the kind
+// as C converts them at the call. Each function's result as clang's.
+#include <stdint.h>
+
+static const unsigned char class_of[16] = {0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5};
+static const int sizes[6] = {16 >> 0, 32, 48, 64 * 1, 96, (int)(128u >> 0)};
+
+int hash_mix(int n) {
+  uint32_t h = 2166136261u;
+  for (int i = 0; i < (n & 31); i++) {
+    h ^= (uint32_t)(i * 7 + n);
+    h *= 16777619u;
+    h = (h << 13) | (h >> 19);
+  }
+  return (int)(h ^ (h >> 16));
+}
+
+int shifts(int n) {
+  int a = n << (n & 15);
+  unsigned b = (unsigned)n >> (n & 7);
+  int c = n >> 3;
+  return a ^ (int)b ^ c ^ ~n;
+}
+
+int signs(int n) {
+  int neg = -n;
+  int r = 0;
+  if (neg < n) r |= 1;
+  if (neg == 0) r |= 2;
+  if ((unsigned)n > 100u) r |= 4;
+  if (n % 7 < 0) r |= 8;
+  return r * 16 + (n % 7) + neg / 3;
+}
+
+int wraps(int n) {
+  int x = n * 1103515245 + 12345;
+  short s = (short)(x >> 3);
+  unsigned char c = (unsigned char)x;
+  return x + s - c;
+}
+
+int table(int n) {
+  int k = class_of[n & 15];
+  int sum = 0;
+  for (int i = 0; i <= k; i++) sum += sizes[i];
+  return sum + k;
+}
+
+double mixed(int n) {
+  int q = (n & 1023) * 3 - 512;
+  long long w = (long long)q * 1000003;
+  double d = q / 2.0 + (double)w;
+  return q > 0 ? d : -d + (q & 7);
+}
+
+long long wide(long long n) {
+  long long a = n & 0xffffffffffffLL;
+  long long b = a + (a >> 4) - 17;
+  return b < 0 ? -b : b * 2;
+}
+
+// Infinity and NaN are no integers: compared with, negated, beside integer arithmetic.
+int finite_class(int n) {
+  double d = n == 0 ? __builtin_inf() : n == 1 ? -__builtin_inf() : n == 2 ? __builtin_nan("") : n / 4.0;
+  int r = (d != d) * 4 + __builtin_isinf(d) * 2 + (d == -__builtin_inf());
+  return r * 100 + (n & 7);
+}
+
+// Each narrow kind as a parameter and a result of the unit's own functions; the arguments out of
+// the kind's range, converted at the call as C converts them.
+static short to_short(int x) { return (short)(x * 3); }
+static unsigned char to_byte(unsigned x) { return (unsigned char)(x + 200u); }
+static unsigned mix(int a, unsigned b, short c, unsigned char d, signed char e, unsigned short f) {
+  return (unsigned)a * 31u + b * 7u + (unsigned)c * 5u + d * 3u + (unsigned)e + f;
+}
+int narrow_calls(int n) {
+  long long big = (long long)n * 100003;
+  unsigned r = mix(n, (unsigned)n, to_short(n), to_byte((unsigned)n), (signed char)(n * 7), (unsigned short)(n * 999));
+  r ^= mix((int)big, (unsigned)(big >> 3), (short)big, (unsigned char)big, (signed char)big, (unsigned short)big);
+  return (int)(r ^ (r >> 15)) + to_short(n << 4) - to_byte(r);
+}

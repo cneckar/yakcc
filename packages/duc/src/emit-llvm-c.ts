@@ -628,8 +628,32 @@ function addressResult(sig: CSignature | undefined, h: Header): boolean {
   return (sig?.ret === "ptr" || sig?.ret === "rec") && h.result === "double";
 }
 /** An atom's own result type: its header's, an address's `i64`. */
+/**
+ * A C integer of a kind a double holds exactly (`i8` … `u32`), as a parameter or a result: the
+ * atoms' own calling convention passes it as an `i64`, its value, as C converts it to the kind,
+ * so neither side makes a double of it and the callee holds its parameter as the integer it is.
+ */
+function intKind(k: string | undefined): k is keyof typeof INT_KIND_WIDTH {
+  return k !== undefined && Object.hasOwn(INT_KIND_WIDTH, k);
+}
+const INT_KIND_WIDTH = { i8: 8, u8: 8, i16: 16, u16: 16, i32: 32, u32: 32 } as const;
+function intParam(sig: CSignature | undefined, h: Header, i: number): boolean {
+  return intKind(sig?.params[i]) && h.params[i] === "double";
+}
+function intResult(sig: CSignature | undefined, h: Header): boolean {
+  return intKind(sig?.ret) && h.result === "double";
+}
+/** An atom's own parameter type: its header's, an address's or an integer's `i64`. */
+function internalParam(sig: CSignature | undefined, h: Header, i: number): string {
+  const t = h.params[i] as T;
+  return addressParam(sig, h, i) || intParam(sig, h, i) ? "i64" : t === "undef" ? "i1" : t;
+}
 function internalResult(sig: CSignature | undefined, h: Header): string {
-  return h.result === "undef" ? "void" : addressResult(sig, h) ? "i64" : h.result;
+  return h.result === "undef"
+    ? "void"
+    : addressResult(sig, h) || intResult(sig, h)
+      ? "i64"
+      : h.result;
 }
 
 function cEntry(name: string, sig: CSignature | undefined, h: Header): string | undefined {
@@ -663,6 +687,7 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
         ? `i64 ${op(`ptrtoint ptr ${p} to i64`)}`
         : `double ${op(`uitofp i64 ${op(`ptrtoint ptr ${p} to i64`)} to double`)}`;
     const signed = k.startsWith("i");
+    if (intParam(sig, h, i)) return `i64 ${op(`${signed ? "sext" : "zext"} ${ty} ${p} to i64`)}`;
     return `double ${op(`${signed ? "sitofp" : "uitofp"} ${ty} ${p} to double`)}`;
   });
   if (args.some((a) => a === undefined)) return undefined;
@@ -680,6 +705,9 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
       if (ret.ty === "double") body.push(`  ret double ${r}`);
       else if (ret.ty === "float") body.push(`  ret float ${op(`fptrunc double ${r} to float`)}`);
       else if (ret.ty === "ptr") body.push(`  ret ptr ${op(`inttoptr i64 ${r} to ptr`)}`);
+      else if (intResult(sig, h))
+        // (Converted to its kind by the atom: its low bits.)
+        body.push(`  ret ${ret.ty} ${op(`trunc i64 ${r} to ${ret.ty}`)}`);
       else {
         // An integer result is in its kind's range (the atom wraps it): ToInt32, then its width.
         const i = op(`call i32 @__ykc_toint32(double ${r})`);
@@ -1434,16 +1462,25 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     } else if (n.kind === "op" && lbl === ",")
       intDerived.set(out, [ins[ins.length - 1] as ValueId]);
   }
-  /** The numbers that are integers: those a seed reaches, less those a source of is not one. */
-  const ints = new Set<ValueId>(intSeeds);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const [v, from] of intDerived)
-      if (!ints.has(v) && !addrs.has(v) && from.some((x) => ints.has(x))) {
-        ints.add(v);
-        grew = true;
-      }
+  // A parameter or a call's result of a C integer kind: an integer, as the convention passes it.
+  params.forEach((p, i) => {
+    if (intParam(atom.signature, header, i)) intSeeds.add(p.outputs[0] as ValueId);
+  });
+  for (const n of g.nodes) {
+    if (n.kind !== "op" || n.label !== "CallExpression") continue;
+    const out = n.outputs[0] as ValueId | undefined;
+    const target = atomOf.get(resolve(n.inputs[0] as ValueId));
+    const h = target === undefined ? undefined : shared.headers.get(target);
+    if (out === undefined || h === undefined || types.get(out) !== "double") continue;
+    if (intResult(shared.atoms.get(target as string)?.signature, h)) intSeeds.add(out);
   }
+  /**
+   * The numbers that are integers: the greatest set closed under the rules, so a counter that starts
+   * at a literal and steps by one is one, as is a join of literals: every candidate, less those a
+   * source of is neither one nor an integer literal, until none is taken out.
+   */
+  const ints = new Set<ValueId>(intSeeds);
+  for (const v of intDerived.keys()) if (!addrs.has(v)) ints.add(v);
   for (let shrank = true; shrank; ) {
     shrank = false;
     for (const v of [...ints]) {
@@ -1638,6 +1675,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (ints.has(v)) setBits(v, op(`${unsigned ? "zext" : "sext"} i32 ${r} to i64`));
     else set(v, op(`${unsigned ? "uitofp" : "sitofp"} i32 ${r} to double`));
   };
+  /** A number as C converts it to an integer kind (ToInt32, then the kind's width), as an `i64`. */
+  const intOfKind = (v: ValueId, kind: keyof typeof INT_KIND_WIDTH): string => {
+    const w = INT_KIND_WIDTH[kind];
+    const ext = kind.startsWith("i") ? "sext" : "zext";
+    const x = int32Of(v);
+    return op(`${ext} i${w} ${w === 32 ? x : op(`trunc i32 ${x} to i${w}`)} to i64`);
+  };
   const address = (v: ValueId): string => op(`inttoptr i64 ${addressBits(v)} to ptr`);
   const intrinsic = (decl: string, call: string): string => {
     declare(decl);
@@ -1654,7 +1698,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     const load = LOADS[leaf];
     if (load !== undefined) {
       const x = op(`load ${load.ty}, ptr ${address(a(0))}, align 1`);
-      if (load.as === "u") set(out as ValueId, op(`uitofp ${load.ty} ${x} to double`));
+      if (load.as === "u" && ints.has(out as ValueId))
+        setBits(out as ValueId, op(`zext ${load.ty} ${x} to i64`));
+      else if (load.as === "u") set(out as ValueId, op(`uitofp ${load.ty} ${x} to double`));
       else if (load.as === "i64") set(out as ValueId, op(`zext i64 ${x} to i128`));
       else set(out as ValueId, load.ty === "float" ? op(`fpext float ${x} to double`) : x);
       return;
@@ -1707,13 +1753,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       case "__ykBigToU32":
       case "__ykBigToI32": {
         const w = op(`trunc i128 ${operand(a(0), "i128")} to i32`);
-        set(o, op(`${leaf === "__ykBigToU32" ? "uitofp" : "sitofp"} i32 ${w} to double`));
+        setInt32(o, w, leaf === "__ykBigToU32");
         return;
       }
       case "__ykI32Mul": {
         const x = int32Of(a(0));
         const y = int32Of(a(1));
-        set(o, op(`sitofp i32 ${op(`mul i32 ${x}, ${y}`)} to double`));
+        setInt32(o, op(`mul i32 ${x}, ${y}`));
         return;
       }
       case "__ykF64ToI64": {
@@ -2202,6 +2248,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         const callArgs = h.params.map((pt, i) => {
           const v = args[i];
           if (addressParam(tsig, h, i)) return `i64 ${v === undefined ? "0" : addressBits(v)}`;
+          const k = tsig?.params[i];
+          if (intParam(tsig, h, i) && intKind(k))
+            return `i64 ${v === undefined ? "0" : intOfKind(v, k)}`;
           if (v === undefined) return `${pt} ${zero(pt)}`;
           if (pt === "i128") {
             const k = shared.atoms.get(target)?.signature?.params[i];
@@ -2224,7 +2273,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         const call = `call ${internalResult(tsig, h)} ${internal(target)}(${callArgs.join(", ")})`;
         if (h.result === "undef" || out === undefined || (types.get(out) ?? "undef") === "undef")
           emit(call);
-        else if (addressResult(tsig, h)) setBits(out, op(call));
+        else if (addressResult(tsig, h) || intResult(tsig, h)) setBits(out, op(call));
         else set(out, op(call));
         return;
       }
@@ -2524,7 +2573,8 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   };
 
   params.forEach((p, i) => {
-    if (addressParam(atom.signature, header, i)) setBits(p.outputs[0] as ValueId, `%p${i}`);
+    if (addressParam(atom.signature, header, i) || intParam(atom.signature, header, i))
+      setBits(p.outputs[0] as ValueId, `%p${i}`);
     else if (header.params[i] !== "undef") set(p.outputs[0] as ValueId, `%p${i}`);
   });
   emitScope(undefined);
@@ -2540,15 +2590,14 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       throw new CLoweringError("its result may not fit its return type");
     emit(`ret i128 ${operand(resultValue, "i128")}`);
   } else if (addressResult(atom.signature, header)) emit(`ret i64 ${addressBits(resultValue)}`);
+  else if (intResult(atom.signature, header) && intKind(atom.signature?.ret))
+    emit(`ret i64 ${intOfKind(resultValue, atom.signature.ret)}`);
   else emit(`ret ${header.result} ${operand(resultValue, header.result)}`);
   if (record !== undefined && !recordMade)
     throw new CLoweringError("its record result is not made in a block of its own");
   const head = [
     ...(record !== undefined ? ["ptr %ret"] : []),
-    ...header.params.map(
-      (t, i) =>
-        `${addressParam(atom.signature, header, i) ? "i64" : t === "undef" ? "i1" : t} %p${i}`,
-    ),
+    ...header.params.map((t, i) => `${internalParam(atom.signature, header, i)} %p${i}`),
   ].join(", ");
   const text = [
     `define internal ${internalResult(atom.signature, header)} ${internal(name)}(${head}) ${FREESTANDING} {`,
