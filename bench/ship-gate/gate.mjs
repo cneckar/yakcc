@@ -443,6 +443,26 @@ function loud(x) {
 }
 exports.loud = loud;
 `;
+/** A class with a method nothing reads (#2128): `bump` reads `inc` and `value`, not `double`. */
+const SOURCE_MEMBERS = `class Counter {
+  constructor(n) {
+    this.n = n;
+  }
+  inc() {
+    return new Counter(this.n + 1);
+  }
+  double() {
+    return new Counter(this.n * 2);
+  }
+  get value() {
+    return this.n;
+  }
+}
+export function bump(x: number): number {
+  return new Counter(x).inc().value;
+}
+`;
+
 /** A package's ES entry of `export *` lines (#2128): `twice` imports `inc` through it. */
 const SOURCE_ENTRY = {
   "inc.mjs": "export function inc(x) {\n  return x + 1;\n}\nexport default inc;\n",
@@ -1397,6 +1417,48 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "a.!",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-class-members",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` leaves out a class's method no reached code reads (DEC-EMIT-MEMBER-SLICE-001), keeps every member with `--keep-members`, and runs",
+    async run() {
+      const dir = join(project, "src-members");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "counter.ts"), SOURCE_MEMBERS);
+      const shaved = yakcc(["shave", "src-members", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-members", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "bump")?.graphRoot;
+      if (!root) return { ok: false, detail: "bump has no root" };
+      const out = join(project, "out-members");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      if (!/left out 1 member\(s\) of Counter: double/.test(emitted.out))
+        return { ok: false, detail: `no slice reported: ${tail(emitted.out, 2)}` };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      if (/double/.test(text)) return { ok: false, detail: "double is still written" };
+      const whole = join(project, "out-members-whole");
+      const kept = yakcc(["emit", root, "--target", "ts", "-o", whole, "--keep-members"]);
+      if (kept.code !== 0 || !/double/.test(readFileSync(join(whole, "closure.ts"), "utf8")))
+        return { ok: false, detail: "--keep-members did not keep double" };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.bump(4));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "5",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },

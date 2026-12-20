@@ -28,6 +28,7 @@ import {
   unpackGraph,
 } from "@yakcc/duc";
 import type { DucImplementationRow, Registry } from "@yakcc/registry";
+import { type MemberSlice, sliceClassMembers } from "./member-slice.js";
 
 /** A root: an implementation in the registry, by its contract and graph root. */
 export interface GraphRootRef {
@@ -807,6 +808,10 @@ export interface CollectOptions {
    * would have to be replaced with it, which is not built.
    */
   readonly substitutions?: ReadonlyMap<string, string>;
+  /** Keep every member of every class (DEC-EMIT-MEMBER-SLICE-001's slice not taken). */
+  readonly keepMembers?: boolean;
+  /** Told what the member slice left out, kept, or refused. */
+  readonly onMemberSlice?: (slice: MemberSlice) => void;
 }
 
 /** A substitution the closure cannot make, with the reason. */
@@ -2206,12 +2211,17 @@ export async function collectClosure(
   )
     ? await closureStatics(registry, done)
     : undefined;
-  return {
+  const collected: GraphClosure = {
     atoms,
     exports,
     ...(options.signatures !== undefined ? { signatures: options.signatures } : {}),
     ...(statics !== undefined ? { statics } : {}),
   };
+  // A class keeps the members its closure reads, where that is proved (DEC-EMIT-MEMBER-SLICE-001).
+  if (options.keepMembers === true) return collected;
+  const sliced = sliceClassMembers(collected);
+  options.onMemberSlice?.(sliced);
+  return sliced.closure;
 }
 
 /**

@@ -31,7 +31,10 @@
 //   is recorded as failing, not measured as a win.
 //
 // Usage:
-//   node harness/shave-emit.mjs [--tasks a,b] [--out dir] [--reuse] [--root task|export]
+//   node harness/shave-emit.mjs [--tasks a,b] [--out dir] [--reuse] [--root task|export] [--keep-members]
+//
+// `--keep-members` emits every class member (`yakcc emit --keep-members`): the closure before the
+// member slice (DEC-EMIT-MEMBER-SLICE-001), for a before-and-after measurement.
 // Writes <out>/<task>/closure.ts (+ node_modules/@yakcc/duc) and <out>/manifest.json, which
 // `run.mjs --arm-a <out>` measures as arm A.
 
@@ -770,6 +773,7 @@ async function main() {
       tasks: { type: "string" },
       out: { type: "string" },
       reuse: { type: "boolean", default: false },
+      "keep-members": { type: "boolean", default: false },
       root: { type: "string", default: "task" },
     },
   });
@@ -854,7 +858,17 @@ async function main() {
     rmSync(taskDir, { recursive: true, force: true });
     mkdirSync(taskDir, { recursive: true });
     const e = yakcc(
-      ["emit", found.emitAs, "--target", "ts", "-o", taskDir, "--registry", registry],
+      [
+        "emit",
+        found.emitAs,
+        "--target",
+        "ts",
+        "-o",
+        taskDir,
+        "--registry",
+        registry,
+        ...(values["keep-members"] ? ["--keep-members"] : []),
+      ],
       taskDir,
     );
     record.emit = e.out.trim().split("\n").slice(-3).join("\n");
