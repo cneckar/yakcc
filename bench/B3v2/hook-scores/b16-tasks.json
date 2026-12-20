@@ -1,0 +1,723 @@
+{
+ "registry": "/home/user/yakcc/bench/B18-claude-code-session/.cache/registry.sqlite",
+ "cacheFile": "/home/user/yakcc/bench/B18-claude-code-session/.cache/module-index.cache.json",
+ "key": "fabde4b297a5a4196e51051544893c233330818578f38e822034f71769f63ef2",
+ "roots": 3143,
+ "byTask": {
+  "range-within-range": {
+   "words": 68,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.032018442622950824,
+   "top1_cos": 0.6900754776892936,
+   "top1_bm25": 37.746746101820015,
+   "top1_bm25_rel": 1,
+   "top1_both": true,
+   "top1_denseRank": 4,
+   "top1_lexRank": 1,
+   "max_cos": 0.6942788967983596,
+   "max_bm25": 37.746746101820015,
+   "shown_max_cos": 0.6900754776892936,
+   "gap_rrf_1_2": 0.0007608113653195664,
+   "namedInShown": 0,
+   "shown": [
+    {
+     "id": "semver@7.8.0/ranges/subset.js#subset",
+     "rrf": 0.032018442622950824,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6900754776892936,
+     "bm25": 37.746746101820015,
+     "denseRank": 4,
+     "lexRank": 1
+    },
+    {
+     "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+     "rrf": 0.03125763125763126,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6877565407001187,
+     "bm25": 35.554945762086966,
+     "denseRank": 5,
+     "lexRank": 3
+    },
+    {
+     "id": "semver@7.8.0/ranges/simplify.js#simplify",
+     "rrf": 0.029857397504456328,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6856497783273106,
+     "bm25": 32.35263782533827,
+     "denseRank": 6,
+     "lexRank": 8
+    }
+   ],
+   "toolIds": [
+    "semver@7.8.0/ranges/subset.js#subset",
+    "semver@7.8.0/ranges/simplify.js#simplify",
+    "semver@7.8.0/functions/satisfies.js#satisfies"
+   ],
+   "card1_rrf": 0.032018442622950824,
+   "card1_cos": 0.6900754776892936,
+   "toolSameSet": true,
+   "toolAgrees": false
+  },
+  "lowest-allowed-version": {
+   "words": 106,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.03131881575727918,
+   "top1_cos": 0.7287870367215388,
+   "top1_bm25": 47.22500417604831,
+   "top1_bm25_rel": 1,
+   "top1_both": true,
+   "top1_denseRank": 7,
+   "top1_lexRank": 1,
+   "max_cos": 0.7720661842127576,
+   "max_bm25": 47.22500417604831,
+   "shown_max_cos": 0.7720661842127576,
+   "gap_rrf_1_2": 0.0006396588486140692,
+   "namedInShown": 1,
+   "shown": [
+    {
+     "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+     "rrf": 0.03131881575727918,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7287870367215388,
+     "bm25": 47.22500417604831,
+     "denseRank": 7,
+     "lexRank": 1
+    },
+    {
+     "id": "semver@7.8.0/ranges/min-satisfying.js#minSatisfying",
+     "rrf": 0.030679156908665108,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7720661842127576,
+     "bm25": 39.899656458408735,
+     "denseRank": 1,
+     "lexRank": 10
+    },
+    {
+     "id": "semver@7.8.0/ranges/simplify.js#simplify",
+     "rrf": 0.030621785881252923,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7233117755942169,
+     "bm25": 45.114524629232314,
+     "denseRank": 9,
+     "lexRank": 2
+    }
+   ],
+   "toolIds": [
+    "semver@7.8.0/ranges/simplify.js#simplify",
+    "semver@7.8.0/functions/satisfies.js#satisfies",
+    "semver@7.8.0/ranges/min-satisfying.js#minSatisfying"
+   ],
+   "card1_rrf": 0.030621785881252923,
+   "card1_cos": 0.7233117755942169,
+   "toolSameSet": true,
+   "toolAgrees": false
+  },
+  "ranges-overlap": {
+   "words": 82,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.03252247488101534,
+   "top1_cos": 0.7278498798531985,
+   "top1_bm25": 43.37377218069111,
+   "top1_bm25_rel": 0.9582341268290533,
+   "top1_both": true,
+   "top1_denseRank": 1,
+   "top1_lexRank": 2,
+   "max_cos": 0.7278498798531985,
+   "max_bm25": 45.26427411244652,
+   "shown_max_cos": 0.7278498798531985,
+   "gap_rrf_1_2": 0.001203659123736163,
+   "namedInShown": 2,
+   "shown": [
+    {
+     "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+     "rrf": 0.03252247488101534,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7278498798531985,
+     "bm25": 43.37377218069111,
+     "denseRank": 1,
+     "lexRank": 2
+    },
+    {
+     "id": "semver@7.8.0/ranges/simplify.js#simplify",
+     "rrf": 0.03131881575727918,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7157873471192326,
+     "bm25": 45.26427411244652,
+     "denseRank": 7,
+     "lexRank": 1
+    },
+    {
+     "id": "semver@7.8.0/classes/range.js#Range",
+     "rrf": 0.03036576949620428,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7081455199091474,
+     "bm25": 38.76296941998795,
+     "denseRank": 9,
+     "lexRank": 3
+    }
+   ],
+   "toolIds": [
+    "semver@7.8.0/ranges/simplify.js#simplify",
+    "semver@7.8.0/functions/satisfies.js#satisfies",
+    "semver@7.8.0/classes/range.js#Range"
+   ],
+   "card1_rrf": 0.03131881575727918,
+   "card1_cos": 0.7157873471192326,
+   "toolSameSet": true,
+   "toolAgrees": false
+  },
+  "above-range": {
+   "words": 105,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.032018442622950824,
+   "top1_cos": 0.7253934822443077,
+   "top1_bm25": 41.01182081001611,
+   "top1_bm25_rel": 1,
+   "top1_both": true,
+   "top1_denseRank": 4,
+   "top1_lexRank": 1,
+   "max_cos": 0.7536236842692274,
+   "max_bm25": 41.01182081001611,
+   "shown_max_cos": 0.7253934822443077,
+   "gap_rrf_1_2": 0.0009640372305579487,
+   "namedInShown": 2,
+   "shown": [
+    {
+     "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+     "rrf": 0.032018442622950824,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7253934822443077,
+     "bm25": 41.01182081001611,
+     "denseRank": 4,
+     "lexRank": 1
+    },
+    {
+     "id": "semver@7.8.0/ranges/simplify.js#simplify",
+     "rrf": 0.031054405392392875,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7026560956962616,
+     "bm25": 39.1029602947245,
+     "denseRank": 7,
+     "lexRank": 2
+    },
+    {
+     "id": "semver@7.8.0/ranges/valid.js#validRange",
+     "rrf": 0.028309409888357256,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6916329951880085,
+     "bm25": 37.04232650761019,
+     "denseRank": 16,
+     "lexRank": 6
+    }
+   ],
+   "toolIds": [
+    "semver@7.8.0/ranges/simplify.js#simplify",
+    "semver@7.8.0/functions/satisfies.js#satisfies",
+    "semver@7.8.0/ranges/valid.js#validRange"
+   ],
+   "card1_rrf": 0.031054405392392875,
+   "card1_cos": 0.7026560956962616,
+   "toolSameSet": true,
+   "toolAgrees": false
+  },
+  "coerce-version": {
+   "words": 132,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.029631255487269532,
+   "top1_cos": 0.6614546557732361,
+   "top1_bm25": 34.111654385495676,
+   "top1_bm25_rel": 0.7528976058820473,
+   "top1_both": true,
+   "top1_denseRank": 7,
+   "top1_lexRank": 8,
+   "max_cos": 0.6847881127562364,
+   "max_bm25": 45.307162778838446,
+   "shown_max_cos": 0.6614546557732361,
+   "gap_rrf_1_2": 0.00043261951113995195,
+   "namedInShown": 0,
+   "shown": [
+    {
+     "id": "semver@7.8.0/functions/compare-build.js#compareBuild",
+     "rrf": 0.029631255487269532,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6614546557732361,
+     "bm25": 34.111654385495676,
+     "denseRank": 7,
+     "lexRank": 8
+    },
+    {
+     "id": "semver@7.8.0/functions/diff.js#diff",
+     "rrf": 0.02919863597612958,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6574931973012432,
+     "bm25": 33.87118833981374,
+     "denseRank": 8,
+     "lexRank": 9
+    },
+    {
+     "id": "semver@7.8.0/functions/rsort.js#rsort",
+     "rrf": 0.027402402402402402,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6504871756099561,
+     "bm25": 32.520869037063996,
+     "denseRank": 14,
+     "lexRank": 12
+    }
+   ],
+   "toolIds": [
+    "semver@7.8.0/functions/rsort.js#rsort",
+    "semver@7.8.0/functions/compare-build.js#compareBuild",
+    "semver@7.8.0/functions/diff.js#diff"
+   ],
+   "card1_rrf": 0.027402402402402402,
+   "card1_cos": 0.6504871756099561,
+   "toolSameSet": true,
+   "toolAgrees": false
+  },
+  "below-range": {
+   "words": 108,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.031544957774465976,
+   "top1_cos": 0.7318664535442277,
+   "top1_bm25": 47.08671254513242,
+   "top1_bm25_rel": 1,
+   "top1_both": true,
+   "top1_denseRank": 6,
+   "top1_lexRank": 1,
+   "max_cos": 0.7747976563985725,
+   "max_bm25": 47.08671254513242,
+   "shown_max_cos": 0.7473918806776533,
+   "gap_rrf_1_2": 0.0005353423898505905,
+   "namedInShown": 1,
+   "shown": [
+    {
+     "id": "semver@7.8.0/ranges/simplify.js#simplify",
+     "rrf": 0.031544957774465976,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7318664535442277,
+     "bm25": 47.08671254513242,
+     "denseRank": 6,
+     "lexRank": 1
+    },
+    {
+     "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+     "rrf": 0.031009615384615385,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7473918806776533,
+     "bm25": 41.803338096744916,
+     "denseRank": 4,
+     "lexRank": 5
+    },
+    {
+     "id": "semver@7.8.0/classes/range.js#Range",
+     "rrf": 0.030158730158730156,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.720216535911815,
+     "bm25": 43.02698646157635,
+     "denseRank": 10,
+     "lexRank": 3
+    }
+   ],
+   "toolIds": [
+    "semver@7.8.0/ranges/simplify.js#simplify",
+    "semver@7.8.0/functions/satisfies.js#satisfies",
+    "semver@7.8.0/classes/range.js#Range"
+   ],
+   "card1_rrf": 0.031544957774465976,
+   "card1_cos": 0.7318664535442277,
+   "toolSameSet": true,
+   "toolAgrees": true
+  },
+  "normalize-range": {
+   "words": 134,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.032266458495966696,
+   "top1_cos": 0.7728543399478711,
+   "top1_bm25": 44.82962552234469,
+   "top1_bm25_rel": 0.95270453985096,
+   "top1_both": true,
+   "top1_denseRank": 1,
+   "top1_lexRank": 3,
+   "max_cos": 0.7728543399478711,
+   "max_bm25": 47.05511902919848,
+   "shown_max_cos": 0.7728543399478711,
+   "gap_rrf_1_2": 0.000008393979837664767,
+   "namedInShown": 1,
+   "shown": [
+    {
+     "id": "semver@7.8.0/ranges/simplify.js#simplify",
+     "rrf": 0.032266458495966696,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7728543399478711,
+     "bm25": 44.82962552234469,
+     "denseRank": 1,
+     "lexRank": 3
+    },
+    {
+     "id": "semver@7.8.0/classes/range.js#Range",
+     "rrf": 0.03225806451612903,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7707704774293956,
+     "bm25": 44.92657738661986,
+     "denseRank": 2,
+     "lexRank": 2
+    },
+    {
+     "id": "semver@7.8.0/ranges/to-comparators.js#toComparators",
+     "rrf": 0.03131881575727918,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7542314838147605,
+     "bm25": 47.05511902919848,
+     "denseRank": 7,
+     "lexRank": 1
+    }
+   ],
+   "toolIds": [
+    "semver@7.8.0/ranges/simplify.js#simplify",
+    "semver@7.8.0/ranges/to-comparators.js#toComparators",
+    "semver@7.8.0/classes/range.js#Range"
+   ],
+   "card1_rrf": 0.032266458495966696,
+   "card1_cos": 0.7728543399478711,
+   "toolSameSet": true,
+   "toolAgrees": false
+  },
+  "lowest-satisfying": {
+   "words": 100,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.03278688524590164,
+   "top1_cos": 0.7894840129424372,
+   "top1_bm25": 58.40603305215408,
+   "top1_bm25_rel": 1,
+   "top1_both": true,
+   "top1_denseRank": 1,
+   "top1_lexRank": 1,
+   "max_cos": 0.7894840129424372,
+   "max_bm25": 58.40603305215408,
+   "shown_max_cos": 0.7894840129424372,
+   "gap_rrf_1_2": 0.0007848371148212532,
+   "namedInShown": 2,
+   "shown": [
+    {
+     "id": "semver@7.8.0/ranges/min-satisfying.js#minSatisfying",
+     "rrf": 0.03278688524590164,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7894840129424372,
+     "bm25": 58.40603305215408,
+     "denseRank": 1,
+     "lexRank": 1
+    },
+    {
+     "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+     "rrf": 0.03200204813108039,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7646555953021505,
+     "bm25": 52.42510155890006,
+     "denseRank": 3,
+     "lexRank": 2
+    },
+    {
+     "id": "semver@7.8.0/ranges/simplify.js#simplify",
+     "rrf": 0.031009615384615385,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7418935801336859,
+     "bm25": 50.02576843177157,
+     "denseRank": 5,
+     "lexRank": 4
+    }
+   ],
+   "toolIds": [
+    "semver@7.8.0/ranges/min-satisfying.js#minSatisfying",
+    "semver@7.8.0/ranges/simplify.js#simplify",
+    "semver@7.8.0/functions/satisfies.js#satisfies"
+   ],
+   "card1_rrf": 0.03278688524590164,
+   "card1_cos": 0.7894840129424372,
+   "toolSameSet": true,
+   "toolAgrees": false
+  },
+  "bulgarian-egn-valid": {
+   "words": 65,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.024553571428571428,
+   "top1_cos": 0.6424811672141139,
+   "top1_bm25": 19.176161107672137,
+   "top1_bm25_rel": 0.5883586224925063,
+   "top1_both": true,
+   "top1_denseRank": 4,
+   "top1_lexRank": 52,
+   "max_cos": 0.6424811672141139,
+   "max_bm25": 32.59264056747359,
+   "shown_max_cos": 0.6424811672141139,
+   "gap_rrf_1_2": 0.0012949836423118873,
+   "namedInShown": 0,
+   "shown": [
+    {
+     "id": "validator@13.15.35/lib/isEAN.js#isEAN",
+     "rrf": 0.024553571428571428,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6424811672141139,
+     "bm25": 19.176161107672137,
+     "denseRank": 4,
+     "lexRank": 52
+    },
+    {
+     "id": "validator@13.15.35/lib/util/algorithms.js#reverseMultiplyAndSum",
+     "rrf": 0.02325858778625954,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.5695973686876991,
+     "bm25": 32.59264056747359,
+     "denseRank": 71,
+     "lexRank": 4
+    },
+    {
+     "id": "validator@13.15.35/lib/util/algorithms.js#iso7064Check",
+     "rrf": 0.022266204849084613,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6028997304572143,
+     "bm25": 21.630270025457918,
+     "denseRank": 26,
+     "lexRank": 34
+    }
+   ],
+   "toolIds": [
+    "validator@13.15.35/lib/isEAN.js#isEAN",
+    "validator@13.15.35/lib/util/algorithms.js#reverseMultiplyAndSum",
+    "validator@13.15.35/lib/util/algorithms.js#iso7064Check"
+   ],
+   "card1_rrf": 0.024553571428571428,
+   "card1_cos": 0.6424811672141139,
+   "toolSameSet": true,
+   "toolAgrees": true
+  },
+  "czech-birth-number-valid-brief": {
+   "words": 115,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.02452153110047847,
+   "top1_cos": 0.6652321774611857,
+   "top1_bm25": 26.823745597790953,
+   "top1_bm25_rel": 0.710829651965637,
+   "top1_both": true,
+   "top1_denseRank": 16,
+   "top1_lexRank": 28,
+   "max_cos": 0.6781553758496877,
+   "max_bm25": 37.73582816025755,
+   "shown_max_cos": 0.6781553758496877,
+   "gap_rrf_1_2": 0.0012531328320802004,
+   "namedInShown": 0,
+   "shown": [
+    {
+     "id": "validator@13.15.35/lib/util/algorithms.js#iso7064Check",
+     "rrf": 0.02452153110047847,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6652321774611857,
+     "bm25": 26.823745597790953,
+     "denseRank": 16,
+     "lexRank": 28
+    },
+    {
+     "id": "validator@13.15.35/lib/util/algorithms.js#luhnCheck",
+     "rrf": 0.023268398268398268,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6382810472244077,
+     "bm25": 29.32832269391447,
+     "denseRank": 28,
+     "lexRank": 24
+    },
+    {
+     "id": "validator@13.15.35/lib/isPassportNumber.js#isPassportNumber",
+     "rrf": 0.022101991481524114,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6781553758496877,
+     "bm25": 20.654679437672357,
+     "denseRank": 13,
+     "lexRank": 59
+    }
+   ],
+   "toolIds": [
+    "validator@13.15.35/lib/util/algorithms.js#iso7064Check",
+    "validator@13.15.35/lib/util/algorithms.js#luhnCheck",
+    "validator@13.15.35/lib/isPassportNumber.js#isPassportNumber"
+   ],
+   "card1_rrf": 0.02452153110047847,
+   "card1_cos": 0.6652321774611857,
+   "toolSameSet": true,
+   "toolAgrees": true
+  },
+  "german-tax-id-valid-brief": {
+   "words": 67,
+   "hookSearches": true,
+   "entries": 3143,
+   "exportedEntries": 2530,
+   "top1_rrf": 0.03252247488101534,
+   "top1_cos": 0.7152369516372181,
+   "top1_bm25": 32.92965189887756,
+   "top1_bm25_rel": 0.9323921812134917,
+   "top1_both": true,
+   "top1_denseRank": 1,
+   "top1_lexRank": 2,
+   "max_cos": 0.7152369516372181,
+   "max_bm25": 35.31738313809132,
+   "shown_max_cos": 0.7152369516372181,
+   "gap_rrf_1_2": 0.00448868071818892,
+   "namedInShown": 0,
+   "shown": [
+    {
+     "id": "validator@13.15.35/lib/isTaxID.js#isTaxID",
+     "rrf": 0.03252247488101534,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.7152369516372181,
+     "bm25": 32.92965189887756,
+     "denseRank": 1,
+     "lexRank": 2
+    },
+    {
+     "id": "validator@13.15.35/lib/isPassportNumber.js#isPassportNumber",
+     "rrf": 0.02803379416282642,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.6939630616498483,
+     "bm25": 20.595351757968444,
+     "denseRank": 2,
+     "lexRank": 24
+    },
+    {
+     "id": "validator@13.15.35/lib/isEAN.js#isEAN",
+     "rrf": 0.022917757988475642,
+     "channels": [
+      "dense",
+      "lexical"
+     ],
+     "cos": 0.618312854597685,
+     "bm25": 19.092126344456208,
+     "denseRank": 23,
+     "lexRank": 32
+    }
+   ],
+   "toolIds": [
+    "validator@13.15.35/lib/isTaxID.js#isTaxID",
+    "validator@13.15.35/lib/isPassportNumber.js#isPassportNumber",
+    "validator@13.15.35/lib/isEAN.js#isEAN"
+   ],
+   "card1_rrf": 0.03252247488101534,
+   "card1_cos": 0.7152369516372181,
+   "toolSameSet": true,
+   "toolAgrees": true
+  }
+ }
+}
