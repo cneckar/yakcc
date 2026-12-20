@@ -184,6 +184,11 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   an integer times a positive integer literal is an integer: never -0, and exact below 2^53 by its
   bits. The B17 json program at 20,000 records runs 1.476G instructions with these, from 1.653G
   after #2243 (callgrind; the same output).
+- **A static is the module's.** The shaved runtime gives a C entry point only to a function
+  another object can name: not one of yk.c's statics, unless its address is taken. The entry kept
+  a second user on each static, so the optimizer did not inline one called once, as clang does for
+  the compiled runtime (`json_key` and `json_number` into `json_value`). B17 json: 1.476G → 1.446G
+  instructions (callgrind; the same output).
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
