@@ -26,6 +26,11 @@
 //   never calls is not part of the program. `--root export` measures the package's export
 //   instead, as runs before 2026-12-16 did.
 //
+//   WHAT THE TASK NEEDS (DEC-BENCH-B10-V2-001, amended 2026-12-17). Rooted at the task, each task
+//   also emits the package's export it calls, as `--root export` would (the package shaved over its
+//   entries, or whole), into `<task>/need/`: the bars' need, which run.mjs counts with the same
+//   counter as arm A.
+//
 //   CHECKED, NOT ASSUMED. Each emitted closure is run against the package's own export on the
 //   same inputs (`check`) before it is measured: a closure that does not do what the import does
 //   is recorded as failing, not measured as a win.
@@ -35,8 +40,9 @@
 //
 // `--keep-members` emits every class member (`yakcc emit --keep-members`): the closure before the
 // member slice (DEC-EMIT-MEMBER-SLICE-001), for a before-and-after measurement.
-// Writes <out>/<task>/closure.ts (+ node_modules/@yakcc/duc) and <out>/manifest.json, which
-// `run.mjs --arm-a <out>` measures as arm A.
+// Writes <out>/<task>/closure.ts (+ node_modules/@yakcc/duc), rooted at the task also
+// <out>/<task>/need/closure.ts (the export the task calls), and <out>/manifest.json, which
+// `run.mjs --arm-a <out>` measures as arm A and its need.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -219,8 +225,8 @@ export function dependenciesOf(pkgDir) {
  * dependencies (#1832): each staged under `node_modules` beside it, where Node resolves its
  * `require`s of them, and shaved whole into the same registry, so those requires link.
  */
-function shavePackage(pkg, entries, outDir, reuse) {
-  const dir = join(outDir, "registries", pkg);
+function shavePackage(pkg, entries, outDir, reuse, name = pkg) {
+  const dir = join(outDir, "registries", name);
   const registry = join(dir, "registry.sqlite");
   const pkgDir = realpathSync(join(NODE_MODULES, pkg));
   const staged = join(dir, "package", pkg);
@@ -767,6 +773,58 @@ async function checkTask(taskId, a, b, pkgOf) {
   return { ok: cases.length > 0 && cases.every((c) => c.ok), cases };
 }
 
+/**
+ * What the task needs (DEC-BENCH-B10-V2-001, amended 2026-12-17): arm A rooted at the package's
+ * export the task calls, as `--root export` emits it: from the package shaved over its own entries
+ * where the task names some, else whole. Written to `<task>/need/closure.ts` and checked against the
+ * package's export as `--root export` checks it; run.mjs counts it as the bars' need.
+ */
+async function emitNeed(id, t, registry, taskDir, keepMembers, pkgOf) {
+  const need = { root_name: t.root, shaved: t.entries ? { entries: t.entries } : "whole" };
+  const { found, candidates } = findRoot(registry, t.pkg, t.root, t.entries, undefined);
+  if (found === undefined) return { ...need, error: `no root named ${t.root} in the registry` };
+  need.root = found.root;
+  if (found.emitAs !== found.root) need.root_id = found.emitAs;
+  need.root_line = found.line;
+  need.root_candidates = candidates;
+  const dir = join(taskDir, "need");
+  mkdirSync(dir, { recursive: true });
+  const e = yakcc(
+    [
+      "emit",
+      found.emitAs,
+      "--target",
+      "ts",
+      "-o",
+      dir,
+      "--registry",
+      registry,
+      ...(keepMembers ? ["--keep-members"] : []),
+    ],
+    dir,
+  );
+  need.emit = e.out.trim().split("\n").slice(-3).join("\n");
+  const closure = join(dir, "closure.ts");
+  if (e.status !== 0 || !existsSync(closure))
+    return { ...need, error: `emit failed (${e.status})` };
+  installRuntime(dir);
+  need.emitPath = relative(BENCH, closure);
+  need.entryFunction = t.root;
+  try {
+    const mod = await import(`${pathToFileURL(runnable(closure)).href}?${Date.now()}`);
+    need.check = await check(id, mod, pkgOf);
+  } catch (err) {
+    need.check = {
+      ok: false,
+      error: String(err?.stack ?? err)
+        .split("\n")
+        .slice(0, 4)
+        .join(" | "),
+    };
+  }
+  return need;
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -899,6 +957,28 @@ async function main() {
     console.log(
       `  root ${found.root} (${candidates} named ${rootName}); ${record.emit.split("\n")[0]}; check ${record.check.ok ? "PASS" : "FAIL"}`,
     );
+    if (byTask) {
+      // The need is rooted at the export as `--root export` roots it: in the package shaved over
+      // its own entries (date-fns, lodash, zod), or whole, where the task's import names a build
+      // the export is not a root of (lodash's UMD file, zod's ES build).
+      const needKey = `${t.pkg}\0${(t.entries ?? []).join(",")}`;
+      if (!shaved.has(needKey))
+        shaved.set(
+          needKey,
+          shavePackage(t.pkg, t.entries, outDir, values.reuse, `${t.pkg}.export`),
+        );
+      record.need = await emitNeed(
+        id,
+        t,
+        shaved.get(needKey).registry,
+        taskDir,
+        values["keep-members"],
+        pkgOf,
+      );
+      console.log(
+        `  need: ${t.root}${record.need.error !== undefined ? ` ${record.need.error}` : ` root ${record.need.root}; check ${record.need.check.ok ? "PASS" : "FAIL"}`}`,
+      );
+    }
     manifest.tasks[id] = record;
   }
   manifest.generated_at = new Date().toISOString();

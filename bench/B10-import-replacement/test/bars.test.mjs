@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NEVER_WORSE, REDUCTION, TIGHT, threeBars } from "../harness/bars.mjs";
+import { NEVER_WORSE, REDUCTION, TIGHT, reachedOf, threeBars } from "../harness/bars.mjs";
 
 // [task, package (arm B), emitted (arm A), reached (column (a))]
 const RUN_2026_12_14 = [
@@ -75,5 +75,60 @@ describe("B10 three bars (DEC-BENCH-B10-V2-001)", () => {
     assert.deepEqual(b[REDUCTION].unmeasured, ["uuid-v4-generate-validate"]);
     assert.equal(b[REDUCTION].of, 8);
     assert.equal(b[REDUCTION].holds, false);
+  });
+});
+
+describe("reached", () => {
+  const origins = new Map([
+    ["a", { a: 7 }],
+    ["b", { a: 9 }],
+  ]);
+  const taskRooted = (id, need) => ({
+    task_id: id,
+    arm_a: { shave_emit: { rooted_at: "task", need } },
+  });
+
+  it("is the need when arm A is rooted at the task", () => {
+    const { is, reached } = reachedOf(
+      [
+        taskRooted("a", { check: { ok: true }, reachable_functions: 3 }),
+        taskRooted("b", { check: { ok: true }, reachable_functions: 40 }),
+      ],
+      origins,
+    );
+    assert.match(is, /^need/);
+    assert.equal(reached.get("a"), 3);
+    assert.equal(reached.get("b"), 40);
+  });
+
+  it("is unknown for a need that was not made or fails its check", () => {
+    const { reached } = reachedOf(
+      [
+        taskRooted("a", { check: { ok: false }, reachable_functions: 3 }),
+        taskRooted("b", { error: "no root named z in the registry" }),
+      ],
+      origins,
+    );
+    assert.equal(reached.get("a"), undefined);
+    assert.equal(reached.get("b"), undefined);
+    const b = threeBars([
+      { task: "a", pkg: 100, emitted: 4, reached: reached.get("a") },
+      { task: "b", pkg: 100, emitted: 4, reached: reached.get("b") },
+    ]);
+    assert.deepEqual(b[TIGHT].misses, ["a", "b"]);
+    assert.deepEqual(b[REDUCTION].unmeasured, ["a", "b"]);
+  });
+
+  it("is column (a) when arm A is rooted at the export", () => {
+    const { is, reached } = reachedOf(
+      [
+        { task_id: "a", arm_a: { shave_emit: { rooted_at: "export" } } },
+        { task_id: "b", arm_a: { shave_emit: { rooted_at: "export" } } },
+      ],
+      origins,
+    );
+    assert.match(is, /column \(a\)/);
+    assert.equal(reached.get("a"), 7);
+    assert.equal(reached.get("b"), 9);
   });
 });
