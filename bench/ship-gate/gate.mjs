@@ -591,6 +591,45 @@ const SOURCE_BABEL_ENTRY = {
   ].join("\n"),
 };
 
+/**
+ * CommonJS modules of lone arrow statements (#2128, cause B): semver's one-arrow function modules
+ * under an index, and nanoid's module state a function assigns.
+ */
+const SOURCE_CJS_ARROWS = {
+  "pool.js": [
+    "let pool, offset",
+    "let fill = (n) => {",
+    "  if (!pool || pool.length < n) {",
+    "    pool = new Array(n * 4).fill(7)",
+    "    offset = 0",
+    "  }",
+    "  offset += n",
+    "}",
+    "let take = (n) => {",
+    "  fill(n)",
+    "  return pool.slice(offset - n, offset).length",
+    "}",
+    "module.exports = { take }",
+    "",
+  ].join("\n"),
+  "inc.js": ["const inc = (x) => x + 1", "module.exports = inc", ""].join("\n"),
+  "dec.js": ["const dec = (x) => x - 1", "module.exports = dec", ""].join("\n"),
+  "index.js": [
+    "const inc = require('./inc.js')",
+    "const dec = require('./dec.js')",
+    "module.exports = { inc, dec }",
+    "",
+  ].join("\n"),
+  "task.mjs": [
+    'import { inc } from "./index.js";',
+    'import pool from "./pool.js";',
+    "export function task(x) {",
+    "  return inc(x) + pool.take(2);",
+    "}",
+    "",
+  ].join("\n"),
+};
+
 /** A general check whose option fixes the narrow need (#2022 step 3: the search decides the binding). */
 const SOURCE_SPECIALIZE_DECIDED = `/** Whether a string is hexadecimal, optionally only in upper case, or with a 0x prefix. */
 export function isHexText(str: string, options: { upper_only?: boolean; prefix?: boolean }): boolean {
@@ -1585,6 +1624,50 @@ const STEPS = [
         ok: ran.code === 0 && ran.stdout.trim() === "true false",
         detail: `isB left out; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
+    },
+  },
+  {
+    id: "emit-cjs-arrows",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "CommonJS modules whose functions are lone `const f = (…) => …` statements (modules stored as their statements) split: an index's unread module is left out, and a root whose function assigns module state is read from its module; both run",
+    async run() {
+      const dir = join(project, "src-arw");
+      mkdirSync(dir, { recursive: true });
+      for (const [f, text] of Object.entries(SOURCE_CJS_ARROWS)) writeFileSync(join(dir, f), text);
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-arw", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-arw", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const results = [];
+      for (const [name, call, want] of [
+        ["task", "m.task(1)", "4"],
+        ["take", "m.take(3)", "3"],
+      ]) {
+        const root = rows.find((r) => r.name === name)?.graphRoot;
+        if (!root) return { ok: false, detail: `${name} has no root` };
+        const out = join(project, `out-arw-${name}`);
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: `${name}: ${tail(emitted.out, 2)}` };
+        const text = readFileSync(join(out, "closure.ts"), "utf8");
+        if (name === "task" && /x - 1/.test(text))
+          return { ok: false, detail: "dec.js is still written" };
+        const ran = run(process.execPath, [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(${call});`,
+        ]);
+        if (ran.code !== 0 || ran.stdout.trim() !== want)
+          return { ok: false, detail: `${name} ran: ${ran.stdout.trim() || tail(ran.out, 2)}` };
+        results.push(`${name} ${ran.stdout.trim()}`);
+      }
+      return { ok: true, detail: `dec.js left out; ran: ${results.join(", ")}` };
     },
   },
   {

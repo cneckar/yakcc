@@ -1633,7 +1633,17 @@ export async function collectClosure(
         const decl = split.statements.findIndex(
           (x) => x.kind === "function" && x.declares.includes(p.diamond?.symbol ?? ""),
         );
-        return decl >= 0 && noThis(graphs[decl] as DucGraph);
+        if (decl >= 0) return noThis(graphs[decl] as DucGraph);
+        // A statement binding the name alone (`const a = require("./a")`, `const f = (x) => …`,
+        // #2128): the value it binds.
+        const bound = split.statements.findIndex(
+          (x) => x.declares.length === 1 && x.declares[0] === p.diamond?.symbol,
+        );
+        const bg = graphs[bound];
+        const declared = bg?.nodes.find((n) => n.outputs.includes(bg.obs[0] as never));
+        if (bg === undefined || declared === undefined || declared.inputs.length !== 1)
+          return false;
+        return valueSafe(bg, declared.inputs[0] as string);
       }
       // `_isEmail.default`, where `var _isEmail = _interopRequireDefault(require("./lib/isEmail"))`
       // (#2128): Babel's interop helper (known by its graph) gives the required module's exports,
@@ -2216,9 +2226,27 @@ export async function collectClosure(
       const n = await rootName(row);
       const split = (await recordsOf()).split;
       const home = [...(await homesOf(row.graphRoot))].filter((id) =>
-        split.get(id)?.statements.some((x) => x.kind === "function" && x.declares.includes(n)),
+        split.get(id)?.statements.some((x) => x.declares.includes(n)),
       );
-      if (home.length === 1 && (await requestsEffect(home[0] as string))) {
+      // A function a statement binds (`let take = (n) => …`, #2128) may read and assign the other
+      // statements' bindings (nanoid's `fillPool` assigning `pool`): read it from its module.
+      const byStatement =
+        home.length === 1 &&
+        (split
+          .get(home[0] as string)
+          ?.statements.some(
+            (x) => x.kind === "statement" && x.declares.length === 1 && x.declares[0] === n,
+          ) ??
+          false);
+      if (
+        home.length === 1 &&
+        split
+          .get(home[0] as string)
+          ?.statements.some(
+            (x) => x.declares.includes(n) && (x.kind === "function" || byStatement),
+          ) &&
+        (byStatement || (await requestsEffect(home[0] as string)))
+      ) {
         const id = home[0] as string;
         const m = await enterSplit(id, self, false);
         await keepName(id, n, self);

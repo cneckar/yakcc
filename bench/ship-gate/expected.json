@@ -20,6 +20,7 @@
     "emit-exports-by-key": "pass",
     "emit-entry-import": "pass",
     "emit-babel-entry": "pass",
+    "emit-cjs-arrows": "pass",
     "emit-class-members": "pass",
     "specialize-drops-unreached": "pass",
     "specialize-decided": "pass",
