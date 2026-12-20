@@ -1,0 +1,2 @@
+{"task":"calcom/cal.diy#30546","repo":"calcom/cal.diy","number":30546,"arm":"plain","order":0,"model":"claude-haiku-5-5","error":"setup: install exited 1: ","pass":false,"setupError":true,"attempt":1}
+{"task":"calcom/cal.diy#30546","repo":"calcom/cal.diy","number":30546,"arm":"plain","order":0,"model":"claude-haiku-5-5","error":"setup: install exited 1: ","pass":false,"setupError":true,"attempt":2}
