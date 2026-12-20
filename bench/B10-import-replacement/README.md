@@ -187,6 +187,30 @@ A package shaved in part is shaved, rooted at the task, over what its main modul
 package gives, the build the task loads (see below). Emit now narrows an ES module's named import of a CommonJS
 module (`import { v4, validate } from "uuid"`) to the keys it imports.
 
+**A required module's load-time effects (2026-12-20, #2209).** † marks the semver figures recorded
+from 2026-12-16 until this change: they were measured with a gap. With modules stored as their
+statements, `collectClosure` ignored a statement's `runs`, so an unread `var a = require("./b")` was
+dropped with `b`'s load-time effects. semver's `internal/re.js` builds its tables at load through
+`debug(...)`, and `internal/debug.js` reads `process.env.NODE_DEBUG`: with `NODE_DEBUG=semver`,
+requiring semver prints, and the emitted closure did not. A statement is now kept when a module it
+runs may do something (an effect statement in it or one it runs, or a module stored whole). The
+steward's decision (#2209): record semver as it is. Every task passes its check. Results:
+`results-linux-2026-12-20-runs.json`; every other task is unchanged.
+
+| Task | Package | Need | Before | Now |
+|---|---:|---:|---:|---:|
+| coerce-semver | 119 | 18 | 19 † | **117** |
+| semver-range-satisfies | 119 | 76 | 77 † | **117** |
+
+| Bar (amended) | Needs | Now | |
+|---|---:|---:|---|
+| Never worse | 15 of 15 | 15 | holds |
+| Tight | 12 of 15 | 8 | **miss** (both semver tasks now miss it) |
+| Reduction | 6 of 9 | 3 | **miss** |
+
+The way back to a small semver closure is a proof that a module's load-time work cannot be
+observed (no environment read, no global write, no I/O); `debug.js` does not qualify.
+
 **An import through a package's entry (2026-12-18, #2128).** Under the amended decision (#2204):
 need is arm A rooted at the export the task calls, shipped is arm A rooted at the task. The change:
 with modules stored as their statements (`YAKCC_SPLIT_MODULES=1`, as the recorded runs), an ES
@@ -209,8 +233,8 @@ Need below is the 2026-12-14 export-root run (lane:native's harness will measure
 | format-iso-date | 478 | 4 | 478 | **5** |
 | parse-rfc3339-datetime | 478 | 18 | 478 | **19** |
 | uuid-v4-generate-validate | 38 | 5 | 26 | **5** |
-| semver-range-satisfies | 119 | 76 | 119 | **77** |
-| coerce-semver | 119 | 18 | 19 | 19 |
+| semver-range-satisfies | 119 | 76 | 119 | **77** † |
+| coerce-semver | 119 | 18 | 19 | 19 † |
 | debounce-with-flush-cancel | 692 | 20 | 692 | 692 |
 | cycle-safe-deep-clone | 692 | 100 | 692 | 692 |
 | validate-rfc5321-email | 511 | 23 | 511 | 511 |
@@ -241,7 +265,7 @@ B10 is a miss. What each package still ships, and why (refused, not guessed):
 - **validator, jsonwebtoken (511, 274).** The task calls `validator.isEmail(s)` and `jwt.decode(t)`:
   a method call passes the object as `this`, so every key is kept. It would take showing that the
   called function never reads `this`.
-- **coerce-semver (19 against 18).** Within Tight; Reduction needs 11. Class-member slicing
+- **coerce-semver (19 against 18) †.** Within Tight; Reduction needs 11. Class-member slicing
   (parked behind this, #2128) takes it to 14.
 
 **lodash in one scope (2026-12-16, #2128).** The emit's test for a `var` in a module, which keeps
@@ -256,7 +280,7 @@ above. Results: `results-linux-2026-12-16-one-scope-lodash.json`. Every task pas
 |---|---:|---:|---:|---|
 | Never worse | 15 of 15 | 13 | **15** | holds |
 | Tight | 12 of 15 | 15 | **15** | holds |
-| Reduction | 2/3 of those counted | 0 of 1 | **0 of 1** | miss: coerce-semver, 84% fewer |
+| Reduction | 2/3 of those counted | 0 of 1 | **0 of 1** | miss: coerce-semver, 84% fewer † |
 
 B10 is still a miss, on Reduction alone. lodash is now exactly the package (692 of 692): its one
 defining function is kept whole. The rate-limit check now asks whether the calls waited for the
@@ -277,7 +301,7 @@ Results: `results-linux-2026-12-16-es-entry.json`. Every task passes its check (
 |---|---:|---:|---:|---|
 | Never worse | 15 of 15 | 9 | **13** | miss: the two lodash tasks |
 | Tight | 12 of 15 | 13 | **15** | holds |
-| Reduction | 2/3 of those counted | 0 of 2 | **0 of 1** | miss: coerce-semver, 84% fewer |
+| Reduction | 2/3 of those counted | 0 of 2 | **0 of 1** | miss: coerce-semver, 84% fewer † |
 
 | Task | Arm B | Arm A | |
 |---|---:|---:|---|
@@ -289,7 +313,7 @@ Results: `results-linux-2026-12-16-es-entry.json`. Every task passes its check (
   nothing yet slices inside it. Its 5 extra functions are the emit's own module scaffolding
   (`__yk_require` and its closure, with an empty require table; a loader function per module; the
   export's getter): the next lever, lane:native's.
-- **coerce-semver** keeps 19 of semver's 119 (84% fewer; the bar is 90%): SemVer's class methods,
+- **coerce-semver** † keeps 19 of semver's 119 (84% fewer; the bar is 90%): SemVer's class methods,
   which a returned instance can call.
 
 **An exported object sliced to the keys read (2026-12-16, #2128).** Where a module's exports are
@@ -305,8 +329,8 @@ is 90%).
 
 | Task | Arm B | Arm A, task root | Now | By |
 |---|---:|---:|---:|---|
-| coerce-semver | 119 | 119 | **19** | the object sliced |
-| semver-range-satisfies | 119 | 119 | **77** | the object sliced |
+| coerce-semver | 119 | 119 | **19** † | the object sliced |
+| semver-range-satisfies | 119 | 119 | **77** † | the object sliced |
 | uuid-v4-generate-validate | 38 | 43 | **7** | #2158 |
 
 The other tasks are unchanged. date-fns's `index.cjs` re-exports in a loop over each module's keys

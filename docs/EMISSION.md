@@ -202,7 +202,10 @@ What works today:
   one may run it, so those are effects. Any other use reads them all:
   a method call (`m.f(x)` passes `m` as `this`), the object passed or stored, a computed key, a
   binding reassigned, a closure capturing it. A `require` in a kept statement runs its
-  module. The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
+  module, and a statement that only requires a module (`var a = require("./b")`, nothing reading
+  `a`) is kept when that module may do something as it runs (a statement with an effect in it, or
+  in a module it runs in turn, or a module stored whole): its load-time effects are the program's
+  (#2209). The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
   writes them in its loader, a function statement as its declaration; native gives them to the
   module as a program's statements. A name a kept statement reads that no statement of the module
   binds is a hole, and two kept statements binding one name are refused. One statement can be several modules' (bcryptjs's `var bcrypt = {}` is in three of its files, one atom): an atom reading it reads the one in its own module by the root catalog, else in a module the closure has, and an ambiguous one is refused. A root that is a module's anonymous export (`module.exports = function …`) is exported under the catalog's name as the module's exports, and a link to one reads them. Native as a module with its own
