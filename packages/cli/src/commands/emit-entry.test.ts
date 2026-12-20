@@ -3,8 +3,8 @@
 // export the entry gathers. An ES module requested only because the entry re-exports it runs, so
 // it keeps every statement with an effect, and of the others only those an import reads. A
 // CommonJS aggregator read through a default import keeps the keys its uses read, or all of them
-// where the object is used whole or passed as a method's `this`. Refused, not guessed: a statement
-// that may have an effect stays.
+// where the object is used whole or passed as `this` to a function that may read it. Refused, not
+// guessed: a statement that may have an effect stays.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,7 +58,15 @@ const SOURCES: Record<string, string> = {
   "q.js": ['"use strict";', "module.exports = function q(x) {", "  return x - 100;", "};", ""].join(
     "\n",
   ),
-  // A module with an effect, required for nothing it gives: it still runs (#2209).
+  // A function that reads `this`: called as a method, it may read any key of the object.
+  "r.js": [
+    '"use strict";',
+    "module.exports = function r(x) {",
+    "  return this.q(x);",
+    "};",
+    "",
+  ].join("\n"),
+  // A module with an effect, required for nothing it gives: it still runs.
   "side.js": [
     "globalThis.__yakccCjsRan = (globalThis.__yakccCjsRan ?? 0) + 1;",
     "module.exports = 0;",
@@ -67,7 +75,7 @@ const SOURCES: Record<string, string> = {
   "agg.js": [
     '"use strict";',
     'var side = require("./side");',
-    'module.exports = { p: require("./p"), q: require("./q") };',
+    'module.exports = { p: require("./p"), q: require("./q"), r: require("./r") };',
     "",
   ].join("\n"),
   "task.mjs": [
@@ -77,9 +85,13 @@ const SOURCES: Record<string, string> = {
     "  const p = agg.p;",
     "  return a(x) + p(x);",
     "}",
-    // A method call passes the object as `this`, which may read any key: every key kept.
+    // A method call passes the object as `this`: `p` never reads it, so only `p` is kept.
     "export function method(x) {",
     "  return agg.p(x);",
+    "}",
+    // `r` reads `this`: every key kept.
+    "export function methodThis(x) {",
+    "  return agg.r(x);",
     "}",
     "",
   ].join("\n"),
@@ -131,6 +143,7 @@ describe("yakcc emit: an import through a package's entry (#2128)", () => {
       collectClosure(registry, [await resolveGraphRoot(registry, root)]);
     const task = await of("entry/task.mjs#task");
     const method = await of("entry/task.mjs#method");
+    const methodThis = await of("entry/task.mjs#methodThis");
     const keys = await of("entry/whole.mjs#keys");
     await registry.close();
 
@@ -149,9 +162,12 @@ describe("yakcc emit: an import through a package's entry (#2128)", () => {
       c.atoms.find((a) => a.module?.id.endsWith(`/${id}`))?.parts?.length ?? 0;
     expect(statements(task, "p.js")).toBeGreaterThan(0);
     expect(statements(task, "q.js")).toBe(0);
-    // Used whole, or through a method call, the aggregator keeps both.
+    // Used whole, the aggregator keeps every key; called as a method, only where the function
+    // may read `this`.
     expect(statements(keys, "q.js")).toBeGreaterThan(0);
-    expect(statements(method, "q.js")).toBeGreaterThan(0);
+    expect(statements(method, "q.js")).toBe(0);
+    expect(statements(method, "r.js")).toBe(0);
+    expect(statements(methodThis, "q.js")).toBeGreaterThan(0);
 
     const run = async <T>(c: typeof task, file: string): Promise<T> => {
       const f = join(dir, file);
@@ -166,13 +182,16 @@ describe("yakcc emit: an import through a package's entry (#2128)", () => {
     };
     expect(g.__yakccEntryRan).toBe(1);
     const emitted = await run<{ task: (x: number) => number }>(task, "task.ts");
-    // The effects ran in the emitted program too: the entry's, and the module `agg.js` requires
-    // for nothing it reads (#2209).
+    // The effects ran in the emitted program too.
     expect(g.__yakccEntryRan).toBe(2);
     expect(g.__yakccCjsRan).toBe(2);
     expect(emitted.task(3)).toBe(real.task(3));
     expect(emitted.task(3)).toBe(110);
     const whole = await run<{ keys: () => string }>(keys, "keys.ts");
-    expect(whole.keys()).toBe("p,q");
+    expect(whole.keys()).toBe("p,q,r");
+    const m = await run<{ method: (x: number) => number }>(method, "method.ts");
+    expect(m.method(1)).toBe(101);
+    const mt = await run<{ methodThis: (x: number) => number }>(methodThis, "method-this.ts");
+    expect(mt.methodThis(1)).toBe(-99);
   }, 900_000);
 });

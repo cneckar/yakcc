@@ -215,7 +215,18 @@ function splitStatements(
     if (node === undefined || rest.length > 0) return undefined;
     parts.push({ node, text });
   }
-  if (parts.length < (esm ? 1 : 2)) return undefined;
+  // One statement splits in an ES module, and in a CommonJS module when it sets `module.exports`
+  // (jsonwebtoken's `module.exports = { decode: require("./decode"), … }`, #2128): what the module's
+  // importers read of it is then kept by key.
+  const setsExports = (n: Node): boolean =>
+    Node.isExpressionStatement(n) &&
+    Node.isBinaryExpression(n.getExpression()) &&
+    /^module\.exports\s*=[^=]/.test(n.getText());
+  if (
+    parts.length === 0 ||
+    (parts.length === 1 && !esm && !setsExports((parts[0] as (typeof parts)[number]).node))
+  )
+    return undefined;
   // Each statement's contract and the names it declares, then each lifted with its reads linked to
   // the statements declaring them, as a root's are: a function statement is then its root's graph,
   // one implementation of their shared contract, not two.
@@ -638,6 +649,8 @@ function pureClass(c: Node, moduleNames: Names): boolean {
 
 function pureExpression(e: Node, moduleNames: Names): boolean {
   if (Node.isParenthesizedExpression(e)) return pureExpression(e.getExpression(), moduleNames);
+  // `void 0`: TypeScript's CommonJS header (`exports.a = exports.b = void 0`) (#2209).
+  if (Node.isVoidExpression(e)) return pureExpression(e.getExpression(), moduleNames);
   // A call or `new` of a name shown to have no effect, with pure arguments (#2128).
   if (Node.isCallExpression(e) || Node.isNewExpression(e)) {
     const callee = e.getExpression();

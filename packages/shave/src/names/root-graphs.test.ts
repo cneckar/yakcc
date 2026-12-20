@@ -778,3 +778,25 @@ describe("what an ES module's statement does with its imports (DEC-SHAVE-ES-PURI
     ]);
   });
 });
+
+describe("a CommonJS module of one statement that sets its exports splits (#2128)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-split-one-"));
+  const files: Record<string, string> = {
+    "b.js": "module.exports = function b(x) {\n  return x;\n};\n",
+    "agg.js": 'module.exports = { b: require("./b.js"), k: 1 };\n',
+    "log.js": "console.log(1);\n",
+  };
+  for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+  const sources = Object.entries(files).map(([file, source]) => ({
+    file,
+    path: join(dir, file),
+    source,
+  }));
+  it("stores `module.exports = …` alone as its statement, and any other lone statement whole", () => {
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir, { split: true });
+    const parts = (file: string) => mods.find((x) => x.file === file)?.parts?.length;
+    expect(parts("agg.js")).toBe(1);
+    expect(parts("b.js")).toBe(1);
+    expect(parts("log.js")).toBeUndefined();
+  });
+});
