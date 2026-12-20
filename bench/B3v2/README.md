@@ -115,3 +115,20 @@ Run 2 used the fixed product (#2200, #2201) and the fixed scoring. Each reposito
 ```bash
 node harness/report.cjs . results/run2/claude-haiku-5-5.jsonl
 ```
+
+## Why reuse on real work is zero (#2232, 12-20)
+
+**Step 1: a fed commons.** `--corpus` gives a yakcc session run 2's shave of its repository, plus the seed, plus B18's 18-package corpus (3,143 modules). The prompt hook's module index is built over all of it (`<shave>+corpus/`, built once). Run 2's sessions had only the shave and the seed, with the commons off, which is what an outside user has today (#1886). `--repeat <n> --task <owner/name#N>` runs one task n times. Each row now keeps every yakcc tool call's input and answer (`yakccTrace`).
+
+**Step 2: the one real reuse case, with the package fed.** excalidraw #12883 was run 3 times with `--corpus` (`results/step2-12883/`). Its reference, `parseDelimitedText`, matches csv-parse@6.2.1's `parse` behind a 6-line wrapper on 11 of 13 inputs.
+- **The bar was ≥ 2 of 3 recalling and running `parse`. The result was 0 of 3: missed.** All three sessions passed, each with one spec search that decided none, and none fetched or kept a module.
+- **Recall.** csv-parse has no doc comments, so its entry card says only `parse(data, opts) … about: options record state buf error delimiter …`. One session's search returned csv-parse's internal `normalize_options`. The others returned the project's own parser and the seed's text functions.
+- **Call shape.** The sessions specced `(text, delimiter)`, and `parse` takes `(data, {delimiter, relax_quotes, …})`. The binding search fixes literals read from the root's source. It cannot move an argument into an options field.
+- An untraced first try (`results/step2-12883-untraced/`) is not counted.
+
+**Step 3: supply on held-out work** (`supply/`). 20 helper functions were picked by the classifier's rule from the PRs older than the 25 per repository. The list was committed (2dddbc81) before any lookup. Each was looked up by running the reference and the candidate on the same inputs, with wrappers of 15 lines or fewer (`supply/lookup/`).
+- **The bar was ≥ 5 of 20. The result was 2 of 20: missed.** 0 are in the corpus. 2 are in npm packages the corpus lacks:
+  - `midpoint`: fractional-indexing, 25/25. Excalidraw vendors it.
+  - `isPrivateUrl`: ipaddr.js, 39/39, with a wrapper that keeps the app's hostname rules. Without it the count is 1/20.
+- 18 are project-specific: components and hooks, prompt text, app policy, DOM layout. cal.diy produced no helper in 127 classified PRs.
+- **So the claim changes** (the steward's rule on #2232): for the helpers sessions write in these repositories, there is almost never something to reuse. The none-class cost is mostly the search for something that does not exist. Nothing more is built for supply.
