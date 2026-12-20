@@ -1622,6 +1622,111 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   /** The numbers that live as an `i64`: the addresses and the integers. */
   const wide = (v: ValueId): boolean => addrs.has(v) || ints.has(v);
 
+  // ---- 64-bit BigInts: a C `uint64_t` or `int64_t`, held as its `i64` (#2153). ----
+  // A BigInt the graph proves in a 64-bit kind's range (`__ykU64`'s, `__ykI64`'s, a 64-bit load's,
+  // a 64-bit parameter's or result's, and a variable, a join, a select, a sequence or a loop's carry
+  // every source of which is one of the same kind or a literal in its range) lives in an `i64`,
+  // extended by its kind where it is read. Exact, as it is in the range; and a loop's counter is a
+  // 64-bit phi, not a 128-bit one the optimizer does not narrow (`i < n` an `icmp` of `i128`s).
+  type Ext = "zext" | "sext";
+  const bigSeeds = new Map<ValueId, Ext>();
+  const bigDerived = new Map<ValueId, ValueId[]>();
+  for (const n of g.nodes) {
+    const out = n.outputs[0] as ValueId | undefined;
+    const ins = (n.inputs as ValueId[]).map(resolve);
+    const lbl = n.label ?? "";
+    if (n.kind === "loop") {
+      const rec = n.loop as DucLoop;
+      rec.carry.forEach((c, i) => {
+        if (types.get(c) === "i128")
+          bigDerived.set(c, [resolve(n.inputs[i] as ValueId), resolve(rec.next[i] as ValueId)]);
+        const o = n.outputs[i] as ValueId;
+        if (types.get(o) === "i128") bigDerived.set(o, [c]);
+      });
+      continue;
+    }
+    if (out === undefined || types.get(out) !== "i128") continue;
+    if (n.kind === "sel" || owners.get(n.id) !== undefined)
+      bigDerived.set(out, [ins[1], ins[2]] as ValueId[]);
+    else if (n.kind === "op" && lbl === "CallExpression") {
+      const leaf = leafOf.get(ins[0] as ValueId);
+      if (leaf === "__ykU64" || leaf === "__ykLoad64") bigSeeds.set(out, "zext");
+      else if (leaf === "__ykI64") bigSeeds.set(out, "sext");
+      else {
+        const target = atomOf.get(ins[0] as ValueId);
+        const h = target === undefined ? undefined : shared.headers.get(target);
+        const k = shared.atoms.get(target as string)?.signature?.ret;
+        if (h !== undefined && bigResult(shared.atoms.get(target as string)?.signature, h))
+          bigSeeds.set(out, bigExt(k) as Ext);
+      }
+    } else if (n.kind === "op" && lbl === ",")
+      bigDerived.set(out, [ins[ins.length - 1] as ValueId]);
+  }
+  params.forEach((p, i) => {
+    if (bigParam(atom.signature, header, i))
+      bigSeeds.set(p.outputs[0] as ValueId, bigExt(atom.signature?.params[i]) as Ext);
+  });
+  /** A BigInt literal's value, or `BigInt(n)`'s of an integer literal `n`. */
+  const bigLiteral = (x0: ValueId): bigint | undefined => {
+    const x = resolve(x0);
+    const b = bigintLiteral(literalOf(x) ?? "");
+    if (b !== undefined) return b;
+    const p = producer.get(x);
+    return p?.kind === "op" &&
+      p.label === "CallExpression" &&
+      leafOf.get(resolve(p.inputs[0] as ValueId)) === "__ykNumToBig"
+      ? intLiteral(p.inputs[1] as ValueId)
+      : undefined;
+  };
+  for (const n of g.nodes) {
+    const out = n.outputs[0] as ValueId | undefined;
+    if (out === undefined || types.get(out) !== "i128" || bigSeeds.has(out)) continue;
+    const b = n.kind === "op" ? bigLiteral(out) : undefined;
+    if (b !== undefined && BigInt.asIntN(64, b) === b) bigSeeds.set(out, "sext");
+  }
+  const inRange = (x: ValueId, e: Ext): boolean => {
+    const b = bigLiteral(x);
+    return (
+      b !== undefined && (e === "zext" ? b >= 0n && b < 2n ** 64n : BigInt.asIntN(64, b) === b)
+    );
+  };
+  /** The greatest set closed under the rules, each with the one kind all its sources have. */
+  const bigs = new Map<ValueId, Ext | undefined>(bigSeeds);
+  for (const v of bigDerived.keys()) if (!bigs.has(v)) bigs.set(v, undefined);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [v, e0] of [...bigs]) {
+      const from = bigDerived.get(v);
+      if (bigSeeds.has(v) || from === undefined) continue;
+      // (A literal's kind is none: it is in a range, or not.)
+      const kinds = new Set(
+        from
+          .filter((x) => bigLiteral(x) === undefined)
+          .map((x) => bigs.get(x))
+          .filter((x) => x !== undefined),
+      );
+      const e = kinds.size === 1 ? [...kinds][0] : undefined;
+      const ok =
+        kinds.size <= 1 &&
+        from.every((x) =>
+          bigLiteral(x) === undefined
+            ? bigs.has(x)
+            : e !== undefined
+              ? inRange(x, e)
+              : inRange(x, "zext") && inRange(x, "sext"),
+        );
+      if (!ok) {
+        bigs.delete(v);
+        changed = true;
+      } else if (e !== e0) {
+        bigs.set(v, e);
+        changed = true;
+      }
+    }
+  }
+  /** A BigInt held as its `i64`, and how it is extended: none where it is held whole. */
+  const narrowOf = (v: ValueId): Ext | undefined => bigs.get(v);
+
   /** The blocks the function frees (its frame's): every other is the record it returns. */
   let freedBlocks: Set<ValueId> | undefined;
   const freed = (): Set<ValueId> => {
@@ -1712,6 +1817,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (p === "NaN") return doubleConstant(Number.NaN);
     if (t === "undef") return zero(want ?? "i1");
     if (wide(v)) return op(`sitofp i64 ${addressBits(v)} to double`);
+    const ext = t === "i128" ? narrowOf(v) : undefined;
+    if (ext !== undefined)
+      return op(`${ext} i64 ${op(`load i64, ptr ${slotOf(v, "i64")}`)} to i128`);
     const r = fresh();
     emit(`${r} = load ${t}, ptr ${slotOf(v, t)}`);
     return r;
@@ -1757,6 +1865,11 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (t === undefined || t === "undef") return;
     if (wide(v)) {
       setBits(v, op(`fptosi double ${r} to i64`));
+      return;
+    }
+    if (t === "i128" && narrowOf(v) !== undefined) {
+      // (In its kind's range: its low 64 bits are the whole of it.)
+      emit(`store i64 ${op(`trunc i128 ${r} to i64`)}, ptr ${slotOf(v, "i64")}`);
       return;
     }
     emit(`store ${t} ${r}, ptr ${slotOf(v, t)}`);
