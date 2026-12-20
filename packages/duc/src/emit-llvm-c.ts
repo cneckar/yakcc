@@ -1347,6 +1347,76 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     }
   }
 
+  // ---- Integers: the numbers that are C's integers, carried as integers (#2153). ----
+  // Raised C keeps an `int` in range by `| 0`, `>>> 0` and `__ykI32Mul`, so most of its numbers
+  // are integers: as doubles, each bitwise operation is a ToInt32 of both operands and a
+  // conversion back, and a loop's counter is compared as a double. A number the graph proves an
+  // integer lives as an `i64` (its value), as an address does, and is a double only where a use
+  // reads it as a number. Proven: a bitwise operation's result, `__ykI32Mul`'s, a narrow load's;
+  // the sum or difference of two such, below 2^53 by its bits (exact in 64 bits, and never -0); and
+  // a variable, a join, a select or a sequence every source of which is one or an integer literal.
+  // Not a product, a negation (both can be -0), a quotient, a parameter or another call's result.
+  const INT_LEAVES = new Set(["__ykI32Mul", "__ykBigToU32", "__ykBigToI32"]);
+  const INT_OPS = new Set(["|", "&", "^", "<<", ">>", ">>>", "~"]);
+  const intLiteral = (v: ValueId): bigint | undefined => {
+    const n = numberLiteral(literalOf(resolve(v)) ?? "");
+    return n !== undefined && Number.isInteger(n) && Math.abs(n) < 2 ** 53 && !Object.is(n, -0)
+      ? BigInt(n)
+      : undefined;
+  };
+  const intSeeds = new Set<ValueId>();
+  const intDerived = new Map<ValueId, ValueId[]>();
+  for (const n of g.nodes) {
+    const out = n.outputs[0] as ValueId | undefined;
+    const ins = (n.inputs as ValueId[]).map(resolve);
+    const lbl = n.label ?? "";
+    if (n.kind === "loop") {
+      const rec = n.loop as DucLoop;
+      rec.carry.forEach((c, i) => {
+        if (types.get(c) === "double")
+          intDerived.set(c, [resolve(n.inputs[i] as ValueId), resolve(rec.next[i] as ValueId)]);
+        const o = n.outputs[i] as ValueId;
+        if (types.get(o) === "double") intDerived.set(o, [c]);
+      });
+      continue;
+    }
+    if (out === undefined || types.get(out) !== "double" || addrs.has(out)) continue;
+    if (n.kind === "sel" || owners.get(n.id) !== undefined)
+      intDerived.set(out, [ins[1], ins[2]] as ValueId[]);
+    else if (n.kind === "op" && lbl === "CallExpression") {
+      const leaf = leafOf.get(ins[0] as ValueId);
+      if (leaf !== undefined && (INT_LEAVES.has(leaf) || LOADS[leaf]?.as === "u"))
+        intSeeds.add(out);
+    } else if (n.kind === "op" && INT_OPS.has(lbl)) intSeeds.add(out);
+    else if (n.kind === "op" && (lbl === "+" || lbl === "-") && ins.length === 2) {
+      if (bitsOfValue(out) <= 53) intDerived.set(out, ins);
+    } else if (n.kind === "op" && lbl === ",")
+      intDerived.set(out, [ins[ins.length - 1] as ValueId]);
+  }
+  /** The numbers that are integers: those a seed reaches, less those a source of is not one. */
+  const ints = new Set<ValueId>(intSeeds);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [v, from] of intDerived)
+      if (!ints.has(v) && !addrs.has(v) && from.some((x) => ints.has(x))) {
+        ints.add(v);
+        grew = true;
+      }
+  }
+  for (let shrank = true; shrank; ) {
+    shrank = false;
+    for (const v of [...ints]) {
+      const from = intDerived.get(v);
+      if (intSeeds.has(v) || from === undefined) continue;
+      if (!from.every((x) => ints.has(x) || intLiteral(x) !== undefined)) {
+        ints.delete(v);
+        shrank = true;
+      }
+    }
+  }
+  /** The numbers that live as an `i64`: the addresses and the integers. */
+  const wide = (v: ValueId): boolean => addrs.has(v) || ints.has(v);
+
   /** The blocks the function frees (its frame's): every other is the record it returns. */
   let freedBlocks: Set<ValueId> | undefined;
   const freed = (): Set<ValueId> => {
@@ -1436,7 +1506,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (p === "Infinity") return doubleConstant(Number.POSITIVE_INFINITY);
     if (p === "NaN") return doubleConstant(Number.NaN);
     if (t === "undef") return zero(want ?? "i1");
-    if (addrs.has(v)) return op(`sitofp i64 ${addressBits(v)} to double`);
+    if (wide(v)) return op(`sitofp i64 ${addressBits(v)} to double`);
     const r = fresh();
     emit(`${r} = load ${t}, ptr ${slotOf(v, t)}`);
     return r;
@@ -1444,7 +1514,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   /** An address's value as an `i64`: its own, a literal's, or a number's made one. */
   const addressBits = (v0: ValueId): string => {
     const v = resolve(v0);
-    if (addrs.has(v)) return op(`load i64, ptr ${slotOf(v, "i64")}`);
+    if (wide(v)) return op(`load i64, ptr ${slotOf(v, "i64")}`);
     const n = numberLiteral(literalOf(v) ?? "");
     if (n !== undefined && Number.isInteger(n)) return BigInt(n).toString();
     return op(`fptosi double ${operand(v, "double")} to i64`);
@@ -1452,7 +1522,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   const set = (v: ValueId, r: string): void => {
     const t = types.get(v);
     if (t === undefined || t === "undef") return;
-    if (addrs.has(v)) {
+    if (wide(v)) {
       setBits(v, op(`fptosi double ${r} to i64`));
       return;
     }
@@ -1460,13 +1530,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   };
   /** A number made from an address's `i64` (as it is, where the number is one). */
   const setBits = (v: ValueId, r: string): void => {
-    if (addrs.has(v)) emit(`store i64 ${r}, ptr ${slotOf(v, "i64")}`);
+    if (wide(v)) emit(`store i64 ${r}, ptr ${slotOf(v, "i64")}`);
     else set(v, op(`sitofp i64 ${r} to double`));
   };
   const setAddress = (v: ValueId, p: string): void => setBits(v, op(`ptrtoint ptr ${p} to i64`));
   /** One value's copied to another (a join's, a variable's): an address as one. */
   const copy = (dst: ValueId, src: ValueId, t: T): void => {
-    if (addrs.has(dst)) setBits(dst, addressBits(src));
+    if (wide(dst)) setBits(dst, addressBits(src));
     else set(dst, operand(src, t));
   };
   /** A BigInt operand whose whole value a use needs: refused where it may not fit 127 bits. */
@@ -1478,11 +1548,26 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   const truthy = (v: ValueId): string => {
     const t = typeOf(v);
     if (t === "i1") return operand(v);
+    if (t === "double" && ints.has(resolve(v))) return op(`icmp ne i64 ${addressBits(v)}, 0`);
     if (t === "double") return op(`fcmp one double ${operand(v)}, 0.0`);
     if (t === "i128") return op(`icmp ne i128 ${operand(v)}, 0`);
     return "false";
   };
   const toInt32 = (x: string): string => op(`call i32 @__ykc_toint32(double ${x})`);
+  /** A number known an integer (one carried as an `i64`, or an integer literal). */
+  const integral = (v: ValueId): boolean => ints.has(resolve(v)) || intLiteral(v) !== undefined;
+  /** ToInt32 of a number: of an integer, its low 32 bits, which is the same modulo 2^32. */
+  const int32Of = (v: ValueId): string => {
+    const l = intLiteral(v);
+    if (l !== undefined) return BigInt.asIntN(32, l).toString();
+    if (wide(resolve(v))) return op(`trunc i64 ${addressBits(v)} to i32`);
+    return toInt32(operand(v, "double"));
+  };
+  /** A 32-bit result as the number it is: its integer where the value is carried as one. */
+  const setInt32 = (v: ValueId, r: string, unsigned = false): void => {
+    if (ints.has(v)) setBits(v, op(`${unsigned ? "zext" : "sext"} i32 ${r} to i64`));
+    else set(v, op(`${unsigned ? "uitofp" : "sitofp"} i32 ${r} to double`));
+  };
   const address = (v: ValueId): string => op(`inttoptr i64 ${addressBits(v)} to ptr`);
   const intrinsic = (decl: string, call: string): string => {
     declare(decl);
@@ -1509,7 +1594,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       const p = address(a(0));
       let x: string;
       if (store.as === "int") {
-        const i = toInt32(operand(a(1), "double"));
+        const i = int32Of(a(1));
         x = store.ty === "i32" ? i : op(`trunc i32 ${i} to ${store.ty}`);
       } else if (store.as === "i64") x = op(`trunc i128 ${operand(a(1), "i128")} to i64`);
       else {
@@ -1549,8 +1634,8 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         return;
       }
       case "__ykI32Mul": {
-        const x = toInt32(operand(a(0), "double"));
-        const y = toInt32(operand(a(1), "double"));
+        const x = int32Of(a(0));
+        const y = int32Of(a(1));
         set(o, op(`sitofp i32 ${op(`mul i32 ${x}, ${y}`)} to double`));
         return;
       }
@@ -1635,7 +1720,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
           const xs = [0, 1, 2, 3, 4, 5, 6].map((i) => {
             if (typeOfValue(arg(i)) !== "double")
               throw new CLoweringError("yk_sys is called with an argument not a 32-bit long");
-            return `i32 ${toInt32(operand(arg(i), "double"))}`;
+            return `i32 ${int32Of(arg(i))}`;
           });
           declare("declare i32 @yk_sys(i32, i32, i32, i32, i32, i32, i32)");
           const r = op(`call i32 @yk_sys(${xs.join(", ")})`);
@@ -1678,7 +1763,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         // It does not return: what follows it in the graph is never reached.
         const xs =
           name === "longjmp"
-            ? `ptr ${address(arg(0))}, i32 ${toInt32(operand(arg(1), "double"))}`
+            ? `ptr ${address(arg(0))}, i32 ${int32Of(arg(1))}`
             : `ptr ${address(arg(0))}`;
         declare(`declare void @${name}(${name === "longjmp" ? "ptr, i32" : "ptr"}) noreturn`);
         emit(`call void @${name}(${xs}) noreturn`);
@@ -1759,7 +1844,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         else if (abi.ty === "i64")
           throw new CLoweringError("a number passed as a C 64-bit integer");
         else {
-          const i = toInt32(operand(v, "double"));
+          const i = int32Of(v);
           x = abi.ty === "i32" ? i : op(`trunc i32 ${i} to ${abi.ty}`);
         }
       } else throw new CLoweringError(`a ${t ?? "value of no type"} passed as C's ${k}`);
@@ -1878,7 +1963,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       const t = types.get(out as ValueId) ?? "undef";
       if (t === "undef") return;
       const c = truthy(ins[0] as ValueId);
-      if (addrs.has(out as ValueId)) {
+      if (wide(out as ValueId)) {
         const [a, b] = [addressBits(ins[1] as ValueId), addressBits(ins[2] as ValueId)];
         setBits(out as ValueId, op(`select i1 ${c}, i64 ${a}, i64 ${b}`));
         return;
@@ -2112,6 +2197,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       )
         // (Addresses compared as the integers they are.)
         set(out, op(`icmp ${COMPARE_I[lbl]} i64 ${addressBits(a)}, ${addressBits(b)}`));
+      else if (ta === "double" && integral(a) && integral(b))
+        // (Integers compared as the integers they are.)
+        set(out, op(`icmp ${COMPARE_I[lbl]} i64 ${addressBits(a)}, ${addressBits(b)}`));
       else if (ta === "double")
         set(out, op(`fcmp ${COMPARE_F[lbl]} double ${operand(a)}, ${operand(b)}`));
       else if (ta === "i128")
@@ -2205,10 +2293,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (t0 !== "double" || (!unary && typeOf(ins[1] as ValueId) !== "double"))
       throw new CLoweringError(`"${lbl}" of a ${t0}`);
     if (unary) {
+      if (lbl === "~") {
+        setInt32(out, op(`xor i32 ${int32Of(ins[0] as ValueId)}, -1`));
+        return;
+      }
       const x = operand(ins[0] as ValueId);
       if (lbl === "-") set(out, op(`fneg double ${x}`));
       else if (lbl === "+") set(out, x);
-      else if (lbl === "~") set(out, op(`sitofp i32 ${op(`xor i32 ${toInt32(x)}, -1`)} to double`));
       else throw new CLoweringError(`unary "${lbl}"`);
       return;
     }
@@ -2217,6 +2308,26 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       const [a, b] = (ins as [ValueId, ValueId]).map(resolve) as [ValueId, ValueId];
       const [p, k] = addrs.has(a) ? [a, b] : [b, a];
       setBits(out, op(`${lbl === "+" ? "add" : "sub"} i64 ${addressBits(p)}, ${addressBits(k)}`));
+      return;
+    }
+    if (ints.has(out) && (lbl === "+" || lbl === "-")) {
+      // Two integers: their sum in 64 bits, which is the number's (below 2^53 by its bits).
+      const [a, b] = ins as [ValueId, ValueId];
+      setBits(out, op(`${lbl === "+" ? "add" : "sub"} i64 ${addressBits(a)}, ${addressBits(b)}`));
+      return;
+    }
+    const bitwise: Record<string, string> = { "&": "and", "|": "or", "^": "xor" };
+    if (bitwise[lbl] !== undefined) {
+      const [a, b] = ins as [ValueId, ValueId];
+      setInt32(out, op(`${bitwise[lbl]} i32 ${int32Of(a)}, ${int32Of(b)}`));
+      return;
+    }
+    if (lbl === "<<" || lbl === ">>" || lbl === ">>>") {
+      const [a, b] = ins as [ValueId, ValueId];
+      const k = op(`and i32 ${int32Of(b)}, 31`);
+      const v = int32Of(a);
+      const r = op(`${lbl === "<<" ? "shl" : lbl === ">>" ? "ashr" : "lshr"} i32 ${v}, ${k}`);
+      setInt32(out, r, lbl === ">>>");
       return;
     }
     const x = operand(ins[0] as ValueId);
@@ -2231,28 +2342,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       const [a, b] = ins as [ValueId, ValueId];
       if (bitsOfValue(a) > 63 || bitsOfValue(b) > 63)
         throw new CLoweringError('"%" of numbers not known to be integers');
-      const xi = op(`fptosi double ${x} to i64`);
-      const yi = op(`fptosi double ${y} to i64`);
+      const xi = integral(a) ? addressBits(a) : op(`fptosi double ${x} to i64`);
+      const yi = integral(b) ? addressBits(b) : op(`fptosi double ${y} to i64`);
       const zero = op(`icmp eq i64 ${yi}, 0`);
       const safe = op(`select i1 ${zero}, i64 1, i64 ${yi}`);
       const r = op(`sitofp i64 ${op(`srem i64 ${xi}, ${safe}`)} to double`);
       const signed = op(`call double @llvm.copysign.f64(double ${r}, double ${x})`);
       set(out, op(`select i1 ${zero}, double 0x7FF8000000000000, double ${signed}`));
-      return;
-    }
-    const bitwise: Record<string, string> = { "&": "and", "|": "or", "^": "xor" };
-    if (bitwise[lbl] !== undefined) {
-      set(
-        out,
-        op(`sitofp i32 ${op(`${bitwise[lbl]} i32 ${toInt32(x)}, ${toInt32(y)}`)} to double`),
-      );
-      return;
-    }
-    if (lbl === "<<" || lbl === ">>" || lbl === ">>>") {
-      const k = op(`and i32 ${toInt32(y)}, 31`);
-      const v = toInt32(x);
-      const r = op(`${lbl === "<<" ? "shl" : lbl === ">>" ? "ashr" : "lshr"} i32 ${v}, ${k}`);
-      set(out, op(`${lbl === ">>>" ? "uitofp" : "sitofp"} i32 ${r} to double`));
       return;
     }
     throw new CLoweringError(`the operation "${lbl}"`);
@@ -2321,12 +2417,12 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     const next = rec.next.map((nv, i) => {
       const c = rec.carry[i] as ValueId;
       const t = typed(c);
-      return t === "undef" ? undefined : addrs.has(c) ? addressBits(nv) : operand(nv, t);
+      return t === "undef" ? undefined : wide(c) ? addressBits(nv) : operand(nv, t);
     });
     next.forEach((r, i) => {
       const c = rec.carry[i] as ValueId;
       if (r === undefined) return;
-      if (addrs.has(c)) setBits(c, r);
+      if (wide(c)) setBits(c, r);
       else set(c, r);
     });
     emit(`br label %${head}`);
