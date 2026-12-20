@@ -12947,7 +12947,7 @@ function shaveUnit(
         inline(n)
       )
         hit = true;
-      for (const k of n.inner ?? []) if (!k.kind.endsWith("Stmt")) walk(k);
+      for (const k of n.inner ?? []) if (k.kind?.endsWith("Stmt") !== true) walk(k);
     };
     for (const n of dumpOf(fn.name ?? "")) walk(n);
     return hit ? "hint" : undefined;

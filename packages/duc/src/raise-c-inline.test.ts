@@ -69,6 +69,18 @@ describe.skipIf(!hasClang)("raise: a C function's inline request", () => {
     expect(inline("plain")).toBeUndefined();
   });
 
+  it("reads a C++ unit whose declarations hold a node with no kind (a static_assert's absent message)", () => {
+    const cc = join(work, "assert.cc");
+    writeFileSync(
+      cc,
+      "template <class T> struct box { static_assert(sizeof(T) > 0); box() : v() {} T v; };\n" +
+        "int use() { box<int> b; return b.v; }\n",
+    );
+    const c = raise({ kind: "c", files: [cc] });
+    expect(c.refused).toEqual([]);
+    expect(c.functions.map((f) => f.name)).toContain("_ZN3boxIiEC1Ev");
+  });
+
   it("on yk.c, gives the runtime's always_inline and noinline functions theirs", () => {
     const y = raise({
       kind: "c",
