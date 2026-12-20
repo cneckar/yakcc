@@ -1594,6 +1594,35 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (t === "i128") return op(`icmp ne i128 ${operand(v)}, 0`);
     return "false";
   };
+  /** A number the graph makes of literals alone by JavaScript's integer operators, or none. */
+  const foldedNumber = (v0: ValueId, depth = 0): number | undefined => {
+    const v = resolve(v0);
+    const l = literalOf(v);
+    if (l !== undefined) return numberLiteral(l);
+    const p = producer.get(v);
+    if (p === undefined || p.kind !== "op" || depth > 8) return undefined;
+    const xs = (p.inputs as ValueId[]).map((x) => foldedNumber(x, depth + 1));
+    if (xs.some((x) => x === undefined)) return undefined;
+    const [a, b] = xs as [number, number];
+    switch (xs.length === 1 ? `u${p.label}` : p.label) {
+      case ">>>":
+        return a >>> b;
+      case ">>":
+        return a >> b;
+      case "<<":
+        return a << b;
+      case "|":
+        return a | b;
+      case "&":
+        return a & b;
+      case "^":
+        return a ^ b;
+      case "u~":
+        return ~a;
+      default:
+        return undefined;
+    }
+  };
   const toInt32 = (x: string): string => op(`call i32 @__ykc_toint32(double ${x})`);
   /** A number known an integer (one carried as an `i64`, or an integer literal). */
   const integral = (v: ValueId): boolean => ints.has(resolve(v)) || intLiteral(v) !== undefined;
@@ -2087,20 +2116,18 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         throw new CLoweringError(`"${lbl}" of a table of no machine type`);
       const t = e.t;
       const length = (producer.get(root) as DucNode).inputs.length;
-      // A table of literals that nothing writes is constant data, not a frame filled at each call.
-      if (
-        lbl === "ArrayLiteral" &&
-        !tables.has(root) &&
-        !isWritten(root) &&
-        ins.every((v) => literalOf(resolve(v)) !== undefined)
-      )
-        tables.set(
-          root,
-          shared.constantTable(
-            t,
-            ins.map((v) => operand(v, t)),
-          ),
-        );
+      // A table of constants that nothing writes is constant data, not a frame filled at each
+      // call. A constant: a literal, or an integer operation of constants (`(16 >>> 0)`, as the
+      // raise writes a `uint32_t` table's elements), which is the number JavaScript makes of it.
+      if (lbl === "ArrayLiteral" && !tables.has(root) && !isWritten(root)) {
+        const items = ins.map((v) => {
+          if (literalOf(resolve(v)) !== undefined) return operand(v, t);
+          const n = t === "double" ? foldedNumber(v) : undefined;
+          return n === undefined ? undefined : doubleConstant(n);
+        });
+        if (items.every((x) => x !== undefined))
+          tables.set(root, shared.constantTable(t, items as string[]));
+      }
       const base = tableOf(root, t, length);
       if (lbl === "ArrayLiteral") {
         if (base.startsWith("@")) return;
