@@ -510,6 +510,7 @@ function shavedRuntimeIr(args: readonly string[], pointerBytes: 4 | 8): string {
         ...(f.signature !== undefined ? { signature: f.signature } : {}),
         ...(f.calls !== undefined ? { calls: f.calls } : {}),
         ...(f.pointerConversions !== undefined ? { pointerConversions: f.pointerConversions } : {}),
+        ...(f.inline !== undefined ? { inline: f.inline } : {}),
       },
     ]),
   );
