@@ -189,6 +189,10 @@ function readStream(text) {
     dollars: result?.total_cost_usd ?? null,
     turns: result?.num_turns ?? null,
     usage: result?.usage ?? null,
+    // The cost by model, subagents and side calls included (usage is the main conversation only),
+    // and every tool call in order (#2232: what the extra turns of the costliest tasks were).
+    modelUsage: result?.modelUsage ?? null,
+    toolSequence: tools,
     mcp: init?.mcp_servers?.map((s) => `${s.name}:${s.status}`) ?? [],
     toolCalls: tools.length,
     yakccCalls: tools.filter((n) => n.startsWith("mcp__yakcc__")).length,
