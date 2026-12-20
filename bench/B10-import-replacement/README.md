@@ -187,6 +187,87 @@ A package shaved in part is shaved, rooted at the task, over what its main modul
 package gives, the build the task loads (see below). Emit now narrows an ES module's named import of a CommonJS
 module (`import { v4, validate } from "uuid"`) to the keys it imports.
 
+**Need measured by the harness (2026-12-20, #2128).** Until now the need was the 2026-12-14
+export-root run, a stand-in. `shave-emit.mjs`, rooted at the task, now also emits the export the task
+calls (as `--root export` does), and `run.mjs` counts it with arm A's counter and uses it in the bars.
+No emit changed. Bars, stated before the run: the three, as amended. Every task and every need passes
+its check. Results: `results-linux-2026-12-20-need.json`.
+
+| Task | Package | Need (12-14) | Need (measured) | Shipped |
+|---|---:|---:|---:|---:|
+| validate-rfc5321-email | 511 | 23 | 23 | 511 |
+| verify-jwt-hs256 | 278 | 206 | 206 | 207 |
+| decode-jwt-header-claims | 278 | 72 | 72 | 73 |
+| rate-limit-sliding-window | 16 | 15 | 15 | 16 |
+| parse-rfc3339-datetime | 478 | 18 | 18 | 19 |
+| format-iso-date | 478 | 4 | 4 | 5 |
+| add-business-days | 478 | 3 | 3 | 4 |
+| cycle-safe-deep-clone | 692 | 100 | 100 | 692 |
+| debounce-with-flush-cancel | 692 | 20 | 20 | 692 |
+| semver-range-satisfies | 119 | 76 | 76 | 117 |
+| coerce-semver | 119 | 18 | 18 | 117 |
+| bcrypt-verify-constant-time | 57 | 56 | 56 | 55 |
+| uuid-v4-generate-validate | 38 | 5 | **3** | 5 |
+| nanoid-generate | 7 | 6 | 6 | 3 |
+| validate-string-min-max | 431 | 443 | 443 | 430 |
+
+| Bar (amended) | Needs | Now | |
+|---|---:|---:|---|
+| Never worse | 15 of 15 | 15 | holds |
+| Tight | 12 of 15 | 8 | **miss** (uuid now misses: 5 against 3.75) |
+| Reduction | 6 of 9 | 3 | **miss** |
+
+uuid's `v4` needs 3 now (shave and emit have changed since 12-14). Its task calls `v4` and
+`validate`; the need rooted at `v4` alone, as the 12-14 run did.
+
+**The need rooted at every export a task calls (2026-12-20, #2238).** The steward's answer: a task's
+need is what it asks of the package, every export it calls, as one closure (DEC-BENCH-B10-V2-001's
+sentence amended). Two tasks change: uuid's task calls `v4` and `validate`, and bcryptjs's calls
+`compare`, not `compareSync` (`calls` in `shave-emit.mjs`; each export is checked against the
+package's). Arm A is unchanged, and member slicing is off by default from this change on
+(`--slice-members`, DEC-EMIT-MEMBER-SLICE-001): it moved no task. Bars, stated before the run: the
+three, as amended. Every task and need passes its check. Results:
+`results-linux-2026-12-20-need-calls.json`.
+
+| Task | Package | Need before | Need now | Shipped |
+|---|---:|---:|---:|---:|
+| uuid-v4-generate-validate | 38 | 3 (`v4`) | **4** (`v4`, `validate`) | 5 |
+| bcrypt-verify-constant-time | 57 | 56 (`compareSync`) | **60** (`compare`) | 55 |
+
+| Bar (amended) | Needs | Now | |
+|---|---:|---:|---|
+| Never worse | 15 of 15 | 15 | holds |
+| Tight | 12 of 15 | 9 | **miss** (uuid holds again: 5 against 5) |
+| Reduction | 6 of 9 | 3 | **miss** |
+
+Tight's misses: validator (511 against 23), add-business-days (4 against 3.75), lodash's two (692
+against 100 and 20), semver's two (117 against 76 and 18). Five of the six are a module's load-time
+work that cannot be shown unobservable, or a module that is one statement.
+
+**‡ A correction (2026-12-20).** The Tight tallies of 2026-12-18 and 2026-12-20 (#2206, #2209 and
+the method calls below) were miscounted by hand, one too many each time; the per-task figures were
+right. Recounted from their results files against the 2026-12-14 needs: 9 (written 10), 7 (written 8)
+and 9 (written 10). The passes now are verify, decode, rate-limit, parse, format, bcrypt, uuid, nanoid
+and zod.
+
+**Class members (2026-12-20, #2128, DEC-EMIT-MEMBER-SLICE-001).** Opt-in since the steward's read of
+the same day (`yakcc emit --slice-members`, `shave-emit.mjs --slice-members`): it moved no task. With
+it, emit leaves out a class's
+method, getter or setter that no reached code reads by name, where no instance or prototype of the
+class may meet a computed read with an unknown key, reflection, code outside the closure or a
+class not in the closure; anything it cannot show keeps every member. Bars, stated before the run
+(the steward's go of 12-17): the three, as amended; coerce-semver and zod before and after.
+Results: `results-linux-2026-12-20-members.json`. It changes no task:
+
+| Task | Before | Now | Why |
+|---|---:|---:|---|
+| coerce-semver | 117 | 117 | with #2209 all of semver runs, and something reads every `SemVer` method's name |
+| validate-string-min-max | 430 | 430 | refused: a computed read whose key is not known |
+
+Measured with #2209's gap, coerce-semver went 19 → 14 (`SemVer`'s `compare`, `compareMain`,
+`comparePre`, `compareBuild` and `inc` left out); that run is not a result. B10 is unchanged:
+Tight 9 of 15, Reduction 3 of 9.
+
 **A method call on a default import (2026-12-20, #2128).** `jwt.decode(t)` passes `jwt` as `this`, so
 every key of jsonwebtoken's exports was kept. The key is now kept alone where what the exports give
 under it is a function whose own graph never reads `this` (no `this`, no `eval`), found through
@@ -203,7 +284,7 @@ before the run: the three, as amended. Every task passes its check. Results:
 | Bar (amended) | Needs | Now | |
 |---|---:|---:|---|
 | Never worse | 15 of 15 | 15 | holds |
-| Tight | 12 of 15 | 10 | **miss** (both jsonwebtoken tasks now hold it) |
+| Tight | 12 of 15 | 9 ‡ | **miss** (both jsonwebtoken tasks now hold it) |
 | Reduction | 6 of 9 | 3 | **miss** (jsonwebtoken's needs are over a tenth of the package) |
 
 validator (511, need 23) is still whole: `validator.isEmail` is read off `exports.default`, an object
@@ -228,7 +309,7 @@ steward's decision (#2209): record semver as it is. Every task passes its check.
 | Bar (amended) | Needs | Now | |
 |---|---:|---:|---|
 | Never worse | 15 of 15 | 15 | holds |
-| Tight | 12 of 15 | 8 | **miss** (both semver tasks now miss it) |
+| Tight | 12 of 15 | 7 ‡ | **miss** (both semver tasks now miss it) |
 | Reduction | 6 of 9 | 3 | **miss** |
 
 The way back to a small semver closure is a proof that a module's load-time work cannot be
@@ -247,7 +328,7 @@ pure, a function that only returns pure values); a property set on the module's 
 (`v3.DNS = DNS`) is a write to it; and a lone `const f = (…) => …` is stored as a statement. A
 default import of a CommonJS module reads the keys its uses read. Bars, stated before the run: the
 three, as amended.
-Need below is the 2026-12-14 export-root run (lane:native's harness will measure it). Results:
+Need below is the 2026-12-14 export-root run (the harness measures it since 2026-12-20, above). Results:
 `results-linux-2026-12-18-entry-import.json`; every task passes its check (15 of 15).
 
 | Task | Package | Need (export, 12-14) | Shipped before (task, 12-17) | Shipped now |
@@ -271,7 +352,7 @@ Need below is the 2026-12-14 export-root run (lane:native's harness will measure
 | Bar (amended) | Needs | Now | |
 |---|---:|---:|---|
 | Never worse | 15 of 15 | 15 | holds |
-| Tight (shipped ≤ 1.25 × need) | 12 of 15 | 10 | **miss** |
+| Tight (shipped ≤ 1.25 × need) | 12 of 15 | 9 ‡ | **miss** |
 | Reduction (≥ 90% under the package, of the 9 whose need is under half) | 6 of 9 | 3 (the date-fns tasks) | **miss** |
 
 B10 is a miss. What each package still ships, and why (refused, not guessed):
@@ -575,10 +656,17 @@ shaved beside its package and its function emitted. `--root export` roots it at 
 as runs before 2026-12-16 did. Set `YAKCC_SPLIT_MODULES=1` to shave each module as its statements, as the
 recorded runs do.
 
+Rooted at the task, each task also emits what it needs: every export of the package it calls (`calls`), as `--root
+export` emits it (the package shaved over its entries, in `registries/<pkg>.export`, or whole), into
+`<task>/need/closure.ts`, checked against the package's export.
+
 With `--arm-a`, `run.mjs` also reports B10's three bars (DEC-BENCH-B10-V2-001): Never worse, Tight
-and Reduction, each with its misses, and the tasks Reduction counts (those whose *reached*, column
-(a) of `harness/arm-a-origins.mjs`, is under half their package). The results file carries them as
-`bars`, with each task's *reached* (`harness/bars.mjs`, tested in `test/bars.test.mjs`).
+and Reduction, each with its misses, and the tasks Reduction counts (those whose *reached* is under
+half their package). Rooted at the task, *reached* is the need, counted with arm A's counter (a need
+that was not made or fails its check is unknown: a Tight miss, and Reduction unmeasured); rooted at
+the export, it is column (a) of `harness/arm-a-origins.mjs`. The results file carries them as
+`bars`, with each task's *reached* and what it is (`bars.reached_is`; `harness/bars.mjs`, tested in
+`test/bars.test.mjs`).
 
 ### No-network (skips Arm B entirely)
 

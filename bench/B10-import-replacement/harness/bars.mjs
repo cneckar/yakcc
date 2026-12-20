@@ -5,7 +5,8 @@
 // B10's three bars (DEC-BENCH-B10-V2-001), from each task's counts:
 //   emitted  arm A's functions (the counter's total);
 //   pkg      arm B's functions (importing the package);
-//   reached  column (a) of arm-a-origins.mjs: the package's own functions the root reaches.
+//   reached  rooted at the task, the need (arm A rooted at the export the task calls); rooted at
+//            the export, column (a) of arm-a-origins.mjs: the package's own functions it reaches.
 // A task with no count (its arm A was not made) is a miss on Never worse and Tight, and is listed
 // as unmeasured for Reduction, which then cannot pass: its set is computed from reached.
 
@@ -71,6 +72,30 @@ export function threeBars(rows, opts = {}) {
   for (const b of Object.values(bars)) b.holds = b.passed >= b.needed;
   bars[REDUCTION].holds &&= unmeasured.length === 0;
   return { ...bars, holds: Object.values(bars).every((b) => b.holds) };
+}
+
+/**
+ * Each task's *reached* for the bars. Rooted at the task (DEC-BENCH-B10-V2-001, amended
+ * 2026-12-17), the need: arm A rooted at the export the task calls, as run.mjs counted it into the
+ * shave-emit record (`need.reachable_functions`), unknown when it was not made or fails its check.
+ * Rooted at the export, column (a) of arm-a-origins.mjs (`origins`, task → { a }).
+ * @param {{ task_id: string, arm_a?: { shave_emit?: { rooted_at?: string, need?: { check?: { ok?: boolean }, reachable_functions?: number | null } } } }[]} results
+ * @param {Map<string, { a?: number }>} origins
+ */
+export function reachedOf(results, origins) {
+  const record = (r) => r.arm_a?.shave_emit;
+  const byTask = results.some((r) => record(r)?.rooted_at === "task");
+  const of = (r) => {
+    if (!byTask) return origins.get(r.task_id)?.a;
+    const need = record(r)?.need;
+    return need?.check?.ok === true && known(need.reachable_functions)
+      ? need.reachable_functions
+      : undefined;
+  };
+  return {
+    is: byTask ? "need: arm A rooted at the export the task calls" : "origins column (a)",
+    reached: new Map(results.map((r) => [r.task_id, of(r)])),
+  };
 }
 
 /** The bars as lines for a terminal or a README. */

@@ -138,8 +138,19 @@ What works today:
 - **A registry root and its closure, to any backend.** `yakcc emit <root>… --target <t>` (#1651):
 
   ```
-  yakcc emit <root> --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--emit obj] [--improved]
+  yakcc emit <root> --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--emit obj] [--improved] [--slice-members]
   ```
+
+  With `--slice-members`, a class keeps only the members whose names the closure's reached code reads
+  (DEC-EMIT-MEMBER-SLICE-001, `member-slice.ts`, #2128). It is off by default: on B10 it changes no
+  task, and it stays opt-in until a recorded benchmark run shows one it moves. A points-to analysis over the closure leaves
+  out a method, getter or setter only when no code outside such members reads its name, and no
+  instance or prototype of its class may meet a computed read with an unknown key, reflection
+  (`Object.getOwnPropertyNames`, `Reflect`, `__proto__`, …), code outside the closure, or a class it
+  extends that is not in the closure. Names the platform calls by protocol (`toString`, `then`,
+  `next`, …) are always kept. Anything it cannot show, and `eval` or `Function` anywhere, keeps
+  every member, and so does an analysis past its fixed budget. `emit` prints what it left out, or
+  why it kept everything.
 
   `--improved` (#1694) collects the closure with the stored improvements the default policy takes
   (fixes and attestations, `checked` or better) in place of what they improve, and prints each one

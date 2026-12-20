@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { ROUTE_LINES } from "../src/code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "../src/prompt-context.js";
 import {
   REUSE_GATE_MARKER,
@@ -23,13 +22,7 @@ const denied = (reason: string) =>
     type: "user",
     message: { content: [{ type: "tool_result", is_error: true, content: reason }] },
   });
-/** A function of `n` code lines (a comment and blank lines do not count). */
-const fn = (n: number) =>
-  `// a helper\n\nexport function solve(x: string): string {\n${Array.from(
-    { length: n - 3 },
-    (_, i) => `  const v${i} = x.trim();`,
-  ).join("\n")}\n  return x;\n}\n`;
-const code = fn(ROUTE_LINES + 1);
+const code = "export function solve(x: string): string {\n  return x.trim();\n}\n";
 const gate = (transcript: string[], filePath = "/p/solution.ts", text = code) =>
   reuseGate({ transcript: transcript.join("\n"), filePath, code: text });
 
@@ -156,51 +149,5 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
 
   it("reads a transcript tail that starts mid-line", () => {
     expect(gate(['ial line"}', shown])).toContain(REUSE_GATE_MARKER);
-  });
-});
-
-describe("reuseGate floor: the routing rule's ROUTE_LINES (#1667)", () => {
-  it("counts the helper's code lines as the floor does", () => {
-    expect(
-      fn(ROUTE_LINES + 1)
-        .split("\n")
-        .filter((l) => /\S/.test(l) && !l.trim().startsWith("//")).length,
-    ).toBe(ROUTE_LINES + 1);
-  });
-
-  it("lets a write under the floor through before any search", () => {
-    expect(
-      gate([user("write solve"), shown, toolUse("Read")], "/p/s.ts", fn(ROUTE_LINES)),
-    ).toBeUndefined();
-    expect(
-      gate([user("write solve"), shown, toolUse("Read")], "/p/s.ts", fn(ROUTE_LINES + 1)),
-    ).toContain(REUSE_GATE_MARKER);
-  });
-
-  it("lets a NONE under the floor through without a search", () => {
-    const small = `// ${REUSE_GATE_NONE} too small\n${fn(5)}`;
-    expect(gate([shown], "/p/s.ts", small)).toBeUndefined();
-  });
-
-  it("still holds a write of any size once a search decided a module", () => {
-    const find = assistant({
-      type: "tool_use",
-      id: "s1",
-      name: "mcp__yakcc__yakcc_find_modules",
-      input: { spec: { need: "x", examples: [] } },
-    });
-    const result = line({
-      type: "user",
-      message: {
-        content: [
-          {
-            type: "tool_result",
-            tool_use_id: "s1",
-            content: JSON.stringify({ decision: "reuse", id: "m1" }),
-          },
-        ],
-      },
-    });
-    expect(gate([shown, find, result], "/p/s.ts", fn(4))).toContain("m1");
   });
 });

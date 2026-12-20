@@ -273,6 +273,17 @@ async function measureTask(taskId, harness, rollingCostUsd) {
       armAShaveEmit = shaveEmitRecord(taskId);
       if (armAShaveEmit.check?.ok !== true)
         armAFailure = `the emitted closure does not do what the import does (${JSON.stringify(armAShaveEmit.check).slice(0, 300)})`;
+      // What the task needs (DEC-BENCH-B10-V2-001, amended 2026-12-17): the export it calls,
+      // emitted beside it, counted the same way. Unknown when it was not made or fails its check.
+      const need = armAShaveEmit.need;
+      if (need?.emitPath !== undefined && need.check?.ok === true) {
+        const m = await measureTransitiveSurface({
+          emitPath: resolve(BENCH_B10_ROOT, need.emitPath),
+          entryName: need.entryFunction,
+        }).catch((err) => ({ error: err.message }));
+        need.reachable_functions = m.reachable_functions ?? null;
+        if (m.error !== undefined) need.measure_error = m.error;
+      }
     }
   } catch (err) {
     armAError = err.message;
@@ -524,24 +535,25 @@ async function main() {
     taskResults.map((r) => r.classification ?? { task_id: r.task_id, verdict: "PENDING", reason: r.error ?? "unknown" })
   );
 
-  // B10's three bars (DEC-BENCH-B10-V2-001), when arm A is shaved and emitted: "reached" is
-  // column (a) of arm-a-origins.mjs, the package's own functions each emitted root reaches.
+  // B10's three bars (DEC-BENCH-B10-V2-001), when arm A is shaved and emitted. "reached" is the
+  // need, arm A rooted at the export the task calls (the amendment of 2026-12-17), when the run
+  // emitted it (rooted at the task); otherwise, rooted at the export, column (a) of
+  // arm-a-origins.mjs, the package's own functions each emitted root reaches.
   let bars = null;
   if (ARM_A_DIR) {
-    const { threeBars, barsText } = await import("./bars.mjs");
+    const { threeBars, barsText, reachedOf } = await import("./bars.mjs");
     const { armAOrigins } = await import("./arm-a-origins.mjs");
-    const origins = armAOrigins(ARM_A_DIR);
+    const { is, reached } = reachedOf(taskResults, armAOrigins(ARM_A_DIR));
     bars = threeBars(
       taskResults.map((r) => ({
         task: r.task_id,
         emitted: r.classification?.arm_a?.reachable_functions,
         pkg: r.classification?.arm_b?.median_reachable_functions,
-        reached: origins.get(r.task_id)?.a,
+        reached: reached.get(r.task_id),
       })),
     );
-    bars.reached = Object.fromEntries(
-      taskResults.map((r) => [r.task_id, origins.get(r.task_id)?.a ?? null]),
-    );
+    bars.reached_is = is;
+    bars.reached = Object.fromEntries(taskResults.map((r) => [r.task_id, reached.get(r.task_id) ?? null]));
     console.log("\n=== B10 bars (DEC-BENCH-B10-V2-001) ===");
     console.log(barsText(bars));
   }

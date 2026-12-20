@@ -35,6 +35,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CORPUS } from "../../B18-claude-code-session/harness/corpus.mjs";
 import { writeYakccShim } from "../../B18-claude-code-session/harness/session.mjs";
 import {
   INSTALL_MS,
@@ -79,6 +80,10 @@ const arg = (k, d) => {
 const WORK = arg("work", join(tmpdir(), "b3v2-run"));
 // Run 2 (#2089): one shave per repository at its earliest task's parent, copied into each session.
 const SHAVE_ONCE = argv.includes("--shave-once");
+// #2232 step 1: a fed commons. The session's registry is the repository's run 2 shave plus B18's
+// package corpus (18 npm packages, the same shave B18 runs on), and the seed init installs. Run 2's
+// sessions had the shave and the seed only, with the commons off: what an outside user has today.
+const WITH_CORPUS = argv.includes("--corpus");
 const cache = join(bench, ".cache");
 const shim = writeYakccShim(join(cache, "bin"), cliBin);
 const readRows = (f) =>
@@ -156,7 +161,30 @@ function readStream(text) {
   for (const e of events)
     if (e.type === "assistant")
       for (const c of e.message?.content ?? []) if (c.type === "tool_use") tools.push(c.name);
+  // Each yakcc tool call's input and answer, cut short (#2232 step 2: which candidates a search
+  // recalled and ran, and what was fetched, read from the session itself).
+  const results = new Map();
+  for (const e of events)
+    if (e.type === "user")
+      for (const c of e.message?.content ?? [])
+        if (c.type === "tool_result") {
+          const text = Array.isArray(c.content)
+            ? c.content.map((x) => x.text ?? "").join("\n")
+            : String(c.content ?? "");
+          results.set(c.tool_use_id, text);
+        }
+  const yakccTrace = [];
+  for (const e of events)
+    if (e.type === "assistant")
+      for (const c of e.message?.content ?? [])
+        if (c.type === "tool_use" && c.name.startsWith("mcp__yakcc__"))
+          yakccTrace.push({
+            tool: c.name.slice("mcp__yakcc__".length),
+            input: JSON.stringify(c.input).slice(0, 3000),
+            answer: (results.get(c.id) ?? "").slice(0, 12000),
+          });
   return {
+    yakccTrace,
     status: result?.subtype ?? "no-result",
     dollars: result?.total_cost_usd ?? null,
     turns: result?.num_turns ?? null,
@@ -281,11 +309,64 @@ function repoRegistry(repo) {
   }
 }
 
+/**
+ * #2232 step 1: run 2's registry of `repo` with B18's package corpus shaved into a copy of it, and
+ * the prompt hook's module index built over both. Built once beside run 2's and kept; a session
+ * copies the registry and the index. Shaved offline, as B18's --build-registry shaves it.
+ */
+function corpusRegistry(repo) {
+  const base = repoRegistry(repo);
+  const cacheDir = `${dirname(base.registry)}+corpus`;
+  const registry = join(cacheDir, "registry.sqlite");
+  const moduleIndex = join(cacheDir, "module-index.cache.json");
+  const metaFile = join(cacheDir, "shave.json");
+  if (existsSync(metaFile))
+    return { registry, moduleIndex, meta: JSON.parse(readFileSync(metaFile, "utf8")) };
+  mkdirSync(cacheDir, { recursive: true });
+  copyFileSync(base.registry, registry);
+  const fixtures = join(repoRoot, "packages", "shave", "src", "__fixtures__", "module-graph");
+  const corpus = [];
+  for (const p of CORPUS) {
+    const t0 = Date.now();
+    const sh = spawnSync(shim, ["shave", join(fixtures, p), "--registry", registry, "--offline"], {
+      env: { ...process.env, ...NO_SEND },
+      encoding: "utf8",
+      timeout: 60 * 60 * 1000,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const out = `${sh.stdout ?? ""}\n${sh.stderr ?? ""}`;
+    if (sh.status !== 0)
+      throw new Error(`setup: corpus shave of ${p} exited ${sh.status}: ${tail(out, 400)}`);
+    corpus.push({
+      package: p,
+      roots: /roots: .*/.exec(out)?.[0] ?? null,
+      seconds: Math.round((Date.now() - t0) / 1000),
+    });
+  }
+  const idx = spawnSync(shim, ["hook-prompt", "--build"], {
+    cwd: cacheDir,
+    env: { ...process.env, ...NO_SEND, YAKCC_REGISTRY_PATH: registry },
+    encoding: "utf8",
+    timeout: 60 * 60 * 1000,
+  });
+  if (idx.status !== 0 || !existsSync(moduleIndex))
+    throw new Error(`setup: module index over the corpus registry exited ${idx.status}`);
+  const meta = { ...base.meta, corpus };
+  writeFileSync(metaFile, `${JSON.stringify(meta)}\n`);
+  return { registry, moduleIndex, meta };
+}
+
 function installYakcc(dir, task, { shaveOnce = false } = {}) {
   const init = initYakcc(dir);
   const registry = join(dir, ".yakcc", "registry.sqlite");
   let shave;
-  if (shaveOnce) {
+  if (WITH_CORPUS) {
+    const cached = corpusRegistry(task.repo);
+    for (const side of ["-wal", "-shm"]) removeTree(`${registry}${side}`);
+    copyFileSync(cached.registry, registry);
+    copyFileSync(cached.moduleIndex, join(dir, ".yakcc", "module-index.cache.json"));
+    shave = cached.meta;
+  } else if (shaveOnce) {
     const cached = repoRegistry(task.repo);
     for (const side of ["-wal", "-shm"]) removeTree(`${registry}${side}`);
     copyFileSync(cached.registry, registry);
@@ -437,11 +518,13 @@ function check(task, dir, { root, pe }, changed) {
   return out;
 }
 
-async function session({ task, request, arm, model, order }) {
+async function session({ task, request, arm, model, order, rep }) {
   mkdirSync(WORK, { recursive: true });
   const dir = mkdtempSync(join(WORK, `${task.repo.replace("/", "__")}-${task.number}-${arm}-`));
   const store = join(WORK, `${task.repo.replace("/", "__")}.store`);
   const row = { task: key(task), repo: task.repo, number: task.number, arm, order, model };
+  if (rep !== undefined) row.rep = rep;
+  if (WITH_CORPUS && arm === "yakcc") row.corpus = true;
   try {
     const prep = prepare(task, dir, store);
     let mcpConfig = `${dir}.mcp.json`;
@@ -500,12 +583,16 @@ async function session({ task, request, arm, model, order }) {
 }
 
 async function runAll(items, out, concurrency, maxDollars, startBy = Number.POSITIVE_INFINITY) {
-  const done = new Set(readRows(out).map((r) => `${r.task}|${r.arm}`));
+  // `rep`: --repeat's sessions of one task and arm (#2232 step 2); absent elsewhere.
+  const doneKey = (task, arm, rep) => `${task}|${arm}${rep === undefined ? "" : `|${rep}`}`;
+  const done = new Set(readRows(out).map((r) => doneKey(r.task, r.arm, r.rep)));
   const setupErrors = join(dirname(out), "setup-errors.jsonl");
   let halted = false;
   let spent = readRows(out).reduce((s, r) => s + (r.dollars ?? 0), 0);
   // Both arms of a task run one after the other, in the drawn order; tasks run side by side.
-  const todo = items.filter((it) => it.arms.some((a) => !done.has(`${key(it.task)}|${a}`)));
+  const todo = items.filter((it) =>
+    it.arms.some((a) => !done.has(doneKey(key(it.task), a, it.rep))),
+  );
   let next = 0;
   async function worker() {
     while (next < todo.length && !halted) {
@@ -521,7 +608,7 @@ async function runAll(items, out, concurrency, maxDollars, startBy = Number.POSI
       }
       const it = todo[next++];
       for (const [i, arm] of it.arms.entries()) {
-        if (done.has(`${key(it.task)}|${arm}`)) continue;
+        if (done.has(doneKey(key(it.task), arm, it.rep))) continue;
         let row = await session({ ...it, arm, order: i });
         if (row.setupError) {
           appendFileSync(setupErrors, `${JSON.stringify({ ...row, attempt: 1 })}\n`);
@@ -598,7 +685,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       (r) => !arg("repo") || r === arg("repo"),
     );
     for (const repo of repos) {
-      const { meta } = repoRegistry(repo);
+      const { meta } = WITH_CORPUS ? corpusRegistry(repo) : repoRegistry(repo);
       console.log(
         `${repo}: shaved at ${meta.from}'s parent ${meta.parent.slice(0, 12)}, ${meta.stored} stored, ${meta.seconds}s`,
       );
@@ -646,6 +733,27 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         `${row.task}: ${row.kind ?? "-"} ${row.unchangedPasses === null ? `setup failed (${row.error?.slice(0, 120)})` : row.unchangedPasses ? "PASSES unchanged → dropped" : "fails unchanged → kept"} ${Math.round(row.ms / 1000)}s`,
       );
     }
+  } else if (argv.includes("--repeat")) {
+    // #2232 step 2: `--repeat <n> --task owner/name#N [--arms yakcc] --results <dir>`, the same task
+    // n times on run 2's protocol (one shave per repository, its request as written), with
+    // --corpus or without. Resumable.
+    const n = Number(arg("repeat"));
+    const which = arg("task");
+    const t = pickedTasks().find((p) => key(p) === which);
+    if (!Number.isInteger(n) || n < 1 || t === undefined)
+      throw new Error("--repeat needs a count and --task, one of the picked tasks");
+    if (!arg("results")) throw new Error("--repeat needs --results <dir>");
+    const request = readRows(requestsFile).find((r) => `${r.repo}#${r.number}` === which);
+    const model = arg("model", "claude-haiku-5-5");
+    const arms = arg("arms", "yakcc").split(",");
+    const out = join(bench, "results", arg("results"), `${model}.jsonl`);
+    mkdirSync(dirname(out), { recursive: true });
+    await runAll(
+      Array.from({ length: n }, (_, rep) => ({ task: t, request, model, arms, rep })),
+      out,
+      1,
+      Number(arg("max-dollars", "5")),
+    );
   } else if (argv.includes("--dry-run")) {
     const which = argv[argv.indexOf("--dry-run") + 1];
     const [repo, num] = which.split("#");
