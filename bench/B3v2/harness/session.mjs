@@ -156,3 +156,68 @@ export function changedPaths(before, after) {
   for (const p of before.keys()) if (!after.has(p)) out.push(p);
   return out.sort();
 }
+
+/**
+ * Paths a session's tools write that are not the session's change: yakcc's own registry and
+ * state under `.yakcc/` (the MCP server writes it during a yakcc session; the plain arm has none).
+ */
+export const NOT_A_CHANGE = [/^\.yakcc\//];
+
+/** The changed paths that are the session's own change (run 3: an empty one fails at check time). */
+export function sessionChanges(paths) {
+  return paths.filter((p) => !NOT_A_CHANGE.some((re) => re.test(p)));
+}
+
+const CONFIG_EXT = ["ts", "mts", "cts", "js", "mjs", "cjs"];
+
+/**
+ * The test runner that owns a test file, and the directory to run it from (run 3: a task's
+ * target test files run by path). Walks up from the file's directory to the repository root:
+ * a vitest config (or workspace file) names vitest, a jest config or a package.json `jest` key
+ * names jest; a package.json whose test script calls one of them names it. A playwright spec, or
+ * a file no runner claims, gets null and is checked the old way. `exists(rel)` and
+ * `readJson(rel)` read the tree, paths relative to its root.
+ */
+export function findRunner(file, exists, readJson) {
+  if (/\.spec\.[cm]?[jt]sx?$/.test(file) && /(^|\/)e2e\//.test(file)) return null;
+  const parts = file.split("/").slice(0, -1);
+  for (let i = parts.length; i >= 0; i--) {
+    const dir = parts.slice(0, i).join("/");
+    const at = (name) => (dir === "" ? name : `${dir}/${name}`);
+    for (const base of ["vitest.config", "vitest.workspace", "vitest.projects"])
+      if (CONFIG_EXT.some((e) => exists(at(`${base}.${e}`)))) return { runner: "vitest", dir };
+    if (CONFIG_EXT.concat("json").some((e) => exists(at(`jest.config.${e}`))))
+      return { runner: "jest", dir };
+    if (exists(at("package.json"))) {
+      const pkg = readJson(at("package.json")) ?? {};
+      if (pkg.jest !== undefined) return { runner: "jest", dir };
+      const script = pkg.scripts?.test ?? "";
+      if (/\bplaywright\b/.test(script) && !/\b(vitest|jest)\b/.test(script)) return null;
+      if (/\bvitest\b/.test(script)) return { runner: "vitest", dir };
+      if (/\bjest\b/.test(script)) return { runner: "jest", dir };
+    }
+  }
+  return null;
+}
+
+/** A runner's arguments for some test files given relative to the directory it runs in. */
+export function byPathArgs(runner, files) {
+  return runner === "vitest" ? ["run", ...files] : ["--runTestsByPath", ...files];
+}
+
+/** A pull request's test files grouped by the runner and directory that own them (run 3). */
+export function testGroups(files, exists, readJson) {
+  const groups = new Map();
+  const unrunnable = [];
+  for (const f of files) {
+    const r = findRunner(f, exists, readJson);
+    if (r === null) {
+      unrunnable.push(f);
+      continue;
+    }
+    const k = `${r.runner}|${r.dir}`;
+    if (!groups.has(k)) groups.set(k, { ...r, files: [] });
+    groups.get(k).files.push(r.dir === "" ? f : f.slice(r.dir.length + 1));
+  }
+  return { groups: [...groups.values()], unrunnable };
+}
