@@ -1,0 +1,21 @@
+/** The corpus packages B14's tasks and distractors come from (the shave fixtures, less the synthetic ones). */
+export const CORPUS = [
+  "semver-7.8.0",
+  "uuid-11.1.1",
+  "base64-js-1.5.1",
+  "toposort-2.0.2",
+  "fastest-levenshtein-1.0.16",
+  "validator-13.15.35",
+  "ms-2.1.3",
+  "nanoid-3.3.12",
+  "jsonpointer-5.0.1",
+  "p-limit-7.3.0",
+  "p-throttle-8.1.0",
+  "lru-cache-11.3.6",
+  "csv-parse-6.2.1",
+  "bcryptjs-2.4.3",
+  "jsonwebtoken-9.0.2",
+  "zod-3.25.76",
+  "date-fns-4.1.0",
+  "lodash-4.17.21",
+];
