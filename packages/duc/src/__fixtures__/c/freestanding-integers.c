@@ -101,3 +101,20 @@ int walk(int n) {
   long long e = element(w, (size_t)(n & 3) | 1);
   return b[k - 1] + (b[0] << 8) + (int)(e >> 7) + (int)e;
 }
+
+// Products by a literal: one past 2^53 by its bits stays a double (each a power of two, so exact,
+// and wider than 64 bits); 0 times a negative number is -0, which no integer is.
+double wide_product(int n) {
+  unsigned x = (unsigned)n * 2654435761u;
+  return (double)x * 4294967296.0 * 4096.0;
+}
+double zero_product(int n) {
+  double d = (double)(n | 1);
+  return 1.0 / (0.0 * d) + 1.0 / (d * 0.0);
+}
+static int units(const unsigned short *p, size_t i) { return p[i] + p[i * 2]; }
+int scaled(int n) {
+  unsigned short t[8];
+  for (int i = 0; i < 8; i++) t[i] = (unsigned short)(n * (i + 1));
+  return units(t, (size_t)(n & 3));
+}
