@@ -187,6 +187,28 @@ A package shaved in part is shaved, rooted at the task, over what its main modul
 package gives, the build the task loads (see below). Emit now narrows an ES module's named import of a CommonJS
 module (`import { v4, validate } from "uuid"`) to the keys it imports.
 
+**‡ A correction (2026-12-20).** The Tight tallies of 2026-12-18 and 2026-12-20 (#2206, #2209 and
+the method calls below) were miscounted by hand, one too many each time; the per-task figures were
+right. Recounted from their results files against the 2026-12-14 needs: 9 (written 10), 7 (written 8)
+and 9 (written 10). The passes now are verify, decode, rate-limit, parse, format, bcrypt, uuid, nanoid
+and zod.
+
+**Class members (2026-12-20, #2128, DEC-EMIT-MEMBER-SLICE-001).** Emit now leaves out a class's
+method, getter or setter that no reached code reads by name, where no instance or prototype of the
+class may meet a computed read with an unknown key, reflection, code outside the closure or a
+class not in the closure; anything it cannot show keeps every member. Bars, stated before the run
+(the steward's go of 12-17): the three, as amended; coerce-semver and zod before and after.
+Results: `results-linux-2026-12-20-members.json`. It changes no task:
+
+| Task | Before | Now | Why |
+|---|---:|---:|---|
+| coerce-semver | 117 | 117 | with #2209 all of semver runs, and something reads every `SemVer` method's name |
+| validate-string-min-max | 430 | 430 | refused: a computed read whose key is not known |
+
+Measured with #2209's gap, coerce-semver went 19 → 14 (`SemVer`'s `compare`, `compareMain`,
+`comparePre`, `compareBuild` and `inc` left out); that run is not a result. B10 is unchanged:
+Tight 9 of 15, Reduction 3 of 9.
+
 **A method call on a default import (2026-12-20, #2128).** `jwt.decode(t)` passes `jwt` as `this`, so
 every key of jsonwebtoken's exports was kept. The key is now kept alone where what the exports give
 under it is a function whose own graph never reads `this` (no `this`, no `eval`), found through
@@ -203,7 +225,7 @@ before the run: the three, as amended. Every task passes its check. Results:
 | Bar (amended) | Needs | Now | |
 |---|---:|---:|---|
 | Never worse | 15 of 15 | 15 | holds |
-| Tight | 12 of 15 | 10 | **miss** (both jsonwebtoken tasks now hold it) |
+| Tight | 12 of 15 | 9 ‡ | **miss** (both jsonwebtoken tasks now hold it) |
 | Reduction | 6 of 9 | 3 | **miss** (jsonwebtoken's needs are over a tenth of the package) |
 
 validator (511, need 23) is still whole: `validator.isEmail` is read off `exports.default`, an object
@@ -228,7 +250,7 @@ steward's decision (#2209): record semver as it is. Every task passes its check.
 | Bar (amended) | Needs | Now | |
 |---|---:|---:|---|
 | Never worse | 15 of 15 | 15 | holds |
-| Tight | 12 of 15 | 8 | **miss** (both semver tasks now miss it) |
+| Tight | 12 of 15 | 7 ‡ | **miss** (both semver tasks now miss it) |
 | Reduction | 6 of 9 | 3 | **miss** |
 
 The way back to a small semver closure is a proof that a module's load-time work cannot be
@@ -271,7 +293,7 @@ Need below is the 2026-12-14 export-root run (lane:native's harness will measure
 | Bar (amended) | Needs | Now | |
 |---|---:|---:|---|
 | Never worse | 15 of 15 | 15 | holds |
-| Tight (shipped ≤ 1.25 × need) | 12 of 15 | 10 | **miss** |
+| Tight (shipped ≤ 1.25 × need) | 12 of 15 | 9 ‡ | **miss** |
 | Reduction (≥ 90% under the package, of the 9 whose need is under half) | 6 of 9 | 3 (the date-fns tasks) | **miss** |
 
 B10 is a miss. What each package still ships, and why (refused, not guessed):

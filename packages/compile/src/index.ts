@@ -93,6 +93,7 @@ export { generateAtomDts } from "./atom-dts.js";
 
 // Emitting a registry root and its closure to a backend (#1651).
 export type { ClosureHole, CollectOptions, GraphRootRef } from "./emit-root.js";
+export { type MemberSlice, sliceClassMembers } from "./member-slice.js";
 export {
   ClosureHolesError,
   SubstitutionError,

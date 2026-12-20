@@ -19,6 +19,7 @@
     "emit-ts-one-scope": "pass",
     "emit-exports-by-key": "pass",
     "emit-entry-import": "pass",
+    "emit-class-members": "pass",
     "specialize-drops-unreached": "pass",
     "specialize-decided": "pass",
     "prompt-in-project": "pass",
