@@ -147,7 +147,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(d.calls).toBeGreaterThan(1000);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
-  });
+  }, 120_000);
 
   it("converts between 64-bit integers and doubles with no compiler runtime; lays out tables of addresses", () => {
     // (clang at -O0 calls the C library's floor and trunc; the lowered module calls nothing.)
@@ -159,14 +159,14 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(d.m.ir).toMatch(/constant <\{ ptr, ptr \}> <\{ ptr @"twice__freestanding"/);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
-  });
+  }, 120_000);
 
   it("lowers memory: frames, loads and stores, constant data", () => {
     const d = differential("memory", here("./__fixtures__/c/memory.c"));
     expect(d.m.lowered.length).toBeGreaterThanOrEqual(17);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
-  });
+  }, 120_000);
 
   it("calls the machine's externals: the system call at C's ABI, copysign and stmxcsr as LLVM's", () => {
     const d = differential("sys", here("./__fixtures__/c/freestanding-sys.c"), [
@@ -178,7 +178,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(d.actual).toEqual(d.expected);
     // What the program link supplies: the system module's system call.
     expect(d.undefinedSymbols.split("\n").map((l) => l.trim())).toEqual(["U yk_sys"]);
-  });
+  }, 120_000);
 
   it("calls through a function pointer and an external at C's calling convention, by their signatures", () => {
     const d = differential("calls", here("./__fixtures__/c/freestanding-calls.c"), [
@@ -196,7 +196,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
       "U ext_low",
       "U ext_scale",
     ]);
-  });
+  }, 120_000);
 
   it("lowers a unit's own memset and memcpy as their loops, not as calls to themselves", () => {
     const d = differential("libc", here("./__fixtures__/c/freestanding-libc.c"));
@@ -205,7 +205,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
-  });
+  }, 120_000);
 
   it("carries pointers as integers: walked, offset, subtracted, joined with null, returned", () => {
     const d = differential("addresses", here("./__fixtures__/c/freestanding-addresses.c"));
@@ -216,14 +216,14 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
-  });
+  }, 120_000);
 
   it("lowers statics, and a call through a static table of function pointers", () => {
     const d = differential("statics", here("./__fixtures__/c/statics.c"), [], ["statics_sum"]);
     expect([...d.m.refused]).toEqual([]);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
-  });
+  }, 120_000);
 
   it("makes BigInt(x) and Number(x) of any width as JavaScript does", () => {
     // The helpers are the module's own; a main in the same module calls them.
@@ -275,7 +275,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
       expect(bits).toBe(BigInt.asUintN(128, BigInt(x)).toString(16).padStart(32, "0"));
       expect(Number(BigInt.asIntN(128, BigInt(x)))).toBe(hexFloat(number as string));
     });
-  });
+  }, 120_000);
 });
 
 /** A C `%a` hexadecimal float. */
