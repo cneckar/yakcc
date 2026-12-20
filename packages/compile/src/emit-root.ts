@@ -471,6 +471,8 @@ interface SplitModule {
     readonly reads: readonly string[];
     readonly effect: "none" | "some";
     readonly writes: readonly string[];
+    /** The modules it runs by `require`, by specifier: their effects are its too. */
+    readonly runs: readonly string[];
   }[];
 }
 
@@ -488,7 +490,8 @@ function splitStatementsOf(st: readonly unknown[]): SplitModule["statements"] | 
       !strs(r.declares) ||
       !strs(r.reads) ||
       (r.effect !== "none" && r.effect !== "some") ||
-      (r.writes !== undefined && !strs(r.writes))
+      (r.writes !== undefined && !strs(r.writes)) ||
+      (r.runs !== undefined && !strs(r.runs))
     )
       return undefined;
     out.push({
@@ -499,6 +502,7 @@ function splitStatementsOf(st: readonly unknown[]): SplitModule["statements"] | 
       reads: r.reads,
       effect: r.effect,
       writes: (r.writes as string[] | undefined) ?? [],
+      runs: (r.runs as string[] | undefined) ?? [],
     });
   }
   return out;
@@ -1106,6 +1110,35 @@ export async function collectClosure(
     for (const next of esmRequests(split.facts)) if (await requestsEffect(next, seen)) return true;
     return false;
   };
+  /**
+   * Whether running any of the modules a statement of module `id` requires (by specifier) may do
+   * something: a statement of one with an effect, or one it runs in turn; a module stored whole,
+   * or not in the closure's records, is not known not to. A Node built-in runs nothing of the
+   * program's.
+   */
+  const runsEffect = async (
+    id: string,
+    specs: readonly string[],
+    seen = new Set<string>(),
+  ): Promise<boolean> => {
+    if (specs.length === 0) return false;
+    const r = await recordsOf();
+    const facts = r.split.get(id)?.facts ?? r.byId.get(id)?.facts;
+    for (const spec of specs) {
+      const target = facts?.requires[spec];
+      if (target === undefined) {
+        if (isBuiltin(spec)) continue;
+        return true;
+      }
+      if (seen.has(target)) continue;
+      seen.add(target);
+      const split = r.split.get(target);
+      if (split === undefined) return true;
+      for (const st of split.statements)
+        if (st.effect === "some" || (await runsEffect(target, st.runs, seen))) return true;
+    }
+    return false;
+  };
   /** A module's record by its id, stored whole or as its statements. */
   const factsOf = async (id: string): Promise<ModuleFacts | undefined> => {
     const r = await recordsOf();
@@ -1494,8 +1527,11 @@ export async function collectClosure(
       // Statements kept while its record was read (an import cycle): their imports now.
       for (const i of state.pending ?? []) await keepImports(id, i, from);
       state.pending?.clear();
+      // A statement with an effect, or one that runs a module that may do something (`var a =
+      // require("./b")` where b does): kept, since the module runs.
       for (const [i, st] of mod.statements.entries())
-        if (st.effect === "some") await keepStatement(id, i, from);
+        if (st.effect === "some" || (await runsEffect(id, st.runs)))
+          await keepStatement(id, i, from);
       // An ES module's exports are kept as they are read (#2128): an import of one keeps the
       // statement that binds it, so a package's entry of `export * from` keeps what is imported.
     } else {

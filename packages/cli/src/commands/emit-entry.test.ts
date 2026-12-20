@@ -58,8 +58,15 @@ const SOURCES: Record<string, string> = {
   "q.js": ['"use strict";', "module.exports = function q(x) {", "  return x - 100;", "};", ""].join(
     "\n",
   ),
+  // A module with an effect, required for nothing it gives: it still runs (#2209).
+  "side.js": [
+    "globalThis.__yakccCjsRan = (globalThis.__yakccCjsRan ?? 0) + 1;",
+    "module.exports = 0;",
+    "",
+  ].join("\n"),
   "agg.js": [
     '"use strict";',
+    'var side = require("./side");',
     'module.exports = { p: require("./p"), q: require("./q") };',
     "",
   ].join("\n"),
@@ -151,15 +158,18 @@ describe("yakcc emit: an import through a package's entry (#2128)", () => {
       writeFileSync(f, String(emitClosure(c, "ts")[0]?.contents));
       return (await import(pathToFileURL(f).href)) as T;
     };
-    const g = globalThis as { __yakccEntryRan?: number };
+    const g = globalThis as { __yakccEntryRan?: number; __yakccCjsRan?: number };
     g.__yakccEntryRan = 0;
+    g.__yakccCjsRan = 0;
     const real = (await import(pathToFileURL(join(proj, "task.mjs")).href)) as {
       task: (x: number) => number;
     };
     expect(g.__yakccEntryRan).toBe(1);
     const emitted = await run<{ task: (x: number) => number }>(task, "task.ts");
-    // The effect ran in the emitted program too.
+    // The effects ran in the emitted program too: the entry's, and the module `agg.js` requires
+    // for nothing it reads (#2209).
     expect(g.__yakccEntryRan).toBe(2);
+    expect(g.__yakccCjsRan).toBe(2);
     expect(emitted.task(3)).toBe(real.task(3));
     expect(emitted.task(3)).toBe(110);
     const whole = await run<{ keys: () => string }>(keys, "keys.ts");
