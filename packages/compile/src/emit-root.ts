@@ -179,14 +179,24 @@ function memberKeysOfValue(
  * The keys a graph reads of the free name `symbol` (a module's binding of a `require`), its
  * closures' included; undefined when any read of it is not by a constant key.
  */
-function memberKeysOfName(g: DucGraph, symbol: string): Set<string> | undefined {
+function memberKeysOfName(
+  g: DucGraph,
+  symbol: string,
+  /** An ES import's local, which may be linked: any name but the platform's. */
+  imported = false,
+): Set<string> | undefined {
   const keys = new Set<string>();
   const visit = (graph: DucGraph): boolean => {
     const uses = usesOf(graph);
     for (const n of graph.nodes) {
       if (n.closure !== undefined && !visit(n.closure)) return false;
       if (n.kind !== "diamond-source" || n.diamond?.symbol !== symbol) continue;
-      if (n.diamond.reason !== "free-identifier") return false;
+      if (
+        imported
+          ? n.diamond.reason === "platform-primitive"
+          : n.diamond.reason !== "free-identifier"
+      )
+        return false;
       const k = memberKeysOfValue(uses, n.outputs[0] as string);
       if (k === undefined) return false;
       for (const x of k) keys.add(x);
@@ -461,6 +471,8 @@ interface SplitModule {
     readonly reads: readonly string[];
     readonly effect: "none" | "some";
     readonly writes: readonly string[];
+    /** The modules it runs by `require`, by specifier: their effects are its too. */
+    readonly runs: readonly string[];
   }[];
 }
 
@@ -478,7 +490,8 @@ function splitStatementsOf(st: readonly unknown[]): SplitModule["statements"] | 
       !strs(r.declares) ||
       !strs(r.reads) ||
       (r.effect !== "none" && r.effect !== "some") ||
-      (r.writes !== undefined && !strs(r.writes))
+      (r.writes !== undefined && !strs(r.writes)) ||
+      (r.runs !== undefined && !strs(r.runs))
     )
       return undefined;
     out.push({
@@ -489,6 +502,7 @@ function splitStatementsOf(st: readonly unknown[]): SplitModule["statements"] | 
       reads: r.reads,
       effect: r.effect,
       writes: (r.writes as string[] | undefined) ?? [],
+      runs: (r.runs as string[] | undefined) ?? [],
     });
   }
   return out;
@@ -914,7 +928,13 @@ export async function collectClosure(
           (st[0] as { kind?: unknown }).kind === "function" &&
           isEsm(facts) &&
           ((facts.imports?.length ?? 0) > 0 || requested.has(facts.id));
-        if (st.length > 1 || sole) {
+        // An ES module split into one statement (#2128): its statement says its effect, which a
+        // module stored whole does not.
+        const one =
+          st.length === 1 &&
+          isEsm(facts) &&
+          typeof (st[0] as { effect?: unknown }).effect === "string";
+        if (st.length > 1 || sole || one) {
           // A module's one function reads no other statement of it, and declaring it does nothing.
           const statements = splitStatementsOf(
             sole ? [{ reads: [], effect: "none", ...(st[0] as object) }] : st,
@@ -1052,12 +1072,85 @@ export async function collectClosure(
     return { name: moduleName(impl.row), facts: target.facts };
   };
   /**
+   * The import of `symbol` by the ES module stored as its statements one of whose statements has
+   * the contract `spec`, when it imports the name and declares none. (A module stored whole is read
+   * as before: its name links to the function its import gives.)
+   */
+  const importThrough = async (
+    spec: string,
+    symbol: string,
+  ): Promise<{ module: string; name: string } | undefined> => {
+    const r = await recordsOf();
+    const facts: ModuleFacts[] = [];
+    for (const p of r.bySpec.get(spec) ?? []) {
+      const m = r.split.get(p.id);
+      if (m !== undefined && !m.statements.some((x) => x.declares.includes(symbol)))
+        facts.push(m.facts);
+    }
+    const found = facts.flatMap((f) =>
+      isEsm(f) ? (f.imports ?? []).filter((i) => i.local === symbol) : [],
+    );
+    const [one, ...rest] = found;
+    return one !== undefined && rest.every((x) => x.module === one.module && x.name === one.name)
+      ? { module: one.module, name: one.name }
+      : undefined;
+  };
+  /**
+   * Whether running an ES module may do something: a statement with an effect in it or in a module
+   * it requests, or a module stored whole (whose effect is not known). A function root's module is
+   * run before the root only then (#2128); otherwise the function alone is the same program.
+   */
+  const requestsEffect = async (id: string, seen = new Set<string>()): Promise<boolean> => {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    const r = await recordsOf();
+    const split = r.split.get(id);
+    if (split === undefined) return r.byId.has(id);
+    if (split.statements.some((x) => x.effect === "some")) return true;
+    for (const next of esmRequests(split.facts)) if (await requestsEffect(next, seen)) return true;
+    return false;
+  };
+  /**
+   * Whether running any of the modules a statement of module `id` requires (by specifier) may do
+   * something: a statement of one with an effect, or one it runs in turn; a module stored whole,
+   * or not in the closure's records, is not known not to. A Node built-in runs nothing of the
+   * program's.
+   */
+  const runsEffect = async (
+    id: string,
+    specs: readonly string[],
+    seen = new Set<string>(),
+  ): Promise<boolean> => {
+    if (specs.length === 0) return false;
+    const r = await recordsOf();
+    const facts = r.split.get(id)?.facts ?? r.byId.get(id)?.facts;
+    for (const spec of specs) {
+      const target = facts?.requires[spec];
+      if (target === undefined) {
+        if (isBuiltin(spec)) continue;
+        return true;
+      }
+      if (seen.has(target)) continue;
+      seen.add(target);
+      const split = r.split.get(target);
+      if (split === undefined) return true;
+      for (const st of split.statements)
+        if (st.effect === "some" || (await runsEffect(target, st.runs, seen))) return true;
+    }
+    return false;
+  };
+  /** A module's record by its id, stored whole or as its statements. */
+  const factsOf = async (id: string): Promise<ModuleFacts | undefined> => {
+    const r = await recordsOf();
+    return r.byId.get(id)?.facts ?? r.split.get(id)?.facts;
+  };
+  /**
    * The names an ES module exports (#1882): its own and its re-exports', and those of the modules
    * it `export *`s, but `default` and a name two of those export differently (ECMAScript's
    * ambiguous star export, which a namespace leaves out).
    */
   const esmNames = async (id: string, seen = new Set<string>()): Promise<string[]> => {
-    const facts = (await recordsOf()).byId.get(id)?.facts;
+    const facts = await factsOf(id);
     if (facts === undefined || seen.has(id)) return [];
     seen.add(id);
     const own = Object.keys(facts.exports ?? {});
@@ -1077,7 +1170,7 @@ export async function collectClosure(
   };
   /** The binding a module's export of a name is, as `<module id>#<local>`, for ambiguity. */
   const origin = async (id: string, n: string, seen: Set<string>): Promise<string> => {
-    const facts = (await recordsOf()).byId.get(id)?.facts;
+    const facts = await factsOf(id);
     const key = `${id}#${n}`;
     if (facts === undefined || seen.has(key) || !isEsm(facts)) return key;
     seen.add(key);
@@ -1108,12 +1201,8 @@ export async function collectClosure(
       }
       return { host: { module: id.startsWith("node:") ? id : `node:${id}`, name: n } };
     }
-    const at = await esmAtom(
-      id,
-      self,
-      `import ${n} from ${JSON.stringify(id)}`,
-      n === "default" || n === "*" ? true : new Set([n]),
-    );
+    // Entered, it runs; what is read of it is kept where a statement reads the import (keepRead).
+    const at = await esmAtom(id, self, `import ${n} from ${JSON.stringify(id)}`, new Set());
     if (at === undefined) return undefined;
     const { facts } = at;
     if (!isEsm(facts))
@@ -1169,15 +1258,8 @@ export async function collectClosure(
       if (read !== undefined) imports.push({ local: i.local, read });
     }
     // The record, by atom names, for a backend that links modules itself.
-    const atomOf = async (id: string, n: string): Promise<string | undefined> =>
-      (
-        await esmAtom(
-          id,
-          self,
-          `import ${JSON.stringify(id)}`,
-          n === "default" || n === "*" ? true : new Set([n]),
-        )
-      )?.name;
+    const atomOf = async (id: string, _n: string): Promise<string | undefined> =>
+      (await esmAtom(id, self, `import ${JSON.stringify(id)}`, new Set()))?.name;
     const esmImports: Record<string, { module: string; name: string }> = {};
     for (const i of facts.imports ?? []) {
       // A Node built-in is no atom: a backend that links modules itself refuses its name.
@@ -1350,8 +1432,73 @@ export async function collectClosure(
       esm?: Awaited<ReturnType<typeof esmOf>>;
       /** A root that is its anonymous export (`module.exports = function …`): its name. */
       exported?: string;
+      /** Statements kept before its ES record was read, whose imports are kept once it is. */
+      pending?: Set<number>;
     }
   >();
+  /** A module stored as its statements, by its atom's name. */
+  const splitByName = new Map<string, string>();
+  /**
+   * What an import reads of a module stored as its statements, kept (#2128): the statement that
+   * binds an ES module's export, through an import it re-exports; a namespace's every export. A
+   * CommonJS module's exports, and a host's, are kept where they are entered.
+   */
+  const keepRead = async (
+    read: ModuleRead,
+    from: GraphRootRef,
+    /** For a CommonJS module's `module.exports` (a default import): the keys its uses read. */
+    keys: true | ReadonlySet<string> = true,
+  ): Promise<void> => {
+    if ("namespace" in read) {
+      for (const r of Object.values(read.namespace)) await keepRead(r, from);
+      return;
+    }
+    if ("exports" in read) {
+      const id = splitByName.get(read.exports.module);
+      if (id !== undefined)
+        await enterSplit(
+          id,
+          from,
+          read.exports.name !== undefined ? new Set([read.exports.name]) : keys,
+        );
+      return;
+    }
+    if (!("binding" in read)) return;
+    const id = splitByName.get(read.binding.module);
+    if (id === undefined) return;
+    if (await keepName(id, read.binding.name, from)) return;
+    const via = splits.get(id)?.esm?.imports?.find((x) => x.local === read.binding.name);
+    if (via !== undefined) await keepRead(via.read, from);
+  };
+  /** The imports an ES module's kept statement reads: what each reads of its module, kept. */
+  const keepImports = async (id: string, i: number, from: GraphRootRef): Promise<void> => {
+    const state = splits.get(id);
+    const kept = state?.kept.get(i);
+    if (state === undefined || kept === undefined) return;
+    if (state.esm === undefined) {
+      state.pending ??= new Set();
+      state.pending.add(i);
+      return;
+    }
+    const imports = state.esm.imports ?? [];
+    if (imports.length === 0) return;
+    const reads = new Set(diamondsOf(kept.graph).map((d) => d.symbol));
+    const facts = (await recordsOf()).split.get(id)?.facts;
+    for (const x of imports)
+      if (reads.has(x.local)) await keepRead(x.read, from, importKeys(facts, x.local, kept.graph));
+  };
+  /**
+   * The keys a default import of a CommonJS module is read by, in a graph (#2128): its uses' constant
+   * member keys, or all of it. A named import reads its name; a namespace, all of it.
+   */
+  const importKeys = (
+    facts: ModuleFacts | undefined,
+    local: string,
+    graph: DucGraph,
+  ): true | ReadonlySet<string> =>
+    facts?.imports?.find((i) => i.local === local)?.name === "default"
+      ? (memberKeysOfName(graph, local, true) ?? true)
+      : true;
   const enterSplit = async (
     id: string,
     from: GraphRootRef,
@@ -1375,13 +1522,18 @@ export async function collectClosure(
         globals: new Set(),
       };
       splits.set(id, state);
+      splitByName.set(n, id);
       state.esm = await esmOf(mod.facts, state.self, false);
+      // Statements kept while its record was read (an import cycle): their imports now.
+      for (const i of state.pending ?? []) await keepImports(id, i, from);
+      state.pending?.clear();
+      // A statement with an effect, or one that runs a module that may do something (`var a =
+      // require("./b")` where b does): kept, since the module runs.
       for (const [i, st] of mod.statements.entries())
-        if (st.effect === "some") await keepStatement(id, i, from);
-      // An ES module's exports: each binding it exports (what an importer reads of it is not
-      // narrowed yet).
-      for (const local of Object.values(mod.facts.exports ?? {}))
-        if (typeof local === "string") await keepName(id, local, from);
+        if (st.effect === "some" || (await runsEffect(id, st.runs)))
+          await keepStatement(id, i, from);
+      // An ES module's exports are kept as they are read (#2128): an import of one keeps the
+      // statement that binds it, so a package's entry of `export * from` keeps what is imported.
     } else {
       const wider =
         (exportsRead && !state.exportsRead) || keys.some((k) => !state?.exportKeys.has(k));
@@ -1477,6 +1629,8 @@ export async function collectClosure(
       else holes.push({ atom: self, symbol, kind: "unlinked" });
     }
     await requiresOf(impl.graph, mod.facts, self, state.requires, id);
+    // What it reads of the modules it imports (#2128).
+    await keepImports(id, i, self);
     // What it reads of a module the module requires (#2128): each binding's member keys, or all.
     for (const symbol of new Set(diamondsOf(impl.graph).map((d) => d.symbol))) {
       const target = requireBindings.get(`${id}\0${symbol}`);
@@ -1584,6 +1738,10 @@ export async function collectClosure(
       const requires: Record<string, string> = {};
       await requiresOf(graph, record, self, requires);
       const esm = await esmOf(record, self, fixed.get(row.specHash)?.row === row);
+      // A module kept whole reads every import; a root, every export.
+      for (const x of esm.imports ?? [])
+        await keepRead(x.read, self, importKeys(record, x.local, graph));
+      for (const r of Object.values(esm.exports ?? {})) await keepRead(r, self);
       moduleOf.set(key, { id: record.id, requires, ...esm });
     } else if (await exportsAtom(row, graph)) {
       // A module's anonymous export: a module of its own, read as its exports (#1832).
@@ -1611,6 +1769,19 @@ export async function collectClosure(
         }
     for (const [symbol, spec] of own ? [] : [...refs.linked].sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (spec === row.specHash || imported.has(symbol)) continue;
+      // A name the shave links to an ES module that imports it (a file's definitions link its
+      // imported names to its module's atom, #1882): what that import reads (#2128).
+      const via = await importThrough(spec, symbol);
+      const read = via === undefined ? undefined : await readOf(via.module, via.name, self);
+      if (via !== undefined && read !== undefined && ("binding" in read || "exports" in read)) {
+        readFrom(key, symbol, read);
+        await keepRead(
+          read,
+          self,
+          via.name === "default" ? (memberKeysOfName(graph, symbol, true) ?? true) : true,
+        );
+        continue;
+      }
       // A root's contract is the root's implementation, not one chosen.
       const picked = fixed.get(spec) ?? chosen(await implementationsOf(registry, spec));
       const impl = picked !== undefined ? ((await substituteFor(picked)) ?? picked) : undefined;
@@ -1778,6 +1949,31 @@ export async function collectClosure(
       for (const n of st?.declares ?? []) if (!exports.includes(n)) exports.push(n);
       continue;
     }
+    // A function whose module, stored as its statements, declares it (#2128: an ES module's
+    // function, which the shave stores apart from its statement): rooted through its module, which
+    // runs as an import of it would, the modules it requests first, and gives the name.
+    if (entry === asGiven && declaredNamesOf(entry.graph) === undefined) {
+      const n = await rootName(row);
+      const split = (await recordsOf()).split;
+      const home = [...(await homesOf(row.graphRoot))].filter((id) =>
+        split.get(id)?.statements.some((x) => x.kind === "function" && x.declares.includes(n)),
+      );
+      if (home.length === 1 && (await requestsEffect(home[0] as string))) {
+        const id = home[0] as string;
+        const m = await enterSplit(id, self, false);
+        await keepName(id, n, self);
+        if (m !== undefined) {
+          // Read from its module once that has run, as a definition its module binds (#1651).
+          bindingOf.set(keyOf(row), { module: m, name: n });
+          definitions.add(keyOf(row));
+          name(keyOf(row), n);
+          if (!exports.includes(n)) exports.push(n);
+          rows.push(entry);
+          fixed.set(row.specHash, entry);
+          continue;
+        }
+      }
+    }
     const declares = declaredNamesOf(entry.graph);
     const own = declares?.length === 1 ? declares[0] : undefined;
     if (
@@ -1858,6 +2054,24 @@ export async function collectClosure(
         return { kind: st.kind, declares: st.declares, graph: impl.graph };
       });
     const declared = parts.flatMap((p) => p.declares);
+    // Its ES exports of bindings it keeps: one of a binding left out is read by nothing (#2128).
+    const esm =
+      state.esm?.esm === undefined
+        ? state.esm
+        : {
+            ...state.esm,
+            esm: {
+              ...state.esm.esm,
+              exports: Object.fromEntries(
+                Object.entries(state.esm.esm.exports).filter(
+                  ([, e]) =>
+                    !("local" in e) ||
+                    declared.includes(e.local) ||
+                    Object.hasOwn(state.esm?.esm?.imports ?? {}, e.local),
+                ),
+              ),
+            },
+          };
     atoms.push({
       name: state.name,
       // Its names, declared (its statements are its parts).
@@ -1868,11 +2082,11 @@ export async function collectClosure(
       module: {
         id: mod.facts.id,
         requires: state.requires,
-        ...state.esm,
+        ...esm,
         ...(state.exported !== undefined
           ? {
               exports: {
-                ...state.esm?.exports,
+                ...esm?.exports,
                 [state.exported]: { exports: { module: state.name } },
               },
             }

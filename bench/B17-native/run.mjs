@@ -4,7 +4,11 @@
 // source and, where there is one, the same work hand-written in C. The bars are in README.md, fixed
 // before the first run.
 //
-//   node bench/B17-native/run.mjs [--quick] [--typescript] [--target aarch64-linux] [--runs N] [--commit]
+//   node bench/B17-native/run.mjs [--quick] [--typescript] [--target aarch64-linux] [--runs N] [--commit] [--no-libc]
+//
+// --no-libc builds as `yakcc build --native --no-libc` does (the runtime on system calls alone); with
+// YAKCC_SHAVED_RUNTIME=1 in the environment that runtime is the shaved one (#2153). The results
+// file is named for both.
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -22,14 +26,19 @@ const { values: flags } = parseArgs({
     target: { type: "string", default: "x86_64-linux" },
     runs: { type: "string" },
     commit: { type: "boolean", default: false },
+    "no-libc": { type: "boolean", default: false },
   },
 });
 const quick = flags.quick === true;
 const target = flags.target;
 const host = target === "x86_64-linux";
+const noLibc = flags["no-libc"] === true;
+const shaved = noLibc && process.env.YAKCC_SHAVED_RUNTIME === "1";
+/** The runtime the programs are built on: the default (with a C library) has no suffix. */
+const variant = noLibc ? (shaved ? "-nolibc-shaved" : "-nolibc") : "";
 const RUNS = Number(flags.runs ?? (quick ? 1 : 5));
 const STARTUP_RUNS = quick ? 3 : 20;
-const work = join(repo, "tmp/B17-native", target);
+const work = join(repo, "tmp/B17-native", `${target}${variant}`);
 rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 
@@ -184,7 +193,11 @@ function runtimeSplit(exe) {
 function build(p) {
   const exe = join(work, `${p.name}-native`);
   const t0 = performance.now();
-  const built = buildProgram(p.entry, exe, { root: repo, target });
+  const built = buildProgram(p.entry, exe, {
+    root: repo,
+    target,
+    ...(noLibc ? { noLibc: true } : {}),
+  });
   return { exe, seconds: (performance.now() - t0) / 1000, timings: built.timings };
 }
 
@@ -326,7 +339,7 @@ const report = {
   buildTime,
   bars,
 };
-const file = `results-${platformName}-${date}${quick ? "-quick" : ""}.json`;
+const file = `results-${platformName}-${date}${variant}${quick ? "-quick" : ""}.json`;
 writeFileSync(join(work, file), `${JSON.stringify(report, null, 2)}\n`);
 if (flags.commit === true && !quick) copyFileSync(join(work, file), join(here, "results", file));
 

@@ -187,7 +187,12 @@ What works today:
   (`effect: "some"`), the statements binding a name something kept reads (a root, a statement, an
   atom outside the module, an import), a write (`writes`) to an object it keeps, and its writes to
   `module.exports` when its exports are read (a `require` of it, or an import of a CommonJS
-  module); an ES module keeps each binding it exports. Where every read of a module's exports is a
+  module). An ES module keeps a binding it exports only when an import reads it (#2128): an import
+  through a package's entry (`import { x } from "pkg"`, where the entry is `export * from …` lines)
+  keeps the statement binding `x` and what it reaches, while every other module the entry requests
+  runs and keeps only its statements with an effect; a namespace import keeps every export, and a
+  module kept whole keeps what each of its imports reads. A default import of a CommonJS module reads
+  the keys its uses read by constant keys, as a `require` binding does (below). Where every read of a module's exports is a
   member read by a constant key (`(0, m.unsafeStringify)(x)`, `m.default`, through the module's
   binding of its `require`), only the writes of those keys are kept (`exports.k = …`,
   `Object.defineProperty(exports, "k", …)`), with any write whose key is not known
@@ -197,7 +202,10 @@ What works today:
   one may run it, so those are effects. Any other use reads them all:
   a method call (`m.f(x)` passes `m` as `this`), the object passed or stored, a computed key, a
   binding reassigned, a closure capturing it. A `require` in a kept statement runs its
-  module. The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
+  module, and a statement that only requires a module (`var a = require("./b")`, nothing reading
+  `a`) is kept when that module may do something as it runs (a statement with an effect in it, or
+  in a module it runs in turn, or a module stored whole): its load-time effects are the program's
+  (#2209). The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
   writes them in its loader, a function statement as its declaration; native gives them to the
   module as a program's statements. A name a kept statement reads that no statement of the module
   binds is a hole, and two kept statements binding one name are refused. One statement can be several modules' (bcryptjs's `var bcrypt = {}` is in three of its files, one atom): an atom reading it reads the one in its own module by the root catalog, else in a module the closure has, and an ambiguous one is refused. A root that is a module's anonymous export (`module.exports = function …`) is exported under the catalog's name as the module's exports, and a link to one reads them. Native as a module with its own

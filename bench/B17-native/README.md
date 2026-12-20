@@ -74,6 +74,38 @@ each; it is for checking that the suite works, and its numbers are not results.
 
 ## Results
 
+### x86-64 Linux, 2026-12-20: the runtime shaved (#2153)
+
+One machine, one day, main as of 2026-12-20, three builds of each program: with a C library and
+the runtime compiled by clang (the build the bars were fixed on); with no C library (`--no-libc`)
+and the runtime compiled; and with no C library and the runtime shaved by yakcc's own C front end
+and lowered freestanding (`YAKCC_SHAVED_RUNTIME=1`). Each figure is the median of 5 runs. The data
+is in `results/results-linux-x64-2026-12-20.json`, `-nolibc.json` and `-nolibc-shaved.json`.
+
+| Program | Node ms | C library, compiled | No C library, compiled | No C library, shaved |
+|---|---:|---:|---:|---:|
+| integer-math | 315 to 335 | 460 (1.46×) | 446 (1.34×) | 507 (1.51×) |
+| json | 1131 to 1348 | 929 (0.76×) | 1193 (1.06×) | **3530 (2.62×)** |
+| http-routing | 948 to 1136 | 1853 (1.95×) | 1945 (1.77×) | **3821 (3.36×)** |
+| contract-id-cli | 110 to 114 | 75 (0.67×) | 67 (0.58×) | **232 (2.10×)** |
+| startup | 22 to 27 | 4.0 (0.15×) | 2.9 (0.11×) | **12.4 (0.55×)** |
+
+| Bar | C library, compiled | No C library, compiled | No C library, shaved |
+|---|---|---|---|
+| 0 Output equals Node's | pass | pass | pass |
+| 1 Wall-clock ≤ 2× Node | pass | pass | **miss**: json, http-routing, contract-id-cli |
+| 2 Wall-clock ≤ 10× C | pass | pass | **miss**: json 15.3× |
+| 3 Peak memory ≤ Node's | pass | pass | pass |
+| 4 Startup ≤ ¼ of Node's | pass | pass | **miss**: 0.55× |
+| 5 Size ≤ 10% of Node's | pass | pass | pass |
+
+The shaved runtime gives Node's output on every program and misses on speed and startup. A
+program that is its own arithmetic costs 14% more on it; one that lives in the runtime (allocation,
+strings, property access) runs two to three and a half times slower than on clang's compile of the
+same C. The shaved runtime stays behind its switch until it passes every bar the compiled one
+passes; what closes the gap is the freestanding lowering, not the runtime's source.
+
+
 ### x86-64 Linux, 2026-12-14, after cneckar/yakcc#2112
 
 This is the same machine and Node as the runs below, on main after cneckar/yakcc#2112. Between the two runs: a direct call within a module no longer tests its binding (#2108), small numeric functions get number clones (#2109), a template's pieces are appended with one reservation, each made flat once (#2110, #2112), and a function that calls itself keeps a loop's inline paths (#2111). Each figure is the median of 5 runs. The data is in `results/results-linux-x64-2026-12-14.json`.

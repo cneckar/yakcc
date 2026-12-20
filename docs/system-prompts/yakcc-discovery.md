@@ -26,8 +26,10 @@ the size rule below.
   none does.
 - If the spec search decides none does it, write the code yourself, starting it with the comment
   `// yakcc: NONE <the reason>`.
-- The edit hook holds a code write until you have fetched a module or searched by need-spec;
-  a NONE said without a spec search is held too (DEC-HOOK-REUSE-GATE-001).
+- The edit hook holds a write of more than about 15 lines of code until you have fetched a
+  module or searched by need-spec; a NONE said without a spec search is held too. A smaller write
+  goes through: the routing rule below sends it to you, not the library. After a spec search that
+  decided a module, a code write of any size is held until you fetch it (DEC-HOOK-REUSE-GATE-001).
 
 ## Route first: small code, write it now
 

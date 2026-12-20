@@ -672,12 +672,109 @@ describe("a module split into its statements (#1958)", () => {
     expect(recordOf(mods, "own.js").statements.map((s) => s.effect)).toEqual(["none", "some"]);
   });
 
-  it("is off by default, and a module with ESM imports stays whole", () => {
+  it("is off by default, and splits a module with ESM imports too, its imports the record's (#2128)", () => {
     expect(
       recordOf(moduleImplementations("pkg@1.0.0", sources, dir), "m.js").statements,
     ).toHaveLength(1);
     const split = moduleImplementations("pkg@1.0.0", sources, dir, { split: true });
-    expect(recordOf(split, "e.js").statements).toHaveLength(1);
-    expect(split.find((x) => x.file === "e.js")?.parts).toBeUndefined();
+    const e = recordOf(split, "e.js");
+    expect(e.statements.map((s) => s.declares)).toEqual([["z"], ["w"]]);
+    expect(split.find((x) => x.file === "e.js")?.parts).toHaveLength(2);
+    // `y + 1` reads an import: not shown to run nothing, so it is kept whenever the module runs.
+    expect(e.statements.map((s) => s.effect)).toEqual(["some", "none"]);
+  });
+});
+
+describe("what an ES module's statement does with its imports (DEC-SHAVE-ES-PURITY-001, #2128)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-es-purity-"));
+  const files: Record<string, string> = {
+    "base.js": "export class Base {\n  run() {\n    return 1;\n  }\n}\n",
+    "kid.js": [
+      'import { Base } from "./base.js";',
+      "export class Kid extends Base {",
+      "  n = 2;",
+      "  constructor(x) {",
+      "    super();",
+      "    this.x = x;",
+      "  }",
+      "}",
+      "",
+    ].join("\n"),
+    "mk.js": "export function mk(x, y = 1) {\n  const k = [x, y];\n  return () => k;\n}\n",
+    // Each of its values is shown pure: a read, a construction, a call of an imported helper.
+    "reg.js": [
+      'import { Kid } from "./kid.js";',
+      'import { mk } from "./mk.js";',
+      "export const all = { k: new Kid(1), f: mk(2), K: Kid };",
+      "",
+    ].join("\n"),
+    // A constructor that calls something, a helper that does: effects.
+    "bad.js": [
+      "export class Bad {",
+      "  constructor() {",
+      '    console.log("made");',
+      "  }",
+      "}",
+      "export function noisy(x) {",
+      "  console.log(x);",
+      "  return x;",
+      "}",
+      "",
+    ].join("\n"),
+    "regbad.js": [
+      'import { Bad, noisy } from "./bad.js";',
+      "export const b = new Bad();",
+      "export const n = noisy(1);",
+      "",
+    ].join("\n"),
+    // An import cycle: one module may read the other before it has run.
+    "c1.js": 'import { c2 } from "./c2.js";\nexport const c1 = { c2 };\n',
+    "c2.js": 'import { c1 } from "./c1.js";\nexport function c2() {\n  return c1;\n}\n',
+    // uuid's `v3.DNS = DNS`: a property of the module's own function, kept with it; `name` is not.
+    "v3.js": [
+      'import { Base } from "./base.js";',
+      "function v3(x) {",
+      "  return x;",
+      "}",
+      "v3.B = Base;",
+      'v3.name = "w";',
+      "export default v3;",
+      "",
+    ].join("\n"),
+    // date-fns's locale: a lone `const f = (…) => …` is a statement binding `f`.
+    "arrow.js": "const table = { a: 1 };\nexport const say = (x) => table[x];\n",
+  };
+  for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+  const sources = Object.entries(files).map(([file, source]) => ({
+    file,
+    path: join(dir, file),
+    source,
+  }));
+  const effects = (mods: ReturnType<typeof moduleImplementations>, file: string) =>
+    (
+      JSON.parse(mods.find((x) => x.file === file)?.record.record ?? "{}") as {
+        statements: { declares: string[]; effect?: string }[];
+      }
+    ).statements.map((s) => [s.declares.join(","), s.effect]);
+
+  it("reads, constructs and calls what the package's sources show pure, and nothing else", () => {
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir, { split: true });
+    // `extends Base`: an import read, from a module not in a cycle with it.
+    expect(effects(mods, "kid.js")).toEqual([["Kid", "none"]]);
+    expect(effects(mods, "reg.js")).toEqual([["all", "none"]]);
+    expect(effects(mods, "regbad.js")).toEqual([
+      ["b", "some"],
+      ["n", "some"],
+    ]);
+    expect(effects(mods, "c1.js")).toEqual([["c1", "some"]]);
+    expect(effects(mods, "v3.js")).toEqual([
+      ["v3", "none"],
+      ["", "none"],
+      ["", "some"],
+    ]);
+    expect(effects(mods, "arrow.js")).toEqual([
+      ["table", "none"],
+      ["say", "none"],
+    ]);
   });
 });

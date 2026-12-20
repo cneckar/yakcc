@@ -1,0 +1,199 @@
+{
+  "suite": "B17-native",
+  "issue": 1660,
+  "date": "2026-12-20",
+  "target": "x86_64-linux",
+  "quick": false,
+  "runs": 5,
+  "machine": {
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cpus": 4,
+    "memoryGiB": 16
+  },
+  "node": {
+    "version": "v22.23.5",
+    "strippedSize": 109255384
+  },
+  "programs": [
+    {
+      "name": "integer-math",
+      "buildSeconds": 12.479249390000012,
+      "outputMatches": true,
+      "nodeOutput": "8fa2279a3c0f5fbd5012b503c9fe77bc41ecb59c1b2841b08bea3eceb0dd5ba1\n",
+      "size": {
+        "native": 9505432,
+        "c": 14408
+      },
+      "split": {
+        "runtimeBytes": 1120405,
+        "atomBytes": 7813536,
+        "runtimeShare": 0.12540993946568485
+      },
+      "node": {
+        "ms": 331.891613,
+        "peakKiB": 62360
+      },
+      "native": {
+        "ms": 445.776576,
+        "peakKiB": 35320
+      },
+      "ratioToNode": 1.343139020509084,
+      "memoryToNode": 0.5663887107119948,
+      "cBuildSeconds": 0.08556454999998095,
+      "c": {
+        "ms": 93.495559,
+        "peakKiB": 18124
+      },
+      "ratioToC": 4.767890376483015
+    },
+    {
+      "name": "json",
+      "buildSeconds": 0.593667803999997,
+      "outputMatches": true,
+      "nodeOutput": "32365885 1498417 55052724147.984\n",
+      "size": {
+        "native": 9483288,
+        "c": 14440
+      },
+      "split": {
+        "runtimeBytes": 1120405,
+        "atomBytes": 7791516,
+        "runtimeShare": 0.12571980833313043
+      },
+      "node": {
+        "ms": 1130.845585,
+        "peakKiB": 412420
+      },
+      "native": {
+        "ms": 1193.244649,
+        "peakKiB": 284560
+      },
+      "ratioToNode": 1.0551791197911429,
+      "memoryToNode": 0.6899762378158188,
+      "cBuildSeconds": 0.11638934799999698,
+      "c": {
+        "ms": 204.759305,
+        "peakKiB": 33420
+      },
+      "ratioToC": 5.827547856738427
+    },
+    {
+      "name": "http-routing",
+      "buildSeconds": 0.624380451999983,
+      "outputMatches": true,
+      "nodeOutput": "957413 1878556395 5476354\n",
+      "size": {
+        "native": 9484376,
+        "c": 14360
+      },
+      "split": {
+        "runtimeBytes": 1120405,
+        "atomBytes": 7792531,
+        "runtimeShare": 0.12570549143402354
+      },
+      "node": {
+        "ms": 1096.470286,
+        "peakKiB": 85192
+      },
+      "native": {
+        "ms": 1945.294861,
+        "peakKiB": 54868
+      },
+      "ratioToNode": 1.7741427978833528,
+      "memoryToNode": 0.6440510846088835,
+      "cBuildSeconds": 0.1055734919999959,
+      "c": {
+        "ms": 427.111939,
+        "peakKiB": 2700
+      },
+      "ratioToC": 4.554531689173877
+    },
+    {
+      "name": "contract-id-cli",
+      "buildSeconds": 4.589250813999999,
+      "outputMatches": true,
+      "nodeOutput": "cdd227756ff319b4548571131aa7b663f5ede51cf3933f49770c696fe8f708b9 458\n0f3cadd7f4f62169dae936e7a2f5ec32ad9c272274542875039bb566bb6a04bc 299\nd9bd11547a7dff706b4c9712797fd266688df8c4e75431107effd90a0705fa",
+      "size": {
+        "native": 9764248
+      },
+      "split": {
+        "runtimeBytes": 1120405,
+        "atomBytes": 8072573,
+        "runtimeShare": 0.12187617548959652
+      },
+      "node": {
+        "ms": 114.249813,
+        "peakKiB": 79552
+      },
+      "native": {
+        "ms": 66.66159,
+        "peakKiB": 45044
+      },
+      "ratioToNode": 0.5834722022696003,
+      "memoryToNode": 0.5662208366854384
+    }
+  ],
+  "startup": {
+    "outputMatches": true,
+    "size": 9474200,
+    "node": {
+      "ms": 26.601622499999998,
+      "peakKiB": 39440
+    },
+    "native": {
+      "ms": 2.8957550000000003,
+      "peakKiB": 4128
+    },
+    "ratio": 0.1088563300979104
+  },
+  "buildTime": {
+    "cold": {
+      "seconds": 113.64710258599999,
+      "timings": {
+        "lift": 0.023722544,
+        "lower": 0.035852665,
+        "compile": 0.061034566,
+        "runtime": 113.404781103,
+        "link": 0.118143891
+      }
+    },
+    "warm": {
+      "seconds": 0.48490107200000787,
+      "timings": {
+        "lift": 0.038039033,
+        "lower": 0.120200201,
+        "compile": 0.089687782,
+        "runtime": 0.096787127,
+        "link": 0.11946251
+      }
+    }
+  },
+  "bars": [
+    {
+      "bar": "0 output equals Node's on every program",
+      "pass": true
+    },
+    {
+      "bar": "1 wall-clock <= 2x Node",
+      "pass": true
+    },
+    {
+      "bar": "2 wall-clock <= 10x C",
+      "pass": true
+    },
+    {
+      "bar": "3 peak memory <= Node's",
+      "pass": true
+    },
+    {
+      "bar": "4 startup <= 1/4 of Node's",
+      "pass": true
+    },
+    {
+      "bar": "5 stripped size <= 10% of Node's",
+      "pass": true
+    }
+  ]
+}
