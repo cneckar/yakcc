@@ -13,7 +13,8 @@ Whether an outside user can use each part is checked by one script, the
 walks all four parts. Its table is the short answer to "what works".
 
 Legend: **Works** means usable today and tested. **Partial** means built but incomplete or not
-connected to the product. **Open** means not built.
+connected to the product. **Open** means not built. In section 4, **Met, narrowly** means the
+goal's preregistered bars pass by a margin of about one session.
 
 ## The destination
 
@@ -238,8 +239,8 @@ connected to the product. **Open** means not built.
 
 | Goal | State | Notes |
 |---|---|---|
-| Trivial to adopt | **Partial** | Setup passes. Multi-turn coherence (B5 live run 2, #1999) missed its bar as run, 11 of 12 against plain's 12 of 12; the one failure was the scorer lacking `TextEncoder`, and rescored it is 12 of 12. The edit hook does not yet save anything on real work (B3). |
-| Cheaper than generating | **Partial** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. Phase 3 (#2001) ran the product as shipped in Claude Code: cost holds (0.14 of the one-shot model per correct), parity misses (−0.13) on the same national-ID checks, and easy tasks cost 7.6× a single API call. |
+| Trivial to adopt | **Partial** | Setup passes. Multi-turn coherence (B5 live run 2, #1999) missed its bar as run, 11 of 12 against plain's 12 of 12; the one failure was the scorer lacking `TextEncoder`, and rescored it is 12 of 12. The edit hook does not yet save anything on real work (B3). On real pull requests in other projects (B3 v2 run 2, #2089), capture misses: nothing was kept on any scored helper task. No harm misses on cost: about 1.2× plain where there was nothing to reuse. On real work today the product costs a fifth more and returns nothing. |
+| Cheaper than generating | **Met, narrowly** | B16 phase 2 has been run. A small model forced to search matches Opus on the tasks it cannot write, at 1–4% of the cost. The preregistered routed arm misses parity on national-ID checks. Phase 3 (#2001) ran the product as shipped in Claude Code: cost holds (0.14 of the one-shot model per correct), parity misses (−0.13) on the same national-ID checks, and easy tasks cost 7.6× a single API call. On the 11 hard tasks at 15 seeds, the shipped product missed parity narrowly in phase 5 (−0.042 [−0.109, +0.018]). Phase 6, the one rerun after #2200 and #2201, is the number: **parity holds narrowly** (−0.036 [−0.091, +0.012]), one failing session fewer than phase 5, on the same edge inputs. The two runs, one missing and one holding, are one failing session apart, and the bench index changed between them (2,450 to 3,143 modules). There will be no further reruns of this protocol: the next B16 number comes when a product change gives a reason to measure (#2001, closed 12-20). |
 | Less code | **Open** | B10, three bars ([DEC-BENCH-B10-V2-001](decisions/DEC-BENCH-B10-V2-001.md)), rooted at the task's own call (2026-12-16): a task that imports a package's entry ships the whole package (date-fns 478 of 478 where the export it calls needs 3, lodash 692 of 692, validator 511 of 511), so Reduction and Tight miss; Never worse holds 15 of 15. Rooted at the package's export the same code gives 14 of 15, 15 of 15 and 6 of 9. The limit is slicing an import to the names the task reads (#2128). B2 passes 156/156 `ajv` cases at 1.86×; its size bar is held ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md)). |
 | Less attack surface | **Open** | B10's Reduction bar carries it, and misses (above). B9 retires its function-count bar ([DEC-BENCH-B9-B2-DESIGN-001](decisions/DEC-BENCH-B9-B2-DESIGN-001.md)) and keeps shape escapes, refusal and capabilities; `parse-int-list` has 1 shape escape until catalog reuse supplies a tighter atom (#1998). |
 
@@ -289,6 +290,10 @@ connected to the product. **Open** means not built.
    - The rest found nothing within distance 0.3.
 
    Reuse has to come through the session's own search, not the edit hook.
+   - **B3 v2** (#2089, `bench/B3v2`), on real pull requests in four other projects, run 2: capture
+     misses (nothing kept on any scored helper task), and no harm misses on cost, about 1.2× plain
+     where there was nothing to reuse. On real work today the product costs a fifth more and returns
+     nothing. Run 3's scoring fixes are in; run 3 waits for a product change.
 5. **Regenerate the website's benchmark data** from committed results as part of its build.
 
 ## Verification
