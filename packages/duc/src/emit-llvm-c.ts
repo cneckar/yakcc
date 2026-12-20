@@ -92,6 +92,12 @@ interface Lowered {
 
 /** A value's machine type; `undef` is `undefined`, which has none. */
 type T = "double" | "i128" | "i1" | "undef";
+/** A table of integer constants: its elements, their machine type, and how a read widens one. */
+interface IntTable {
+  readonly items: readonly bigint[];
+  readonly ty: "i32" | "i64";
+  readonly ext: "zext" | "sext" | undefined;
+}
 
 /** An atom's own signature, as its TypeScript declares it. */
 interface Header {
@@ -516,7 +522,7 @@ class Shared {
     if (name === undefined) {
       name = `@"d.${this.data.size}"`;
       this.data.set(key, name);
-      const align = ty === "i128" ? 16 : ty === "double" ? 8 : 1;
+      const align = ty === "i128" ? 16 : ty === "double" || ty === "i64" ? 8 : ty === "i32" ? 4 : 1;
       this.data.set(
         `\0${name}`,
         `${name} = private unnamed_addr constant [${items.length} x ${ty}] [${items.map((x) => `${ty} ${x}`).join(", ")}], align ${align}`,
@@ -1429,6 +1435,39 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     }
   }
 
+  /** A number the graph makes of literals alone by JavaScript's integer operators, `+` and `-`, or none. */
+  const foldedNumber = (v0: ValueId, depth = 0): number | undefined => {
+    const v = resolve(v0);
+    const l = literalOf(v);
+    if (l !== undefined) return numberLiteral(l);
+    const p = producer.get(v);
+    if (p === undefined || p.kind !== "op" || depth > 8) return undefined;
+    const xs = (p.inputs as ValueId[]).map((x) => foldedNumber(x, depth + 1));
+    if (xs.some((x) => x === undefined)) return undefined;
+    const [a, b] = xs as [number, number];
+    switch (xs.length === 1 ? `u${p.label}` : p.label) {
+      case "+":
+        return a + b;
+      case "-":
+        return a - b;
+      case ">>>":
+        return a >>> b;
+      case ">>":
+        return a >> b;
+      case "<<":
+        return a << b;
+      case "|":
+        return a | b;
+      case "&":
+        return a & b;
+      case "^":
+        return a ^ b;
+      case "u~":
+        return ~a;
+      default:
+        return undefined;
+    }
+  };
   // ---- Integers: the numbers that are C's integers, carried as integers (#2153). ----
   // Raised C keeps an `int` in range by `| 0`, `>>> 0` and `__ykI32Mul`, so most of its numbers
   // are integers: as doubles, each bitwise operation is a ToInt32 of both operands and a
@@ -1439,6 +1478,49 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   // a variable, a join, a select or a sequence every source of which is one or an integer literal.
   // a product of one such by a positive integer literal (never -0). Not another product, a negation
   // (both can be -0), a quotient, a parameter or another call's result.
+  /**
+   * A table of integer constants nothing writes (C's `static const` array of an integer kind,
+   * raised as a local table of `(16 >>> 0)`s): its elements, and the machine type that holds them
+   * (`i32`, extended as its values have it, where they fit; else `i64`). Null where a table is not
+   * one. Its element is an integer, read as one.
+   */
+  const intTables = new Map<ValueId, IntTable | null>();
+  const intTableOf = (root: ValueId): IntTable | null => {
+    if (intTables.has(root)) return intTables.get(root) as IntTable | null;
+    const p = producer.get(root);
+    let r: IntTable | null = null;
+    if (
+      p?.label === "ArrayLiteral" &&
+      p.inputs.length > 0 &&
+      !isWritten(root) &&
+      gridOf(root) === null &&
+      elems.get(root)?.t === "double"
+    ) {
+      const items = (p.inputs as ValueId[]).map((v) => {
+        const n = foldedNumber(v);
+        return n !== undefined && Number.isInteger(n) && Math.abs(n) < 2 ** 53 && !Object.is(n, -0)
+          ? BigInt(n)
+          : undefined;
+      });
+      if (items.every((x) => x !== undefined)) {
+        const xs = items as bigint[];
+        const within = (lo: bigint, hi: bigint): boolean => xs.every((x) => x >= lo && x < hi);
+        r = within(0n, 2n ** 32n)
+          ? { items: xs, ty: "i32", ext: "zext" }
+          : within(-(2n ** 31n), 2n ** 31n)
+            ? { items: xs, ty: "i32", ext: "sext" }
+            : { items: xs, ty: "i64", ext: undefined };
+      }
+    }
+    intTables.set(root, r);
+    return r;
+  };
+  /** The integer table an element is read from, or null. */
+  const intTableAt = (array: ValueId): IntTable | null => {
+    if (rowOf(array) !== null) return null;
+    const root = rootOf(array);
+    return root === null ? null : intTableOf(root);
+  };
   const INT_LEAVES = new Set(["__ykI32Mul", "__ykBigToU32", "__ykBigToI32"]);
   const INT_OPS = new Set(["|", "&", "^", "<<", ">>", ">>>", "~"]);
   const intLiteral = (v: ValueId): bigint | undefined => {
@@ -1471,6 +1553,12 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       if (leaf !== undefined && (INT_LEAVES.has(leaf) || LOADS[leaf]?.as === "u"))
         intSeeds.add(out);
     } else if (n.kind === "op" && INT_OPS.has(lbl)) intSeeds.add(out);
+    else if (n.kind === "op" && lbl === "-" && ins.length === 2 && ins.every((x) => addrs.has(x)))
+      // An address less an address: C's pointer difference, the integer its `i64`s give (the
+      // numbers' difference, exact where an address is below 2^53).
+      intSeeds.add(out);
+    else if (n.kind === "op" && lbl === "ElementAccess" && intTableAt(ins[0] as ValueId) !== null)
+      intSeeds.add(out);
     else if (n.kind === "op" && (lbl === "+" || lbl === "-") && ins.length === 2) {
       if (bitsOfValue(out) <= 53) intDerived.set(out, ins);
     } else if (n.kind === "op" && lbl === "*" && ins.length === 2) {
@@ -1677,35 +1765,6 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (t === "double") return op(`fcmp one double ${operand(v)}, 0.0`);
     if (t === "i128") return op(`icmp ne i128 ${operand(v)}, 0`);
     return "false";
-  };
-  /** A number the graph makes of literals alone by JavaScript's integer operators, or none. */
-  const foldedNumber = (v0: ValueId, depth = 0): number | undefined => {
-    const v = resolve(v0);
-    const l = literalOf(v);
-    if (l !== undefined) return numberLiteral(l);
-    const p = producer.get(v);
-    if (p === undefined || p.kind !== "op" || depth > 8) return undefined;
-    const xs = (p.inputs as ValueId[]).map((x) => foldedNumber(x, depth + 1));
-    if (xs.some((x) => x === undefined)) return undefined;
-    const [a, b] = xs as [number, number];
-    switch (xs.length === 1 ? `u${p.label}` : p.label) {
-      case ">>>":
-        return a >>> b;
-      case ">>":
-        return a >> b;
-      case "<<":
-        return a << b;
-      case "|":
-        return a | b;
-      case "&":
-        return a & b;
-      case "^":
-        return a ^ b;
-      case "u~":
-        return ~a;
-      default:
-        return undefined;
-    }
   };
   const toInt32 = (x: string): string => op(`call i32 @__ykc_toint32(double ${x})`);
   /** A number known an integer (one carried as an `i64`, or an integer literal). */
@@ -2209,6 +2268,34 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         throw new CLoweringError(`"${lbl}" of a table of no machine type`);
       const t = e.t;
       const length = (producer.get(root) as DucNode).inputs.length;
+      // A table of integer constants: constant data of its integers, an element read as one.
+      const it = intTableOf(root);
+      if (it !== null) {
+        const data = shared.constantTable(
+          it.ty,
+          it.items.map((x) => (it.ty === "i32" ? BigInt.asIntN(32, x) : x).toString()),
+        );
+        if (lbl === "ArrayLiteral") return;
+        // The index: an integer in the table, else no element, which C's array does not have.
+        const x = resolve(ins[1] as ValueId);
+        let i: string;
+        let within: string;
+        if (integral(x)) {
+          i = addressBits(x);
+          within = op(`icmp ult i64 ${i}, ${length}`);
+        } else {
+          const d = operand(x, "double");
+          i = op(`fptosi double ${d} to i64`);
+          const whole = op(`fcmp oeq double ${op(`sitofp i64 ${i} to double`)}, ${d}`);
+          within = op(`and i1 ${whole}, ${op(`icmp ult i64 ${i}, ${length}`)}`);
+        }
+        trapUnless(within);
+        const got = op(
+          `load ${it.ty}, ptr ${op(`getelementptr [${length} x ${it.ty}], ptr ${data}, i64 0, i64 ${i}`)}`,
+        );
+        setBits(out as ValueId, it.ext === undefined ? got : op(`${it.ext} i32 ${got} to i64`));
+        return;
+      }
       // A table of constants that nothing writes is constant data, not a frame filled at each
       // call. A constant: a literal, or an integer operation of constants (`(16 >>> 0)`, as the
       // raise writes a `uint32_t` table's elements), which is the number JavaScript makes of it.

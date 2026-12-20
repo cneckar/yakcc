@@ -248,6 +248,14 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
       expect(fn(name)).toMatch(/fmul double/);
       expect(fn(name)).not.toMatch(/mul i64/);
     }
+    // (An address less an address is the integer of their difference, made of no double; a table
+    // of integer constants is constant data of 32-bit integers, an element read as one.)
+    expect(fn("span__freestanding_integers")).toMatch(/sub i64 %/);
+    expect(fn("span__freestanding_integers")).not.toMatch(/sitofp|fsub|fptosi/);
+    expect(d.m.ir).toMatch(/constant \[8 x i32\] \[i32 16, i32 32, i32 48, i32 -294967296,/);
+    expect(d.m.ir).toMatch(/constant \[4 x i32\] \[i32 -3, i32 7, i32 -32768, i32 32767\]/);
+    expect(fn("tables")).toMatch(/load i32, ptr/);
+    expect(fn("tables")).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|alloca \[/);
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");

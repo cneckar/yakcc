@@ -189,6 +189,15 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   a second user on each static, so the optimizer did not inline one called once, as clang does for
   the compiled runtime (`json_key` and `json_number` into `json_value`). B17 json: 1.476G → 1.446G
   instructions (callgrind; the same output).
+- **An address less an address is an integer**, C's pointer difference: the `i64` difference of
+  the two, which is the numbers' own below 2^53, and `BigInt` of it is that integer with no number
+  tested. A **table of integer constants** nothing writes (C's `static const` array of an integer
+  kind, raised as a local table of `(16 >>> 0)`s or `((0 - 3) | 0)`s) is constant data of 32-bit
+  integers (64-bit where one does not fit), an element read as an integer; an index outside it
+  stops the program, as one past a C array's end has no element. From lane:c's analysis of
+  `alloc_block` on #2153 (a `(size_t)(p - gc_heap)` and `gc_sizes[c]` made doubles). B17 json:
+  1.446G → 1.396G instructions (callgrind; the same output), and `alloc` with `alloc_block` from
+  112M to 65M against the compiled runtime's 64M.
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.

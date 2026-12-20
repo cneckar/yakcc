@@ -118,3 +118,25 @@ int scaled(int n) {
   for (int i = 0; i < 8; i++) t[i] = (unsigned short)(n * (i + 1));
   return units(t, (size_t)(n & 3));
 }
+
+// An address less an address: C's pointer difference, as a size_t (a huge one where the first is
+// below the second), and of addresses either side of zero.
+static size_t span(const unsigned char *p, const unsigned char *q) { return (size_t)(p - q); }
+unsigned long long spans(int n) {
+  unsigned char a[32];
+  const unsigned char *p = a + (n & 15), *q = a + ((n >> 4) & 15);
+  return span(p, q) * 3u + span(q, p) + (unsigned long long)(q - p);
+}
+unsigned long long straddle(unsigned long long x) {
+  const unsigned char *top = (const unsigned char *)(uintptr_t)-1;
+  const unsigned char *p = (const unsigned char *)(uintptr_t)(x & 0xffffffffffffull);
+  return span(top, p) ^ (span(p, top) << 1);
+}
+
+// Tables of integer constants read by an integer: unsigned ones past 2^31, signed ones below 0.
+static const uint32_t classes[8] = {16, 32, 48, 4000000000u, 80, 96, 112, 128};
+static const short deltas[4] = {-3, 7, -32768, 32767};
+unsigned long long tables(int n) {
+  unsigned c = (unsigned)n & 7u;
+  return classes[c] * 3ull + (unsigned long long)(long long)deltas[(n >> 3) & 3] + classes[7 - c];
+}
