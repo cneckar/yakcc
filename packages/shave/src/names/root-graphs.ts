@@ -269,25 +269,17 @@ function splitStatements(
     declares: string[];
   }[] = [];
   for (const part of parts) {
-    // A lone `const f = (…) => …` (an ES module's) or `var f = function f(…) { … }` (Babel's, in
-    // validator's util/includesArray.js, any module) lifts as its function, not as a statement binding `f`
+    // A lone `const|let|var f = <arrow or function expression>` (semver's `const parse = (…) => …`,
+    // validator's `var includes = function includes(…)`, any module) lifts as its function, not as a statement binding `f`
     // (#2128): with a statement that does nothing after it, it lifts as the statement.
-    // In a CommonJS module only the named form, the function's own name the binding's: an arrow
-    // there (nanoid's `let fillPool = (bytes) => { pool = … }`) stays as it was.
-    const named = (): boolean => {
-      const d = (part.node as VariableStatement).getDeclarations()[0];
-      const init = d?.getInitializer();
-      return (
-        init !== undefined &&
-        Node.isFunctionExpression(init) &&
-        init.getName() !== undefined &&
-        init.getName() === d?.getName()
-      );
+    const arrowOrFunction = (): boolean => {
+      const init = (part.node as VariableStatement).getDeclarations()[0]?.getInitializer();
+      return init !== undefined && (Node.isArrowFunction(init) || Node.isFunctionExpression(init));
     };
     if (
       Node.isVariableStatement(part.node) &&
       part.node.getDeclarations().length === 1 &&
-      (esm || named()) &&
+      (esm || arrowOrFunction()) &&
       (() => {
         try {
           return declaredNamesOf(liftAtom(part.text)) === undefined;

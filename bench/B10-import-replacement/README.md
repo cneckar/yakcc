@@ -220,6 +220,39 @@ its check. Results: `results-linux-2026-12-20-need.json`.
 uuid's `v4` needs 3 now (shave and emit have changed since 12-14). Its task calls `v4` and
 `validate`; the need rooted at `v4` alone, as the 12-14 run did.
 
+**CommonJS modules of lone arrows (2026-12-20, #2128, cause B).** semver's `functions/parse.js` is
+`const SemVer = require(…); const parse = (version, options, throwErrors = false) => {…};
+module.exports = parse`. A lone `const f = (…) => …` lifted as its function, so the module was stored
+whole, and a module stored whole counts as possibly doing something at load (#2209): index.js kept
+every such module. Now any lone `const|let|var f = <arrow or function>` is stored as `…; void 0;` and
+the module splits (as an ES module's did), and a root that a statement binds (nanoid's `let nanoid =
+(…) => …`, whose `fillPool` assigns `pool`) is read from its module. Bars, stated before the run
+(#2128): coerce-semver and semver-range-satisfies ship under 117; every task and need passes its
+check; no other task's shipped count rises; a need that changes is reported with its reason.
+Results: `results-linux-2026-12-20-cjs-arrows.json` (shaved fresh).
+
+| Task | Package | Need before → now | Shipped before → now |
+|---|---:|---:|---:|
+| semver-range-satisfies | 119 | 76 → 75 | 117 → **77** |
+| coerce-semver | 119 | 18 → 17 | 117 → **78** |
+| nanoid-generate | 7 | 6 → **2** | 3 → 3 |
+| validate-string-min-max | 431 | 443 → 442 | 430 → 430 |
+
+| Bar | Needs | Now | |
+|---|---:|---:|---|
+| semver's two under 117 | both | 77, 78 | holds |
+| Every check passes | 30 | 30 | holds |
+| No other shipped count rises | 13 | 13 | holds |
+| B10 Never worse | 15 of 15 | 15 | holds |
+| B10 Tight | 12 of 15 | 9 | **miss** (semver-range now holds; nanoid now misses) |
+| B10 Reduction | ⅔ of 10 | 4 | **miss** (nanoid now counted) |
+
+The needs moved because the same storage inflated them: nanoid's export root, stored whole, brought
+`random`, `customRandom` and `customAlphabet`, which `nanoid` never calls; now it is `nanoid` and
+`fillPool`, 2, and the task's own function is the third (cause D, as add-business-days). coerce
+ships 78 against 17: semver's index requires every module, and what they run at load (`re.js`'s
+tables through `debug.js`, which reads the environment) stays.
+
 **Load-time purity: validator (2026-12-20, #2128).** The proof stated on the issue before it was
 built: a CommonJS statement run at load has no effect when it is Babel's interop helper
 (`_interopRequireDefault`, `_interopRequireWildcard`, known by their graph) on a module whose exports
@@ -230,7 +263,9 @@ RegExp(<string>)` that does not throw), a read of an ECMAScript global, or `var 
 (`exportsAlias`), and emit keeps that object with the keys read. A lone `var f = function f(…)`
 statement now splits. Bars, the steward's: validator's task within 1.25 × its need of 23; nothing
 else changes; every task passes its check. Results: `results-linux-2026-12-20-load-purity.json`
-(shaved fresh).
+(shaved fresh, after the steward's condition: a module is clean only when its exports are what it
+makes, never another module's, `new K()` or a call's result, with no reflection named any way; the
+numbers did not move).
 
 | Task | Package | Need | Before | Now |
 |---|---:|---:|---:|---:|
