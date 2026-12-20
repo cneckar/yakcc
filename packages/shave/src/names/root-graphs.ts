@@ -80,6 +80,13 @@
  *   concat` of literal arrays, a RegExp's `.source`, and `new RegExp(<string>)` where the shave
  *   constructs it without a throw; a read of an ECMAScript global (`toString`);
  *   (4) `var o = exports.o = <pure>`: a write to the exports.
+ *   A module is clean (its exports can have no accessor) only when its exports are what it
+ *   makes: its own `exports` object, or a literal or function it declares put in their place
+ *   (`module.exports = v`, `module.exports = exports.k` with each `exports.k = v` so), never another
+ *   module's (`module.exports = require(…)`), `new K()` or a call's result; `exports` is never
+ *   handed to other code; and its source names no reflection (`defineProperties`, `Object[…]`,
+ *   `Object.create`, `Reflect`, `getOwnPropertyDescriptor`, `__proto__`, …) outside an interop
+ *   helper (the steward's condition on #2250).
  *   What a statement reads as data must be bound by a statement before it (a read before the `var`
  *   runs is of undefined, and throws). A directive stays as it is but does not make the exports
  *   unclean. The record names the binding the exports are (`exportsAlias`, Babel's `exports.default
@@ -925,8 +932,125 @@ function exportsHaveNoAccessor(source: string): boolean {
   let rest = source;
   for (const h of [...helpers].sort((a, b) => b.getPos() - a.getPos()))
     rest = rest.slice(0, h.getPos()) + rest.slice(h.getEnd());
-  if (/__define[GS]etter__|defineProperties|\bProxy\b|setPrototypeOf|__proto__/.test(rest))
+  // Reflection named any way: `Object["defineProperty"]`, a string naming it, `Reflect`.
+  if (
+    /__define[GS]etter__|defineProperties|\bProxy\b|\bReflect\b|setPrototypeOf|__proto__|getOwnPropertyDescriptor|\bObject\s*\[|\bObject\s*\.\s*create\b/.test(
+      rest,
+    )
+  )
     return false;
+  // The exports must be what the module makes (#2128, the steward's condition): its own `exports`
+  // object, or a literal, a function or a name of a function or object literal it declares. Not
+  // another module's (`module.exports = require("./c")`, whose exports may have a getter), nor
+  // `new K()`, nor a call's result. And `exports` is never handed to code that could change it.
+  const declaredHere = new Set<string>();
+  for (const st of sf.getStatements()) {
+    if (Node.isFunctionDeclaration(st) && st.getName() !== undefined)
+      declaredHere.add(st.getName() as string);
+    if (Node.isVariableStatement(st))
+      for (const d of st.getDeclarations()) {
+        const v = d.getInitializer();
+        if (
+          v !== undefined &&
+          (Node.isFunctionExpression(v) ||
+            Node.isArrowFunction(v) ||
+            Node.isObjectLiteralExpression(v) ||
+            Node.isArrayLiteralExpression(v))
+        )
+          declaredHere.add(d.getName());
+      }
+  }
+  const ownValue = (given: Node): boolean => {
+    let v = given;
+    while (Node.isParenthesizedExpression(v)) v = v.getExpression();
+    if (
+      Node.isFunctionExpression(v) ||
+      Node.isArrowFunction(v) ||
+      Node.isStringLiteral(v) ||
+      Node.isNumericLiteral(v) ||
+      Node.isTrueLiteral(v) ||
+      Node.isFalseLiteral(v) ||
+      Node.isNullLiteral(v) ||
+      Node.isVoidExpression(v) ||
+      Node.isRegularExpressionLiteral(v) ||
+      (Node.isArrayLiteralExpression(v) && v.getElements().every((x) => !Node.isSpreadElement(x)))
+    )
+      return true;
+    if (Node.isObjectLiteralExpression(v))
+      return v
+        .getProperties()
+        .every(
+          (p) =>
+            (Node.isPropertyAssignment(p) && !Node.isComputedPropertyName(p.getNameNode())) ||
+            Node.isShorthandPropertyAssignment(p) ||
+            Node.isMethodDeclaration(p),
+        );
+    if (Node.isIdentifier(v)) return declaredHere.has(v.getText()) || v.getText() === "undefined";
+    // The module's own exports' member (`module.exports = exports.default`): what it set there.
+    return Node.isPropertyAccessExpression(v) && isExportsObject(v.getExpression());
+  };
+  const replacedBy = new Set<string>();
+  const writes: { key: string | undefined; value: Node }[] = [];
+  for (const n of sf.getDescendants()) {
+    if (inHelper(n)) continue;
+    // `module.exports = v` replaces the exports: v made here (a data property written on them,
+    // `exports.k = v`, adds no accessor to them whatever v is). `module.exports = exports.k`
+    // makes them what was written under k: each such write made here too.
+    if (Node.isBinaryExpression(n) && n.getOperatorToken().getKind() === SyntaxKind.EqualsToken) {
+      const t = n.getLeft();
+      let v: Node = n.getRight();
+      while (
+        Node.isBinaryExpression(v) &&
+        v.getOperatorToken().getKind() === SyntaxKind.EqualsToken
+      )
+        v = v.getRight();
+      if (isExportsObject(t) && t.getText() !== "exports") {
+        if (!ownValue(v)) return false;
+        if (Node.isPropertyAccessExpression(v) && isExportsObject(v.getExpression()))
+          replacedBy.add(v.getName());
+      }
+      if (
+        (Node.isPropertyAccessExpression(t) || Node.isElementAccessExpression(t)) &&
+        isExportsObject(t.getExpression())
+      )
+        writes.push({
+          key: Node.isPropertyAccessExpression(t) ? t.getName() : undefined,
+          value: v,
+        });
+      // `exports = …`, `module = …`: rebinding them.
+      if (Node.isIdentifier(t) && (t.getText() === "exports" || t.getText() === "module"))
+        return false;
+    }
+    // `exports` or `module` used other than as an object read or written by name, or the target of
+    // `Object.defineProperty(exports, "k", …)`: handed to code that may change it.
+    if (Node.isIdentifier(n) && (n.getText() === "exports" || n.getText() === "module")) {
+      const parent = n.getParent();
+      const member =
+        (Node.isPropertyAccessExpression(parent) || Node.isElementAccessExpression(parent)) &&
+        parent.getExpression() === n;
+      const nameOf =
+        (Node.isPropertyAccessExpression(parent) && parent.getNameNode() === n) ||
+        (Node.isPropertyAssignment(parent) && parent.getNameNode() === n);
+      const defined =
+        Node.isCallExpression(parent) &&
+        parent.getArguments()[0] === n &&
+        parent.getExpression().getText() === "Object.defineProperty";
+      // `module.exports` passed to a call (but `Object.defineProperty`'s target): handed on.
+      const handed =
+        n.getText() === "module" &&
+        Node.isPropertyAccessExpression(parent) &&
+        isExportsObject(parent) &&
+        Node.isCallExpression(parent.getParent()) &&
+        (parent.getParent() as Node & { getArguments(): Node[] }).getArguments().includes(parent) &&
+        (parent.getParent() as Node & { getExpression(): Node }).getExpression().getText() !==
+          "Object.defineProperty";
+      if (handed) return false;
+      if (!member && !nameOf && !defined) return false;
+    }
+  }
+  for (const w of writes)
+    if ((w.key === undefined ? replacedBy.size > 0 : replacedBy.has(w.key)) && !ownValue(w.value))
+      return false;
   for (const n of sf.getDescendants()) {
     if (inHelper(n)) continue;
     if (Node.isGetAccessorDeclaration(n) || Node.isSetAccessorDeclaration(n)) return false;

@@ -60,6 +60,43 @@ const FILES: Record<string, string> = {
     "module.exports.default = exports.default;",
     "",
   ].join("\n"),
+  // The steward's four (#2250): exports not made by the module whose source is read.
+  "c.js": [
+    '"use strict";',
+    'Object.defineProperty(exports, "__esModule", { enumerable: true, get: function () { return true; } });',
+    "exports.default = 1;",
+    "",
+  ].join("\n"),
+  "fwd.js": ['"use strict";', 'module.exports = require("./c.js");', ""].join("\n"),
+  "pkg.js": ['"use strict";', 'module.exports = require("other-package");', ""].join("\n"),
+  "created.js": [
+    '"use strict";',
+    "module.exports = Object.create(null, { default: { get() { return 1; } } });",
+    "",
+  ].join("\n"),
+  "computed.js": [
+    '"use strict";',
+    'var k = "default";',
+    'Object["defineProperty"](exports, k, { get: function () { return 1; } });',
+    "",
+  ].join("\n"),
+  "k.js": ['"use strict";', "module.exports = function K() {};", ""].join("\n"),
+  "built.js": ['"use strict";', 'var K = require("./k.js");', "module.exports = new K();", ""].join(
+    "\n",
+  ),
+  "users.js": [
+    '"use strict";',
+    INTEROP,
+    WILDCARD,
+    TYPEOF,
+    'var _fwd = _interopRequireDefault(require("./fwd.js"));',
+    'var _pkg = _interopRequireDefault(require("./pkg.js"));',
+    'var _created = _interopRequireDefault(require("./created.js"));',
+    'var _computed = _interopRequireDefault(require("./computed.js"));',
+    'var _built = _interopRequireDefault(require("./built.js"));',
+    'var _fwdW = _interopRequireWildcard(require("./fwd.js"));',
+    "",
+  ].join("\n"),
   // Refused: a RegExp that throws, the environment, a call of a module function.
   "refused.js": [
     '"use strict";',
@@ -133,5 +170,19 @@ describe("load-time purity (#2128)", () => {
     expect(e.made?.[0]).toBe("some");
     // Read before they are bound: an effect (it throws), not a write to the table.
     expect(record("refused.js").statements[5]?.effect).toBe("some");
+  });
+
+  it("a module whose exports it does not make itself is not clean: the helper on it stays (#2250)", () => {
+    const e = effects("users.js");
+    // 1. Its exports are another module's (`module.exports = require("./c.js")`, c with a getter).
+    expect(e._fwd?.[0]).toBe("some");
+    expect(e._fwdW?.[0]).toBe("some");
+    // 2. Another package's: not the package's sources, unknown.
+    expect(e._pkg?.[0]).toBe("some");
+    // 3. `Object.create` with a getter; `Object["defineProperty"]` with a computed name.
+    expect(e._created?.[0]).toBe("some");
+    expect(e._computed?.[0]).toBe("some");
+    // 4. `new K()` with K from another module.
+    expect(e._built?.[0]).toBe("some");
   });
 });
