@@ -24,7 +24,9 @@ pnpm build
 
 Some suites need external tools: LLVM (`clang`, `llc`, `opt`, `lld`) for the C front end and
 native backend, a JDK for the JVM backend, `python3`, `go` and `cargo` for the language front
-ends. Tests that need a missing tool skip.
+ends. Tests that need a missing tool skip. The native harness tests also run the other Linux
+targets under QEMU (`qemu-user` and each target's cross C library and GCC, as pr-ci's test job
+installs them).
 
 ## Ways to contribute
 
@@ -90,6 +92,12 @@ Before pushing, aim for under ten minutes:
    `emit-llvm-shaved`, `emit-llvm-program`, `emit-llvm-node`, `typescript-native`, `atoms-v8`),
    name it on a `Tests:` line in the pull request description. Name only the ones your change is
    about. CI runs what you name.
+
+   A change to the C front end (`packages/duc/src/raise-c.ts` or `c-files.ts`) also runs the two
+   checks of the shaved V8 libraries, `atoms-v8` and `atoms-v8-torque`, in pr-ci's own job,
+   `shaved-v8`. That job restores clang's outputs from the nightly (`YAKCC_CLANG_CACHE`), so only
+   the raise runs again (#1664). To run them locally the same way, set `YAKCC_CLANG_CACHE` to a
+   directory; the first run fills it.
 
 Not for a pull request: the whole suite (`node scripts/nightly-tests.mjs`, or all of `packages/duc`),
 `yakcc bootstrap`, the self-shave, and whole-corpus sweeps such as the full test262 run. If a

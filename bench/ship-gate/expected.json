@@ -82,6 +82,7 @@
     "emit-split-modules": "pass",
     "build-native": "pass",
     "build-native-recursion": "pass",
+    "build-native-shaved": "pass",
     "uninstall-clean": "pass"
   }
 }

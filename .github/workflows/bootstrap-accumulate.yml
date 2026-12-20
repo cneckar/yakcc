@@ -157,15 +157,20 @@ jobs:
         # (#1885), not in the seed: they are shaved into a registry of their own, which is flushed
         # to the commons and never packaged. Until the receiver is redeployed (#1886) nothing it
         # sends is kept there; they are shaved again each night from the pinned lists.
+        # Each package's shave sends nothing when it closes the registry (YAKCC_COMMONS_PUSH_MINUTES=0);
+        # one flush sends the queue, within 30 minutes. With the budget on every shave, each one
+        # spent up to 30 minutes on the whole queue so far: from the first dependency on, packages
+        # that shave in 2 to 11 s took 8 to 17 minutes, and the job hit its 300-minute timeout on
+        # 2026-12-17 and 12-18 (#1664).
         continue-on-error: true
         env:
           NODE_OPTIONS: "--max-old-space-size=12288"
-          YAKCC_COMMONS_PUSH_MINUTES: "30"
+          YAKCC_COMMONS_PUSH_MINUTES: "0"
         run: |
           rm -f bootstrap/commons.registry.sqlite bootstrap/commons.registry.sqlite-wal bootstrap/commons.registry.sqlite-shm
           node scripts/commons-shave.mjs --into commons --registry bootstrap/commons.registry.sqlite --summary "$GITHUB_STEP_SUMMARY"
           node packages/cli/dist/bin.js commons status --registry bootstrap/commons.registry.sqlite
-          node packages/cli/dist/bin.js commons flush --registry bootstrap/commons.registry.sqlite \
+          YAKCC_COMMONS_PUSH_MINUTES=30 node packages/cli/dist/bin.js commons flush --registry bootstrap/commons.registry.sqlite \
             || echo "::warning::the commons registry's flush did not finish; see this step's log"
           rm -f bootstrap/commons.registry.sqlite bootstrap/commons.registry.sqlite-wal bootstrap/commons.registry.sqlite-shm
 

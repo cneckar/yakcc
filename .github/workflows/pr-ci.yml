@@ -153,6 +153,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: The native harness's tools (LLVM's llc, lld; the other Linux targets under QEMU)
+        # The native tests (native-harness.ts's canRun) skip without them (#1664). clang is the
+        # runner's own: the shave checks are pinned to it (#1562), so it is not installed here.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm lld qemu-user \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf gcc-riscv64-linux-gnu \
+            libc6-dev-arm64-cross libc6-dev-armhf-cross libc6-dev-riscv64-cross
+
       - name: Build full workspace (tests resolve workspace packages from their builds)
         run: pnpm -r build
 
@@ -171,6 +180,74 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/pr-tests.mjs
 
+  # The shaved V8 libraries (#1664): atoms-v8 and atoms-v8-torque compare atoms/v8-*.ts with a
+  # fresh shave by text, and a change to the C front end can change that text (#2181, #2203). They
+  # run here when the PR changes the front end, with clang's outputs restored from the nightly's
+  # duc-v8 job (YAKCC_CLANG_CACHE): what clang writes depends on the sources and the command, not
+  # on the front end, so only the raise runs again. Without the cache (none saved yet, or evicted)
+  # they take about 40 minutes.
+  shaved-v8:
+    name: shaved V8 libraries (when the C front end changes)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Does this PR change the C front end?
+        id: changes
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^packages/duc/src/(raise-c|c-files)\.ts$'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No change to packages/duc/src/raise-c.ts or c-files.ts: nothing to check." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - if: steps.changes.outputs.run == 'true'
+        uses: pnpm/action-setup@v4
+
+      - if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - if: steps.changes.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - if: steps.changes.outputs.run == 'true'
+        run: pnpm -r build
+
+      - name: Restore clang's outputs (the nightly's)
+        if: steps.changes.outputs.run == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/yakcc-clang
+          key: yakcc-clang-ubuntu-24.04-
+          restore-keys: yakcc-clang-ubuntu-24.04-
+
+      - name: Shave V8's libraries and compare them with atoms/
+        if: steps.changes.outputs.run == 'true'
+        env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+          # clang's AST dumps of V8's units are 0.6 to 2.7 GB each; a runner has about 14 GB (#1896).
+          YAKCC_AST_CACHE_GB: "3"
+          YAKCC_CLANG_CACHE: ${{ runner.temp }}/yakcc-clang
+        # One file at a time, as the nightly runs them: vitest runs files at once, and two V8
+        # shaves together need more memory than the runner has.
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --just src/atoms-v8.test.ts,src/atoms-v8-torque.test.ts
+
+      - name: Keep the files' test logs
+        if: always() && steps.changes.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shaved-v8-logs-${{ github.run_id }}
+          path: nightly-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
   branch-hygiene:
     name: branch hygiene check
     runs-on: ubuntu-latest
@@ -181,6 +258,9 @@ jobs:
           fetch-depth: 0
 
       - name: Branch hygiene (pre-pr-check)
+        env:
+          # Read by the script as data: a line "Intentional deletions: <why>" accepts deletions.
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: bash scripts/pre-pr-check.sh
 
   # ---------------------------------------------------------------------------

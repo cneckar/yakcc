@@ -204,15 +204,21 @@ export function harness(
   m: LlvmModule,
   work: string,
   target = "x86_64-linux",
+  /**
+   * The runtime: shaved (yk.c raised and lowered freestanding, #2153; with no C library), or
+   * compiled by clang (YAKCC_SHAVED_RUNTIME=1 with YK_NOLIBC=1 shaves it for every harness).
+   */
+  runtime: { readonly shaved?: boolean } = {},
 ): (calls: readonly unknown[][]) => { results: unknown[]; stderr: string } {
   const t = targetOf(target);
   const dir = join(work, `h${built++}`);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "f.o"), compileObject(m, { target }));
-  const nolibc = NOLIBC;
+  const shaved = runtime.shaved ?? (process.env.YAKCC_SHAVED_RUNTIME === "1" && NOLIBC);
+  const nolibc = NOLIBC || shaved;
   writeFileSync(
     join(dir, "yk.o"),
-    compileRuntime({ target, cflags: [...t.cflags, ...(nolibc ? NOLIBC_CFLAGS : [])] }),
+    compileRuntime({ target, cflags: [...t.cflags, ...(nolibc ? NOLIBC_CFLAGS : [])], shaved }),
   );
   const n = m.params.length;
   writeFileSync(

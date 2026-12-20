@@ -4830,6 +4830,35 @@ const STEPS = [
     },
   },
   {
+    id: "build-native-shaved",
+    part: 3,
+    issue: 2153,
+    needs: ["install"],
+    what: "`yakcc build --native --no-libc` with the runtime shaved (YAKCC_SHAVED_RUNTIME=1) builds a program that runs and prints what Node prints",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      writeFileSync(join(project, "main.ts"), SOURCE_MAIN);
+      // runtime/yk.c raised by the packed package's C front end and lowered freestanding, in place
+      // of clang's compile of it: only with no C library.
+      const r = yakcc(["build", "--native", "--no-libc", "main.ts", "-o", "main-shaved"], {
+        timeout: 600_000,
+        env: { YAKCC_SHAVED_RUNTIME: "1" },
+      });
+      if (r.code !== 0)
+        return {
+          ok: false,
+          detail: /ETIMEDOUT/.test(r.out) ? "not built within 10 minutes" : tail(r.out, 4),
+        };
+      const native = run(join(project, "main-shaved"), []);
+      return {
+        ok: native.code === 0 && native.out.trim() === "sum of squares 30",
+        detail: `exit ${native.code}: ${native.out.trim().slice(0, 120)}`,
+      };
+    },
+  },
+  {
     id: "uninstall-clean",
     part: 2,
     issue: 1653,

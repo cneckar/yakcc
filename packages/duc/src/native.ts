@@ -26,6 +26,7 @@ import {
 import { availableParallelism, freemem, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { type RaisedCAtom, emitFreestandingC } from "./emit-llvm-c.js";
 import type { LlvmModule } from "./emit-llvm.js";
 import { splitIrFile } from "./ir-split.js";
 import {
@@ -34,7 +35,8 @@ import {
   cachedObject,
   runtimeAtomsObject,
 } from "./native-runtime-atoms.js";
-import { systemModuleIr } from "./native-system.js";
+import { pointerBytesOf, systemModuleIr } from "./native-system.js";
+import { raise } from "./raise.js";
 
 export class NativeToolError extends Error {
   constructor(message: string) {
@@ -227,7 +229,14 @@ function compileObjectWithTables(
  * (#1361 P2), not by a part in the middle.
  */
 function frameEndObject(dir: string, llcArgs: readonly string[]): string {
-  writeFileSync(join(dir, "end.ll"), "define void @yk_frame_end() noinline {\n  ret void\n}\n");
+  // In a section of its own name: the lowering's weak sentinel is in `.text.yk_frame_end` in one
+  // part, and `ld.lld -r` joins sections of one name where the first is, so a sentinel in that
+  // section would land in the middle of the parts, and the code after it would be no program's
+  // to the stack traces (#2215).
+  writeFileSync(
+    join(dir, "end.ll"),
+    'define void @yk_frame_end() noinline section ".text.yk_frame_end.last" {\n  ret void\n}\n',
+  );
   const run = spawnSync("llc", [...llcArgs, "-o", join(dir, "end.o"), join(dir, "end.ll")]);
   if (run.error !== undefined || run.status !== 0)
     throw new NativeToolError(`llc failed for the program's end: ${run.stderr?.toString().trim()}`);
@@ -421,8 +430,18 @@ export function compileRuntime(
     readonly cflags?: readonly string[];
     /** How the program's isolate is made (native-runtime-atoms.ts); the snapshot by default. */
     readonly isolate?: RuntimeIsolate;
+    /**
+     * The runtime shaved (#2153): yk.c raised by yakcc's C front end and lowered freestanding
+     * (emit-llvm-c.ts), in place of clang's compile of it. Only with no C library (`-DYK_NOLIBC`):
+     * a C library's headers are another program's. By default, YAKCC_SHAVED_RUNTIME=1 shaves
+     * every runtime built with no C library.
+     */
+    readonly shaved?: boolean;
   } = {},
 ): Uint8Array {
+  const shaved =
+    options.shaved ??
+    (process.env.YAKCC_SHAVED_RUNTIME === "1" && (options.cflags ?? []).includes("-DYK_NOLIBC"));
   const triple = NATIVE_TARGETS[options.target ?? "x86_64-linux"] ?? (options.target as string);
   const target = [`--target=${triple}`, ...(CLANG_TARGET[triple] ?? [])];
   const clang = options.clang ?? "clang";
@@ -439,16 +458,76 @@ export function compileRuntime(
   // the target and flags, the runtime's sources (yk.c and its headers), the system module, the
   // atoms' object, and this file (the commands below).
   const key = createHash("sha256");
-  key.update(JSON.stringify([triple, clang, options.cflags ?? []]));
+  key.update(JSON.stringify([triple, clang, options.cflags ?? [], shaved]));
   for (const f of readdirSync(RUNTIME_DIR).sort())
     key.update(f).update(readFileSync(join(RUNTIME_DIR, f)));
   key
     .update(system)
     .update(atomsObject)
     .update(readFileSync(fileURLToPath(import.meta.url)));
+  if (shaved && !noLibc)
+    throw new NativeToolError(
+      "the shaved runtime is built with no C library: pass -DYK_NOLIBC (YK_NOLIBC=1)",
+    );
+  if (shaved)
+    // (The front end's own sources too: the shaved runtime is what they make of yk.c.)
+    for (const f of ["raise.js", "raise-c.js", "c-files.js", "emit-llvm-c.js"])
+      try {
+        key.update(readFileSync(fileURLToPath(new URL(`./${f}`, import.meta.url))));
+      } catch {
+        key.update(f);
+      }
   return cachedObject(`runtime\0${key.digest("hex")}`, () =>
-    linkRuntime(triple, target, clang, options.cflags ?? [], system, atomsObject),
+    linkRuntime(triple, target, clang, options.cflags ?? [], system, atomsObject, shaved),
   );
+}
+
+/**
+ * yk.c shaved (#2153): raised by the C front end with the runtime's flags, every external variable
+ * defined (`interface`), and lowered freestanding with its file-scope assembly (the machine's
+ * control: setjmp, yk_switch) and its weak references. A function raise or the lowering refuses
+ * is an error: the runtime is whole or it is not linked.
+ */
+function shavedRuntimeIr(args: readonly string[], pointerBytes: 4 | 8): string {
+  const r = raise({
+    kind: "c",
+    files: [RUNTIME_SOURCE],
+    args: [...args, "-std=c11"],
+    interface: true,
+  });
+  if (r.refused.length > 0)
+    throw new NativeToolError(
+      `the shaved runtime: the C front end refuses ${r.refused.length} of yk.c's functions, ${r.refused
+        .slice(0, 3)
+        .map((x) => `${x.name} (${x.reason})`)
+        .join("; ")}`,
+    );
+  const atoms = new Map<string, RaisedCAtom>(
+    r.functions.map((f): [string, RaisedCAtom] => [
+      f.name,
+      {
+        source: f.typescript,
+        ...(f.signature !== undefined ? { signature: f.signature } : {}),
+        ...(f.calls !== undefined ? { calls: f.calls } : {}),
+      },
+    ]),
+  );
+  const m = emitFreestandingC(atoms, r.statics, {
+    moduleAsm: r.moduleAsm ?? [],
+    weak: new Set(r.weak ?? []),
+    interface: true,
+    pointerBytes,
+  });
+  if (m.refused.size > 0)
+    throw new NativeToolError(
+      `the shaved runtime: the freestanding lowering refuses ${m.refused.size} of yk.c's functions, ${[
+        ...m.refused,
+      ]
+        .slice(0, 3)
+        .map(([n, w]) => `${n} (${w})`)
+        .join("; ")}`,
+    );
+  return m.ir;
 }
 
 /** The runtime's directory: yk.c and the headers it includes. */
@@ -462,6 +541,7 @@ function linkRuntime(
   cflags: readonly string[],
   system: string,
   atomsObject: Uint8Array,
+  shaved = false,
 ): Uint8Array {
   const dir = mkdtempSync(join(tmpdir(), "yakcc-rt-"));
   try {
@@ -475,25 +555,35 @@ function linkRuntime(
         throw new NativeToolError(`${cmd} failed for ${triple}: ${run.stderr.toString().trim()}`);
     };
     const pic = triple.includes("windows") ? [] : ["-fPIC"];
-    tool(
-      clang,
-      [
-        ...target,
-        ...cflags,
-        "-std=c11",
-        "-O2",
-        "-fno-omit-frame-pointer",
-        // Position-independent code is an ELF and Mach-O notion; a COFF target has no -fPIC (#1296).
-        ...pic,
-        `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`,
-        "-emit-llvm",
-        "-c",
-        RUNTIME_SOURCE,
-        "-o",
-        "yk.bc",
-      ],
-      "the runtime needs clang",
-    );
+    if (shaved) {
+      writeFileSync(
+        join(dir, "yk.ll"),
+        shavedRuntimeIr(
+          [...target, ...cflags, `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`],
+          pointerBytesOf(triple),
+        ),
+      );
+      tool("llvm-as", ["yk.ll", "-o", "yk.bc"], "the runtime needs LLVM's llvm-as");
+    } else
+      tool(
+        clang,
+        [
+          ...target,
+          ...cflags,
+          "-std=c11",
+          "-O2",
+          "-fno-omit-frame-pointer",
+          // Position-independent code is an ELF and Mach-O notion; a COFF target has no -fPIC (#1296).
+          ...pic,
+          `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`,
+          "-emit-llvm",
+          "-c",
+          RUNTIME_SOURCE,
+          "-o",
+          "yk.bc",
+        ],
+        "the runtime needs clang",
+      );
     writeFileSync(join(dir, "system.ll"), system);
     tool("llvm-link", ["yk.bc", "system.ll", "-o", "rt.bc"], "the runtime needs LLVM's llvm-link");
     tool(
