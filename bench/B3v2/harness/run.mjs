@@ -695,7 +695,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         `run 2: ${run.length} of ${items.length} tasks; ${items.length - run.length} left out by --preflight`,
       );
     }
-    const out = join(bench, "results", SHAVE_ONCE ? "run2" : "", `${plan.model}.jsonl`);
+    // `--results run3` writes beside run 2 rather than over it (run 3, #1667: in-sample for the gate floor).
+    const out = join(
+      bench,
+      "results",
+      arg("results", SHAVE_ONCE ? "run2" : ""),
+      `${plan.model}.jsonl`,
+    );
     mkdirSync(dirname(out), { recursive: true });
     const startBy = Date.now() + Number(arg("start-by-minutes", "Infinity")) * 60 * 1000;
     await runAll(run, out, 1, Number(arg("max-dollars", "40")), startBy);
