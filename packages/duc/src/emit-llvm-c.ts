@@ -43,6 +43,12 @@ export class CLoweringError extends Error {
  * loop in `memcpy` into a call to `memcpy` (#2153).
  */
 const FREESTANDING = 'nounwind "no-builtins"';
+/** A C function's inline request as LLVM's attribute (what clang gives the same declaration). */
+const INLINE: Readonly<Record<string, string>> = {
+  always: " alwaysinline",
+  hint: " inlinehint",
+  never: " noinline",
+};
 
 /** A raised C function: its TypeScript over the memory leaves, and its C signature. */
 export interface RaisedCAtom {
@@ -56,6 +62,11 @@ export interface RaisedCAtom {
    * `pointerConversions`): those numbers are addresses, carried as integers.
    */
   readonly pointerConversions?: readonly boolean[];
+  /**
+   * Its C declarations' inline request (raise's `inline`): `always_inline`, the `inline` keyword,
+   * or `noinline`. Carried to the function's attributes, as clang carries it.
+   */
+  readonly inline?: "always" | "hint" | "never";
 }
 
 export interface FreestandingModule {
@@ -2551,7 +2562,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     ),
   ].join(", ");
   const text = [
-    `define internal ${internalResult(atom.signature, header)} ${internal(name)}(${head}) ${FREESTANDING} {`,
+    `define internal ${internalResult(atom.signature, header)} ${internal(name)}(${head}) ${FREESTANDING}${INLINE[atom.inline ?? ""] ?? ""} {`,
     "entry:",
     ...entry,
     ...body,
