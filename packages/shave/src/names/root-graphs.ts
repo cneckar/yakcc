@@ -649,6 +649,8 @@ function pureClass(c: Node, moduleNames: Names): boolean {
 
 function pureExpression(e: Node, moduleNames: Names): boolean {
   if (Node.isParenthesizedExpression(e)) return pureExpression(e.getExpression(), moduleNames);
+  // `void 0`: TypeScript's CommonJS header (`exports.a = exports.b = void 0`) (#2209).
+  if (Node.isVoidExpression(e)) return pureExpression(e.getExpression(), moduleNames);
   // A call or `new` of a name shown to have no effect, with pure arguments (#2128).
   if (Node.isCallExpression(e) || Node.isNewExpression(e)) {
     const callee = e.getExpression();

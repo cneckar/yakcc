@@ -1136,8 +1136,22 @@ export async function collectClosure(
       seen.add(target);
       const split = r.split.get(target);
       if (split === undefined) return true;
-      for (const st of split.statements)
-        if (st.effect === "some" || (await runsEffect(target, st.runs, seen))) return true;
+      for (const st of split.statements) {
+        if (await runsEffect(target, st.runs, seen)) return true;
+        if (st.effect !== "some") continue;
+        // A directive (`"use strict"`): kept with its module, it does nothing as it runs.
+        const impl = (await implementationsOf(registry, st.specHash)).find(
+          (x) => x.row.graphIdentity === st.identity,
+        );
+        const onlyLiterals =
+          impl !== undefined &&
+          impl.graph.nodes.every(
+            (n) =>
+              n.kind === "literal-source" ||
+              (n.kind === "op" && n.inputs.length === 0 && n.label?.startsWith("declares:")),
+          );
+        if (!onlyLiterals) return true;
+      }
     }
     return false;
   };
