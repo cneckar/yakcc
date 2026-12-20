@@ -51,6 +51,11 @@ export interface RaisedCAtom {
   /** The C signatures of what it calls that no atom defines: externals, and calls through a
    * pointer in its text's order (raise's `calls`). */
   readonly calls?: CCalls;
+  /**
+   * Which of its `__ykBigToF64(` conversions, in its text's order, convert a C pointer (raise's
+   * `pointerConversions`): those numbers are addresses, carried as integers.
+   */
+  readonly pointerConversions?: readonly boolean[];
 }
 
 export interface FreestandingModule {
@@ -172,6 +177,8 @@ const LEAVES = new Set([
   "__ykI64",
   "__ykNumToBig",
   "__ykBigToF64",
+  // (`__ykBigToF64` at a site the raise marks a pointer's conversion: named so in lowerAtom.)
+  "__ykBigToAddr",
   "__ykBigToU32",
   "__ykBigToI32",
   "__ykI32Mul",
@@ -824,7 +831,14 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   // Each call through a pointer is named by its place in the text (`__ykFnAt_<k>`), which is
   // the order of its signature in `calls.indirect`.
   let site = 0;
-  const sited = atom.source.replace(/\b__ykFnAt\(/g, () => `__ykFnAt_${site++}(`);
+  // A pointer read from memory is a 64-bit word made a number (`__ykBigToF64`), which the raise
+  // marks by its place in the text: such a number is an address, as a pointer parameter's is.
+  let conversion = 0;
+  const sited = atom.source
+    .replace(/\b__ykFnAt\(/g, () => `__ykFnAt_${site++}(`)
+    .replace(/\b__ykBigToF64\(/g, () =>
+      atom.pointerConversions?.[conversion++] === true ? "__ykBigToAddr(" : "__ykBigToF64(",
+    );
   let lifted: DucGraph;
   try {
     lifted = liftAtom(sited);
@@ -1065,6 +1079,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     __ykI64: ["i128", 64],
     __ykNumToBig: ["i128", 0],
     __ykBigToF64: ["double", UNKNOWN],
+    __ykBigToAddr: ["double", 65],
     __ykBigToU32: ["double", 33],
     __ykBigToI32: ["double", 32],
     __ykI32Mul: ["double", 32],
@@ -1298,7 +1313,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   params.forEach((p, i) => {
     if (paramKinds?.[i] === "ptr") seeds.add(p.outputs[0] as ValueId);
   });
-  const ADDRESS_LEAVES = new Set(["__ykAlloc", "__ykData", "__ykStatic", "__ykFnAddr"]);
+  const ADDRESS_LEAVES = new Set([
+    "__ykAlloc",
+    "__ykData",
+    "__ykStatic",
+    "__ykFnAddr",
+    "__ykBigToAddr",
+  ]);
   for (const n of g.nodes) {
     const out = n.outputs[0] as ValueId | undefined;
     if (out === undefined || types.get(out) !== "double") continue;
@@ -1636,12 +1657,19 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       case "__ykNumToBig": {
         // BigInt(x) of an integer its bits show fits 64 bits: exact by a conversion; of any
         // other number, by the helper.
-        if (bitsOfValue(a(0)) > 64)
+        if (wide(resolve(a(0))))
+          // (An address or an integer is its `i64`: no number to test for being one.)
+          set(o, op(`sext i64 ${addressBits(a(0))} to i128`));
+        else if (bitsOfValue(a(0)) > 64)
           set(o, op(`call i128 @__ykc_numtobig(double ${operand(a(0), "double")})`));
         else
           set(o, op(`sext i64 ${op(`fptosi double ${operand(a(0), "double")} to i64`)} to i128`));
         return;
       }
+      case "__ykBigToAddr":
+        // A pointer's word: the address it is, with no number made of it.
+        setBits(o, op(`trunc i128 ${operand(a(0), "i128")} to i64`));
+        return;
       case "__ykBigToF64":
         if (bitsOfValue(a(0)) <= 64)
           set(o, op(`sitofp i64 ${op(`trunc i128 ${operand(a(0), "i128")} to i64`)} to double`));

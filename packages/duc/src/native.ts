@@ -509,6 +509,7 @@ function shavedRuntimeIr(args: readonly string[], pointerBytes: 4 | 8): string {
         source: f.typescript,
         ...(f.signature !== undefined ? { signature: f.signature } : {}),
         ...(f.calls !== undefined ? { calls: f.calls } : {}),
+        ...(f.pointerConversions !== undefined ? { pointerConversions: f.pointerConversions } : {}),
       },
     ]),
   );
