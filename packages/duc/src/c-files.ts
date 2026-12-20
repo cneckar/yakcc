@@ -30,7 +30,13 @@ import {
 export interface ShavedFiles {
   readonly atoms: Map<
     string,
-    { source: string; externals: readonly string[]; signature?: CSignature; calls?: CCalls }
+    {
+      source: string;
+      externals: readonly string[];
+      signature?: CSignature;
+      calls?: CCalls;
+      pointerConversions?: readonly boolean[];
+    }
   >;
   readonly units: ShavedUnit[];
   readonly refused: string[];
@@ -375,7 +381,13 @@ export function shaveCFiles(
   const unwound = cxx && files.some(hasHandler);
   const atoms = new Map<
     string,
-    { source: string; externals: readonly string[]; signature?: CSignature; calls?: CCalls }
+    {
+      source: string;
+      externals: readonly string[];
+      signature?: CSignature;
+      calls?: CCalls;
+      pointerConversions?: readonly boolean[];
+    }
   >();
   const units: ShavedUnit[] = [];
   const refused: string[] = [];

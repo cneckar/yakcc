@@ -2798,7 +2798,7 @@ function convert(e: string, from: CType, to: CType): string {
   // (ILP32: an address is the integer's low 32 bits, unsigned, as a load of one reads it back.)
   if (to.k === "ptr" && unitPointer32)
     return wide(from) ? `(__ykBigToI32(${e}) >>> 0)` : from.k === "ptr" ? e : `(${e} >>> 0)`;
-  if (to.k === "ptr") return wide(from) ? `__ykBigToF64(__ykI64(${e}))` : e;
+  if (to.k === "ptr") return wide(from) ? `__ykBigToF64(/*ykPtr*/__ykI64(${e}))` : e;
   if (from.k === "ptr") {
     if (to.k === "i64") return `__ykNumToBig(${e})`;
     if (to.k === "u64") return `__ykU64(__ykNumToBig(${e}))`;
@@ -3167,6 +3167,13 @@ export interface UnitTypes {
   readonly signature?: (s: CSignature) => void;
   /** Told the C signatures of what it calls that is not raised with it (see CCalls). */
   readonly calls?: (c: CCalls) => void;
+  /**
+   * Told, for each `__ykBigToF64(` in the text in order, whether the 64-bit value it converts is a
+   * C pointer (#2153): an address the lowering can hold as an integer. Only when one is; `false` is
+   * "not known to be one" (a C integer converted to a double raises to the same text). Not part of
+   * the atom's text, so not of its identity.
+   */
+  readonly pointerConversions?: (p: readonly boolean[]) => void;
 }
 
 /**
@@ -3614,7 +3621,9 @@ function loadAt(a: string, t: CType): string {
     case "bool":
       return `(__ykLoad8(${a}) !== 0)`;
     case "ptr":
-      return unitPointer32 ? `(__ykLoad32(${a}) >>> 0)` : `__ykBigToF64(__ykI64(__ykLoad64(${a})))`;
+      return unitPointer32
+        ? `(__ykLoad32(${a}) >>> 0)`
+        : `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${a})))`;
     // (A 128-bit integer, a bigint: its two 64-bit halves, the low one first.)
     case "u128":
     case "i128":
@@ -3648,7 +3657,7 @@ function storeAt(a: string, t: CType, v: string): string {
     case "ptr":
       return unitPointer32
         ? `(__ykStore32(${a}, ${v}) >>> 0)`
-        : `__ykBigToF64(__ykI64(__ykStore64(${a}, __ykNumToBig(${v}))))`;
+        : `__ykBigToF64(/*ykPtr*/__ykI64(__ykStore64(${a}, __ykNumToBig(${v}))))`;
     case "u128":
     case "i128":
       return `((p, x) => (__ykStore64(p, x & 0xffffffffffffffffn), __ykStore64(p + 8, (x >> 64n) & 0xffffffffffffffffn), x))(${a}, ${v})`;
@@ -4264,7 +4273,15 @@ export function raiseCFunction(
         spelled,
       });
     }
-    return source;
+    // (Which conversions are of pointers, by their place in the text: the marks taken out.)
+    const pointers: boolean[] = [];
+    const text = source.replace(/__ykBigToF64\((\/\*ykPtr\*\/)?/g, (_, mark?: string) => {
+      pointers.push(mark !== undefined);
+      return "__ykBigToF64(";
+    });
+    if (types.pointerConversions !== undefined && pointers.some((x) => x))
+      types.pointerConversions(pointers);
+    return text;
   } finally {
     [unitTypedef, unitLayout, unitLongDouble64, unitPointer32] = saved;
     [unitEnumValue, unitOffsetOf, unitCxx] = savedEnum;
@@ -4330,7 +4347,7 @@ function raiseBody(
     const ptr = captured.get("this");
     const copy = captured.get("*this");
     const at = (o: number): string => (o === 0 ? "__this" : `(__this + ${o})`);
-    if (ptr !== undefined) return `__ykBigToF64(__ykI64(__ykLoad64(${at(ptr.offset)})))`;
+    if (ptr !== undefined) return `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${at(ptr.offset)})))`;
     if (copy !== undefined) return at(copy.offset);
     throw new RaiseCError("`this` in a lambda that does not capture it");
   };
@@ -4803,8 +4820,12 @@ function raiseBody(
         if (arg === undefined && unitLayout(of.name)?.vptr !== undefined) {
           const o = place(k0);
           if (o.k !== "mem") throw new RaiseCError("a typeid of an object not in memory");
-          const vptr = `__ykBigToF64(__ykI64(__ykLoad64(${o.addr})))`;
-          return { k: "mem", addr: `__ykBigToF64(__ykI64(__ykLoad64(${vptr} - 8)))`, t: ti };
+          const vptr = `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${o.addr})))`;
+          return {
+            k: "mem",
+            addr: `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${vptr} - 8)))`,
+            t: ti,
+          };
         }
         return {
           k: "mem",
@@ -4967,7 +4988,11 @@ function raiseBody(
         const cap = captured.get(d.id ?? "");
         if (cap !== undefined) {
           const at = cap.offset === 0 ? "__this" : `(__this + ${cap.offset})`;
-          return { k: "mem", addr: cap.byRef ? `__ykBigToF64(__ykI64(__ykLoad64(${at})))` : at, t };
+          return {
+            k: "mem",
+            addr: cap.byRef ? `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${at})))` : at,
+            t,
+          };
         }
         // A reference (C++): its value is the address of the object it names.
         if (isReferenceType(d.type?.qualType ?? "") && !isGlobal(d))
@@ -5194,7 +5219,7 @@ function raiseBody(
         // A reference member (`dom_parser_implementation &parser;`) holds the address of what it
         // refers to: that object.
         if (isReferenceType(field.type))
-          return { k: "mem", addr: `__ykBigToF64(__ykI64(__ykLoad64(${at})))`, t };
+          return { k: "mem", addr: `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${at})))`, t };
         return { k: "mem", addr: at, t };
       }
       case "CompoundLiteralExpr": {
@@ -6097,8 +6122,8 @@ function raiseBody(
         }
         const slot = t.to.k === "rec" ? unitCxx?.deletingSlotOf(t.to.name) : undefined;
         if (slot !== undefined) {
-          const vt = `__ykBigToF64(__ykI64(__ykLoad64(${p})))`;
-          gone = `${markedFnAt(`__ykBigToF64(__ykI64(__ykLoad64(${vt} + ${8 * slot})))`, DESTRUCTOR_SIGNATURE)}(${p})`;
+          const vt = `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${p})))`;
+          gone = `${markedFnAt(`__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${vt} + ${8 * slot})))`, DESTRUCTOR_SIGNATURE)}(${p})`;
         } else {
           // (A class's own operator delete, called with the object's size when it takes one.)
           const ownDelete = (e as { operatorDeleteDecl?: ClangNode }).operatorDeleteDecl;
@@ -6568,7 +6593,7 @@ function raiseBody(
           // (x86-64: the list's address, then its cursor.)
           const list = temp({ k: "f64" });
           const at = temp({ k: "f64" });
-          return `((${list} = ${expr(k0)}), (${at} = __ykBigToF64(__ykI64(__ykLoad64(${list})))), __ykStore64(${list}, __ykNumToBig(${at} + 8)), ${loadAt(at, t)})`;
+          return `((${list} = ${expr(k0)}), (${at} = __ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${list})))), __ykStore64(${list}, __ykNumToBig(${at} + 8)), ${loadAt(at, t)})`;
         }
         const at = temp({ k: "f64" });
         return `(${cursor.prepare}(${at} = ${cursor.get}), ${cursor.set(`${at} + 8`)}, ${loadAt(at, t)})`;
@@ -7277,7 +7302,7 @@ function raiseBody(
   /** x86-64's list, given as `addr` (evaluated once by the caller): its cursor, the first word. */
   const vaWord = (addr: string): { prepare: string; get: string; set: (v: string) => string } => ({
     prepare: "",
-    get: `__ykBigToF64(__ykI64(__ykLoad64(${addr})))`,
+    get: `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${addr})))`,
     set: (v) => `__ykStore64(${addr}, __ykNumToBig(${v}))`,
   });
   const argOf = (x: ClangNode): string => {
@@ -7423,8 +7448,8 @@ function raiseBody(
       const slot = unitCxx.slotOf(id, objCls);
       if (slot === undefined) throw new RaiseCError(`the vtable slot of ${name}`);
       const o = temp({ k: "f64" });
-      const vt = `__ykBigToF64(__ykI64(__ykLoad64(${o})))`;
-      const fnAt = `__ykBigToF64(__ykI64(__ykLoad64(${vt} + ${8 * slot})))`;
+      const vt = `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${o})))`;
+      const fnAt = `__ykBigToF64(/*ykPtr*/__ykI64(__ykLoad64(${vt} + ${8 * slot})))`;
       return `((${o} = ${self}), __ykFnAt(${fnAt})(${[...ret.slot(), o, ...args.map(argOf)].join(", ")}))`;
     }
     const key = resolve({ name, kind: "CXXMethodDecl", type: "", id }) ?? outside(id);
@@ -13269,7 +13294,13 @@ function shaveUnit(
   }
   const atoms = new Map<
     string,
-    { source: string; externals: string[]; signature?: CSignature; calls?: CCalls }
+    {
+      source: string;
+      externals: string[];
+      signature?: CSignature;
+      calls?: CCalls;
+      pointerConversions?: readonly boolean[];
+    }
   >();
   const synthesized = new Set<string>(); // atoms written, not raised (a class's destructors)
   /** An atom written, not raised, by its name (a new one's, if a raised atom has it). */
@@ -13312,6 +13343,7 @@ function shaveUnit(
       try {
         let signature: CSignature | undefined;
         let calls: CCalls | undefined;
+        let pointerConversions: readonly boolean[] | undefined;
         const source = raiseCFunction(fn, resolve, externals, resolveGlobal, {
           typedef,
           layout,
@@ -13328,12 +13360,16 @@ function shaveUnit(
           calls: (c) => {
             calls = c;
           },
+          pointerConversions: (p) => {
+            pointerConversions = p;
+          },
         });
         atoms.set(key, {
           source,
           externals: [...externals],
           ...(signature !== undefined ? { signature } : {}),
           ...(calls !== undefined ? { calls } : {}),
+          ...(pointerConversions !== undefined ? { pointerConversions } : {}),
         });
       } catch (e) {
         // (A machine out of a resource, a full disk while a layout is dumped, is not a refusal of
