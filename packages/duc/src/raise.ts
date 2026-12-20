@@ -67,6 +67,11 @@ export interface RaisedFunction {
    * call through a function pointer in `typescript`, in its order (see raise-c's CCalls).
    */
   readonly calls?: CCalls;
+  /**
+   * For each `__ykBigToF64(` in `typescript`, in order, whether the 64-bit value it converts is a C
+   * pointer (#2153; raise-c's UnitTypes.pointerConversions). Absent when none is.
+   */
+  readonly pointerConversions?: readonly boolean[];
   /** Where it is defined (C and C++ given as files, from the objects' debug information). */
   readonly source?: { readonly file: string; readonly line: number };
   /**
@@ -296,7 +301,13 @@ function raiseLlvm(ir: readonly string[], roots?: readonly string[]): RaiseResul
     const refusals: Refusal[] = [];
     const atoms = new Map<
       string,
-      { source: string; externals: readonly string[]; signature?: CSignature; calls?: CCalls }
+      {
+        source: string;
+        externals: readonly string[];
+        signature?: CSignature;
+        calls?: CCalls;
+        pointerConversions?: readonly boolean[];
+      }
     >();
     const statics = new Map<string, StaticDef>();
     const own: string[] = [];
@@ -324,7 +335,13 @@ function result(
   own: readonly string[],
   atoms: ReadonlyMap<
     string,
-    { source: string; externals: readonly string[]; signature?: CSignature; calls?: CCalls }
+    {
+      source: string;
+      externals: readonly string[];
+      signature?: CSignature;
+      calls?: CCalls;
+      pointerConversions?: readonly boolean[];
+    }
   >,
   refused: readonly Refusal[],
   statics: ReadonlyMap<string, StaticDef>,
@@ -347,6 +364,7 @@ function result(
       links: [...new Set([...a.externals, ...[...own].sort()])],
       ...(a.signature !== undefined ? { signature: a.signature } : {}),
       ...(a.calls !== undefined ? { calls: a.calls } : {}),
+      ...(a.pointerConversions !== undefined ? { pointerConversions: a.pointerConversions } : {}),
       ...(source !== undefined ? { source } : {}),
     };
   });
