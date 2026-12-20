@@ -620,7 +620,9 @@ describe("a module split into its statements (#1958)", () => {
       ["some", []], // "use strict", a directive: kept as it is
       exportsWrite,
       exportsWrite,
-      ["some", []],
+      // `_interop(require("./b.js"))`: Babel's helper only reads what it is given, and b's
+      // exports have no accessor (#2128).
+      ["none", []],
       ["none", []],
       ["none", []],
       exportsWrite,
@@ -798,5 +800,56 @@ describe("a CommonJS module of one statement that sets its exports splits (#2128
     expect(parts("agg.js")).toBe(1);
     expect(parts("b.js")).toBe(1);
     expect(parts("log.js")).toBeUndefined();
+  });
+});
+
+describe("Babel's `_interopRequireDefault(require(…))` of a module with no accessor (#2128)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-interop-"));
+  mkdirSync(join(dir, "lib"), { recursive: true });
+  const files: Record<string, string> = {
+    "lib/x.js": [
+      '"use strict";',
+      'Object.defineProperty(exports, "__esModule", { value: true });',
+      "exports.default = x;",
+      "function x(a) {",
+      "  return a;",
+      "}",
+      "module.exports = exports.default;",
+      "module.exports.default = exports.default;",
+      "",
+    ].join("\n"),
+    "lib/g.js": [
+      '"use strict";',
+      'Object.defineProperty(exports, "default", { get: function () { return 1; } });',
+      "",
+    ].join("\n"),
+    "idx.js": [
+      '"use strict";',
+      "function _interop(e) {",
+      "  return e && e.__esModule ? e : { default: e };",
+      "}",
+      'var _x = _interop(require("./lib/x.js"));',
+      'var _g = _interop(require("./lib/g.js"));',
+      "var api = { x: _x.default };",
+      "module.exports = api;",
+      "",
+    ].join("\n"),
+  };
+  for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+  const sources = Object.entries(files).map(([file, source]) => ({
+    file,
+    path: join(dir, file),
+    source,
+  }));
+  it("runs the module and reads its exports with no effect, and refuses one with a getter", () => {
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir, { split: true });
+    const st = (
+      JSON.parse(mods.find((x) => x.file === "idx.js")?.record.record ?? "{}") as {
+        statements: { declares: string[]; effect?: string; runs?: string[] }[];
+      }
+    ).statements.map((s) => [s.declares.join(","), s.effect, s.runs ?? []]);
+    expect(st).toContainEqual(["_x", "none", ["./lib/x.js"]]);
+    expect(st).toContainEqual(["_g", "some", []]);
+    expect(st).toContainEqual(["api", "none", []]);
   });
 });

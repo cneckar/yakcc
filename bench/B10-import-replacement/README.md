@@ -220,6 +220,36 @@ its check. Results: `results-linux-2026-12-20-need.json`.
 uuid's `v4` needs 3 now (shave and emit have changed since 12-14). Its task calls `v4` and
 `validate`; the need rooted at `v4` alone, as the 12-14 run did.
 
+**Load-time purity: validator (2026-12-20, #2128).** The proof stated on the issue before it was
+built: a CommonJS statement run at load has no effect when it is Babel's interop helper
+(`_interopRequireDefault`, `_interopRequireWildcard`, known by their graph) on a module whose exports
+can have no accessor, a loop filling the module's own literal tables, a built-in on literals or
+computed strings (`new Set([…])`, `Object.keys`, `concat`, `+`, a RegExp's `.source`, `new
+RegExp(<string>)` that does not throw), a read of an ECMAScript global, or `var o = exports.o =
+<pure>`; anything read must be bound before. The record names the binding the exports are
+(`exportsAlias`), and emit keeps that object with the keys read. A lone `var f = function f(…)`
+statement now splits. Bars, the steward's: validator's task within 1.25 × its need of 23; nothing
+else changes; every task passes its check. Results: `results-linux-2026-12-20-load-purity.json`
+(shaved fresh).
+
+| Task | Package | Need | Before | Now |
+|---|---:|---:|---:|---:|
+| validate-rfc5321-email | 511 | 23 | 511 | **34** |
+
+| Bar | Needs | Now | |
+|---|---:|---:|---|
+| validator ≤ 1.25 × 23 | ≤ 28 | 34 | **miss** |
+| Nothing else changes | 14 tasks | 14 | holds |
+| Every task passes its check | 15 | 15 | holds |
+| Never worse (B10) | 15 of 15 | 15 | holds |
+| Tight (B10) | 12 of 15 | 9 | **miss** (validator misses it by 6) |
+| Reduction (B10) | 6 of 9 | **4** | **miss** (validator now holds it: 93% fewer) |
+
+The six functions over the bar are the two load-time effects the statement said would stay:
+isSemVer's `(0, _multilineRegex.default)([…])`, a call of a module function, and isCreditCard's
+`allCards` IIFE with the isLuhnNumber it requires; index.js keeps their `require`s because those
+modules run something. semver's `internal/debug.js` reads the environment and stays an effect (117).
+
 **The need rooted at every export a task calls (2026-12-20, #2238).** The steward's answer: a task's
 need is what it asks of the package, every export it calls, as one closure (DEC-BENCH-B10-V2-001's
 sentence amended). Two tasks change: uuid's task calls `v4` and `validate`, and bcryptjs's calls
@@ -287,9 +317,9 @@ before the run: the three, as amended. Every task passes its check. Results:
 | Tight | 12 of 15 | 9 ‡ | **miss** (both jsonwebtoken tasks now hold it) |
 | Reduction | 6 of 9 | 3 | **miss** (jsonwebtoken's needs are over a tenth of the package) |
 
-validator (511, need 23) is still whole: `validator.isEmail` is read off `exports.default`, an object
-the method proof does not follow, and each `_interopRequireDefault(require(…))` in its index is not
-shown to have no effect.
+validator (511, need 23) was still whole then: `validator.isEmail` is read off `exports.default`, an
+object the method proof did not follow, and each `_interopRequireDefault(require(…))` in its index was
+not shown to have no effect. Both are done since (load-time purity, above): 34.
 
 **A required module's load-time effects (2026-12-20, #2209).** † marks the semver figures recorded
 from 2026-12-16 until this change: they were measured with a gap. With modules stored as their

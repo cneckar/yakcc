@@ -546,6 +546,51 @@ var decimal = { "en-US": ".", "de-DE": ",", "fr-FR": ",", "ar-EG": "\u066b", "ma
 exports.decimal = decimal;
 `;
 
+/**
+ * A Babel-compiled package's entry (#2128, validator's shape): each module through Babel's interop
+ * helpers, one object of their functions, and the `exports.default = o` trailer. A task reads one
+ * function off the default import, as a method.
+ */
+const BABEL_LIB = (name, body, extra = "") =>
+  [
+    '"use strict";',
+    'Object.defineProperty(exports, "__esModule", { value: true });',
+    `exports.default = ${name};`,
+    extra,
+    `function ${name}(s) { ${body} }`,
+    "module.exports = exports.default;",
+    "module.exports.default = exports.default;",
+    "",
+  ].join("\n");
+const SOURCE_BABEL_ENTRY = {
+  "lib/isA.js": BABEL_LIB("isA", 'return s === "a";'),
+  "lib/isB.js": BABEL_LIB(
+    "isB",
+    "return bTable[s] === true;",
+    "var bTable = exports.bTable = { b: true };\nvar extra = ['bb'];\nfor (var i = 0, k; i < extra.length; i++) { k = extra[i]; bTable[k] = true; }",
+  ),
+  "index.js": [
+    '"use strict";',
+    'Object.defineProperty(exports, "__esModule", { value: true });',
+    "exports.default = void 0;",
+    'var _isA = _interopRequireDefault(require("./lib/isA"));',
+    'var _isB = _interopRequireDefault(require("./lib/isB"));',
+    "function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }",
+    "var api = { isA: _isA.default, isB: _isB.default, toString: toString };",
+    "var _default = exports.default = api;",
+    "module.exports = exports.default;",
+    "module.exports.default = exports.default;",
+    "",
+  ].join("\n"),
+  "task.mjs": [
+    'import api from "./index.js";',
+    "export function task(s) {",
+    "  return api.isA(s);",
+    "}",
+    "",
+  ].join("\n"),
+};
+
 /** A general check whose option fixes the narrow need (#2022 step 3: the search decides the binding). */
 const SOURCE_SPECIALIZE_DECIDED = `/** Whether a string is hexadecimal, optionally only in upper case, or with a 0x prefix. */
 export function isHexText(str: string, options: { upper_only?: boolean; prefix?: boolean }): boolean {
@@ -1500,6 +1545,45 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "9 1",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-babel-entry",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function that calls one function off a Babel-compiled package's default import (interop helpers, one object of every function, the `exports.default` trailer; modules stored as their statements) leaves out the other modules, and runs",
+    async run() {
+      const dir = join(project, "src-bbl");
+      for (const [f, text] of Object.entries(SOURCE_BABEL_ENTRY)) {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), text);
+      }
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-bbl", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-bbl", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "task")?.graphRoot;
+      if (!root) return { ok: false, detail: "task has no root" };
+      const out = join(project, "out-bbl");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      if (/bTable/.test(text)) return { ok: false, detail: "isB's module is still written" };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.task("a"), m.task("b"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false",
+        detail: `isB left out; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
   },

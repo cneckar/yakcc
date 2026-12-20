@@ -567,6 +567,17 @@ async function session({ task, request, arm, model, order, rep }) {
     row.changed = changed.slice(0, 50);
     row.changedCount = changed.length;
     const own = sessionChanges(changed);
+    // The session's own change in full (#2232 order 2: the functions a session writes), new files
+    // included; before the check runs, so nothing the check writes is in it.
+    if (own.length > 0) {
+      try {
+        const present = own.filter((p) => existsSync(join(dir, p)));
+        if (present.length > 0) git(dir, ["add", "-N", "--", ...present]);
+        row.patch = tail(git(dir, ["diff", "--no-color", "--no-renames", "--", ...own]), 400000);
+      } catch (e) {
+        row.patchError = String(e.message).slice(0, 300);
+      }
+    }
     row.check = check(task, dir, prep, own);
     row.pass = row.check.pass && own.length > 0;
     if (own.length === 0) row.noChange = true;
@@ -780,7 +791,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         task: byKey.get(p.task),
         request: requests.get(p.task),
         model: plan.model,
-        arms: plan.order[p.task],
+        // `--arms plain` runs only those arms of each task (#2232 order 2: run 2's plain arm again).
+        arms: plan.order[p.task].filter((a) => !arg("arms") || arg("arms").split(",").includes(a)),
       }))
       .filter((_, i) => i % shards === shard)
       // `--repo owner/name` runs only that repository's tasks of the shard (e.g. to finish one

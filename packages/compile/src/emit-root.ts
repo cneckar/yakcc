@@ -21,6 +21,7 @@ import {
   type StaticDef,
   declaredNamesOf,
   isLeafFunction,
+  knownHelper,
   liftAtom,
   requireSpecifiers,
   staticKeys,
@@ -291,7 +292,34 @@ export function sliceExportObject(g: DucGraph, read: ReadonlySet<string>): DucGr
   const madeBy = (v: Node["outputs"][number]) => g.nodes.find((n) => n.outputs.includes(v));
   const target = madeBy(w.inputs[0] as Node["outputs"][number]);
   if (target?.kind !== "diamond-source" || target.diamond?.symbol !== "module") return undefined;
-  const value = w.inputs[1] as Node["outputs"][number];
+  return sliceObjectValue(g, w.inputs[1] as Node["outputs"][number], read, false);
+}
+
+/**
+ * A statement `var o = { k: v, … }` that has no effect (the shave showed every value pure), with
+ * only the properties whose key is read (#2128: validator's exports' object, read off the module's
+ * exports by key). Its values are left out whole: a member read is of an object with no accessor,
+ * which the statement's `none` says. Undefined when it is not of that form or nothing is left out.
+ */
+export function sliceDeclaredObject(g: DucGraph, read: ReadonlySet<string>): DucGraph | undefined {
+  if (g.branches !== undefined && g.branches.length > 0) return undefined;
+  const declare = g.nodes.find((n) => n.outputs.includes(g.obs[0] as Node["outputs"][number]));
+  if (declare === undefined || g.obs.length !== 1 || declare.inputs.length !== 1) return undefined;
+  return sliceObjectValue(g, declare.inputs[0] as Node["outputs"][number], read, true);
+}
+
+/**
+ * The graph with the object literal `value` holding only the keys `read` (see sliceExportObject).
+ * `pure`: every value is known to have no effect, so a value left out takes with it whatever only
+ * it uses.
+ */
+function sliceObjectValue(
+  g: DucGraph,
+  value: Node["outputs"][number],
+  read: ReadonlySet<string>,
+  pure: boolean,
+): DucGraph | undefined {
+  const madeBy = (v: Node["outputs"][number]) => g.nodes.find((n) => n.outputs.includes(v));
   const keys = objectKeysOf(g, value);
   const object = madeBy(value);
   if (keys === undefined || object === undefined) return undefined;
@@ -340,7 +368,16 @@ export function sliceExportObject(g: DucGraph, read: ReadonlySet<string>): DucGr
       isRequire(made) &&
       uses.length - tokens.length === 1 &&
       tokens.every(([n, at]) => n.order === 1 && at === n.inputs.length - 1);
-    if (!source && !required) {
+    // With every value pure: a member read of a source (`_isEmail.default`), used by the object
+    // and otherwise only as the heap token of the read after it.
+    const member =
+      pure &&
+      made.kind === "op" &&
+      made.region === undefined &&
+      made.inputs.length === (made.order === 1 ? 2 : 1) &&
+      uses.length - tokens.length === 1 &&
+      tokens.every(([n, at]) => n.order === 1 && at === n.inputs.length - 1);
+    if (!source && !required && !member) {
       kept.push(i);
       continue;
     }
@@ -469,6 +506,12 @@ interface ModuleFacts {
 interface SplitModule {
   readonly moduleRoot: string;
   readonly facts: ModuleFacts;
+  /**
+   * The module-level binding its exports are, bound to an object literal and read by nothing else
+   * (#2128: validator's `var validator = { … }; exports.default = validator; module.exports =
+   * exports.default`): its statement is kept sliced to the keys read off the exports.
+   */
+  readonly exportsAlias?: string;
   readonly statements: readonly {
     readonly specHash: string;
     readonly identity: string;
@@ -561,6 +604,8 @@ interface StoredRecord {
   readonly exports?: unknown;
   readonly exportStar?: unknown;
   readonly requests?: unknown;
+  /** The binding the module's exports are (#2128, Babel's trailer), when the shave showed one. */
+  readonly exportsAlias?: unknown;
 }
 
 /** A stored module record, parsed: undefined where it is not one. */
@@ -951,7 +996,12 @@ export async function collectClosure(
             sole ? [{ reads: [], effect: "none", ...(st[0] as object) }] : st,
           );
           if (statements === undefined) continue;
-          records.split.set(rec.id, { moduleRoot, facts, statements });
+          records.split.set(rec.id, {
+            moduleRoot,
+            facts,
+            statements,
+            ...(typeof rec.exportsAlias === "string" ? { exportsAlias: rec.exportsAlias } : {}),
+          });
           for (const [index, x] of statements.entries())
             records.bySpec.set(x.specHash, [
               ...(records.bySpec.get(x.specHash) ?? []),
@@ -1451,6 +1501,8 @@ export async function collectClosure(
       exportKeys: Set<string>;
       /** Its statements kept sliced to `exportKeys` (`module.exports = { … }`, #2128). */
       sliced: Set<number>;
+      /** Keys of its own exports its kept statements read (`exports.default`). */
+      ownKeys: Set<string>;
       /** The free names its kept statements read that none of its statements declares. */
       globals: Set<string>;
       esm?: Awaited<ReturnType<typeof esmOf>>;
@@ -1583,6 +1635,58 @@ export async function collectClosure(
         );
         return decl >= 0 && noThis(graphs[decl] as DucGraph);
       }
+      // `_isEmail.default`, where `var _isEmail = _interopRequireDefault(require("./lib/isEmail"))`
+      // (#2128): Babel's interop helper (known by its graph) gives the required module's exports,
+      // or an object whose `default` is them; the function under the key in that module.
+      const member = /^\.([\w$]+)$/.exec(p.label ?? "");
+      if (p.kind === "op" && member !== null && split !== undefined) {
+        const of = g.nodes.find((n) =>
+          (n.outputs as readonly string[]).includes(p.inputs[0] as string),
+        );
+        const name = of?.kind === "diamond-source" ? of.diamond?.symbol : undefined;
+        // The module's own `exports.k` (`module.exports = exports.default`): what it set under k.
+        if (name === "exports" && of?.diamond?.spec === undefined)
+          return methodSafe(id, member[1], depth + 1);
+        const at = split.statements.findIndex(
+          (x) => x.declares.length === 1 && x.declares[0] === name,
+        );
+        const sg = graphs[at];
+        if (name === undefined || sg === undefined) return false;
+        const declared = sg.nodes.find((n) => n.outputs.includes(sg.obs[0] as never));
+        const call = sg.nodes.find((n) =>
+          (n.outputs as readonly string[]).includes(declared?.inputs[0] as string),
+        );
+        if (call?.kind !== "op" || call.label?.startsWith("CallExpression") !== true) return false;
+        const node = (v: unknown) =>
+          sg.nodes.find((n) => (n.outputs as readonly string[]).includes(v as string));
+        const helper = node(call.inputs[0]);
+        const required = node(call.inputs[1]);
+        const h = split.statements.findIndex(
+          (x) => x.kind === "function" && x.declares.includes(helper?.diamond?.symbol ?? ""),
+        );
+        const helperIdentity = split.statements[h]?.identity;
+        if (helperIdentity === undefined || knownHelper(helperIdentity)?.interop !== true)
+          return false;
+        if (required?.kind !== "op" || required.label?.startsWith("CallExpression") !== true)
+          return false;
+        const req = node(required.inputs[0]);
+        const arg = node(required.inputs[1]);
+        if (req?.diamond?.symbol !== "require" || arg?.kind !== "literal-source") return false;
+        let spec: unknown;
+        try {
+          spec = JSON.parse(arg.label ?? "");
+        } catch {
+          return false;
+        }
+        const target = typeof spec === "string" ? facts.requires[spec] : undefined;
+        // The key in the module's exports, and, where it may be the exports themselves (a
+        // module that is no ES module: `{ default: e }`), every function the exports may be.
+        return (
+          target !== undefined &&
+          (await methodSafe(target, member[1], depth + 1)) &&
+          (member[1] !== "default" || (await methodSafe(target, undefined, depth + 1)))
+        );
+      }
       return false;
     };
     let found = false;
@@ -1605,6 +1709,33 @@ export async function collectClosure(
         if (at < 0) continue;
         found = true;
         if (!(await valueSafe(g, obj.inputs[at] as string))) return false;
+      }
+      // `exports.key = f` (#2128: Babel's `exports.default = isEmail`).
+      if (key !== undefined)
+        for (const n of g.nodes) {
+          if (n.kind !== "op" || n.label !== `.${key}=`) continue;
+          if (producer(n.inputs[0] as string)?.diamond?.symbol !== "exports") continue;
+          found = true;
+          if (!(await valueSafe(g, n.inputs[1] as string))) return false;
+        }
+    }
+    // The binding its exports are (`exportsAlias`): the key's entry in that object.
+    if (key !== undefined && split?.exportsAlias !== undefined) {
+      const at = split.statements.findIndex(
+        (x) => x.declares.length === 1 && x.declares[0] === split.exportsAlias,
+      );
+      const g = graphs[at];
+      const declared = g?.nodes.find((n) => n.outputs.includes(g.obs[0] as never));
+      const obj = g?.nodes.find((n) =>
+        (n.outputs as readonly string[]).includes(declared?.inputs[0] as string),
+      );
+      if (g !== undefined && obj?.label?.startsWith("object:") === true) {
+        const entries = JSON.parse(obj.label.slice("object:".length)) as unknown[];
+        const i = entries.indexOf(key);
+        if (i >= 0) {
+          found = true;
+          if (!(await valueSafe(g, obj.inputs[i] as string))) return false;
+        }
       }
     }
     return found;
@@ -1629,6 +1760,7 @@ export async function collectClosure(
         exportsRead,
         exportKeys: new Set(keys),
         sliced: new Set(),
+        ownKeys: new Set(),
         globals: new Set(),
       };
       splits.set(id, state);
@@ -1682,9 +1814,11 @@ export async function collectClosure(
         if (w !== "module.exports")
           kept ||= mod.statements.some((d, j) => state.kept.has(j) && d.declares.includes(w));
         else if (state.exportsRead) kept = true;
-        else if (state.exportKeys.size > 0) {
+        else if (state.exportKeys.size > 0 || state.ownKeys.size > 0) {
           const written = await exportKeysOf(id, i);
-          kept ||= written === undefined || [...written].some((k) => state.exportKeys.has(k));
+          kept ||=
+            (written === undefined && state.exportKeys.size > 0) ||
+            [...(written ?? [])].some((k) => state.exportKeys.has(k) || state.ownKeys.has(k));
         }
       }
       if (kept) await keepStatement(id, i, from);
@@ -1704,7 +1838,19 @@ export async function collectClosure(
     }
     // `module.exports = { … }` while its exports are read by keys alone: only those properties
     // (#2128), until more are read.
-    const sliced = state.exportsRead ? undefined : sliceExportObject(impl.graph, state.exportKeys);
+    // Its exports' binding (`var validator = { … }`, the shave's `exportsAlias`), with no effect:
+    // the object with only the keys read off the exports, and `default`, which the trailer reads.
+    const alias =
+      !state.exportsRead &&
+      mod.exportsAlias !== undefined &&
+      st.effect === "none" &&
+      st.declares.length === 1 &&
+      st.declares[0] === mod.exportsAlias;
+    const sliced = state.exportsRead
+      ? undefined
+      : alias
+        ? sliceDeclaredObject(impl.graph, state.exportKeys)
+        : sliceExportObject(impl.graph, state.exportKeys);
     if (sliced !== undefined) {
       state.sliced.add(i);
       impl = { row: impl.row, graph: sliced };
@@ -1761,6 +1907,10 @@ export async function collectClosure(
       exportKeysWritten(impl.graph) === undefined
     )
       state.exportsRead = true;
+    // What it reads of the module's own exports by key (`module.exports = exports.default`): the
+    // statements that write those keys are kept, as for a reader of the exports (#2128).
+    const ownKeys = readsExports ? memberKeysOfName(impl.graph, "exports") : undefined;
+    if (ownKeys !== undefined) for (const k of ownKeys) state.ownKeys.add(k);
     await keepWrites(id, from);
   };
   /** The modules each graph root's definitions are in, by the root catalog (`<pkg>/<file>`). */
