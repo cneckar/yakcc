@@ -808,8 +808,12 @@ export interface CollectOptions {
    * would have to be replaced with it, which is not built.
    */
   readonly substitutions?: ReadonlyMap<string, string>;
-  /** Keep every member of every class (DEC-EMIT-MEMBER-SLICE-001's slice not taken). */
-  readonly keepMembers?: boolean;
+  /**
+   * Leave out the class members no reached code reads, where that is proved
+   * (DEC-EMIT-MEMBER-SLICE-001). Off by default: opt-in until a recorded benchmark shows a task it
+   * moves.
+   */
+  readonly sliceMembers?: boolean;
   /** Told what the member slice left out, kept, or refused. */
   readonly onMemberSlice?: (slice: MemberSlice) => void;
 }
@@ -2218,7 +2222,7 @@ export async function collectClosure(
     ...(statics !== undefined ? { statics } : {}),
   };
   // A class keeps the members its closure reads, where that is proved (DEC-EMIT-MEMBER-SLICE-001).
-  if (options.keepMembers === true) return collected;
+  if (options.sliceMembers !== true) return collected;
   const sliced = sliceClassMembers(collected);
   options.onMemberSlice?.(sliced);
   return sliced.closure;

@@ -5,7 +5,7 @@
  * @decision DEC-EMIT-MEMBER-SLICE-001
  * title: at emit, a class keeps the methods and accessors whose names the closure's code reads;
  *   the slice needs a proof, and is refused by default
- * status: decided (#2128, the steward's go of 2026-12-17)
+ * status: decided (#2128, the steward's go of 2026-12-17); opt-in (the steward, 2026-12-20)
  * rationale:
  *   A class brings every method its body defines, though a root may call one: semver's `coerce`
  *   keeps `SemVer.compare`, `compareMain`, `comparePre`, `compareBuild` and `inc`, which nothing it
@@ -32,6 +32,13 @@
  *   was given, to call back what it was given, and to write no property named after a method into
  *   its arguments; one that lists or defines members is reflection, (3). The stored graphs are not
  *   changed: the slice is taken on the collected closure, as the export-object slice is.
+ *
+ *   OPT-IN (the steward, 2026-12-20, #2235). Measured on B10 after #2209's fix, the slice changes no
+ *   task (coerce-semver 117 → 117: all of semver runs at load and something reads every `SemVer`
+ *   method; zod refused on a computed read with an unknown key). An analysis that can drop a method
+ *   from a shipped program and pays nothing is still risk, so it runs only when asked
+ *   (`collectClosure`'s `sliceMembers`, `yakcc emit --slice-members`) until a recorded benchmark run
+ *   shows a task it moves; that run's record says what the default becomes then.
  */
 import { type DucGraph, type DucNode, type GraphClosure, declaredNamesOf } from "@yakcc/duc";
 

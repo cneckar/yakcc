@@ -36,10 +36,10 @@
 //   is recorded as failing, not measured as a win.
 //
 // Usage:
-//   node harness/shave-emit.mjs [--tasks a,b] [--out dir] [--reuse] [--root task|export] [--keep-members]
+//   node harness/shave-emit.mjs [--tasks a,b] [--out dir] [--reuse] [--root task|export] [--slice-members]
 //
-// `--keep-members` emits every class member (`yakcc emit --keep-members`): the closure before the
-// member slice (DEC-EMIT-MEMBER-SLICE-001), for a before-and-after measurement.
+// `--slice-members` emits with the member slice (`yakcc emit --slice-members`,
+// DEC-EMIT-MEMBER-SLICE-001, opt-in), for a before-and-after measurement.
 // Writes <out>/<task>/closure.ts (+ node_modules/@yakcc/duc), rooted at the task also
 // <out>/<task>/need/closure.ts (the export the task calls), and <out>/manifest.json, which
 // `run.mjs --arm-a <out>` measures as arm A and its need.
@@ -70,7 +70,8 @@ const require = createRequire(import.meta.url);
 
 /**
  * The tasks: the package, what of it is shaved (whole, or the closure of entry modules), the root
- * (its name in `yakcc roots`: the export the task needs), and the check against the package.
+ * (its name in `yakcc roots`: the export `--root export` measures), the exports the task calls when
+ * they are not that one alone (`calls`), and the check against the package.
  */
 export const SHAVE_EMIT_TASKS = {
   "validate-rfc5321-email": { pkg: "validator", root: "isEmail" },
@@ -104,8 +105,10 @@ export const SHAVE_EMIT_TASKS = {
   },
   "semver-range-satisfies": { pkg: "semver", root: "satisfies" },
   "coerce-semver": { pkg: "semver", root: "coerce" },
-  "bcrypt-verify-constant-time": { pkg: "bcryptjs", root: "compareSync" },
-  "uuid-v4-generate-validate": { pkg: "uuid", root: "v4" },
+  // `calls`: every export of the package the task calls, where that is not `root` alone; the need
+  // is rooted at all of them, as one closure (the steward, 2026-12-20, #2238).
+  "bcrypt-verify-constant-time": { pkg: "bcryptjs", root: "compareSync", calls: ["compare"] },
+  "uuid-v4-generate-validate": { pkg: "uuid", root: "v4", calls: ["v4", "validate"] },
   "nanoid-generate": { pkg: "nanoid", root: "nanoid" },
   "validate-string-min-max": { pkg: "zod", entries: ["index.cjs"], root: "z" },
 };
@@ -547,6 +550,16 @@ async function check(taskId, emitted, pkgOf) {
     case "bcrypt-verify-constant-time": {
       const bcrypt = pkgOf("bcryptjs");
       const hash = bcrypt.hashSync("pw", 4);
+      // What the task calls (its need): `compare`, which settles a promise.
+      if (typeof emitted.compare === "function")
+        for (const [label, pw] of [
+          ["compare right", "pw"],
+          ["compare wrong", "px"],
+        ]) {
+          const [a, b] = [await emitted.compare(pw, hash), await bcrypt.compare(pw, hash)];
+          cases.push({ label, ok: same(a, b), emitted: a, pkg: b });
+        }
+      if (typeof emitted.compareSync !== "function") break;
       compare(
         "right",
         () => emitted.compareSync("pw", hash),
@@ -565,6 +578,16 @@ async function check(taskId, emitted, pkgOf) {
         typeof u === "string" &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(u);
       cases.push({ label: "a v4 uuid", ok, emitted: u, pkg: "(the form RFC 9562 gives a v4)" });
+      // The task's other call (its need): `validate`.
+      if (typeof emitted.validate === "function") {
+        const uuid = pkgOf("uuid");
+        for (const s of [u, "6ba7b810-9dad-41d1-80b4-00c04fd430c8", "nope", ""])
+          compare(
+            `validate ${s}`,
+            () => emitted.validate(s),
+            () => uuid.validate(s),
+          );
+      }
       break;
     }
     case "nanoid-generate": {
@@ -779,27 +802,30 @@ async function checkTask(taskId, a, b, pkgOf) {
  * where the task names some, else whole. Written to `<task>/need/closure.ts` and checked against the
  * package's export as `--root export` checks it; run.mjs counts it as the bars' need.
  */
-async function emitNeed(id, t, registry, taskDir, keepMembers, pkgOf) {
-  const need = { root_name: t.root, shaved: t.entries ? { entries: t.entries } : "whole" };
-  const { found, candidates } = findRoot(registry, t.pkg, t.root, t.entries, undefined);
-  if (found === undefined) return { ...need, error: `no root named ${t.root} in the registry` };
-  need.root = found.root;
-  if (found.emitAs !== found.root) need.root_id = found.emitAs;
-  need.root_line = found.line;
-  need.root_candidates = candidates;
+async function emitNeed(id, t, registry, taskDir, sliceMembers, pkgOf) {
+  const names = t.calls ?? [t.root];
+  const need = { root_names: names, shaved: t.entries ? { entries: t.entries } : "whole" };
+  const found = [];
+  for (const name of names) {
+    const f = findRoot(registry, t.pkg, name, t.entries, undefined).found;
+    if (f === undefined) return { ...need, error: `no root named ${name} in the registry` };
+    found.push(f);
+  }
+  need.roots = found.map((f) => f.root);
+  need.root_lines = found.map((f) => f.line);
   const dir = join(taskDir, "need");
   mkdirSync(dir, { recursive: true });
   const e = yakcc(
     [
       "emit",
-      found.emitAs,
+      ...found.map((f) => f.emitAs),
       "--target",
       "ts",
       "-o",
       dir,
       "--registry",
       registry,
-      ...(keepMembers ? ["--keep-members"] : []),
+      ...(sliceMembers ? ["--slice-members"] : []),
     ],
     dir,
   );
@@ -809,7 +835,7 @@ async function emitNeed(id, t, registry, taskDir, keepMembers, pkgOf) {
     return { ...need, error: `emit failed (${e.status})` };
   installRuntime(dir);
   need.emitPath = relative(BENCH, closure);
-  need.entryFunction = t.root;
+  need.entryFunction = names[0];
   try {
     const mod = await import(`${pathToFileURL(runnable(closure)).href}?${Date.now()}`);
     need.check = await check(id, mod, pkgOf);
@@ -831,7 +857,7 @@ async function main() {
       tasks: { type: "string" },
       out: { type: "string" },
       reuse: { type: "boolean", default: false },
-      "keep-members": { type: "boolean", default: false },
+      "slice-members": { type: "boolean", default: false },
       root: { type: "string", default: "task" },
     },
   });
@@ -925,7 +951,7 @@ async function main() {
         taskDir,
         "--registry",
         registry,
-        ...(values["keep-members"] ? ["--keep-members"] : []),
+        ...(values["slice-members"] ? ["--slice-members"] : []),
       ],
       taskDir,
     );
@@ -972,11 +998,11 @@ async function main() {
         t,
         shaved.get(needKey).registry,
         taskDir,
-        values["keep-members"],
+        values["slice-members"],
         pkgOf,
       );
       console.log(
-        `  need: ${t.root}${record.need.error !== undefined ? ` ${record.need.error}` : ` root ${record.need.root}; check ${record.need.check.ok ? "PASS" : "FAIL"}`}`,
+        `  need: ${(t.calls ?? [t.root]).join(", ")}${record.need.error !== undefined ? ` ${record.need.error}` : ` roots ${record.need.roots.join(", ")}; check ${record.need.check.ok ? "PASS" : "FAIL"}`}`,
       );
     }
     manifest.tasks[id] = record;

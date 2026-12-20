@@ -468,8 +468,10 @@ const SOURCE_ENTRY = {
   "inc.mjs": "export function inc(x) {\n  return x + 1;\n}\nexport default inc;\n",
   "dec.mjs": 'export function dec(x) {\n  return x - 1;\n}\nexport const label = "unused";\n',
   "fx.mjs": "globalThis.__entryRan = (globalThis.__entryRan ?? 0) + 1;\nexport const on = true;\n",
-  "index.mjs": 'export * from "./inc.mjs";\nexport * from "./dec.mjs";\nexport * from "./fx.mjs";\n',
-  "twice.mjs": 'import { inc } from "./index.mjs";\nexport function twice(x) {\n  return inc(x * 2);\n}\n',
+  "index.mjs":
+    'export * from "./inc.mjs";\nexport * from "./dec.mjs";\nexport * from "./fx.mjs";\n',
+  "twice.mjs":
+    'import { inc } from "./index.mjs";\nexport function twice(x) {\n  return inc(x * 2);\n}\n',
 };
 
 const SOURCE_KEYS_USE = `"use strict";
@@ -1426,7 +1428,7 @@ const STEPS = [
     part: 2,
     issue: 2128,
     needs: ["init"],
-    what: "`yakcc emit` leaves out a class's method no reached code reads (DEC-EMIT-MEMBER-SLICE-001), keeps every member with `--keep-members`, and runs",
+    what: "`yakcc emit --slice-members` leaves out a class's method no reached code reads (DEC-EMIT-MEMBER-SLICE-001), keeps every member without the flag (the default), and runs",
     async run() {
       const dir = join(project, "src-members");
       mkdirSync(dir, { recursive: true });
@@ -1442,16 +1444,16 @@ const STEPS = [
       const root = rows.find((r) => r.name === "bump")?.graphRoot;
       if (!root) return { ok: false, detail: "bump has no root" };
       const out = join(project, "out-members");
-      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out, "--slice-members"]);
       if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
       if (!/left out 1 member\(s\) of Counter: double/.test(emitted.out))
         return { ok: false, detail: `no slice reported: ${tail(emitted.out, 2)}` };
       const text = readFileSync(join(out, "closure.ts"), "utf8");
       if (/double/.test(text)) return { ok: false, detail: "double is still written" };
       const whole = join(project, "out-members-whole");
-      const kept = yakcc(["emit", root, "--target", "ts", "-o", whole, "--keep-members"]);
+      const kept = yakcc(["emit", root, "--target", "ts", "-o", whole]);
       if (kept.code !== 0 || !/double/.test(readFileSync(join(whole, "closure.ts"), "utf8")))
-        return { ok: false, detail: "--keep-members did not keep double" };
+        return { ok: false, detail: "without --slice-members, double was not kept" };
       const ran = run(process.execPath, [
         "--input-type=module",
         "-e",
