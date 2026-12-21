@@ -1077,7 +1077,11 @@ function threeWay(e: ClangNode): ClangNode {
 }
 
 /** The longest string V8 makes: a declaration's JSON longer than this is not read whole. */
-const STRING_LIMIT = 0x1fffffe8;
+const STRING_LIMIT =
+  // (YAKCC_RAISE_STRING_LIMIT: lower, for a test to reach what is past it with a small unit.)
+  Number(process.env.YAKCC_RAISE_STRING_LIMIT) > 0
+    ? Number(process.env.YAKCC_RAISE_STRING_LIMIT)
+    : 0x1fffffe8;
 
 /** The node standing for an initializer too long to read (see oversizedDecl). */
 const OVERSIZED_INIT = "YkOversizedInitializer";
