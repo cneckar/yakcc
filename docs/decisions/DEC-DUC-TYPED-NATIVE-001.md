@@ -228,6 +228,14 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   double's rounding of one, so its truncation is the integer quotient; by zero, JavaScript's is
   Infinity or NaN, whose ToInt32 is 0, and so is the lowering's. B17 json: 1.2234G → 1.2219G
   instructions (`json_value`'s count of an object's members; the same output).
+- **A result returned from inside a loop is an integer where its returns are.** A `return` in a
+  loop is lifted as a carry that starts `undefined` and holds the result once one is returned;
+  the lowering makes `undefined` its slot's zero. As a source of an integer, `undefined` counts as
+  that zero, which is the same number held as an integer as it is held as a double, so a carry
+  whose other sources are integers is one. The function's `int` result is then returned as its
+  integer, not as a double and its ToInt32, as in the unit's own `memcmp`, inlined into
+  `json_key`, and every search loop that returns what it finds. B17 json: 1.2219G → 1.1392G
+  instructions (the same output).
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
