@@ -166,3 +166,25 @@ pnpm --filter @yakcc/shave... build && node bench/starter-pack/yield.mjs
 
 `draw.mjs` needs the npm registry's search. `yield.mjs` needs the registry for the tarballs, and
 keeps them in `bench/starter-pack/tmp/` (or `--work`).
+
+## From the pack to the seed
+
+The seed `yakcc init` installs in this release is the starter pack (the steward's decision on
+cneckar/yakcc#1667, 2026-12-21). The `starter-seed` workflow, run by hand, builds it and
+publishes it:
+
+1. `build-seed.mjs <out.sqlite>`, the recipe, writes the admitted atoms into an empty registry.
+   It is not written yet (#2348).
+2. `check-seed.mjs <registry.sqlite> [--max-mb <n>]` must pass before anything is published.
+   It checks three things:
+   - the root catalog is not empty;
+   - every catalogued root's package is one `list.json` took, at the version it pinned;
+   - the file is at most 64 MB, since `init` downloads it.
+3. The registry is published Brotli-compressed under an immutable release,
+   `starter-pack-<date>-<run id>`, with both sha256s. `packages/cli/src/seed-asset.ts` then pins
+   that tag. The pin changes only after `init`'s 90 s bar and the first-lookup bar have been
+   measured on the pack.
+
+```bash
+node bench/starter-pack/check-seed.mjs .yakcc/registry.sqlite
+```
