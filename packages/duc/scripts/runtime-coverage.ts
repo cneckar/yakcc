@@ -6,11 +6,20 @@
 // Node: a function called in a run whose stdout and exit status equal Node's is evidenced by that
 // run; one called only in runs that differ is not. Run from packages/duc after building:
 //   tsx scripts/runtime-coverage.ts <report.json> [entry ...]
-// With no entries it runs the native suite's runnable program fixtures and B17's programs. The
+// An entry that is a directory stands for its .js, .cjs and .mjs files. With no entries it runs the
+// native suite's runnable program fixtures and B17's programs. The
 // instrumented runtime takes a few minutes to build; each program then about a second (zod a
 // minute). Needs clang, llvm-as, llvm-link and ld.lld. Not run per change: on demand.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -151,7 +160,17 @@ interface Row {
 const [out, ...given] = process.argv.slice(2);
 if (out === undefined)
   throw new Error("usage: tsx scripts/runtime-coverage.ts <report.json> [entry ...]");
-const entries = given.length > 0 ? given.map((e) => resolve(e)) : defaultCorpus();
+const entries =
+  given.length > 0
+    ? given.flatMap((e) =>
+        statSync(e).isDirectory()
+          ? readdirSync(e)
+              .filter((f) => /\.[cm]?js$/.test(f))
+              .sort()
+              .map((f) => resolve(e, f))
+          : [resolve(e)],
+      )
+    : defaultCorpus();
 const work = mkdtempSync(join(tmpdir(), "yk-cov-rt-"));
 const stored = Object.keys(storedRuntime(TRIPLE, NOLIBC_CFLAGS)?.atoms ?? {}).sort();
 const evidence = new Map<string, string[]>();
