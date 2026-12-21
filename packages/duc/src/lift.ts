@@ -350,6 +350,8 @@ function normalizeJumps(
   }
   const braced = braceLoopBodies(sf);
   if (braced !== undefined) sf = reparse(braced);
+  const hoisted = forVarDeclaredBefore(sf);
+  if (hoisted !== undefined) sf = reparse(hoisted);
   for (let round = 0; round < 64; round++) {
     const text = perPassForBinding(sf);
     if (text === undefined) break;
@@ -732,6 +734,64 @@ function braceLoopBodies(sf: SourceFile): string | undefined {
   let text = sf.getFullText();
   for (const e of edits) text = text.slice(0, e.at) + e.text + text.slice(e.at);
   return text;
+}
+
+/**
+ * A `var` a `for` header declares, which a function in its scope reads (#2128: babel-traverse's
+ * `for (var _iterator = …, _isArray = …, _i = 0; ;)` read by `var _loop2 = function () { … }`), is
+ * declared before the loop: `for (var a = e; c; u) S` is `var a = e; for (; c; u) S`, the same
+ * program, since a `var` is the function's, not the loop's. The loop's carries then do not hold the
+ * name, and the function reads the scope's binding, as it reads any `var` it captures. A loop no
+ * function reads the names of is left as it is.
+ */
+function forVarDeclaredBefore(sf: SourceFile): string | undefined {
+  const text = sf.getFullText();
+  const edits: { from: number; to: number; text: string }[] = [];
+  for (const loop of descendantsOfKind(sf, SyntaxKind.ForStatement)) {
+    const init = loop.getInitializer();
+    if (init === undefined || !Node.isVariableDeclarationList(init)) continue;
+    if (init.getDeclarationKind() !== "var") continue;
+    const names = new Set(init.getDeclarations().flatMap((d) => patternNames(d.getNameNode())));
+    // The scope `var` binds in: the nearest function around the loop, or the file.
+    const scope: Node = loop.getFirstAncestor((a) => isFunctionLikeNode(a)) ?? sf;
+    const captured = scope
+      .getDescendants()
+      .some(
+        (fn) =>
+          fn !== scope &&
+          (isFunctionLikeNode(fn) || Node.isClassStaticBlockDeclaration(fn)) &&
+          fn.getDescendantsOfKind(SyntaxKind.Identifier).some((id) => names.has(id.getText())),
+      );
+    if (!captured) continue;
+    // The statement it is, past its labels, and whether a statement can stand before it there.
+    let statement: Node = loop;
+    while (Node.isLabeledStatement(statement.getParent())) statement = statement.getParentOrThrow();
+    const parent = statement.getParent();
+    const inList =
+      parent !== undefined &&
+      (Node.isBlock(parent) ||
+        Node.isSourceFile(parent) ||
+        Node.isCaseClause(parent) ||
+        Node.isDefaultClause(parent) ||
+        Node.isModuleBlock(parent));
+    const declaration = `${init.getText()};`;
+    edits.push({ from: init.getStart(), to: init.getEnd(), text: "" });
+    if (inList)
+      edits.push({ from: statement.getStart(), to: statement.getStart(), text: `${declaration} ` });
+    else {
+      edits.push({
+        from: statement.getStart(),
+        to: statement.getStart(),
+        text: `{ ${declaration} `,
+      });
+      edits.push({ from: statement.getEnd(), to: statement.getEnd(), text: " }" });
+    }
+  }
+  if (edits.length === 0) return undefined;
+  let out = text;
+  for (const e of edits.sort((a, b) => b.from - a.from || b.to - a.to))
+    out = out.slice(0, e.from) + e.text + out.slice(e.to);
+  return out;
 }
 
 /**

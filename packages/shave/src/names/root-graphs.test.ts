@@ -558,6 +558,46 @@ function lastDigit(n: number): number {
   });
 });
 
+describe("a `var` in a block or a loop's header, read by another statement (#2128: babel-traverse)", () => {
+  it("keeps the module whole; one only its own statement reads still splits", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-nested-var-"));
+    try {
+      const files: Record<string, string> = {
+        "loop.js": [
+          "var _loop = function _loop() { return _isArray ? _i : -1; };",
+          "for (var _it = [1], _isArray = Array.isArray(_it), _i = 0; _i < 1; _i++) { _loop(); }",
+          "module.exports = _loop;",
+          "",
+        ].join("\n"),
+        "local.js": [
+          "var total = 0;",
+          "for (var i = 0; i < 3; i++) { total += i; }",
+          "module.exports = function sum() { return total; };",
+          "",
+        ].join("\n"),
+      };
+      for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
+      const sources = Object.entries(files).map(([file, source]) => ({
+        file,
+        path: join(dir, file),
+        source,
+      }));
+      const mods = moduleImplementations("nv@1.0.0", sources, dir, { split: true });
+      const recordOf = (file: string) =>
+        JSON.parse(mods.find((x) => x.file === file)?.record.record ?? "{}") as {
+          statements: { kind: string; declares: string[] }[];
+        };
+      // Stored whole: one statement of the module, declaring its names.
+      expect(recordOf("loop.js").statements).toHaveLength(1);
+      expect(mods.find((x) => x.file === "loop.js")?.parts).toBeUndefined();
+      // `i` is read by its own loop only: the module still splits.
+      expect(mods.find((x) => x.file === "local.js")?.parts?.length).toBeGreaterThan(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 300_000);
+});
+
 describe("a module split into its statements (#1958)", () => {
   const dir = mkdtempSync(join(tmpdir(), "yakcc-split-"));
   const files: Record<string, string> = {
