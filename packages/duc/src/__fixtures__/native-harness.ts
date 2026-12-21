@@ -57,6 +57,46 @@ function targetOf(target: string): Target {
   };
 }
 
+/**
+ * A C program linked against the native runtime for `target` with no C library (#2225), clang's
+ * compile of yk.c or the shaved one, and run (under QEMU off x86-64): what it prints.
+ */
+export function runCWithRuntime(
+  target: string,
+  dir: string,
+  source: string,
+  shaved: boolean,
+): { stdout: string; status: number | null } {
+  const tag = `${target}-${shaved ? "shaved" : "compiled"}`;
+  const rt = join(dir, `rt-${tag}.o`);
+  writeFileSync(rt, compileRuntime({ target, cflags: NOLIBC_CFLAGS, shaved }));
+  const c = join(dir, `c-${tag}.c`);
+  writeFileSync(c, source);
+  const exe = join(dir, `c-${tag}`);
+  const t = targetOf(target);
+  const link = spawnSync(
+    t.cc,
+    [
+      ...t.link,
+      ...NOLIBC_CFLAGS,
+      "-nostdlib",
+      "-static",
+      "-no-pie",
+      ...libgccFlags(target),
+      c,
+      rt,
+      "-lgcc",
+      "-o",
+      exe,
+    ],
+    { encoding: "utf8" },
+  );
+  if (link.status !== 0) throw new Error(`linking ${tag}: ${link.stderr}`);
+  const [cmd, args] = t.run(exe);
+  const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 60_000 });
+  return { stdout: r.stdout, status: r.status };
+}
+
 /** Whether the tools to build and run a target's harness are here. */
 export function canRun(target: string): boolean {
   if (!has("llc") || !has("clang")) return false;
@@ -220,8 +260,9 @@ size_t strlen(const char *); int strcmp(const char *, const char *);
 void *memcpy(void *, const void *, size_t); void *memset(void *, int, size_t);
 void *malloc(size_t); void free(void *); void exit(int); void abort(void);
 /* printf and fprintf here, on fputc: %s %c %d %u %llu and %%, the ones these harnesses use. Not the
-   runtime's: the shaved runtime exports no variadic function and reads no C caller's va_list yet
-   (#2225). Any other conversion is written as "<bad format>", so a test sees it. */
+   runtime's, so that what a harness prints does not depend on the runtime it tests (#2225 gave the
+   shaved runtime's variadic functions their C entry points). Any other conversion is written as
+   "<bad format>", so a test sees it. */
 static void __attribute__((unused)) h_digits(FILE *f, unsigned long long u, int neg) {
   char d[24];
   int n = 0;

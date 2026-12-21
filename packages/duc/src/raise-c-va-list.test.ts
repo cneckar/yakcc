@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Variable arguments on each target's `va_list` (#2153): x86-64's is an array whose element holds
- * the cursor, riscv's a pointer that is the cursor itself, aarch64's a record of 32 bytes. The
- * raised pack is the same on every target (8-byte slots at `__va`); only where the list keeps its
- * cursor differs. va_start, va_arg, va_copy and a list passed on to a function each equal the C
- * compiled natively, raised and lowered.
+ * Variable arguments on each target's `va_list` (#2153, #2225): the raised list is the target's
+ * own, read as the target reads it (raise-c's VaModel): x86-64's `__va_list_tag` with its register
+ * save area, aarch64's 32-byte record, riscv64's 8-byte slots, 32-bit arm's 4-byte slots. va_start,
+ * va_arg, va_copy and a list passed on to a function each equal the C compiled natively, raised and
+ * lowered.
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -69,23 +69,43 @@ describe.skipIf(!hasClang)("raise: va_list on each target", () => {
   const exe = join(work, "va");
   execFileSync("clang", ["-O0", file, driver, "-o", exe]);
   const want = execFileSync(exe, { encoding: "utf8" }).trim().split("\n");
+  // 32-bit arm's own answers (its long is 32 bits), compiled for it and run under QEMU, where
+  // the cross compiler and QEMU are installed (the nightly's native jobs install both).
+  const wantArm = (() => {
+    try {
+      const armExe = join(work, "va-arm");
+      execFileSync("arm-linux-gnueabihf-gcc", ["-O0", "-static", file, driver, "-o", armExe]);
+      return execFileSync("qemu-arm", [armExe], { encoding: "utf8" }).trim().split("\n");
+    } catch {
+      return undefined;
+    }
+  })();
 
-  for (const target of ["x86_64-linux-gnu", "riscv64-linux-gnu", "aarch64-linux-gnu"])
-    it(`equals the C compiled natively, raised for ${target}`, () => {
-      const unit = shaveCUnit(
-        file,
-        ["t"],
-        [`--target=${target}`, "-ffreestanding"],
-        "clang",
-        "va.c",
-      );
-      expect([...unit.refused]).toEqual([]);
-      for (const lowered of [false, true]) {
-        const env = link(unit.atoms, lowered, createCMemory(), [unit]);
-        expect(
-          CASES.map((c) => String(env.t?.(...c))),
-          lowered ? "lowered" : "raised",
-        ).toEqual(want);
-      }
-    }, 120_000);
+  for (const target of [
+    "x86_64-linux-gnu",
+    "riscv64-linux-gnu",
+    "aarch64-linux-gnu",
+    "arm-linux-gnueabihf",
+  ])
+    it.skipIf(target.startsWith("arm") && wantArm === undefined)(
+      `equals the C compiled natively, raised for ${target}`,
+      () => {
+        const unit = shaveCUnit(
+          file,
+          ["t"],
+          [`--target=${target}`, "-ffreestanding"],
+          "clang",
+          "va.c",
+        );
+        expect([...unit.refused]).toEqual([]);
+        for (const lowered of [false, true]) {
+          const env = link(unit.atoms, lowered, createCMemory(), [unit]);
+          expect(
+            CASES.map((c) => String(env.t?.(...c))),
+            lowered ? "lowered" : "raised",
+          ).toEqual(target.startsWith("arm") ? wantArm : want);
+        }
+      },
+      120_000,
+    );
 });

@@ -186,6 +186,74 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(d.undefinedSymbols.split("\n").map((l) => l.trim())).toEqual(["U yk_sys"]);
   }, 120_000);
 
+  it("gives a variadic definition its C entry point: the C caller's va_list, read as the target reads it", () => {
+    const dir = join(work, "variadic");
+    execFileSync("mkdir", ["-p", dir]);
+    const file = here("./__fixtures__/c/freestanding-variadic.c");
+    const r = raise({ kind: "c", files: [file], args: ["-std=c11"] });
+    expect(r.refused).toEqual([]);
+    const m = emitFreestandingC(
+      new Map(
+        r.functions.map((f): [string, RaisedCAtom] => [
+          f.name,
+          { source: f.typescript, signature: f.signature, calls: f.calls },
+        ]),
+      ),
+      r.statics,
+    );
+    expect([...m.refused]).toEqual([]);
+    // The entry point is C's variadic definition, and makes the list it passes on.
+    expect(m.ir).toMatch(/define i64 @"vsum"\(ptr %p0, \.\.\.\)/);
+    expect(m.ir).toContain("call void @llvm.va_start(ptr %va)");
+    writeFileSync(join(dir, "m.ll"), m.ir);
+    // Past the registers: x86-64 passes six integers and eight doubles in registers, the rest on
+    // the stack; mixed, so that each kind runs out at a different argument.
+    const calls = [
+      'vsum("i", 5)',
+      'vsum("iiiiiiii", 1, -2, 3, -4, 5, -6, 7, -8)',
+      'vsum("dddddddddd", 0.5, 1.5, -2.25, 3.0, 4.125, -5.5, 6.0, 7.75, 8.5, -9.0)',
+      'vsum("idlpidlpidlpidlp", 1, 0.25, 1ll << 40, &g, -2, 1.5, -3ll, &g, 3, -0.75, 77ll, &g, 4, 2.0, -(1ll << 35), &g)',
+      'vsum("lllllllll", 1ll, 2ll, 3ll, 4ll, 5ll, 6ll, 7ll, 8ll, 9ll)',
+      'vtwice("dididididididididi", 1.0, 1, 2.0, 2, 3.0, 3, 4.0, 4, 5.0, 5, 6.0, 6, 7.0, 7, 8.0, 8, 9.0, 9)',
+      'list("ipdl", 3, &g, -1.5, 1ll << 50)',
+      'list("iiiiiiiddddddddddi", 1, 2, 3, 4, 5, 6, 7, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11)',
+      "(int64_t)dsum(12, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.5)",
+      "inside(4, 0.75)",
+      "inside(-100, -3.5)",
+    ];
+    const driver = join(dir, "driver.c");
+    writeFileSync(
+      driver,
+      [
+        "#include <stdarg.h>",
+        "#include <stdint.h>",
+        "#include <stdio.h>",
+        "int64_t vsum(const char *, ...);",
+        "int64_t vtwice(const char *, ...);",
+        "int64_t vtake(const char *, va_list);",
+        "double dsum(int, ...);",
+        "int64_t inside(int, double);",
+        "static int g = 42;",
+        "static int64_t list(const char *t, ...) { va_list ap; va_start(ap, t); int64_t s = vtake(t, ap); va_end(ap); return s; }",
+        "int main(void) {",
+        ...calls.map((c) => `  printf("%lld\\n", (long long)(${c}));`),
+        "  return 0;",
+        "}",
+      ].join("\n"),
+    );
+    const orig = join(dir, "orig");
+    const low = join(dir, "low");
+    const obj = join(dir, "m.o");
+    execFileSync("clang", ["-O0", "-std=c11", driver, file, "-o", orig]);
+    execFileSync("clang", ["-O2", "-c", "-x", "ir", join(dir, "m.ll"), "-o", obj], {
+      stdio: "ignore",
+    });
+    execFileSync("clang", ["-O0", "-std=c11", driver, obj, "-o", low]);
+    const expected = execFileSync(orig, { encoding: "utf8" }).trim().split("\n");
+    expect(expected).toHaveLength(calls.length);
+    expect(execFileSync(low, { encoding: "utf8" }).trim().split("\n")).toEqual(expected);
+  }, 120_000);
+
   it("calls through a function pointer and an external at C's calling convention, by their signatures", () => {
     const d = differential("calls", here("./__fixtures__/c/freestanding-calls.c"), [
       here("./__fixtures__/c/freestanding-calls-stub.c"),
