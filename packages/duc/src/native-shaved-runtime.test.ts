@@ -58,6 +58,11 @@ const PROGRAMS: readonly { src: string; calls: unknown[][] }[] = [
     src: "export function f(k) { const t = (g) => { try { return String(g()); } catch (e) { return e.name; } }; const o = (p) => ({ [Symbol.toPrimitive]: p, valueOf() { return 7; }, toString() { return 's'; } }); return [1, 'x', {}, null, undefined].map((p) => [t(() => +o(p)), t(() => `${o(p)}`), t(() => o(p) + k)].join(',')).concat([t(() => +o(() => 42)), t(() => `${o((h) => h)}`)]); }",
     calls: [[1], [2.5]],
   },
+  // An object whose valueOf and toString give no primitive (or with no prototype) throws a TypeError, as Node does.
+  {
+    src: "export function f(k) { const t = (g) => { try { return String(g()); } catch (e) { return e.name + ': ' + e.message; } }; const os = [{ valueOf: {}, toString: {} }, { valueOf() { return {}; }, toString() { return {}; } }, { toString: null }, Object.create(null), { __proto__: null, toString() { return 'q'; } }, { valueOf() { return {}; } }, {}]; return os.map((o) => [t(() => +o), t(() => `${o}`), t(() => o + k), t(() => BigInt.asIntN(0, o)).split(':')[0]].join('|')); }",
+    calls: [[1], [2.5]],
+  },
 ];
 
 describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", () => {
