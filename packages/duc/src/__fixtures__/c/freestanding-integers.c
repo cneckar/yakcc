@@ -230,3 +230,11 @@ unsigned skip_spaces(int n) {
   }
   return i;
 }
+// An address and a 64-bit count made numbers: each a uint64_t that fits 64 bits, converted by the
+// hardware's unsigned conversion rather than a 128-bit integer's arithmetic.
+unsigned addr_number(int n) {
+  uint64_t cells[4] = {0};
+  double a = (double)(uintptr_t)&cells[n & 3];
+  double c = (double)((uint64_t)(unsigned)n * 0x9E3779B97F4A7C15ull);
+  return (unsigned)(a - (double)(uintptr_t)cells) + (unsigned)(c / 1e12);
+}
