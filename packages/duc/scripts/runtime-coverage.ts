@@ -21,7 +21,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lowerRecord } from "../src/build.js";
 import { emitFreestandingC } from "../src/emit-llvm-c.js";
@@ -154,6 +154,8 @@ interface Row {
   status?: number | null;
   nodeStatus?: number | null;
   called?: number;
+  /** For a run that differs, its stderr's first line, or the signal that ended it. */
+  why?: string;
   error?: string;
 }
 
@@ -184,15 +186,20 @@ try {
     const row: Row = { program };
     const cwd = dirname(entry);
     const coverage = join(cwd, "yk-cov.bin");
+    // One executable at a time: each links the whole runtime, 15 to 45 MB.
+    const exe = join(work, "program");
     try {
-      const exe = join(work, basename(entry).replace(/\W/g, "_"));
       buildCovered(entry, exe, runtime);
       const node = spawnSync("node", [entry], { cwd, encoding: "utf8", timeout: 120_000 });
       rmSync(coverage, { force: true });
-      const native = spawnSync(exe, [], { cwd, encoding: "utf8", timeout: 300_000 });
+      const native = spawnSync(exe, [], { cwd, encoding: "utf8", timeout: 120_000 });
       row.same = node.stdout === native.stdout && node.status === native.status;
       row.status = native.status;
       row.nodeStatus = node.status;
+      if (!row.same) {
+        const line = native.stderr.split("\n").find((l) => l.trim() !== "");
+        row.why = native.signal ?? line?.slice(0, 300) ?? "stdout differs";
+      }
       const names = existsSync(coverage) ? called(exe, coverage) : new Set<string>();
       const hit = stored.filter((n) => names.has(n));
       row.called = hit.length;
@@ -201,6 +208,7 @@ try {
       row.error = String(err).slice(0, 500);
     } finally {
       rmSync(coverage, { force: true });
+      rmSync(exe, { force: true });
     }
     rows.push(row);
     console.error(JSON.stringify(row));
