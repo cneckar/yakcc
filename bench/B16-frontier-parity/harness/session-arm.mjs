@@ -103,6 +103,31 @@ let spent = [...done.values()].reduce((s, r) => s + (r.dollars ?? 0), 0);
 const todo = plan.filter((p) => !done.has(`${p.task.id}|${p.seed}`));
 console.log(`${todo.length} of ${plan.length} sessions to run; $${spent.toFixed(3)} spent so far`);
 
+/** The yakcc calls of one session's stream-json, appended to the run's calls.jsonl. */
+function keepCalls(out, taskId, seed) {
+  const uses = new Map();
+  const calls = [];
+  for (const line of String(out).split("\n")) {
+    let m;
+    try {
+      m = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    for (const b of m?.message?.content ?? []) {
+      if (b.type === "tool_use" && String(b.name).startsWith("mcp__yakcc__")) uses.set(b.id, b);
+      if (b.type === "tool_result" && uses.has(b.tool_use_id)) {
+        const u = uses.get(b.tool_use_id);
+        const text = Array.isArray(b.content)
+          ? b.content.map((c) => c.text ?? "").join("")
+          : String(b.content ?? "");
+        calls.push({ tool: u.name.slice("mcp__yakcc__".length), input: u.input, answer: text.slice(0, 4000) });
+      }
+    }
+  }
+  appendFileSync(join(dirname(out), "calls.jsonl"), `${JSON.stringify({ task: taskId, seed, calls })}\n`);
+}
+
 async function session({ seed, task }) {
   const dir = mkdtempSync(join(tmpdir(), `b16g-${task.id}-`));
   try {
@@ -114,6 +139,9 @@ async function session({ seed, task }) {
       { cwd: dir },
     );
     const s = readStream(r.out);
+    // B16_KEEP_CALLS (#2347): each yakcc tool call's input and answer, beside the rows, to read
+    // what a lookup was asked and what it said.
+    if (process.env.B16_KEEP_CALLS) keepCalls(r.out, task.id, seed);
     const file = join(dir, SOLUTION_FILE);
     const code = existsSync(file) ? readFileSync(file, "utf8") : null;
     const score =
