@@ -917,18 +917,52 @@ function mergedImports(lines: readonly string[]): string[] {
 }
 
 /**
+ * A module's own declaration of `exports` or `module` at its top level: in CommonJS that is a `var`
+ * of the wrapper's parameter, the same binding (a `let` or `const` of it is Node's SyntaxError), so
+ * `var exports = module.exports = f` assigns the wrapper's `exports` (core-js's `_for-of.js`, #2128).
+ * Its declaration line is dropped and its writes are the loader's binding's. Declared any other way
+ * at its top level (a function of the name), or declaring `require`, it is refused as before.
+ */
+function wrapperDeclared(
+  name: string,
+  text: string,
+  declares: readonly string[],
+): { text: string; declares: readonly string[] } {
+  const own: readonly string[] = declares.filter((n) => n === "module" || n === "exports");
+  const lines = text.split("\n").flatMap((line) => {
+    const m = /^let ([\w$]+(?:, [\w$]+)*);$/.exec(line);
+    if (m === null) return [line];
+    const kept = (m[1] as string).split(", ").filter((n) => !own.includes(n));
+    return kept.length > 0 ? [`let ${kept.join(", ")};`] : [];
+  });
+  const wrapper = declares.find(
+    (n) =>
+      n === "require" ||
+      ((n === "module" || n === "exports") &&
+        lines.some((l) => new RegExp(`^(?:let|const|var|class|function\\*?)\\s+${n}\\b`).test(l))),
+  );
+  if (wrapper !== undefined)
+    throw new ClosureEmitError(
+      "ts",
+      `${name} declares ${wrapper}, the CommonJS wrapper's own name`,
+    );
+  return { text: lines.join("\n"), declares: declares.filter((n) => !own.includes(n)) };
+}
+
+/**
  * A CommonJS module of its own, in TypeScript (#1651): a function that runs it once (its `module`,
  * `exports` and `require` its own; a `require` the closure's module it names), and gives its module
  * object and its bindings, read live by name. A cycle reads the exports so far, as Node's does.
  */
 function loaderText(
   name: string,
-  text: string,
-  declares: readonly string[],
+  source: string,
+  declared: readonly string[],
   module: NonNullable<ClosureAtom["module"]>,
   readable: ReadonlySet<string>,
   cells: ReadonlySet<string> = new Set(),
 ): string {
+  const { text, declares } = wrapperDeclared(name, source, declared);
   const { requires } = module;
   const imports = module.imports ?? [];
   // Its names, read live by name: those it declares (`default` under the emitter's own name, as
@@ -939,14 +973,7 @@ function loaderText(
   if (reserved !== undefined)
     throw new ClosureEmitError("ts", `${name} declares ${reserved}, a name the loader reserves`);
   // The module runs in its loader itself (#1958), as in a function of its own (the shave refuses
-  // a top-level `return`). A module declaring a name of the wrapper is refused: Node's
-  // `var exports` is the wrapper's own binding, which a declaration here (a `let`) is not.
-  const wrapper = names.find((n) => n === "module" || n === "exports" || n === "require");
-  if (wrapper !== undefined)
-    throw new ClosureEmitError(
-      "ts",
-      `${name} declares ${wrapper}, the CommonJS wrapper's own name`,
-    );
+  // a top-level `return`): its own `var exports` is the loader's (wrapperDeclared).
   // A getter for each name read from outside the module (#1958): one nothing reads is not made.
   // A cell-held name is bound to its cell (withCells): its getter reads the cell's value (#2022).
   const getters = names
@@ -1074,22 +1101,17 @@ const requireText =
  */
 function hoistedText(
   name: string,
-  text: string,
-  declares: readonly string[],
+  source: string,
+  declared: readonly string[],
   readable: ReadonlySet<string>,
   cells: ReadonlySet<string>,
   written: ReadonlySet<string>,
   prelude: readonly string[] = [],
 ): string {
-  const reserved = declares.find((n) => n.startsWith("__yk_"));
+  const reserved = declared.find((n) => n.startsWith("__yk_"));
   if (reserved !== undefined)
     throw new ClosureEmitError("ts", `${name} declares ${reserved}, a name the loader reserves`);
-  const wrapper = declares.find((n) => n === "module" || n === "exports" || n === "require");
-  if (wrapper !== undefined)
-    throw new ClosureEmitError(
-      "ts",
-      `${name} declares ${wrapper}, the CommonJS wrapper's own name`,
-    );
+  const { text, declares } = wrapperDeclared(name, source, declared);
   // Its code, its strings' contents left out (lodash's template source holds `"var __t"`).
   const code = text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
   // A `var` would be the file's, not the block's.

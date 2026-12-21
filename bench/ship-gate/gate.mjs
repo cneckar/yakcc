@@ -608,6 +608,32 @@ const SOURCE_DIRNAME = {
   "parts/b.js": "module.exports = 2;\n",
 };
 
+/**
+ * A CommonJS module that declares `exports` (core-js's `_for-of.js`, #2128): `var exports =
+ * module.exports = f` is the wrapper's own binding, and a write through it is its module's exports.
+ */
+const SOURCE_VAR_EXPORTS = {
+  "forof.js": [
+    "var BREAK = {};",
+    "var exports = module.exports = function (list, fn) {",
+    "  for (var i = 0; i < list.length; i++) if (fn(list[i]) === BREAK) return BREAK;",
+    "};",
+    "exports.BREAK = BREAK;",
+    "",
+  ].join("\n"),
+  "index.js": [
+    '"use strict";',
+    'var forOf = require("./forof");',
+    "function firstOver(list, n) {",
+    "  var found;",
+    "  forOf(list, function (x) { if (x > n) { found = x; return forOf.BREAK; } });",
+    "  return found;",
+    "}",
+    "exports.firstOver = firstOver;",
+    "",
+  ].join("\n"),
+};
+
 const SOURCE_BABEL_ENTRY = {
   "lib/isA.js": BABEL_LIB("isA", 'return s === "a";'),
   // What the held-out census kept (#2128): the exports chain, `new Set` and `Object.keys` on
@@ -1778,6 +1804,129 @@ const STEPS = [
       return {
         ok: emitted.code !== 0 && /reads __dirname, its source file's directory/.test(emitted.out),
         detail: `exit ${emitted.code}: ${tail(emitted.out, 1)}`,
+      };
+    },
+  },
+  {
+    id: "emit-babel-preset",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a Babel-compiled package whose default export is an object literal of data (a preset's `{ plugins: [...] }`, reading an interop-required module) names it after its file, emits it, and gives the same value",
+    async run() {
+      const dir = join(project, "src-bpre");
+      const files = {
+        ...SOURCE_BABEL_DEFAULT,
+        "package.json": JSON.stringify({ name: "bpre", version: "1.0.0", main: "lib/preset.js" }),
+        "lib/preset.js": [
+          '"use strict";',
+          "exports.__esModule = true;",
+          'var _step = require("./step");',
+          "var _step2 = _interopRequireDefault(_step);",
+          "function _interopRequireDefault(obj) { return obj && obj.__esModule ? obj : { default: obj }; }",
+          "exports.default = { plugins: [_step2.default], env: { test: { plugins: [] } } };",
+          'module.exports = exports["default"];',
+          "",
+        ].join("\n"),
+      };
+      for (const [f, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), text);
+      }
+      const shaved = yakcc(["shave", "src-bpre", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "bpre@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib/preset.js#preset")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib/preset.js#preset" };
+      const out = join(project, "out-bpre");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.preset.plugins[0](21), JSON.stringify(m.preset.env));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === '42 {"test":{"plugins":[]}}',
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "shave-no-root-reason",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc shave` of a package whose entry exports no root says why (a bundler's bootstrap: one wrapper call) instead of counting nothing",
+    async run() {
+      const dir = join(project, "src-bundle");
+      mkdirSync(join(dir, "dist"), { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "bundled", version: "1.0.0", main: "dist/index.js" }),
+      );
+      writeFileSync(
+        join(dir, "dist", "index.js"),
+        [
+          "(() => {",
+          '  "use strict";',
+          "  var __modules__ = { a(m) { m.exports = function twice(n) { return n * 2; }; } };",
+          "  var cache = {};",
+          "  function load(id) { var m = cache[id] = { exports: {} }; __modules__[id](m); return m.exports; }",
+          '  module.exports = load("a");',
+          "})();",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-bundle", "--offline"], { timeout: 900_000 });
+      const line = shaved.out.split("\n").find((l) => l.includes("no exported root in"));
+      return {
+        ok:
+          shaved.code === 0 &&
+          line !== undefined &&
+          line.includes("dist/index.js") &&
+          line.includes("one call of a function written there"),
+        detail: line?.trim() ?? tail(shaved.out, 3),
+      };
+    },
+  },
+  {
+    id: "emit-var-exports",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function that requires a CommonJS module declaring `exports` (`var exports = module.exports = f`, the wrapper's own binding; modules stored as their statements) writes the module's exports through it, and runs",
+    async run() {
+      const dir = join(project, "src-varexp");
+      mkdirSync(dir, { recursive: true });
+      for (const [f, text] of Object.entries(SOURCE_VAR_EXPORTS)) writeFileSync(join(dir, f), text);
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-varexp", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-varexp", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "firstOver")?.graphRoot;
+      if (!root) return { ok: false, detail: "firstOver has no root" };
+      const out = join(project, "out-varexp");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.firstOver([1, 5, 9], 4), m.firstOver([1, 2], 4));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "5 undefined",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
   },

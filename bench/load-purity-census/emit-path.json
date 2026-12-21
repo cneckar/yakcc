@@ -129,8 +129,7 @@
   },
   {
     "package": "@babel/polyfill@7.12.1",
-    "dependencies": 2,
-    "verdict": "no root the package exposes in its entry"
+    "verdict": "out of scope: the entry exports nothing; its use is its load"
   },
   {
     "package": "babel-plugin-transform-class-properties@6.24.1",

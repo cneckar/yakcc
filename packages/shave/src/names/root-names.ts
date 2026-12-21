@@ -43,9 +43,12 @@ import { ts } from "ts-morph";
  * format`, date-fns) exports every name in it, and an exported value's closure is what the
  * expression computing it reaches (lodash's `camelCase = createCompounder(…)`). 6 (#2128): Babel's
  * anonymous `exports.default = function …` is named after its function or its file, as `export
- * default function` is, not `default`, which no binding can be (its root had no graph of its own).
+ * default function` is, not `default`, which no binding can be (its root had no graph of its own);
+ * and Babel's trailer `var _default = exports.default = loader` exports `loader`. 7 (#2128): Babel's
+ * `exports.default = { … }` of plain data (a preset's `{ plugins: [...] }`) is a value named after
+ * its file.
  */
-export const NAMES_VERSION = 6;
+export const NAMES_VERSION = 7;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -151,7 +154,8 @@ type DefNode =
   | ts.VariableDeclaration
   | ts.FunctionExpression
   | ts.ArrowFunction
-  | ts.ClassExpression;
+  | ts.ClassExpression
+  | ts.ObjectLiteralExpression;
 
 interface ParsedFile {
   readonly file: string;
@@ -282,6 +286,23 @@ function parseFile(absPath: string, file: string): ParsedFile {
         }
         const name = d.name.text;
         const init = d.initializer;
+        // Babel's trailer `var _default = exports.default = loader` (NAMES_VERSION 6): each
+        // `exports.k` of the chain exports its last value, as a statement's chain does.
+        if (init && ts.isBinaryExpression(init)) {
+          let rhs: ts.Expression = init;
+          const targets: string[] = [];
+          while (
+            ts.isBinaryExpression(rhs) &&
+            rhs.operatorToken.kind === ts.SyntaxKind.EqualsToken
+          ) {
+            targets.push(rhs.left.getText(sf));
+            rhs = rhs.right;
+          }
+          for (const lhs of targets) {
+            const m = /^(?:module\.)?exports(?:\.(\w+))?$/.exec(lhs);
+            if (m && ts.isIdentifier(rhs)) exportsMap.set(m[1] ?? "default", rhs.text);
+          }
+        }
         if (init && isRequire(init)) addImport(name, requireSpec(init), "*");
         else if (
           init &&
@@ -344,6 +365,10 @@ function parseFile(absPath: string, file: string): ParsedFile {
             st,
             m[1] ?? "default",
           );
+        // Babel's `exports.default = { … }`, an object literal of data as the default export (a
+        // preset's `{ presets: […], plugins: […] }`): a value named after its file (NAMES_VERSION 7).
+        if (m?.[1] === "default" && ts.isObjectLiteralExpression(rhs) && plainObject(rhs))
+          define(stem, rhs, st, "default");
         if (m && !m[1] && ts.isObjectLiteralExpression(rhs))
           for (const p of rhs.properties) {
             if (ts.isShorthandPropertyAssignment(p)) exportsMap.set(p.name.text, p.name.text);
@@ -400,6 +425,14 @@ function parseFile(absPath: string, file: string): ParsedFile {
     ),
   };
 }
+
+/** An object literal of plain properties: no method, accessor, spread or computed key. */
+const plainObject = (o: ts.ObjectLiteralExpression): boolean =>
+  o.properties.every(
+    (p) =>
+      (ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name)) ||
+      ts.isShorthandPropertyAssignment(p),
+  );
 
 const isFnLike = (n: ts.Node): n is ts.FunctionExpression | ts.ArrowFunction | ts.ClassExpression =>
   ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isClassExpression(n);
@@ -924,6 +957,49 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
 }
 
 /** The fields a rendering includes. */
+/**
+ * Why a package's entry gives no root, from its text (#2128: a shave that names nothing says why,
+ * not nothing). In order: it exports nothing (its use is what it does as it loads, a polyfill); its
+ * top level is one call of a function it writes there (a bundler's bootstrap, an IIFE), inside which
+ * the shave names no definition; or what it exports is no function or named value.
+ */
+export function noRootReason(source: string): string {
+  const sf = ts.createSourceFile("entry.js", source, ts.ScriptTarget.Latest, true);
+  let exportsSomething = false;
+  const visit = (n: ts.Node): void => {
+    if (exportsSomething) return;
+    if (
+      (ts.isIdentifier(n) && (n.text === "exports" || n.text === "module")) ||
+      n.kind === ts.SyntaxKind.ExportKeyword
+    ) {
+      exportsSomething = true;
+      return;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  if (!exportsSomething)
+    return "it exports nothing: its use is what it does as it loads (a polyfill, say)";
+  const statements = sf.statements.filter(
+    (st) => !(ts.isExpressionStatement(st) && ts.isStringLiteral(st.expression)),
+  );
+  const wrapperCall = (st: ts.Statement): boolean => {
+    if (!ts.isExpressionStatement(st)) return false;
+    let e: ts.Expression = st.expression;
+    while (ts.isParenthesizedExpression(e) || ts.isPrefixUnaryExpression(e))
+      e = ts.isParenthesizedExpression(e) ? e.expression : e.operand;
+    if (!ts.isCallExpression(e)) return false;
+    let callee: ts.Expression = e.expression;
+    while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
+    return [callee, ...e.arguments].some(
+      (f) => ts.isFunctionExpression(f) || ts.isArrowFunction(f),
+    );
+  };
+  if (statements.length > 0 && statements.every(wrapperCall))
+    return "its top level is one call of a function written there (a bundler's bootstrap or an IIFE), and the shave names no definition inside it";
+  return "what it exports is no function or named value the shave names (an object literal, say)";
+}
+
 export const NAME_FIELDS = [
   "identity",
   "signature",

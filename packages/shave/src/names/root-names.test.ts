@@ -6,7 +6,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { graphIdentity, liftAtom } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
-import { NAMES_VERSION, namePackage, nodeBuiltin, renderName, words } from "./root-names.js";
+import {
+  NAMES_VERSION,
+  namePackage,
+  noRootReason,
+  nodeBuiltin,
+  renderName,
+  words,
+} from "./root-names.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CSV = join(here, "..", "__fixtures__", "module-graph", "csv-parse-6.2.1");
@@ -229,5 +236,66 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
     expect(names.find((n) => n.id === "plugin.js#plugin")?.exported).toBe(true);
     // `default` binds nothing: no root is named so.
     expect(names.find((n) => n.name === "default")).toBeUndefined();
+  });
+
+  it("Babel's trailer `var _default = exports.default = loader` exports `loader` (NAMES_VERSION 6)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-babel-trailer-"));
+    writeFileSync(
+      join(dir, "index.js"),
+      [
+        '"use strict";',
+        "exports.default = void 0;",
+        "async function loader(content) { return content; }",
+        "var _default = exports.default = loader;",
+        "module.exports = exports.default;",
+        "",
+      ].join("\n"),
+    );
+    const names = namePackage(dir, [join(dir, "index.js")], "l@1.0.0");
+    expect(names.find((n) => n.id === "index.js#loader")?.exported).toBe(true);
+  });
+});
+
+describe("Babel's default export of an object literal (#2128, NAMES_VERSION 6)", () => {
+  it("is a value named after its file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-babel-preset-"));
+    writeFileSync(
+      join(dir, "preset.js"),
+      [
+        '"use strict";',
+        "exports.__esModule = true;",
+        'var _a = require("./a");',
+        "exports.default = { plugins: [_a], env: { development: {} } };",
+        'module.exports = exports["default"];',
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(join(dir, "a.js"), "module.exports = function a() { return 1; };\n");
+    const names = namePackage(dir, [join(dir, "preset.js"), join(dir, "a.js")], "p@1.0.0");
+    expect(names.find((n) => n.id === "preset.js#preset")?.exported).toBe(true);
+  });
+});
+
+describe("why an entry gives no root (#2128)", () => {
+  it("it exports nothing: a polyfill", () => {
+    expect(noRootReason('require("core-js/shim");\nrequire("regenerator-runtime");\n')).toMatch(
+      /^it exports nothing/,
+    );
+  });
+
+  it("its top level is one wrapper call: a bundler's bootstrap", () => {
+    expect(
+      noRootReason(
+        "/******/ (() => {\n  var __webpack_modules__ = {};\n  module.exports = {};\n})();\n",
+      ),
+    ).toMatch(/one call of a function written there/);
+  });
+
+  it("what it exports is no function or named value: an object literal", () => {
+    expect(
+      noRootReason(
+        '"use strict";\nexports.default = { presets: [1] };\nmodule.exports = exports.default;\n',
+      ),
+    ).toMatch(/no function or named value/);
   });
 });
