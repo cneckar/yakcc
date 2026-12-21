@@ -1923,6 +1923,35 @@ const STEPS = [
     },
   },
   {
+    id: "shave-module-opaque-loop",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc shave` stores a module whose function has a loop the lifter only summarizes (rimraf's `do { try … finally … } while (true)`), so a package requiring it finds its module: no module is dropped in silence",
+    async run() {
+      const dir = join(project, "src-oploop");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "oploop", version: "2.7.1", main: "retry.js" }),
+      );
+      writeFileSync(
+        join(dir, "retry.js"),
+        "module.exports = retry;\nfunction retry(f) { var r; do { var threw = true; try { r = f(); threw = false; } finally { if (threw) continue; } } while (true); return r; }\n",
+      );
+      writeFileSync(
+        join(dir, "other.js"),
+        "exports.twice = function twice(n) { return n * 2; };\n",
+      );
+      const shaved = yakcc(["shave", "src-oploop", "--offline"], { timeout: 900_000 });
+      const line = shaved.out.split("\n").find((l) => l.includes("modules stored whole"));
+      return {
+        ok: shaved.code === 0 && line !== undefined && /2 of 2 modules stored whole/.test(line),
+        detail: line?.trim() ?? tail(shaved.out, 3),
+      };
+    },
+  },
+  {
     id: "shave-no-root-reason",
     part: 2,
     issue: 2128,

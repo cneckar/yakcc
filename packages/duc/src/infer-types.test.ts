@@ -478,3 +478,20 @@ describe("the contract's result type, checked only where a mismatch is proved", 
     ).toHaveLength(1);
   });
 });
+
+describe("a loop the lifter only summarizes (#2128: rimraf)", () => {
+  it("gives what it does not know as unknown, and inference does not throw", () => {
+    // `do { try … finally … } while (true)`: an opaque `DoStatement#…`, a loop node with no body.
+    const g = liftAtom(
+      "function retry(f) { var r; do { var threw = true; try { r = f(); threw = false; } finally { if (threw) continue; } } while (true); return r; }",
+    );
+    const walk = (x: typeof g): boolean =>
+      x.nodes.some(
+        (n) =>
+          (n.kind === "loop" && n.loop === undefined) ||
+          (n.closure !== undefined && walk(n.closure)),
+      );
+    expect(walk(g)).toBe(true);
+    expect(() => inferTypes(g, { inputs: [parseType("unknown")] })).not.toThrow();
+  });
+});
