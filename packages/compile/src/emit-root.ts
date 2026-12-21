@@ -86,7 +86,12 @@ type RegistryView = Pick<
   | "getDucContract"
   | "getBlock"
 > &
-  Partial<Pick<Registry, "listRootNames" | "listDucModules" | "findDucImplementationsByRoot">>;
+  Partial<
+    Pick<
+      Registry,
+      "listRootNames" | "listDucModules" | "findDucImplementationsByRoot" | "getSpecialization"
+    >
+  >;
 
 /** The diamonds a graph reads, its closures' included. */
 function diamondsOf(g: DucGraph): { symbol: string; reason: string; spec?: string }[] {
@@ -1935,9 +1940,14 @@ export async function collectClosure(
         for (const m of r.exported ? [homes, exportedHomes] : [homes])
           m.set(r.graphRoot, new Set([...(m.get(r.graphRoot) ?? []), `${r.pkg}/${r.file}`]));
   };
-  const homesOf = async (graphRoot: string): Promise<ReadonlySet<string>> => {
+  const homesOf = async (graphRoot: string, depth = 0): Promise<ReadonlySet<string>> => {
     await loadHomes();
-    return homes?.get(graphRoot) ?? new Set();
+    const own = homes?.get(graphRoot);
+    if (own !== undefined || depth > 8) return own ?? new Set();
+    // A specialized root (#2022) is its general root's definition with parameters bound, and reads
+    // what it reads: its module's statements are the general root's module's.
+    const s = await registry.getSpecialization?.(graphRoot);
+    return s != null ? homesOf(s.fromRoot, depth + 1) : new Set();
   };
   /** The modules the roots are named from: each root's, else its one exported home. */
   let rootModuleSet: Set<string> | undefined;
@@ -2079,6 +2089,12 @@ export async function collectClosure(
         const m = await enterSplit(part.id, self, exportsOnly);
         if (m === undefined) continue;
         await keepStatement(part.id, part.index, self);
+        // What it reads of a module the binding requires (#2022: a specialized root reading
+        // `var _u = require("./util")` in its general root's module): those keys, or all of it,
+        // as a statement of the module reading the binding would.
+        const target = exportsOnly ? undefined : requireBindings.get(`${part.id}\0${symbol}`);
+        if (target !== undefined)
+          await enterSplit(target, self, memberKeysOfName(graph, symbol) ?? true);
         readFrom(
           key,
           symbol,

@@ -648,6 +648,38 @@ const SOURCE_CJS_ARROWS = {
   ].join("\n"),
 };
 
+/**
+ * Two modules with the same first statement (#2022: Babel's `_assertString` import is one atom in
+ * validator's isURL.js, isFQDN.js and isIP.js): a root specialized from one reads it from there.
+ */
+const SOURCE_SPECIALIZE_SHARED = {
+  "util.js": `"use strict";
+module.exports = function trim(s) {
+  return String(s).trim();
+};
+`,
+  "other.js": `"use strict";
+var _u = require("./util");
+function other(s) {
+  return _u(s) + "!";
+}
+module.exports = other;
+`,
+  "check.js": `"use strict";
+var _u = require("./util");
+function trimCase(s, options) {
+  if (options && options.lower) {
+    return _u(s).toLowerCase();
+  }
+  if (options && options.upper) {
+    return _u(s).toUpperCase();
+  }
+  return _u(s);
+}
+module.exports = trimCase;
+`,
+};
+
 /** A general check whose option fixes the narrow need (#2022 step 3: the search decides the binding). */
 const SOURCE_SPECIALIZE_DECIDED = `/** Whether a string is hexadecimal, optionally only in upper case, or with a 0x prefix. */
 export function isHexText(str: string, options: { upper_only?: boolean; prefix?: boolean }): boolean {
@@ -1752,6 +1784,52 @@ const STEPS = [
           ran.code === 0 &&
           ran.stdout.trim() === "true false false TypeError",
         detail: `closure ${generalText.length}→${text.length} bytes, marks module ${dropped ? "dropped" : "kept"}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
+    id: "specialize-shared-statement",
+    part: 2,
+    issue: 2022,
+    needs: ["init"],
+    what: "A stored root specialized from a module stored as its statements, reading a binding whose statement two modules share, emits from its general root's module without the general function, and runs",
+    async run() {
+      const dir = join(project, "src-spec-shared");
+      mkdirSync(dir, { recursive: true });
+      for (const [f, text] of Object.entries(SOURCE_SPECIALIZE_SHARED))
+        writeFileSync(join(dir, f), text);
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-spec-shared", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-spec-shared", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const general = rows.find((r) => r.name === "trimCase")?.graphRoot;
+      if (!general) return { ok: false, detail: "trimCase has no root" };
+      const spec = yakcc(["specialize", general, "--bind", '{"options":{"lower":true}}', "--json"]);
+      let r;
+      try {
+        r = JSON.parse(spec.out);
+      } catch {
+        return { ok: false, detail: tail(spec.out, 2) };
+      }
+      if (!r.stored) return { ok: false, detail: `not stored: ${tail(spec.out, 2)}` };
+      const out = join(project, "out-spec-shared");
+      const emitted = yakcc(["emit", r.root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m[${JSON.stringify(r.exportName)}]("  AbC "));`,
+      ]);
+      const general_ = text.includes("toUpperCase");
+      return {
+        ok: !general_ && ran.code === 0 && ran.stdout.trim() === "abc",
+        detail: `general function ${general_ ? "kept" : "left out"}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
       };
     },
   },
