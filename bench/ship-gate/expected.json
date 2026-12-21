@@ -28,6 +28,7 @@
     "emit-super-in-try": "pass",
     "emit-babel-default": "pass",
     "shave-no-root-reason": "pass",
+    "shave-exports-reach": "pass",
     "shave-module-opaque-loop": "pass",
     "shave-package-entry": "pass",
     "emit-babel-preset": "pass",
