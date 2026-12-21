@@ -311,6 +311,13 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     // of an address, no test of an index's being whole.)
     expect(fn("pointer_table")).toMatch(/alloca \[6 x i64\]/);
     expect(fn("pointer_table")).not.toMatch(/fcmp oeq/);
+    // (A local array of uint64_t is one of words; masks, `|`, `^` and a right shift by a constant
+    // keep a uint64_t its i64, so fmod's mantissas are carried as 64-bit integers; what is left
+    // in 128 bits is temporaries the optimizer narrows. A count of leading zeros is an integer's.)
+    expect(fn("word_table")).toMatch(/alloca \[5 x i64\]/);
+    expect(fn("mantissa_steps").match(/alloca i128/g)?.length ?? 0).toBeLessThanOrEqual(8);
+    expect(fn("leading_zeros")).toMatch(/llvm\.ctlz\.i32/);
+    expect(fn("leading_zeros")).not.toMatch(/__ykc_toint32/);
     // (A uint64_t made a number is `uitofp`, not a 128-bit integer's software conversion.)
     expect(fn("addr_number")).toMatch(/uitofp i64/);
     expect(fn("addr_number")).not.toMatch(/__ykc_bigtof64/);

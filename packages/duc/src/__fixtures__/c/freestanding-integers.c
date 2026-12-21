@@ -248,3 +248,29 @@ unsigned pointer_table(int n) {
   for (uint64_t i = 0; i < (uint64_t)(n & 3) + 3u; i++) s = s * 31u + (unsigned char)pieces[i][1];
   return s;
 }
+// A local array of uint64_t: one of words, each element its i64.
+uint64_t word_table(int n) {
+  uint64_t parts[5];
+  for (int i = 0; i < 5; i++) parts[i] = (uint64_t)(unsigned)n * (uint64_t)(i + 1) * 0x9E3779B97F4A7C15ull;
+  uint64_t s = 0;
+  for (uint64_t i = 0; i < (uint64_t)(n & 3) + 2u; i++) s ^= parts[i] >> (i * 3);
+  return s;
+}
+// A uint64_t made of masks, carried by a loop and shifted right by a constant, as fmod's
+// mantissas: held as its i64, its comparison and its difference 64-bit ones.
+uint64_t mantissa_steps(uint64_t x, uint64_t y) {
+  uint64_t mx = (x & 0xfffffffffffffull) | 0x10000000000000ull;
+  uint64_t my = (y & 0xfffffffffffffull) | 0x10000000000000ull;
+  for (int e = (int)(x >> 52 & 7); e > 0; e--) {
+    if (mx >= my) {
+      mx -= my;
+      if (mx == 0) return 0;
+    }
+    mx <<= 1;
+  }
+  return mx >> 3;
+}
+// Leading zeros of a 64-bit and a 32-bit integer: each an integer's count, as clang's.
+unsigned leading_zeros(uint64_t m) {
+  return (unsigned)(__builtin_clzll(m | 1) - 11) ^ (unsigned)__builtin_clz((unsigned)m | 1u);
+}
