@@ -4,7 +4,8 @@
 // the hash of the heap-setup atoms that made it (v8HeapSetupHash).
 
 /** The hash of the heap-setup atoms, statics and initializers this snapshot was made from. */
-export const V8_READ_ONLY_SNAPSHOT_SETUP = "b472964dbe32019a1b5620454a9fbe097eba0eb60eb8506c746cdf764c8e8909";
+export const V8_READ_ONLY_SNAPSHOT_SETUP =
+  "b472964dbe32019a1b5620454a9fbe097eba0eb60eb8506c746cdf764c8e8909";
 
 /** The snapshot's bytes, base64, in lines. */
 export const V8_READ_ONLY_SNAPSHOT: readonly string[] = [
