@@ -10,7 +10,7 @@ pnpm add @yakcc/variance
 
 ## Status
 
-Public alpha (`0.5.0-alpha.0`). Variance scoring and design rule APIs are stable.
+Public alpha; the version is the one in this package's `package.json`. Variance scoring and design rule APIs are stable.
 
 ## What this package provides
 

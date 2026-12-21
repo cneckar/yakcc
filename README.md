@@ -33,7 +33,7 @@ proof).
 
 ## Quick start
 
-Requires Node 22. The CLI is published as `@yakcc/cli` (currently a 0.7 alpha):
+Requires Node 22. The CLI is published as `@yakcc/cli`, an alpha (`npm view @yakcc/cli version` gives the current one):
 
 ```sh
 npm install -g @yakcc/cli

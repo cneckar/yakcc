@@ -11,7 +11,7 @@ pnpm add @yakcc/shave
 
 ## Status
 
-Public alpha (`0.5.0-alpha.0`). Universalizer pipeline and atomization API are stable.
+Public alpha; the version is the one in this package's `package.json`. Universalizer pipeline and atomization API are stable.
 
 ## What this package provides
 
