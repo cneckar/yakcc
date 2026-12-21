@@ -353,6 +353,11 @@ function normalizeJumps(
   const hoisted = forVarDeclaredBefore(sf);
   if (hoisted !== undefined) sf = reparse(hoisted);
   for (let round = 0; round < 64; round++) {
+    const text = finallyJumpsInline(sf, round);
+    if (text === undefined) break;
+    sf = reparse(text);
+  }
+  for (let round = 0; round < 64; round++) {
     const text = perPassForBinding(sf);
     if (text === undefined) break;
     sf = reparse(text);
@@ -734,6 +739,88 @@ function braceLoopBodies(sf: SourceFile): string | undefined {
   let text = sf.getFullText();
   for (const e of edits) text = text.slice(0, e.at) + e.text + text.slice(e.at);
   return text;
+}
+
+/**
+ * A `finally` that jumps out of itself (#2128: rimraf's `do { try { … return ret } finally { if
+ * (threw) continue } } while (true)`) overrides whatever completion its try and catch had. A
+ * `continue` there cancels a pending throw or return. The try primitive keeps no completion of a
+ * `finally`, so the statement is written as the program it is, with the `finally` inline after a
+ * try that keeps the completion:
+ * `{ let $c = 0, $v; try { try { $a: { A' } } catch (e) { $b: { C' } } } catch ($e) { $c = 4; $v = $e; }
+ * F if ($c === 4) throw $v; if ($c === 1) return $v; if ($c === 2) break; if ($c === 3) continue; }`,
+ * where in A' and C' a return is `{ $c = 1; $v = (x); break $a; }` and a break or continue that
+ * leaves the statement is `{ $c = 2; break $a; }` or `{ $c = 3; break $a; }`. F then runs after any
+ * completion, a jump of its own overrides it, and otherwise the kept one resumes, as JavaScript's
+ * rule is. A try whose `finally` does not jump out of itself, or whose try or catch block has a
+ * labelled jump leaving it, is left as it is. One statement a round.
+ */
+function finallyJumpsInline(sf: SourceFile, round: number): string | undefined {
+  const text = sf.getFullText();
+  const ownJumps = (block: Node): Node[] =>
+    [
+      ...descendantsOfKind(block, SyntaxKind.BreakStatement),
+      ...descendantsOfKind(block, SyntaxKind.ContinueStatement),
+      ...descendantsOfKind(block, SyntaxKind.ReturnStatement),
+    ].filter((j) => !isInsideNestedFunction(j, block));
+  const inside = (target: Node | undefined, block: Node): boolean =>
+    target?.getAncestors().some((a) => a.compilerNode === block.compilerNode) === true;
+  // A jump that leaves `block`: a return, or a break or continue whose target is outside it.
+  const leaving = (j: Node, block: Node): boolean => {
+    if (Node.isReturnStatement(j)) return true;
+    const label = (j as import("ts-morph").BreakStatement).getLabel()?.getText();
+    const target =
+      label !== undefined
+        ? labelTarget(j, label)
+        : Node.isBreakStatement(j)
+          ? breakTarget(j)
+          : j.getAncestors().find((a) => isLoopStatement(a));
+    return !inside(target, block);
+  };
+  for (const t of descendantsOfKind(sf, SyntaxKind.TryStatement)) {
+    const finalizer = t.getFinallyBlock();
+    if (finalizer === undefined) continue;
+    if (!ownJumps(finalizer).some((j) => leaving(j, finalizer))) continue;
+    const handler = t.getCatchClause();
+    const blocks = [t.getTryBlock(), ...(handler !== undefined ? [handler.getBlock()] : [])];
+    const out = blocks.flatMap((b) => ownJumps(b).filter((j) => leaving(j, b)));
+    if (out.some((j) => (j as import("ts-morph").BreakStatement).getLabel?.() !== undefined))
+      continue;
+    const n = `${round}`;
+    const [c, v, e] = [`$fc${n}`, `$fv${n}`, `$fe${n}`];
+    const rewritten = (block: import("ts-morph").Block, label: string): string => {
+      const start = block.getStart() + 1;
+      const end = block.getEnd() - 1;
+      const edits = out
+        .filter((j) => j.getStart() >= start && j.getEnd() <= end)
+        .map((j) => {
+          const expr = Node.isReturnStatement(j) ? j.getExpression() : undefined;
+          const set = Node.isReturnStatement(j)
+            ? `${c} = 1; ${v} = (${expr?.getText() ?? "undefined"});`
+            : `${c} = ${Node.isBreakStatement(j) ? 2 : 3};`;
+          return { from: j.getStart(), to: j.getEnd(), text: `{ ${set} break ${label}; }` };
+        })
+        .sort((a, b) => b.from - a.from);
+      let body = text.slice(start, end);
+      for (const x of edits)
+        body = `${body.slice(0, x.from - start)}${x.text}${body.slice(x.to - start)}`;
+      return `${label}: {${body}}`;
+    };
+    const tried = rewritten(t.getTryBlock(), `$fa${n}`);
+    const inner =
+      handler !== undefined
+        ? `try { ${tried} } catch${handler.getVariableDeclaration() !== undefined ? ` (${handler.getVariableDeclaration()?.getText()})` : ""} { ${rewritten(handler.getBlock(), `$fb${n}`)} }`
+        : tried;
+    const resume = [
+      `if (${c} === 4) throw ${v};`,
+      ...(out.some((j) => Node.isReturnStatement(j)) ? [`if (${c} === 1) return ${v};`] : []),
+      ...(out.some((j) => Node.isBreakStatement(j)) ? [`if (${c} === 2) break;`] : []),
+      ...(out.some((j) => Node.isContinueStatement(j)) ? [`if (${c} === 3) continue;`] : []),
+    ].join(" ");
+    const replacement = `{ let ${c} = 0, ${v}; try { ${inner} } catch (${e}) { ${c} = 4; ${v} = ${e}; } ${finalizer.getText()} ${resume} }`;
+    return text.slice(0, t.getStart()) + replacement + text.slice(t.getEnd());
+  }
+  return undefined;
 }
 
 /**
