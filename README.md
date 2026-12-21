@@ -9,6 +9,40 @@ emitted again as a program in the language or binary format you need.
 
 The name is a yak-shave joke that is also the thesis: do the shave once, for everyone.
 
+## In two minutes
+
+In your project, with Node 22:
+
+```sh
+npx @yakcc/cli init
+```
+
+1. `init` seeds a local registry and wires up the coding agents it finds. For Claude Code that means
+   the MCP server, the hooks and a short set of rules in the project. Cursor, Cline, Continue,
+   Windsurf and Aider get their hooks.
+2. Open your agent and ask for something generic: parse a duration, validate a semver range,
+   hash some bytes.
+3. The agent looks it up first. A match is run on example calls from your task before it is
+   offered, and the agent writes its readable, dependency-free TypeScript into your file. What it
+   writes that is new can go back as an atom.
+
+`yakcc init --local` sends nothing. `yakcc init --airgapped` also fetches nothing, so it takes the
+seed from `--seed-file`; once `init` is done, the agent's lookups need no network.
+
+### What this release does, and does not do yet
+
+**Works, and is gated:** `init` on macOS, Linux and Windows; lookup and fetch through MCP; shaving
+TypeScript and JavaScript; emitting a root as one TypeScript module with its provenance;
+mirroring the public commons, and running with no network at all.
+
+**Experimental:** in the code, but outside this release's promise and gates. This covers native
+executables on Linux, the other emit targets (LLVM IR, WasmGC, JVM, Python, Go, Rust), and
+shaving C.
+
+**Planned:** shaving C++, Rust and Python; machine-checked proofs (contracts and property tests
+carry trust in this release); federation between registries; [findings](docs/FINDINGS.md) and
+[improvements](docs/IMPROVEMENTS.md).
+
 ## The four parts
 
 | | Part | What it does | Start here |
