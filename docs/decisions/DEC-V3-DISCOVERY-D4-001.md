@@ -345,6 +345,29 @@ What a session does use is what it is already doing: it calls `yakcc_find_module
 - B18's small-task cost fell from 1.43× to 1.30× with S3 unchanged, so the gate's hold on small writes is real cost with no reuse behind it. The harm is on tasks where the code is long and the session wrote it instead of fetching. That is not a reason to try a variant of the floor now.
 - B3 v2 run 3 stopped after 3 task pairs (excalidraw #13020, #13013 and #13008; both arms failed on all three). cal.diy's install then failed twice before the model started, and the run stopped as its rule says, most likely on disk. The steward ruled on #1667 not to restart it once the floor was reverted: it has no result. Its rows are in `bench/B3v2/results/run3/`.
 
+## Revision 9: the rules cut to routing, one lookup decides (#2347)
+
+Track B of the 0.9.0 release (#2345, #2347): every request carried 4,107 tokens of yakcc on a fresh
+install (step 0), 2,530 of them these rules and 1,576 the sixteen tools' definitions; the bar is
+≤ 2,500. Revision 9 keeps four rules, about 250 tokens a model reads:
+1. a shown module that does what is asked is fetched, at any size;
+2. before a generic function of more than about 15 lines, one `yakcc_lookup` with the need and two
+   example calls from the task; `reuse` is fetched, `none` is written with `// yakcc: NONE`;
+3. small code and the project's own logic are written at once; `// yakcc: skip <reason>` writes past
+   the edit hook without a search (the hook honors it; benches count it);
+4. offline, write it and say REGISTRY_UNREACHABLE.
+
+PICK/NONE as a ritual, the score citations, the decision words, atoms against modules and the
+emission guide moved into the tools' descriptions or out. The default MCP surface became the
+lookup and the fetch (`--tools all` serves the rest, `find_modules` and `resolve` as aliases;
+`--tools legacy` the surface before). The prompt hook's card is capped at about 400 tokens.
+
+**Bars (fixed on #2347 before the change; a miss reverts it, words come back, re-measured):**
+per-request overhead ≤ 2,500 tokens; B16 parity holds with ≥ 149 of 165 sessions fetching; B18 S3
+≥ 0.70 and small tasks ≤ 1.44×; B3 v2's none-class cost not above the cost run's measurement;
+lookup p95 ≤ 300 ms warm without running, ≤ 5 s running. The skip rate is reported beside B16's
+fetches and S3. Results: on #2347 and below, before the change merges.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates

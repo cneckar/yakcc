@@ -36,6 +36,12 @@ export const REUSE_GATE_MARKER = "yakcc reuse gate";
 /** What the model writes, in its own reply, to write the code itself. */
 export const REUSE_GATE_NONE = "yakcc: NONE";
 
+/**
+ * What the model writes as the code's first comment to write it without a search (#2347): small
+ * code or the project's own logic. The rules offer it, so the gate honors it; benches count it.
+ */
+export const REUSE_GATE_SKIP = "yakcc: skip";
+
 /** Denials per request before the gate lets a write through regardless. */
 export const REUSE_GATE_MAX_DENIALS = 2;
 
@@ -58,6 +64,7 @@ const DECIDED_DENIAL = REUSE_GATE_DECIDED_DENIAL;
 export function reuseGate(input: ReuseGateInput): string | undefined {
   if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
   if (codeLines(input.code) === 0) return undefined;
+  const skipped = input.code.includes(REUSE_GATE_SKIP);
   const lines = input.transcript.split("\n");
   let start = -1;
   for (let i = lines.length - 1; i >= 0; i--)
@@ -168,19 +175,20 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
       `Fetch it with yakcc_get_module({ id: ${JSON.stringify(decided)}, into: "<this file>", append: "<your code that calls it>" }): it writes the module, then your code, and the file is complete.`,
       `If you have found that it does not do what is asked, write the code with a first-line comment "// ${REUSE_GATE_NONE} <how the decided module fails>"; that write goes through.`,
     ].join(" ");
-  if (specSearched) return undefined;
+  if (specSearched || skipped) return undefined;
   // A NONE is not enough on its own (#1854, revision 6b): the shown modules were found from the
   // words of the request, so "none of these" is not "none in the library". In B18's S3 run, 14
   // of 39 sessions said NONE without any search and wrote what the registry held.
   if (saidNone)
     return [
       `${REUSE_GATE_MARKER}: a NONE needs a search by need-spec first. The shown modules were found from the words of the request, not its behavior.`,
-      "Call yakcc_find_modules({ spec: { need, examples, postconditions } }) with example calls of the part a module would do; it runs every candidate in the library on them and names the one to use, or says none does. Then use that module, or write the code.",
+      "Call yakcc_lookup({ need, examples }) with example calls of the part a module would do; it runs the library's candidates on them and names the one to use, or says none does. Then use that module, or write the code.",
     ].join(" ");
   return [
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
     'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>", append: "<your code that calls it>" }) writes the whole module into the file, every file it needs included and no imports, then your code: the file is complete.',
-    "If none of the shown modules does it, or you cannot tell, search the library by need-spec first: yakcc_find_modules({ spec: { need, examples, postconditions } }) runs every candidate on example calls from the task and names the one to use.",
-    `Only if that search decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
+    "If none of the shown modules does it, or you cannot tell, call yakcc_lookup({ need, examples }) once with example calls from the task: it runs the candidates and names the one to use.",
+    `If it decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
+    `If this is small code or this project's own logic, start it with "// ${REUSE_GATE_SKIP} <the reason>"; that write goes through.`,
   ].join(" ");
 }

@@ -20,15 +20,16 @@ describe("the project's discovery prompt", () => {
     expect(promptForModel("a\n<!-- x\ny -->\n\n\n\nb\n")).toBe("a\n\nb\n");
     const full = discoveryPromptText();
     const model = promptForModel(full);
-    // Revision 4 (#1705) moved the sections that carried the decision records (and most of the
-    // length) into the guide yakcc_emission_guide returns; the prompt is now about a quarter.
+    // Revision 9 (#2347) cut the rules to routing: about 400 tokens, from 2,530.
     expect(model).not.toMatch(/<!--|-->/);
-    expect(model.length).toBeLessThan(8000);
+    expect(model.length).toBeLessThan(1600);
     for (const rule of [
       /15 lines/,
-      /PICK <n>/,
-      /Decide by running, not by score/,
-      /yakcc_reference/,
+      /yakcc_lookup/,
+      /yakcc_get_module/,
+      /yakcc: NONE/,
+      /yakcc: skip/,
+      /REGISTRY_UNREACHABLE/,
     ])
       expect(model).toMatch(rule);
   });
@@ -44,18 +45,18 @@ describe("the project's discovery prompt", () => {
     }
   });
 
-  it("the asks arm's prompt makes each of its edits once, and the default arm's is unchanged (#2034)", () => {
+  it("the asks arm's edits apply to find_modules' lines, which revision 9 no longer has (#2034, #2347)", () => {
+    // The asks arm (#2023, not adopted) changes find_modules' ask; its prompt edits rewrote the
+    // revision-8 lines about find_modules' decisions. Revision 9 names only yakcc_lookup, so the
+    // arm's prompt is the default's; the arm still changes what the tool asks.
     const full = discoveryPromptText();
-    for (const e of ASKS_PROMPT_EDITS) expect(full.split(e.from)).toHaveLength(2);
+    for (const e of ASKS_PROMPT_EDITS) expect(full.includes(e.from)).toBe(false);
     expect(promptForArm(full, { ...ARM_SETTINGS, asks: false })).toBe(full);
-    const asks = promptForArm(full, { ...ARM_SETTINGS, asks: true });
-    expect(asks).toContain("ask.distinguish");
-    expect(asks).toContain("round: 2");
-    expect(asks).not.toContain("Add an example that tells them apart, and search again.");
+    expect(promptForArm(full, { ...ARM_SETTINGS, asks: true })).toBe(full);
     const dir = mkdtempSync(join(tmpdir(), "yakcc-prompt-"));
     try {
       expect(readFileSync(writeProjectPrompt(dir, { ...ARM_SETTINGS, asks: true }), "utf-8")).toBe(
-        promptForModel(asks),
+        promptForModel(full),
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });

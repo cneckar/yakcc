@@ -109,7 +109,7 @@ export async function adviseForEmission(input: AdviceInput): Promise<Advice | un
   if (!input.searched && !input.advisedUnsearched && lines > SEARCH_FIRST_LINES)
     return {
       kind: "search-first",
-      message: `yakcc: you are writing \`${intent.signature}\` (${lines} lines) without having searched. For code this long, unless you know it from memory, name the capability and call yakcc_find_modules({ need, examples }) first; then PICK one or NONE (DEC-V3-DISCOVERY-D4-001). This is said once per session.`,
+      message: `yakcc: you are writing \`${intent.signature}\` (${lines} lines) without having searched. For code this long, unless you know it from memory, call yakcc_lookup({ need, examples }) once first, with example calls from the task; reuse what it decides, or write the code after a none (DEC-V3-DISCOVERY-D4-001). This is said once per session.`,
     };
   return undefined;
 }

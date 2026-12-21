@@ -131,6 +131,8 @@ describe("stdio MCP server integration", () => {
       args: [SERVER_DIST],
       env: {
         ...process.env,
+        // Every tool (#2347): the default since then serves only yakcc_lookup and yakcc_get_module.
+        YAKCC_MCP_TOOLS: "all",
         YAKCC_REGISTRY_URL: mock.baseUrl,
       },
       stderr: "pipe",
@@ -154,13 +156,14 @@ describe("stdio MCP server integration", () => {
   // tools/list
   // -------------------------------------------------------------------------
 
-  it("tools/list returns exactly 16 tool definitions including yakcc_resolve, yakcc_compile, yakcc_reference (wi-953, wi-1007, wi-1047), the module tools (DEC-MCP-MODULES-001), yakcc_check_duplicates (DEC-MCP-CHECK-DUPLICATES-001) yakcc_emission_guide (DEC-MCP-EMISSION-GUIDE-001) and yakcc_feedback (#2030)", async () => {
+  it("tools/list with --tools all returns exactly 17 tool definitions including yakcc_lookup (#2347), yakcc_resolve, yakcc_compile, yakcc_reference (wi-953, wi-1007, wi-1047), the module tools (DEC-MCP-MODULES-001), yakcc_check_duplicates (DEC-MCP-CHECK-DUPLICATES-001) yakcc_emission_guide (DEC-MCP-EMISSION-GUIDE-001) and yakcc_feedback (#2030)", async () => {
     const result = await client.listTools();
-    expect(result.tools).toHaveLength(16);
+    expect(result.tools).toHaveLength(17);
     const names = result.tools.map((t) => t.name);
     expect(names).toContain("yakcc_search_atoms");
     // Spot-check the full expected set
     const expected = [
+      "yakcc_lookup",
       "yakcc_resolve",
       "yakcc_compile",
       "yakcc_reference",
@@ -292,7 +295,7 @@ describe("stdio MCP server integration", () => {
     // a full round-trip without errors, which is only possible if stdout is clean.
     mock.setNextResponse({ blocks: [], nextCursor: null });
     const result = await client.listTools();
-    expect(result.tools).toHaveLength(16);
+    expect(result.tools).toHaveLength(17);
     // Also do a tool call to confirm wire integrity for request/response cycle
     const callResult = await client.callTool({
       name: "yakcc_search_atoms",
@@ -349,6 +352,8 @@ describe("tools/call yakcc_resolve — global cascade round-trip (wi-953)", () =
       args: [SERVER_DIST],
       env: {
         ...process.env,
+        // Every tool (#2347): the default since then serves only yakcc_lookup and yakcc_get_module.
+        YAKCC_MCP_TOOLS: "all",
         YAKCC_REGISTRY_URL: mock.baseUrl,
         // Point to a path in an existing dir; openRegistry creates the file.
         YAKCC_REGISTRY_PATH: registryPath,
@@ -459,6 +464,8 @@ describe("tools/call yakcc_resolve — global cascade round-trip (wi-953)", () =
       args: [SERVER_DIST],
       env: {
         ...process.env,
+        // Every tool (#2347): the default since then serves only yakcc_lookup and yakcc_get_module.
+        YAKCC_MCP_TOOLS: "all",
         YAKCC_REGISTRY_URL: mock.baseUrl,
         YAKCC_REGISTRY_PATH: registryPath,
         YAKCC_AIRGAPPED: "1",

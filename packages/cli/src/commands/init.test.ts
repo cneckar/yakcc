@@ -727,7 +727,7 @@ describe("init — experiment arms (#2034)", () => {
     expect(readRc(tmpDir)?.arm).toBeUndefined();
   });
 
-  it("an arm named by hand stays, and the project's prompt is the arm's", async () => {
+  it("an arm named by hand stays, and the project's prompt is the arm's (revision 9: the default's, #2347)", async () => {
     writeFileSync(join(tmpDir, ".yakccrc.json"), JSON.stringify({ version: 1, arm: "asks-on" }));
     await init(
       ["--target", tmpDir, "--no-seed", "--local", "--ide", "claude-code"],
@@ -737,8 +737,10 @@ describe("init — experiment arms (#2034)", () => {
       },
     );
     expect(readRc(tmpDir)?.arm).toBe("asks-on");
+    // The asks arm's prompt edits rewrote revision 8's find_modules lines; revision 9 has none,
+    // so its prompt is the default's (discovery-prompt.test.ts).
     expect(readFileSync(join(tmpDir, ".yakcc", "discovery-prompt.md"), "utf-8")).toContain(
-      "ask.distinguish",
+      "yakcc_lookup",
     );
   });
 });
@@ -1323,7 +1325,7 @@ function readDiscoverySnippet(dir: string): Record<string, unknown> | null | und
   return settings["yakcc-discovery"] as Record<string, unknown> | null | undefined;
 }
 
-describe("init — discovery snippet: yakcc_resolve instruction written to .claude/settings.json (WI-953 bite 2)", () => {
+describe("init — discovery snippet: yakcc_lookup instruction written to .claude/settings.json (WI-953 bite 2)", () => {
   // EC-953B-T1: snippet written after fresh init
   it("fresh init --ide claude-code writes yakcc-discovery marker into .claude/settings.json", async () => {
     const code = await init(
@@ -1347,7 +1349,7 @@ describe("init — discovery snippet: yakcc_resolve instruction written to .clau
     expect((snippet as Record<string, unknown>)._marker).toBe("yakcc-discovery-v1");
     // Instruction imperative present
     expect(typeof (snippet as Record<string, unknown>).instruction).toBe("string");
-    expect((snippet as Record<string, unknown>).instruction as string).toContain("yakcc_resolve");
+    expect((snippet as Record<string, unknown>).instruction as string).toContain("yakcc_lookup");
   });
 
   // DEC-953B-SURFACE-SETTINGS-001: no CLAUDE.md resurrection

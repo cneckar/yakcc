@@ -137,6 +137,7 @@ async function session({ seed, task }) {
       mcp: s.mcp,
       yakccCalls: s.yakccCalls,
       searched: s.searched,
+      skipped: s.skipped,
       fetched: s.fetched,
       decisions: s.decisions,
       // The experiment arm the sessions ran under (#2129): YAKCC_ARM, inherited by Claude Code
