@@ -22,5 +22,23 @@ list 43 functions (34 outermost) over 18 tasks:
 | reactive-resume/reactive-resume | 23 | 7 | 13 |
 
 Of the 43 functions, 3 are self-contained and 7 rewrite a function of the same name at the
-parent. airi's plain run is still in progress. Its rows go in as a separate commit, also before
-the lookup.
+parent.
+
+## airi
+
+airi's plain run finished at 08:14 UTC on 21 December. Its list was made the same way, over the 25
+airi rows of `results/run2-plain`, and committed before any lookup against it:
+
+- `functions-airi.jsonl`, `tasks-airi.jsonl`, `run-airi.log`: same columns as above.
+
+| repository | sessions | tasks with ≥1 function | functions |
+|---|---:|---:|---:|
+| moeru-ai/airi | 25 | 8 | 20 (14 outermost) |
+
+None of the 20 is self-contained, and one rewrites a function of the same name at the parent.
+
+airi's pass column is not reliable. In 9 of its 25 rows the tests passed and the typecheck was
+killed with exit 129, because the container ran out of memory during `vue-tsc`. Those 9 rows count
+as failures. The patches, and so the list of functions, are not affected.
+
+With airi, the five repositories give 93 sessions and 57 functions (48 outermost) over 26 tasks.
