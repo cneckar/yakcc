@@ -24,6 +24,7 @@
     "shave-no-root-reason": "pass",
     "emit-babel-preset": "pass",
     "emit-cjs-arrows": "pass",
+    "emit-var-exports": "pass",
     "emit-refuses-dirname": "pass",
     "emit-class-members": "pass",
     "specialize-drops-unreached": "pass",

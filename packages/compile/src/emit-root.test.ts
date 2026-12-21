@@ -551,21 +551,24 @@ describe("collectClosure (#1651)", () => {
   });
 
   it("a module runs as a block of its own: the wrapper's names assignable, declaring one refused (#1958, #2124)", async () => {
-    // semver's `exports = module.exports = {}`; and a module declaring `exports`, which Node binds
-    // to the wrapper's own, refused.
+    // semver's `exports = module.exports = {}`; a module's own `var exports`, which in Node is the
+    // wrapper's binding (babel-preset-es2015's for-of, #2128); and a module declaring `require`,
+    // refused rather than guessed at.
     const A = contract("assigns", [], "unknown");
     const B = contract("declares", [], "unknown");
+    const C = contract("varExports", [], "unknown");
     const MAIN = contract("main1958", [], "unknown");
     specs.x = specHash(MAIN);
     const m = await store(
       registry,
       MAIN,
-      'const x = require("./a").v + require("./a").w * 10 + require("./b");',
+      'const x = require("./a").v + require("./a").w * 10 + require("./b") + require("./c") * 1000;',
     );
     for (const k of ["x"]) delete specs[k];
     const a = await store(registry, A, "exports = module.exports = { v: 3 }; exports.w = 4;");
     const b = await store(registry, B, "module.exports = 600;");
-    const bad = await store(registry, B, "var exports = 5; module.exports = exports + 1;");
+    const c = await store(registry, C, "var exports = 5; module.exports = exports + 1;");
+    const bad = await store(registry, B, "var require = 5; module.exports = require + 1;");
     const record = async (id: string, spec: string, root: string, requires = {}) =>
       registry.storeDucModule({
         moduleRoot: id,
@@ -581,12 +584,17 @@ describe("collectClosure (#1651)", () => {
           requires,
         }),
       });
-    await record("w/main.js", specHash(MAIN), m, { "./a": "w/a.js", "./b": "w/b.js" });
+    await record("w/main.js", specHash(MAIN), m, {
+      "./a": "w/a.js",
+      "./b": "w/b.js",
+      "./c": "w/c.js",
+    });
     await record("w/a.js", specHash(A), a);
     await record("w/b.js", specHash(B), b);
+    await record("w/c.js", specHash(C), c);
     await record("w/bad.js", specHash(B), bad);
     const refused = await collectClosure(registry, [{ specHash: specHash(B), graphRoot: bad }]);
-    expect(() => emitClosure(refused, "ts")).toThrow(/declares exports, the CommonJS wrapper's/);
+    expect(() => emitClosure(refused, "ts")).toThrow(/declares require, the CommonJS wrapper's/);
     const closure = await collectClosure(registry, [{ specHash: specHash(MAIN), graphRoot: m }]);
     const text = String(emitClosure(closure, "ts")[0]?.contents);
     // Each module is a block of one scope (#2124): no loader, no require table, and no getter,
@@ -598,7 +606,7 @@ describe("collectClosure (#1651)", () => {
     const file = join(work, "wrapper.ts");
     writeFileSync(file, text);
     const out = (await import(pathToFileURL(file).href)) as { x: unknown };
-    expect(out.x).toBe(3 + 4 * 10 + 600);
+    expect(out.x).toBe(3 + 4 * 10 + 600 + 6 * 1000);
   });
 
   it("a module whose strings say `var` and whose code reads `o.require` is still a block (#2128)", async () => {
