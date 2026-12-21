@@ -6,6 +6,7 @@ import {
   PROMPT_CONTEXT_MAX_CHARS,
   contextForPrompt,
   cutCard,
+  pickCard,
 } from "../src/prompt-context.js";
 
 const cand = (n: number) => ({
@@ -27,8 +28,8 @@ describe("contextForPrompt (#1705)", () => {
       ["Write a function that returns the md5 hex digest of a string", PROMPT_CANDIDATES],
     ]);
     expect(text).toMatch(/^yakcc searched its module library for this request/);
-    expect(text).toContain("1. pkg/m.js#f1@1\npkg › f1(x)\nDoes thing 1.");
-    expect(text).toContain("3. pkg/m.js#f3@1");
+    expect(text).toContain("1. pkg › f1(x)\nDoes thing 1.");
+    expect(text).toContain("3. pkg › f3(x)");
     // A ready fetch for each (#1828), so the model need not compose the call.
     expect(text).toContain(
       'fetch: yakcc_get_module({ id: "pkg/m.js#f1@1", into: "<your file>", append: "<your code>" })',
@@ -77,9 +78,37 @@ describe("contextForPrompt (#1705)", () => {
     });
     expect(text).toBeDefined();
     expect((text as string).length).toBeLessThanOrEqual(PROMPT_CONTEXT_MAX_CHARS);
-    expect(text).toContain("1. pkg/m.js#f1@1\npkg › f1(x)");
+    expect(text).toContain("1. pkg › f1(x)\n");
+    expect(text).toContain('fetch: yakcc_get_module({ id: "pkg/m.js#f1@1"');
     expect(text).toContain("…");
     expect(text).toMatch(/yakcc_lookup/);
+  });
+
+  it("keeps a card's name and cases under the cap, and drops its structure lines first", async () => {
+    const taxId = {
+      id: "validator@13.15.35/lib/isTaxID.js#isTaxID",
+      module: [
+        "validator@13.15.35 › isTaxID(str) [entry]",
+        `Validator function Return true if the passed string is a valid tax identification number for the specified locale. ${"More words. ".repeat(20)}`,
+        "calls assertString; closure 1 definitions, 153 nodes; used by 0",
+        "no host APIs; throws",
+        "no loops of its own",
+        "cases: bg-BG cs-CZ de-AT de-DE dk-DK el-CY el-GR en-CA en-GB en-IE en-US es-AR es-ES",
+        'about: locale input strcopy concat error str assert check; literals "en-US"',
+        "licence: MIT",
+      ].join("\n"),
+    };
+    const other = (n: number) => ({ id: `pkg/m.js#f${n}@1`, module: `pkg › f${n}(x)\n${"Words. ".repeat(80)}` });
+    const text = (await contextForPrompt({
+      prompt: "Write a function that checks a German tax identification number",
+      search: async () => [taxId, other(2), other(3)],
+    })) as string;
+    expect(text.length).toBeLessThanOrEqual(PROMPT_CONTEXT_MAX_CHARS);
+    expect(text).toContain("1. validator@13.15.35 › isTaxID(str) [entry]\nValidator function");
+    expect(text).toContain("cases: bg-BG cs-CZ de-AT de-DE");
+    expect(text).not.toContain("closure 1 definitions");
+    expect(text).not.toContain("licence: MIT");
+    expect(pickCard(taxId.module, 1000)).toContain("cases: bg-BG");
   });
 
   it("cuts a card at a line end where it can, and marks the cut", () => {
