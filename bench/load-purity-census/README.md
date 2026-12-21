@@ -1,0 +1,105 @@
+# Load-time purity census
+
+A held-out test of the shave's load-time purity rules (the steward, #2128, 01:00 UTC 2026-12-21).
+Every rule of #2250 and #2258 was written from statements in validator, a B10 task. This census
+asks whether each rule fires anywhere else.
+
+## The packages, drawn before any was shaved
+
+`draw.mjs` writes `list.json`: 20 npm packages whose built entry names `_interopRequireDefault` or
+`_interopRequireWildcard` (Babel-style CommonJS), taken in order of dependents, excluding every
+package B10 uses.
+
+- **Order of dependents:** `npmTopDependents` of `npm-high-impact@1.14.0`, packages sorted by most
+  dependents first (from ecosyste.ms's crawl of the npm registry; npm no longer serves the list).
+- **B10's packages:** every package in `bench/B10-import-replacement/package-lock.json`.
+- **Built entry:** the latest version's `exports["."]` (`require`, then `node`, then `default`),
+  else `main`, else `index.js`, resolved as Node resolves a CommonJS file.
+
+Of the first 230 ranked packages, 20 qualify; 188 have an entry naming neither helper, 15 have no
+built entry (types and CLIs), 7 are B10's. `list.json` keeps every package looked at with why it
+was taken or passed over.
+
+## The decision, fixed before any number exists
+
+- Per rule (each numbered rule of #2250 and #2258 separately): in how many of the 20 packages it
+  discharges at least one load-time statement, and how many statements.
+- Overall: of all load-time statements in the 20 packages' required modules, how many are shown to
+  have no effect, and how many modules become droppable.
+- A rule that fires in **fewer than 2 of the 20** packages is removed from the shave, and B10 is
+  rerun without it. A rule that fires in 2 or more stays. No rule is added or widened during the
+  census.
+- Each package's own check runs on the sliced emit: its exports load, and one call returns what the
+  unsliced package returns.
+
+## Results (2026-12-21)
+
+`census.mjs` wrote `census.json`; `check.mjs` wrote `check.json`.
+
+### Per rule
+
+A unit discharges a statement when the statement has no effect with every rule on, and has one with that unit alone off.
+
+| Unit | Packages (of 20) | Statements | In | Decision |
+|---|---:|---:|---|---|
+| `interop-default` | 3 | 69 | sass-loader, less-loader, eslint-plugin-flowtype | stays |
+| `interop-wildcard` | 0 | 0 | none | **removed** |
+| `table-loop` | 0 | 0 | none | **removed** |
+| `new-set` | 3 | 5 | webpack-dev-server, antd, eslint-plugin-flowtype | stays |
+| `object-keys` | 2 | 2 | antd, eslint-plugin-flowtype | stays |
+| `string-concat` | 0 | 0 | none | **removed** |
+| `string-plus` | 1 | 1 | eslint-plugin-flowtype | **removed** |
+| `array-concat` | 0 | 0 | none | **removed** |
+| `regexp-source` | 0 | 0 | none | **removed** |
+| `new-regexp` | 0 | 0 | none | **removed** |
+| `ecma-global` | 0 | 0 | none | **removed** |
+| `exports-chain` | 5 | 112 | webpack-dev-server, babel-preset-env, sass-loader, antd, less-loader | stays |
+| `literal-call` | 0 | 0 | none | **removed** |
+| `pure-iife` | 0 | 0 | none | **removed** |
+
+Ten units fire in fewer than 2 of the 20 packages and are removed (the next pull request, with B10 rerun without them). Both units of #2258 are among them. Four stay.
+
+### Overall
+
+778 modules required from the 20 built entries; 11015 top-level statements (1 module stored whole). With the 14 units on, against all 14 off:
+
+- statements shown to have no effect: 7246 → 7435 (+189, 1.7%);
+- droppable modules: 53 → 88 of 778.
+
+| Package | Modules | Statements | No effect, off → on | Droppable, off → on | Units firing |
+|---|---:|---:|---|---|---|
+| babel-preset-es2015@6.24.1 | 1 | 56 | 30 → 30 | 0 → 0 | none |
+| webpack-dev-server@6.4.1 | 8 | 185 | 131 → 136 | 1 → 2 | new-set 3, exports-chain 2 |
+| babel-preset-env@1.7.0 | 7 | 92 | 60 → 61 | 2 → 3 | exports-chain 1 |
+| sass-loader@17.2.0 | 3 | 67 | 51 → 54 | 0 → 0 | interop-default 1, exports-chain 2 |
+| babel-jest@30.5.2 | 1 | 1 | 0 → 0 | 0 → 0 | none |
+| babel-preset-react@6.24.1 | 1 | 13 | 7 → 7 | 0 → 0 | none |
+| antd@6.7.4 | 649 | 8976 | 5676 → 5783 | 19 → 48 | new-set 1, object-keys 1, exports-chain 105 |
+| babel-preset-stage-0@6.24.1 | 1 | 11 | 6 → 6 | 0 → 0 | none |
+| babel-plugin-transform-runtime@6.23.0 | 2 | 10 | 8 → 8 | 1 → 1 | none |
+| less-loader@13.1.3 | 3 | 43 | 31 → 34 | 0 → 0 | interop-default 1, exports-chain 2 |
+| eslint-plugin-jest@29.18.2 | 1 | 21 | 13 → 13 | 0 → 0 | none |
+| enzyme@3.11.0 | 14 | 428 | 314 → 314 | 0 → 0 | none |
+| babel-register@6.26.0 | 2 | 61 | 42 → 42 | 0 → 0 | none |
+| babel-plugin-transform-object-rest-spread@6.26.0 | 1 | 7 | 6 → 6 | 0 → 0 | none |
+| babel-preset-stage-2@6.24.1 | 1 | 13 | 7 → 7 | 0 → 0 | none |
+| tsup@9.0.0 | 5 | 206 | 177 → 177 | 1 → 1 | none |
+| clean-webpack-plugin@4.0.0 | 1 | 9 | 8 → 8 | 0 → 0 | none |
+| eslint-plugin-flowtype@8.0.3 | 74 | 784 | 668 → 738 | 29 → 33 | interop-default 67, new-set 1, object-keys 1, string-plus 1 |
+| @babel/polyfill@7.12.1 | 2 | 21 | 3 → 3 | 0 → 0 | none |
+| babel-plugin-transform-class-properties@6.24.1 | 1 | 11 | 8 → 8 | 0 → 0 | none |
+
+### The check
+
+Each package's exports load, and one call returns what the unsliced package returns: the sliced emit with every rule on, and, where it differs from the package, the same with every rule off. It runs only where a unit fires. Elsewhere the records, and so the emit, are the same either way.
+
+| Package | Verdict | Why |
+|---|---|---|
+| webpack-dev-server@6.4.1 | emit refused | error: the closure is not closed: 1 hole(s): require("schema-utils") (unlinked, in 04a5adec3382) /   hole: require("schema-utils") in 956de3077985fe6a25f8a8b1f9 |
+| babel-preset-env@1.7.0 | no root the package exposes in its entry |  |
+| sass-loader@17.2.0 | pass | 1 root; exports load and are the same; `loader()` gives the same |
+| antd@6.7.4 | shave refused | staged/antd/node_modules/@ant-design/icons: timed out (20 min) |
+| less-loader@13.1.3 | emit refused | error: ts: module_48965a771b29: the operation "Closure#0e67cc94d1a82614" has no TypeScript form |
+| eslint-plugin-flowtype@8.0.3 | emit does not load | Cannot find module 'eslint/package.json' |
+
+The check runs end to end in one of the six packages where a unit fires, sass-loader, and passes there. The other five stop at limits that are not the rules': an emit gap (less-loader: a closure with no TypeScript form), a dependency still unlinked after it is shaved (webpack-dev-server: schema-utils), a peer dependency the emit does not link (eslint-plugin-flowtype: eslint), no root the package exposes (babel-preset-env), and a dependency whose shave took longer than 20 minutes (antd: @ant-design/icons). So the check shows no rule firing wrongly, on the little it reaches. It does not show they are right where it could not run.

@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { moduleImplementations } from "./root-graphs.js";
+import { PURITY_RULES, moduleImplementations } from "./root-graphs.js";
 
 const INTEROP =
   "function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }";
@@ -228,5 +228,47 @@ describe("load-time purity (#2128)", () => {
     expect(e.allCards?.[0]).toBe("none");
     // Any other statement in the body keeps the effect.
     expect(e.noisy?.[0]).toBe("some");
+  });
+});
+
+describe("each purity rule can be turned off by name, for the held-out census (#2128)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-load-purity-off-"));
+  for (const [f, s] of Object.entries(FILES)) writeFileSync(join(dir, f), s);
+  const sources = Object.entries(FILES).map(([file, source]) => ({
+    file,
+    path: join(dir, file),
+    source,
+  }));
+  const effectOf = (off: string, file: string, name: string): string | undefined => {
+    const before = process.env.YAKCC_PURITY_OFF;
+    process.env.YAKCC_PURITY_OFF = off;
+    try {
+      const m = moduleImplementations("pkg@1.0.0", sources, dir, { split: true }).find(
+        (x) => x.file === file,
+      );
+      const r = JSON.parse(m?.record.record ?? "{}") as {
+        statements: { declares: string[]; effect: string }[];
+      };
+      return r.statements.find((s) => s.declares.includes(name))?.effect;
+    } finally {
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_PURITY_OFF");
+      else process.env.YAKCC_PURITY_OFF = before;
+    }
+  };
+
+  it("names every rule of #2250 and #2258 once", () => {
+    expect(new Set(PURITY_RULES).size).toBe(PURITY_RULES.length);
+    expect(PURITY_RULES.length).toBe(14);
+  });
+
+  it("a rule named off no longer discharges its statement; the others still do", () => {
+    expect(effectOf("", "clean.js", "codes")).toBe("none");
+    expect(effectOf("new-set", "clean.js", "codes")).toBe("some");
+    expect(effectOf("new-set", "clean.js", "keys")).toBe("none");
+    expect(effectOf("object-keys", "clean.js", "keys")).toBe("some");
+    expect(effectOf("interop-default", "user.js", "_clean")).toBe("some");
+    expect(effectOf("interop-default", "user.js", "_wild")).toBe("none");
+    expect(effectOf("interop-wildcard", "user.js", "_wild")).toBe("some");
+    expect(effectOf(PURITY_RULES.join(","), "clean.js", "table")).toBe("some");
   });
 });
