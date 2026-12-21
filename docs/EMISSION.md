@@ -198,7 +198,7 @@ What works today:
   module's own top-level `var exports` or `var module` is the wrapper's binding, as in Node, so
   `var exports = module.exports = f` writes its exports (#2128, ship gate `emit-var-exports`); a
   module declaring `require` is refused (`let` or `const` of `module` or `exports` is a syntax error
-  in Node, so no package has one). So is an atom or module that reads `__dirname` or `__filename` (#2128, ship gate
+  in Node, so no package has one). A conditional's arm that reads a name the host may not define (`window`, `self`) reads it only on its own side, as core-js's `_global.js` does (#2128, ship gate `emit-arm-free-global`). So is an atom or module that reads `__dirname` or `__filename` (#2128, ship gate
   `emit-refuses-dirname`): those are the source file's directory and path, which the emitted module
   is not (eslint-plugin-jest lists its rules directory at load). A module stored as its top-level statements (`YAKCC_SPLIT_MODULES=1`, #1958) is
   sliced: the closure keeps, of each such module it reaches, every statement with an effect

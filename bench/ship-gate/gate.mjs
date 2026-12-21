@@ -634,6 +634,26 @@ const SOURCE_VAR_EXPORTS = {
   ].join("\n"),
 };
 
+// A host's global object found as core-js's `_global.js` finds it (#2128): `window` is read only
+// where `typeof window` says it is there, which in Node it is not.
+const SOURCE_GLOBAL_ARM = {
+  "global.js": [
+    "module.exports = typeof window != 'undefined' && window.Math == Math",
+    "  ? window",
+    "  : typeof self != 'undefined' && self.Math == Math ? self : Function('return this')();",
+    "",
+  ].join("\n"),
+  "index.js": [
+    '"use strict";',
+    'var host = require("./global");',
+    "function hostMax(a, b) {",
+    "  return host.Math.max(a, b);",
+    "}",
+    "exports.hostMax = hostMax;",
+    "",
+  ].join("\n"),
+};
+
 const SOURCE_BABEL_ENTRY = {
   "lib/isA.js": BABEL_LIB("isA", 'return s === "a";'),
   // What the held-out census kept (#2128): the exports chain, `new Set` and `Object.keys` on
@@ -1926,6 +1946,41 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "5 undefined",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-arm-free-global",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function over a module that finds the host's global as core-js does (`typeof window != 'undefined' ? window : …`) reads `window` only on its own side of the conditional, and runs in Node",
+    async run() {
+      const dir = join(project, "src-globalarm");
+      mkdirSync(dir, { recursive: true });
+      for (const [f, text] of Object.entries(SOURCE_GLOBAL_ARM)) writeFileSync(join(dir, f), text);
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-globalarm", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-globalarm", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "hostMax")?.graphRoot;
+      if (!root) return { ok: false, detail: "hostMax has no root" };
+      const out = join(project, "out-globalarm");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.hostMax(3, 9));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "9",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
