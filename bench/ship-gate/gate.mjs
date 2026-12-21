@@ -1879,6 +1879,50 @@ const STEPS = [
     },
   },
   {
+    id: "emit-names-missing-package",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function that requires a package not installed (a peer dependency, eslint-plugin-flowtype's `eslint`) refuses, and names the package to install and shave",
+    async run() {
+      const dir = join(project, "src-peer");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "peerapp",
+          version: "1.0.0",
+          main: "index.js",
+          peerDependencies: { "@peer/host": "1" },
+        }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        'exports.version = function version() { return require("@peer/host/package.json").version; };\n',
+      );
+      const shaved = yakcc(["shave", "src-peer", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "peerapp@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "index.js#version")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root index.js#version" };
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", join(project, "out-peer")]);
+      const line = emitted.out.split("\n").find((l) => l.includes("install: "));
+      return {
+        ok:
+          emitted.code === 2 &&
+          line !== undefined &&
+          line.includes("install: @peer/host:") &&
+          line.includes("yakcc shave node_modules/@peer/host"),
+        detail: `exit ${emitted.code}: ${line?.trim() ?? tail(emitted.out, 1)}`,
+      };
+    },
+  },
+  {
     id: "shave-no-root-reason",
     part: 2,
     issue: 2128,

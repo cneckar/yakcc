@@ -19,6 +19,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  type ClosureHole,
   ClosureHolesError,
   collectClosure,
   graphSubstitutions,
@@ -144,6 +145,12 @@ export async function emit(
         logger.error(
           `  hole: ${h.symbol} in ${h.atom.specHash}:${h.atom.graphRoot} (${h.kind}${h.spec !== undefined ? ` ${h.spec}` : ""})`,
         );
+      // A package a `require` names that has no module in the registry (#2128: a peer dependency,
+      // eslint-plugin-flowtype's `eslint`): which one to install and shave.
+      for (const pkg of missingPackages(e.holes))
+        logger.error(
+          `  install: ${pkg}: no module of it is in this registry; install it and run \`yakcc shave node_modules/${pkg}\`, then emit again`,
+        );
       return 2;
     }
     logger.error(`error: ${(e as Error).message}`);
@@ -151,4 +158,21 @@ export async function emit(
   } finally {
     await registry.close();
   }
+}
+
+/**
+ * The packages that unlinked `require("<package>…")` holes name, in order, each once: a bare
+ * specifier's package (`@scope/name` or `name`), not a relative path or a computed one.
+ */
+export function missingPackages(holes: readonly ClosureHole[]): string[] {
+  const out: string[] = [];
+  for (const h of holes) {
+    if (h.kind !== "unlinked") continue;
+    const spec = /^require\("(.+)"\)$/.exec(h.symbol)?.[1];
+    if (spec === undefined || spec.startsWith(".") || spec.startsWith("/")) continue;
+    const parts = spec.split("/");
+    const pkg = spec.startsWith("@") ? parts.slice(0, 2).join("/") : (parts[0] as string);
+    if (pkg !== "" && !out.includes(pkg)) out.push(pkg);
+  }
+  return out;
 }

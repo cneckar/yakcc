@@ -2033,8 +2033,12 @@ export async function collectClosure(
         (i) => i.row.graphIdentity === whole.identity,
       );
       if (impl === undefined) return false;
-      const specs = requireSpecifiers(graph);
-      if (specs.some((s) => s === null || !Object.hasOwn(whole.facts.requires, s))) return false;
+      // A specifier its record does not name (a package not installed, a computed one) is a hole of
+      // its own, named, as it is in a module stored as its statements.
+      for (const s of requireSpecifiers(graph))
+        if (s === null) holes.push({ atom: self, symbol: "require(<computed>)", kind: "unlinked" });
+        else if (!Object.hasOwn(whole.facts.requires, s) && !isBuiltin(s))
+          holes.push({ atom: self, symbol: `require(${JSON.stringify(s)})`, kind: "unlinked" });
       const m = moduleName(impl.row);
       name(keyOf(impl.row), m);
       await visit(impl.row, impl.graph);

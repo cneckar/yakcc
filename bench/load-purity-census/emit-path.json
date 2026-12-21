@@ -9,13 +9,13 @@
     "package": "webpack-dev-server@6.4.1",
     "dependencies": 151,
     "verdict": "emit refused",
-    "reason": "error: the closure is not closed: 1 hole(s): require(\"schema-utils\") (unlinked, in 04a5adec3382) |   hole: require(\"schema-utils\") in 956de3077985fe6a25f8a8b1f9c5948e32de832d6d0b0bc89733b334655961fb:04a5adec3382d76ad09ad9ff93e1d4a7fd9478205e0fbe768ef7295d04aaa464 (unlinked)"
+    "reason": "error: ts: module_a5d11c37c85d reads __filename, its source file's path, which an emitted module does not have"
   },
   {
     "package": "babel-preset-env@1.7.0",
     "dependencies": 77,
     "verdict": "emit refused",
-    "reason": "  hole: require(\"caniuse-lite/dist/unpacker/region\") in 2989f8261caa4f2b2f0c06ae3cc4d24b2a2d3cd657c94372ca66b24b0de692a8:25cdb17946a76b1954b82afd2abfb13ffdee9281f2f91a72b095ccccf6b9eb84 (unlinked) |   hole: require(<computed>) in c0b58504644d3800f91f9ef8e29993d9ad3bd8c2ab9af577ea6022b0eed58f65:122adeae0315faa03bb4fe2ee249592523952e21aef9adb960ae4c7a54583712 (unlinked)"
+    "reason": "  hole: require(<computed>) in c0b58504644d3800f91f9ef8e29993d9ad3bd8c2ab9af577ea6022b0eed58f65:122adeae0315faa03bb4fe2ee249592523952e21aef9adb960ae4c7a54583712 (unlinked) |   hole: require(<computed>) in c0b58504644d3800f91f9ef8e29993d9ad3bd8c2ab9af577ea6022b0eed58f65:122adeae0315faa03bb4fe2ee249592523952e21aef9adb960ae4c7a54583712 (unlinked)"
   },
   {
     "package": "sass-loader@17.2.0",
@@ -124,8 +124,8 @@
   {
     "package": "eslint-plugin-flowtype@8.0.3",
     "dependencies": 2,
-    "verdict": "emit does not load",
-    "reason": "Cannot find module 'eslint/package.json'"
+    "verdict": "emit refused",
+    "reason": "  hole: require(\"eslint/use-at-your-own-risk\") in b85c437cde7f98094dc772724795b02a05b243bd2bd2d6e9316883beafbee862:b956ddc31120bc015d8c5a89a7ac9ac00c52e150be2867afb84dc813401ca5a6 (unlinked) |   hole: require(<computed>) in b85c437cde7f98094dc772724795b02a05b243bd2bd2d6e9316883beafbee862:b956ddc31120bc015d8c5a89a7ac9ac00c52e150be2867afb84dc813401ca5a6 (unlinked)"
   },
   {
     "package": "@babel/polyfill@7.12.1",
