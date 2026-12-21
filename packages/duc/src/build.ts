@@ -40,7 +40,7 @@ export interface BuildOptions {
 }
 
 /** The runtime's and main's flags with no C library, and the link's. */
-const NOLIBC_CFLAGS = [
+export const NOLIBC_CFLAGS = [
   "-DYK_NOLIBC",
   "-ffreestanding",
   "-fno-builtin",

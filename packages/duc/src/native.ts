@@ -36,6 +36,7 @@ import {
   runtimeAtomsObject,
 } from "./native-runtime-atoms.js";
 import { pointerBytesOf, systemModuleIr } from "./native-system.js";
+import type { StaticDef } from "./raise-c.js";
 import { raise } from "./raise.js";
 
 export class NativeToolError extends Error {
@@ -418,6 +419,11 @@ const CLANG_TARGET: Readonly<Record<string, readonly string[]>> = {
   "riscv64-unknown-linux-gnu": ["-march=rv64gc", "-mabi=lp64d"],
 };
 
+/** clang's flags for a target the runtime is compiled or raised for. */
+export function runtimeTargetArgs(triple: string): string[] {
+  return [`--target=${triple}`, ...(CLANG_TARGET[triple] ?? [])];
+}
+
 /**
  * The runtime compiled to a relocatable object for the target, by clang: LLVM's own C compiler, so
  * the boxed lowering and its runtime come from one toolchain. `cflags` adds the target's include
@@ -443,7 +449,7 @@ export function compileRuntime(
     options.shaved ??
     (process.env.YAKCC_SHAVED_RUNTIME !== "0" && (options.cflags ?? []).includes("-DYK_NOLIBC"));
   const triple = NATIVE_TARGETS[options.target ?? "x86_64-linux"] ?? (options.target as string);
-  const target = [`--target=${triple}`, ...(CLANG_TARGET[triple] ?? [])];
+  const target = runtimeTargetArgs(triple);
   const clang = options.clang ?? "clang";
   // The atoms the runtime calls (V8's BigInt library), compiled once per target and cached.
   const atomsObject = runtimeAtomsObject(
@@ -484,13 +490,22 @@ export function compileRuntime(
   );
 }
 
+/** yk.c as the C front end raises it for a no-C-library build (#2153): what its lowering takes. */
+export interface RaisedRuntime {
+  readonly atoms: ReadonlyMap<string, RaisedCAtom>;
+  readonly statics: ReadonlyMap<string, StaticDef>;
+  /** Its file-scope assembly (the machine's control: setjmp, yk_switch). */
+  readonly moduleAsm: readonly string[];
+  /** Its weak references. */
+  readonly weak: readonly string[];
+}
+
 /**
- * yk.c shaved (#2153): raised by the C front end with the runtime's flags, every external variable
- * defined (`interface`), and lowered freestanding with its file-scope assembly (the machine's
- * control: setjmp, yk_switch) and its weak references. A function raise or the lowering refuses
- * is an error: the runtime is whole or it is not linked.
+ * yk.c raised by the C front end with the runtime's flags (`args`: the target's and the build's),
+ * every external variable defined (`interface`). A function the raise refuses is an error: the
+ * runtime is whole or it is not linked.
  */
-function shavedRuntimeIr(args: readonly string[], pointerBytes: 4 | 8): string {
+export function raiseRuntime(args: readonly string[]): RaisedRuntime {
   const r = raise({
     kind: "c",
     files: [RUNTIME_SOURCE],
@@ -516,15 +531,24 @@ function shavedRuntimeIr(args: readonly string[], pointerBytes: 4 | 8): string {
       },
     ]),
   );
+  return { atoms, statics: r.statics, moduleAsm: r.moduleAsm ?? [], weak: r.weak ?? [] };
+}
+
+/**
+ * yk.c shaved (#2153): raised (raiseRuntime), and lowered freestanding with its file-scope assembly
+ * and its weak references. A function the lowering refuses is an error, as one the raise refuses.
+ */
+function shavedRuntimeIr(args: readonly string[], pointerBytes: 4 | 8): string {
+  const { atoms, statics, moduleAsm, weak } = raiseRuntime(args);
   // (A C entry point for each function another object can name: not a static, the unit's own, which
   // the raise keys with the unit's name, unless its address is taken. One the module alone calls
   // is the optimizer's to inline, as clang inlines a static called once.)
   const unit = `__${basename(RUNTIME_SOURCE)
     .replace(/\.\w+$/, "")
     .replace(/\W/g, "_")}`;
-  const m = emitFreestandingC(atoms, r.statics, {
-    moduleAsm: r.moduleAsm ?? [],
-    weak: new Set(r.weak ?? []),
+  const m = emitFreestandingC(atoms, statics, {
+    moduleAsm,
+    weak: new Set(weak),
     interface: true,
     pointerBytes,
     exports: new Set([...atoms.keys()].filter((n) => !n.endsWith(unit))),

@@ -75,13 +75,25 @@ export const WATCHES = [
       "packages/compile/src/emit-root.test.ts",
     ],
   },
-  // The C front end writes the text of the shaved libraries under atoms/, which these two compare
-  // with a fresh shave of musl and of ICU (#2181 dropped an empty line from every function and
-  // turned four files red on 2026-12-17). About a minute together; V8's two run in pr-ci's own
-  // job, shaved-v8, with clang's outputs restored from the nightly (#1664).
+  // The C front end writes the text of the shaved libraries under atoms/, which these compare
+  // with a fresh shave of musl, of ICU and of the native runtime's yk.c for each target (#2181
+  // dropped an empty line from every function and turned four files red on 2026-12-17). About three
+  // minutes together, the runtime's four raises most of it; V8's two run in pr-ci's own job,
+  // shaved-v8, with clang's outputs restored from the nightly (#1664).
   {
     files: /^packages\/duc\/src\/raise-c\.ts$/,
-    tests: ["packages/duc/src/atoms-libc.test.ts", "packages/duc/src/atoms-icu-case.test.ts"],
+    tests: [
+      "packages/duc/src/atoms-libc.test.ts",
+      "packages/duc/src/atoms-icu-case.test.ts",
+      "packages/duc/src/atoms-runtime.test.ts",
+    ],
+  },
+  // The runtime's stored atoms (#2153 Step A): what raising its sources gives, with the flags the
+  // build raises them with.
+  {
+    files:
+      /^packages\/duc\/(runtime\/[^/]+\.[ch]|src\/native\.ts|src\/__fixtures__\/runtime-library\.ts)$/,
+    tests: ["packages/duc/src/atoms-runtime.test.ts"],
   },
   // The collector over modules stored as their statements, and the shave's records it reads: the
   // CLI's tests that shave a package and check what emit keeps (#2226 turned emit-keys red, and
