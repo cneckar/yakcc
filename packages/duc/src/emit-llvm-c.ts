@@ -157,6 +157,30 @@ function cResult(kind: string): [T, number] {
   return ["double", KIND_BITS[kind] ?? UNKNOWN];
 }
 
+/**
+ * The C library's variadic functions and the forms of them that take a `va_list` (ISO C, POSIX),
+ * which the same arguments' list gives the same result. A raised call of a variadic function passes
+ * its variable arguments as a list in the target's layout (raise-c's packVariadic), as a raised
+ * variadic body reads them; the C library's function is called as its `va_list` form, with that list.
+ */
+const C_VA_LIST_FORMS: Readonly<Record<string, string>> = {
+  printf: "vprintf",
+  fprintf: "vfprintf",
+  dprintf: "vdprintf",
+  sprintf: "vsprintf",
+  snprintf: "vsnprintf",
+  scanf: "vscanf",
+  fscanf: "vfscanf",
+  sscanf: "vsscanf",
+};
+
+/**
+ * The C library's variadic functions whose variable arguments one fixed argument counts, by its index
+ * (POSIX's makecontext reads `argc` int arguments). Called with a count of 0, such a function is
+ * given its fixed arguments alone: the list holds none it reads.
+ */
+const C_VA_COUNTED: Readonly<Record<string, number>> = { makecontext: 2 };
+
 /** The machine types of a C kind at the C calling convention, and its extension attribute. */
 const C_ABI: Readonly<Record<string, { readonly ty: string; readonly ext: string }>> = {
   i8: { ty: "i8", ext: "signext" },
@@ -319,6 +343,14 @@ export function emitFreestandingC(
      * were raised for it. An address the units hold in a width that is not this is refused.
      */
     readonly pointerBytes?: 4 | 8;
+    /**
+     * How the units' target gives a C function its `va_list` argument, where they were raised for
+     * one (#2153): the list's address (x86-64 System V's `__va_list_tag[1]`, AArch64's 32-byte record
+     * passed by reference to a copy) or its cursor (riscv64, whose `va_list` is a pointer to the
+     * slots). With neither, a call of the C library's variadic functions is refused
+     * (native-system's vaListArgumentOf).
+     */
+    readonly vaListArgument?: "address" | "cursor";
   } = {},
 ): FreestandingModule {
   const headers = new Map<string, Header>();
@@ -336,6 +368,7 @@ export function emitFreestandingC(
     statics,
     options.weak ?? new Set(),
     options.pointerBytes ?? 8,
+    options.vaListArgument,
   );
   const bodies = new Map<string, Lowered>();
   for (const [name, a] of atoms) {
@@ -466,6 +499,7 @@ class Shared {
     readonly statics: ReadonlyMap<string, StaticDef>,
     readonly weak: ReadonlySet<string>,
     readonly pointerBytes: 4 | 8,
+    readonly vaListArgument: "address" | "cursor" | undefined,
   ) {}
 
   private readonly records = new Map<string, { size: number; align: number } | string>();
@@ -2635,8 +2669,36 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   const cCall = (c: CCallee, args: readonly ValueId[], out: ValueId | undefined): void => {
     const { sig } = c;
     if (sig.method) throw new CLoweringError("a call of a method through a pointer");
-    if (sig.spelled.includes("...")) throw new CLoweringError(`a variadic call (${sig.spelled})`);
-    if (args.length !== sig.params.length)
+    // A variadic call passes its variable arguments as one list, last, in the target's layout: the
+    // C library's function is called as its `va_list` form, with the list (C_VA_LIST_FORMS).
+    const variadic = sig.spelled.includes("...");
+    let callee = c.name;
+    let list: string | undefined;
+    const counted = c.name === undefined ? undefined : C_VA_COUNTED[c.name];
+    if (variadic && counted !== undefined) {
+      if (args.length !== sig.params.length + 1)
+        throw new CLoweringError(`a call of ${sig.spelled} with ${args.length} arguments`);
+      if (constantNumber(args[counted] as ValueId) !== 0)
+        throw new CLoweringError(`a call of ${c.name} with variable arguments it counts`);
+    } else if (variadic) {
+      const form = c.name === undefined ? undefined : C_VA_LIST_FORMS[c.name];
+      if (form === undefined)
+        throw new CLoweringError(
+          `a variadic call of ${c.name ?? "a pointer"} (${sig.spelled}), which has no va_list form`,
+        );
+      if (shared.vaListArgument === undefined)
+        throw new CLoweringError(
+          `a variadic call (${sig.spelled}) on a target whose va_list argument is not known`,
+        );
+      if (args.length !== sig.params.length + 1)
+        throw new CLoweringError(`a call of ${sig.spelled} with ${args.length} arguments`);
+      const at = address(args[sig.params.length] as ValueId);
+      list =
+        shared.vaListArgument === "address"
+          ? at
+          : op(`load ptr, ptr ${at}, align ${shared.pointerBytes}`);
+      callee = form;
+    } else if (args.length !== sig.params.length)
       throw new CLoweringError(`a call of ${sig.spelled} with ${args.length} arguments`);
     // (A function's address, kind `fn`, is an address at C's convention: given to the C library's
     // `atexit` or `dl_iterate_phdr`, or returned by `signal`.)
@@ -2674,17 +2736,22 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       } else throw new CLoweringError(`a ${t ?? "value of no type"} passed as C's ${k}`);
       return `${abi.ty}${ext} ${x}`;
     });
+    if (list !== undefined) xs.push(`ptr ${list}`);
     const retAttr = ret.ext === "" ? "" : `${ret.ext} `;
     let fn: string;
-    if (c.name !== undefined) {
-      const head = sig.params
-        .map((k) => {
+    if (callee !== undefined) {
+      const head = [
+        ...sig.params.map((k) => {
           const a = cAbi(k) as { ty: string; ext: string };
           return a.ext === "" ? a.ty : `${a.ty} ${a.ext}`;
-        })
-        .join(", ");
-      declare(`declare ${retAttr}${ret.ty} @"${c.name}"(${head})`);
-      fn = `@"${c.name}"`;
+        }),
+        ...(list !== undefined ? ["ptr"] : []),
+      ].join(", ");
+      // (A counted variadic function, given none: C's variadic call of its fixed arguments.)
+      const dots = variadic && list === undefined;
+      declare(`declare ${retAttr}${ret.ty} @"${callee}"(${head}${dots ? ", ..." : ""})`);
+      const types = sig.params.map((k) => (cAbi(k) as { ty: string }).ty).join(", ");
+      fn = dots ? `(${types}, ...) @"${callee}"` : `@"${callee}"`;
     } else fn = address(c.addr as ValueId);
     const call = `call ${retAttr}${ret.ty} ${fn}(${xs.join(", ")})`;
     if (ret.ty === "void") {
