@@ -122,7 +122,6 @@ import {
 } from "../lib/yakccrc.js";
 import { cachingProvider, defaultProvider } from "../seed-vectors.js";
 import { writeDiscoverySnippet } from "./discovery-snippet.js";
-import { promptCacheFile } from "./hook-prompt.js";
 import { hooksAiderInstall } from "./hooks-aider-install.js";
 import { hooksClineInstall } from "./hooks-cline-install.js";
 import { hooksContinueInstall } from "./hooks-continue-install.js";
@@ -374,19 +373,6 @@ export interface InitOptions {
    * so the user's actual provider configuration applies.
    */
   embeddings?: import("@yakcc/contracts").EmbeddingProvider;
-  /**
-   * Build the lookup's module index once the registry is seeded (#2347: the first lookup after
-   * init answers within 5 s; built on first use it took over a minute). Returns the modules
-   * indexed. Default: buildPromptIndex over the project registry, skipped when `embeddings` is
-   * injected (a test's stub provider) unless a builder is given; false skips it.
-   */
-  buildModuleIndex?: ((registryPath: string, cacheFile: string) => Promise<number>) | false;
-}
-
-/** The lookup's module index, built as the prompt hook builds it (DEC-MCP-PROMPT-SEARCH-001). */
-async function buildLookupIndex(registryPath: string, cacheFile: string): Promise<number> {
-  const { buildPromptIndex } = await import("@yakcc/mcp-registry/prompt-search");
-  return buildPromptIndex({ registryPath, cacheFile });
 }
 
 // ---------------------------------------------------------------------------
@@ -732,29 +718,6 @@ export async function init(
           // ignore close error
         }
       }
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  // 7b. The lookup's module index (#2347)
-  //
-  // Built here, with a line saying so, rather than by the first lookup: embedding every shaved
-  // root took over a minute, and a new user's first call decides whether they make a second.
-  // -------------------------------------------------------------------------
-  const indexer =
-    opts?.buildModuleIndex ?? (opts?.embeddings === undefined ? buildLookupIndex : false);
-  if (!noSeed && indexer !== false) {
-    const started = Date.now();
-    logger.log("  indexing the registry's modules for yakcc_lookup (once, about a minute)...");
-    try {
-      const n = await indexer(registryPath, promptCacheFile(registryPath));
-      logger.log(
-        `  .yakcc/module-index.cache.json  ${n} modules indexed in ${((Date.now() - started) / 1000).toFixed(1)} s`,
-      );
-    } catch (err) {
-      logger.error(
-        `warning: could not index the modules (${String(err)}); the first lookup builds the index instead`,
-      );
     }
   }
 

@@ -652,63 +652,6 @@ describe("init — seed by default", () => {
   );
 });
 
-describe("init — the lookup's module index (#2347)", () => {
-  it("is built after the seed, into .yakcc/module-index.cache.json, and says so", async () => {
-    const indexed: [string, string][] = [];
-    const logger = new CollectingLogger();
-    const code = await init(["--target", tmpDir, "--skip-hooks", "--local"], logger, {
-      overrideHome: tmpDir,
-      corpusPath: join(tmpDir, "no-corpus-here.sqlite"),
-      runFederation: noOpMirror,
-      embeddings: (await import("@yakcc/contracts")).createOfflineEmbeddingProvider(),
-      buildModuleIndex: async (registryPath, cacheFile) => {
-        indexed.push([registryPath, cacheFile]);
-        return 7;
-      },
-    });
-    expect(code).toBe(0);
-    expect(indexed).toEqual([
-      [
-        join(tmpDir, ".yakcc", "registry.sqlite"),
-        join(tmpDir, ".yakcc", "module-index.cache.json"),
-      ],
-    ]);
-    expect(logger.logLines.join("\n")).toMatch(/module-index\.cache\.json {2}7 modules indexed in/);
-  });
-
-  it("a failed build warns and init still succeeds: the first lookup builds it instead", async () => {
-    const logger = new CollectingLogger();
-    const code = await init(["--target", tmpDir, "--skip-hooks", "--local"], logger, {
-      overrideHome: tmpDir,
-      corpusPath: join(tmpDir, "no-corpus-here.sqlite"),
-      runFederation: noOpMirror,
-      embeddings: (await import("@yakcc/contracts")).createOfflineEmbeddingProvider(),
-      buildModuleIndex: async () => {
-        throw new Error("no model");
-      },
-    });
-    expect(code).toBe(0);
-    expect(logger.errLines.join("\n")).toMatch(/could not index the modules .*no model/);
-  });
-
-  it("is not built with --no-seed: an empty registry has nothing to index", async () => {
-    let called = false;
-    const code = await init(
-      ["--target", tmpDir, "--no-seed", "--skip-hooks", "--local"],
-      new CollectingLogger(),
-      {
-        overrideHome: tmpDir,
-        buildModuleIndex: async () => {
-          called = true;
-          return 0;
-        },
-      },
-    );
-    expect(code).toBe(0);
-    expect(called).toBe(false);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // Suite 14: --airgapped flag (EC tests per §3b.1)
 // ---------------------------------------------------------------------------

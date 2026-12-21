@@ -160,8 +160,6 @@ export function withOtherBuilds(
 export async function buildPromptIndex(opts: PromptSearchOptions): Promise<number> {
   const embed = opts.embed ?? defaultModuleDeps.embed;
   const roots = await catalog(opts.registryPath);
-  // No shaved roots: nothing to index, and no reason to load the embedding model (#2347).
-  if (roots.length === 0) return 0;
   const model = opts.model ?? (await embed("model")).model;
   const index = await indexFromRoots(roots, embed);
   writeCachedIndex(opts.cacheFile, catalogKey(roots, model), index);
