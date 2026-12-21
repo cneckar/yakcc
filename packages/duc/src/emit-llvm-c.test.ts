@@ -82,6 +82,7 @@ function differential(
   linked: readonly string[] = [],
   /** Functions whose C is defined only for arguments not negative (`t[i % 5]`). */
   nonNegative: readonly string[] = [],
+  options: Parameters<typeof emitFreestandingC>[2] = {},
 ) {
   const dir = join(work, name);
   execFileSync("mkdir", ["-p", dir]);
@@ -98,7 +99,7 @@ function differential(
       },
     ]),
   );
-  const m = emitFreestandingC(atoms, r.statics);
+  const m = emitFreestandingC(atoms, r.statics, options);
   writeFileSync(join(dir, "m.ll"), m.ir);
   const decls: string[] = [];
   const body: string[] = [];
@@ -255,10 +256,27 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
   }, 120_000);
 
   it("calls through a function pointer and an external at C's calling convention, by their signatures", () => {
-    const d = differential("calls", here("./__fixtures__/c/freestanding-calls.c"), [
-      here("./__fixtures__/c/freestanding-calls-stub.c"),
+    const d = differential(
+      "calls",
+      here("./__fixtures__/c/freestanding-calls.c"),
+      [here("./__fixtures__/c/freestanding-calls-stub.c")],
+      [],
+      // (x86-64's va_list argument: the list's address.)
+      { vaListArgument: "address" },
+    );
+    expect([...d.m.refused].sort()).toEqual([
+      ["call_counted_some", expect.stringMatching(/makecontext with variable arguments it counts/)],
+      ["call_variadic", expect.stringMatching(/a variadic call of ext_sum .*no va_list form/)],
     ]);
-    expect([...d.m.refused]).toEqual([["call_variadic", expect.stringMatching(/a variadic call/)]]);
+    // makecontext given no arguments to count: C's variadic call of its fixed arguments.
+    expect(d.m.ir).toContain('declare void @"makecontext"(ptr, ptr, i32, ...)');
+    expect(d.m.ir).toMatch(
+      /call void \(ptr, ptr, i32, \.\.\.\) @"makecontext"\(ptr [^,]+, ptr [^,]+, i32 0\)/,
+    );
+    // The C library's variadic function, as its va_list form: the list of its variable arguments.
+    expect(d.m.ir).toContain('declare i32 @"vsnprintf"(ptr, i64, ptr, ptr)');
+    expect(d.m.ir).not.toContain('@"snprintf"');
+    expect([...d.m.lowered]).toContain("call_format");
     // An external that does not return, of no parameters: its attribute is not one (#2153).
     expect(d.m.ir).toContain('declare void @"ext_stop"()');
     // Calls through a pointer, and the externals declared at their C types.
@@ -269,12 +287,14 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     // A function's address given to an external: a pointer at C's convention.
     expect(d.m.ir).toContain('declare i32 @"ext_apply"(ptr, i32)');
     expect(d.actual).toEqual(d.expected);
-    // What the program link supplies: the externals.
+    // What the program link supplies: the externals, and the C library's vsnprintf.
     expect(d.undefinedSymbols.split("\n").map((l) => l.trim())).toEqual([
       "U ext_apply",
       "U ext_low",
       "U ext_scale",
       "U ext_stop",
+      "U makecontext",
+      "U vsnprintf",
     ]);
   }, 120_000);
 

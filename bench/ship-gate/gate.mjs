@@ -1952,6 +1952,62 @@ const STEPS = [
     },
   },
   {
+    id: "emit-loop-body-var",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function whose loop body declares a `var` its condition and its return read (the `private` package's `do var uniqueKey = …; while (hasOwn.call(uniqueKeys, uniqueKey))`): called three times, it returns what the package's does, where the second call never ended",
+    async run() {
+      const dir = join(project, "src-lvar");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "lvar", version: "1.0.0", main: "keys.js" }),
+      );
+      writeFileSync(
+        join(dir, "keys.js"),
+        [
+          "var hasOwn = Object.prototype.hasOwnProperty;",
+          "var uniqueKeys = Object.create(null);",
+          "var n = 0;",
+          "function makeUniqueKey() {",
+          "  do var uniqueKey = 'k' + (n++ % 3);",
+          "  while (hasOwn.call(uniqueKeys, uniqueKey));",
+          "  return uniqueKeys[uniqueKey] = uniqueKey;",
+          "}",
+          "exports.makeUniqueKey = makeUniqueKey;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-lvar", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "lvar@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "keys.js#makeUniqueKey")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root keys.js#makeUniqueKey" };
+      const out = join(project, "out-lvar");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log([m.makeUniqueKey(), m.makeUniqueKey(), m.makeUniqueKey()].join(","));`,
+        ],
+        { timeout: 60_000 },
+      );
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "k0,k1,k2",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,

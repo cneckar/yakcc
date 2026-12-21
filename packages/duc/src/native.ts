@@ -36,7 +36,7 @@ import {
   cachedObject,
   runtimeAtomsObject,
 } from "./native-runtime-atoms.js";
-import { pointerBytesOf, systemModuleIr } from "./native-system.js";
+import { pointerBytesOf, systemModuleIr, vaListArgumentOf } from "./native-system.js";
 import type { StaticDef } from "./raise-c.js";
 import { raise } from "./raise.js";
 
@@ -597,7 +597,7 @@ export function raiseRuntime(args: readonly string[]): RaisedRuntime {
  * yk.c shaved (#2153): raised (raiseRuntime), and lowered freestanding with its file-scope assembly
  * and its weak references. A function the lowering refuses is an error, as one the raise refuses.
  */
-function shavedRuntimeIr(raised: RaisedRuntime, pointerBytes: 4 | 8): string {
+function shavedRuntimeIr(raised: RaisedRuntime, triple: string): string {
   const { atoms, statics, moduleAsm, weak } = raised;
   // (A C entry point for each function another object can name: not a static, the unit's own, which
   // the raise keys with the unit's name, unless its address is taken. One the module alone calls
@@ -609,7 +609,11 @@ function shavedRuntimeIr(raised: RaisedRuntime, pointerBytes: 4 | 8): string {
     moduleAsm,
     weak: new Set(weak),
     interface: true,
-    pointerBytes,
+    pointerBytes: pointerBytesOf(triple),
+    // (A C library's variadic function, called as its va_list form: #2153.)
+    ...(vaListArgumentOf(triple) !== undefined
+      ? { vaListArgument: vaListArgumentOf(triple) as "address" | "cursor" }
+      : {}),
     exports: new Set([...atoms.keys()].filter((n) => !n.endsWith(unit))),
   });
   if (m.refused.size > 0)
@@ -662,7 +666,7 @@ function linkRuntime(
                 weak: stored.weak,
               }
             : raiseRuntime([...target, ...cflags, `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`]),
-          pointerBytesOf(triple),
+          triple,
         ),
       );
       tool("llvm-as", ["yk.ll", "-o", "yk.bc"], "the runtime needs LLVM's llvm-as");

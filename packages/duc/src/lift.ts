@@ -33,6 +33,7 @@ import {
   SyntaxKind,
   type VariableDeclaration,
   VariableDeclarationKind,
+  type VariableStatement,
   ts,
 } from "ts-morph";
 import { KNOWN_PRIMITIVES } from "./base-set.js";
@@ -356,6 +357,11 @@ function normalizeJumps(
   if (braced !== undefined) sf = reparse(braced);
   const hoisted = forVarDeclaredBefore(sf);
   if (hoisted !== undefined) sf = reparse(hoisted);
+  for (let round = 0; round < 64; round++) {
+    const text = loopVarsDeclaredBefore(sf);
+    if (text === undefined) break;
+    sf = reparse(text);
+  }
   for (let round = 0; round < 64; round++) {
     const text = finallyJumpsInline(sf, round);
     if (text === undefined) break;
@@ -885,6 +891,125 @@ function forVarDeclaredBefore(sf: SourceFile): string | undefined {
   for (const e of edits.sort((a, b) => b.from - a.from || b.to - a.to))
     out = out.slice(0, e.from) + e.text + out.slice(e.to);
   return out;
+}
+
+/**
+ * A `var` a loop's body declares is the function's, not the pass's (#2128: the `private` package's
+ * `do var uniqueKey = …; while (hasOwn.call(uniqueKeys, uniqueKey)); return uniqueKeys[uniqueKey]
+ * = uniqueKey;`). Where something reads it outside the body (after the loop, or in the loop's own
+ * condition, update or header), from a function, or in the body before it is declared, it is
+ * declared before the loop and its declarations in the body are assignments: `while (c) var a = e;`
+ * is `var a; while (c) a = e;`, the same program. The lifted loop then carries it, as it carries
+ * any binding declared before it. One loop per call, outermost first; a loop whose body binds such a
+ * name by a destructuring pattern is left as it is. Undefined when no loop needs it.
+ */
+function loopVarsDeclaredBefore(sf: SourceFile): string | undefined {
+  const text = sf.getFullText();
+  const isLoop = (n: Node) =>
+    Node.isForStatement(n) ||
+    Node.isForInStatement(n) ||
+    Node.isForOfStatement(n) ||
+    Node.isWhileStatement(n) ||
+    Node.isDoStatement(n);
+  const opaque = (n: Node) =>
+    isFunctionLikeNode(n) || Node.isClassDeclaration(n) || Node.isClassExpression(n);
+  // The `var` statements of a body, not inside a function or class nested in it.
+  const varStatements = (body: Node): VariableStatement[] => {
+    const out: VariableStatement[] = [];
+    const visit = (n: Node): void => {
+      if (opaque(n)) return;
+      if (Node.isVariableStatement(n) && n.getDeclarationKind() === VariableDeclarationKind.Var)
+        out.push(n);
+      n.forEachChild(visit);
+    };
+    visit(body);
+    return out;
+  };
+  // Whether an identifier reads or writes a binding (not a property's or a declaration's name).
+  const isReference = (id: Node): boolean => {
+    const parent = id.getParent();
+    if (parent === undefined) return false;
+    if (Node.isPropertyAccessExpression(parent) && parent.getNameNode() === id) return false;
+    if (
+      (Node.isPropertyAssignment(parent) ||
+        Node.isMethodDeclaration(parent) ||
+        Node.isPropertyDeclaration(parent) ||
+        Node.isGetAccessorDeclaration(parent) ||
+        Node.isSetAccessorDeclaration(parent)) &&
+      parent.getNameNode() === id
+    )
+      return false;
+    if (
+      (Node.isVariableDeclaration(parent) || Node.isBindingElement(parent)) &&
+      parent.getNameNode() === id
+    )
+      return false;
+    if (
+      Node.isLabeledStatement(parent) ||
+      Node.isBreakStatement(parent) ||
+      Node.isContinueStatement(parent)
+    )
+      return false;
+    return true;
+  };
+  for (const loop of sf.getDescendants().filter(isLoop)) {
+    const body = (loop as Node & { getStatement(): Node }).getStatement();
+    const statements = varStatements(body);
+    if (statements.length === 0) continue;
+    const declarations = statements.flatMap((st) => st.getDeclarations());
+    if (declarations.some((d) => !Node.isIdentifier(d.getNameNode()))) continue;
+    const names = new Set(declarations.map((d) => d.getName()));
+    const firstAt = new Map<string, number>();
+    for (const d of declarations)
+      if (!firstAt.has(d.getName())) firstAt.set(d.getName(), d.getStart());
+    const scope: Node = loop.getFirstAncestor((a) => isFunctionLikeNode(a)) ?? sf;
+    const bodyFrom = body.getStart();
+    const bodyTo = body.getEnd();
+    const needed = descendantsOfKind(scope, SyntaxKind.Identifier).some((id) => {
+      const name = id.getText();
+      if (!names.has(name) || !isReference(id)) return false;
+      const at = id.getStart();
+      if (at < bodyFrom || at >= bodyTo) return true;
+      if (at < (firstAt.get(name) ?? at)) return true;
+      const fn = id.getFirstAncestor((a) => opaque(a));
+      return fn !== undefined && fn.getStart() >= bodyFrom && fn.getEnd() <= bodyTo;
+    });
+    if (!needed) continue;
+    const edits: { from: number; to: number; text: string }[] = [];
+    for (const st of statements) {
+      const assigned = st.getDeclarations().flatMap((d) => {
+        const init = d.getInitializer();
+        return init !== undefined ? [`${d.getName()} = ${init.getText()}`] : [];
+      });
+      edits.push({
+        from: st.getStart(),
+        to: st.getEnd(),
+        text: assigned.length > 0 ? `${assigned.join(", ")};` : ";",
+      });
+    }
+    let statement: Node = loop;
+    while (Node.isLabeledStatement(statement.getParent())) statement = statement.getParentOrThrow();
+    const parent = statement.getParent();
+    const inList =
+      parent !== undefined &&
+      (Node.isBlock(parent) ||
+        Node.isSourceFile(parent) ||
+        Node.isCaseClause(parent) ||
+        Node.isDefaultClause(parent) ||
+        Node.isModuleBlock(parent));
+    const declaration = `var ${[...names].join(", ")};`;
+    edits.push({
+      from: statement.getStart(),
+      to: statement.getStart(),
+      text: inList ? `${declaration} ` : `{ ${declaration} `,
+    });
+    if (!inList) edits.push({ from: statement.getEnd(), to: statement.getEnd(), text: " }" });
+    let out = text;
+    for (const e of edits.sort((a, b) => b.from - a.from || b.to - a.to))
+      out = out.slice(0, e.from) + e.text + out.slice(e.to);
+    return out;
+  }
+  return undefined;
 }
 
 /**
