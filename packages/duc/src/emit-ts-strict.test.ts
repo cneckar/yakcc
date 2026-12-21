@@ -85,10 +85,34 @@ describe("strictTypeScript (#2348)", () => {
       // Functions their own return expressions reach, whose return type the checker cannot infer.
       "function f(n) { function z(t) { return t.next ? z(t.next) : t; } return z(n); }\n",
       "function f(n) { const z = (t) => (t.next ? z(t.next) : t); return z(n); }\n",
+      // A member of an empty object or a parameter, read through a conditional.
+      "function f(o = undefined) { const d = {}; return (o === undefined ? d : o).encode; }\n",
+      // A class whose members its constructor sets, read through `this`.
+      "function f() { const C = class { constructor() { this.map = new Map(); } get(k) { return this.map.get(k); } }; return new C(); }\n",
+      // An argument its parameter's type refuses, and a receiver typed `never[]`.
+      "function f(x) { function g(a = undefined) { return a; } return g(false) || x; }\n",
+      "function f(x) { const o = { items: [] }; o.items.push(x); return o; }\n",
+      // A call with more arguments than its function names.
+      "function f(x) { function g() { return 1; } return g(x); }\n",
+      // Operators over types the checker finds apart.
+      "function f(x) { const s = String(x); return [s !== false, 2 * 3n]; }\n",
+      // A global by its web name, through globalThis, and by a near name.
+      "function f(k) { return [globalThis.crypto, globalThis[k], Buffer]; }\n",
+      // An element of an object whose type has no index signature.
+      "function f(k) { const o = { a: 1 }; return o[k]; }\n",
+      // A regular expression with the `v` flag.
+      "function f(s) { return /[\\p{L}--[a-z]]/v.test(s); }\n",
+      // A private member set on what `super()` returns.
+      "function f() { class B {} class C extends B { #m = 1; constructor() { const v = super(); v.#m = 2; } } return new C(); }\n",
+      // A web global Node gives too.
+      "function f() { return typeof navigator !== 'undefined' && navigator.platform; }\n",
     ]) {
       const out = strictTypeScript(text);
       // Checked as in a Node project, where Node's types declare its globals.
-      expect(errors(`declare var setTimeout: any;\n${out}`), out).toEqual([]);
+      expect(
+        errors(`declare var setTimeout: any, navigator: any, crypto: any, Buffer: any;\n${out}`),
+        out,
+      ).toEqual([]);
       expect(packGraph(liftAtom(out)).identity, out).toBe(packGraph(liftAtom(text)).identity);
     }
     // The host's global is declared beside the text, not in it.

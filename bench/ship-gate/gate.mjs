@@ -1848,16 +1848,17 @@ const STEPS = [
       if (texts[0] !== texts[1]) return { ok: false, detail: "two emits of one root differ" };
       if (/^import\s/m.test(texts[0]))
         return { ok: false, detail: `imports ${/^import.*$/m.exec(texts[0])?.[0]}` };
-      // TypeScript's own checker, as the installed package has it, with every strict option.
+      // TypeScript's own checker, as the installed package has it, with every strict option, for
+      // the ES2024 that `--strict` writes for (what Node 20 and later run).
       const require = createRequire(join(project, "package.json"));
       const { Project, ts } = require("ts-morph");
       const checker = new Project({
         useInMemoryFileSystem: true,
         compilerOptions: {
           strict: true,
-          target: ts.ScriptTarget.ES2022,
+          target: ts.ScriptTarget.ES2024,
           module: ts.ModuleKind.ES2022,
-          lib: ["lib.es2022.d.ts"],
+          lib: ["lib.es2024.d.ts"],
           noEmit: true,
         },
       });
@@ -2538,6 +2539,110 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "mod:x#2",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-iife-module",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` (modules as statements) of a file that is one immediately called function (lodash's `(function () { … }.call(this))`): its definitions are roots, and the emitted root keeps only the statements it reads and returns what the package's does",
+    async run() {
+      const dir = join(project, "src-iife");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "iifepkg", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          ";(function () {",
+          "  var FACTOR = 3;",
+          "  var calls = 0;",
+          "  function scale(x) { calls++; return x * FACTOR; }",
+          "  function scaleAll(xs) { return xs.map(scale).join(','); }",
+          "  function count() { return calls; }",
+          "  module.exports = { scaleAll: scaleAll, count: count };",
+          "}.call(this));",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-iife", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "iifepkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib.js#scaleAll")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib.js#scaleAll" };
+      const out = join(project, "out-iife");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      if (text.includes("function count"))
+        return { ok: false, detail: "kept count, which scaleAll never reads" };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scaleAll([1, 2, 5]));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "3,6,15",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-iife-params",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of a file that is one immediately called function whose parameter receives an argument (ipaddr.js's `(function (root) { … }(this))`): its definitions are roots, the parameter is bound to the argument, and the emitted root returns what the package's does",
+    async run() {
+      const dir = join(project, "src-iifep");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "iifep", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "(function (root) {",
+          "  'use strict';",
+          "  function scale(x) { return x * root.factor; }",
+          "  module.exports = { scale: scale };",
+          "}({ factor: 3 }));",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-iifep", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "iifep@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib.js#scale")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib.js#scale" };
+      const out = join(project, "out-iifep");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scale(2));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "6",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
