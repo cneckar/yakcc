@@ -6,9 +6,9 @@
 //
 //   node bench/B17-native/run.mjs [--quick] [--typescript] [--target aarch64-linux] [--runs N] [--commit] [--no-libc]
 //
-// --no-libc builds as `yakcc build --native --no-libc` does (the runtime on system calls alone); with
-// YAKCC_SHAVED_RUNTIME=1 in the environment that runtime is the shaved one (#2153). The results
-// file is named for both.
+// --no-libc builds as `yakcc build --native --no-libc` does (the runtime on system calls alone, and
+// shaved, #2153); with YAKCC_SHAVED_RUNTIME=0 in the environment that runtime is clang's compile of
+// it, as before the switch. The results file is named for both.
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -33,7 +33,7 @@ const quick = flags.quick === true;
 const target = flags.target;
 const host = target === "x86_64-linux";
 const noLibc = flags["no-libc"] === true;
-const shaved = noLibc && process.env.YAKCC_SHAVED_RUNTIME === "1";
+const shaved = noLibc && process.env.YAKCC_SHAVED_RUNTIME !== "0";
 /** The runtime the programs are built on: the default (with a C library) has no suffix. */
 const variant = noLibc ? (shaved ? "-nolibc-shaved" : "-nolibc") : "";
 /** The build in words, for the summary's heading: the three are told apart in one run's summary. */

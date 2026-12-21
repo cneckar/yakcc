@@ -70,9 +70,34 @@ pnpm build && node bench/B17-native/run.mjs [--typescript] [--target aarch64-lin
 
 This needs `llc`, `clang` and `cc` on the `PATH`. Results go to `tmp/B17-native/<target>/` and, with
 `--commit`, to `results/results-<platform>-<date>.json`. `--quick` uses small inputs and one run
-each; it is for checking that the suite works, and its numbers are not results.
+each; it is for checking that the suite works, and its numbers are not results. `--no-libc` builds
+with no C library, on the runtime shaved (#2153); with `YAKCC_SHAVED_RUNTIME=0` in the environment,
+on clang's compile of the runtime instead. The results file's name ends `-nolibc-shaved` or `-nolibc`.
 
 ## Results
+
+### x86-64 Linux, 2026-12-21: the runtime shaved passes every bar (#2153)
+
+CI, `bench-b17-native` run 50738890681, main at 1c42e0a7, the same three builds as on 2026-12-20,
+one job each. The jobs ran on three different machines (a Xeon 8370C, 8573C and 6973P), so the
+ratios compare across columns and the milliseconds do not. Each figure is the median of 5 runs. The
+data is in `results/results-linux-x64-2026-12-21.json`, `-nolibc.json` and `-nolibc-shaved.json`.
+
+| Program | C library, compiled | No C library, compiled | No C library, shaved |
+|---|---:|---:|---:|
+| integer-math | 508 ms (1.22× Node, 4.73× C) | 482 (1.26×, 4.41×) | 372 (1.24×, 3.90×) |
+| json | 1061 (0.89×, 4.67×) | 991 (0.88×, 4.24×) | 823 (0.88×, 4.83×) |
+| http-routing | 1407 (1.40×, 2.80×) | 1540 (1.60×, 2.99×) | 1309 (1.67×, 3.10×) |
+| contract-id-cli | 80 (0.59×) | 77 (0.58×) | 60 (0.58×) |
+| startup | 3.1 ms (0.13×) | 2.4 (0.10×) | 1.9 (0.10×) |
+
+Every bar passes on all three builds: output equals Node's, wall-clock at most 1.67× Node and
+4.83× C, peak memory at most 0.68× Node's, startup 0.10× to 0.13×, and size 9.3 MiB of Node's
+102.2 MiB. On the shaved runtime, json and http-routing run within 1% and 5% of the compiled one's
+ratios to Node; on 2026-12-20 they ran 2.5 and 1.9 times slower. Between the two runs, the
+freestanding lowering learned the integer, address and loop forms listed in the roadmap
+(callgrind: json 1.762G → 1.063G instructions, against 1.037G for the compiled runtime). With this
+run the shaved runtime became the default for every build with no C library.
 
 ### x86-64 Linux, 2026-12-20: the runtime shaved (#2153)
 

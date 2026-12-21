@@ -238,7 +238,7 @@ const NOLIBC_CFLAGS = [
 
 /**
  * The runtime as `harness` links it, for a test that links its own C harness on x86-64 (#2153): with
- * no C library under YK_NOLIBC=1, and then shaved under YAKCC_SHAVED_RUNTIME=1 too.
+ * no C library under YK_NOLIBC=1, and then shaved, unless YAKCC_SHAVED_RUNTIME=0.
  */
 export function harnessRuntime(): Uint8Array {
   return compileRuntime({ cflags: NOLIBC ? NOLIBC_CFLAGS : [] });
@@ -367,7 +367,7 @@ export function harness(
   target = "x86_64-linux",
   /**
    * The runtime: shaved (yk.c raised and lowered freestanding, #2153; with no C library), or
-   * compiled by clang (YAKCC_SHAVED_RUNTIME=1 with YK_NOLIBC=1 shaves it for every harness).
+   * compiled by clang. By default it is shaved under YK_NOLIBC=1 (YAKCC_SHAVED_RUNTIME=0 compiles it).
    */
   runtime: { readonly shaved?: boolean } = {},
 ): (calls: readonly unknown[][]) => { results: unknown[]; stderr: string } {
@@ -375,7 +375,7 @@ export function harness(
   const dir = join(work, `h${built++}`);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "f.o"), compileObject(m, { target }));
-  const shaved = runtime.shaved ?? (process.env.YAKCC_SHAVED_RUNTIME === "1" && NOLIBC);
+  const shaved = runtime.shaved ?? (process.env.YAKCC_SHAVED_RUNTIME !== "0" && NOLIBC);
   const nolibc = NOLIBC || shaved;
   writeFileSync(
     join(dir, "yk.o"),

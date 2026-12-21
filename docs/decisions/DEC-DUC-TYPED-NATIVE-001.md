@@ -325,6 +325,15 @@ and leaves undefined only what the program link supplies: nolibc.h's assembly (`
 buffer, regexp, number and system-call suites pass on it; the GC suite failed until addresses were
 integers and records were the caller's (`freestanding-addresses.c` covers both).
 
+**The default** (2026-12-21). B17 on CI (run 50738890681) passes every bar on the shaved runtime:
+json 0.88× Node and 4.83× C, http-routing 1.67× and 3.10×, startup 0.10× of Node's, size 9.3 MiB
+of Node's 102.2 MiB, against 0.88×, 1.60× and 0.10× on clang's compile with no C library. So it is
+the runtime of every build with no C library (`-DYK_NOLIBC`, on x86-64, aarch64, riscv64 and 32-bit
+arm Linux). `YAKCC_SHAVED_RUNTIME=0` keeps clang's compile, for B17's comparison. A build with a C
+library still compiles `yk.c` with clang: its headers are the C library's, another program's. The
+hand-written runtime's sources stay until the change after this one deletes what the shaved
+runtime no longer needs from them, with the inventory's ceiling lowered in the same change.
+
 ## Alternatives
 - **A second, separate typed emitter.** It duplicates the scope, loop and branch lowering, and gives no fallback for values outside its types.
 - **Trusting TypeScript annotations.** That is unsound: annotations aren't enforced at run time, and a graph's identity doesn't include them.

@@ -5154,17 +5154,16 @@ const STEPS = [
     part: 3,
     issue: 2153,
     needs: ["install"],
-    what: "`yakcc build --native --no-libc` with the runtime shaved (YAKCC_SHAVED_RUNTIME=1) builds a program that runs and prints what Node prints",
+    what: "`yakcc build --native --no-libc` links the runtime shaved, the default with no C library, and builds a program that runs and prints what Node prints",
     async run() {
       if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
         return { skipped: "llc and clang are not on the PATH" };
       }
       writeFileSync(join(project, "main.ts"), SOURCE_MAIN);
       // runtime/yk.c raised by the packed package's C front end and lowered freestanding, in place
-      // of clang's compile of it: only with no C library.
+      // of clang's compile of it: the default with no C library (#2153), no switch needed.
       const r = yakcc(["build", "--native", "--no-libc", "main.ts", "-o", "main-shaved"], {
         timeout: 600_000,
-        env: { YAKCC_SHAVED_RUNTIME: "1" },
       });
       if (r.code !== 0)
         return {

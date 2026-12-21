@@ -6,8 +6,8 @@
 #
 # Three builds, one job each, as the README's results table has them: with a C library and the
 # runtime compiled by clang (the build the bars were fixed on); with no C library (`--no-libc`) and
-# the runtime compiled; and with no C library and the runtime shaved by yakcc's C front end and
-# lowered freestanding (`YAKCC_SHAVED_RUNTIME=1`, #2153). The first also builds and runs AArch64
+# the runtime compiled (`YAKCC_SHAVED_RUNTIME=0`); and with no C library and the runtime shaved by
+# yakcc's C front end and lowered freestanding, the default with no C library since #2153. The first also builds and runs AArch64
 # under QEMU for correctness and size. Each job keeps its results and its summary as an artifact of
 # its own; a run that misses a bar still uploads them, and the miss is the result, not a failure of
 # the job.

@@ -433,15 +433,15 @@ export function compileRuntime(
     /**
      * The runtime shaved (#2153): yk.c raised by yakcc's C front end and lowered freestanding
      * (emit-llvm-c.ts), in place of clang's compile of it. Only with no C library (`-DYK_NOLIBC`):
-     * a C library's headers are another program's. By default, YAKCC_SHAVED_RUNTIME=1 shaves
-     * every runtime built with no C library.
+     * a C library's headers are another program's. By default every runtime built with no C
+     * library is shaved, since it passed B17's bars (#2153); YAKCC_SHAVED_RUNTIME=0 compiles it.
      */
     readonly shaved?: boolean;
   } = {},
 ): Uint8Array {
   const shaved =
     options.shaved ??
-    (process.env.YAKCC_SHAVED_RUNTIME === "1" && (options.cflags ?? []).includes("-DYK_NOLIBC"));
+    (process.env.YAKCC_SHAVED_RUNTIME !== "0" && (options.cflags ?? []).includes("-DYK_NOLIBC"));
   const triple = NATIVE_TARGETS[options.target ?? "x86_64-linux"] ?? (options.target as string);
   const target = [`--target=${triple}`, ...(CLANG_TARGET[triple] ?? [])];
   const clang = options.clang ?? "clang";
