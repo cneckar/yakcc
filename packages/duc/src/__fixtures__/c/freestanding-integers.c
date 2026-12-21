@@ -274,3 +274,20 @@ uint64_t mantissa_steps(uint64_t x, uint64_t y) {
 unsigned leading_zeros(uint64_t m) {
   return (unsigned)(__builtin_clzll(m | 1) - 11) ^ (unsigned)__builtin_clz((unsigned)m | 1u);
 }
+// A free list threaded through a block by a counter counted down from a 32-bit load, the counter
+// read after the loop (2^32 - 1, where it wrapped): its difference a select of `b - 1` and the
+// wrapped value, the same number as the mask's, so the block's offset steps by the cell's size.
+unsigned counted_down(int n) {
+  uint64_t cells[32];
+  uint32_t count[2] = {(uint32_t)(n & 15) + 1u, 0};
+  const uint32_t *in_memory = count;
+  char *head = 0, *base = (char *)cells;
+  uint32_t b = in_memory[0];
+  while (b-- > 0) {
+    *(char **)(base + (size_t)b * 16u) = head;
+    head = base + (size_t)b * 16u;
+  }
+  unsigned k = 0;
+  for (char *p = head; p != 0; p = *(char **)p) k++;
+  return k * 1000u + b;
+}
