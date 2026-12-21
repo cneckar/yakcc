@@ -54,6 +54,7 @@ import {
   ForeignPolicyRejectError,
   NAMES_VERSION,
   type RootName,
+  noRootReason,
   persistRaisedUnit,
   renderName,
   shave as shaveImpl,
@@ -416,6 +417,10 @@ export async function shave(
       logger.log(
         `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${pkg}; ${modules.filter((m) => !m.file.endsWith(".json")).length} of ${ts.length} modules stored whole${modules.some((m) => m.file.endsWith(".json")) ? `, and ${modules.filter((m) => m.file.endsWith(".json")).length} JSON files they require` : ""}`,
       );
+      // An entry that exports no root says why (#2128): not a count of nothing.
+      const entry = packageEntry(root);
+      if (entry !== undefined && !rows.some((r) => r.file === entry.file && r.exported))
+        logger.log(`  no exported root in ${entry.file}: ${noRootReason(entry.source)}`);
       logger.log(`  behavior: ${behavior}`);
       const rootL2 = await checkRootsL2(registry, rows);
       if (rootL2 !== undefined) logger.log(`  verify-l2: ${rootL2}`);
@@ -753,4 +758,39 @@ async function checkRootsL2(
   }
   if (checked === 0) return undefined;
   return `${checked} root${checked === 1 ? "" : "s"} checked with ${checked === 1 ? "its" : "their"} callees; ${breaks} call${breaks === 1 ? "" : "s"} can break a callee's precondition`;
+}
+
+/**
+ * A package directory's built entry, as Node resolves `require` of it: `exports["."]` (its
+ * `require`, `node` or `default` condition), else `main`, else `index.js`. Undefined when the
+ * directory is no package or the file is not there.
+ */
+function packageEntry(root: string): { file: string; source: string } | undefined {
+  let manifest: { main?: string; exports?: unknown };
+  try {
+    manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  } catch {
+    return undefined;
+  }
+  const condition = (e: unknown): string | undefined => {
+    if (typeof e === "string") return e;
+    if (e === null || typeof e !== "object" || Array.isArray(e)) return undefined;
+    const o = e as Record<string, unknown>;
+    if ("." in o) return condition(o["."]);
+    for (const k of ["require", "node", "default"]) {
+      const v = condition(o[k]);
+      if (v !== undefined) return v;
+    }
+    return undefined;
+  };
+  const spec = condition(manifest.exports) ?? manifest.main ?? "index.js";
+  for (const c of [spec, `${spec}.js`, `${spec}.cjs`, join(spec, "index.js")]) {
+    const path = resolve(root, c);
+    if (existsSync(path) && statSync(path).isFile())
+      return {
+        file: relative(root, path).split(sep).join("/"),
+        source: readFileSync(path, "utf8"),
+      };
+  }
+  return undefined;
 }

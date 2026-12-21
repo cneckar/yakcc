@@ -21,6 +21,7 @@
     "emit-entry-import": "pass",
     "emit-babel-entry": "pass",
     "emit-babel-default": "pass",
+    "shave-no-root-reason": "pass",
     "emit-cjs-arrows": "pass",
     "emit-refuses-dirname": "pass",
     "emit-class-members": "pass",
