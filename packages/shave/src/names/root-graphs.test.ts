@@ -886,6 +886,37 @@ describe("a CommonJS module of one statement that sets its exports splits (#2128
   });
 });
 
+describe("an ES module's `export default <expression>` splits as a statement binding `default` (#2348)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-split-default-"));
+  const files: Record<string, string> = {
+    // uuid's regex.js: one statement, a default export of a value.
+    "re.js": "export default /^[0-9]+$/;\n",
+    "use.js": 'import re from "./re.js";\nexport function digits(s) {\n  return re.test(s);\n}\n',
+    "two.js": "const k = 2;\nexport default k * 21;\n",
+  };
+  for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+  const sources = Object.entries(files).map(([file, source]) => ({
+    file,
+    path: join(dir, file),
+    source,
+  }));
+  it("stores it as its own statement, declaring `default`, as the record's exports say", () => {
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir, { split: true });
+    const recordOf = (ms: typeof mods, file: string) =>
+      JSON.parse(ms.find((x) => x.file === file)?.record.record ?? "{}") as {
+        statements: { declares: string[] }[];
+      };
+    expect(mods.find((x) => x.file === "re.js")?.parts).toHaveLength(1);
+    expect(recordOf(mods, "re.js").statements.map((s) => s.declares)).toEqual([["default"]]);
+    expect(recordOf(mods, "two.js").statements.map((s) => s.declares)).toEqual([
+      ["k"],
+      ["default"],
+    ]);
+    // The importer, a module of one function, is stored as that function.
+    expect(recordOf(mods, "use.js").statements.map((s) => s.declares)).toEqual([["digits"]]);
+  });
+});
+
 describe("Babel's `_interopRequireDefault(require(…))` of a module with no accessor (#2128)", () => {
   const dir = mkdtempSync(join(tmpdir(), "yakcc-interop-"));
   mkdirSync(join(dir, "lib"), { recursive: true });

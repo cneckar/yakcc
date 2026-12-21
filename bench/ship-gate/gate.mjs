@@ -2893,6 +2893,57 @@ const STEPS = [
     },
   },
   {
+    id: "emit-default-expression",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` (modules as statements) of an ES module whose default export is an expression (uuid's `export default /^…$/i`), read by another module's function: the module splits, its default a statement, and the emitted function returns what the package's does",
+    async run() {
+      const dir = join(project, "src-defexpr");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "defexpr", version: "1.0.0", type: "module", main: "use.js" }),
+      );
+      writeFileSync(
+        join(dir, "re.js"),
+        ['const D = "[0-9]";', 'export default new RegExp("^" + D + "+$");', ""].join("\n"),
+      );
+      writeFileSync(
+        join(dir, "use.js"),
+        [
+          'import re from "./re.js";',
+          "export function digits(s) { return re.test(s); }",
+          "export function size(s) { return s.length; }",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-defexpr", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "defexpr@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "use.js#digits")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root use.js#digits" };
+      const out = join(project, "out-defexpr");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.digits("123"), m.digits("1a"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,
