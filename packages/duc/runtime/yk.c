@@ -1524,7 +1524,7 @@ static double to_number(yk v) {
   if (v == YK_NULL || v == YK_FALSE) return 0;
   if (v == YK_TRUE) return 1;
   if (is_string(v)) return string_to_number(str(v));
-  if (is_bigint(v)) type_error("Cannot convert a BigInt value to a number");
+  if (is_bigint(v) || is_symbol(v)) type_error(is_symbol(v) ? "Cannot convert a Symbol value to a number" : "Cannot convert a BigInt value to a number");
   v = to_primitive_hint(v, 2); /* ToNumber: hint number */
   if (is_bigint(v)) type_error("Cannot convert a BigInt value to a number");
   return to_number(v);

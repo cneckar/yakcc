@@ -48,6 +48,11 @@ const PROGRAMS: readonly { src: string; calls: unknown[][] }[] = [
     src: "export function f(n) { try { if (n > 2) throw new Error('big ' + n); return 'ok ' + n; } catch (e) { return e.message; } finally { n++; } }",
     calls: [[1], [3], [100]],
   },
+  // A Symbol made a number throws, directly and through valueOf (it looped forever before).
+  {
+    src: "export function f(k) { const s = Symbol('x'); const t = (g) => { try { return String(g()); } catch (e) { return e.name + ': ' + e.message; } }; return [t(() => Number(s)), t(() => +s), t(() => Math.abs(s)), t(() => +{ valueOf() { return s; } }), t(() => BigInt.asIntN(s, 0n)), t(() => k * 2)]; }",
+    calls: [[1], [2.5]],
+  },
 ];
 
 describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", () => {
