@@ -33,7 +33,7 @@ import { emitNativeModules } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { cachedObject } from "./native-runtime-atoms.js";
 import { withStatics } from "./native-statics.js";
-import { compileObject, compileRuntime } from "./native.js";
+import { NOLIBC_CFLAGS, compileObject, compileRuntime } from "./native.js";
 import type { StaticDef } from "./raise-c.js";
 
 /** A fresh isolate (`yk_v8_isolate`) and the address of its heap (`yk_v8_heap`). */
@@ -75,8 +75,8 @@ const SNAPSHOT_DRIVER = `export function f(): unknown {
   return out;
 }`;
 
-const HARNESS = `#include <stdio.h>
-#include <stdint.h>
+const HARNESS = `#include <stdint.h>
+typedef struct FILE FILE; extern FILE *stdout; int fputc(int, FILE *);
 typedef uint64_t yk;
 void yk_write(FILE *, yk);
 yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);
@@ -113,7 +113,7 @@ function snapshotKey(): string {
       }
     }
   }
-  h.update(compileRuntime({ isolate: "setup" }));
+  h.update(compileRuntime({ isolate: "setup", cflags: NOLIBC_CFLAGS }));
   return h.digest("hex");
 }
 
@@ -169,11 +169,27 @@ function makeSnapshot(): Uint8Array {
       join(dir, "m.o"),
       compileObject({ ir, irFile, symbol: "", params: [], result: "i64" }),
     );
-    writeFileSync(join(dir, "yk.o"), compileRuntime({ isolate: "setup" }));
+    writeFileSync(join(dir, "yk.o"), compileRuntime({ isolate: "setup", cflags: NOLIBC_CFLAGS }));
     writeFileSync(join(dir, "h.c"), HARNESS);
-    const cc = spawnSync("cc", [`-DENTRY=${entry}`, "h.c", "m.o", "yk.o", "-lm", "-o", "run"], {
-      cwd: dir,
-    });
+    // (Linked as a program with no C library is, #2153: the runtime's stored atoms, its own _start
+    // and stdio; libgcc for the compiler's helpers.)
+    const cc = spawnSync(
+      "cc",
+      [
+        ...NOLIBC_CFLAGS,
+        "-nostdlib",
+        "-static",
+        "-no-pie",
+        `-DENTRY=${entry}`,
+        "h.c",
+        "m.o",
+        "yk.o",
+        "-lgcc",
+        "-o",
+        "run",
+      ],
+      { cwd: dir },
+    );
     if (cc.status !== 0) throw new Error(`the snapshot's program: ${cc.stderr}`);
     const run = spawnSync(join(dir, "run"), [], { input: "", maxBuffer: 1 << 26 });
     if (run.status !== 0)
