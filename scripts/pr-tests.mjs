@@ -92,6 +92,9 @@ export const WATCHES = [
       "packages/cli/src/commands/emit-keys.test.ts",
       "packages/cli/src/commands/emit-split.test.ts",
       "packages/cli/src/commands/emit-entry.test.ts",
+      // A package catalogued with its modules split: each statement's effect as its record lists
+      // it (the 2026-12-21 nightly was red on it after the load-time purity rules; no PR ran it).
+      "packages/cli/src/commands/package-catalog.test.ts",
     ],
   },
   // This selection itself (#2131).

@@ -103,3 +103,13 @@ test("a change to the C front end runs the shaved libraries' text checks, not V8
     "packages/duc/src/atoms-libc.test.ts",
   ]);
 });
+
+test("a change to the shave's statement records runs the CLI's catalog test", () => {
+  const { selected } = selectTests(new Set(["packages/shave/src/names/root-graphs.ts"]), {
+    testsOf: () => [],
+    exists: () => true,
+  });
+  const got = [...selected.values()].flatMap((t) => [...t]);
+  assert.ok(got.includes("packages/cli/src/commands/package-catalog.test.ts"));
+  assert.ok(got.includes("packages/cli/src/commands/emit-keys.test.ts"));
+});
