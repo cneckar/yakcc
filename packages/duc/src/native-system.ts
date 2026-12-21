@@ -228,6 +228,20 @@ export function pointerBytesOf(triple: string): 4 | 8 {
 }
 
 /**
+ * How a Linux target's C function takes a `va_list` argument (emitFreestandingC's vaListArgument,
+ * #2153): the list's address where the list is a record (x86-64 System V's `__va_list_tag[1]`;
+ * AArch64's, passed by reference to a copy, which the list made for the one call is), its cursor
+ * where it is a pointer to the slots (riscv64). Undefined elsewhere: 32-bit arm passes its list as a
+ * record of one word (`[1 x i32]`), and macOS and Windows are their own C libraries' plans (#2153).
+ */
+export function vaListArgumentOf(triple: string): "address" | "cursor" | undefined {
+  const arch = archOf(triple);
+  if (arch === "x86_64" || arch === "aarch64") return "address";
+  if (arch === "riscv64") return "cursor";
+  return undefined;
+}
+
+/**
  * The system module for a target triple: `yk_leaf_syscall`, `yk_leaf_tp`, the allocator's entry the
  * leaves call (`yk_mem_alloc`, `yk_mem_free`: the C library's, with its size type), `yk_sys`, and
  * with no C library `_start`.

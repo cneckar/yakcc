@@ -76,7 +76,33 @@ static int add_one(int x) { return x + 1; }
 extern int ext_apply(int (*f)(int), int x);
 int call_with_fn(int x) { return ext_apply(add_one, x) * 10 + ext_apply(thrice, x); }
 
-/* A variadic external: refused (its arguments' promotions are not lowered), and so its caller. */
+/* The C library's variadic function: called as its va_list form (vsnprintf) with the list of the
+   variable arguments, integers, a double, an address and a 64-bit integer among them. */
+extern int snprintf(char *restrict s, unsigned long n, const char *restrict f, ...);
+int call_format(int a) {
+  char b[64];
+  int n = snprintf(b, sizeof b, "%d|%x|%.2f|%s|%lld", a, a + 1, a * 0.5, "yk", (long long)a << 33);
+  int s = n;
+  for (int i = 0; b[i]; i++) s = s * 31 + b[i];
+  return s;
+}
+
+/* A variadic function whose variable arguments a fixed one counts (POSIX's makecontext): given none,
+   called with its fixed arguments alone; given some, refused. (Never called here.) */
+struct ctx;
+extern void makecontext(struct ctx *u, void (*f)(void), int argc, ...);
+static void entry(void) {}
+int call_counted(int x) {
+  if (x == 123457) makecontext(0, entry, 0);
+  return x + 2;
+}
+int call_counted_some(int x) {
+  if (x == 123457) makecontext(0, entry, 1, x);
+  return x + 3;
+}
+
+/* A variadic external that is not the C library's: refused (it has no va_list form), and so its
+   caller. */
 extern int ext_sum(int n, ...);
 int call_variadic(int a) { return ext_sum(2, a, a + 1); }
 
