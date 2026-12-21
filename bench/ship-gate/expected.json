@@ -93,6 +93,7 @@
     "build-native": "pass",
     "build-native-recursion": "pass",
     "build-native-shaved": "pass",
+    "build-native-shaved-stack": "pass",
     "uninstall-clean": "pass"
   }
 }

@@ -40,9 +40,13 @@ export class CLoweringError extends Error {
 /**
  * Every function's attributes: it does not unwind, and it is freestanding (clang's `-ffreestanding`,
  * `"no-builtins"`): the module defines the C library's functions itself, so LLVM must not turn a
- * loop in `memcpy` into a call to `memcpy` (#2153).
+ * loop in `memcpy` into a call to `memcpy` (#2153). And it keeps its frame pointer, as clang's
+ * `-fno-omit-frame-pointer` makes the compiled runtime's and llc's `-frame-pointer=all` every other
+ * object's: an error's stack walks the frame-pointer chain from the runtime out to the program's
+ * frames, and one function without it ends the walk (#2153 Step B). An attribute, since clang
+ * compiling the module's bitcode does not apply its own flag to functions already made.
  */
-const FREESTANDING = 'nounwind "no-builtins"';
+const FREESTANDING = 'nounwind "no-builtins" "frame-pointer"="all"';
 /** A C function's inline request as LLVM's attribute (what clang gives the same declaration). */
 const INLINE: Readonly<Record<string, string>> = {
   always: " alwaysinline",

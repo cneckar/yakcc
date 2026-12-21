@@ -5494,6 +5494,43 @@ const STEPS = [
     },
   },
   {
+    id: "build-native-shaved-stack",
+    part: 3,
+    issue: 2153,
+    needs: ["install"],
+    what: "a `yakcc build --native --no-libc` program's error stack names its frames' file, as with a C library (the shaved runtime keeps its frame pointers)",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      writeFileSync(
+        join(project, "stack.ts"),
+        [
+          'function inner(): string[] { return String(new Error("boom").stack).split("\\n"); }',
+          "console.log(JSON.stringify(inner()));",
+          "",
+        ].join("\n"),
+      );
+      const r = yakcc(["build", "--native", "--no-libc", "stack.ts", "-o", "stack-native"], {
+        timeout: 600_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 4) };
+      const native = run(join(project, "stack-native"), []);
+      let lines = [];
+      try {
+        lines = JSON.parse(native.out.trim());
+      } catch {}
+      return {
+        ok:
+          native.code === 0 &&
+          lines[0] === "Error: boom" &&
+          lines.length > 1 &&
+          lines.slice(1).every((l) => /^ {4}at .*stack\.ts$/.test(l)),
+        detail: `exit ${native.code}: ${native.out.trim().slice(0, 160)}`,
+      };
+    },
+  },
+  {
     id: "uninstall-clean",
     part: 2,
     issue: 1653,

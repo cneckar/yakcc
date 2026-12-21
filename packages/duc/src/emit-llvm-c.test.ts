@@ -275,7 +275,9 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
   it("lowers a unit's own memset and memcpy as their loops, not as calls to themselves; its strlen of a literal is a constant", () => {
     const d = differential("libc", here("./__fixtures__/c/freestanding-libc.c"));
     expect([...d.m.refused]).toEqual([]);
-    expect(d.m.ir).toMatch(/define ptr @"memcpy"\(.*\) nounwind "no-builtins" \{/);
+    expect(d.m.ir).toMatch(
+      /define ptr @"memcpy"\(.*\) nounwind "no-builtins" "frame-pointer"="all" \{/,
+    );
     // (A load at an address and an offset is a getelementptr of the address: strlen of a literal,
     // inlined, is a constant, so key_kind compares the key's length with 7 and 8, counting nothing:
     // in its own function or, inlined, in its C entry; by an `icmp` or a `switch`.)
