@@ -2649,6 +2649,82 @@ const STEPS = [
     },
   },
   {
+    id: "emit-umd-rollup",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of rollup's UMD build (`factory(exports)` under CommonJS, a browser global otherwise; compare-versions', hash-wasm's) and babel's (`factory(exports, module)`, toposort-class's): the factory's functions are exported roots, and each emitted root returns what the package's does",
+    async run() {
+      const dir = join(project, "src-umdr");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "umdr", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          "(function (global, factory) {",
+          "    typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports) :",
+          "    typeof define === 'function' && define.amd ? define(['exports'], factory) :",
+          "    (global = typeof globalThis !== 'undefined' ? globalThis : global || self, factory(global.lib = {}));",
+          "})(this, (function (exports) { 'use strict';",
+          "    const twice = (x) => x * 2;",
+          "    function quad(x) { return twice(twice(x)); }",
+          "    exports.twice = twice;",
+          "    exports.quad = quad;",
+          "}));",
+          "",
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(dir, "babel.js"),
+        [
+          "(function (global, factory) {",
+          "  if (typeof define === 'function' && define.amd) { define('Lib', ['exports', 'module'], factory); }",
+          "  else if (typeof exports !== 'undefined' && typeof module !== 'undefined') { factory(exports, module); }",
+          "  else { var mod = { exports: {} }; factory(mod.exports, mod); global.Lib = mod.exports; }",
+          "})(this, function (exports, module) {",
+          "  'use strict';",
+          "  function half(x) { return x / 2; }",
+          "  function eighth(x) { return half(half(half(x))); }",
+          "  module.exports = { half: half, eighth: eighth };",
+          "});",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-umdr", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "umdr@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const details = [];
+      for (const [id, name, arg, want] of [
+        ["index.js#quad", "quad", 3, "12"],
+        ["babel.js#eighth", "eighth", 16, "2"],
+      ]) {
+        const root = rows.find((r) => r.id === id)?.graphRoot;
+        if (!root) return { ok: false, detail: `no root ${id}` };
+        const out = join(project, `out-umdr-${name}`);
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: `${id}: ${tail(emitted.out, 2)}` };
+        const ran = run(process.execPath, [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.${name}(${arg}));`,
+        ]);
+        if (ran.code !== 0 || ran.stdout.trim() !== want)
+          return { ok: false, detail: `${id} ran: ${ran.stdout.trim() || tail(ran.out, 2)}` };
+        details.push(`${name}(${arg}) = ${want}`);
+      }
+      return { ok: true, detail: details.join(", ") };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,

@@ -51,7 +51,7 @@ describe("umdFactoryModule (#1832 item 4)", () => {
   it("gives a UMD file as the module CommonJS runs: the factory's body, its return the exports", () => {
     const text = umdFactoryModule(UMD);
     expect(text).toBeDefined();
-    expect(text?.startsWith('"use strict";')).toBe(true);
+    expect(text?.trimStart().startsWith('"use strict";')).toBe(true);
     expect(text?.trimEnd().endsWith("module.exports = bcrypt;")).toBe(true);
     // The same exports, doing the same thing, as the file run whole under CommonJS.
     const original = runCommonJs(UMD) as { compareSync: (a: string, b: string) => boolean };
@@ -294,5 +294,126 @@ describe("iifeModule of a function whose parameters receive arguments (#2348)", 
     expect(iifeModule(fn("require", "1"))).toBeUndefined();
     // A parameter with no argument is undefined, as it was.
     expect(iifeModule(fn("a, b", "1"))?.startsWith("var a = 1; var b = undefined; ")).toBe(true);
+  });
+});
+
+describe("umdFactoryModule of rollup's and named UMD wrappers (#2348)", () => {
+  // rollup's UMD: under CommonJS the factory is called with `exports`.
+  const ROLLUP = [
+    "(function (global, factory) {",
+    "    typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports) :",
+    "    typeof define === 'function' && define.amd ? define(['exports'], factory) :",
+    "    (global = typeof globalThis !== 'undefined' ? globalThis : global || self, factory(global.lib = {}));",
+    "})(this, (function (exports) { 'use strict';",
+    "    const twice = (x) => x * 2;",
+    "    exports.twice = twice;",
+    "}));",
+    "",
+  ].join("\n");
+  // slugify's: a name, the module's `this`, and the factory.
+  const NAMED = [
+    ";(function (name, root, factory) {",
+    "  if (typeof exports === 'object') { module.exports = factory(); module.exports['default'] = factory(); }",
+    "  else if (typeof define === 'function' && define.amd) { define(factory); }",
+    "  else { root[name] = factory(); }",
+    "}('lib', this, function () {",
+    "  function shout(s) { return s.toUpperCase(); }",
+    "  return shout;",
+    "}))",
+    "",
+  ].join("\n");
+
+  it("rollup's: the factory's statements, its `exports` the module's", () => {
+    const text = umdFactoryModule(ROLLUP);
+    expect(text?.trimStart().startsWith("'use strict';")).toBe(true);
+    expect(text).toHaveLength(ROLLUP.length);
+    const whole = runCommonJs(ROLLUP) as { twice: (x: number) => number };
+    const unwrapped = runCommonJs(text as string) as typeof whole;
+    expect(unwrapped.twice(21)).toBe(whole.twice(21));
+  });
+
+  it("rollup's with another parameter name: declared after the directive prologue", () => {
+    const renamed = ROLLUP.replace(
+      "(function (exports) { 'use strict';",
+      "(function (out) { 'use strict';",
+    ).replace("exports.twice = twice;", "out.twice = twice;");
+    const text = umdFactoryModule(renamed) as string;
+    expect(text.startsWith("'use strict'; var out = exports; ")).toBe(true);
+    expect((runCommonJs(text) as { twice: (x: number) => number }).twice(4)).toBe(8);
+  });
+
+  it("a named wrapper: the factory found by its position", () => {
+    // slugify's second `module.exports['default'] = factory()` makes a second module: refused.
+    expect(umdFactoryModule(NAMED)).toBeUndefined();
+    const text = umdFactoryModule(NAMED.replace(" module.exports['default'] = factory();", ""));
+    expect(text?.trimEnd().endsWith("module.exports = shout;")).toBe(true);
+    expect((runCommonJs(text as string) as unknown as (s: string) => string)("a")).toBe("A");
+  });
+
+  it("refuses what CommonJS would run otherwise", () => {
+    // The factory handed something other than `exports` in the branch CommonJS takes.
+    expect(
+      umdFactoryModule(ROLLUP.replace("factory(exports) :", "factory(require('x')) :")),
+    ).toBeUndefined();
+    // A test CommonJS does not pass for certain: both branches may run.
+    expect(
+      umdFactoryModule(
+        ROLLUP.replace(
+          "typeof exports === 'object' && typeof module !== 'undefined'",
+          "typeof window === 'undefined'",
+        ),
+      ),
+    ).toBeUndefined();
+    // rollup's factory returning at its own level.
+    expect(
+      umdFactoryModule(
+        ROLLUP.replace("exports.twice = twice;", "exports.twice = twice; return 1;"),
+      ),
+    ).toBeUndefined();
+    // An argument that is neither the module's `this`, a literal nor the factory.
+    expect(umdFactoryModule(NAMED.replace("'lib', this,", "lib, this,"))).toBeUndefined();
+  });
+
+  // babel's UMD (toposort-class): under CommonJS the factory is called with `exports, module`.
+  const BABEL = [
+    "(function (global, factory) {",
+    "  if (typeof define === 'function' && define.amd) { define('Lib', ['exports', 'module'], factory); }",
+    "  else if (typeof exports !== 'undefined' && typeof module !== 'undefined') { factory(exports, module); }",
+    "  else { var mod = { exports: {} }; factory(mod.exports, mod); global.Lib = mod.exports; }",
+    "})(this, function (exports, module) {",
+    "  'use strict';",
+    "  function half(x) { return x / 2; }",
+    "  module.exports = half;",
+    "});",
+    "",
+  ].join("\n");
+
+  it("babel's: the factory's statements, its `exports` and `module` the module's", () => {
+    const text = umdFactoryModule(BABEL) as string;
+    expect(text).toHaveLength(BABEL.length);
+    const whole = runCommonJs(BABEL) as unknown as (x: number) => number;
+    expect((runCommonJs(text) as unknown as typeof whole)(8)).toBe(whole(8));
+    const renamed = BABEL.replace("function (exports, module)", "function (e, m)").replace(
+      "module.exports = half;",
+      "m.exports = half;",
+    );
+    const r = umdFactoryModule(renamed) as string;
+    expect(r.startsWith("'use strict'; var e = exports; var m = module; ")).toBe(true);
+    expect((runCommonJs(r) as unknown as (x: number) => number)(8)).toBe(4);
+  });
+
+  it("refuses babel's shape where a parameter would not be what the wrapper passes", () => {
+    // `module` passed nothing: the factory's second parameter is undefined.
+    expect(
+      umdFactoryModule(BABEL.replace("factory(exports, module); }", "factory(exports); }")),
+    ).toBeUndefined();
+    // Parameters named as each other: declared at module level, each would read the wrong one.
+    expect(
+      umdFactoryModule(BABEL.replace("function (exports, module)", "function (module, exports)")),
+    ).toBeUndefined();
+    // The arguments in another order.
+    expect(
+      umdFactoryModule(BABEL.replace("factory(exports, module); }", "factory(module, exports); }")),
+    ).toBeUndefined();
   });
 });
