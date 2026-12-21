@@ -34,7 +34,7 @@ describe("contextForPrompt (#1705)", () => {
       'fetch: yakcc_get_module({ id: "pkg/m.js#f1@1", into: "<your file>", append: "<your code>" })',
     );
     expect(text).toContain("// yakcc: NONE <the reason>");
-    expect(text).toContain("// yakcc: skip <the reason>");
+    expect(text).not.toContain("yakcc: skip");
     expect(text).not.toContain("f4");
     expect(text).toMatch(/its fetch line writes the whole module into your file/);
     // A write before the lookup is held (DEC-HOOK-REUSE-GATE-001), so the card says so rather

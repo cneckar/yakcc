@@ -353,8 +353,7 @@ install (step 0), 2,530 of them these rules and 1,576 the sixteen tools' definit
 1. a shown module that does what is asked is fetched, at any size;
 2. before a generic function of more than about 15 lines, one `yakcc_lookup` with the need and two
    example calls from the task; `reuse` is fetched, `none` is written with `// yakcc: NONE`;
-3. small code and the project's own logic are written at once; `// yakcc: skip <reason>` writes past
-   the edit hook without a search (the hook honors it; benches count it);
+3. small code and the project's own logic are written at once;
 4. offline, write it and say REGISTRY_UNREACHABLE.
 
 PICK/NONE as a ritual, the score citations, the decision words, atoms against modules and the
@@ -367,6 +366,13 @@ per-request overhead ≤ 2,500 tokens; B16 parity holds with ≥ 149 of 165 sess
 ≥ 0.70 and small tasks ≤ 1.44×; B3 v2's none-class cost not above the cost run's measurement;
 lookup p95 ≤ 300 ms warm without running, ≤ 5 s running. The skip rate is reported beside B16's
 fetches and S3. Results: on #2347 and below, before the change merges.
+
+**The bypass, tried and taken out.** The first B16 run of revision 9 (`phase9-compact`, stopped at 32
+of 165) offered `// yakcc: skip <reason>` in rule 3, the gate's message and the prompt card, and the
+gate honored it. 12 of the 32 sessions wrote with it, among them every national-ID session (0 of 9
+fetched; phase 6 passed 13–15 of 15 by fetching validator's checks), and 18 of 32 fetched against
+phase 6's 154 of 165. A bypass of the gate is used where the gate matters, so it was taken out of the
+rules, the messages and the gate.
 
 ## Changing this
 

@@ -28,7 +28,6 @@ describe("the project's discovery prompt", () => {
       /yakcc_lookup/,
       /yakcc_get_module/,
       /yakcc: NONE/,
-      /yakcc: skip/,
       /REGISTRY_UNREACHABLE/,
     ])
       expect(model).toMatch(rule);

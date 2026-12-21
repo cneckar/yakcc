@@ -5,7 +5,6 @@ import {
   REUSE_GATE_MARKER,
   REUSE_GATE_MAX_DENIALS,
   REUSE_GATE_NONE,
-  REUSE_GATE_SKIP,
   reuseGate,
 } from "../src/reuse-gate.js";
 
@@ -34,14 +33,14 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     expect(why).toContain("yakcc_get_module");
     expect(why).toContain(REUSE_GATE_NONE);
     expect(why).toMatch(/call yakcc_lookup\(\{ need, examples \}\) once/);
-    expect(why).toContain(REUSE_GATE_SKIP);
+    expect(why).not.toContain("yakcc: skip");
   });
 
-  it("lets a write marked yakcc: skip through without a search (#2347)", () => {
-    const skipped = `// ${REUSE_GATE_SKIP} the project's own glue\n${code}`;
-    expect(gate([user("write solve"), shown, toolUse("Read")], "/p/solution.ts", skipped)).toBe(
-      undefined,
-    );
+  it("holds a write marked yakcc: skip like any other (#2347: the bypass was taken out)", () => {
+    const skipped = `// yakcc: skip the project's own glue\n${code}`;
+    expect(
+      gate([user("write solve"), shown, toolUse("Read")], "/p/solution.ts", skipped),
+    ).toContain(REUSE_GATE_MARKER);
   });
 
   it("lets it through once a module was fetched", () => {

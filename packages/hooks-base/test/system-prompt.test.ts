@@ -86,10 +86,11 @@ describe("D4 revision 9: the rules cut to routing (#2347)", () => {
     expect(live).toMatch(/Do not search again with a broader query/);
   });
 
-  it("writes small code and the project's own logic at once, and offers the skip", () => {
+  it("writes small code and the project's own logic at once, and offers no bypass of the gate", () => {
     expect(live).toMatch(/write it now, with no yakcc call/);
     expect(live).toMatch(/When unsure, write\s+it\./);
-    expect(live).toMatch(/`\/\/ yakcc: skip <the reason>`/);
+    // #2347: B16 sessions wrote the national-ID checks under "// yakcc: skip" instead of fetching.
+    expect(live).not.toMatch(/yakcc: skip/);
   });
 
   it("names only the lookup and the fetch, the compact surface's tools", () => {

@@ -57,7 +57,7 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
   if (found.length === 0) return undefined;
   const head = `${PROMPT_CONTEXT_MARKER}; a search by its words need not be repeated.`;
   const tail =
-    'Use the one that does what is asked, whatever its size: its fetch line writes the whole module into your file, every file it needs and no imports, then your code that calls it (append). If none does, or you cannot tell, call yakcc_lookup({ need, examples }) once before writing; the edit hook holds a write made before it. If it decides none, write the code starting with "// yakcc: NONE <the reason>"; for small code or this project\'s own logic, "// yakcc: skip <the reason>" (DEC-HOOK-REUSE-GATE-001).';
+    'Use the one that does what is asked, whatever its size: its fetch line writes the whole module into your file, every file it needs and no imports, then your code that calls it (append). If none does, or you cannot tell, call yakcc_lookup({ need, examples }) once before writing; the edit hook holds a write made before it. If it decides none, write the code starting with "// yakcc: NONE <the reason>" (DEC-HOOK-REUSE-GATE-001).';
   // The cap (#2347): the whole context stays within PROMPT_CONTEXT_MAX_CHARS. A card's text is
   // cut to what is left, and a candidate that no longer fits is left out.
   let room = PROMPT_CONTEXT_MAX_CHARS - head.length - tail.length - 4;
