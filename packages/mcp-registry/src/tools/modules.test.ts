@@ -6,7 +6,13 @@ import { parseModuleIndex, searchModules } from "@yakcc/discovery-search";
 import { recordFetch, settleFetches } from "@yakcc/hooks-base";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { asynchronousReason, bundleStored, loadFunction, loadStored } from "../behavior.js";
+import {
+  ADAPTER_TRIALS,
+  asynchronousReason,
+  bundleStored,
+  loadFunction,
+  loadStored,
+} from "../behavior.js";
 import { type HttpClient, HttpError } from "../http-client.js";
 import {
   type ExampleRun,
@@ -1367,6 +1373,22 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       ["b", pass],
     ]);
     expect(decideByExamples(["a", "b"], runs, 2)).toMatchObject({ decision: "reuse", id: "b" });
+  });
+
+  it("tries each adapter only until an example fails, and reports the plain run in full (#2347)", () => {
+    const loaded = loadFunction("function never(s) { globalThis.__n = (globalThis.__n || 0) + 1; return -1; }", "never");
+    const examples = [
+      { args: ["a"], returns: 1 },
+      { args: ["b"], returns: 2 },
+      { args: ["c"], returns: 3 },
+    ];
+    const r = runWithAdapters(loaded, examples);
+    // The plain run counts every example; it is the one shown.
+    expect(r).toMatchObject({ executable: true, passed: 0, total: 3 });
+    const calls = (loaded.context as { __n?: number }).__n ?? 0;
+    // Three for the plain run, then fewer than three per adapter: each stops at its first failure.
+    expect(calls).toBeGreaterThan(3);
+    expect(calls).toBeLessThanOrEqual(3 + ADAPTER_TRIALS.length);
   });
 
   it("passes integers as BigInt to a raised C function's 64-bit integers (#2130 ask 5)", () => {

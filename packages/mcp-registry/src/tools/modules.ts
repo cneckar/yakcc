@@ -431,11 +431,17 @@ export function runLoadedExamples(
   loaded: Loaded,
   examples: readonly ModuleExample[],
   postconditions: readonly string[] = [],
+  /**
+   * Stop at the first failing check (#2347): for a trial whose result is used only when every
+   * check passes (an adapter, a bound argument). The run it returns then fails, as the whole would.
+   */
+  untilFailure = false,
 ): ExampleRun {
   let passed = 0;
   let total = 0;
   const failed: string[] = [];
-  examples.forEach((ex, i) => {
+  for (const [i, ex] of examples.entries()) {
+    if (untilFailure && failed.length > 0) break;
     const check = (ok: boolean, label: string): void => {
       total++;
       if (ok) passed++;
@@ -444,20 +450,20 @@ export function runLoadedExamples(
     if (ex.throws === true) {
       const run = call(loaded, ex.args);
       check(!run.ok && run.error !== "timeout", `examples[${i}]`);
-      return;
+      continue;
     }
     const states = "returns" in ex;
     if (postconditions.length === 0) {
       const run = call(loaded, ex.args);
       check(run.ok && run.key === valueKey(ex.returns), `examples[${i}]`);
-      return;
+      continue;
     }
     const run = callChecked(loaded, ex.args, postconditions);
     if (states) check(run.ok && run.key === valueKey(ex.returns), `examples[${i}]`);
     postconditions.forEach((_, j) =>
       check(run.ok && run.holds[j] === true, `postconditions[${j}] on examples[${i}]`),
     );
-  });
+  }
   return { executable: true, passed, total, ...(failed.length > 0 ? { failed } : {}) };
 }
 
@@ -623,11 +629,13 @@ export function runInZones(
   loaded: Loaded,
   examples: readonly ModuleExample[],
   postconditions: readonly string[] = [],
+  /** Stop at the first failing check (runLoadedExamples): only whether all pass is used. */
+  untilFailure = false,
 ): ExampleRun {
   const prev = process.env.TZ;
   try {
     process.env.TZ = EXAMPLE_ZONES[0];
-    const utc = runLoadedExamples(loaded, examples, postconditions);
+    const utc = runLoadedExamples(loaded, examples, postconditions, untilFailure);
     if (!utc.executable || utc.passed < utc.total) return utc;
     process.env.TZ = EXAMPLE_ZONES[1];
     const other = runLoadedExamples(loaded, examples, postconditions);
@@ -657,7 +665,7 @@ export function runWithAdapters(
   for (const a of ADAPTER_TRIALS) {
     let r: ExampleRun;
     try {
-      r = runInZones(adapt(loaded, a), examples, postconditions);
+      r = runInZones(adapt(loaded, a), examples, postconditions, true);
     } catch {
       continue;
     }
@@ -861,7 +869,7 @@ export async function searchBindings(
       } catch {
         continue;
       }
-      if (!allPass(runInZones(bound, examples, postconditions))) continue;
+      if (!allPass(runInZones(bound, examples, postconditions, true))) continue;
       const pass: BoundPass = { id: c.id, binding: b, call: bindingCall(c.name, arity, b) };
       if (heldOut.length === 0) {
         passing.push(pass);
