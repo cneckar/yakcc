@@ -175,8 +175,13 @@ export function linkReferences(
  * The specifiers a graph passes to CommonJS `require` (#1290), closures included: a literal string, or null for one
  * that is not a literal.
  */
-export function requireSpecifiers(g: DucGraph, into: (string | null)[] = []): (string | null)[] {
-  const requireValues = new Set<string>();
+export function requireSpecifiers(
+  g: DucGraph,
+  into: (string | null)[] = [],
+  /** Values of `g` that are the module's `require`, captured from outside it (#2128). */
+  captured: ReadonlySet<string> = new Set(),
+): (string | null)[] {
+  const requireValues = new Set<string>(captured);
   const literal = new Map<string, string>();
   for (const n of g.nodes) {
     if (n.kind === "diamond-source" && n.diamond?.symbol === "require")
@@ -220,7 +225,21 @@ export function requireSpecifiers(g: DucGraph, into: (string | null)[] = []): (s
     )
     .map((n, i) => ({ n, i, d: depthOf(n) }))
     .sort((a, b) => a.d - b.d || a.i - b.i);
-  for (const n of g.nodes) if (n.closure !== undefined) requireSpecifiers(n.closure, into);
+  // A function the module makes calls `require` through its capture of it (esutils' `utils.js`,
+  // an IIFE of `exports.ast = require('./ast')`; a default export's `require` of a plugin, #2128):
+  // a closure's first parameters are what it captures, its inputs in order.
+  for (const n of g.nodes) {
+    if (n.closure === undefined) continue;
+    const at = new Set(
+      n.inputs.flatMap((v, i) => (requireValues.has(v as string) ? [String(i)] : [])),
+    );
+    const inner = new Set(
+      n.closure.nodes
+        .filter((p) => p.kind === "param-source" && at.has(p.label ?? ""))
+        .flatMap((p) => p.outputs.map(String)),
+    );
+    requireSpecifiers(n.closure, into, inner);
+  }
   for (const { n } of calls) into.push(literal.get(n.inputs[1] as string) ?? null);
   return into;
 }

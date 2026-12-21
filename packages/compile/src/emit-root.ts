@@ -2006,6 +2006,49 @@ export async function collectClosure(
     );
   };
 
+  /**
+   * A definition outside a module of its own that calls `require` (#2128: Babel's
+   * `exports.default = function (api) { … require("babel-plugin-syntax-…") … }`, a root of its
+   * own): the `require` is its module's, as its other free names are. Where the root catalog puts
+   * it in one module stored as its statements, that module runs, each specifier the definition
+   * requires joins the module's table, and the definition reads the module's `require`. Otherwise
+   * (no home, several, or a module stored whole) the name stays a hole.
+   */
+  const moduleRequire = async (
+    key: string,
+    row: DucImplementationRow,
+    graph: DucGraph,
+    self: GraphRootRef,
+  ): Promise<boolean> => {
+    const home = await homesOf(row.graphRoot);
+    if (home.size !== 1) return false;
+    const id = [...home][0] as string;
+    const split = (await recordsOf()).split.get(id);
+    if (split === undefined) {
+      // A module stored whole: its record's table has every `require` its text makes, nested
+      // functions' included; the module is visited, and the definition reads its `require`.
+      const whole = (await recordsOf()).byId.get(id);
+      if (whole === undefined) return false;
+      const impl = (await implementationsOf(registry, whole.specHash)).find(
+        (i) => i.row.graphIdentity === whole.identity,
+      );
+      if (impl === undefined) return false;
+      const specs = requireSpecifiers(graph);
+      if (specs.some((s) => s === null || !Object.hasOwn(whole.facts.requires, s))) return false;
+      const m = moduleName(impl.row);
+      name(keyOf(impl.row), m);
+      await visit(impl.row, impl.graph);
+      readFrom(key, "require", { binding: { module: m, name: "require" } });
+      return true;
+    }
+    const m = await enterSplit(id, self, false);
+    const state = splits.get(id);
+    if (m === undefined || state === undefined) return false;
+    await requiresOf(graph, split.facts, self, state.requires, id);
+    readFrom(key, "require", { binding: { module: m, name: "require" } });
+    return true;
+  };
+
   const visit = async (row: DucImplementationRow, graph: DucGraph): Promise<void> => {
     const key = keyOf(row);
     if (done.has(key) || visiting.has(key)) return;
@@ -2045,6 +2088,12 @@ export async function collectClosure(
       for (const symbol of refs.unlinked)
         if (!(record !== undefined && symbol === "require") && !imported.has(symbol)) {
           if (free.has(symbol)) globalsOf.set(key, [...(globalsOf.get(key) ?? []), symbol]);
+          else if (
+            symbol === "require" &&
+            record === undefined &&
+            (await moduleRequire(key, row, graph, self))
+          )
+            continue;
           else holes.push({ atom: self, symbol, kind: "unlinked" });
         }
     for (const [symbol, spec] of own ? [] : [...refs.linked].sort(([a], [b]) => (a < b ? -1 : 1))) {
