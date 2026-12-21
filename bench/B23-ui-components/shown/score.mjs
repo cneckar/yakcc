@@ -33,7 +33,10 @@ const median = (a) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 const plain = rows("plain").filter((r) => offers[r.task]);
-const shown = rows("shown");
+const shownArm = process.argv.includes("--arm")
+  ? process.argv[process.argv.indexOf("--arm") + 1]
+  : "shown";
+const shown = rows(shownArm);
 const per = tasks.map((t) => {
   const p = plain.filter((r) => r.task === t);
   const s = shown.filter((r) => r.task === t);

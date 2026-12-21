@@ -37,8 +37,14 @@ const MODEL = arg("model", "claude-haiku-5-5");
 const REPS = Number(arg("reps", "3"));
 const ONLY = arg("task", null);
 const ARM = arg("arm", "plain");
-if (!["plain", "shown"].includes(ARM)) throw new Error(`unknown arm ${ARM}`);
-const RESULTS = join(BENCH, arg("results", ARM === "shown" ? "results/shown" : "results/plain"));
+if (!["plain", "shown", "installed"].includes(ARM)) throw new Error(`unknown arm ${ARM}`);
+// --arm installed (steward 12-21 16:00): the shown arm as specified. The offered package is installed in the
+// project (npm install) before the session starts and before the template commit; the card says so.
+const SHOWN = ARM === "shown" || ARM === "installed";
+const RESULTS = join(
+  BENCH,
+  arg("results", ARM === "shown" ? "results/shown" : ARM === "installed" ? "results/installed" : "results/plain"),
+);
 /** The shown arm's offers, fixed before its first session. */
 export const OFFERS = JSON.parse(readFileSync(join(BENCH, "shown", "offers.json"), "utf8")).offers;
 const MAX_DOLLARS = Number(arg("max-dollars", "30"));
@@ -56,7 +62,7 @@ const TEMPLATE_DEPS = new Set([
 ]);
 
 const tasks = JSON.parse(readFileSync(join(BENCH, "tasks.json"), "utf8")).filter(
-  (t) => (!ONLY || t.id === ONLY) && (ARM !== "shown" || OFFERS[t.id]),
+  (t) => (!ONLY || t.id === ONLY) && (!SHOWN || OFFERS[t.id]),
 );
 if (tasks.length === 0) throw new Error(`no task ${ONLY}`);
 
@@ -153,9 +159,11 @@ function addedDeps(dir) {
 }
 
 /** The text the shown arm's hook adds to the request: the shape of yakcc's prompt cards, one card. */
-export function offerText(o) {
+export function offerText(o, installed = false) {
   return [
-    "A search of published components for this request found one that may do this. Its package is already in this project's package.json.",
+    installed
+      ? "A search of published components for this request found one that may do this. Its package is already installed in this project."
+      : "A search of published components for this request found one that may do this. Its package is already in this project's package.json.",
     "",
     `1. ${o.name} (${o.package}@${o.version})`,
     o.description,
@@ -264,7 +272,7 @@ async function session(task, rep) {
   const dir = mkdtempSync(join(WORK, `${task.id}-${rep}-`));
   const mcp = `${dir}.mcp.json`;
   const row = { task: task.id, rep, model: MODEL, arm: ARM };
-  const offer = ARM === "shown" ? OFFERS[task.id] : null;
+  const offer = SHOWN ? OFFERS[task.id] : null;
   try {
     cpSync(join(BENCH, "template"), dir, { recursive: true });
     writeFileSync(mcp, JSON.stringify({ mcpServers: {} }));
@@ -272,13 +280,23 @@ async function session(task, rep) {
       const pj = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
       pj.dependencies[offer.package] = offer.version;
       writeFileSync(join(dir, "package.json"), `${JSON.stringify(pj, null, 2)}\n`);
+      if (ARM === "installed") {
+        const inst = spawnSync("npm", ["install", "--no-audit", "--no-fund", "--loglevel=error"], {
+          cwd: dir,
+          encoding: "utf8",
+          timeout: 15 * 60 * 1000,
+        });
+        if (inst.status !== 0 || !existsSync(join(dir, "node_modules", ...offer.package.split("/"))))
+          throw new Error(`template install failed: ${(inst.stderr || inst.stdout || "").slice(-500)}`);
+        row.installedBeforeSession = true;
+      }
       const ctx = `${dir}.offer.json`;
       writeFileSync(
         ctx,
         JSON.stringify({
           hookSpecificOutput: {
             hookEventName: "UserPromptSubmit",
-            additionalContext: offerText(offer),
+            additionalContext: offerText(offer, ARM === "installed"),
           },
         }),
       );
