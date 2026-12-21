@@ -2415,15 +2415,22 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (n.kind === "sel") {
       const t = types.get(out as ValueId) ?? "undef";
       if (t === "undef") return;
+      // A branch to each of its values, as clang makes C's `?:`, not a `select`: the optimizer
+      // threads a later test of the value through the branch (an ASCII byte's length 0, so its
+      // mask 0x7F, so the byte itself), where through a `select` it computes every arm; it makes
+      // a `select` of what is left.
       const c = truthy(ins[0] as ValueId);
-      if (wide(out as ValueId)) {
-        const [a, b] = [addressBits(ins[1] as ValueId), addressBits(ins[2] as ValueId)];
-        setBits(out as ValueId, op(`select i1 ${c}, i64 ${a}, i64 ${b}`));
-        return;
-      }
-      const a = operand(ins[1] as ValueId, t);
-      const b = operand(ins[2] as ValueId, t);
-      set(out as ValueId, op(`select i1 ${c}, ${t} ${a}, ${t} ${b}`));
+      const [thenL, elseL, endL] = [freshLabel("st"), freshLabel("se"), freshLabel("sj")];
+      const arm = (label: string, v: ValueId): void => {
+        block(label);
+        if (wide(out as ValueId)) setBits(out as ValueId, addressBits(v));
+        else set(out as ValueId, operand(v, t));
+        emit(`br label %${endL}`);
+      };
+      emit(`br i1 ${c}, label %${thenL}, label %${elseL}`);
+      arm(thenL, ins[1] as ValueId);
+      arm(elseL, ins[2] as ValueId);
+      block(endL);
       return;
     }
     if (n.kind !== "op") throw new CLoweringError(`a ${n.kind} node`);
