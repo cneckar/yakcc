@@ -220,6 +220,31 @@ its check. Results: `results-linux-2026-12-20-need.json`.
 uuid's `v4` needs 3 now (shave and emit have changed since 12-14). Its task calls `v4` and
 `validate`; the need rooted at `v4` alone, as the 12-14 run did.
 
+**The load-time purity rules after the held-out census (2026-12-21, #2128).** Every rule of #2250
+and #2258 was written from validator's statements. The census (`bench/load-purity-census`) counted
+each rule on 20 npm packages B10 does not use, drawn before any was shaved. The ten that fired in
+fewer than 2 of them were removed, as fixed before the census ran: the wildcard helper, the table
+loop, string `concat` and `+`, `[].concat`, a RegExp's `.source`, `new RegExp`, ECMAScript global
+reads, and rule E's two. Four stay: `_interopRequireDefault` on a clean module, `new Set` and
+`Object.keys` on literals, and the exports chain. B10 was shaved fresh without the ten:
+`results-linux-2026-12-21-census-removals.json`.
+
+| Task | Package | Need | Shipped with the 14 rules | Shipped with the 4 |
+|---|---:|---:|---:|---:|
+| validate-rfc5321-email | 511 | 23 | 25 | **511** |
+| the other 14 tasks | | | unchanged | unchanged |
+
+| Bar | Needs | Now | |
+|---|---:|---:|---|
+| Never worse | 15 of 15 | 15 | holds |
+| Tight | 12 of 15 | 11 | **miss** (validator, cloneDeep, debounce, coerce) |
+| Reduction | 7 of 10 | 6 | **miss** (validator 0%, cloneDeep 0%, debounce 0%, coerce 41%) |
+| Every check passes | 30 | 30 | holds |
+
+**B10: MISS.** Validator ships its whole package again: some of its modules do something at load
+that the four kept rules do not show to have no effect, and its entry requires them all. The
+PROVISIONAL marks are gone, since no pass rests on a rule under the census.
+
 **Two corrections to the counting (2026-12-21, the steward, #2128 and #1667, DEC-BENCH-B10-V2-001).**
 "A bar a perfect emitter fails measures the bar." **Tight** compares the package's functions shipped
 with the need: the task's own functions are left out of both sides (`own`, counted by
@@ -269,7 +294,7 @@ Reduction's count went from 9 to 10 in #2255 because nanoid's need fell from 6 t
 = (…) => …` is a lone arrow, so its module splits and the need no longer carries the whole module):
 2 of 7 is under half, 6 of 7 was not.
 
-**Validator's last two load-time effects (2026-12-20, #2128, cause E; provisional, see above).** Stated on the issue before
+**Validator's last two load-time effects (2026-12-20, #2128, cause E; both rules removed by the census of 2026-12-21, see above).** Stated on the issue before
 it was built: a call of a function on literal arguments has no effect when the shave reads the
 function's whole body from the package's sources (the module's own, or a clean module's export
 through Babel's interop helper) and that body only binds locals, computes with `join`, `concat`, `+`

@@ -223,7 +223,11 @@ What works today:
   module, and a statement that only requires a module (`var a = require("./b")`, nothing reading
   `a`) is kept when that module may do something as it runs (a statement with an effect in it, or
   in a module it runs in turn, or a module stored whole): its load-time effects are the program's
-  (#2209). The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
+  (#2209). Which load-time statements have no effect is the shave's (`root-graphs.ts`): Babel's
+  `_interopRequireDefault` on a module whose exports can have no accessor, `new Set` and
+  `Object.keys` on literals, and `var o = exports.o = <pure>`, the four rules a held-out census
+  kept. On 20 npm packages B10 does not use, they make 88 of 778 required modules droppable, against
+  53 without (`bench/load-purity-census`, #2128). The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
   writes them in its loader, a function statement as its declaration; native gives them to the
   module as a program's statements. A name a kept statement reads that no statement of the module
   binds is a hole, and two kept statements binding one name are refused. A root that a split module's statement binds (`let nanoid = (…) => …`) is read from its module, since its function may read and assign the other statements' bindings (nanoid's `fillPool` assigning `pool`, #2128). One statement can be several modules' (bcryptjs's `var bcrypt = {}` is in three of its files, one atom): an atom reading it reads the one in its own module by the root catalog (a specialized root's module is its general root's, #2022), else in a module the closure has, and an ambiguous one is refused. An atom outside the module reading a name a `require` binds there reads what the required module gives (its member keys, or all of it), as a statement of the module would. A root that is a module's anonymous export (`module.exports = function …`) is exported under the catalog's name as the module's exports, and a link to one reads them. Native as a module with its own

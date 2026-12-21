@@ -126,7 +126,9 @@ The three countings, on the 2026-12-20 arm A (cause E, recounted,
 | Reduction | 4 of 10, miss | 4 of 5 | 7 of 10, provisional | 6 of 10, miss |
 
 Validator's pass on Tight and Reduction rests on rules under the census (#2250, #2258); so B10 is not
-met. These corrections were stated after the runs of 2026-12-20, and before lodash's one-statement
+met. The census then removed ten of those fourteen rules (`bench/load-purity-census`); shaved fresh
+without them, validator ships its whole package, and B10 reads Never worse 15 of 15, Tight 11 of 15,
+Reduction 6 of 10: a miss, with no mark left provisional. These corrections were stated after the runs of 2026-12-20, and before lodash's one-statement
 module (#2128, cause A) is built, and say so.
 
 ## Consequences
