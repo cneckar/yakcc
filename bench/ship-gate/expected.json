@@ -31,6 +31,7 @@
     "emit-names-missing-package": "pass",
     "emit-loop-body-var": "pass",
     "emit-try-continue-switch": "pass",
+    "emit-iife-module": "pass",
     "emit-shadowed-global": "pass",
     "emit-for-in-try-rebind": "pass",
     "emit-nested-var-read": "pass",

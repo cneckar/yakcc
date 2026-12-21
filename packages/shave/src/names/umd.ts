@@ -145,3 +145,117 @@ export function umdFactoryModule(source: string): string | undefined {
     "\n",
   );
 }
+
+/**
+ * A file whose one statement is an immediately called function of no parameters (#2128: lodash's
+ * `;(function () { … }.call(this));`), as the module CommonJS runs: the function's statements,
+ * the wrapper replaced by spaces so that each offset and line is the file's. Its `var`s are then
+ * the module's, as they were the function's; neither is visible outside.
+ *
+ * Only where that is exactly what the file does: the call is `(function () { … })()` or
+ * `(function () { … }).call(this)`, the function is neither async nor a generator, and at its own
+ * level (arrows included) it returns nowhere and reads none of `this`, `arguments` and `new.target`
+ * (its `this` is undefined, or the module's under `.call(this)`; a statement's `this` is neither),
+ * and declares none of the names CommonJS's wrapper gives a module. Otherwise undefined.
+ */
+export function iifeModule(source: string): string | undefined {
+  const sf = ts.createSourceFile("iife.js", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const statements = sf.statements.filter((s) => !ts.isEmptyStatement(s));
+  const [only] = statements;
+  if (statements.length !== 1 || only === undefined || !ts.isExpressionStatement(only))
+    return undefined;
+  const call = unwrap(only.expression);
+  if (!ts.isCallExpression(call)) return undefined;
+  const callee = unwrap(call.expression);
+  let fn: ts.FunctionExpression | undefined;
+  if (isFunction(callee) && call.arguments.length === 0)
+    fn = unwrap(callee) as ts.FunctionExpression;
+  else if (
+    ts.isPropertyAccessExpression(callee) &&
+    callee.name.text === "call" &&
+    isFunction(callee.expression) &&
+    call.arguments.length === 1 &&
+    unwrap(call.arguments[0] as ts.Expression).kind === ts.SyntaxKind.ThisKeyword
+  ) {
+    fn = unwrap(callee.expression) as ts.FunctionExpression;
+  }
+  if (fn === undefined || fn.parameters.length !== 0 || fn.asteriskToken) return undefined;
+  if (fn.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) return undefined;
+  let refused = false;
+  const visit = (n: ts.Node): void => {
+    if (refused) return;
+    if (ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isClassLike(n)) return;
+    if (ts.isMethodDeclaration(n) || ts.isGetAccessor(n) || ts.isSetAccessor(n)) return;
+    if (
+      ts.isReturnStatement(n) ||
+      (ts.isIdentifier(n) && n.text === "arguments") ||
+      ts.isMetaProperty(n) ||
+      n.kind === ts.SyntaxKind.ThisKeyword
+    ) {
+      // An arrow's own return is its own, not the function's.
+      if (
+        !ts.isReturnStatement(n) ||
+        ts.findAncestor(n, (a) => a === fn || ts.isArrowFunction(a)) === fn
+      ) {
+        refused = true;
+        return;
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  for (const s of fn.body.statements) visit(s);
+  if (refused) return undefined;
+  // A name the function declares at its own level that CommonJS's wrapper gives the module: at
+  // module level it would be that parameter, not a new name. `var exports = …` (hi-base32's
+  // `var exports = { … }; module.exports = exports`) is the same either way once it is assigned,
+  // since Node reads `module.exports`: it is kept where nothing names `exports` before it, where the
+  // function's own hoisted `exports` would be undefined and the module's is the wrapper's object.
+  const declaredAt = (names: ReadonlySet<string>): number[] => {
+    const at: number[] = [];
+    const visit = (n: ts.Node): void => {
+      if (
+        (ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n)) &&
+        n.name &&
+        names.has(n.name.text)
+      )
+        at.push(n.getStart(sf));
+      if (ts.isVariableDeclaration(n) && bindsWrapperName(n.name, names)) at.push(n.getStart(sf));
+      if (ts.isFunctionLike(n) || ts.isClassLike(n)) return;
+      ts.forEachChild(n, visit);
+    };
+    for (const s of fn.body.statements) visit(s);
+    return at;
+  };
+  if (declaredAt(new Set(["require", "module", "__filename", "__dirname"])).length > 0)
+    return undefined;
+  const exportsAt = declaredAt(new Set(["exports"]));
+  if (exportsAt.length > 0) {
+    const first = Math.min(...exportsAt);
+    let earlier = false;
+    const visit = (n: ts.Node): void => {
+      if (earlier || n.getStart(sf) >= first) return;
+      if (ts.isIdentifier(n) && n.text === "exports") {
+        const p = n.parent;
+        if (
+          !(ts.isPropertyAccessExpression(p) && p.name === n) &&
+          !(ts.isPropertyAssignment(p) && p.name === n)
+        )
+          earlier = true;
+      }
+      ts.forEachChild(n, visit);
+    };
+    for (const s of fn.body.statements) visit(s);
+    if (earlier) return undefined;
+  }
+  // The wrapper blanked, every other character where it was: a name's offset and line in the
+  // module are its offset and line in the file.
+  const blank = (t: string) => t.replace(/[^\r\n\u2028\u2029]/g, " ");
+  const from = fn.body.getStart(sf) + 1;
+  const to = fn.body.end - 1;
+  return `${blank(source.slice(0, from))}${source.slice(from, to)}${blank(source.slice(to))}`;
+}
+
+function bindsWrapperName(name: ts.BindingName, names: ReadonlySet<string>): boolean {
+  if (ts.isIdentifier(name)) return names.has(name.text);
+  return name.elements.some((e) => !ts.isOmittedExpression(e) && bindsWrapperName(e.name, names));
+}
