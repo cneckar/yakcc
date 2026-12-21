@@ -97,6 +97,13 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
         const text = Array.isArray(r.content)
           ? (r.content as { text?: unknown }[]).map((x) => String(x.text ?? "")).join("")
           : String(r.content ?? "");
+        // yakcc_lookup answers in text (#2347): "Decision — reuse <id>: …", with " Caveat: …" on
+        // that line when there is one; a decision with a caveat is the model's to weigh.
+        const looked = /^Decision — reuse (\S+):/.exec(text);
+        if (looked !== null) {
+          if (!(text.split("\n")[0] ?? "").includes(" Caveat: ")) decided = looked[1];
+          continue;
+        }
         try {
           const res = JSON.parse(text) as { decision?: unknown; id?: unknown; caveat?: unknown };
           // A decision with a caveat (its results depend on the machine's time zone) is the
@@ -115,7 +122,7 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
       name?: unknown;
       text?: unknown;
       id?: unknown;
-      input?: { spec?: unknown };
+      input?: { spec?: unknown; examples?: unknown };
     }[]) {
       if (
         c.type === "tool_use" &&
@@ -131,6 +138,17 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
         c.name.endsWith("yakcc_find_modules") &&
         typeof c.input?.spec === "object" &&
         c.input.spec !== null
+      ) {
+        specSearched = true;
+        specSearches.add(String(c.id));
+      }
+      // yakcc_lookup with examples (#2347): the same search, its candidates run on them.
+      if (
+        c.type === "tool_use" &&
+        typeof c.name === "string" &&
+        c.name.endsWith("yakcc_lookup") &&
+        Array.isArray(c.input?.examples) &&
+        c.input.examples.length > 0
       ) {
         specSearched = true;
         specSearches.add(String(c.id));

@@ -13,8 +13,9 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { FunnelRecorder, settleFetches } from "@yakcc/hooks-base";
 import { eventForCall } from "./funnel-events.js";
 import { createHttpClient } from "./http-client.js";
-import { listedTools } from "./tool-list.js";
+import { listedTools, servedTools } from "./tool-list.js";
 import { TOOLS } from "./tools/index.js";
+import { makeLookupTool } from "./tools/lookup.js";
 import { type ModuleToolDeps, defaultModuleDeps, makeFindModulesTool } from "./tools/modules.js";
 
 import { MCP_SERVER_VERSION } from "./version.js";
@@ -33,6 +34,11 @@ export interface StartMcpServerOptions {
    * (DEC-SPECIALIZE-001, #2022 step 3), which this package cannot import.
    */
   readonly moduleDeps?: Partial<ModuleToolDeps>;
+  /**
+   * Which tools to serve (#2347): "all", a comma list, or the default (the lookup and the fetch).
+   * YAKCC_MCP_TOOLS when not given.
+   */
+  readonly tools?: string;
 }
 
 /** The longest a tool call waits for its funnel event to be sent. */
@@ -40,6 +46,9 @@ const FUNNEL_CALL_FLUSH_MS = 250;
 
 /** The first content block's JSON, when it is JSON. */
 function parsed(content: readonly { type: string; text?: string }[] | undefined): unknown {
+  // yakcc_lookup answers in text and carries its search's result, unserialized, for the funnel.
+  const carried = (content?.[0] as { funnel?: unknown } | undefined)?.funnel;
+  if (carried !== undefined) return carried;
   const t = content?.[0]?.type === "text" ? content[0].text : undefined;
   if (t === undefined) return undefined;
   try {
@@ -96,22 +105,28 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
         result.isError === true,
       ))
         funnel.record(e.kind, e.fields);
-      // On the call's clock: a quarter second at most, and only in a global project.
-      await funnel.flush(FUNNEL_CALL_FLUSH_MS);
+      // Off the call's clock (#2347): the answer does not wait for the send. Step 0 measured a
+      // lookup at 127 ms in the tool and 351 ms at the client, the difference this wait (up to a
+      // quarter second) where the feedback endpoint does not answer. What is still in flight is
+      // flushed when the client closes.
+      void funnel.flush(FUNNEL_CALL_FLUSH_MS);
     } catch {
       // Feedback never fails a tool call.
     }
   };
 
   // The module search with the caller's added dependencies; every other tool as registered.
-  const tools =
+  const all =
     options.moduleDeps === undefined
       ? TOOLS
       : TOOLS.map((t) =>
           t.name === "yakcc_find_modules"
             ? makeFindModulesTool({ ...defaultModuleDeps, ...options.moduleDeps })
-            : t,
+            : t.name === "yakcc_lookup"
+              ? makeLookupTool({ ...defaultModuleDeps, ...options.moduleDeps })
+              : t,
         );
+  const tools = servedTools(all, options.tools ?? process.env.YAKCC_MCP_TOOLS);
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listedTools(tools) }));
 

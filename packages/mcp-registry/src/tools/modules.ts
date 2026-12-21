@@ -85,7 +85,12 @@ export interface ModuleExample {
 
 /** How a candidate did on the examples. */
 export type ExampleRun =
-  | { readonly executable: false; readonly reason: string }
+  | {
+      readonly executable: false;
+      readonly reason: string;
+      /** Not run because the call's time budget ran out (#2347): not a failure. */
+      readonly notRun?: true;
+    }
   | {
       readonly executable: true;
       readonly passed: number;
@@ -97,6 +102,13 @@ export type ExampleRun =
       /** The checks it fails: "examples[i]", "postconditions[j] on examples[i]". */
       readonly failed?: readonly string[];
     };
+
+/** A candidate the time budget left unrun (#2347): listed as not run, never as failed. */
+export const NOT_RUN: ExampleRun = {
+  executable: false,
+  reason: "not run: the time budget ran out",
+  notRun: true,
+};
 
 /**
  * The fewest examples a reuse decision rests on (B12: "reuse only on a unique pass of at least
@@ -1622,6 +1634,8 @@ export function makeFindModulesTool(
         round?: unknown;
         parts?: unknown;
         heldOut?: unknown;
+        /** The running budget, from yakcc_lookup only (#2347). */
+        budgetMs?: unknown;
       };
       if (!asks) {
         // The arm without asks (#2034): the arguments of an answer are not this tool's.
@@ -1822,11 +1836,24 @@ export function makeFindModulesTool(
                   return runWithAdapters(loaded, examples, posts);
                 })();
           };
-          for (const h of hits) runs.set(h.entry.id, await runOne(h.entry));
+          // A time budget (#2347, yakcc_lookup only): candidates in rank order until it runs out;
+          // the rest are listed as not run. find_modules passes none and runs every candidate.
+          const deadline =
+            typeof a.budgetMs === "number" && a.budgetMs > 0
+              ? Date.now() + a.budgetMs
+              : Number.POSITIVE_INFINITY;
+          const left = () => deadline - Date.now();
+          for (const h of hits) runs.set(h.entry.id, left() > 0 ? await runOne(h.entry) : NOT_RUN);
           // Recall by fit (#2024): past the prose, every root whose parameters fit the examples'
           // arguments, the smallest closures first, for FIT_RECALL_MS. What reproduces the examples
           // joins the candidates whatever its card says; what does not is not shown.
-          const fit = await recallByFit(index, hits, examples, runOne, deps.fitBudgetMs);
+          const fit = await recallByFit(
+            index,
+            hits,
+            examples,
+            runOne,
+            Math.max(0, Math.min(deps.fitBudgetMs ?? FIT_RECALL_MS, left())),
+          );
           for (const [id, r] of fit.runs) runs.set(id, r);
           hits.push(...fit.hits);
           // Those that reproduce every example first; then those that ran and reproduce some; then
@@ -1927,7 +1954,7 @@ export function makeFindModulesTool(
           // more argument fixed to a value its own source names. Held-out examples decide it.
           const heldOut = (a.heldOut as ModuleExample[] | undefined) ?? [];
           let bound: Awaited<ReturnType<typeof searchBindings>> | undefined;
-          if (decided.decision === "none" && examples.length >= MIN_EXAMPLES) {
+          if (decided.decision === "none" && examples.length >= MIN_EXAMPLES && left() > 0) {
             const tried = ordered
               .filter(
                 (h) => runs.get(h.entry.id)?.executable === true && loadedById.has(h.entry.id),
@@ -1995,6 +2022,15 @@ export function makeFindModulesTool(
                 why: `${bound.passing.length} fixed arguments reproduce every example and every held-out example: give a held-out example that tells them apart`,
               } as typeof decided;
           }
+          // None reproduces the examples, but the budget left some unrun: that is not a "none".
+          const notRun = [...runs.values()].filter(
+            (r) => r.executable === false && r.notRun,
+          ).length;
+          if (decided.decision === "none" && notRun > 0)
+            decided = {
+              decision: "unverified",
+              why: `none of the candidates that ran reproduces every example; ${notRun} were not run within the time budget. Decide by reading, or write it yourself`,
+            } as typeof decided;
           const askParts =
             !answering && decided.decision !== "reuse" ? partsAsk(a.need as string) : undefined;
           const ask =
