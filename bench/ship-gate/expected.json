@@ -20,6 +20,8 @@
     "emit-exports-by-key": "pass",
     "emit-entry-import": "pass",
     "emit-babel-entry": "pass",
+    "emit-require-in-iife": "pass",
+    "emit-require-in-root": "pass",
     "emit-babel-default": "pass",
     "shave-no-root-reason": "pass",
     "emit-babel-preset": "pass",
