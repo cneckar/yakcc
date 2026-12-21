@@ -26,7 +26,7 @@ import {
 import { availableParallelism, freemem, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RUNTIME_RAISED, type StoredRuntime } from "./atoms/runtime.js";
+import { RUNTIME_RAISED, RUNTIME_RAISED_LIBC, type StoredRuntime } from "./atoms/runtime.js";
 import { type RaisedCAtom, emitFreestandingC } from "./emit-llvm-c.js";
 import type { LlvmModule } from "./emit-llvm.js";
 import { splitIrFile } from "./ir-split.js";
@@ -421,9 +421,10 @@ export const NOLIBC_CFLAGS: readonly string[] = [
 ];
 
 /**
- * The runtime as stored atoms for a build (#2153 Step A): yk.c raised for the target with no C
- * library, committed as `atoms/runtime*.ts` (scripts/shave-runtime.ts), when the build's flags are
- * the ones it was raised with, a cross target's sysroot aside. (Raised through a sysroot, glibc's
+ * The runtime as stored atoms for a build (#2153 Step A): yk.c raised for the target, committed as
+ * `atoms/runtime*.ts` (scripts/shave-runtime.ts), when the build's flags are the ones it was raised
+ * with, a cross target's sysroot aside: with no C library (NOLIBC_CFLAGS), RUNTIME_RAISED; with
+ * none of its own, a build with the C library, RUNTIME_RAISED_LIBC (glibc's headers, #2153 `--libc`). (Raised through a sysroot, glibc's
  * limits.h takes the place of the compiler's freestanding one, and three functions read
  * `LLONG_MAX` parenthesized: the same values. A build with no C library reads the compiler's
  * headers, as the stored set was raised.) Otherwise undefined, and the runtime is raised from
@@ -443,6 +444,9 @@ export function storedRuntime(
     }
     own.push(f);
   }
+  // (With no flags of its own, the build's C library's: glibc's headers, the target's include flags
+  // aside, as RUNTIME_RAISED_LIBC raised it.)
+  if (own.length === 0) return RUNTIME_RAISED_LIBC[triple];
   const same = own.length === NOLIBC_CFLAGS.length && own.every((f, k) => f === NOLIBC_CFLAGS[k]);
   return same ? RUNTIME_RAISED[triple] : undefined;
 }
@@ -488,23 +492,27 @@ export function compileRuntime(
     readonly isolate?: RuntimeIsolate;
     /**
      * The runtime shaved (#2153): yk.c raised by yakcc's C front end and lowered freestanding
-     * (emit-llvm-c.ts), in place of clang's compile of it. Only with no C library (`-DYK_NOLIBC`):
-     * a C library's headers are another program's. By default every runtime built with no C
-     * library is shaved, since it passed B17's bars (#2153); YAKCC_SHAVED_RUNTIME=0 compiles it.
+     * (emit-llvm-c.ts), in place of clang's compile of it. By default every runtime built with no C
+     * library is shaved, since it passed B17's bars (#2153), and one built with the C library where
+     * its stored set is (RUNTIME_RAISED_LIBC) and the lowering passes the target's `va_list` to the
+     * C library's variadic functions (x86-64, aarch64 and riscv64 Linux: vaListArgumentOf);
+     * YAKCC_SHAVED_RUNTIME=0 compiles it.
      */
     readonly shaved?: boolean;
   } = {},
 ): Uint8Array {
+  const triple = NATIVE_TARGETS[options.target ?? "x86_64-linux"] ?? (options.target as string);
+  const noLibc = (options.cflags ?? []).includes("-DYK_NOLIBC");
+  const libcLowers = vaListArgumentOf(triple) !== undefined;
   const shaved =
     options.shaved ??
-    (process.env.YAKCC_SHAVED_RUNTIME !== "0" && (options.cflags ?? []).includes("-DYK_NOLIBC"));
-  const noLibc = (options.cflags ?? []).includes("-DYK_NOLIBC");
+    (process.env.YAKCC_SHAVED_RUNTIME !== "0" &&
+      (noLibc || (libcLowers && storedRuntime(triple, options.cflags ?? []) !== undefined)));
   // (Refused before anything is compiled.)
-  if (shaved && !noLibc)
+  if (shaved && !noLibc && !libcLowers)
     throw new NativeToolError(
-      "the shaved runtime is built with no C library: pass -DYK_NOLIBC (YK_NOLIBC=1)",
+      `the shaved runtime with a C library on ${triple}: the lowering does not pass this target's va_list to the C library's variadic functions; pass -DYK_NOLIBC (YK_NOLIBC=1)`,
     );
-  const triple = NATIVE_TARGETS[options.target ?? "x86_64-linux"] ?? (options.target as string);
   const target = runtimeTargetArgs(triple);
   const clang = options.clang ?? "clang";
   // The atoms the runtime calls (V8's BigInt library), compiled once per target and cached.

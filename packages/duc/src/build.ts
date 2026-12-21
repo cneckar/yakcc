@@ -42,7 +42,9 @@ export interface BuildOptions {
    * Link no C library (#1361 P1, #1370): the runtime on Linux's system calls alone, linked from its
    * stored atoms (#2153), the executable static with the runtime's own entry. Default: on for each
    * Linux target (#2153 Step B: nothing a user reaches differs without the C library), off
-   * elsewhere. `false` links the C library and clang's compile of runtime/ (`yakcc build --libc`).
+   * elsewhere. `false` links the C library (`yakcc build --libc`), and the runtime from its stored
+   * atoms raised with the C library's headers on x86-64, aarch64 and riscv64 Linux (#2153), else
+   * clang's compile of runtime/.
    */
   readonly noLibc?: boolean;
 }

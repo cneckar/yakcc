@@ -6194,6 +6194,44 @@ const STEPS = [
     },
   },
   {
+    id: "build-native-shaved-libc",
+    part: 3,
+    issue: 2153,
+    needs: ["install"],
+    what: "`yakcc build --native --libc` links the runtime as stored atoms raised with the C library's headers, not reading the package's runtime/ (moved away for the step), and builds a program that runs and prints what Node prints",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      writeFileSync(join(project, "main.ts"), SOURCE_MAIN);
+      // With a C library the runtime is yk.c's stored atoms raised with glibc's headers
+      // (RUNTIME_RAISED_LIBC), lowered with the C library's variadic functions called as their
+      // va_list forms (#2153 `--libc`). runtime/ is moved away, so a build that read it fails here.
+      const rt = join(project, "node_modules", "@yakcc", "cli", "runtime");
+      const away = `${rt}.away`;
+      if (!existsSync(rt)) return { ok: false, detail: "the packed package has no runtime/" };
+      renameSync(rt, away);
+      let r;
+      try {
+        r = yakcc(["build", "--native", "--libc", "main.ts", "-o", "main-shaved-libc"], {
+          timeout: 600_000,
+        });
+      } finally {
+        renameSync(away, rt);
+      }
+      if (r.code !== 0)
+        return {
+          ok: false,
+          detail: /ETIMEDOUT/.test(r.out) ? "not built within 10 minutes" : tail(r.out, 4),
+        };
+      const native = run(join(project, "main-shaved-libc"), []);
+      return {
+        ok: native.code === 0 && native.out.trim() === "sum of squares 30",
+        detail: `exit ${native.code}: ${native.out.trim().slice(0, 120)}`,
+      };
+    },
+  },
+  {
     id: "uninstall-clean",
     part: 2,
     issue: 1653,
