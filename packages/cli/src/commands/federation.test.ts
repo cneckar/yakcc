@@ -55,7 +55,7 @@ import { SCHEMA_VERSION, openRegistry } from "@yakcc/registry";
 import type { BlockTripletRow } from "@yakcc/registry";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CollectingLogger, runCli } from "../index.js";
-import { runFederation, runFederationServe } from "./federation.js";
+import { runFederation, runFederationServe, untilFirstAnswer } from "./federation.js";
 
 // ---------------------------------------------------------------------------
 // Shared offline embedding provider — injected via FederationOptions so no
@@ -1083,5 +1083,52 @@ describe("federation mirror --within (#1862)", () => {
     expect(report.complete).toBeUndefined();
     expect(report.blocksInserted).toBe(1);
     expect(row.blockMerkleRoot).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A peer that accepts and never answers (#2346, DEC-FED-MIRROR-FIRST-ANSWER-001)
+// ---------------------------------------------------------------------------
+
+describe("federation mirror against a peer that never answers", () => {
+  it("gives up when the first answer does not come in time, and says why", async () => {
+    const { createServer } = await import("node:net");
+    const held: import("node:net").Socket[] = [];
+    const server = createServer((s) => {
+      held.push(s); // accepted, never answered
+      s.on("error", () => {});
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    const { port } = server.address() as { port: number };
+    try {
+      const logger = new CollectingLogger();
+      const started = Date.now();
+      const code = await runFederation(
+        ["mirror", "--remote", `http://127.0.0.1:${port}`, "--registry", registryPath],
+        logger,
+        { firstAnswerMs: 300, embeddings: createOfflineEmbeddingProvider() },
+      );
+      expect(code).toBe(1);
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(logger.errLines.join("\n")).toContain("the peer did not answer in 0.3 s");
+    } finally {
+      for (const s of held) s.destroy();
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+});
+
+describe("untilFirstAnswer", () => {
+  it("bounds requests until one answers, and none after", async () => {
+    const signals: (AbortSignal | undefined | null)[] = [];
+    const base = (async (_input: unknown, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return new Response("{}");
+    }) as typeof fetch;
+    const f = untilFirstAnswer(5_000, base);
+    await f("http://peer/a");
+    await f("http://peer/b");
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+    expect(signals[1]).toBeUndefined();
   });
 });

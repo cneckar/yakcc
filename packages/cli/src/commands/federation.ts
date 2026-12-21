@@ -72,6 +72,43 @@ export interface FederationOptions {
    * Tests inject createOfflineEmbeddingProvider() to avoid HuggingFace I/O.
    */
   embeddings?: RegistryOptions["embeddings"];
+  /** How long the peer has for its first answer (default MIRROR_FIRST_ANSWER_MS); tests shorten it. */
+  firstAnswerMs?: number;
+}
+
+/**
+ * How long a peer has to give its first answer before `federation mirror` counts it unreachable.
+ *
+ * @decision DEC-FED-MIRROR-FIRST-ANSWER-001
+ * @title A peer that has not answered once in 15 s is unreachable
+ * @status accepted (#2346, exit criterion 2: init with the commons never answering)
+ * @rationale
+ *   `--within` stops starting fetches at its deadline, but a request already sent to a host that
+ *   accepts the connection and never answers waits for ever; `init` gave up on it only at its own
+ *   90 s bound, after the seed, so init took 133–135 s. Until the peer's first answer, each request
+ *   is bounded by this; after it the peer is known to be serving, and `--within` governs as before
+ *   (a large catalog's later requests may take longer than this).
+ */
+export const MIRROR_FIRST_ANSWER_MS = 15_000;
+
+/** `fetch`, with each request until the first answer bounded by `ms`. */
+export function untilFirstAnswer(ms: number, base: typeof fetch = globalThis.fetch): typeof fetch {
+  let answered = false;
+  return (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    if (answered) return base(input, init);
+    try {
+      const response = await base(input, {
+        ...init,
+        signal: init?.signal ?? AbortSignal.timeout(ms),
+      });
+      answered = true;
+      return response;
+    } catch (err) {
+      if (err instanceof Error && err.name === "TimeoutError")
+        throw new Error(`the peer did not answer in ${ms / 1000} s`);
+      throw err;
+    }
+  }) as typeof fetch;
 }
 
 // ---------------------------------------------------------------------------
@@ -276,7 +313,9 @@ async function runFederationMirror(
   }
 
   // Resolve transport: injected (tests) or real HTTP (production).
-  const transport = opts?.transport ?? createHttpTransport();
+  const transport =
+    opts?.transport ??
+    createHttpTransport({ fetch: untilFirstAnswer(opts?.firstAnswerMs ?? MIRROR_FIRST_ANSWER_MS) });
 
   try {
     const within = deadline !== undefined ? { deadline } : {};
