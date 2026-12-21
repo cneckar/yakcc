@@ -31,7 +31,7 @@ the task's inputs before it is measured. Arm A is the emitted closure plus `@yak
 which it imports. A task whose arm A cannot be made or fails its check is a FAIL. Results:
 `results-linux-2026-12-11-shave-emit.json` (linux-x64, Node 22.23.5).
 
-**Bars since 2026-12-16** ([DEC-BENCH-B10-V2-001](../../docs/decisions/DEC-BENCH-B10-V2-001.md)): never more than the package on all 15; within 1.25× of what the root reaches on ≥ 12; ≥ 90% fewer on two thirds of the tasks whose root reaches under half its package. On the 2026-12-14 run: 14 of 15, 15 of 15, 5 of 9. Rooted at the task's own call (the owner, 2026-12-16): 8 of 15, 13 of 15, none counted; with re-export getters as writes (#2158) and an exported object sliced to the keys read, 9 of 15, 13 of 15, 0 of 2. A miss. The results below were measured against the bar those replace:
+**Bars since 2026-12-16** ([DEC-BENCH-B10-V2-001](../../docs/decisions/DEC-BENCH-B10-V2-001.md)): never more than the package on all 15; within 1.25× of what the root reaches on ≥ 12; ≥ 90% fewer on two thirds of the tasks whose root reaches under half its package. On the 2026-12-14 run: 14 of 15, 15 of 15, 5 of 9. Rooted at the task's own call (the owner, 2026-12-16): 8 of 15, 13 of 15, none counted; with re-export getters as writes (#2158) and an exported object sliced to the keys read, 9 of 15, 13 of 15, 0 of 2. A miss. Since 2026-12-21 Tight leaves the task's own functions out of what is shipped, and Reduction counts the tasks whose need is at most a tenth of their package (see "Two corrections to the counting" below). The results below were measured against the bar those replace:
 
 **Bar (pre-registered):** ≥ 10 of 15 tasks with ≥ 90% fewer reachable functions.
 **Result: 5 of 15. A miss.** Every task's arm A is made and passes its check (15 of 15; 10 on
@@ -220,7 +220,53 @@ its check. Results: `results-linux-2026-12-20-need.json`.
 uuid's `v4` needs 3 now (shave and emit have changed since 12-14). Its task calls `v4` and
 `validate`; the need rooted at `v4` alone, as the 12-14 run did.
 
-**Validator's last two load-time effects (2026-12-20, #2128, cause E).** Stated on the issue before
+**Two corrections to the counting (2026-12-21, the steward, #2128, DEC-BENCH-B10-V2-001).** "A bar
+a perfect emitter fails measures the bar." Tight compares the package's functions shipped with the
+need: the task's own functions are left out of both sides (`own`, counted by `arm-a-origins.mjs`
+from the task's file; 1 on every task). Reduction counts the tasks whose need is at most a tenth of
+their package; the threshold stays two thirds of those. Never worse, 1.25, 90%, two thirds, 12 of
+15 and the 15 tasks are unchanged. Ordered before lodash (cause A) is built. Same arm A as the
+cause E run, recounted: `results-linux-2026-12-21-bar-corrections.json`.
+
+| Task | Shipped | Own | Need | Package | Need / package | Tight, old | Tight, new | Reduction, old (need < ½) | Reduction, new (need ≤ ⅒) |
+|---|---:|---:|---:|---:|---:|---|---|---|---|
+| validate-rfc5321-email | 25 | 1 | 23 | 511 | 4.5% | pass* | pass* | pass | pass* |
+| verify-jwt-hs256 | 207 | 1 | 206 | 278 | 74.1% | pass | pass | not counted | not counted |
+| decode-jwt-header-claims | 73 | 1 | 72 | 278 | 25.9% | pass | pass | **miss** | not counted |
+| rate-limit-sliding-window | 16 | 1 | 15 | 16 | 93.8% | pass | pass | not counted | not counted |
+| parse-rfc3339-datetime | 19 | 1 | 18 | 478 | 3.8% | pass | pass | pass | pass |
+| format-iso-date | 5 | 1 | 4 | 478 | 0.8% | pass | pass | pass | pass |
+| add-business-days | 4 | 1 | 3 | 478 | 0.6% | **miss** | pass | pass | pass |
+| cycle-safe-deep-clone | 692 | 1 | 100 | 692 | 14.5% | **miss** | **miss** | **miss** | not counted |
+| semver-range-satisfies | 77 | 1 | 75 | 119 | 63.0% | pass | pass | not counted | not counted |
+| bcrypt-verify-constant-time | 55 | 1 | 60 | 57 | 105.3% | pass | pass | not counted | not counted |
+| uuid-v4-generate-validate | 5 | 1 | 4 | 38 | 10.5% | pass | pass | **miss** | not counted |
+| nanoid-generate | 3 | 1 | 2 | 7 | 28.6% | **miss** | pass | **miss** | not counted |
+| debounce-with-flush-cancel | 692 | 1 | 20 | 692 | 2.9% | **miss** | **miss** | **miss** | **miss** |
+| validate-string-min-max | 430 | 1 | 442 | 431 | 102.6% | pass | pass | not counted | not counted |
+| coerce-semver | 78 | 1 | 17 | 119 | 14.3% | **miss** | **miss** | **miss** | not counted |
+
+\* Provisional. Validator's 25 stands on cause E (#2258), built after the steward's ruling not to
+build it; it stays provisional until the held-out census of the load-time purity rules (#2128)
+decides which rules stay. Under the old counting validator's Tight passed at 25 against 28.75 too.
+
+| Bar | Old counting | New counting | Without validator's provisional pass |
+|---|---|---|---|
+| Never worse | 15 of 15, holds | 15 of 15, holds | 15 of 15, holds |
+| Tight (needs 12 of 15) | 10, **miss** | 12, holds* | 11, **miss** |
+| Reduction (two thirds of those counted) | 4 of 10 (needs 7), **miss** | 4 of 5 (needs 4), holds* | 3 of 5, **miss** |
+
+**B10 is not reported as met.** The harness prints PASS on this run, and both passes rest on
+validator's provisional count. The steward's ruling expected Tight 9 → 11 before cause E and
+Reduction "4 of 7, still a miss": seven counted assumes cloneDeep (100 of 692, 14.5%) and coerce
+(17 of 119, 14.3%) need at most a tenth of their package, and they do not, so five are counted. That
+difference is with the steward (#1667).
+
+Reduction's count went from 9 to 10 in #2255 because nanoid's need fell from 6 to 2 (its `let nanoid
+= (…) => …` is a lone arrow, so its module splits and the need no longer carries the whole module):
+2 of 7 is under half, 6 of 7 was not. Under the new counting it is not counted (28.6%).
+
+**Validator's last two load-time effects (2026-12-20, #2128, cause E; provisional, see above).** Stated on the issue before
 it was built: a call of a function on literal arguments has no effect when the shave reads the
 function's whole body from the package's sources (the module's own, or a clean module's export
 through Babel's interop helper) and that body only binds locals, computes with `join`, `concat`, `+`

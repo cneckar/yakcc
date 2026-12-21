@@ -1,6 +1,6 @@
 # DEC-BENCH-B10-V2-001: B10 has three bars, each for one thing "less code" means
 
-**Status:** Accepted. Decided by the owner on 2026-12-16.
+**Status:** Accepted. Decided by the owner on 2026-12-16. Amended 2026-12-16, 2026-12-17, 2026-12-20 and 2026-12-21.
 **Issues:** #1997 (why the old bar could not be met), #2124 (the overhead removed), #2128 (what a root reaches)
 **Amends:** B10's registered bar, "≥ 10 of 15 tasks with ≥ 90% fewer reachable functions"
 **Code:** `bench/B10-import-replacement` (`harness/run.mjs`, `harness/arm-a-origins.mjs`)
@@ -91,6 +91,32 @@ A bar whose denominator shrinks as the product gets worse measures nothing. So:
 Under these, the 2026-12-16 task-root runs are a miss on Tight and on Reduction, by a wide margin:
 the import of a package's entry is not sliced to the names the task reads. That is #2128's work.
 This amendment was written after those runs, and says so; any later run is measured against it.
+
+## Two corrections to the counting (amended 2026-12-21, decided by the steward, #2128)
+
+In the steward's words (#2128, 22:45 UTC 12-20), with the reason: **a bar a perfect emitter fails
+measures the bar.**
+
+- **Tight compares the package's functions shipped with the need** (the task's own functions are
+  left out of both sides). *Need* counts the package's functions the export reaches; *shipped* also
+  counted the task's own function, so a need of 3 could never pass (4 > 3.75) however exact the
+  emit. The harness counts the task's own functions as what the emitted closure has from the task's
+  file (`own` in `harness/arm-a-origins.mjs`); Tight is emitted − own ≤ 1.25 × need.
+- **Reduction counts the tasks whose need is at most a tenth of their package**, the ones where
+  leaving out 90% is possible; the threshold stays two thirds of those. A task whose need is over a
+  tenth of its package (jwt 72/278, uuid 4/38, nanoid 2/7) fails with a perfect emit.
+- Never worse, 1.25, 90%, two thirds, 12 of 15, the 15 tasks: unchanged. Never worse and Reduction
+  still compare the whole of what is shipped with the package.
+
+These were stated after the runs of 2026-12-20 and before lodash's one-statement module (#2128,
+cause A) is built, and say so. On the 2026-12-20 arm A (cause E, recounted,
+`results-linux-2026-12-21-bar-corrections.json`; every task under both countings in the B10
+README): Never worse 15 of 15; Tight 10 → 12 of 15 (add-business-days and nanoid now pass);
+Reduction 4 of 10 → 4 of 5. Validator's pass in both is provisional, standing on a rule (#2258)
+built against a steward ruling and under the held-out census; without it Tight is 11 of 15 and
+Reduction 3 of 5, both misses. The ruling expected Reduction to count 7 tasks; cloneDeep (100 of
+692) and coerce (17 of 119) need more than a tenth of their package, so 5 are counted. B10 is not
+reported as met on this run.
 
 ## Consequences
 

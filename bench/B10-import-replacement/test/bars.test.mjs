@@ -4,7 +4,10 @@
 //
 // B10's three bars (DEC-BENCH-B10-V2-001). The decision states their outcome on the run of
 // 2026-12-14 (results-linux-2026-12-14-one-scope.json): Never worse 14 of 15, Tight 15 of 15,
-// Reduction 5 of 9. These are that run's counts.
+// Reduction 5 of 9. These are that run's counts. Under the counting amended 2026-12-21 (Tight leaves
+// the task's own functions out of shipped; Reduction counts the tasks whose need is at most a tenth
+// of their package) the same run gives Reduction 5 of 5: that run was rooted at the export, so it
+// has no task function, and only five of its tasks need a tenth of their package or less.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -30,7 +33,7 @@ const RUN_2026_12_14 = [
 ].map(([task, pkg, emitted, reached]) => ({ task, pkg, emitted, reached }));
 
 describe("B10 three bars (DEC-BENCH-B10-V2-001)", () => {
-  it("gives the decision's outcome on the 2026-12-14 run", () => {
+  it("gives the 2026-12-14 run under the counting of 2026-12-21", () => {
     const b = threeBars(RUN_2026_12_14);
     assert.equal(b[NEVER_WORSE].passed, 14);
     assert.deepEqual(b[NEVER_WORSE].misses, ["validate-string-min-max"]);
@@ -38,16 +41,38 @@ describe("B10 three bars (DEC-BENCH-B10-V2-001)", () => {
     assert.equal(b[TIGHT].passed, 15);
     assert.equal(b[TIGHT].needed, 12);
     assert.equal(b[TIGHT].holds, true);
-    assert.equal(b[REDUCTION].of, 9);
-    assert.equal(b[REDUCTION].needed, 6);
-    assert.equal(b[REDUCTION].passed, 5);
-    assert.deepEqual(b[REDUCTION].misses.sort(), [
-      "coerce-semver",
-      "cycle-safe-deep-clone",
-      "decode-jwt-header-claims",
-      "uuid-v4-generate-validate",
+    // The nine tasks counted before (reached under half) less the four over a tenth: coerce
+    // 18/119, cloneDeep 100/692, decode 72/278, uuid 5/38.
+    assert.deepEqual(b[REDUCTION].counted.sort(), [
+      "add-business-days",
+      "debounce-with-flush-cancel",
+      "format-iso-date",
+      "parse-rfc3339-datetime",
+      "validate-rfc5321-email",
     ]);
+    assert.equal(b[REDUCTION].needed, 4);
+    assert.equal(b[REDUCTION].passed, 5);
     assert.equal(b.holds, false);
+  });
+
+  it("leaves the task's own functions out of shipped for Tight", () => {
+    // add-business-days rooted at the task (2026-12-20): ships 4, one of them the task's own;
+    // the need is 3. 4 > 3.75 however exact the emit; 4 − 1 = 3 ≤ 3.75.
+    const row = { task: "add-business-days", pkg: 478, emitted: 4, reached: 3 };
+    assert.deepEqual(threeBars([row], { tightNeeded: 1 })[TIGHT].misses, ["add-business-days"]);
+    assert.equal(threeBars([{ ...row, own: 1 }], { tightNeeded: 1 })[TIGHT].passed, 1);
+    // Never worse and Reduction compare the whole of what is shipped.
+    const big = { task: "t", pkg: 10, emitted: 11, own: 1, reached: 10 };
+    assert.equal(threeBars([big])[NEVER_WORSE].passed, 0);
+  });
+
+  it("counts for Reduction the tasks whose need is at most a tenth of their package", () => {
+    const b = threeBars([
+      { task: "tenth", pkg: 100, emitted: 10, reached: 10 },
+      { task: "over", pkg: 100, emitted: 10, reached: 11 },
+    ]);
+    assert.deepEqual(b[REDUCTION].counted, ["tenth"]);
+    assert.equal(b[REDUCTION].passed, 1);
   });
 
   it("holds when every bar does", () => {
@@ -73,7 +98,7 @@ describe("B10 three bars (DEC-BENCH-B10-V2-001)", () => {
     assert.ok(b[NEVER_WORSE].misses.includes("uuid-v4-generate-validate"));
     assert.ok(b[TIGHT].misses.includes("uuid-v4-generate-validate"));
     assert.deepEqual(b[REDUCTION].unmeasured, ["uuid-v4-generate-validate"]);
-    assert.equal(b[REDUCTION].of, 8);
+    assert.equal(b[REDUCTION].of, 5);
     assert.equal(b[REDUCTION].holds, false);
   });
 });
