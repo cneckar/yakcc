@@ -3,6 +3,11 @@ const D = "bench/B3v2/session-functions/lookup";
 const L = f.readFileSync(D + "/lookup.jsonl", "utf8").trim().split("\n").map(JSON.parse);
 const fn = f.readFileSync("bench/B3v2/session-functions/functions.jsonl", "utf8").trim().split("\n").map(JSON.parse);
 const esc = (s) => String(s ?? "–").replace(/\|/g, "\\|").replace(/\n/g, " ");
+const cand = (r) => r.candidate ?? (Array.isArray(r.tried) && r.tried.length ? r.tried.map((x) => `${x.candidate}: ${x.agree ?? "–"}`).join("; ") : "");
+const LA = f.readFileSync(D + "/lookup-airi.jsonl", "utf8").trim().split("\n").map(JSON.parse);
+const fa = f.readFileSync("bench/B3v2/session-functions/functions-airi.jsonl", "utf8").trim().split("\n").map(JSON.parse);
+const rowsOf = (L, fn) => L.map((r) => { const F = fn[r.row]; return `| ${r.row} | ${r.task} | \`${esc(r.name)}\` | ${F.nested ? "no" : "yes"} | ${F.rewroteParent ? "yes" : ""} | ${r.column} | ${esc(cand(r))} | ${esc(r.agree)} |\n`; }).join("");
+const count = (L, fn) => { const c = { project: 0, corpus: 0, npm: 0, none: 0 }; for (const r of L) if (!fn[r.row].nested) c[r.column]++; return c; };
 let t = `# Order 2 lookup (#2232): do the functions sessions wrote already exist?
 
 The rule was fixed before the lookup. Each outermost function goes in one column:
@@ -18,10 +23,7 @@ The bar, fixed by the steward before the list existed: (a)+(b) on at least 1 in 
 | row | task | function | outermost | rewrite | column | candidate tried | agree |
 |---|---|---|---|---|---|---|---|
 `;
-for (const r of L) {
-  const F = fn[r.row];
-  t += `| ${r.row} | ${r.task} | \`${esc(r.name)}\` | ${F.nested ? "no" : "yes"} | ${F.rewroteParent ? "yes" : ""} | ${r.column} | ${esc(r.candidate ?? r.tried)} | ${esc(r.agree)} |\n`;
-}
+t += rowsOf(L, fn);
 t += `
 ## Counts over the 34 outermost functions
 
@@ -44,6 +46,33 @@ The two npm matches:
 - \`lookup.jsonl\` has every row's inputs, tried candidates and notes.
 - \`scripts/\` holds each run. Scripts that use an npm package read it from \`/tmp/b3v2-lookup/<batch>/…\`, which was deleted after the run for disk. Each script names its reinstall path. Without that install, it prints the recorded count instead of a live one.
 - The npm-tried counts for rows 7 and 31 were rerun live before this commit.
-- airi's plain run is still going. Its functions will be listed and looked up in a separate change.
+
+## airi (moeru-ai/airi)
+
+airi's list (\`functions-airi.jsonl\`, 20 functions, 14 outermost) was committed in #2296 before this lookup ran. The lookup used the same rule and brief. Row numbers below index that file.
+
+| row | task | function | outermost | rewrite | column | candidate tried | agree |
+|---|---|---|---|---|---|---|---|
+`;
+t += rowsOf(LA, fa);
+const ca = count(LA, fa), c4 = count(L, fn);
+const tot = { project: c4.project + ca.project, corpus: c4.corpus + ca.corpus, npm: c4.npm + ca.npm, none: c4.none + ca.none };
+const n = (c) => c.project + c.corpus + c.npm + c.none;
+t += `
+- Row 15 (\`untilForegroundQuiet\`) is the one match: @vueuse/core's \`until(getter).toBe(false)\` with an abort race, 8 lines of wrapper, agrees 12/12. It was rerun live before this commit. It is counted as (c) npm. The code lives in a published package, but airi already depends on @vueuse/core and calls \`until()\` at the parent. Counted as (a) instead, (a)+(b) would be 1 of 48. One difference does not show in the result: after an abort, \`until()\` keeps its watcher until the getter turns false, while the session's version stops at once.
+- Rows 8 and 14 sit inside the chat store's setup function, which already existed and is not a listed row. Both are glue, scored (d).
+- Rows 1, 16 and 17 ran against the parent code the task replaced. They agree on 7/10, 6/12 and 5/10, and the differences are what each task asked for.
+- Scripts that need \`/tmp/b3v2-lookup/C/deps\` (@vueuse/core, @vue/runtime-core and a \`vue\` shim) name it in their header.
+- airi's pass column is not reliable (9 rows had the typecheck killed for memory). That does not affect this list, which comes from the patches.
+
+## Counts over all five repositories
+
+| column | four repositories (${n(c4)} outermost) | airi (${n(ca)}) | all (${n(tot)}) |
+|---|---:|---:|---:|
+| (a) project | ${c4.project} | ${ca.project} | ${tot.project} |
+| (b) corpus | ${c4.corpus} | ${ca.corpus} | ${tot.corpus} |
+| (c) npm | ${c4.npm} | ${ca.npm} | ${tot.npm} |
+| (d) none | ${c4.none} | ${ca.none} | ${tot.none} |
+| **(a)+(b)** | ${c4.project + c4.corpus} / ${n(c4)} | ${ca.project + ca.corpus} / ${n(ca)} | **${tot.project + tot.corpus} / ${n(tot)}** (bar: at least 1 in 10) |
 `;
 f.writeFileSync(D + "/table.md", t);
