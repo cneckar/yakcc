@@ -298,8 +298,8 @@ goal's preregistered bars pass by a margin of about one session.
    - **B3 v2** (#2089, `bench/B3v2`), #2232: on real work today yakcc costs about 1.17× where there is nothing to reuse.
      On work in existing repositories (pull-request-sized tasks in five open-source projects), sessions wrote 48 functions of more than 15 lines in 93 tasks; none already existed in the project or in the corpus, and three had a published equivalent. yakcc has nothing to offer there to reuse, so its aim on such work is to cost nothing. Reuse is claimed where B16 and B18 measure it: tasks that need a generic operation a library module does.
      The capture bar is retired as mis-aimed: for 18 to 19 of 20 new helper functions nothing
-     published does the job. Next (#2232): cost measured on a fixed random sample, 3 sessions per arm.
-     Whether UI components are a kind of work where there is something to reuse across projects is being measured (B23, #2284).
+     published does the job. Next (#2232): cost measured on a fixed random sample, 2 sessions per arm.
+   - **B23** (#2284, `bench/B23-ui-components`): UI components across new projects. Component reuse is measured and not worth building now. In 60 plain sessions on 20 UI tasks, a published component (Radix, Base UI) passed the same rendered check with a wrapper of at most 15 lines for 21 of 60 components (7 tasks), just over the bar of 1 in 3. No session brought in a library itself, and 58 of 60 wrote a component that passes. With the equivalent offered in the prompt the model used it in 7 of 21 sessions, and sessions cost 1.08× plain (median of per-task ratios; bar ≤ 0.80×), with 20 of 21 passing against 21 of 21. Sessions that used it carried 28 lines of component code instead of 73, but did not cost less.
 5. **Regenerate the website's benchmark data** from committed results as part of its build.
 
 ## Verification
