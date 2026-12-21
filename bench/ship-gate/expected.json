@@ -16,6 +16,7 @@
     "specialize-module-binding": "pass",
     "specialize-pure-call": "pass",
     "emit-ts-runtime-primitives": "pass",
+    "emit-ts-strict": "pass",
     "emit-ts-one-scope": "pass",
     "emit-exports-by-key": "pass",
     "emit-entry-import": "pass",
