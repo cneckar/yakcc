@@ -312,7 +312,11 @@ export function atomShape(source: string): AtomShape {
       : { kind: "function" };
   }
   const names = exportedBindingNames(file);
-  for (const name of moduleDeclaredNames(file)) if (!names.includes(name)) names.push(name);
+  // A top-level `for (var …)` header a function captures is declared before its loop when lifted
+  // (forVarDeclaredBefore), so its names are the statement's, as the lift declares them (#2128).
+  const hoisted = forVarDeclaredBefore(file);
+  const declared = moduleDeclaredNames(hoisted !== undefined ? parsedAlone(hoisted) : file);
+  for (const name of declared) if (!names.includes(name)) names.push(name);
   return { kind: "statement", names };
 }
 
@@ -828,8 +832,10 @@ function finallyJumpsInline(sf: SourceFile, round: number): string | undefined {
  * `for (var _iterator = …, _isArray = …, _i = 0; ;)` read by `var _loop2 = function () { … }`), is
  * declared before the loop: `for (var a = e; c; u) S` is `var a = e; for (; c; u) S`, the same
  * program, since a `var` is the function's, not the loop's. The loop's carries then do not hold the
- * name, and the function reads the scope's binding, as it reads any `var` it captures. A loop no
- * function reads the names of is left as it is.
+ * name, and the function reads the scope's binding, as it reads any `var` it captures. A loop at
+ * a file's top level is declared before too, whatever reads it: its names are the module's, which
+ * the statement declares and a later statement reads (`for (var i = 0, len = …; …)`, then `i`).
+ * Any other loop no function reads the names of is left as it is.
  */
 function forVarDeclaredBefore(sf: SourceFile): string | undefined {
   const text = sf.getFullText();
@@ -849,11 +855,11 @@ function forVarDeclaredBefore(sf: SourceFile): string | undefined {
           (isFunctionLikeNode(fn) || Node.isClassStaticBlockDeclaration(fn)) &&
           fn.getDescendantsOfKind(SyntaxKind.Identifier).some((id) => names.has(id.getText())),
       );
-    if (!captured) continue;
     // The statement it is, past its labels, and whether a statement can stand before it there.
     let statement: Node = loop;
     while (Node.isLabeledStatement(statement.getParent())) statement = statement.getParentOrThrow();
     const parent = statement.getParent();
+    if (!captured && !(parent !== undefined && Node.isSourceFile(parent))) continue;
     const inList =
       parent !== undefined &&
       (Node.isBlock(parent) ||

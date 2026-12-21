@@ -105,6 +105,7 @@
     "build-native-libc": "pass",
     "build-native-locale-refuses": "pass",
     "build-native-recursion": "pass",
+    "build-native-for-var": "pass",
     "build-native-shaved": "pass",
     "build-native-shaved-stack": "pass",
     "uninstall-clean": "pass"

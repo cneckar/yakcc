@@ -6,7 +6,7 @@
 import { ts } from "ts-morph";
 import { describe, expect, it } from "vitest";
 import { emitTypeScript } from "./emit-ts.js";
-import { liftAtom } from "./lift.js";
+import { atomShape, declaredNamesOf, liftAtom } from "./lift.js";
 
 const run = (source: string, ...args: unknown[]): unknown => {
   const code = ts.transpileModule(emitTypeScript(liftAtom(source)), {
@@ -50,5 +50,39 @@ describe("a for header's var that a function reads (#2128)", () => {
   it("a loop no function reads the names of still runs as it did", () => {
     const loop = "function f() { var t = 0; for (var k = 0; k < 3; k++) { t += k; } return t; }";
     expect(run(loop)).toBe(native(loop));
+  });
+});
+
+describe("atomShape names a hoisted header's names, as the lift declares them (#2128)", () => {
+  // base64-js's shape: a top-level `for (var i = 0, len = …)`, and functions that name `i` and `len`.
+  const BASE64 = [
+    "var lookup = [];",
+    "var code = 'ABCD';",
+    "for (var i = 0, len = code.length; i < len; ++i) { lookup[i] = code[i]; }",
+    "function at(n) { var i = n; var len = 1; return lookup[i].length * len; }",
+    "module.exports = at;",
+  ].join("\n");
+
+  it("a module whose function reuses the names", () => {
+    const shape = atomShape(BASE64);
+    expect(shape.kind).toBe("statement");
+    expect(shape.kind === "statement" ? shape.names : []).toEqual(
+      declaredNamesOf(liftAtom(BASE64)),
+    );
+  });
+
+  it("a module with no function naming them: the header's names are still the module's", () => {
+    const plain = "var t = 0;\nfor (var k = 0; k < 3; k++) { t += k; }\nmodule.exports = t;";
+    const shape = atomShape(plain);
+    expect(shape.kind === "statement" ? shape.names : []).toEqual(declaredNamesOf(liftAtom(plain)));
+    expect(declaredNamesOf(liftAtom(plain))).toContain("k");
+  });
+
+  it("a top-level loop lifted as its own statement declares its header's names", () => {
+    // A program lifted a statement at a time (`yakcc build --native`): a later statement reads `i`.
+    const loop = "for (var i = 0, len = 3; i < len; ++i) { total += i; }";
+    expect(declaredNamesOf(liftAtom(loop))).toEqual(["i", "len"]);
+    const shape = atomShape(loop);
+    expect(shape.kind === "statement" ? shape.names : []).toEqual(["i", "len"]);
   });
 });
