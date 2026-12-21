@@ -9,40 +9,6 @@ emitted again as a program in the language or binary format you need.
 
 The name is a yak-shave joke that is also the thesis: do the shave once, for everyone.
 
-## In two minutes
-
-In your project, with Node 22:
-
-```sh
-npx @yakcc/cli init
-```
-
-1. `init` seeds a local registry and wires up the coding agents it finds. For Claude Code that means
-   the MCP server, the hooks and a short set of rules in the project. Cursor, Cline, Continue,
-   Windsurf and Aider get their hooks.
-2. Open your agent and ask for something generic: parse a duration, validate a semver range,
-   hash some bytes.
-3. The agent looks it up first. A match is run on example calls from your task before it is
-   offered, and the agent writes its readable, dependency-free TypeScript into your file. What it
-   writes that is new can go back as an atom.
-
-`yakcc init --local` sends nothing. `yakcc init --airgapped` also fetches nothing, so it takes the
-seed from `--seed-file`; once `init` is done, the agent's lookups need no network.
-
-### What this release does, and does not do yet
-
-**Works, and is gated:** `init` on macOS, Linux and Windows; lookup and fetch through MCP; shaving
-TypeScript and JavaScript; emitting a root as one TypeScript module with its provenance;
-mirroring the public commons, and running with no network at all.
-
-**Experimental:** in the code, but outside this release's promise and gates. This covers native
-executables on Linux, the other emit targets (LLVM IR, WasmGC, JVM, Python, Go, Rust), and
-shaving C.
-
-**Planned:** shaving C++, Rust and Python; machine-checked proofs (contracts and property tests
-carry trust in this release); federation between registries; [findings](docs/FINDINGS.md) and
-[improvements](docs/IMPROVEMENTS.md).
-
 ## The four parts
 
 | | Part | What it does | Start here |
@@ -67,7 +33,7 @@ proof).
 
 ## Quick start
 
-Requires Node 22. The CLI is published as `@yakcc/cli`, an alpha (`npm view @yakcc/cli version` gives the current one):
+Requires Node 22. The CLI is published as `@yakcc/cli` (currently a 0.7 alpha):
 
 ```sh
 npm install -g @yakcc/cli
@@ -117,35 +83,6 @@ sends atoms you shave back to it as public-domain content, and sends anonymized 
 once. `yakcc init --local` sends nothing; `yakcc init --airgapped`, or `YAKCC_AIRGAP=1`, also
 fetches nothing. See [docs/REGISTRY.md](docs/REGISTRY.md#the-commons) and
 [docs/INTEGRATION.md](docs/INTEGRATION.md#telemetry).
-
-## Why you can trust a reused atom
-
-An atom is not offered because it looks right. It is offered because it ran right, on your inputs.
-
-- **It says what it does.** Every atom has a contract: typed inputs and outputs, pre- and
-  postconditions, and its effects. The effects are derived from its code, not written by hand; an
-  empty list means it touches nothing outside its arguments.
-- **It carries its tests.** Every atom ships property tests (fast-check) as its evidence, and a
-  registry re-runs them before it calls the atom `conforming`.
-- **Its name is its content.** An atom's id is a hash of its code. The same id is always the same
-  bytes, and a registry recomputes the hash of everything it receives and refuses a mismatch.
-- **It is run on your examples before it is offered.** When your agent searches with example calls
-  from the task, candidates are run on them, in a separate context, before any is offered as a
-  match. One that fails an example is not offered. One that could not be run in time is shown as
-  not run, never as passing. A description can be wrong or planted; your own examples cannot.
-- **A stranger's word is labelled.** An atom from a peer that has not reproduced its own evidence is
-  marked `claimed` and ranked last.
-- **What lands in your project is readable.** The emitted TypeScript imports nothing, and is headed
-  with the atom's hashes, contract and verification status; it is recorded in `yakcc.lock.json`,
-  so a reviewer sees where each line came from.
-
-What this does not give you:
-
-- **A proof.** Property tests and your examples check behaviour on the inputs they try.
-  Machine-checked proofs are planned, not part of this release.
-- **Isolation.** Running a candidate on your examples is running code from the registry, in a
-  `node:vm` context inside the yakcc process. That context has no host globals and a time limit,
-  but it is not a security boundary.
 
 ## Principles
 

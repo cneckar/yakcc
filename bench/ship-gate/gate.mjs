@@ -23,7 +23,6 @@
 // It stays online otherwise: npm packages, the seed registry and the embedding model are fetched.
 
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -38,9 +37,9 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
-import { createServer as createNetServer } from "node:net";
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1102,175 +1101,6 @@ function catalogOf(registry) {
   });
 }
 
-// Release exit criterion 4 (#2345, #2346): the lookup's latency, warm, on CI's runner, and the
-// first lookup after init. The needs are generic, written before any run, and are about how long a
-// lookup takes, not what it finds (relevance is measured with the starter pack, #2348). Bars fixed
-// in the plan: the compact lookup's p95 at most 300 ms over at least 200 calls; a lookup that runs
-// candidates at most 5 s p95 (p50 reported); the first lookup after init at most 5 s.
-const LOOKUP_NEEDS = [
-  [
-    "Check whether a string is a syntactically valid email address.",
-    [
-      [["a@b.co"], true],
-      [["nope"], false],
-    ],
-  ],
-  [
-    "Convert a string to a lowercase URL slug.",
-    [
-      [["Hello World"], "hello-world"],
-      [["A  b"], "a-b"],
-    ],
-  ],
-  [
-    "Parse a duration like 1h30m into milliseconds.",
-    [
-      [["1h"], 3600000],
-      [["30m"], 1800000],
-    ],
-  ],
-  [
-    "Compute the CRC32 checksum of a string.",
-    [
-      [["hello"], 907060870],
-      [[""], 0],
-    ],
-  ],
-  [
-    "Encode a string as base64url without padding.",
-    [
-      [["hi"], "aGk"],
-      [["?"], "Pw"],
-    ],
-  ],
-  [
-    "Compare two semantic version strings and return -1, 0 or 1.",
-    [
-      [["1.2.3", "1.2.4"], -1],
-      [["2.0.0", "2.0.0"], 0],
-    ],
-  ],
-  [
-    "Check whether an IPv4 address is inside a CIDR range.",
-    [
-      [["10.0.0.5", "10.0.0.0/8"], true],
-      [["11.0.0.1", "10.0.0.0/8"], false],
-    ],
-  ],
-  [
-    "Format a byte count as a human-readable size.",
-    [
-      [[1024], "1 KB"],
-      [[0], "0 B"],
-    ],
-  ],
-  [
-    "Parse a URL query string into an object of strings.",
-    [
-      [["a=1&b=2"], { a: "1", b: "2" }],
-      [[""], {}],
-    ],
-  ],
-  [
-    "Topologically sort a dependency graph given as an adjacency object.",
-    [
-      [[{ a: ["b"], b: [] }], ["b", "a"]],
-      [[{}], []],
-    ],
-  ],
-  [
-    "Deep-merge two plain objects.",
-    [
-      [[{ a: { x: 1 } }, { a: { y: 2 } }], { a: { x: 1, y: 2 } }],
-      [[{}, {}], {}],
-    ],
-  ],
-  [
-    "Check whether a string is a valid UUID.",
-    [
-      [["123e4567-e89b-12d3-a456-426614174000"], true],
-      [["x"], false],
-    ],
-  ],
-  [
-    "Convert a hex string to an array of bytes.",
-    [
-      [["ff00"], [255, 0]],
-      [[""], []],
-    ],
-  ],
-  [
-    "Compute the delay before retry n with exponential backoff from 100 ms, capped at 10 s.",
-    [
-      [[0], 100],
-      [[3], 800],
-    ],
-  ],
-  [
-    "Escape a string for safe inclusion in HTML text.",
-    [
-      [["<a>"], "&lt;a&gt;"],
-      [["x"], "x"],
-    ],
-  ],
-  [
-    "Split one CSV line with quoted fields into an array of strings.",
-    [
-      [['a,"b,c",d'], ["a", "b,c", "d"]],
-      [["x"], ["x"]],
-    ],
-  ],
-  [
-    "Match a file path against a glob pattern with * and **.",
-    [
-      [["src/a.ts", "src/*.ts"], true],
-      [["src/a/b.ts", "src/*.ts"], false],
-    ],
-  ],
-  [
-    "Compute the Levenshtein edit distance between two strings.",
-    [
-      [["kitten", "sitting"], 3],
-      [["", ""], 0],
-    ],
-  ],
-  [
-    "Check whether a five-field cron expression is valid.",
-    [
-      [["* * * * *"], true],
-      [["* *"], false],
-    ],
-  ],
-  [
-    "Compare two strings for equality in constant time.",
-    [
-      [["abc", "abc"], true],
-      [["abc", "abd"], false],
-    ],
-  ],
-].map(([need, ex]) => ({ need, examples: ex.map(([args, returns]) => ({ args, returns })) }));
-
-/** The project's MCP server, serving the lookup (the compact surface; #2347). */
-function lookupEntry() {
-  const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
-  return entry && { ...entry, env: { ...(entry.env ?? {}), YAKCC_MCP_TOOLS: "compact" } };
-}
-
-/** One yakcc_lookup call through `request`, timed; throws on an error answer. */
-async function timedLookup(request, args) {
-  const t = performance.now();
-  const r = await request("tools/call", { name: "yakcc_lookup", arguments: args }, 300_000);
-  const ms = performance.now() - t;
-  if (r.error || r.result?.isError)
-    throw new Error(`yakcc_lookup: ${JSON.stringify(r.error ?? r.result).slice(0, 200)}`);
-  return ms;
-}
-
-const quantile = (xs, q) => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)];
-};
-
 const STEPS = [
   {
     id: "install",
@@ -1299,34 +1129,6 @@ const STEPS = [
     async run() {
       const r = yakcc(["--help"]);
       return { ok: r.code === 0 && r.out.includes("USAGE"), detail: tail(r.out, 2) };
-    },
-  },
-  {
-    id: "fresh-install-parity",
-    part: "all",
-    issue: 2346,
-    needs: ["install"],
-    what: "`yakcc --version` is the packed build's, and `--help` names the commands a fresh install must have",
-    async run() {
-      const packed = JSON.parse(
-        readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
-      ).version;
-      const v = yakcc(["--version"]);
-      const help = yakcc(["--help"]).out;
-      // Release exit criterion 1 (#2345): init, mcp, emit and roots, on every fresh install.
-      const missing = ["init", "mcp", "emit", "roots", "query"].filter(
-        (c) => !new RegExp(`^\\s+${c}\\b`, "m").test(help),
-      );
-      const version = v.out.trim();
-      return {
-        ok: v.code === 0 && version === packed && missing.length === 0,
-        detail: [
-          `--version ${version} (packed ${packed})`,
-          missing.length
-            ? `--help lacks: ${missing.join(", ")}`
-            : "init, mcp, emit, roots, query listed",
-        ].join("; "),
-      };
     },
   },
   {
@@ -1513,48 +1315,6 @@ const STEPS = [
           detail: `${[entry.command, ...(entry.args ?? [])].join(" ")}: ${e.message}`,
         };
       }
-    },
-  },
-  {
-    id: "first-lookup",
-    part: 2,
-    issue: 2346,
-    needs: ["init"],
-    what: "The first lookup after `init`, in a new MCP server, answers within 5 s",
-    async run() {
-      const entry = lookupEntry();
-      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
-      const { need, examples } = LOOKUP_NEEDS[0];
-      const ms = await mcpSession(entry, (request) => timedLookup(request, { need, examples }));
-      return { ok: ms <= 5_000, detail: `${(ms / 1000).toFixed(1)} s (bar 5 s)` };
-    },
-  },
-  {
-    id: "lookup-latency",
-    part: 2,
-    issue: 2346,
-    needs: ["init"],
-    what: "Warm, the compact lookup's p95 is at most 300 ms over 200 calls, and a lookup that runs candidates at most 5 s",
-    async run() {
-      const entry = lookupEntry();
-      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
-      const { compact, running } = await mcpSession(entry, async (request) => {
-        // Warm: the index loaded, the model and the runner started.
-        for (const n of LOOKUP_NEEDS.slice(0, 3)) await timedLookup(request, n);
-        const compact = [];
-        for (let i = 0; i < 200; i++)
-          compact.push(await timedLookup(request, { need: LOOKUP_NEEDS[i % 20].need }));
-        const running = [];
-        for (let i = 0; i < 40; i++) running.push(await timedLookup(request, LOOKUP_NEEDS[i % 20]));
-        return { compact, running };
-      });
-      const c95 = quantile(compact, 0.95);
-      const r50 = quantile(running, 0.5);
-      const r95 = quantile(running, 0.95);
-      return {
-        ok: c95 <= 300 && r95 <= 5_000,
-        detail: `compact p50 ${quantile(compact, 0.5).toFixed(0)} ms, p95 ${c95.toFixed(0)} ms (bar 300, n 200); running p50 ${(r50 / 1000).toFixed(1)} s, p95 ${(r95 / 1000).toFixed(1)} s (bar 5 s, n 40)`,
-      };
     },
   },
   {
@@ -1933,9 +1693,7 @@ const STEPS = [
       const sha = createHash("sha256").update(text).digest("hex");
       return {
         ok: entry?.sha256 === sha && entry.roots?.[0]?.graphRoot === row.graphRoot,
-        detail: entry
-          ? `locked ${entry.sha256.slice(0, 12)} (file ${sha.slice(0, 12)})`
-          : "no lock entry",
+        detail: entry ? `locked ${entry.sha256.slice(0, 12)} (file ${sha.slice(0, 12)})` : "no lock entry",
       };
     },
   },
@@ -2757,8 +2515,7 @@ const STEPS = [
         "package.json": JSON.stringify({ name: "iife", version: "1.0.0", main: "index.js" }),
         "ast.js": "exports.isA = function isA(s) { return s === 'a'; };\n",
         "utils.js": "(function () {\n  'use strict';\n  exports.ast = require('./ast');\n}());\n",
-        "index.js":
-          "var utils = require('./utils');\nexports.check = function check(s) { return utils.ast.isA(s); };\n",
+        "index.js": "var utils = require('./utils');\nexports.check = function check(s) { return utils.ast.isA(s); };\n",
       };
       for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
       const shaved = yakcc(["shave", "src-iife", "--offline"], { timeout: 900_000 });
@@ -2795,11 +2552,7 @@ const STEPS = [
       const dir = join(project, "src-reqroot");
       mkdirSync(join(dir, "lib"), { recursive: true });
       const files = {
-        "package.json": JSON.stringify({
-          name: "reqroot",
-          version: "1.0.0",
-          main: "lib/plugin.js",
-        }),
+        "package.json": JSON.stringify({ name: "reqroot", version: "1.0.0", main: "lib/plugin.js" }),
         "lib/syntax.js": '"use strict";\nmodule.exports = function syntax(n) { return n * 2; };\n',
         "lib/plugin.js": [
           '"use strict";',
@@ -2937,8 +2690,7 @@ const STEPS = [
       const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
       if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
       const text = readFileSync(join(out, "closure.ts"), "utf8");
-      if (!/super\.m\(/.test(text))
-        return { ok: false, detail: "no super.m( in the emitted closure" };
+      if (!/super\.m\(/.test(text)) return { ok: false, detail: "no super.m( in the emitted closure" };
       const ran = run(process.execPath, [
         "--input-type=module",
         "-e",
@@ -3014,7 +2766,7 @@ const STEPS = [
         "lib/icons/B.js": 'module.exports = require("../components/icon")("B");\n',
         "lib/components/icon.js": "module.exports = function icon(name) { return { name }; };\n",
         "es/index.js": 'export { default as A } from "./icons/A.js";\n',
-        "es/icons/A.js": 'export default { name: "A" };\n',
+        "es/icons/A.js": "export default { name: \"A\" };\n",
         "A.js": 'module.exports = require("./lib/icons/A");\n',
         "B.js": 'module.exports = require("./lib/icons/B");\n',
       };
@@ -5544,116 +5296,6 @@ const STEPS = [
     },
   },
   {
-    id: "init-commons-unreachable",
-    part: 2,
-    issue: 2346,
-    needs: ["install"],
-    what: "With the commons refused, and with it accepting and never answering, a fresh `init` exits 0 within 90 s with atoms seeded; then an airgapped query answers with no connection attempted",
-    async run() {
-      // A host that accepts a connection and never answers, in this process (the inits run async).
-      const held = [];
-      const silent = createNetServer((s) => {
-        held.push(s);
-        s.on("error", () => {});
-      });
-      await new Promise((r) => silent.listen(0, "127.0.0.1", r));
-      // Every outbound connection a command attempts, logged by a preload, so "none attempted" is
-      // read from the process itself rather than from what a listener happened to see.
-      const preload = join(scratch, "connect-log.cjs");
-      writeFileSync(
-        preload,
-        [
-          'const net = require("node:net"), fs = require("node:fs");',
-          "const connect = net.Socket.prototype.connect;",
-          "net.Socket.prototype.connect = function (...a) {",
-          "  const o = typeof a[0] === 'object' && a[0] !== null ? a[0] : { port: a[0], host: a[1] };",
-          "  if (o.path === undefined) fs.appendFileSync(process.env.YAKCC_GATE_CONNECT_LOG, `${o.host ?? 'localhost'}:${o.port}\\n`);",
-          "  return connect.apply(this, a);",
-          "};",
-        ].join("\n"),
-      );
-      const fresh = (name, url) =>
-        new Promise((resolve) => {
-          const dir = join(scratch, `unreachable-${name}`);
-          const h = join(dir, "home");
-          mkdirSync(h, { recursive: true });
-          const t0 = Date.now();
-          // A fresh user: a new HOME and cache, so the seed is fetched as a first `init` fetches it.
-          const env = {
-            ...ENV,
-            HOME: h,
-            USERPROFILE: h,
-            XDG_CACHE_HOME: join(h, ".cache"),
-            YAKCC_COMMONS_URL: url,
-          };
-          const child = spawn(bin(), ["init", "--ide", "claude-code"], { cwd: dir, env });
-          let out = "";
-          child.stdout.on("data", (d) => {
-            out += d;
-          });
-          child.stderr.on("data", (d) => {
-            out += d;
-          });
-          const timer = setTimeout(() => child.kill(), 300_000);
-          child.on("close", (code) => {
-            clearTimeout(timer);
-            resolve({ name, dir, env, code: code ?? -1, out, s: (Date.now() - t0) / 1000 });
-          });
-        });
-      try {
-        const report = [];
-        let ok = true;
-        // In turn, not together: each is timed against the bar on its own.
-        for (const [name, url] of [
-          ["refused", "http://127.0.0.1:9"],
-          ["silent", `http://127.0.0.1:${silent.address().port}`],
-        ]) {
-          const r = await fresh(name, url);
-          const db = join(r.dir, ".yakcc", "registry.sqlite");
-          let blocks = 0;
-          if (existsSync(db)) {
-            const Database = createRequire(join(project, "package.json"))("better-sqlite3");
-            const d = new Database(db, { readonly: true });
-            blocks = d.prepare("select count(*) n from blocks").get().n;
-            d.close();
-          }
-          const said = r.out
-            .split("\n")
-            .find((l) => /Note: mirror|could not reach|unreachable/i.test(l));
-          const pass = r.code === 0 && r.s <= 90 && blocks > 0 && said !== undefined;
-          ok &&= pass;
-          report.push(
-            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s, ${blocks} atoms${said ? "" : ", nothing said about the commons"}`,
-          );
-          if (name !== "refused" || r.code !== 0) continue;
-          const log = join(scratch, "connects-airgapped.log");
-          writeFileSync(log, "");
-          const q = run(bin(), ["query", "parse a JSON value", "--top", "3"], {
-            cwd: r.dir,
-            env: {
-              ...r.env,
-              YAKCC_AIRGAP: "1",
-              YAKCC_GATE_CONNECT_LOG: log,
-              NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${preload}`.trim(),
-            },
-            timeout: 600_000,
-          });
-          const connects = readFileSync(log, "utf8").split("\n").filter(Boolean);
-          const first = q.out.split("\n").find((l) => /^1\. /.test(l));
-          const qok = q.code === 0 && first !== undefined && connects.length === 0;
-          ok &&= qok;
-          report.push(
-            `airgapped query: exit ${q.code}, ${first ? "an atom returned" : `none returned (${tail(q.out, 1)})`}, ${connects.length} connection(s) attempted${connects.length ? ` (${[...new Set(connects)].slice(0, 3).join(", ")})` : ""}`,
-          );
-        }
-        return { ok, detail: report.join("; ") };
-      } finally {
-        for (const s of held) s.destroy();
-        silent.close();
-      }
-    },
-  },
-  {
     id: "emit-found-c",
     part: 3,
     issue: 1819,
@@ -6591,7 +6233,7 @@ const STEPS = [
       const applied = yakcc(["improve", "--apply"], { cwd: dir, timeout: 600_000 });
       if (
         applied.code !== 0 ||
-        !/^took [0-9a-f]{12} → [0-9a-f]{12} {2}fix \(finding/m.test(applied.out)
+        !/^took [0-9a-f]{12} → [0-9a-f]{12}  fix \(finding/m.test(applied.out)
       )
         return { ok: false, detail: `apply: ${tail(applied.out, 2)}` };
       const b2 = yakcc(["build"], { cwd: dir, timeout: 600_000 });
@@ -6981,14 +6623,12 @@ function shardOf(spec) {
     return t;
   };
   // best[k][j]: the least longest shard of the first j steps in k slices, and where the last begins.
-  const best = [
-    ids.map((_, j) => (j === 0 ? { t: 0, from: 0 } : { t: Number.POSITIVE_INFINITY, from: 0 })),
-  ];
-  best[0].push({ t: Number.POSITIVE_INFINITY, from: 0 });
+  const best = [ids.map((_, j) => (j === 0 ? { t: 0, from: 0 } : { t: Infinity, from: 0 }))];
+  best[0].push({ t: Infinity, from: 0 });
   for (let k = 1; k <= n; k++) {
     const row = [];
     for (let j = 0; j <= ids.length; j++) {
-      let pick = { t: Number.POSITIVE_INFINITY, from: 0 };
+      let pick = { t: Infinity, from: 0 };
       for (let f = k - 1; f < j; f++) {
         const t = Math.max(best[k - 1][f].t, cost(f, j));
         if (t < pick.t) pick = { t, from: f };

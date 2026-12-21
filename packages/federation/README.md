@@ -10,7 +10,7 @@ pnpm add @yakcc/federation
 
 ## Status
 
-Public alpha; the version is the one in this package's `package.json`. HTTP transport and local mirror APIs are stable.
+Public alpha (`0.5.0-alpha.0`). HTTP transport and local mirror APIs are stable.
 
 ## What this package provides
 
