@@ -554,7 +554,12 @@ describe("canonicalAstHash – grammar a fragment takes from its context (#1368)
     expect(rejects("yield next();")).toBe(true);
     expect(rejects("function g() { yield 1; }")).toBe(true);
     expect(rejects("class extends Base {}")).toBe(true);
-    expect(rejects("if (a);")).toBe(true);
+  });
+
+  it("accepts an empty if body, valid JavaScript that TypeScript's own rule (TS1313) refuses (#2348)", () => {
+    expect(rejects("if (a);")).toBe(false);
+    expect(rejects("function g(a, b) { if (a); return b; }")).toBe(false);
+    expect(rejects("if (a()) ; else n = 1;")).toBe(false);
   });
 
   it("accepts the same statements where they belong", () => {
