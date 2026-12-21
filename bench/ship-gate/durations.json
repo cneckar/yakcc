@@ -16,6 +16,7 @@
   "specialize-module-binding": 8,
   "emit-ts-runtime-primitives": 7,
   "emit-ts-strict": 5,
+  "emit-ts-provenance": 5,
   "emit-ts-one-scope": 5,
   "emit-exports-by-key": 7,
   "specialize-drops-unreached": 9,
