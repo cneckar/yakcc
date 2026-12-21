@@ -63,6 +63,25 @@ multi-select listbox.
 | React DayPicker | `react-day-picker` | 10.0.3 | MIT |
 | shadcn/ui registry | github.com/shadcn-ui/ui | commit `b37b8de86abf8da35698ac8a0249118959330ed6` | MIT |
 
+## How the sessions are run
+
+`node harness/run.mjs` runs the sessions: plain Claude Code (`claude -p`, Haiku, the model B3 v2's sessions use),
+in a fresh copy of `template/` with a git commit of it, given the task's `prompt` exactly as written. It runs
+three sessions per task, one at a time. They have B3 v2's plain-arm tools (Read, Write, Edit, Glob, Grep, Bash),
+no MCP server and no user settings. The budget is fixed before the first session at 60 turns and 25 minutes.
+That is less than B3 v2's 80 turns and 40 minutes, since one component is far smaller than a pull request.
+
+Each row records:
+- the session's whole change (`patch`, from `src/` and `package.json`);
+- `addedDeps`, the packages it added to `package.json`;
+- `importedPackages`, the packages its source imports outside the template's;
+- `selfLibrary`, true when it imported any such package (the steward's 07:05 record);
+- its cost and turns;
+- the check's result, after `npm install`, with the template's vitest config, setup and jsdom gaps restored.
+
+`--self-test` runs the check step alone on the committed reference, with no session. confirm-dialog passes 7/7.
+Resumable: a (task, rep) row already in `results/plain/` is skipped.
+
 ## How a check is run
 
 Copy the task's check into the session's finished project as `checks/<id>.test.tsx`, run `npm install`, then

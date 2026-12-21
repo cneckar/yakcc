@@ -29,6 +29,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -281,7 +282,10 @@ function initYakcc(dir) {
     encoding: "utf8",
     timeout: 20 * 60 * 1000,
   });
-  if (init.status !== 0) throw new Error(`setup: yakcc init exited ${init.status}`);
+  if (init.status !== 0)
+    throw new Error(
+      `setup: yakcc init exited ${init.status}${init.signal ? ` (${init.signal})` : ""}: ${(init.stderr ?? "").trim().slice(0, 600)} | ${(init.stdout ?? "").trim().slice(-300)}`,
+    );
   return init;
 }
 
@@ -340,7 +344,8 @@ function repoRegistry(repo) {
     if (shave.status !== 0)
       throw new Error(`setup: shave of ${key(first)}'s parent exited ${shave.status}`);
     mkdirSync(cacheDir, { recursive: true });
-    copyFileSync(join(dir, ".yakcc", "registry.sqlite"), registry);
+    // Moved, not copied: the shave tree is removed next, and a copy needs the registry's size free again.
+    renameSync(join(dir, ".yakcc", "registry.sqlite"), registry);
     const meta = { cached: true, from: key(first), parent: first.parent, ...shave };
     writeFileSync(metaFile, `${JSON.stringify(meta)}\n`);
     return { registry, meta };
