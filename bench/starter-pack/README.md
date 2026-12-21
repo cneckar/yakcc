@@ -210,14 +210,13 @@ What stops the rest, by stage:
 - **differential (7)**:
   - `querystringify`'s `querystring` never returns, because the lift makes one regular
     expression where the source makes one per call (cneckar/yakcc#2367).
-  - `ini`'s `decode` differs for real: the package is sloppy-mode CommonJS, where a property
-    write on a primitive is silently ignored, while the emit is a strict-mode module, where it
-    throws.
+  - `ini`'s `decode` and `transliteration`'s `W` differ for real. Both packages are sloppy-mode
+    CommonJS, where a property write on a primitive is silently ignored, while the emit is a
+    strict-mode module, where it throws. `W` writes `t.pages` on whatever `t` it is given, and the
+    property gives it the number 0.
   - `ini`'s `splitSections` and three `diff-sequences` roots do not return on some generated
     arguments. Both sides loop on the same input (for example an empty separator), but the property
     cannot tell a shared loop from a broken emit, so they are refused.
-  - One `transliteration` root throws a TypeError where the package returns `""`. Not examined
-    yet.
 
 By package:
 
