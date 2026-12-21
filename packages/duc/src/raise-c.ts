@@ -10189,11 +10189,18 @@ function shaveUnit(
   const sig = (name: string, type: string): string => `${name} :: ${normType(type)}`;
   const keyBySymbol = new Map<string, string>(); // mangled name -> key (template instances)
   const keyById = new Map<string, string>(); // declaration id (an indexed unit's) -> key
+  // (A root clang's filter matched by part of its name, not asked for by it: a C static one's key
+  // is its unit's, as it is when a call reaches it. `mixed` dumps `static mixed64` too, #2259.)
+  const rootSuffix = (unit.split("/").pop() ?? unit).replace(/\.\w+$/, "").replace(/\W/g, "_");
   for (const [name, fn] of roots) {
-    found.set(name, fn);
-    keyOf.set(sig(name, fn.type?.qualType ?? ""), name);
-    keyBySymbol.set(symbolOf(fn), name);
-    if (fn.id !== undefined) keyById.set(fn.id, name);
+    const key =
+      !isCxx && fn.storageClass === "static" && !filters.includes(name)
+        ? `${ident(name)}__${rootSuffix}`
+        : name;
+    found.set(key, fn);
+    keyOf.set(sig(name, fn.type?.qualType ?? ""), key);
+    keyBySymbol.set(symbolOf(fn), key);
+    if (fn.id !== undefined) keyById.set(fn.id, key);
   }
   // The unit's calls by caller, as code generation emits them (no inlining): each callee's symbol.
   let calls: Map<string, string[]> | undefined;
