@@ -1642,6 +1642,12 @@ export interface Registry {
   listRootNames(pkg?: string): Promise<readonly RootNameRow[]>;
 
   /**
+   * The packages the root catalog holds, by name (#2306): what `GET /v1/roots/packages` serves, so a
+   * mirror reads the catalog a package at a time. Optional: a registry without it is read whole.
+   */
+  listRootPackages?(): Promise<readonly string[]>;
+
+  /**
    * Replace a package's behavior fingerprints (#1658): the fragment, or none to delete it.
    * Optional: registries that do not store behavior leave it out.
    */

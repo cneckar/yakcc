@@ -237,6 +237,58 @@ describe("behavior fragments through the commons (#1885)", () => {
     }
   });
 
+  it("a part too large or too slow is sent in halves; one file too large alone is left out once (#2306)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.replaceRootNames("demo", [
+        entry("index.js#inc", inc.root),
+        entry("index.js#a", null),
+        entry("index.js#b", null),
+      ]);
+      const files = Object.fromEntries(
+        Array.from({ length: 4 }, (_, i) => [`demo/f${i}.js`, bFile(`module.exports = ${i};`)]),
+      );
+      files["demo/huge.js"] = bFile("HUGE");
+      await project.replaceBehavior?.("demo", fragment([bEntry("inc")], files));
+      // A proxy that gives up on a catalog part of more than one entry (524), and refuses a module
+      // file part of more than two files, or any with `huge.js`, as too large (413).
+      const asked: string[] = [];
+      const proxy: typeof fetch = async (input, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          roots?: unknown[];
+          files?: Record<string, unknown>;
+        };
+        if (String(input).endsWith("/v1/roots/submit")) {
+          asked.push(`roots ${body.roots?.length}`);
+          if ((body.roots?.length ?? 0) > 1)
+            return new Response("<html>524</html>", { status: 524 });
+        }
+        if (String(input).endsWith("/v1/behavior/submit")) {
+          const names = Object.keys(body.files ?? {});
+          asked.push(`files ${names.length}`);
+          if (names.length > 2 || names.includes("demo/huge.js"))
+            return new Response("<html>413</html>", { status: 413 });
+        }
+        return fetch(input, init);
+      };
+      const report = await pushRoots(project, served.url, { fetchImpl: proxy });
+      expect(report).toMatchObject({ sent: 1, failed: 0, added: 3, behavior: 1, tooLarge: 1 });
+      expect(report.error).toBeUndefined();
+      expect(asked[0]).toBe("roots 3");
+      expect(asked.filter((a) => a === "roots 1")).toHaveLength(3);
+      // Every file but `huge.js` reaches the commons; the package is not queued again.
+      const held = (await commons.listBehavior?.("demo"))?.[0];
+      expect(Object.keys(JSON.parse(held?.files ?? "{}")).sort()).toEqual(
+        Object.keys(files)
+          .filter((f) => f !== "demo/huge.js")
+          .sort(),
+      );
+      expect(await project.listUnsubmittedRootCatalogs?.()).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
   it("are cut into parts below the limit, every entry and file once", () => {
     const files = Object.fromEntries(
       Array.from({ length: 5 }, (_, i) => [`demo/f${i}.js`, bFile("x".repeat(100))]),

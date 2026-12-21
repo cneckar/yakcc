@@ -2983,6 +2983,13 @@ class SqliteRegistry implements Registry {
     return out;
   }
 
+  async listRootPackages(): Promise<readonly string[]> {
+    this.assertOpen();
+    return (
+      this.db.prepare("SELECT DISTINCT pkg FROM root_names ORDER BY pkg").all() as { pkg: string }[]
+    ).map((r) => r.pkg);
+  }
+
   async listRootNames(pkg?: string): Promise<readonly RootNameRow[]> {
     this.assertOpen();
     const rows = (
