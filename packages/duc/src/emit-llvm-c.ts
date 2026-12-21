@@ -1627,6 +1627,33 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   }
   /** The numbers that live as an `i64`: the addresses and the integers. */
   const wide = (v: ValueId): boolean => addrs.has(v) || ints.has(v);
+  /**
+   * The 64-bit loads of a pointer (a load `__ykBigToAddr` makes an address): loaded as a `ptr`, as
+   * clang loads a C pointer, not as an integer made one. The optimizer then knows the address came
+   * from memory, so a static whose address is never taken is not where it points: `gc_free[c]` in
+   * a loop writing through such a pointer stays in a register (an `inttoptr` could be anything).
+   */
+  const pointerLoads = new Set<ValueId>();
+  const leafCallOf = (v: ValueId): { leaf: string | undefined; arg: ValueId } | undefined => {
+    const from = producer.get(v);
+    if (from?.kind !== "op" || from.label !== "CallExpression") return undefined;
+    const ins = (from.inputs as ValueId[]).map(resolve);
+    return { leaf: leafOf.get(ins[0] as ValueId), arg: ins[1] as ValueId };
+  };
+  for (const n of g.nodes) {
+    const ins = (n.inputs as ValueId[]).map(resolve);
+    if (
+      n.kind !== "op" ||
+      n.label !== "CallExpression" ||
+      leafOf.get(ins[0] as ValueId) !== "__ykBigToAddr"
+    )
+      continue;
+    // (Through the 64-bit kinds' conversions, which change no bits: `(char *)*(uint64_t *)p`.)
+    let x = ins[1] as ValueId;
+    for (let c = leafCallOf(x); c?.leaf === "__ykI64" || c?.leaf === "__ykU64"; c = leafCallOf(x))
+      x = c.arg;
+    if (leafCallOf(x)?.leaf === "__ykLoad64") pointerLoads.add(x);
+  }
 
   // ---- 64-bit BigInts: a C `uint64_t` or `int64_t`, held as its `i64` (#2153). ----
   // A BigInt the graph proves in a 64-bit kind's range (`__ykU64`'s, `__ykI64`'s, a 64-bit load's,
@@ -1976,6 +2003,72 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     }
     return op(`select i1 ${zero}, i32 0, i32 ${r}`);
   };
+  /**
+   * The counter a loop's next value `(c + 1) >>> 0` counts up, where the loop's condition holds
+   * `c < n` for an `n` below 2^32 (an unsigned 32-bit value: `for (uint32_t i = 0; i < len; i++)`)
+   * and `c` starts as one: then `c + 1` is at most 2^32 - 1, and `>>> 0` leaves it as it is. Its
+   * sum is an `add nuw` of the counter, with no mask, as clang's `i++` of a `uint32_t` is, so the
+   * optimizer sees the induction variable and its trip count (a scan of an object's few keys
+   * unrolled, a loop's address multiplied out of it). Undefined for any other value.
+   */
+  const countedUp = (v: ValueId): ValueId | undefined => {
+    const p = producer.get(v);
+    if (p?.kind !== "op" || p.label !== ">>>" || p.inputs.length !== 2) return undefined;
+    if (constantNumber(p.inputs[1] as ValueId) !== 0) return undefined;
+    const sum = producer.get(resolve(p.inputs[0] as ValueId));
+    if (sum?.kind !== "op" || sum.label !== "+" || sum.inputs.length !== 2) return undefined;
+    const [x, y] = (sum.inputs as ValueId[]).map(resolve) as [ValueId, ValueId];
+    const c = intLiteral(y) === 1n ? x : intLiteral(x) === 1n ? y : undefined;
+    const at = c === undefined ? undefined : loopOfCarry.get(c);
+    if (c === undefined || at === undefined || !ints.has(c)) return undefined;
+    const rec = at.node.loop as DucLoop;
+    // (Its next value is the sum, or a join of it and the counter: a loop left by a `return` in
+    // its body carries the counter it had.)
+    const arms = (x0: ValueId, depth: number): boolean => {
+      const x = resolve(x0);
+      if (x === v || x === c) return true;
+      const q = producer.get(x);
+      return (
+        depth < 8 &&
+        q?.kind === "sel" &&
+        q.inputs.length === 3 &&
+        arms(q.inputs[1] as ValueId, depth + 1) &&
+        arms(q.inputs[2] as ValueId, depth + 1)
+      );
+    };
+    if (resolve(rec.next[at.i] as ValueId) === c || !arms(rec.next[at.i] as ValueId, 0))
+      return undefined;
+    if (kind32(at.node.inputs[at.i] as ValueId) !== "u") return undefined;
+    const below32 = (n: ValueId): boolean => {
+      if (kind32(n) === "u") return true;
+      const q = producer.get(resolve(n));
+      const leaf =
+        q?.kind === "op" && q.label === "CallExpression"
+          ? leafOf.get(resolve(q.inputs[0] as ValueId))
+          : undefined;
+      return leaf === "__ykLoad8" || leaf === "__ykLoad16" || leaf === "__ykLoad32";
+    };
+    // The condition's conjuncts (`a && b`: the select of `b` where `a` holds, else `a`), each
+    // through C's truth (`(x ? 1 : 0) !== 0`), for one that is `c < n`.
+    const holds = (t0: ValueId, depth: number): boolean => {
+      const t = resolve(t0);
+      const q = producer.get(t);
+      if (q === undefined || depth > 8) return false;
+      const qs = (q.inputs as ValueId[]).map(resolve);
+      if (q.kind === "sel" && qs.length === 3) {
+        const [a, b, e] = qs as [ValueId, ValueId, ValueId];
+        if (a === e) return holds(a, depth + 1) || holds(b, depth + 1);
+        return intLiteral(b) === 1n && intLiteral(e) === 0n && holds(a, depth + 1);
+      }
+      if (q.kind !== "op" || qs.length !== 2) return false;
+      if (q.label === "&&")
+        return holds(qs[0] as ValueId, depth + 1) || holds(qs[1] as ValueId, depth + 1);
+      if (q.label === "!==" && intLiteral(qs[1] as ValueId) === 0n)
+        return holds(qs[0] as ValueId, depth + 1);
+      return q.label === "<" && qs[0] === c && below32(qs[1] as ValueId);
+    };
+    return rec.cond !== undefined && holds(rec.cond, 0) ? c : undefined;
+  };
   /** A 32-bit result as the number it is: its integer where the value is carried as one. */
   const setInt32 = (v: ValueId, r: string, unsigned = false): void => {
     if (ints.has(v)) setBits(v, op(`${unsigned ? "zext" : "sext"} i32 ${r} to i64`));
@@ -1993,12 +2086,15 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
    * pointer, not the pointer of their sum: the optimizer then knows what the memory is (a load from
    * constant data at a constant offset is a constant, so `strlen` of a literal inlined into its
    * caller counts nothing at run time), where an integer made a pointer names nothing it can follow.
-   * The same address: a `getelementptr` with no `inbounds` is the sum, wrapping as it does.
+   * The same address: a `getelementptr` with no `inbounds` is the sum, wrapping as it does. An
+   * address that is itself one and an offset is its `getelementptr` in turn (`base + b * size`, with
+   * `base` a heap page's: the heap's pointer, loaded as one, and two offsets), to a depth of four.
    */
-  const address = (v0: ValueId): string => {
+  const address = (v0: ValueId, depth = 0): string => {
     const v = resolve(v0);
     const p = producer.get(v);
     if (
+      depth < 4 &&
       addrs.has(v) &&
       p?.kind === "op" &&
       (p.label === "+" || p.label === "-") &&
@@ -2008,7 +2104,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       const [base, k] = addrs.has(a) ? [a, b] : [b, a];
       const off = offsetBits(k);
       return op(
-        `getelementptr i8, ptr ${op(`inttoptr i64 ${addressBits(base)} to ptr`)}, i64 ${p.label === "-" ? op(`sub i64 0, ${off}`) : off}`,
+        `getelementptr i8, ptr ${address(base, depth + 1)}, i64 ${p.label === "-" ? op(`sub i64 0, ${off}`) : off}`,
       );
     }
     return op(`inttoptr i64 ${addressBits(v)} to ptr`);
@@ -2027,7 +2123,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     const a = (i: number): ValueId => args[i] as ValueId;
     const load = LOADS[leaf];
     if (load !== undefined) {
-      const x = op(`load ${load.ty}, ptr ${address(a(0))}, align 1`);
+      const x = pointerLoads.has(out as ValueId)
+        ? op(`ptrtoint ptr ${op(`load ptr, ptr ${address(a(0))}, align 1`)} to i64`)
+        : op(`load ${load.ty}, ptr ${address(a(0))}, align 1`);
       if (load.as === "u" && ints.has(out as ValueId))
         setBits(out as ValueId, op(`zext ${load.ty} ${x} to i64`));
       else if (load.as === "u") set(out as ValueId, op(`uitofp ${load.ty} ${x} to double`));
@@ -2833,6 +2931,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       const [a, b] = ins as [ValueId, ValueId];
       setInt32(out, op(`${bitwise[lbl]} i32 ${int32Of(a)}, ${int32Of(b)}`));
       return;
+    }
+    if (lbl === ">>>" && ints.has(out)) {
+      const c = countedUp(out);
+      if (c !== undefined) {
+        setBits(out, op(`add nuw nsw i64 ${addressBits(c)}, 1`));
+        return;
+      }
     }
     if (lbl === "<<" || lbl === ">>" || lbl === ">>>") {
       const [a, b] = ins as [ValueId, ValueId];

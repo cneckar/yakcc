@@ -192,3 +192,27 @@ unsigned utf8_units(unsigned n) {
   }
   return sum;
 }
+// A free list threaded through a block, each cell's first word the next cell: the block's pointer
+// and the list's head are read from memory as pointers, so the head stays in a register while the
+// loop writes through the block's (a pointer made of an integer could be the head's own address).
+unsigned threaded(int n) {
+  uint64_t cells[32];
+  char *where[2] = {(char *)cells, 0};
+  unsigned size = 16u, count = (unsigned)(n & 15) + 1u;
+  char *base = where[0];
+  for (unsigned b = count; b-- > 0;) {
+    *(char **)(base + (size_t)b * size) = where[1];
+    where[1] = base + (size_t)b * size;
+  }
+  unsigned k = 0;
+  for (char *p = where[1]; p != 0; p = *(char **)p) k++;
+  return k * 1000u + (unsigned)(where[1] - (char *)cells);
+}
+// A scan counted by an unsigned int below a 32-bit length, left by a return: the counter's sum
+// needs no wrapping to 32 bits, and the loop's trip count is the length.
+unsigned first_of(int n) {
+  struct { uint32_t len; uint32_t keys[7]; } o = {(uint32_t)(n & 7), {5, 9, 2, 7, 1, 4, 3}};
+  for (uint32_t i = 0; i < o.len; i++)
+    if (o.keys[i] == (uint32_t)(n >> 3 & 7)) return i;
+  return 99u;
+}

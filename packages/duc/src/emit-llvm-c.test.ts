@@ -89,7 +89,13 @@ function differential(
   const atoms = new Map<string, RaisedCAtom>(
     r.functions.map((f) => [
       f.name,
-      { source: f.typescript, signature: f.signature, calls: f.calls },
+      {
+        source: f.typescript,
+        signature: f.signature,
+        calls: f.calls,
+        // (Which conversions make a pointer, as the native build passes them.)
+        ...(f.pointerConversions !== undefined ? { pointerConversions: f.pointerConversions } : {}),
+      },
     ]),
   );
   const m = emitFreestandingC(atoms, r.statics);
@@ -294,6 +300,11 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     // (A conditional's value is a branch to each, as clang's `?:`: the optimizer threads the
     // decoder's ASCII bytes past the length's and the mask's other arms.)
     expect(fn("utf8_units")).toMatch(/br i1 %\w+, label %st\d+, label %se\d+/);
+    // (A pointer read from memory is loaded as one, and an address offset from it is a
+    // `getelementptr` of it: no integer made a pointer.)
+    expect(fn("threaded")).toMatch(/load ptr, ptr/);
+    // (A counter of an unsigned int below a 32-bit length counts up with no mask to 32 bits.)
+    expect(fn("first_of")).toMatch(/add nuw nsw i64 %\w+, 1\n/);
     expect(fn("tables")).toMatch(/load i32, ptr/);
     expect(fn("tables")).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|alloca \[/);
     expect(d.calls).toBeGreaterThan(0);
