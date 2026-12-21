@@ -557,6 +557,17 @@ export function failuresShown(
   return out;
 }
 
+/**
+ * A run that reproduces all but one of three or more examples (#2347). Its one failure is shown
+ * with what the module returned even when claims are not checked: the example a session wrote may
+ * be the wrong one, and only the module's own answer shows that.
+ */
+export function nearMiss(run: ExampleRun | undefined): boolean {
+  if (run === undefined || run.executable !== true) return false;
+  const total = run.total ?? 0;
+  return total >= 3 && run.passed === total - 1;
+}
+
 /** What a `behaviour-differs` claim is answered with (#2129), or why it could not be checked. */
 export type ClaimChecked =
   | {
@@ -2120,7 +2131,7 @@ export function makeFindModulesTool(
               ...otherBuildsShown(h),
               ...equivalentsShown(h),
               examples: runs.get(h.entry.id),
-              ...(checkClaims
+              ...(checkClaims || nearMiss(runs.get(h.entry.id))
                 ? ((got) => (got.length > 0 ? { got } : {}))(
                     ((loaded) =>
                       loaded === undefined

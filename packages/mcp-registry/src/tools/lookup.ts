@@ -105,12 +105,25 @@ function runLabel(r: Run | undefined, fits: boolean | undefined): string | undef
  * does not cover is handled around it rather than the whole written again (semver's minVersion
  * throws where B16's task wants null; phase 6 sessions shown it fetched it and caught the throw).
  */
-export function nearMissLine(c: { id: string; examples?: Run } | undefined): string {
+export function nearMissLine(
+  c:
+    | {
+        id: string;
+        examples?: Run;
+        got?: readonly { args: string; expected: string; returns?: string; throws?: string }[];
+      }
+    | undefined,
+): string {
   const r = c?.examples;
   if (c === undefined || r === undefined || r.executable !== true) return "";
   const total = r.total ?? 0;
   if (total < 3 || r.passed !== total - 1) return "";
-  return `The closest, ${c.id}, reproduces ${r.passed} of ${total}: if the one it misses is a case your code can handle around it (an invalid input, a format), fetch it and do that. Otherwise w`;
+  const g = c.got?.[0];
+  const miss =
+    g === undefined
+      ? ""
+      : ` On ${g.args} you expected ${g.expected}; it ${g.throws !== undefined ? `throws ${g.throws}` : `returns ${g.returns}`}. If your expected value is the wrong one, fetch it.`;
+  return `The closest, ${c.id}, reproduces ${r.passed} of ${total}.${miss} If the one it misses is a case your code can handle around it (an invalid input, a format), fetch it and do that. Otherwise w`;
 }
 
 /** One candidate's card: three or four short lines. */
@@ -212,6 +225,7 @@ export function makeLookupTool(
         module: string;
         closureTokens: number;
         examples?: Run;
+        got?: { args: string; expected: string; returns?: string; throws?: string }[];
       }[];
       let byId = new Map<string, ModuleEntry>();
       try {
