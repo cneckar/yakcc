@@ -7,8 +7,9 @@
 //   node cost/score.cjs <rows.jsonl> [--sample cost/sample.json] [--k 3]
 //
 // For each sampled task: the median of its sessions' dollars, per arm (k sessions per arm; a task
-// short of k on either arm is listed and left out, never padded). Headline: the geometric mean over
-// tasks of (median yakcc ÷ median plain). Beside it: Σ median yakcc ÷ Σ median plain. Each with a
+// short of k on either arm is listed and left out, never padded).
+// Headline: Σ median yakcc ÷ Σ median plain (the statistic revision 9's bar was written on).
+// Beside it: the geometric mean over tasks of (median yakcc ÷ median plain). Each with a
 // 95% percentile bootstrap interval over tasks (10,000 resamples, seeded). Bar (revision 9):
 // ≤ 1.05 passes; the interval is the result.
 const fs = require("node:fs");
@@ -90,7 +91,20 @@ const ri = boot(sums);
 const f = (x) => x.toFixed(3);
 console.log(`tasks scored: ${per.length} of ${sample.tasks.length} (k=${K} per arm)`);
 if (short.length) console.log(`left out, short of k: ${JSON.stringify(short)}`);
-console.log(
-  `geometric mean of per-task median ratios: ${f(g)} [${f(gi[0])}, ${f(gi[1])}]  (bar ≤ 1.05: ${g <= 1.05 ? "point meets" : "point misses"}; interval ${gi[1] <= 1.05 ? "wholly at or under" : gi[0] > 1.05 ? "wholly over" : "spans"} 1.05)`,
-);
-console.log(`Σ median yakcc ÷ Σ median plain: ${f(r)} [${f(ri[0])}, ${f(ri[1])}]`);
+const verdict = (p, i) => `bar ≤ 1.05: point ${p <= 1.05 ? "meets" : "misses"}; interval ${i[1] <= 1.05 ? "wholly at or under" : i[0] > 1.05 ? "wholly over" : "spans"} 1.05`;
+console.log(`HEADLINE Σ median yakcc ÷ Σ median plain: ${f(r)} [${f(ri[0])}, ${f(ri[1])}]  (${verdict(r, ri)})`);
+console.log(`beside it, geometric mean of per-task median ratios: ${f(g)} [${f(gi[0])}, ${f(gi[1])}]  (${verdict(g, gi)})`);
+// Pass rate, the other half of revision 9's no-harm bar (within ±0.05 of plain), over the tasks
+// whose check fails on the unchanged parent only, every session counted.
+const scored = new Set(per.map((x) => x.task));
+const mc = (sample.meaningfulCheck ?? []).filter((t) => scored.has(t));
+const rate = (a) => {
+  const rs = rows.filter((x) => x.arm === a && mc.includes(x.task) && x.check);
+  return [rs.filter((x) => x.check.pass === true).length, rs.length];
+};
+const [pp, pn] = rate("plain");
+const [yp, yn] = rate("yakcc");
+if (pn && yn)
+  console.log(
+    `pass rate on ${mc.length} tasks with a meaningful check: plain ${pp}/${pn} (${f(pp / pn)}), yakcc ${yp}/${yn} (${f(yp / yn)}), difference ${f(yp / yn - pp / pn)} (bar ±0.05)`,
+  );
