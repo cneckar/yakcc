@@ -212,4 +212,22 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
     });
     expect(names.find((n) => n.id === "format.cjs#pad")?.exported).toBe(false);
   });
+
+  it("Babel's anonymous `exports.default = function` is named after its file (NAMES_VERSION 6)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-babel-default-"));
+    writeFileSync(
+      join(dir, "plugin.js"),
+      [
+        '"use strict";',
+        "exports.__esModule = true;",
+        "exports.default = function (_ref) { return { name: _ref.name }; };",
+        'module.exports = exports["default"];',
+        "",
+      ].join("\n"),
+    );
+    const names = namePackage(dir, [join(dir, "plugin.js")], "p@1.0.0");
+    expect(names.find((n) => n.id === "plugin.js#plugin")?.exported).toBe(true);
+    // `default` binds nothing: no root is named so.
+    expect(names.find((n) => n.name === "default")).toBeUndefined();
+  });
 });
