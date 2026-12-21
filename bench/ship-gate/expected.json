@@ -26,6 +26,7 @@
     "emit-super-in-try": "pass",
     "emit-babel-default": "pass",
     "shave-no-root-reason": "pass",
+    "shave-module-opaque-loop": "pass",
     "shave-package-entry": "pass",
     "emit-babel-preset": "pass",
     "emit-cjs-arrows": "pass",

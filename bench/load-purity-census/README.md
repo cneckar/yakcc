@@ -108,17 +108,17 @@ The check runs end to end in one of the six packages where a unit fires, sass-lo
 
 The steward's step 2 (#2128, 03:55 UTC 2026-12-21). `check.mjs --path` takes every package, whether a rule fires in it or not, through the emit path with the slicing rules as they stand. The steps: shaved; a root its entry exposes; `yakcc emit` of it; the emitted module loads; one call returns what the package returns. Each package's verdict is the first step that fails (`emit-path.json`). No fix was made while measuring. Three harness gaps were closed so the packages could be measured: a dependency whose `exports` has no `.` entry, the root a Babel default export or `module.exports = name` names, and a timed-out shave's child process.
 
-**1 of 20 reaches "one call returns what the package returns"** (sass-loader).
+**4 of the 19 in scope reach "one call returns what the package returns"** (1 of 20 at the first measure: sass-loader).
 
 | Group (cause) | Packages | Which |
 |---|---:|---|
-| A `require` stays unlinked | 7 | clean-webpack-plugin (`rimraf`, after it is shaved; not measured again yet); babel-register (`../../package`, and `exports`); babel-plugin-transform-object-rest-spread and babel-plugin-transform-class-properties (measured before the nested-`require` change: `require` itself); babel-preset-env and eslint-plugin-jest (`require(<computed>)`, which stays a hole); eslint-plugin-flowtype (`eslint/use-at-your-own-risk`, a peer dependency not installed, for which the emit names the package to install, and a computed one) |
+| A `require` stays unlinked | 5 | clean-webpack-plugin (`rimraf`: its module was dropped by the shave, whose type inference threw on an opaque `do { try … finally … } while (true)`; fixed by the opaque-loop change, which stores it, and the emit then meets the opaque loop); babel-register, babel-preset-env and eslint-plugin-jest (`require(<computed>)`, which stays a hole); eslint-plugin-flowtype (`eslint/use-at-your-own-risk`, a peer dependency not installed, for which the emit names the package to install, and a computed one) |
 | No root for what the entry exports | 4 | babel-preset-react, babel-preset-stage-0, babel-preset-stage-2 (an object literal as the default export had no root; a plain-data one is a value root since the preset-roots change, and the three move group on the next census run); babel-jest (one wrapper call, a bundler's bootstrap: the shave now says so) |
 | The TypeScript backend refuses | 2 | babel-preset-es2015 (a module declares `exports`, the CommonJS wrapper's own name), less-loader (a closure with no TypeScript form) |
 | A dependency's shave takes over 20 minutes | 2 | antd (`@ant-design/icons`), tsup (`rollup`) |
 | The emit refuses a closure that reads its file's `__dirname` or `__filename` | 1 | webpack-dev-server (`module_a5d11c37c85d reads __filename`; it stopped at `schema-utils`, `ajv`, then `ajv/dist/standalone` before the installed-package change) |
 | The package itself does not load in Node 22 | 1 | enzyme (a dependency's subpath is not in its `exports`) |
-| **Pass** | **2** | sass-loader, babel-plugin-transform-runtime |
+| **Pass** | **4** | sass-loader, babel-plugin-transform-runtime, babel-plugin-transform-object-rest-spread and babel-plugin-transform-class-properties (their `require` in the default export's body is the module's, #2301; the census's one call passes no argument, and both the emitted plugin and the package throw the same `TypeError` reading `types`: the same by the census's rule, not a run of the plugin's work) |
 | Out of scope | 1 | @babel/polyfill: its entry exports nothing, so there is nothing to emit and call; its use is its load |
 
 Since the first measure: Babel's anonymous `exports.default = function …` is named after its file (NAMES_VERSION 6) and gets a root of its own. Four packages had read as "the emitted module reads `exports`": that was a bare read of `exports.default`, because the function had no graph. Of those four, babel-plugin-transform-runtime now passes; babel-register, babel-plugin-transform-object-rest-spread and babel-plugin-transform-class-properties now stop at an unlinked `require`.
@@ -129,4 +129,4 @@ An installed package is read as Node loads it (#2128, cneckar/yakcc#2307): the `
 
 A package whose entry exports no root now gets a reason from `yakcc shave` (`no exported root in <entry>: …`), and an entry that exports nothing is out of the emit path's scope (the steward, 06:15).
 
-B10's bars are measured on 15 tasks whose packages emit. Of the 19 held-out packages in scope, 2 emit and run.
+B10's bars are measured on 15 tasks whose packages emit. Of the 19 held-out packages in scope, 4 emit and run.
