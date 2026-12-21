@@ -5,7 +5,8 @@
  * references (emit-llvm-c.ts), and linked in place of clang's compile of it. The same programs, on
  * the same calls, give what they give with clang's runtime and what Node gives.
  */
-import { mkdtempSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -61,6 +62,19 @@ describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", ()
       shaved: true,
     });
     expect(o.length).toBeGreaterThan(0);
+    // (A C entry point for what another object names: a runtime function, not one of yk.c's statics
+    // the module alone calls, which the optimizer may inline, as clang's compile of yk.c does.)
+    const file = join(work, "runtime.o");
+    writeFileSync(file, o);
+    const symbols = execFileSync("llvm-nm", ["--defined-only", "--extern-only", "-j", file], {
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    }).split("\n");
+    expect(symbols).toContain("yk_template");
+    // (A static whose address is taken, a builtin's table entry, keeps its entry point.)
+    for (const called of ["json_value__yk", "json_key__yk", "copy_short__yk"])
+      expect(symbols).not.toContain(called);
+    expect(symbols).toContain("builtin_array__yk");
   }, 600_000);
 
   it("is refused with a C library: its headers are another program's", () => {

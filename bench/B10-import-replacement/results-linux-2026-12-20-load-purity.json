@@ -1,0 +1,4107 @@
+{
+  "schema_version": "b10-s1-v1",
+  "measured_at": "2026-12-20T21:58:41.590Z",
+  "platform": "linux",
+  "node_version": "v22.23.5",
+  "mode": "dry-run",
+  "smoke_corpus": false,
+  "tasks": [
+    "validate-rfc5321-email",
+    "verify-jwt-hs256",
+    "decode-jwt-header-claims",
+    "rate-limit-sliding-window",
+    "parse-rfc3339-datetime",
+    "format-iso-date",
+    "add-business-days",
+    "cycle-safe-deep-clone",
+    "semver-range-satisfies",
+    "bcrypt-verify-constant-time",
+    "uuid-v4-generate-validate",
+    "nanoid-generate",
+    "debounce-with-flush-cancel",
+    "validate-string-min-max",
+    "coerce-semver"
+  ],
+  "suite": {
+    "suite_verdict": "WARN-DIRECTIONAL",
+    "tasks_total": 15,
+    "tasks_passing": 4,
+    "tasks_warning": 11,
+    "tasks_inconclusive": 0,
+    "tasks_pending": 0,
+    "tasks_failing": 0,
+    "total_cve_matches": 6,
+    "reduction_threshold": 0.9,
+    "task_verdicts": [
+      {
+        "task_id": "validate-rfc5321-email",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 93.3% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "verify-jwt-hs256",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 25.5% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "decode-jwt-header-claims",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 73.7% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "rate-limit-sliding-window",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A (16 fns) is not smaller than Arm B median (16 fns)"
+      },
+      {
+        "task_id": "parse-rfc3339-datetime",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 96.0% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "format-iso-date",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 99.0% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "add-business-days",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 99.2% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "cycle-safe-deep-clone",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A (692 fns) is not smaller than Arm B median (692 fns)"
+      },
+      {
+        "task_id": "semver-range-satisfies",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 1.7% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "bcrypt-verify-constant-time",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 3.5% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "uuid-v4-generate-validate",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 86.8% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "nanoid-generate",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 57.1% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "debounce-with-flush-cancel",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A (692 fns) is not smaller than Arm B median (692 fns)"
+      },
+      {
+        "task_id": "validate-string-min-max",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 0.2% smaller than Arm B median (target >=90%)"
+      },
+      {
+        "task_id": "coerce-semver",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 1.7% smaller than Arm B median (target >=90%)"
+      }
+    ]
+  },
+  "bars": {
+    "never_worse": {
+      "claim": "emitted functions ≤ the package's, on every task",
+      "passed": 15,
+      "needed": 15,
+      "of": 15,
+      "misses": [],
+      "holds": true
+    },
+    "tight": {
+      "claim": "emitted ≤ 1.25 × reached",
+      "passed": 9,
+      "needed": 12,
+      "of": 15,
+      "misses": [
+        "validate-rfc5321-email",
+        "add-business-days",
+        "cycle-safe-deep-clone",
+        "semver-range-satisfies",
+        "debounce-with-flush-cancel",
+        "coerce-semver"
+      ],
+      "holds": false
+    },
+    "reduction": {
+      "claim": "≥ 90% fewer than the package, on two thirds of the tasks whose reached is under half",
+      "passed": 4,
+      "needed": 6,
+      "of": 9,
+      "counted": [
+        "validate-rfc5321-email",
+        "decode-jwt-header-claims",
+        "parse-rfc3339-datetime",
+        "format-iso-date",
+        "add-business-days",
+        "cycle-safe-deep-clone",
+        "uuid-v4-generate-validate",
+        "debounce-with-flush-cancel",
+        "coerce-semver"
+      ],
+      "misses": [
+        "decode-jwt-header-claims",
+        "cycle-safe-deep-clone",
+        "uuid-v4-generate-validate",
+        "debounce-with-flush-cancel",
+        "coerce-semver"
+      ],
+      "unmeasured": [],
+      "holds": false
+    },
+    "holds": false,
+    "reached_is": "need: arm A rooted at the export the task calls",
+    "reached": {
+      "validate-rfc5321-email": 23,
+      "verify-jwt-hs256": 206,
+      "decode-jwt-header-claims": 72,
+      "rate-limit-sliding-window": 15,
+      "parse-rfc3339-datetime": 18,
+      "format-iso-date": 4,
+      "add-business-days": 3,
+      "cycle-safe-deep-clone": 100,
+      "semver-range-satisfies": 76,
+      "bcrypt-verify-constant-time": 60,
+      "uuid-v4-generate-validate": 4,
+      "nanoid-generate": 6,
+      "debounce-with-flush-cancel": 20,
+      "validate-string-min-max": 443,
+      "coerce-semver": 18
+    }
+  },
+  "task_results": [
+    {
+      "task_id": "validate-rfc5321-email",
+      "classification": {
+        "task_id": "validate-rfc5321-email",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 93.3% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 34,
+          "reachable_bytes": 70265,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 511,
+          "median_reachable_bytes": 260056,
+          "median_reachable_files": 114,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 511,
+          "max_reachable_functions": 511,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/closure.ts",
+          "entry_function": "validateRfc5321Email",
+          "node_modules_root": null,
+          "reachable_functions": 34,
+          "reachable_bytes": 70265,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:24.896Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/closure.ts",
+          "entry_function": "validateRfc5321Email",
+          "loc": 1926,
+          "loc_nonempty": 1924,
+          "bytes": 70265,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 34
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "validator@13.15.35",
+          "shaved": "whole",
+          "shave": [
+            "roots: 543 named (250 exported, 543 with a graph) as validator@13.15.35; 230 of 230 modules stored whole",
+            "stored: 2192 new, 122 already present",
+            "refused: 21",
+            "exit 0"
+          ],
+          "root_name": "validateRfc5321Email",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-validate-rfc5321-email@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "56bde00f469c",
+          "root_line": "56bde00f469c  b10-validate-rfc5321-email@0.0.0 › validateRfc5321Email(input: string) → boolean [entry]  (closure 0, 92 chars)  [b10-validate-rfc5321-email@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 13 atom(s) (exports: validateRfc5321Email) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/closure.ts",
+          "entryFunction": "validateRfc5321Email",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "a@b.co",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "foo.bar@example.com",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "no-at-sign",
+                "ok": true,
+                "emitted": {
+                  "v": false
+                },
+                "pkg": {
+                  "v": false
+                }
+              },
+              {
+                "label": "x@y",
+                "ok": true,
+                "emitted": {
+                  "v": false
+                },
+                "pkg": {
+                  "v": false
+                }
+              },
+              {
+                "label": "\"q\"@example.com",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "a@[127.0.0.1]",
+                "ok": true,
+                "emitted": {
+                  "v": false
+                },
+                "pkg": {
+                  "v": false
+                }
+              },
+              {
+                "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@x.com",
+                "ok": true,
+                "emitted": {
+                  "v": false
+                },
+                "pkg": {
+                  "v": false
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "isEmail"
+            ],
+            "shaved": "whole",
+            "roots": [
+              "034ef38e75f8"
+            ],
+            "root_lines": [
+              "034ef38e75f8  validator@13.15.35 › isEmail(str, options) [entry]  (closure 11, 9292 chars)  [validator@13.15.35]"
+            ],
+            "emit": "emitted 7 atom(s) (exports: isEmail) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/need/closure.ts",
+            "entryFunction": "isEmail",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "a@b.co",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "foo.bar@example.com",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "no-at-sign",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                },
+                {
+                  "label": "x@y",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                },
+                {
+                  "label": "\"q\"@example.com",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "a@[127.0.0.1]",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                },
+                {
+                  "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@x.com",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 23
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/validate-rfc5321-email/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/validate-rfc5321-email/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 511,
+              "reachable_bytes": 260056,
+              "reachable_files": 114,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 257,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:25.631Z"
+            },
+            "reachable_functions": 511,
+            "reachable_bytes": 260056,
+            "reachable_files": 114,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "verify-jwt-hs256",
+      "classification": {
+        "task_id": "verify-jwt-hs256",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 25.5% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 207,
+          "reachable_bytes": 645217,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 278,
+          "median_reachable_bytes": 157096,
+          "median_reachable_files": 77,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 278,
+          "max_reachable_functions": 278,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/closure.ts",
+          "entry_function": "verifyJwtHs256",
+          "node_modules_root": null,
+          "reachable_functions": 207,
+          "reachable_bytes": 645217,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 4,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:26.142Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/closure.ts",
+          "entry_function": "verifyJwtHs256",
+          "loc": 10991,
+          "loc_nonempty": 10988,
+          "bytes": 645217,
+          "import_count": 4,
+          "import_specifiers": [
+            "node:crypto",
+            "node:util",
+            "node:stream",
+            "node:buffer"
+          ],
+          "emit_functions": 207
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "jsonwebtoken@9.0.2",
+          "shaved": "whole",
+          "shave": [
+            "roots: 11 named (8 exported, 11 with a graph) as jsonwebtoken@9.0.2; 12 of 12 modules stored whole",
+            "stored: 159 new, 0 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 19 named (7 exported, 19 with a graph) as jws@3.2.3; 5 of 5 modules stored whole",
+            "stored: 72 new, 7 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 26 named (1 exported, 26 with a graph) as lodash.includes@4.3.0; 1 of 1 modules stored whole",
+            "stored: 70 new, 3 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 2 named (1 exported, 2 with a graph) as lodash.isboolean@3.0.3; 1 of 1 modules stored whole",
+            "stored: 3 new, 3 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 7 named (1 exported, 7 with a graph) as lodash.isinteger@4.0.4; 1 of 1 modules stored whole",
+            "stored: 4 new, 28 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 2 named (1 exported, 2 with a graph) as lodash.isnumber@3.0.3; 1 of 1 modules stored whole",
+            "stored: 3 new, 3 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 4 named (1 exported, 4 with a graph) as lodash.isplainobject@4.0.6; 1 of 1 modules stored whole",
+            "stored: 13 new, 5 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 2 named (1 exported, 2 with a graph) as lodash.isstring@4.0.1; 1 of 1 modules stored whole",
+            "stored: 2 new, 5 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 8 named (1 exported, 8 with a graph) as lodash.once@4.1.1; 1 of 1 modules stored whole",
+            "stored: 8 new, 31 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 5 named (1 exported, 5 with a graph) as ms@2.1.3; 1 of 1 modules stored whole",
+            "stored: 29 new, 3 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 74 named (47 exported, 74 with a graph) as semver@7.8.0; 49 of 49 modules stored whole, and 1 JSON files they require",
+            "stored: 572 new, 61 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 19 named (1 exported, 19 with a graph) as jwa@1.4.2; 1 of 1 modules stored whole",
+            "stored: 44 new, 8 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 6 named (0 exported, 6 with a graph) as safe-buffer@5.2.1; 1 of 1 modules stored whole",
+            "stored: 15 new, 1 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 3 named (3 exported, 3 with a graph) as buffer-equal-constant-time@1.0.1; 2 of 2 modules stored whole",
+            "stored: 10 new, 6 already present",
+            "refused: 1",
+            "exit 0",
+            "roots: 7 named (3 exported, 7 with a graph) as ecdsa-sig-formatter@1.0.11; 2 of 2 modules stored whole",
+            "stored: 67 new, 12 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "verifyJwtHs256",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-verify-jwt-hs256@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "a17b95c7866d",
+          "root_line": "a17b95c7866d  b10-verify-jwt-hs256@0.0.0 › verifyJwtHs256(token: string, secret: string) → unknown [entry]  (closure 0, 130 chars)  [b10-verify-jwt-hs256@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 68 atom(s) (exports: verifyJwtHs256) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/closure.ts",
+          "entryFunction": "verifyJwtHs256",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "good",
+                "ok": true,
+                "emitted": {
+                  "v": {
+                    "sub": "u1",
+                    "n": 2
+                  }
+                },
+                "pkg": {
+                  "v": {
+                    "sub": "u1",
+                    "n": 2
+                  }
+                }
+              },
+              {
+                "label": "bad secret",
+                "ok": true,
+                "emitted": {
+                  "threw": "JsonWebTokenError"
+                },
+                "pkg": {
+                  "threw": "JsonWebTokenError"
+                }
+              },
+              {
+                "label": "garbage",
+                "ok": true,
+                "emitted": {
+                  "threw": "JsonWebTokenError"
+                },
+                "pkg": {
+                  "threw": "JsonWebTokenError"
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "verify"
+            ],
+            "shaved": "whole",
+            "roots": [
+              "272b274abb07"
+            ],
+            "root_lines": [
+              "272b274abb07  jsonwebtoken@9.0.2 › verify(jwtString, secretOrPublicKey, options, callback) [entry]  (closure 6, 11171 chars)  [jsonwebtoken@9.0.2]"
+            ],
+            "emit": "emitted 66 atom(s) (exports: verify) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/need/closure.ts",
+            "entryFunction": "verify",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "good",
+                  "ok": true,
+                  "emitted": {
+                    "v": {
+                      "sub": "u1",
+                      "n": 2
+                    }
+                  },
+                  "pkg": {
+                    "v": {
+                      "sub": "u1",
+                      "n": 2
+                    }
+                  }
+                },
+                {
+                  "label": "bad secret",
+                  "ok": true,
+                  "emitted": {
+                    "threw": "JsonWebTokenError"
+                  },
+                  "pkg": {
+                    "threw": "JsonWebTokenError"
+                  }
+                },
+                {
+                  "label": "garbage",
+                  "ok": true,
+                  "emitted": {
+                    "threw": "JsonWebTokenError"
+                  },
+                  "pkg": {
+                    "threw": "JsonWebTokenError"
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 206
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/verify-jwt-hs256/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/verify-jwt-hs256/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 278,
+              "reachable_bytes": 157096,
+              "reachable_files": 77,
+              "unique_non_builtin_imports": 15,
+              "builtin_imports": 14,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 186,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:27.470Z"
+            },
+            "reachable_functions": 278,
+            "reachable_bytes": 157096,
+            "reachable_files": 77,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "decode-jwt-header-claims",
+      "classification": {
+        "task_id": "decode-jwt-header-claims",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 73.7% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 73,
+          "reachable_bytes": 93570,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 278,
+          "median_reachable_bytes": 157092,
+          "median_reachable_files": 77,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 278,
+          "max_reachable_functions": 278,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/closure.ts",
+          "entry_function": "decodeJwtHeaderClaims",
+          "node_modules_root": null,
+          "reachable_functions": 73,
+          "reachable_bytes": 93570,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 4,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:27.552Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/closure.ts",
+          "entry_function": "decodeJwtHeaderClaims",
+          "loc": 2075,
+          "loc_nonempty": 2072,
+          "bytes": 93570,
+          "import_count": 4,
+          "import_specifiers": [
+            "node:util",
+            "node:stream",
+            "node:buffer",
+            "node:crypto"
+          ],
+          "emit_functions": 73
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "jsonwebtoken@9.0.2",
+          "shaved": "whole",
+          "shave": [
+            "roots: 11 named (8 exported, 11 with a graph) as jsonwebtoken@9.0.2; 12 of 12 modules stored whole",
+            "stored: 159 new, 0 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 19 named (7 exported, 19 with a graph) as jws@3.2.3; 5 of 5 modules stored whole",
+            "stored: 72 new, 7 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 26 named (1 exported, 26 with a graph) as lodash.includes@4.3.0; 1 of 1 modules stored whole",
+            "stored: 70 new, 3 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 2 named (1 exported, 2 with a graph) as lodash.isboolean@3.0.3; 1 of 1 modules stored whole",
+            "stored: 3 new, 3 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 7 named (1 exported, 7 with a graph) as lodash.isinteger@4.0.4; 1 of 1 modules stored whole",
+            "stored: 4 new, 28 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 2 named (1 exported, 2 with a graph) as lodash.isnumber@3.0.3; 1 of 1 modules stored whole",
+            "stored: 3 new, 3 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 4 named (1 exported, 4 with a graph) as lodash.isplainobject@4.0.6; 1 of 1 modules stored whole",
+            "stored: 13 new, 5 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 2 named (1 exported, 2 with a graph) as lodash.isstring@4.0.1; 1 of 1 modules stored whole",
+            "stored: 2 new, 5 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 8 named (1 exported, 8 with a graph) as lodash.once@4.1.1; 1 of 1 modules stored whole",
+            "stored: 8 new, 31 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 5 named (1 exported, 5 with a graph) as ms@2.1.3; 1 of 1 modules stored whole",
+            "stored: 29 new, 3 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 74 named (47 exported, 74 with a graph) as semver@7.8.0; 49 of 49 modules stored whole, and 1 JSON files they require",
+            "stored: 572 new, 61 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 19 named (1 exported, 19 with a graph) as jwa@1.4.2; 1 of 1 modules stored whole",
+            "stored: 44 new, 8 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 6 named (0 exported, 6 with a graph) as safe-buffer@5.2.1; 1 of 1 modules stored whole",
+            "stored: 15 new, 1 already present",
+            "refused: 0",
+            "exit 0",
+            "roots: 3 named (3 exported, 3 with a graph) as buffer-equal-constant-time@1.0.1; 2 of 2 modules stored whole",
+            "stored: 10 new, 6 already present",
+            "refused: 1",
+            "exit 0",
+            "roots: 7 named (3 exported, 7 with a graph) as ecdsa-sig-formatter@1.0.11; 2 of 2 modules stored whole",
+            "stored: 67 new, 12 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "decodeJwtHeaderClaims",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-decode-jwt-header-claims@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "0bec22e54362",
+          "root_line": "0bec22e54362  b10-decode-jwt-header-claims@0.0.0 › decodeJwtHeaderClaims(token: string) → object | null [entry]  (closure 0, 112 chars)  [b10-decode-jwt-header-claims@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 12 atom(s) (exports: decodeJwtHeaderClaims) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/closure.ts",
+          "entryFunction": "decodeJwtHeaderClaims",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "complete",
+                "ok": true,
+                "emitted": {
+                  "v": {
+                    "header": {
+                      "alg": "HS256",
+                      "typ": "JWT"
+                    },
+                    "payload": {
+                      "sub": "u1",
+                      "n": 2
+                    },
+                    "signature": "u6mrWC702oWkyurX7pEI2KA_JJSEoFKvD2TMNTb5mLs"
+                  }
+                },
+                "pkg": {
+                  "v": {
+                    "header": {
+                      "alg": "HS256",
+                      "typ": "JWT"
+                    },
+                    "payload": {
+                      "sub": "u1",
+                      "n": 2
+                    },
+                    "signature": "u6mrWC702oWkyurX7pEI2KA_JJSEoFKvD2TMNTb5mLs"
+                  }
+                }
+              },
+              {
+                "label": "garbage",
+                "ok": true,
+                "emitted": {
+                  "v": null
+                },
+                "pkg": {
+                  "v": null
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "decode"
+            ],
+            "shaved": "whole",
+            "roots": [
+              "391a72af3472"
+            ],
+            "root_lines": [
+              "391a72af3472  jsonwebtoken@9.0.2 › decode(jwt, options) [entry]  (closure 0, 721 chars)  [jsonwebtoken@9.0.2]"
+            ],
+            "emit": "emitted 10 atom(s) (exports: decode) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/need/closure.ts",
+            "entryFunction": "decode",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "complete",
+                  "ok": true,
+                  "emitted": {
+                    "v": {
+                      "header": {
+                        "alg": "HS256",
+                        "typ": "JWT"
+                      },
+                      "payload": {
+                        "sub": "u1",
+                        "n": 2
+                      },
+                      "signature": "u6mrWC702oWkyurX7pEI2KA_JJSEoFKvD2TMNTb5mLs"
+                    }
+                  },
+                  "pkg": {
+                    "v": {
+                      "header": {
+                        "alg": "HS256",
+                        "typ": "JWT"
+                      },
+                      "payload": {
+                        "sub": "u1",
+                        "n": 2
+                      },
+                      "signature": "u6mrWC702oWkyurX7pEI2KA_JJSEoFKvD2TMNTb5mLs"
+                    }
+                  }
+                },
+                {
+                  "label": "payload",
+                  "ok": true,
+                  "emitted": {
+                    "v": {
+                      "sub": "u1",
+                      "n": 2
+                    }
+                  },
+                  "pkg": {
+                    "v": {
+                      "sub": "u1",
+                      "n": 2
+                    }
+                  }
+                },
+                {
+                  "label": "garbage",
+                  "ok": true,
+                  "emitted": {
+                    "v": null
+                  },
+                  "pkg": {
+                    "v": null
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 72
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/decode-jwt-header-claims/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/decode-jwt-header-claims/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 278,
+              "reachable_bytes": 157092,
+              "reachable_files": 77,
+              "unique_non_builtin_imports": 15,
+              "builtin_imports": 14,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 186,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:27.992Z"
+            },
+            "reachable_functions": 278,
+            "reachable_bytes": 157092,
+            "reachable_files": 77,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "rate-limit-sliding-window",
+      "classification": {
+        "task_id": "rate-limit-sliding-window",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A (16 fns) is not smaller than Arm B median (16 fns)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 16,
+          "reachable_bytes": 34188,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 16,
+          "median_reachable_bytes": 9486,
+          "median_reachable_files": 2,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 16,
+          "max_reachable_functions": 16,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/closure.ts",
+          "entry_function": "rateLimitSlidingWindow",
+          "node_modules_root": null,
+          "reachable_functions": 16,
+          "reachable_bytes": 34188,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:28.019Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/closure.ts",
+          "entry_function": "rateLimitSlidingWindow",
+          "loc": 697,
+          "loc_nonempty": 695,
+          "bytes": 34188,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 16
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "p-throttle@8.1.0",
+          "shaved": "whole",
+          "shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as p-throttle@8.1.0; 1 of 1 modules stored whole",
+            "stored: 68 new, 3 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "rateLimitSlidingWindow",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-rate-limit-sliding-window@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "566dd253e328",
+          "root_line": "566dd253e328  b10-rate-limit-sliding-window@0.0.0 › rateLimitSlidingWindow(fn: (...args: unknown[]) => unknown, limit: number, interval: number) → (...args: unknown[]) => Promise<unknown> [entry]  (closure 0, 223 chars)  [b10-rate-limit-sliding-window@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 2 atom(s) (exports: rateLimitSlidingWindow) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/closure.ts",
+          "entryFunction": "rateLimitSlidingWindow",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "4 calls, 2 per 50 ms",
+                "ok": true,
+                "emitted": {
+                  "v": {
+                    "r": [
+                      2,
+                      4,
+                      6,
+                      8
+                    ],
+                    "slow": true
+                  }
+                },
+                "pkg": {
+                  "v": {
+                    "r": [
+                      2,
+                      4,
+                      6,
+                      8
+                    ],
+                    "slow": true
+                  }
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "pThrottle"
+            ],
+            "shaved": "whole",
+            "roots": [
+              "3b82c60fe0d4"
+            ],
+            "root_lines": [
+              "3b82c60fe0d4  p-throttle@8.1.0 › pThrottle(_) [entry]  (closure 0, 8494 chars)  [p-throttle@8.1.0]"
+            ],
+            "emit": "emitted 1 atom(s) (exports: pThrottle) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/need/closure.ts",
+            "entryFunction": "pThrottle",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "4 calls, 2 per 50 ms",
+                  "ok": true,
+                  "emitted": {
+                    "r": [
+                      2,
+                      4,
+                      6,
+                      8
+                    ],
+                    "slow": true
+                  },
+                  "pkg": {
+                    "r": [
+                      2,
+                      4,
+                      6,
+                      8
+                    ],
+                    "slow": true
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 15
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/rate-limit-sliding-window/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/rate-limit-sliding-window/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 16,
+              "reachable_bytes": 9486,
+              "reachable_files": 2,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 0,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:28.218Z"
+            },
+            "reachable_functions": 16,
+            "reachable_bytes": 9486,
+            "reachable_files": 2,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "parse-rfc3339-datetime",
+      "classification": {
+        "task_id": "parse-rfc3339-datetime",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 96.0% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 19,
+          "reachable_bytes": 155292,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 478,
+          "median_reachable_bytes": 533170,
+          "median_reachable_files": 305,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 478,
+          "max_reachable_functions": 478,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/closure.ts",
+          "entry_function": "parseRfc3339Datetime",
+          "node_modules_root": null,
+          "reachable_functions": 19,
+          "reachable_bytes": 155292,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:28.392Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/closure.ts",
+          "entry_function": "parseRfc3339Datetime",
+          "loc": 4079,
+          "loc_nonempty": 3779,
+          "bytes": 155292,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 19
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "date-fns@4.1.0",
+          "shaved": {
+            "entries": [
+              "index.js"
+            ]
+          },
+          "shave": [
+            "roots: 353 named (323 exported, 353 with a graph) as date-fns@4.1.0; 304 of 304 modules stored whole",
+            "stored: 1337 new, 6 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "parseRfc3339Datetime",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-parse-rfc3339-datetime@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "3452c1023681",
+          "root_line": "3452c1023681  b10-parse-rfc3339-datetime@0.0.0 › parseRfc3339Datetime(dateString: string) → Date [entry]  (closure 0, 90 chars)  [b10-parse-rfc3339-datetime@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 305 atom(s) (exports: parseRfc3339Datetime) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/closure.ts",
+          "entryFunction": "parseRfc3339Datetime",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "2024-02-28T12:30:00Z",
+                "ok": true,
+                "emitted": {
+                  "v": "Wed Feb 28 2024 12:30:00 GMT+0000 (Coordinated Universal Time)"
+                },
+                "pkg": {
+                  "v": "Wed Feb 28 2024 12:30:00 GMT+0000 (Coordinated Universal Time)"
+                }
+              },
+              {
+                "label": "2024-02-28",
+                "ok": true,
+                "emitted": {
+                  "v": "Wed Feb 28 2024 00:00:00 GMT+0000 (Coordinated Universal Time)"
+                },
+                "pkg": {
+                  "v": "Wed Feb 28 2024 00:00:00 GMT+0000 (Coordinated Universal Time)"
+                }
+              },
+              {
+                "label": "2024-02-28T12:30:00+05:30",
+                "ok": true,
+                "emitted": {
+                  "v": "Wed Feb 28 2024 07:00:00 GMT+0000 (Coordinated Universal Time)"
+                },
+                "pkg": {
+                  "v": "Wed Feb 28 2024 07:00:00 GMT+0000 (Coordinated Universal Time)"
+                }
+              },
+              {
+                "label": "nope",
+                "ok": true,
+                "emitted": {
+                  "v": "Invalid Date"
+                },
+                "pkg": {
+                  "v": "Invalid Date"
+                }
+              },
+              {
+                "label": "2024-13-01",
+                "ok": true,
+                "emitted": {
+                  "v": "Invalid Date"
+                },
+                "pkg": {
+                  "v": "Invalid Date"
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "parseISO"
+            ],
+            "shaved": {
+              "entries": [
+                "parseISO.cjs",
+                "formatISO.cjs",
+                "addDays.cjs"
+              ]
+            },
+            "roots": [
+              "1e74ad85f48f"
+            ],
+            "root_lines": [
+              "1e74ad85f48f  date-fns@4.1.0 › parseISO(argument, options) [entry]  (closure 16, 6553 chars)  [date-fns@4.1.0]"
+            ],
+            "emit": "emitted 4 atom(s) (exports: parseISO) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/need/closure.ts",
+            "entryFunction": "parseISO",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "2024-02-28T12:30:00Z",
+                  "ok": true,
+                  "emitted": {
+                    "v": "Wed Feb 28 2024 12:30:00 GMT+0000 (Coordinated Universal Time)"
+                  },
+                  "pkg": {
+                    "v": "Wed Feb 28 2024 12:30:00 GMT+0000 (Coordinated Universal Time)"
+                  }
+                },
+                {
+                  "label": "2024-02-28",
+                  "ok": true,
+                  "emitted": {
+                    "v": "Wed Feb 28 2024 00:00:00 GMT+0000 (Coordinated Universal Time)"
+                  },
+                  "pkg": {
+                    "v": "Wed Feb 28 2024 00:00:00 GMT+0000 (Coordinated Universal Time)"
+                  }
+                },
+                {
+                  "label": "2024-02-28T12:30:00+05:30",
+                  "ok": true,
+                  "emitted": {
+                    "v": "Wed Feb 28 2024 07:00:00 GMT+0000 (Coordinated Universal Time)"
+                  },
+                  "pkg": {
+                    "v": "Wed Feb 28 2024 07:00:00 GMT+0000 (Coordinated Universal Time)"
+                  }
+                },
+                {
+                  "label": "nope",
+                  "ok": true,
+                  "emitted": {
+                    "v": "Invalid Date"
+                  },
+                  "pkg": {
+                    "v": "Invalid Date"
+                  }
+                },
+                {
+                  "label": "2024-13-01",
+                  "ok": true,
+                  "emitted": {
+                    "v": "Invalid Date"
+                  },
+                  "pkg": {
+                    "v": "Invalid Date"
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 18
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/parse-rfc3339-datetime/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/parse-rfc3339-datetime/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 478,
+              "reachable_bytes": 533170,
+              "reachable_files": 305,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 0,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:29.287Z"
+            },
+            "reachable_functions": 478,
+            "reachable_bytes": 533170,
+            "reachable_files": 305,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "format-iso-date",
+      "classification": {
+        "task_id": "format-iso-date",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 99.0% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 5,
+          "reachable_bytes": 140164,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 478,
+          "median_reachable_bytes": 533139,
+          "median_reachable_files": 305,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 478,
+          "max_reachable_functions": 478,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/closure.ts",
+          "entry_function": "formatIsoDate",
+          "node_modules_root": null,
+          "reachable_functions": 5,
+          "reachable_bytes": 140164,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:29.553Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/closure.ts",
+          "entry_function": "formatIsoDate",
+          "loc": 3548,
+          "loc_nonempty": 3249,
+          "bytes": 140164,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 5
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "date-fns@4.1.0",
+          "shaved": {
+            "entries": [
+              "index.js"
+            ]
+          },
+          "shave": [
+            "roots: 353 named (323 exported, 353 with a graph) as date-fns@4.1.0; 304 of 304 modules stored whole",
+            "stored: 1337 new, 6 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "formatIsoDate",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-format-iso-date@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "e118ce82c54c",
+          "root_line": "e118ce82c54c  b10-format-iso-date@0.0.0 › formatIsoDate(date: Date) → string [entry]  (closure 0, 72 chars)  [b10-format-iso-date@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 305 atom(s) (exports: formatIsoDate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/closure.ts",
+          "entryFunction": "formatIsoDate",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "date",
+                "ok": true,
+                "emitted": {
+                  "v": "2024-02-28T12:30:00Z"
+                },
+                "pkg": {
+                  "v": "2024-02-28T12:30:00Z"
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "formatISO"
+            ],
+            "shaved": {
+              "entries": [
+                "parseISO.cjs",
+                "formatISO.cjs",
+                "addDays.cjs"
+              ]
+            },
+            "roots": [
+              "3a7a1107d0e5"
+            ],
+            "root_lines": [
+              "3a7a1107d0e5  date-fns@4.1.0 › formatISO(date, options) [entry]  (closure 3, 2728 chars)  [date-fns@4.1.0]"
+            ],
+            "emit": "emitted 5 atom(s) (exports: formatISO) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/need/closure.ts",
+            "entryFunction": "formatISO",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "date",
+                  "ok": true,
+                  "emitted": {
+                    "v": "2024-02-28"
+                  },
+                  "pkg": {
+                    "v": "2024-02-28"
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 4
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/format-iso-date/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/format-iso-date/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 478,
+              "reachable_bytes": 533139,
+              "reachable_files": 305,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 0,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:30.381Z"
+            },
+            "reachable_functions": 478,
+            "reachable_bytes": 533139,
+            "reachable_files": 305,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "add-business-days",
+      "classification": {
+        "task_id": "add-business-days",
+        "verdict": "PASS-DIRECTIONAL",
+        "reason": "Arm A is 99.2% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 4,
+          "reachable_bytes": 137870,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 478,
+          "median_reachable_bytes": 533159,
+          "median_reachable_files": 305,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 478,
+          "max_reachable_functions": 478,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/closure.ts",
+          "entry_function": "addBusinessDays",
+          "node_modules_root": null,
+          "reachable_functions": 4,
+          "reachable_bytes": 137870,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:30.516Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/closure.ts",
+          "entry_function": "addBusinessDays",
+          "loc": 3491,
+          "loc_nonempty": 3191,
+          "bytes": 137870,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 4
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "date-fns@4.1.0",
+          "shaved": {
+            "entries": [
+              "index.js"
+            ]
+          },
+          "shave": [
+            "roots: 353 named (323 exported, 353 with a graph) as date-fns@4.1.0; 304 of 304 modules stored whole",
+            "stored: 1337 new, 6 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "addBusinessDays",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-add-business-days@0.0.0; 1 of 1 modules stored whole",
+            "stored: 2 new, 1 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "3032d4558779",
+          "root_line": "3032d4558779  b10-add-business-days@0.0.0 › addBusinessDays(date: Date, days: number) → Date [entry]  (closure 0, 90 chars)  [b10-add-business-days@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 305 atom(s) (exports: addBusinessDays) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/closure.ts",
+          "entryFunction": "addBusinessDays",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "0",
+                "ok": true,
+                "emitted": {
+                  "v": "Date(1709123400000)"
+                },
+                "pkg": {
+                  "v": "Date(1709123400000)"
+                }
+              },
+              {
+                "label": "1",
+                "ok": true,
+                "emitted": {
+                  "v": "Date(1709209800000)"
+                },
+                "pkg": {
+                  "v": "Date(1709209800000)"
+                }
+              },
+              {
+                "label": "2",
+                "ok": true,
+                "emitted": {
+                  "v": "Date(1709296200000)"
+                },
+                "pkg": {
+                  "v": "Date(1709296200000)"
+                }
+              },
+              {
+                "label": "-3",
+                "ok": true,
+                "emitted": {
+                  "v": "Date(1708864200000)"
+                },
+                "pkg": {
+                  "v": "Date(1708864200000)"
+                }
+              },
+              {
+                "label": "365",
+                "ok": true,
+                "emitted": {
+                  "v": "Date(1740659400000)"
+                },
+                "pkg": {
+                  "v": "Date(1740659400000)"
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "addDays"
+            ],
+            "shaved": {
+              "entries": [
+                "parseISO.cjs",
+                "formatISO.cjs",
+                "addDays.cjs"
+              ]
+            },
+            "roots": [
+              "c7b12274af1b"
+            ],
+            "root_lines": [
+              "c7b12274af1b  date-fns@4.1.0 › addDays(date, amount, options) [entry]  (closure 2, 819 chars)  [date-fns@4.1.0]"
+            ],
+            "emit": "emitted 4 atom(s) (exports: addDays) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/need/closure.ts",
+            "entryFunction": "addDays",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "0",
+                  "ok": true,
+                  "emitted": {
+                    "v": "Date(1709123400000)"
+                  },
+                  "pkg": {
+                    "v": "Date(1709123400000)"
+                  }
+                },
+                {
+                  "label": "1",
+                  "ok": true,
+                  "emitted": {
+                    "v": "Date(1709209800000)"
+                  },
+                  "pkg": {
+                    "v": "Date(1709209800000)"
+                  }
+                },
+                {
+                  "label": "2",
+                  "ok": true,
+                  "emitted": {
+                    "v": "Date(1709296200000)"
+                  },
+                  "pkg": {
+                    "v": "Date(1709296200000)"
+                  }
+                },
+                {
+                  "label": "-3",
+                  "ok": true,
+                  "emitted": {
+                    "v": "Date(1708864200000)"
+                  },
+                  "pkg": {
+                    "v": "Date(1708864200000)"
+                  }
+                },
+                {
+                  "label": "365",
+                  "ok": true,
+                  "emitted": {
+                    "v": "Date(1740659400000)"
+                  },
+                  "pkg": {
+                    "v": "Date(1740659400000)"
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 3
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/add-business-days/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/add-business-days/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 478,
+              "reachable_bytes": 533159,
+              "reachable_files": 305,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 0,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:31.252Z"
+            },
+            "reachable_functions": 478,
+            "reachable_bytes": 533159,
+            "reachable_files": 305,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "cycle-safe-deep-clone",
+      "classification": {
+        "task_id": "cycle-safe-deep-clone",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A (692 fns) is not smaller than Arm B median (692 fns)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 692,
+          "reachable_bytes": 1178775,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 692,
+          "median_reachable_bytes": 544286,
+          "median_reachable_files": 2,
+          "median_cve_matches": 3,
+          "min_reachable_functions": 692,
+          "max_reachable_functions": 692,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/closure.ts",
+          "entry_function": "cycleSafeDeepClone",
+          "node_modules_root": null,
+          "reachable_functions": 692,
+          "reachable_bytes": 1178775,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:32.238Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/closure.ts",
+          "entry_function": "cycleSafeDeepClone",
+          "loc": 21620,
+          "loc_nonempty": 21618,
+          "bytes": 1178775,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 692
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "lodash@4.17.21",
+          "shaved": {
+            "entries": [
+              "lodash.js"
+            ]
+          },
+          "shave": [
+            "roots: 0 named (0 exported, 0 with a graph) as lodash@4.17.21; 1 of 1 modules stored whole",
+            "stored: 2 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "cycleSafeDeepClone",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-cycle-safe-deep-clone@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "267e069394c6",
+          "root_line": "267e069394c6  b10-cycle-safe-deep-clone@0.0.0 › cycleSafeDeepClone(value: unknown) → unknown [entry]  (closure 0, 83 chars)  [b10-cycle-safe-deep-clone@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 2 atom(s) (exports: cycleSafeDeepClone) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/closure.ts",
+          "entryFunction": "cycleSafeDeepClone",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "cycles, Date, Map",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "cloneDeep"
+            ],
+            "shaved": {
+              "entries": [
+                "cloneDeep.js",
+                "debounce.js"
+              ]
+            },
+            "roots": [
+              "74bb4f73d872"
+            ],
+            "root_lines": [
+              "74bb4f73d872  lodash@4.17.21 › cloneDeep(value) [entry]  (closure 42, 11530 chars)  [lodash@4.17.21]"
+            ],
+            "emit": "emitted 108 atom(s) (exports: cloneDeep) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/need/closure.ts",
+            "entryFunction": "cloneDeep",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "cycles, Date, Map",
+                  "ok": true,
+                  "emitted": true,
+                  "pkg": true
+                }
+              ]
+            },
+            "reachable_functions": 100
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/cycle-safe-deep-clone/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/cycle-safe-deep-clone/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 692,
+              "reachable_bytes": 544286,
+              "reachable_files": 2,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 0,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 3,
+                "advisories": [
+                  {
+                    "package": "lodash",
+                    "version": "4.17.21",
+                    "advisory_id": "GHSA-xxjr-mmjv-4gpg",
+                    "cve": "CWE-1321",
+                    "severity": "moderate",
+                    "vulnerable_versions": ">=4.0.0 <4.17.23"
+                  },
+                  {
+                    "package": "lodash",
+                    "version": "4.17.21",
+                    "advisory_id": "GHSA-r5fr-rjxr-66jc",
+                    "cve": "CWE-94",
+                    "severity": "high",
+                    "vulnerable_versions": ">=4.0.0 <4.17.24"
+                  },
+                  {
+                    "package": "lodash",
+                    "version": "4.17.21",
+                    "advisory_id": "GHSA-f23m-r3pf-42rh",
+                    "cve": "CWE-1321",
+                    "severity": "moderate",
+                    "vulnerable_versions": ">=0.0.0 <4.17.24"
+                  }
+                ],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:33.894Z"
+            },
+            "reachable_functions": 692,
+            "reachable_bytes": 544286,
+            "reachable_files": 2,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 3,
+              "advisories": [
+                {
+                  "package": "lodash",
+                  "version": "4.17.21",
+                  "advisory_id": "GHSA-xxjr-mmjv-4gpg",
+                  "cve": "CWE-1321",
+                  "severity": "moderate",
+                  "vulnerable_versions": ">=4.0.0 <4.17.23"
+                },
+                {
+                  "package": "lodash",
+                  "version": "4.17.21",
+                  "advisory_id": "GHSA-r5fr-rjxr-66jc",
+                  "cve": "CWE-94",
+                  "severity": "high",
+                  "vulnerable_versions": ">=4.0.0 <4.17.24"
+                },
+                {
+                  "package": "lodash",
+                  "version": "4.17.21",
+                  "advisory_id": "GHSA-f23m-r3pf-42rh",
+                  "cve": "CWE-1321",
+                  "severity": "moderate",
+                  "vulnerable_versions": ">=0.0.0 <4.17.24"
+                }
+              ],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "semver-range-satisfies",
+      "classification": {
+        "task_id": "semver-range-satisfies",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 1.7% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 117,
+          "reachable_bytes": 306650,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 119,
+          "median_reachable_bytes": 66269,
+          "median_reachable_files": 47,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 119,
+          "max_reachable_functions": 119,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/closure.ts",
+          "entry_function": "semverRangeSatisfies",
+          "node_modules_root": null,
+          "reachable_functions": 117,
+          "reachable_bytes": 306650,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:34.184Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/closure.ts",
+          "entry_function": "semverRangeSatisfies",
+          "loc": 6952,
+          "loc_nonempty": 6950,
+          "bytes": 306650,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 117
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "semver@7.8.0",
+          "shaved": "whole",
+          "shave": [
+            "roots: 74 named (47 exported, 74 with a graph) as semver@7.8.0; 49 of 49 modules stored whole, and 1 JSON files they require",
+            "stored: 583 new, 20 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "semverRangeSatisfies",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-semver-range-satisfies@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "61f908fc4f74",
+          "root_line": "61f908fc4f74  b10-semver-range-satisfies@0.0.0 › semverRangeSatisfies(version: string, range: string) → boolean [entry]  (closure 0, 110 chars)  [b10-semver-range-satisfies@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 47 atom(s) (exports: semverRangeSatisfies) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/closure.ts",
+          "entryFunction": "semverRangeSatisfies",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "1.2.3 >=1.0.0 <2.0.0",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "2.0.0 >=1.0.0 <2.0.0",
+                "ok": true,
+                "emitted": {
+                  "v": false
+                },
+                "pkg": {
+                  "v": false
+                }
+              },
+              {
+                "label": "3.0.0 <2.0.0 || >=3.0.0",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "1.2.3-beta.1 ^1.2.3-alpha",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "1.2.3 ~1.2",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "1.0.0 *",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "v1.2.3 1.x",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "1.2.3 ^0.1",
+                "ok": true,
+                "emitted": {
+                  "v": false
+                },
+                "pkg": {
+                  "v": false
+                }
+              },
+              {
+                "label": "x 1",
+                "ok": true,
+                "emitted": {
+                  "v": false
+                },
+                "pkg": {
+                  "v": false
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "satisfies"
+            ],
+            "shaved": "whole",
+            "roots": [
+              "d79a3c08b9bd"
+            ],
+            "root_lines": [
+              "d79a3c08b9bd  semver@7.8.0 › satisfies(version, range, options) [entry]  (closure 28, 27287 chars)  [semver@7.8.0]"
+            ],
+            "emit": "emitted 19 atom(s) (exports: satisfies) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/need/closure.ts",
+            "entryFunction": "satisfies",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "1.2.3 >=1.0.0 <2.0.0",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "2.0.0 >=1.0.0 <2.0.0",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                },
+                {
+                  "label": "3.0.0 <2.0.0 || >=3.0.0",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "1.2.3-beta.1 ^1.2.3-alpha",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "1.2.3 ~1.2",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "1.0.0 *",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "v1.2.3 1.x",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "1.2.3 ^0.1",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                },
+                {
+                  "label": "x 1",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 76
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/semver-range-satisfies/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/semver-range-satisfies/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 119,
+              "reachable_bytes": 66269,
+              "reachable_files": 47,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 122,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:34.821Z"
+            },
+            "reachable_functions": 119,
+            "reachable_bytes": 66269,
+            "reachable_files": 47,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "bcrypt-verify-constant-time",
+      "classification": {
+        "task_id": "bcrypt-verify-constant-time",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 3.5% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 55,
+          "reachable_bytes": 126545,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 57,
+          "median_reachable_bytes": 58760,
+          "median_reachable_files": 3,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 57,
+          "max_reachable_functions": 57,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/closure.ts",
+          "entry_function": "bcryptVerifyConstantTime",
+          "node_modules_root": null,
+          "reachable_functions": 55,
+          "reachable_bytes": 126545,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:34.952Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/closure.ts",
+          "entry_function": "bcryptVerifyConstantTime",
+          "loc": 2969,
+          "loc_nonempty": 2967,
+          "bytes": 126545,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 55
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "bcryptjs@2.4.3",
+          "shaved": "whole",
+          "shave": [
+            "roots: 45 named (9 exported, 45 with a graph) as bcryptjs@2.4.3; 13 of 13 modules stored whole",
+            "stored: 241 new, 12 already present",
+            "refused: 14",
+            "exit 0"
+          ],
+          "root_name": "bcryptVerifyConstantTime",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-bcrypt-verify-constant-time@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "f1e9199efea1",
+          "root_line": "f1e9199efea1  b10-bcrypt-verify-constant-time@0.0.0 › bcryptVerifyConstantTime(plaintext: string, hash: string) → Promise<boolean> [entry]  (closure 0, 136 chars)  [b10-bcrypt-verify-constant-time@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 3 atom(s) (exports: bcryptVerifyConstantTime) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/closure.ts",
+          "entryFunction": "bcryptVerifyConstantTime",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "right",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "wrong",
+                "ok": true,
+                "emitted": {
+                  "v": false
+                },
+                "pkg": {
+                  "v": false
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "compare"
+            ],
+            "shaved": "whole",
+            "roots": [
+              "19463eb3666a"
+            ],
+            "root_lines": [
+              "19463eb3666a  bcryptjs@2.4.3 › compare(s, hash, callback, progressCallback) [entry]  (closure 3, 4235 chars)  [bcryptjs@2.4.3]"
+            ],
+            "emit": "emitted 2 atom(s) (exports: compare) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/need/closure.ts",
+            "entryFunction": "compare",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "compare right",
+                  "ok": true,
+                  "emitted": true,
+                  "pkg": true
+                },
+                {
+                  "label": "compare wrong",
+                  "ok": true,
+                  "emitted": false,
+                  "pkg": false
+                }
+              ]
+            },
+            "reachable_functions": 60
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/bcrypt-verify-constant-time/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/bcrypt-verify-constant-time/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 57,
+              "reachable_bytes": 58760,
+              "reachable_files": 3,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 1,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 2,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:35.361Z"
+            },
+            "reachable_functions": 57,
+            "reachable_bytes": 58760,
+            "reachable_files": 3,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "uuid-v4-generate-validate",
+      "classification": {
+        "task_id": "uuid-v4-generate-validate",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 86.8% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 5,
+          "reachable_bytes": 16168,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 38,
+          "median_reachable_bytes": 21961,
+          "median_reachable_files": 22,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 38,
+          "max_reachable_functions": 38,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/closure.ts",
+          "entry_function": "uuidV4GenerateValidate",
+          "node_modules_root": null,
+          "reachable_functions": 5,
+          "reachable_bytes": 16168,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 1,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:35.382Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/closure.ts",
+          "entry_function": "uuidV4GenerateValidate",
+          "loc": 474,
+          "loc_nonempty": 459,
+          "bytes": 16168,
+          "import_count": 1,
+          "import_specifiers": [
+            "node:crypto"
+          ],
+          "emit_functions": 5
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "uuid@11.1.1",
+          "shaved": "whole",
+          "shave": [
+            "roots: 126 named (80 exported, 126 with a graph) as uuid@11.1.1; 92 of 92 modules stored whole",
+            "stored: 281 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "uuidV4GenerateValidate",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-uuid-v4-generate-validate@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "ffa1df71e500",
+          "root_line": "ffa1df71e500  b10-uuid-v4-generate-validate@0.0.0 › uuidV4GenerateValidate(input: string) → string | boolean [entry]  (closure 0, 135 chars)  [b10-uuid-v4-generate-validate@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 22 atom(s) (exports: uuidV4GenerateValidate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/closure.ts",
+          "entryFunction": "uuidV4GenerateValidate",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "a v4 uuid",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "6ba7b810-9dad-41d1-80b4-00c04fd430c8",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "nope",
+                "ok": true,
+                "emitted": {
+                  "v": false
+                },
+                "pkg": {
+                  "v": false
+                }
+              },
+              {
+                "label": "",
+                "ok": true,
+                "emitted": {
+                  "v": false
+                },
+                "pkg": {
+                  "v": false
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "v4",
+              "validate"
+            ],
+            "shaved": "whole",
+            "roots": [
+              "121a3f9187f8",
+              "951499a4879e"
+            ],
+            "root_lines": [
+              "121a3f9187f8  uuid@11.1.1 › v4(options, buf, offset) [entry]  (closure 2, 1901 chars)  [uuid@11.1.1]",
+              "951499a4879e  uuid@11.1.1 › validate(uuid) [entry]  (closure 0, 97 chars)  [uuid@11.1.1]"
+            ],
+            "emit": "emitted 6 atom(s) (exports: v4, validate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/need/closure.ts",
+            "entryFunction": "v4",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "a v4 uuid",
+                  "ok": true,
+                  "emitted": "7cbca489-7da5-4abf-9245-1e3a241b64da",
+                  "pkg": "(the form RFC 9562 gives a v4)"
+                },
+                {
+                  "label": "validate 7cbca489-7da5-4abf-9245-1e3a241b64da",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "validate 6ba7b810-9dad-41d1-80b4-00c04fd430c8",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "validate nope",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                },
+                {
+                  "label": "validate ",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 4
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/uuid-v4-generate-validate/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/uuid-v4-generate-validate/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 38,
+              "reachable_bytes": 21961,
+              "reachable_files": 22,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 0,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:35.598Z"
+            },
+            "reachable_functions": 38,
+            "reachable_bytes": 21961,
+            "reachable_files": 22,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "nanoid-generate",
+      "classification": {
+        "task_id": "nanoid-generate",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 57.1% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 3,
+          "reachable_bytes": 4454,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 7,
+          "median_reachable_bytes": 1674,
+          "median_reachable_files": 3,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 7,
+          "max_reachable_functions": 7,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/closure.ts",
+          "entry_function": "nanoidGenerate",
+          "node_modules_root": null,
+          "reachable_functions": 3,
+          "reachable_bytes": 4454,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 1,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:35.607Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/closure.ts",
+          "entry_function": "nanoidGenerate",
+          "loc": 143,
+          "loc_nonempty": 140,
+          "bytes": 4454,
+          "import_count": 1,
+          "import_specifiers": [
+            "node:crypto"
+          ],
+          "emit_functions": 3
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "nanoid@3.3.12",
+          "shaved": "whole",
+          "shave": [
+            "roots: 40 named (36 exported, 40 with a graph) as nanoid@3.3.12; 15 of 15 modules stored whole",
+            "stored: 63 new, 1 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "nanoidGenerate",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-nanoid-generate@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "f8be6cd35941",
+          "root_line": "f8be6cd35941  b10-nanoid-generate@0.0.0 › nanoidGenerate(size: number) → string [entry]  (closure 0, 73 chars)  [b10-nanoid-generate@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 3 atom(s) (exports: nanoidGenerate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/closure.ts",
+          "entryFunction": "nanoidGenerate",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "21 url-safe characters",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              },
+              {
+                "label": "10 of them",
+                "ok": true,
+                "emitted": {
+                  "v": true
+                },
+                "pkg": {
+                  "v": true
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "nanoid"
+            ],
+            "shaved": "whole",
+            "roots": [
+              "8339c038e7c7"
+            ],
+            "root_lines": [
+              "8339c038e7c7  nanoid@3.3.12 › nanoid(size) [entry]  (closure 1, 1038 chars)  [nanoid@3.3.12]"
+            ],
+            "emit": "emitted 3 atom(s) (exports: nanoid) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/need/closure.ts",
+            "entryFunction": "nanoid",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "21 url-safe characters",
+                  "ok": true,
+                  "emitted": "vW3yhGClJ3Hz6xL2hWxsa",
+                  "pkg": "(nanoid's default form)"
+                }
+              ]
+            },
+            "reachable_functions": 6
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/nanoid-generate/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/nanoid-generate/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 7,
+              "reachable_bytes": 1674,
+              "reachable_files": 3,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 1,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 0,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:35.943Z"
+            },
+            "reachable_functions": 7,
+            "reachable_bytes": 1674,
+            "reachable_files": 3,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "debounce-with-flush-cancel",
+      "classification": {
+        "task_id": "debounce-with-flush-cancel",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A (692 fns) is not smaller than Arm B median (692 fns)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 692,
+          "reachable_bytes": 1178839,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 692,
+          "median_reachable_bytes": 544437,
+          "median_reachable_files": 2,
+          "median_cve_matches": 3,
+          "min_reachable_functions": 692,
+          "max_reachable_functions": 692,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/closure.ts",
+          "entry_function": "debounceWithFlushCancel",
+          "node_modules_root": null,
+          "reachable_functions": 692,
+          "reachable_bytes": 1178839,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:36.759Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/closure.ts",
+          "entry_function": "debounceWithFlushCancel",
+          "loc": 21620,
+          "loc_nonempty": 21618,
+          "bytes": 1178839,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 692
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "lodash@4.17.21",
+          "shaved": {
+            "entries": [
+              "lodash.js"
+            ]
+          },
+          "shave": [
+            "roots: 0 named (0 exported, 0 with a graph) as lodash@4.17.21; 1 of 1 modules stored whole",
+            "stored: 2 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "debounceWithFlushCancel",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-debounce-with-flush-cancel@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "993f97e83b76",
+          "root_line": "993f97e83b76  b10-debounce-with-flush-cancel@0.0.0 › debounceWithFlushCancel(fn: (...args: unknown[]) => unknown, wait: number, options: object) → ((...args: unknown[]) => unknown) & { flush: () => unknown; cancel: () => void } [entry]  (closure 0, 225 chars)  [b10-debounce-with-flush-cancel@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 2 atom(s) (exports: debounceWithFlushCancel) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/closure.ts",
+          "entryFunction": "debounceWithFlushCancel",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "flush, cancel, trailing",
+                "ok": true,
+                "emitted": {
+                  "v": [
+                    2,
+                    4
+                  ]
+                },
+                "pkg": {
+                  "v": [
+                    2,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "debounce"
+            ],
+            "shaved": {
+              "entries": [
+                "cloneDeep.js",
+                "debounce.js"
+              ]
+            },
+            "roots": [
+              "6691d8115a0c"
+            ],
+            "root_lines": [
+              "6691d8115a0c  lodash@4.17.21 › debounce(func, wait, options) [entry]  (closure 10, 5258 chars)  [lodash@4.17.21]"
+            ],
+            "emit": "emitted 14 atom(s) (exports: debounce) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/need/closure.ts",
+            "entryFunction": "debounce",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "flush, cancel, trailing",
+                  "ok": true,
+                  "emitted": [
+                    2,
+                    4
+                  ],
+                  "pkg": [
+                    2,
+                    4
+                  ]
+                }
+              ]
+            },
+            "reachable_functions": 20
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/debounce-with-flush-cancel/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/debounce-with-flush-cancel/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 692,
+              "reachable_bytes": 544437,
+              "reachable_files": 2,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 0,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 3,
+                "advisories": [
+                  {
+                    "package": "lodash",
+                    "version": "4.17.21",
+                    "advisory_id": "GHSA-xxjr-mmjv-4gpg",
+                    "cve": "CWE-1321",
+                    "severity": "moderate",
+                    "vulnerable_versions": ">=4.0.0 <4.17.23"
+                  },
+                  {
+                    "package": "lodash",
+                    "version": "4.17.21",
+                    "advisory_id": "GHSA-r5fr-rjxr-66jc",
+                    "cve": "CWE-94",
+                    "severity": "high",
+                    "vulnerable_versions": ">=4.0.0 <4.17.24"
+                  },
+                  {
+                    "package": "lodash",
+                    "version": "4.17.21",
+                    "advisory_id": "GHSA-f23m-r3pf-42rh",
+                    "cve": "CWE-1321",
+                    "severity": "moderate",
+                    "vulnerable_versions": ">=0.0.0 <4.17.24"
+                  }
+                ],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:38.029Z"
+            },
+            "reachable_functions": 692,
+            "reachable_bytes": 544437,
+            "reachable_files": 2,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 3,
+              "advisories": [
+                {
+                  "package": "lodash",
+                  "version": "4.17.21",
+                  "advisory_id": "GHSA-xxjr-mmjv-4gpg",
+                  "cve": "CWE-1321",
+                  "severity": "moderate",
+                  "vulnerable_versions": ">=4.0.0 <4.17.23"
+                },
+                {
+                  "package": "lodash",
+                  "version": "4.17.21",
+                  "advisory_id": "GHSA-r5fr-rjxr-66jc",
+                  "cve": "CWE-94",
+                  "severity": "high",
+                  "vulnerable_versions": ">=4.0.0 <4.17.24"
+                },
+                {
+                  "package": "lodash",
+                  "version": "4.17.21",
+                  "advisory_id": "GHSA-f23m-r3pf-42rh",
+                  "cve": "CWE-1321",
+                  "severity": "moderate",
+                  "vulnerable_versions": ">=0.0.0 <4.17.24"
+                }
+              ],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "validate-string-min-max",
+      "classification": {
+        "task_id": "validate-string-min-max",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 0.2% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 430,
+          "reachable_bytes": 477485,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 431,
+          "median_reachable_bytes": 150089,
+          "median_reachable_files": 11,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 431,
+          "max_reachable_functions": 431,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/closure.ts",
+          "entry_function": "validateStringMinMax",
+          "node_modules_root": null,
+          "reachable_functions": 430,
+          "reachable_bytes": 477485,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:38.455Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/closure.ts",
+          "entry_function": "validateStringMinMax",
+          "loc": 10155,
+          "loc_nonempty": 10153,
+          "bytes": 477485,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 430
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "zod@3.25.76",
+          "shaved": {
+            "entries": [
+              "index.js"
+            ]
+          },
+          "shave": [
+            "roots: 129 named (105 exported, 129 with a graph) as zod@3.25.76; 10 of 10 modules stored whole",
+            "stored: 734 new, 82 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "validateStringMinMax",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-validate-string-min-max@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "2a5a288c111e",
+          "root_line": "2a5a288c111e  b10-validate-string-min-max@0.0.0 › validateStringMinMax(input: unknown, min: number, max: number) → { success: boolean; error?: string } [entry]  (closure 0, 308 chars)  [b10-validate-string-min-max@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 11 atom(s) (exports: validateStringMinMax) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/closure.ts",
+          "entryFunction": "validateStringMinMax",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "",
+                "ok": true,
+                "emitted": {
+                  "v": {
+                    "success": false,
+                    "error": "[\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 2,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at least 2 character(s)\",\n    \"path\": []\n  }\n]"
+                  }
+                },
+                "pkg": {
+                  "v": {
+                    "success": false,
+                    "error": "[\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 2,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at least 2 character(s)\",\n    \"path\": []\n  }\n]"
+                  }
+                }
+              },
+              {
+                "label": "ab",
+                "ok": true,
+                "emitted": {
+                  "v": {
+                    "success": true
+                  }
+                },
+                "pkg": {
+                  "v": {
+                    "success": true
+                  }
+                }
+              },
+              {
+                "label": "abcde",
+                "ok": true,
+                "emitted": {
+                  "v": {
+                    "success": true
+                  }
+                },
+                "pkg": {
+                  "v": {
+                    "success": true
+                  }
+                }
+              },
+              {
+                "label": "abcdef",
+                "ok": true,
+                "emitted": {
+                  "v": {
+                    "success": false,
+                    "error": "[\n  {\n    \"code\": \"too_big\",\n    \"maximum\": 5,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at most 5 character(s)\",\n    \"path\": []\n  }\n]"
+                  }
+                },
+                "pkg": {
+                  "v": {
+                    "success": false,
+                    "error": "[\n  {\n    \"code\": \"too_big\",\n    \"maximum\": 5,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at most 5 character(s)\",\n    \"path\": []\n  }\n]"
+                  }
+                }
+              },
+              {
+                "label": "5",
+                "ok": true,
+                "emitted": {
+                  "v": {
+                    "success": false,
+                    "error": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"number\",\n    \"path\": [],\n    \"message\": \"Expected string, received number\"\n  }\n]"
+                  }
+                },
+                "pkg": {
+                  "v": {
+                    "success": false,
+                    "error": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"number\",\n    \"path\": [],\n    \"message\": \"Expected string, received number\"\n  }\n]"
+                  }
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "z"
+            ],
+            "shaved": {
+              "entries": [
+                "index.cjs"
+              ]
+            },
+            "roots": [
+              "9ad61a1f20a5"
+            ],
+            "root_lines": [
+              "9ad61a1f20a5  zod@3.25.76 › z (a value) [entry]  (closure 0, 53 chars)  [zod@3.25.76]"
+            ],
+            "emit": "emitted 10 atom(s) (exports: z) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/need/closure.ts",
+            "entryFunction": "z",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                },
+                {
+                  "label": "ab",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "abcde",
+                  "ok": true,
+                  "emitted": {
+                    "v": true
+                  },
+                  "pkg": {
+                    "v": true
+                  }
+                },
+                {
+                  "label": "abcdef",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                },
+                {
+                  "label": "5",
+                  "ok": true,
+                  "emitted": {
+                    "v": false
+                  },
+                  "pkg": {
+                    "v": false
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 443
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/validate-string-min-max/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/validate-string-min-max/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 431,
+              "reachable_bytes": 150089,
+              "reachable_files": 11,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 0,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:39.725Z"
+            },
+            "reachable_functions": 431,
+            "reachable_bytes": 150089,
+            "reachable_files": 11,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "task_id": "coerce-semver",
+      "classification": {
+        "task_id": "coerce-semver",
+        "verdict": "WARN-DIRECTIONAL",
+        "reason": "Arm A is 1.7% smaller than Arm B median (target >=90%)",
+        "dry_run": true,
+        "single_rep": true,
+        "arm_a": {
+          "reachable_functions": 117,
+          "reachable_bytes": 306673,
+          "reachable_files": 1,
+          "source": "shave-emit"
+        },
+        "arm_b": {
+          "median_reachable_functions": 119,
+          "median_reachable_bytes": 66272,
+          "median_reachable_files": 47,
+          "median_cve_matches": 0,
+          "min_reachable_functions": 119,
+          "max_reachable_functions": 119,
+          "reps_count": 1,
+          "reps_total": 1
+        },
+        "reduction_threshold": 0.9
+      },
+      "arm_a": {
+        "transitive": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/closure.ts",
+          "entry_function": "coerceSemver",
+          "node_modules_root": null,
+          "reachable_functions": 117,
+          "reachable_bytes": 306673,
+          "reachable_files": 1,
+          "unique_non_builtin_imports": 0,
+          "builtin_imports": 0,
+          "type_only_imports": 0,
+          "dynamic_literal_imports": 0,
+          "dynamic_non_literal_imports": 0,
+          "unresolved_imports": [],
+          "call_graph_from_entry": {
+            "count": 0,
+            "names": [],
+            "entry_found": false
+          },
+          "npm_audit": {
+            "ran": true,
+            "cve_pattern_matches": 0,
+            "advisories": [],
+            "audit_source": "offline-db"
+          },
+          "ts_morph_version": "23.0.0",
+          "excluded_stdlib_files_seen": 0,
+          "measured_at": "2026-12-20T21:58:39.991Z",
+          "source": "shave-emit"
+        },
+        "axis1": {
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/closure.ts",
+          "entry_function": "coerceSemver",
+          "loc": 6958,
+          "loc_nonempty": 6956,
+          "bytes": 306673,
+          "import_count": 0,
+          "import_specifiers": [],
+          "emit_functions": 117
+        },
+        "error": null,
+        "shave_emit": {
+          "pkg": "semver@7.8.0",
+          "shaved": "whole",
+          "shave": [
+            "roots: 74 named (47 exported, 74 with a graph) as semver@7.8.0; 49 of 49 modules stored whole, and 1 JSON files they require",
+            "stored: 583 new, 20 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root_name": "coerceSemver",
+          "rooted_at": "task",
+          "task_shave": [
+            "roots: 1 named (1 exported, 1 with a graph) as b10-coerce-semver@0.0.0; 1 of 1 modules stored whole",
+            "stored: 0 new, 0 already present",
+            "refused: 0",
+            "exit 0"
+          ],
+          "root": "dd251530b1c7",
+          "root_line": "dd251530b1c7  b10-coerce-semver@0.0.0 › coerceSemver(version: string) → string | null [entry]  (closure 0, 132 chars)  [b10-coerce-semver@0.0.0]",
+          "root_candidates": 1,
+          "emit": "emitted 47 atom(s) (exports: coerceSemver) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/closure.ts",
+          "entryFunction": "coerceSemver",
+          "check": {
+            "ok": true,
+            "cases": [
+              {
+                "label": "v2",
+                "ok": true,
+                "emitted": {
+                  "v": "2.0.0"
+                },
+                "pkg": {
+                  "v": "2.0.0"
+                }
+              },
+              {
+                "label": "1.2.3.4",
+                "ok": true,
+                "emitted": {
+                  "v": "1.2.3"
+                },
+                "pkg": {
+                  "v": "1.2.3"
+                }
+              },
+              {
+                "label": "x 3.4 y",
+                "ok": true,
+                "emitted": {
+                  "v": "3.4.0"
+                },
+                "pkg": {
+                  "v": "3.4.0"
+                }
+              },
+              {
+                "label": "42.6.7.9.3-alpha",
+                "ok": true,
+                "emitted": {
+                  "v": "42.6.7"
+                },
+                "pkg": {
+                  "v": "42.6.7"
+                }
+              },
+              {
+                "label": "nope",
+                "ok": true,
+                "emitted": {
+                  "v": null
+                },
+                "pkg": {
+                  "v": null
+                }
+              },
+              {
+                "label": "",
+                "ok": true,
+                "emitted": {
+                  "v": null
+                },
+                "pkg": {
+                  "v": null
+                }
+              }
+            ]
+          },
+          "need": {
+            "root_names": [
+              "coerce"
+            ],
+            "shaved": "whole",
+            "roots": [
+              "b36b206aedb5"
+            ],
+            "root_lines": [
+              "b36b206aedb5  semver@7.8.0 › coerce(version, options) [entry]  (closure 4, 11718 chars)  [semver@7.8.0]"
+            ],
+            "emit": "emitted 9 atom(s) (exports: coerce) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/need/closure.ts",
+            "entryFunction": "coerce",
+            "check": {
+              "ok": true,
+              "cases": [
+                {
+                  "label": "v2",
+                  "ok": true,
+                  "emitted": {
+                    "v": "2.0.0"
+                  },
+                  "pkg": {
+                    "v": "2.0.0"
+                  }
+                },
+                {
+                  "label": "1.2.3.4",
+                  "ok": true,
+                  "emitted": {
+                    "v": "1.2.3"
+                  },
+                  "pkg": {
+                    "v": "1.2.3"
+                  }
+                },
+                {
+                  "label": "x 3.4 y",
+                  "ok": true,
+                  "emitted": {
+                    "v": "3.4.0"
+                  },
+                  "pkg": {
+                    "v": "3.4.0"
+                  }
+                },
+                {
+                  "label": "42.6.7.9.3-alpha",
+                  "ok": true,
+                  "emitted": {
+                    "v": "42.6.7"
+                  },
+                  "pkg": {
+                    "v": "42.6.7"
+                  }
+                },
+                {
+                  "label": "nope",
+                  "ok": true,
+                  "emitted": {
+                    "v": "null"
+                  },
+                  "pkg": {
+                    "v": "null"
+                  }
+                },
+                {
+                  "label": "",
+                  "ok": true,
+                  "emitted": {
+                    "v": "null"
+                  },
+                  "pkg": {
+                    "v": "null"
+                  }
+                }
+              ]
+            },
+            "reachable_functions": 18
+          }
+        }
+      },
+      "arm_b": {
+        "reps": [
+          {
+            "rep": 0,
+            "source": "b10-fixture",
+            "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/coerce-semver/rep0/arm-b-rep0.mjs",
+            "cost_usd": 0,
+            "transitive": {
+              "emit_path": "/home/user/yakcc/bench/B10-import-replacement/tmp/scratch/coerce-semver/rep0/arm-b-rep0.mjs",
+              "entry_function": null,
+              "node_modules_root": null,
+              "reachable_functions": 119,
+              "reachable_bytes": 66272,
+              "reachable_files": 47,
+              "unique_non_builtin_imports": 1,
+              "builtin_imports": 0,
+              "type_only_imports": 0,
+              "dynamic_literal_imports": 122,
+              "dynamic_non_literal_imports": 0,
+              "unresolved_imports": [],
+              "npm_audit": {
+                "ran": true,
+                "cve_pattern_matches": 0,
+                "advisories": [],
+                "audit_source": "offline-db"
+              },
+              "ts_morph_version": "23.0.0",
+              "excluded_stdlib_files_seen": 0,
+              "measured_at": "2026-12-20T21:58:40.520Z"
+            },
+            "reachable_functions": 119,
+            "reachable_bytes": 66272,
+            "reachable_files": 47,
+            "npm_audit": {
+              "ran": true,
+              "cve_pattern_matches": 0,
+              "advisories": [],
+              "audit_source": "offline-db"
+            },
+            "error": null
+          }
+        ],
+        "error": null
+      }
+    }
+  ],
+  "total_cost_usd": 0,
+  "artifact_sha256": "a2e291df1e6348235ff0aab0d998b50df844fa79fe04adc7165ebef817f1ba69"
+}

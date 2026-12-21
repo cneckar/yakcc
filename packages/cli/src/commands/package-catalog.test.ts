@@ -155,9 +155,11 @@ describe("a package catalogued with its modules split into statements (#1958)", 
       const record = JSON.parse(mod?.record ?? "{}") as {
         statements: { specHash: string; declares: string[]; effect: string }[];
       };
+      // `new Set` of a literal array runs no code of the program's: a load-time purity rule of
+      // #2250 that the held-out census kept (#2128, bench/load-purity-census).
       expect(record.statements.map((s) => [s.declares, s.effect])).toEqual([
         [["countVowels"], "none"],
-        [["VOWELS"], "some"],
+        [["VOWELS"], "none"],
       ]);
       for (const st of record.statements)
         expect(await registry.listDucImplementations(st.specHash)).toHaveLength(1);

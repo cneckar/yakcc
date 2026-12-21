@@ -24,12 +24,23 @@ export interface KnownHelper {
   readonly writes: readonly number[];
   /** The helper's behaviour, as the host's own: what a call on these arguments returns. */
   readonly run: (...args: unknown[]) => unknown;
+  /**
+   * Babel's interop on a `require` (#2128): given, as its first argument, a module's exports that
+   * can have no accessor, it runs no code of the program's, writes nothing another module sees,
+   * and returns those exports or a new object with no accessor. Its other arguments must be
+   * primitives.
+   */
+  readonly interop?: true;
 }
 
 interface HelperSource extends KnownHelper {
   /** The helper's source as compilers emit it, one per form that lifts to a different graph. */
   readonly sources: readonly string[];
 }
+
+/** @babel/helpers 7.x's `_interopRequireWildcard`, as validator 13.15 ships it. */
+const SOURCE_WILDCARD =
+  'function _interopRequireWildcard(e, t) { if ("function" == typeof WeakMap) var r = new WeakMap(), n = new WeakMap(); return (_interopRequireWildcard = function _interopRequireWildcard(e, t) { if (!t && e && e.__esModule) return e; var o, i, f = { __proto__: null, default: e }; if (null === e || "object" != _typeof(e) && "function" != typeof e) return f; if (o = t ? n : r) { if (o.has(e)) return o.get(e); o.set(e, f); } for (var _t in e) "default" !== _t && {}.hasOwnProperty.call(e, _t) && ((i = (o = Object.defineProperty) && Object.getOwnPropertyDescriptor(e, _t)) && (i.get || i.set) ? o(f, _t, i) : f[_t] = e[_t]); return f; })(e, t); }';
 
 const HELPERS: readonly HelperSource[] = [
   {
@@ -44,6 +55,7 @@ const HELPERS: readonly HelperSource[] = [
   {
     name: "_interopRequireDefault",
     writes: [],
+    interop: true,
     run: (e) =>
       e !== null && e !== undefined && (e as { __esModule?: unknown }).__esModule
         ? e
@@ -53,9 +65,48 @@ const HELPERS: readonly HelperSource[] = [
       "function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }",
     ],
   },
+  {
+    // `import * as m from "./m"` compiled: `m` itself when it is an ES module's exports, else a
+    // fresh object (no prototype) holding `default: m` and m's own keys, an accessor copied as one.
+    // It writes only that object, its WeakMap caches and its own binding (the same function again).
+    // Not an interop helper for load-time purity: the held-out census removed that rule, which
+    // fired in none of 20 packages B10 does not use (#2128).
+    name: "_interopRequireWildcard",
+    writes: [],
+    run: (e, t) => {
+      const m = e as Record<string, unknown> | null | undefined;
+      if (!t && m && m.__esModule) return m;
+      const f: Record<string, unknown> = Object.create(null);
+      f.default = m;
+      if (m === null || (typeof m !== "object" && typeof m !== "function")) return f;
+      for (const k in m) {
+        if (k === "default" || !Object.prototype.hasOwnProperty.call(m, k)) continue;
+        const d = Object.getOwnPropertyDescriptor(m, k);
+        if (d && (d.get || d.set)) Object.defineProperty(f, k, d);
+        else f[k] = m[k];
+      }
+      return f;
+    },
+    sources: [
+      // @babel/helpers 7.x (validator 13.15).
+      SOURCE_WILDCARD,
+    ],
+  },
 ];
 
 let byIdentity: Map<string, KnownHelper> | undefined;
+
+/**
+ * The helper a function declaration's source is, exactly (whitespace aside); undefined when none.
+ * For reading another module's source without lifting it (#2128): the same sources as the graphs.
+ */
+export function knownHelperSource(source: string): KnownHelper | undefined {
+  const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+  const text = norm(source);
+  for (const { sources, ...helper } of HELPERS)
+    if (sources.some((x) => norm(x) === text)) return helper;
+  return undefined;
+}
 
 /** The known helpers, by the identity of their graph. */
 function table(): Map<string, KnownHelper> {
@@ -63,6 +114,12 @@ function table(): Map<string, KnownHelper> {
   const map = new Map<string, KnownHelper>();
   for (const { sources, ...helper } of HELPERS)
     for (const source of sources) {
+      // A source this lifter refuses is known by its text alone (knownHelperSource).
+      try {
+        liftAtom(source);
+      } catch {
+        continue;
+      }
       map.set(packGraph(liftAtom(source)).identity, helper);
       // As a function a module makes (a closure node of the module's graph), where a helper that
       // reassigns its own binding (`_typeof`) captures that binding's cell: another graph.

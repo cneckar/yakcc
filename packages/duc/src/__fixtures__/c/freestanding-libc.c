@@ -24,3 +24,26 @@ int filled_sum(int c, int n) {
   for (size_t i = 0; i < k; i++) sum += b[i];
   return sum;
 }
+
+// The unit's own strlen, of a literal at an inlined call, as yk.c's key_is has it: its loads are of
+// constant data at constant offsets, so the length is a constant after inlining, not a loop.
+size_t strlen(const char *s) {
+  size_t n = 0;
+  while (s[n]) n++;
+  return n;
+}
+static inline __attribute__((always_inline)) int key_is(const char *k, size_t kn, const char *name) {
+  size_t n = __builtin_strlen(name);
+  if (kn != n) return 0;
+  for (size_t i = 0; i < n; i++)
+    if (k[i] != name[i]) return 0;
+  return 1;
+}
+int key_kind(const char *k, size_t kn) {
+  return key_is(k, kn, "valueOf") ? 1 : key_is(k, kn, "toString") ? 2 : 0;
+}
+int key_of(int n) {
+  static const char *const names[3] = {"valueOf", "toString", "constructor"};
+  const char *k = names[(unsigned)n % 3u];
+  return key_kind(k, strlen(k)) * 10 + (int)strlen(k);
+}
