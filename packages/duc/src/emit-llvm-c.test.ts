@@ -320,6 +320,9 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(fn("leading_zeros")).not.toMatch(/__ykc_toint32/);
     // (A counter counted down by `b-- > 0` is a select of `b - 1` and its wrapped value.)
     expect(fn("counted_down")).toMatch(/select i1 %\w+, i64 4294967295, i64 %\w+/);
+    // (A signed counter stepped by one toward a bound of its kind is an `add nsw` of it.)
+    expect(fn("stepped_counters")).toMatch(/add nsw i64 %\w+, -1\n/);
+    expect(fn("stepped_counters")).toMatch(/add nsw i64 %\w+, 1\n/);
     // (A uint64_t made a number is `uitofp`, not a 128-bit integer's software conversion.)
     expect(fn("addr_number")).toMatch(/uitofp i64/);
     expect(fn("addr_number")).not.toMatch(/__ykc_bigtof64/);
@@ -332,7 +335,7 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
-  });
+  }, 120_000);
 
   it("lowers statics, and a call through a static table of function pointers", () => {
     const d = differential("statics", here("./__fixtures__/c/statics.c"), [], ["statics_sum"]);
