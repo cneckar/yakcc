@@ -40,6 +40,7 @@ import {
 } from "node:fs";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
+import { createServer as createNetServer } from "node:net";
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5439,6 +5440,116 @@ const STEPS = [
           .filter(Boolean)
           .join("; "),
       };
+    },
+  },
+  {
+    id: "init-commons-unreachable",
+    part: 2,
+    issue: 2346,
+    needs: ["install"],
+    what: "With the commons refused, and with it accepting and never answering, a fresh `init` exits 0 within 90 s with atoms seeded; then an airgapped query answers with no connection attempted",
+    async run() {
+      // A host that accepts a connection and never answers, in this process (the inits run async).
+      const held = [];
+      const silent = createNetServer((s) => {
+        held.push(s);
+        s.on("error", () => {});
+      });
+      await new Promise((r) => silent.listen(0, "127.0.0.1", r));
+      // Every outbound connection a command attempts, logged by a preload, so "none attempted" is
+      // read from the process itself rather than from what a listener happened to see.
+      const preload = join(scratch, "connect-log.cjs");
+      writeFileSync(
+        preload,
+        [
+          'const net = require("node:net"), fs = require("node:fs");',
+          "const connect = net.Socket.prototype.connect;",
+          "net.Socket.prototype.connect = function (...a) {",
+          "  const o = typeof a[0] === 'object' && a[0] !== null ? a[0] : { port: a[0], host: a[1] };",
+          "  if (o.path === undefined) fs.appendFileSync(process.env.YAKCC_GATE_CONNECT_LOG, `${o.host ?? 'localhost'}:${o.port}\\n`);",
+          "  return connect.apply(this, a);",
+          "};",
+        ].join("\n"),
+      );
+      const fresh = (name, url) =>
+        new Promise((resolve) => {
+          const dir = join(scratch, `unreachable-${name}`);
+          const h = join(dir, "home");
+          mkdirSync(h, { recursive: true });
+          const t0 = Date.now();
+          // A fresh user: a new HOME and cache, so the seed is fetched as a first `init` fetches it.
+          const env = {
+            ...ENV,
+            HOME: h,
+            USERPROFILE: h,
+            XDG_CACHE_HOME: join(h, ".cache"),
+            YAKCC_COMMONS_URL: url,
+          };
+          const child = spawn(bin(), ["init", "--ide", "claude-code"], { cwd: dir, env });
+          let out = "";
+          child.stdout.on("data", (d) => {
+            out += d;
+          });
+          child.stderr.on("data", (d) => {
+            out += d;
+          });
+          const timer = setTimeout(() => child.kill(), 300_000);
+          child.on("close", (code) => {
+            clearTimeout(timer);
+            resolve({ name, dir, env, code: code ?? -1, out, s: (Date.now() - t0) / 1000 });
+          });
+        });
+      try {
+        const report = [];
+        let ok = true;
+        // In turn, not together: each is timed against the bar on its own.
+        for (const [name, url] of [
+          ["refused", "http://127.0.0.1:9"],
+          ["silent", `http://127.0.0.1:${silent.address().port}`],
+        ]) {
+          const r = await fresh(name, url);
+          const db = join(r.dir, ".yakcc", "registry.sqlite");
+          let blocks = 0;
+          if (existsSync(db)) {
+            const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+            const d = new Database(db, { readonly: true });
+            blocks = d.prepare("select count(*) n from blocks").get().n;
+            d.close();
+          }
+          const said = r.out
+            .split("\n")
+            .find((l) => /Note: mirror|could not reach|unreachable/i.test(l));
+          const pass = r.code === 0 && r.s <= 90 && blocks > 0 && said !== undefined;
+          ok &&= pass;
+          report.push(
+            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s, ${blocks} atoms${said ? "" : ", nothing said about the commons"}`,
+          );
+          if (name !== "refused" || r.code !== 0) continue;
+          const log = join(scratch, "connects-airgapped.log");
+          writeFileSync(log, "");
+          const q = run(bin(), ["query", "parse a JSON value", "--top", "3"], {
+            cwd: r.dir,
+            env: {
+              ...r.env,
+              YAKCC_AIRGAP: "1",
+              YAKCC_GATE_CONNECT_LOG: log,
+              NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${preload}`.trim(),
+            },
+            timeout: 600_000,
+          });
+          const connects = readFileSync(log, "utf8").split("\n").filter(Boolean);
+          const first = q.out.split("\n").find((l) => /^1\. /.test(l));
+          const qok = q.code === 0 && first !== undefined && connects.length === 0;
+          ok &&= qok;
+          report.push(
+            `airgapped query: exit ${q.code}, ${first ? "an atom returned" : `none returned (${tail(q.out, 1)})`}, ${connects.length} connection(s) attempted${connects.length ? ` (${[...new Set(connects)].slice(0, 3).join(", ")})` : ""}`,
+          );
+        }
+        return { ok, detail: report.join("; ") };
+      } finally {
+        for (const s of held) s.destroy();
+        silent.close();
+      }
     },
   },
   {
