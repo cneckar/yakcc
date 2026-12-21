@@ -37,6 +37,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
 import { constants, homedir, tmpdir } from "node:os";
@@ -1638,6 +1639,61 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "120000 3000",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-ts-provenance",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc emit --target ts` heads the module with the root's content hashes, its contract in one line and its verification status, and records it in `yakcc.lock.json` by hash; both are the same bytes on a second emit",
+    async run() {
+      const dir = join(project, "src-provenance");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "units.js"), SOURCE_STRICT);
+      const shaved = yakcc(["shave", "src-provenance", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-provenance", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const row = rows.find((r) => r.name === "toMillis");
+      if (!row?.graphRoot) return { ok: false, detail: "toMillis has no root" };
+      const out = join(project, "out-provenance");
+      const files = [];
+      for (let i = 0; i < 2; i++) {
+        const emitted = yakcc(["emit", row.graphRoot, "--target", "ts", "--strict", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+        files.push([
+          readFileSync(join(out, "closure.ts"), "utf8"),
+          readFileSync(join(out, "yakcc.lock.json"), "utf8"),
+        ]);
+      }
+      if (files[0][0] !== files[1][0] || files[0][1] !== files[1][1])
+        return { ok: false, detail: "a second emit differs" };
+      const [text, lockText] = files[0];
+      const head = text.slice(0, text.indexOf("\n\n"));
+      const missing = [
+        [row.graphRoot, "the graph root"],
+        ["toMillis(", "the contract line"],
+        ["verification:", "the verification status"],
+        [`yakcc emit ${row.graphRoot} --target ts --strict`, "how to regenerate it"],
+      ].find(([needle]) => !head.includes(needle));
+      if (missing) return { ok: false, detail: `the header lacks ${missing[1]}` };
+      let lock;
+      try {
+        lock = JSON.parse(lockText);
+      } catch {
+        return { ok: false, detail: "yakcc.lock.json is not JSON" };
+      }
+      const entry = lock.files?.["closure.ts"];
+      const sha = createHash("sha256").update(text).digest("hex");
+      return {
+        ok: entry?.sha256 === sha && entry.roots?.[0]?.graphRoot === row.graphRoot,
+        detail: entry ? `locked ${entry.sha256.slice(0, 12)} (file ${sha.slice(0, 12)})` : "no lock entry",
       };
     },
   },
