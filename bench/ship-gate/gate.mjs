@@ -30,6 +30,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -1874,6 +1875,50 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === '42 {"test":{"plugins":[]}}',
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-names-missing-package",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function that requires a package not installed (a peer dependency, eslint-plugin-flowtype's `eslint`) refuses, and names the package to install and shave",
+    async run() {
+      const dir = join(project, "src-peer");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "peerapp",
+          version: "1.0.0",
+          main: "index.js",
+          peerDependencies: { "@peer/host": "1" },
+        }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        'exports.version = function version() { return require("@peer/host/package.json").version; };\n',
+      );
+      const shaved = yakcc(["shave", "src-peer", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "peerapp@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "index.js#version")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root index.js#version" };
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", join(project, "out-peer")]);
+      const line = emitted.out.split("\n").find((l) => l.includes("install: "));
+      return {
+        ok:
+          emitted.code === 2 &&
+          line !== undefined &&
+          line.includes("install: @peer/host:") &&
+          line.includes("yakcc shave node_modules/@peer/host"),
+        detail: `exit ${emitted.code}: ${line?.trim() ?? tail(emitted.out, 1)}`,
       };
     },
   },
@@ -5620,17 +5665,27 @@ const STEPS = [
     part: 3,
     issue: 2153,
     needs: ["install"],
-    what: "`yakcc build --native --no-libc` links the runtime shaved, the default with no C library, and builds a program that runs and prints what Node prints",
+    what: "`yakcc build --native --no-libc` links the runtime as stored atoms, not reading the package's runtime/ (moved away for the step), and builds a program that runs and prints what Node prints",
     async run() {
       if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
         return { skipped: "llc and clang are not on the PATH" };
       }
       writeFileSync(join(project, "main.ts"), SOURCE_MAIN);
-      // runtime/yk.c raised by the packed package's C front end and lowered freestanding, in place
-      // of clang's compile of it: the default with no C library (#2153), no switch needed.
-      const r = yakcc(["build", "--native", "--no-libc", "main.ts", "-o", "main-shaved"], {
-        timeout: 600_000,
-      });
+      // The runtime is yk.c's stored atoms (src/atoms/runtime*.ts), lowered freestanding: the
+      // default with no C library (#2153 Step A). The packed package's runtime/ is moved away for
+      // the build, so a build that read it fails here.
+      const rt = join(project, "node_modules", "@yakcc", "cli", "runtime");
+      const away = `${rt}.away`;
+      if (!existsSync(rt)) return { ok: false, detail: "the packed package has no runtime/" };
+      renameSync(rt, away);
+      let r;
+      try {
+        r = yakcc(["build", "--native", "--no-libc", "main.ts", "-o", "main-shaved"], {
+          timeout: 600_000,
+        });
+      } finally {
+        renameSync(away, rt);
+      }
       if (r.code !== 0)
         return {
           ok: false,

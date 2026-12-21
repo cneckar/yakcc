@@ -22,6 +22,7 @@
     "emit-babel-entry": "pass",
     "emit-require-in-iife": "pass",
     "emit-require-in-root": "pass",
+    "emit-names-missing-package": "pass",
     "emit-babel-default": "pass",
     "shave-no-root-reason": "pass",
     "shave-package-entry": "pass",

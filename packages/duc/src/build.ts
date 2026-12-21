@@ -24,7 +24,13 @@ import { dirname, join, resolve } from "node:path";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { emitNativeModules } from "./emit-llvm-boxed.js";
-import { NATIVE_TARGETS, NativeToolError, compileObject, compileRuntime } from "./native.js";
+import {
+  NATIVE_TARGETS,
+  NOLIBC_CFLAGS,
+  NativeToolError,
+  compileObject,
+  compileRuntime,
+} from "./native.js";
 import { type ProgramRecord, programRecord } from "./program.js";
 
 export interface BuildOptions {
@@ -39,14 +45,8 @@ export interface BuildOptions {
   readonly noLibc?: boolean;
 }
 
-/** The runtime's and main's flags with no C library, and the link's. */
-export const NOLIBC_CFLAGS = [
-  "-DYK_NOLIBC",
-  "-ffreestanding",
-  "-fno-builtin",
-  "-fno-math-errno",
-  "-fno-stack-protector",
-];
+/** The runtime's and main's flags with no C library (native.ts's, where the stored runtime is chosen). */
+export { NOLIBC_CFLAGS };
 /**
  * The link drops every section nothing reaches and folds identical functions whose address nothing
  * takes (#2025): the objects hold one section per function (native.ts), so an atom no program

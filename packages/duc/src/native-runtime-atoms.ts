@@ -24,6 +24,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ICU_CASE_ATOM_SOURCES, ICU_CASE_STATICS } from "./atoms/icu-case.js";
+import { RUNTIME_RAISED } from "./atoms/runtime.js";
 import { V8_BIGINT_ATOM_SOURCES, V8_BIGINT_STATICS } from "./atoms/v8-bigint.js";
 import { V8_DATE_ATOM_SOURCES, V8_DATE_INITIALIZERS, V8_DATE_STATICS } from "./atoms/v8-date.js";
 import { V8_NUMBERS_ATOM_SOURCES, V8_NUMBERS_STATICS } from "./atoms/v8-numbers.js";
@@ -200,11 +201,19 @@ export function loadOnly(
   return once;
 }
 
-/** The leaves the runtime's C calls (`yk_leaf_free`), by their names in its source. */
+/**
+ * The leaves the runtime calls (`yk_leaf_free`), by their names in its stored atoms (#2153 Step A):
+ * the stored set is yk.c raised (atoms-runtime.test.ts keeps them equal), so a build reads no file of
+ * runtime/ for them.
+ */
 function runtimeLeaves(): string[] {
-  const yk = fileURLToPath(new URL("../runtime/yk.c", import.meta.url));
-  const text = existsSync(yk) ? readFileSync(yk, "utf8") : "";
-  return [...new Set(text.match(/\byk_leaf_\w+/g) ?? [])].sort();
+  const names = new Set<string>();
+  for (const r of Object.values(RUNTIME_RAISED))
+    for (const a of Object.values(r.atoms))
+      for (const n of `${a.source}\n${JSON.stringify(a.calls ?? null)}`.match(/\byk_leaf_\w+/g) ??
+        [])
+        names.add(n);
+  return [...names].sort();
 }
 
 /**
