@@ -2186,6 +2186,48 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     };
     return rec.cond !== undefined && holds(rec.cond, 0) ? c : undefined;
   };
+  /**
+   * The counter a loop's next value `(c - 1) >>> 0` counts down (`for (uint32_t b = n; b-- > 0;)`),
+   * where `c` starts as an unsigned 32-bit value and every next value is the difference or the
+   * counter itself. Its difference is `c - 1` where `c` is not zero and 2^32 - 1 where it is, as
+   * a select of the two: the same number as the mask's, and an induction variable the optimizer
+   * follows (a heap page's free list threaded with one pointer stepped by the block's size, not a
+   * multiplication each round). Undefined for any other value.
+   */
+  const countedDown = (v: ValueId): ValueId | undefined => {
+    const p = producer.get(v);
+    if (p?.kind !== "op" || p.label !== ">>>" || p.inputs.length !== 2) return undefined;
+    if (constantNumber(p.inputs[1] as ValueId) !== 0) return undefined;
+    const diff = producer.get(resolve(p.inputs[0] as ValueId));
+    if (diff?.kind !== "op" || diff.label !== "-" || diff.inputs.length !== 2) return undefined;
+    const [c, one] = (diff.inputs as ValueId[]).map(resolve) as [ValueId, ValueId];
+    const at = loopOfCarry.get(c);
+    if (intLiteral(one) !== 1n || at === undefined || !ints.has(c)) return undefined;
+    // (It starts as an unsigned 32-bit value: one by its kind, or a load of 32 bits or fewer.)
+    const init = resolve(at.node.inputs[at.i] as ValueId);
+    const load = leafCallOf(init)?.leaf;
+    if (
+      kind32(init) !== "u" &&
+      load !== "__ykLoad8" &&
+      load !== "__ykLoad16" &&
+      load !== "__ykLoad32"
+    )
+      return undefined;
+    const arms = (x0: ValueId, depth: number): boolean => {
+      const x = resolve(x0);
+      if (x === v || x === c) return true;
+      const q = producer.get(x);
+      return (
+        depth < 8 &&
+        q?.kind === "sel" &&
+        q.inputs.length === 3 &&
+        arms(q.inputs[1] as ValueId, depth + 1) &&
+        arms(q.inputs[2] as ValueId, depth + 1)
+      );
+    };
+    const rec = at.node.loop as DucLoop;
+    return arms(rec.next[at.i] as ValueId, 0) ? c : undefined;
+  };
   /** A 32-bit result as the number it is: its integer where the value is carried as one. */
   const setInt32 = (v: ValueId, r: string, unsigned = false): void => {
     if (ints.has(v)) setBits(v, op(`${unsigned ? "zext" : "sext"} i32 ${r} to i64`));
@@ -3097,6 +3139,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       const c = countedUp(out);
       if (c !== undefined) {
         setBits(out, op(`add nuw nsw i64 ${addressBits(c)}, 1`));
+        return;
+      }
+      const d = countedDown(out);
+      if (d !== undefined) {
+        const x = addressBits(d);
+        const zero = op(`icmp eq i64 ${x}, 0`);
+        setBits(out, op(`select i1 ${zero}, i64 4294967295, i64 ${op(`add nsw i64 ${x}, -1`)}`));
         return;
       }
     }

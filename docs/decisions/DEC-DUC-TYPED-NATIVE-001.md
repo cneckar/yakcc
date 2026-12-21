@@ -287,6 +287,12 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   are; an element of a local array of `uint64_t` is one of the kind, and the array is `[n x i64]`.
   fmod's mantissas, `(bx & M) | B` carried by its loop, are then 64-bit integers, not `i128`s.
   `Math.clz32` of an integer counts its low 32 bits, and the count is an integer carried as one.
+- **A counter counted down is a select.** A loop's next value `(c - 1) >>> 0` (C's `b-- > 0` of a
+  `uint32_t`), with `c` starting as an unsigned 32-bit value (by its kind, or a load of 32 bits or
+  fewer) and every next value the difference or the counter, is `c == 0 ? 2^32 - 1 : c - 1`: the
+  same number as the mask's, also where the loop leaves with it wrapped, and an induction variable
+  the optimizer follows. `alloc_slow`'s free list is threaded with one pointer stepped by the
+  block's size, not a multiplication each round.
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
