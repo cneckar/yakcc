@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Emitted TypeScript with single-use values written where they are used (#2348). The emitter
+ * writes every value of the graph as `const $vN = …;`. This pass writes such a value into the
+ * statement right after it when that statement is its only use and moving it there changes
+ * nothing the program does:
+ *
+ * - the use is evaluated exactly once, right after the declaration would have been: not inside a
+ *   function, a nested statement, a loop's body, the right of `&&`, `||` or `??`, or an arm of
+ *   `?:`;
+ * - everything the statement evaluates before the use is a literal or a name nothing assigns, so
+ *   the value's own evaluation cannot change it, nor can it change the value;
+ * - a member read is not written as a callee (that would pass it as `this`), and a function or
+ *   class is written only as a call's argument (anywhere else it would take a name from where it
+ *   is written).
+ *
+ * Written so, the text lifts to the same graph: the value is the same expression at the same
+ * point of evaluation. Names the emitter chose for the remaining values are left as they are.
+ */
+import { Node, Project, type SourceFile, ts } from "ts-morph";
+
+const EMITTER_NAME = /^\$v\d+$/;
+const MAX_ROUNDS = 256;
+
+/** Names the text assigns anywhere after their declaration (a `let` given a value, a param set). */
+function assignedNames(file: SourceFile): Set<string> {
+  const out = new Set<string>();
+  const target = (n: Node): void => {
+    if (Node.isIdentifier(n)) out.add(n.getText());
+    else if (Node.isParenthesizedExpression(n)) target(n.getExpression());
+    else if (Node.isArrayLiteralExpression(n)) for (const e of n.getElements()) target(e);
+    else if (Node.isObjectLiteralExpression(n))
+      for (const p of n.getProperties()) {
+        if (Node.isPropertyAssignment(p)) target(p.getInitializerOrThrow());
+        else if (Node.isShorthandPropertyAssignment(p)) out.add(p.getName());
+        else if (Node.isSpreadAssignment(p)) target(p.getExpression());
+      }
+    else if (Node.isSpreadElement(n)) target(n.getExpression());
+  };
+  file.forEachDescendant((n) => {
+    if (Node.isBinaryExpression(n)) {
+      const op = n.getOperatorToken().getKind();
+      if (op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment)
+        target(n.getLeft());
+    } else if (Node.isPrefixUnaryExpression(n) || Node.isPostfixUnaryExpression(n)) {
+      const op = n.getOperatorToken();
+      if (op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken)
+        target(n.getOperand());
+    } else if (Node.isForInStatement(n) || Node.isForOfStatement(n)) {
+      const init = n.getInitializer();
+      if (!Node.isVariableDeclarationList(init)) target(init);
+    } else if (Node.isVariableDeclaration(n)) {
+      // A `let` or `var` declared without a value is given one later.
+      const list = n.getParent();
+      if (Node.isVariableDeclarationList(list) && list.getDeclarationKind() !== "const") {
+        if (n.getInitializer() === undefined) out.add(n.getName());
+      }
+    }
+  });
+  return out;
+}
+
+/** The statements a statement list holds, for a block, a file, a case clause or a module body. */
+function statementLists(file: SourceFile): Node[][] {
+  const lists: Node[][] = [file.getStatements()];
+  file.forEachDescendant((n) => {
+    if (Node.isBlock(n) || Node.isCaseClause(n) || Node.isDefaultClause(n) || Node.isModuleBlock(n))
+      lists.push(n.getStatements());
+  });
+  return lists;
+}
+
+/** Whether `ref`, inside statement `stmt`, is evaluated once, unconditionally, by the statement itself. */
+function evaluatedOnce(ref: Node, stmt: Node): boolean {
+  let child: Node = ref;
+  for (let n = ref.getParent(); n !== undefined; child = n, n = n.getParent()) {
+    if (
+      Node.isFunctionLikeDeclaration(n) ||
+      Node.isClassDeclaration(n) ||
+      Node.isClassExpression(n) ||
+      Node.isArrowFunction(n) ||
+      Node.isFunctionExpression(n)
+    )
+      return false;
+    if (Node.isBinaryExpression(n) && n.getRight() === child) {
+      const op = n.getOperatorToken().getKind();
+      if (
+        op === ts.SyntaxKind.AmpersandAmpersandToken ||
+        op === ts.SyntaxKind.BarBarToken ||
+        op === ts.SyntaxKind.QuestionQuestionToken ||
+        (op >= ts.SyntaxKind.FirstCompoundAssignment &&
+          op <= ts.SyntaxKind.LastAssignment &&
+          op !== ts.SyntaxKind.EqualsToken)
+      )
+        return false;
+    }
+    if (Node.isConditionalExpression(n) && n.getCondition() !== child) return false;
+    // An optional chain skips what follows it when its head is nullish.
+    if (
+      (Node.isPropertyAccessExpression(n) ||
+        Node.isElementAccessExpression(n) ||
+        Node.isCallExpression(n)) &&
+      n.getExpression() !== child &&
+      ts.isOptionalChain(n.compilerNode)
+    )
+      return false;
+    if (n === stmt) {
+      if (Node.isExpressionStatement(n) || Node.isReturnStatement(n) || Node.isThrowStatement(n))
+        return true;
+      if (Node.isVariableStatement(n)) return true;
+      if (Node.isIfStatement(n)) return n.getExpression() === child;
+      if (Node.isSwitchStatement(n)) return n.getExpression() === child;
+      if (Node.isForOfStatement(n) || Node.isForInStatement(n)) return n.getExpression() === child;
+      return false;
+    }
+    if (Node.isStatement(n) || Node.isCaseClause(n) || Node.isDefaultClause(n)) return false;
+  }
+  return false;
+}
+
+/**
+ * Whether everything `stmt` evaluates before `ref` is a literal or a name nothing assigns: a
+ * value evaluated in place of `ref` cannot change it, and it cannot change the value.
+ */
+function inertBefore(ref: Node, stmt: Node, assigned: Set<string>): boolean {
+  const start = ref.getStart();
+  let ok = true;
+  const visit = (n: Node): void => {
+    if (!ok || n.getStart() >= start) return;
+    if (n.getEnd() <= start) {
+      // A name assigned to with `=` is not read: what it binds is fixed by where it is written.
+      const p = n.getParent();
+      if (
+        Node.isIdentifier(n) &&
+        Node.isBinaryExpression(p) &&
+        p.getLeft() === n &&
+        p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken
+      )
+        return;
+      // Wholly before the use: every evaluating node in it must be inert.
+      if (!inert(n, assigned)) ok = false;
+      return;
+    }
+    // Contains the use: check its parts in turn.
+    n.forEachChild(visit);
+  };
+  stmt.forEachChild(visit);
+  return ok;
+}
+
+function inert(n: Node, assigned: Set<string>): boolean {
+  if (Node.isIdentifier(n)) return !assigned.has(n.getText());
+  if (
+    Node.isStringLiteral(n) ||
+    Node.isNumericLiteral(n) ||
+    Node.isNoSubstitutionTemplateLiteral(n) ||
+    Node.isTrueLiteral(n) ||
+    Node.isFalseLiteral(n) ||
+    Node.isNullLiteral(n) ||
+    Node.isBigIntLiteral(n) ||
+    Node.isRegularExpressionLiteral(n) ||
+    Node.isThisExpression(n)
+  )
+    return true;
+  if (Node.isParenthesizedExpression(n)) return inert(n.getExpression(), assigned);
+  const k = n.getKind();
+  // Syntax that evaluates nothing: keywords, punctuation, declared names, modifiers.
+  if (k >= ts.SyntaxKind.FirstPunctuation && k <= ts.SyntaxKind.LastPunctuation) return true;
+  if (k >= ts.SyntaxKind.FirstKeyword && k <= ts.SyntaxKind.LastKeyword) return true;
+  if (Node.isVariableDeclarationList(n) || Node.isVariableDeclaration(n))
+    return n.getChildren().every((c) => inert(c, assigned));
+  if (Node.isSyntaxList(n)) return n.getChildren().every((c) => inert(c, assigned));
+  return false;
+}
+
+const isFunctionValue = (e: Node): boolean =>
+  Node.isArrowFunction(e) ||
+  Node.isFunctionExpression(e) ||
+  Node.isClassExpression(e) ||
+  (Node.isParenthesizedExpression(e) && isFunctionValue(e.getExpression())) ||
+  (Node.isBinaryExpression(e) && e.getOperatorToken().getKind() === ts.SyntaxKind.CommaToken);
+
+const isMemberRead = (e: Node): boolean =>
+  Node.isPropertyAccessExpression(e) ||
+  Node.isElementAccessExpression(e) ||
+  (Node.isParenthesizedExpression(e) && isMemberRead(e.getExpression())) ||
+  Node.isNonNullExpression(e);
+
+/** The text to write in place of `ref` for value `e`, or undefined where it may not go there. */
+function replacement(ref: Node, e: Node): string | undefined {
+  const parent = ref.getParentOrThrow();
+  const asCallee =
+    ((Node.isCallExpression(parent) || Node.isNewExpression(parent)) &&
+      parent.getExpression() === ref) ||
+    (Node.isTaggedTemplateExpression(parent) && parent.getTag() === ref);
+  if (asCallee && isMemberRead(e)) return undefined;
+  const asArgument =
+    (Node.isCallExpression(parent) || Node.isNewExpression(parent)) &&
+    (parent.getArguments() as Node[]).includes(ref);
+  if (isFunctionValue(e) && !asArgument) return undefined;
+  // A shorthand property `{ $v3 }` names its key by the value's name.
+  if (Node.isShorthandPropertyAssignment(parent)) return undefined;
+  const text = e.getText();
+  const bare =
+    Node.isIdentifier(e) ||
+    Node.isLiteralExpression(e) ||
+    Node.isTrueLiteral(e) ||
+    Node.isFalseLiteral(e) ||
+    Node.isNullLiteral(e) ||
+    Node.isThisExpression(e) ||
+    Node.isParenthesizedExpression(e) ||
+    (asArgument &&
+      !(
+        Node.isBinaryExpression(e) && e.getOperatorToken().getKind() === ts.SyntaxKind.CommaToken
+      )) ||
+    ((Node.isCallExpression(e) ||
+      Node.isPropertyAccessExpression(e) ||
+      Node.isElementAccessExpression(e)) &&
+      !(Node.isNewExpression(parent) && parent.getExpression() === ref) &&
+      !ts.isOptionalChain(e.compilerNode)) ||
+    ((Node.isVariableDeclaration(parent) || Node.isReturnStatement(parent)) &&
+      !Node.isObjectLiteralExpression(e)) ||
+    (Node.isBinaryExpression(parent) &&
+      parent.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+      parent.getRight() === ref);
+  return bare ? text : `(${text})`;
+}
+
+/** An expression of literals and operators only, which the lifter may fold where it is written. */
+function constant(e: Node): boolean {
+  if (Node.isIdentifier(e)) return e.getText() === "undefined";
+  if (Node.isThisExpression(e)) return false;
+  if (
+    Node.isLiteralExpression(e) ||
+    Node.isTrueLiteral(e) ||
+    Node.isFalseLiteral(e) ||
+    Node.isNullLiteral(e)
+  )
+    return true;
+  if (Node.isTemplateExpression(e) || Node.isCallExpression(e) || Node.isNewExpression(e))
+    return false;
+  if (Node.isFunctionLikeDeclaration(e) || Node.isArrowFunction(e) || Node.isClassExpression(e))
+    return false;
+  return e.getChildren().every((c) => {
+    const k = c.getKind();
+    if (k >= ts.SyntaxKind.FirstPunctuation && k <= ts.SyntaxKind.LastPunctuation) return true;
+    if (k >= ts.SyntaxKind.FirstKeyword && k <= ts.SyntaxKind.LastKeyword) return true;
+    return Node.isSyntaxList(c) ? c.getChildren().every(constant) : constant(c);
+  });
+}
+
+/** A `let` or `var` declaring names with no value, `undefined` or a literal. */
+function evaluatesNothing(stmt: Node): boolean {
+  if (!Node.isVariableStatement(stmt) || stmt.getDeclarationKind() === "const") return false;
+  return stmt.getDeclarations().every((d) => {
+    const init = d.getInitializer();
+    return (
+      Node.isIdentifier(d.getNameNode()) &&
+      (init === undefined ||
+        (Node.isIdentifier(init) && init.getText() === "undefined") ||
+        Node.isLiteralExpression(init))
+    );
+  });
+}
+
+interface TextEdit {
+  readonly pos: number;
+  readonly end: number;
+  readonly text: string;
+}
+
+/**
+ * The writes of one round: each value whose next statement is its one use, written in. A statement
+ * takes part in one write a round (as the declaration or as the use), so the writes do not overlap;
+ * a chain of values is written in over several rounds.
+ */
+function inlineRound(file: SourceFile): TextEdit[] {
+  const assigned = assignedNames(file);
+  const uses = new Map<string, Node[]>();
+  file.forEachDescendant((n) => {
+    if (Node.isIdentifier(n) && EMITTER_NAME.test(n.getText())) {
+      const at = uses.get(n.getText());
+      if (at === undefined) uses.set(n.getText(), [n]);
+      else at.push(n);
+    }
+  });
+  const text = file.getFullText();
+  const edits: TextEdit[] = [];
+  const touched = new Set<Node>();
+  for (const list of statementLists(file)) {
+    for (let i = 0; i + 1 < list.length; i++) {
+      const decl = list[i] as Node;
+      if (touched.has(decl)) continue;
+      if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "const") continue;
+      const decls = decl.getDeclarations();
+      if (decls.length !== 1) continue;
+      const d = decls[0] as import("ts-morph").VariableDeclaration;
+      const name = d.getNameNode();
+      if (
+        !Node.isIdentifier(name) ||
+        !EMITTER_NAME.test(name.getText()) ||
+        d.getTypeNode() !== undefined
+      )
+        continue;
+      const init = d.getInitializer();
+      // A value made of literals alone stays a name: written in, the lifter folds it (`false && x`).
+      if (init === undefined || constant(init)) continue;
+      // Declarations that evaluate nothing may stand between the value and its use.
+      let j = i + 1;
+      while (j + 1 < list.length && evaluatesNothing(list[j] as Node)) j++;
+      const stmt = list[j] as Node;
+      if (touched.has(stmt)) continue;
+      const blockEnd = (list[list.length - 1] as Node).getEnd();
+      const refs = (uses.get(name.getText()) ?? []).filter(
+        (n) => n.getStart() >= decl.getEnd() && n.getEnd() <= blockEnd,
+      );
+      if (refs.length !== 1) continue;
+      const ref = refs[0] as Node;
+      if (ref.getStart() < stmt.getStart() || ref.getEnd() > stmt.getEnd()) continue;
+      if (!evaluatedOnce(ref, stmt) || !inertBefore(ref, stmt, assigned)) continue;
+      const written = replacement(ref, init);
+      if (written === undefined) continue;
+      edits.push({ pos: ref.getStart(), end: ref.getEnd(), text: written });
+      // The declaration goes with its line when the line holds nothing else.
+      let pos = decl.getStart();
+      let end = decl.getEnd();
+      const lineStart = text.lastIndexOf("\n", pos - 1) + 1;
+      const lineEnd = text.indexOf("\n", end);
+      if (
+        text.slice(lineStart, pos).trim() === "" &&
+        lineEnd >= 0 &&
+        text.slice(end, lineEnd).trim() === ""
+      ) {
+        pos = lineStart;
+        end = lineEnd + 1;
+      }
+      edits.push({ pos, end, text: "" });
+      touched.add(decl);
+      touched.add(stmt);
+    }
+  }
+  return edits;
+}
+
+/** The emitted text with each single-use `$vN` written into its one use where that is exact. */
+export function inlineSingleUse(code: string): string {
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const edits = inlineRound(file).sort((a, b) => b.pos - a.pos);
+    if (edits.length === 0) break;
+    for (const e of edits) text = text.slice(0, e.pos) + e.text + text.slice(e.end);
+  }
+  return text;
+}

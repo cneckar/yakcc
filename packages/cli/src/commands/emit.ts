@@ -17,6 +17,7 @@
  * `--strict` (ts, #2348): the text `tsc --strict` accepts, each declaration it cannot type given
  * `any` (strictTypeScript), or a refusal with the checker's error. TypeScript begins with a header
  * naming each root (hashes, contract, verification) and is recorded in `yakcc.lock.json` beside it.
+ * A value TypeScript uses once is written where it is used (inlineSingleUse).
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,7 +30,14 @@ import {
   graphSubstitutions,
   resolveGraphRoot,
 } from "@yakcc/compile";
-import { EMIT_TARGETS, type EmitTarget, emitClosure, strictTypeScript } from "@yakcc/duc";
+import {
+  EMIT_TARGETS,
+  type EmitTarget,
+  StrictTypeScriptError,
+  emitClosure,
+  inlineSingleUse,
+  strictTypeScript,
+} from "@yakcc/duc";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { LOCK_FILE, lockText, provenanceHeader, rootProvenance } from "./emit-provenance.js";
@@ -140,14 +148,28 @@ export async function emit(
       ...(nativeTarget !== undefined ? { nativeTarget } : {}),
       ...(emitMode === "obj" ? { emit: "obj" as const } : {}),
     });
-    // Checked before anything is written: a refusal leaves no file behind.
-    const checked = strict
-      ? files.map((f) =>
-          f.path.endsWith(".ts") && typeof f.contents === "string"
-            ? { ...f, contents: strictTypeScript(f.contents, f.path) }
-            : f,
-        )
-      : files;
+    // TypeScript is written with each single-use value where it is used (inlineSingleUse, #2348),
+    // and with `--strict` checked before anything is written: a refusal leaves no file behind. Where
+    // the checker cannot type an inlined expression it could type as a named value, the named text
+    // is the one written.
+    const readable = (text: string, path: string): string => {
+      const inlined = inlineSingleUse(text);
+      if (!strict) return inlined;
+      try {
+        return strictTypeScript(inlined, path);
+      } catch (e) {
+        if (!(e instanceof StrictTypeScriptError)) throw e;
+        return strictTypeScript(text, path);
+      }
+    };
+    const checked =
+      target === "ts"
+        ? files.map((f) =>
+            f.path.endsWith(".ts") && typeof f.contents === "string"
+              ? { ...f, contents: readable(f.contents, f.path) }
+              : f,
+          )
+        : files;
     // TypeScript carries its provenance (#2348): a header naming each root, and a lock entry.
     const provenance =
       target === "ts"
