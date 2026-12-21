@@ -141,6 +141,39 @@ export interface RootImplementation {
   readonly row: DucImplementationRow;
 }
 
+/**
+ * The load-time purity rules of #2250 and #2258, each of which the held-out census (#2128,
+ * bench/load-purity-census) turns off by name in `YAKCC_PURITY_OFF` (comma-separated) to count the
+ * statements it alone discharges. All are on unless named there.
+ */
+export const PURITY_RULES = [
+  "interop-default",
+  "interop-wildcard",
+  "table-loop",
+  "new-set",
+  "object-keys",
+  "string-concat",
+  "string-plus",
+  "array-concat",
+  "regexp-source",
+  "new-regexp",
+  "ecma-global",
+  "exports-chain",
+  "literal-call",
+  "pure-iife",
+] as const;
+let offText: string | undefined;
+let offSet = new Set<string>();
+/** Whether a purity rule is on (not named in `YAKCC_PURITY_OFF`). */
+function ruleOn(rule: (typeof PURITY_RULES)[number]): boolean {
+  const text = process.env.YAKCC_PURITY_OFF ?? "";
+  if (text !== offText) {
+    offText = text;
+    offSet = new Set(text.split(",").filter((r) => r !== ""));
+  }
+  return !offSet.has(rule);
+}
+
 function contractOf(source: string) {
   const card = validateIntentCard(
     staticExtract(source, {
@@ -392,18 +425,24 @@ function splitStatements(
   // a clean module's exports through `require` or one of them (#2128).
   const readers = new Set<string>();
   for (const { node } of parts)
-    if (Node.isFunctionDeclaration(node) && node.getName() !== undefined && returnsOfParams(node))
+    if (
+      ruleOn("interop-default") &&
+      Node.isFunctionDeclaration(node) &&
+      node.getName() !== undefined &&
+      returnsOfParams(node)
+    )
       readers.add(node.getName() as string);
   // Babel's interop helpers, known by their graph (duc's helper table, #2022 rule 7): a call on a
   // clean module's exports returns them or an accessor-free copy, and runs no code of the program's.
-  for (const l of lifted)
+  for (const l of lifted) {
+    if (!Node.isFunctionDeclaration(l.part.node) || l.part.node.getName() === undefined) continue;
+    const helper = knownHelper(l.row.graphIdentity) ?? knownHelperSource(l.part.node.getText());
     if (
-      Node.isFunctionDeclaration(l.part.node) &&
-      l.part.node.getName() !== undefined &&
-      (knownHelper(l.row.graphIdentity) ?? knownHelperSource(l.part.node.getText()))?.interop ===
-        true
+      helper?.interop === true &&
+      ruleOn(helper.name === "_interopRequireWildcard" ? "interop-wildcard" : "interop-default")
     )
       readers.add(l.part.node.getName() as string);
+  }
   const cleanObjects = new Set<string>();
   // Each clean binding's `require` specifier, for reading the function it gives (rule E).
   const cleanSpecs = new Map<string, string>();
@@ -567,6 +606,7 @@ function effectOf(
   if (Node.isClassDeclaration(st)) return pureClass(st, moduleNames) ? none : undefined;
   // A loop filling the module's own literal tables (validator's alpha.js, #2128 rule 3).
   if (Node.isForStatement(st)) {
+    if (!ruleOn("table-loop")) return undefined;
     const writes = tableLoopWrites(st, moduleNames, literalObjects);
     return writes === undefined ? undefined : { runs: [], writes };
   }
@@ -585,9 +625,14 @@ function effectOf(
       if (init === undefined || pureExpression(init, moduleNames)) continue;
       // Rule E (#2128): a call of a function on literals whose body only computes (isSemVer's
       // `multilineRegex`), or a parameterless IIFE filling a local array (isCreditCard's).
-      if (literalCall(init, moduleNames) || pureIife(init, moduleNames)) continue;
+      if (
+        (ruleOn("literal-call") && literalCall(init, moduleNames)) ||
+        (ruleOn("pure-iife") && pureIife(init, moduleNames))
+      )
+        continue;
       // `var alpha = exports.alpha = { … }`: the exports given a pure value (Babel, #2128).
       if (
+        ruleOn("exports-chain") &&
         init !== exportedValue(init) &&
         exportsState.clean.exports &&
         exportsState.clean.moduleExports &&
@@ -1290,16 +1335,27 @@ function stringValue(e: Node, names: Names): string | undefined {
     e.getName() === "source" &&
     Node.isIdentifier(e.getExpression())
   )
-    return names.regexSources?.get(e.getExpression().getText());
+    return ruleOn("regexp-source")
+      ? names.regexSources?.get(e.getExpression().getText())
+      : undefined;
   // `a + b` of two computed strings.
-  if (Node.isBinaryExpression(e) && e.getOperatorToken().getKind() === SyntaxKind.PlusToken) {
+  if (
+    ruleOn("string-plus") &&
+    Node.isBinaryExpression(e) &&
+    e.getOperatorToken().getKind() === SyntaxKind.PlusToken
+  ) {
     const a = stringValue(e.getLeft(), names);
     const b = a === undefined ? undefined : stringValue(e.getRight(), names);
     return a === undefined || b === undefined ? undefined : a + b;
   }
   if (Node.isCallExpression(e)) {
     const callee = e.getExpression();
-    if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== "concat") return undefined;
+    if (
+      !ruleOn("string-concat") ||
+      !Node.isPropertyAccessExpression(callee) ||
+      callee.getName() !== "concat"
+    )
+      return undefined;
     let out = stringValue(callee.getExpression(), names);
     if (out === undefined) return undefined;
     for (const a of e.getArguments()) {
@@ -1326,7 +1382,11 @@ function regexOf(e: Node, names: Names): RegExp | undefined {
       const at = t.lastIndexOf("/");
       return new RegExp(t.slice(1, at), t.slice(at + 1));
     }
-    if (Node.isNewExpression(e) && isGlobal(e.getExpression(), "RegExp", names)) {
+    if (
+      ruleOn("new-regexp") &&
+      Node.isNewExpression(e) &&
+      isGlobal(e.getExpression(), "RegExp", names)
+    ) {
       const [p, f, ...rest] = e.getArguments() ?? [];
       if (p === undefined || rest.length > 0) return undefined;
       const pattern = stringValue(p, names);
@@ -1632,10 +1692,11 @@ function pureBuiltin(e: Node, names: Names): boolean {
     const args = e.getArguments() ?? [];
     if (isGlobal(e.getExpression(), "Set", names))
       return (
-        args.length === 0 ||
-        (args.length === 1 &&
-          Node.isArrayLiteralExpression(args[0] as Node) &&
-          pureExpression(args[0] as Node, names))
+        ruleOn("new-set") &&
+        (args.length === 0 ||
+          (args.length === 1 &&
+            Node.isArrayLiteralExpression(args[0] as Node) &&
+            pureExpression(args[0] as Node, names)))
       );
     if (isGlobal(e.getExpression(), "RegExp", names)) return regexOf(e, names) !== undefined;
     return false;
@@ -1648,6 +1709,7 @@ function pureBuiltin(e: Node, names: Names): boolean {
   // `Object.keys(o)`: an own literal, or a data property of a clean module's exports (an object a
   // module with no accessor or proxy made). Listing an ordinary object's keys runs no code.
   if (callee.getName() === "keys" && isGlobal(recv, "Object", names)) {
+    if (!ruleOn("object-keys")) return false;
     const [a, ...more] = args;
     if (a === undefined || more.length > 0) return false;
     if (Node.isIdentifier(a)) return names.literals?.has(a.getText()) === true;
@@ -1662,6 +1724,7 @@ function pureBuiltin(e: Node, names: Names): boolean {
   // In a table loop (rule 3): a string literal's `concat` of loop names, strings and elements of
   // literal arrays. Converting those to strings runs no code of the program's.
   if (
+    ruleOn("string-concat") &&
     names.loopStrings === true &&
     (Node.isStringLiteral(recv) || Node.isNoSubstitutionTemplateLiteral(recv)) &&
     args.every(
@@ -1682,6 +1745,7 @@ function pureBuiltin(e: Node, names: Names): boolean {
     (Node.isArrayLiteralExpression(x) && pureExpression(x, names)) ||
     (Node.isIdentifier(x) && names.literals?.has(x.getText()) === true);
   return (
+    ruleOn("array-concat") &&
     array(recv) &&
     args.every(
       (a) =>
@@ -1774,7 +1838,7 @@ function pureExpression(e: Node, moduleNames: Names): boolean {
     return (
       e.getText() === "undefined" ||
       moduleNames.has(e.getText()) ||
-      ECMA_GLOBAL_DATA.has(e.getText())
+      (ruleOn("ecma-global") && ECMA_GLOBAL_DATA.has(e.getText()))
     );
   if (Node.isPrefixUnaryExpression(e))
     return (
