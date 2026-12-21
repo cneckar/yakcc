@@ -1,0 +1,72 @@
+{
+  "pinned_on": "2026-12-21",
+  "note": "The fixed set of open component sources the later lookup searches, chosen and pinned before any session runs. Versions are exact npm versions from `npm view <pkg> version` on the pinned date. Nothing here was installed. The lookup may only use these sources, at these versions.",
+  "sources": [
+    {
+      "name": "Radix Primitives",
+      "kind": "npm",
+      "package": "radix-ui",
+      "version": "1.9.1",
+      "license": "MIT",
+      "repository": "https://github.com/radix-ui/primitives",
+      "why": "Unstyled accessible React primitives, widely used (and the base of shadcn/ui). The single radix-ui package re-exports every primitive (dialog, alert dialog, tabs, accordion, dropdown menu, tooltip, slider, switch, toast, radio group, ...)."
+    },
+    {
+      "name": "React Aria Components",
+      "kind": "npm",
+      "package": "react-aria-components",
+      "version": "1.23.0",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/adobe/react-spectrum",
+      "why": "Adobe's accessible unstyled components; the broadest coverage of the set, including table, combobox, listbox, tree, date picker and calendar, number field, slider, tag group and drop zone."
+    },
+    {
+      "name": "Headless UI",
+      "kind": "npm",
+      "package": "@headlessui/react",
+      "version": "2.2.10",
+      "license": "MIT",
+      "repository": "https://github.com/tailwindlabs/headlessui",
+      "why": "Tailwind Labs' unstyled components, widely used: dialog, menu, listbox, combobox, tabs, disclosure, switch, radio group."
+    },
+    {
+      "name": "Ariakit",
+      "kind": "npm",
+      "package": "@ariakit/react",
+      "version": "0.4.44",
+      "license": "MIT",
+      "repository": "https://github.com/ariakit/ariakit",
+      "why": "Low-level accessible primitives: dialog, menu, combobox, select, tabs, tooltip, disclosure, radio, checkbox."
+    },
+    {
+      "name": "Base UI",
+      "kind": "npm",
+      "package": "@base-ui/react",
+      "version": "1.10.0",
+      "license": "MIT",
+      "repository": "https://github.com/mui/base-ui",
+      "why": "MUI's unstyled component library, the successor of MUI Base (@mui/base is deprecated in its favour): dialog, menu, tabs, accordion, tooltip, slider, switch, number field, toast, combobox."
+    },
+    {
+      "name": "React DayPicker",
+      "kind": "npm",
+      "package": "react-day-picker",
+      "version": "10.0.3",
+      "license": "MIT",
+      "repository": "https://github.com/gpbl/react-day-picker",
+      "why": "The common calendar-grid date picker for React (also the calendar under shadcn/ui)."
+    },
+    {
+      "name": "shadcn/ui registry",
+      "kind": "git",
+      "repository": "https://github.com/shadcn-ui/ui",
+      "commit": "b37b8de86abf8da35698ac8a0249118959330ed6",
+      "license": "MIT",
+      "why": "Copy-in component source (built on Radix, react-day-picker and others) that many new React projects paste in; it is the form a session's own component would most often be replaced by. Commit is the tip of main on the pinned date (read with `git ls-remote`, as the GitHub API was not enabled for this repository in the pinning session); license read from LICENSE.md at that commit."
+    }
+  ],
+  "considered_and_left_out": [
+    { "package": "@mui/base", "version": "5.0.0-beta.70", "reason": "Deprecated on npm, replaced by @base-ui/react (included)." },
+    { "package": "@reach/dialog (Reach UI)", "version": "0.18.0", "reason": "Peer dependency is react ^16.8 || 17.x; the template uses React 19." }
+  ]
+}
