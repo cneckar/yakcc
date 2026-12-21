@@ -6180,8 +6180,18 @@ class Lifter {
       return value;
     }
     // `(0, () => ..)`: the function (or class), unnamed, as the TypeScript printer writes an anonymous one so
-    // that the const it initializes does not name it (#1370).
-    if (op === SyntaxKind.CommaToken && Node.isNumericLiteral(left)) {
+    // that the const it initializes does not name it (#1370). `(0 as any, () => ..)` too, as the strict
+    // emit writes it (#2348): an assertion does nothing at run time.
+    let zero: Node = left;
+    while (
+      Node.isParenthesizedExpression(zero) ||
+      Node.isAsExpression(zero) ||
+      Node.isTypeAssertion(zero) ||
+      Node.isNonNullExpression(zero) ||
+      Node.isSatisfiesExpression(zero)
+    )
+      zero = zero.getExpression();
+    if (op === SyntaxKind.CommaToken && Node.isNumericLiteral(zero)) {
       let right: Node = node.getRight();
       while (Node.isParenthesizedExpression(right)) right = right.getExpression();
       if (
