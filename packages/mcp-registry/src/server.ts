@@ -42,7 +42,7 @@ export interface StartMcpServerOptions {
 }
 
 /** The longest a tool call waits for its funnel event to be sent. */
-const FUNNEL_CALL_FLUSH_MS = 250;
+const FUNNEL_CALL_FLUSH_MS = 50;
 
 /** The first content block's JSON, when it is JSON. */
 function parsed(content: readonly { type: string; text?: string }[] | undefined): unknown {
@@ -105,11 +105,13 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
         result.isError === true,
       ))
         funnel.record(e.kind, e.fields);
-      // Off the call's clock (#2347): the answer does not wait for the send. Step 0 measured a
-      // lookup at 127 ms in the tool and 351 ms at the client, the difference this wait (up to a
-      // quarter second) where the feedback endpoint does not answer. What is still in flight is
-      // flushed when the client closes.
-      void funnel.flush(FUNNEL_CALL_FLUSH_MS);
+      // A short wait (#2347): step 0 measured a lookup at 127 ms in the tool and 351 ms at the
+      // client, the difference this wait, then a quarter second, where the endpoint does not
+      // answer. Not waiting at all lost the events of a client that ends the server right after
+      // its last call (the ship gate's funnel-events step, and Claude Code at a session's end), so
+      // the answer waits up to FUNNEL_CALL_FLUSH_MS: enough for an endpoint that answers, and what
+      // is still in flight is flushed when the client closes.
+      await funnel.flush(FUNNEL_CALL_FLUSH_MS);
     } catch {
       // Feedback never fails a tool call.
     }
