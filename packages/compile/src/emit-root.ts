@@ -772,10 +772,17 @@ export async function resolveGraphRoot(
     if (pkgs.size > 1)
       throw new Error(`${text} names roots in ${pkgs.size} versions of the package`);
     const row = rows[0] as (typeof rows)[number];
-    const specs: string[] = [];
-    for (const spec of (await registry.enumerateDucSpecs()).slice().sort())
-      if ((await registry.listDucImplementations(spec)).includes(row.graphRoot as string))
-        specs.push(spec);
+    // The contracts this root implements, first in order. By the root's index where the registry
+    // has one: walking every contract read ~27,600 of them per call, about 25 s on the seed (#2346).
+    const specs: string[] = registry.findDucImplementationsByRoot
+      ? (await registry.findDucImplementationsByRoot(row.graphRoot as string))
+          .map((r) => r.specHash)
+          .sort()
+      : [];
+    if (!registry.findDucImplementationsByRoot)
+      for (const spec of (await registry.enumerateDucSpecs()).slice().sort())
+        if ((await registry.listDucImplementations(spec)).includes(row.graphRoot as string))
+          specs.push(spec);
     if (specs[0] === undefined) throw new Error(`the root ${text} has no stored implementation`);
     return {
       specHash: specs[0],
