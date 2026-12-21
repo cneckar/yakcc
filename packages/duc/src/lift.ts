@@ -2929,6 +2929,11 @@ class Lifter {
       this.env.set(name, cell as ValueId);
     }
     const file = syntheticFile(t, "__try", source);
+    // A `super.name` in a block is the method's around the try (#2128): the block's closure is an
+    // arrow, which sees the method's `super` where it is written, inside that method.
+    const wrapperFn = file.getFunctions()[0];
+    if (wrapperFn !== undefined && owner !== undefined)
+      loweredTryOwner.set(wrapperFn.compilerNode, owner);
     // The return after the call is the try's returns: in a loop's body, an exit of the loop (#1330).
     return this.noteExits(
       file.getFunctions()[0]?.getBody()?.asKind(SyntaxKind.Block)?.getStatements()[0],
@@ -3441,7 +3446,7 @@ class Lifter {
         const op = up.getOperatorToken();
         if (op === SyntaxKind.PlusPlusToken || op === SyntaxKind.MinusMinusToken) return false;
       }
-      const owner = receiverOwner(k);
+      const owner = ownerThroughTries(k);
       if (
         !(
           Node.isMethodDeclaration(owner) ||
@@ -8594,6 +8599,20 @@ function heapSyntax(n: ts.Node, sf: SourceFile): boolean {
 }
 
 /** The function whose `this` a node sees: its nearest enclosing function that is not an arrow. */
+/**
+ * The function a lowered try statement was in, by the synthetic `__try` wrapper its blocks are
+ * lifted in (Lifter.lowerTry, #2128).
+ */
+const loweredTryOwner = new WeakMap<object, Node>();
+
+/** A keyword's owner (receiverOwner), seen through the wrappers of lowered try statements. */
+function ownerThroughTries(node: Node): Node | undefined {
+  let owner = receiverOwner(node);
+  while (owner !== undefined && loweredTryOwner.has(owner.compilerNode))
+    owner = loweredTryOwner.get(owner.compilerNode);
+  return owner;
+}
+
 function receiverOwner(node: Node): Node | undefined {
   for (let p = node.getParent(); p !== undefined; p = p.getParent()) {
     if (

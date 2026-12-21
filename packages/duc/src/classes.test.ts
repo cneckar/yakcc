@@ -96,6 +96,27 @@ describe("classes (#1276)", () => {
     expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
   });
 
+  it("super.x in a try's block or its catch lifts: the block's arrow sees the method's super (#2128)", async () => {
+    // less-loader's `WebpackFileManager.loadFile`: `await super.loadFile(…)` in a try, and
+    // `return super.loadFile(…)` in its catch. The try lowers to closures (lowerTry); each is an
+    // arrow written inside the method, so its `super` is the method's.
+    const src =
+      "export function f(k: number) { class B { m(x: number) { return x + 1; } async load(x: number) { if (x < 0) throw new Error('neg'); return x * 2; } } class W extends B { m(x: number) { try { if (x > 5) throw new Error('big'); return 0; } catch (e) { return super.m(x); } } async load(x: number) { let r; try { r = await super.load(x); } catch (e) { r = -1; } return r; } } const w = new W(); return Promise.all([w.m(k), w.load(k), w.load(-k)]); }";
+    const g = liftAtom(src);
+    expect(JSON.stringify(g)).not.toContain("Closure#");
+    const code = emitTypeScript(g);
+    expect(code).toContain("super.m(");
+    const { __yakccTry, __yakccTryAsync } = await import("./runtime.js");
+    const body = code.replace(/^import .*$/m, "").replace("export ", "");
+    const emitted = new Function("__yakccTry", "__yakccTryAsync", `${body}; return f;`)(
+      __yakccTry,
+      __yakccTryAsync,
+    ) as (k: number) => Promise<unknown>;
+    const plain = run(src.replace(/: number/g, "")) as (k: number) => Promise<unknown>;
+    for (const k of [3, 9]) expect(await emitted(k)).toEqual(await plain(k));
+    expect(await emitted(9)).toEqual([10, 18, -1]);
+  });
+
   it("super anywhere else stays opaque: a write through it, this before super(..)", () => {
     expect(
       opaque(
