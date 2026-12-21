@@ -1782,6 +1782,56 @@ const STEPS = [
     },
   },
   {
+    id: "emit-babel-preset",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a Babel-compiled package whose default export is an object literal of data (a preset's `{ plugins: [...] }`, reading an interop-required module) names it after its file, emits it, and gives the same value",
+    async run() {
+      const dir = join(project, "src-bpre");
+      const files = {
+        ...SOURCE_BABEL_DEFAULT,
+        "package.json": JSON.stringify({ name: "bpre", version: "1.0.0", main: "lib/preset.js" }),
+        "lib/preset.js": [
+          '"use strict";',
+          "exports.__esModule = true;",
+          'var _step = require("./step");',
+          "var _step2 = _interopRequireDefault(_step);",
+          "function _interopRequireDefault(obj) { return obj && obj.__esModule ? obj : { default: obj }; }",
+          "exports.default = { plugins: [_step2.default], env: { test: { plugins: [] } } };",
+          'module.exports = exports["default"];',
+          "",
+        ].join("\n"),
+      };
+      for (const [f, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), text);
+      }
+      const shaved = yakcc(["shave", "src-bpre", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "bpre@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib/preset.js#preset")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib/preset.js#preset" };
+      const out = join(project, "out-bpre");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.preset.plugins[0](21), JSON.stringify(m.preset.env));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === '42 {"test":{"plugins":[]}}',
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "shave-no-root-reason",
     part: 2,
     issue: 2128,

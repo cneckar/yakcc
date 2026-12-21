@@ -1917,6 +1917,20 @@ export function propertyRootSource(source: string, name: string): string | undef
   )
     return undefined;
   if (!Node.isIdentifier(lhs.getExpression())) return undefined;
+  // Babel's `exports.default = { … }` of plain properties (a preset), named after its file
+  // (NAMES_VERSION 6): the value, made as the module makes it.
+  if (
+    Node.isObjectLiteralExpression(rhs) &&
+    lhs.getName() === "default" &&
+    rhs
+      .getProperties()
+      .every(
+        (p) =>
+          (Node.isPropertyAssignment(p) && !Node.isComputedPropertyName(p.getNameNode())) ||
+          Node.isShorthandPropertyAssignment(p),
+      )
+  )
+    return `const ${name} = ${rhs.getText()};\n`;
   if (!Node.isFunctionExpression(rhs) && !Node.isArrowFunction(rhs)) return undefined;
   // `this` at the function's own level: a nested function's or class's is its own.
   let readsThis = false;

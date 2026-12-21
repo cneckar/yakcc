@@ -134,4 +134,17 @@ describe("propertyRootSource (#1832 item 4)", () => {
     );
     expect(propertyRootSource("exports.other = function () {};", "lib")).toBeUndefined();
   });
+
+  it("binds Babel's default export of a plain object literal under its file's name (#2128)", () => {
+    expect(propertyRootSource("exports.default = { presets: [a.default], x: 1 };", "lib")).toBe(
+      "const lib = { presets: [a.default], x: 1 };\n",
+    );
+    // A method, an accessor, a spread or a computed key: not plain, not this root.
+    expect(propertyRootSource("exports.default = { f() { return 1; } };", "lib")).toBeUndefined();
+    expect(
+      propertyRootSource("exports.default = { get g() { return 1; } };", "lib"),
+    ).toBeUndefined();
+    expect(propertyRootSource("exports.default = { ...o };", "lib")).toBeUndefined();
+    expect(propertyRootSource("exports.default = { [k]: 1 };", "lib")).toBeUndefined();
+  });
 });
