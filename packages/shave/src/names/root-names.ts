@@ -34,7 +34,7 @@ import { readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { ts } from "ts-morph";
-import { iifeModule } from "./umd.js";
+import { iifeModuleMapped } from "./umd.js";
 
 /**
  * The version of the naming rules, stamped on every record. 3 (#1806): Node built-ins count as
@@ -48,9 +48,11 @@ import { iifeModule } from "./umd.js";
  * and Babel's trailer `var _default = exports.default = loader` exports `loader`. 7 (#2128): Babel's
  * `exports.default = { … }` of plain data (a preset's `{ plugins: [...] }`) is a value named after
  * its file. 8 (#2128): a file that is one immediately called function (lodash's `(function () { …
- * }.call(this))`) is named as the module CommonJS runs, the function's statements.
+ * }.call(this))`) is named as the module CommonJS runs, the function's statements. 9 (#2348): one whose
+ * parameters receive arguments (ipaddr.js's `(function (root) { … }(this))`) too, each parameter
+ * declared first, its offsets mapped back to the file's.
  */
-export const NAMES_VERSION = 8;
+export const NAMES_VERSION = 9;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -162,6 +164,8 @@ type DefNode =
 interface ParsedFile {
   readonly file: string;
   readonly text: string;
+  /** How far `text` is ahead of the file's text (an IIFE's parameters declared first, #2348). */
+  readonly delta: number;
   readonly sf: ts.SourceFile;
   readonly defs: Map<string, DefNode>;
   readonly imports: Map<string, { spec: string; imported: string }>;
@@ -225,7 +229,9 @@ function parseFile(absPath: string, file: string): ParsedFile {
   // A file that is one immediately called function is read as its statements (#2128), the wrapper
   // blanked: each offset and line is the file's, as a root's source is a slice of the file.
   const raw = readFileSync(absPath, "utf8");
-  const text = (kind === ts.ScriptKind.JS ? iifeModule(raw) : undefined) ?? raw;
+  const iife = kind === ts.ScriptKind.JS ? iifeModuleMapped(raw) : undefined;
+  const text = iife?.text ?? raw;
+  const delta = iife?.delta ?? 0;
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true, kind);
   const defs = new Map<string, DefNode>();
   const imports = new Map<string, { spec: string; imported: string }>();
@@ -413,6 +419,7 @@ function parseFile(absPath: string, file: string): ParsedFile {
   return {
     file,
     text,
+    delta,
     sf,
     defs,
     imports,
@@ -868,8 +875,8 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         file: pf.file,
         name,
         line,
-        offset: anchor.getStart(pf.sf),
-        end: anchor.getEnd(),
+        offset: anchor.getStart(pf.sf) - pf.delta,
+        end: anchor.getEnd() - pf.delta,
         exported: top.exported,
         entryPath: path.length > 1 ? path.map((k) => split(k)[1]) : [],
         params: paramNames(fn),
@@ -920,8 +927,8 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         file: pf.file,
         name,
         line,
-        offset: anchor.getStart(pf.sf),
-        end: anchor.getEnd(),
+        offset: anchor.getStart(pf.sf) - pf.delta,
+        end: anchor.getEnd() - pf.delta,
         exported: true,
         entryPath: [],
         params: [],

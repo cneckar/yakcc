@@ -23,6 +23,7 @@
 // It stays online otherwise: npm packages, the seed registry and the embedding model are fetched.
 
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -37,7 +38,6 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { createHash } from "node:crypto";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
 import { constants, homedir, tmpdir } from "node:os";
@@ -1101,6 +1101,175 @@ function catalogOf(registry) {
   });
 }
 
+// Release exit criterion 4 (#2345, #2346): the lookup's latency, warm, on CI's runner, and the
+// first lookup after init. The needs are generic, written before any run, and are about how long a
+// lookup takes, not what it finds (relevance is measured with the starter pack, #2348). Bars fixed
+// in the plan: the compact lookup's p95 at most 300 ms over at least 200 calls; a lookup that runs
+// candidates at most 5 s p95 (p50 reported); the first lookup after init at most 5 s.
+const LOOKUP_NEEDS = [
+  [
+    "Check whether a string is a syntactically valid email address.",
+    [
+      [["a@b.co"], true],
+      [["nope"], false],
+    ],
+  ],
+  [
+    "Convert a string to a lowercase URL slug.",
+    [
+      [["Hello World"], "hello-world"],
+      [["A  b"], "a-b"],
+    ],
+  ],
+  [
+    "Parse a duration like 1h30m into milliseconds.",
+    [
+      [["1h"], 3600000],
+      [["30m"], 1800000],
+    ],
+  ],
+  [
+    "Compute the CRC32 checksum of a string.",
+    [
+      [["hello"], 907060870],
+      [[""], 0],
+    ],
+  ],
+  [
+    "Encode a string as base64url without padding.",
+    [
+      [["hi"], "aGk"],
+      [["?"], "Pw"],
+    ],
+  ],
+  [
+    "Compare two semantic version strings and return -1, 0 or 1.",
+    [
+      [["1.2.3", "1.2.4"], -1],
+      [["2.0.0", "2.0.0"], 0],
+    ],
+  ],
+  [
+    "Check whether an IPv4 address is inside a CIDR range.",
+    [
+      [["10.0.0.5", "10.0.0.0/8"], true],
+      [["11.0.0.1", "10.0.0.0/8"], false],
+    ],
+  ],
+  [
+    "Format a byte count as a human-readable size.",
+    [
+      [[1024], "1 KB"],
+      [[0], "0 B"],
+    ],
+  ],
+  [
+    "Parse a URL query string into an object of strings.",
+    [
+      [["a=1&b=2"], { a: "1", b: "2" }],
+      [[""], {}],
+    ],
+  ],
+  [
+    "Topologically sort a dependency graph given as an adjacency object.",
+    [
+      [[{ a: ["b"], b: [] }], ["b", "a"]],
+      [[{}], []],
+    ],
+  ],
+  [
+    "Deep-merge two plain objects.",
+    [
+      [[{ a: { x: 1 } }, { a: { y: 2 } }], { a: { x: 1, y: 2 } }],
+      [[{}, {}], {}],
+    ],
+  ],
+  [
+    "Check whether a string is a valid UUID.",
+    [
+      [["123e4567-e89b-12d3-a456-426614174000"], true],
+      [["x"], false],
+    ],
+  ],
+  [
+    "Convert a hex string to an array of bytes.",
+    [
+      [["ff00"], [255, 0]],
+      [[""], []],
+    ],
+  ],
+  [
+    "Compute the delay before retry n with exponential backoff from 100 ms, capped at 10 s.",
+    [
+      [[0], 100],
+      [[3], 800],
+    ],
+  ],
+  [
+    "Escape a string for safe inclusion in HTML text.",
+    [
+      [["<a>"], "&lt;a&gt;"],
+      [["x"], "x"],
+    ],
+  ],
+  [
+    "Split one CSV line with quoted fields into an array of strings.",
+    [
+      [['a,"b,c",d'], ["a", "b,c", "d"]],
+      [["x"], ["x"]],
+    ],
+  ],
+  [
+    "Match a file path against a glob pattern with * and **.",
+    [
+      [["src/a.ts", "src/*.ts"], true],
+      [["src/a/b.ts", "src/*.ts"], false],
+    ],
+  ],
+  [
+    "Compute the Levenshtein edit distance between two strings.",
+    [
+      [["kitten", "sitting"], 3],
+      [["", ""], 0],
+    ],
+  ],
+  [
+    "Check whether a five-field cron expression is valid.",
+    [
+      [["* * * * *"], true],
+      [["* *"], false],
+    ],
+  ],
+  [
+    "Compare two strings for equality in constant time.",
+    [
+      [["abc", "abc"], true],
+      [["abc", "abd"], false],
+    ],
+  ],
+].map(([need, ex]) => ({ need, examples: ex.map(([args, returns]) => ({ args, returns })) }));
+
+/** The project's MCP server, serving the lookup (the compact surface; #2347). */
+function lookupEntry() {
+  const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+  return entry && { ...entry, env: { ...(entry.env ?? {}), YAKCC_MCP_TOOLS: "compact" } };
+}
+
+/** One yakcc_lookup call through `request`, timed; throws on an error answer. */
+async function timedLookup(request, args) {
+  const t = performance.now();
+  const r = await request("tools/call", { name: "yakcc_lookup", arguments: args }, 300_000);
+  const ms = performance.now() - t;
+  if (r.error || r.result?.isError)
+    throw new Error(`yakcc_lookup: ${JSON.stringify(r.error ?? r.result).slice(0, 200)}`);
+  return ms;
+}
+
+const quantile = (xs, q) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)];
+};
+
 const STEPS = [
   {
     id: "install",
@@ -1343,6 +1512,48 @@ const STEPS = [
           detail: `${[entry.command, ...(entry.args ?? [])].join(" ")}: ${e.message}`,
         };
       }
+    },
+  },
+  {
+    id: "first-lookup",
+    part: 2,
+    issue: 2346,
+    needs: ["init"],
+    what: "The first lookup after `init`, in a new MCP server, answers within 5 s",
+    async run() {
+      const entry = lookupEntry();
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const { need, examples } = LOOKUP_NEEDS[0];
+      const ms = await mcpSession(entry, (request) => timedLookup(request, { need, examples }));
+      return { ok: ms <= 5_000, detail: `${(ms / 1000).toFixed(1)} s (bar 5 s)` };
+    },
+  },
+  {
+    id: "lookup-latency",
+    part: 2,
+    issue: 2346,
+    needs: ["init"],
+    what: "Warm, the compact lookup's p95 is at most 300 ms over 200 calls, and a lookup that runs candidates at most 5 s",
+    async run() {
+      const entry = lookupEntry();
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const { compact, running } = await mcpSession(entry, async (request) => {
+        // Warm: the index loaded, the model and the runner started.
+        for (const n of LOOKUP_NEEDS.slice(0, 3)) await timedLookup(request, n);
+        const compact = [];
+        for (let i = 0; i < 200; i++)
+          compact.push(await timedLookup(request, { need: LOOKUP_NEEDS[i % 20].need }));
+        const running = [];
+        for (let i = 0; i < 40; i++) running.push(await timedLookup(request, LOOKUP_NEEDS[i % 20]));
+        return { compact, running };
+      });
+      const c95 = quantile(compact, 0.95);
+      const r50 = quantile(running, 0.5);
+      const r95 = quantile(running, 0.95);
+      return {
+        ok: c95 <= 300 && r95 <= 5_000,
+        detail: `compact p50 ${quantile(compact, 0.5).toFixed(0)} ms, p95 ${c95.toFixed(0)} ms (bar 300, n 200); running p50 ${(r50 / 1000).toFixed(1)} s, p95 ${(r95 / 1000).toFixed(1)} s (bar 5 s, n 40)`,
+      };
     },
   },
   {
@@ -2448,6 +2659,55 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "3,6,15",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-iife-params",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of a file that is one immediately called function whose parameter receives an argument (ipaddr.js's `(function (root) { … }(this))`): its definitions are roots, the parameter is bound to the argument, and the emitted root returns what the package's does",
+    async run() {
+      const dir = join(project, "src-iifep");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "iifep", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "(function (root) {",
+          "  'use strict';",
+          "  function scale(x) { return x * root.factor; }",
+          "  module.exports = { scale: scale };",
+          "}({ factor: 3 }));",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-iifep", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "iifep@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib.js#scale")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib.js#scale" };
+      const out = join(project, "out-iifep");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scale(2));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "6",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },

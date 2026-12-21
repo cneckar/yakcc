@@ -200,7 +200,14 @@ What works today:
   `(function () { … })()`, lodash's `(function () { … }.call(this))`) is stored, and its roots named, as the function's statements,
   the wrapper blanked so each offset is the file's; one that reads its own `this`, `arguments` or
   `new.target`, returns, or declares `require`, `module`, `__filename` or `__dirname` (or `exports`
-  where something names it before its declaration) is stored as written (#2128, `NAMES_VERSION` 8). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
+  where something names it before its declaration) is stored as written (#2128, `NAMES_VERSION` 8).
+  One whose parameters receive arguments (ipaddr.js's `(function (root) { … }(this))`, utf8's
+  `(…(typeof exports === 'undefined' ? this.utf8 = {} : exports))`) is the same, after a
+  `var <parameter> = <argument>;` for each, a module-level `this` in an argument read as `exports`
+  (what it is under CommonJS) and the body's `'use strict'` kept first; the declarations share the
+  file's first line, so each line is the file's and root names map offsets back to it. An argument
+  holding a function or reading `arguments`, more arguments than parameters, or a parameter that is
+  not a plain name is refused (#2348, `NAMES_VERSION` 9). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
   the binding of its value, `const compareSync = function …`, unless it reads its own `this`.
   `collectClosure`
   reads the records (#1651): each `require` a module atom makes resolves, through its record, to

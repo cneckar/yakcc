@@ -9,6 +9,8 @@
   "seed-has-graphs": 0,
   "seed-has-catalog": 212,
   "mcp-starts": 1,
+  "first-lookup": 10,
+  "lookup-latency": 240,
   "prompt-in-project": 0,
   "shave-ts": 3,
   "query-finds-shaved": 1,
