@@ -161,6 +161,7 @@ export { LlvmEmitError, emitLlvm } from "./emit-llvm.js";
 export type { ObjectOptions } from "./native.js";
 export {
   NATIVE_TARGETS,
+  NOLIBC_CFLAGS,
   NativeToolError,
   RUNTIME_SOURCE,
   compileObject,
