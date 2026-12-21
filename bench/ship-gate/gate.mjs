@@ -37,6 +37,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
 import { constants, homedir, tmpdir } from "node:os";
@@ -522,6 +523,22 @@ export function otherKeys(o: { id: number; [k: string]: unknown }): string {
   const { id, ...rest } = o;
   return Object.keys(rest).sort().join(",") + ":" + id;
 }
+`;
+
+// A CommonJS module whose function reads module bindings and a caught value: what `tsc --strict`
+// cannot type without help (#2348).
+const SOURCE_STRICT = `var second = 1000;
+var minute = second * 60;
+function toMillis(text) {
+  try {
+    var n = parseFloat(text);
+    if (text.endsWith("m")) return n * minute;
+    return n * second;
+  } catch (e) {
+    return e.message;
+  }
+}
+module.exports = { toMillis };
 `;
 
 // A Babel module whose general path reads a table module that the bound path never reaches.
@@ -1591,6 +1608,124 @@ const STEPS = [
     },
   },
   {
+    id: "emit-ts-strict",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc emit --target ts --strict` writes TypeScript that `tsc --strict` accepts (what the checker cannot type given `any`), with no import, the same bytes twice, and it runs",
+    async run() {
+      const dir = join(project, "src-strict");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "units.js"), SOURCE_STRICT);
+      const shaved = yakcc(["shave", "src-strict", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-strict", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "toMillis")?.graphRoot;
+      if (!root) return { ok: false, detail: "toMillis has no root" };
+      const texts = [];
+      for (const side of ["a", "b"]) {
+        const out = join(project, `out-strict-${side}`);
+        const emitted = yakcc(["emit", root, "--target", "ts", "--strict", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+        texts.push(readFileSync(join(out, "closure.ts"), "utf8"));
+      }
+      if (texts[0] !== texts[1]) return { ok: false, detail: "two emits of one root differ" };
+      if (/^import\s/m.test(texts[0]))
+        return { ok: false, detail: `imports ${/^import.*$/m.exec(texts[0])?.[0]}` };
+      // TypeScript's own checker, as the installed package has it, with every strict option.
+      const require = createRequire(join(project, "package.json"));
+      const { Project, ts } = require("ts-morph");
+      const checker = new Project({
+        useInMemoryFileSystem: true,
+        compilerOptions: {
+          strict: true,
+          target: ts.ScriptTarget.ES2022,
+          module: ts.ModuleKind.ES2022,
+          lib: ["lib.es2022.d.ts"],
+          noEmit: true,
+        },
+      });
+      const errors = checker
+        .createSourceFile("closure.ts", texts[0])
+        .getPreEmitDiagnostics()
+        .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error);
+      if (errors.length > 0)
+        return {
+          ok: false,
+          detail: `tsc --strict: ${errors.length} error(s), first TS${errors[0].getCode()}`,
+        };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(project, "out-strict-a", "closure.ts")}`)}); console.log(m.toMillis("2m"), m.toMillis("3"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "120000 3000",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-ts-provenance",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc emit --target ts` heads the module with the root's content hashes, its contract in one line and its verification status, and records it in `yakcc.lock.json` by hash; both are the same bytes on a second emit",
+    async run() {
+      const dir = join(project, "src-provenance");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "units.js"), SOURCE_STRICT);
+      const shaved = yakcc(["shave", "src-provenance", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-provenance", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const row = rows.find((r) => r.name === "toMillis");
+      if (!row?.graphRoot) return { ok: false, detail: "toMillis has no root" };
+      const out = join(project, "out-provenance");
+      const files = [];
+      for (let i = 0; i < 2; i++) {
+        const emitted = yakcc(["emit", row.graphRoot, "--target", "ts", "--strict", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+        files.push([
+          readFileSync(join(out, "closure.ts"), "utf8"),
+          readFileSync(join(out, "yakcc.lock.json"), "utf8"),
+        ]);
+      }
+      if (files[0][0] !== files[1][0] || files[0][1] !== files[1][1])
+        return { ok: false, detail: "a second emit differs" };
+      const [text, lockText] = files[0];
+      const head = text.slice(0, text.indexOf("\n\n"));
+      const missing = [
+        [row.graphRoot, "the graph root"],
+        ["toMillis(", "the contract line"],
+        ["verification:", "the verification status"],
+        [`yakcc emit ${row.graphRoot} --target ts --strict`, "how to regenerate it"],
+      ].find(([needle]) => !head.includes(needle));
+      if (missing) return { ok: false, detail: `the header lacks ${missing[1]}` };
+      let lock;
+      try {
+        lock = JSON.parse(lockText);
+      } catch {
+        return { ok: false, detail: "yakcc.lock.json is not JSON" };
+      }
+      const entry = lock.files?.["closure.ts"];
+      const sha = createHash("sha256").update(text).digest("hex");
+      return {
+        ok: entry?.sha256 === sha && entry.roots?.[0]?.graphRoot === row.graphRoot,
+        detail: entry ? `locked ${entry.sha256.slice(0, 12)} (file ${sha.slice(0, 12)})` : "no lock entry",
+      };
+    },
+  },
+  {
     id: "emit-ts-one-scope",
     part: 2,
     issue: 2124,
@@ -2031,6 +2166,64 @@ const STEPS = [
       );
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "k0,k1,k2",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-try-continue-switch",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function whose `catch` continues its loop from inside a `switch` case (minimatch's `case ']': try { RegExp(…) } catch (er) { …; continue }`): the emit is not refused for an opaque try, and the function returns what the package's does",
+    async run() {
+      const dir = join(project, "src-tcs");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "tcs", version: "1.0.0", main: "classes.js" }),
+      );
+      writeFileSync(
+        join(dir, "classes.js"),
+        [
+          "exports.classes = function classes(s) {",
+          "  var re = '';",
+          "  for (var i = 0; i < s.length; i++) {",
+          "    var c = s[i];",
+          "    switch (c) {",
+          "      case ']':",
+          "        try { RegExp('[' + s.slice(0, i) + ']'); } catch (er) { re += '!'; continue; }",
+          "        re += c;",
+          "        break;",
+          "      default:",
+          "        re += c;",
+          "    }",
+          "  }",
+          "  return re;",
+          "};",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-tcs", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "tcs@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "classes.js#classes")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root classes.js#classes" };
+      const out = join(project, "out-tcs");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(JSON.stringify([m.classes("z-a]x"), m.classes("ab]")]));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === '["z-a!x","ab]"]',
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },

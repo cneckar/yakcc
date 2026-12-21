@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Tool: yakcc_lookup — one compact lookup (#2347, track B of the release plan #2345).
+ *
+ * @decision DEC-MCP-LOOKUP-001
+ * @title One call that an agent can commit after, in a few hundred tokens
+ * @status decided (lane:reuse; design approved on #2347, 12-21 18:30)
+ * @rationale
+ *   yakcc_find_modules answers with JSON of up to ~1.2k tokens and, with examples, runs every
+ *   recalled candidate (20 to 35 s in step 0's measurement). The agent needs less: for each
+ *   candidate its signature, what it touches, its property-test status and how it did on the
+ *   examples, and one decision. This tool is find_modules' search and decision underneath, with:
+ *   - a compact text answer, one short card per candidate (aim: ≤ 60 tokens a card);
+ *   - a hard time budget on running (YAKCC_LOOKUP_BUDGET_MS, default 4000): candidates are run
+ *     in rank order until it runs out, the rest listed as `not run`, never as failed; a "none"
+ *     with unrun candidates is not a none (it reads `unread`);
+ *   - a fast arm (YAKCC_LOOKUP_MODE=fast, the steward's measured alternative): retrieval and the
+ *     static fit of each candidate's declared parameters to the examples, nothing run. It says
+ *     `none` when no candidate's parameters admit the examples, and `unread` otherwise: with no
+ *     property tests stored to check against, a fitting signature alone never decides a reuse.
+ *   A retrieval score never decides (B12 AUROC 0.64; the hook's 0.78).
+ */
+
+import { type ModuleEntry, hostLine } from "@yakcc/discovery-search";
+import type { HttpClient } from "../http-client.js";
+import {
+  type ModuleExample,
+  type ModuleToolDeps,
+  defaultModuleDeps,
+  kindsAdmit,
+  makeFindModulesTool,
+  rootSignature,
+} from "./modules.js";
+import type { MCPContent, ToolModule } from "./types.js";
+
+/** The running budget, in milliseconds, unless YAKCC_LOOKUP_BUDGET_MS says otherwise. */
+export const LOOKUP_BUDGET_MS = 4_000;
+
+/** The longest a card's one-line description is, in characters. */
+const SAYS_CHARS = 140;
+
+type Mode = "run" | "fast";
+
+/** The arm from the environment: `fast` only when asked for (the steward, 12-21 18:30). */
+export function lookupMode(env: NodeJS.ProcessEnv = process.env): Mode {
+  return env.YAKCC_LOOKUP_MODE === "fast" ? "fast" : "run";
+}
+
+function budgetFrom(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.YAKCC_LOOKUP_BUDGET_MS);
+  return Number.isFinite(n) && n > 0 ? n : LOOKUP_BUDGET_MS;
+}
+
+/** What a candidate reaches, in a few words: `pure`, or its host line. Unknown: `?`. */
+export function reachLabel(e: ModuleEntry | undefined): string {
+  const host = e === undefined ? null : hostLine(e);
+  if (host === null) return "?";
+  return /^no host APIs\b/.test(host) ? host.replace(/^no host APIs/, "pure") : host;
+}
+
+/** A card's first line from the index text: "pkg › name(params) → result". */
+function headOf(text: string): { head: string; says: string } {
+  const lines = text.split("\n");
+  const head = (lines[0] ?? "").replace(/\s*\[entry\]\s*$/, "").trim();
+  const raw = (lines[1] ?? "").trim();
+  const firstSentence = /^(.+?[.!?])(\s|$)/.exec(raw)?.[1] ?? raw;
+  const says =
+    firstSentence.length > SAYS_CHARS
+      ? `${firstSentence.slice(0, SAYS_CHARS - 1)}…`
+      : firstSentence;
+  return { head, says };
+}
+
+/** The property-test status the index carries for an entry, when it carries one. */
+export function testsLabel(e: ModuleEntry | undefined): string {
+  const t = (e as { propertyTests?: { count: number; passed: boolean } } | undefined)
+    ?.propertyTests;
+  if (t === undefined || t.count === 0) return "property tests: none";
+  return `property tests: ${t.count} ${t.passed ? "pass" : "FAIL"}`;
+}
+
+interface Run {
+  readonly executable: boolean;
+  readonly passed?: number;
+  readonly total?: number;
+  readonly reason?: string;
+  readonly notRun?: true;
+  readonly adapter?: string;
+}
+
+function runLabel(r: Run | undefined, fits: boolean | undefined): string | undefined {
+  if (r === undefined)
+    return fits === undefined
+      ? undefined
+      : fits
+        ? "fits your examples' types"
+        : "does not fit your examples' types";
+  if (r.notRun) return "not run (time budget)";
+  if (!r.executable) return `could not run: ${(r.reason ?? "").slice(0, 100)}`;
+  return `passes ${r.passed}/${r.total} of your examples${r.adapter !== undefined ? ` behind ${r.adapter}` : ""}`;
+}
+
+/** One candidate's card: three or four short lines. */
+export function card(
+  n: number,
+  c: { id: string; module: string; closureTokens: number; examples?: Run },
+  entry: ModuleEntry | undefined,
+  fits?: boolean,
+): string {
+  const { head, says } = headOf(c.module);
+  const lines = Math.max(1, Math.round((c.closureTokens * 4) / 35));
+  const out = [`${n}. ${head}   [${reachLabel(entry)}]   ${testsLabel(entry)}   ~${lines} lines`];
+  if (says) out.push(`   ${says}`);
+  const ran = runLabel(c.examples, fits);
+  if (ran !== undefined) out.push(`   ${ran}`);
+  out.push(`   id: ${c.id}`);
+  return out.join("\n");
+}
+
+const DECISION_WORD: Record<string, string> = {
+  reuse: "reuse",
+  ambiguous: "ambiguous",
+  none: "none",
+  unverified: "unread",
+};
+
+/**
+ * The answer. It opens with "Decision" (a capital letter, so the server never reads it as an
+ * error code) and carries find_modules' own result, unserialized, for the funnel (#2029).
+ */
+function answer(textOut: string, inner: unknown): MCPContent[] {
+  const block: MCPContent = { type: "text", text: textOut };
+  Object.defineProperty(block, "funnel", { value: inner, enumerable: false });
+  return [block];
+}
+
+export function makeLookupTool(
+  deps: ModuleToolDeps = defaultModuleDeps,
+  env: NodeJS.ProcessEnv = process.env,
+): ToolModule {
+  const find = makeFindModulesTool(deps);
+  return {
+    name: "yakcc_lookup",
+    description:
+      "Call once before writing a generic function of more than about 15 lines: a standard, a format, a parser, a hash, or an algorithm with many rules. Not for this project's own logic, and not for code you can write correctly in 15 lines. Give the need in a sentence and two or more example calls taken from the task; each candidate is run on them. The answer says reuse (fetch it with yakcc_get_module), none (write it yourself and do not search again), ambiguous (add an example that tells them apart), or unread (decide from the cards).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        need: {
+          type: "string",
+          description:
+            "What the code must do, in one or two sentences: inputs, output, the behavior that matters.",
+        },
+        examples: {
+          type: "array",
+          maxItems: 20,
+          description:
+            'Example calls from the task: { "args": [...], "returns": value } or { "args": [...], "throws": true }.',
+        },
+        postconditions: {
+          type: "array",
+          maxItems: 10,
+          items: { type: "string" },
+          description: "Optional (out, ...args) => boolean checks for what a value cannot say.",
+        },
+        k: { type: "number", description: "How many candidates (1-10, default 5)." },
+      },
+      required: ["need"],
+    },
+    async handler(args: unknown, http: HttpClient): Promise<MCPContent[]> {
+      const a = (args ?? {}) as Record<string, unknown>;
+      const need = typeof a.need === "string" ? a.need : "";
+      const examples = Array.isArray(a.examples) ? (a.examples as ModuleExample[]) : [];
+      const posts = Array.isArray(a.postconditions) ? (a.postconditions as string[]) : [];
+      const k = typeof a.k === "number" ? a.k : undefined;
+      const mode = lookupMode(env);
+      const running = mode === "run" && examples.length > 0;
+      const started = Date.now();
+      const innerArgs: Record<string, unknown> = running
+        ? {
+            ...(posts.length > 0
+              ? { spec: { need, examples, postconditions: posts } }
+              : { need, examples }),
+            budgetMs: budgetFrom(env),
+          }
+        : { need };
+      if (k !== undefined) innerArgs.k = k;
+      const r = await find.handler(innerArgs, http);
+      const raw = (r[0] as MCPContent | undefined)?.text ?? "";
+      let inner: Record<string, unknown>;
+      try {
+        inner = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        return r;
+      }
+      if (typeof inner.error === "string") return r;
+      const candidates = (Array.isArray(inner.candidates) ? inner.candidates : []) as {
+        id: string;
+        module: string;
+        closureTokens: number;
+        examples?: Run;
+      }[];
+      let byId = new Map<string, ModuleEntry>();
+      try {
+        const index = await deps.loadIndex(http);
+        byId = new Map(index.entries.map((e) => [e.id, e]));
+        if (!running && examples.length > 0) {
+          // The fast arm's static fit: declared parameter kinds against the examples' arguments.
+          const fitted: { c: (typeof candidates)[number]; fits: boolean }[] = [];
+          for (const c of candidates) {
+            const e = byId.get(c.id);
+            const own = e === undefined ? undefined : index.sources[e.closure[0] as string];
+            const sig =
+              own === undefined || e === undefined
+                ? null
+                : await rootSignature(own, e.name).catch(() => null);
+            // A value, not a function, never fits; a root whose parameters cannot be read might.
+            const isValue = /\(a value\)/.test(c.module.split("\n")[0] ?? "");
+            fitted.push({
+              c,
+              fits: isValue ? false : sig === null ? true : kindsAdmit(sig, examples),
+            });
+          }
+          const fitting = fitted.filter((f) => f.fits);
+          const decision = fitting.length === 0 ? "none" : "unread";
+          const shown = decision === "none" ? fitted.slice(0, 2) : fitting;
+          const body = shown.map((f, i) => card(i + 1, f.c, byId.get(f.c.id), f.fits));
+          const head =
+            decision === "none"
+              ? `Decision — none: no candidate's declared parameters admit your examples' arguments. Write it yourself, starting with // yakcc: NONE <reason>. Nearest:`
+              : `Decision — unread: ${fitting.length} candidate${fitting.length === 1 ? "" : "s"} fit your examples' types; nothing was run. Reuse one only if its card states your need.`;
+          return answer([head, ...body, `(${Date.now() - started} ms)`].join("\n"), {
+            ...inner,
+            decision: decision === "unread" ? "unverified" : "none",
+          });
+        }
+      } catch {
+        // Cards without what the index adds (reach, tests) are still cards.
+      }
+      const decision = typeof inner.decision === "string" ? inner.decision : "unverified";
+      const word = DECISION_WORD[decision] ?? decision;
+      const why = typeof inner.why === "string" ? inner.why : "";
+      const fetch = typeof inner.fetch === "string" ? inner.fetch : undefined;
+      const lead =
+        word === "reuse"
+          ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
+          : word === "none"
+            ? `Decision — none: ${why}. Write it yourself, starting with // yakcc: NONE <reason>. Do not search again with a broader need.`
+            : word === "ambiguous"
+              ? `Decision — ambiguous: ${why}`
+              : examples.length === 0
+                ? "Decision — unread: no examples, so nothing was run. Reuse a candidate only if its card states your need; or call again with two example calls."
+                : `Decision — unread: ${why}`;
+      const shownCards = (word === "reuse" ? candidates.slice(0, 3) : candidates).map((c, i) =>
+        card(i + 1, c, byId.get(c.id)),
+      );
+      const extra: string[] = [];
+      const ask = inner.ask as { distinguish?: unknown } | undefined;
+      if (word === "ambiguous" && ask?.distinguish !== undefined)
+        extra.push(`They differ on: ${JSON.stringify(ask.distinguish).slice(0, 600)}`);
+      if (typeof inner.suspect === "string") extra.push(inner.suspect);
+      return answer(
+        [lead, ...shownCards, ...extra, `(${Date.now() - started} ms)`].join("\n"),
+        inner,
+      );
+    },
+  };
+}
+
+export const lookupTool = makeLookupTool();

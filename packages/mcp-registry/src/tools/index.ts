@@ -23,6 +23,7 @@ import { getProvenance } from "./get-provenance.js";
 import { getShaveStatus } from "./get-shave-status.js";
 import { getSpec } from "./get-spec.js";
 import { listSpecs } from "./list-specs.js";
+import { lookupTool } from "./lookup.js";
 import { findModulesTool, getModuleTool } from "./modules.js";
 import { referenceTool } from "./reference.js";
 import { requestShave } from "./request-shave.js";
@@ -43,6 +44,7 @@ export { getProvenance } from "./get-provenance.js";
 export { getShaveStatus } from "./get-shave-status.js";
 export { getSpec } from "./get-spec.js";
 export { listSpecs } from "./list-specs.js";
+export { LOOKUP_BUDGET_MS, lookupMode, lookupTool, makeLookupTool } from "./lookup.js";
 export {
   findModulesTool,
   getModuleTool,
@@ -64,8 +66,11 @@ export type { ToolModule } from "./types.js";
  * referenceTool added per wi-1047 (DEC-COMPOSE-BY-REF-REFERENCE-TOOL-001).
  * findModulesTool and getModuleTool added by lane:reuse (DEC-MCP-MODULES-001).
  * checkDuplicatesTool added by lane:reuse (DEC-MCP-CHECK-DUPLICATES-001).
+ * lookupTool added by lane:reuse (DEC-MCP-LOOKUP-001, #2347); what is listed by default is
+ * tool-list.ts's DEFAULT_TOOLS.
  */
 export const TOOLS: ToolModule[] = [
+  lookupTool,
   resolveTool,
   compileTool,
   referenceTool,

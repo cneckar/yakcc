@@ -39,7 +39,7 @@ export interface AdviceInput {
   readonly code: string;
   /** The registry's lexical lookup; undefined when there is no registry. */
   readonly lookup?: (query: string, limit: number) => Promise<readonly AdviceCandidate[]>;
-  /** Whether the session already searched (a yakcc_find_modules or yakcc_resolve call). */
+  /** Whether the session already searched (a yakcc_lookup, yakcc_find_modules or yakcc_resolve call). */
   readonly searched: boolean;
   /** Whether the hook already advised this session to search. */
   readonly advisedUnsearched: boolean;
@@ -121,7 +121,7 @@ export async function adviseForEmission(input: AdviceInput): Promise<Advice | un
  */
 export function transcriptShowsSearch(text: string): boolean {
   return (
-    /"name"\s*:\s*"[^"]*yakcc_(?:find_modules|resolve)"/.test(text) ||
+    /"name"\s*:\s*"[^"]*yakcc_(?:lookup|find_modules|resolve)"/.test(text) ||
     text.includes(PROMPT_CONTEXT_MARKER)
   );
 }
