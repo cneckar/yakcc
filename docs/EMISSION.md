@@ -197,7 +197,8 @@ What works today:
   `require` shared by every module and a getter only for a name read from outside it (#1958); a
   module's own top-level `var exports` or `var module` is the wrapper's binding, as in Node, so
   `var exports = module.exports = f` writes its exports (#2128, ship gate `emit-var-exports`); a
-  module declaring `require`, or `module` or `exports` any other way, is refused. So is an atom or module that reads `__dirname` or `__filename` (#2128, ship gate
+  module declaring `require` is refused (`let` or `const` of `module` or `exports` is a syntax error
+  in Node, so no package has one). So is an atom or module that reads `__dirname` or `__filename` (#2128, ship gate
   `emit-refuses-dirname`): those are the source file's directory and path, which the emitted module
   is not (eslint-plugin-jest lists its rules directory at load). A module stored as its top-level statements (`YAKCC_SPLIT_MODULES=1`, #1958) is
   sliced: the closure keeps, of each such module it reaches, every statement with an effect
