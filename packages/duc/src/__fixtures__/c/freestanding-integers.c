@@ -291,3 +291,14 @@ unsigned counted_down(int n) {
   for (char *p = head; p != 0; p = *(char **)p) k++;
   return k * 1000u + b;
 }
+// Signed counters stepped by one under a bound of the same kind (fmod's exponent counted down to
+// the divisor's, a loop's `int` index counted up): each step an `add nsw` of the counter, as
+// clang's, not a sign extension of the truncated sum.
+int stepped_counters(int ex, int ey) {
+  unsigned acc = 0;
+  ex &= 63;
+  ey = (ey & 31) - 8;
+  for (; ex > ey; ex--) acc = acc * 3u + (unsigned)ex;
+  for (int i = ey; i < ex + 4; i++) acc ^= (unsigned)i << (i & 7);
+  return (int)acc + ex;
+}
