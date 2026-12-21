@@ -267,6 +267,13 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   so `json_ws`'s test of four characters was half a switch and a frozen `and`; of selects it is one
   switch and a bit test, as clang's. Where a join's value is the branch's own condition, the side
   stores the constant it is there (`false` where `a` does not hold), so the next test threads.
+- **ToInt32 branches to its slow arm.** `__ykc_toint64` is the conversion where the number is
+  below 2^63 and its bits' arithmetic otherwise, as a branch, not both computed and one selected:
+  `(int32_t)d`, raised as `d | 0`, costs the conversion alone in `number_to_string`.
+- **A uint64_t made a number is `uitofp`.** `__ykBigToF64` of a value held as its `i64` and
+  zero-extended (a `uint64_t`, an address) is the hardware's unsigned conversion, which rounds as
+  `Number()` of the BigInt does, not the 128-bit integer's conversion in software: `v8p`'s address
+  made a number, in `key_hash`'s call of V8's hasher.
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.

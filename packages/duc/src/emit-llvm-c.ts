@@ -774,7 +774,8 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
  * The integer helpers, written out: a native libm is no part of a freestanding program (`frem`,
  * `llvm.trunc` and `llvm.floor` can be calls of it).
  * - `__ykc_toint64`: a double's integer part modulo 2^64 (NaN and the infinities 0), from its bits
- *   where it is 2^63 or more;
+ *   where it is 2^63 or more, a branch to that from the conversion (not both computed and one
+ *   selected: `(int32_t)d` of a number below 2^31, raised as `d | 0`, is the conversion alone);
  * - `__ykc_toint32`: ToInt32 (ECMA-262 7.1.6), the same modulo 2^32;
  * - `__ykc_trunc`, `__ykc_floor`: Math.trunc and Math.floor, -0 and NaN kept.
  */
@@ -782,7 +783,11 @@ const HELPERS = [
   "define internal i64 @__ykc_toint64(double %x) alwaysinline nounwind {",
   "  %a = call double @llvm.fabs.f64(double %x)",
   "  %small = fcmp olt double %a, 0x43E0000000000000",
+  "  br i1 %small, label %fast, label %slow",
+  "fast:",
   "  %s = fptosi double %x to i64",
+  "  br label %done",
+  "slow:",
   "  %b = bitcast double %x to i64",
   "  %e0 = lshr i64 %b, 52",
   "  %e = and i64 %e0, 2047",
@@ -796,7 +801,9 @@ const HELPERS = [
   "  %neg = icmp slt i64 %b, 0",
   "  %nv = sub i64 0, %v",
   "  %l = select i1 %neg, i64 %nv, i64 %v",
-  "  %r = select i1 %small, i64 %s, i64 %l",
+  "  br label %done",
+  "done:",
+  "  %r = phi i64 [ %s, %fast ], [ %l, %slow ]",
   "  ret i64 %r",
   "}",
   "define internal i32 @__ykc_toint32(double %x) alwaysinline nounwind {",
@@ -2176,6 +2183,10 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       case "__ykBigToF64":
         if (bitsOfValue(a(0)) <= 64)
           set(o, op(`sitofp i64 ${op(`trunc i128 ${operand(a(0), "i128")} to i64`)} to double`));
+        else if (narrowOf(resolve(a(0))) === "zext")
+          // A uint64_t held as its i64: the hardware's unsigned conversion, which rounds to
+          // nearest, ties to even, as Number() of the BigInt does.
+          set(o, op(`uitofp i64 ${op(`trunc i128 ${operand(a(0), "i128")} to i64`)} to double`));
         else set(o, op(`call double @__ykc_bigtof64(i128 ${exact(a(0), "Number()")})`));
         return;
       case "__ykBigToU32":

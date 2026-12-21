@@ -307,6 +307,13 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(fn("first_of")).toMatch(/add nuw nsw i64 %\w+, 1\n/);
     // (`a && b` of comparisons is a select of `b`, as clang's, not a branch around it and a join.)
     expect(fn("skip_spaces")).toMatch(/select i1 %\w+, i1 %\w+, i1 false/);
+    // (A uint64_t made a number is `uitofp`, not a 128-bit integer's software conversion.)
+    expect(fn("addr_number")).toMatch(/uitofp i64/);
+    expect(fn("addr_number")).not.toMatch(/__ykc_bigtof64/);
+    // (ToInt32 branches to its bits' arithmetic past 2^63, not computing it for every number.)
+    expect(d.m.ir).toMatch(
+      /@__ykc_toint64\(double %x\)[^}]*br i1 %small, label %fast, label %slow/,
+    );
     expect(fn("tables")).toMatch(/load i32, ptr/);
     expect(fn("tables")).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|alloca \[/);
     expect(d.calls).toBeGreaterThan(0);
