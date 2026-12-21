@@ -2498,6 +2498,52 @@ const STEPS = [
     },
   },
   {
+    id: "emit-shadowed-global",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function that reads module bindings named like platform globals (`var self = …`, `var global = …`): the emitted root reads the module's bindings, not the globals, and returns what the package's does",
+    async run() {
+      const dir = join(project, "src-amb");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "amb", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "var self = { prefix: 'mod:' };",
+          "var global = { count: 2 };",
+          "exports.tag = function tag(x) { return self.prefix + x + '#' + global.count; };",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-amb", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "amb@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib.js#tag")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib.js#tag" };
+      const out = join(project, "out-amb");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.tag("x"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "mod:x#2",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,

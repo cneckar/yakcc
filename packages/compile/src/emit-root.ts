@@ -711,12 +711,18 @@ function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
   if (bytes === null) return undefined;
   try {
     const spec = JSON.parse(new TextDecoder().decode(bytes)) as {
-      inputs?: { type?: string }[];
+      inputs?: { name?: string; type?: string }[];
       outputs?: { type?: string }[];
     };
     const inputs = (spec.inputs ?? []).map((i) => i.type ?? "unknown");
+    // The parameters' names, which the TypeScript emitter writes them by (#2348).
+    const names = (spec.inputs ?? []).map((i) => i.name);
     const output = spec.outputs?.[0]?.type;
-    return output !== undefined ? { inputs, output } : { inputs };
+    return {
+      inputs,
+      ...(output !== undefined ? { output } : {}),
+      ...(names.some((n) => n !== undefined) ? { names } : {}),
+    };
   } catch {
     return undefined;
   }

@@ -206,3 +206,27 @@ describe("the npm closure's last round trips (#1368)", () => {
     expect(run(code, [[1, 3, 2]])).toBe(runSource(source, [[1, 3, 2]]));
   });
 });
+
+describe("parameters by their contract's names (#2348)", () => {
+  const signature = (...names: string[]) => ({ inputs: names.map(() => "unknown"), names });
+
+  it("writes each parameter by the name the contract gives it, and lifts to the same graph", () => {
+    const g = liftAtom(
+      "function f(count, label) { const g = (n) => n + count; return label + g(2); }",
+    );
+    const code = emitTypeScript(g, signature("count", "label"));
+    expect(code).toContain("f(count: unknown, label: unknown)");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(run(code.replace(/: unknown/g, ""), [1, "x"])).toBe("x3");
+  });
+
+  it("without a contract, or where its name would hide a name the body reads, keeps the emitter's", () => {
+    // Names come from the contract, which a mirror holds, not the source text, which it does not.
+    expect(emitTypeScript(liftAtom("function f(count) { return count; }"))).not.toContain("count");
+    // `t` would hide the free `t` the function reads.
+    const g = liftAtom("function f(a, t) { return a + t + globalThis.t; }");
+    const free = liftAtom("function f(a, b) { return a + b + t; }");
+    expect(emitTypeScript(free, signature("a", "t"))).not.toMatch(/\bt: unknown/);
+    expect(emitTypeScript(g, signature("a", "t"))).toContain("a: unknown, t: unknown");
+  });
+});
