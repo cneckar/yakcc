@@ -17,15 +17,15 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from "nod
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cliDir = resolve(here, "..", "..", "packages", "cli");
 const require = createRequire(join(cliDir, "package.json"));
-const { Client } = await import(require.resolve("@modelcontextprotocol/sdk/client/index.js"));
-const { StdioClientTransport } = await import(
-  require.resolve("@modelcontextprotocol/sdk/client/stdio.js")
-);
+// import() takes a URL: a Windows path (`D:\\...`) reads as the scheme `d:` (#2346).
+const load = (spec) => import(pathToFileURL(require.resolve(spec)).href);
+const { Client } = await load("@modelcontextprotocol/sdk/client/index.js");
+const { StdioClientTransport } = await load("@modelcontextprotocol/sdk/client/stdio.js");
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-packed-"));
 const project = join(work, "project");
@@ -35,8 +35,17 @@ mkdirSync(join(home, ".claude"), { recursive: true });
 // A fresh install fetches its embedding model once (seed); the MCP client is air-gapped so that
 // yakcc_resolve answers from the project's registry alone, not the commons.
 const env = { ...process.env, HOME: home, USERPROFILE: home };
+// On Windows npm and npx are .cmd shims, which only a shell runs (the macOS, Linux and Windows
+// jobs all run this, #2346).
 const run = (cmd, args, opts = {}) =>
-  execFileSync(cmd, args, { cwd: project, env, encoding: "utf8", stdio: "pipe", ...opts });
+  execFileSync(cmd, args, {
+    cwd: project,
+    env,
+    encoding: "utf8",
+    stdio: "pipe",
+    shell: process.platform === "win32",
+    ...opts,
+  });
 
 /** Every path under the project but node_modules and the npm files the install made. */
 const tree = () => {
