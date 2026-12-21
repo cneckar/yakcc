@@ -1452,17 +1452,17 @@ static yk to_primitive_hint(yk v, int hint) {
   if (self->kind == 3)
     return concat(str(concat(str(concat(str(ascii("/")), str(MORE(self)->regex[0]))), str(ascii("/")))), str(MORE(self)->regex[1]));
   static const char *names[2][2] = {{"valueOf", "toString"}, {"toString", "valueOf"}};
+  int builtin = 0; /* A built-in's thunk (an intrinsic prototype's) is the runtime's own conversion, below. */
   for (int i = 0; i < 2; i++) {
-    yk f;
-    /* A built-in's thunk (an intrinsic prototype's, along an explicit chain) is the runtime's own
-       conversion, below; found first for hint string (Object.prototype.toString), it is the one. */
+    yk f; /* The built-in toString (a thunk, or the intrinsic chain's) found first for hint string is the one. */
     int found = chain_get(v, ascii(names[string_hint][i]), &f);
     if (found && is_closure(f = resolve_slot(f, v)) && !is_thunk(f)) {
       yk r = call_value(f, v, 0, NULL);
       if (!is_reference(r)) return r;
-    } else if (string_hint && i == 0 && (found ? is_thunk(f) : tail_proto(v) != 0))
-      break; /* the built-in toString (its chain's intrinsic one): the runtime's below */
+    } else if (names[string_hint][i][0] == 't' && (builtin = found ? is_thunk(f) : tail_proto(v) != 0) && string_hint)
+      break;
   }
+  if (!builtin) type_error("Cannot convert object to primitive value"); /* neither gave a primitive */
   if (self->error) {
     /* Error.prototype.toString: name, ": ", message (either alone when the other is empty). */
     yk name, message;
