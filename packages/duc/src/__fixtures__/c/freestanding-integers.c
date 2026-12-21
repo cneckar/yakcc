@@ -169,3 +169,10 @@ int first_difference(int n) {
   for (int i = 0; i < 16; i++) x[i] = (unsigned char)i, y[i] = (unsigned char)(i < (n & 7) ? i : 99);
   return differs(x, y, (size_t)((unsigned)n & 15u));
 }
+// Quotients and remainders of C's 32-bit integers, unsigned and signed, a negative dividend
+// included, as integer division.
+unsigned halves(unsigned a, unsigned b) { return (a - b) / 2u + a % (b | 1u); }
+unsigned quotients(int a, int b) {
+  int d = (b & 15) + 1;
+  return (unsigned)(a / d) + (unsigned)(a % -(d + 1)) + (unsigned)(a / 7) * 3u;
+}

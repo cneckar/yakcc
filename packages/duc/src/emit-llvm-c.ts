@@ -1907,7 +1907,68 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     const l = intLiteral(v);
     if (l !== undefined) return BigInt.asIntN(32, l).toString();
     if (wide(resolve(v))) return op(`trunc i64 ${addressBits(v)} to i32`);
+    const q = quotient32(v);
+    if (q !== undefined) return q;
     return toInt32(operand(v, "double"));
+  };
+  /**
+   * How a number is a 32-bit integer by what makes it: `>>>`'s result (or `__ykBigToU32`'s, a
+   * literal in [0, 2^32), a parameter of an unsigned kind of 32 bits or fewer) unsigned; another
+   * bitwise operation's (or `__ykI32Mul`'s, `__ykBigToI32`'s, a literal in [-2^31, 0), a parameter
+   * of a signed kind) signed; else neither.
+   */
+  const paramKind32 = new Map<ValueId, "u" | "s">();
+  params.forEach((p, i) => {
+    const k = paramKinds?.[i];
+    if (k === "u8" || k === "u16" || k === "u32") paramKind32.set(p.outputs[0] as ValueId, "u");
+    if (k === "i8" || k === "i16" || k === "i32") paramKind32.set(p.outputs[0] as ValueId, "s");
+  });
+  const kind32 = (v0: ValueId): "u" | "s" | undefined => {
+    const v = resolve(v0);
+    const l = intLiteral(v);
+    if (l !== undefined)
+      return l >= 0n && l < 2n ** 32n ? "u" : l >= -(2n ** 31n) && l < 0n ? "s" : undefined;
+    const k = paramKind32.get(v);
+    if (k !== undefined) return k;
+    const p = producer.get(v);
+    if (p?.kind !== "op") return undefined;
+    if (p.label === ">>>" && p.inputs.length === 2) return "u";
+    if (INT_OPS.has(p.label ?? "")) return "s";
+    if (p.label === "CallExpression") {
+      const leaf = leafOf.get(resolve(p.inputs[0] as ValueId));
+      if (leaf === "__ykBigToU32") return "u";
+      if (leaf === "__ykI32Mul" || leaf === "__ykBigToI32") return "s";
+    }
+    return undefined;
+  };
+  /**
+   * ToInt32 of a quotient or remainder of two 32-bit integers, as integer division: C's `/` and `%`
+   * of `int`s, raised as `((a >>> 0) / (b >>> 0)) >>> 0`. Exact: the quotient of two integers
+   * below 2^32 is never within a double's rounding of an integer it is not, so its truncation is the
+   * integer quotient, and a remainder is exact; by zero, JavaScript's is Infinity or NaN, ToInt32 0.
+   * In 64 bits, so the most negative `int` over -1 does not overflow. Undefined for another number.
+   */
+  const quotient32 = (v0: ValueId): string | undefined => {
+    const v = resolve(v0);
+    const p = producer.get(v);
+    if (p?.kind !== "op" || (p.label !== "/" && p.label !== "%") || p.inputs.length !== 2)
+      return undefined;
+    const [a, b] = p.inputs as [ValueId, ValueId];
+    const [ka, kb] = [kind32(a), kind32(b)];
+    if (ka === undefined || kb === undefined) return undefined;
+    const [x, y] = [int32Of(a), int32Of(b)];
+    const zero = op(`icmp eq i32 ${y}, 0`);
+    let r: string;
+    if (ka === "u" && kb === "u") {
+      const d = op(`select i1 ${zero}, i32 1, i32 ${y}`);
+      r = op(`${p.label === "/" ? "udiv" : "urem"} i32 ${x}, ${d}`);
+    } else {
+      const x64 = op(`${ka === "u" ? "zext" : "sext"} i32 ${x} to i64`);
+      const y64 = op(`${kb === "u" ? "zext" : "sext"} i32 ${y} to i64`);
+      const d = op(`select i1 ${zero}, i64 1, i64 ${y64}`);
+      r = op(`trunc i64 ${op(`${p.label === "/" ? "sdiv" : "srem"} i64 ${x64}, ${d}`)} to i32`);
+    }
+    return op(`select i1 ${zero}, i32 0, i32 ${r}`);
   };
   /** A 32-bit result as the number it is: its integer where the value is carried as one. */
   const setInt32 = (v: ValueId, r: string, unsigned = false): void => {

@@ -219,6 +219,15 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   at a constant offset, the loop is evaluated and the length is a constant, as clang's `strlen`
   of a literal is (lane:c's analysis of `call_method_key` on #2153). B17 json: 1.293G → 1.223G
   instructions (callgrind; the same output).
+- **A quotient of two 32-bit integers is integer division.** C's `/` and `%` of integer kinds of
+  32 bits or fewer are raised as JavaScript's of two numbers each made a 32-bit integer (`>>> 0`,
+  `| 0`, a parameter of the kind), and the result made one again. ToInt32 of such a quotient or
+  remainder is `udiv`/`urem` of their 32 bits where both are unsigned, else `sdiv`/`srem` of
+  them extended to 64 bits (so the most negative `int` over -1 does not overflow), not a double's
+  quotient and its ToInt32. Exact: below 2^32, a quotient that is not an integer is never within a
+  double's rounding of one, so its truncation is the integer quotient; by zero, JavaScript's is
+  Infinity or NaN, whose ToInt32 is 0, and so is the lowering's. B17 json: 1.2234G → 1.2219G
+  instructions (`json_value`'s count of an object's members; the same output).
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
