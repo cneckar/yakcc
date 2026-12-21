@@ -61,6 +61,65 @@ describe("collectShaveSources", () => {
     ]);
   });
 
+  it("reads the build output its manifest names as its entry, and what that requires (#2128: schema-utils)", () => {
+    // `bin/` beside `dist/`: nothing under `bin/` requires the package's `main`.
+    const dir = tree("su", ["dist/cli.js", "dist/unused.js"]);
+    mkdirSync(join(dir, "bin"), { recursive: true });
+    writeFileSync(join(dir, "bin", "cli.js"), 'require("../dist/cli");\n');
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({
+        name: "su",
+        main: "dist/index.js",
+        exports: {
+          ".": { types: "./declarations/index.d.ts", default: "./dist/index.js" },
+          "./runtime": { require: "./dist/runtime.js" },
+          "./package.json": "./package.json",
+          "./extra/*": "./dist/extra/*.js",
+        },
+      }),
+    );
+    writeFileSync(join(dir, "dist", "index.js"), 'module.exports = require("./validate");\n');
+    writeFileSync(join(dir, "dist", "validate.js"), "module.exports = {};\n");
+    writeFileSync(join(dir, "dist", "runtime.js"), "module.exports = {};\n");
+    expect(rel(dir, collectShaveSources(dir).ts)).toEqual([
+      "bin/cli.js",
+      "dist/cli.js",
+      "dist/index.js",
+      "dist/runtime.js",
+      "dist/validate.js",
+    ]);
+  });
+
+  it("does not read a TypeScript project's build output for its entry: it is its sources compiled", () => {
+    const dir = tree("tsapp", ["src/index.ts", "dist/index.js"]);
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "t", main: "dist/index.js" }));
+    expect(rel(dir, collectShaveSources(dir).ts)).toEqual(["src/index.ts"]);
+  });
+
+  it("reads an installed package's entry though it ships its TypeScript too (ajv's lib/ and dist/)", () => {
+    const dir = tree("node_modules/ajvish", ["lib/ajv.ts", "dist/ajv.js", "dist/other.js"]);
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ name: "a", main: "dist/ajv.js", exports: { ".": "./dist/ajv.js" } }),
+    );
+    expect(rel(dir, collectShaveSources(dir).ts)).toEqual(["dist/ajv.js", "lib/ajv.ts"]);
+  });
+
+  it("reads all of an installed package's build output when it has no `exports`: any file can be required", () => {
+    const dir = tree("node_modules/ajvopen", [
+      "lib/ajv.ts",
+      "dist/ajv.js",
+      "dist/standalone/index.js",
+    ]);
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "a", main: "dist/ajv.js" }));
+    expect(rel(dir, collectShaveSources(dir).ts)).toEqual([
+      "dist/ajv.js",
+      "dist/standalone/index.js",
+      "lib/ajv.ts",
+    ]);
+  });
+
   it("reads the build output of a package that ships nothing else, still not its dependencies", () => {
     const dir = tree("pub", ["dist/cjs/index.js", "dist/esm/index.js", "node_modules/d/x.js"]);
     expect(rel(dir, collectShaveSources(dir).ts)).toEqual([
