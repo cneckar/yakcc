@@ -586,6 +586,28 @@ const SOURCE_BABEL_DEFAULT = {
     "",
   ].join("\n"),
 };
+
+/**
+ * A CommonJS module that lists a directory beside its file at load (#2128: eslint-plugin-jest lists
+ * its rules directory by `__dirname`). The emitted module is not that file, so `yakcc emit` refuses
+ * it, naming `__dirname`, rather than writing a module that throws where it loads.
+ */
+const SOURCE_DIRNAME = {
+  "index.js": [
+    '"use strict";',
+    'const path = require("path");',
+    'const fs = require("fs");',
+    'const names = fs.readdirSync(path.join(__dirname, "parts")).sort();',
+    "function partNames(sep) {",
+    "  return names.join(sep);",
+    "}",
+    "exports.partNames = partNames;",
+    "",
+  ].join("\n"),
+  "parts/a.js": "module.exports = 1;\n",
+  "parts/b.js": "module.exports = 2;\n",
+};
+
 const SOURCE_BABEL_ENTRY = {
   "lib/isA.js": BABEL_LIB("isA", 'return s === "a";'),
   // What the held-out census kept (#2128): the exports chain, `new Set` and `Object.keys` on
@@ -1726,6 +1748,36 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === '{"name":"bdef","twice":42}',
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-refuses-dirname",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function whose CommonJS module reads `__dirname` at load (it lists a directory beside its file; modules stored as their statements) refuses, naming `__dirname`, instead of writing a module that throws where it loads",
+    async run() {
+      const dir = join(project, "src-dirname");
+      for (const [f, text] of Object.entries(SOURCE_DIRNAME)) {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), text);
+      }
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-dirname", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-dirname", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "partNames")?.graphRoot;
+      if (!root) return { ok: false, detail: "partNames has no root" };
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", join(project, "out-dirname")]);
+      return {
+        ok: emitted.code !== 0 && /reads __dirname, its source file's directory/.test(emitted.out),
+        detail: `exit ${emitted.code}: ${tail(emitted.out, 1)}`,
       };
     },
   },
