@@ -11,9 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { canRun, harness, runCWithRuntime } from "./__fixtures__/native-harness.js";
+import { RUNTIME_RAISED } from "./atoms/runtime.js";
 import { emitLlvmBoxed } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
-import { compileRuntime } from "./native.js";
+import { NOLIBC_CFLAGS, compileRuntime, storedRuntime } from "./native.js";
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-shaved-runtime-"));
 
@@ -79,6 +80,23 @@ describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", ()
 
   it("is refused with a C library: its headers are another program's", () => {
     expect(() => compileRuntime({ shaved: true })).toThrow(/YK_NOLIBC/);
+  });
+
+  it("is linked from its stored atoms for a build's flags, a cross target's sysroot aside (#2153 Step A)", () => {
+    // What a build with no C library passes (build.ts): the runtime's flags, and for a cross
+    // target its linker's sysroot. Then the stored set, and nothing in runtime/ is read.
+    for (const t of Object.keys(RUNTIME_RAISED)) {
+      expect(storedRuntime(t, NOLIBC_CFLAGS)).toBe(RUNTIME_RAISED[t]);
+      expect(
+        storedRuntime(t, ["--sysroot=/", "-isystem", "/usr/x/include", ...NOLIBC_CFLAGS]),
+      ).toBe(RUNTIME_RAISED[t]);
+    }
+    // Other flags are not what the set was raised with: yk.c is raised for them, as before.
+    expect(
+      storedRuntime("x86_64-unknown-linux-gnu", [...NOLIBC_CFLAGS, "-DYK_GC=0"]),
+    ).toBeUndefined();
+    expect(storedRuntime("x86_64-unknown-linux-gnu", [])).toBeUndefined();
+    expect(storedRuntime("x86_64-apple-darwin", NOLIBC_CFLAGS)).toBeUndefined();
   });
 
   for (const [i, p] of PROGRAMS.entries())

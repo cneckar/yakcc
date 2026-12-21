@@ -26,6 +26,7 @@ import {
 import { availableParallelism, freemem, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RUNTIME_RAISED, type StoredRuntime } from "./atoms/runtime.js";
 import { type RaisedCAtom, emitFreestandingC } from "./emit-llvm-c.js";
 import type { LlvmModule } from "./emit-llvm.js";
 import { splitIrFile } from "./ir-split.js";
@@ -410,6 +411,55 @@ function compileSplit(
   }
 }
 
+/** The runtime's and main's flags with no C library (build.ts's link adds its own). */
+export const NOLIBC_CFLAGS: readonly string[] = [
+  "-DYK_NOLIBC",
+  "-ffreestanding",
+  "-fno-builtin",
+  "-fno-math-errno",
+  "-fno-stack-protector",
+];
+
+/**
+ * The runtime as stored atoms for a build (#2153 Step A): yk.c raised for the target with no C
+ * library, committed as `atoms/runtime*.ts` (scripts/shave-runtime.ts), when the build's flags are
+ * the ones it was raised with, a cross target's sysroot aside. (Raised through a sysroot, glibc's
+ * limits.h takes the place of the compiler's freestanding one, and three functions read
+ * `LLONG_MAX` parenthesized: the same values. A build with no C library reads the compiler's
+ * headers, as the stored set was raised.) Otherwise undefined, and the runtime is raised from
+ * runtime/ as before. A build that links the stored set reads nothing in runtime/.
+ */
+export function storedRuntime(
+  triple: string,
+  cflags: readonly string[],
+): StoredRuntime | undefined {
+  const own: string[] = [];
+  for (let k = 0; k < cflags.length; k++) {
+    const f = cflags[k] as string;
+    if (f.startsWith("--sysroot")) continue;
+    if (f === "-isystem") {
+      k++;
+      continue;
+    }
+    own.push(f);
+  }
+  const same = own.length === NOLIBC_CFLAGS.length && own.every((f, k) => f === NOLIBC_CFLAGS[k]);
+  return same ? RUNTIME_RAISED[triple] : undefined;
+}
+
+/** A stored runtime's digest, for the cache key: what it is, not where runtime/ is. */
+const storedDigests = new Map<StoredRuntime, string>();
+function storedDigest(r: StoredRuntime): string {
+  let d = storedDigests.get(r);
+  if (d === undefined) {
+    d = createHash("sha256")
+      .update(JSON.stringify(r, (_k, v: unknown) => (typeof v === "bigint" ? `${v}n` : v)))
+      .digest("hex");
+    storedDigests.set(r, d);
+  }
+  return d;
+}
+
 /** The runtime's C source (DEC-DUC-NATIVE-RUNTIME-001), shipped with the package. */
 export const RUNTIME_SOURCE = fileURLToPath(new URL("../runtime/yk.c", import.meta.url));
 
@@ -448,6 +498,12 @@ export function compileRuntime(
   const shaved =
     options.shaved ??
     (process.env.YAKCC_SHAVED_RUNTIME !== "0" && (options.cflags ?? []).includes("-DYK_NOLIBC"));
+  const noLibc = (options.cflags ?? []).includes("-DYK_NOLIBC");
+  // (Refused before anything is compiled.)
+  if (shaved && !noLibc)
+    throw new NativeToolError(
+      "the shaved runtime is built with no C library: pass -DYK_NOLIBC (YK_NOLIBC=1)",
+    );
   const triple = NATIVE_TARGETS[options.target ?? "x86_64-linux"] ?? (options.target as string);
   const target = runtimeTargetArgs(triple);
   const clang = options.clang ?? "clang";
@@ -458,35 +514,38 @@ export function compileRuntime(
       compileObject({ ir, symbol: "", params: [], result: "i64" }, { target: triple, group }),
     options.isolate ?? "snapshot",
   );
-  const noLibc = (options.cflags ?? []).includes("-DYK_NOLIBC");
   const system = systemModuleIr(triple, { noLibc });
   // The whole object cached too (#1681): clang over yk.c takes ten seconds, every build. Its key:
   // the target and flags, the runtime's sources (yk.c and its headers), the system module, the
   // atoms' object, and this file (the commands below).
+  // The stored runtime where there is one for the target and flags (#2153 Step A): then runtime/
+  // is not read, for the key or the build.
+  const stored = shaved ? storedRuntime(triple, options.cflags ?? []) : undefined;
   const key = createHash("sha256");
   key.update(JSON.stringify([triple, clang, options.cflags ?? [], shaved]));
-  for (const f of readdirSync(RUNTIME_DIR).sort())
-    key.update(f).update(readFileSync(join(RUNTIME_DIR, f)));
+  if (stored !== undefined) key.update(`stored\0${storedDigest(stored)}`);
+  else
+    for (const f of readdirSync(RUNTIME_DIR).sort())
+      key.update(f).update(readFileSync(join(RUNTIME_DIR, f)));
   key
     .update(system)
     .update(atomsObject)
     .update(readFileSync(fileURLToPath(import.meta.url)));
-  if (shaved && !noLibc)
-    throw new NativeToolError(
-      "the shaved runtime is built with no C library: pass -DYK_NOLIBC (YK_NOLIBC=1)",
-    );
   if (shaved)
-    // (The front end's own sources too: the shaved runtime is what they make of yk.c. Built, they
-    // are `.js` beside this file; run from source, as the tests run, `.ts`; bundled, as the CLI is
-    // published, in this file. A name alone would keep a runtime made by an earlier lowering.)
-    for (const f of ["raise", "raise-c", "c-files", "emit-llvm-c"]) {
+    // (The front end's own sources too: the shaved runtime is what they make of yk.c, or, stored,
+    // what the lowering makes of the stored set. Built, they are `.js` beside this file; run from
+    // source, as the tests run, `.ts`; bundled, as the CLI is published, in this file. A name alone
+    // would keep a runtime made by an earlier lowering.)
+    for (const f of stored !== undefined
+      ? ["emit-llvm-c"]
+      : ["raise", "raise-c", "c-files", "emit-llvm-c"]) {
       const source = [".js", ".ts"]
         .map((ext) => fileURLToPath(new URL(`./${f}${ext}`, import.meta.url)))
         .find((path) => existsSync(path));
       key.update(readFileSync(source ?? fileURLToPath(import.meta.url)));
     }
   return cachedObject(`runtime\0${key.digest("hex")}`, () =>
-    linkRuntime(triple, target, clang, options.cflags ?? [], system, atomsObject, shaved),
+    linkRuntime(triple, target, clang, options.cflags ?? [], system, atomsObject, shaved, stored),
   );
 }
 
@@ -538,8 +597,8 @@ export function raiseRuntime(args: readonly string[]): RaisedRuntime {
  * yk.c shaved (#2153): raised (raiseRuntime), and lowered freestanding with its file-scope assembly
  * and its weak references. A function the lowering refuses is an error, as one the raise refuses.
  */
-function shavedRuntimeIr(args: readonly string[], pointerBytes: 4 | 8): string {
-  const { atoms, statics, moduleAsm, weak } = raiseRuntime(args);
+function shavedRuntimeIr(raised: RaisedRuntime, pointerBytes: 4 | 8): string {
+  const { atoms, statics, moduleAsm, weak } = raised;
   // (A C entry point for each function another object can name: not a static, the unit's own, which
   // the raise keys with the unit's name, unless its address is taken. One the module alone calls
   // is the optimizer's to inline, as clang inlines a static called once.)
@@ -577,6 +636,7 @@ function linkRuntime(
   system: string,
   atomsObject: Uint8Array,
   shaved = false,
+  stored?: StoredRuntime,
 ): Uint8Array {
   const dir = mkdtempSync(join(tmpdir(), "yakcc-rt-"));
   try {
@@ -594,7 +654,14 @@ function linkRuntime(
       writeFileSync(
         join(dir, "yk.ll"),
         shavedRuntimeIr(
-          [...target, ...cflags, `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`],
+          stored !== undefined
+            ? {
+                atoms: new Map(Object.entries(stored.atoms)),
+                statics: new Map(Object.entries(stored.statics)),
+                moduleAsm: stored.moduleAsm,
+                weak: stored.weak,
+              }
+            : raiseRuntime([...target, ...cflags, `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`]),
           pointerBytesOf(triple),
         ),
       );
