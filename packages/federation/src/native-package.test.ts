@@ -4,7 +4,8 @@
  *
  * Production sequence: shavePackage(fixture) → collectForestSlicePlans → each entry lifted
  *   (liftAtom, atomShape) → a module record per file → emitNativeModules → llc (compileObject) +
- *   clang (compileRuntime) → linked by `cc` with a C harness → each call's result compared with
+ *   the runtime's stored atoms (compileRuntime, no C library, #2153) → linked by `cc` with a C
+ *   harness on the runtime's own stdio → each call's result compared with
  *   what Node's own `require` of the real package computes.
  *
  * Skipped where llc, clang or cc is missing, or the host is not x86-64 Linux.
@@ -15,6 +16,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
+  NOLIBC_CFLAGS,
   type NativeModule,
   atomShape,
   compileObject,
@@ -123,9 +125,24 @@ const decode = (text: string): unknown => {
   return read();
 };
 
-const HARNESS = `#include <stdio.h>
+// (No C library: the runtime defines stdin, stdout and these for itself, and has no scanf, so a word
+// is read on fgetc, taking the one blank after it, as the duc native harnesses read theirs.)
+const HARNESS = `#include <stddef.h>
 #include <stdint.h>
-#include <string.h>
+typedef struct FILE FILE; extern FILE *stdin, *stdout;
+int fgetc(FILE *); int fputc(int, FILE *); int fflush(FILE *);
+size_t strlen(const char *); int strcmp(const char *, const char *);
+static int word(char *w, int n) {
+  int c, i = 0;
+  do c = fgetc(stdin); while (c == ' ' || c == '\\n' || c == '\\t');
+  if (c < 0) return 0;
+  while (c >= 0 && c != ' ' && c != '\\n' && c != '\\t') {
+    if (i < n - 1) w[i++] = (char)c;
+    c = fgetc(stdin);
+  }
+  w[i] = 0;
+  return 1;
+}
 typedef uint64_t yk;
 yk yk_read(FILE *); void yk_write(FILE *, yk);
 yk yk_call(yk, yk, uint64_t, const yk *); yk yk_call_method(yk, const char *, uint64_t, uint64_t, const yk *);
@@ -133,7 +150,10 @@ extern yk ENTRY(void);
 int main(void) {
   yk exports = ENTRY();
   char member[64]; unsigned argc;
-  while (scanf("%63s %u", member, &argc) == 2) {
+  char count[16];
+  while (word(member, 64) && word(count, 16)) {
+    argc = 0;
+    for (const char *p = count; *p >= '0' && *p <= '9'; p++) argc = argc * 10 + (unsigned)(*p - '0');
     yk argv[8];
     for (unsigned i = 0; i < argc; i++) argv[i] = yk_read(stdin);
     yk r = strcmp(member, "-") == 0 ? yk_call(exports, 0, argc, argv) : yk_call_method(exports, member, strlen(member), argc, argv);
@@ -149,11 +169,23 @@ async function nativePackage(pkg: string, entry: string) {
   const dir = join(work, pkg);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "pkg.o"), compileObject({ ir, symbol: "", params: [], result: "i64" }));
-  writeFileSync(join(dir, "yk.o"), compileRuntime());
+  writeFileSync(join(dir, "yk.o"), compileRuntime({ cflags: NOLIBC_CFLAGS }));
   writeFileSync(join(dir, "h.c"), HARNESS);
   const cc = spawnSync(
     "cc",
-    [`-DENTRY=${symbols[entry]}`, "h.c", "pkg.o", "yk.o", "-lm", "-o", "run"],
+    [
+      ...NOLIBC_CFLAGS,
+      "-nostdlib",
+      "-static",
+      "-no-pie",
+      `-DENTRY=${symbols[entry]}`,
+      "h.c",
+      "pkg.o",
+      "yk.o",
+      "-lgcc",
+      "-o",
+      "run",
+    ],
     { cwd: dir },
   );
   if (cc.status !== 0) throw new Error(cc.stderr.toString());

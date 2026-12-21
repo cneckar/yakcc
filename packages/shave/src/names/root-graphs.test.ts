@@ -575,6 +575,13 @@ describe("a `var` in a block or a loop's header, read by another statement (#212
           "module.exports = function sum() { return total; };",
           "",
         ].join("\n"),
+        "fnvar.js": [
+          "var util = (function () { if (true) { var types = 1; } return types; })();",
+          "var arrow = () => { for (var key = 0; key < 1; key++) {} return key; };",
+          "var types = 2;",
+          "module.exports = function key() { return util + types + arrow(); };",
+          "",
+        ].join("\n"),
       };
       for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
       const sources = Object.entries(files).map(([file, source]) => ({
@@ -592,6 +599,10 @@ describe("a `var` in a block or a loop's header, read by another statement (#212
       expect(mods.find((x) => x.file === "loop.js")?.parts).toBeUndefined();
       // `i` is read by its own loop only: the module still splits.
       expect(mods.find((x) => x.file === "local.js")?.parts?.length).toBeGreaterThan(1);
+      // A `var` inside a function expression or an arrow is that function's, though another
+      // statement reads the same name: the module still splits (lodash's `var nodeUtil =
+      // (function () { … var types … }())` beside other statements naming `types`).
+      expect(mods.find((x) => x.file === "fnvar.js")?.parts?.length).toBeGreaterThan(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
