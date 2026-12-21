@@ -11,6 +11,8 @@
     "seed-has-graphs": "pass",
     "seed-has-catalog": "pass",
     "mcp-starts": "pass",
+    "first-lookup": "fail",
+    "lookup-latency": "fail",
     "improve-from-duplicates": "pass",
     "apply-fix": "pass",
     "specialize": "pass",
