@@ -82,6 +82,18 @@ Each row records:
 `--self-test` runs the check step alone on the committed reference, with no session. confirm-dialog passes 7/7.
 Resumable: a (task, rep) row already in `results/plain/` is skipped.
 
+## The sessions and the list (12-21, 10:32 to 11:16 UTC)
+
+The run produced 60 plain sessions (`results/plain/claude-haiku-5-5.jsonl`), at $0.55 in all. Of these:
+- 58 pass their task's check. The two that fail are tree-view's reps 0 and 1, each passing 1 of the check's 2 tests.
+- No session added a package or imported anything outside the template, so `selfLibrary` is false for all 60.
+
+`node harness/list.mjs results/plain/claude-haiku-5-5.jsonl results/plain/list.jsonl` made the list, which was committed before any lookup ran. It holds 125 units of more than 15 code lines:
+- 61 are outermost, all of them components. That is the 60 target components, one per session, plus one helper component, `ToastItem` (toast rep 1).
+- The other 64 are nested, mostly key handlers and render callbacks inside the target.
+
+`results/plain/list.sessions.jsonl` has one line per session.
+
 ## How a check is run
 
 Copy the task's check into the session's finished project as `checks/<id>.test.tsx`, run `npm install`, then
