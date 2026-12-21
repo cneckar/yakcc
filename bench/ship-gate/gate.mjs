@@ -1952,6 +1952,54 @@ const STEPS = [
     },
   },
   {
+    id: "emit-nested-var-read",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` (modules as statements) of a function that reads a `var` its module declares in a loop's header (babel-traverse's `for (var _iterator = …, _isArray = …; ;)` read by `_loop2`): the module is kept whole, and the emitted function returns what the package's does",
+    async run() {
+      const dir = join(project, "src-nvar");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "nvar", version: "1.0.0", main: "loop.js" }),
+      );
+      writeFileSync(
+        join(dir, "loop.js"),
+        [
+          "var seen = [];",
+          "var step = function step() { seen.push(_isArray ? _i : -1); };",
+          "for (var _it = [7, 8], _isArray = Array.isArray(_it), _i = 0; _i < 2; _i++) { step(); }",
+          "exports.history = function history() { return seen.join(','); };",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-nvar", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "nvar@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "loop.js#history")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root loop.js#history" };
+      const out = join(project, "out-nvar");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.history());`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "0,1",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "shave-no-root-reason",
     part: 2,
     issue: 2128,

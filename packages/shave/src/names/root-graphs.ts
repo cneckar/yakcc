@@ -114,7 +114,7 @@ import {
   unpackGraph,
 } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
-import { Node, Project, ScriptKind, SyntaxKind, type VariableStatement } from "ts-morph";
+import { Node, Project, ScriptKind, SyntaxKind, type VariableStatement, ts } from "ts-morph";
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
 import { staticExtract } from "../intent/static-extract.js";
 import { validateIntentCard } from "../intent/validate-intent-card.js";
@@ -266,6 +266,34 @@ function splitStatements(
       .getStatements();
     if (node === undefined || rest.length > 0) return undefined;
     parts.push({ node, text });
+  }
+  // A `var` a statement declares in a block or a loop's header (babel-traverse's `for (var _iterator
+  // = …, _isArray = …; ;)`, read by `var _loop2 = function () { … _isArray … }`, #2128) binds a name
+  // of the module, which the statement's lifted graph does not declare: split, another statement
+  // reading it would read a global. Such a module is stored whole, its names one scope as Node's are.
+  const nestedVars = (n: Node): string[] =>
+    Node.isFunctionDeclaration(n)
+      ? []
+      : n
+          .getDescendantsOfKind(SyntaxKind.VariableDeclarationList)
+          .filter(
+            (list) =>
+              (list.getFlags() & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0 &&
+              !(Node.isVariableStatement(n) && list === n.getDeclarationList()) &&
+              list.getFirstAncestor(
+                (x) => Node.isFunctionLikeDeclaration(x) || Node.isClassStaticBlockDeclaration(x),
+              ) === undefined,
+          )
+          .flatMap((list) => list.getDeclarations().map((d) => d.getName()));
+  for (const [i, p] of parts.entries()) {
+    const names = new Set(nestedVars(p.node));
+    if (names.size === 0) continue;
+    const readElsewhere = parts.some(
+      (q, j) =>
+        j !== i &&
+        q.node.getDescendantsOfKind(SyntaxKind.Identifier).some((id) => names.has(id.getText())),
+    );
+    if (readElsewhere) return undefined;
   }
   // One statement splits in an ES module, and in a CommonJS module when it sets `module.exports`
   // (jsonwebtoken's `module.exports = { decode: require("./decode"), … }`, #2128): what the module's

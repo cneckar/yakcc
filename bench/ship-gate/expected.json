@@ -24,6 +24,7 @@
     "emit-require-in-root": "pass",
     "emit-require-json-noext": "pass",
     "emit-names-missing-package": "pass",
+    "emit-nested-var-read": "pass",
     "emit-super-in-try": "pass",
     "emit-babel-default": "pass",
     "shave-no-root-reason": "pass",
