@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { canRun, harness, runCWithRuntime } from "./__fixtures__/native-harness.js";
-import { RUNTIME_RAISED } from "./atoms/runtime.js";
+import { RUNTIME_RAISED, RUNTIME_RAISED_LIBC } from "./atoms/runtime.js";
 import { emitLlvmBoxed } from "./emit-llvm-boxed.js";
 import { liftAtom } from "./lift.js";
 import { NOLIBC_CFLAGS, compileRuntime, storedRuntime } from "./native.js";
@@ -93,8 +93,10 @@ describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", ()
     expect(symbols).toContain("builtin_array__yk");
   }, 600_000);
 
-  it("is refused with a C library: its headers are another program's", () => {
-    expect(() => compileRuntime({ shaved: true })).toThrow(/YK_NOLIBC/);
+  it("is refused with a C library where the lowering does not pass the target's va_list to it (#2153)", () => {
+    // (32-bit arm passes a va_list as a record of one word; macOS and Windows are their own plans.)
+    for (const target of ["arm-linux", "x86_64-macos", "x86_64-windows"])
+      expect(() => compileRuntime({ target, shaved: true })).toThrow(/va_list.*YK_NOLIBC/);
   });
 
   it("is linked from its stored atoms for a build's flags, a cross target's sysroot aside (#2153 Step A)", () => {
@@ -110,7 +112,14 @@ describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", ()
     expect(
       storedRuntime("x86_64-unknown-linux-gnu", [...NOLIBC_CFLAGS, "-DYK_GC=0"]),
     ).toBeUndefined();
-    expect(storedRuntime("x86_64-unknown-linux-gnu", [])).toBeUndefined();
+    // A build with the C library (no flags of its own): the set raised with its headers (#2153).
+    for (const t of Object.keys(RUNTIME_RAISED_LIBC)) {
+      expect(storedRuntime(t, [])).toBe(RUNTIME_RAISED_LIBC[t]);
+      expect(storedRuntime(t, ["--sysroot=/", "-isystem", "/usr/x/include"])).toBe(
+        RUNTIME_RAISED_LIBC[t],
+      );
+    }
+    expect(storedRuntime("x86_64-unknown-linux-gnu", ["-DYK_GC=0"])).toBeUndefined();
     expect(storedRuntime("x86_64-apple-darwin", NOLIBC_CFLAGS)).toBeUndefined();
   });
 
@@ -119,6 +128,8 @@ describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", ()
       const m = emitLlvmBoxed(liftAtom(p.src));
       const shaved = harness(m, work, "x86_64-linux", { shaved: true })(p.calls);
       const compiled = harness(m, work, "x86_64-linux", { shaved: false })(p.calls);
+      // With the C library: the stored set raised with glibc's headers (#2153 `--libc`).
+      const libc = harness(m, work, "x86_64-linux", { shaved: true, libc: true })(p.calls);
       const mod = (await import(`data:text/javascript,${encodeURIComponent(p.src)}`)) as {
         f: (...a: unknown[]) => unknown;
       };
@@ -126,6 +137,8 @@ describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", ()
       expect(shaved.stderr).toBe("");
       expect(shaved.results).toEqual(compiled.results);
       expect(shaved.results).toEqual(node);
+      expect(libc.stderr).toBe("");
+      expect(libc.results).toEqual(node);
     }, 900_000);
 });
 

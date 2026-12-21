@@ -103,7 +103,9 @@ with [`duc/runtime-inventory-1516.md`](duc/runtime-inventory-1516.md) tracking w
 which the freestanding lowering compiles (#2153), so no compiler but LLVM's back end is involved;
 `YAKCC_SHAVED_RUNTIME=0` uses clang's compile of `runtime/yk.c` instead. That build is the
 default on every Linux target (#2153 Step B: no test or gate step a user reaches differs without
-the C library; name resolution and locale are measured identical, #2315). The
+the C library; name resolution and locale are measured identical, #2315). With `--libc` on x86-64,
+aarch64 and riscv64 Linux the build links the stored atoms raised with glibc's headers the same
+way, its calls of the C library's variadic functions lowered as their `va_list` forms (#2153). The
 end state is a native program that is atoms over the [system leaves](LEAVES.md#system-3), with
 V8's own object model over the memory leaves
 ([DEC-DUC-V8-OBJECT-MODEL-001](decisions/DEC-DUC-V8-OBJECT-MODEL-001.md)).

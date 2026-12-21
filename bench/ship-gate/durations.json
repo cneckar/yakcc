@@ -79,5 +79,6 @@
   "build-native-locale-refuses": 1,
   "build-native-recursion": 1,
   "build-native-shaved": 2,
+  "build-native-shaved-libc": 2,
   "uninstall-clean": 1
 }
