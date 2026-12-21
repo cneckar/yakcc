@@ -6,7 +6,7 @@
  * contract id, with BLAKE3 from @noble/hashes, from their sources; its results must be Node's.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -391,6 +391,30 @@ describe.skipIf(!canRun("x86_64-linux"))("programs, natively (#1333)", () => {
       expect(run.stdout.toString()).toBe(node.stdout.toString());
     }
   }, 1_200_000);
+
+  // #2153 Step B: no C library became the default on Linux only because nothing a program reaches
+  // differs between the two builds. Name resolution and locale are what a C library would bring
+  // (getaddrinfo, setlocale); each runs both ways and gives the same lines. Whether those lines are
+  // Node's is not this test's: dns is refused (no module), and the locale methods are #2315.
+  for (const fixture of ["dns-lookup", "locale"])
+    it(`${fixture}: the same with and without a C library (#2153 Step B)`, () => {
+      const entry = here(`./__fixtures__/program/${fixture}/main.cjs`);
+      const runs = [false, true].map((noLibc) => {
+        const exe = join(work, "bin", `${fixture}${noLibc ? "-nolibc" : "-libc"}`);
+        buildProgram(entry, exe, { root: here("../../.."), noLibc });
+        const run = spawnSync(exe, [], { maxBuffer: 1 << 24 });
+        return [run.status, run.stdout.toString(), run.stderr.toString()];
+      });
+      expect(runs[0]?.[0]).toBe(0);
+      expect(runs[1]).toEqual(runs[0]);
+      // (One line an operation: none is lost to a crash in either build.)
+      expect(String(runs[0]?.[1]).split("\n").length).toBe(
+        (readFileSync(entry, "utf8").match(/^line\(/gm) ?? []).length + 1,
+      );
+      if (fixture === "dns-lookup")
+        // Refused, not answered: there is no dns module in a native program.
+        for (const l of String(runs[0]?.[1]).trim().split("\n")) expect(l).toMatch(/ threw .*dns/);
+    }, 1_200_000);
 
   it("yakcc build --native with no C library: the acceptance command, static on system calls alone, prints what Node does", () => {
     const exe = join(work, "bin", "contract-id-nolibc");

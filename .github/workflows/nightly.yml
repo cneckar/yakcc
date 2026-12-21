@@ -307,6 +307,9 @@ jobs:
       - env:
           NODE_OPTIONS: "--max-old-space-size=12288"
           YK_NOLIBC: "1"
+          # And the tests too slow for pr-ci (SQLite on disk, Node's resolution, #2305): run here, so
+          # they do not go stale where nothing runs them.
+          YAKCC_SLOW_NATIVE: "1"
         # The files that use the native harness, one at a time.
         run: |
           files=$(cd packages/duc && grep -l -E "canRun|native-harness" src/*.test.ts | paste -sd, -)

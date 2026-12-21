@@ -1923,6 +1923,35 @@ const STEPS = [
     },
   },
   {
+    id: "shave-module-opaque-loop",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc shave` stores a module whose function has a loop the lifter only summarizes (rimraf's `do { try … finally … } while (true)`), so a package requiring it finds its module: no module is dropped in silence",
+    async run() {
+      const dir = join(project, "src-oploop");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "oploop", version: "2.7.1", main: "retry.js" }),
+      );
+      writeFileSync(
+        join(dir, "retry.js"),
+        "module.exports = retry;\nfunction retry(f) { var r; do { var threw = true; try { r = f(); threw = false; } finally { if (threw) continue; } } while (true); return r; }\n",
+      );
+      writeFileSync(
+        join(dir, "other.js"),
+        "exports.twice = function twice(n) { return n * 2; };\n",
+      );
+      const shaved = yakcc(["shave", "src-oploop", "--offline"], { timeout: 900_000 });
+      const line = shaved.out.split("\n").find((l) => l.includes("modules stored whole"));
+      return {
+        ok: shaved.code === 0 && line !== undefined && /2 of 2 modules stored whole/.test(line),
+        detail: line?.trim() ?? tail(shaved.out, 3),
+      };
+    },
+  },
+  {
     id: "shave-no-root-reason",
     part: 2,
     issue: 2128,
@@ -2176,6 +2205,56 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "true false",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-super-in-try",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function whose class's methods call `super.x(…)` inside a `try` and its `catch` (awaited in one) lifts them as closures, not opaque, emits, and runs as the source does",
+    async run() {
+      const dir = join(project, "src-sup");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "sup.js"),
+        [
+          "export function fileOf(k) {",
+          "  class Base { m(x) { return x + 1; } async load(x) { if (x < 0) throw new Error('neg'); return x * 2; } }",
+          "  class Files extends Base {",
+          "    m(x) { try { if (x > 5) throw new Error('big'); return 0; } catch (e) { return super.m(x); } }",
+          "    async load(x) { let r; try { r = await super.load(x); } catch (e) { r = -1; } return r; }",
+          "  }",
+          "  const f = new Files();",
+          "  return Promise.all([f.m(k), f.load(k), f.load(-k)]);",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-sup", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-sup", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "fileOf")?.graphRoot;
+      if (!root) return { ok: false, detail: "fileOf has no root" };
+      const out = join(project, "out-sup");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      if (!/super\.m\(/.test(text)) return { ok: false, detail: "no super.m( in the emitted closure" };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(JSON.stringify(await m.fileOf(9)));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "[10,18,-1]",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
@@ -5623,6 +5702,37 @@ const STEPS = [
       return {
         ok: native.out.trim() === "sum of squares 30",
         detail: native.out.trim().slice(0, 120),
+      };
+    },
+  },
+  {
+    id: "build-native-libc",
+    part: 3,
+    issue: 2153,
+    needs: ["build-native"],
+    what: "`yakcc build --native` on Linux links no C library by default (a static executable, no program interpreter), and `--libc` links one; both print what Node prints",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      // build-native built main-native with the default; a dynamically linked executable names
+      // its program interpreter (ld-linux) in a PT_INTERP segment, which a static one has none of.
+      const interp = (exe) => readFileSync(exe).includes("ld-linux");
+      const r = yakcc(["build", "--native", "--libc", "main.ts", "-o", "main-libc"], {
+        timeout: 300_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 4) };
+      const out = run(join(project, "main-libc"), []).out.trim();
+      const both = yakcc(["build", "--native", "--libc", "--no-libc", "main.ts", "-o", "x"]);
+      const ok =
+        !interp(join(project, "main-native")) &&
+        interp(join(project, "main-libc")) &&
+        out === "sum of squares 30" &&
+        both.code !== 0 &&
+        /opposite builds/.test(both.out);
+      return {
+        ok,
+        detail: `default interpreter ${interp(join(project, "main-native"))}, --libc interpreter ${interp(join(project, "main-libc"))}, --libc prints ${out.slice(0, 60)}; both flags: exit ${both.code}`,
       };
     },
   },

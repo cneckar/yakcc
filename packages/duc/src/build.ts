@@ -39,10 +39,17 @@ export interface BuildOptions {
   /** The directory module ids are relative to. Default: the current directory. */
   readonly root?: string;
   /**
-   * Link no C library (#1361 P1, #1370): the runtime on Linux's system calls alone (nolibc.h), the
-   * executable static with the runtime's own entry. On each Linux target.
+   * Link no C library (#1361 P1, #1370): the runtime on Linux's system calls alone, linked from its
+   * stored atoms (#2153), the executable static with the runtime's own entry. Default: on for each
+   * Linux target (#2153 Step B: nothing a user reaches differs without the C library), off
+   * elsewhere. `false` links the C library and clang's compile of runtime/ (`yakcc build --libc`).
    */
   readonly noLibc?: boolean;
+}
+
+/** Whether a build for `target` links no C library when BuildOptions.noLibc is not given (#2153). */
+export function noLibcByDefault(target: string): boolean {
+  return target.endsWith("-linux");
 }
 
 /** The runtime's and main's flags with no C library (native.ts's, where the stored runtime is chosen). */
@@ -219,7 +226,7 @@ export function buildLowered(
   const target = options.target ?? "x86_64-linux";
   if (NATIVE_TARGETS[target] === undefined) throw new NativeToolError(`unknown target ${target}`);
   const { cc, flags } = linker(target);
-  const noLibc = options.noLibc === true;
+  const noLibc = options.noLibc ?? noLibcByDefault(target);
   const work = mkdtempSync(join(tmpdir(), "yakcc-build-"));
   try {
     const cflags = flags.filter(

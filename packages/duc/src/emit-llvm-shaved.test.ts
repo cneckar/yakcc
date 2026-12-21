@@ -1121,8 +1121,10 @@ describe.skipIf(
     const musl = withMuslInit(shaveMusl(libc));
     expect([...s.refused, ...musl.refused, ...musl.missing]).toEqual([]);
     const statics = new Map([...musl.units, ...s.units].flatMap((u) => [...u.statics]));
+    // A string as a C string: its UTF-8, by hand (a unit that boots no Node has no Buffer: Node's
+    // library makes it, lazily, #1414).
     const PUT =
-      "export function f(s: string): number { const b = Buffer.from(s, 'utf8'); const a = __ykAlloc(b.length + 1, 16); for (let i = 0; i < b.length; i++) __ykStore8(a + i, b[i] as number); return a; }";
+      "export function f(s: string): number { const b: number[] = []; for (let i = 0; i < s.length; i++) { let c = s.charCodeAt(i); if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length) { const d = s.charCodeAt(i + 1); if (d >= 0xdc00 && d < 0xe000) { c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i++; } } if (c < 0x80) b.push(c); else if (c < 0x800) b.push(0xc0 | (c >> 6), 0x80 | (c & 63)); else if (c < 0x10000) b.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); else b.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); } const a = __ykAlloc(b.length + 1, 16); for (let i = 0; i < b.length; i++) __ykStore8(a + i, b[i] as number); __ykStore8(a + b.length, 0); return a; }";
     const TEXT =
       "export function f(p: number): string { const b: number[] = []; for (let i = p; __ykLoad8(i) !== 0; i++) b.push(__ykLoad8(i)); return String.fromCharCode(...b); }";
     const run = nativeUnitWith(

@@ -667,10 +667,15 @@ function inferGraph(
         const next = widening ? types.get(info.loop.next[info.index] as ValueId) : undefined;
         return [next !== undefined ? union([start, next]) : start];
       }
-      case "loop":
+      case "loop": {
+        // A loop the lifter could only summarize (an opaque `DoStatement#…`, #2128: rimraf's
+        // `do { try … finally … } while (true)`) has no body: what it gives is not known.
+        const loop = n.loop;
+        if (loop === undefined) return n.outputs.map(() => UNKNOWN);
         return n.outputs.map((_, i) =>
-          widening ? union([at(i), typeOf((n.loop as DucLoop).next[i] as ValueId)]) : at(i),
+          widening ? union([at(i), typeOf(loop.next[i] as ValueId)]) : at(i),
         );
+      }
       case "op":
         return [opType(n, at, depth, ambiguities)];
     }

@@ -5,7 +5,7 @@ export const MATH_ATOM_ROOTS: {
   readonly key: string;
   readonly roots: Readonly<Record<string, string>>;
 } = {
-  key: "2e059a762be796c879b95e718e1646082166af1974d5a2cdb1f39ed73e436d8f",
+  key: "f8d54bd9d603ffce794db56ffb01d82dde4a180a63a8514f255e72081beae04c",
   roots: {
     FastFMA_DW__exp: "71d6480ccfd8ea52477b213010280394d9959c44e3cd9a41218db2e8da65c7dd",
     __DOUBLE_BITS__fmax: "6c2a2e16eaa0566baad2190d87c703f803baaf78f52fa443fea9384e80c3ff66",
