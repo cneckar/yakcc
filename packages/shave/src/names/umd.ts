@@ -47,6 +47,15 @@ function isModuleExports(e: ts.Expression): boolean {
 
 /** The CommonJS module a UMD file runs, as text; undefined unless the file is exactly that. */
 export function umdFactoryModule(source: string): string | undefined {
+  return umdModuleMapped(source)?.text;
+}
+
+/**
+ * umdFactoryModule, with every offset the file's plus `delta` (#2348), as iifeModuleMapped: the
+ * wrapper blanked, the factory's final `return x` written in place as `module.exports = x`, and a
+ * renamed `exports` parameter declared on the first line. Root names are read from it.
+ */
+export function umdModuleMapped(source: string): { text: string; delta: number } | undefined {
   const sf = ts.createSourceFile("umd.js", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const statements = sf.statements.filter((s) => !ts.isEmptyStatement(s));
   const [only] = statements;
@@ -55,35 +64,92 @@ export function umdFactoryModule(source: string): string | undefined {
   const call = unwrap(only.expression);
   if (!ts.isCallExpression(call) || !isFunction(call.expression)) return undefined;
   const wrapper = unwrap(call.expression) as ts.FunctionExpression;
-  const [rootArg, factoryArg] = call.arguments;
-  if (
-    call.arguments.length !== 2 ||
-    rootArg === undefined ||
-    factoryArg === undefined ||
-    unwrap(rootArg).kind !== ts.SyntaxKind.ThisKeyword ||
-    !isFunction(factoryArg) ||
-    wrapper.parameters.length !== 2
-  )
+  // The factory is the one function argument (slugify's `('slugify', this, function () { … })`);
+  // every other argument is the module's `this` or a literal.
+  const factoryAt = call.arguments.findIndex((a) => isFunction(a));
+  if (factoryAt === -1 || call.arguments.filter((a) => isFunction(a)).length !== 1)
     return undefined;
-  const factory = unwrap(factoryArg) as ts.FunctionExpression;
-  if (factory.parameters.length !== 0 || factory.asteriskToken || factory.modifiers?.length)
-    return undefined;
-  const factoryParam = wrapper.parameters[1]?.name;
+  for (const a of call.arguments) {
+    const x = unwrap(a);
+    if (x.kind === ts.SyntaxKind.ThisKeyword || ts.isStringLiteral(x) || ts.isNumericLiteral(x))
+      continue;
+    if (!isFunction(a)) return undefined;
+  }
+  const factory = unwrap(call.arguments[factoryAt] as ts.Expression) as ts.FunctionExpression;
+  if (factory.asteriskToken || factory.modifiers?.length) return undefined;
+  const factoryParam = wrapper.parameters[factoryAt]?.name;
   if (factoryParam === undefined || !ts.isIdentifier(factoryParam)) return undefined;
 
-  // The wrapper uses its factory only as `factory()`, and once as `module.exports = factory()`.
-  let exportsIt = false;
+  // A test every CommonJS module passes (`typeof exports === 'object' && typeof module !==
+  // 'undefined'`, rollup's): the branch it rejects is never taken, and a use of the factory there
+  // does not run.
+  const typeofIs = (e: ts.Expression, name: string, values: string[], equal: boolean): boolean => {
+    const x = unwrap(e);
+    if (!ts.isBinaryExpression(x)) return false;
+    const op = x.operatorToken.kind;
+    const eq =
+      op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken;
+    const ne =
+      op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+      op === ts.SyntaxKind.ExclamationEqualsToken;
+    if (!(equal ? eq : ne)) return false;
+    const [t, v] = ts.isTypeOfExpression(unwrap(x.left)) ? [x.left, x.right] : [x.right, x.left];
+    const to = unwrap(t);
+    const vo = unwrap(v);
+    return (
+      ts.isTypeOfExpression(to) &&
+      ts.isIdentifier(unwrap(to.expression)) &&
+      (unwrap(to.expression) as ts.Identifier).text === name &&
+      ts.isStringLiteral(vo) &&
+      values.includes(vo.text)
+    );
+  };
+  const trueUnderCommonJs = (e: ts.Expression): boolean => {
+    const x = unwrap(e);
+    if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
+      return trueUnderCommonJs(x.left) && trueUnderCommonJs(x.right);
+    if (ts.isIdentifier(x)) return x.text === "module" || x.text === "exports";
+    if (isModuleExports(x)) return true;
+    return (
+      typeofIs(x, "exports", ["object"], true) ||
+      typeofIs(x, "module", ["object"], true) ||
+      typeofIs(x, "require", ["function"], true) ||
+      typeofIs(x, "exports", ["undefined"], false) ||
+      typeofIs(x, "module", ["undefined"], false)
+    );
+  };
+
+  // Under CommonJS the wrapper uses its factory once, as `module.exports = factory()` or as
+  // rollup's `factory(exports)`; `define(…, factory)` and a branch CommonJS never takes do not run.
+  let mode: "return" | "exports" | undefined;
   let otherUse = false;
+  // How many of `exports` and `module` the wrapper passes the factory.
+  let passed = 0;
+  // The factory used once: a second use in a branch CommonJS takes is another module.
+  const setMode = (m: "return" | "exports"): void => {
+    if (mode === undefined) mode = m;
+    else otherUse = true;
+  };
   const visitWrapper = (n: ts.Node): void => {
+    if (ts.isConditionalExpression(n) && trueUnderCommonJs(n.condition)) {
+      visitWrapper(n.condition);
+      visitWrapper(n.whenTrue);
+      return;
+    }
+    if (ts.isIfStatement(n) && trueUnderCommonJs(n.expression)) {
+      visitWrapper(n.expression);
+      visitWrapper(n.thenStatement);
+      return;
+    }
     if (ts.isIdentifier(n) && n.text === factoryParam.text && n !== factoryParam) {
       const parent = n.parent;
       const called = ts.isCallExpression(parent) && parent.expression === n;
-      // `define([], factory)` hands the factory to AMD, a branch CommonJS does not take.
       const toDefine =
         ts.isCallExpression(parent) &&
         ts.isIdentifier(parent.expression) &&
         parent.expression.text === "define";
-      if (called && (parent as ts.CallExpression).arguments.length === 0) {
+      const args = called ? (parent as ts.CallExpression).arguments : undefined;
+      if (args !== undefined && args.length === 0) {
         const assign = parent.parent;
         if (
           ts.isBinaryExpression(assign) &&
@@ -91,14 +157,31 @@ export function umdFactoryModule(source: string): string | undefined {
           assign.right === parent &&
           isModuleExports(assign.left)
         )
-          exportsIt = true;
+          setMode("return");
+        // Any other call in a branch CommonJS takes (slugify's `module.exports['default'] =
+        // factory()`) makes a second module, which one module cannot be.
+        else otherUse = true;
+      } else if (
+        args !== undefined &&
+        (args.length === 1 || args.length === 2) &&
+        args.every(
+          (a, i) =>
+            ts.isIdentifier(unwrap(a)) &&
+            (unwrap(a) as ts.Identifier).text === (i === 0 ? "exports" : "module"),
+        )
+      ) {
+        // rollup's `factory(exports)`, babel's `factory(exports, module)` (toposort-class).
+        setMode("exports");
+        passed = args.length;
       } else if (!toDefine) otherUse = true;
     }
     ts.forEachChild(n, visitWrapper);
   };
   if (wrapper.body === undefined) return undefined;
   visitWrapper(wrapper.body);
-  if (!exportsIt || otherUse) return undefined;
+  if (mode === undefined || otherUse) return undefined;
+  if (mode === "return" && factory.parameters.length !== 0) return undefined;
+  if (mode === "exports") return exportsFactoryModule(source, sf, factory, passed);
 
   // The factory's own level: no `this`, `arguments`, `new.target`, and one return, at the end.
   const body = factory.body.statements;
@@ -140,10 +223,77 @@ export function umdFactoryModule(source: string): string | undefined {
   for (const s of body) visitFactory(s);
   if (refused) return undefined;
 
-  const text = (n: ts.Node) => source.slice(n.getStart(sf), n.end);
-  return [...body.slice(0, -1).map(text), `module.exports = ${text(last.expression)};`, ""].join(
-    "\n",
+  // The wrapper blanked, the final `return` written as the module's export in its place.
+  const blank = (t: string) => t.replace(/[^\r\n\u2028\u2029]/g, " ");
+  const from = factory.body.getStart(sf) + 1;
+  const to = factory.body.end - 1;
+  const at = last.getStart(sf);
+  return {
+    text: `${blank(source.slice(0, from))}${source.slice(from, at)}module.exports =${source.slice(at + "return".length, to)}${blank(source.slice(to))}`,
+    delta: 0,
+  };
+}
+
+/**
+ * rollup's UMD factory, `factory(exports)` under CommonJS (#2348: compare-versions, hash-wasm), or
+ * babel's, `factory(exports, module)` (toposort-class): its statements as the module's, its first
+ * parameter the module's `exports` and its second the module's `module` (each declared after the
+ * directive prologue where it has another name). Undefined where its own level returns or reads
+ * `this`, `arguments` or `new.target`, or it has a parameter the wrapper passes nothing.
+ */
+function exportsFactoryModule(
+  source: string,
+  sf: ts.SourceFile,
+  factory: ts.FunctionExpression,
+  passed: number,
+): { text: string; delta: number } | undefined {
+  // A parameter the wrapper passes nothing is undefined, not the module's binding.
+  if (factory.parameters.length > passed) return undefined;
+  for (const p of factory.parameters)
+    if (!ts.isIdentifier(p.name) || p.initializer || p.dotDotDotToken) return undefined;
+  let refused = false;
+  const visit = (n: ts.Node): void => {
+    if (refused) return;
+    if (ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isClassLike(n)) return;
+    if (ts.isMethodDeclaration(n) || ts.isGetAccessor(n) || ts.isSetAccessor(n)) return;
+    if (
+      n.kind === ts.SyntaxKind.ThisKeyword ||
+      (ts.isIdentifier(n) && n.text === "arguments") ||
+      ts.isMetaProperty(n) ||
+      (ts.isReturnStatement(n) &&
+        ts.findAncestor(n, (a) => a === factory || ts.isArrowFunction(a)) === factory)
+    ) {
+      refused = true;
+      return;
+    }
+    ts.forEachChild(n, visit);
+  };
+  for (const st of factory.body.statements) visit(st);
+  if (refused) return undefined;
+  const body = factory.body.statements;
+  // Each parameter bound to what the wrapper passes: `exports`, then `module`. A parameter named
+  // as the other, or as `require`, would read the wrong binding once declared at module level.
+  const names = factory.parameters.map((p) => (p.name as ts.Identifier).text);
+  const bound = ["exports", "module"];
+  if (names.some((n, i) => n === "require" || (bound.includes(n) && n !== bound[i])))
+    return undefined;
+  const blank = (t: string) => t.replace(/[^\r\n\u2028\u2029]/g, " ");
+  const from = factory.body.getStart(sf) + 1;
+  const to = factory.body.end - 1;
+  const inner = `${blank(source.slice(0, from))}${source.slice(from, to)}${blank(source.slice(to))}`;
+  const renamed = names.flatMap((n, i) => (n === bound[i] ? [] : [`var ${n} = ${bound[i]}; `]));
+  if (renamed.length === 0) return { text: inner, delta: 0 };
+  const strict = body.some(
+    (st, i) =>
+      body
+        .slice(0, i + 1)
+        .every((x) => ts.isExpressionStatement(x) && ts.isStringLiteral(x.expression)) &&
+      ts.isExpressionStatement(st) &&
+      ts.isStringLiteral(st.expression) &&
+      st.expression.text === "use strict",
   );
+  const head = `${strict ? "'use strict'; " : ""}${renamed.join("")}`;
+  return { text: `${head}${inner}`, delta: head.length };
 }
 
 /**

@@ -35,6 +35,7 @@
     "emit-shadowed-global": "pass",
     "emit-for-in-try-rebind": "pass",
     "emit-iife-params": "pass",
+    "emit-umd-rollup": "pass",
     "emit-nested-var-read": "pass",
     "emit-super-in-try": "pass",
     "emit-babel-default": "pass",

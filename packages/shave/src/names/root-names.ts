@@ -34,7 +34,7 @@ import { readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { ts } from "ts-morph";
-import { iifeModuleMapped } from "./umd.js";
+import { iifeModuleMapped, umdModuleMapped } from "./umd.js";
 
 /**
  * The version of the naming rules, stamped on every record. 3 (#1806): Node built-ins count as
@@ -50,9 +50,10 @@ import { iifeModuleMapped } from "./umd.js";
  * its file. 8 (#2128): a file that is one immediately called function (lodash's `(function () { …
  * }.call(this))`) is named as the module CommonJS runs, the function's statements. 9 (#2348): one whose
  * parameters receive arguments (ipaddr.js's `(function (root) { … }(this))`) too, each parameter
- * declared first, its offsets mapped back to the file's.
+ * declared first, its offsets mapped back to the file's. 10 (#2348): a UMD file (bcryptjs's, rollup's
+ * `factory(exports)`, a named wrapper's) is named as the module CommonJS runs, its factory's body.
  */
-export const NAMES_VERSION = 9;
+export const NAMES_VERSION = 10;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -229,7 +230,8 @@ function parseFile(absPath: string, file: string): ParsedFile {
   // A file that is one immediately called function is read as its statements (#2128), the wrapper
   // blanked: each offset and line is the file's, as a root's source is a slice of the file.
   const raw = readFileSync(absPath, "utf8");
-  const iife = kind === ts.ScriptKind.JS ? iifeModuleMapped(raw) : undefined;
+  const iife =
+    kind === ts.ScriptKind.JS ? (iifeModuleMapped(raw) ?? umdModuleMapped(raw)) : undefined;
   const text = iife?.text ?? raw;
   const delta = iife?.delta ?? 0;
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true, kind);
