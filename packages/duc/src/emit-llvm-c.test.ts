@@ -305,6 +305,8 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(fn("threaded")).toMatch(/load ptr, ptr/);
     // (A counter of an unsigned int below a 32-bit length counts up with no mask to 32 bits.)
     expect(fn("first_of")).toMatch(/add nuw nsw i64 %\w+, 1\n/);
+    // (`a && b` of comparisons is a select of `b`, as clang's, not a branch around it and a join.)
+    expect(fn("skip_spaces")).toMatch(/select i1 %\w+, i1 %\w+, i1 false/);
     expect(fn("tables")).toMatch(/load i32, ptr/);
     expect(fn("tables")).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|alloca \[/);
     expect(d.calls).toBeGreaterThan(0);
