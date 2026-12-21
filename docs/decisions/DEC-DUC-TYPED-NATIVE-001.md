@@ -267,6 +267,32 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   so `json_ws`'s test of four characters was half a switch and a frozen `and`; of selects it is one
   switch and a bit test, as clang's. Where a join's value is the branch's own condition, the side
   stores the constant it is there (`false` where `a` does not hold), so the next test threads.
+- **ToInt32 branches to its slow arm.** `__ykc_toint64` is the conversion where the number is
+  below 2^63 and its bits' arithmetic otherwise, as a branch, not both computed and one selected:
+  `(int32_t)d`, raised as `d | 0`, costs the conversion alone in `number_to_string`.
+- **A uint64_t made a number is `uitofp`.** `__ykBigToF64` of a value held as its `i64` and
+  zero-extended (a `uint64_t`, an address) is the hardware's unsigned conversion, which rounds as
+  `Number()` of the BigInt does, not the 128-bit integer's conversion in software: `v8p`'s address
+  made a number, in `key_hash`'s call of V8's hasher.
+- **A local array of addresses or integers is one of words.** A written local array (C's
+  `yk_string *pieces[17]`, raised as a table of numbers) every element read of which is an address
+  or an integer, as every value put in it is, is `[n x i64]`: an element read is an address, not a
+  double made of one at each store and an address made of it at each read. An index known an
+  integer (one carried as an `i64`, or a C integer of 64 bits made a number,
+  `__ykBigToF64(__ykI64(i))`, whose number is the integer wherever it is below the length) is in
+  the table where its `i64` is below the length, unsigned: one compare, no test of its being whole.
+- **More 64-bit integers are their `i64`.** `&`, `|` and `^` of two BigInts of one kind (or one
+  and a literal in its range), and `>>` by an amount not below zero (a literal, `BigInt(k)` of
+  one, or a `uint64_t`), are in that kind's range, so they are held as `i64`s as their operands
+  are; an element of a local array of `uint64_t` is one of the kind, and the array is `[n x i64]`.
+  fmod's mantissas, `(bx & M) | B` carried by its loop, are then 64-bit integers, not `i128`s.
+  `Math.clz32` of an integer counts its low 32 bits, and the count is an integer carried as one.
+- **A counter counted down is a select.** A loop's next value `(c - 1) >>> 0` (C's `b-- > 0` of a
+  `uint32_t`), with `c` starting as an unsigned 32-bit value (by its kind, or a load of 32 bits or
+  fewer) and every next value the difference or the counter, is `c == 0 ? 2^32 - 1 : c - 1`: the
+  same number as the mask's, also where the loop leaves with it wrapped, and an induction variable
+  the optimizer follows. `alloc_slow`'s free list is threaded with one pointer stepped by the
+  block's size, not a multiplication each round.
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.

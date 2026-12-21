@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// A Babel-compiled package's entry (#2128, validator's shape): every module required through
-// `_interopRequireDefault` or `_interopRequireWildcard`, one object of their functions, and the
-// trailer `exports.default = o; module.exports = exports.default`. A task that reads one function
-// off the default import keeps that function's module, and the entry's object holds that key alone:
-// the other modules have no load-time effect, so they are left out. One with an effect still runs.
+// A Babel-compiled package's entry (#2128, validator's shape): modules required through
+// `_interopRequireDefault`, one object of their functions, and the trailer `exports.default = o;
+// module.exports = exports.default`. A task that reads one function off the default import keeps
+// that function's module, and the entry's object holds that key alone: the other modules have no
+// load-time effect, so they are left out. The wildcard helper, which the held-out census removed as
+// a rule, stays an effect and runs.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,13 +40,13 @@ const lib = (name: string, body: string, extra = ""): string =>
 const SOURCES: Record<string, string> = {
   "package.json": JSON.stringify({ name: "bbl", version: "1.0.0", main: "index.js" }),
   "lib/isA.js": lib("isA", 'return s === "a";'),
-  // A table filled at load: no effect, left out when nothing reads it.
+  // The exports chain, `new Set` and `Object.keys` on literals: no effect, left out when unread.
   "lib/isB.js": lib(
     "isB",
-    "return table[s] === true;",
-    "var table = exports.table = { b: true };\nvar extra = ['bb'];\nfor (var i = 0, k; i < extra.length; i++) { k = extra[i]; table[k] = true; }",
+    "return table[s] === true || set.has(s) || keys.length < 0;",
+    "var table = exports.table = { b: true };\nvar set = new Set(['bb']);\nvar keys = Object.keys(table);",
   ),
-  // Required through the wildcard helper.
+  // Required through the wildcard helper: an effect since the census (#2128).
   "lib/isC.js": lib("isC", 'return s === "c";'),
   "index.js": [
     '"use strict";',
@@ -54,14 +55,15 @@ const SOURCES: Record<string, string> = {
     "exports.default = void 0;",
     'var _isA = _interopRequireDefault(require("./lib/isA"));',
     'var _isB = _interopRequireDefault(require("./lib/isB"));',
-    'var _isC = _interopRequireWildcard(require("./lib/isC"));',
     INTEROP,
-    WILDCARD,
     "var version = '1.0.0';",
-    "var api = { version: version, isA: _isA.default, isB: _isB.default, isC: _isC.default, toString: toString };",
+    "var api = { version: version, isA: _isA.default, isB: _isB.default };",
     "var _default = exports.default = api;",
     "module.exports = exports.default;",
     "module.exports.default = exports.default;",
+    // After the trailer: an effect before it would leave the exports unclean, and keep them whole.
+    'var _isC = _interopRequireWildcard(require("./lib/isC"));',
+    WILDCARD,
     "",
   ].join("\n"),
   "task.mjs": [
@@ -100,9 +102,10 @@ describe("yakcc emit: a Babel package's entry (#2128)", () => {
     const kept = (id: string) =>
       closure.atoms.find((a) => a.module?.id.endsWith(`/${id}`))?.parts?.flatMap((p) => p.declares);
     expect(kept("lib/isA.js")).toContain("isA");
-    // isB and isC run nothing observable at load: nothing of them is kept.
+    // isB runs nothing observable at load: nothing of it is kept.
     expect(kept("lib/isB.js") ?? []).toEqual([]);
-    expect(kept("lib/isC.js") ?? []).toEqual([]);
+    // The wildcard helper's call stays an effect (the census removed that rule): it is kept.
+    expect(kept("index.js")).toContain("_isC");
 
     const file = join(dir, "task.ts");
     writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));

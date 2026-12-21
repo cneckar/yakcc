@@ -307,6 +307,26 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(fn("first_of")).toMatch(/add nuw nsw i64 %\w+, 1\n/);
     // (`a && b` of comparisons is a select of `b`, as clang's, not a branch around it and a join.)
     expect(fn("skip_spaces")).toMatch(/select i1 %\w+, i1 %\w+, i1 false/);
+    // (A local array of pointers is one of words, indexed by one unsigned compare: no double made
+    // of an address, no test of an index's being whole.)
+    expect(fn("pointer_table")).toMatch(/alloca \[6 x i64\]/);
+    expect(fn("pointer_table")).not.toMatch(/fcmp oeq/);
+    // (A local array of uint64_t is one of words; masks, `|`, `^` and a right shift by a constant
+    // keep a uint64_t its i64, so fmod's mantissas are carried as 64-bit integers; what is left
+    // in 128 bits is temporaries the optimizer narrows. A count of leading zeros is an integer's.)
+    expect(fn("word_table")).toMatch(/alloca \[5 x i64\]/);
+    expect(fn("mantissa_steps").match(/alloca i128/g)?.length ?? 0).toBeLessThanOrEqual(8);
+    expect(fn("leading_zeros")).toMatch(/llvm\.ctlz\.i32/);
+    expect(fn("leading_zeros")).not.toMatch(/__ykc_toint32/);
+    // (A counter counted down by `b-- > 0` is a select of `b - 1` and its wrapped value.)
+    expect(fn("counted_down")).toMatch(/select i1 %\w+, i64 4294967295, i64 %\w+/);
+    // (A uint64_t made a number is `uitofp`, not a 128-bit integer's software conversion.)
+    expect(fn("addr_number")).toMatch(/uitofp i64/);
+    expect(fn("addr_number")).not.toMatch(/__ykc_bigtof64/);
+    // (ToInt32 branches to its bits' arithmetic past 2^63, not computing it for every number.)
+    expect(d.m.ir).toMatch(
+      /@__ykc_toint64\(double %x\)[^}]*br i1 %small, label %fast, label %slow/,
+    );
     expect(fn("tables")).toMatch(/load i32, ptr/);
     expect(fn("tables")).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|alloca \[/);
     expect(d.calls).toBeGreaterThan(0);

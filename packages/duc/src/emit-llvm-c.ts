@@ -774,7 +774,8 @@ function cEntry(name: string, sig: CSignature | undefined, h: Header): string | 
  * The integer helpers, written out: a native libm is no part of a freestanding program (`frem`,
  * `llvm.trunc` and `llvm.floor` can be calls of it).
  * - `__ykc_toint64`: a double's integer part modulo 2^64 (NaN and the infinities 0), from its bits
- *   where it is 2^63 or more;
+ *   where it is 2^63 or more, a branch to that from the conversion (not both computed and one
+ *   selected: `(int32_t)d` of a number below 2^31, raised as `d | 0`, is the conversion alone);
  * - `__ykc_toint32`: ToInt32 (ECMA-262 7.1.6), the same modulo 2^32;
  * - `__ykc_trunc`, `__ykc_floor`: Math.trunc and Math.floor, -0 and NaN kept.
  */
@@ -782,7 +783,11 @@ const HELPERS = [
   "define internal i64 @__ykc_toint64(double %x) alwaysinline nounwind {",
   "  %a = call double @llvm.fabs.f64(double %x)",
   "  %small = fcmp olt double %a, 0x43E0000000000000",
+  "  br i1 %small, label %fast, label %slow",
+  "fast:",
   "  %s = fptosi double %x to i64",
+  "  br label %done",
+  "slow:",
   "  %b = bitcast double %x to i64",
   "  %e0 = lshr i64 %b, 52",
   "  %e = and i64 %e0, 2047",
@@ -796,7 +801,9 @@ const HELPERS = [
   "  %neg = icmp slt i64 %b, 0",
   "  %nv = sub i64 0, %v",
   "  %l = select i1 %neg, i64 %nv, i64 %v",
-  "  %r = select i1 %small, i64 %s, i64 %l",
+  "  br label %done",
+  "done:",
+  "  %r = phi i64 [ %s, %fast ], [ %l, %slow ]",
   "  ret i64 %r",
   "}",
   "define internal i32 @__ykc_toint32(double %x) alwaysinline nounwind {",
@@ -1049,6 +1056,37 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       g.nodes.filter((n) => n.label === "[]=").map((n) => rootOf(n.inputs[0] as ValueId)),
     );
     return writtenTables.has(root);
+  };
+  /**
+   * A written table's local array, its elements a number each (C's `yk *pieces[17]`, never
+   * constant data nor a grid's row): what may be in it, its literal's and every `[]=`'s values.
+   * An element read of it is an address where each of those is (or the null pointer), and an
+   * integer where each is, as a variable is. Null where a table is not one.
+   */
+  let tableValues: Map<ValueId, ValueId[]> | undefined;
+  const localTableAt = (array: ValueId): ValueId[] | null => {
+    if (tableValues === undefined) {
+      tableValues = new Map();
+      for (const n of g.nodes) {
+        if (n.label === "ArrayLiteral" && n.outputs[0] !== undefined) {
+          const root = resolve(n.outputs[0] as ValueId);
+          const vs = tableValues.get(root) ?? [];
+          vs.push(...(n.inputs as ValueId[]).map(resolve));
+          tableValues.set(root, vs);
+        } else if (n.label === "[]=") {
+          const root = rootOf(n.inputs[0] as ValueId);
+          if (root === null) continue;
+          const vs = tableValues.get(root) ?? [];
+          vs.push(resolve(n.inputs[2] as ValueId));
+          tableValues.set(root, vs);
+        }
+      }
+    }
+    if (rowOf(array) !== null) return null;
+    const root = rootOf(array);
+    if (root === null || !isWritten(root) || gridOf(root) !== null) return null;
+    if (producer.get(root)?.label !== "ArrayLiteral") return null;
+    return tableValues.get(root) ?? null;
   };
   /**
    * A table of tables (`[[a, b], [c, d]]`), read only: its rows' roots, each an array literal of
@@ -1420,6 +1458,10 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       derived.set(out, { how: lbl, from: ins });
     else if (n.kind === "op" && lbl === ",")
       derived.set(out, { how: "all", from: [ins[ins.length - 1] as ValueId] });
+    else if (n.kind === "op" && lbl === "ElementAccess") {
+      const from = localTableAt(ins[0] as ValueId);
+      if (from !== null) derived.set(out, { how: "all", from });
+    }
   }
   /** The numbers that are addresses: those a seed reaches, less those a source of is not one. */
   const addrs = new Set<ValueId>(seeds);
@@ -1570,8 +1612,10 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       intDerived.set(out, [ins[1], ins[2]] as ValueId[]);
     else if (n.kind === "op" && lbl === "CallExpression") {
       const leaf = leafOf.get(ins[0] as ValueId);
+      const m = memberOf(ins[0] as ValueId);
       if (leaf !== undefined && (INT_LEAVES.has(leaf) || LOADS[leaf]?.as === "u"))
         intSeeds.add(out);
+      else if (m?.of === "Math" && m.name === "clz32") intSeeds.add(out);
     } else if (n.kind === "op" && INT_OPS.has(lbl)) intSeeds.add(out);
     else if (n.kind === "op" && lbl === "-" && ins.length === 2 && ins.every((x) => addrs.has(x)))
       // An address less an address: C's pointer difference, the integer its `i64`s give (the
@@ -1579,6 +1623,8 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       intSeeds.add(out);
     else if (n.kind === "op" && lbl === "ElementAccess" && intTableAt(ins[0] as ValueId) !== null)
       intSeeds.add(out);
+    else if (n.kind === "op" && lbl === "ElementAccess" && localTableAt(ins[0] as ValueId) !== null)
+      intDerived.set(out, localTableAt(ins[0] as ValueId) as ValueId[]);
     else if (n.kind === "op" && (lbl === "+" || lbl === "-") && ins.length === 2) {
       if (bitsOfValue(out) <= 53) intDerived.set(out, ins);
     } else if (n.kind === "op" && lbl === "*" && ins.length === 2) {
@@ -1627,6 +1673,25 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   }
   /** The numbers that live as an `i64`: the addresses and the integers. */
   const wide = (v: ValueId): boolean => addrs.has(v) || ints.has(v);
+  /**
+   * The local tables held as `i64`s: those every element read of which is an address or an
+   * integer, as every value put in them is. An element is then a word, as C's array's, not a double
+   * made of one at each store and an address made of it at each read.
+   */
+  const wideTables = new Set<ValueId>();
+  {
+    const narrow = new Set<ValueId>();
+    for (const n of g.nodes) {
+      if (n.kind !== "op" || n.label !== "ElementAccess") continue;
+      const a = n.inputs[0] as ValueId;
+      if (localTableAt(a) === null) continue;
+      const root = rootOf(a) as ValueId;
+      const out = n.outputs[0] as ValueId | undefined;
+      if (out !== undefined && wide(out)) wideTables.add(root);
+      else narrow.add(root);
+    }
+    for (const r of narrow) wideTables.delete(r);
+  }
   /**
    * The 64-bit loads of a pointer (a load `__ykBigToAddr` makes an address): loaded as a `ptr`, as
    * clang loads a C pointer, not as an integer made one. The optimizer then knows the address came
@@ -1694,6 +1759,23 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       }
     } else if (n.kind === "op" && lbl === ",")
       bigDerived.set(out, [ins[ins.length - 1] as ValueId]);
+    else if (n.kind === "op" && lbl === "ElementAccess") {
+      // (An element of a local array of 64-bit integers of a kind: one of the kind.)
+      const from = localTableAt(ins[0] as ValueId);
+      if (from !== null) bigDerived.set(out, from);
+    } else if (n.kind === "op" && (lbl === "&" || lbl === "|" || lbl === "^") && ins.length === 2)
+      // (Of two of a kind, or one and a literal in its range: in the range, as C's operator.)
+      bigDerived.set(out, ins);
+    else if (n.kind === "op" && lbl === ">>" && ins.length === 2) {
+      // (Shifted right by an amount not below zero, a literal or a `uint64_t`: nearer zero, in
+      // the range it was in.)
+      const amount = leafCallOf(ins[1] as ValueId);
+      const k =
+        bigintLiteral(literalOf(ins[1] as ValueId) ?? "") ??
+        (amount?.leaf === "__ykNumToBig" ? intLiteral(amount.arg) : undefined);
+      if ((k !== undefined && k >= 0n) || amount?.leaf === "__ykU64")
+        bigDerived.set(out, [ins[0] as ValueId]);
+    }
   }
   params.forEach((p, i) => {
     if (bigParam(atom.signature, header, i))
@@ -1759,6 +1841,21 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   }
   /** A BigInt held as its `i64`, and how it is extended: none where it is held whole. */
   const narrowOf = (v: ValueId): Ext | undefined => bigs.get(v);
+  /** The local tables of BigInts held as `i64`s: those every element read of which is held so. */
+  const narrowTables = new Set<ValueId>();
+  {
+    const whole = new Set<ValueId>();
+    for (const n of g.nodes) {
+      if (n.kind !== "op" || n.label !== "ElementAccess") continue;
+      const a = n.inputs[0] as ValueId;
+      if (localTableAt(a) === null) continue;
+      const root = rootOf(a) as ValueId;
+      const out = n.outputs[0] as ValueId | undefined;
+      if (out !== undefined && narrowOf(out) !== undefined) narrowTables.add(root);
+      else whole.add(root);
+    }
+    for (const r of whole) narrowTables.delete(r);
+  }
 
   /** The blocks the function frees (its frame's): every other is the record it returns. */
   let freedBlocks: Set<ValueId> | undefined;
@@ -1808,7 +1905,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     return name;
   };
   const tables = new Map<ValueId, string>();
-  const tableOf = (root: ValueId, t: T, length: number): string => {
+  const tableOf = (root: ValueId, t: T | "i64", length: number): string => {
     let name = tables.get(root);
     if (name === undefined) {
       name = `%a${tables.size}`;
@@ -1933,6 +2030,26 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     return "false";
   };
   const toInt32 = (x: string): string => op(`call i32 @__ykc_toint32(double ${x})`);
+  /**
+   * An index's `i64` where the number is known an integer: one carried as an `i64`, a literal, or
+   * a C integer of 64 bits made a number (`__ykBigToF64(__ykI64(i))`), whose number is the integer
+   * wherever it is below a table's length. Then an element is there where the `i64` is below the
+   * length, unsigned: no test of the number's being whole. Undefined where it is none of these.
+   */
+  const indexBits = (v0: ValueId): string | undefined => {
+    const v = resolve(v0);
+    if (integral(v)) return addressBits(v);
+    const from = wide(v) ? undefined : producer.get(v);
+    const ins = (from?.inputs as ValueId[] | undefined)?.map(resolve) ?? [];
+    if (
+      from?.kind === "op" &&
+      from.label === "CallExpression" &&
+      leafOf.get(ins[0] as ValueId) === "__ykBigToF64" &&
+      (bitsOfValue(ins[1] as ValueId) <= 64 || narrowOf(ins[1] as ValueId) === "zext")
+    )
+      return op(`trunc i128 ${operand(ins[1] as ValueId, "i128")} to i64`);
+    return undefined;
+  };
   /** A number known an integer (one carried as an `i64`, or an integer literal). */
   const integral = (v: ValueId): boolean => ints.has(resolve(v)) || intLiteral(v) !== undefined;
   /** ToInt32 of a number: of an integer, its low 32 bits, which is the same modulo 2^32. */
@@ -2069,6 +2186,48 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     };
     return rec.cond !== undefined && holds(rec.cond, 0) ? c : undefined;
   };
+  /**
+   * The counter a loop's next value `(c - 1) >>> 0` counts down (`for (uint32_t b = n; b-- > 0;)`),
+   * where `c` starts as an unsigned 32-bit value and every next value is the difference or the
+   * counter itself. Its difference is `c - 1` where `c` is not zero and 2^32 - 1 where it is, as
+   * a select of the two: the same number as the mask's, and an induction variable the optimizer
+   * follows (a heap page's free list threaded with one pointer stepped by the block's size, not a
+   * multiplication each round). Undefined for any other value.
+   */
+  const countedDown = (v: ValueId): ValueId | undefined => {
+    const p = producer.get(v);
+    if (p?.kind !== "op" || p.label !== ">>>" || p.inputs.length !== 2) return undefined;
+    if (constantNumber(p.inputs[1] as ValueId) !== 0) return undefined;
+    const diff = producer.get(resolve(p.inputs[0] as ValueId));
+    if (diff?.kind !== "op" || diff.label !== "-" || diff.inputs.length !== 2) return undefined;
+    const [c, one] = (diff.inputs as ValueId[]).map(resolve) as [ValueId, ValueId];
+    const at = loopOfCarry.get(c);
+    if (intLiteral(one) !== 1n || at === undefined || !ints.has(c)) return undefined;
+    // (It starts as an unsigned 32-bit value: one by its kind, or a load of 32 bits or fewer.)
+    const init = resolve(at.node.inputs[at.i] as ValueId);
+    const load = leafCallOf(init)?.leaf;
+    if (
+      kind32(init) !== "u" &&
+      load !== "__ykLoad8" &&
+      load !== "__ykLoad16" &&
+      load !== "__ykLoad32"
+    )
+      return undefined;
+    const arms = (x0: ValueId, depth: number): boolean => {
+      const x = resolve(x0);
+      if (x === v || x === c) return true;
+      const q = producer.get(x);
+      return (
+        depth < 8 &&
+        q?.kind === "sel" &&
+        q.inputs.length === 3 &&
+        arms(q.inputs[1] as ValueId, depth + 1) &&
+        arms(q.inputs[2] as ValueId, depth + 1)
+      );
+    };
+    const rec = at.node.loop as DucLoop;
+    return arms(rec.next[at.i] as ValueId, 0) ? c : undefined;
+  };
   /** A 32-bit result as the number it is: its integer where the value is carried as one. */
   const setInt32 = (v: ValueId, r: string, unsigned = false): void => {
     if (ints.has(v)) setBits(v, op(`${unsigned ? "zext" : "sext"} i32 ${r} to i64`));
@@ -2176,6 +2335,10 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       case "__ykBigToF64":
         if (bitsOfValue(a(0)) <= 64)
           set(o, op(`sitofp i64 ${op(`trunc i128 ${operand(a(0), "i128")} to i64`)} to double`));
+        else if (narrowOf(resolve(a(0))) === "zext")
+          // A uint64_t held as its i64: the hardware's unsigned conversion, which rounds to
+          // nearest, ties to even, as Number() of the BigInt does.
+          set(o, op(`uitofp i64 ${op(`trunc i128 ${operand(a(0), "i128")} to i64`)} to double`));
         else set(o, op(`call double @__ykc_bigtof64(i128 ${exact(a(0), "Number()")})`));
         return;
       case "__ykBigToU32":
@@ -2609,8 +2772,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         const x = resolve(ins[1] as ValueId);
         let i: string;
         let within: string;
-        if (integral(x)) {
-          i = addressBits(x);
+        const known = indexBits(x);
+        if (known !== undefined) {
+          i = known;
           within = op(`icmp ult i64 ${i}, ${length}`);
         } else {
           const d = operand(x, "double");
@@ -2637,6 +2801,39 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         if (items.every((x) => x !== undefined))
           tables.set(root, shared.constantTable(t, items as string[]));
       }
+      if (wideTables.has(root) || narrowTables.has(root)) {
+        const ty = `[${length} x i64]`;
+        const words = tableOf(root, "i64", length);
+        // (A number's word: an address's or an integer's; a BigInt's: its low 64 bits, the whole
+        // of it, as it is in its kind's range.)
+        const word = (v: ValueId): string =>
+          t === "i128" ? op(`trunc i128 ${operand(v, "i128")} to i64`) : addressBits(v);
+        if (lbl === "ArrayLiteral") {
+          ins.forEach((v, i) =>
+            emit(
+              `store i64 ${word(v)}, ptr ${op(`getelementptr ${ty}, ptr ${words}, i64 0, i64 ${i}`)}`,
+            ),
+          );
+          return;
+        }
+        // (Past the end, a read is undefined, which no address and no integer is: C has none.)
+        let i = indexBits(ins[1] as ValueId);
+        let within: string;
+        if (i !== undefined) within = op(`icmp ult i64 ${i}, ${length}`);
+        else {
+          const x = operand(ins[1] as ValueId, "double");
+          i = op(`fptosi double ${x} to i64`);
+          const whole = op(`fcmp oeq double ${op(`sitofp i64 ${i} to double`)}, ${x}`);
+          within = op(`and i1 ${whole}, ${op(`icmp ult i64 ${i}, ${length}`)}`);
+        }
+        trapUnless(within);
+        const at = op(`getelementptr ${ty}, ptr ${words}, i64 0, i64 ${i}`);
+        if (lbl === "[]=") emit(`store i64 ${word(ins[2] as ValueId)}, ptr ${at}`);
+        else if (t === "i128")
+          emit(`store i64 ${op(`load i64, ptr ${at}`)}, ptr ${slotOf(out as ValueId, "i64")}`);
+        else setBits(out as ValueId, op(`load i64, ptr ${at}`));
+        return;
+      }
       const base = tableOf(root, t, length);
       if (lbl === "ArrayLiteral") {
         if (base.startsWith("@")) return;
@@ -2649,10 +2846,15 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       }
       // The index: an integer in the table, else no element (a read: undefined; a write: one
       // past the end, which C does not have).
-      const x = operand(ins[1] as ValueId, "double");
-      const i = op(`fptosi double ${x} to i64`);
-      const whole = op(`fcmp oeq double ${op(`sitofp i64 ${i} to double`)}, ${x}`);
-      const within = op(`and i1 ${whole}, ${op(`icmp ult i64 ${i}, ${length}`)}`);
+      let i = indexBits(ins[1] as ValueId);
+      let within: string;
+      if (i !== undefined) within = op(`icmp ult i64 ${i}, ${length}`);
+      else {
+        const x = operand(ins[1] as ValueId, "double");
+        i = op(`fptosi double ${x} to i64`);
+        const whole = op(`fcmp oeq double ${op(`sitofp i64 ${i} to double`)}, ${x}`);
+        within = op(`and i1 ${whole}, ${op(`icmp ult i64 ${i}, ${length}`)}`);
+      }
       const safe = op(`select i1 ${within}, i64 ${i}, i64 0`);
       const at = op(`getelementptr [${length} x ${t}], ptr ${base}, i64 0, i64 ${safe}`);
       if (lbl === "[]=") {
@@ -2762,12 +2964,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         return;
       }
       if (m.of === "Math" && m.name === "clz32") {
-        const i = toInt32(x());
+        // (Of an integer, its low 32 bits; the count an integer, carried as one.)
+        const i = int32Of(args[0] as ValueId);
         const c = intrinsic(
           "declare i32 @llvm.ctlz.i32(i32, i1)",
           `call i32 @llvm.ctlz.i32(i32 ${i}, i1 false)`,
         );
-        set(out as ValueId, op(`uitofp i32 ${c} to double`));
+        setBits(out as ValueId, op(`zext i32 ${c} to i64`));
         return;
       }
       if (m.of === "Number" && m.name === "isFinite") {
@@ -2936,6 +3139,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       const c = countedUp(out);
       if (c !== undefined) {
         setBits(out, op(`add nuw nsw i64 ${addressBits(c)}, 1`));
+        return;
+      }
+      const d = countedDown(out);
+      if (d !== undefined) {
+        const x = addressBits(d);
+        const zero = op(`icmp eq i64 ${x}, 0`);
+        setBits(out, op(`select i1 ${zero}, i64 4294967295, i64 ${op(`add nsw i64 ${x}, -1`)}`));
         return;
       }
     }

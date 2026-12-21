@@ -57,12 +57,13 @@ describe("known helpers (#2022 rule 7)", () => {
     ).toBe("_interopRequireDefault");
   });
 
-  it("_interopRequireWildcard is known by its graph and its source, and runs as Babel's (#2128)", () => {
+  it("_interopRequireWildcard is known by its graph and its source, and runs as Babel's", () => {
     const source =
       'function _interopRequireWildcard(e, t) { if ("function" == typeof WeakMap) var r = new WeakMap(), n = new WeakMap(); return (_interopRequireWildcard = function _interopRequireWildcard(e, t) { if (!t && e && e.__esModule) return e; var o, i, f = { __proto__: null, default: e }; if (null === e || "object" != _typeof(e) && "function" != typeof e) return f; if (o = t ? n : r) { if (o.has(e)) return o.get(e); o.set(e, f); } for (var _t in e) "default" !== _t && {}.hasOwnProperty.call(e, _t) && ((i = (o = Object.defineProperty) && Object.getOwnPropertyDescriptor(e, _t)) && (i.get || i.set) ? o(f, _t, i) : f[_t] = e[_t]); return f; })(e, t); }';
     for (const helper of [knownHelper(identity(source)), knownHelperSource(source)]) {
       expect(helper?.name).toBe("_interopRequireWildcard");
-      expect(helper?.interop).toBe(true);
+      // Not an interop helper for load-time purity since the held-out census (#2128).
+      expect(helper?.interop).toBeUndefined();
       const esm = { __esModule: true, a: 1 };
       expect(helper?.run(esm)).toBe(esm);
       const cjs = { a: 1, b: 2 };
