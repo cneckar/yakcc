@@ -207,24 +207,26 @@ describe("the npm closure's last round trips (#1368)", () => {
   });
 });
 
-describe("parameters by their source names (#2348)", () => {
-  it("writes each parameter by the name the source gives it, and lifts to the same graph", () => {
+describe("parameters by their contract's names (#2348)", () => {
+  const signature = (...names: string[]) => ({ inputs: names.map(() => "unknown"), names });
+
+  it("writes each parameter by the name the contract gives it, and lifts to the same graph", () => {
     const g = liftAtom(
       "function f(count, label) { const g = (n) => n + count; return label + g(2); }",
     );
-    const code = emitTypeScript(g);
-    expect(code).toContain("(count, label)");
-    expect(code).toMatch(/\(count\) => |function \(count, n\)|\(n\)/);
+    const code = emitTypeScript(g, signature("count", "label"));
+    expect(code).toContain("f(count: unknown, label: unknown)");
     expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
-    expect(run(code, [1, "x"])).toBe("x3");
+    expect(run(code.replace(/: unknown/g, ""), [1, "x"])).toBe("x3");
   });
 
-  it("keeps the emitter's own name where the source's would hide a name the body reads", () => {
-    // The arrow's parameter `t` would hide the free `t` the outer function reads.
-    const g = liftAtom("function f(a) { const h = (t) => t * 2; return h(a) + t; }");
-    const code = emitTypeScript(g);
-    expect(code).toContain("f(a)");
-    expect(code).not.toMatch(/\(t\)/);
-    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  it("without a contract, or where its name would hide a name the body reads, keeps the emitter's", () => {
+    // Names come from the contract, which a mirror holds, not the source text, which it does not.
+    expect(emitTypeScript(liftAtom("function f(count) { return count; }"))).not.toContain("count");
+    // `t` would hide the free `t` the function reads.
+    const g = liftAtom("function f(a, t) { return a + t + globalThis.t; }");
+    const free = liftAtom("function f(a, b) { return a + b + t; }");
+    expect(emitTypeScript(free, signature("a", "t"))).not.toMatch(/\bt: unknown/);
+    expect(emitTypeScript(g, signature("a", "t"))).toContain("a: unknown, t: unknown");
   });
 });

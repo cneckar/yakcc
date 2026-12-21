@@ -218,7 +218,7 @@ describe("the emitter annotates from the contract (#1277)", () => {
       inputs: ["integer", "float"],
       output: "float",
     });
-    expect(code).toContain("export function f(a: number, b: number): number {");
+    expect(code).toContain("export function f($v0: number, $v1: number): number {");
   });
 });
 

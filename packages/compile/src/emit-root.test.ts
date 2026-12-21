@@ -205,7 +205,11 @@ describe("collectClosure (#1651)", () => {
     expect(closure.exports).toEqual(["quad"]);
     expect(closure.atoms.map((a) => a.graphRoot)).toEqual([roots.inc, roots.twice, roots.quad]);
     // The root's boundary carries its contract's types.
-    expect(closure.atoms[2]?.signature).toEqual({ inputs: ["number"], output: "number" });
+    expect(closure.atoms[2]?.signature).toEqual({
+      inputs: ["number"],
+      output: "number",
+      names: ["a0"],
+    });
   });
 
   it("several roots: exactly their union, as one library", async () => {
