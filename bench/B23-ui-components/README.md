@@ -18,7 +18,18 @@ repositories, where a session imports the project's own `Button`. The opportunit
 For this run the two open numbers are fixed as: **at least 1 in 3 components the sessions write, of more than
 15 code lines, have an equivalent in the sources that passes the same check with at most a thin wrapper of ≤ 15
 lines.** (`ROUTE_LINES` = 15, and a thin wrapper is at most 15 lines. These values come from the B23 brief; the
-issue text leaves them as a name and as "thin".)
+issue text leaves them as a name and as "thin". The steward approved them on #1667, 12-21 07:05 UTC.)
+
+**Recorded per component, beside its column (steward, 12-21 07:05 UTC):** whether the session installed or
+imported a component or headless library on its own. Nothing in a prompt forbids that, so the list marks such a
+session's components. A session that reaches for a library by itself is the plain arm already reusing, and that
+changes what the 1-in-3 means. Both counts are reported: over all components, and over components the session
+wrote without such a library.
+
+**Caveat, which bears on how the results are read:** the prompts state roles, ARIA states and keyboard behaviour, so
+that the checks can be fair to any implementation. That makes the sessions more likely to write accessible
+components than an unprompted user would get. So "what the sessions' own components fail of the rendered check"
+is a **floor**, not a typical case.
 
 ## Committed before any session
 
