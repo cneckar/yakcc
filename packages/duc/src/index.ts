@@ -58,6 +58,7 @@ export {
   StrictTypeScriptError,
   strictTypeScript,
 } from "./emit-ts-strict.js";
+export { inlineSingleUse } from "./emit-ts-inline.js";
 export type { PackedGraph, StoredLink } from "./store.js";
 export type { RootedGraph } from "./root.js";
 export { rootedGraph } from "./root.js";
