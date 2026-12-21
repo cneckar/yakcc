@@ -97,6 +97,7 @@
     "emit-native-cjs": "pass",
     "emit-split-modules": "pass",
     "build-native": "pass",
+    "build-native-libc": "pass",
     "build-native-recursion": "pass",
     "build-native-shaved": "pass",
     "build-native-shaved-stack": "pass",

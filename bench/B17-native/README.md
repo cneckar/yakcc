@@ -73,6 +73,8 @@ This needs `llc`, `clang` and `cc` on the `PATH`. Results go to `tmp/B17-native/
 each; it is for checking that the suite works, and its numbers are not results. `--no-libc` builds
 with no C library, on the runtime shaved (#2153); with `YAKCC_SHAVED_RUNTIME=0` in the environment,
 on clang's compile of the runtime instead. The results file's name ends `-nolibc-shaved` or `-nolibc`.
+Without `--no-libc` the suite builds with the C library (`noLibc: false`), the build the bars were
+fixed on, though `yakcc build --native` on Linux links none by default since #2153 Step B.
 
 ## Results
 
