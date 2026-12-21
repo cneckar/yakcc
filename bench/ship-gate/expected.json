@@ -30,6 +30,7 @@
     "emit-names-missing-package": "pass",
     "emit-loop-body-var": "pass",
     "emit-try-continue-switch": "pass",
+    "emit-for-in-try-rebind": "pass",
     "emit-nested-var-read": "pass",
     "emit-super-in-try": "pass",
     "emit-babel-default": "pass",
