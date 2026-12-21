@@ -278,7 +278,8 @@ COMMANDS
            [--outcome <outcome>]       completed (default) | abandoned | blocked
   bench b3 report [--sprint <id>]      Aggregate and display B3 cache-hit report
                   [--json] [--tasks]
-  mcp                                 Run the yakcc MCP server over stdio (what init registers in .mcp.json)
+  mcp [--tools compact|all|<names>]   Run the yakcc MCP server over stdio (what init registers in .mcp.json);
+                                      compact: yakcc_lookup and yakcc_get_module only
   export-atom-index [--out <dir>]     Write atoms.json + embeddings.json from the bootstrap corpus
                     [--corpus <path>]
   stats [--since <iso-date>] [--json]  Show Tier-1 telemetry metrics (intercepts, outcomes, sessions, match quality)
@@ -605,10 +606,21 @@ async function dispatch(
       // A decided fixed argument comes back as its specialized root (#2022 step 3): the
       // specializer is the CLI's, which the MCP package cannot import.
       const { projectSpecializer } = await import("./commands/specialize.js");
+      // Which tools are listed (#2347): `--tools compact` (or YAKCC_MCP_TOOLS=compact) the lookup
+      // and the fetch; `all` every one; unset, today's default (every tool but the lookup).
+      const mcpArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
+      const toolsAt = mcpArgv.findIndex((v) => v === "--tools" || v.startsWith("--tools="));
+      const toolsArg =
+        toolsAt < 0
+          ? undefined
+          : (mcpArgv[toolsAt] as string).includes("=")
+            ? (mcpArgv[toolsAt] as string).slice("--tools=".length)
+            : mcpArgv[toolsAt + 1];
       await startMcpServer({
         name: "yakcc",
         version: CLI_VERSION,
         moduleDeps: { specialize: projectSpecializer() },
+        ...(toolsArg !== undefined ? { tools: toolsArg } : {}),
       });
       // The server runs until the client closes stdin; the process stays up for the transport.
       return await new Promise<number>(() => {});

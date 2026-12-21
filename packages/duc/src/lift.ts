@@ -368,6 +368,16 @@ function normalizeJumps(
     sf = reparse(text);
   }
   for (let round = 0; round < 64; round++) {
+    const text = tryContinuesThroughSwitch(sf, round);
+    if (text === undefined) break;
+    sf = reparse(text);
+  }
+  for (let round = 0; round < 64; round++) {
+    const text = forHeadReboundInTry(sf, round);
+    if (text === undefined) break;
+    sf = reparse(text);
+  }
+  for (let round = 0; round < 64; round++) {
     const text = perPassForBinding(sf);
     if (text === undefined) break;
     sf = reparse(text);
@@ -749,6 +759,178 @@ function braceLoopBodies(sf: SourceFile): string | undefined {
   let text = sf.getFullText();
   for (const e of edits) text = text.slice(0, e.at) + e.text + text.slice(e.at);
   return text;
+}
+
+/**
+ * A for-in or for-of header's name that a try statement in the body assigns (#2128: glob's
+ * `for (var p in matchset) { try { p = self._makeAbs(p); … } catch (er) { … } }`): the try's block,
+ * lowered as a closure, would rebind the loop's own binding, which the graph does not hold in a
+ * cell. The header binds a name of its own, and the body starts by assigning it to the name, which
+ * is then an ordinary binding the try writes: `for (var p in o) S` is `var p; for (var $fhN in o)
+ * { p = $fhN; S }`, and a `let` header's is the body's own `let p = $fhN;`, each pass's, as the
+ * header's was. One loop per call, outermost first. Undefined when no loop needs it.
+ */
+function forHeadReboundInTry(sf: SourceFile, round: number): string | undefined {
+  const text = sf.getFullText();
+  const opaque = (n: Node) =>
+    isFunctionLikeNode(n) || Node.isClassDeclaration(n) || Node.isClassExpression(n);
+  const loops = [
+    ...sf.getDescendantsOfKind(SyntaxKind.ForInStatement),
+    ...sf.getDescendantsOfKind(SyntaxKind.ForOfStatement),
+  ].sort((a, b) => a.getStart() - b.getStart());
+  for (const loop of loops) {
+    const init = loop.getInitializer();
+    if (!Node.isVariableDeclarationList(init)) continue;
+    const [decl, ...more] = init.getDeclarations();
+    if (decl === undefined || more.length > 0 || !Node.isIdentifier(decl.getNameNode())) continue;
+    const kind = init.getDeclarationKind();
+    if (kind === VariableDeclarationKind.Const) continue;
+    const name = decl.getName();
+    const body = loop.getStatement();
+    // An assignment of the name (`=`, a compound `+=`, `++`, `--`) inside a try's block or handler in
+    // the body, not inside a function nested in it or a declaration of its own.
+    const assigned = body.getDescendantsOfKind(SyntaxKind.Identifier).some((id) => {
+      if (id.getText() !== name) return false;
+      const parent = id.getParent();
+      const written =
+        (Node.isBinaryExpression(parent) &&
+          parent.getLeft() === id &&
+          parent.getOperatorToken().getKind() >= SyntaxKind.FirstAssignment &&
+          parent.getOperatorToken().getKind() <= SyntaxKind.LastAssignment) ||
+        ((Node.isPrefixUnaryExpression(parent) || Node.isPostfixUnaryExpression(parent)) &&
+          [SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken].includes(
+            parent.getOperatorToken(),
+          ));
+      if (!written) return false;
+      const t = id.getFirstAncestor((a) => Node.isTryStatement(a) || opaque(a) || a === body);
+      return (
+        t !== undefined &&
+        Node.isTryStatement(t) &&
+        t.getFinallyBlock()?.containsRange(id.getPos(), id.getEnd()) !== true
+      );
+    });
+    if (!assigned) continue;
+    const fresh = `$fh${round}`;
+    const edits: { from: number; to: number; text: string }[] = [
+      { from: decl.getNameNode().getStart(), to: decl.getNameNode().getEnd(), text: fresh },
+    ];
+    const enter =
+      kind === VariableDeclarationKind.Let ? `let ${name} = ${fresh};` : `${name} = ${fresh};`;
+    if (Node.isBlock(body))
+      edits.push({ from: body.getStart() + 1, to: body.getStart() + 1, text: ` ${enter}` });
+    else {
+      edits.push({ from: body.getStart(), to: body.getStart(), text: `{ ${enter} ` });
+      edits.push({ from: body.getEnd(), to: body.getEnd(), text: " }" });
+    }
+    if (kind === VariableDeclarationKind.Var) {
+      let statement: Node = loop;
+      while (Node.isLabeledStatement(statement.getParent()))
+        statement = statement.getParentOrThrow();
+      const parent = statement.getParent();
+      const inList =
+        parent !== undefined &&
+        (Node.isBlock(parent) ||
+          Node.isSourceFile(parent) ||
+          Node.isCaseClause(parent) ||
+          Node.isDefaultClause(parent) ||
+          Node.isModuleBlock(parent));
+      edits.push({
+        from: statement.getStart(),
+        to: statement.getStart(),
+        text: inList ? `var ${name}; ` : `{ var ${name}; `,
+      });
+      if (!inList) edits.push({ from: statement.getEnd(), to: statement.getEnd(), text: " }" });
+    }
+    let out = text;
+    for (const e of edits.sort((a, b) => b.from - a.from || b.to - a.to))
+      out = out.slice(0, e.from) + e.text + out.slice(e.to);
+    return out;
+  }
+  return undefined;
+}
+
+/**
+ * A `continue` that leaves a try statement's block or handler and crosses a switch to reach its
+ * loop (#2128: minimatch's `case ']': … try { RegExp(…) } catch (er) { …; continue }`), which the
+ * try's lowering does not carry, is taken after the try: in the try, it records which jump and
+ * breaks out of a labelled block around the block or the handler, and after the try statement
+ * `if ($tcN === k) continue L;` makes it. The same program: nothing between the jump and the end of
+ * the try runs either way, and a finally runs before the jump, as it does when the jump leaves it.
+ * One try statement per call, outermost first. Undefined when no try needs it.
+ */
+function tryContinuesThroughSwitch(sf: SourceFile, round: number): string | undefined {
+  const text = sf.getFullText();
+  const isLoop = (n: Node) =>
+    Node.isForStatement(n) ||
+    Node.isForInStatement(n) ||
+    Node.isForOfStatement(n) ||
+    Node.isWhileStatement(n) ||
+    Node.isDoStatement(n);
+  const opaque = (n: Node) =>
+    isFunctionLikeNode(n) || Node.isClassDeclaration(n) || Node.isClassExpression(n);
+  // The loop a continue continues: its label's, or the nearest loop around it.
+  const targetOf = (c: Node): Node | undefined => {
+    const label = (c as Node & { getLabel(): Node | undefined }).getLabel()?.getText();
+    for (let a = c.getParent(); a !== undefined && !opaque(a); a = a.getParent()) {
+      if (
+        label === undefined
+          ? isLoop(a)
+          : Node.isLabeledStatement(a) && a.getLabel().getText() === label
+      )
+        return label === undefined ? a : (a as LabeledStatement).getStatement();
+    }
+    return undefined;
+  };
+  for (const t of sf.getDescendantsOfKind(SyntaxKind.TryStatement)) {
+    const parts = [t.getTryBlock(), t.getCatchClause()?.getBlock()].filter(
+      (b): b is NonNullable<typeof b> => b !== undefined,
+    );
+    // The continues leaving it whose loop is past a switch around the try.
+    const leaving = parts.map((part) =>
+      part.getDescendantsOfKind(SyntaxKind.ContinueStatement).filter((c) => {
+        if (c.getFirstAncestor((a) => opaque(a) && a.getStart() >= part.getStart()) !== undefined)
+          return false;
+        const loop = targetOf(c);
+        if (loop === undefined || loop.getStart() >= t.getStart()) return false;
+        return (
+          t.getFirstAncestor(
+            (a) =>
+              Node.isSwitchStatement(a) &&
+              a.getStart() > loop.getStart() &&
+              a.getEnd() <= loop.getEnd(),
+          ) !== undefined
+        );
+      }),
+    );
+    if (leaving.every((l) => l.length === 0)) continue;
+    const flag = `$tc${round}`;
+    const jumps: string[] = [];
+    const codeOf = (c: Node): number => {
+      const jump = c.getText().replace(/;$/, "");
+      if (!jumps.includes(jump)) jumps.push(jump);
+      return jumps.indexOf(jump) + 1;
+    };
+    const edits: { from: number; to: number; text: string }[] = [];
+    parts.forEach((part, k) => {
+      const label = `$tl${round}_${k}`;
+      for (const c of leaving[k] ?? [])
+        edits.push({
+          from: c.getStart(),
+          to: c.getEnd(),
+          text: `{ ${flag} = ${codeOf(c)}; break ${label}; }`,
+        });
+      edits.push({ from: part.getStart() + 1, to: part.getStart() + 1, text: ` ${label}: {` });
+      edits.push({ from: part.getEnd() - 1, to: part.getEnd() - 1, text: "} " });
+    });
+    const after = jumps.map((j, i) => `if (${flag} === ${i + 1}) ${j};`).join(" ");
+    edits.push({ from: t.getStart(), to: t.getStart(), text: `{ let ${flag} = 0; ` });
+    edits.push({ from: t.getEnd(), to: t.getEnd(), text: ` ${after} }` });
+    let out = text;
+    for (const e of edits.sort((a, b) => b.from - a.from || b.to - a.to))
+      out = out.slice(0, e.from) + e.text + out.slice(e.to);
+    return out;
+  }
+  return undefined;
 }
 
 /**

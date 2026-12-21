@@ -53,6 +53,11 @@ export {
 } from "./fidelity.js";
 export type { EmitSignature } from "./emit-ts.js";
 export { EmitError, emitTypeScript } from "./emit-ts.js";
+export {
+  STRICT_OPTIONS,
+  StrictTypeScriptError,
+  strictTypeScript,
+} from "./emit-ts-strict.js";
 export type { PackedGraph, StoredLink } from "./store.js";
 export type { RootedGraph } from "./root.js";
 export { rootedGraph } from "./root.js";
