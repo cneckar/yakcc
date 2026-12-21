@@ -113,7 +113,7 @@ The steward's step 2 (#2128, 03:55 UTC 2026-12-21). `check.mjs --path` takes eve
 | Group (cause) | Packages | Which |
 |---|---:|---|
 | A `require` stays unlinked | 7 | webpack-dev-server (`schema-utils`), clean-webpack-plugin (`rimraf`), babel-preset-env (`caniuse-lite/dist/unpacker/region`), all after the dependency is shaved; babel-register (`../../package`, and `exports`), babel-plugin-transform-object-rest-spread and babel-plugin-transform-class-properties (`require` itself, in a dependency's atom); eslint-plugin-flowtype (`eslint`, a peer dependency the emit does not link) |
-| No root for what the entry exports | 4 | babel-preset-react, babel-preset-stage-0, babel-preset-stage-2 (an object literal as the default export has no root); babel-jest (one wrapper call, a bundler's bootstrap: the shave now says so) |
+| No root for what the entry exports | 4 | babel-preset-react, babel-preset-stage-0, babel-preset-stage-2 (an object literal as the default export had no root; a plain-data one is a value root since the preset-roots change, and the three move group on the next census run); babel-jest (one wrapper call, a bundler's bootstrap: the shave now says so) |
 | The TypeScript backend refuses | 2 | babel-preset-es2015 (a module declares `exports`, the CommonJS wrapper's own name), less-loader (a closure with no TypeScript form) |
 | A dependency's shave takes over 20 minutes | 2 | antd (`@ant-design/icons`), tsup (`rollup`) |
 | The emitted module reads CommonJS's `__dirname` in its ES module output | 1 | eslint-plugin-jest |

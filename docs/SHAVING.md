@@ -21,7 +21,8 @@ For every source file:
 The roots of that graph worth cataloging are the project's exports and entry points: the atoms
 whose closure is a useful standalone component. A default export with no name of its own (`export
 default function`, `module.exports = function`, Babel's `exports.default = function`) is named
-after its file. A package directory whose built entry exports no root is reported
+after its file, and so is Babel's `exports.default = { … }` when the object is plain data (no
+method, accessor, spread or computed key): a preset's `{ plugins: [...] }` is a value root. A package directory whose built entry exports no root is reported
 with the reason, `no exported root in <entry>: …`: the entry exports nothing (it is used for what it
 does as it loads), its top level is one wrapper call (a bundler's bootstrap or an IIFE), or what it
 exports is no function or named value the shave names (#2128).

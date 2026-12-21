@@ -256,6 +256,26 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
   });
 });
 
+describe("Babel's default export of an object literal (#2128, NAMES_VERSION 6)", () => {
+  it("is a value named after its file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-babel-preset-"));
+    writeFileSync(
+      join(dir, "preset.js"),
+      [
+        '"use strict";',
+        "exports.__esModule = true;",
+        'var _a = require("./a");',
+        "exports.default = { plugins: [_a], env: { development: {} } };",
+        'module.exports = exports["default"];',
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(join(dir, "a.js"), "module.exports = function a() { return 1; };\n");
+    const names = namePackage(dir, [join(dir, "preset.js"), join(dir, "a.js")], "p@1.0.0");
+    expect(names.find((n) => n.id === "preset.js#preset")?.exported).toBe(true);
+  });
+});
+
 describe("why an entry gives no root (#2128)", () => {
   it("it exports nothing: a polyfill", () => {
     expect(noRootReason('require("core-js/shim");\nrequire("regenerator-runtime");\n')).toMatch(

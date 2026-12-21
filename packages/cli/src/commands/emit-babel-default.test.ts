@@ -3,7 +3,7 @@
 // babel-plugin-* packages): `exports.default = function (…) { … }; module.exports =
 // exports["default"]`. `default` binds nothing, so the root is named after its file, as `export
 // default function` is (NAMES_VERSION 6); its function reads the module's names, and the emitted
-// module gives it and runs as the package does.
+// module gives it and runs as the package does. So does a preset's object literal of data.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -26,6 +26,17 @@ const SOURCES: Record<string, string> = {
     '"use strict";',
     "exports.__esModule = true;",
     "exports.default = function (n) { return n + 1; };",
+    'module.exports = exports["default"];',
+    "",
+  ].join("\n"),
+  // A preset: an object literal of data as the default export, reading an interop-required module.
+  "lib/preset.js": [
+    '"use strict";',
+    "exports.__esModule = true;",
+    'var _step = require("./step");',
+    "var _step2 = _interopRequireDefault(_step);",
+    INTEROP,
+    "exports.default = { plugins: [_step2.default], env: { development: { plugins: [] } } };",
     'module.exports = exports["default"];',
     "",
   ].join("\n"),
@@ -78,5 +89,22 @@ describe("yakcc emit: Babel's anonymous default export (#2128)", () => {
       }) => unknown;
       expect(emitted.lib({ types: 4 })).toEqual(real({ types: 4 }));
       expect(emitted.lib({ types: 4 })).toEqual({ name: "plug", next: 5 });
+
+      // The preset: its value, made as the module makes it.
+      const registry2 = await openRegistry(registryPath, { embeddings });
+      const presetClosure = await collectClosure(registry2, [
+        await resolveGraphRoot(registry2, "plug/lib/preset.js#preset"),
+      ]);
+      await registry2.close();
+      const presetFile = join(dir, `preset${split}.ts`);
+      writeFileSync(presetFile, String(emitClosure(presetClosure, "ts")[0]?.contents));
+      const preset = (
+        (await import(pathToFileURL(presetFile).href)) as {
+          preset: { plugins: ((n: number) => number)[]; env: unknown };
+        }
+      ).preset;
+      const realPreset = createRequire(join(proj, "x.js"))("./lib/preset.js") as typeof preset;
+      expect(preset.plugins.map((f) => f(1))).toEqual(realPreset.plugins.map((f) => f(1)));
+      expect(preset.env).toEqual(realPreset.env);
     }, 900_000);
 });

@@ -44,9 +44,11 @@ import { ts } from "ts-morph";
  * expression computing it reaches (lodash's `camelCase = createCompounder(…)`). 6 (#2128): Babel's
  * anonymous `exports.default = function …` is named after its function or its file, as `export
  * default function` is, not `default`, which no binding can be (its root had no graph of its own);
- * and Babel's trailer `var _default = exports.default = loader` exports `loader`.
+ * and Babel's trailer `var _default = exports.default = loader` exports `loader`. 7 (#2128): Babel's
+ * `exports.default = { … }` of plain data (a preset's `{ plugins: [...] }`) is a value named after
+ * its file.
  */
-export const NAMES_VERSION = 6;
+export const NAMES_VERSION = 7;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -152,7 +154,8 @@ type DefNode =
   | ts.VariableDeclaration
   | ts.FunctionExpression
   | ts.ArrowFunction
-  | ts.ClassExpression;
+  | ts.ClassExpression
+  | ts.ObjectLiteralExpression;
 
 interface ParsedFile {
   readonly file: string;
@@ -362,6 +365,10 @@ function parseFile(absPath: string, file: string): ParsedFile {
             st,
             m[1] ?? "default",
           );
+        // Babel's `exports.default = { … }`, an object literal of data as the default export (a
+        // preset's `{ presets: […], plugins: […] }`): a value named after its file (NAMES_VERSION 7).
+        if (m?.[1] === "default" && ts.isObjectLiteralExpression(rhs) && plainObject(rhs))
+          define(stem, rhs, st, "default");
         if (m && !m[1] && ts.isObjectLiteralExpression(rhs))
           for (const p of rhs.properties) {
             if (ts.isShorthandPropertyAssignment(p)) exportsMap.set(p.name.text, p.name.text);
@@ -418,6 +425,14 @@ function parseFile(absPath: string, file: string): ParsedFile {
     ),
   };
 }
+
+/** An object literal of plain properties: no method, accessor, spread or computed key. */
+const plainObject = (o: ts.ObjectLiteralExpression): boolean =>
+  o.properties.every(
+    (p) =>
+      (ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name)) ||
+      ts.isShorthandPropertyAssignment(p),
+  );
 
 const isFnLike = (n: ts.Node): n is ts.FunctionExpression | ts.ArrowFunction | ts.ClassExpression =>
   ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isClassExpression(n);
