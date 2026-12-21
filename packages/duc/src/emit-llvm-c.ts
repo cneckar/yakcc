@@ -1921,7 +1921,31 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     const x = int32Of(v);
     return op(`${ext} i${w} ${w === 32 ? x : op(`trunc i32 ${x} to i${w}`)} to i64`);
   };
-  const address = (v: ValueId): string => op(`inttoptr i64 ${addressBits(v)} to ptr`);
+  /**
+   * An address as a pointer. An address and an offset are a `getelementptr` of the address's
+   * pointer, not the pointer of their sum: the optimizer then knows what the memory is (a load from
+   * constant data at a constant offset is a constant, so `strlen` of a literal inlined into its
+   * caller counts nothing at run time), where an integer made a pointer names nothing it can follow.
+   * The same address: a `getelementptr` with no `inbounds` is the sum, wrapping as it does.
+   */
+  const address = (v0: ValueId): string => {
+    const v = resolve(v0);
+    const p = producer.get(v);
+    if (
+      addrs.has(v) &&
+      p?.kind === "op" &&
+      (p.label === "+" || p.label === "-") &&
+      p.inputs.length === 2
+    ) {
+      const [a, b] = (p.inputs as ValueId[]).map(resolve) as [ValueId, ValueId];
+      const [base, k] = addrs.has(a) ? [a, b] : [b, a];
+      const off = offsetBits(k);
+      return op(
+        `getelementptr i8, ptr ${op(`inttoptr i64 ${addressBits(base)} to ptr`)}, i64 ${p.label === "-" ? op(`sub i64 0, ${off}`) : off}`,
+      );
+    }
+    return op(`inttoptr i64 ${addressBits(v)} to ptr`);
+  };
   const intrinsic = (decl: string, call: string): string => {
     declare(decl);
     return op(call);

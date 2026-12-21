@@ -212,6 +212,13 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   extended by its kind where it is read. A loop counted by a `size_t` then carries a 64-bit phi,
   where the optimizer did not narrow a 128-bit one. B17 json: 1.301G → 1.293G instructions
   (callgrind; the same output).
+- **A load's address is a pointer's offset.** A load or store whose address is an address and an
+  offset is a `getelementptr i8` of the address's pointer by the offset (no `inbounds`: the same
+  wrapping sum), not the pointer made of their sum. The optimizer then knows what memory it reads:
+  after the unit's `strlen` is inlined into `key_is` with a literal, each load is of constant data
+  at a constant offset, the loop is evaluated and the length is a constant, as clang's `strlen`
+  of a literal is (lane:c's analysis of `call_method_key` on #2153). B17 json: 1.293G → 1.223G
+  instructions (callgrind; the same output).
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
