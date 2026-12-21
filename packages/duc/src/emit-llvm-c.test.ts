@@ -276,6 +276,11 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     // (A 64-bit counter is held as its i64, extended where it is read: the one 128-bit slot of a
     // loop counted by a size_t is its sum's, before it is wrapped to 64 bits.)
     expect(fn("differs__freestanding_integers").match(/alloca i128/g)?.length ?? 0).toBe(1);
+    // (A quotient or remainder of two 32-bit integers, made one by `>>> 0` or `| 0`, is integer
+    // division, not a double's quotient and its ToInt32.)
+    expect(fn("halves")).toMatch(/udiv i32/);
+    expect(fn("quotients")).toMatch(/sdiv i64/);
+    for (const name of ["halves", "quotients"]) expect(fn(name)).not.toMatch(/__ykc_toint32/);
     expect(fn("tables")).toMatch(/load i32, ptr/);
     expect(fn("tables")).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|alloca \[/);
     expect(d.calls).toBeGreaterThan(0);
