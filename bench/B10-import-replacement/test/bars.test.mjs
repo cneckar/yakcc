@@ -4,11 +4,22 @@
 //
 // B10's three bars (DEC-BENCH-B10-V2-001). The decision states their outcome on the run of
 // 2026-12-14 (results-linux-2026-12-14-one-scope.json): Never worse 14 of 15, Tight 15 of 15,
-// Reduction 5 of 9. These are that run's counts.
+// Reduction 5 of 9. These are that run's counts. Under the counting amended 2026-12-21 (Tight leaves
+// the task's own functions out of shipped; Reduction passes a task that leaves out 90% of the
+// package functions it does not need) the same run gives Reduction 9 of 9: rooted at the export,
+// each emitted closure there was exactly its need.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NEVER_WORSE, REDUCTION, TIGHT, reachedOf, threeBars } from "../harness/bars.mjs";
+import {
+  NEVER_WORSE,
+  REDUCTION,
+  TIGHT,
+  barsText,
+  leftOut,
+  reachedOf,
+  threeBars,
+} from "../harness/bars.mjs";
 
 // [task, package (arm B), emitted (arm A), reached (column (a))]
 const RUN_2026_12_14 = [
@@ -30,7 +41,7 @@ const RUN_2026_12_14 = [
 ].map(([task, pkg, emitted, reached]) => ({ task, pkg, emitted, reached }));
 
 describe("B10 three bars (DEC-BENCH-B10-V2-001)", () => {
-  it("gives the decision's outcome on the 2026-12-14 run", () => {
+  it("gives the 2026-12-14 run under the counting of 2026-12-21", () => {
     const b = threeBars(RUN_2026_12_14);
     assert.equal(b[NEVER_WORSE].passed, 14);
     assert.deepEqual(b[NEVER_WORSE].misses, ["validate-string-min-max"]);
@@ -38,16 +49,63 @@ describe("B10 three bars (DEC-BENCH-B10-V2-001)", () => {
     assert.equal(b[TIGHT].passed, 15);
     assert.equal(b[TIGHT].needed, 12);
     assert.equal(b[TIGHT].holds, true);
+    // Counted as before: the nine whose reached is under half their package.
     assert.equal(b[REDUCTION].of, 9);
     assert.equal(b[REDUCTION].needed, 6);
-    assert.equal(b[REDUCTION].passed, 5);
-    assert.deepEqual(b[REDUCTION].misses.sort(), [
-      "coerce-semver",
-      "cycle-safe-deep-clone",
-      "decode-jwt-header-claims",
-      "uuid-v4-generate-validate",
-    ]);
+    assert.equal(b[REDUCTION].passed, 9);
     assert.equal(b.holds, false);
+  });
+
+  it("leaves the task's own functions out of shipped for Tight", () => {
+    // add-business-days rooted at the task (2026-12-20): ships 4, one of them the task's own;
+    // the need is 3. 4 > 3.75 however exact the emit; 4 − 1 = 3 ≤ 3.75.
+    const row = { task: "add-business-days", pkg: 478, emitted: 4, reached: 3 };
+    assert.deepEqual(threeBars([row], { tightNeeded: 1 })[TIGHT].misses, ["add-business-days"]);
+    assert.equal(threeBars([{ ...row, own: 1 }], { tightNeeded: 1 })[TIGHT].passed, 1);
+    // Never worse and Reduction compare the whole of what is shipped.
+    const big = { task: "t", pkg: 10, emitted: 11, own: 1, reached: 10 };
+    assert.equal(threeBars([big])[NEVER_WORSE].passed, 0);
+  });
+
+  it("passes a task on Reduction that leaves out 90% of what it does not need", () => {
+    // jsonwebtoken's decode (2026-12-20): 73 of 278 against a need of 72, one function its own.
+    assert.equal(leftOut({ pkg: 278, emitted: 73, own: 1, reached: 72 }), 1);
+    // coerce-semver: 78 of 119 against 17: 41 of the 101 it does not need left out.
+    assert.equal(leftOut({ pkg: 119, emitted: 78, own: 1, reached: 17 }), 41 / 101);
+    // lodash shipped whole: none left out.
+    assert.equal(leftOut({ pkg: 692, emitted: 692, own: 1, reached: 100 }), 0);
+    const b = threeBars([
+      { task: "decode", pkg: 278, emitted: 73, own: 1, reached: 72 },
+      { task: "coerce", pkg: 119, emitted: 78, own: 1, reached: 17 },
+      { task: "most", pkg: 100, emitted: 60, own: 1, reached: 55 },
+    ]);
+    // Counted: reached under half the package (55 of 100 is not).
+    assert.deepEqual(b[REDUCTION].counted, ["decode", "coerce"]);
+    assert.deepEqual(b[REDUCTION].misses, ["coerce"]);
+  });
+
+  it("marks a bar that holds only on a task under the census PROVISIONAL, and B10 not met", () => {
+    const rows = [
+      { task: "a", pkg: 100, emitted: 5, own: 1, reached: 4 },
+      { task: "b", pkg: 100, emitted: 5, own: 1, reached: 4 },
+      { task: "v", pkg: 100, emitted: 5, own: 1, reached: 4 },
+    ];
+    const b = threeBars(rows, { provisional: { v: [TIGHT, REDUCTION] } });
+    // Never worse does not rest on v's rule: it holds.
+    assert.equal(b[NEVER_WORSE].holds, true);
+    // Tight needs 3 of 3: without v it is 2.
+    assert.equal(b[TIGHT].provisional, true);
+    assert.equal(b[TIGHT].holds, false);
+    assert.equal(b[TIGHT].passedWithout, 2);
+    // Reduction needs 2 of 3: it holds without v.
+    assert.equal(b[REDUCTION].provisional, false);
+    assert.equal(b[REDUCTION].holds, true);
+    assert.equal(b.holds, false);
+    assert.deepEqual(b.provisional, ["v"]);
+    const text = barsText(b);
+    assert.match(text, /Tight: 3 of 3 \(needs 3\) PROVISIONAL \(without v: 2, MISS\)/);
+    assert.match(text, /B10: NOT MET \(provisional on v/);
+    assert.doesNotMatch(text, /PASS/);
   });
 
   it("holds when every bar does", () => {

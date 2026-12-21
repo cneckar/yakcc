@@ -564,10 +564,18 @@ const BABEL_LIB = (name, body, extra = "") =>
   ].join("\n");
 const SOURCE_BABEL_ENTRY = {
   "lib/isA.js": BABEL_LIB("isA", 'return s === "a";'),
+  // What the held-out census kept (#2128): the exports chain, `new Set` and `Object.keys` on
+  // literals. No effect at load: left out.
   "lib/isB.js": BABEL_LIB(
     "isB",
-    "return bTable[s] === true;",
-    "var bTable = exports.bTable = { b: true };\nvar extra = ['bb'];\nfor (var i = 0, k; i < extra.length; i++) { k = extra[i]; bTable[k] = true; }",
+    "return bTable[s] === true || bSet.has(s) || bKeys.length < 0;",
+    "var bTable = exports.bTable = { b: true };\nvar bSet = new Set(['bb']);\nvar bKeys = Object.keys(bTable);",
+  ),
+  // A loop filling the module's own table at load: a form the census removed, so an effect, kept.
+  "lib/isC.js": BABEL_LIB(
+    "isC",
+    "return cTable[s] === true;",
+    "var cTable = { c: true };\nvar cMore = ['cc'];\nfor (var i = 0, k; i < cMore.length; i++) { k = cMore[i]; cTable[k] = true; }",
   ),
   "index.js": [
     '"use strict";',
@@ -575,8 +583,9 @@ const SOURCE_BABEL_ENTRY = {
     "exports.default = void 0;",
     'var _isA = _interopRequireDefault(require("./lib/isA"));',
     'var _isB = _interopRequireDefault(require("./lib/isB"));',
+    'var _isC = _interopRequireDefault(require("./lib/isC"));',
     "function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }",
-    "var api = { isA: _isA.default, isB: _isB.default, toString: toString };",
+    "var api = { isA: _isA.default, isB: _isB.default, isC: _isC.default };",
     "var _default = exports.default = api;",
     "module.exports = exports.default;",
     "module.exports.default = exports.default;",
@@ -589,6 +598,77 @@ const SOURCE_BABEL_ENTRY = {
     "}",
     "",
   ].join("\n"),
+};
+
+/**
+ * CommonJS modules of lone arrow statements (#2128, cause B): semver's one-arrow function modules
+ * under an index, and nanoid's module state a function assigns.
+ */
+const SOURCE_CJS_ARROWS = {
+  "pool.js": [
+    "let pool, offset",
+    "let fill = (n) => {",
+    "  if (!pool || pool.length < n) {",
+    "    pool = new Array(n * 4).fill(7)",
+    "    offset = 0",
+    "  }",
+    "  offset += n",
+    "}",
+    "let take = (n) => {",
+    "  fill(n)",
+    "  return pool.slice(offset - n, offset).length",
+    "}",
+    "module.exports = { take }",
+    "",
+  ].join("\n"),
+  "inc.js": ["const inc = (x) => x + 1", "module.exports = inc", ""].join("\n"),
+  "dec.js": ["const dec = (x) => x - 1", "module.exports = dec", ""].join("\n"),
+  "index.js": [
+    "const inc = require('./inc.js')",
+    "const dec = require('./dec.js')",
+    "module.exports = { inc, dec }",
+    "",
+  ].join("\n"),
+  "task.mjs": [
+    'import { inc } from "./index.js";',
+    'import pool from "./pool.js";',
+    "export function task(x) {",
+    "  return inc(x) + pool.take(2);",
+    "}",
+    "",
+  ].join("\n"),
+};
+
+/**
+ * Two modules with the same first statement (#2022: Babel's `_assertString` import is one atom in
+ * validator's isURL.js, isFQDN.js and isIP.js): a root specialized from one reads it from there.
+ */
+const SOURCE_SPECIALIZE_SHARED = {
+  "util.js": `"use strict";
+module.exports = function trim(s) {
+  return String(s).trim();
+};
+`,
+  "other.js": `"use strict";
+var _u = require("./util");
+function other(s) {
+  return _u(s) + "!";
+}
+module.exports = other;
+`,
+  "check.js": `"use strict";
+var _u = require("./util");
+function trimCase(s, options) {
+  if (options && options.lower) {
+    return _u(s).toLowerCase();
+  }
+  if (options && options.upper) {
+    return _u(s).toUpperCase();
+  }
+  return _u(s);
+}
+module.exports = trimCase;
+`,
 };
 
 /** A general check whose option fixes the narrow need (#2022 step 3: the search decides the binding). */
@@ -1553,7 +1633,7 @@ const STEPS = [
     part: 2,
     issue: 2128,
     needs: ["init"],
-    what: "`yakcc emit` of a function that calls one function off a Babel-compiled package's default import (interop helpers, one object of every function, the `exports.default` trailer; modules stored as their statements) leaves out the other modules, and runs",
+    what: "`yakcc emit` of a function that calls one function off a Babel-compiled package's default import (the interop helper, one object of every function, the `exports.default` trailer; modules stored as their statements) leaves out a module whose load-time work the shave shows has no effect, keeps one whose load-time loop it does not, and runs",
     async run() {
       const dir = join(project, "src-bbl");
       for (const [f, text] of Object.entries(SOURCE_BABEL_ENTRY)) {
@@ -1575,7 +1655,9 @@ const STEPS = [
       const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
       if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
       const text = readFileSync(join(out, "closure.ts"), "utf8");
-      if (/bTable/.test(text)) return { ok: false, detail: "isB's module is still written" };
+      if (/bTable|bSet/.test(text)) return { ok: false, detail: "isB's module is still written" };
+      // A loop filling a table at load is a form the held-out census removed (#2128): it runs.
+      if (!/cTable/.test(text)) return { ok: false, detail: "isC's load-time loop was dropped" };
       const ran = run(process.execPath, [
         "--input-type=module",
         "-e",
@@ -1583,8 +1665,52 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "true false",
-        detail: `isB left out; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+        detail: `isB left out, isC's load-time loop kept; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
+    },
+  },
+  {
+    id: "emit-cjs-arrows",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "CommonJS modules whose functions are lone `const f = (…) => …` statements (modules stored as their statements) split: an index's unread module is left out, and a root whose function assigns module state is read from its module; both run",
+    async run() {
+      const dir = join(project, "src-arw");
+      mkdirSync(dir, { recursive: true });
+      for (const [f, text] of Object.entries(SOURCE_CJS_ARROWS)) writeFileSync(join(dir, f), text);
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-arw", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-arw", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const results = [];
+      for (const [name, call, want] of [
+        ["task", "m.task(1)", "4"],
+        ["take", "m.take(3)", "3"],
+      ]) {
+        const root = rows.find((r) => r.name === name)?.graphRoot;
+        if (!root) return { ok: false, detail: `${name} has no root` };
+        const out = join(project, `out-arw-${name}`);
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: `${name}: ${tail(emitted.out, 2)}` };
+        const text = readFileSync(join(out, "closure.ts"), "utf8");
+        if (name === "task" && /x - 1/.test(text))
+          return { ok: false, detail: "dec.js is still written" };
+        const ran = run(process.execPath, [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(${call});`,
+        ]);
+        if (ran.code !== 0 || ran.stdout.trim() !== want)
+          return { ok: false, detail: `${name} ran: ${ran.stdout.trim() || tail(ran.out, 2)}` };
+        results.push(`${name} ${ran.stdout.trim()}`);
+      }
+      return { ok: true, detail: `dec.js left out; ran: ${results.join(", ")}` };
     },
   },
   {
@@ -1649,6 +1775,52 @@ const STEPS = [
           ran.code === 0 &&
           ran.stdout.trim() === "true false false TypeError",
         detail: `closure ${generalText.length}→${text.length} bytes, marks module ${dropped ? "dropped" : "kept"}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
+    id: "specialize-shared-statement",
+    part: 2,
+    issue: 2022,
+    needs: ["init"],
+    what: "A stored root specialized from a module stored as its statements, reading a binding whose statement two modules share, emits from its general root's module without the general function, and runs",
+    async run() {
+      const dir = join(project, "src-spec-shared");
+      mkdirSync(dir, { recursive: true });
+      for (const [f, text] of Object.entries(SOURCE_SPECIALIZE_SHARED))
+        writeFileSync(join(dir, f), text);
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-spec-shared", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-spec-shared", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const general = rows.find((r) => r.name === "trimCase")?.graphRoot;
+      if (!general) return { ok: false, detail: "trimCase has no root" };
+      const spec = yakcc(["specialize", general, "--bind", '{"options":{"lower":true}}', "--json"]);
+      let r;
+      try {
+        r = JSON.parse(spec.out);
+      } catch {
+        return { ok: false, detail: tail(spec.out, 2) };
+      }
+      if (!r.stored) return { ok: false, detail: `not stored: ${tail(spec.out, 2)}` };
+      const out = join(project, "out-spec-shared");
+      const emitted = yakcc(["emit", r.root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m[${JSON.stringify(r.exportName)}]("  AbC "));`,
+      ]);
+      const general_ = text.includes("toUpperCase");
+      return {
+        ok: !general_ && ran.code === 0 && ran.stdout.trim() === "abc",
+        detail: `general function ${general_ ? "kept" : "left out"}; ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
       };
     },
   },

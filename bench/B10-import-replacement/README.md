@@ -31,7 +31,7 @@ the task's inputs before it is measured. Arm A is the emitted closure plus `@yak
 which it imports. A task whose arm A cannot be made or fails its check is a FAIL. Results:
 `results-linux-2026-12-11-shave-emit.json` (linux-x64, Node 22.23.5).
 
-**Bars since 2026-12-16** ([DEC-BENCH-B10-V2-001](../../docs/decisions/DEC-BENCH-B10-V2-001.md)): never more than the package on all 15; within 1.25× of what the root reaches on ≥ 12; ≥ 90% fewer on two thirds of the tasks whose root reaches under half its package. On the 2026-12-14 run: 14 of 15, 15 of 15, 5 of 9. Rooted at the task's own call (the owner, 2026-12-16): 8 of 15, 13 of 15, none counted; with re-export getters as writes (#2158) and an exported object sliced to the keys read, 9 of 15, 13 of 15, 0 of 2. A miss. The results below were measured against the bar those replace:
+**Bars since 2026-12-16** ([DEC-BENCH-B10-V2-001](../../docs/decisions/DEC-BENCH-B10-V2-001.md)): never more than the package on all 15; within 1.25× of what the root reaches on ≥ 12; ≥ 90% fewer on two thirds of the tasks whose root reaches under half its package. On the 2026-12-14 run: 14 of 15, 15 of 15, 5 of 9. Rooted at the task's own call (the owner, 2026-12-16): 8 of 15, 13 of 15, none counted; with re-export getters as writes (#2158) and an exported object sliced to the keys read, 9 of 15, 13 of 15, 0 of 2. A miss. Since 2026-12-21 Tight leaves the task's own functions out of what is shipped, and Reduction passes a task that leaves out at least 90% of the package functions it does not need (see "Two corrections to the counting" below). The results below were measured against the bar those replace:
 
 **Bar (pre-registered):** ≥ 10 of 15 tasks with ≥ 90% fewer reachable functions.
 **Result: 5 of 15. A miss.** Every task's arm A is made and passes its check (15 of 15; 10 on
@@ -220,6 +220,140 @@ its check. Results: `results-linux-2026-12-20-need.json`.
 uuid's `v4` needs 3 now (shave and emit have changed since 12-14). Its task calls `v4` and
 `validate`; the need rooted at `v4` alone, as the 12-14 run did.
 
+**The load-time purity rules after the held-out census (2026-12-21, #2128).** Every rule of #2250
+and #2258 was written from validator's statements. The census (`bench/load-purity-census`) counted
+each rule on 20 npm packages B10 does not use, drawn before any was shaved. The ten that fired in
+fewer than 2 of them were removed, as fixed before the census ran: the wildcard helper, the table
+loop, string `concat` and `+`, `[].concat`, a RegExp's `.source`, `new RegExp`, ECMAScript global
+reads, and rule E's two. Four stay: `_interopRequireDefault` on a clean module, `new Set` and
+`Object.keys` on literals, and the exports chain. B10 was shaved fresh without the ten:
+`results-linux-2026-12-21-census-removals.json`.
+
+| Task | Package | Need | Shipped with the 14 rules | Shipped with the 4 |
+|---|---:|---:|---:|---:|
+| validate-rfc5321-email | 511 | 23 | 25 | **511** |
+| the other 14 tasks | | | unchanged | unchanged |
+
+| Bar | Needs | Now | |
+|---|---:|---:|---|
+| Never worse | 15 of 15 | 15 | holds |
+| Tight | 12 of 15 | 11 | **miss** (validator, cloneDeep, debounce, coerce) |
+| Reduction | 7 of 10 | 6 | **miss** (validator 0%, cloneDeep 0%, debounce 0%, coerce 41%) |
+| Every check passes | 30 | 30 | holds |
+
+**B10: MISS.** Validator ships its whole package again: some of its modules do something at load
+that the four kept rules do not show to have no effect, and its entry requires them all. The
+PROVISIONAL marks are gone, since no pass rests on a rule under the census.
+
+**Two corrections to the counting (2026-12-21, the steward, #2128 and #1667, DEC-BENCH-B10-V2-001).**
+"A bar a perfect emitter fails measures the bar." **Tight** compares the package's functions shipped
+with the need: the task's own functions are left out of both sides (`own`, counted by
+`arm-a-origins.mjs` from the task's file; 1 on every task). **Reduction** counts, as before, the tasks
+whose need is under half their package, and passes a task when at least 90% of the package functions
+it does not need are left out: (package − shipped) ÷ (package − need) ≥ 0.9, package and shipped
+counting the package's functions only. A first correction of Reduction, counting only the tasks whose
+need is at most a tenth of their package, was withdrawn the same night: it removed cloneDeep and
+coerce, the two worst outcomes, from the count. Never worse, 1.25, two thirds, 12 of 15 and the 15
+tasks are unchanged. Same arm A as the cause E run, recounted:
+`results-linux-2026-12-21-bar-corrections.json`.
+
+| Task | Shipped | Own | Need | Package | Tight, original | Tight, now (less own) | Reduction, original (need < ½; shipped ≤ ⅒ package) | Reduction, withdrawn (need ≤ ⅒) | Reduction, now (need < ½; unneeded left out ≥ 90%) |
+|---|---:|---:|---:|---:|---|---|---|---|---|
+| validate-rfc5321-email | 25 | 1 | 23 | 511 | pass* | pass* | pass* | pass* | pass* (100%) |
+| verify-jwt-hs256 | 207 | 1 | 206 | 278 | pass | pass | not counted | not counted | not counted |
+| decode-jwt-header-claims | 73 | 1 | 72 | 278 | pass | pass | **miss** | not counted | pass (100%) |
+| rate-limit-sliding-window | 16 | 1 | 15 | 16 | pass | pass | not counted | not counted | not counted |
+| parse-rfc3339-datetime | 19 | 1 | 18 | 478 | pass | pass | pass | pass | pass (100%) |
+| format-iso-date | 5 | 1 | 4 | 478 | pass | pass | pass | pass | pass (100%) |
+| add-business-days | 4 | 1 | 3 | 478 | **miss** | pass | pass | pass | pass (100%) |
+| cycle-safe-deep-clone | 692 | 1 | 100 | 692 | **miss** | **miss** | **miss** | not counted | **miss** (0%) |
+| semver-range-satisfies | 77 | 1 | 75 | 119 | pass | pass | not counted | not counted | not counted |
+| bcrypt-verify-constant-time | 55 | 1 | 60 | 57 | pass | pass | not counted | not counted | not counted |
+| uuid-v4-generate-validate | 5 | 1 | 4 | 38 | pass | pass | **miss** | not counted | pass (100%) |
+| nanoid-generate | 3 | 1 | 2 | 7 | **miss** | pass | **miss** | not counted | pass (100%) |
+| debounce-with-flush-cancel | 692 | 1 | 20 | 692 | **miss** | **miss** | **miss** | **miss** | **miss** (0%) |
+| validate-string-min-max | 430 | 1 | 442 | 431 | pass | pass | not counted | not counted | not counted |
+| coerce-semver | 78 | 1 | 17 | 119 | **miss** | **miss** | **miss** | not counted | **miss** (41%) |
+
+\* Validator's 25 stands on cause E (#2258), built after the steward's ruling not to build it, and on
+rules of #2250 under the held-out census (#2128). Without those rules validator ships its whole package
+(511 of 511): never worse, but over Tight and Reduction. So its passes on those two are provisional,
+and the harness prints PROVISIONAL beside a bar that holds only on them, with the count without them.
+
+| Bar | Original | Withdrawn (need ≤ ⅒) | Now | Now, without validator's provisional pass |
+|---|---|---|---|---|
+| Never worse | 15 of 15, holds | 15 of 15, holds | 15 of 15, holds | 15 of 15, holds |
+| Tight (12 of 15) | 10, **miss** | 12 | **12, PROVISIONAL** | 11, **miss** |
+| Reduction (two thirds of those counted) | 4 of 10 (needs 7), **miss** | 4 of 5 | **7 of 10, PROVISIONAL** | 6 of 10, **miss** |
+
+**B10 is not met.** Both Tight and Reduction hold only on validator's provisional count, so the harness
+prints `NOT MET (provisional …)`. Lodash's two tasks ship 692 of 692 and score 0% on Reduction: the
+benchmark's worst result, and lane:core's next item after the census (#2128, cause A).
+
+Reduction's count went from 9 to 10 in #2255 because nanoid's need fell from 6 to 2 (its `let nanoid
+= (…) => …` is a lone arrow, so its module splits and the need no longer carries the whole module):
+2 of 7 is under half, 6 of 7 was not.
+
+**Validator's last two load-time effects (2026-12-20, #2128, cause E; both rules removed by the census of 2026-12-21, see above).** Stated on the issue before
+it was built: a call of a function on literal arguments has no effect when the shave reads the
+function's whole body from the package's sources (the module's own, or a clean module's export
+through Babel's interop helper) and that body only binds locals, computes with `join`, `concat`, `+`
+and `new RegExp`, and returns, the shave running it once on the literals (a throw keeps the effect):
+isSemVer's `(0, _multilineRegex.default)([…])`. And a parameterless IIFE whose body only binds locals
+to literals, loops `for (k in o)` over the module's own literal object, tests `o.hasOwnProperty(k)`,
+pushes pure reads onto a local array and returns a local: isCreditCard's `allCards`. Bars, stated
+before: validator's task within 1.25 × 23; no other task's shipped count rises; every check passes.
+Results: `results-linux-2026-12-20-rule-e.json` (shaved fresh).
+
+| Task | Package | Need | Before | Now |
+|---|---:|---:|---:|---:|
+| validate-rfc5321-email | 511 | 23 | 34 | **25** |
+
+| Bar | Needs | Now | |
+|---|---:|---:|---|
+| validator ≤ 1.25 × 23 | ≤ 28 | 25 | **holds** |
+| No other shipped count rises | 14 | 14 | holds |
+| Every check passes | 30 | 30 | holds |
+| B10 Never worse | 15 of 15 | 15 | holds |
+| B10 Tight | 12 of 15 | **10** | **miss** |
+| B10 Reduction | ⅔ of 10 | 4 | **miss** |
+
+Tight's five misses are now lodash's two (one UMD statement), add-business-days and nanoid (the
+task's own function over a need of 3 and 2) and coerce-semver (what semver's modules run at load).
+
+**CommonJS modules of lone arrows (2026-12-20, #2128, cause B).** semver's `functions/parse.js` is
+`const SemVer = require(…); const parse = (version, options, throwErrors = false) => {…};
+module.exports = parse`. A lone `const f = (…) => …` lifted as its function, so the module was stored
+whole, and a module stored whole counts as possibly doing something at load (#2209): index.js kept
+every such module. Now any lone `const|let|var f = <arrow or function>` is stored as `…; void 0;` and
+the module splits (as an ES module's did), and a root that a statement binds (nanoid's `let nanoid =
+(…) => …`, whose `fillPool` assigns `pool`) is read from its module. Bars, stated before the run
+(#2128): coerce-semver and semver-range-satisfies ship under 117; every task and need passes its
+check; no other task's shipped count rises; a need that changes is reported with its reason.
+Results: `results-linux-2026-12-20-cjs-arrows.json` (shaved fresh).
+
+| Task | Package | Need before → now | Shipped before → now |
+|---|---:|---:|---:|
+| semver-range-satisfies | 119 | 76 → 75 | 117 → **77** |
+| coerce-semver | 119 | 18 → 17 | 117 → **78** |
+| nanoid-generate | 7 | 6 → **2** | 3 → 3 |
+| validate-string-min-max | 431 | 443 → 442 | 430 → 430 |
+
+| Bar | Needs | Now | |
+|---|---:|---:|---|
+| semver's two under 117 | both | 77, 78 | holds |
+| Every check passes | 30 | 30 | holds |
+| No other shipped count rises | 13 | 13 | holds |
+| B10 Never worse | 15 of 15 | 15 | holds |
+| B10 Tight | 12 of 15 | 9 | **miss** (semver-range now holds; nanoid now misses) |
+| B10 Reduction | ⅔ of 10 | 4 | **miss** (nanoid now counted) |
+
+The needs moved because the same storage inflated them: nanoid's export root, stored whole, brought
+`random`, `customRandom` and `customAlphabet`, which `nanoid` never calls; now it is `nanoid` and
+`fillPool`, 2, and the task's own function is the third (cause D, as add-business-days). coerce
+ships 78 against 17: semver's index requires every module, and what they run at load (`re.js`'s
+tables through `debug.js`, which reads the environment) stays.
+
 **Load-time purity: validator (2026-12-20, #2128).** The proof stated on the issue before it was
 built: a CommonJS statement run at load has no effect when it is Babel's interop helper
 (`_interopRequireDefault`, `_interopRequireWildcard`, known by their graph) on a module whose exports
@@ -230,7 +364,9 @@ RegExp(<string>)` that does not throw), a read of an ECMAScript global, or `var 
 (`exportsAlias`), and emit keeps that object with the keys read. A lone `var f = function f(…)`
 statement now splits. Bars, the steward's: validator's task within 1.25 × its need of 23; nothing
 else changes; every task passes its check. Results: `results-linux-2026-12-20-load-purity.json`
-(shaved fresh).
+(shaved fresh, after the steward's condition: a module is clean only when its exports are what it
+makes, never another module's, `new K()` or a call's result, with no reflection named any way; the
+numbers did not move).
 
 | Task | Package | Need | Before | Now |
 |---|---:|---:|---:|---:|

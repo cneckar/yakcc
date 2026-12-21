@@ -184,6 +184,115 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   an integer times a positive integer literal is an integer: never -0, and exact below 2^53 by its
   bits. The B17 json program at 20,000 records runs 1.476G instructions with these, from 1.653G
   after #2243 (callgrind; the same output).
+- **A static is the module's.** The shaved runtime gives a C entry point only to a function
+  another object can name: not one of yk.c's statics, unless its address is taken. The entry kept
+  a second user on each static, so the optimizer did not inline one called once, as clang does for
+  the compiled runtime (`json_key` and `json_number` into `json_value`). B17 json: 1.476G → 1.446G
+  instructions (callgrind; the same output).
+- **An address less an address is an integer**, C's pointer difference: the `i64` difference of
+  the two, which is the numbers' own below 2^53, and `BigInt` of it is that integer with no number
+  tested. A **table of integer constants** nothing writes (C's `static const` array of an integer
+  kind, raised as a local table of `(16 >>> 0)`s or `((0 - 3) | 0)`s) is constant data of 32-bit
+  integers (64-bit where one does not fit), an element read as an integer; an index outside it
+  stops the program, as one past a C array's end has no element. From lane:c's analysis of
+  `alloc_block` on #2153 (a `(size_t)(p - gc_heap)` and `gc_sizes[c]` made doubles). B17 json:
+  1.446G → 1.396G instructions (callgrind; the same output), and `alloc` with `alloc_block` from
+  112M to 65M against the compiled runtime's 64M.
+- **A 64-bit integer is passed as its `i64`.** A `uint64_t` or `int64_t` parameter or result,
+  a BigInt to the atom, is passed and returned as its 64 bits in the atoms' own calling
+  convention: the caller truncates (C's conversion of an argument to its parameter's type), the
+  callee zero- or sign-extends it by its kind. Passed whole as an `i128`, its high bits were hidden
+  from the optimizer, so every comparison and sum of a `size_t` in the callee was 128 bits wide
+  (`yk_string_utf8`'s `i < n` a `cmp` and an `sbb` per character). B17 json: 1.396G → 1.301G
+  instructions (callgrind; the same output).
+- **A 64-bit BigInt is held as its `i64`.** A BigInt the graph proves in a 64-bit kind's range
+  (`__ykU64`'s, `__ykI64`'s, a 64-bit load's, a 64-bit parameter's or result's, `BigInt` of an
+  integer literal, and a variable, a join, a select or a loop's carry every source of which is one
+  of the same kind or a literal in its range: the greatest such set) lives in an `i64` slot and is
+  extended by its kind where it is read. A loop counted by a `size_t` then carries a 64-bit phi,
+  where the optimizer did not narrow a 128-bit one. B17 json: 1.301G → 1.293G instructions
+  (callgrind; the same output).
+- **A load's address is a pointer's offset.** A load or store whose address is an address and an
+  offset is a `getelementptr i8` of the address's pointer by the offset (no `inbounds`: the same
+  wrapping sum), not the pointer made of their sum. The optimizer then knows what memory it reads:
+  after the unit's `strlen` is inlined into `key_is` with a literal, each load is of constant data
+  at a constant offset, the loop is evaluated and the length is a constant, as clang's `strlen`
+  of a literal is (lane:c's analysis of `call_method_key` on #2153). B17 json: 1.293G → 1.223G
+  instructions (callgrind; the same output).
+- **A quotient of two 32-bit integers is integer division.** C's `/` and `%` of integer kinds of
+  32 bits or fewer are raised as JavaScript's of two numbers each made a 32-bit integer (`>>> 0`,
+  `| 0`, a parameter of the kind), and the result made one again. ToInt32 of such a quotient or
+  remainder is `udiv`/`urem` of their 32 bits where both are unsigned, else `sdiv`/`srem` of
+  them extended to 64 bits (so the most negative `int` over -1 does not overflow), not a double's
+  quotient and its ToInt32. Exact: below 2^32, a quotient that is not an integer is never within a
+  double's rounding of one, so its truncation is the integer quotient; by zero, JavaScript's is
+  Infinity or NaN, whose ToInt32 is 0, and so is the lowering's. B17 json: 1.2234G → 1.2219G
+  instructions (`json_value`'s count of an object's members; the same output).
+- **A result returned from inside a loop is an integer where its returns are.** A `return` in a
+  loop is lifted as a carry that starts `undefined` and holds the result once one is returned;
+  the lowering makes `undefined` its slot's zero. As a source of an integer, `undefined` counts as
+  that zero, which is the same number held as an integer as it is held as a double, so a carry
+  whose other sources are integers is one. The function's `int` result is then returned as its
+  integer, not as a double and its ToInt32, as in the unit's own `memcmp`, inlined into
+  `json_key`, and every search loop that returns what it finds. B17 json: 1.2219G → 1.1392G
+  instructions (the same output).
+- **A loop a `break` or a `return` leaves ends at the round that sets its flag.** Both are lifted
+  as a carried flag, and the loop's condition is the flag's negation and then the rest
+  (`!broken && …`, an `&&` that is a select of the rest where the flag is clear and of itself
+  where it is set). A round that sets the flag branches from its end to the loop's exit, as the
+  head's test would decide reading nothing else, not back to the head to test it. The optimizer
+  did not see the flag clear through the round that cleared it, and tested it again, with the
+  conditions after it, in every round. B17 json: 1.1392G → 1.0979G instructions (the same
+  output).
+- **A conditional is a branch to each of its values**, as clang makes C's `?:`, not a `select`.
+  The optimizer threads a later test of the value through the branches and makes a `select` of
+  what is left; through a `select` it computes every arm. In `yk_string_utf8` an ASCII byte's
+  length is 0, so its mask is 0x7F, so the unit is the byte: 13 instructions a byte, as clang's,
+  against 26. B17 json: 1.0979G → 1.0837G instructions (the same output).
+- **A pointer read from memory is loaded as one**, as clang loads it: a 64-bit load whose value a
+  pointer's conversion makes an address is a `load ptr`, and an address that is an address and an
+  offset is a `getelementptr` of it in turn, to a depth of four. The optimizer then knows where an
+  address came from, and a static whose address is never taken is not where it points:
+  `alloc_slow`'s free list keeps `gc_free[c]` in a register while it writes the page's cells.
+- **A `uint32_t` counter below a 32-bit bound counts with no mask.** `(c + 1) >>> 0`, as a loop's
+  next value for a counter that starts as an unsigned 32-bit value, where the loop's condition holds
+  `c < n` for an unsigned 32-bit `n`, is `add nuw` of the counter: `c + 1` is at most 2^32 - 1, and
+  the wrap is the identity. The optimizer sees the induction variable and the trip count, as it does
+  for clang's `i++`.
+- **`a && b` of comparisons is a select, as clang makes it.** Where `b` is a few comparisons,
+  sums, shifts and bitwise operations of values already made (none traps or writes), it is
+  computed where it is not read and the `&&` is `select a, b, false` (`||`: `select a, true, b`),
+  not a branch around `b` and a join. The optimizer folds such a join into a select early, in the
+  inverted form (`select (c == 32), false, (c != 9)`) that its chain of compares does not take,
+  so `json_ws`'s test of four characters was half a switch and a frozen `and`; of selects it is one
+  switch and a bit test, as clang's. Where a join's value is the branch's own condition, the side
+  stores the constant it is there (`false` where `a` does not hold), so the next test threads.
+- **ToInt32 branches to its slow arm.** `__ykc_toint64` is the conversion where the number is
+  below 2^63 and its bits' arithmetic otherwise, as a branch, not both computed and one selected:
+  `(int32_t)d`, raised as `d | 0`, costs the conversion alone in `number_to_string`.
+- **A uint64_t made a number is `uitofp`.** `__ykBigToF64` of a value held as its `i64` and
+  zero-extended (a `uint64_t`, an address) is the hardware's unsigned conversion, which rounds as
+  `Number()` of the BigInt does, not the 128-bit integer's conversion in software: `v8p`'s address
+  made a number, in `key_hash`'s call of V8's hasher.
+- **A local array of addresses or integers is one of words.** A written local array (C's
+  `yk_string *pieces[17]`, raised as a table of numbers) every element read of which is an address
+  or an integer, as every value put in it is, is `[n x i64]`: an element read is an address, not a
+  double made of one at each store and an address made of it at each read. An index known an
+  integer (one carried as an `i64`, or a C integer of 64 bits made a number,
+  `__ykBigToF64(__ykI64(i))`, whose number is the integer wherever it is below the length) is in
+  the table where its `i64` is below the length, unsigned: one compare, no test of its being whole.
+- **More 64-bit integers are their `i64`.** `&`, `|` and `^` of two BigInts of one kind (or one
+  and a literal in its range), and `>>` by an amount not below zero (a literal, `BigInt(k)` of
+  one, or a `uint64_t`), are in that kind's range, so they are held as `i64`s as their operands
+  are; an element of a local array of `uint64_t` is one of the kind, and the array is `[n x i64]`.
+  fmod's mantissas, `(bx & M) | B` carried by its loop, are then 64-bit integers, not `i128`s.
+  `Math.clz32` of an integer counts its low 32 bits, and the count is an integer carried as one.
+- **A counter counted down is a select.** A loop's next value `(c - 1) >>> 0` (C's `b-- > 0` of a
+  `uint32_t`), with `c` starting as an unsigned 32-bit value (by its kind, or a load of 32 bits or
+  fewer) and every next value the difference or the counter, is `c == 0 ? 2^32 - 1 : c - 1`: the
+  same number as the mask's, also where the loop leaves with it wrapped, and an induction variable
+  the optimizer follows. `alloc_slow`'s free list is threaded with one pointer stepped by the
+  block's size, not a multiplication each round.
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.

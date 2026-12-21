@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a CommonJS module does at load, shown from its sources (#2128, the load-time purity proof
-// for validator): Babel's interop helpers on a module whose exports can have no accessor, a loop
-// filling the module's own literal tables, built-ins on literals and computed strings, and the
-// binding the exports are. Refused, not guessed: a helper on a module with an accessor, a RegExp
-// that throws, an environment read and a call of a module function stay effects.
+// for validator, as the held-out census left it): Babel's `_interopRequireDefault` on a module whose
+// exports can have no accessor, `new Set` and `Object.keys` on literals, the exports chain, and the
+// binding the exports are. Refused, not guessed: a helper on a module with an accessor, the forms the
+// census removed (the wildcard helper, table loops, computed strings and RegExps, rule E), an
+// environment read and a call of a module function stay effects.
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { moduleImplementations } from "./root-graphs.js";
+import { PURITY_RULES, moduleImplementations } from "./root-graphs.js";
 
 const INTEROP =
   "function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }";
@@ -25,11 +26,11 @@ const FILES: Record<string, string> = {
     "exports.default = f;",
     "var table = exports.table = { a: /^a$/, b: /^b$/ };",
     "var extra = exports.extra = ['x', 'y'];",
+    "var keys = exports.keys = Object.keys(table);",
     "for (var key, i = 0; i < extra.length; i++) {",
     '  key = "a-".concat(extra[i]);',
     "  table[key] = table.a;",
     "}",
-    "var keys = exports.keys = Object.keys(table);",
     "var codes = new Set(['AA', 'BB']);",
     "var part = '(a)|' + '(b)';",
     'var seg = "[0-9]";',
@@ -55,6 +56,7 @@ const FILES: Record<string, string> = {
     INTEROP,
     WILDCARD,
     "var api = { f: _clean.default, keys: _wild.keys };",
+    "var only = { f: _clean.default };",
     "var _default = exports.default = api;",
     "module.exports = exports.default;",
     "module.exports.default = exports.default;",
@@ -97,6 +99,40 @@ const FILES: Record<string, string> = {
     'var _fwdW = _interopRequireWildcard(require("./fwd.js"));',
     "",
   ].join("\n"),
+  // Rule E: a function of a clean module called on literals, and a parameterless IIFE.
+  "mre.js": [
+    '"use strict";',
+    'Object.defineProperty(exports, "__esModule", { value: true });',
+    "exports.default = multilineRegexp;",
+    "function multilineRegexp(parts, flags) {",
+    "  var regexpAsStringLiteral = parts.join('');",
+    "  return new RegExp(regexpAsStringLiteral, flags);",
+    "}",
+    "",
+  ].join("\n"),
+  "rulee.js": [
+    '"use strict";',
+    INTEROP,
+    'var _mre = _interopRequireDefault(require("./mre.js"));',
+    "var semver = (0, _mre.default)(['^(0|[1-9]\\d*)', '\\.(0|[1-9]\\d*)$'], 'i');",
+    "var broken = (0, _mre.default)(['(', 'x']);",
+    "var cards = { visa: /^4/, amex: /^3[47]/ };",
+    "var allCards = function () {",
+    "  var tmpCardsArray = [];",
+    "  for (var cardProvider in cards) {",
+    "    if (cards.hasOwnProperty(cardProvider)) {",
+    "      tmpCardsArray.push(cards[cardProvider]);",
+    "    }",
+    "  }",
+    "  return tmpCardsArray;",
+    "}();",
+    "var noisy = function () {",
+    "  var t = [];",
+    "  console.log(t);",
+    "  return t;",
+    "}();",
+    "",
+  ].join("\n"),
   // Refused: a RegExp that throws, the environment, a call of a module function.
   "refused.js": [
     '"use strict";',
@@ -136,29 +172,31 @@ describe("load-time purity (#2128)", () => {
       ]),
     );
 
-  it("a module's tables, built-ins on literals and computed RegExps are no effect", () => {
+  it("the built-ins the census kept are no effect; the forms it removed stay effects", () => {
     const e = effects("clean.js");
     // The directive stays as it is.
     expect(e["#0"]).toEqual(["some", [], []]);
     expect(e.table).toEqual(["none", [], ["module.exports"]]);
     expect(e.extra).toEqual(["none", [], ["module.exports"]]);
-    // The loop fills the module's own table: a write to it, kept with it.
-    const loop = record("clean.js").statements[5];
-    expect([loop?.effect, loop?.writes]).toEqual(["none", ["table"]]);
+    // A loop filling the module's own table: removed by the census (#2128), an effect.
+    expect(record("clean.js").statements[6]?.effect).toBe("some");
     expect(e.keys).toEqual(["none", [], ["module.exports"]]);
     expect(e.codes).toEqual(["none", [], []]);
-    expect(e.part).toEqual(["none", [], []]);
-    expect(e.re).toEqual(["none", [], []]);
-    expect(e.re2).toEqual(["none", [], []]);
+    // String `+`, `concat` and `new RegExp`: removed by the census, effects.
+    expect(e.part?.[0]).toBe("some");
+    expect(e.re?.[0]).toBe("some");
+    expect(e.re2?.[0]).toBe("some");
   });
 
-  it("Babel's interop helpers on a clean module only run it; on one with a getter they stay", () => {
+  it("Babel's interop helper on a clean module only runs it; on one with a getter it stays", () => {
     const e = effects("user.js");
     expect(e._clean).toEqual(["none", ["./clean.js"], []]);
-    expect(e._wild).toEqual(["none", ["./clean.js"], []]);
+    // The wildcard helper: removed by the census (#2128), an effect.
+    expect(e._wild?.[0]).toBe("some");
     expect(e._getter?.[0]).toBe("some");
-    // Reading what they gave is reading data.
-    expect(e.api).toEqual(["none", [], []]);
+    // Reading what the helper gave is reading data; reading what the wildcard gave is not.
+    expect(e.only).toEqual(["none", [], []]);
+    expect(e.api?.[0]).toBe("some");
     // The binding the exports are, by the trailer.
     expect(record("user.js").exportsAlias).toBe("api");
   });
@@ -184,5 +222,58 @@ describe("load-time purity (#2128)", () => {
     expect(e._computed?.[0]).toBe("some");
     // 4. `new K()` with K from another module.
     expect(e._built?.[0]).toBe("some");
+  });
+
+  it("rule E's forms, removed by the census, stay effects (#2128)", () => {
+    const e = effects("rulee.js");
+    expect(e.semver?.[0]).toBe("some");
+    expect(e.broken?.[0]).toBe("some");
+    expect(e.allCards?.[0]).toBe("some");
+    expect(e.noisy?.[0]).toBe("some");
+  });
+});
+
+describe("each purity rule can be turned off by name, for the held-out census (#2128)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-load-purity-off-"));
+  for (const [f, s] of Object.entries(FILES)) writeFileSync(join(dir, f), s);
+  const sources = Object.entries(FILES).map(([file, source]) => ({
+    file,
+    path: join(dir, file),
+    source,
+  }));
+  const effectOf = (off: string, file: string, name: string): string | undefined => {
+    const before = process.env.YAKCC_PURITY_OFF;
+    process.env.YAKCC_PURITY_OFF = off;
+    try {
+      const m = moduleImplementations("pkg@1.0.0", sources, dir, { split: true }).find(
+        (x) => x.file === file,
+      );
+      const r = JSON.parse(m?.record.record ?? "{}") as {
+        statements: { declares: string[]; effect: string }[];
+      };
+      return r.statements.find((s) => s.declares.includes(name))?.effect;
+    } finally {
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_PURITY_OFF");
+      else process.env.YAKCC_PURITY_OFF = before;
+    }
+  };
+
+  it("names the four rules the census kept, once each", () => {
+    expect([...PURITY_RULES].sort()).toEqual([
+      "exports-chain",
+      "interop-default",
+      "new-set",
+      "object-keys",
+    ]);
+  });
+
+  it("a rule named off no longer discharges its statement; the others still do", () => {
+    expect(effectOf("", "clean.js", "codes")).toBe("none");
+    expect(effectOf("new-set", "clean.js", "codes")).toBe("some");
+    expect(effectOf("new-set", "clean.js", "keys")).toBe("none");
+    expect(effectOf("object-keys", "clean.js", "keys")).toBe("some");
+    expect(effectOf("interop-default", "user.js", "_clean")).toBe("some");
+    expect(effectOf("interop-default", "user.js", "only")).toBe("some");
+    expect(effectOf(PURITY_RULES.join(","), "clean.js", "table")).toBe("some");
   });
 });

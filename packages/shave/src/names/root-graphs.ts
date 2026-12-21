@@ -66,20 +66,20 @@
  *   whole or not at all. Off by default until emit, which keeps only the statements a closure
  *   reaches and every one with an effect, reads such records.
  *
- *   LOAD-TIME PURITY (#2128, stated on the issue before it was built). A CommonJS statement run at
- *   load has no effect, from the package's own sources, when it is:
- *   (1) a call of Babel's interop helper (`_interopRequireDefault`, `_interopRequireWildcard`, known
- *   by their graph in duc's helper table, or a module function that only returns what it makes of
- *   its parameters) on `require` of a package module whose exports can have no accessor (no getter
- *   or setter, `Proxy`, `setPrototypeOf` or `__proto__` in its source outside such a helper): it
- *   runs that module, kept in `runs`, and the name it binds is read as data;
- *   (2) a `for` loop over the length of the module's own literal array filling its own literal
- *   objects (validator's alpha.js): a write to those, not an effect;
- *   (3) a built-in on literals or computed strings: `new Set([…])`, `Object.keys(o)` of an own
- *   literal or a clean module's data property, `String.prototype.concat` and `+` of strings, `[].
- *   concat` of literal arrays, a RegExp's `.source`, and `new RegExp(<string>)` where the shave
- *   constructs it without a throw; a read of an ECMAScript global (`toString`);
- *   (4) `var o = exports.o = <pure>`: a write to the exports.
+ *   LOAD-TIME PURITY (#2128, stated on the issue before it was built; what the held-out census of
+ *   20 packages B10 does not use kept, bench/load-purity-census). A CommonJS statement run at load
+ *   has no effect, from the package's own sources, when it is:
+ *   (1) a call of Babel's `_interopRequireDefault` (known by its graph in duc's helper table, or a
+ *   module function that only returns what it makes of its parameters) on `require` of a package
+ *   module whose exports can have no accessor: it runs that module, kept in `runs`, and the name it
+ *   binds is read as data;
+ *   (2) a built-in on literals: `new Set([…])`, or `Object.keys(o)` of an own literal or a clean
+ *   module's data property;
+ *   (3) `var o = exports.o = <pure>`: a write to the exports.
+ *   The census removed the rules that fired in fewer than 2 of its 20 packages: the wildcard
+ *   helper, a loop filling the module's own tables, string `concat` and `+`, `[].concat`, a
+ *   RegExp's `.source`, `new RegExp`, reads of ECMAScript globals, and rule E (a function on
+ *   literals run once at shave, a table-filling IIFE). Those stay effects.
  *   A module is clean (its exports can have no accessor) only when its exports are what it
  *   makes: its own `exports` object, or a literal or function it declares put in their place
  *   (`module.exports = v`, `module.exports = exports.k` with each `exports.k = v` so), never another
@@ -91,8 +91,7 @@
  *   runs is of undefined, and throws). A directive stays as it is but does not make the exports
  *   unclean. The record names the binding the exports are (`exportsAlias`, Babel's `exports.default
  *   = o; module.exports = exports.default`), so emit slices that object to the keys read. Stays an
- *   effect: an environment read (semver's debug.js), a call of a module function (validator's
- *   isSemVer's `multilineRegex`), an IIFE (isCreditCard's `allCards`).
+ *   effect: an environment read (semver's debug.js), any other call or IIFE.
  *
  *   A JSON file a module requires (`require('../package.json')`, semver's bin) is a module too:
  *   CommonJS gives `module.exports = JSON.parse(<the file's text>)` for it, and that is the source
@@ -135,6 +134,27 @@ export interface NamedSource {
 export interface RootImplementation {
   readonly id: string;
   readonly row: DucImplementationRow;
+}
+
+/**
+ * The load-time purity rules that the held-out census kept (#2128, bench/load-purity-census): each
+ * fired in at least 2 of 20 packages B10 does not use. `YAKCC_PURITY_OFF` (comma-separated) turns
+ * one off by name, to count the statements it alone discharges. All are on unless named there. The
+ * ten that fired in fewer than 2 (the wildcard helper, the table loop, string `concat` and `+`,
+ * `[].concat`, a RegExp's `.source`, `new RegExp`, ECMAScript global reads, and rule E's call on
+ * literals and table-filling IIFE) were removed (#2128).
+ */
+export const PURITY_RULES = ["interop-default", "new-set", "object-keys", "exports-chain"] as const;
+let offText: string | undefined;
+let offSet = new Set<string>();
+/** Whether a purity rule is on (not named in `YAKCC_PURITY_OFF`). */
+function ruleOn(rule: (typeof PURITY_RULES)[number]): boolean {
+  const text = process.env.YAKCC_PURITY_OFF ?? "";
+  if (text !== offText) {
+    offText = text;
+    offSet = new Set(text.split(",").filter((r) => r !== ""));
+  }
+  return !offSet.has(rule);
 }
 
 function contractOf(source: string) {
@@ -269,25 +289,17 @@ function splitStatements(
     declares: string[];
   }[] = [];
   for (const part of parts) {
-    // A lone `const f = (…) => …` (an ES module's) or `var f = function f(…) { … }` (Babel's, in
-    // validator's util/includesArray.js, any module) lifts as its function, not as a statement binding `f`
+    // A lone `const|let|var f = <arrow or function expression>` (semver's `const parse = (…) => …`,
+    // validator's `var includes = function includes(…)`, any module) lifts as its function, not as a statement binding `f`
     // (#2128): with a statement that does nothing after it, it lifts as the statement.
-    // In a CommonJS module only the named form, the function's own name the binding's: an arrow
-    // there (nanoid's `let fillPool = (bytes) => { pool = … }`) stays as it was.
-    const named = (): boolean => {
-      const d = (part.node as VariableStatement).getDeclarations()[0];
-      const init = d?.getInitializer();
-      return (
-        init !== undefined &&
-        Node.isFunctionExpression(init) &&
-        init.getName() !== undefined &&
-        init.getName() === d?.getName()
-      );
+    const arrowOrFunction = (): boolean => {
+      const init = (part.node as VariableStatement).getDeclarations()[0]?.getInitializer();
+      return init !== undefined && (Node.isArrowFunction(init) || Node.isFunctionExpression(init));
     };
     if (
       Node.isVariableStatement(part.node) &&
       part.node.getDeclarations().length === 1 &&
-      (esm || named()) &&
+      (esm || arrowOrFunction()) &&
       (() => {
         try {
           return declaredNamesOf(liftAtom(part.text)) === undefined;
@@ -394,18 +406,21 @@ function splitStatements(
   // a clean module's exports through `require` or one of them (#2128).
   const readers = new Set<string>();
   for (const { node } of parts)
-    if (Node.isFunctionDeclaration(node) && node.getName() !== undefined && returnsOfParams(node))
+    if (
+      ruleOn("interop-default") &&
+      Node.isFunctionDeclaration(node) &&
+      node.getName() !== undefined &&
+      returnsOfParams(node)
+    )
       readers.add(node.getName() as string);
   // Babel's interop helpers, known by their graph (duc's helper table, #2022 rule 7): a call on a
   // clean module's exports returns them or an accessor-free copy, and runs no code of the program's.
-  for (const l of lifted)
-    if (
-      Node.isFunctionDeclaration(l.part.node) &&
-      l.part.node.getName() !== undefined &&
-      (knownHelper(l.row.graphIdentity) ?? knownHelperSource(l.part.node.getText()))?.interop ===
-        true
-    )
+  for (const l of lifted) {
+    if (!Node.isFunctionDeclaration(l.part.node) || l.part.node.getName() === undefined) continue;
+    const helper = knownHelper(l.row.graphIdentity) ?? knownHelperSource(l.part.node.getText());
+    if (helper?.interop === true && ruleOn("interop-default"))
       readers.add(l.part.node.getName() as string);
+  }
   const cleanObjects = new Set<string>();
   // Module names bound once to a string the shave can compute (`var IPv4SegmentFormat = "…"`, a
   // concatenation of such): a built-in given one runs no code of the program's (#2128).
@@ -425,11 +440,9 @@ function splitStatements(
   }
   // A literal read as data: only a name never assigned again holds the literal it was bound to.
   const stableLiterals = new Set([...literalObjects].filter((n) => !assigned.has(n)));
-  const regexSources = new Map<string, string>();
   const literalNames: Names = Object.assign(new Set(moduleNames), {
     literals: stableLiterals,
     strings,
-    regexSources,
   });
   for (const { node } of parts)
     if (Node.isVariableStatement(node))
@@ -440,8 +453,6 @@ function splitStatements(
         const value = exportedValue(given);
         const v = stringValue(value, literalNames);
         if (v !== undefined) strings.set(n.getText(), v);
-        const r = regexOf(value, literalNames);
-        if (r !== undefined) regexSources.set(n.getText(), r.source);
       }
   // What a statement may read as data is what the statements before it bound: a literal, a clean
   // module's exports, a computed string or RegExp read before its `var` runs is undefined, and
@@ -450,7 +461,6 @@ function splitStatements(
     literals: new Set<string>(),
     clean: new Set<string>(),
     strings: new Map<string, string>(),
-    regex: new Map<string, string>(),
     writable: new Set<string>(),
   };
   const effectNames: Names = Object.assign(new Set([...moduleNames, ...(pure?.reads ?? [])]), {
@@ -460,7 +470,6 @@ function splitStatements(
     cleanObjects: ready.clean,
     literals: ready.literals,
     strings: ready.strings,
-    regexSources: ready.regex,
     ...(cleanRequire !== undefined ? { cleanRequire } : {}),
   });
   if (cleanRequire !== undefined)
@@ -486,8 +495,6 @@ function splitStatements(
       if (cleanObjects.has(n)) ready.clean.add(n);
       const v = strings.get(n);
       if (v !== undefined) ready.strings.set(n, v);
-      const r = regexSources.get(n);
-      if (r !== undefined) ready.regex.set(n, r);
     }
     // A directive (`"use strict"`) stays as it is (it may change what the kept statements mean),
     // but runs no code: the exports stay as they were (#2128).
@@ -556,11 +563,6 @@ function effectOf(
   const none = { runs: [], writes: [] };
   if (Node.isFunctionDeclaration(st)) return none;
   if (Node.isClassDeclaration(st)) return pureClass(st, moduleNames) ? none : undefined;
-  // A loop filling the module's own literal tables (validator's alpha.js, #2128 rule 3).
-  if (Node.isForStatement(st)) {
-    const writes = tableLoopWrites(st, moduleNames, literalObjects);
-    return writes === undefined ? undefined : { runs: [], writes };
-  }
   if (Node.isVariableStatement(st)) {
     const runs: string[] = [];
     let exportsWritten = false;
@@ -576,6 +578,7 @@ function effectOf(
       if (init === undefined || pureExpression(init, moduleNames)) continue;
       // `var alpha = exports.alpha = { … }`: the exports given a pure value (Babel, #2128).
       if (
+        ruleOn("exports-chain") &&
         init !== exportedValue(init) &&
         exportsState.clean.exports &&
         exportsState.clean.moduleExports &&
@@ -810,95 +813,6 @@ export function exportsAliasOf(source: string): string | undefined {
       return undefined;
   }
   return alias;
-}
-
-/**
- * A `for` loop that only fills the module's own literal objects (#2128 rule 3): `for (var i = 0,
- * x; i < arr.length; i++) { x = <pure>; obj[<pure>] = <pure>; … }`, where `arr` is a literal array
- * the module never reassigns (so the loop ends: its body writes neither `i` nor `arr`'s length) and
- * each `obj` a literal object with no accessor. Pure here takes the loop's own names, and reads of
- * an element of a literal array of strings (a string, or undefined) as strings. The objects it
- * writes, or undefined when it is not of that form.
- */
-function tableLoopWrites(
-  st: Node,
-  names: Names,
-  literalObjects: ReadonlySet<string>,
-): string[] | undefined {
-  if (!Node.isForStatement(st)) return undefined;
-  const init = st.getInitializer();
-  if (init === undefined || !Node.isVariableDeclarationList(init)) return undefined;
-  const own = new Set<string>();
-  for (const d of init.getDeclarations()) {
-    const n = d.getNameNode();
-    if (!Node.isIdentifier(n)) return undefined;
-    const v = d.getInitializer();
-    if (v !== undefined && !pureExpression(v, names)) return undefined;
-    own.add(n.getText());
-  }
-  // `i < arr.length` with `arr` a literal array, `i++` / `++i` / `i += 1`.
-  const cond = st.getCondition();
-  const inc = st.getIncrementor();
-  if (cond === undefined || inc === undefined || !Node.isBinaryExpression(cond)) return undefined;
-  if (cond.getOperatorToken().getKind() !== SyntaxKind.LessThanToken) return undefined;
-  const counter = cond.getLeft();
-  const bound = cond.getRight();
-  if (!Node.isIdentifier(counter) || !own.has(counter.getText())) return undefined;
-  if (
-    !Node.isPropertyAccessExpression(bound) ||
-    bound.getName() !== "length" ||
-    !Node.isIdentifier(bound.getExpression()) ||
-    names.literals?.has(bound.getExpression().getText()) !== true
-  )
-    return undefined;
-  const i = counter.getText();
-  const stepped =
-    ((Node.isPostfixUnaryExpression(inc) || Node.isPrefixUnaryExpression(inc)) &&
-      inc.getOperatorToken() === SyntaxKind.PlusPlusToken &&
-      inc.getOperand().getText() === i) ||
-    (Node.isBinaryExpression(inc) &&
-      inc.getOperatorToken().getKind() === SyntaxKind.PlusEqualsToken &&
-      inc.getLeft().getText() === i &&
-      inc.getRight().getText() === "1");
-  if (!stepped) return undefined;
-  const inner: Names = Object.assign(new Set([...names, ...own]), {
-    ...names,
-    loopStrings: true as const,
-  });
-  const body = st.getStatement();
-  const statements = Node.isBlock(body) ? body.getStatements() : [body];
-  const writes = new Set<string>();
-  for (const s of statements) {
-    if (!Node.isExpressionStatement(s)) return undefined;
-    let e: Node = s.getExpression();
-    const targets: Node[] = [];
-    while (
-      Node.isBinaryExpression(e) &&
-      e.getOperatorToken().getKind() === SyntaxKind.EqualsToken
-    ) {
-      targets.push(e.getLeft());
-      e = e.getRight();
-    }
-    if (targets.length === 0 || !pureExpression(e, inner)) return undefined;
-    for (const t of targets) {
-      if (Node.isIdentifier(t)) {
-        // One of the loop's own names, never the counter or the bound.
-        if (!own.has(t.getText()) || t.getText() === i) return undefined;
-        continue;
-      }
-      if (!Node.isElementAccessExpression(t) && !Node.isPropertyAccessExpression(t))
-        return undefined;
-      const obj = t.getExpression();
-      if (!Node.isIdentifier(obj) || !literalObjects.has(obj.getText())) return undefined;
-      if (obj.getText() === bound.getExpression().getText()) return undefined;
-      if (Node.isElementAccessExpression(t)) {
-        const key = t.getArgumentExpression();
-        if (key === undefined || !pureExpression(key, inner)) return undefined;
-      }
-      writes.add(obj.getText());
-    }
-  }
-  return writes.size > 0 ? [...writes].sort() : undefined;
 }
 
 /** Keys a function has as its own, or from `Function.prototype` as accessors: a write may throw. */
@@ -1223,13 +1137,6 @@ type Names = ReadonlySet<string> & {
   readonly literals?: ReadonlySet<string>;
   /** Module names bound once to a string the shave computed, with its value. */
   readonly strings?: ReadonlyMap<string, string>;
-  /** Module names bound once to a RegExp the shave computed, with its `source`. */
-  readonly regexSources?: ReadonlyMap<string, string>;
-  /**
-   * Inside a table loop: `"…".concat(x)` is pure where each `x` is a string, a name the loop or the
-   * module binds, or an element of a literal array (a primitive, or a built-in from its prototype).
-   */
-  readonly loopStrings?: true;
 };
 
 /**
@@ -1261,134 +1168,37 @@ function isExportsMember(t: Node): boolean {
 }
 
 /**
- * The string an expression is, where the shave can compute it with no code of the program's run: a
- * string literal, a name bound to one (`names.strings`), and `String.prototype.concat` of those
- * and numbers. Undefined otherwise.
+ * The string an expression is, where the shave reads it with no code of the program's run: a string
+ * literal, or a name bound once to one (`names.strings`). Undefined otherwise.
  */
 function stringValue(e: Node, names: Names): string | undefined {
   if (Node.isParenthesizedExpression(e)) return stringValue(e.getExpression(), names);
   if (Node.isStringLiteral(e) || Node.isNoSubstitutionTemplateLiteral(e))
     return e.getLiteralValue();
   if (Node.isIdentifier(e)) return names.strings?.get(e.getText());
-  // `r.source` of a name bound once to a RegExp the shave computed.
-  if (
-    Node.isPropertyAccessExpression(e) &&
-    e.getName() === "source" &&
-    Node.isIdentifier(e.getExpression())
-  )
-    return names.regexSources?.get(e.getExpression().getText());
-  // `a + b` of two computed strings.
-  if (Node.isBinaryExpression(e) && e.getOperatorToken().getKind() === SyntaxKind.PlusToken) {
-    const a = stringValue(e.getLeft(), names);
-    const b = a === undefined ? undefined : stringValue(e.getRight(), names);
-    return a === undefined || b === undefined ? undefined : a + b;
-  }
-  if (Node.isCallExpression(e)) {
-    const callee = e.getExpression();
-    if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== "concat") return undefined;
-    let out = stringValue(callee.getExpression(), names);
-    if (out === undefined) return undefined;
-    for (const a of e.getArguments()) {
-      const v = Node.isNumericLiteral(a)
-        ? String(Number(a.getLiteralValue()))
-        : stringValue(a, names);
-      if (v === undefined) return undefined;
-      out += v;
-    }
-    return out;
-  }
   return undefined;
 }
-
-/**
- * The RegExp an expression makes where the shave can make it the same way, with nothing of the
- * program's run: a regular expression literal, or `new RegExp(<computed string>[, <flags>])`. It
- * is constructed once here; one that throws is no such RegExp.
- */
-function regexOf(e: Node, names: Names): RegExp | undefined {
-  try {
-    if (Node.isRegularExpressionLiteral(e)) {
-      const t = e.getLiteralText();
-      const at = t.lastIndexOf("/");
-      return new RegExp(t.slice(1, at), t.slice(at + 1));
-    }
-    if (Node.isNewExpression(e) && isGlobal(e.getExpression(), "RegExp", names)) {
-      const [p, f, ...rest] = e.getArguments() ?? [];
-      if (p === undefined || rest.length > 0) return undefined;
-      const pattern = stringValue(p, names);
-      const flags = f === undefined ? "" : stringValue(f, names);
-      if (pattern === undefined || flags === undefined) return undefined;
-      return new RegExp(pattern, flags);
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
-
-/**
- * ECMAScript's own globals, each a data property of the global object or of `Object.prototype` in
- * every host: reading one runs no code and cannot throw (#2128: validator's `toString: toString`).
- * A host's own globals (Node's `crypto`, a browser's `navigator`) can be accessors and are not here.
- */
-const ECMA_GLOBAL_DATA = new Set([
-  "NaN",
-  "Infinity",
-  "Object",
-  "Function",
-  "Array",
-  "String",
-  "Number",
-  "Boolean",
-  "Symbol",
-  "BigInt",
-  "Math",
-  "JSON",
-  "RegExp",
-  "Date",
-  "Error",
-  "TypeError",
-  "RangeError",
-  "SyntaxError",
-  "Map",
-  "Set",
-  "WeakMap",
-  "WeakSet",
-  "Promise",
-  "parseInt",
-  "parseFloat",
-  "isNaN",
-  "isFinite",
-  "toString",
-  "valueOf",
-  "hasOwnProperty",
-  "isPrototypeOf",
-  "propertyIsEnumerable",
-  "toLocaleString",
-]);
 
 /** A global the module does not shadow. */
 const isGlobal = (e: Node, name: string, names: Names): boolean =>
   Node.isIdentifier(e) && e.getText() === name && !names.has(name);
 
 /**
- * A built-in on literals or the module's own constants (#2128, rule 4), which runs no code of the
- * program's and writes nothing another module sees: `new Set(<array literal>)`, `Object.keys(<own
- * literal>)`, `String.prototype.concat` of computed strings, `[].concat` of array literals or own
- * literal arrays, and `new RegExp(<computed string>[, <flags>])` where constructing it does not
- * throw (the shave constructs it once).
+ * A built-in on literals or the module's own constants (#2128), which runs no code of the program's
+ * and writes nothing another module sees: `new Set(<array literal>)` and `Object.keys(<own literal,
+ * or a clean module's data property>)`, the two the held-out census kept.
  */
 function pureBuiltin(e: Node, names: Names): boolean {
   if (Node.isNewExpression(e)) {
     const args = e.getArguments() ?? [];
     if (isGlobal(e.getExpression(), "Set", names))
       return (
-        args.length === 0 ||
-        (args.length === 1 &&
-          Node.isArrayLiteralExpression(args[0] as Node) &&
-          pureExpression(args[0] as Node, names))
+        ruleOn("new-set") &&
+        (args.length === 0 ||
+          (args.length === 1 &&
+            Node.isArrayLiteralExpression(args[0] as Node) &&
+            pureExpression(args[0] as Node, names)))
       );
-    if (isGlobal(e.getExpression(), "RegExp", names)) return regexOf(e, names) !== undefined;
     return false;
   }
   if (!Node.isCallExpression(e)) return false;
@@ -1399,6 +1209,7 @@ function pureBuiltin(e: Node, names: Names): boolean {
   // `Object.keys(o)`: an own literal, or a data property of a clean module's exports (an object a
   // module with no accessor or proxy made). Listing an ordinary object's keys runs no code.
   if (callee.getName() === "keys" && isGlobal(recv, "Object", names)) {
+    if (!ruleOn("object-keys")) return false;
     const [a, ...more] = args;
     if (a === undefined || more.length > 0) return false;
     if (Node.isIdentifier(a)) return names.literals?.has(a.getText()) === true;
@@ -1408,42 +1219,7 @@ function pureBuiltin(e: Node, names: Names): boolean {
       names.cleanObjects?.has(a.getExpression().getText()) === true
     );
   }
-  if (callee.getName() !== "concat") return false;
-  if (stringValue(e, names) !== undefined) return true;
-  // In a table loop (rule 3): a string literal's `concat` of loop names, strings and elements of
-  // literal arrays. Converting those to strings runs no code of the program's.
-  if (
-    names.loopStrings === true &&
-    (Node.isStringLiteral(recv) || Node.isNoSubstitutionTemplateLiteral(recv)) &&
-    args.every(
-      (a) =>
-        Node.isStringLiteral(a) ||
-        Node.isNumericLiteral(a) ||
-        (Node.isIdentifier(a) && names.has(a.getText())) ||
-        (Node.isElementAccessExpression(a) &&
-          Node.isIdentifier(a.getExpression()) &&
-          names.literals?.has(a.getExpression().getText()) === true &&
-          Node.isIdentifier(a.getArgumentExpression() as Node) &&
-          names.has((a.getArgumentExpression() as Node).getText())),
-    )
-  )
-    return true;
-  // `[].concat(a, [x, y])`: arrays with no accessor, and primitives.
-  const array = (x: Node): boolean =>
-    (Node.isArrayLiteralExpression(x) && pureExpression(x, names)) ||
-    (Node.isIdentifier(x) && names.literals?.has(x.getText()) === true);
-  return (
-    array(recv) &&
-    args.every(
-      (a) =>
-        array(a) ||
-        Node.isStringLiteral(a) ||
-        Node.isNumericLiteral(a) ||
-        Node.isTrueLiteral(a) ||
-        Node.isFalseLiteral(a) ||
-        Node.isNullLiteral(a),
-    )
-  );
+  return false;
 }
 
 function pureClass(c: Node, moduleNames: Names): boolean {
@@ -1473,15 +1249,8 @@ function pureExpression(e: Node, moduleNames: Names): boolean {
     const obj = e.getExpression();
     if (!Node.isIdentifier(obj)) return false;
     const key = Node.isElementAccessExpression(e) ? e.getArgumentExpression() : undefined;
-    // In a table loop, an element of a literal at one of the loop's names (`dotDecimal[_i4]`).
-    const loopKey =
-      moduleNames.loopStrings === true &&
-      key !== undefined &&
-      Node.isIdentifier(key) &&
-      moduleNames.has(key.getText());
     if (
       key !== undefined &&
-      !loopKey &&
       !(
         Node.isStringLiteral(key) ||
         Node.isNumericLiteral(key) ||
@@ -1521,12 +1290,7 @@ function pureExpression(e: Node, moduleNames: Names): boolean {
     Node.isNullLiteral(e)
   )
     return true;
-  if (Node.isIdentifier(e))
-    return (
-      e.getText() === "undefined" ||
-      moduleNames.has(e.getText()) ||
-      ECMA_GLOBAL_DATA.has(e.getText())
-    );
+  if (Node.isIdentifier(e)) return e.getText() === "undefined" || moduleNames.has(e.getText());
   if (Node.isPrefixUnaryExpression(e))
     return (
       (e.getOperatorToken() === SyntaxKind.MinusToken ||

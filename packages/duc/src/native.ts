@@ -24,7 +24,7 @@ import {
   writeSync,
 } from "node:fs";
 import { availableParallelism, freemem, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type RaisedCAtom, emitFreestandingC } from "./emit-llvm-c.js";
 import type { LlvmModule } from "./emit-llvm.js";
@@ -516,11 +516,18 @@ function shavedRuntimeIr(args: readonly string[], pointerBytes: 4 | 8): string {
       },
     ]),
   );
+  // (A C entry point for each function another object can name: not a static, the unit's own, which
+  // the raise keys with the unit's name, unless its address is taken. One the module alone calls
+  // is the optimizer's to inline, as clang inlines a static called once.)
+  const unit = `__${basename(RUNTIME_SOURCE)
+    .replace(/\.\w+$/, "")
+    .replace(/\W/g, "_")}`;
   const m = emitFreestandingC(atoms, r.statics, {
     moduleAsm: r.moduleAsm ?? [],
     weak: new Set(r.weak ?? []),
     interface: true,
     pointerBytes,
+    exports: new Set([...atoms.keys()].filter((n) => !n.endsWith(unit))),
   });
   if (m.refused.size > 0)
     throw new NativeToolError(

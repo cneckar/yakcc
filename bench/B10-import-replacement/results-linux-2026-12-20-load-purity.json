@@ -1,6 +1,6 @@
 {
   "schema_version": "b10-s1-v1",
-  "measured_at": "2026-12-20T21:18:06.210Z",
+  "measured_at": "2026-12-20T21:58:41.590Z",
   "platform": "linux",
   "node_version": "v22.23.5",
   "mode": "dry-run",
@@ -209,7 +209,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-rfc5321-email/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/closure.ts",
           "entry_function": "validateRfc5321Email",
           "node_modules_root": null,
           "reachable_functions": 34,
@@ -234,11 +234,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:17:50.678Z",
+          "measured_at": "2026-12-20T21:58:24.896Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-rfc5321-email/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/closure.ts",
           "entry_function": "validateRfc5321Email",
           "loc": 1926,
           "loc_nonempty": 1924,
@@ -268,8 +268,8 @@
           "root": "56bde00f469c",
           "root_line": "56bde00f469c  b10-validate-rfc5321-email@0.0.0 › validateRfc5321Email(input: string) → boolean [entry]  (closure 0, 92 chars)  [b10-validate-rfc5321-email@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 13 atom(s) (exports: validateRfc5321Email) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-rfc5321-email/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-rfc5321-email/closure.ts",
+          "emit": "emitted 13 atom(s) (exports: validateRfc5321Email) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/closure.ts",
           "entryFunction": "validateRfc5321Email",
           "check": {
             "ok": true,
@@ -357,8 +357,8 @@
             "root_lines": [
               "034ef38e75f8  validator@13.15.35 › isEmail(str, options) [entry]  (closure 11, 9292 chars)  [validator@13.15.35]"
             ],
-            "emit": "emitted 7 atom(s) (exports: isEmail) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-rfc5321-email/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-rfc5321-email/need/closure.ts",
+            "emit": "emitted 7 atom(s) (exports: isEmail) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-rfc5321-email/need/closure.ts",
             "entryFunction": "isEmail",
             "check": {
               "ok": true,
@@ -467,7 +467,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:17:51.358Z"
+              "measured_at": "2026-12-20T21:58:25.631Z"
             },
             "reachable_functions": 511,
             "reachable_bytes": 260056,
@@ -512,7 +512,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/verify-jwt-hs256/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/closure.ts",
           "entry_function": "verifyJwtHs256",
           "node_modules_root": null,
           "reachable_functions": 207,
@@ -537,11 +537,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:17:51.843Z",
+          "measured_at": "2026-12-20T21:58:26.142Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/verify-jwt-hs256/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/closure.ts",
           "entry_function": "verifyJwtHs256",
           "loc": 10991,
           "loc_nonempty": 10988,
@@ -632,8 +632,8 @@
           "root": "a17b95c7866d",
           "root_line": "a17b95c7866d  b10-verify-jwt-hs256@0.0.0 › verifyJwtHs256(token: string, secret: string) → unknown [entry]  (closure 0, 130 chars)  [b10-verify-jwt-hs256@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 68 atom(s) (exports: verifyJwtHs256) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/verify-jwt-hs256/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/verify-jwt-hs256/closure.ts",
+          "emit": "emitted 68 atom(s) (exports: verifyJwtHs256) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/closure.ts",
           "entryFunction": "verifyJwtHs256",
           "check": {
             "ok": true,
@@ -687,8 +687,8 @@
             "root_lines": [
               "272b274abb07  jsonwebtoken@9.0.2 › verify(jwtString, secretOrPublicKey, options, callback) [entry]  (closure 6, 11171 chars)  [jsonwebtoken@9.0.2]"
             ],
-            "emit": "emitted 66 atom(s) (exports: verify) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/verify-jwt-hs256/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/verify-jwt-hs256/need/closure.ts",
+            "emit": "emitted 66 atom(s) (exports: verify) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/verify-jwt-hs256/need/closure.ts",
             "entryFunction": "verify",
             "check": {
               "ok": true,
@@ -763,7 +763,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:17:53.111Z"
+              "measured_at": "2026-12-20T21:58:27.470Z"
             },
             "reachable_functions": 278,
             "reachable_bytes": 157096,
@@ -808,7 +808,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/decode-jwt-header-claims/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/closure.ts",
           "entry_function": "decodeJwtHeaderClaims",
           "node_modules_root": null,
           "reachable_functions": 73,
@@ -833,11 +833,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:17:53.185Z",
+          "measured_at": "2026-12-20T21:58:27.552Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/decode-jwt-header-claims/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/closure.ts",
           "entry_function": "decodeJwtHeaderClaims",
           "loc": 2075,
           "loc_nonempty": 2072,
@@ -928,8 +928,8 @@
           "root": "0bec22e54362",
           "root_line": "0bec22e54362  b10-decode-jwt-header-claims@0.0.0 › decodeJwtHeaderClaims(token: string) → object | null [entry]  (closure 0, 112 chars)  [b10-decode-jwt-header-claims@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 12 atom(s) (exports: decodeJwtHeaderClaims) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/decode-jwt-header-claims/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/decode-jwt-header-claims/closure.ts",
+          "emit": "emitted 12 atom(s) (exports: decodeJwtHeaderClaims) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/closure.ts",
           "entryFunction": "decodeJwtHeaderClaims",
           "check": {
             "ok": true,
@@ -987,8 +987,8 @@
             "root_lines": [
               "391a72af3472  jsonwebtoken@9.0.2 › decode(jwt, options) [entry]  (closure 0, 721 chars)  [jsonwebtoken@9.0.2]"
             ],
-            "emit": "emitted 10 atom(s) (exports: decode) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/decode-jwt-header-claims/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/decode-jwt-header-claims/need/closure.ts",
+            "emit": "emitted 10 atom(s) (exports: decode) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/decode-jwt-header-claims/need/closure.ts",
             "entryFunction": "decode",
             "check": {
               "ok": true,
@@ -1083,7 +1083,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:17:53.595Z"
+              "measured_at": "2026-12-20T21:58:27.992Z"
             },
             "reachable_functions": 278,
             "reachable_bytes": 157092,
@@ -1128,7 +1128,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/rate-limit-sliding-window/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/closure.ts",
           "entry_function": "rateLimitSlidingWindow",
           "node_modules_root": null,
           "reachable_functions": 16,
@@ -1153,11 +1153,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:17:53.624Z",
+          "measured_at": "2026-12-20T21:58:28.019Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/rate-limit-sliding-window/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/closure.ts",
           "entry_function": "rateLimitSlidingWindow",
           "loc": 697,
           "loc_nonempty": 695,
@@ -1187,8 +1187,8 @@
           "root": "566dd253e328",
           "root_line": "566dd253e328  b10-rate-limit-sliding-window@0.0.0 › rateLimitSlidingWindow(fn: (...args: unknown[]) => unknown, limit: number, interval: number) → (...args: unknown[]) => Promise<unknown> [entry]  (closure 0, 223 chars)  [b10-rate-limit-sliding-window@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 2 atom(s) (exports: rateLimitSlidingWindow) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/rate-limit-sliding-window/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/rate-limit-sliding-window/closure.ts",
+          "emit": "emitted 2 atom(s) (exports: rateLimitSlidingWindow) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/closure.ts",
           "entryFunction": "rateLimitSlidingWindow",
           "check": {
             "ok": true,
@@ -1232,8 +1232,8 @@
             "root_lines": [
               "3b82c60fe0d4  p-throttle@8.1.0 › pThrottle(_) [entry]  (closure 0, 8494 chars)  [p-throttle@8.1.0]"
             ],
-            "emit": "emitted 1 atom(s) (exports: pThrottle) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/rate-limit-sliding-window/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/rate-limit-sliding-window/need/closure.ts",
+            "emit": "emitted 1 atom(s) (exports: pThrottle) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/rate-limit-sliding-window/need/closure.ts",
             "entryFunction": "pThrottle",
             "check": {
               "ok": true,
@@ -1294,7 +1294,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:17:53.805Z"
+              "measured_at": "2026-12-20T21:58:28.218Z"
             },
             "reachable_functions": 16,
             "reachable_bytes": 9486,
@@ -1339,7 +1339,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/parse-rfc3339-datetime/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/closure.ts",
           "entry_function": "parseRfc3339Datetime",
           "node_modules_root": null,
           "reachable_functions": 19,
@@ -1364,11 +1364,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:17:53.950Z",
+          "measured_at": "2026-12-20T21:58:28.392Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/parse-rfc3339-datetime/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/closure.ts",
           "entry_function": "parseRfc3339Datetime",
           "loc": 4079,
           "loc_nonempty": 3779,
@@ -1402,8 +1402,8 @@
           "root": "3452c1023681",
           "root_line": "3452c1023681  b10-parse-rfc3339-datetime@0.0.0 › parseRfc3339Datetime(dateString: string) → Date [entry]  (closure 0, 90 chars)  [b10-parse-rfc3339-datetime@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 305 atom(s) (exports: parseRfc3339Datetime) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/parse-rfc3339-datetime/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/parse-rfc3339-datetime/closure.ts",
+          "emit": "emitted 305 atom(s) (exports: parseRfc3339Datetime) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/closure.ts",
           "entryFunction": "parseRfc3339Datetime",
           "check": {
             "ok": true,
@@ -1477,8 +1477,8 @@
             "root_lines": [
               "1e74ad85f48f  date-fns@4.1.0 › parseISO(argument, options) [entry]  (closure 16, 6553 chars)  [date-fns@4.1.0]"
             ],
-            "emit": "emitted 4 atom(s) (exports: parseISO) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/parse-rfc3339-datetime/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/parse-rfc3339-datetime/need/closure.ts",
+            "emit": "emitted 4 atom(s) (exports: parseISO) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/parse-rfc3339-datetime/need/closure.ts",
             "entryFunction": "parseISO",
             "check": {
               "ok": true,
@@ -1567,7 +1567,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:17:54.709Z"
+              "measured_at": "2026-12-20T21:58:29.287Z"
             },
             "reachable_functions": 478,
             "reachable_bytes": 533170,
@@ -1612,7 +1612,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/format-iso-date/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/closure.ts",
           "entry_function": "formatIsoDate",
           "node_modules_root": null,
           "reachable_functions": 5,
@@ -1637,11 +1637,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:17:54.925Z",
+          "measured_at": "2026-12-20T21:58:29.553Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/format-iso-date/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/closure.ts",
           "entry_function": "formatIsoDate",
           "loc": 3548,
           "loc_nonempty": 3249,
@@ -1675,8 +1675,8 @@
           "root": "e118ce82c54c",
           "root_line": "e118ce82c54c  b10-format-iso-date@0.0.0 › formatIsoDate(date: Date) → string [entry]  (closure 0, 72 chars)  [b10-format-iso-date@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 305 atom(s) (exports: formatIsoDate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/format-iso-date/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/format-iso-date/closure.ts",
+          "emit": "emitted 305 atom(s) (exports: formatIsoDate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/closure.ts",
           "entryFunction": "formatIsoDate",
           "check": {
             "ok": true,
@@ -1710,8 +1710,8 @@
             "root_lines": [
               "3a7a1107d0e5  date-fns@4.1.0 › formatISO(date, options) [entry]  (closure 3, 2728 chars)  [date-fns@4.1.0]"
             ],
-            "emit": "emitted 5 atom(s) (exports: formatISO) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/format-iso-date/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/format-iso-date/need/closure.ts",
+            "emit": "emitted 5 atom(s) (exports: formatISO) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/format-iso-date/need/closure.ts",
             "entryFunction": "formatISO",
             "check": {
               "ok": true,
@@ -1760,7 +1760,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:17:55.772Z"
+              "measured_at": "2026-12-20T21:58:30.381Z"
             },
             "reachable_functions": 478,
             "reachable_bytes": 533139,
@@ -1805,7 +1805,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/add-business-days/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/closure.ts",
           "entry_function": "addBusinessDays",
           "node_modules_root": null,
           "reachable_functions": 4,
@@ -1830,11 +1830,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:17:55.916Z",
+          "measured_at": "2026-12-20T21:58:30.516Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/add-business-days/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/closure.ts",
           "entry_function": "addBusinessDays",
           "loc": 3491,
           "loc_nonempty": 3191,
@@ -1868,8 +1868,8 @@
           "root": "3032d4558779",
           "root_line": "3032d4558779  b10-add-business-days@0.0.0 › addBusinessDays(date: Date, days: number) → Date [entry]  (closure 0, 90 chars)  [b10-add-business-days@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 305 atom(s) (exports: addBusinessDays) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/add-business-days/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/add-business-days/closure.ts",
+          "emit": "emitted 305 atom(s) (exports: addBusinessDays) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/closure.ts",
           "entryFunction": "addBusinessDays",
           "check": {
             "ok": true,
@@ -1943,8 +1943,8 @@
             "root_lines": [
               "c7b12274af1b  date-fns@4.1.0 › addDays(date, amount, options) [entry]  (closure 2, 819 chars)  [date-fns@4.1.0]"
             ],
-            "emit": "emitted 4 atom(s) (exports: addDays) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/add-business-days/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/add-business-days/need/closure.ts",
+            "emit": "emitted 4 atom(s) (exports: addDays) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/add-business-days/need/closure.ts",
             "entryFunction": "addDays",
             "check": {
               "ok": true,
@@ -2033,7 +2033,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:17:56.731Z"
+              "measured_at": "2026-12-20T21:58:31.252Z"
             },
             "reachable_functions": 478,
             "reachable_bytes": 533159,
@@ -2078,7 +2078,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/cycle-safe-deep-clone/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/closure.ts",
           "entry_function": "cycleSafeDeepClone",
           "node_modules_root": null,
           "reachable_functions": 692,
@@ -2103,11 +2103,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:17:57.659Z",
+          "measured_at": "2026-12-20T21:58:32.238Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/cycle-safe-deep-clone/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/closure.ts",
           "entry_function": "cycleSafeDeepClone",
           "loc": 21620,
           "loc_nonempty": 21618,
@@ -2141,8 +2141,8 @@
           "root": "267e069394c6",
           "root_line": "267e069394c6  b10-cycle-safe-deep-clone@0.0.0 › cycleSafeDeepClone(value: unknown) → unknown [entry]  (closure 0, 83 chars)  [b10-cycle-safe-deep-clone@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 2 atom(s) (exports: cycleSafeDeepClone) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/cycle-safe-deep-clone/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/cycle-safe-deep-clone/closure.ts",
+          "emit": "emitted 2 atom(s) (exports: cycleSafeDeepClone) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/closure.ts",
           "entryFunction": "cycleSafeDeepClone",
           "check": {
             "ok": true,
@@ -2175,8 +2175,8 @@
             "root_lines": [
               "74bb4f73d872  lodash@4.17.21 › cloneDeep(value) [entry]  (closure 42, 11530 chars)  [lodash@4.17.21]"
             ],
-            "emit": "emitted 108 atom(s) (exports: cloneDeep) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/cycle-safe-deep-clone/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/cycle-safe-deep-clone/need/closure.ts",
+            "emit": "emitted 108 atom(s) (exports: cloneDeep) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/cycle-safe-deep-clone/need/closure.ts",
             "entryFunction": "cloneDeep",
             "check": {
               "ok": true,
@@ -2246,7 +2246,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:17:59.183Z"
+              "measured_at": "2026-12-20T21:58:33.894Z"
             },
             "reachable_functions": 692,
             "reachable_bytes": 544286,
@@ -2316,7 +2316,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/semver-range-satisfies/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/closure.ts",
           "entry_function": "semverRangeSatisfies",
           "node_modules_root": null,
           "reachable_functions": 117,
@@ -2341,11 +2341,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:17:59.432Z",
+          "measured_at": "2026-12-20T21:58:34.184Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/semver-range-satisfies/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/closure.ts",
           "entry_function": "semverRangeSatisfies",
           "loc": 6952,
           "loc_nonempty": 6950,
@@ -2375,8 +2375,8 @@
           "root": "61f908fc4f74",
           "root_line": "61f908fc4f74  b10-semver-range-satisfies@0.0.0 › semverRangeSatisfies(version: string, range: string) → boolean [entry]  (closure 0, 110 chars)  [b10-semver-range-satisfies@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 47 atom(s) (exports: semverRangeSatisfies) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/semver-range-satisfies/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/semver-range-satisfies/closure.ts",
+          "emit": "emitted 47 atom(s) (exports: semverRangeSatisfies) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/closure.ts",
           "entryFunction": "semverRangeSatisfies",
           "check": {
             "ok": true,
@@ -2484,8 +2484,8 @@
             "root_lines": [
               "d79a3c08b9bd  semver@7.8.0 › satisfies(version, range, options) [entry]  (closure 28, 27287 chars)  [semver@7.8.0]"
             ],
-            "emit": "emitted 19 atom(s) (exports: satisfies) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/semver-range-satisfies/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/semver-range-satisfies/need/closure.ts",
+            "emit": "emitted 19 atom(s) (exports: satisfies) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/semver-range-satisfies/need/closure.ts",
             "entryFunction": "satisfies",
             "check": {
               "ok": true,
@@ -2614,7 +2614,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:17:59.978Z"
+              "measured_at": "2026-12-20T21:58:34.821Z"
             },
             "reachable_functions": 119,
             "reachable_bytes": 66269,
@@ -2659,7 +2659,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/bcrypt-verify-constant-time/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/closure.ts",
           "entry_function": "bcryptVerifyConstantTime",
           "node_modules_root": null,
           "reachable_functions": 55,
@@ -2684,11 +2684,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:18:00.096Z",
+          "measured_at": "2026-12-20T21:58:34.952Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/bcrypt-verify-constant-time/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/closure.ts",
           "entry_function": "bcryptVerifyConstantTime",
           "loc": 2969,
           "loc_nonempty": 2967,
@@ -2718,8 +2718,8 @@
           "root": "f1e9199efea1",
           "root_line": "f1e9199efea1  b10-bcrypt-verify-constant-time@0.0.0 › bcryptVerifyConstantTime(plaintext: string, hash: string) → Promise<boolean> [entry]  (closure 0, 136 chars)  [b10-bcrypt-verify-constant-time@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 3 atom(s) (exports: bcryptVerifyConstantTime) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/bcrypt-verify-constant-time/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/bcrypt-verify-constant-time/closure.ts",
+          "emit": "emitted 3 atom(s) (exports: bcryptVerifyConstantTime) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/closure.ts",
           "entryFunction": "bcryptVerifyConstantTime",
           "check": {
             "ok": true,
@@ -2757,8 +2757,8 @@
             "root_lines": [
               "19463eb3666a  bcryptjs@2.4.3 › compare(s, hash, callback, progressCallback) [entry]  (closure 3, 4235 chars)  [bcryptjs@2.4.3]"
             ],
-            "emit": "emitted 2 atom(s) (exports: compare) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/bcrypt-verify-constant-time/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/bcrypt-verify-constant-time/need/closure.ts",
+            "emit": "emitted 2 atom(s) (exports: compare) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/bcrypt-verify-constant-time/need/closure.ts",
             "entryFunction": "compare",
             "check": {
               "ok": true,
@@ -2809,7 +2809,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:18:00.481Z"
+              "measured_at": "2026-12-20T21:58:35.361Z"
             },
             "reachable_functions": 57,
             "reachable_bytes": 58760,
@@ -2854,7 +2854,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/uuid-v4-generate-validate/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/closure.ts",
           "entry_function": "uuidV4GenerateValidate",
           "node_modules_root": null,
           "reachable_functions": 5,
@@ -2879,11 +2879,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:18:00.502Z",
+          "measured_at": "2026-12-20T21:58:35.382Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/uuid-v4-generate-validate/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/closure.ts",
           "entry_function": "uuidV4GenerateValidate",
           "loc": 474,
           "loc_nonempty": 459,
@@ -2915,8 +2915,8 @@
           "root": "ffa1df71e500",
           "root_line": "ffa1df71e500  b10-uuid-v4-generate-validate@0.0.0 › uuidV4GenerateValidate(input: string) → string | boolean [entry]  (closure 0, 135 chars)  [b10-uuid-v4-generate-validate@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 22 atom(s) (exports: uuidV4GenerateValidate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/uuid-v4-generate-validate/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/uuid-v4-generate-validate/closure.ts",
+          "emit": "emitted 22 atom(s) (exports: uuidV4GenerateValidate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/closure.ts",
           "entryFunction": "uuidV4GenerateValidate",
           "check": {
             "ok": true,
@@ -2977,8 +2977,8 @@
               "121a3f9187f8  uuid@11.1.1 › v4(options, buf, offset) [entry]  (closure 2, 1901 chars)  [uuid@11.1.1]",
               "951499a4879e  uuid@11.1.1 › validate(uuid) [entry]  (closure 0, 97 chars)  [uuid@11.1.1]"
             ],
-            "emit": "emitted 6 atom(s) (exports: v4, validate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/uuid-v4-generate-validate/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/uuid-v4-generate-validate/need/closure.ts",
+            "emit": "emitted 6 atom(s) (exports: v4, validate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/uuid-v4-generate-validate/need/closure.ts",
             "entryFunction": "v4",
             "check": {
               "ok": true,
@@ -2986,11 +2986,11 @@
                 {
                   "label": "a v4 uuid",
                   "ok": true,
-                  "emitted": "764afe6b-5de4-45b7-b391-ff045796fbc0",
+                  "emitted": "7cbca489-7da5-4abf-9245-1e3a241b64da",
                   "pkg": "(the form RFC 9562 gives a v4)"
                 },
                 {
-                  "label": "validate 764afe6b-5de4-45b7-b391-ff045796fbc0",
+                  "label": "validate 7cbca489-7da5-4abf-9245-1e3a241b64da",
                   "ok": true,
                   "emitted": {
                     "v": true
@@ -3063,7 +3063,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:18:00.849Z"
+              "measured_at": "2026-12-20T21:58:35.598Z"
             },
             "reachable_functions": 38,
             "reachable_bytes": 21961,
@@ -3108,7 +3108,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/nanoid-generate/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/closure.ts",
           "entry_function": "nanoidGenerate",
           "node_modules_root": null,
           "reachable_functions": 3,
@@ -3133,11 +3133,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:18:00.857Z",
+          "measured_at": "2026-12-20T21:58:35.607Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/nanoid-generate/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/closure.ts",
           "entry_function": "nanoidGenerate",
           "loc": 143,
           "loc_nonempty": 140,
@@ -3169,8 +3169,8 @@
           "root": "f8be6cd35941",
           "root_line": "f8be6cd35941  b10-nanoid-generate@0.0.0 › nanoidGenerate(size: number) → string [entry]  (closure 0, 73 chars)  [b10-nanoid-generate@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 3 atom(s) (exports: nanoidGenerate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/nanoid-generate/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/nanoid-generate/closure.ts",
+          "emit": "emitted 3 atom(s) (exports: nanoidGenerate) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/closure.ts",
           "entryFunction": "nanoidGenerate",
           "check": {
             "ok": true,
@@ -3208,8 +3208,8 @@
             "root_lines": [
               "8339c038e7c7  nanoid@3.3.12 › nanoid(size) [entry]  (closure 1, 1038 chars)  [nanoid@3.3.12]"
             ],
-            "emit": "emitted 3 atom(s) (exports: nanoid) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/nanoid-generate/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/nanoid-generate/need/closure.ts",
+            "emit": "emitted 3 atom(s) (exports: nanoid) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/nanoid-generate/need/closure.ts",
             "entryFunction": "nanoid",
             "check": {
               "ok": true,
@@ -3217,7 +3217,7 @@
                 {
                   "label": "21 url-safe characters",
                   "ok": true,
-                  "emitted": "zHuoRgFF60OFH8q9eOh0F",
+                  "emitted": "vW3yhGClJ3Hz6xL2hWxsa",
                   "pkg": "(nanoid's default form)"
                 }
               ]
@@ -3254,7 +3254,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:18:00.991Z"
+              "measured_at": "2026-12-20T21:58:35.943Z"
             },
             "reachable_functions": 7,
             "reachable_bytes": 1674,
@@ -3299,7 +3299,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/debounce-with-flush-cancel/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/closure.ts",
           "entry_function": "debounceWithFlushCancel",
           "node_modules_root": null,
           "reachable_functions": 692,
@@ -3324,11 +3324,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:18:01.752Z",
+          "measured_at": "2026-12-20T21:58:36.759Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/debounce-with-flush-cancel/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/closure.ts",
           "entry_function": "debounceWithFlushCancel",
           "loc": 21620,
           "loc_nonempty": 21618,
@@ -3362,8 +3362,8 @@
           "root": "993f97e83b76",
           "root_line": "993f97e83b76  b10-debounce-with-flush-cancel@0.0.0 › debounceWithFlushCancel(fn: (...args: unknown[]) => unknown, wait: number, options: object) → ((...args: unknown[]) => unknown) & { flush: () => unknown; cancel: () => void } [entry]  (closure 0, 225 chars)  [b10-debounce-with-flush-cancel@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 2 atom(s) (exports: debounceWithFlushCancel) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/debounce-with-flush-cancel/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/debounce-with-flush-cancel/closure.ts",
+          "emit": "emitted 2 atom(s) (exports: debounceWithFlushCancel) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/closure.ts",
           "entryFunction": "debounceWithFlushCancel",
           "check": {
             "ok": true,
@@ -3402,8 +3402,8 @@
             "root_lines": [
               "6691d8115a0c  lodash@4.17.21 › debounce(func, wait, options) [entry]  (closure 10, 5258 chars)  [lodash@4.17.21]"
             ],
-            "emit": "emitted 14 atom(s) (exports: debounce) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/debounce-with-flush-cancel/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/debounce-with-flush-cancel/need/closure.ts",
+            "emit": "emitted 14 atom(s) (exports: debounce) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/debounce-with-flush-cancel/need/closure.ts",
             "entryFunction": "debounce",
             "check": {
               "ok": true,
@@ -3479,7 +3479,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:18:02.871Z"
+              "measured_at": "2026-12-20T21:58:38.029Z"
             },
             "reachable_functions": 692,
             "reachable_bytes": 544437,
@@ -3549,7 +3549,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-string-min-max/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/closure.ts",
           "entry_function": "validateStringMinMax",
           "node_modules_root": null,
           "reachable_functions": 430,
@@ -3574,11 +3574,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:18:03.344Z",
+          "measured_at": "2026-12-20T21:58:38.455Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-string-min-max/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/closure.ts",
           "entry_function": "validateStringMinMax",
           "loc": 10155,
           "loc_nonempty": 10153,
@@ -3612,8 +3612,8 @@
           "root": "2a5a288c111e",
           "root_line": "2a5a288c111e  b10-validate-string-min-max@0.0.0 › validateStringMinMax(input: unknown, min: number, max: number) → { success: boolean; error?: string } [entry]  (closure 0, 308 chars)  [b10-validate-string-min-max@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 11 atom(s) (exports: validateStringMinMax) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-string-min-max/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-string-min-max/closure.ts",
+          "emit": "emitted 11 atom(s) (exports: validateStringMinMax) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/closure.ts",
           "entryFunction": "validateStringMinMax",
           "check": {
             "ok": true,
@@ -3711,8 +3711,8 @@
             "root_lines": [
               "9ad61a1f20a5  zod@3.25.76 › z (a value) [entry]  (closure 0, 53 chars)  [zod@3.25.76]"
             ],
-            "emit": "emitted 10 atom(s) (exports: z) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-string-min-max/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/validate-string-min-max/need/closure.ts",
+            "emit": "emitted 10 atom(s) (exports: z) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/validate-string-min-max/need/closure.ts",
             "entryFunction": "z",
             "check": {
               "ok": true,
@@ -3801,7 +3801,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:18:04.488Z"
+              "measured_at": "2026-12-20T21:58:39.725Z"
             },
             "reachable_functions": 431,
             "reachable_bytes": 150089,
@@ -3846,7 +3846,7 @@
       },
       "arm_a": {
         "transitive": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/coerce-semver/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/closure.ts",
           "entry_function": "coerceSemver",
           "node_modules_root": null,
           "reachable_functions": 117,
@@ -3871,11 +3871,11 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-20T21:18:04.727Z",
+          "measured_at": "2026-12-20T21:58:39.991Z",
           "source": "shave-emit"
         },
         "axis1": {
-          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/coerce-semver/closure.ts",
+          "emit_path": "/tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/closure.ts",
           "entry_function": "coerceSemver",
           "loc": 6958,
           "loc_nonempty": 6956,
@@ -3905,8 +3905,8 @@
           "root": "dd251530b1c7",
           "root_line": "dd251530b1c7  b10-coerce-semver@0.0.0 › coerceSemver(version: string) → string | null [entry]  (closure 0, 132 chars)  [b10-coerce-semver@0.0.0]",
           "root_candidates": 1,
-          "emit": "emitted 47 atom(s) (exports: coerceSemver) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/coerce-semver/closure.ts",
-          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/coerce-semver/closure.ts",
+          "emit": "emitted 47 atom(s) (exports: coerceSemver) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/closure.ts",
+          "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/closure.ts",
           "entryFunction": "coerceSemver",
           "check": {
             "ok": true,
@@ -3984,8 +3984,8 @@
             "root_lines": [
               "b36b206aedb5  semver@7.8.0 › coerce(version, options) [entry]  (closure 4, 11718 chars)  [semver@7.8.0]"
             ],
-            "emit": "emitted 9 atom(s) (exports: coerce) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/coerce-semver/need/closure.ts",
-            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur2/coerce-semver/need/closure.ts",
+            "emit": "emitted 9 atom(s) (exports: coerce) to ts: /tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/need/closure.ts",
+            "emitPath": "../../../../../tmp/claude-0/-home-user-yakcc/13b2898c-9254-50d4-a3aa-7edccb49551d/scratchpad/pur3/coerce-semver/need/closure.ts",
             "entryFunction": "coerce",
             "check": {
               "ok": true,
@@ -4084,7 +4084,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-20T21:18:05.230Z"
+              "measured_at": "2026-12-20T21:58:40.520Z"
             },
             "reachable_functions": 119,
             "reachable_bytes": 66272,
@@ -4103,5 +4103,5 @@
     }
   ],
   "total_cost_usd": 0,
-  "artifact_sha256": "ac1f64258259ebee70be94d951f1f2146e29138fbcc0c6c49da917e8c0eda3b7"
+  "artifact_sha256": "a2e291df1e6348235ff0aab0d998b50df844fa79fe04adc7165ebef817f1ba69"
 }

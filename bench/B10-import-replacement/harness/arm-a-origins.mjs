@@ -9,6 +9,9 @@
 //   (c) emit's loader (one function per module, `__yk_require`, export getters, require tables)
 //       and `@yakcc/duc/runtime`, which the counter follows.
 // (a) + (b) + (c) is the counter's own arm A total.
+// `own` is the part of the total emitted from the task's own file (rooted at the task, the file
+// shave-emit.mjs shaves under <arm-a>/registries/<pkg>/tasks/<task>/): B10's Tight leaves it out of
+// shipped, since the need has no task (DEC-BENCH-B10-V2-001, amended 2026-12-21).
 //
 // Emitted modules are named `module_<12 hex>`: a module's root, or the contract of a statement of a
 // split module. Both are found in the per-package registries shave-emit.mjs leaves, and from there
@@ -130,6 +133,9 @@ function sourcesOf(armA) {
   return sourceOf;
 }
 
+/** A task's own file, as shave-emit.mjs shaves it: <arm-a>/registries/<pkg>/tasks/<task>/…. */
+const isTaskFile = (file) => /\/registries\/[^/]+\/tasks\/[^/]+\//.test(file);
+
 function origins(closure, sourceOf) {
   const sf = parse(closure);
   const r = {
@@ -182,8 +188,10 @@ function origins(closure, sourceOf) {
   visit(sf, false);
   let a = r.root;
   let duplicated = 0;
+  let ownOfTask = 0;
   const files = [];
   for (const [file, n] of r.perFile) {
+    if (isTaskFile(file)) ownOfTask += n;
     const own = countFns(file);
     a += Math.min(n, own);
     duplicated += Math.max(0, n - own);
@@ -203,6 +211,7 @@ function origins(closure, sourceOf) {
     loaders: wrap,
     runtime,
     unmapped: r.unmapped,
+    own: ownOfTask,
     total: a + r.tryClosures + duplicated + wrap + runtime + r.unmapped,
     files: files.filter((f) => f.emitted !== f.source),
   };

@@ -89,7 +89,13 @@ function differential(
   const atoms = new Map<string, RaisedCAtom>(
     r.functions.map((f) => [
       f.name,
-      { source: f.typescript, signature: f.signature, calls: f.calls },
+      {
+        source: f.typescript,
+        signature: f.signature,
+        calls: f.calls,
+        // (Which conversions make a pointer, as the native build passes them.)
+        ...(f.pointerConversions !== undefined ? { pointerConversions: f.pointerConversions } : {}),
+      },
     ]),
   );
   const m = emitFreestandingC(atoms, r.statics);
@@ -266,10 +272,24 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     ]);
   }, 120_000);
 
-  it("lowers a unit's own memset and memcpy as their loops, not as calls to themselves", () => {
+  it("lowers a unit's own memset and memcpy as their loops, not as calls to themselves; its strlen of a literal is a constant", () => {
     const d = differential("libc", here("./__fixtures__/c/freestanding-libc.c"));
     expect([...d.m.refused]).toEqual([]);
     expect(d.m.ir).toMatch(/define ptr @"memcpy"\(.*\) nounwind "no-builtins" \{/);
+    // (A load at an address and an offset is a getelementptr of the address: strlen of a literal,
+    // inlined, is a constant, so key_kind compares the key's length with 7 and 8, counting nothing:
+    // in its own function or, inlined, in its C entry; by an `icmp` or a `switch`.)
+    const optimized = execFileSync(
+      "clang",
+      ["-O2", "-S", "-emit-llvm", "-x", "ir", join(work, "libc", "m.ll"), "-o", "-"],
+      { encoding: "utf8", maxBuffer: 1 << 28 },
+    );
+    const at = optimized.search(/define [^@]*@"?(c\.)?key_kind"?\(/);
+    expect(at).toBeGreaterThanOrEqual(0);
+    const kind = optimized.slice(at, optimized.indexOf("\n}\n", at));
+    expect(kind).toMatch(/icmp eq i64 %\w+, 7|i64 7, label/);
+    expect(kind).toMatch(/icmp eq i64 %\w+, 8|i64 8, label/);
+    expect(kind).not.toMatch(/call [^\n]*strlen/);
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
@@ -304,8 +324,79 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
       expect(fn(name)).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|__ykc_toint32/);
     // (An address is an address: walked by a loop counted by a size_t, and offset by a size_t and
     // an element's size times one, no number is made an address.)
-    for (const name of ["copy_back__freestanding_integers", "element__freestanding_integers"])
+    for (const name of [
+      "copy_back__freestanding_integers",
+      "element__freestanding_integers",
+      "units__freestanding_integers",
+    ])
       expect(fn(name)).not.toMatch(/fptosi double %/);
+    // (A product by a literal is an integer only where it is one: past 2^53 by its bits, or by 0,
+    // which makes -0 of a negative number, it is a double's.)
+    for (const name of ["wide_product", "zero_product"]) {
+      expect(fn(name)).toMatch(/fmul double/);
+      expect(fn(name)).not.toMatch(/mul i64/);
+    }
+    // (An address less an address is the integer of their difference, made of no double; a table
+    // of integer constants is constant data of 32-bit integers, an element read as one.)
+    expect(fn("span__freestanding_integers")).toMatch(/sub i64 %/);
+    // (A 64-bit integer is passed and returned as its i64, extended by its kind by the callee.)
+    expect(fn("span__freestanding_integers")).toMatch(
+      /^define internal i64 @"c\.span__freestanding_integers"\(i64 %p0, i64 %p1\)/,
+    );
+    expect(fn("fold64__freestanding_integers")).toMatch(
+      /\(i64 %p0, i64 %p1\)[\s\S]*zext i64 %p0 to i128[\s\S]*sext i64 %p1 to i128/,
+    );
+    expect(fn("span__freestanding_integers")).not.toMatch(/sitofp|fsub|fptosi/);
+    expect(d.m.ir).toMatch(/constant \[8 x i32\] \[i32 16, i32 32, i32 48, i32 -294967296,/);
+    expect(d.m.ir).toMatch(/constant \[4 x i32\] \[i32 -3, i32 7, i32 -32768, i32 32767\]/);
+    // (A 64-bit counter is held as its i64, extended where it is read: the one 128-bit slot of a
+    // loop counted by a size_t is its sum's, before it is wrapped to 64 bits.)
+    expect(fn("differs__freestanding_integers").match(/alloca i128/g)?.length ?? 0).toBe(1);
+    // (A result returned from inside a loop is carried by the loop from undefined, its slot's zero:
+    // an integer still, returned as one, with no ToInt32 of a double.)
+    expect(fn("differs__freestanding_integers")).not.toMatch(/__ykc_toint32/);
+    // (A loop that a return or a break leaves ends at the round that sets the flag, not at the
+    // head's test of it.)
+    expect(fn("differs__freestanding_integers")).toMatch(
+      /br i1 %\w+, label %exit\d+, label %loop\d+/,
+    );
+    // (A quotient or remainder of two 32-bit integers, made one by `>>> 0` or `| 0`, is integer
+    // division, not a double's quotient and its ToInt32.)
+    expect(fn("halves")).toMatch(/udiv i32/);
+    expect(fn("quotients")).toMatch(/sdiv i64/);
+    for (const name of ["halves", "quotients"]) expect(fn(name)).not.toMatch(/__ykc_toint32/);
+    // (A conditional's value is a branch to each, as clang's `?:`: the optimizer threads the
+    // decoder's ASCII bytes past the length's and the mask's other arms.)
+    expect(fn("utf8_units")).toMatch(/br i1 %\w+, label %st\d+, label %se\d+/);
+    // (A pointer read from memory is loaded as one, and an address offset from it is a
+    // `getelementptr` of it: no integer made a pointer.)
+    expect(fn("threaded")).toMatch(/load ptr, ptr/);
+    // (A counter of an unsigned int below a 32-bit length counts up with no mask to 32 bits.)
+    expect(fn("first_of")).toMatch(/add nuw nsw i64 %\w+, 1\n/);
+    // (`a && b` of comparisons is a select of `b`, as clang's, not a branch around it and a join.)
+    expect(fn("skip_spaces")).toMatch(/select i1 %\w+, i1 %\w+, i1 false/);
+    // (A local array of pointers is one of words, indexed by one unsigned compare: no double made
+    // of an address, no test of an index's being whole.)
+    expect(fn("pointer_table")).toMatch(/alloca \[6 x i64\]/);
+    expect(fn("pointer_table")).not.toMatch(/fcmp oeq/);
+    // (A local array of uint64_t is one of words; masks, `|`, `^` and a right shift by a constant
+    // keep a uint64_t its i64, so fmod's mantissas are carried as 64-bit integers; what is left
+    // in 128 bits is temporaries the optimizer narrows. A count of leading zeros is an integer's.)
+    expect(fn("word_table")).toMatch(/alloca \[5 x i64\]/);
+    expect(fn("mantissa_steps").match(/alloca i128/g)?.length ?? 0).toBeLessThanOrEqual(8);
+    expect(fn("leading_zeros")).toMatch(/llvm\.ctlz\.i32/);
+    expect(fn("leading_zeros")).not.toMatch(/__ykc_toint32/);
+    // (A counter counted down by `b-- > 0` is a select of `b - 1` and its wrapped value.)
+    expect(fn("counted_down")).toMatch(/select i1 %\w+, i64 4294967295, i64 %\w+/);
+    // (A uint64_t made a number is `uitofp`, not a 128-bit integer's software conversion.)
+    expect(fn("addr_number")).toMatch(/uitofp i64/);
+    expect(fn("addr_number")).not.toMatch(/__ykc_bigtof64/);
+    // (ToInt32 branches to its bits' arithmetic past 2^63, not computing it for every number.)
+    expect(d.m.ir).toMatch(
+      /@__ykc_toint64\(double %x\)[^}]*br i1 %small, label %fast, label %slow/,
+    );
+    expect(fn("tables")).toMatch(/load i32, ptr/);
+    expect(fn("tables")).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|alloca \[/);
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
