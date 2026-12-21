@@ -281,7 +281,10 @@ function initYakcc(dir) {
     encoding: "utf8",
     timeout: 20 * 60 * 1000,
   });
-  if (init.status !== 0) throw new Error(`setup: yakcc init exited ${init.status}`);
+  if (init.status !== 0)
+    throw new Error(
+      `setup: yakcc init exited ${init.status}${init.signal ? ` (${init.signal})` : ""}: ${(init.stderr ?? "").trim().slice(0, 600)} | ${(init.stdout ?? "").trim().slice(-300)}`,
+    );
   return init;
 }
 
