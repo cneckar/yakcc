@@ -92,6 +92,7 @@
     "emit-module-names": "pass",
     "mirror": "pass",
     "init-mirror": "pass",
+    "init-commons-unreachable": "fail",
     "emit-from-mirror": "pass",
     "emit-found-c": "pass",
     "roots-raised": "pass",

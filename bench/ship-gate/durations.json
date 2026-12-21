@@ -67,6 +67,7 @@
   "mirror": 14,
   "emit-from-mirror": 10,
   "init-mirror": 67,
+  "init-commons-unreachable": 240,
   "emit-found-c": 1,
   "emit-c-ts-memory": 7,
   "roots-raised": 3,
