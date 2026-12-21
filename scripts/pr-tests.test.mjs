@@ -105,6 +105,7 @@ test("a change to the C front end runs the shaved libraries' text checks, not V8
     "packages/duc/src/atoms-icu-case.test.ts",
     "packages/duc/src/atoms-libc.test.ts",
     "packages/duc/src/atoms-runtime.test.ts",
+    "packages/duc/src/operations.test.ts",
   ]);
 });
 

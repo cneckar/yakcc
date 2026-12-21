@@ -9,7 +9,7 @@
  *
  * `Math`'s atoms are CORE-MATH's correctly rounded functions with what they call from musl, `pow`
  * through QuickJS's `js_pow` (`atoms/math.ts`, DEC-DUC-MATH-APPROXIMATED-001, #1332). An atom calls other atoms by name
- * (`cr_sin_large`, `fma`): those are references too, linked to the callee's root; and it calls leaf
+ * (`cr_sin_large__sin`, `fma`): those are references too, linked to the callee's root; and it calls leaf
  * functions (`__ykF64Bits`), which are not linked.
  *
  * The label means what ECMAScript's function means, ToNumber of its arguments included, as `js.add`

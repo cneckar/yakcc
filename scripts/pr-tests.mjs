@@ -76,16 +76,19 @@ export const WATCHES = [
     ],
   },
   // The C front end writes the text of the shaved libraries under atoms/, which these compare
-  // with a fresh shave of musl, of ICU and of the native runtime's yk.c for each target (#2181
-  // dropped an empty line from every function and turned four files red on 2026-12-17). About three
-  // minutes together, the runtime's four raises most of it; V8's two run in pr-ci's own job,
-  // shaved-v8, with clang's outputs restored from the nightly (#1664).
+  // with a fresh shave of musl, of CORE-MATH (operations: "atoms/math.ts equals shaving CORE-MATH
+  // and musl now"), of ICU and of the native runtime's yk.c for each target (#2181 dropped an empty
+  // line from every function and turned four files red on 2026-12-17; #2290 renamed CORE-MATH's
+  // statics and left math.ts stale, unseen until another PR ran operations). About four minutes
+  // together, the runtime's four raises most of it; V8's two run in pr-ci's own job, shaved-v8,
+  // with clang's outputs restored from the nightly (#1664).
   {
     files: /^packages\/duc\/src\/raise-c\.ts$/,
     tests: [
       "packages/duc/src/atoms-libc.test.ts",
       "packages/duc/src/atoms-icu-case.test.ts",
       "packages/duc/src/atoms-runtime.test.ts",
+      "packages/duc/src/operations.test.ts",
     ],
   },
   // The runtime's stored atoms (#2153 Step A): what raising its sources gives, with the flags the
