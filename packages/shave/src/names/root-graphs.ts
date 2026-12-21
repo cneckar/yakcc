@@ -1856,13 +1856,16 @@ function requiredJson(modules: readonly ModuleSource[], root: string): ModuleSou
       continue;
     }
     for (const s of specifiers) {
-      if (s === null || !s.startsWith(".") || !s.endsWith(".json")) continue;
+      if (s === null || !s.startsWith(".")) continue;
       let path: string;
       try {
         path = createRequire(m.path).resolve(s);
       } catch {
         continue;
       }
+      // What Node resolves the specifier to, with or without its extension (#2128:
+      // babel-register's `require("../../package")` is its package.json).
+      if (!path.endsWith(".json")) continue;
       const file = relative(root, path);
       if (held.has(path) || out.has(path) || file.startsWith(`..${sep}`) || file === "..") continue;
       let text: string;

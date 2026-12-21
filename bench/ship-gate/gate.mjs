@@ -2260,6 +2260,47 @@ const STEPS = [
     },
   },
   {
+    id: "emit-require-json-noext",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function whose module requires its package.json with no extension (babel-register's `require(\"../../package\")`) links the JSON, and the emitted function returns what the package's does",
+    async run() {
+      const dir = join(project, "src-jsonext");
+      mkdirSync(join(dir, "lib"), { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "jsonext", version: "6.26.0", main: "lib/node.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib", "node.js"),
+        'var pkg = require("../package");\nexports.version = function version() { return pkg.version; };\n',
+      );
+      const shaved = yakcc(["shave", "src-jsonext", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "jsonext@6.26.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib/node.js#version")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib/node.js#version" };
+      const out = join(project, "out-jsonext");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.version());`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "6.26.0",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-cjs-arrows",
     part: 2,
     issue: 2128,
