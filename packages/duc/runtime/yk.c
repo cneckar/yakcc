@@ -2736,7 +2736,7 @@ static yk call_method_key(yk recv, yk key, uint64_t argc, const yk *argv) {
       if (p == recv) return YK_TRUE;
     return yk_bool(is_object(arg0) && recv == tail_proto(arg0));
   }
-  if (key_is(key, "toString") || key_is(key, "toLocaleString")) {
+  if (key_is(key, "toString") || (key_is(key, "toLocaleString") && !is_number(recv) && !is_bigint(recv) && !is_array(recv) && !(is_object(recv) && (((yk_object *)PTR(recv))->kind == 7 || ((yk_object *)PTR(recv))->kind == 10)))) {
     if (is_array(recv)) return array_join(arr(recv), str(ascii(",")));
     if (is_string(recv)) return recv;
     if (is_symbol(recv)) return symbol_descriptive(recv);
@@ -6848,9 +6848,9 @@ static int date_method(yk recv, yk key, uint64_t argc, const yk *argv, yk *out) 
   if (key_is(key, "getTime") || key_is(key, "valueOf")) return *out = yk_number(t), 1;
   if (key_is(key, "toISOString")) return *out = date_iso(t), 1;
   if (key_is(key, "toJSON")) return *out = t != t ? YK_NULL : date_iso(t), 1;
-  if (key_is(key, "toString") || key_is(key, "toLocaleString")) return *out = date_string(t, 0), 1;
-  if (key_is(key, "toDateString") || key_is(key, "toLocaleDateString")) return *out = date_string(t, 1), 1;
-  if (key_is(key, "toTimeString") || key_is(key, "toLocaleTimeString")) return *out = date_string(t, 2), 1;
+  if (key_is(key, "toString")) return *out = date_string(t, 0), 1;
+  if (key_is(key, "toDateString")) return *out = date_string(t, 1), 1;
+  if (key_is(key, "toTimeString")) return *out = date_string(t, 2), 1;
   if (key_is(key, "toUTCString") || key_is(key, "toGMTString")) return *out = date_string(t, 3), 1;
   if (key_is(key, "getTimezoneOffset")) return *out = t != t ? yk_number(NAN) : yk_number(0), 1;
   static const char *const getters[] = {"FullYear", "Month", "Date", "Day", "Hours", "Minutes", "Seconds", "Milliseconds"};
