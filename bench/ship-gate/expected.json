@@ -20,6 +20,7 @@
     "emit-exports-by-key": "pass",
     "emit-entry-import": "pass",
     "emit-babel-entry": "pass",
+    "emit-super-in-try": "pass",
     "emit-babel-default": "pass",
     "shave-no-root-reason": "pass",
     "emit-babel-preset": "pass",

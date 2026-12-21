@@ -1870,6 +1870,56 @@ const STEPS = [
     },
   },
   {
+    id: "emit-super-in-try",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function whose class's methods call `super.x(…)` inside a `try` and its `catch` (awaited in one) lifts them as closures, not opaque, emits, and runs as the source does",
+    async run() {
+      const dir = join(project, "src-sup");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "sup.js"),
+        [
+          "export function fileOf(k) {",
+          "  class Base { m(x) { return x + 1; } async load(x) { if (x < 0) throw new Error('neg'); return x * 2; } }",
+          "  class Files extends Base {",
+          "    m(x) { try { if (x > 5) throw new Error('big'); return 0; } catch (e) { return super.m(x); } }",
+          "    async load(x) { let r; try { r = await super.load(x); } catch (e) { r = -1; } return r; }",
+          "  }",
+          "  const f = new Files();",
+          "  return Promise.all([f.m(k), f.load(k), f.load(-k)]);",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-sup", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-sup", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "fileOf")?.graphRoot;
+      if (!root) return { ok: false, detail: "fileOf has no root" };
+      const out = join(project, "out-sup");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      if (!/super\.m\(/.test(text)) return { ok: false, detail: "no super.m( in the emitted closure" };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(JSON.stringify(await m.fileOf(9)));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "[10,18,-1]",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-cjs-arrows",
     part: 2,
     issue: 2128,
