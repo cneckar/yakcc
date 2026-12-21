@@ -203,17 +203,19 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect([...d.m.refused]).toEqual([]);
     expect(d.m.ir).toMatch(/define ptr @"memcpy"\(.*\) nounwind "no-builtins" \{/);
     // (A load at an address and an offset is a getelementptr of the address: strlen of a literal,
-    // inlined, is a constant, so key_kind compares the key's length with 7 and 8, counting nothing.)
+    // inlined, is a constant, so key_kind compares the key's length with 7 and 8, counting nothing:
+    // in its own function or, inlined, in its C entry; by an `icmp` or a `switch`.)
     const optimized = execFileSync(
       "clang",
       ["-O2", "-S", "-emit-llvm", "-x", "ir", join(work, "libc", "m.ll"), "-o", "-"],
       { encoding: "utf8", maxBuffer: 1 << 28 },
     );
-    const at = optimized.search(/define [^@]*@"?c\.key_kind"?\(/);
+    const at = optimized.search(/define [^@]*@"?(c\.)?key_kind"?\(/);
     expect(at).toBeGreaterThanOrEqual(0);
     const kind = optimized.slice(at, optimized.indexOf("\n}\n", at));
-    expect(kind).toMatch(/icmp eq i64 %\w+, 7/);
-    expect(kind).toMatch(/icmp eq i64 %\w+, 8/);
+    expect(kind).toMatch(/icmp eq i64 %\w+, 7|i64 7, label/);
+    expect(kind).toMatch(/icmp eq i64 %\w+, 8|i64 8, label/);
+    expect(kind).not.toMatch(/call [^\n]*strlen/);
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
@@ -276,6 +278,9 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     // (A 64-bit counter is held as its i64, extended where it is read: the one 128-bit slot of a
     // loop counted by a size_t is its sum's, before it is wrapped to 64 bits.)
     expect(fn("differs__freestanding_integers").match(/alloca i128/g)?.length ?? 0).toBe(1);
+    // (A result returned from inside a loop is carried by the loop from undefined, its slot's zero:
+    // an integer still, returned as one, with no ToInt32 of a double.)
+    expect(fn("differs__freestanding_integers")).not.toMatch(/__ykc_toint32/);
     // (A quotient or remainder of two 32-bit integers, made one by `>>> 0` or `| 0`, is integer
     // division, not a double's quotient and its ToInt32.)
     expect(fn("halves")).toMatch(/udiv i32/);

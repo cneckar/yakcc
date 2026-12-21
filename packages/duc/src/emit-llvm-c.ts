@@ -1604,7 +1604,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   /**
    * The numbers that are integers: the greatest set closed under the rules, so a counter that starts
    * at a literal and steps by one is one, as is a join of literals: every candidate, less those a
-   * source of is neither one nor an integer literal, until none is taken out.
+   * source of is neither one nor an integer literal, until none is taken out. `undefined` (a
+   * function's result not yet returned, carried by the loop it returns from) is one: the lowering
+   * makes it its slot's zero, the same number as an integer as a double.
    */
   const ints = new Set<ValueId>(intSeeds);
   for (const v of intDerived.keys()) if (!addrs.has(v)) ints.add(v);
@@ -1613,7 +1615,11 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     for (const v of [...ints]) {
       const from = intDerived.get(v);
       if (intSeeds.has(v) || from === undefined) continue;
-      if (!from.every((x) => ints.has(x) || intLiteral(x) !== undefined)) {
+      if (
+        !from.every(
+          (x) => ints.has(x) || intLiteral(x) !== undefined || isUndefinedLiteral(literalOf(x)),
+        )
+      ) {
         ints.delete(v);
         shrank = true;
       }
