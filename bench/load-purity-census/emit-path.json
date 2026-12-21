@@ -60,8 +60,20 @@
   {
     "package": "babel-plugin-transform-runtime@6.23.0",
     "dependencies": 3,
-    "verdict": "emit does not load",
-    "reason": "exports is not defined in ES module scope"
+    "roots": 1,
+    "dependenciesShaved": [],
+    "exports": "load, same",
+    "call": {
+      "name": "lib",
+      "same": true,
+      "emitted": {
+        "throws": "TypeError: Cannot read properties of undefined (reading 'types')"
+      },
+      "package": {
+        "throws": "TypeError: Cannot read properties of undefined (reading 'types')"
+      }
+    },
+    "verdict": "pass"
   },
   {
     "package": "less-loader@13.1.3",
@@ -83,14 +95,14 @@
   {
     "package": "babel-register@6.26.0",
     "dependencies": 50,
-    "verdict": "emit does not load",
-    "reason": "exports is not defined in ES module scope"
+    "verdict": "emit refused",
+    "reason": "  hole: require(\"../../package\") in 5e2b8b85a302076bbf89d4c042ceb9f5648e9cc7d55a1757b6190a691d68d7fa:a2d3e8aa8c95a5fa81133c585f2e1172cf44469bc591010fdd2a43022dda7463 (unlinked) |   hole: exports in 414ae39fde46582224782c5892867d70c543df72fd56fc1c74fc4b2e59efba81:63472ecbebe230e465c79dc2f1e0e8e575e4f6c06f44dec82e5b3b6a13c74f5d (undeclared a502877ae7a93a44dbdf5d50192525347395d5e0d608690b7b2b653e9f2d42c2)"
   },
   {
     "package": "babel-plugin-transform-object-rest-spread@6.26.0",
     "dependencies": 4,
-    "verdict": "emit does not load",
-    "reason": "exports is not defined in ES module scope"
+    "verdict": "emit refused",
+    "reason": "error: the closure is not closed: 1 hole(s): require (unlinked, in 3521a598f348) |   hole: require in 501776ca341d86f6bfbba9c645ce144c87bb5157362bc2f918970b901cb57059:3521a598f34817ea03c1cc139fc6c2affadbcbc67d4950451b5db0f2abf81096 (unlinked)"
   },
   {
     "package": "babel-preset-stage-2@6.24.1",
@@ -123,7 +135,7 @@
   {
     "package": "babel-plugin-transform-class-properties@6.24.1",
     "dependencies": 28,
-    "verdict": "emit does not load",
-    "reason": "exports is not defined in ES module scope"
+    "verdict": "emit refused",
+    "reason": "error: the closure is not closed: 1 hole(s): require (unlinked, in dea9faa81149) |   hole: require in 6367521905785f7b4b84f5216c888e28aaea2b51a1664083c6cc174f3a87875f:dea9faa811495554153ff7c8e53d8221da32897598ddaf101d0ed7ef3161ecdf (unlinked)"
   }
 ]

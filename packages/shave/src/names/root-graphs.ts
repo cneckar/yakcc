@@ -1909,7 +1909,13 @@ export function propertyRootSource(source: string, name: string): string | undef
     return undefined;
   const lhs = e.getLeft();
   const rhs = e.getRight();
-  if (!Node.isPropertyAccessExpression(lhs) || lhs.getName() !== name) return undefined;
+  // `o.name = …`, or a default export (`exports.default = function …`) named after its file or
+  // function (NAMES_VERSION 6): `default` itself is no binding.
+  if (
+    !Node.isPropertyAccessExpression(lhs) ||
+    (lhs.getName() !== name && lhs.getName() !== "default")
+  )
+    return undefined;
   if (!Node.isIdentifier(lhs.getExpression())) return undefined;
   if (!Node.isFunctionExpression(rhs) && !Node.isArrowFunction(rhs)) return undefined;
   // `this` at the function's own level: a nested function's or class's is its own.

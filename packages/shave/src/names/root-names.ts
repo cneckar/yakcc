@@ -41,9 +41,11 @@ import { ts } from "ts-morph";
  * having none. 4 (#1832): an exported module-level value computed by an expression is named too,
  * marked `value`. 5 (#2024): a chain of export assignments (`exports.format = exports.formatDate =
  * format`, date-fns) exports every name in it, and an exported value's closure is what the
- * expression computing it reaches (lodash's `camelCase = createCompounder(…)`).
+ * expression computing it reaches (lodash's `camelCase = createCompounder(…)`). 6 (#2128): Babel's
+ * anonymous `exports.default = function …` is named after its function or its file, as `export
+ * default function` is, not `default`, which no binding can be (its root had no graph of its own).
  */
-export const NAMES_VERSION = 5;
+export const NAMES_VERSION = 6;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -333,7 +335,15 @@ function parseFile(absPath: string, file: string): ParsedFile {
         const m = /^(?:module\.)?exports(?:\.(\w+))?$/.exec(lhs);
         if (m && ts.isIdentifier(rhs)) exportsMap.set(m[1] ?? "default", rhs.text);
         // module.exports = function (…) {…}: named after the file; exports.a = function …: `a`.
-        if (m && isFnLike(rhs)) define(m[1] ?? fnName(rhs) ?? stem, rhs, st, m[1] ?? "default");
+        // Babel's `exports.default = function (…) {…}` is a default export with no name of its
+        // own, named as `export default function` is (NAMES_VERSION 6): `default` binds nothing.
+        if (m && isFnLike(rhs))
+          define(
+            m[1] !== undefined && m[1] !== "default" ? m[1] : (fnName(rhs) ?? stem),
+            rhs,
+            st,
+            m[1] ?? "default",
+          );
         if (m && !m[1] && ts.isObjectLiteralExpression(rhs))
           for (const p of rhs.properties) {
             if (ts.isShorthandPropertyAssignment(p)) exportsMap.set(p.name.text, p.name.text);

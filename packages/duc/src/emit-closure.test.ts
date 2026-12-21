@@ -404,6 +404,27 @@ int main(void) {
     ).toThrow(/^ts: sys calls the leaf function __yk_syscall, which this backend does not define/);
   });
 
+  it("ts refuses a closure that reads its source file's __dirname or __filename, naming it (#2128)", () => {
+    // The emitted module is not the file the code was shaved from (eslint-plugin-jest lists its
+    // rules directory at load): refused at emit, not left to throw where the module loads.
+    for (const [name, what] of [
+      ["__dirname", "directory"],
+      ["__filename", "path"],
+    ] as const) {
+      const g = liftAtom(`export function where(p: string) { return ${name} + "/" + p; }`);
+      const closure: GraphClosure = { atoms: [{ name: "where", graph: g }], exports: ["where"] };
+      expect(() => emitClosure(closure, "ts")).toThrow(
+        new RegExp(`^ts: where reads ${name}, its source file's ${what}, which an emitted module`),
+      );
+    }
+    // Its own binding of the name is its own: emitted as any other.
+    const own = liftAtom(
+      'export function where(p: string) { const __dirname = "/srv"; return __dirname + "/" + p; }',
+    );
+    const files = emitClosure({ atoms: [{ name: "where", graph: own }], exports: ["where"] }, "ts");
+    expect(String(files[0]?.contents)).toContain("/srv");
+  });
+
   it("ts runs a C closure's memory and statics; the other source backends refuse them (#1852, #2130)", async () => {
     // A raised C function's memory and statics. TypeScript defines them from the memory model the
     // evidence runs on (#2130 ask 5); Python, Go and Rust do not yet, and llvm defines them.
