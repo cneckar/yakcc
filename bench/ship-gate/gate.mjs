@@ -2073,6 +2073,69 @@ const STEPS = [
     },
   },
   {
+    id: "shave-package-entry",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc shave` of a published package with a `bin/` beside its `dist/` reads the `main` its manifest names (schema-utils' shape: nothing under `bin/` requires it), so a package requiring it links it, and the emitted function runs",
+    async run() {
+      const dir = join(project, "src-entry");
+      const dep = join(dir, "node_modules", "dep");
+      const files = {
+        [join(dir, "package.json")]: JSON.stringify({
+          name: "entryapp",
+          version: "1.0.0",
+          main: "index.js",
+          dependencies: { dep: "1.0.0" },
+        }),
+        [join(dir, "index.js")]:
+          'const { validate } = require("dep");\nexports.check = function check(x) { return validate(x); };\n',
+        [join(dep, "package.json")]: JSON.stringify({
+          name: "dep",
+          version: "1.0.0",
+          main: "dist/index.js",
+          bin: { dep: "bin/cli.js" },
+        }),
+        [join(dep, "bin", "cli.js")]: 'require("../dist/cli");\n',
+        [join(dep, "dist", "cli.js")]: "module.exports = function cli() { return 0; };\n",
+        [join(dep, "dist", "index.js")]:
+          'const { validate } = require("./validate");\nmodule.exports = { validate };\n',
+        [join(dep, "dist", "validate.js")]:
+          'function validate(x) { return typeof x === "number"; }\nmodule.exports = { validate };\n',
+      };
+      for (const [f, text] of Object.entries(files)) {
+        mkdirSync(dirname(f), { recursive: true });
+        writeFileSync(f, text);
+      }
+      const shavedDep = yakcc(["shave", join("src-entry", "node_modules", "dep"), "--offline"], {
+        timeout: 900_000,
+      });
+      if (shavedDep.code !== 0) return { ok: false, detail: tail(shavedDep.out, 3) };
+      const shaved = yakcc(["shave", "src-entry", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "entryapp@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "index.js#check")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root index.js#check" };
+      const out = join(project, "out-entry");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.check(3), m.check("3"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-cjs-arrows",
     part: 2,
     issue: 2128,
