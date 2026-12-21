@@ -90,21 +90,6 @@ jobs:
         # (inline supersession reference) and #390/#391.
         run: pnpm -r build
 
-      - name: Bundle @yakcc/cli as it is published
-        # #1653: the packed package must work out of the box. The corpus is the committed
-        # bootstrap/yakcc.registry.sqlite; the full publish build would reshave it first.
-        working-directory: packages/cli
-        run: |
-          npx tsup
-          node scripts/copy-seed-blocks.mjs
-          node scripts/sync-publish-assets.mjs
-
-      - name: Packed install works out of the box (#1653)
-        # A gate, unlike the walkthrough below: init writes a working MCP entry, an MCP client
-        # lists the yakcc tools, yakcc_resolve returns a seeded atom, and uninstall --purge
-        # returns the project to its starting tree.
-        run: node bench/v0-release-smoke/packed-install.mjs
-
       - name: Run v0-release smoke walkthrough
         id: smoke
         # NOTE: smoke.mjs always exits 0; step failures are captured in the artifact.
@@ -125,6 +110,59 @@ jobs:
           name: v0-release-smoke-${{ github.run_number }}
           path: tmp/v0-release-smoke/*.json
           retention-days: 90
+
+  # @decision DEC-V0-RELEASE-SMOKE-PACKED-MATRIX-001
+  # @title The packed install is checked on macOS, Linux and Windows (#2346)
+  # @status accepted
+  # @rationale Release exit criterion 1 (cneckar/yakcc#2345) asks that a fresh install works on
+  #   all three. The packed-install gate (#1653) ran on Linux only, inside the walkthrough job; it
+  #   is its own job now, one per OS, each failing on its own (fail-fast off) so a red macOS does
+  #   not hide the Windows result. The walkthrough jobs below are unchanged.
+  packed-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace (pnpm -r build)
+        run: pnpm -r build
+
+      - name: Bundle @yakcc/cli as it is published
+        # #1653: the packed package must work out of the box. The corpus is the committed
+        # bootstrap/yakcc.registry.sqlite; the full publish build would reshave it first.
+        working-directory: packages/cli
+        run: |
+          npx tsup
+          node scripts/copy-seed-blocks.mjs
+          node scripts/sync-publish-assets.mjs
+
+      - name: Packed install works out of the box (#1653)
+        # A gate, unlike the walkthrough: init writes a working MCP entry, an MCP client lists the
+        # yakcc tools, yakcc_resolve returns a seeded atom, and uninstall --purge returns the
+        # project to its starting tree.
+        run: node bench/v0-release-smoke/packed-install.mjs
 
   # @decision DEC-V0-RELEASE-SMOKE-CI-WINDOWS-001
   # @title Add windows-latest smoke job to produce Windows CLI evidence (#385)
