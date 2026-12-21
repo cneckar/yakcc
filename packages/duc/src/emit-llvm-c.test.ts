@@ -198,10 +198,22 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     ]);
   }, 120_000);
 
-  it("lowers a unit's own memset and memcpy as their loops, not as calls to themselves", () => {
+  it("lowers a unit's own memset and memcpy as their loops, not as calls to themselves; its strlen of a literal is a constant", () => {
     const d = differential("libc", here("./__fixtures__/c/freestanding-libc.c"));
     expect([...d.m.refused]).toEqual([]);
     expect(d.m.ir).toMatch(/define ptr @"memcpy"\(.*\) nounwind "no-builtins" \{/);
+    // (A load at an address and an offset is a getelementptr of the address: strlen of a literal,
+    // inlined, is a constant, so key_kind compares the key's length with 7 and 8, counting nothing.)
+    const optimized = execFileSync(
+      "clang",
+      ["-O2", "-S", "-emit-llvm", "-x", "ir", join(work, "libc", "m.ll"), "-o", "-"],
+      { encoding: "utf8", maxBuffer: 1 << 28 },
+    );
+    const at = optimized.search(/define [^@]*@"?c\.key_kind"?\(/);
+    expect(at).toBeGreaterThanOrEqual(0);
+    const kind = optimized.slice(at, optimized.indexOf("\n}\n", at));
+    expect(kind).toMatch(/icmp eq i64 %\w+, 7/);
+    expect(kind).toMatch(/icmp eq i64 %\w+, 8/);
     expect(d.calls).toBeGreaterThan(0);
     expect(d.actual).toEqual(d.expected);
     expect(d.undefinedSymbols).toBe("");
