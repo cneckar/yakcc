@@ -9926,6 +9926,21 @@ export const hasHandler = (file: string): boolean => {
   );
   return /\bcatch\s*\(/.test(code);
 };
+/** clang's predefined macros for a compiler and its arguments, asked once (`-dM -E`). */
+const macrosByCompile = new Map<string, string>();
+function predefinedMacros(clang: string, args: readonly string[]): string {
+  const key = [clang, ...args].join("\0");
+  let macros = macrosByCompile.get(key);
+  if (macros === undefined) {
+    macros = execFileSync(
+      clang,
+      [...args, "-dM", "-E", "-x", /\+\+$/.test(clang) ? "c++" : "c", "/dev/null"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+    macrosByCompile.set(key, macros);
+  }
+  return macros;
+}
 /** The indexes open, in the order opened (see shaveCUnit). */
 const openIndexes: UnitIndex[] = [];
 /** Directories a unit's shave made (its precompiled header), removed when it is done. */
@@ -9954,11 +9969,7 @@ function shaveUnit(
   const large = preprocessed === undefined || preprocessed.length > 200_000;
   // (A target other than the host's may be ILP32: 32-bit arm, i386. Asked of clang.)
   // (Its predefined macros: its pointer width and how it passes variable arguments.)
-  const macros = execFileSync(
-    clang,
-    [...args, "-dM", "-E", "-x", /\+\+$/.test(clang) ? "c++" : "c", "/dev/null"],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-  );
+  const macros = predefinedMacros(clang, args);
   const pointer32 =
     args.some((a) => /^(?:--target=|-target$|--target$|-m32$|-arch$)/.test(a)) &&
     /#define __SIZEOF_POINTER__ 4\b/.test(macros);
