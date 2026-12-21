@@ -103,3 +103,21 @@ Each package's exports load, and one call returns what the unsliced package retu
 | eslint-plugin-flowtype@8.0.3 | emit does not load | Cannot find module 'eslint/package.json' |
 
 The check runs end to end in one of the six packages where a unit fires, sass-loader, and passes there. The other five stop at limits that are not the rules': an emit gap (less-loader: a closure with no TypeScript form), a dependency still unlinked after it is shaved (webpack-dev-server: schema-utils), a peer dependency the emit does not link (eslint-plugin-flowtype: eslint), no root the package exposes (babel-preset-env), and a dependency whose shave took longer than 20 minutes (antd: @ant-design/icons). So the check shows no rule firing wrongly, on the little it reaches. It does not show they are right where it could not run.
+
+## The emit path on the 20 (2026-12-21, after the removals)
+
+The steward's step 2 (#2128, 03:55 UTC 2026-12-21). `check.mjs --path` takes every package, whether a rule fires in it or not, through the emit path with the slicing rules as they stand. The steps: shaved; a root its entry exposes; `yakcc emit` of it; the emitted module loads; one call returns what the package returns. Each package's verdict is the first step that fails (`emit-path.json`). No fix was made while measuring. Three harness gaps were closed so the packages could be measured: a dependency whose `exports` has no `.` entry, the root a Babel default export or `module.exports = name` names, and a timed-out shave's child process.
+
+**1 of 20 reaches "one call returns what the package returns"** (sass-loader).
+
+| Group (cause) | Packages | Which |
+|---|---:|---|
+| The emitted module reads CommonJS's free names (`exports`, `__dirname`) in its ES module output | 5 | babel-plugin-transform-runtime, babel-register, babel-plugin-transform-object-rest-spread, babel-plugin-transform-class-properties, eslint-plugin-jest |
+| No root for what the entry exports | 5 | babel-preset-react, babel-preset-stage-0, babel-preset-stage-2 (an object literal as the default export has no root); babel-jest (the shave lists no root at all); @babel/polyfill (its entry exports nothing: its use is its load) |
+| A `require` stays unlinked | 4 | webpack-dev-server (`schema-utils`), clean-webpack-plugin (`rimraf`), babel-preset-env (`caniuse-lite/dist/unpacker/region`), all after the dependency is shaved; eslint-plugin-flowtype (`eslint`, a peer dependency the emit does not link) |
+| The TypeScript backend refuses | 2 | babel-preset-es2015 (a module declares `exports`, the CommonJS wrapper's own name), less-loader (a closure with no TypeScript form) |
+| A dependency's shave takes over 20 minutes | 2 | antd (`@ant-design/icons`), tsup (`rollup`) |
+| The package itself does not load in Node 22 | 1 | enzyme (a dependency's subpath is not in its `exports`) |
+| **Pass** | **1** | sass-loader |
+
+B10's bars are measured on 15 tasks whose packages emit. Of these 20 held-out packages, 1 emits and runs.

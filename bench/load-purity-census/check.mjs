@@ -22,8 +22,12 @@
 // A package whose shave or emit refuses is reported as that, with the reason. A package in which no
 // rule fires (census.json) is not run: its records, and so its emit, are the same either way.
 //
+// With --path (the steward, #2128, 03:55 UTC 2026-12-21): every package, whether a rule fires in it
+// or not, through the emit path as it stands: shaved, a root its entry exposes, emitted, loaded, one
+// call the same; the first step that fails is its verdict. No comparison with the rules off.
+//
 // Usage: node bench/load-purity-census/check.mjs --work <draw.mjs's work dir> [--only a,b]
-//        [--out check.json] (after `pnpm --filter "@yakcc/cli..." build`; needs the npm registry)
+//        [--out check.json] [--path] (after `pnpm --filter "@yakcc/cli..." build`; needs the npm registry)
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -33,6 +37,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -46,14 +51,19 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
 const CLI = join(REPO, "packages", "cli", "dist", "bin.js");
 const TS = createRequire(import.meta.url)(join(REPO, "node_modules", "typescript"));
-const { dependenciesOf, requireClosure } = await import(
+const { dependenciesOf: b10DependenciesOf, requireClosure } = await import(
   pathToFileURL(join(REPO, "bench", "B10-import-replacement", "harness", "shave-emit.mjs")).href
 );
 const { PURITY_RULES } = await import(
   pathToFileURL(join(REPO, "packages", "shave", "dist", "names", "root-graphs.js")).href
 );
 const { values } = parseArgs({
-  options: { work: { type: "string" }, only: { type: "string" }, out: { type: "string" } },
+  options: {
+    work: { type: "string" },
+    only: { type: "string" },
+    out: { type: "string" },
+    path: { type: "boolean", default: false },
+  },
 });
 const work = resolve(values.work ?? join(HERE, "tmp"));
 const list = JSON.parse(readFileSync(join(HERE, "list.json"), "utf8"));
@@ -68,11 +78,44 @@ const yakcc = (args, cwd, extra = {}) => {
     // A census publishes nothing.
     env: { ...process.env, YAKCC_AIRGAP: "1", YAKCC_SPLIT_MODULES: "1", ...extra },
   });
-  return {
-    status: r.status,
-    out: r.error?.code === "ETIMEDOUT" ? "timed out (20 min)" : `${r.stdout}${r.stderr}`,
-  };
+  if (r.error?.code === "ETIMEDOUT") {
+    // The CLI runs its work in a child of its own, which outlives the timeout's signal: stop it by
+    // the registry it writes.
+    const registry = args[args.indexOf("--registry") + 1];
+    if (args.includes("--registry")) spawnSync("pkill", ["-f", `--registry ${registry}`]);
+    return { status: r.status, out: "timed out (20 min)" };
+  }
+  return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
+
+/**
+ * B10's `dependenciesOf`, where a dependency whose `exports` has no `.` entry (babel-jest's
+ * `@jest/transform` family) makes Node's resolution throw: such a dependency is found by its
+ * `package.json` along the lookup paths instead. A harness fix, so the package can be measured.
+ */
+function dependenciesOf(pkgDir) {
+  try {
+    return b10DependenciesOf(pkgDir);
+  } catch {
+    const found = new Map();
+    const todo = [pkgDir];
+    while (todo.length > 0) {
+      const at = todo.pop();
+      const manifest = JSON.parse(readFileSync(join(at, "package.json"), "utf8"));
+      const req = createRequire(join(at, "package.json"));
+      for (const dep of Object.keys(manifest.dependencies ?? {})) {
+        if (found.has(dep)) continue;
+        const dir = (req.resolve.paths(dep) ?? [])
+          .map((p) => join(p, dep))
+          .find((d) => existsSync(join(d, "package.json")));
+        if (dir === undefined) continue;
+        found.set(dep, realpathSync(dir));
+        todo.push(realpathSync(dir));
+      }
+    }
+    return found;
+  }
+}
 
 /** A value as it can be compared across two loads: functions by name and length. */
 function shape(v, seen = new Set()) {
@@ -163,16 +206,27 @@ async function checkOne(p) {
     };
   }
   // What the package exposes under a root's name: a key of its exports, its exports itself (a
-  // function by its name), or Babel's default export (`var _default = exports.default = …;
-  // module.exports = exports.default`).
+  // function by its name), the binding the entry gives as Babel's default export (`exports.default
+  // = name`, with or without `module.exports = exports.default`; the catalog names an anonymous one
+  // `default`), or the binding `module.exports = name` makes the package.
+  const entrySource = readFileSync(join(pkgDir, p.entry), "utf8");
+  const defaultName = /\bexports(?:\.default|\[["']default["']\])\s*=\s*([\w$]+)\s*;/.exec(
+    entrySource,
+  )?.[1];
+  // `module.exports = name`: the binding the package is.
+  const moduleName = /\bmodule\.exports\s*=\s*([\w$]+)\s*;/.exec(entrySource)?.[1];
   const exposed = (name) =>
     pkg !== null && (typeof pkg === "object" || typeof pkg === "function") && name in pkg
       ? pkg[name]
       : typeof pkg === "function" && pkg.name === name
         ? pkg
-        : name === "_default"
-          ? (pkg?.default ?? pkg)
-          : undefined;
+        : name === defaultName || name === "default"
+          ? pkg?.__esModule && "default" in pkg
+            ? pkg.default
+            : pkg
+          : name === moduleName && moduleName !== "exports"
+            ? pkg
+            : undefined;
   installRuntime(dir);
   // The package as the census reads it: its package.json and the files its built entry requires
   // within it (as B10's shave-emit stages entries), its dependencies beside it.
@@ -196,6 +250,18 @@ async function checkOne(p) {
   row.dependencies = deps.size;
   const on = await sliced(p, dir, staged, "rules-on", "", exposed, [...deps.keys()]);
   if (on.verdict !== undefined) return { ...row, ...on };
+  if (values.path) {
+    // The emit path alone (--path): the rules as they stand, no comparison with them off.
+    row.roots = on.names.length;
+    row.dependenciesShaved = on.dependenciesShaved;
+    row.exports = on.mismatches.length === 0 ? "load, same" : on.mismatches;
+    if (on.call !== undefined) row.call = on.call;
+    row.verdict =
+      on.mismatches.length === 0 && (on.call === undefined || on.call.same)
+        ? "pass"
+        : "differs from the package";
+    return row;
+  }
   // The same with every rule of #2250 and #2258 off: a difference the rules do not make is not
   // theirs.
   const off = await sliced(p, dir, staged, "rules-off", PURITY_RULES.join(","), exposed, [
@@ -341,7 +407,7 @@ const fires = new Set(
 const results = [];
 for (const p of list.packages) {
   if (values.only && !values.only.split(",").includes(p.name)) continue;
-  if (!fires.has(`${p.name}@${p.version}`)) {
+  if (!values.path && !fires.has(`${p.name}@${p.version}`)) {
     results.push({
       package: `${p.name}@${p.version}`,
       verdict: "no rule fires: the same records, and emit, with the rules on and off",
