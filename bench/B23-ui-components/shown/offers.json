@@ -1,0 +1,57 @@
+{
+  "about": "B23 shown arm (#2284, steward 12-21 12:55): for each of the 7 tasks with an equivalent in lookup/tasks.jsonl, the component offered to the session the way yakcc's prompt hook offers a module: its name, source package, one-line description and the counted wrapper's import line. The package is added to the session project's package.json at this version before the session, like the template's own packages. Fixed before any shown session runs.",
+  "offers": {
+    "confirm-dialog": {
+      "name": "AlertDialog",
+      "package": "radix-ui",
+      "version": "1.9.1",
+      "description": "A modal dialog that interrupts the user with important content and expects a response.",
+      "imports": ["import { AlertDialog as A } from \"radix-ui\";"]
+    },
+    "combobox": {
+      "name": "Combobox",
+      "package": "@base-ui/react",
+      "version": "1.10.0",
+      "description": "An input combined with a list of predefined items to select.",
+      "imports": ["import { Combobox as C } from \"@base-ui/react/combobox\";"]
+    },
+    "tabs": {
+      "name": "Tabs",
+      "package": "radix-ui",
+      "version": "1.9.1",
+      "description": "A set of layered sections of content, known as tab panels, that are displayed one at a time.",
+      "imports": ["import { Tabs as T } from \"radix-ui\";"]
+    },
+    "accordion": {
+      "name": "Accordion",
+      "package": "radix-ui",
+      "version": "1.9.1",
+      "description": "A vertically stacked set of interactive headings that each reveal a section of content.",
+      "imports": ["import { Accordion as A } from \"radix-ui\";"]
+    },
+    "tooltip": {
+      "name": "Tooltip",
+      "package": "radix-ui",
+      "version": "1.9.1",
+      "description": "A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.",
+      "imports": ["import { Tooltip as T } from \"radix-ui\";"]
+    },
+    "star-rating": {
+      "name": "RadioGroup and Radio",
+      "package": "@base-ui/react",
+      "version": "1.10.0",
+      "description": "A set of checkable buttons where no more than one of the buttons can be checked at a time.",
+      "imports": [
+        "import { RadioGroup } from \"@base-ui/react/radio-group\";",
+        "import { Radio } from \"@base-ui/react/radio\";"
+      ]
+    },
+    "switch": {
+      "name": "Switch",
+      "package": "radix-ui",
+      "version": "1.9.1",
+      "description": "A control that allows the user to toggle between checked and not checked.",
+      "imports": ["import { Switch as S } from \"radix-ui\";"]
+    }
+  }
+}
