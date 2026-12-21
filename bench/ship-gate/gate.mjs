@@ -2000,6 +2000,51 @@ const STEPS = [
     },
   },
   {
+    id: "emit-same-atom-modules",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` where two modules of a package have the same text (core-js's `_export.js` at `library/modules/` and `modules/library/`, only one resolving its `require`s): the emit reads the record of the module the `require` names, and the emitted root runs",
+    async run() {
+      const dir = join(project, "src-sameatom");
+      const same = 'var g = require("./_g");\nmodule.exports = function x() { return g.v * 2; };\n';
+      const files = {
+        "package.json": JSON.stringify({ name: "sameatom", version: "1.0.0", main: "index.js" }),
+        "library/modules/_x.js": same,
+        "library/modules/_g.js": "exports.v = 21;\n",
+        "modules/library/_x.js": same,
+        "index.js":
+          'var x = require("./library/modules/_x");\nexports.run = function run() { return x(); };\n',
+      };
+      for (const [f, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), text);
+      }
+      const shaved = yakcc(["shave", "src-sameatom", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "sameatom@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "index.js#run")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root index.js#run" };
+      const out = join(project, "out-sameatom");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.run());`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "42",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "shave-no-root-reason",
     part: 2,
     issue: 2128,
@@ -2385,6 +2430,54 @@ const STEPS = [
       return {
         ok: shaved.code === 0 && line !== undefined && /files: 6 TypeScript\/JavaScript/.test(line),
         detail: line?.trim() ?? tail(shaved.out, 3),
+      };
+    },
+  },
+  {
+    id: "emit-finally-continue",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a retry loop whose `finally` continues (rimraf's `do { try { … return ret } finally { if (++i < retries && threw) continue } } while (true)`): it lifts with its body, and the emitted function returns, retries and rethrows as Node does",
+    async run() {
+      const dir = join(project, "src-fincont");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "fincont", version: "1.0.0", main: "retry.js" }),
+      );
+      writeFileSync(
+        join(dir, "retry.js"),
+        [
+          "exports.retry = function retry(failures, retries) {",
+          "  var i = 0, calls = 0;",
+          "  var op = function () { calls++; if (calls <= failures) throw new Error('busy ' + calls); return 'ok after ' + calls; };",
+          "  do { var threw = true; try { var ret = op(); threw = false; return ret; } finally { if (++i < retries && threw) continue; } } while (true);",
+          "};",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-fincont", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "fincont@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "retry.js#retry")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root retry.js#retry" };
+      const out = join(project, "out-fincont");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); const t = (f, r) => { try { return m.retry(f, r); } catch (e) { return "threw " + e.message; } }; console.log([t(0, 3), t(2, 3), t(5, 3)].join("|"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "ok after 1|ok after 3|threw busy 3",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
   },
