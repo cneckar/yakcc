@@ -148,7 +148,7 @@ function rootOf(atom: string, cache: Map<string, string>, table: boolean): strin
   if (rooting.has(atom)) throw new Error(`the atom ${atom} references itself through its callees`);
   rooting.add(atom);
   try {
-    // The root alone (#1930): packing would also brotli-compress the structure at quality 11, and
+    // The root alone (#1930): packing would also brotli-compress the structure, and
     // nothing here reads it.
     const root = rootedGraph(link(atom, (a) => rootOf(a, cache, table))).root;
     cache.set(atom, root);

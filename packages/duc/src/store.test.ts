@@ -5,13 +5,7 @@ import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
 import { graphIdentity } from "./canonical.js";
 import { linkReferences } from "./closure.js";
 import { liftAtom } from "./lift.js";
-import {
-  BROTLI_BEST_MAX_BYTES,
-  GRAPH_FORMAT_VERSION,
-  packGraph,
-  packGraphAsync,
-  unpackGraph,
-} from "./store.js";
+import { GRAPH_FORMAT_VERSION, packGraph, packGraphAsync, unpackGraph } from "./store.js";
 
 describe("the stored form of a graph (#1279)", () => {
   it("packs and unpacks every emitter source with its identity unchanged", () => {
@@ -135,15 +129,15 @@ describe("packing on the thread pool (#1652)", () => {
   });
 });
 
-describe("a structure over BROTLI_BEST_MAX_BYTES (#1652)", () => {
-  it("is compressed faster and keeps its identity, its root and its graph", async () => {
+describe("a structure over 4 MiB (#1652)", () => {
+  it("is compressed and keeps its identity, its root and its graph", async () => {
     // About 225 bytes of structure a statement: 20,000 statements are over 4 MiB.
     const body = Array.from({ length: 20_000 }, (_, i) => `  x = (x * 31 + ${i}) % 1000003;`);
     const g = liftAtom(
       `export function big(x: number): number {\n${body.join("\n")}\n  return x;\n}`,
     );
     const a = packGraph(g);
-    expect(brotliDecompressSync(a.structure).length).toBeGreaterThan(BROTLI_BEST_MAX_BYTES);
+    expect(brotliDecompressSync(a.structure).length).toBeGreaterThan(4 * 1024 * 1024);
     expect(a.identity).toBe(graphIdentity(g));
     const b = await packGraphAsync(g);
     expect(b.root).toBe(a.root);
