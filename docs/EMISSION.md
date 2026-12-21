@@ -196,7 +196,9 @@ What works today:
   as a function run once at its first `require` (CommonJS's cache), its statements in it, with one
   `require` shared by every module and a getter only for a name read from outside it (#1958); a
   module declaring `module`, `exports` or `require` is refused, since Node binds that name to the
-  wrapper's own. A module stored as its top-level statements (`YAKCC_SPLIT_MODULES=1`, #1958) is
+  wrapper's own. So is an atom or module that reads `__dirname` or `__filename` (#2128, ship gate
+  `emit-refuses-dirname`): those are the source file's directory and path, which the emitted module
+  is not (eslint-plugin-jest lists its rules directory at load). A module stored as its top-level statements (`YAKCC_SPLIT_MODULES=1`, #1958) is
   sliced: the closure keeps, of each such module it reaches, every statement with an effect
   (`effect: "some"`), the statements binding a name something kept reads (a root, a statement, an
   atom outside the module, an import), a write (`writes`) to an object it keeps, and its writes to

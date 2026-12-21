@@ -22,6 +22,7 @@
     "emit-babel-entry": "pass",
     "emit-babel-default": "pass",
     "emit-cjs-arrows": "pass",
+    "emit-refuses-dirname": "pass",
     "emit-class-members": "pass",
     "specialize-drops-unreached": "pass",
     "specialize-shared-statement": "pass",

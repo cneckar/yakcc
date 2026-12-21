@@ -650,6 +650,18 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false): stri
   const settled = (m: string, n: string): boolean => hoist && later.get(m)?.has(n) === false;
   for (const a of closure.atoms) {
     const declares = moduleDeclares(a);
+    // A CommonJS module's own file and directory (`__filename`, `__dirname`): the emitted file is
+    // neither, and none of the closure's modules has a file of its own here (#2128:
+    // eslint-plugin-jest lists its rules directory at load). Refused, naming it, rather than
+    // emitted to throw where the module loads.
+    const fileName = graphsOf(a)
+      .flatMap((g) => [...freeNamesOf(g)])
+      .find((n) => (n === "__dirname" || n === "__filename") && !(declares ?? []).includes(n));
+    if (fileName !== undefined)
+      throw new ClosureEmitError(
+        "ts",
+        `${a.name} reads ${fileName}, its source file's ${fileName === "__dirname" ? "directory" : "path"}, which an emitted module does not have`,
+      );
     if (a.binding !== undefined) {
       // A definition read from its own module, once that module has run (#1651).
       const line = `const ${a.name} = ${run(a.binding.module)}.b.${a.binding.name};`;
