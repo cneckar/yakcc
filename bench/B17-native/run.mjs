@@ -36,6 +36,12 @@ const noLibc = flags["no-libc"] === true;
 const shaved = noLibc && process.env.YAKCC_SHAVED_RUNTIME === "1";
 /** The runtime the programs are built on: the default (with a C library) has no suffix. */
 const variant = noLibc ? (shaved ? "-nolibc-shaved" : "-nolibc") : "";
+/** The build in words, for the summary's heading: the three are told apart in one run's summary. */
+const buildName = noLibc
+  ? shaved
+    ? "no C library, runtime shaved"
+    : "no C library, runtime compiled"
+  : "C library, runtime compiled";
 const RUNS = Number(flags.runs ?? (quick ? 1 : 5));
 const STARTUP_RUNS = quick ? 3 : 20;
 const work = join(repo, "tmp/B17-native", `${target}${variant}`);
@@ -347,7 +353,7 @@ if (flags.commit === true && !quick) copyFileSync(join(work, file), join(here, "
 const f = (x, d = 2) => (x === undefined ? "–" : x.toFixed(d));
 const mb = (b) => (b === undefined ? "–" : `${(b / 2 ** 20).toFixed(1)} MiB`);
 const lines = [
-  `## B17 native, ${target}, ${date}${quick ? " (quick: not a result)" : ""}`,
+  `## B17 native, ${target}, ${buildName}, ${date}${quick ? " (quick: not a result)" : ""}`,
   "",
   "| Program | Output | Native ms | Node ms | C ms | ×Node | ×C | Peak MiB native / Node | Size | Runtime share | Build s |",
   "|---|---|---|---|---|---|---|---|---|---|---|",
