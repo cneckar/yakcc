@@ -61,4 +61,44 @@ describe("mirrorRoots (#1657)", () => {
     // A second mirror finds every package catalogued.
     expect(await mirrorRoots(served.url, target)).toEqual({ packages: [], kept: ["p@1", "q@1"] });
   });
+
+  it("reads the catalog a package at a time, and only the packages it lacks (#2306)", async () => {
+    await source.replaceRootNames("p@1", [row("p@1", "f"), row("p@1", "g")]);
+    await source.replaceRootNames("q@1", [row("q@1", "h")]);
+    await source.replaceRootNames("r@1", [row("r@1", "k")]);
+    await target.replaceRootNames("q@1", [row("q@1", "mine")]);
+    const asked: string[] = [];
+    const recording: typeof fetch = (input, init) => {
+      asked.push(new URL(String(input)).pathname + new URL(String(input)).search);
+      return fetch(input, init);
+    };
+    const report = await mirrorRoots(served.url, target, recording);
+    expect(report).toEqual({
+      packages: [
+        { pkg: "p@1", roots: 2 },
+        { pkg: "r@1", roots: 1 },
+      ],
+      kept: ["q@1"],
+    });
+    // The list, then each package this registry lacks: never the whole catalog, nor `q@1`.
+    expect(asked).toEqual(["/v1/roots/packages", "/v1/roots?pkg=p%401", "/v1/roots?pkg=r%401"]);
+    expect((await target.listRootNames("r@1")).map((r) => r.name)).toEqual(["k"]);
+  });
+
+  it("a peer that does not list its packages (an older one) is read whole, as before", async () => {
+    await source.replaceRootNames("p@1", [row("p@1", "f"), row("p@1", "g")]);
+    const asked: string[] = [];
+    const older: typeof fetch = (input, init) => {
+      const url = new URL(String(input));
+      asked.push(url.pathname + url.search);
+      if (url.pathname === "/v1/roots/packages")
+        return Promise.resolve(new Response('{"error":"not_found"}', { status: 404 }));
+      return fetch(input, init);
+    };
+    expect(await mirrorRoots(served.url, target, older)).toEqual({
+      packages: [{ pkg: "p@1", roots: 2 }],
+      kept: [],
+    });
+    expect(asked).toEqual(["/v1/roots/packages", "/v1/roots"]);
+  });
 });

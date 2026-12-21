@@ -17,6 +17,12 @@ import { eachConcurrently } from "./mirror.js";
 export interface DucClientOptions {
   /** The fetch to use (default: the global fetch). */
   readonly fetch?: typeof fetch;
+  /**
+   * A submission not answered in this many ms is given up as a timeout (a DucClientError with status
+   * 504, what the commons' proxy answers when it gives up): a connection that never answers does not
+   * hold a push for longer than this (#2306). Default: no limit.
+   */
+  readonly submitTimeoutMs?: number;
 }
 
 export interface DucClient {
@@ -91,15 +97,24 @@ export function createDucClient(baseUrl: string, options: DucClientOptions = {})
     listModules: async () =>
       ((await json("/v1/duc/modules")) as { moduleRoots: string[] }).moduleRoots,
     fetchModule: async (moduleRoot) => (await json(`/v1/duc/module/${moduleRoot}`)) as ModuleRecord,
-    submit: async (batch, modules = []) =>
-      (await json("/v1/duc/submit", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          implementations: batch.map(serializeDucImplementation),
-          modules,
-        }),
-      })) as SubmissionVerdict,
+    submit: async (batch, modules = []) => {
+      const limit = options.submitTimeoutMs;
+      try {
+        return (await json("/v1/duc/submit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            implementations: batch.map(serializeDucImplementation),
+            modules,
+          }),
+          ...(limit !== undefined ? { signal: AbortSignal.timeout(limit) } : {}),
+        })) as SubmissionVerdict;
+      } catch (err) {
+        if (limit !== undefined && err instanceof Error && err.name === "TimeoutError")
+          throw new DucClientError(504, `/v1/duc/submit: no answer in ${limit / 1000} s`);
+        throw err;
+      }
+    },
   };
 }
 

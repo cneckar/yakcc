@@ -11,6 +11,7 @@
 //     GET /v1/block/<root>      → WireBlockTriplet via serializeWireBlockTriplet | 404
 //     GET /v1/blocks            → { blocks: BlockMerkleRoot[], nextCursor: BlockMerkleRoot | null }
 //     GET /v1/roots[?pkg=<p>]   → { roots: [...] }: the root catalog of shaved packages (#1657)
+//     GET /v1/roots/packages    → { packages: [...] }: the packages it catalogs, each read by ?pkg=
 //     POST /v1/roots/submit     → { pkg, added, kept, unlinked }: catalog entries, additive
 //     GET /v1/behavior?pkg=<p>  → { pkg, version, entries, files }: a package's stored module files
 //                               and behavior fingerprints (#1885) | 404
@@ -1026,6 +1027,15 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, local: Regist
   // Route: GET /v1/behavior?pkg=<p> (#1885)
   if (rawPath === "/v1/behavior") {
     await handleGetBehavior(req, res, local);
+    return;
+  }
+
+  // Route: GET /v1/roots/packages (#2306)
+  if (rawPath === "/v1/roots/packages") {
+    const packages =
+      (await local.listRootPackages?.()) ??
+      [...new Set((await local.listRootNames()).map((r) => r.pkg))].sort();
+    sendJson(res, 200, { packages });
     return;
   }
 

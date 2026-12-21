@@ -121,6 +121,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`) |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources, trust levels and, where recorded, their package's `licence` |
+| `GET /v1/roots/packages` | `{ packages }`: the packages the root catalog holds, so a mirror reads it one package at a time with `?pkg=` (`federation mirror` does; a peer without this route is read whole) |
 | `POST /v1/roots/submit` | Catalog entries for one package, `{ pkg, roots }` as `GET /v1/roots` serves them: added where absent, never replaced; a graph root the registry does not hold is stored as none (DEC-COMMONS-FEED-CATALOGS-001) |
 | `GET /v1/behavior?pkg=`, `POST /v1/behavior/submit` | A package's stored module files and behavior fingerprints: served whole, submitted in parts, added where absent and never replaced (#1885). `yakcc_find_modules` and `yakcc_get_module` read them when the module index is the server's |
 | `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels and, where verified, the latest L2 verdict (`l2`). `yakcc_resolve` asks it when the local registry misses |

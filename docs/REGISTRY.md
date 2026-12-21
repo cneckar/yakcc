@@ -163,6 +163,7 @@ Served by `serveRegistry` (`yakcc federation serve`):
 | `GET /v1/block/<root>` | The atom as a wire triplet |
 | `GET /v1/blocks?limit&after` | `{ blocks, nextCursor }`, paginated |
 | `GET /v1/roots[?pkg=]` | The root catalog of shaved packages, with trust levels |
+| `GET /v1/roots/packages` | The packages the catalog holds; a mirror reads each with `?pkg=` (#2306) |
 | `POST /v1/roots/submit` | Catalog entries for a package, `{ pkg, roots }`: added where absent, never replaced; answers `{ pkg, added, kept, unlinked }` |
 | `GET /v1/behavior?pkg=` | A package's stored module files and behavior fingerprints, `{ pkg, version, entries, files }`, so a reader can run its roots on examples (#1885); 404 when none |
 | `POST /v1/behavior/submit` | Part or all of a package's fragment, `{ pkg, entries, files }`: entries (by id) and files (by path) added where absent, never replaced; every path under `<pkg>/`; answers `{ pkg, added, kept }` |
@@ -241,16 +242,25 @@ closes the registry, to `/v1/duc/submit`, the commons' receiver checks
 to arrives with it or before it, at most 64 to a request (the hosted commons takes 512 and checks
 about four a second). What the commons lists as held already (`GET /v1/duc/impls`) is not sent
 again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
-request its proxy gives up waiting for (504, 524) is not sent again whole: it is split in two, between
-cycles of links, until what times out is one function or cycle, which stays queued with what links to
-it while the rest is sent. Later requests are then cut to half the size that timed out, before they
-are sent, so the rest of a push against a slow commons does not time out batch after batch. An atom of a shave its links do not close (a fragment of a function
+request its proxy gives up waiting for (504, 524), or not answered in 150 s, is not sent again whole:
+it is split in two, between cycles of links, until what times out is one function or cycle, which
+stays queued with what links to it while the rest is sent. Later requests are then cut to half the
+size that timed out, in implementations and bytes, before they are sent, so the rest of a push
+against a slow commons does not time out batch after batch. Each request answered is timed: one that
+took over 30 s cuts the next to what the commons would check in 30 s at that rate, and a faster one
+lets the next grow to twice its size, never past a size that timed out (#2306). Sixteen timeouts in a
+row with nothing answered stop the push with the rest queued. A request the commons or its proxy
+refuses as too large (413) is split the same way; one function or cycle that is still too large alone
+is recorded refused (check `size`) and not offered again. An atom of a shave its links do not close (a fragment of a function
 body, which `federation serve` does not offer either) is not sent: its function's whole atom is.
 Then the root catalog of each package the command shaved, to `/v1/roots/submit`
 (DEC-COMMONS-FEED-CATALOGS-001). The commons adds the entries it lacks and keeps those it holds, so
 no one replaces another's catalog; an entry naming a graph the commons does not hold is stored with
 none. After each catalog, the package's stored module files go to `/v1/behavior/submit`, in the
-same way (#1885); a commons without the route does not hold the catalog back. `init` says so once, and the first send from a project prints one
+same way (#1885); a commons without the route does not hold the catalog back. A part of either the
+commons refuses as too large (413) or whose proxy gives up waiting (504, 524) is sent in halves,
+down to one entry or file; one still too large alone is left out and counted, not offered again
+(#2306). `init` says so once, and the first send from a project prints one
 line naming the commons. Code atomized by the IDE hook stays local unless `.yakccrc.json` sets
 `"hook": { "contribute": true }`. The MCP server asks the commons a question (the text of the
 need) only in `global` mode too.

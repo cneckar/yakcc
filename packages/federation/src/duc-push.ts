@@ -54,21 +54,30 @@ const RETRY_WAITS = [15_000, 30_000, 60_000, 120_000];
 /** This many batches in a row not answered stop the push: the commons is down. */
 const FAILED_IN_A_ROW = 3;
 /**
- * A batch the commons' proxy gave up waiting for (504, 524) is not asked again whole: it is split
- * in two, between components, and each half is sent. A component alone that still times out stays
- * queued. At most this many timeouts in one push are split; after that a timeout counts as a batch
- * not answered. (2026-12-08: the nightly's last 624 queued graphs came in 10 batches of which the
- * first 3 each timed out five times, about 28 minutes, and the push stopped with nothing sent.)
+ * A batch the commons' proxy gave up waiting for (504, 524), or that the client stopped waiting for,
+ * is not asked again whole: it is split in two, between components, and each half is sent, down to
+ * one component. A component alone that still times out stays queued with what links to it.
+ * (2026-12-08: the nightly's last 624 queued graphs came in 10 batches of which the first 3 each
+ * timed out five times, about 28 minutes, and the push stopped with nothing sent.)
+ *
+ * A timeout also sets the size later batches are cut to, in implementations and in bytes: half the
+ * batch that timed out, and lower again if a batch of that size times out too. Each timeout costs
+ * the proxy's wait (about 100 s), so a size that timed out is not tried again in the push.
+ * (2026-12-11: the nightly's flush sent 2,090 graphs in its hour, its batches of 64 timing out.
+ * 2026-12-21, #2306: the first fed night's flushes reached their time budgets with 2,732 of 24,445
+ * graphs sent and 345 batches left on a 504; splitting then stopped after 32 timeouts.) A cut splits
+ * between components; a component larger than the size goes whole.
  */
-const TIMEOUTS_SPLIT = 32;
-/*
- * A timeout that splits a batch also sets the size later batches are cut to: half the batch that
- * timed out, and lower again if a batch of that size times out too. The commons' speed is the same
- * for the rest of the push, so a batch the size of one that timed out would time out as well, and
- * each costs the proxy's wait (about 100 s) before it is split. (2026-12-11: the nightly's flush
- * sent 2,090 graphs in its hour, its batches of 64 timing out against the hosted commons.) A cut
- * splits between components, as a timeout does; a component larger than the size goes whole.
+const TIMEOUTS_IN_A_ROW = 16;
+/**
+ * A batch answered is timed. One that took longer than this cuts the next to what the commons would
+ * check in this long at the rate it just took; one that took less lets the next grow, to twice its
+ * size at most, never past a size that timed out. A commons that slows down is sent smaller batches
+ * before its proxy gives up on one. The proxy waits about 100 s.
  */
+const BATCH_TARGET_MS = 30_000;
+/** The client gives up on a submission not answered in this long, as on a proxy's timeout. */
+const SUBMIT_TIMEOUT_MS = 150_000;
 /** At most this many are sent in one command. */
 const PUSH_LIMIT = 200_000;
 
@@ -88,6 +97,11 @@ export interface DucPushReport {
   readonly held: number;
   /** Batches the commons did not answer (a network or server error): left queued. */
   readonly failedBatches: number;
+  /**
+   * Submissions the commons' proxy (or the client) gave up waiting for, each sent again smaller or
+   * left queued alone (#2306): the night's log says how much of a push went to waiting.
+   */
+  readonly timeouts?: number;
   readonly error?: string;
 }
 
@@ -233,10 +247,7 @@ export async function pushDuc(
   const alone = modules.filter((m) => !placed.has(m.root));
   if (alone.length > 0) batches.push({ parts: [], modules: alone });
 
-  const client = createDucClient(
-    url,
-    options.fetchImpl !== undefined ? { fetch: options.fetchImpl } : {},
-  );
+  const client = createDucClient(url, { ...clientOptions, submitTimeoutMs: SUBMIT_TIMEOUT_MS });
   let accepted = 0;
   let sentModules = 0;
   let failedBatches = 0;
@@ -248,11 +259,16 @@ export async function pushDuc(
   // either, since without them it would be refused for good. It stays queued.
   const unsent = new Set<string>();
   let failedInARow = 0;
+  let timeoutsInARow = 0;
   let timeouts = 0;
   const pending = [...batches];
   const clock = options.now ?? Date.now;
-  // Implementations per batch since a timeout (see above); none until one times out.
+  // Implementations and bytes per batch since a timeout (see above); none until one times out.
   let cap = Number.POSITIVE_INFINITY;
+  let byteCap = Number.POSITIVE_INFINITY;
+  // Bytes the next batch is cut to, from how long the last answered one took (see above).
+  let byteAim = Number.POSITIVE_INFINITY;
+  const bytesOf = (items: readonly Item[]) => items.reduce((n, i) => n + i.bytes, 0);
   // Two halves of a batch, between components, each with the module records of its statements.
   const halves = (parts: Item[][], mods: Batch["modules"]): Batch[] => {
     const first = parts.slice(0, Math.ceil(parts.length / 2));
@@ -275,14 +291,18 @@ export async function pushDuc(
       if (!parts.includes(c)) for (const i of c) unsent.add(i.impl.specHash);
     const items = parts.flat();
     if (items.length === 0 && whole.modules.length === 0) continue;
-    if (items.length > cap && parts.length > 1) {
+    const bytes = bytesOf(items);
+    if ((items.length > cap || bytes > Math.min(byteCap, byteAim)) && parts.length > 1) {
       pending.unshift(...halves(parts, whole.modules));
       continue;
     }
     const b = { items, modules: whole.modules };
     let verdict: SubmissionVerdict | undefined;
     let timedOut = false;
+    let tooLarge = false;
+    let started = clock();
     for (let attempt = 0; verdict === undefined; attempt++) {
+      started = clock();
       try {
         verdict = await client.submit(
           b.items.map((i) => i.impl),
@@ -290,19 +310,53 @@ export async function pushDuc(
         );
       } catch (err) {
         timedOut = timedOutWaiting(err);
+        tooLarge = err instanceof DucClientError && err.status === 413;
         // The same work sent again would time out again; it is split below instead.
         const retry = !timedOut && attempt < RETRY_WAITS.length && answerLater(err);
         if (!retry) {
-          error ??= err instanceof Error ? err.message.slice(0, 300) : String(err);
+          if (!tooLarge) error ??= err instanceof Error ? err.message.slice(0, 300) : String(err);
           break;
         }
         await wait(RETRY_WAITS[attempt] ?? 0);
       }
     }
-    if (verdict === undefined && timedOut && timeouts < TIMEOUTS_SPLIT) {
-      timeouts++;
+    // Larger than the commons (or a proxy in front of it) takes: split as on a timeout; one
+    // component alone that is still too large is recorded refused for its size, and not offered
+    // again (#2306: offered every night, and three in a row stopped the push as a commons not there).
+    if (verdict === undefined && tooLarge) {
       if (parts.length > 1) {
         cap = Math.min(cap, Math.max(1, Math.floor(items.length / 2)));
+        byteCap = Math.min(byteCap, Math.max(1, Math.floor(bytes / 2)));
+        pending.unshift(...halves(parts, b.modules));
+        continue;
+      }
+      for (const i of b.items) {
+        await registry.markDucImplementationSubmitted(i.impl.specHash, i.impl.root, -1);
+        unsent.add(i.impl.specHash);
+        refused.push({
+          specHash: i.impl.specHash,
+          root: i.impl.root,
+          check: "size",
+          reason: `${i.bytes} bytes, more than the commons takes in one request (413)`,
+        });
+      }
+      // Module records alone that are too large stay queued.
+      if (b.items.length === 0) {
+        failedBatches++;
+        error ??= "module records larger than the commons takes in one request (413)";
+      }
+      continue;
+    }
+    if (verdict === undefined && timedOut) {
+      timeouts++;
+      // A commons whose proxy gives up on everything, however small, is not taking anything.
+      if (++timeoutsInARow >= TIMEOUTS_IN_A_ROW) {
+        failedBatches += pending.length + 1;
+        break;
+      }
+      if (parts.length > 1) {
+        cap = Math.min(cap, Math.max(1, Math.floor(items.length / 2)));
+        byteCap = Math.min(byteCap, Math.max(1, Math.floor(bytes / 2)));
         pending.unshift(...halves(parts, b.modules));
         continue;
       }
@@ -329,6 +383,15 @@ export async function pushDuc(
       continue;
     }
     failedInARow = 0;
+    timeoutsInARow = 0;
+    const took = clock() - started;
+    // Slower than the aim: the next is cut to what would have taken the aim. Faster: it may be up to
+    // twice this one (a small batch's time is mostly the round trip, not the commons' checks).
+    if (items.length > 0)
+      byteAim =
+        took > BATCH_TARGET_MS
+          ? Math.max(1, Math.floor((bytes * BATCH_TARGET_MS) / took))
+          : Math.max(byteAim, 2 * bytes);
     const now = Date.now();
     for (const [n, v] of verdict.implementations.entries()) {
       const item = b.items[n];
@@ -365,6 +428,7 @@ export async function pushDuc(
     notOffered,
     held,
     failedBatches,
+    ...(timeouts > 0 ? { timeouts } : {}),
     ...(error !== undefined ? { error } : {}),
   };
 }

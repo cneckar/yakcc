@@ -13,6 +13,7 @@ import {
 } from "@yakcc/duc";
 import { type Registry, openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DucClientError, createDucClient } from "./duc-client.js";
 import { pushDuc } from "./duc-push.js";
 import { ducRowOf, moduleRootOf, receiveDucSubmission } from "./duc-receive.js";
 import {
@@ -348,6 +349,146 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     } finally {
       await project.close();
     }
+  });
+
+  it("splitting goes on past any number of timeouts: the whole queue under the size goes (#2306)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      // Ninety graphs that link to nothing; every third is one the commons cannot check in time.
+      const ninety = Array.from({ length: 90 }, (_, n) =>
+        implementation(
+          contract(`plusTwo${n}`),
+          liftAtom(`export function plusTwo${n}(x: number): number { return x + 2; }`),
+        ),
+      );
+      for (const i of ninety) await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      // (The ninety share one graph, under ninety contracts.)
+      const slow = new Set(ninety.filter((_, n) => n % 3 === 0).map((i) => i.specHash));
+      // The proxy gives up on a batch of more than three, and on any batch with a slow graph.
+      let timeouts = 0;
+      const receiver: typeof fetch = (input, init) => {
+        if (init?.method !== "POST") return fetch(input, init);
+        const sent = (JSON.parse(String(init.body)) as { implementations: { specHash: string }[] })
+          .implementations;
+        if (sent.length <= 3 && !sent.some((i) => slow.has(i.specHash))) return fetch(input, init);
+        timeouts++;
+        return Promise.resolve(new Response("<html><title>504</title></html>", { status: 504 }));
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: receiver,
+        wait: async () => {},
+      });
+      // More timeouts than the 32 after which a push used to stop splitting; every graph that is
+      // not slow is sent, and each slow one stays queued alone.
+      expect(timeouts).toBeGreaterThan(32);
+      expect(report.timeouts).toBe(timeouts);
+      expect(report).toMatchObject({ accepted: 60, refused: [], failedBatches: 30 });
+      const left = (await project.listUnsubmittedDucImplementations?.(100)) ?? [];
+      expect(new Set(left.map((l) => l.specHash))).toEqual(slow);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a commons that slows down is sent smaller batches before its proxy gives up (#2306)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      const many = Array.from({ length: 96 }, (_, n) =>
+        implementation(
+          contract(`plusTwo${n}`),
+          liftAtom(`export function plusTwo${n}(x: number): number { return x + 2; }`),
+        ),
+      );
+      for (const i of many) await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      // By this clock the commons checks a graph in 2 s, and in 4 s once it holds 32: a batch that
+      // would take more than 100 s is given up by its proxy.
+      let clock = 0;
+      let held = 0;
+      const sizes: number[] = [];
+      let timeouts = 0;
+      const receiver: typeof fetch = async (input, init) => {
+        if (init?.method !== "POST") return fetch(input, init);
+        const n = (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations
+          .length;
+        sizes.push(n);
+        const takes = n * (held >= 32 ? 4_000 : 2_000);
+        if (takes > 100_000) {
+          clock += 100_000;
+          timeouts++;
+          return new Response("<html><title>504</title></html>", { status: 504 });
+        }
+        clock += takes;
+        held += n;
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: receiver,
+        wait: async () => {},
+        now: () => clock,
+      });
+      expect(report).toMatchObject({ accepted: 96, refused: [], failedBatches: 0 });
+      // The first batch of 64 times out and its half of 32 takes 64 s. After that each batch is cut
+      // from the time the last one took, and none times out though the commons slows to half its
+      // speed: a batch of 32 would now take 128 s.
+      expect(timeouts).toBe(1);
+      expect(sizes.slice(0, 2)).toEqual([64, 32]);
+      expect(Math.max(...sizes.slice(2))).toBeLessThanOrEqual(16);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a batch too large for the commons is split; one graph too large alone is refused once (#2306)", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      const plusTwo = implementation(
+        contract("plusTwo"),
+        liftAtom("export function plusTwo(x: number): number { return x + 2; }"),
+      );
+      for (const i of [inc, twice, plusTwo])
+        await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      // A proxy in front of the commons refuses any request that carries `inc` as too large.
+      const sizes: number[] = [];
+      const limited: typeof fetch = (input, init) => {
+        if (init?.method !== "POST") return fetch(input, init);
+        sizes.push(
+          (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations.length,
+        );
+        return String(init.body).includes(inc.root)
+          ? Promise.resolve(new Response("<html><title>413</title></html>", { status: 413 }))
+          : fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: limited,
+        wait: async () => {},
+      });
+      // `inc` is refused for its size and not offered again; `twice` links to it and stays
+      // queued; `plusTwo` is sent. Nothing counts as a commons that did not answer.
+      expect(report).toMatchObject({ accepted: 1, failedBatches: 0 });
+      expect(report.error).toBeUndefined();
+      expect(report.refused).toEqual([
+        expect.objectContaining({ specHash: inc.specHash, root: inc.root, check: "size" }),
+      ]);
+      expect(sizes[0]).toBe(3);
+      const left = (await project.listUnsubmittedDucImplementations?.(10)) ?? [];
+      expect(left.map((l) => l.graphRoot)).toEqual([twice.root]);
+      expect(await commons.listDucImplementations(plusTwo.specHash)).toEqual([plusTwo.root]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a submission not answered in the client's time is a timeout (#2306)", async () => {
+    // A connection that never answers, only gives up when the request is aborted.
+    const never: typeof fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      });
+    const client = createDucClient("http://commons.invalid", { fetch: never, submitTimeoutMs: 20 });
+    const err = await client.submit([inc]).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(DucClientError);
+    expect(err).toMatchObject({ status: 504 });
+    expect(String((err as Error).message)).toContain("no answer in 0.02 s");
   });
 
   it("a graph refused only for a contract the commons lacks stays queued and goes once it has it", async () => {

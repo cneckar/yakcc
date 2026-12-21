@@ -217,12 +217,20 @@ export function feedLine(r: DucPushReport, url: string): string {
     r.failedBatches > 0
       ? `; ${r.failedBatches} batches not answered (${r.error ?? "error"}), left queued`
       : "";
-  return `Sent ${r.accepted} of ${r.queued - r.notOffered - r.held} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.waiting.length} waiting on contracts or a base set it lacks, left queued; ${r.held} it held already; ${r.notOffered} not offered (fragments a function's whole atom covers)${failed}.`;
+  const waited =
+    (r.timeouts ?? 0) > 0
+      ? `; ${r.timeouts} submissions timed out (each sent again smaller, or left queued alone)`
+      : "";
+  return `Sent ${r.accepted} of ${r.queued - r.notOffered - r.held} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.waiting.length} waiting on contracts or a base set it lacks, left queued; ${r.held} it held already; ${r.notOffered} not offered (fragments a function's whole atom covers)${waited}${failed}.`;
 }
 
 /** One line for what a feed of catalogs sent (DEC-COMMONS-FEED-CATALOGS-001). */
 export function catalogLine(r: RootsPushReport, url: string): string {
   const failed =
     r.failed > 0 ? `; ${r.failed} not answered (${r.error ?? "error"}), left queued` : "";
-  return `Sent ${r.sent} of ${r.packages} package catalogs to ${url}: ${r.added} entries added, ${r.kept} it held, ${r.unlinked} with no graph it holds${failed}.`;
+  const large =
+    (r.tooLarge ?? 0) > 0
+      ? `; ${r.tooLarge} entries or module files each larger than it takes in one request, left out`
+      : "";
+  return `Sent ${r.sent} of ${r.packages} package catalogs to ${url}: ${r.added} entries added, ${r.kept} it held, ${r.unlinked} with no graph it holds${large}${failed}.`;
 }
