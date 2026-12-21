@@ -148,3 +148,24 @@ static int64_t back64(uint64_t a) { return (int64_t)(a * 3u) >> 2; }
 uint64_t calls64(int64_t n) {
   return fold64((uint64_t)n, n) + (uint64_t)back64((uint64_t)n + 7u) + fold64(n, (int64_t)((uint64_t)n << 1));
 }
+
+// 64-bit counters and sums: a size_t walked up to a bound, an int64_t down past zero, each held as
+// its 64 bits.
+uint64_t count64(uint64_t n) {
+  uint64_t s = 0;
+  for (uint64_t i = 0; i < (n & 255u); i++) s += i * 0x9E3779B97F4A7C15ull;
+  int64_t d = 0;
+  for (int64_t j = 5; j > -5; j--) d = d * 3 - j;
+  return s ^ (uint64_t)d;
+}
+// A loop counted by a size_t to a bound it is passed, as a unit's own memcmp is.
+static int differs(const unsigned char *a, const unsigned char *b, size_t n) {
+  for (size_t i = 0; i < n; i++)
+    if (a[i] != b[i]) return (int)i;
+  return -1;
+}
+int first_difference(int n) {
+  unsigned char x[16], y[16];
+  for (int i = 0; i < 16; i++) x[i] = (unsigned char)i, y[i] = (unsigned char)(i < (n & 7) ? i : 99);
+  return differs(x, y, (size_t)((unsigned)n & 15u));
+}

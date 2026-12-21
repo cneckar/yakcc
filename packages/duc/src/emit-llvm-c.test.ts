@@ -261,6 +261,9 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(fn("span__freestanding_integers")).not.toMatch(/sitofp|fsub|fptosi/);
     expect(d.m.ir).toMatch(/constant \[8 x i32\] \[i32 16, i32 32, i32 48, i32 -294967296,/);
     expect(d.m.ir).toMatch(/constant \[4 x i32\] \[i32 -3, i32 7, i32 -32768, i32 32767\]/);
+    // (A 64-bit counter is held as its i64, extended where it is read: the one 128-bit slot of a
+    // loop counted by a size_t is its sum's, before it is wrapped to 64 bits.)
+    expect(fn("differs__freestanding_integers").match(/alloca i128/g)?.length ?? 0).toBe(1);
     expect(fn("tables")).toMatch(/load i32, ptr/);
     expect(fn("tables")).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|alloca \[/);
     expect(d.calls).toBeGreaterThan(0);

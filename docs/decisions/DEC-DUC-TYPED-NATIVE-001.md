@@ -205,6 +205,13 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   from the optimizer, so every comparison and sum of a `size_t` in the callee was 128 bits wide
   (`yk_string_utf8`'s `i < n` a `cmp` and an `sbb` per character). B17 json: 1.396G → 1.301G
   instructions (callgrind; the same output).
+- **A 64-bit BigInt is held as its `i64`.** A BigInt the graph proves in a 64-bit kind's range
+  (`__ykU64`'s, `__ykI64`'s, a 64-bit load's, a 64-bit parameter's or result's, `BigInt` of an
+  integer literal, and a variable, a join, a select or a loop's carry every source of which is one
+  of the same kind or a literal in its range: the greatest such set) lives in an `i64` slot and is
+  extended by its kind where it is read. A loop counted by a `size_t` then carries a 64-bit phi,
+  where the optimizer did not narrow a 128-bit one. B17 json: 1.301G → 1.293G instructions
+  (callgrind; the same output).
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
