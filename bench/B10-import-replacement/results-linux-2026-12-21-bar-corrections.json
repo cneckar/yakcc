@@ -1,6 +1,6 @@
 {
   "schema_version": "b10-s1-v1",
-  "measured_at": "2026-12-21T01:02:18.513Z",
+  "measured_at": "2026-12-21T02:27:58.439Z",
   "platform": "linux",
   "node_version": "v22.23.5",
   "mode": "dry-run",
@@ -117,6 +117,8 @@
       "needed": 15,
       "of": 15,
       "misses": [],
+      "passedWithout": 15,
+      "provisional": false,
       "holds": true
     },
     "tight": {
@@ -129,27 +131,53 @@
         "debounce-with-flush-cancel",
         "coerce-semver"
       ],
-      "holds": true
+      "passedWithout": 11,
+      "provisional": true,
+      "holds": false
     },
     "reduction": {
-      "claim": "≥ 90% fewer than the package, on two thirds of the tasks whose reached is at most a tenth of it",
-      "passed": 4,
-      "needed": 4,
-      "of": 5,
+      "claim": "≥ 90% of the package functions the task does not need left out, on two thirds of the tasks whose reached is under half the package",
+      "passed": 7,
+      "needed": 7,
+      "of": 10,
       "counted": [
         "validate-rfc5321-email",
+        "decode-jwt-header-claims",
         "parse-rfc3339-datetime",
         "format-iso-date",
         "add-business-days",
-        "debounce-with-flush-cancel"
+        "cycle-safe-deep-clone",
+        "uuid-v4-generate-validate",
+        "nanoid-generate",
+        "debounce-with-flush-cancel",
+        "coerce-semver"
       ],
+      "scores": {
+        "validate-rfc5321-email": 0.997946611909651,
+        "decode-jwt-header-claims": 1,
+        "parse-rfc3339-datetime": 1,
+        "format-iso-date": 1,
+        "add-business-days": 1,
+        "cycle-safe-deep-clone": 0,
+        "uuid-v4-generate-validate": 1,
+        "nanoid-generate": 1,
+        "debounce-with-flush-cancel": 0,
+        "coerce-semver": 0.40594059405940597
+      },
       "misses": [
-        "debounce-with-flush-cancel"
+        "cycle-safe-deep-clone",
+        "debounce-with-flush-cancel",
+        "coerce-semver"
       ],
       "unmeasured": [],
-      "holds": true
+      "passedWithout": 6,
+      "provisional": true,
+      "holds": false
     },
-    "holds": true,
+    "provisional": [
+      "validate-rfc5321-email"
+    ],
+    "holds": false,
     "reached_is": "need: arm A rooted at the export the task calls",
     "reached": {
       "validate-rfc5321-email": 23,
@@ -240,7 +268,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:02.149Z",
+          "measured_at": "2026-12-21T02:27:40.744Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -473,7 +501,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:02.941Z"
+              "measured_at": "2026-12-21T02:27:41.687Z"
             },
             "reachable_functions": 511,
             "reachable_bytes": 260056,
@@ -543,7 +571,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:03.489Z",
+          "measured_at": "2026-12-21T02:27:42.283Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -769,7 +797,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:04.768Z"
+              "measured_at": "2026-12-21T02:27:43.729Z"
             },
             "reachable_functions": 278,
             "reachable_bytes": 157096,
@@ -839,7 +867,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:04.973Z",
+          "measured_at": "2026-12-21T02:27:43.947Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -1089,7 +1117,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:05.465Z"
+              "measured_at": "2026-12-21T02:27:44.577Z"
             },
             "reachable_functions": 278,
             "reachable_bytes": 157092,
@@ -1159,7 +1187,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:05.496Z",
+          "measured_at": "2026-12-21T02:27:44.615Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -1300,7 +1328,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:05.717Z"
+              "measured_at": "2026-12-21T02:27:44.932Z"
             },
             "reachable_functions": 16,
             "reachable_bytes": 9486,
@@ -1370,7 +1398,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:05.882Z",
+          "measured_at": "2026-12-21T02:27:45.148Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -1573,7 +1601,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:06.828Z"
+              "measured_at": "2026-12-21T02:27:46.275Z"
             },
             "reachable_functions": 478,
             "reachable_bytes": 533170,
@@ -1643,7 +1671,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:06.968Z",
+          "measured_at": "2026-12-21T02:27:46.438Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -1766,7 +1794,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:07.778Z"
+              "measured_at": "2026-12-21T02:27:47.230Z"
             },
             "reachable_functions": 478,
             "reachable_bytes": 533139,
@@ -1836,7 +1864,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:07.913Z",
+          "measured_at": "2026-12-21T02:27:47.355Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -2039,7 +2067,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:08.835Z"
+              "measured_at": "2026-12-21T02:27:48.271Z"
             },
             "reachable_functions": 478,
             "reachable_bytes": 533159,
@@ -2109,7 +2137,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:09.708Z",
+          "measured_at": "2026-12-21T02:27:49.405Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -2252,7 +2280,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:11.199Z"
+              "measured_at": "2026-12-21T02:27:51.227Z"
             },
             "reachable_functions": 692,
             "reachable_bytes": 544286,
@@ -2347,7 +2375,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:11.386Z",
+          "measured_at": "2026-12-21T02:27:51.436Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -2620,7 +2648,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:12.081Z"
+              "measured_at": "2026-12-21T02:27:52.189Z"
             },
             "reachable_functions": 119,
             "reachable_bytes": 66269,
@@ -2690,7 +2718,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:12.217Z",
+          "measured_at": "2026-12-21T02:27:52.316Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -2815,7 +2843,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:12.659Z"
+              "measured_at": "2026-12-21T02:27:52.726Z"
             },
             "reachable_functions": 57,
             "reachable_bytes": 58760,
@@ -2885,7 +2913,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:12.680Z",
+          "measured_at": "2026-12-21T02:27:52.744Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -3069,7 +3097,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:12.890Z"
+              "measured_at": "2026-12-21T02:27:52.941Z"
             },
             "reachable_functions": 38,
             "reachable_bytes": 21961,
@@ -3139,7 +3167,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:12.896Z",
+          "measured_at": "2026-12-21T02:27:52.950Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -3260,7 +3288,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:13.116Z"
+              "measured_at": "2026-12-21T02:27:53.085Z"
             },
             "reachable_functions": 7,
             "reachable_bytes": 1674,
@@ -3330,7 +3358,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:14.018Z",
+          "measured_at": "2026-12-21T02:27:53.905Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -3485,7 +3513,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:15.393Z"
+              "measured_at": "2026-12-21T02:27:55.206Z"
             },
             "reachable_functions": 692,
             "reachable_bytes": 544437,
@@ -3580,7 +3608,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:15.846Z",
+          "measured_at": "2026-12-21T02:27:55.612Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -3807,7 +3835,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:17.008Z"
+              "measured_at": "2026-12-21T02:27:56.712Z"
             },
             "reachable_functions": 431,
             "reachable_bytes": 150089,
@@ -3877,7 +3905,7 @@
           },
           "ts_morph_version": "23.0.0",
           "excluded_stdlib_files_seen": 0,
-          "measured_at": "2026-12-21T01:02:17.167Z",
+          "measured_at": "2026-12-21T02:27:56.877Z",
           "source": "shave-emit"
         },
         "axis1": {
@@ -4090,7 +4118,7 @@
               },
               "ts_morph_version": "23.0.0",
               "excluded_stdlib_files_seen": 0,
-              "measured_at": "2026-12-21T01:02:17.671Z"
+              "measured_at": "2026-12-21T02:27:57.424Z"
             },
             "reachable_functions": 119,
             "reachable_bytes": 66272,
@@ -4109,5 +4137,5 @@
     }
   ],
   "total_cost_usd": 0,
-  "artifact_sha256": "5ed7cf3344c0d2f6b50cca890733be9e34b96275ee6af0393b16dc8836e4eb18"
+  "artifact_sha256": "7220bfa92bd02c85682b1b52bc736b58d368b5894cbcb70f02b27dc0c4a42995"
 }

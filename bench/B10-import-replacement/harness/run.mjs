@@ -540,6 +540,12 @@ async function main() {
   // emitted it (rooted at the task); otherwise, rooted at the export, column (a) of
   // arm-a-origins.mjs, the package's own functions each emitted root reaches.
   let bars = null;
+  // Tasks whose pass rests on a load-time purity rule under the held-out census (#2128), with the
+  // bars it rests on: a bar that holds only on one of them is PROVISIONAL, and B10 is not reported
+  // as met (the steward, #1667, 02:10 UTC 2026-12-21). Without those rules validator ships its whole
+  // package (511 of 511): never worse, but over Tight and Reduction. Emptied when the census has
+  // decided those rules.
+  const UNDER_CENSUS = { "validate-rfc5321-email": ["tight", "reduction"] };
   if (ARM_A_DIR) {
     const { threeBars, barsText, reachedOf } = await import("./bars.mjs");
     const { armAOrigins } = await import("./arm-a-origins.mjs");
@@ -555,6 +561,7 @@ async function main() {
         pkg: r.classification?.arm_b?.median_reachable_functions,
         reached: reached.get(r.task_id),
       })),
+      { provisional: UNDER_CENSUS },
     );
     bars.reached_is = is;
     bars.reached = Object.fromEntries(taskResults.map((r) => [r.task_id, reached.get(r.task_id) ?? null]));
