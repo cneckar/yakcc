@@ -12,7 +12,7 @@
     "seed-has-catalog": "pass",
     "mcp-starts": "pass",
     "first-lookup": "fail",
-    "lookup-latency": "fail",
+    "lookup-latency": "pass",
     "improve-from-duplicates": "pass",
     "apply-fix": "pass",
     "specialize": "pass",
