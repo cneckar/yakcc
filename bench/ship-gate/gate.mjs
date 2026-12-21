@@ -5959,6 +5959,44 @@ const STEPS = [
     },
   },
   {
+    id: "build-native-locale-refuses",
+    part: 3,
+    issue: 2315,
+    needs: ["install"],
+    what: "a `yakcc build --native` program calling a locale method it has no locale data for (Number's, Date's, Array's toLocaleString) gets a TypeError, not a wrong string",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      writeFileSync(
+        join(project, "locale.ts"),
+        [
+          "const tries: Array<[string, () => string]> = [",
+          '  ["number", () => (1234.5).toLocaleString()],',
+          '  ["date", () => new Date(0).toLocaleDateString("en-US", { timeZone: "UTC" })],',
+          '  ["array", () => [1, 2.5].toLocaleString()],',
+          '  ["object", () => ({}).toLocaleString()],',
+          "];",
+          "for (const [name, f] of tries) {",
+          "  try { console.log(name, 'returned', f()); }",
+          "  catch (e: any) { console.log(name, e instanceof TypeError ? 'TypeError' : 'other', e.message); }",
+          "}",
+        ].join("\n"),
+      );
+      const r = yakcc(["build", "--native", "locale.ts", "-o", "locale-native"], {
+        timeout: 600_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 4) };
+      const out = run(join(project, "locale-native"), []).out.trim().split("\n");
+      // Object.prototype.toLocaleString is this.toString(): no locale in it, so it still answers.
+      const ok =
+        out.length === 4 &&
+        out.slice(0, 3).every((l) => / TypeError .*toLocale/.test(l)) &&
+        out[3] === "object returned [object Object]";
+      return { ok, detail: out.join(" | ").slice(0, 300) };
+    },
+  },
+  {
     id: "build-native-recursion",
     part: 3,
     issue: 1961,

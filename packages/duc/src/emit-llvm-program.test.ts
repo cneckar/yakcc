@@ -411,6 +411,10 @@ describe.skipIf(!canRun("x86_64-linux"))("programs, natively (#1333)", () => {
       expect(String(runs[0]?.[1]).split("\n").length).toBe(
         (readFileSync(entry, "utf8").match(/^line\(/gm) ?? []).length + 1,
       );
+      if (fixture === "locale")
+        // A locale method with no locale data refuses, not answers (#2315).
+        for (const l of String(runs[0]?.[1]).trim().split("\n"))
+          if (/^(Number|Date|Array) toLocale/.test(l)) expect(l).toMatch(/ threw .*toLocale/);
       if (fixture === "dns-lookup")
         // Refused, not answered: there is no dns module in a native program.
         for (const l of String(runs[0]?.[1]).trim().split("\n")) expect(l).toMatch(/ threw .*dns/);
