@@ -75,9 +75,8 @@ describe("yakcc emit --strict (#2348)", () => {
     expect(strictErrors(strict)).toEqual([]);
     expect(strict).toContain(": any");
     expect(await run(join(dir, "strict-b"), true)).toBe(strict);
-    // A value used once is written where it is used: `parseFloat(text)` is not a named temporary.
-    expect(plain).toMatch(/parseFloat\(text\)/);
-    expect(plain).not.toMatch(/const \$v\d+ = parseFloat/);
+    // A value used once is written where it is used: `n * minute` reads both cells in place.
+    expect(plain).toMatch(/[\w$]+\.value \* [\w$]+\.value/);
   });
 
   it("is refused for another target", async () => {

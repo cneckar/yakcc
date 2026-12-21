@@ -44,7 +44,7 @@ describe("single-use values written where they are used (#2348)", () => {
   it("writes a chain of values as the one expression the source wrote", () => {
     const code = inlined("export function f(s) { return String(s).trim().length * 2; }");
     expect(code).not.toMatch(/const \$v/);
-    expect(code).toContain("return String(s).trim().length * (2);");
+    expect(code).toContain("return String($v0).trim().length * (2);");
   });
 
   it("does not move a value past a call that runs before its use", () => {

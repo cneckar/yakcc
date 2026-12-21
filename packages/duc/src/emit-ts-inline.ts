@@ -19,7 +19,7 @@
  */
 import { Node, Project, type SourceFile, ts } from "ts-morph";
 
-const EMITTER_NAME = /^\$v\d+$/;
+const EMITTER_NAME = /^\$(?:n\d+_)*v\d+$/;
 const MAX_ROUNDS = 256;
 
 /** Names the text assigns anywhere after their declaration (a `let` given a value, a param set). */
@@ -320,6 +320,12 @@ function inlineRound(file: SourceFile): TextEdit[] {
       if (!evaluatedOnce(ref, stmt) || !inertBefore(ref, stmt, assigned)) continue;
       const written = replacement(ref, init);
       if (written === undefined) continue;
+      // A write inside another this round (a closure's value written in while its body is) waits
+      // for the next round: the outer one copies the text it holds.
+      const overlaps = (pos: number, end: number): boolean =>
+        edits.some((e) => pos < Math.max(e.end, e.pos + 1) && e.pos < end);
+      if (overlaps(decl.getStart(), decl.getEnd()) || overlaps(ref.getStart(), ref.getEnd()))
+        continue;
       edits.push({ pos: ref.getStart(), end: ref.getEnd(), text: written });
       // The declaration goes with its line when the line holds nothing else.
       let pos = decl.getStart();
