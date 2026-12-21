@@ -71,14 +71,17 @@ yakcc build --native src/main.ts -o main
 ```
 
 This lifts the entry module and every module it imports, links them, lowers them to LLVM IR,
-compiles with `llc -O2`, and links with the runtime and a generated `main`. `process.argv` is the
+compiles with `llc -O2`, and links with the runtime and a generated `main`. On a Linux target
+the default links no C library (#2153): the runtime is its stored atoms over Linux's system calls,
+and the executable is static. `process.argv` is the
 arguments and `process.exitCode` the exit status (1 for an uncaught exception).
 
 | Flag | Meaning |
 |---|---|
 | `--target <name\|triple>` | Cross-compile. Cross targets link with `lld`, statically. |
 | `-o <path>` | Output path (default: the entry's base name) |
-| `--no-libc` | Linux targets: link no C library; the runtime uses system calls alone, and is shaved (below) |
+| `--libc` | Link the C library and clang's compile of `runtime/yk.c` (the default before #2153, and the only build on macOS and Windows) |
+| `--no-libc` | Linux targets: link no C library; the runtime uses system calls alone, and is shaved (below). The default on Linux |
 | `--root <dir>` | The directory module ids are relative to (default: current directory) |
 
 Needs `llc` and `clang` on the `PATH`; `opt` is used when present. LLVM's optimizations are run
@@ -98,7 +101,9 @@ with [`duc/runtime-inventory-1516.md`](duc/runtime-inventory-1516.md) tracking w
 `--no-libc`, `yk.c` itself is not compiled by clang, nor read: the build links its stored atoms
 (`yk.c` raised by yakcc's C front end for each Linux target, committed as `atoms/runtime*.ts`),
 which the freestanding lowering compiles (#2153), so no compiler but LLVM's back end is involved;
-`YAKCC_SHAVED_RUNTIME=0` uses clang's compile of `runtime/yk.c` instead. The
+`YAKCC_SHAVED_RUNTIME=0` uses clang's compile of `runtime/yk.c` instead. That build is the
+default on every Linux target (#2153 Step B: no test or gate step a user reaches differs without
+the C library; name resolution and locale are measured identical, #2315). The
 end state is a native program that is atoms over the [system leaves](LEAVES.md#system-3), with
 V8's own object model over the memory leaves
 ([DEC-DUC-V8-OBJECT-MODEL-001](decisions/DEC-DUC-V8-OBJECT-MODEL-001.md)).

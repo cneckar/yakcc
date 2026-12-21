@@ -202,7 +202,9 @@ function build(p) {
   const built = buildProgram(p.entry, exe, {
     root: repo,
     target,
-    ...(noLibc ? { noLibc: true } : {}),
+    // Explicit both ways: a build's default is no C library on Linux (#2153), and B17's default
+    // build is the one with it.
+    noLibc,
   });
   return { exe, seconds: (performance.now() - t0) / 1000, timings: built.timings };
 }

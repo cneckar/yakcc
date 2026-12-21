@@ -5627,6 +5627,37 @@ const STEPS = [
     },
   },
   {
+    id: "build-native-libc",
+    part: 3,
+    issue: 2153,
+    needs: ["build-native"],
+    what: "`yakcc build --native` on Linux links no C library by default (a static executable, no program interpreter), and `--libc` links one; both print what Node prints",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      // build-native built main-native with the default; a dynamically linked executable names
+      // its program interpreter (ld-linux) in a PT_INTERP segment, which a static one has none of.
+      const interp = (exe) => readFileSync(exe).includes("ld-linux");
+      const r = yakcc(["build", "--native", "--libc", "main.ts", "-o", "main-libc"], {
+        timeout: 300_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 4) };
+      const out = run(join(project, "main-libc"), []).out.trim();
+      const both = yakcc(["build", "--native", "--libc", "--no-libc", "main.ts", "-o", "x"]);
+      const ok =
+        !interp(join(project, "main-native")) &&
+        interp(join(project, "main-libc")) &&
+        out === "sum of squares 30" &&
+        both.code !== 0 &&
+        /opposite builds/.test(both.out);
+      return {
+        ok,
+        detail: `default interpreter ${interp(join(project, "main-native"))}, --libc interpreter ${interp(join(project, "main-libc"))}, --libc prints ${out.slice(0, 60)}; both flags: exit ${both.code}`,
+      };
+    },
+  },
+  {
     id: "build-native-recursion",
     part: 3,
     issue: 1961,
