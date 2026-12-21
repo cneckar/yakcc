@@ -35,8 +35,17 @@ mkdirSync(join(home, ".claude"), { recursive: true });
 // A fresh install fetches its embedding model once (seed); the MCP client is air-gapped so that
 // yakcc_resolve answers from the project's registry alone, not the commons.
 const env = { ...process.env, HOME: home, USERPROFILE: home };
+// On Windows npm and npx are .cmd shims, which only a shell runs (the macOS, Linux and Windows
+// jobs all run this, #2346).
 const run = (cmd, args, opts = {}) =>
-  execFileSync(cmd, args, { cwd: project, env, encoding: "utf8", stdio: "pipe", ...opts });
+  execFileSync(cmd, args, {
+    cwd: project,
+    env,
+    encoding: "utf8",
+    stdio: "pipe",
+    shell: process.platform === "win32",
+    ...opts,
+  });
 
 /** Every path under the project but node_modules and the npm files the install made. */
 const tree = () => {
