@@ -1636,8 +1636,19 @@ function emitFunction(
     for (const j of joins) {
       const [cond, t, e] = j.inputs as [ValueId, ValueId, ValueId];
       // The join's variable starts from a value from before the if, so the binding adds no node.
-      // When both sides compute theirs, it starts unassigned, and each side assigns it.
-      const start = !inside(e) ? e : !inside(t) ? t : undefined;
+      // When both sides compute theirs, it starts unassigned, and each side assigns it. A free or
+      // platform name is not a start: it is read where it is written, and reading one the host does
+      // not define throws (`typeof window != "undefined" && … ? window : …`, core-js's global under
+      // Node; #2128), so it is read only on its side.
+      const outside = (v: ValueId): boolean => {
+        if (inside(v)) return false;
+        const p = producer.get(v);
+        return !(
+          p?.kind === "diamond-source" &&
+          (p.diamond?.reason === "free-identifier" || p.diamond?.reason === "platform-primitive")
+        );
+      };
+      const start = outside(e) ? e : outside(t) ? t : undefined;
       const name = nameOf(j.outputs[0] as ValueId);
       const temp = `${name}$`;
       before.push(start !== undefined ? `let ${temp} = ${ref(start)};` : `let ${temp};`);

@@ -25,6 +25,7 @@
     "emit-babel-preset": "pass",
     "emit-cjs-arrows": "pass",
     "emit-var-exports": "pass",
+    "emit-arm-free-global": "pass",
     "emit-refuses-dirname": "pass",
     "emit-class-members": "pass",
     "specialize-drops-unreached": "pass",
