@@ -1023,8 +1023,16 @@ export async function collectClosure(
     }
     return records;
   };
-  const recordOf = async (row: DucImplementationRow) =>
-    (await recordsOf()).byAtom.get(`${row.specHash}:${row.graphIdentity}`);
+  /** A module atom's record by the module a `require` reached it as, where several are that atom. */
+  const reachedAs = new Map<string, string>();
+  const recordOf = async (row: DucImplementationRow) => {
+    const id = reachedAs.get(keyOf(row));
+    const r = await recordsOf();
+    return (
+      (id !== undefined ? r.byId.get(id)?.facts : undefined) ??
+      r.byAtom.get(`${row.specHash}:${row.graphIdentity}`)
+    );
+  };
   /**
    * A module's anonymous export (#1832: jsonwebtoken's `module.exports = function (jwt, options)
    * { … }`, stored as a root graph of its own): module statements that declare no name and write
@@ -1426,6 +1434,10 @@ export async function collectClosure(
       }
       name(keyOf(impl.row), moduleName(impl.row));
       requires[s] = moduleName(impl.row);
+      // The module the record names, of those its atom is (#2128: core-js ships the same
+      // `_export.js` at `library/modules/` and `modules/library/`, one atom, and only the first
+      // resolves its requires): its record is that module's.
+      if (!reachedAs.has(keyOf(impl.row))) reachedAs.set(keyOf(impl.row), id as string);
       await visit(impl.row, impl.graph);
     }
   };
