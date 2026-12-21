@@ -281,6 +281,11 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     // (A result returned from inside a loop is carried by the loop from undefined, its slot's zero:
     // an integer still, returned as one, with no ToInt32 of a double.)
     expect(fn("differs__freestanding_integers")).not.toMatch(/__ykc_toint32/);
+    // (A loop that a return or a break leaves ends at the round that sets the flag, not at the
+    // head's test of it.)
+    expect(fn("differs__freestanding_integers")).toMatch(
+      /br i1 %\w+, label %exit\d+, label %loop\d+/,
+    );
     // (A quotient or remainder of two 32-bit integers, made one by `>>> 0` or `| 0`, is integer
     // division, not a double's quotient and its ToInt32.)
     expect(fn("halves")).toMatch(/udiv i32/);

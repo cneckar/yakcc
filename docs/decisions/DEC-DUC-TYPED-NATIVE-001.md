@@ -236,6 +236,14 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   integer, not as a double and its ToInt32, as in the unit's own `memcmp`, inlined into
   `json_key`, and every search loop that returns what it finds. B17 json: 1.2219G → 1.1392G
   instructions (the same output).
+- **A loop a `break` or a `return` leaves ends at the round that sets its flag.** Both are lifted
+  as a carried flag, and the loop's condition is the flag's negation and then the rest
+  (`!broken && …`, an `&&` that is a select of the rest where the flag is clear and of itself
+  where it is set). A round that sets the flag branches from its end to the loop's exit, as the
+  head's test would decide reading nothing else, not back to the head to test it. The optimizer
+  did not see the flag clear through the round that cleared it, and tested it again, with the
+  conditions after it, in every round. B17 json: 1.1392G → 1.0979G instructions (the same
+  output).
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.

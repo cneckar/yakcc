@@ -2890,6 +2890,35 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     }
     block(endL);
   };
+  /**
+   * The carry a loop's `break` sets, where its condition is that carry's negation and, after it,
+   * the rest (`!broken && …`, as a `break` is lifted): a round that sets it ends the loop at its
+   * end, not at the head's test, which then reads nothing else (`&&` stops at its first operand)
+   * and is false. The optimizer does not always see the flag false through the round that clears
+   * it, and tests it again in every one.
+   */
+  const stopCarry = (rec: DucLoop): ValueId | undefined => {
+    const carries = new Set(rec.carry.map(resolve));
+    let v = resolve(rec.cond as ValueId);
+    for (let depth = 0; depth < 8; depth++) {
+      const p = producer.get(v);
+      if (p === undefined) return undefined;
+      if (p.kind === "op" && p.label === "!" && p.inputs.length === 1) {
+        const c = resolve(p.inputs[0] as ValueId);
+        return carries.has(c) && typeOf(c) === "i1" ? c : undefined;
+      }
+      // (`a && b`: an operator, or the select of `b` where `a` holds and of `a` where it does not.)
+      if (p.kind === "sel" && p.inputs.length === 3) {
+        const [a, , e] = (p.inputs as ValueId[]).map(resolve);
+        if (a !== e) return undefined;
+        v = a as ValueId;
+        continue;
+      }
+      if (p.kind !== "op" || p.label !== "&&" || p.inputs.length !== 2) return undefined;
+      v = resolve(p.inputs[0] as ValueId);
+    }
+    return undefined;
+  };
   const emitLoop = (loop: DucNode): void => {
     const rec = loop.loop as DucLoop;
     const bodyPath = bodyPathOf(loop);
@@ -2930,7 +2959,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       if (wide(c)) setBits(c, r);
       else set(c, r);
     });
-    emit(`br label %${head}`);
+    const stop = stopCarry(rec);
+    if (stop !== undefined) emit(`br i1 ${truthy(stop)}, label %${exit}, label %${head}`);
+    else emit(`br label %${head}`);
     block(exit);
     loop.outputs.forEach((v, i) => {
       const t = typed(v);
