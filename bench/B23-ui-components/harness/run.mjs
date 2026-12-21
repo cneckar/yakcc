@@ -5,7 +5,12 @@
 // and its cost.
 //
 //   node harness/run.mjs [--task <id>] [--reps 3] [--model claude-haiku-5-5] [--results results/plain]
-//                        [--max-dollars 30] [--work /tmp/b23-run]
+//                        [--max-dollars 30] [--work /tmp/b23-run] [--arm plain|shown]
+//
+// --arm shown (steward 12-21 12:55): only the tasks in shown/offers.json. The offered package is added to the
+// project's package.json, and a UserPromptSubmit hook in the project's .claude/settings.json adds the offer to
+// the request, as yakcc's prompt hook adds its cards. Nothing tells the session it must use it. Results go to
+// results/shown unless --results is given.
 //
 // Resumable: a (task, rep) row already in the results file is skipped. Sessions run one at a time.
 // Nothing under tasks.json, checks/, template/ or sources.json is read for writing.
@@ -31,7 +36,17 @@ const arg = (k, d) => {
 const MODEL = arg("model", "claude-haiku-5-5");
 const REPS = Number(arg("reps", "3"));
 const ONLY = arg("task", null);
-const RESULTS = join(BENCH, arg("results", "results/plain"));
+const ARM = arg("arm", "plain");
+if (!["plain", "shown", "installed"].includes(ARM)) throw new Error(`unknown arm ${ARM}`);
+// --arm installed (steward 12-21 16:00): the shown arm as specified. The offered package is installed in the
+// project (npm install) before the session starts and before the template commit; the card says so.
+const SHOWN = ARM === "shown" || ARM === "installed";
+const RESULTS = join(
+  BENCH,
+  arg("results", ARM === "shown" ? "results/shown" : ARM === "installed" ? "results/installed" : "results/plain"),
+);
+/** The shown arm's offers, fixed before its first session. */
+export const OFFERS = JSON.parse(readFileSync(join(BENCH, "shown", "offers.json"), "utf8")).offers;
 const MAX_DOLLARS = Number(arg("max-dollars", "30"));
 const WORK = arg("work", "/tmp/b23-run");
 
@@ -47,7 +62,7 @@ const TEMPLATE_DEPS = new Set([
 ]);
 
 const tasks = JSON.parse(readFileSync(join(BENCH, "tasks.json"), "utf8")).filter(
-  (t) => !ONLY || t.id === ONLY,
+  (t) => (!ONLY || t.id === ONLY) && (!SHOWN || OFFERS[t.id]),
 );
 if (tasks.length === 0) throw new Error(`no task ${ONLY}`);
 
@@ -143,6 +158,55 @@ function addedDeps(dir) {
   }
 }
 
+/** The text the shown arm's hook adds to the request: the shape of yakcc's prompt cards, one card. */
+export function offerText(o, installed = false) {
+  return [
+    installed
+      ? "A search of published components for this request found one that may do this. Its package is already installed in this project."
+      : "A search of published components for this request found one that may do this. Its package is already in this project's package.json.",
+    "",
+    `1. ${o.name} (${o.package}@${o.version})`,
+    o.description,
+    ...o.imports,
+  ].join("\n");
+}
+
+/** Whether the session's own source imports the offered package. */
+function usesOffer(dir, changed, o) {
+  return changed.some((p) => {
+    if (!/\.(t|j)sx?$/.test(p) || !existsSync(join(dir, p))) return false;
+    const src = readFileSync(join(dir, p), "utf8");
+    return (
+      src.includes(`"${o.package}"`) ||
+      src.includes(`"${o.package}/`) ||
+      src.includes(`'${o.package}`)
+    );
+  });
+}
+
+/**
+ * Net code lines the session leaves under src/, from its patch: added minus removed lines that are not blank
+ * and not only a comment, in .ts/.tsx/.js/.jsx files. Test files are counted apart. The same function is
+ * applied to both arms' rows.
+ */
+export function codeLines(patch) {
+  const out = { src: 0, test: 0 };
+  let file = null;
+  for (const l of patch.split("\n")) {
+    if (l.startsWith("diff --git ")) {
+      const m = l.match(/ b\/(.+)$/);
+      file = m?.[1].startsWith("src/") && /\.(t|j)sx?$/.test(m[1]) ? m[1] : null;
+      continue;
+    }
+    if (!file || l.startsWith("+++") || l.startsWith("---")) continue;
+    const sign = l[0] === "+" ? 1 : l[0] === "-" ? -1 : 0;
+    const body = l.slice(1).trim();
+    if (!sign || body === "" || /^(\/\/|\/\*|\*|\*\/)/.test(body)) continue;
+    out[/\.test\.|\/__tests__\//.test(file) ? "test" : "src"] += sign;
+  }
+  return out;
+}
+
 /** The task's committed check, run against the session's tree as the README says. */
 function check(task, dir) {
   mkdirSync(join(dir, "checks"), { recursive: true });
@@ -207,10 +271,44 @@ async function session(task, rep) {
   mkdirSync(WORK, { recursive: true });
   const dir = mkdtempSync(join(WORK, `${task.id}-${rep}-`));
   const mcp = `${dir}.mcp.json`;
-  const row = { task: task.id, rep, model: MODEL, arm: "plain" };
+  const row = { task: task.id, rep, model: MODEL, arm: ARM };
+  const offer = SHOWN ? OFFERS[task.id] : null;
   try {
     cpSync(join(BENCH, "template"), dir, { recursive: true });
     writeFileSync(mcp, JSON.stringify({ mcpServers: {} }));
+    if (offer) {
+      const pj = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+      pj.dependencies[offer.package] = offer.version;
+      writeFileSync(join(dir, "package.json"), `${JSON.stringify(pj, null, 2)}\n`);
+      if (ARM === "installed") {
+        const inst = spawnSync("npm", ["install", "--no-audit", "--no-fund", "--loglevel=error"], {
+          cwd: dir,
+          encoding: "utf8",
+          timeout: 15 * 60 * 1000,
+        });
+        if (inst.status !== 0 || !existsSync(join(dir, "node_modules", ...offer.package.split("/"))))
+          throw new Error(`template install failed: ${(inst.stderr || inst.stdout || "").slice(-500)}`);
+        row.installedBeforeSession = true;
+      }
+      const ctx = `${dir}.offer.json`;
+      writeFileSync(
+        ctx,
+        JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: "UserPromptSubmit",
+            additionalContext: offerText(offer, ARM === "installed"),
+          },
+        }),
+      );
+      mkdirSync(join(dir, ".claude"), { recursive: true });
+      writeFileSync(
+        join(dir, ".claude", "settings.json"),
+        JSON.stringify({
+          hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: `cat ${ctx}` }] }] },
+        }),
+      );
+      row.offer = offer;
+    }
     for (const a of [
       ["init", "-q"],
       ["add", "-A"],
@@ -253,6 +351,14 @@ async function session(task, rep) {
     // Steward 12-21 07:05: a session that brings in a component or headless library itself is recorded.
     row.selfLibrary = row.importedPackages.length > 0;
     row.targetWritten = existsSync(join(dir, "src", task.file));
+    row.codeLines = codeLines(patch);
+    if (offer) {
+      row.usedOffer = usesOffer(dir, changed, offer);
+      // The offered package is part of this arm's template, not a library the session brought in itself.
+      row.importedPackages = row.importedPackages.filter((p) => p !== offer.package);
+      row.addedDeps = row.addedDeps.filter((p) => p !== offer.package);
+      row.selfLibrary = row.importedPackages.length > 0;
+    }
     row.check = check(task, dir);
     row.pass = row.check.pass && row.targetWritten;
   } catch (e) {
@@ -261,6 +367,7 @@ async function session(task, rep) {
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(mcp, { force: true });
+    rmSync(`${dir}.offer.json`, { force: true });
   }
   return row;
 }

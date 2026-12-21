@@ -4146,7 +4146,11 @@ function markedFnAt(addr: string, sig: CSignature | undefined): string {
  * a raised function's own; a variadic one's fixed parameters. Undefined when not a function type.
  */
 function fnTypeSignature(spelled: string, method = false): CSignature | undefined {
-  const t = spelled.replace(/\(\s*(?:[\w:<>, ]+::)?\*\s*(?:const\s*)?\)/, "").trim();
+  // (Attributes are not the type: `void (void) __attribute__((noreturn))` takes no parameters.)
+  const t = spelled
+    .replace(/\s*__attribute__\(\((?:[^()]|\([^()]*\))*\)\)/g, "")
+    .replace(/\(\s*(?:[\w:<>, ]+::)?\*\s*(?:const\s*)?\)/, "")
+    .trim();
   const bare = t.replace(/\s*noexcept\b.*$/, "").replace(/(?:\s*(?:const|volatile|&&?))+\s*$/, "");
   const m = /\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$/.exec(bare);
   if (m === null) return undefined;

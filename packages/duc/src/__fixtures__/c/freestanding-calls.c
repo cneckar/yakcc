@@ -71,6 +71,18 @@ extern long long ext_scale(long long a, int k);
 extern unsigned char ext_low(unsigned x);
 long long call_external(long long a, int k) { return ext_scale(a, k) + ext_low((unsigned)k); }
 
+/* A function's address given to an external (atexit's, dl_iterate_phdr's callback): an address. */
+static int add_one(int x) { return x + 1; }
+extern int ext_apply(int (*f)(int), int x);
+int call_with_fn(int x) { return ext_apply(add_one, x) * 10 + ext_apply(thrice, x); }
+
 /* A variadic external: refused (its arguments' promotions are not lowered), and so its caller. */
 extern int ext_sum(int n, ...);
 int call_variadic(int a) { return ext_sum(2, a, a + 1); }
+
+/* An external that does not return: its attribute is not a parameter. */
+extern void ext_stop(void) __attribute__((noreturn));
+int call_noreturn(int x) {
+  if (x == 123457) ext_stop();
+  return x + 1;
+}

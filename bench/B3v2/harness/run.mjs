@@ -276,8 +276,12 @@ function prepare(task, dir, storeDir) {
 const NO_SEND = { YAKCC_COMMONS_URL: "http://127.0.0.1:9" };
 
 /** `yakcc init` for Claude Code in a prepared tree. */
-function initYakcc(dir) {
-  const init = spawnSync(shim, ["init", "--ide", "claude-code"], {
+function initYakcc(dir, { seed = true } = {}) {
+  // seed: false when the registry init writes is replaced next by a cached copy (installYakcc's
+  // shave-once and corpus paths). The seed only fills that registry, so skipping it leaves the session
+  // the same, and saves copying the ~0.5 GB corpus that then is thrown away (12-21: that copy filled
+  // the disk now and then, "seed failed: database or disk is full").
+  const init = spawnSync(shim, ["init", "--ide", "claude-code", ...(seed ? [] : ["--no-seed"])], {
     cwd: dir,
     encoding: "utf8",
     timeout: 20 * 60 * 1000,
@@ -402,7 +406,7 @@ function corpusRegistry(repo) {
 }
 
 function installYakcc(dir, task, { shaveOnce = false } = {}) {
-  const init = initYakcc(dir);
+  const init = initYakcc(dir, { seed: !(WITH_CORPUS || shaveOnce) });
   const registry = join(dir, ".yakcc", "registry.sqlite");
   let shave;
   if (WITH_CORPUS) {

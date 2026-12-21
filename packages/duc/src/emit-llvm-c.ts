@@ -2638,10 +2638,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (sig.spelled.includes("...")) throw new CLoweringError(`a variadic call (${sig.spelled})`);
     if (args.length !== sig.params.length)
       throw new CLoweringError(`a call of ${sig.spelled} with ${args.length} arguments`);
-    const ret = sig.ret === "void" ? { ty: "void", ext: "" } : C_ABI[sig.ret];
+    // (A function's address, kind `fn`, is an address at C's convention: given to the C library's
+    // `atexit` or `dl_iterate_phdr`, or returned by `signal`.)
+    const cAbi = (k: string) => C_ABI[k === "fn" ? "ptr" : k];
+    const ret = sig.ret === "void" ? { ty: "void", ext: "" } : cAbi(sig.ret);
     if (ret === undefined) throw new CLoweringError(`a C result of kind ${sig.ret}`);
     const xs = sig.params.map((k, i) => {
-      const abi = C_ABI[k];
+      const abi = cAbi(k);
       if (abi === undefined) throw new CLoweringError(`a C argument of kind ${k}`);
       const v = args[i] as ValueId;
       const t = typeOfValue(v);
@@ -2676,7 +2679,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     if (c.name !== undefined) {
       const head = sig.params
         .map((k) => {
-          const a = C_ABI[k] as { ty: string; ext: string };
+          const a = cAbi(k) as { ty: string; ext: string };
           return a.ext === "" ? a.ty : `${a.ty} ${a.ext}`;
         })
         .join(", ");

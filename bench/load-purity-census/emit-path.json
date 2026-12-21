@@ -102,11 +102,7 @@
     "package": "babel-plugin-transform-object-rest-spread@6.26.0",
     "dependencies": 4,
     "roots": 1,
-    "dependenciesShaved": [
-      "babel-plugin-syntax-object-rest-spread",
-      "babel-runtime",
-      "core-js"
-    ],
+    "dependenciesShaved": ["babel-plugin-syntax-object-rest-spread", "babel-runtime", "core-js"],
     "exports": "load, same",
     "call": {
       "name": "lib",
