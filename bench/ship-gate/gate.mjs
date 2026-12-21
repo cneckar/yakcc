@@ -2330,6 +2330,61 @@ const STEPS = [
     },
   },
   {
+    id: "emit-iife-module",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` (modules as statements) of a file that is one immediately called function (lodash's `(function () { … }.call(this))`): its definitions are roots, and the emitted root keeps only the statements it reads and returns what the package's does",
+    async run() {
+      const dir = join(project, "src-iife");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "iifepkg", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          ";(function () {",
+          "  var FACTOR = 3;",
+          "  var calls = 0;",
+          "  function scale(x) { calls++; return x * FACTOR; }",
+          "  function scaleAll(xs) { return xs.map(scale).join(','); }",
+          "  function count() { return calls; }",
+          "  module.exports = { scaleAll: scaleAll, count: count };",
+          "}.call(this));",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-iife", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "iifepkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib.js#scaleAll")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib.js#scaleAll" };
+      const out = join(project, "out-iife");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      if (text.includes("function count"))
+        return { ok: false, detail: "kept count, which scaleAll never reads" };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scaleAll([1, 2, 5]));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "3,6,15",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,

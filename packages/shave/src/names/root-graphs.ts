@@ -122,7 +122,7 @@ import { ducImplementationOf } from "../persist/atom-persist.js";
 import { specFromIntent } from "../persist/spec-from-intent.js";
 import { type PureNames, esPurity } from "./es-purity.js";
 import type { RootName } from "./root-names.js";
-import { umdFactoryModule } from "./umd.js";
+import { iifeModule, umdFactoryModule } from "./umd.js";
 
 /** A named definition, and its source text. */
 export interface NamedSource {
@@ -1739,7 +1739,7 @@ export function moduleImplementations(
   const soleFunctionImports = new Map<number, ReturnType<typeof esmBindings>["imports"]>();
   for (const file of modules) {
     // A UMD build is stored as the module CommonJS runs: its factory's body (#1832).
-    const umd = umdFactoryModule(file.source);
+    const umd = umdFactoryModule(file.source) ?? iifeModule(file.source);
     const m = umd !== undefined ? { ...file, source: umd } : file;
     let spec: ReturnType<typeof contractOf>;
     try {

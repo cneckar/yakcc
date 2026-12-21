@@ -196,7 +196,11 @@ What works today:
   `module.exports = factory()`) is stored as the module CommonJS runs: the factory's statements, its
   final `return x` as `module.exports = x`, so its names are the module's; a factory that reads its
   own `this` or `arguments`, returns elsewhere, or a wrapper that passes it anything, is stored as
-  written (#1832). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
+  written (#1832). A file that is one immediately called function of no parameters (hi-base32's
+  `(function () { … })()`, lodash's `(function () { … }.call(this))`) is stored, and its roots named, as the function's statements,
+  the wrapper blanked so each offset is the file's; one that reads its own `this`, `arguments` or
+  `new.target`, returns, or declares `require`, `module`, `__filename` or `__dirname` (or `exports`
+  where something names it before its declaration) is stored as written (#2128, `NAMES_VERSION` 8). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
   the binding of its value, `const compareSync = function …`, unless it reads its own `this`.
   `collectClosure`
   reads the records (#1651): each `require` a module atom makes resolves, through its record, to

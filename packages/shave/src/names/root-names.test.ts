@@ -276,6 +276,29 @@ describe("Babel's default export of an object literal (#2128, NAMES_VERSION 6)",
   });
 });
 
+describe("a file that is one immediately called function (#2128, NAMES_VERSION 8)", () => {
+  it("is named as its statements, at the file's offsets", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-iife-"));
+    const source = [
+      ";(function () {",
+      "  var FACTOR = 3;",
+      "  function scale(x) { return x * FACTOR; }",
+      "  function scaleAll(xs) { return xs.map(scale).join(','); }",
+      "  module.exports = { scaleAll: scaleAll };",
+      "}.call(this));",
+      "",
+    ].join("\n");
+    writeFileSync(join(dir, "lib.js"), source);
+    const names = namePackage(dir, [join(dir, "lib.js")], "p@1.0.0");
+    const root = names.find((n) => n.id === "lib.js#scaleAll");
+    expect(root?.exported).toBe(true);
+    expect(root?.closureKeys.some((k) => k.endsWith("#scale"))).toBe(true);
+    // Its source is the file's slice at its offsets, as the shave cuts it.
+    expect(source.slice(root?.offset, root?.end)).toMatch(/^function scaleAll\(xs\)/);
+    expect(root?.line).toBe(4);
+  });
+});
+
 describe("why an entry gives no root (#2128)", () => {
   it("it exports nothing: a polyfill", () => {
     expect(noRootReason('require("core-js/shim");\nrequire("regenerator-runtime");\n')).toMatch(

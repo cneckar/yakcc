@@ -34,6 +34,7 @@ import { readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { ts } from "ts-morph";
+import { iifeModule } from "./umd.js";
 
 /**
  * The version of the naming rules, stamped on every record. 3 (#1806): Node built-ins count as
@@ -46,9 +47,10 @@ import { ts } from "ts-morph";
  * default function` is, not `default`, which no binding can be (its root had no graph of its own);
  * and Babel's trailer `var _default = exports.default = loader` exports `loader`. 7 (#2128): Babel's
  * `exports.default = { … }` of plain data (a preset's `{ plugins: [...] }`) is a value named after
- * its file.
+ * its file. 8 (#2128): a file that is one immediately called function (lodash's `(function () { …
+ * }.call(this))`) is named as the module CommonJS runs, the function's statements.
  */
-export const NAMES_VERSION = 7;
+export const NAMES_VERSION = 8;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -219,8 +221,11 @@ const requireSpec = (n: ts.CallExpression): string => (n.arguments[0] as ts.Stri
 
 /** Parse one file: its top-level definitions, imports and exports. */
 function parseFile(absPath: string, file: string): ParsedFile {
-  const text = readFileSync(absPath, "utf8");
   const kind = /\.[cm]?tsx?$/.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+  // A file that is one immediately called function is read as its statements (#2128), the wrapper
+  // blanked: each offset and line is the file's, as a root's source is a slice of the file.
+  const raw = readFileSync(absPath, "utf8");
+  const text = (kind === ts.ScriptKind.JS ? iifeModule(raw) : undefined) ?? raw;
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true, kind);
   const defs = new Map<string, DefNode>();
   const imports = new Map<string, { spec: string; imported: string }>();
