@@ -2385,6 +2385,55 @@ const STEPS = [
     },
   },
   {
+    id: "emit-iife-params",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of a file that is one immediately called function whose parameter receives an argument (ipaddr.js's `(function (root) { … }(this))`): its definitions are roots, the parameter is bound to the argument, and the emitted root returns what the package's does",
+    async run() {
+      const dir = join(project, "src-iifep");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "iifep", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "(function (root) {",
+          "  'use strict';",
+          "  function scale(x) { return x * root.factor; }",
+          "  module.exports = { scale: scale };",
+          "}({ factor: 3 }));",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-iifep", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "iifep@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib.js#scale")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib.js#scale" };
+      const out = join(project, "out-iifep");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scale(2));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "6",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,

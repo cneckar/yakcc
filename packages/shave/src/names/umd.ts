@@ -159,6 +159,20 @@ export function umdFactoryModule(source: string): string | undefined {
  * and declares none of the names CommonJS's wrapper gives a module. Otherwise undefined.
  */
 export function iifeModule(source: string): string | undefined {
+  return iifeModuleMapped(source)?.text;
+}
+
+/**
+ * iifeModule, with how far the module's text is ahead of the file's (#2348): a function whose
+ * parameters receive arguments (ipaddr.js's `(function (root) { … }(this))`, utf8's `(…(typeof
+ * exports === 'undefined' ? this.utf8 = {} : exports))`) is its statements after a declaration of
+ * each parameter, bound to its argument as CommonJS evaluates it (a module's `this` is `exports`):
+ * `var root = exports;`. The declarations go on the file's first line, so every line of the module
+ * is the file's, and an offset in the module is the file's plus `delta`. An argument that holds a
+ * function or class, or reads `arguments` or `new.target`, more arguments than parameters, or a
+ * parameter that is not a plain name, is refused.
+ */
+export function iifeModuleMapped(source: string): { text: string; delta: number } | undefined {
   const sf = ts.createSourceFile("iife.js", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const statements = sf.statements.filter((s) => !ts.isEmptyStatement(s));
   const [only] = statements;
@@ -168,8 +182,7 @@ export function iifeModule(source: string): string | undefined {
   if (!ts.isCallExpression(call)) return undefined;
   const callee = unwrap(call.expression);
   let fn: ts.FunctionExpression | undefined;
-  if (isFunction(callee) && call.arguments.length === 0)
-    fn = unwrap(callee) as ts.FunctionExpression;
+  if (isFunction(callee)) fn = unwrap(callee) as ts.FunctionExpression;
   else if (
     ts.isPropertyAccessExpression(callee) &&
     callee.name.text === "call" &&
@@ -179,7 +192,36 @@ export function iifeModule(source: string): string | undefined {
   ) {
     fn = unwrap(callee.expression) as ts.FunctionExpression;
   }
-  if (fn === undefined || fn.parameters.length !== 0 || fn.asteriskToken) return undefined;
+  if (fn === undefined || fn.asteriskToken) return undefined;
+  // Each parameter a plain name, bound to its argument (or undefined); no argument past them.
+  const args = ts.isPropertyAccessExpression(callee) ? [] : [...call.arguments];
+  if (args.length > fn.parameters.length) return undefined;
+  const params: string[] = [];
+  for (const p of fn.parameters) {
+    if (!ts.isIdentifier(p.name) || p.initializer || p.dotDotDotToken) return undefined;
+    if (["require", "module", "__filename", "__dirname"].includes(p.name.text)) return undefined;
+    params.push(p.name.text);
+  }
+  const argText: string[] = [];
+  for (const a of args) {
+    let bad = false;
+    const edits: { from: number; to: number }[] = [];
+    const visit = (n: ts.Node): void => {
+      if (ts.isFunctionLike(n) || ts.isClassLike(n)) bad = true;
+      else if (ts.isIdentifier(n) && n.text === "arguments") bad = true;
+      else if (ts.isMetaProperty(n)) bad = true;
+      else if (n.kind === ts.SyntaxKind.ThisKeyword)
+        edits.push({ from: n.getStart(sf), to: n.end });
+      if (!bad) ts.forEachChild(n, visit);
+    };
+    visit(a);
+    if (bad) return undefined;
+    let t = source.slice(a.getStart(sf), a.end);
+    for (const e of edits.sort((x, y) => y.from - x.from))
+      t = `${t.slice(0, e.from - a.getStart(sf))}exports${t.slice(e.to - a.getStart(sf))}`;
+    if (/[\r\n\u2028\u2029]/.test(t)) return undefined;
+    argText.push(t);
+  }
   if (fn.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) return undefined;
   let refused = false;
   const visit = (n: ts.Node): void => {
@@ -229,7 +271,7 @@ export function iifeModule(source: string): string | undefined {
   if (declaredAt(new Set(["require", "module", "__filename", "__dirname"])).length > 0)
     return undefined;
   const exportsAt = declaredAt(new Set(["exports"]));
-  if (exportsAt.length > 0) {
+  if (exportsAt.length > 0 && !params.includes("exports")) {
     const first = Math.min(...exportsAt);
     let earlier = false;
     const visit = (n: ts.Node): void => {
@@ -252,7 +294,20 @@ export function iifeModule(source: string): string | undefined {
   const blank = (t: string) => t.replace(/[^\r\n\u2028\u2029]/g, " ");
   const from = fn.body.getStart(sf) + 1;
   const to = fn.body.end - 1;
-  return `${blank(source.slice(0, from))}${source.slice(from, to)}${blank(source.slice(to))}`;
+  const body = `${blank(source.slice(0, from))}${source.slice(from, to)}${blank(source.slice(to))}`;
+  if (params.length === 0) return { text: body, delta: 0 };
+  // The function's directive prologue is the module's: a `'use strict'` body stays strict.
+  const strict = fn.body.statements.some(
+    (st, i) =>
+      fn.body.statements
+        .slice(0, i + 1)
+        .every((x) => ts.isExpressionStatement(x) && ts.isStringLiteral(x.expression)) &&
+      ts.isExpressionStatement(st) &&
+      ts.isStringLiteral(st.expression) &&
+      st.expression.text === "use strict",
+  );
+  const head = `${strict ? "'use strict'; " : ""}${params.map((p, i) => `var ${p} = ${argText[i] ?? "undefined"};`).join(" ")} `;
+  return { text: `${head}${body}`, delta: head.length };
 }
 
 function bindsWrapperName(name: ts.BindingName, names: ReadonlySet<string>): boolean {

@@ -299,6 +299,26 @@ describe("a file that is one immediately called function (#2128, NAMES_VERSION 8
   });
 });
 
+describe("a file that is one immediately called function with parameters (#2348)", () => {
+  it("is named at the file's offsets", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-iife-params-"));
+    const source = [
+      "(function (root) {",
+      "  'use strict';",
+      "  function scale(x) { return x * 3; }",
+      "  const lib = { scale: scale };",
+      "  module.exports = lib;",
+      "}(this));",
+      "",
+    ].join("\n");
+    writeFileSync(join(dir, "lib.js"), source);
+    const names = namePackage(dir, [join(dir, "lib.js")], "p@1.0.0");
+    const root = names.find((n) => n.id === "lib.js#scale");
+    expect(source.slice(root?.offset, root?.end)).toMatch(/^function scale\(x\)/);
+    expect(root?.line).toBe(3);
+  });
+});
+
 describe("why an entry gives no root (#2128)", () => {
   it("it exports nothing: a polyfill", () => {
     expect(noRootReason('require("core-js/shim");\nrequire("regenerator-runtime");\n')).toMatch(
