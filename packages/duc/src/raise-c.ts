@@ -1077,7 +1077,11 @@ function threeWay(e: ClangNode): ClangNode {
 }
 
 /** The longest string V8 makes: a declaration's JSON longer than this is not read whole. */
-const STRING_LIMIT = 0x1fffffe8;
+const STRING_LIMIT =
+  // (YAKCC_RAISE_STRING_LIMIT: lower, for a test to reach what is past it with a small unit.)
+  Number(process.env.YAKCC_RAISE_STRING_LIMIT) > 0
+    ? Number(process.env.YAKCC_RAISE_STRING_LIMIT)
+    : 0x1fffffe8;
 
 /** The node standing for an initializer too long to read (see oversizedDecl). */
 const OVERSIZED_INIT = "YkOversizedInitializer";
@@ -10173,15 +10177,34 @@ function shaveUnit(
     args,
     clang,
   );
-  for (const f of symbolRoots)
-    roots.set(f, readDecl(indexed as UnitIndex, indexed?.byMangled.get(f) as IndexedDecl));
+  // A root whose tree is longer than a string (a lowered function of megabytes: clang's JSON is
+  // hundreds of times its text) is refused on its own, as a function the unit cannot raise; the
+  // unit's other functions are still raised (#2150: one of V8's atoms' module of 15,327 refused it
+  // whole).
+  const oversizedRoots = new Map<string, string>();
+  const readRoot = (name: string, d: IndexedDecl): ClangNode | undefined => {
+    try {
+      return readDecl(indexed as UnitIndex, d);
+    } catch (e) {
+      if (!(e instanceof RaiseCError) || !/longer than a string/.test(e.message)) throw e;
+      oversizedRoots.set(name, e.message);
+      return undefined;
+    }
+  };
+  for (const f of symbolRoots) {
+    const n = readRoot(f, indexed?.byMangled.get(f) as IndexedDecl);
+    if (n !== undefined) roots.set(f, n);
+  }
   if (indexed !== undefined)
     for (const [name, fn] of roots) {
       const m = (fn as { mangledName?: string }).mangledName;
       const def =
         (m !== undefined ? indexed.byMangled.get(m) : undefined) ??
         (indexed.byName.get(name) ?? []).find((d) => d.body && FUNCTION_KINDS.has(d.kind));
-      if (def !== undefined) roots.set(name, readDecl(indexed, def));
+      if (def === undefined) continue;
+      const n = readRoot(name, def);
+      if (n !== undefined) roots.set(name, n);
+      else roots.delete(name);
     }
   const dumps = new Map<string, ClangNode[]>();
   const found = new Map<string, ClangNode>(); // key -> declaration
@@ -13486,13 +13509,13 @@ function shaveUnit(
     }
     return k;
   };
-  const refused = new Map<string, string>();
+  const refused = new Map<string, string>(oversizedRoots);
   // A root asked for by a name or symbol no function of the unit has is refused, not dropped: a
   // shave of it otherwise reported nothing about it. (A base object's constructor or destructor,
   // `C2`/`D2`, is the symbol code generation emits; clang's tree names the complete object's.)
   for (const f of filters) {
     // (A name is clang's dump filter, which matches every function whose name contains it.)
-    if (found.has(f) || keyBySymbol.has(f)) continue;
+    if (found.has(f) || keyBySymbol.has(f) || oversizedRoots.has(f)) continue;
     const name = !/^_Z\w+$/.test(f);
     if (name && (!/^[A-Za-z_]\w*$/.test(f) || [...found.keys()].some((k) => k.includes(f))))
       continue;
@@ -16301,7 +16324,14 @@ export function createCSystem(
       case 9: // mmap(addr, length, prot, flags, fd, offset): anonymous only
         if (n(e) !== -1) return ENOSYS;
         // Whole pages, as the kernel maps them: mallocng uses a mapping's last page to its end.
-        return BigInt(leaves.__ykAlloc(Math.ceil(n(b) / 4096) * 4096, 4096));
+        // One larger than the host can give is ENOMEM, as the kernel answers: yk.c's collector
+        // asks for 64 GiB first and takes the first size that is mapped.
+        try {
+          return BigInt(leaves.__ykAlloc(Math.ceil(n(b) / 4096) * 4096, 4096));
+        } catch (err) {
+          if (err instanceof RangeError) return -12n;
+          throw err;
+        }
       case 11: // munmap: a whole region is freed; a part of one stays (nothing reads it again)
         return 0n;
       case 12: // brk: no break; malloc then maps
