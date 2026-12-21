@@ -1,6 +1,6 @@
 // Half-width of the 95% interval for 94 tasks, k sessions per arm, true ratio 1.
 // Task-level plain costs from run 2's plain rows (log scale); within-task SD of log$ 0.36 (run 2, 65 df).
-const fs = require("fs");
+const fs = require("node:fs");
 const rows = fs
   .readFileSync("results/run2/claude-haiku-5-5.jsonl", "utf8")
   .trim()
@@ -23,12 +23,12 @@ const q = (a, p) => {
   return b[Math.floor(p * (b.length - 1))];
 };
 for (const k of [2, 3]) {
-  const sumR = [],
-    geoR = [];
+  const sumR = [];
+  const geoR = [];
   for (let sim = 0; sim < 4000; sim++) {
-    let sp = 0,
-      sy = 0,
-      lg = 0;
+    let sp = 0;
+    let sy = 0;
+    let lg = 0;
     for (let t = 0; t < 94; t++) {
       const mu = base[Math.floor(rnd() * base.length)];
       const p = med(Array.from({ length: k }, () => Math.exp(mu + 0.36 * gauss())));
