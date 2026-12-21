@@ -5630,9 +5630,17 @@ function raiseBody(
         if (Number.isNaN(v)) throw new RaiseCError(`the floating literal ${e.value}`);
         return Object.is(v, -0) ? "-0" : String(v);
       }
-      case "StringLiteral":
-        // A string as an array's value (an initializer): its units, with the NUL.
-        return `[${cStringUnits(e.value ?? '""').values.join(", ")}]`;
+      case "StringLiteral": {
+        // A string as an array's value (an initializer): its units, with the NUL, as many as the
+        // array it initializes has (clang types it so, `const char[12]`): the rest zero, or the
+        // NUL left out of one it fills (`char s[3] = "abc"`), as C lays it out (#2263).
+        const units = cStringUnits(e.value ?? '""').values;
+        const n = /\[(\d+)\]$/.exec(e.type?.qualType ?? "")?.[1];
+        const length = n === undefined ? units.length : Number(n);
+        const laid = units.slice(0, length);
+        while (laid.length < length) laid.push(0);
+        return `[${laid.join(", ")}]`;
+      }
       case "CXXBoolLiteralExpr":
         return e.value === "true" || (e as { value?: unknown }).value === true ? "true" : "false";
       case "ImplicitValueInitExpr":
