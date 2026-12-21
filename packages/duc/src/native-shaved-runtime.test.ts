@@ -53,6 +53,11 @@ const PROGRAMS: readonly { src: string; calls: unknown[][] }[] = [
     src: "export function f(k) { const s = Symbol('x'); const t = (g) => { try { return String(g()); } catch (e) { return e.name + ': ' + e.message; } }; return [t(() => Number(s)), t(() => +s), t(() => Math.abs(s)), t(() => +{ valueOf() { return s; } }), t(() => BigInt.asIntN(s, 0n)), t(() => k * 2)]; }",
     calls: [[1], [2.5]],
   },
+  // An object's own @@toPrimitive that is not callable throws a TypeError; null and undefined fall back to valueOf.
+  {
+    src: "export function f(k) { const t = (g) => { try { return String(g()); } catch (e) { return e.name; } }; const o = (p) => ({ [Symbol.toPrimitive]: p, valueOf() { return 7; }, toString() { return 's'; } }); return [1, 'x', {}, null, undefined].map((p) => [t(() => +o(p)), t(() => `${o(p)}`), t(() => o(p) + k)].join(',')).concat([t(() => +o(() => 42)), t(() => `${o((h) => h)}`)]); }",
+    calls: [[1], [2.5]],
+  },
 ];
 
 describe.skipIf(!canRun("x86_64-linux"))("the native runtime shaved (#2153)", () => {

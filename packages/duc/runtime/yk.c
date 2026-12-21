@@ -1422,9 +1422,9 @@ static yk to_primitive_hint(yk v, int hint) {
   if (!is_object(v)) return v;
   yk_object *self = (yk_object *)PTR(v);
   {
-    /* Its own @@toPrimitive (one the program defines), called with the hint. */
-    yk f;
-    if (chain_get(v, well_known_symbol(10), &f) && is_closure(f = resolve_slot(f, v)) && !is_thunk(f)) {
+    yk f = YK_UNDEFINED; /* Its own @@toPrimitive (one the program defines), called with the hint. */
+    if (chain_get(v, well_known_symbol(10), &f) && !is_nullish(f = resolve_slot(f, v)) && !is_closure(f)) type_error("Symbol.toPrimitive is not a function");
+    if (is_closure(f) && !is_thunk(f)) {
       yk h = ascii(hint == 1 ? "string" : hint == 2 ? "number" : "default");
       yk r = call_value(f, v, 1, &h);
       if (is_reference(r)) type_error("Cannot convert object to primitive value");
