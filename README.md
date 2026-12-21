@@ -84,6 +84,35 @@ once. `yakcc init --local` sends nothing; `yakcc init --airgapped`, or `YAKCC_AI
 fetches nothing. See [docs/REGISTRY.md](docs/REGISTRY.md#the-commons) and
 [docs/INTEGRATION.md](docs/INTEGRATION.md#telemetry).
 
+## Why you can trust a reused atom
+
+An atom is not offered because it looks right. It is offered because it ran right, on your inputs.
+
+- **It says what it does.** Every atom has a contract: typed inputs and outputs, pre- and
+  postconditions, and its effects. The effects are derived from its code, not written by hand; an
+  empty list means it touches nothing outside its arguments.
+- **It carries its tests.** Every atom ships property tests (fast-check) as its evidence, and a
+  registry re-runs them before it calls the atom `conforming`.
+- **Its name is its content.** An atom's id is a hash of its code. The same id is always the same
+  bytes, and a registry recomputes the hash of everything it receives and refuses a mismatch.
+- **It is run on your examples before it is offered.** When your agent searches with example calls
+  from the task, candidates are run on them, in a separate context, before any is offered as a
+  match. One that fails an example is not offered. One that could not be run in time is shown as
+  not run, never as passing. A description can be wrong or planted; your own examples cannot.
+- **A stranger's word is labelled.** An atom from a peer that has not reproduced its own evidence is
+  marked `claimed` and ranked last.
+- **What lands in your project is readable.** The emitted TypeScript imports nothing, and is headed
+  with the atom's hashes, contract and verification status; it is recorded in `yakcc.lock.json`,
+  so a reviewer sees where each line came from.
+
+What this does not give you:
+
+- **A proof.** Property tests and your examples check behaviour on the inputs they try.
+  Machine-checked proofs are planned, not part of this release.
+- **Isolation.** Running a candidate on your examples is running code from the registry, in a
+  `node:vm` context inside the yakcc process. That context has no host globals and a time limit,
+  but it is not a security boundary.
+
 ## Principles
 
 1. **Content is identity.** An atom is named by the hash of what it is. There are no versions, no
