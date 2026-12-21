@@ -281,6 +281,12 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   integer (one carried as an `i64`, or a C integer of 64 bits made a number,
   `__ykBigToF64(__ykI64(i))`, whose number is the integer wherever it is below the length) is in
   the table where its `i64` is below the length, unsigned: one compare, no test of its being whole.
+- **More 64-bit integers are their `i64`.** `&`, `|` and `^` of two BigInts of one kind (or one
+  and a literal in its range), and `>>` by an amount not below zero (a literal, `BigInt(k)` of
+  one, or a `uint64_t`), are in that kind's range, so they are held as `i64`s as their operands
+  are; an element of a local array of `uint64_t` is one of the kind, and the array is `[n x i64]`.
+  fmod's mantissas, `(bx & M) | B` carried by its loop, are then 64-bit integers, not `i128`s.
+  `Math.clz32` of an integer counts its low 32 bits, and the count is an integer carried as one.
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
