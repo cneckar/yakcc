@@ -24,6 +24,7 @@
     "emit-require-in-root": "pass",
     "emit-babel-default": "pass",
     "shave-no-root-reason": "pass",
+    "shave-package-entry": "pass",
     "emit-babel-preset": "pass",
     "emit-cjs-arrows": "pass",
     "emit-var-exports": "pass",

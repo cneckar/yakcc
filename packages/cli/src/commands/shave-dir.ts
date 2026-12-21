@@ -58,19 +58,76 @@ export function collectShaveSources(root: string): { ts: string[]; py: string[] 
   // Node resolves a require to the file's real path; a package installed by pnpm, or linked, is
   // reached through a symlink, so a target is placed under `root` by its path from the real root.
   const realRoot = realOrSelf(root);
-  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-    for (const resolved of relativeTargets(file)) {
-      const rel = relative(realRoot, realOrSelf(resolved));
-      const target = join(root, rel);
-      if (held.has(target) || rel.startsWith("..") || NOT_SOURCE.test(rel)) continue;
-      if (!rel.split(sep).some((d) => BUILD_DIRS.has(d))) continue;
-      if (rel.split(sep).some((d) => SKIP_DIRS.has(d) && !BUILD_DIRS.has(d))) continue;
-      held.add(target);
-      extra.push(target);
-      queue.push(target);
-    }
-  }
+  const follow = (resolved: string): void => {
+    const rel = relative(realRoot, realOrSelf(resolved));
+    const target = join(root, rel);
+    if (held.has(target) || rel.startsWith("..") || NOT_SOURCE.test(rel)) return;
+    if (!rel.split(sep).some((d) => BUILD_DIRS.has(d))) return;
+    if (rel.split(sep).some((d) => SKIP_DIRS.has(d) && !BUILD_DIRS.has(d))) return;
+    held.add(target);
+    extra.push(target);
+    queue.push(target);
+  };
+  // The package's entry points are its code too (#2128): schema-utils ships `bin/` beside `dist/`,
+  // and its `main`, `dist/index.js`, is required by nothing under `bin/`, so a package requiring
+  // `schema-utils` found no module for it. A project whose own sources are TypeScript is read from
+  // them, its build output being those sources compiled; an installed package (under a
+  // `node_modules`) is read as Node loads it, though it ship its TypeScript too (ajv's `lib/`).
+  const installed = realRoot.split(sep).includes("node_modules");
+  if (installed || !own.ts.some((f) => /\.[cm]?tsx?$/.test(f)))
+    for (const entry of packageEntries(root)) follow(entry);
+  // An installed package with no `exports` lets any of its files be required by its path
+  // (`ajv/dist/standalone`, `caniuse-lite/dist/unpacker/region`): its whole build output is read.
+  if (installed && !hasExports(root))
+    for (const f of collectUnder(root, new Set([...SKIP_DIRS].filter((d) => !BUILD_DIRS.has(d))))
+      .ts)
+      follow(f);
+  for (let file = queue.shift(); file !== undefined; file = queue.shift())
+    for (const resolved of relativeTargets(file)) follow(resolved);
   return { ts: [...own.ts, ...extra].sort(), py: own.py };
+}
+
+/**
+ * The files a package's manifest names as what Node loads of it: its `main` (Node's `index.js`
+ * when it has none, as `require` of the directory gives) and each file its `exports` maps to, under
+ * any condition, except a pattern. Empty where the directory has no manifest.
+ */
+function packageEntries(root: string): string[] {
+  let manifest: { main?: unknown; exports?: unknown };
+  try {
+    manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as typeof manifest;
+  } catch {
+    return [];
+  }
+  const req = createRequire(join(root, "package.json"));
+  const out: string[] = [];
+  const add = (spec: string): void => {
+    if (spec.includes("*")) return;
+    try {
+      const target = req.resolve(spec.startsWith(".") ? spec : `./${spec}`);
+      if (TS_SOURCE.test(target)) out.push(target);
+    } catch {
+      // Not a file of the package.
+    }
+  };
+  add(typeof manifest.main === "string" ? manifest.main : "./");
+  const leaves = (v: unknown): void => {
+    if (typeof v === "string") add(v);
+    else if (Array.isArray(v)) for (const x of v) leaves(x);
+    else if (v !== null && typeof v === "object") for (const x of Object.values(v)) leaves(x);
+  };
+  leaves(manifest.exports);
+  return out;
+}
+
+/** Whether a package's manifest has an `exports` field (which closes its other files to `require`). */
+function hasExports(root: string): boolean {
+  try {
+    const m = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { exports?: unknown };
+    return m.exports !== undefined && m.exports !== null;
+  } catch {
+    return true;
+  }
 }
 
 /** A path's real path, or the path when it has none (it does not exist). */
