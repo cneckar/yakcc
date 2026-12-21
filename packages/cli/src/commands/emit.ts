@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * `yakcc emit <root>… --target <t> [-o <dir>] [--registry <p>] [--emit obj] [--native-target <t>]
- *   [--export <name>]… [--signature <name>=<in>,<in>:<out>]… [--improved] [--slice-members]`
+ *   [--export <name>]… [--signature <name>=<in>,<in>:<out>]… [--improved] [--slice-members] [--strict]`
  * (#1651): a registry root and its closure, or the union of several roots' as one library, emitted
  * to a backend: ts, llvm, native, wasm-gc, jvm, python, go or rust.
  *
@@ -14,6 +14,8 @@
  * with a hole fails with its holes, and a backend that cannot lower a construct refuses. The same
  * roots and target give the same bytes. `--slice-members` leaves out the class members the closure
  * cannot reach (DEC-EMIT-MEMBER-SLICE-001), opt-in until a recorded benchmark shows a task it moves.
+ * `--strict` (ts, #2348): the text `tsc --strict` accepts, each declaration it cannot type given
+ * `any` (strictTypeScript), or a refusal with the checker's error.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -25,7 +27,7 @@ import {
   graphSubstitutions,
   resolveGraphRoot,
 } from "@yakcc/compile";
-import { EMIT_TARGETS, type EmitTarget, emitClosure } from "@yakcc/duc";
+import { EMIT_TARGETS, type EmitTarget, emitClosure, strictTypeScript } from "@yakcc/duc";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
@@ -54,6 +56,7 @@ export async function emit(
         signature: { type: "string", multiple: true },
         improved: { type: "boolean" },
         "slice-members": { type: "boolean" },
+        strict: { type: "boolean" },
       },
       allowPositionals: true,
     });
@@ -71,6 +74,11 @@ export async function emit(
   const emitMode = parsed.values.emit as string | undefined;
   if (emitMode !== undefined && emitMode !== "obj") {
     logger.error(`error: --emit takes obj (got ${emitMode})`);
+    return 1;
+  }
+  const strict = parsed.values.strict === true;
+  if (strict && target !== "ts") {
+    logger.error(`error: --strict is for --target ts (got ${target})`);
     return 1;
   }
   if (parsed.positionals.length === 0) {
@@ -129,7 +137,15 @@ export async function emit(
       ...(nativeTarget !== undefined ? { nativeTarget } : {}),
       ...(emitMode === "obj" ? { emit: "obj" as const } : {}),
     });
-    for (const f of files) {
+    // Checked before anything is written: a refusal leaves no file behind.
+    const written = strict
+      ? files.map((f) =>
+          f.path.endsWith(".ts") && typeof f.contents === "string"
+            ? { ...f, contents: strictTypeScript(f.contents, f.path) }
+            : f,
+        )
+      : files;
+    for (const f of written) {
       const path = join(out, f.path);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, f.contents);

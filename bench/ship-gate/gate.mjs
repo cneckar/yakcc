@@ -524,6 +524,22 @@ export function otherKeys(o: { id: number; [k: string]: unknown }): string {
 }
 `;
 
+// A CommonJS module whose function reads module bindings and a caught value: what `tsc --strict`
+// cannot type without help (#2348).
+const SOURCE_STRICT = `var second = 1000;
+var minute = second * 60;
+function toMillis(text) {
+  try {
+    var n = parseFloat(text);
+    if (text.endsWith("m")) return n * minute;
+    return n * second;
+  } catch (e) {
+    return e.message;
+  }
+}
+module.exports = { toMillis };
+`;
+
 // A Babel module whose general path reads a table module that the bound path never reaches.
 const SOURCE_SPECIALIZE_SPLIT = `"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -1558,6 +1574,69 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "12 7 a,z:3",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-ts-strict",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc emit --target ts --strict` writes TypeScript that `tsc --strict` accepts (what the checker cannot type given `any`), with no import, the same bytes twice, and it runs",
+    async run() {
+      const dir = join(project, "src-strict");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "units.js"), SOURCE_STRICT);
+      const shaved = yakcc(["shave", "src-strict", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-strict", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "toMillis")?.graphRoot;
+      if (!root) return { ok: false, detail: "toMillis has no root" };
+      const texts = [];
+      for (const side of ["a", "b"]) {
+        const out = join(project, `out-strict-${side}`);
+        const emitted = yakcc(["emit", root, "--target", "ts", "--strict", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+        texts.push(readFileSync(join(out, "closure.ts"), "utf8"));
+      }
+      if (texts[0] !== texts[1]) return { ok: false, detail: "two emits of one root differ" };
+      if (/^import\s/m.test(texts[0]))
+        return { ok: false, detail: `imports ${/^import.*$/m.exec(texts[0])?.[0]}` };
+      // TypeScript's own checker, as the installed package has it, with every strict option.
+      const require = createRequire(join(project, "package.json"));
+      const { Project, ts } = require("ts-morph");
+      const checker = new Project({
+        useInMemoryFileSystem: true,
+        compilerOptions: {
+          strict: true,
+          target: ts.ScriptTarget.ES2022,
+          module: ts.ModuleKind.ES2022,
+          lib: ["lib.es2022.d.ts"],
+          noEmit: true,
+        },
+      });
+      const errors = checker
+        .createSourceFile("closure.ts", texts[0])
+        .getPreEmitDiagnostics()
+        .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error);
+      if (errors.length > 0)
+        return {
+          ok: false,
+          detail: `tsc --strict: ${errors.length} error(s), first TS${errors[0].getCode()}`,
+        };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(project, "out-strict-a", "closure.ts")}`)}); console.log(m.toMillis("2m"), m.toMillis("3"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "120000 3000",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },

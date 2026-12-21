@@ -26,7 +26,7 @@ All in `@yakcc/duc`.
 
 | Target | Entry point | Output | Run or link with | State |
 |---|---|---|---|---|
-| **TypeScript** | `emitTypeScript(graph, signature?)` | Source | Node, any TS toolchain | The reference lowering. Lift, emit, lift again gives the same identity. An emitted closure needs nothing but itself: the runtime primitives it calls (`__yakccTry…`, `__yakccObjectRest`) are written into it from `packages/duc/src/runtime.ts`, only those it uses (#2004, ship gate `emit-ts-runtime-primitives`). |
+| **TypeScript** | `emitTypeScript(graph, signature?)` | Source | Node, any TS toolchain | The reference lowering. Lift, emit, lift again gives the same identity. An emitted closure needs nothing but itself: the runtime primitives it calls (`__yakccTry…`, `__yakccObjectRest`) are written into it from `packages/duc/src/runtime.ts`, only those it uses (#2004, ship gate `emit-ts-runtime-primitives`). With `yakcc emit --strict` (`strictTypeScript`, #2348) the text is what `tsc --strict` accepts: each declaration the checker cannot type is written `any`, or the emit refuses (ship gate `emit-ts-strict`). |
 | **LLVM IR, typed** | `emitLlvm(graph, …)` | `.ll` | `llc` | Numbers and booleans only; unboxed. |
 | **LLVM IR, general** | `emitLlvmBoxed(graph, symbol)`, `emitNativeModules` | `.ll` | `llc`, then `clang` or `lld` | Whole programs; values are NaN-boxed 64-bit words. |
 | **Native object** | `compileObject(module, { target })` | `.o` (ELF, Mach-O, COFF) | Any standard linker | Byte-identical for the same graph and triple. |
@@ -149,7 +149,7 @@ What works today:
 - **A registry root and its closure, to any backend.** `yakcc emit <root>… --target <t>` (#1651):
 
   ```
-  yakcc emit <root> --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--emit obj] [--improved] [--slice-members]
+  yakcc emit <root> --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--emit obj] [--improved] [--slice-members] [--strict]
   ```
 
   With `--slice-members`, a class keeps only the members whose names the closure's reached code reads
