@@ -51,9 +51,13 @@ on:
   workflow_dispatch:          # manual trigger for ad-hoc runs
   push:
     branches: [main]          # also run on push to main to validate every merge
+  pull_request:               # and on a pull request that changes the walkthrough itself (#2346)
+    paths:
+      - .github/workflows/v0-release-smoke.yml
+      - bench/v0-release-smoke/**
 
 concurrency:
-  group: v0-release-smoke
+  group: v0-release-smoke-${{ github.ref }}
   cancel-in-progress: true    # safe to cancel — each run is an independent walkthrough
 
 jobs:
