@@ -280,8 +280,14 @@ function splitStatements(
             (list) =>
               (list.getFlags() & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0 &&
               !(Node.isVariableStatement(n) && list === n.getDeclarationList()) &&
+              // Inside any function (a function expression or an arrow included, which
+              // ts-morph's isFunctionLikeDeclaration leaves out), a `var` is that function's.
               list.getFirstAncestor(
-                (x) => Node.isFunctionLikeDeclaration(x) || Node.isClassStaticBlockDeclaration(x),
+                (x) =>
+                  Node.isFunctionLikeDeclaration(x) ||
+                  Node.isFunctionExpression(x) ||
+                  Node.isArrowFunction(x) ||
+                  Node.isClassStaticBlockDeclaration(x),
               ) === undefined,
           )
           .flatMap((list) => list.getDeclarations().map((d) => d.getName()));
