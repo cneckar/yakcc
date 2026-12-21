@@ -1637,16 +1637,17 @@ const STEPS = [
       if (texts[0] !== texts[1]) return { ok: false, detail: "two emits of one root differ" };
       if (/^import\s/m.test(texts[0]))
         return { ok: false, detail: `imports ${/^import.*$/m.exec(texts[0])?.[0]}` };
-      // TypeScript's own checker, as the installed package has it, with every strict option.
+      // TypeScript's own checker, as the installed package has it, with every strict option, for
+      // the ES2024 that `--strict` writes for (what Node 20 and later run).
       const require = createRequire(join(project, "package.json"));
       const { Project, ts } = require("ts-morph");
       const checker = new Project({
         useInMemoryFileSystem: true,
         compilerOptions: {
           strict: true,
-          target: ts.ScriptTarget.ES2022,
+          target: ts.ScriptTarget.ES2024,
           module: ts.ModuleKind.ES2022,
-          lib: ["lib.es2022.d.ts"],
+          lib: ["lib.es2024.d.ts"],
           noEmit: true,
         },
       });
