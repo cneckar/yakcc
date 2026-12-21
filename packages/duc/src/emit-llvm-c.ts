@@ -2981,8 +2981,88 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   const emitScope = (scope: string | undefined): void =>
     emitItems(planner.ordered(planner.itemsOf(scope)));
   const block = (name: string): void => void body.push(`${name}:`);
+  /** Whether a boolean is a condition's truth: the condition, or what it is C's truth of (`(x ? 1 : 0) !== 0`). */
+  const sameTruth = (x0: ValueId, c0: ValueId): boolean => {
+    const x = resolve(x0);
+    let c = resolve(c0);
+    for (let depth = 0; depth < 8; depth++) {
+      if (c === x) return true;
+      const p = producer.get(c);
+      const ps = (p?.inputs as ValueId[] | undefined)?.map(resolve) ?? [];
+      if (
+        p?.kind === "op" &&
+        p.label === "!==" &&
+        ps.length === 2 &&
+        intLiteral(ps[1] as ValueId) === 0n
+      )
+        c = ps[0] as ValueId;
+      else if (
+        p?.kind === "sel" &&
+        ps.length === 3 &&
+        intLiteral(ps[1] as ValueId) === 1n &&
+        intLiteral(ps[2] as ValueId) === 0n
+      )
+        c = ps[0] as ValueId;
+      else return false;
+    }
+    return false;
+  };
+  /** The operators a `&&`'s right operand may be made of to be computed where it is not read: none traps or writes. */
+  const PURE = new Set([
+    "===",
+    "!==",
+    "<",
+    "<=",
+    ">",
+    ">=",
+    "!",
+    "~",
+    "&",
+    "|",
+    "^",
+    "<<",
+    ">>",
+    ">>>",
+    "+",
+    "-",
+    "*",
+  ]);
   const emitBranch = (b: DucBranch): void => {
     const joins = g.nodes.filter((n) => owners.get(n.id)?.id === b.id);
+    // `a && b` or `a || b` of booleans, `b` a few comparisons and sums of values already made: a
+    // select of `b`, as clang makes it (`select a, b, false`), not a branch around `b` and a join.
+    // The optimizer folds a join of two compares into a select early, in the inverted form
+    // (`select (c == 32), false, (c != 9)`) that its chain of compares does not take, so the
+    // whitespace test `c != ' ' && c != '\t' && c != '\n' && c != '\r'` was half a switch and a
+    // frozen `and`; of selects it is one switch, as clang's.
+    if (joins.length === 1) {
+      const j = joins[0] as DucNode;
+      const o = j.outputs[0] as ValueId;
+      const and = sameTruth(j.inputs[2] as ValueId, b.cond);
+      const or = !and && sameTruth(j.inputs[1] as ValueId, b.cond);
+      const side = and ? "t" : "e";
+      const items = planner.itemsOf(sidePath(b, side));
+      const other = planner.itemsOf(sidePath(b, and ? "e" : "t"));
+      if (
+        (and || or) &&
+        types.get(o) === "i1" &&
+        other.length === 0 &&
+        items.length <= 6 &&
+        items.every(
+          (it) =>
+            it.kind === "node" &&
+            (it.node.kind === "literal-source" ||
+              (it.node.kind === "op" && PURE.has(it.node.label ?? "")) ||
+              (it.node.kind === "sel" && owners.get(it.node.id) === undefined)),
+        )
+      ) {
+        const c = truthy(b.cond);
+        emitScope(sidePath(b, side));
+        const v = operand(j.inputs[and ? 1 : 2] as ValueId, "i1");
+        set(o, op(and ? `select i1 ${c}, i1 ${v}, i1 false` : `select i1 ${c}, i1 true, i1 ${v}`));
+        return;
+      }
+    }
     const thenL = freshLabel("then");
     const elseL = freshLabel("else");
     const endL = freshLabel("end");
@@ -2996,7 +3076,12 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       for (const j of joins) {
         const o = j.outputs[0] as ValueId;
         const t = types.get(o) ?? "undef";
-        if (t !== "undef") copy(o, j.inputs[input] as ValueId, t);
+        if (t === "undef") continue;
+        // (Where the value is the condition's own truth, it is what the side says: a constant,
+        // so the next test of the join is a branch the optimizer threads.)
+        if (t === "i1" && sameTruth(j.inputs[input] as ValueId, b.cond))
+          set(o, side === "t" ? "true" : "false");
+        else copy(o, j.inputs[input] as ValueId, t);
       }
       emit(`br label %${endL}`);
     }

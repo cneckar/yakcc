@@ -216,3 +216,17 @@ unsigned first_of(int n) {
     if (o.keys[i] == (uint32_t)(n >> 3 & 7)) return i;
   return 99u;
 }
+// Whitespace skipped by a chain of `!=` joined by `&&`: each right operand a select of the
+// comparison, as clang makes it, so the chain is one switch.
+static const unsigned char spaces_of[8] = {' ', '\t', '\n', '\r', 'a', ' ', '\t', 'b'};
+unsigned skip_spaces(int n) {
+  unsigned char s[8];
+  for (int i = 0; i < 8; i++) s[i] = spaces_of[(n >> (i * 3)) & 7];
+  unsigned i = 0;
+  while (i < 8) {
+    unsigned c = s[i];
+    if (c != ' ' && c != '\t' && c != '\n' && c != '\r') break;
+    i++;
+  }
+  return i;
+}

@@ -259,6 +259,14 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   `c < n` for an unsigned 32-bit `n`, is `add nuw` of the counter: `c + 1` is at most 2^32 - 1, and
   the wrap is the identity. The optimizer sees the induction variable and the trip count, as it does
   for clang's `i++`.
+- **`a && b` of comparisons is a select, as clang makes it.** Where `b` is a few comparisons,
+  sums, shifts and bitwise operations of values already made (none traps or writes), it is
+  computed where it is not read and the `&&` is `select a, b, false` (`||`: `select a, true, b`),
+  not a branch around `b` and a join. The optimizer folds such a join into a select early, in the
+  inverted form (`select (c == 32), false, (c != 9)`) that its chain of compares does not take,
+  so `json_ws`'s test of four characters was half a switch and a frozen `and`; of selects it is one
+  switch and a bit test, as clang's. Where a join's value is the branch's own condition, the side
+  stores the constant it is there (`false` where `a` does not hold), so the next test threads.
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
