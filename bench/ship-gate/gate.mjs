@@ -1782,6 +1782,44 @@ const STEPS = [
     },
   },
   {
+    id: "shave-no-root-reason",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc shave` of a package whose entry exports no root says why (a bundler's bootstrap: one wrapper call) instead of counting nothing",
+    async run() {
+      const dir = join(project, "src-bundle");
+      mkdirSync(join(dir, "dist"), { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "bundled", version: "1.0.0", main: "dist/index.js" }),
+      );
+      writeFileSync(
+        join(dir, "dist", "index.js"),
+        [
+          "(() => {",
+          '  "use strict";',
+          "  var __modules__ = { a(m) { m.exports = function twice(n) { return n * 2; }; } };",
+          "  var cache = {};",
+          "  function load(id) { var m = cache[id] = { exports: {} }; __modules__[id](m); return m.exports; }",
+          '  module.exports = load("a");',
+          "})();",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-bundle", "--offline"], { timeout: 900_000 });
+      const line = shaved.out.split("\n").find((l) => l.includes("no exported root in"));
+      return {
+        ok:
+          shaved.code === 0 &&
+          line !== undefined &&
+          line.includes("dist/index.js") &&
+          line.includes("one call of a function written there"),
+        detail: line?.trim() ?? tail(shaved.out, 3),
+      };
+    },
+  },
+  {
     id: "emit-cjs-arrows",
     part: 2,
     issue: 2128,

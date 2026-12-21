@@ -294,6 +294,7 @@ export {
   NAMES_VERSION,
   NAME_FIELDS,
   namePackage,
+  noRootReason,
   renderName,
   words,
 } from "./names/root-names.js";

@@ -57,6 +57,9 @@ const { dependenciesOf: b10DependenciesOf, requireClosure } = await import(
 const { PURITY_RULES } = await import(
   pathToFileURL(join(REPO, "packages", "shave", "dist", "names", "root-graphs.js")).href
 );
+const { noRootReason } = await import(
+  pathToFileURL(join(REPO, "packages", "shave", "dist", "names", "root-names.js")).href
+);
 const { values } = parseArgs({
   options: {
     work: { type: "string" },
@@ -210,6 +213,11 @@ async function checkOne(p) {
   // = name`, with or without `module.exports = exports.default`; the catalog names an anonymous one
   // `default`), or the binding `module.exports = name` makes the package.
   const entrySource = readFileSync(join(pkgDir, p.entry), "utf8");
+  // An entry that exports nothing is used for what it does as it loads (a polyfill): there is no
+  // export to emit and call, so it is out of the emit path's scope, not a failure (the steward,
+  // 06:15 UTC 2026-12-21).
+  if (noRootReason(entrySource).startsWith("it exports nothing"))
+    return { ...row, verdict: "out of scope: the entry exports nothing; its use is its load" };
   const defaultName = /\bexports(?:\.default|\[["']default["']\])\s*=\s*([\w$]+)\s*;/.exec(
     entrySource,
   )?.[1];
@@ -217,7 +225,11 @@ async function checkOne(p) {
   const moduleName = /\bmodule\.exports\s*=\s*([\w$]+)\s*;/.exec(entrySource)?.[1];
   // A default export with no name of its own is named after its file (an `index` file after its
   // directory), as the shave names it (NAMES_VERSION 6).
-  const base = p.entry.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "";
+  const base =
+    p.entry
+      .split("/")
+      .pop()
+      ?.replace(/\.[^.]+$/, "") ?? "";
   const stemName = base !== "index" ? base : (p.entry.split("/").slice(-2, -1)[0] ?? base);
   const exposed = (name) =>
     pkg !== null && (typeof pkg === "object" || typeof pkg === "function") && name in pkg
