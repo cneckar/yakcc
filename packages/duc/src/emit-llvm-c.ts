@@ -1058,6 +1058,37 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     return writtenTables.has(root);
   };
   /**
+   * A written table's local array, its elements a number each (C's `yk *pieces[17]`, never
+   * constant data nor a grid's row): what may be in it, its literal's and every `[]=`'s values.
+   * An element read of it is an address where each of those is (or the null pointer), and an
+   * integer where each is, as a variable is. Null where a table is not one.
+   */
+  let tableValues: Map<ValueId, ValueId[]> | undefined;
+  const localTableAt = (array: ValueId): ValueId[] | null => {
+    if (tableValues === undefined) {
+      tableValues = new Map();
+      for (const n of g.nodes) {
+        if (n.label === "ArrayLiteral" && n.outputs[0] !== undefined) {
+          const root = resolve(n.outputs[0] as ValueId);
+          const vs = tableValues.get(root) ?? [];
+          vs.push(...(n.inputs as ValueId[]).map(resolve));
+          tableValues.set(root, vs);
+        } else if (n.label === "[]=") {
+          const root = rootOf(n.inputs[0] as ValueId);
+          if (root === null) continue;
+          const vs = tableValues.get(root) ?? [];
+          vs.push(resolve(n.inputs[2] as ValueId));
+          tableValues.set(root, vs);
+        }
+      }
+    }
+    if (rowOf(array) !== null) return null;
+    const root = rootOf(array);
+    if (root === null || !isWritten(root) || gridOf(root) !== null) return null;
+    if (producer.get(root)?.label !== "ArrayLiteral") return null;
+    return tableValues.get(root) ?? null;
+  };
+  /**
    * A table of tables (`[[a, b], [c, d]]`), read only: its rows' roots, each an array literal of
    * one length, never written. Null where it is not one.
    */
@@ -1427,6 +1458,10 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       derived.set(out, { how: lbl, from: ins });
     else if (n.kind === "op" && lbl === ",")
       derived.set(out, { how: "all", from: [ins[ins.length - 1] as ValueId] });
+    else if (n.kind === "op" && lbl === "ElementAccess") {
+      const from = localTableAt(ins[0] as ValueId);
+      if (from !== null) derived.set(out, { how: "all", from });
+    }
   }
   /** The numbers that are addresses: those a seed reaches, less those a source of is not one. */
   const addrs = new Set<ValueId>(seeds);
@@ -1586,6 +1621,8 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       intSeeds.add(out);
     else if (n.kind === "op" && lbl === "ElementAccess" && intTableAt(ins[0] as ValueId) !== null)
       intSeeds.add(out);
+    else if (n.kind === "op" && lbl === "ElementAccess" && localTableAt(ins[0] as ValueId) !== null)
+      intDerived.set(out, localTableAt(ins[0] as ValueId) as ValueId[]);
     else if (n.kind === "op" && (lbl === "+" || lbl === "-") && ins.length === 2) {
       if (bitsOfValue(out) <= 53) intDerived.set(out, ins);
     } else if (n.kind === "op" && lbl === "*" && ins.length === 2) {
@@ -1634,6 +1671,25 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   }
   /** The numbers that live as an `i64`: the addresses and the integers. */
   const wide = (v: ValueId): boolean => addrs.has(v) || ints.has(v);
+  /**
+   * The local tables held as `i64`s: those every element read of which is an address or an
+   * integer, as every value put in them is. An element is then a word, as C's array's, not a double
+   * made of one at each store and an address made of it at each read.
+   */
+  const wideTables = new Set<ValueId>();
+  {
+    const narrow = new Set<ValueId>();
+    for (const n of g.nodes) {
+      if (n.kind !== "op" || n.label !== "ElementAccess") continue;
+      const a = n.inputs[0] as ValueId;
+      if (localTableAt(a) === null) continue;
+      const root = rootOf(a) as ValueId;
+      const out = n.outputs[0] as ValueId | undefined;
+      if (out !== undefined && wide(out)) wideTables.add(root);
+      else narrow.add(root);
+    }
+    for (const r of narrow) wideTables.delete(r);
+  }
   /**
    * The 64-bit loads of a pointer (a load `__ykBigToAddr` makes an address): loaded as a `ptr`, as
    * clang loads a C pointer, not as an integer made one. The optimizer then knows the address came
@@ -1815,7 +1871,7 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     return name;
   };
   const tables = new Map<ValueId, string>();
-  const tableOf = (root: ValueId, t: T, length: number): string => {
+  const tableOf = (root: ValueId, t: T | "i64", length: number): string => {
     let name = tables.get(root);
     if (name === undefined) {
       name = `%a${tables.size}`;
@@ -1940,6 +1996,26 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     return "false";
   };
   const toInt32 = (x: string): string => op(`call i32 @__ykc_toint32(double ${x})`);
+  /**
+   * An index's `i64` where the number is known an integer: one carried as an `i64`, a literal, or
+   * a C integer of 64 bits made a number (`__ykBigToF64(__ykI64(i))`), whose number is the integer
+   * wherever it is below a table's length. Then an element is there where the `i64` is below the
+   * length, unsigned: no test of the number's being whole. Undefined where it is none of these.
+   */
+  const indexBits = (v0: ValueId): string | undefined => {
+    const v = resolve(v0);
+    if (integral(v)) return addressBits(v);
+    const from = wide(v) ? undefined : producer.get(v);
+    const ins = (from?.inputs as ValueId[] | undefined)?.map(resolve) ?? [];
+    if (
+      from?.kind === "op" &&
+      from.label === "CallExpression" &&
+      leafOf.get(ins[0] as ValueId) === "__ykBigToF64" &&
+      (bitsOfValue(ins[1] as ValueId) <= 64 || narrowOf(ins[1] as ValueId) === "zext")
+    )
+      return op(`trunc i128 ${operand(ins[1] as ValueId, "i128")} to i64`);
+    return undefined;
+  };
   /** A number known an integer (one carried as an `i64`, or an integer literal). */
   const integral = (v: ValueId): boolean => ints.has(resolve(v)) || intLiteral(v) !== undefined;
   /** ToInt32 of a number: of an integer, its low 32 bits, which is the same modulo 2^32. */
@@ -2620,8 +2696,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         const x = resolve(ins[1] as ValueId);
         let i: string;
         let within: string;
-        if (integral(x)) {
-          i = addressBits(x);
+        const known = indexBits(x);
+        if (known !== undefined) {
+          i = known;
           within = op(`icmp ult i64 ${i}, ${length}`);
         } else {
           const d = operand(x, "double");
@@ -2648,6 +2725,33 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
         if (items.every((x) => x !== undefined))
           tables.set(root, shared.constantTable(t, items as string[]));
       }
+      if (wideTables.has(root)) {
+        const ty = `[${length} x i64]`;
+        const words = tableOf(root, "i64", length);
+        if (lbl === "ArrayLiteral") {
+          ins.forEach((v, i) =>
+            emit(
+              `store i64 ${addressBits(v)}, ptr ${op(`getelementptr ${ty}, ptr ${words}, i64 0, i64 ${i}`)}`,
+            ),
+          );
+          return;
+        }
+        // (Past the end, a read is undefined, which no address and no integer is: C has none.)
+        let i = indexBits(ins[1] as ValueId);
+        let within: string;
+        if (i !== undefined) within = op(`icmp ult i64 ${i}, ${length}`);
+        else {
+          const x = operand(ins[1] as ValueId, "double");
+          i = op(`fptosi double ${x} to i64`);
+          const whole = op(`fcmp oeq double ${op(`sitofp i64 ${i} to double`)}, ${x}`);
+          within = op(`and i1 ${whole}, ${op(`icmp ult i64 ${i}, ${length}`)}`);
+        }
+        trapUnless(within);
+        const at = op(`getelementptr ${ty}, ptr ${words}, i64 0, i64 ${i}`);
+        if (lbl === "[]=") emit(`store i64 ${addressBits(ins[2] as ValueId)}, ptr ${at}`);
+        else setBits(out as ValueId, op(`load i64, ptr ${at}`));
+        return;
+      }
       const base = tableOf(root, t, length);
       if (lbl === "ArrayLiteral") {
         if (base.startsWith("@")) return;
@@ -2660,10 +2764,15 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       }
       // The index: an integer in the table, else no element (a read: undefined; a write: one
       // past the end, which C does not have).
-      const x = operand(ins[1] as ValueId, "double");
-      const i = op(`fptosi double ${x} to i64`);
-      const whole = op(`fcmp oeq double ${op(`sitofp i64 ${i} to double`)}, ${x}`);
-      const within = op(`and i1 ${whole}, ${op(`icmp ult i64 ${i}, ${length}`)}`);
+      let i = indexBits(ins[1] as ValueId);
+      let within: string;
+      if (i !== undefined) within = op(`icmp ult i64 ${i}, ${length}`);
+      else {
+        const x = operand(ins[1] as ValueId, "double");
+        i = op(`fptosi double ${x} to i64`);
+        const whole = op(`fcmp oeq double ${op(`sitofp i64 ${i} to double`)}, ${x}`);
+        within = op(`and i1 ${whole}, ${op(`icmp ult i64 ${i}, ${length}`)}`);
+      }
       const safe = op(`select i1 ${within}, i64 ${i}, i64 0`);
       const at = op(`getelementptr [${length} x ${t}], ptr ${base}, i64 0, i64 ${safe}`);
       if (lbl === "[]=") {
