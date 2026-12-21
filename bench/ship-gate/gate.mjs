@@ -30,6 +30,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -5620,17 +5621,27 @@ const STEPS = [
     part: 3,
     issue: 2153,
     needs: ["install"],
-    what: "`yakcc build --native --no-libc` links the runtime shaved, the default with no C library, and builds a program that runs and prints what Node prints",
+    what: "`yakcc build --native --no-libc` links the runtime as stored atoms, not reading the package's runtime/ (moved away for the step), and builds a program that runs and prints what Node prints",
     async run() {
       if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
         return { skipped: "llc and clang are not on the PATH" };
       }
       writeFileSync(join(project, "main.ts"), SOURCE_MAIN);
-      // runtime/yk.c raised by the packed package's C front end and lowered freestanding, in place
-      // of clang's compile of it: the default with no C library (#2153), no switch needed.
-      const r = yakcc(["build", "--native", "--no-libc", "main.ts", "-o", "main-shaved"], {
-        timeout: 600_000,
-      });
+      // The runtime is yk.c's stored atoms (src/atoms/runtime*.ts), lowered freestanding: the
+      // default with no C library (#2153 Step A). The packed package's runtime/ is moved away for
+      // the build, so a build that read it fails here.
+      const rt = join(project, "node_modules", "@yakcc", "cli", "runtime");
+      const away = `${rt}.away`;
+      if (!existsSync(rt)) return { ok: false, detail: "the packed package has no runtime/" };
+      renameSync(rt, away);
+      let r;
+      try {
+        r = yakcc(["build", "--native", "--no-libc", "main.ts", "-o", "main-shaved"], {
+          timeout: 600_000,
+        });
+      } finally {
+        renameSync(away, rt);
+      }
       if (r.code !== 0)
         return {
           ok: false,
