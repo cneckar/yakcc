@@ -2087,6 +2087,64 @@ const STEPS = [
     },
   },
   {
+    id: "emit-try-continue-switch",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function whose `catch` continues its loop from inside a `switch` case (minimatch's `case ']': try { RegExp(…) } catch (er) { …; continue }`): the emit is not refused for an opaque try, and the function returns what the package's does",
+    async run() {
+      const dir = join(project, "src-tcs");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "tcs", version: "1.0.0", main: "classes.js" }),
+      );
+      writeFileSync(
+        join(dir, "classes.js"),
+        [
+          "exports.classes = function classes(s) {",
+          "  var re = '';",
+          "  for (var i = 0; i < s.length; i++) {",
+          "    var c = s[i];",
+          "    switch (c) {",
+          "      case ']':",
+          "        try { RegExp('[' + s.slice(0, i) + ']'); } catch (er) { re += '!'; continue; }",
+          "        re += c;",
+          "        break;",
+          "      default:",
+          "        re += c;",
+          "    }",
+          "  }",
+          "  return re;",
+          "};",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-tcs", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "tcs@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "classes.js#classes")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root classes.js#classes" };
+      const out = join(project, "out-tcs");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(JSON.stringify([m.classes("z-a]x"), m.classes("ab]")]));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === '["z-a!x","ab]"]',
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,
