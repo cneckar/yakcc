@@ -193,10 +193,18 @@ What works today:
   specifier to the package's module; a catalog root's module-level names (constants, values a
   `require` binds) link to its own module's atom (DEC-SHAVE-MODULE-ATOMS-001), and so do the file's
   atoms' (#1657). A UMD build (one call of a wrapper that, under CommonJS, sets
-  `module.exports = factory()`) is stored as the module CommonJS runs: the factory's statements, its
-  final `return x` as `module.exports = x`, so its names are the module's; a factory that reads its
-  own `this` or `arguments`, returns elsewhere, or a wrapper that passes it anything, is stored as
-  written (#1832). A file that is one immediately called function of no parameters (hi-base32's
+  `module.exports = factory()`, rollup's that calls `factory(exports)`, or babel's that calls
+  `factory(exports, module)`) is stored, and since `NAMES_VERSION` 10 its roots named, as the
+  module CommonJS runs: the factory's statements, a final `return x` as `module.exports = x`, and
+  the factory's parameters bound to `exports` and `module`, the wrapper blanked
+  so each offset is the file's. The factory is the wrapper's one function argument (the others the
+  module's `this` or literals, as slugify's `('slugify', this, function () { … })`), and a use of it
+  in a branch no CommonJS module takes (the rejected side of `typeof exports === 'object' && typeof
+  module !== 'undefined'` and the like) does not count. A factory that reads its own `this` or
+  `arguments` or returns elsewhere, a wrapper that hands it anything but `exports` and `module` in
+  that order, a parameter the wrapper passes nothing, or a second call
+  where CommonJS runs (slugify's `module.exports['default'] = factory()`), is stored as written
+  (#1832, #2348). A file that is one immediately called function of no parameters (hi-base32's
   `(function () { … })()`, lodash's `(function () { … }.call(this))`) is stored, and its roots named, as the function's statements,
   the wrapper blanked so each offset is the file's; one that reads its own `this`, `arguments` or
   `new.target`, returns, or declares `require`, `module`, `__filename` or `__dirname` (or `exports`
