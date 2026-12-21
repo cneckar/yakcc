@@ -3,6 +3,7 @@
   "steps": {
     "install": "pass",
     "help": "pass",
+    "fresh-install-parity": "pass",
     "types": "pass",
     "usage-errors": "pass",
     "init": "pass",
