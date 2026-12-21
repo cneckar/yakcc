@@ -280,9 +280,9 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # duc-native-shaved — the native harness tests again, with the runtime shaved (#2153): runtime/yk.c
-  # raised by yakcc's C front end and lowered freestanding (YAKCC_SHAVED_RUNTIME=1), with no C library
-  # (YK_NOLIBC=1), the switch's one mode. The duc shards run them with clang's compile of it and
-  # the C library; this job with neither, so each native test runs both ways.
+  # raised by yakcc's C front end and lowered freestanding, the default with no C library (YK_NOLIBC=1)
+  # since the switch. The duc shards run them with clang's compile of it and the C library; this job
+  # with neither, so each native test runs both ways.
   # ---------------------------------------------------------------------------
   duc-native-shaved:
     name: duc native tests, with the runtime shaved
@@ -307,7 +307,6 @@ jobs:
       - env:
           NODE_OPTIONS: "--max-old-space-size=12288"
           YK_NOLIBC: "1"
-          YAKCC_SHAVED_RUNTIME: "1"
         # The files that use the native harness, one at a time.
         run: |
           files=$(cd packages/duc && grep -l -E "canRun|native-harness" src/*.test.ts | paste -sd, -)

@@ -78,7 +78,7 @@ arguments and `process.exitCode` the exit status (1 for an uncaught exception).
 |---|---|
 | `--target <name\|triple>` | Cross-compile. Cross targets link with `lld`, statically. |
 | `-o <path>` | Output path (default: the entry's base name) |
-| `--no-libc` | Linux targets: link no C library; the runtime uses system calls alone |
+| `--no-libc` | Linux targets: link no C library; the runtime uses system calls alone, and is shaved (below) |
 | `--root <dir>` | The directory module ids are relative to (default: current directory) |
 
 Needs `llc` and `clang` on the `PATH`; `opt` is used when present. LLVM's optimizations are run
@@ -94,7 +94,10 @@ non-moving mark-sweep collector, strings, objects, regular expressions
 This hand-written runtime is the main exception to "everything above the leaves is an atom", and
 it is being removed. Its functions are being replaced by atoms shaved from V8, musl and Node's own
 sources (`native-leaves.ts`, `native-system.ts`, `native-statics.ts`, `native-runtime-atoms.ts`),
-with [`duc/runtime-inventory-1516.md`](duc/runtime-inventory-1516.md) tracking what remains. The
+with [`duc/runtime-inventory-1516.md`](duc/runtime-inventory-1516.md) tracking what remains. With
+`--no-libc`, `yk.c` itself is not compiled by clang: yakcc's C front end raises it and the
+freestanding lowering compiles it (#2153), so no compiler but LLVM's back end is involved;
+`YAKCC_SHAVED_RUNTIME=0` uses clang's compile instead. The
 end state is a native program that is atoms over the [system leaves](LEAVES.md#system-3), with
 V8's own object model over the memory leaves
 ([DEC-DUC-V8-OBJECT-MODEL-001](decisions/DEC-DUC-V8-OBJECT-MODEL-001.md)).
