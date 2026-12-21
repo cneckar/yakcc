@@ -136,13 +136,19 @@ describe("links: an operation reference is linked to its atom's root", () => {
   });
 
   it("an atom's root commits to its callees' roots", () => {
-    // CORE-MATH's sin: its moderate and large-argument paths, and the C library's fma.
-    expect(atomCallees("sin")).toEqual(["cr_sin_large", "cr_sin_moderate", "feraiseexcept", "fma"]);
+    // CORE-MATH's sin: its moderate and large-argument paths, statics of its unit and keyed with
+    // its name (#2259), and the C library's fma.
+    expect(atomCallees("sin")).toEqual([
+      "cr_sin_large__sin",
+      "cr_sin_moderate__sin",
+      "feraiseexcept",
+      "fma",
+    ]);
     const links = packGraph(linkedAtomGraph("sin")).links;
     expect(links).toContainEqual({
       reason: "free-identifier",
-      symbol: "cr_sin_large",
-      spec: atomRoot("cr_sin_large"),
+      symbol: "cr_sin_large__sin",
+      spec: atomRoot("cr_sin_large__sin"),
     });
     // scalbn is libc's, linked to the atom shaved from musl.
     expect(atomCallees("fma")).toContain("scalbn");
