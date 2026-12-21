@@ -176,3 +176,19 @@ unsigned quotients(int a, int b) {
   int d = (b & 15) + 1;
   return (unsigned)(a / d) + (unsigned)(a % -(d + 1)) + (unsigned)(a / 7) * 3u;
 }
+// A decoder whose ASCII bytes take none of its nested conditionals' other arms (a UTF-8 lead
+// byte's length and mask), each conditional a branch the optimizer threads, as clang's.
+unsigned utf8_units(unsigned n) {
+  unsigned char p[8];
+  for (int i = 0; i < 8; i++) p[i] = (unsigned char)(n >> (i * 4)) | (i & 1 ? 0 : 0x80);
+  unsigned sum = 0;
+  for (unsigned i = 0; i < 8;) {
+    unsigned c = p[i];
+    int extra = c < 0x80 ? 0 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3;
+    c &= extra == 0 ? 0x7F : extra == 1 ? 0x1F : extra == 2 ? 0x0F : 0x07;
+    for (int k = 1; k <= extra && i + k < 8; k++) c = (c << 6) | (p[i + k] & 0x3F);
+    i += extra + 1;
+    sum = sum * 31u + c;
+  }
+  return sum;
+}

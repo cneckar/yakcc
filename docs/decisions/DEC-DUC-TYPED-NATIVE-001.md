@@ -244,6 +244,11 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   did not see the flag clear through the round that cleared it, and tested it again, with the
   conditions after it, in every round. B17 json: 1.1392G → 1.0979G instructions (the same
   output).
+- **A conditional is a branch to each of its values**, as clang makes C's `?:`, not a `select`.
+  The optimizer threads a later test of the value through the branches and makes a `select` of
+  what is left; through a `select` it computes every arm. In `yk_string_utf8` an ASCII byte's
+  length is 0, so its mask is 0x7F, so the unit is the byte: 13 instructions a byte, as clang's,
+  against 26. B17 json: 1.0979G → 1.0837G instructions (the same output).
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.

@@ -291,6 +291,9 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(fn("halves")).toMatch(/udiv i32/);
     expect(fn("quotients")).toMatch(/sdiv i64/);
     for (const name of ["halves", "quotients"]) expect(fn(name)).not.toMatch(/__ykc_toint32/);
+    // (A conditional's value is a branch to each, as clang's `?:`: the optimizer threads the
+    // decoder's ASCII bytes past the length's and the mask's other arms.)
+    expect(fn("utf8_units")).toMatch(/br i1 %\w+, label %st\d+, label %se\d+/);
     expect(fn("tables")).toMatch(/load i32, ptr/);
     expect(fn("tables")).not.toMatch(/(sitofp|fptosi|uitofp) \w+ %|alloca \[/);
     expect(d.calls).toBeGreaterThan(0);
