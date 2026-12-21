@@ -12,13 +12,5 @@ int ext_sum(int n, ...) {
   va_end(ap);
   return s;
 }
-double ext_avg(int n, ...) {
-  va_list ap;
-  va_start(ap, n);
-  double s = 0;
-  for (int i = 0; i < n; i++) s += va_arg(ap, double);
-  va_end(ap);
-  return n == 0 ? 0 : s / n;
-}
 #include <stdlib.h>
 void ext_stop(void) { abort(); }

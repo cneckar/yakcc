@@ -1026,9 +1026,6 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     const sig = fnAtOf.get(resolve(p.inputs[0] as ValueId));
     const addr = p.inputs[1];
     if (sig === undefined || addr === undefined) return undefined;
-    // (Through the C library function's own name, a variadic call's: the function itself.)
-    const named = externOf.get(resolve(addr));
-    if (named !== undefined) return { sig, name: named.name };
     return { sig, addr: resolve(addr) };
   };
   const literalOf = (v: ValueId): string | undefined => {
@@ -2638,20 +2635,15 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
   const cCall = (c: CCallee, args: readonly ValueId[], out: ValueId | undefined): void => {
     const { sig } = c;
     if (sig.method) throw new CLoweringError("a call of a method through a pointer");
-    // A variadic call: of a C library function, its arguments past the parameters of the kinds
-    // the raise recorded, at C's variadic convention (`call i32 (ptr, ...) @printf(..)`).
-    const variadic = sig.spelled.includes("...");
-    if (variadic && sig.extras === undefined)
-      throw new CLoweringError(`a variadic call (${sig.spelled})`);
-    const kinds = [...sig.params, ...(variadic ? (sig.extras ?? []) : [])];
-    if (args.length !== kinds.length)
+    if (sig.spelled.includes("...")) throw new CLoweringError(`a variadic call (${sig.spelled})`);
+    if (args.length !== sig.params.length)
       throw new CLoweringError(`a call of ${sig.spelled} with ${args.length} arguments`);
     // (A function's address, kind `fn`, is an address at C's convention: given to the C library's
     // `atexit` or `dl_iterate_phdr`, or returned by `signal`.)
     const cAbi = (k: string) => C_ABI[k === "fn" ? "ptr" : k];
     const ret = sig.ret === "void" ? { ty: "void", ext: "" } : cAbi(sig.ret);
     if (ret === undefined) throw new CLoweringError(`a C result of kind ${sig.ret}`);
-    const xs = kinds.map((k, i) => {
+    const xs = sig.params.map((k, i) => {
       const abi = cAbi(k);
       if (abi === undefined) throw new CLoweringError(`a C argument of kind ${k}`);
       const v = args[i] as ValueId;
@@ -2691,13 +2683,9 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
           return a.ext === "" ? a.ty : `${a.ty} ${a.ext}`;
         })
         .join(", ");
-      const params = variadic ? (head === "" ? "..." : `${head}, ...`) : head;
-      declare(`declare ${retAttr}${ret.ty} @"${c.name}"(${params})`);
-      // (A variadic call names the function's type: its parameters' types, no attributes.)
-      const types = sig.params.map((k) => (cAbi(k) as { ty: string }).ty).join(", ");
-      fn = variadic ? `(${types === "" ? "..." : `${types}, ...`}) @"${c.name}"` : `@"${c.name}"`;
-    } else if (variadic) throw new CLoweringError("a variadic call through a function pointer");
-    else fn = address(c.addr as ValueId);
+      declare(`declare ${retAttr}${ret.ty} @"${c.name}"(${head})`);
+      fn = `@"${c.name}"`;
+    } else fn = address(c.addr as ValueId);
     const call = `call ${retAttr}${ret.ty} ${fn}(${xs.join(", ")})`;
     if (ret.ty === "void") {
       emit(call);

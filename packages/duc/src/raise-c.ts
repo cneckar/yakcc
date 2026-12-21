@@ -3297,12 +3297,6 @@ export interface CSignature {
    * makes is a `this` a vector can call the method on, besides one of random bytes.
    */
   readonly made?: string;
-  /**
-   * At a call of a C library function that is variadic: the kinds of the arguments past its
-   * parameters, as C promotes them (`i32`, `u32`, `i64`, `u64`, `f64`, `ptr`), passed as arguments
-   * at C's variadic convention (#2153).
-   */
-  readonly extras?: readonly string[];
 }
 
 /** A record passed by value: what a call passes, and what is in it (see c-evidence). */
@@ -6653,6 +6647,10 @@ function raiseBody(
           return `(${to.prepare}${from.prepare}${vaCopy(to, from)})`;
         }
         const fixed = variadicParams(d.type?.qualType ?? "");
+        let callArgs = args;
+        let pack: string[] = [];
+        let area = "";
+        if (fixed !== undefined) ({ callArgs, pack, area } = packVariadic(fixed));
         const index = callOrder.get(e);
         const key = resolve({
           name,
@@ -6662,30 +6660,6 @@ function raiseBody(
           id: d.id,
         });
         const there = key === undefined ? outside(d.id) : undefined;
-        // A variadic function of the C library's (`snprintf`, `makecontext`): its arguments past
-        // its parameters are passed as C passes them, each of its promoted kind, recorded in this
-        // call's signature (a call through `__ykFnAt` of its name). The unit's own variadic
-        // functions take the packed list below, which their raised bodies read (VaModel).
-        if (fixed !== undefined && key === undefined && there === undefined) {
-          const declared = declSignature(d);
-          if (declared === undefined) throw new RaiseCError(`a call of ${name}, of no signature`);
-          const extras = kids.slice(1 + fixed).map((x) => {
-            const k = typeOf(x).k;
-            if (!["i32", "u32", "i64", "u64", "f64", "ptr"].includes(k))
-              throw new RaiseCError(`a variable argument of ${k}`);
-            return k;
-          });
-          externals.add(name);
-          noteExternal(name, declared);
-          return `${markedFnAt(ident(name), { ...declared, extras })}(${kids
-            .slice(1)
-            .map(argOf)
-            .join(", ")})`;
-        }
-        let callArgs = args;
-        let pack: string[] = [];
-        let area = "";
-        if (fixed !== undefined) ({ callArgs, pack, area } = packVariadic(fixed));
         const target = key ?? there ?? ident(name);
         if (key === undefined && there === undefined) {
           externals.add(name);

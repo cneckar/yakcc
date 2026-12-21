@@ -258,14 +258,8 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     const d = differential("calls", here("./__fixtures__/c/freestanding-calls.c"), [
       here("./__fixtures__/c/freestanding-calls-stub.c"),
     ]);
-    expect([...d.m.refused]).toEqual([]);
-    // A variadic external, called at C's variadic convention with its arguments as C promotes
-    // them; one that does not return, of no parameters (#2153).
-    expect(d.m.ir).toContain('declare i32 @"ext_sum"(i32, ...)');
-    expect(d.m.ir).toMatch(/call i32 \(i32, \.\.\.\) @"ext_sum"\(i32 2, i32 %\w+, i32 %\w+\)/);
-    expect(d.m.ir).toMatch(
-      /call double \(i32, \.\.\.\) @"ext_avg"\(i32 3, double %\w+, double %\w+, double /,
-    );
+    expect([...d.m.refused]).toEqual([["call_variadic", expect.stringMatching(/a variadic call/)]]);
+    // An external that does not return, of no parameters: its attribute is not one (#2153).
     expect(d.m.ir).toContain('declare void @"ext_stop"()');
     // Calls through a pointer, and the externals declared at their C types.
     expect(d.m.ir).toMatch(/call zeroext i8 %\w+\(i32 /);
@@ -278,11 +272,9 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     // What the program link supplies: the externals.
     expect(d.undefinedSymbols.split("\n").map((l) => l.trim())).toEqual([
       "U ext_apply",
-      "U ext_avg",
       "U ext_low",
       "U ext_scale",
       "U ext_stop",
-      "U ext_sum",
     ]);
   }, 120_000);
 
