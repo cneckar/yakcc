@@ -634,6 +634,26 @@ const SOURCE_VAR_EXPORTS = {
   ].join("\n"),
 };
 
+// A host's global object found as core-js's `_global.js` finds it (#2128): `window` is read only
+// where `typeof window` says it is there, which in Node it is not.
+const SOURCE_GLOBAL_ARM = {
+  "global.js": [
+    "module.exports = typeof window != 'undefined' && window.Math == Math",
+    "  ? window",
+    "  : typeof self != 'undefined' && self.Math == Math ? self : Function('return this')();",
+    "",
+  ].join("\n"),
+  "index.js": [
+    '"use strict";',
+    'var host = require("./global");',
+    "function hostMax(a, b) {",
+    "  return host.Math.max(a, b);",
+    "}",
+    "exports.hostMax = hostMax;",
+    "",
+  ].join("\n"),
+};
+
 const SOURCE_BABEL_ENTRY = {
   "lib/isA.js": BABEL_LIB("isA", 'return s === "a";'),
   // What the held-out census kept (#2128): the exports chain, `new Set` and `Object.keys` on
@@ -1926,6 +1946,128 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "5 undefined",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-arm-free-global",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function over a module that finds the host's global as core-js does (`typeof window != 'undefined' ? window : …`) reads `window` only on its own side of the conditional, and runs in Node",
+    async run() {
+      const dir = join(project, "src-globalarm");
+      mkdirSync(dir, { recursive: true });
+      for (const [f, text] of Object.entries(SOURCE_GLOBAL_ARM)) writeFileSync(join(dir, f), text);
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-globalarm", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-globalarm", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.name === "hostMax")?.graphRoot;
+      if (!root) return { ok: false, detail: "hostMax has no root" };
+      const out = join(project, "out-globalarm");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.hostMax(3, 9));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "9",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-require-in-iife",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function that reads a CommonJS module whose `require`s are inside an IIFE its top level calls (esutils' `utils.js`) links those requires, and the emitted module loads and runs",
+    async run() {
+      const dir = join(project, "src-iife");
+      mkdirSync(dir, { recursive: true });
+      const files = {
+        "package.json": JSON.stringify({ name: "iife", version: "1.0.0", main: "index.js" }),
+        "ast.js": "exports.isA = function isA(s) { return s === 'a'; };\n",
+        "utils.js": "(function () {\n  'use strict';\n  exports.ast = require('./ast');\n}());\n",
+        "index.js": "var utils = require('./utils');\nexports.check = function check(s) { return utils.ast.isA(s); };\n",
+      };
+      for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
+      const shaved = yakcc(["shave", "src-iife", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "iife@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "index.js#check")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root index.js#check" };
+      const out = join(project, "out-iife");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.check("a"), m.check("b"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-require-in-root",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a Babel plugin's default export whose function calls `require(…)` in its body (babel-plugin-transform-object-rest-spread's shape): the `require` is its module's, what it requires is linked, and the emitted function returns what the package's does",
+    async run() {
+      const dir = join(project, "src-reqroot");
+      mkdirSync(join(dir, "lib"), { recursive: true });
+      const files = {
+        "package.json": JSON.stringify({ name: "reqroot", version: "1.0.0", main: "lib/plugin.js" }),
+        "lib/syntax.js": '"use strict";\nmodule.exports = function syntax(n) { return n * 2; };\n',
+        "lib/plugin.js": [
+          '"use strict";',
+          "exports.__esModule = true;",
+          "exports.default = function (n) {",
+          '  return { inherits: typeof require("./syntax"), twice: require("./syntax")(n) };',
+          "};",
+          'module.exports = exports["default"];',
+          "",
+        ].join("\n"),
+      };
+      for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
+      const shaved = yakcc(["shave", "src-reqroot", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "reqroot@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib/plugin.js#plugin")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib/plugin.js#plugin" };
+      const out = join(project, "out-reqroot");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(JSON.stringify(m.plugin(21)));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === '{"inherits":"function","twice":42}',
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
@@ -5435,6 +5577,43 @@ const STEPS = [
       return {
         ok: native.code === 0 && native.out.trim() === "sum of squares 30",
         detail: `exit ${native.code}: ${native.out.trim().slice(0, 120)}`,
+      };
+    },
+  },
+  {
+    id: "build-native-shaved-stack",
+    part: 3,
+    issue: 2153,
+    needs: ["install"],
+    what: "a `yakcc build --native --no-libc` program's error stack names its frames' file, as with a C library (the shaved runtime keeps its frame pointers)",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      writeFileSync(
+        join(project, "stack.ts"),
+        [
+          'function inner(): string[] { return String(new Error("boom").stack).split("\\n"); }',
+          "console.log(JSON.stringify(inner()));",
+          "",
+        ].join("\n"),
+      );
+      const r = yakcc(["build", "--native", "--no-libc", "stack.ts", "-o", "stack-native"], {
+        timeout: 600_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 4) };
+      const native = run(join(project, "stack-native"), []);
+      let lines = [];
+      try {
+        lines = JSON.parse(native.out.trim());
+      } catch {}
+      return {
+        ok:
+          native.code === 0 &&
+          lines[0] === "Error: boom" &&
+          lines.length > 1 &&
+          lines.slice(1).every((l) => /^ {4}at .*stack\.ts$/.test(l)),
+        detail: `exit ${native.code}: ${native.out.trim().slice(0, 160)}`,
       };
     },
   },

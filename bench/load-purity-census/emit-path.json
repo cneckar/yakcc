@@ -84,8 +84,8 @@
   {
     "package": "eslint-plugin-jest@29.18.2",
     "dependencies": 20,
-    "verdict": "emit does not load",
-    "reason": "__dirname is not defined in ES module scope"
+    "verdict": "emit refused",
+    "reason": "error: the closure is not closed: 1 hole(s): require(<computed>) (unlinked, in 3e432d722610) |   hole: require(<computed>) in 4067c3bbf1752fa433006f53728aba14381f2383bc0261e781400b2beff3f6dc:3e432d722610ec81e988a101bbcecb31869817cb8d7e8fa44072fb1d20ad2428 (unlinked)"
   },
   {
     "package": "enzyme@3.11.0",

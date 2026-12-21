@@ -48,6 +48,26 @@ describe("emitting TypeScript from the graph (5A)", () => {
     );
     expect(graphIdentity(liftAtom(emitTypeScript(g)))).toBe(graphIdentity(g));
   });
+
+  it("a conditional's arm that reads a name the host may not define reads it only on its side (#2128)", () => {
+    // core-js's global: `window` is not defined under Node, so it may not be read before the test.
+    for (const source of [
+      "export function f(a: any, g: any) { return a ? window : g(); }",
+      "export function f(a: any, g: any) { return a ? g() : undeclaredHere; }",
+      "export function f() { return typeof window != 'undefined' && window.Math == Math ? window : typeof self != 'undefined' && self.Math == Math ? self : Function('return this')(); }",
+    ]) {
+      const g = liftAtom(source);
+      const code = emitTypeScript(g);
+      expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+      expect(() => run(code, [source.includes("undeclaredHere"), () => 7]), code).not.toThrow();
+    }
+    expect(
+      run(
+        emitTypeScript(liftAtom("export function f(a: any, g: any) { return a ? window : g(); }")),
+        [0, () => 7],
+      ),
+    ).toBe(7);
+  });
 });
 
 describe("a fragment that can return: its completion record (#1297)", () => {

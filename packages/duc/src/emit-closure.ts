@@ -292,6 +292,16 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
           `${a.name} reads ${n} from ${readModule(r)}, which is not a module of the closure`,
         );
       if (!("binding" in r)) continue;
+      // Its module's `require` (#2128): a function of a CommonJS module, defined outside it, calls
+      // the module's own. Only a loader has one to give; the other targets refuse it.
+      if (r.binding.name === "require" && !(moduleDeclares(m) ?? []).includes("require")) {
+        if (target !== "ts")
+          throw new ClosureEmitError(
+            target,
+            `${a.name} calls the require of ${r.binding.module}, which only a JavaScript host's loader gives`,
+          );
+        continue;
+      }
       if (!(moduleDeclares(m) ?? []).includes(r.binding.name))
         throw new ClosureEmitError(
           target,
@@ -976,13 +986,17 @@ function loaderText(
   // a top-level `return`): its own `var exports` is the loader's (wrapperDeclared).
   // A getter for each name read from outside the module (#1958): one nothing reads is not made.
   // A cell-held name is bound to its cell (withCells): its getter reads the cell's value (#2022).
-  const getters = names
-    .filter((n) => readable.has(n))
-    .map(
-      (n) =>
-        `${n}: { get: () => ${n === "default" ? "__yakccExportDefault" : n}${cells.has(n) ? ".value" : ""} }`,
-    )
-    .join(", ");
+  // Its `require`, where a function of it defined outside it calls it (#2128).
+  const givesRequire = readable.has("require");
+  const getters = [
+    ...names
+      .filter((n) => readable.has(n))
+      .map(
+        (n) =>
+          `${n}: { get: () => ${n === "default" ? "__yakccExportDefault" : n}${cells.has(n) ? ".value" : ""} }`,
+      ),
+    ...(givesRequire ? ["require: { get: () => require }"] : []),
+  ].join(", ");
   const bindings = getters.length > 0 ? [`Object.defineProperties(__yk_m.b, { ${getters} });`] : [];
   // An ES module (#1882): the modules it requests run first, in its order, then its imports read
   // what they export (each a binding that does not change once its module has run).
@@ -1001,6 +1015,7 @@ function loaderText(
   // Its `require`: the one shared function over its table (#1958), where it reads `require` free
   // (not `freeModule.require`, not in a string).
   const requiresTable =
+    givesRequire ||
     Object.keys(requires).length > 0 ||
     /(?<![.\w$])require\b/.test(text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""'));
   return [
@@ -1112,6 +1127,9 @@ function hoistedText(
   if (reserved !== undefined)
     throw new ClosureEmitError("ts", `${name} declares ${reserved}, a name the loader reserves`);
   const { text, declares } = wrapperDeclared(name, source, declared);
+  // Its `require` read from outside it (#2128): a block has none to give; its loader does.
+  if (readable.has("require"))
+    throw new ClosureEmitError("ts", `${name}'s require is called from outside it`);
   // Its code, its strings' contents left out (lodash's template source holds `"var __t"`).
   const code = text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
   // A `var` would be the file's, not the block's.

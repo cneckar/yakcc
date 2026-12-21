@@ -20,11 +20,14 @@
     "emit-exports-by-key": "pass",
     "emit-entry-import": "pass",
     "emit-babel-entry": "pass",
+    "emit-require-in-iife": "pass",
+    "emit-require-in-root": "pass",
     "emit-babel-default": "pass",
     "shave-no-root-reason": "pass",
     "emit-babel-preset": "pass",
     "emit-cjs-arrows": "pass",
     "emit-var-exports": "pass",
+    "emit-arm-free-global": "pass",
     "emit-refuses-dirname": "pass",
     "emit-class-members": "pass",
     "specialize-drops-unreached": "pass",
@@ -92,6 +95,7 @@
     "build-native": "pass",
     "build-native-recursion": "pass",
     "build-native-shaved": "pass",
+    "build-native-shaved-stack": "pass",
     "uninstall-clean": "pass"
   }
 }
