@@ -57,7 +57,7 @@ A unit discharges a statement when the statement has no effect with every rule o
 | `literal-call` | 0 | 0 | none | **removed** |
 | `pure-iife` | 0 | 0 | none | **removed** |
 
-Ten units fire in fewer than 2 of the 20 packages and are removed (the next pull request, with B10 rerun without them). Both units of #2258 are among them. Four stay.
+Ten units fire in fewer than 2 of the 20 packages and are removed from the shave, with B10 rerun without them (see the B10 README: validator ships 511 of 511 again). Both units of #2258 are among them. Four stay; `PURITY_RULES` names them, and `YAKCC_PURITY_OFF` still turns each off.
 
 ### Overall
 

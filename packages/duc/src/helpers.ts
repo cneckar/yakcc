@@ -69,9 +69,10 @@ const HELPERS: readonly HelperSource[] = [
     // `import * as m from "./m"` compiled: `m` itself when it is an ES module's exports, else a
     // fresh object (no prototype) holding `default: m` and m's own keys, an accessor copied as one.
     // It writes only that object, its WeakMap caches and its own binding (the same function again).
+    // Not an interop helper for load-time purity: the held-out census removed that rule, which
+    // fired in none of 20 packages B10 does not use (#2128).
     name: "_interopRequireWildcard",
     writes: [],
-    interop: true,
     run: (e, t) => {
       const m = e as Record<string, unknown> | null | undefined;
       if (!t && m && m.__esModule) return m;

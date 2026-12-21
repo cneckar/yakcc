@@ -564,27 +564,18 @@ const BABEL_LIB = (name, body, extra = "") =>
   ].join("\n");
 const SOURCE_BABEL_ENTRY = {
   "lib/isA.js": BABEL_LIB("isA", 'return s === "a";'),
+  // What the held-out census kept (#2128): the exports chain, `new Set` and `Object.keys` on
+  // literals. No effect at load: left out.
   "lib/isB.js": BABEL_LIB(
     "isB",
-    "return bTable[s] === true;",
-    "var bTable = exports.bTable = { b: true };\nvar extra = ['bb'];\nfor (var i = 0, k; i < extra.length; i++) { k = extra[i]; bTable[k] = true; }",
+    "return bTable[s] === true || bSet.has(s) || bKeys.length < 0;",
+    "var bTable = exports.bTable = { b: true };\nvar bSet = new Set(['bb']);\nvar bKeys = Object.keys(bTable);",
   ),
-  // validator's isSemVer and isCreditCard (cause E): a function of a clean module called on
-  // literals, and an IIFE filling a local array, at load; neither has an effect.
-  "lib/mre.js": BABEL_LIB(
-    "multilineRegexp",
-    "var s = parts.join(''); return new RegExp(s, flags);",
-  ).replace("function multilineRegexp(s)", "function multilineRegexp(parts, flags)"),
+  // A loop filling the module's own table at load: a form the census removed, so an effect, kept.
   "lib/isC.js": BABEL_LIB(
     "isC",
-    "return cRe.test(s) && cAll.length > 0;",
-    [
-      'var _mre = _interopRequireDefault(require("./mre"));',
-      "function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }",
-      "var cRe = (0, _mre.default)(['^c', '$']);",
-      "var cCards = { visa: /^4/, amex: /^3[47]/ };",
-      "var cAll = function () { var t = []; for (var p in cCards) { if (cCards.hasOwnProperty(p)) { t.push(cCards[p]); } } return t; }();",
-    ].join("\n"),
+    "return cTable[s] === true;",
+    "var cTable = { c: true };\nvar cMore = ['cc'];\nfor (var i = 0, k; i < cMore.length; i++) { k = cMore[i]; cTable[k] = true; }",
   ),
   "index.js": [
     '"use strict";',
@@ -594,7 +585,7 @@ const SOURCE_BABEL_ENTRY = {
     'var _isB = _interopRequireDefault(require("./lib/isB"));',
     'var _isC = _interopRequireDefault(require("./lib/isC"));',
     "function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }",
-    "var api = { isA: _isA.default, isB: _isB.default, isC: _isC.default, toString: toString };",
+    "var api = { isA: _isA.default, isB: _isB.default, isC: _isC.default };",
     "var _default = exports.default = api;",
     "module.exports = exports.default;",
     "module.exports.default = exports.default;",
@@ -1642,7 +1633,7 @@ const STEPS = [
     part: 2,
     issue: 2128,
     needs: ["init"],
-    what: "`yakcc emit` of a function that calls one function off a Babel-compiled package's default import (interop helpers, one object of every function, the `exports.default` trailer; modules stored as their statements) leaves out the other modules, and runs",
+    what: "`yakcc emit` of a function that calls one function off a Babel-compiled package's default import (the interop helper, one object of every function, the `exports.default` trailer; modules stored as their statements) leaves out a module whose load-time work the shave shows has no effect, keeps one whose load-time loop it does not, and runs",
     async run() {
       const dir = join(project, "src-bbl");
       for (const [f, text] of Object.entries(SOURCE_BABEL_ENTRY)) {
@@ -1664,9 +1655,9 @@ const STEPS = [
       const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
       if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
       const text = readFileSync(join(out, "closure.ts"), "utf8");
-      if (/bTable/.test(text)) return { ok: false, detail: "isB's module is still written" };
-      if (/cCards|multilineRegexp/.test(text))
-        return { ok: false, detail: "isC's load-time call or IIFE kept its modules" };
+      if (/bTable|bSet/.test(text)) return { ok: false, detail: "isB's module is still written" };
+      // A loop filling a table at load is a form the held-out census removed (#2128): it runs.
+      if (!/cTable/.test(text)) return { ok: false, detail: "isC's load-time loop was dropped" };
       const ran = run(process.execPath, [
         "--input-type=module",
         "-e",
@@ -1674,7 +1665,7 @@ const STEPS = [
       ]);
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "true false",
-        detail: `isB, isC left out; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+        detail: `isB left out, isC's load-time loop kept; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
       };
     },
   },
