@@ -2349,6 +2349,46 @@ const STEPS = [
     },
   },
   {
+    id: "shave-exports-reach",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc shave` of an installed package with `exports` reads only the files they reach (patterns over the files there, and what those require), not the stubs beside them (`@ant-design/icons`' shape)",
+    async run() {
+      const dir = join(project, "src-exreach", "node_modules", "iconsish");
+      const files = {
+        "package.json": JSON.stringify({
+          name: "iconsish",
+          version: "6.0.0",
+          main: "./lib/index.js",
+          exports: {
+            ".": { import: "./es/index.js", require: "./lib/index.js" },
+            "./*": { import: "./es/icons/*.js", require: "./lib/icons/*.js" },
+          },
+        }),
+        "lib/index.js": 'exports.A = require("./icons/A");\n',
+        "lib/icons/A.js": 'module.exports = require("../components/icon")("A");\n',
+        "lib/icons/B.js": 'module.exports = require("../components/icon")("B");\n',
+        "lib/components/icon.js": "module.exports = function icon(name) { return { name }; };\n",
+        "es/index.js": 'export { default as A } from "./icons/A.js";\n',
+        "es/icons/A.js": "export default { name: \"A\" };\n",
+        "A.js": 'module.exports = require("./lib/icons/A");\n',
+        "B.js": 'module.exports = require("./lib/icons/B");\n',
+      };
+      for (const [f, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), text);
+      }
+      const at = join("src-exreach", "node_modules", "iconsish");
+      const shaved = yakcc(["shave", at, "--offline"], { timeout: 900_000 });
+      const line = shaved.out.split("\n").find((l) => l.includes("files:"));
+      return {
+        ok: shaved.code === 0 && line !== undefined && /files: 6 TypeScript\/JavaScript/.test(line),
+        detail: line?.trim() ?? tail(shaved.out, 3),
+      };
+    },
+  },
+  {
     id: "emit-cjs-arrows",
     part: 2,
     issue: 2128,
