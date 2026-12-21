@@ -109,6 +109,7 @@
     "build-native-for-var": "pass",
     "build-native-shaved": "pass",
     "build-native-shaved-stack": "pass",
+    "build-native-shaved-libc": "pass",
     "uninstall-clean": "pass"
   }
 }

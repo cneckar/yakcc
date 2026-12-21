@@ -366,20 +366,27 @@ export function harness(
   work: string,
   target = "x86_64-linux",
   /**
-   * The runtime: shaved (yk.c raised and lowered freestanding, #2153; with no C library), or
-   * compiled by clang. By default it is shaved under YK_NOLIBC=1 (YAKCC_SHAVED_RUNTIME=0 compiles it).
+   * The runtime: shaved (yk.c raised and lowered freestanding, #2153; with no C library, or with
+   * `libc` the C library's), or compiled by clang. By default it is shaved under YK_NOLIBC=1, and
+   * with the C library where its stored set lowers (compileRuntime; YAKCC_SHAVED_RUNTIME=0 compiles
+   * it). `libc` links the C library whatever YK_NOLIBC says.
    */
-  runtime: { readonly shaved?: boolean } = {},
+  runtime: { readonly shaved?: boolean; readonly libc?: boolean } = {},
 ): (calls: readonly unknown[][]) => { results: unknown[]; stderr: string } {
   const t = targetOf(target);
   const dir = join(work, `h${built++}`);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "f.o"), compileObject(m, { target }));
-  const shaved = runtime.shaved ?? (process.env.YAKCC_SHAVED_RUNTIME !== "0" && NOLIBC);
-  const nolibc = NOLIBC || shaved;
+  const libc = runtime.libc === true;
+  const shaved = runtime.shaved ?? (!libc && process.env.YAKCC_SHAVED_RUNTIME !== "0" && NOLIBC);
+  const nolibc = !libc && (NOLIBC || shaved);
   writeFileSync(
     join(dir, "yk.o"),
-    compileRuntime({ target, cflags: [...t.cflags, ...(nolibc ? NOLIBC_CFLAGS : [])], shaved }),
+    compileRuntime({
+      target,
+      cflags: [...t.cflags, ...(nolibc ? NOLIBC_CFLAGS : [])],
+      ...(runtime.shaved !== undefined || nolibc ? { shaved } : {}),
+    }),
   );
   const n = m.params.length;
   writeFileSync(
