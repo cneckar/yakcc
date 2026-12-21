@@ -22,6 +22,7 @@ const TESTS = {
     "packages/duc/src/raise-c-zlib.test.ts",
     "packages/duc/src/atoms-libc.test.ts",
     "packages/duc/src/atoms-icu-case.test.ts",
+    "packages/duc/src/atoms-runtime.test.ts",
     "packages/duc/src/atoms-v8.test.ts",
   ],
   "packages/compile": ["packages/compile/src/emit-root.test.ts"],
@@ -64,7 +65,9 @@ test("a change to the lift, the canonical form or an emitter runs the shape test
 });
 
 test("the earlier watch rules still select their tests", () => {
+  // (And the runtime's stored atoms, what raising it gives: #2153 Step A.)
   assert.deepEqual(select(["packages/duc/runtime/yk.c"]), [
+    "packages/duc/src/atoms-runtime.test.ts",
     "packages/duc/src/runtime-inventory.test.ts",
   ]);
   for (const f of ["packages/duc/src/root.ts", "packages/duc/src/atoms/math-roots.ts"])
@@ -101,6 +104,7 @@ test("a change to the C front end runs the shaved libraries' text checks, not V8
   assert.deepEqual(select(["packages/duc/src/raise-c.ts"]), [
     "packages/duc/src/atoms-icu-case.test.ts",
     "packages/duc/src/atoms-libc.test.ts",
+    "packages/duc/src/atoms-runtime.test.ts",
   ]);
 });
 
