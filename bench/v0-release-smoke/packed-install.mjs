@@ -6,14 +6,25 @@
  *   1. `yakcc init --ide claude-code` writes a working MCP entry, and the prompt into the project;
  *   2. an MCP client, started exactly as that entry says, lists the `yakcc_*` tools;
  *   3. after `yakcc seed`, `yakcc_resolve` returns a seeded atom;
- *   4. `yakcc uninstall --purge` returns the project to its starting tree.
+ *   4. `yakcc --version` is the packed build's, and `roots` and `emit` run: a small file shaved
+ *      offline is listed as a root, and emits to TypeScript (#2346, exit criterion 1);
+ *   5. `yakcc uninstall --purge` returns the project to its starting tree.
  * Unlike smoke.mjs, a failure here exits 1: this is the gate the issue asks for.
  *
  * Expects `packages/cli` built for publishing (tsup, copy-seed-blocks, sync-publish-assets).
  * Usage: node bench/v0-release-smoke/packed-install.mjs
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -118,6 +129,38 @@ check(
   `${body.confidence_tier}, ${body.candidates?.length ?? 0} candidate(s)`,
 );
 await client.close();
+
+// Parity (#2346): the version is the build's; roots and emit run on what this install shaves.
+const packed = JSON.parse(
+  readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
+).version;
+const version = run("npx", ["yakcc", "--version"]).trim();
+check("yakcc --version is the packed build's", version === packed, `${version} (packed ${packed})`);
+mkdirSync(join(project, "src"));
+writeFileSync(
+  join(project, "src", "clamp.ts"),
+  "export function clamp(x: number, lo: number, hi: number): number {\n  return x < lo ? lo : x > hi ? hi : x;\n}\n",
+);
+run("npx", ["yakcc", "shave", "src", "--offline"]);
+const listed = run("npx", ["yakcc", "roots"])
+  .split("\n")
+  .find((l) => /^[0-9a-f]{12}\s.*\bclamp\(/.test(l));
+check("yakcc roots lists what was shaved", listed !== undefined, listed?.slice(0, 80) ?? "");
+const root = listed?.split(/\s/)[0] ?? "none";
+let emitted = "";
+try {
+  run("npx", ["yakcc", "emit", root, "--target", "ts", "-o", "emitted"]);
+  emitted = readFileSync(join(project, "emitted", "closure.ts"), "utf8");
+} catch (e) {
+  emitted = String(e.stderr ?? e.message);
+}
+check(
+  "yakcc emit writes the root as TypeScript",
+  /export function clamp\(/.test(emitted),
+  emitted.split("\n")[0].slice(0, 80),
+);
+for (const made of ["src", "emitted"])
+  if (existsSync(join(project, made))) rmSync(join(project, made), { recursive: true });
 
 run("npx", ["yakcc", "uninstall", "--purge"]);
 const after = tree();

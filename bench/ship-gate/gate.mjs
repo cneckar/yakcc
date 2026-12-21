@@ -1115,6 +1115,34 @@ const STEPS = [
     },
   },
   {
+    id: "fresh-install-parity",
+    part: "all",
+    issue: 2346,
+    needs: ["install"],
+    what: "`yakcc --version` is the packed build's, and `--help` names the commands a fresh install must have",
+    async run() {
+      const packed = JSON.parse(
+        readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
+      ).version;
+      const v = yakcc(["--version"]);
+      const help = yakcc(["--help"]).out;
+      // Release exit criterion 1 (#2345): init, mcp, emit and roots, on every fresh install.
+      const missing = ["init", "mcp", "emit", "roots", "query"].filter(
+        (c) => !new RegExp(`^\\s+${c}\\b`, "m").test(help),
+      );
+      const version = v.out.trim();
+      return {
+        ok: v.code === 0 && version === packed && missing.length === 0,
+        detail: [
+          `--version ${version} (packed ${packed})`,
+          missing.length
+            ? `--help lacks: ${missing.join(", ")}`
+            : "init, mcp, emit, roots, query listed",
+        ].join("; "),
+      };
+    },
+  },
+  {
     id: "types",
     part: "all",
     issue: 1128,
@@ -2221,7 +2249,8 @@ const STEPS = [
         "package.json": JSON.stringify({ name: "iife", version: "1.0.0", main: "index.js" }),
         "ast.js": "exports.isA = function isA(s) { return s === 'a'; };\n",
         "utils.js": "(function () {\n  'use strict';\n  exports.ast = require('./ast');\n}());\n",
-        "index.js": "var utils = require('./utils');\nexports.check = function check(s) { return utils.ast.isA(s); };\n",
+        "index.js":
+          "var utils = require('./utils');\nexports.check = function check(s) { return utils.ast.isA(s); };\n",
       };
       for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
       const shaved = yakcc(["shave", "src-iife", "--offline"], { timeout: 900_000 });
@@ -2258,7 +2287,11 @@ const STEPS = [
       const dir = join(project, "src-reqroot");
       mkdirSync(join(dir, "lib"), { recursive: true });
       const files = {
-        "package.json": JSON.stringify({ name: "reqroot", version: "1.0.0", main: "lib/plugin.js" }),
+        "package.json": JSON.stringify({
+          name: "reqroot",
+          version: "1.0.0",
+          main: "lib/plugin.js",
+        }),
         "lib/syntax.js": '"use strict";\nmodule.exports = function syntax(n) { return n * 2; };\n',
         "lib/plugin.js": [
           '"use strict";',
@@ -2396,7 +2429,8 @@ const STEPS = [
       const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
       if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
       const text = readFileSync(join(out, "closure.ts"), "utf8");
-      if (!/super\.m\(/.test(text)) return { ok: false, detail: "no super.m( in the emitted closure" };
+      if (!/super\.m\(/.test(text))
+        return { ok: false, detail: "no super.m( in the emitted closure" };
       const ran = run(process.execPath, [
         "--input-type=module",
         "-e",
@@ -2472,7 +2506,7 @@ const STEPS = [
         "lib/icons/B.js": 'module.exports = require("../components/icon")("B");\n',
         "lib/components/icon.js": "module.exports = function icon(name) { return { name }; };\n",
         "es/index.js": 'export { default as A } from "./icons/A.js";\n',
-        "es/icons/A.js": "export default { name: \"A\" };\n",
+        "es/icons/A.js": 'export default { name: "A" };\n',
         "A.js": 'module.exports = require("./lib/icons/A");\n',
         "B.js": 'module.exports = require("./lib/icons/B");\n',
       };
@@ -5939,7 +5973,7 @@ const STEPS = [
       const applied = yakcc(["improve", "--apply"], { cwd: dir, timeout: 600_000 });
       if (
         applied.code !== 0 ||
-        !/^took [0-9a-f]{12} → [0-9a-f]{12}  fix \(finding/m.test(applied.out)
+        !/^took [0-9a-f]{12} → [0-9a-f]{12} {2}fix \(finding/m.test(applied.out)
       )
         return { ok: false, detail: `apply: ${tail(applied.out, 2)}` };
       const b2 = yakcc(["build"], { cwd: dir, timeout: 600_000 });
@@ -6329,12 +6363,14 @@ function shardOf(spec) {
     return t;
   };
   // best[k][j]: the least longest shard of the first j steps in k slices, and where the last begins.
-  const best = [ids.map((_, j) => (j === 0 ? { t: 0, from: 0 } : { t: Infinity, from: 0 }))];
-  best[0].push({ t: Infinity, from: 0 });
+  const best = [
+    ids.map((_, j) => (j === 0 ? { t: 0, from: 0 } : { t: Number.POSITIVE_INFINITY, from: 0 })),
+  ];
+  best[0].push({ t: Number.POSITIVE_INFINITY, from: 0 });
   for (let k = 1; k <= n; k++) {
     const row = [];
     for (let j = 0; j <= ids.length; j++) {
-      let pick = { t: Infinity, from: 0 };
+      let pick = { t: Number.POSITIVE_INFINITY, from: 0 };
       for (let f = k - 1; f < j; f++) {
         const t = Math.max(best[k - 1][f].t, cost(f, j));
         if (t < pick.t) pick = { t, from: f };

@@ -1,6 +1,7 @@
 {
   "install": 19,
   "help": 1,
+  "fresh-install-parity": 1,
   "types": 5,
   "usage-errors": 2,
   "init": 44,
