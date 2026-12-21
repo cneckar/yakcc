@@ -82,6 +82,9 @@ describe("strictTypeScript (#2348)", () => {
       // A call short of arguments, and a loop over values the checker cannot type.
       "function f(a) { function g(x, y) { return [x, y]; } return g(a); }\n",
       "function f(o) { let s; s = o.items; let n = 0; for (const x of s) { n += x.size; } return n; }\n",
+      // Functions their own return expressions reach, whose return type the checker cannot infer.
+      "function f(n) { function z(t) { return t.next ? z(t.next) : t; } return z(n); }\n",
+      "function f(n) { const z = (t) => (t.next ? z(t.next) : t); return z(n); }\n",
     ]) {
       const out = strictTypeScript(text);
       // Checked as in a Node project, where Node's types declare its globals.

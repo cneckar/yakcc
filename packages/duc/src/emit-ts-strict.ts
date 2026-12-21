@@ -256,6 +256,25 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
           continue;
         }
       }
+      // A function its own return expressions reach (recursion), whose return type the checker
+      // cannot infer: its return is annotated `any`, after its parameters' parentheses (the
+      // emitter writes an arrow's parameters in parentheses too).
+      if ((d.getCode() === 7023 || d.getCode() === 7024) && node !== undefined) {
+        const isFn = (a: Node) =>
+          Node.isFunctionDeclaration(a) ||
+          Node.isFunctionExpression(a) ||
+          Node.isArrowFunction(a) ||
+          Node.isMethodDeclaration(a);
+        const fn = isFn(node) ? node : node.getFirstAncestor(isFn);
+        const close = fn?.getFirstChildByKind(ts.SyntaxKind.CloseParenToken);
+        const returns = (
+          fn as unknown as { getReturnTypeNode(): Node | undefined } | undefined
+        )?.getReturnTypeNode();
+        if (fn !== undefined && close !== undefined && returns === undefined) {
+          edits.push({ pos: close.getEnd(), text: ": any" });
+          continue;
+        }
+      }
       // A call passing fewer arguments than the function names (JavaScript gives the rest
       // `undefined`): those parameters are marked optional.
       if ((d.getCode() === 2554 || d.getCode() === 2555) && node !== undefined) {
