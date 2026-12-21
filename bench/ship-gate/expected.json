@@ -26,6 +26,7 @@
     "emit-finally-continue": "pass",
     "emit-require-json-noext": "pass",
     "emit-names-missing-package": "pass",
+    "emit-loop-body-var": "pass",
     "emit-nested-var-read": "pass",
     "emit-super-in-try": "pass",
     "emit-babel-default": "pass",
