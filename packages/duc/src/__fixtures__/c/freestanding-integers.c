@@ -238,3 +238,13 @@ unsigned addr_number(int n) {
   double c = (double)((uint64_t)(unsigned)n * 0x9E3779B97F4A7C15ull);
   return (unsigned)(a - (double)(uintptr_t)cells) + (unsigned)(c / 1e12);
 }
+// A local array of pointers, written in a loop and read by a 64-bit counter: an array of words,
+// each element read an address, indexed by one unsigned compare with its length.
+unsigned pointer_table(int n) {
+  static const char words[] = "abcdefghij";
+  const char *pieces[6];
+  for (int i = 0; i < 6; i++) pieces[i] = words + ((i * n) & 7);
+  unsigned s = 0;
+  for (uint64_t i = 0; i < (uint64_t)(n & 3) + 3u; i++) s = s * 31u + (unsigned char)pieces[i][1];
+  return s;
+}

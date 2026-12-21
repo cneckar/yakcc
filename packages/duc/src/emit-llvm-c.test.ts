@@ -307,6 +307,10 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
     expect(fn("first_of")).toMatch(/add nuw nsw i64 %\w+, 1\n/);
     // (`a && b` of comparisons is a select of `b`, as clang's, not a branch around it and a join.)
     expect(fn("skip_spaces")).toMatch(/select i1 %\w+, i1 %\w+, i1 false/);
+    // (A local array of pointers is one of words, indexed by one unsigned compare: no double made
+    // of an address, no test of an index's being whole.)
+    expect(fn("pointer_table")).toMatch(/alloca \[6 x i64\]/);
+    expect(fn("pointer_table")).not.toMatch(/fcmp oeq/);
     // (A uint64_t made a number is `uitofp`, not a 128-bit integer's software conversion.)
     expect(fn("addr_number")).toMatch(/uitofp i64/);
     expect(fn("addr_number")).not.toMatch(/__ykc_bigtof64/);

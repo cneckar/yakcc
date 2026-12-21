@@ -274,6 +274,13 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   zero-extended (a `uint64_t`, an address) is the hardware's unsigned conversion, which rounds as
   `Number()` of the BigInt does, not the 128-bit integer's conversion in software: `v8p`'s address
   made a number, in `key_hash`'s call of V8's hasher.
+- **A local array of addresses or integers is one of words.** A written local array (C's
+  `yk_string *pieces[17]`, raised as a table of numbers) every element read of which is an address
+  or an integer, as every value put in it is, is `[n x i64]`: an element read is an address, not a
+  double made of one at each store and an address made of it at each read. An index known an
+  integer (one carried as an `i64`, or a C integer of 64 bits made a number,
+  `__ykBigToF64(__ykI64(i))`, whose number is the integer wherever it is below the length) is in
+  the table where its `i64` is below the length, unsigned: one compare, no test of its being whole.
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
