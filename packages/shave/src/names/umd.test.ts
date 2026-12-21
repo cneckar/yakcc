@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 import { declaredNamesOf, liftAtom } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
 import { moduleImplementations, propertyRootSource } from "./root-graphs.js";
-import { iifeModule, umdFactoryModule } from "./umd.js";
+import { iifeModule, iifeModuleMapped, umdFactoryModule } from "./umd.js";
 
 /** bcryptjs 2.4.3's dist/bcrypt.js, its shape: AMD, CommonJS and a global, then the factory. */
 const UMD = `(function(global, factory) {
@@ -208,7 +208,8 @@ describe("iifeModule (#2128: lodash's `(function () { … }.call(this))`)", () =
     expect(iifeModule(call("var f = () => { return 1; };"))).toBeDefined();
     expect(iifeModule(call("function g() { return arguments[0] || this; }"))).toBeDefined();
     // Parameters, arguments, another receiver, async or generator functions.
-    expect(iifeModule("(function (a) { var x = a; })(1);")).toBeUndefined();
+    // A parameter is bound to its argument (#2348); an argument past the parameters is refused.
+    expect(iifeModule("(function (a) { var x = a; })(1);")?.startsWith("var a = 1; ")).toBe(true);
     expect(iifeModule("(function () { var x = 1; })(1);")).toBeUndefined();
     expect(iifeModule("(function () { var x = this; }).call(window);")).toBeUndefined();
     expect(iifeModule("(async function () { var x = 1; })();")).toBeUndefined();
@@ -226,5 +227,72 @@ describe("iifeModule (#2128: lodash's `(function () { … }.call(this))`)", () =
     expect(iifeModule(`var y = 1;\n${call("var x = 1;")}`)).toBeUndefined();
     expect(iifeModule("module.exports = function () {};")).toBeUndefined();
     expect(iifeModule("(() => { var x = 1; })();")).toBeUndefined();
+  });
+});
+
+describe("iifeModule of a function whose parameters receive arguments (#2348)", () => {
+  // ipaddr.js's shape: the parameter receives the module's `this`.
+  const IPADDR = [
+    "(function (root) {",
+    "  'use strict';",
+    "  const ipaddr = {};",
+    "  ipaddr.isDot = function (s) { return s.indexOf('.') !== -1; };",
+    "  if (typeof module !== 'undefined' && module.exports) { module.exports = ipaddr; } else { root.ipaddr = ipaddr; }",
+    "}(this));",
+    "",
+  ].join("\n");
+  // utf8's shape: the parameter receives `exports` under CommonJS.
+  const UTF8 = [
+    ";(function(root) {",
+    "  function encode(s) { return unescape(encodeURIComponent(s)); }",
+    "  root.version = '3.0.0';",
+    "  root.encode = encode;",
+    "}(typeof exports === 'undefined' ? this.utf8 = {} : exports));",
+    "",
+  ].join("\n");
+
+  it("declares each parameter bound to its argument, the module's `this` as exports", () => {
+    const m = iifeModuleMapped(IPADDR);
+    expect(m?.text.startsWith("'use strict'; var root = exports; ")).toBe(true);
+    const u = iifeModuleMapped(UTF8);
+    expect(
+      u?.text.startsWith(
+        "var root = typeof exports === 'undefined' ? exports.utf8 = {} : exports; ",
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps every line and maps each offset to the file's", () => {
+    for (const src of [IPADDR, UTF8]) {
+      const m = iifeModuleMapped(src);
+      if (m === undefined) throw new Error("not unwrapped");
+      expect(m.text.split("\n").length).toBe(src.split("\n").length);
+      const name = src === IPADDR ? "ipaddr.isDot" : "function encode";
+      expect(m.text.indexOf(name) - m.delta).toBe(src.indexOf(name));
+    }
+  });
+
+  it("runs as the file does under CommonJS", () => {
+    const whole = runCommonJs(UTF8);
+    const unwrapped = runCommonJs(iifeModule(UTF8) as string);
+    expect(unwrapped.version).toBe(whole.version);
+    expect((unwrapped.encode as (s: string) => string)("é")).toBe(
+      (whole.encode as (s: string) => string)("é"),
+    );
+    const ip = runCommonJs(iifeModule(IPADDR) as string) as { isDot: (s: string) => boolean };
+    expect(ip.isDot("1.2")).toBe(true);
+  });
+
+  it("refuses an argument it cannot bind as written", () => {
+    const fn = (params: string, args: string) => `(function (${params}) { var x = 1; })(${args});`;
+    expect(iifeModule(fn("a", "function () {}"))).toBeUndefined();
+    expect(iifeModule(fn("a", "() => 1"))).toBeUndefined();
+    expect(iifeModule(fn("a", "arguments"))).toBeUndefined();
+    expect(iifeModule(fn("a", "1, 2"))).toBeUndefined();
+    expect(iifeModule(fn("{ a }", "{}"))).toBeUndefined();
+    expect(iifeModule(fn("a = 1", ""))).toBeUndefined();
+    expect(iifeModule(fn("require", "1"))).toBeUndefined();
+    // A parameter with no argument is undefined, as it was.
+    expect(iifeModule(fn("a, b", "1"))?.startsWith("var a = 1; var b = undefined; ")).toBe(true);
   });
 });
