@@ -2150,6 +2150,37 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     return op(`select i1 ${zero}, i32 0, i32 ${r}`);
   };
   /**
+   * Whether one of a condition's conjuncts (`a && b`: the select of `b` where `a` holds, else `a`),
+   * each through C's truth (`(x ? 1 : 0) !== 0`), is a comparison `a <label> b` that `test` accepts.
+   */
+  const holdsConjunct = (
+    t0: ValueId,
+    test: (label: string, a: ValueId, b: ValueId) => boolean,
+    depth: number,
+  ): boolean => {
+    const t = resolve(t0);
+    const q = producer.get(t);
+    if (q === undefined || depth > 8) return false;
+    const qs = (q.inputs as ValueId[]).map(resolve);
+    if (q.kind === "sel" && qs.length === 3) {
+      const [a, b, e] = qs as [ValueId, ValueId, ValueId];
+      if (a === e) return holdsConjunct(a, test, depth + 1) || holdsConjunct(b, test, depth + 1);
+      return intLiteral(b) === 1n && intLiteral(e) === 0n && holdsConjunct(a, test, depth + 1);
+    }
+    if (q.kind !== "op" || qs.length !== 2) return false;
+    if (q.label === "&&")
+      return (
+        holdsConjunct(qs[0] as ValueId, test, depth + 1) ||
+        holdsConjunct(qs[1] as ValueId, test, depth + 1)
+      );
+    // (Either side of `!== 0`: the graph orders a comparison's operands.)
+    if (q.label === "!==" && intLiteral(qs[1] as ValueId) === 0n)
+      return holdsConjunct(qs[0] as ValueId, test, depth + 1);
+    if (q.label === "!==" && intLiteral(qs[0] as ValueId) === 0n)
+      return holdsConjunct(qs[1] as ValueId, test, depth + 1);
+    return test(q.label ?? "", qs[0] as ValueId, qs[1] as ValueId);
+  };
+  /**
    * The counter a loop's next value `(c + 1) >>> 0` counts up, where the loop's condition holds
    * `c < n` for an `n` below 2^32 (an unsigned 32-bit value: `for (uint32_t i = 0; i < len; i++)`)
    * and `c` starts as one: then `c + 1` is at most 2^32 - 1, and `>>> 0` leaves it as it is. Its
@@ -2194,26 +2225,10 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
           : undefined;
       return leaf === "__ykLoad8" || leaf === "__ykLoad16" || leaf === "__ykLoad32";
     };
-    // The condition's conjuncts (`a && b`: the select of `b` where `a` holds, else `a`), each
-    // through C's truth (`(x ? 1 : 0) !== 0`), for one that is `c < n`.
-    const holds = (t0: ValueId, depth: number): boolean => {
-      const t = resolve(t0);
-      const q = producer.get(t);
-      if (q === undefined || depth > 8) return false;
-      const qs = (q.inputs as ValueId[]).map(resolve);
-      if (q.kind === "sel" && qs.length === 3) {
-        const [a, b, e] = qs as [ValueId, ValueId, ValueId];
-        if (a === e) return holds(a, depth + 1) || holds(b, depth + 1);
-        return intLiteral(b) === 1n && intLiteral(e) === 0n && holds(a, depth + 1);
-      }
-      if (q.kind !== "op" || qs.length !== 2) return false;
-      if (q.label === "&&")
-        return holds(qs[0] as ValueId, depth + 1) || holds(qs[1] as ValueId, depth + 1);
-      if (q.label === "!==" && intLiteral(qs[1] as ValueId) === 0n)
-        return holds(qs[0] as ValueId, depth + 1);
-      return q.label === "<" && qs[0] === c && below32(qs[1] as ValueId);
-    };
-    return rec.cond !== undefined && holds(rec.cond, 0) ? c : undefined;
+    return rec.cond !== undefined &&
+      holdsConjunct(rec.cond, (l, a, b) => l === "<" && a === c && below32(b), 0)
+      ? c
+      : undefined;
   };
   /**
    * The counter a loop's next value `(c - 1) >>> 0` counts down (`for (uint32_t b = n; b-- > 0;)`),
@@ -2256,6 +2271,65 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     };
     const rec = at.node.loop as DucLoop;
     return arms(rec.next[at.i] as ValueId, 0) ? c : undefined;
+  };
+  /**
+   * Whether a value is a signed 32-bit integer whatever path made it: by its kind, a literal in
+   * [-2^31, 2^31), a select of two such, or a loop's carry or output whose start and every next
+   * value are such (the carry itself counts as one within its own next values: by induction over
+   * the rounds).
+   */
+  const alwaysInt32 = (v0: ValueId, seen: Set<ValueId>, depth: number): boolean => {
+    const v = resolve(v0);
+    if (seen.has(v)) return true;
+    const l = intLiteral(v);
+    if (l !== undefined) return l >= -(2n ** 31n) && l < 2n ** 31n;
+    if (kind32(v) === "s") return true;
+    if (depth > 16) return false;
+    const p = producer.get(v);
+    if (p?.kind === "sel" && p.inputs.length === 3)
+      return (
+        alwaysInt32(p.inputs[1] as ValueId, seen, depth + 1) &&
+        alwaysInt32(p.inputs[2] as ValueId, seen, depth + 1)
+      );
+    const at = loopOfCarry.get(v) ?? loopOfOutput.get(v);
+    if (at === undefined) return false;
+    const rec = at.node.loop as DucLoop;
+    const inner = new Set(seen).add(rec.carry[at.i] as ValueId).add(v);
+    return (
+      alwaysInt32(at.node.inputs[at.i] as ValueId, inner, depth + 1) &&
+      alwaysInt32(rec.next[at.i] as ValueId, inner, depth + 1)
+    );
+  };
+  /**
+   * A loop's signed 32-bit counter stepped by one, `(c - 1) | 0` or `(c + 1) | 0` (C's `ex--` or
+   * `i++` of an `int`), where `c` is a carry that is always a signed 32-bit integer and the loop's
+   * condition holds `c > d` (for `- 1`) or `c < d` (for `+ 1`) of a `d` that is one too: then the
+   * step stays in the range and ToInt32 leaves it as it is. The counter, and the step's sign, else
+   * undefined. Its sum is an `add nsw` of the counter, as clang's `ex--` of an `int` is, so the
+   * optimizer sees the induction variable, not a sign extension of the truncated sum.
+   */
+  const steppedInt32 = (v: ValueId): { c: ValueId; step: 1 | -1 } | undefined => {
+    const p = producer.get(v);
+    if (p?.kind !== "op" || p.label !== "|" || p.inputs.length !== 2) return undefined;
+    if (intLiteral(resolve(p.inputs[1] as ValueId)) !== 0n) return undefined;
+    const s = producer.get(resolve(p.inputs[0] as ValueId));
+    if (s?.kind !== "op" || (s.label !== "-" && s.label !== "+") || s.inputs.length !== 2)
+      return undefined;
+    const [x, y] = (s.inputs as ValueId[]).map(resolve) as [ValueId, ValueId];
+    const c = intLiteral(y) === 1n ? x : s.label === "+" && intLiteral(x) === 1n ? y : undefined;
+    const at = c === undefined ? undefined : loopOfCarry.get(c);
+    if (c === undefined || at === undefined || !ints.has(c)) return undefined;
+    const rec = at.node.loop as DucLoop;
+    const [below, above] = s.label === "-" ? [">", "<"] : ["<", ">"];
+    const int32 = (n: ValueId): boolean => alwaysInt32(n, new Set(), 0);
+    const bounded =
+      rec.cond !== undefined &&
+      holdsConjunct(
+        rec.cond,
+        (l, a, b) => (l === below && a === c && int32(b)) || (l === above && b === c && int32(a)),
+        0,
+      );
+    return bounded && int32(c) ? { c, step: s.label === "-" ? -1 : 1 } : undefined;
   };
   /** A 32-bit result as the number it is: its integer where the value is carried as one. */
   const setInt32 = (v: ValueId, r: string, unsigned = false): void => {
@@ -3159,6 +3233,13 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       return;
     }
     const bitwise: Record<string, string> = { "&": "and", "|": "or", "^": "xor" };
+    if (lbl === "|" && ints.has(out)) {
+      const s = steppedInt32(out);
+      if (s !== undefined) {
+        setBits(out, op(`add nsw i64 ${addressBits(s.c)}, ${s.step}`));
+        return;
+      }
+    }
     if (bitwise[lbl] !== undefined) {
       const [a, b] = ins as [ValueId, ValueId];
       setInt32(out, op(`${bitwise[lbl]} i32 ${int32Of(a)}, ${int32Of(b)}`));

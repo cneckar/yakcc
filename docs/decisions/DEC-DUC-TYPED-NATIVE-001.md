@@ -293,6 +293,14 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   same number as the mask's, also where the loop leaves with it wrapped, and an induction variable
   the optimizer follows. `alloc_slow`'s free list is threaded with one pointer stepped by the
   block's size, not a multiplication each round.
+- **A signed counter stepped toward a bound is an `add nsw`.** A loop's next value `(c - 1) | 0`
+  or `(c + 1) | 0` (C's `ex--` or `i++` of an `int`), where `c` is always a signed 32-bit integer
+  (by its kind, a literal, a select of such, or a loop value whose start and next values are such)
+  and the loop's condition holds `c > d` or `c < d` of a `d` that is one too, never leaves the
+  range, so ToInt32 leaves it as it is: it is `add nsw i64 c, ∓1`, as clang's step of an `int` is,
+  and the optimizer sees the induction variable rather than a sign extension of the truncated sum.
+  fmod's exponent loop is four instructions a round, as the compiled runtime's is. A condition's
+  `!== 0` is read with the literal on either side, since the graph orders a comparison's operands.
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
