@@ -6031,6 +6031,38 @@ const STEPS = [
     },
   },
   {
+    id: "build-native-for-var",
+    part: 3,
+    issue: 2128,
+    needs: ["install"],
+    what: "a `yakcc build --native` program whose top-level `for (var i = 0, len = …)` a later statement and a function reusing the names both read (base64-js's shape) builds, and prints what Node prints",
+    async run() {
+      if (run("llc", ["--version"]).code !== 0 || run("clang", ["--version"]).code !== 0) {
+        return { skipped: "llc and clang are not on the PATH" };
+      }
+      writeFileSync(
+        join(project, "forvar.ts"),
+        [
+          "const lookup: string[] = [];",
+          'const code = "ABCD";',
+          "for (var i = 0, len = code.length; i < len; ++i) { lookup[i] = code[i]; }",
+          "function at(n: number): string { var i = n; var len = 2; return lookup[i].repeat(len); }",
+          'console.log(at(2), lookup.join(""), i, len);',
+          "",
+        ].join("\n"),
+      );
+      const r = yakcc(["build", "--native", "forvar.ts", "-o", "forvar-native"], {
+        timeout: 600_000,
+      });
+      if (r.code !== 0) return { ok: false, detail: tail(r.out, 4) };
+      const native = run(join(project, "forvar-native"), []);
+      return {
+        ok: native.code === 0 && native.out.trim() === "CC ABCD 4 4",
+        detail: `exit ${native.code}: ${native.out.trim().slice(0, 120)}`,
+      };
+    },
+  },
+  {
     id: "build-native-shaved",
     part: 3,
     issue: 2153,
