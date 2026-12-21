@@ -97,6 +97,40 @@ const FILES: Record<string, string> = {
     'var _fwdW = _interopRequireWildcard(require("./fwd.js"));',
     "",
   ].join("\n"),
+  // Rule E: a function of a clean module called on literals, and a parameterless IIFE.
+  "mre.js": [
+    '"use strict";',
+    'Object.defineProperty(exports, "__esModule", { value: true });',
+    "exports.default = multilineRegexp;",
+    "function multilineRegexp(parts, flags) {",
+    "  var regexpAsStringLiteral = parts.join('');",
+    "  return new RegExp(regexpAsStringLiteral, flags);",
+    "}",
+    "",
+  ].join("\n"),
+  "rulee.js": [
+    '"use strict";',
+    INTEROP,
+    'var _mre = _interopRequireDefault(require("./mre.js"));',
+    "var semver = (0, _mre.default)(['^(0|[1-9]\\d*)', '\\.(0|[1-9]\\d*)$'], 'i');",
+    "var broken = (0, _mre.default)(['(', 'x']);",
+    "var cards = { visa: /^4/, amex: /^3[47]/ };",
+    "var allCards = function () {",
+    "  var tmpCardsArray = [];",
+    "  for (var cardProvider in cards) {",
+    "    if (cards.hasOwnProperty(cardProvider)) {",
+    "      tmpCardsArray.push(cards[cardProvider]);",
+    "    }",
+    "  }",
+    "  return tmpCardsArray;",
+    "}();",
+    "var noisy = function () {",
+    "  var t = [];",
+    "  console.log(t);",
+    "  return t;",
+    "}();",
+    "",
+  ].join("\n"),
   // Refused: a RegExp that throws, the environment, a call of a module function.
   "refused.js": [
     '"use strict";',
@@ -184,5 +218,15 @@ describe("load-time purity (#2128)", () => {
     expect(e._computed?.[0]).toBe("some");
     // 4. `new K()` with K from another module.
     expect(e._built?.[0]).toBe("some");
+  });
+
+  it("rule E: a clean module's function on literals, and an IIFE filling a local array (#2128)", () => {
+    const e = effects("rulee.js");
+    expect(e.semver?.[0]).toBe("none");
+    // Its RegExp throws when the shave constructs it: an effect.
+    expect(e.broken?.[0]).toBe("some");
+    expect(e.allCards?.[0]).toBe("none");
+    // Any other statement in the body keeps the effect.
+    expect(e.noisy?.[0]).toBe("some");
   });
 });

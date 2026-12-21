@@ -79,7 +79,12 @@
  *   literal or a clean module's data property, `String.prototype.concat` and `+` of strings, `[].
  *   concat` of literal arrays, a RegExp's `.source`, and `new RegExp(<string>)` where the shave
  *   constructs it without a throw; a read of an ECMAScript global (`toString`);
- *   (4) `var o = exports.o = <pure>`: a write to the exports.
+ *   (4) `var o = exports.o = <pure>`: a write to the exports;
+ *   (5) a call of a function on literals whose whole body the shave reads (the module's own, or a
+ *   clean module's export through the interop helper) and which only binds locals, computes with
+ *   `join`, `concat`, `+` and `new RegExp` and returns, run once here (a throw keeps the effect);
+ *   or a parameterless IIFE filling a local array from the module's own literal object with
+ *   `for…in` and `hasOwnProperty` (validator's isSemVer and isCreditCard, cause E).
  *   A module is clean (its exports can have no accessor) only when its exports are what it
  *   makes: its own `exports` object, or a literal or function it declares put in their place
  *   (`module.exports = v`, `module.exports = exports.k` with each `exports.k = v` so), never another
@@ -91,8 +96,7 @@
  *   runs is of undefined, and throws). A directive stays as it is but does not make the exports
  *   unclean. The record names the binding the exports are (`exportsAlias`, Babel's `exports.default
  *   = o; module.exports = exports.default`), so emit slices that object to the keys read. Stays an
- *   effect: an environment read (semver's debug.js), a call of a module function (validator's
- *   isSemVer's `multilineRegex`), an IIFE (isCreditCard's `allCards`).
+ *   effect: an environment read (semver's debug.js), any other call or IIFE.
  *
  *   A JSON file a module requires (`require('../package.json')`, semver's bin) is a module too:
  *   CommonJS gives `module.exports = JSON.parse(<the file's text>)` for it, and that is the source
@@ -210,6 +214,8 @@ function splitStatements(
   pure?: PureNames,
   /** Whether a `require` specifier names a module of the package whose exports have no accessor. */
   cleanRequire?: (spec: string) => boolean,
+  /** The source of the package module a `require` specifier names (rule E: a function read). */
+  requiredSource?: (spec: string) => string | undefined,
 ): SplitStatement[] | undefined {
   const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("m.ts", source, {
     scriptKind: ScriptKind.TS,
@@ -399,6 +405,8 @@ function splitStatements(
     )
       readers.add(l.part.node.getName() as string);
   const cleanObjects = new Set<string>();
+  // Each clean binding's `require` specifier, for reading the function it gives (rule E).
+  const cleanSpecs = new Map<string, string>();
   // Module names bound once to a string the shave can compute (`var IPv4SegmentFormat = "…"`, a
   // concatenation of such): a built-in given one runs no code of the program's (#2128).
   const strings = new Map<string, string>();
@@ -454,6 +462,12 @@ function splitStatements(
     strings: ready.strings,
     regexSources: ready.regex,
     ...(cleanRequire !== undefined ? { cleanRequire } : {}),
+    // Rule E: the source of the function a clean binding's member gives (`_m.default`).
+    functionSource: (binding: string, key: string): string | undefined => {
+      const spec = cleanSpecs.get(binding);
+      const source = spec === undefined ? undefined : requiredSource?.(spec);
+      return source === undefined ? undefined : exportedFunctionSource(source, key);
+    },
   });
   if (cleanRequire !== undefined)
     for (const { node } of parts)
@@ -467,8 +481,11 @@ function splitStatements(
         if (
           (spec !== undefined && cleanRequire(spec)) ||
           (through !== undefined && through.length > 0)
-        )
+        ) {
           cleanObjects.add(n.getText());
+          const from = spec ?? through?.[0];
+          if (from !== undefined) cleanSpecs.set(n.getText(), from);
+        }
       }
   return lifted.map((l) => {
     const e = effectOf(l.part.node, effectNames, ready.writable, { clean, functionNames });
@@ -566,6 +583,9 @@ function effectOf(
         continue;
       }
       if (init === undefined || pureExpression(init, moduleNames)) continue;
+      // Rule E (#2128): a call of a function on literals whose body only computes (isSemVer's
+      // `multilineRegex`), or a parameterless IIFE filling a local array (isCreditCard's).
+      if (literalCall(init, moduleNames) || pureIife(init, moduleNames)) continue;
       // `var alpha = exports.alpha = { … }`: the exports given a pure value (Babel, #2128).
       if (
         init !== exportedValue(init) &&
@@ -1217,6 +1237,8 @@ type Names = ReadonlySet<string> & {
   readonly strings?: ReadonlyMap<string, string>;
   /** Module names bound once to a RegExp the shave computed, with its `source`. */
   readonly regexSources?: ReadonlyMap<string, string>;
+  /** The source of the function declaration a clean binding's member gives (rule E). */
+  readonly functionSource?: (binding: string, key: string) => string | undefined;
   /**
    * Inside a table loop: `"…".concat(x)` is pure where each `x` is a string, a name the loop or the
    * module binds, or an element of a literal array (a primitive, or a built-in from its prototype).
@@ -1358,6 +1380,241 @@ const ECMA_GLOBAL_DATA = new Set([
   "propertyIsEnumerable",
   "toLocaleString",
 ]);
+
+/**
+ * The source of the function declaration a CommonJS module's exports give under `key`
+ * (`exports.default = f; function f(…) { … }`); undefined when it is not one.
+ */
+function exportedFunctionSource(source: string, key: string): string | undefined {
+  const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("m.ts", source, {
+    scriptKind: ScriptKind.TS,
+  });
+  let name: string | undefined;
+  for (const st of sf.getStatements()) {
+    const m = /^exports\.([\w$]+)\s*=\s*([\w$]+);$/.exec(st.getText().trim());
+    if (m !== null && m[1] === key) name = m[2];
+  }
+  const fn = sf
+    .getStatements()
+    .find((st) => Node.isFunctionDeclaration(st) && st.getName() === name);
+  return fn?.getText();
+}
+
+/** A value the rule-E evaluator computes: a primitive, an array of them, or a RegExp. */
+type Computed = string | number | boolean | null | undefined | readonly Computed[] | RegExp;
+
+/**
+ * Rule E (#2128): `(0, _m.default)(<literals>)` or `f(<literals>)`, where the function's whole body
+ * (read from the package's sources) only binds locals and returns, computing with string `concat`,
+ * `+`, an array's `join` and `new RegExp`; run once here on the literals, a throw keeping the effect.
+ */
+function literalCall(e: Node, names: Names): boolean {
+  if (!Node.isCallExpression(e)) return false;
+  let callee: Node = e.getExpression();
+  while (Node.isParenthesizedExpression(callee)) {
+    const inner = callee.getExpression();
+    // `(0, f)`: the comma Babel writes to call without `this`.
+    callee =
+      Node.isBinaryExpression(inner) &&
+      inner.getOperatorToken().getKind() === SyntaxKind.CommaToken &&
+      Node.isNumericLiteral(inner.getLeft())
+        ? inner.getRight()
+        : inner;
+  }
+  if (
+    !Node.isPropertyAccessExpression(callee) ||
+    !Node.isIdentifier(callee.getExpression()) ||
+    names.cleanObjects?.has(callee.getExpression().getText()) !== true
+  )
+    return false;
+  const source = names.functionSource?.(callee.getExpression().getText(), callee.getName());
+  if (source === undefined) return false;
+  const args: Computed[] = [];
+  for (const a of e.getArguments()) {
+    const v = literalValue(a);
+    if (v === NOT) return false;
+    args.push(v as Computed);
+  }
+  const fn = new Project({ useInMemoryFileSystem: true })
+    .createSourceFile("f.ts", source, { scriptKind: ScriptKind.TS })
+    .getStatements()[0];
+  if (fn === undefined || !Node.isFunctionDeclaration(fn) || fn.isAsync() || fn.isGenerator())
+    return false;
+  const env = new Map<string, Computed>();
+  for (const [i, p] of fn.getParameters().entries()) {
+    const n = p.getNameNode();
+    if (!Node.isIdentifier(n) || p.getInitializer() !== undefined || p.isRestParameter())
+      return false;
+    env.set(n.getText(), args[i]);
+  }
+  try {
+    for (const st of fn.getBody()?.getChildSyntaxList()?.getChildren() ?? []) {
+      if (Node.isVariableStatement(st)) {
+        for (const d of st.getDeclarations()) {
+          const init = d.getInitializer();
+          const v = init === undefined ? undefined : evaluate(init, env);
+          if (v === NOT || !Node.isIdentifier(d.getNameNode())) return false;
+          env.set(d.getName(), v as Computed);
+        }
+        continue;
+      }
+      if (Node.isReturnStatement(st)) {
+        const r = st.getExpression();
+        return r === undefined || evaluate(r, env) !== NOT;
+      }
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+const NOT: unique symbol = Symbol("not computed");
+
+/** A literal argument's value: primitives and arrays of them. */
+function literalValue(e: Node): Computed | typeof NOT {
+  if (Node.isStringLiteral(e) || Node.isNoSubstitutionTemplateLiteral(e))
+    return e.getLiteralValue();
+  if (Node.isNumericLiteral(e)) return Number(e.getLiteralValue());
+  if (Node.isTrueLiteral(e)) return true;
+  if (Node.isFalseLiteral(e)) return false;
+  if (Node.isNullLiteral(e)) return null;
+  if (Node.isArrayLiteralExpression(e)) {
+    const out: Computed[] = [];
+    for (const x of e.getElements()) {
+      const v = literalValue(x);
+      if (v === NOT) return NOT;
+      out.push(v as Computed);
+    }
+    return out;
+  }
+  return NOT;
+}
+
+/** The value an expression of the rule-E subset computes in `env`, or NOT. Throws as JS would. */
+function evaluate(e: Node, env: ReadonlyMap<string, Computed>): Computed | typeof NOT {
+  if (Node.isParenthesizedExpression(e)) return evaluate(e.getExpression(), env);
+  const lit = literalValue(e);
+  if (lit !== NOT) return lit;
+  if (Node.isIdentifier(e)) return env.has(e.getText()) ? (env.get(e.getText()) as Computed) : NOT;
+  if (Node.isBinaryExpression(e) && e.getOperatorToken().getKind() === SyntaxKind.PlusToken) {
+    const a = evaluate(e.getLeft(), env);
+    const b = evaluate(e.getRight(), env);
+    return typeof a === "string" && typeof b === "string" ? a + b : NOT;
+  }
+  if (Node.isCallExpression(e)) {
+    const callee = e.getExpression();
+    if (!Node.isPropertyAccessExpression(callee)) return NOT;
+    const recv = evaluate(callee.getExpression(), env);
+    const args = e.getArguments().map((a) => evaluate(a, env));
+    if (args.some((a) => a === NOT)) return NOT;
+    if (
+      callee.getName() === "join" &&
+      Array.isArray(recv) &&
+      recv.every((x) => typeof x === "string")
+    )
+      return (recv as string[]).join(...(args as [string?]));
+    if (
+      callee.getName() === "concat" &&
+      typeof recv === "string" &&
+      args.every((a) => typeof a === "string" || typeof a === "number")
+    )
+      return recv.concat(...(args as string[]));
+    return NOT;
+  }
+  if (Node.isNewExpression(e) && e.getExpression().getText() === "RegExp") {
+    const [p, f] = (e.getArguments() ?? []).map((a) => evaluate(a, env));
+    if (typeof p !== "string" || (f !== undefined && typeof f !== "string")) return NOT;
+    return new RegExp(p, f);
+  }
+  return NOT;
+}
+
+/**
+ * Rule E (#2128): `function () { var tmp = []; for (var k in o) { if (o.hasOwnProperty(k)) {
+ * tmp.push(o[k]); } } return tmp; }()`: a parameterless IIFE whose body binds locals to literals,
+ * loops over the keys of the module's own literal object (bound before it), tests
+ * `o.hasOwnProperty(k)`, pushes pure reads onto a local array and returns a local.
+ */
+function pureIife(e: Node, names: Names): boolean {
+  if (!Node.isCallExpression(e) || e.getArguments().length > 0) return false;
+  let callee: Node = e.getExpression();
+  while (Node.isParenthesizedExpression(callee)) callee = callee.getExpression();
+  if (!Node.isFunctionExpression(callee) || callee.getParameters().length > 0) return false;
+  if (callee.isAsync() || callee.isGenerator()) return false;
+  const locals = new Set<string>();
+  const arrays = new Set<string>();
+  const inner = (): Names =>
+    Object.assign(new Set([...names, ...locals]), { ...names, loopStrings: true as const });
+  const own = (o: Node): boolean =>
+    Node.isIdentifier(o) && names.literals?.has(o.getText()) === true;
+  const ok = (st: Node): boolean => {
+    if (Node.isBlock(st)) return st.getStatements().every(ok);
+    if (Node.isVariableStatement(st))
+      return st.getDeclarations().every((d) => {
+        const v = d.getInitializer();
+        if (!Node.isIdentifier(d.getNameNode())) return false;
+        if (v !== undefined && !pureExpression(v, inner())) return false;
+        locals.add(d.getName());
+        if (v !== undefined && Node.isArrayLiteralExpression(v)) arrays.add(d.getName());
+        return true;
+      });
+    if (Node.isForInStatement(st)) {
+      const init = st.getInitializer();
+      if (!Node.isVariableDeclarationList(init) || init.getDeclarations().length !== 1)
+        return false;
+      const k = init.getDeclarations()[0] as Node & {
+        getName(): string;
+        getInitializer(): unknown;
+      };
+      if (k.getInitializer() !== undefined || !own(st.getExpression())) return false;
+      locals.add(k.getName());
+      return ok(st.getStatement());
+    }
+    if (Node.isIfStatement(st)) {
+      const c = st.getExpression();
+      const m = Node.isCallExpression(c) ? methodOf(c) : undefined;
+      const test =
+        Node.isCallExpression(c) &&
+        m !== undefined &&
+        m.name === "hasOwnProperty" &&
+        own(m.object) &&
+        c.getArguments().length === 1 &&
+        Node.isIdentifier(c.getArguments()[0] as Node) &&
+        locals.has((c.getArguments()[0] as Node).getText());
+      const elseSt = st.getElseStatement();
+      return test && ok(st.getThenStatement()) && (elseSt === undefined || ok(elseSt));
+    }
+    if (Node.isExpressionStatement(st)) {
+      const c = st.getExpression();
+      const m = Node.isCallExpression(c) ? methodOf(c) : undefined;
+      return (
+        Node.isCallExpression(c) &&
+        m !== undefined &&
+        m.name === "push" &&
+        arrays.has(m.object.getText()) &&
+        c.getArguments().every((a) => pureExpression(a, inner()))
+      );
+    }
+    if (Node.isReturnStatement(st)) {
+      const r = st.getExpression();
+      return r === undefined || (Node.isIdentifier(r) && locals.has(r.getText()));
+    }
+    return false;
+  };
+  const body = callee.getBody();
+  return body !== undefined && Node.isBlock(body) && body.getStatements().every(ok);
+}
+
+/** `o.name(…)`: its object and the name. */
+function methodOf(c: Node): { object: Node; name: string } | undefined {
+  if (!Node.isCallExpression(c)) return undefined;
+  const callee = c.getExpression();
+  return Node.isPropertyAccessExpression(callee)
+    ? { object: callee.getExpression(), name: callee.getName() }
+    : undefined;
+}
 
 /** A global the module does not shadow. */
 const isGlobal = (e: Node, name: string, names: Names): boolean =>
@@ -1994,6 +2251,7 @@ export function moduleImplementations(
               const target = resolveIn(m.path, spec, byPath);
               return target !== undefined && exportsHaveNoAccessor(target.source);
             },
+            (spec) => resolveIn(m.path, spec, byPath)?.source,
           )
         : undefined;
     const alias = split !== undefined ? exportsAliasOf(m.source) : undefined;

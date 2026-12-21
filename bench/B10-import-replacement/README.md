@@ -220,6 +220,33 @@ its check. Results: `results-linux-2026-12-20-need.json`.
 uuid's `v4` needs 3 now (shave and emit have changed since 12-14). Its task calls `v4` and
 `validate`; the need rooted at `v4` alone, as the 12-14 run did.
 
+**Validator's last two load-time effects (2026-12-20, #2128, cause E).** Stated on the issue before
+it was built: a call of a function on literal arguments has no effect when the shave reads the
+function's whole body from the package's sources (the module's own, or a clean module's export
+through Babel's interop helper) and that body only binds locals, computes with `join`, `concat`, `+`
+and `new RegExp`, and returns, the shave running it once on the literals (a throw keeps the effect):
+isSemVer's `(0, _multilineRegex.default)([…])`. And a parameterless IIFE whose body only binds locals
+to literals, loops `for (k in o)` over the module's own literal object, tests `o.hasOwnProperty(k)`,
+pushes pure reads onto a local array and returns a local: isCreditCard's `allCards`. Bars, stated
+before: validator's task within 1.25 × 23; no other task's shipped count rises; every check passes.
+Results: `results-linux-2026-12-20-rule-e.json` (shaved fresh).
+
+| Task | Package | Need | Before | Now |
+|---|---:|---:|---:|---:|
+| validate-rfc5321-email | 511 | 23 | 34 | **25** |
+
+| Bar | Needs | Now | |
+|---|---:|---:|---|
+| validator ≤ 1.25 × 23 | ≤ 28 | 25 | **holds** |
+| No other shipped count rises | 14 | 14 | holds |
+| Every check passes | 30 | 30 | holds |
+| B10 Never worse | 15 of 15 | 15 | holds |
+| B10 Tight | 12 of 15 | **10** | **miss** |
+| B10 Reduction | ⅔ of 10 | 4 | **miss** |
+
+Tight's five misses are now lodash's two (one UMD statement), add-business-days and nanoid (the
+task's own function over a need of 3 and 2) and coerce-semver (what semver's modules run at load).
+
 **CommonJS modules of lone arrows (2026-12-20, #2128, cause B).** semver's `functions/parse.js` is
 `const SemVer = require(…); const parse = (version, options, throwErrors = false) => {…};
 module.exports = parse`. A lone `const f = (…) => …` lifted as its function, so the module was stored
