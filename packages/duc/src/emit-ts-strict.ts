@@ -10,6 +10,7 @@
  * the pass throws with it.
  */
 import { Node, Project, type SourceFile, ts } from "ts-morph";
+import { ECMASCRIPT, NODE } from "./base-set.js";
 
 /** The compiler options the emitted text is checked under: `--strict`, ES2022, no DOM, no emit. */
 export const STRICT_OPTIONS: ts.CompilerOptions = {
@@ -22,6 +23,17 @@ export const STRICT_OPTIONS: ts.CompilerOptions = {
 };
 
 const MAX_ROUNDS = 64;
+
+/** "Cannot find name": plain (TS2304), with a library hint (TS2584), with a types hint (TS2591, TS2580). */
+/** The file beside the text that declares the host globals it reads. */
+const HOST_FILE = "host-globals.d.ts";
+
+const HOST_UNDECLARED = new Set([2304, 2580, 2584, 2591]);
+
+/** The globals Node gives that ECMAScript does not: what a closure emitted for Node may read. */
+const HOST_GLOBALS: ReadonlySet<string> = new Set(
+  Object.keys(NODE.primitives).filter((n) => !(n in ECMASCRIPT.primitives)),
+);
 
 export class StrictTypeScriptError extends Error {
   constructor(message: string) {
@@ -134,13 +146,23 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
   let current = text;
   let sf = project.createSourceFile(fileName, current, { overwrite: true });
   current = apply(current, annotateCatch(sf));
+  const declared = new Set<string>();
   for (let round = 0; round < MAX_ROUNDS; round++) {
+    project.createSourceFile(
+      HOST_FILE,
+      [...declared]
+        .sort()
+        .map((n) => `declare var ${n}: any;\n`)
+        .join(""),
+      { overwrite: true },
+    );
     sf = project.createSourceFile(fileName, current, { overwrite: true });
     const errors = sf
       .getPreEmitDiagnostics()
       .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error);
     if (errors.length === 0) return current;
     const edits: Edit[] = [];
+    let hostAdded = false;
     let unfixed: string | undefined;
     for (const d of errors) {
       const start = d.getStart();
@@ -173,8 +195,36 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
         let left = Node.isBinaryExpression(comma) ? comma.getLeft() : undefined;
         while (left !== undefined && Node.isParenthesizedExpression(left))
           left = left.getExpression();
-        if (left !== undefined && Node.isNumericLiteral(left) && left.getText() === "0") {
+        // So is any other name or literal the sequence evaluates for nothing (`(i, j)`).
+        if (left !== undefined && (Node.isIdentifier(left) || Node.isLiteralExpression(left))) {
           edits.push({ pos: left.getEnd(), text: " as any" });
+          continue;
+        }
+      }
+      // `(0)()`, the lifter's way to throw the TypeError a protocol check throws: the checker
+      // refuses to call a number, so the number is written `0 as any`.
+      if (d.getCode() === 2349 && node !== undefined) {
+        const call = Node.isCallExpression(node)
+          ? node
+          : node.getFirstAncestor((a) => Node.isCallExpression(a));
+        let callee: Node | undefined = Node.isCallExpression(call)
+          ? call.getExpression()
+          : undefined;
+        while (callee !== undefined && Node.isParenthesizedExpression(callee))
+          callee = callee.getExpression();
+        if (callee !== undefined && Node.isLiteralExpression(callee)) {
+          edits.push({ pos: callee.getEnd(), text: " as any" });
+          continue;
+        }
+      }
+      // A global the host gives (Node's `TextEncoder`, `setTimeout`, `console`, `Buffer`) that
+      // ECMAScript's library does not declare: declared `any` beside the text, as Node's types
+      // would be in a project, not in it (a declaration in the text is read by the lifter).
+      if (HOST_UNDECLARED.has(d.getCode()) && node !== undefined && Node.isIdentifier(node)) {
+        const name = node.getText();
+        if (HOST_GLOBALS.has(name)) {
+          declared.add(name);
+          hostAdded = true;
           continue;
         }
       }
@@ -199,7 +249,7 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
         " ",
       )}`;
     }
-    if (edits.length === 0)
+    if (edits.length === 0 && !hostAdded)
       throw new StrictTypeScriptError(`tsc --strict refuses the emitted text: ${unfixed}`);
     current = apply(current, edits);
   }

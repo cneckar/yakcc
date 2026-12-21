@@ -72,4 +72,22 @@ describe("strictTypeScript (#2348)", () => {
     expect(out).not.toBe(text);
     expect(packGraph(liftAtom(out)).identity).toBe(packGraph(liftAtom(text)).identity);
   });
+
+  it("writes a sequence's unused name, a called literal and a host global so the checker accepts them, and lifts the same", () => {
+    // `(i, j)` evaluates `i` for nothing; `(0)()` is the lifter's TypeError; `setTimeout` is Node's.
+    for (const text of [
+      "function f(i, j) { const k = (i, j); return k; }\n",
+      "function f(x) { if (x === null) { (0)(); } return x; }\n",
+      "function f(cb) { return setTimeout(cb, 1); }\n",
+    ]) {
+      const out = strictTypeScript(text);
+      // Checked as in a Node project, where Node's types declare its globals.
+      expect(errors(`declare var setTimeout: any;\n${out}`), out).toEqual([]);
+      expect(packGraph(liftAtom(out)).identity, out).toBe(packGraph(liftAtom(text)).identity);
+    }
+    // The host's global is declared beside the text, not in it.
+    expect(strictTypeScript("function f(cb) { return setTimeout(cb, 1); }\n")).not.toMatch(
+      /declare/,
+    );
+  });
 });
