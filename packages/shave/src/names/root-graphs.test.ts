@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -468,6 +469,37 @@ describe("a JSON file a module requires is a module (DEC-SHAVE-MODULE-ATOMS-001)
     expect(moduleImplementations("semver", sources).some((m) => m.file === "package.json")).toBe(
       false,
     );
+  }, 300_000);
+
+  it("a specifier with no extension that Node resolves to a JSON file is that file (#2128: babel-register's `../../package`)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-json-noext-"));
+    try {
+      const files: Record<string, string> = {
+        "package.json": JSON.stringify({ name: "reg", version: "6.26.0" }),
+        "lib/node.js":
+          'var pkg = require("../package");\nexports.version = function version() { return pkg.version; };\n',
+      };
+      for (const [f, text] of Object.entries(files)) {
+        mkdirSync(join(dir, f, ".."), { recursive: true });
+        writeFileSync(join(dir, f), text);
+      }
+      const sources = [
+        {
+          file: "lib/node.js",
+          path: join(dir, "lib/node.js"),
+          source: files["lib/node.js"] as string,
+        },
+      ];
+      const modules = moduleImplementations("reg@6.26.0", sources, dir);
+      expect(modules.some((m) => m.file === "package.json")).toBe(true);
+      const node = modules.find((m) => m.file === join("lib", "node.js"));
+      const record = JSON.parse(node?.record.record ?? "{}") as {
+        requires: Record<string, string>;
+      };
+      expect(record.requires["../package"]).toBe("reg@6.26.0/package.json");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, 300_000);
 });
 
