@@ -106,6 +106,29 @@ The check runs end to end in one of the six packages where a unit fires, sass-lo
 
 ## The emit path on the 20 (2026-12-21, after the removals)
 
+### The call, shaped like each package's use (from 2026-12-21, 12:57 UTC)
+
+The steward changed the measurement (#2128): two modules that throw the same `TypeError` on an empty call have not been shown to do the same work. Each of the 19 packages now gets one call shaped like its use, written once in `uses.mjs` before the rerun and not changed to make a package pass. A fix is still never written for one of the 19 by name.
+
+- **A Babel 6 plugin or preset:** babel-core 6's `transform` of one small input with it, and the output code compared. That covers es2015, react, stage-0, stage-2, env (targets `node: "4"`), transform-runtime, object-rest-spread and class-properties.
+- **babel-register:** registered, then a file it compiles is required; the hook is undone after.
+- **babel-jest:** `createTransformer().process` of one file, through @babel/core 7.
+- **A loader:** called with a webpack loader context on one small source; for sass-loader with `sass`, for less-loader with `less`.
+- **A plugin:** constructed and applied as its README's first example does. clean-webpack-plugin (`dry: true`) is applied to a compiler that records the hooks it taps. webpack-dev-server is made from options and a real webpack compiler, and not started.
+- **An ESLint plugin:** one rule run by ESLint's `Linter` on one input; eslint-plugin-jest under ESLint 9, eslint-plugin-flowtype under ESLint 8.
+- **antd:** a `Button` rendered to static markup with React 18.
+- **tsup:** `defineConfig` of its README's config.
+- **enzyme:** which of `shallow`, `mount` and `configure` are functions. It does not load in Node 22.
+
+What a use needs beside the package (babel-core, sass, less, eslint, webpack, React) is pinned in `uses.mjs` and installed with it. Each side's call runs in a worker thread of its own, which loads that side fresh, so a use that changes global state, such as babel-register's hook, does not reach the other side. A call that has not returned after 120 s is ended and recorded as a timeout. The first preview of es2015 spun forever: a lifter fault, fixed separately. Each use was run on the real package before any emit was compared, and returns a value there, not an error; enzyme, which does not load, is the exception.
+
+Three columns from now on. Only the first is the count:
+- **runs the same:** the call returns the same value on both sides;
+- **same only on a thrown error:** both throw the same error, which is what the four starred passes below were;
+- **fails:** with its group.
+
+By the steward's reading on the old call, the count is 2 of 19 plus four that matched on an error. The rerun with these calls replaces that count.
+
 The steward's step 2 (#2128, 03:55 UTC 2026-12-21). `check.mjs --path` takes every package, whether a rule fires in it or not, through the emit path with the slicing rules as they stand. The steps: shaved; a root its entry exposes; `yakcc emit` of it; the emitted module loads; one call returns what the package returns. Each package's verdict is the first step that fails (`emit-path.json`). No fix was made while measuring. Three harness gaps were closed so the packages could be measured: a dependency whose `exports` has no `.` entry, the root a Babel default export or `module.exports = name` names, and a timed-out shave's child process.
 
 **4 of the 19 in scope reach "one call returns what the package returns"** (1 of 20 at the first measure: sass-loader).

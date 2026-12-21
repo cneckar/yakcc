@@ -15,10 +15,13 @@
 // or the function its `module.exports` is (by name).
 //   - exports: every name emitted is exported by the package, with the same type, and a value
 //     that is not a function is structurally the same (functions compared by name and length);
-//   - one call: the first exported function by name (or the first function inside an exported
-//     object, by sorted key path), called with no arguments, returns (or
-//     resolves to) the same, structurally, or throws (or rejects with) the same constructor and
-//     message as the package's.
+//   - one call: the package's call shaped like its use (uses.mjs: a Babel plugin run through
+//     babel-core's transform, a loader on a loader context, …) on the emitted entry and on the
+//     package's returns (or resolves to) the same, structurally, or throws (or rejects with) the
+//     same constructor and message. A package with no use gets the first exported function by name
+//     (or the first function inside an exported object, by sorted key path), called with no
+//     arguments. Under --path the same value is "runs the same", the same thrown error only "same
+//     only on a thrown error" (the steward, 12:57 UTC 2026-12-21).
 // A package whose shave or emit refuses is reported as that, with the reason. A package in which no
 // rule fires (census.json) is not run: its records, and so its emit, are the same either way.
 //
@@ -46,6 +49,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { parseArgs } from "node:util";
+import { Worker } from "node:worker_threads";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
@@ -57,6 +61,10 @@ const { dependenciesOf: b10DependenciesOf, requireClosure } = await import(
 const { PURITY_RULES } = await import(
   pathToFileURL(join(REPO, "packages", "shave", "dist", "names", "root-graphs.js")).href
 );
+const { USES } = await import(pathToFileURL(join(HERE, "uses.mjs")).href);
+const { outcome, shape } = await import(pathToFileURL(join(HERE, "outcome.mjs")).href);
+/** How long a use-shaped call may take, on either side, before it is a timeout. */
+const USE_SECONDS = 120;
 const { noRootReason } = await import(
   pathToFileURL(join(REPO, "packages", "shave", "dist", "names", "root-names.js")).href
 );
@@ -120,17 +128,6 @@ function dependenciesOf(pkgDir) {
   }
 }
 
-/** A value as it can be compared across two loads: functions by name and length. */
-function shape(v, seen = new Set()) {
-  if (typeof v === "function") return `function ${v.name}/${v.length}`;
-  if (v === null || typeof v !== "object") return v;
-  if (seen.has(v)) return "[cycle]";
-  seen.add(v);
-  if (Array.isArray(v)) return v.map((x) => shape(x, seen));
-  const o = {};
-  for (const k of Object.keys(v).sort()) o[k] = shape(v[k], seen);
-  return o;
-}
 /** The key path of the first function in a value, keys sorted, depth first ([] for a function). */
 function firstFunction(v, seen = new Set()) {
   if (typeof v === "function") return [];
@@ -142,24 +139,6 @@ function firstFunction(v, seen = new Set()) {
   }
   return undefined;
 }
-
-/** What a call does: its value (a promise's, awaited) or what it throws (or rejects with). */
-const outcome = async (f) => {
-  const thrown = (err) => ({ throws: `${err?.constructor?.name}: ${err?.message}` });
-  try {
-    const v = f();
-    if (v !== null && typeof v?.then === "function") {
-      try {
-        return { resolves: shape(await v) };
-      } catch (err) {
-        return thrown(err);
-      }
-    }
-    return { returns: shape(v) };
-  } catch (err) {
-    return thrown(err);
-  }
-};
 
 function installRuntime(dir) {
   const to = join(dir, "node_modules", "@yakcc", "duc");
@@ -187,6 +166,8 @@ async function checkOne(p) {
       [
         "install",
         `${p.name}@${p.version}`,
+        // What its use-shaped call needs beside it (uses.mjs), pinned.
+        ...(USES[p.name]?.needs ?? []),
         "--ignore-scripts",
         "--no-audit",
         "--no-fund",
@@ -243,6 +224,54 @@ async function checkOne(p) {
           : name === moduleName && moduleName !== "exports"
             ? pkg
             : undefined;
+  // The call shaped like the package's use (uses.mjs, the steward 12:57 UTC 2026-12-21): on the
+  // package's entry (its default export where it has one) and on the emitted root the package
+  // exposes as that entry, or, for an entry that is an object, the emitted roots it holds by key.
+  const main = pkg?.__esModule && "default" in pkg ? pkg.default : pkg;
+  // Each side's call runs in a worker of its own, which loads that side fresh (a use that changes
+  // global state, babel-register's hook, does not reach the other), and is ended at USE_SECONDS:
+  // a call that never returns is a timeout, not a hung census.
+  const runUse = (data) =>
+    new Promise((resolveUse) => {
+      const worker = new Worker(join(HERE, "use-worker.mjs"), { workerData: data });
+      let done = false;
+      const settle = (o) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        worker.terminate();
+        resolveUse(o);
+      };
+      const timer = setTimeout(
+        () => settle({ throws: `timeout: the call did not return in ${USE_SECONDS} s` }),
+        USE_SECONDS * 1000,
+      );
+      worker.once("message", settle);
+      worker.once("error", (err) =>
+        settle({ throws: `${err?.constructor?.name}: ${err?.message}` }),
+      );
+      worker.once("exit", (code) =>
+        settle({ throws: `exit: the call ended its thread (${code})` }),
+      );
+    });
+  const useCall =
+    USES[p.name] === undefined
+      ? undefined
+      : async (runPath, names) => {
+          const direct = names.find((n) => exposed(n) === main) ?? null;
+          const keys =
+            direct === null && main !== null && typeof main === "object"
+              ? names.filter((n) => main[n] === exposed(n))
+              : null;
+          const a = await runUse({ pkg: p.name, dir, side: "emitted", runPath, direct, keys });
+          const b = await runUse({ pkg: p.name, dir, side: "package" });
+          return {
+            name: `its use${direct !== null ? ` (root ${direct})` : ""}`,
+            same: isDeepStrictEqual(a, b),
+            emitted: a,
+            package: b,
+          };
+        };
   installRuntime(dir);
   // The package as the census reads it: its package.json and the files its built entry requires
   // within it (as B10's shave-emit stages entries), its dependencies beside it.
@@ -264,7 +293,7 @@ async function checkOne(p) {
       filter: (f) => !relative(at, f).split(/[\\/]/).includes("node_modules"),
     });
   row.dependencies = deps.size;
-  const on = await sliced(p, dir, staged, "rules-on", "", exposed, [...deps.keys()]);
+  const on = await sliced(p, dir, staged, "rules-on", "", exposed, [...deps.keys()], useCall);
   if (on.verdict !== undefined) return { ...row, ...on };
   if (values.path) {
     // The emit path alone (--path): the rules as they stand, no comparison with them off.
@@ -272,17 +301,28 @@ async function checkOne(p) {
     row.dependenciesShaved = on.dependenciesShaved;
     row.exports = on.mismatches.length === 0 ? "load, same" : on.mismatches;
     if (on.call !== undefined) row.call = on.call;
-    row.verdict =
-      on.mismatches.length === 0 && (on.call === undefined || on.call.same)
-        ? "pass"
-        : "differs from the package";
+    // Three columns (the steward, 12:57 UTC 2026-12-21): only "runs the same" counts; the same
+    // thrown error on both sides has not shown the same work.
+    const same = on.mismatches.length === 0 && on.call !== undefined && on.call.same;
+    row.verdict = !same
+      ? "differs from the package"
+      : "throws" in on.call.package
+        ? "same only on a thrown error"
+        : "runs the same";
     return row;
   }
   // The same with every rule of #2250 and #2258 off: a difference the rules do not make is not
   // theirs.
-  const off = await sliced(p, dir, staged, "rules-off", PURITY_RULES.join(","), exposed, [
-    ...deps.keys(),
-  ]);
+  const off = await sliced(
+    p,
+    dir,
+    staged,
+    "rules-off",
+    PURITY_RULES.join(","),
+    exposed,
+    [...deps.keys()],
+    useCall,
+  );
   const same = (a, b) => isDeepStrictEqual(a, b);
   row.roots = on.names.length;
   row.exports = on.mismatches.length === 0 ? "load, same" : on.mismatches;
@@ -303,7 +343,7 @@ async function checkOne(p) {
 }
 
 /** Shave the installed package with the rules `off` names off, emit its exposed roots, compare. */
-async function sliced(p, dir, pkgDir, tag, off, exposed, deps) {
+async function sliced(p, dir, pkgDir, tag, off, exposed, deps, useCall) {
   const env = { YAKCC_PURITY_OFF: off };
   const registry = join(dir, `registry-${tag}.sqlite`);
   const shaveAt = (at) => {
@@ -394,10 +434,11 @@ async function sliced(p, dir, pkgDir, tag, off, exposed, deps) {
     else if (typeof a !== "function" && !isDeepStrictEqual(shape(a), shape(b)))
       mismatches.push(`${name}: a different value`);
   }
-  // The call: the first function by name, or, where an export is an object, the first function in
-  // it by sorted key path, called with no arguments on both.
-  let call;
-  for (const name of names) {
+  // The call: the package's use-shaped call (uses.mjs); for a package with none, the first function
+  // by name, or, where an export is an object, the first function in it by sorted key path, called
+  // with no arguments on both.
+  let call = useCall !== undefined ? await useCall(runPath, names) : undefined;
+  for (const name of call === undefined ? names : []) {
     const path = firstFunction(emitted[name]);
     if (path === undefined) continue;
     const at = (v) => path.reduce((o, k) => o?.[k], v);
