@@ -2443,6 +2443,61 @@ const STEPS = [
     },
   },
   {
+    id: "emit-for-in-try-rebind",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function whose callback's `for (var p in …)` key a `try` reassigns (glob's `_finish`: `try { p = self._makeAbs(p); … } catch (er) { … }`): the emit is not refused for an opaque closure, and the function returns what the package's does",
+    async run() {
+      const dir = join(project, "src-fht");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "fht", version: "1.0.0", main: "finish.js" }),
+      );
+      writeFileSync(
+        join(dir, "finish.js"),
+        [
+          "var paths = { abs: function (p) { return '/' + p; } };",
+          "exports.finish = function finish(matches) {",
+          "  var out = [];",
+          "  matches.forEach(function (matchset, index) {",
+          "    var set = out[index] = {};",
+          "    for (var p in matchset) {",
+          "      try { p = paths.abs(p); if (p === '/bad') throw { syscall: 'stat' }; set[p] = true; }",
+          "      catch (er) { if (er.syscall === 'stat') set[p + '!'] = true; else throw er; }",
+          "    }",
+          "  });",
+          "  return JSON.stringify(out);",
+          "};",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-fht", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "fht@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "finish.js#finish")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root finish.js#finish" };
+      const out = join(project, "out-fht");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.finish([{ a: 1, bad: 1 }, { c: 1 }]));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === '[{"/a":true,"/bad!":true},{"/c":true}]',
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,
