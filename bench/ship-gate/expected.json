@@ -22,6 +22,7 @@
     "emit-babel-entry": "pass",
     "emit-require-in-iife": "pass",
     "emit-require-in-root": "pass",
+    "emit-finally-continue": "pass",
     "emit-require-json-noext": "pass",
     "emit-names-missing-package": "pass",
     "emit-nested-var-read": "pass",
