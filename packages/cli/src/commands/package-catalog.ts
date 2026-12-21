@@ -94,8 +94,19 @@ export async function storePackageCatalog(
   atomsOf: (file: string) => readonly ShavedAtom[],
 ): Promise<StoredCatalog> {
   const { root, pkg, names, modules } = plan;
-  const sourceOf = (n: RootName) =>
-    readFileSync(resolve(root, n.file), "utf8").slice(n.offset, n.end);
+  // Each file read once (#2128): a root's source is a slice of its file's text, and a slice keeps
+  // the text it was cut from, so a read per root kept a copy of the file per root (rollup's 1 MB
+  // node-entry.js, 611 roots: about a gigabyte).
+  const texts = new Map<string, string>();
+  const sourceOf = (n: RootName) => {
+    const file = resolve(root, n.file);
+    let text = texts.get(file);
+    if (text === undefined) {
+      text = readFileSync(file, "utf8");
+      texts.set(file, text);
+    }
+    return text.slice(n.offset, n.end);
+  };
   for (const m of modules) {
     // A split module stores its statements' atoms, which its record lists (#1958).
     for (const r of m.parts ?? [m.row]) await registry.storeDucImplementation(r);

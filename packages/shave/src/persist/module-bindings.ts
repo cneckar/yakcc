@@ -208,11 +208,26 @@ interface Site {
   readonly kind: "write" | "call" | "handoff";
 }
 
-/** Every mutation site of `name` in the module, classified by kind. */
-function mutationSites(sf: SourceFile, name: string, policy: MutationPolicy): Site[] {
-  const sites: Site[] = [];
+/**
+ * The module's identifiers by their text, each name's in source order: one walk of the module for
+ * every binding's sites, not one per binding, which is quadratic in a bundle's size (#2128: a 1 MB
+ * bundle spent 222 s and most of 4 GB here).
+ */
+function identifiersByName(sf: SourceFile): Map<string, Node[]> {
+  const byName = new Map<string, Node[]>();
   for (const id of sf.getDescendantsOfKind(SyntaxKind.Identifier)) {
-    if (id.getText() !== name) continue;
+    const name = id.getText();
+    const ids = byName.get(name);
+    if (ids === undefined) byName.set(name, [id]);
+    else ids.push(id);
+  }
+  return byName;
+}
+
+/** Every mutation site of a name in the module (`ids`: its identifiers), classified by kind. */
+function mutationSites(ids: readonly Node[], policy: MutationPolicy): Site[] {
+  const sites: Site[] = [];
+  for (const id of ids) {
     const parent = id.getParent();
     if (parent === undefined) continue;
     if (Node.isVariableDeclaration(parent) && parent.getNameNode() === id) continue;
@@ -424,13 +439,14 @@ export function moduleBindingsOf(moduleSource: string): Map<string, ModuleBindin
   for (const [name, v] of vars) {
     if (v.init !== undefined && isPrimitiveExpr(v.init, primitive)) primitive.add(name);
   }
+  const idsOf = identifiersByName(sf);
   const varSites = new Map<string, Site[]>();
   for (const [name, v] of vars) {
     const policy = primitive.has(name) ? INERT : policyForInit(v.init);
-    varSites.set(name, mutationSites(sf, name, policy));
+    varSites.set(name, mutationSites(idsOf.get(name) ?? [], policy));
   }
   const fnSites = new Map<string, Site[]>();
-  for (const name of fns.keys()) fnSites.set(name, mutationSites(sf, name, INERT));
+  for (const name of fns.keys()) fnSites.set(name, mutationSites(idsOf.get(name) ?? [], INERT));
 
   const pure = new Set<string>(imports.keys());
   const initClosure = new Map<string, Node[]>(); // name -> the top-level statements that write it
