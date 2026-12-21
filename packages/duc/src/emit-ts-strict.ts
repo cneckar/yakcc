@@ -95,6 +95,34 @@ function untypedDeclaration(node: Node): Node | undefined {
   return undefined;
 }
 
+/** The parameters of the function a call calls, where its declaration is in the text. */
+function calleeParameters(call: Node): import("ts-morph").ParameterDeclaration[] | undefined {
+  let callee: Node = (call as unknown as { getExpression(): Node }).getExpression();
+  while (Node.isParenthesizedExpression(callee)) callee = callee.getExpression();
+  const target = Node.isPropertyAccessExpression(callee) ? callee.getNameNode() : callee;
+  for (const decl of target.getSymbol()?.getDeclarations() ?? []) {
+    if (decl.getSourceFile() !== call.getSourceFile()) continue;
+    let fn: Node | undefined = decl;
+    if (Node.isVariableDeclaration(decl) || Node.isPropertyAssignment(decl)) {
+      fn = decl.getInitializer();
+      while (fn !== undefined && Node.isParenthesizedExpression(fn)) fn = fn.getExpression();
+      // `(0, function …)`, a function kept unnamed.
+      if (fn !== undefined && Node.isBinaryExpression(fn)) fn = fn.getRight();
+    }
+    if (Node.isClassDeclaration(fn) || Node.isClassExpression(fn)) fn = fn.getConstructors()[0];
+    if (
+      fn !== undefined &&
+      (Node.isFunctionDeclaration(fn) ||
+        Node.isFunctionExpression(fn) ||
+        Node.isArrowFunction(fn) ||
+        Node.isMethodDeclaration(fn) ||
+        Node.isConstructorDeclaration(fn))
+    )
+      return fn.getParameters();
+  }
+  return undefined;
+}
+
 /** The innermost node at a diagnostic's start, widened to the expression the error is about. */
 function nodeAt(sf: SourceFile, start: number, length: number): Node | undefined {
   let node = sf.getDescendantAtPos(start);
@@ -228,8 +256,44 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
           continue;
         }
       }
+      // A call passing fewer arguments than the function names (JavaScript gives the rest
+      // `undefined`): those parameters are marked optional.
+      if ((d.getCode() === 2554 || d.getCode() === 2555) && node !== undefined) {
+        const call =
+          Node.isCallExpression(node) || Node.isNewExpression(node)
+            ? node
+            : node.getFirstAncestor((a) => Node.isCallExpression(a) || Node.isNewExpression(a));
+        const params = call !== undefined ? calleeParameters(call) : undefined;
+        if (call !== undefined && params !== undefined) {
+          const got = (call as unknown as { getArguments(): Node[] }).getArguments().length;
+          const late = params
+            .slice(got)
+            .filter(
+              (p) =>
+                !p.isRestParameter() &&
+                p.getQuestionTokenNode() === undefined &&
+                p.getInitializer() === undefined,
+            );
+          if (late.length > 0) {
+            for (const p of late) edits.push({ pos: p.getNameNode().getEnd(), text: "?" });
+            continue;
+          }
+        }
+      }
       const decl = node !== undefined ? untypedDeclaration(node) : undefined;
-      if (decl !== undefined) {
+      // A `for … of` variable takes no annotation: the values it iterates are read `as any`. A
+      // `for … in` variable is a string, which no annotation of its own changes.
+      const header = decl?.getParent()?.getParent();
+      if (decl !== undefined && Node.isForOfStatement(header)) {
+        const iterable = header.getExpression();
+        edits.push({
+          pos: iterable.getStart(),
+          end: iterable.getEnd(),
+          text: `(${iterable.getText()} as any)`,
+        });
+        continue;
+      }
+      if (decl !== undefined && !Node.isForInStatement(header)) {
         const rest = Node.isParameterDeclaration(decl) && decl.isRestParameter();
         const name = (decl as unknown as { getNameNode(): Node }).getNameNode();
         // A parameter marked optional by `?` keeps it before the type.

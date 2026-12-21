@@ -79,6 +79,9 @@ describe("strictTypeScript (#2348)", () => {
       "function f(i, j) { const k = (i, j); return k; }\n",
       "function f(x) { if (x === null) { (0)(); } return x; }\n",
       "function f(cb) { return setTimeout(cb, 1); }\n",
+      // A call short of arguments, and a loop over values the checker cannot type.
+      "function f(a) { function g(x, y) { return [x, y]; } return g(a); }\n",
+      "function f(o) { let s; s = o.items; let n = 0; for (const x of s) { n += x.size; } return n; }\n",
     ]) {
       const out = strictTypeScript(text);
       // Checked as in a Node project, where Node's types declare its globals.
