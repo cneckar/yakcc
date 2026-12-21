@@ -7,24 +7,24 @@ import type { StaticDef } from "../raise-c.js";
 import { CORE_0 } from "./runtime-64-0.js";
 import { CORE_1 } from "./runtime-64-1.js";
 import { CORE_STATICS_0 } from "./runtime-64-statics-0.js";
-import { ARM_0 } from "./runtime-arm-0.js";
-import { ARM_1 } from "./runtime-arm-1.js";
-import { ARM_STATICS_0 } from "./runtime-arm-statics-0.js";
-import {
-  ATOMS as X86_64,
-  MODULE_ASM as X86_64_ASM,
-  WEAK as X86_64_WEAK,
-} from "./runtime-x86_64.js";
 import {
   ATOMS as AARCH64,
   MODULE_ASM as AARCH64_ASM,
   WEAK as AARCH64_WEAK,
 } from "./runtime-aarch64.js";
+import { ARM_0 } from "./runtime-arm-0.js";
+import { ARM_1 } from "./runtime-arm-1.js";
+import { ARM_STATICS_0 } from "./runtime-arm-statics-0.js";
 import {
   ATOMS as RISCV64,
   MODULE_ASM as RISCV64_ASM,
   WEAK as RISCV64_WEAK,
 } from "./runtime-riscv64.js";
+import {
+  ATOMS as X86_64,
+  MODULE_ASM as X86_64_ASM,
+  WEAK as X86_64_WEAK,
+} from "./runtime-x86_64.js";
 
 /** yk.c raised for a target with no C library: what its freestanding lowering takes. */
 export interface StoredRuntime {
