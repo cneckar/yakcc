@@ -215,12 +215,16 @@ async function checkOne(p) {
   )?.[1];
   // `module.exports = name`: the binding the package is.
   const moduleName = /\bmodule\.exports\s*=\s*([\w$]+)\s*;/.exec(entrySource)?.[1];
+  // A default export with no name of its own is named after its file (an `index` file after its
+  // directory), as the shave names it (NAMES_VERSION 6).
+  const base = p.entry.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "";
+  const stemName = base !== "index" ? base : (p.entry.split("/").slice(-2, -1)[0] ?? base);
   const exposed = (name) =>
     pkg !== null && (typeof pkg === "object" || typeof pkg === "function") && name in pkg
       ? pkg[name]
       : typeof pkg === "function" && pkg.name === name
         ? pkg
-        : name === defaultName || name === "default"
+        : name === defaultName || name === "default" || name === stemName
           ? pkg?.__esModule && "default" in pkg
             ? pkg.default
             : pkg
