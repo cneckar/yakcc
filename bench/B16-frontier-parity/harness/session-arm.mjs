@@ -104,10 +104,10 @@ const todo = plan.filter((p) => !done.has(`${p.task.id}|${p.seed}`));
 console.log(`${todo.length} of ${plan.length} sessions to run; $${spent.toFixed(3)} spent so far`);
 
 /** The yakcc calls of one session's stream-json, appended to the run's calls.jsonl. */
-function keepCalls(out, taskId, seed) {
+function keepCalls(stream, taskId, seed) {
   const uses = new Map();
   const calls = [];
-  for (const line of String(out).split("\n")) {
+  for (const line of String(stream).split("\n")) {
     let m;
     try {
       m = JSON.parse(line);

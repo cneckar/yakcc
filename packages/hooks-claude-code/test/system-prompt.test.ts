@@ -56,7 +56,7 @@ describe("route by size", () => {
 describe("one lookup, decided by running", () => {
   it("looks up a generic function over about 15 lines once, with example calls", () => {
     expect(live).toMatch(/more than about 15 lines/);
-    expect(live).toMatch(/call `yakcc_lookup` once/);
+    expect(live).toMatch(/call\s+`yakcc_lookup` once/);
     expect(live).toMatch(/example calls taken from the task/);
   });
 

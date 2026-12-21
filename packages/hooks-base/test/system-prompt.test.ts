@@ -79,16 +79,18 @@ describe("D4 revision 9: the rules cut to routing (#2347)", () => {
 
   it("routes by size: a generic function over about 15 lines is looked up once, with examples", () => {
     expect(live).toMatch(/more than about 15 lines/);
-    expect(live).toMatch(/call `yakcc_lookup` once/);
+    expect(live).toMatch(/call\s+`yakcc_lookup` once/);
     expect(live).toMatch(/two example calls taken from the task/);
     expect(live).toMatch(/`reuse` → fetch it/);
-    expect(live).toMatch(/`none` → write it,\s+starting with `\/\/ yakcc: NONE <the reason>`/);
+    expect(live).toMatch(/`none` → write it,\s+starting with\s+`\/\/ yakcc: NONE <the reason>`/);
     expect(live).toMatch(/Do not search again with a broader query/);
   });
 
   it("writes small code and the project's own logic at once, and offers no bypass of the gate", () => {
     expect(live).toMatch(/write it now, with no yakcc call/);
-    expect(live).toMatch(/When unsure, write\s+it\./);
+    expect(live).not.toMatch(/When unsure, write/);
+    expect(live).toMatch(/If the edit hook\s+holds a write, make the call it names\./);
+    expect(live).toMatch(/name the standard in the need/);
     // #2347: B16 sessions wrote the national-ID checks under "// yakcc: skip" instead of fetching.
     expect(live).not.toMatch(/yakcc: skip/);
   });

@@ -128,6 +128,12 @@ export const SPEC_RECALL = 40;
  */
 export const FIT_RECALL_MS = 2_000;
 
+/** How deep the retrieval that orders recall by fit reaches (#2347). */
+export const FIT_RECALL_RANKED = 300;
+
+/** How many near misses recall by fit lists beside what passes (#2347). */
+export const FIT_NEAR_MISSES = 2;
+
 /**
  * How many of a package's inner roots a search with examples recalls by wording, beside the
  * SPEC_RECALL exported ones (#2024). Apart, so they do not take the exported roots' places: in one
@@ -432,16 +438,17 @@ export function runLoadedExamples(
   examples: readonly ModuleExample[],
   postconditions: readonly string[] = [],
   /**
-   * Stop at the first failing check (#2347): for a trial whose result is used only when every
-   * check passes (an adapter, a bound argument). The run it returns then fails, as the whole would.
+   * Stop once this many checks have failed (#2347): for a trial whose result is used only when
+   * every check passes, or shown only as a near miss (an adapter, a bound argument). The run it
+   * returns then fails, as the whole would. Unset: every example is run.
    */
-  untilFailure = false,
+  maxFailures = Number.POSITIVE_INFINITY,
 ): ExampleRun {
   let passed = 0;
   let total = 0;
   const failed: string[] = [];
   for (const [i, ex] of examples.entries()) {
-    if (untilFailure && failed.length > 0) break;
+    if (failed.length >= maxFailures) break;
     const check = (ok: boolean, label: string): void => {
       total++;
       if (ok) passed++;
@@ -629,13 +636,13 @@ export function runInZones(
   loaded: Loaded,
   examples: readonly ModuleExample[],
   postconditions: readonly string[] = [],
-  /** Stop at the first failing check (runLoadedExamples): only whether all pass is used. */
-  untilFailure = false,
+  /** Stop once this many checks have failed (runLoadedExamples). */
+  maxFailures = Number.POSITIVE_INFINITY,
 ): ExampleRun {
   const prev = process.env.TZ;
   try {
     process.env.TZ = EXAMPLE_ZONES[0];
-    const utc = runLoadedExamples(loaded, examples, postconditions, untilFailure);
+    const utc = runLoadedExamples(loaded, examples, postconditions, maxFailures);
     if (!utc.executable || utc.passed < utc.total) return utc;
     process.env.TZ = EXAMPLE_ZONES[1];
     const other = runLoadedExamples(loaded, examples, postconditions);
@@ -662,16 +669,28 @@ export function runWithAdapters(
 ): ExampleRun {
   const plain = runInZones(loaded, examples, postconditions);
   if (plain.executable && plain.passed === plain.total) return plain;
+  // A trial stops at its second failing check: one that passes is used, and one that fails a
+  // single check is kept as a near miss to show (never decided), when the run as it is does worse.
+  let near: ExampleRun | undefined;
   for (const a of ADAPTER_TRIALS) {
     let r: ExampleRun;
     try {
-      r = runInZones(adapt(loaded, a), examples, postconditions, true);
+      r = runInZones(adapt(loaded, a), examples, postconditions, 2);
     } catch {
       continue;
     }
     if (r.executable && r.passed === r.total) return { ...r, adapter: adapterNote(a) };
+    if (
+      near === undefined &&
+      plain.executable &&
+      r.executable &&
+      r.total === plain.total &&
+      r.failed?.length === 1 &&
+      r.passed > plain.passed
+    )
+      near = { ...r, adapter: adapterNote(a) };
   }
-  return plain;
+  return near ?? plain;
 }
 
 /**
@@ -869,7 +888,7 @@ export async function searchBindings(
       } catch {
         continue;
       }
-      if (!allPass(runInZones(bound, examples, postconditions, true))) continue;
+      if (!allPass(runInZones(bound, examples, postconditions, 1))) continue;
       const pass: BoundPass = { id: c.id, binding: b, call: bindingCall(c.name, arity, b) };
       if (heldOut.length === 0) {
         passing.push(pass);
@@ -1477,6 +1496,8 @@ export async function recallByFit(
   examples: readonly ModuleExample[],
   runOne: (entry: ModuleEntry) => Promise<ExampleRun>,
   budgetMs: number = FIT_RECALL_MS,
+  /** Retrieval rank by id, from a deeper search than the hits (#2347); unranked roots last. */
+  rankOf?: ReadonlyMap<string, number>,
 ): Promise<{
   runs: Map<string, ExampleRun>;
   hits: ModuleHit[];
@@ -1491,14 +1512,24 @@ export async function recallByFit(
     seen.add(h.entry.id);
     for (const o of [...h.otherBuilds, ...(h.equivalents ?? [])]) seen.add(o.id);
   }
+  // Those the need's words rank (rankOf: a deep retrieval, #2347) first, in that order; then the
+  // smallest closures. B16's lowest-allowed-version: a session's long need kept semver's
+  // minVersion (813 lines) out of the 40 recalled, and smallest-first never reached it.
   const order = index.entries
     .filter((e) => !seen.has(e.id))
-    .sort((x, y) => x.closure.length - y.closure.length || x.closureTokens - y.closureTokens);
+    .sort(
+      (x, y) =>
+        (rankOf?.get(x.id) ?? Number.MAX_SAFE_INTEGER) -
+          (rankOf?.get(y.id) ?? Number.MAX_SAFE_INTEGER) ||
+        x.closure.length - y.closure.length ||
+        x.closureTokens - y.closureTokens,
+    );
   const runs = new Map<string, ExampleRun>();
   const found: ModuleHit[] = [];
   const ids = new Set<string>();
   let ran = 0;
   let fitting = 0;
+  let nearMisses = 0;
   for (const e of order) {
     if (Date.now() - start >= budgetMs) break;
     const source = index.sources[e.closure[0] as string];
@@ -1510,6 +1541,19 @@ export async function recallByFit(
     const r = await runOne(e);
     ran++;
     if (r.executable === true && r.passed === r.total) {
+      runs.set(e.id, r);
+      ids.add(e.id);
+      found.push({ entry: e, score: 0, channels: [], otherBuilds: [] });
+    } else if (
+      // A near miss is listed too, never decided (#2347): every example but one, of three or
+      // more. semver's minVersion throws where a task wants null for an invalid range; B16
+      // phase 6 sessions shown it at 3 of 4 fetched it and caught the throw.
+      r.executable === true &&
+      r.total >= 3 &&
+      r.passed === r.total - 1 &&
+      nearMisses < FIT_NEAR_MISSES
+    ) {
+      nearMisses++;
       runs.set(e.id, r);
       ids.add(e.id);
       found.push({ entry: e, score: 0, channels: [], otherBuilds: [] });
@@ -1861,6 +1905,13 @@ export function makeFindModulesTool(
             examples,
             runOne,
             Math.max(0, Math.min(deps.fitBudgetMs ?? FIT_RECALL_MS, left())),
+            new Map(
+              searchModules(index, q.vector, a.need as string, {
+                k: FIT_RECALL_RANKED,
+                depth: FIT_RECALL_RANKED,
+                inner: true,
+              }).map((h, i) => [h.entry.id, i]),
+            ),
           );
           for (const [id, r] of fit.runs) runs.set(id, r);
           hits.push(...fit.hits);
@@ -1874,12 +1925,19 @@ export function makeFindModulesTool(
             if (r?.executable !== true) return 3;
             return r.passed === r.total ? 0 : r.passed > 0 ? 1 : 2;
           };
+          const share = (id: string): number => {
+            const r = runs.get(id);
+            return r?.executable === true && r.total > 0 ? r.passed / r.total : 0;
+          };
           // Within a tier, by trust (#1570): corroborated first, a peer's claimed-only one last.
           const ordered = hits
             .map((h, i) => ({ h, i }))
             .sort(
               (x, y) =>
                 tier(x.h.entry.id) - tier(y.h.entry.id) ||
+                // Among those that reproduce some, the one that reproduces more first (#2347): a
+                // near miss recalled by fit is not cut below five that each reproduce one.
+                share(y.h.entry.id) - share(x.h.entry.id) ||
                 trustRank(x.h.entry.trust) - trustRank(y.h.entry.trust) ||
                 x.i - y.i,
             )

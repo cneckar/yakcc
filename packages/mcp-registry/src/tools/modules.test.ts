@@ -1375,7 +1375,7 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect(decideByExamples(["a", "b"], runs, 2)).toMatchObject({ decision: "reuse", id: "b" });
   });
 
-  it("tries each adapter only until an example fails, and reports the plain run in full (#2347)", () => {
+  it("tries each adapter only until its second failing example, and reports the plain run in full (#2347)", () => {
     const loaded = loadFunction("function never(s) { globalThis.__n = (globalThis.__n || 0) + 1; return -1; }", "never");
     const examples = [
       { args: ["a"], returns: 1 },
@@ -1386,9 +1386,26 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     // The plain run counts every example; it is the one shown.
     expect(r).toMatchObject({ executable: true, passed: 0, total: 3 });
     const calls = (loaded.context as { __n?: number }).__n ?? 0;
-    // Three for the plain run, then fewer than three per adapter: each stops at its first failure.
+    // Three for the plain run, then at most two per adapter: each stops at its second failure.
     expect(calls).toBeGreaterThan(3);
-    expect(calls).toBeLessThanOrEqual(3 + ADAPTER_TRIALS.length);
+    expect(calls).toBeLessThanOrEqual(3 + 2 * ADAPTER_TRIALS.length);
+  });
+
+  it("shows a near miss behind an adapter, and never decides it (#2347: semver's minVersion)", () => {
+    // Returns an object whose string form is the answer, and throws where the task wants null.
+    const loaded = loadFunction(
+      "function minV(r) { class V { constructor(s) { this.s = s; } toString() { return this.s; } } if (r === 'bad') throw new TypeError('Invalid'); return new V(r.replace(/[^0-9.]/g, '')); }",
+      "minV",
+    );
+    const examples = [
+      { args: ["^1.2.3"], returns: "1.2.3" },
+      { args: [">=2.0.0"], returns: "2.0.0" },
+      { args: ["bad"], returns: null },
+    ];
+    const r = runWithAdapters(loaded, examples);
+    expect(r).toMatchObject({ executable: true, passed: 2, total: 3 });
+    expect((r as { adapter?: string }).adapter).toMatch(/string form/);
+    expect(decideByExamples(["m"], new Map([["m", r]]), 3)).toMatchObject({ decision: "none" });
   });
 
   it("passes integers as BigInt to a raised C function's 64-bit integers (#2130 ask 5)", () => {
