@@ -145,7 +145,7 @@ describe("compiling from the stored graphs (#1279)", () => {
     const row = (await registry.getBlock(computeRoot)) as BlockTripletRow;
     const source = (await graphSourceOf(registry, row)) as string;
     expect(source).toContain('import type { double } from "@yakcc/blocks/double";');
-    expect(source).toContain("export function compute($v0: string): number {");
+    expect(source).toContain("export function compute(input: string): number {");
     expect(source).not.toContain("total");
   });
 
