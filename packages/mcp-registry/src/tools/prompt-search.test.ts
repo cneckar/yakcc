@@ -74,6 +74,43 @@ describe("searchForPrompt (#1705)", () => {
   });
 });
 
+describe("buildPromptIndex (#2346)", () => {
+  it("reports each embedded root, and loads no model for a registry with no catalog", async () => {
+    const registryPath = join(dir, "p.sqlite");
+    const cacheFile = join(dir, "p-index.cache.json");
+    const reg = await openRegistry(registryPath, { embeddings: createOfflineEmbeddingProvider() });
+    await reg.close();
+    let calls = 0;
+    const counting = async (t: string) => {
+      calls++;
+      return embed(t);
+    };
+    expect(await buildPromptIndex({ registryPath, cacheFile, embed: counting })).toBe(0);
+    expect(calls).toBe(0);
+
+    const again = await openRegistry(registryPath, { embeddings: createOfflineEmbeddingProvider() });
+    await again.replaceRootNames("semver@1.0.0", [
+      row("semver@1.0.0", "satisfies", "semver › satisfies(version, range)"),
+      row("semver@1.0.0", "sort", "semver › sort(list)"),
+      row("semver@1.0.0", "valid", "semver › valid(version)"),
+    ]);
+    await again.close();
+    const seen: [number, number][] = [];
+    const n = await buildPromptIndex({
+      registryPath,
+      cacheFile,
+      embed,
+      onProgress: (done, total) => seen.push([done, total]),
+    });
+    expect(n).toBe(3);
+    expect(seen).toEqual([
+      [1, 3],
+      [2, 3],
+      [3, 3],
+    ]);
+  });
+});
+
 describe("withOtherBuilds (#1806)", () => {
   it("names the other builds of a candidate and what each says of host APIs", () => {
     const card = withOtherBuilds("uuid › md5(bytes)\nuses node:buffer, node:crypto", [

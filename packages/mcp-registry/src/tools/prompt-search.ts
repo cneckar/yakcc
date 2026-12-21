@@ -99,6 +99,8 @@ export interface PromptSearchOptions {
   readonly embed?: ModuleToolDeps["embed"];
   /** The embedding model's id, for the cache key (default: the embedding's own). */
   readonly model?: string;
+  /** Told after each root is embedded, while the index is built (`yakcc init` shows it). */
+  readonly onProgress?: (done: number, total: number) => void;
 }
 
 /** A candidate as the prompt hook shows it. */
@@ -156,11 +158,23 @@ export function withOtherBuilds(
   return `${card}\nother builds of it: ${shown.join("; ")}${more}`;
 }
 
-/** Build the index of the project registry's catalog and cache it. Returns its entry count. */
+/**
+ * Build the index of the project registry's catalog and cache it. Returns its entry count. A
+ * registry with no catalog is not indexed (0), and the embedding model is not loaded for it.
+ */
 export async function buildPromptIndex(opts: PromptSearchOptions): Promise<number> {
-  const embed = opts.embed ?? defaultModuleDeps.embed;
+  const base = opts.embed ?? defaultModuleDeps.embed;
   const roots = await catalog(opts.registryPath);
-  const model = opts.model ?? (await embed("model")).model;
+  if (roots.length === 0) return 0;
+  const model = opts.model ?? (await base("model")).model;
+  let done = 0;
+  const embed: typeof base = opts.onProgress
+    ? async (text) => {
+        const e = await base(text);
+        opts.onProgress?.(++done, roots.length);
+        return e;
+      }
+    : base;
   const index = await indexFromRoots(roots, embed);
   writeCachedIndex(opts.cacheFile, catalogKey(roots, model), index);
   return index.entries.length;
