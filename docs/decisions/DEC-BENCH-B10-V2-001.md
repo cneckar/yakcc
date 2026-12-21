@@ -1,6 +1,6 @@
 # DEC-BENCH-B10-V2-001: B10 has three bars, each for one thing "less code" means
 
-**Status:** Accepted. Decided by the owner on 2026-12-16.
+**Status:** Accepted. Decided by the owner on 2026-12-16. Amended 2026-12-16, 2026-12-17, 2026-12-20 and 2026-12-21.
 **Issues:** #1997 (why the old bar could not be met), #2124 (the overhead removed), #2128 (what a root reaches)
 **Amends:** B10's registered bar, "≥ 10 of 15 tasks with ≥ 90% fewer reachable functions"
 **Code:** `bench/B10-import-replacement` (`harness/run.mjs`, `harness/arm-a-origins.mjs`)
@@ -91,6 +91,43 @@ A bar whose denominator shrinks as the product gets worse measures nothing. So:
 Under these, the 2026-12-16 task-root runs are a miss on Tight and on Reduction, by a wide margin:
 the import of a package's entry is not sliced to the names the task reads. That is #2128's work.
 This amendment was written after those runs, and says so; any later run is measured against it.
+
+## Two corrections to the counting (amended 2026-12-21, decided by the steward, #2128 and #1667)
+
+The reason, in the steward's words: **a bar a perfect emitter fails measures the bar.**
+
+- **Tight compares the package's functions shipped with the need** (the task's own functions are
+  left out of both sides). *Need* counts the package's functions the export reaches; *shipped* also
+  counted the task's own function, so a need of 3 could never pass (4 > 3.75) however exact the
+  emit. The harness counts the task's own functions as what the emitted closure has from the task's
+  file (`own` in `harness/arm-a-origins.mjs`); Tight is emitted − own ≤ 1.25 × need.
+- **Reduction, restated by what it is meant to say, "most of what the task does not need is left
+  out".** Counted: every task whose need is under half its package, as before. A task passes when at
+  least 90% of the package functions it does not need are left out: (package − shipped) ÷ (package −
+  need) ≥ 0.9, shipped and need (and the package) counting the package's functions only. Threshold:
+  two thirds of the counted tasks, unchanged. A perfect emit scores 100% on every counted task;
+  lodash shipped whole scores 0%.
+- **The steward's first correction of Reduction was withdrawn the same night.** It counted only the
+  tasks whose need is at most a tenth of their package. That removed cloneDeep (100 of 692) and
+  coerce (17 of 119), the two worst outcomes, from the count: a correction that removes the failures
+  from view is not a correction.
+- Never worse, 1.25, two thirds, 12 of 15, the 15 tasks: unchanged.
+- **B10 is not reported as met, in any document or by the harness, while a passing task rests on a
+  rule under the held-out census** (#2128). The harness prints PROVISIONAL beside a bar that holds
+  only on such a task, with its count without it. After the census, the mark goes or the rule goes.
+
+The three countings, on the 2026-12-20 arm A (cause E, recounted,
+`results-linux-2026-12-21-bar-corrections.json`; every task in the B10 README):
+
+| Bar | Original | Withdrawn (need ≤ ⅒) | Now | Now, without validator |
+|---|---|---|---|---|
+| Never worse | 15 of 15 | 15 of 15 | 15 of 15 | 15 of 15 |
+| Tight | 10 of 15, miss | 12 of 15 | 12 of 15, provisional | 11 of 15, miss |
+| Reduction | 4 of 10, miss | 4 of 5 | 7 of 10, provisional | 6 of 10, miss |
+
+Validator's pass on Tight and Reduction rests on rules under the census (#2250, #2258); so B10 is not
+met. These corrections were stated after the runs of 2026-12-20, and before lodash's one-statement
+module (#2128, cause A) is built, and say so.
 
 ## Consequences
 
