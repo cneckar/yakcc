@@ -251,7 +251,7 @@ describe("each purity rule can be turned off by name, for the held-out census (#
       };
       return r.statements.find((s) => s.declares.includes(name))?.effect;
     } finally {
-      if (before === undefined) delete process.env.YAKCC_PURITY_OFF;
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_PURITY_OFF");
       else process.env.YAKCC_PURITY_OFF = before;
     }
   };

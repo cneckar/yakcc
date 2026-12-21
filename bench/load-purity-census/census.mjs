@@ -84,10 +84,7 @@ function effects(p, sources, root, off) {
       continue;
     }
     r.statements.forEach((st, i) =>
-      out.set(
-        `${m.file}#${i}`,
-        st.effect === "none" || onlyLiterals(m.parts[i]) ? "none" : "some",
-      ),
+      out.set(`${m.file}#${i}`, st.effect === "none" || onlyLiterals(m.parts[i]) ? "none" : "some"),
     );
   }
   const memo = new Map();
@@ -95,7 +92,7 @@ function effects(p, sources, root, off) {
     if (memo.has(id)) return memo.get(id);
     memo.set(id, false);
     const m = records.get(id);
-    let ok = m !== undefined && m.split;
+    let ok = m?.split === true;
     if (ok)
       m.record.statements.forEach((st, i) => {
         if (out.get(`${m.file}#${i}`) !== "none") ok = false;
@@ -161,7 +158,7 @@ for (const p of list.packages) {
   rows.push(row);
   console.log(JSON.stringify(row));
 }
-delete process.env.YAKCC_PURITY_OFF;
+Reflect.deleteProperty(process.env, "YAKCC_PURITY_OFF");
 
 const rules = Object.fromEntries(
   PURITY_RULES.map((r) => {
@@ -193,6 +190,9 @@ const result = {
   },
   packages: rows,
 };
-writeFileSync(resolve(values.out ?? join(HERE, "census.json")), `${JSON.stringify(result, null, 2)}\n`);
+writeFileSync(
+  resolve(values.out ?? join(HERE, "census.json")),
+  `${JSON.stringify(result, null, 2)}\n`,
+);
 console.log(JSON.stringify(result.rules, null, 1));
 console.log(JSON.stringify(result.overall));

@@ -43,9 +43,7 @@ function ranking() {
     const tgz = npm(["pack", RANKING, "--silent"], dir).trim().split("\n").pop();
     execFileSync("tar", ["xzf", tgz], { cwd: dir });
   }
-  return import(join(dir, "package", "index.js")).then(
-    (m) => m.npmTopDependents,
-  );
+  return import(join(dir, "package", "index.js")).then((m) => m.npmTopDependents);
 }
 
 function b10Packages() {
@@ -112,7 +110,10 @@ for (const [i, name] of ranked.entries()) {
   const x = join(dir, "x");
   if (!existsSync(x)) {
     mkdirSync(x, { recursive: true });
-    const tgz = npm(["pack", `${name}@${version}`, "--silent"], dir).trim().split("\n").pop();
+    const tgz = npm(["pack", `${name}@${version}`, "--silent"], dir)
+      .trim()
+      .split("\n")
+      .pop();
     execFileSync("tar", ["xzf", join(dir, tgz)], { cwd: x });
   }
   // A tarball holds one directory, `package` for most (the @types ones name it otherwise).
