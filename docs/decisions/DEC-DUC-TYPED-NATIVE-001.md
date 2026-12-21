@@ -249,6 +249,16 @@ the runtime it is meant to replace. For this, and only for raised C, there is a 
   what is left; through a `select` it computes every arm. In `yk_string_utf8` an ASCII byte's
   length is 0, so its mask is 0x7F, so the unit is the byte: 13 instructions a byte, as clang's,
   against 26. B17 json: 1.0979G → 1.0837G instructions (the same output).
+- **A pointer read from memory is loaded as one**, as clang loads it: a 64-bit load whose value a
+  pointer's conversion makes an address is a `load ptr`, and an address that is an address and an
+  offset is a `getelementptr` of it in turn, to a depth of four. The optimizer then knows where an
+  address came from, and a static whose address is never taken is not where it points:
+  `alloc_slow`'s free list keeps `gc_free[c]` in a register while it writes the page's cells.
+- **A `uint32_t` counter below a 32-bit bound counts with no mask.** `(c + 1) >>> 0`, as a loop's
+  next value for a counter that starts as an unsigned 32-bit value, where the loop's condition holds
+  `c < n` for an unsigned 32-bit `n`, is `add nuw` of the counter: `c + 1` is at most 2^32 - 1, and
+  the wrap is the identity. The optimizer sees the induction variable and the trip count, as it does
+  for clang's `i++`.
 - **A record returned by value is made in the caller's frame**, as C's temporary: the one block
   the callee does not free (its `ret` kind `rec`) is a slot of the caller's, one for each call,
   passed first. The callee's own frame ends when it returns.
