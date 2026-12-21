@@ -17,7 +17,7 @@ export interface ToolEvent {
   readonly fields: Record<string, unknown>;
 }
 
-const SEARCH_TOOLS = new Set(["find_modules", "resolve", "check_duplicates"]);
+const SEARCH_TOOLS = new Set(["lookup", "find_modules", "resolve", "check_duplicates"]);
 const FETCH_TOOLS = new Set(["get_module", "reference", "compile"]);
 
 /** The tool's short name, as the registry writes it: `yakcc_find_modules` → `find_modules`. */
@@ -201,7 +201,10 @@ export function eventForCall(
     const metNothing =
       search.decision === "none" ||
       (search.decision === "unverified" && search.why === "not-runnable");
-    const unmet = tool === "find_modules" && metNothing ? unmetFields(args, out) : undefined;
+    const unmet =
+      (tool === "find_modules" || tool === "lookup") && metNothing
+        ? unmetFields(args, out)
+        : undefined;
     if (unmet !== undefined) events.push({ kind: "unmet", fields: unmet });
     return events;
   }

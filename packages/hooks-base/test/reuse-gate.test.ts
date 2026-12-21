@@ -108,6 +108,46 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     expect(gate([shown, idSearch, searchResult("ambiguous")])).toBeUndefined();
   });
 
+  it("counts a yakcc_lookup with examples as the search, and holds its decided module until fetched (#2347)", () => {
+    const lookup = (input: unknown, id = "l1") =>
+      assistant({ type: "tool_use", id, name: "mcp__yakcc__yakcc_lookup", input });
+    const looked = (text: string) =>
+      line({
+        type: "user",
+        message: { content: [{ type: "tool_result", tool_use_id: "l1", content: text }] },
+      });
+    // Looking, with examples, lets a write through; a prose lookup does not.
+    expect(
+      gate([shown, lookup({ need: "x", examples: [{ args: [1], returns: 1 }] })]),
+    ).toBeUndefined();
+    expect(gate([shown, lookup({ need: "x" })])).toContain(REUSE_GATE_MARKER);
+    // A decided reuse is answered by fetching it.
+    const decided = [
+      shown,
+      lookup({ need: "x", examples: [{ args: [1], returns: 1 }] }),
+      looked(
+        "Decision — reuse deep-copy: the only candidate that reproduces every example\nFetch it: …",
+      ),
+    ];
+    expect(gate(decided)).toContain("deep-copy");
+    expect(gate([...decided, toolUse("mcp__yakcc__yakcc_get_module")])).toBeUndefined();
+    // A decision with a caveat is the model's to weigh, and none or unread decides nothing.
+    expect(
+      gate([
+        shown,
+        lookup({ need: "x", examples: [{ args: [1], returns: 1 }] }),
+        looked("Decision — reuse deep-copy: reproduces every example Caveat: in UTC only\n…"),
+      ]),
+    ).toBeUndefined();
+    expect(
+      gate([
+        shown,
+        lookup({ need: "x", examples: [{ args: [1], returns: 1 }] }),
+        looked("Decision — none: no candidate reproduces every example. Write it yourself…"),
+      ]),
+    ).toBeUndefined();
+  });
+
   it("holds a NONE said without a search by need-spec (#1854, revision 6b)", () => {
     const why = gate([shown, said(`${REUSE_GATE_NONE}: the candidates call node:crypto.`)]);
     expect(why).toContain(REUSE_GATE_MARKER);

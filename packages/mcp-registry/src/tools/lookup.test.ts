@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+import { parseModuleIndex } from "@yakcc/discovery-search";
+import { describe, expect, it } from "vitest";
+import type { HttpClient } from "../http-client.js";
+import { card, makeLookupTool, reachLabel, testsLabel } from "./lookup.js";
+import type { ModuleToolDeps } from "./modules.js";
+
+const http = {} as HttpClient;
+// Two readers of a number from text (as modules.test.ts's), typed, so the fast arm's static fit
+// can read their parameters.
+const index = parseModuleIndex({
+  version: 1,
+  model: "test-model",
+  entries: [
+    {
+      id: "lib/parseLoose",
+      pkg: "lib",
+      sourceFile: "lib/loose.ts",
+      name: "parseLoose",
+      text: "lib › parseLoose(t: string) → number [entry]\nRead a number from text, ignoring what follows. More words here.\nno host APIs",
+      closureTokens: 900,
+      closure: ["lib/parseLoose"],
+    },
+    {
+      id: "lib/parseStrict",
+      pkg: "lib",
+      sourceFile: "lib/strict.ts",
+      name: "parseStrict",
+      text: "lib › parseStrict(t: string) → number [entry]\nRead a number from text; throws on anything else.\nno host APIs; throws",
+      closureTokens: 1200,
+      closure: ["lib/parseStrict"],
+    },
+  ],
+  vectors: [
+    [1, 0],
+    [0.9, 0.1],
+  ],
+  sources: {
+    "lib/parseLoose":
+      "function parseLoose(t: string): number { return Number(/^\\d*/.exec(t)[0]); }",
+    "lib/parseStrict":
+      "function parseStrict(t: string): number { if (!/^\\d+$/.test(t)) throw new TypeError('not a number'); return Number(t); }",
+  },
+});
+const deps = (over: Partial<ModuleToolDeps> = {}): ModuleToolDeps => ({
+  loadIndex: async () => index,
+  embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+  ...over,
+});
+const examples = [
+  { args: ["42"], returns: 42 },
+  { args: ["4x"], throws: true },
+];
+const ask = async (tool: ReturnType<typeof makeLookupTool>, a: Record<string, unknown>) =>
+  (await tool.handler(a, http))[0] as { text: string; funnel?: Record<string, unknown> };
+
+describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
+  // A long budget where the test is not about the budget: the first run in a process loads the
+  // TypeScript parser, seconds on a cold machine.
+  const unhurried = { YAKCC_LOOKUP_BUDGET_MS: "120000" };
+
+  it("runs the candidates and answers reuse with the fetch line, in a few short lines", async () => {
+    const tool = makeLookupTool(deps(), unhurried);
+    const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict: /);
+    expect(r.text).toMatch(/Fetch it: yakcc_get_module\(\{ id: "lib\/parseStrict"/);
+    expect(r.text).toMatch(/passes 2\/2 of your examples/);
+    expect(r.text).toMatch(/\[pure\]/);
+    expect(r.text).toMatch(/property tests: none/);
+    // Text, not JSON, and well under the find_modules answer's size.
+    expect(() => JSON.parse(r.text)).toThrow();
+    expect(r.text.length).toBeLessThan(1200);
+  });
+
+  it("carries the search's own result for the funnel, out of what is sent to the model", async () => {
+    const tool = makeLookupTool(deps(), unhurried);
+    const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(r.funnel).toMatchObject({ decision: "reuse", id: "lib/parseStrict" });
+    expect(JSON.stringify(r)).not.toMatch(/funnel/);
+  });
+
+  it("lists candidates the budget left unrun as not run, and then decides nothing", async () => {
+    const slow = deps({
+      loadRunnable: async () => {
+        await new Promise((r) => setTimeout(r, 40));
+        return null;
+      },
+    });
+    const tool = makeLookupTool(slow, { YAKCC_LOOKUP_BUDGET_MS: "10" });
+    const r = await ask(tool, {
+      need: "read a number from text",
+      examples: [
+        { args: ["42"], returns: 43 },
+        { args: ["7"], returns: 8 },
+      ],
+      k: 2,
+    });
+    expect(r.text).toMatch(/^Decision — unread: .*not run within the time budget/);
+    expect(r.text).toMatch(/not run \(time budget\)/);
+    expect(r.text).not.toMatch(/Decision — none/);
+  });
+
+  it("answers none when every candidate runs and none reproduces the examples", async () => {
+    const tool = makeLookupTool(deps(), unhurried);
+    const r = await ask(tool, {
+      need: "read a number from text",
+      examples: [
+        { args: ["42"], returns: 43 },
+        { args: ["7"], returns: 8 },
+      ],
+      k: 2,
+    });
+    expect(r.text).toMatch(/^Decision — none: .*Write it yourself, starting with \/\/ yakcc: NONE/);
+  });
+
+  describe("the fast arm (YAKCC_LOOKUP_MODE=fast)", () => {
+    const fast = makeLookupTool(deps(), { YAKCC_LOOKUP_MODE: "fast" });
+
+    it("runs nothing, and leaves fitting candidates to be read", async () => {
+      const r = await ask(fast, { need: "read a number from text", examples, k: 2 });
+      expect(r.text).toMatch(
+        /^Decision — unread: 2 candidates fit your examples' types; nothing was run/,
+      );
+      expect(r.text).not.toMatch(/passes \d/);
+      expect(r.funnel?.decision).toBe("unverified");
+    });
+
+    it("answers none when no candidate's parameters admit the examples, with the nearest", async () => {
+      const r = await ask(fast, {
+        need: "read a number from text",
+        examples: [
+          { args: [42], returns: 42 },
+          { args: [7], returns: 7 },
+        ],
+        k: 2,
+      });
+      expect(r.text).toMatch(/^Decision — none: no candidate's declared parameters admit/);
+      expect(r.text).toMatch(/does not fit your examples' types/);
+      expect(r.funnel?.decision).toBe("none");
+    });
+  });
+
+  it("without examples, says nothing was run and how to get a decision", async () => {
+    const tool = makeLookupTool(deps(), {});
+    const r = await ask(tool, { need: "read a number from text", k: 2 });
+    expect(r.text).toMatch(/^Decision — unread: no examples, so nothing was run/);
+  });
+});
+
+describe("cards", () => {
+  it("shows pure for no host APIs, the host line otherwise, and ? when unknown", () => {
+    expect(reachLabel(index.entries[0])).toBe("pure");
+    expect(reachLabel(undefined)).toBe("?");
+  });
+
+  it("shows the property-test status the index carries, none when it carries none", () => {
+    expect(testsLabel(undefined)).toBe("property tests: none");
+    expect(
+      testsLabel({ ...index.entries[0], propertyTests: { count: 6, passed: true } } as never),
+    ).toBe("property tests: 6 pass");
+  });
+
+  it("keeps the description to its first sentence", () => {
+    const c = card(
+      1,
+      {
+        id: "lib/parseLoose",
+        module: (index.entries[0] as { text: string }).text,
+        closureTokens: 900,
+      },
+      index.entries[0],
+    );
+    expect(c).toMatch(/Read a number from text, ignoring what follows\./);
+    expect(c).not.toMatch(/More words here/);
+    expect(c.split("\n").length).toBeLessThanOrEqual(4);
+  });
+});
