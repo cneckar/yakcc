@@ -206,3 +206,25 @@ describe("the npm closure's last round trips (#1368)", () => {
     expect(run(code, [[1, 3, 2]])).toBe(runSource(source, [[1, 3, 2]]));
   });
 });
+
+describe("parameters by their source names (#2348)", () => {
+  it("writes each parameter by the name the source gives it, and lifts to the same graph", () => {
+    const g = liftAtom(
+      "function f(count, label) { const g = (n) => n + count; return label + g(2); }",
+    );
+    const code = emitTypeScript(g);
+    expect(code).toContain("(count, label)");
+    expect(code).toMatch(/\(count\) => |function \(count, n\)|\(n\)/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(run(code, [1, "x"])).toBe("x3");
+  });
+
+  it("keeps the emitter's own name where the source's would hide a name the body reads", () => {
+    // The arrow's parameter `t` would hide the free `t` the outer function reads.
+    const g = liftAtom("function f(a) { const h = (t) => t * 2; return h(a) + t; }");
+    const code = emitTypeScript(g);
+    expect(code).toContain("f(a)");
+    expect(code).not.toMatch(/\(t\)/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+});

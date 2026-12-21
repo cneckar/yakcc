@@ -334,6 +334,10 @@ function selfNamedArrows(g: DucGraph): Set<string> {
  * only when it is none of these, so the name shadows nothing it reads.
  */
 const takenNames = new WeakMap<Map<string, Set<string>>, Set<string>>();
+
+/** A name a parameter can be written by: an identifier, and none the emitter writes (`$`). */
+const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 /** A probe's tag for the functions an emission makes (`emitTypeScript`'s `tag`), by its imports. */
 const probeTags = new WeakMap<Map<string, Set<string>>, string>();
 /** The emissions (by their imports) that write a try statement's call as a `try` (#2124). */
@@ -578,12 +582,31 @@ function emitFunction(
     rec.invariant.forEach((v, j) => invariantOuter.set(v, loop.inputs[offset + j] as ValueId));
   }
 
+  // A parameter is written by the name it has in the source (its origin, #2348) where that name is
+  // a plain identifier no other name the function can see is: no free name of the atom, no name the
+  // enclosing function gives a capture, no other parameter. Else it keeps the emitter's own name.
+  // Names are not identity: the text lifts to the same graph either way.
+  const sourceNames = new Map<ValueId, string>();
+  {
+    const taken = new Set([...(takenNames.get(imports) ?? []), ...bound, ...freeNamesOf(g)]);
+    for (const n of g.nodes) {
+      if (n.kind !== "param-source" || paramIndex(n.label) < bound.length) continue;
+      const name = n.origin?.kind === "Parameter" ? n.origin.text : undefined;
+      if (name === undefined || !PLAIN_NAME.test(name) || RESERVED.has(name) || taken.has(name))
+        continue;
+      taken.add(name);
+      sourceNames.set(n.outputs[0] as ValueId, name);
+    }
+  }
+
   const nameOf = (v: ValueId): string => {
     const outer = invariantOuter.get(v);
     if (outer !== undefined) return nameOf(outer);
     const p = producer.get(v);
     if (p?.kind === "param-source" && paramIndex(p.label) < bound.length)
       return bound[paramIndex(p.label)] as string;
+    const own = sourceNames.get(v);
+    if (own !== undefined) return own;
     if (p?.kind === "diamond-source" && p.diamond !== undefined) {
       if (p.diamond.reason === "unlinked-reference") {
         const module = p.diamond.module;
