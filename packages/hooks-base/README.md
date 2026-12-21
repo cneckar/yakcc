@@ -10,7 +10,7 @@ pnpm add @yakcc/hooks-base
 
 ## Status
 
-Public alpha (`0.5.0-alpha.0`). Hook contract types and telemetry API are stable.
+Public alpha; the version is the one in this package's `package.json`. Hook contract types and telemetry API are stable.
 
 ## What this package provides
 
