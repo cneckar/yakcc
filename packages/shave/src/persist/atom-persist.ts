@@ -34,6 +34,7 @@ import {
   specHash,
 } from "@yakcc/contracts";
 import {
+  KNOWN_PRIMITIVES,
   type PackedGraph,
   byMeaning,
   contractSignature,
@@ -716,8 +717,17 @@ function linkedGraphOf(
   checkTypes: boolean,
 ): LinkedGraph | undefined {
   let graph: ReturnType<typeof liftAtom>;
+  // A name the atom's module declares is that binding, though a platform's global too (#2128: a
+  // module's `var self = …`, `var global = …`, read by its function): lifted as the platform's, its
+  // read would not link to the module's statement, and the emitted root would read the global.
+  const shadowed = declared !== undefined && KNOWN_PRIMITIVES.some((n) => declared.has(n));
   try {
-    graph = liftAtom(source, { mutableOuter });
+    graph = liftAtom(
+      source,
+      shadowed
+        ? { mutableOuter, ambientGlobals: KNOWN_PRIMITIVES.filter((n) => !declared.has(n)) }
+        : { mutableOuter },
+    );
     if (spec !== undefined) graph = byMeaning(graph, contractSignature(spec));
   } catch {
     return undefined;

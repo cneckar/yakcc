@@ -145,6 +145,7 @@ export type { BaseSet, PrimitiveLabels, PrimitiveReport, PrimitiveUse } from "./
 export {
   BASE_SETS,
   ECMASCRIPT,
+  KNOWN_PRIMITIVES,
   NODE,
   WEB,
   closingBaseSet,

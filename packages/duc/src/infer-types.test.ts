@@ -481,10 +481,16 @@ describe("the contract's result type, checked only where a mismatch is proved", 
 
 describe("a loop the lifter only summarizes (#2128: rimraf)", () => {
   it("gives what it does not know as unknown, and inference does not throw", () => {
-    // `do { try … finally … } while (true)`: an opaque `DoStatement#…`, a loop node with no body.
-    const g = liftAtom(
+    // `do { try … finally … } while (true)` was an opaque `DoStatement#…`, a loop node with no body,
+    // until the lifter took the continue after the try (#2354); a loop it summarizes is that node
+    // without its body, which is what inference meets.
+    const lifted = liftAtom(
       "function retry(f) { var r; do { var threw = true; try { r = f(); threw = false; } finally { if (threw) continue; } } while (true); return r; }",
     );
+    const g = {
+      ...lifted,
+      nodes: lifted.nodes.map((n) => (n.kind === "loop" ? { ...n, loop: undefined } : n)),
+    };
     const walk = (x: typeof g): boolean =>
       x.nodes.some(
         (n) =>
