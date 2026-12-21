@@ -10,6 +10,12 @@ import { NOLIBC_CFLAGS } from "../build.js";
  * system calls or read its `va_list`, and the same statics: those are one core, each target holding
  * only what differs from it, its file-scope assembly and its weak references. 32-bit arm, whose
  * addresses are 4 bytes, lays out every record otherwise: a set of its own.
+ *
+ * Raised with a C library (glibc's headers, #2153 `--libc`), yk.c has fewer functions (the C
+ * library's allocator and string functions are its) and most are the same text: each such set is
+ * stored as the names it takes from a set already stored, and the functions and statics that differ.
+ * x86-64's is derived from its own set with no C library, aarch64's and riscv64's from x86-64's with
+ * one, 32-bit arm's from its own with none.
  */
 import type { RaisedCAtom } from "../emit-llvm-c.js";
 import { RUNTIME_ATOMS_ENTRY } from "../native-runtime-atoms.js";
@@ -25,18 +31,35 @@ export const RUNTIME_TARGETS = [
 ] as const;
 export type RuntimeTarget = (typeof RUNTIME_TARGETS)[number];
 
-/** The flags the build raises yk.c with for a target with no C library (linkRuntime's). */
-export function runtimeRaiseArgs(target: RuntimeTarget): string[] {
+/** Each cross target's C library, by its directory under /usr (build.ts's linker's). */
+const CROSS_LIBC: Readonly<Record<string, string>> = {
+  "aarch64-unknown-linux-gnu": "aarch64-linux-gnu",
+  "riscv64-unknown-linux-gnu": "riscv64-linux-gnu",
+  "armv7-unknown-linux-gnueabihf": "arm-linux-gnueabihf",
+};
+
+/** Where a target's C library headers are, for a raise with one: the host's for x86-64. */
+export function runtimeLibcIncludes(target: RuntimeTarget): string | undefined {
+  const dir = CROSS_LIBC[target];
+  return dir === undefined ? undefined : `/usr/${dir}/include`;
+}
+
+/**
+ * The flags the build raises yk.c with for a target (linkRuntime's): with no C library, or with
+ * glibc's headers (the host's for x86-64, a cross target's through the linker's include flags).
+ */
+export function runtimeRaiseArgs(target: RuntimeTarget, libc = false): string[] {
+  const include = runtimeLibcIncludes(target);
   return [
     ...runtimeTargetArgs(target),
-    ...NOLIBC_CFLAGS,
+    ...(libc ? (include === undefined ? [] : ["--sysroot=/", "-isystem", include]) : NOLIBC_CFLAGS),
     `-DYK_V8_BIGINT_ENTRY=${RUNTIME_ATOMS_ENTRY}`,
   ];
 }
 
-/** yk.c raised for each target. */
-export function shaveRuntimeLibrary(): ReadonlyMap<RuntimeTarget, RaisedRuntime> {
-  return new Map(RUNTIME_TARGETS.map((t) => [t, raiseRuntime(runtimeRaiseArgs(t))]));
+/** yk.c raised for each target, with no C library or with one. */
+export function shaveRuntimeLibrary(libc = false): ReadonlyMap<RuntimeTarget, RaisedRuntime> {
+  return new Map(RUNTIME_TARGETS.map((t) => [t, raiseRuntime(runtimeRaiseArgs(t, libc))]));
 }
 
 /**
@@ -83,10 +106,13 @@ const same = (a: unknown, b: unknown): boolean => value(a) === value(b);
  * The stored runtime as the TypeScript of `atoms/runtime*.ts`, each file's name and text:
  * `runtime-64-<i>.ts` and `runtime-64-statics-<i>.ts` the 64-bit core, `runtime-<arch>.ts` each
  * 64-bit target's own, `runtime-arm-<i>.ts` and `runtime-arm-statics-<i>.ts` 32-bit arm's, and
- * `runtime.ts`, which joins them into each target's raise.
+ * `runtime.ts`, which joins them into each target's raise. With a C library (`libc`), each target's
+ * set as `runtime-libc-<set>-<i>.ts` (what differs from the set it is derived from, by name) and
+ * `runtime-libc-names.ts` (the names it takes from that set, its assembly and weak references).
  */
 export function runtimeLibrarySource(
   lib: ReadonlyMap<RuntimeTarget, RaisedRuntime>,
+  libc: ReadonlyMap<RuntimeTarget, RaisedRuntime>,
   header: string,
 ): [string, string][] {
   const get = (t: RuntimeTarget): RaisedRuntime => {
@@ -149,14 +175,75 @@ export function runtimeLibrarySource(
     "StaticDef",
     sorted(arm.statics).map(staticLine),
   );
+  // With a C library: each set as the names it shares with its base and what differs.
+  const getLibc = (t: RuntimeTarget): RaisedRuntime => {
+    const r = libc.get(t);
+    if (r === undefined) throw new Error(`the runtime is not raised for ${t} with a C library`);
+    return r;
+  };
+  type Base = Pick<RaisedRuntime, "atoms" | "statics">;
+  const derived: {
+    id: string;
+    target: RuntimeTarget;
+    base: string;
+    baseStatics: string;
+    atoms: { name: string }[];
+    statics: { name: string }[];
+  }[] = [];
+  const names: string[] = [];
+  const derive = (
+    id: string,
+    target: RuntimeTarget,
+    base: Base,
+    baseName: string,
+    baseStatics: string,
+  ): void => {
+    const r = getLibc(target);
+    const up = id.toUpperCase().replace(/-/g, "_");
+    const atoms = sorted(r.atoms);
+    const statics = sorted(r.statics);
+    names.push(
+      `/** ${target} with a C library: the functions it takes from ${baseName}, by name. */\nexport const ${up}_SHARED: readonly string[] = ${value(atoms.filter(([n, a]) => same(a, base.atoms.get(n))).map(([n]) => n))};`,
+      `/** And the statics it takes from ${baseStatics}. */\nexport const ${up}_STATICS_SHARED: readonly string[] = ${value(statics.filter(([k, d]) => same(d, base.statics.get(k))).map(([k]) => k))};`,
+      `export const ${up}_ASM: readonly string[] = ${value(r.moduleAsm)};`,
+      `export const ${up}_WEAK: readonly string[] = ${value(r.weak)};`,
+    );
+    derived.push({
+      id: up,
+      target,
+      base: baseName,
+      baseStatics,
+      atoms: parts(
+        `runtime-${id}`,
+        up,
+        "RaisedCAtom",
+        atoms.filter(([n, a]) => !same(a, base.atoms.get(n))).map(atomLine),
+      ),
+      statics: parts(
+        `runtime-${id}-statics`,
+        `${up}_STATICS`,
+        "StaticDef",
+        statics.filter(([k, d]) => !same(d, base.statics.get(k))).map(staticLine),
+      ),
+    });
+  };
+  derive("libc-64", "x86_64-unknown-linux-gnu", core, "CORE", "CORE_STATICS");
+  const libc64 = getLibc("x86_64-unknown-linux-gnu");
+  for (const t of wide)
+    if (t !== "x86_64-unknown-linux-gnu")
+      derive(`libc-${own(t)}`, t, libc64, "LIBC_64", "LIBC_64_STATICS");
+  derive("libc-arm", "armv7-unknown-linux-gnueabihf", arm, "ARM", "ARM_STATICS");
+  files.push(["runtime-libc-names.ts", `${head}\n${names.join("\n\n")}\n`]);
+  const libcParts = derived.flatMap((d) => [...d.atoms, ...d.statics]);
   const imports = [
-    ...[...coreAtoms, ...coreStatics, ...armAtoms, ...armStatics].map(
+    ...[...coreAtoms, ...coreStatics, ...armAtoms, ...armStatics, ...libcParts].map(
       (p) => `import { ${p.name} } from "./${p.file}.js";`,
     ),
     ...wide.map(
       (t) =>
         `import { ATOMS as ${own(t).toUpperCase()}, MODULE_ASM as ${own(t).toUpperCase()}_ASM, WEAK as ${own(t).toUpperCase()}_WEAK } from "./runtime-${own(t)}.js";`,
     ),
+    `import { ${derived.flatMap((d) => [`${d.id}_SHARED`, `${d.id}_STATICS_SHARED`, `${d.id}_ASM`, `${d.id}_WEAK`]).join(", ")} } from "./runtime-libc-names.js";`,
   ];
   const spread = (ps: readonly { name: string }[]): string =>
     ps.map((p) => `...${p.name}`).join(", ");
@@ -167,7 +254,7 @@ import type { RaisedCAtom } from "../emit-llvm-c.js";
 import type { StaticDef } from "../raise-c.js";
 ${imports.join("\n")}
 
-/** yk.c raised for a target with no C library: what its freestanding lowering takes. */
+/** yk.c raised for a target, with no C library or with one: what its freestanding lowering takes. */
 export interface StoredRuntime {
   readonly atoms: Readonly<Record<string, RaisedCAtom>>;
   readonly statics: Readonly<Record<string, StaticDef>>;
@@ -177,6 +264,8 @@ export interface StoredRuntime {
 
 const CORE: Readonly<Record<string, RaisedCAtom>> = { ${spread(coreAtoms)} };
 const CORE_STATICS: Readonly<Record<string, StaticDef>> = { ${spread(coreStatics)} };
+const ARM: Readonly<Record<string, RaisedCAtom>> = { ${spread(armAtoms)} };
+const ARM_STATICS: Readonly<Record<string, StaticDef>> = { ${spread(armStatics)} };
 
 /** The stored runtime of each target, by its triple. */
 export const RUNTIME_RAISED: Readonly<Record<string, StoredRuntime>> = {
@@ -186,7 +275,24 @@ ${wide
       `  ${JSON.stringify(t)}: { atoms: { ...CORE, ...${own(t).toUpperCase()} }, statics: CORE_STATICS, moduleAsm: ${own(t).toUpperCase()}_ASM, weak: ${own(t).toUpperCase()}_WEAK },`,
   )
   .join("\n")}
-  "armv7-unknown-linux-gnueabihf": { atoms: { ${spread(armAtoms)} }, statics: { ${spread(armStatics)} }, moduleAsm: ${value(arm.moduleAsm)}, weak: ${value(arm.weak)} },
+  "armv7-unknown-linux-gnueabihf": { atoms: ARM, statics: ARM_STATICS, moduleAsm: ${value(arm.moduleAsm)}, weak: ${value(arm.weak)} },
+};
+
+/** The entries of a record named. */
+function pick<T>(from: Readonly<Record<string, T>>, names: readonly string[]): Record<string, T> {
+  return Object.fromEntries(names.map((n) => [n, from[n] as T]));
+}
+
+${derived
+  .map(
+    (d) =>
+      `const ${d.id}: Readonly<Record<string, RaisedCAtom>> = { ...pick(${d.base}, ${d.id}_SHARED), ${spread(d.atoms)} };\nconst ${d.id}_STATICS: Readonly<Record<string, StaticDef>> = { ...pick(${d.baseStatics}, ${d.id}_STATICS_SHARED), ${spread(d.statics)} };`,
+  )
+  .join("\n")}
+
+/** yk.c raised for each target with its C library's headers (glibc's), by its triple. */
+export const RUNTIME_RAISED_LIBC: Readonly<Record<string, StoredRuntime>> = {
+${derived.map((d) => `  ${JSON.stringify(d.target)}: { atoms: ${d.id}, statics: ${d.id}_STATICS, moduleAsm: ${d.id}_ASM, weak: ${d.id}_WEAK },`).join("\n")}
 };
 `,
   ]);
