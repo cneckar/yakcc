@@ -1,0 +1,122 @@
+[
+  {
+    "id": "confirm-dialog",
+    "file": "components/ConfirmDialog.tsx",
+    "export": "ConfirmDialog",
+    "prompt": "Write a confirm dialog component in src/components/ConfirmDialog.tsx, exported as a named export ConfirmDialog.\n\nProps:\n- open: boolean - whether the dialog is shown\n- title: string\n- message: string\n- confirmLabel?: string - text of the confirm button, default \"Confirm\"\n- cancelLabel?: string - text of the cancel button, default \"Cancel\"\n- onConfirm: () => void\n- onCancel: () => void\n\nWhen open is false it renders nothing. When open is true it shows a modal dialog with role \"alertdialog\", labelled by the title and described by the message, with a confirm button and a cancel button. Clicking the confirm button calls onConfirm; clicking the cancel button calls onCancel. Pressing Escape calls onCancel. When the dialog opens, focus moves to the cancel button, and while it is open Tab and Shift+Tab keep focus inside the dialog."
+  },
+  {
+    "id": "sortable-table",
+    "file": "components/SortableTable.tsx",
+    "export": "SortableTable",
+    "prompt": "Write a sortable data table component in src/components/SortableTable.tsx, exported as a named export SortableTable.\n\nProps:\n- caption: string - the table's caption, which also names the table\n- columns: { key: string; label: string; sortable?: boolean }[]\n- rows: Record<string, string | number>[] - each row maps a column key to its value\n- onSortChange?: (key: string, direction: \"ascending\" | \"descending\") => void\n\nRender a real table: column headers from columns, one row per entry of rows, one cell per column. Rows start in the order given. The header of a sortable column contains a button labelled with the column's label. Activating it (click, or Enter/Space when focused) sorts the rows by that column ascending; activating it again on the same column toggles to descending. Numbers sort numerically and strings alphabetically. The sorted column's header has aria-sort=\"ascending\" or aria-sort=\"descending\"; the other sortable column headers have aria-sort=\"none\". Each time the sort changes, call onSortChange with the column key and the new direction."
+  },
+  {
+    "id": "combobox",
+    "file": "components/Combobox.tsx",
+    "export": "Combobox",
+    "prompt": "Write an autocomplete combobox in src/components/Combobox.tsx, exported as a named export Combobox.\n\nProps:\n- label: string - the visible label of the text field\n- options: string[]\n- onSelect: (option: string) => void\n\nIt is a text input with role \"combobox\", labelled by label, and a popup list with role \"listbox\" whose items have role \"option\". Typing filters the list to the options that contain the typed text, ignoring case; the list opens when the user types or presses ArrowDown. The input has aria-expanded=\"true\" while the list is shown and \"false\" otherwise (including before any interaction). Keyboard focus stays in the input: no option is active until the user presses an arrow key; ArrowDown and ArrowUp move the active option, and the input's aria-activedescendant points to the active option's id. Enter selects the active option. Escape closes the list. Clicking an option also selects it. Selecting an option calls onSelect with it, puts its text in the input, and closes the list."
+  },
+  {
+    "id": "toast",
+    "file": "components/Toast.tsx",
+    "export": "ToastProvider",
+    "prompt": "Write toast notifications in src/components/Toast.tsx, with two named exports: a ToastProvider component and a useToast hook.\n\n- ToastProvider: { children: React.ReactNode } - wraps the app and renders the toasts.\n- useToast(): returns { show: (message: string, options?: { duration?: number }) => void }. It is called from components inside the provider.\n\nEach call to show adds a toast with that message. Toasts are announced politely to screen readers: each toast is, or is inside, an element with role \"status\". Toasts are listed in the order they were shown, oldest first. Each toast has a close button with the accessible name \"Dismiss\" that removes it. A toast removes itself after duration milliseconds; the default duration is 5000."
+  },
+  {
+    "id": "file-drop-zone",
+    "file": "components/FileDropZone.tsx",
+    "export": "FileDropZone",
+    "prompt": "Write a file drop zone in src/components/FileDropZone.tsx, exported as a named export FileDropZone.\n\nProps:\n- label: string - e.g. \"Upload files\"\n- accept?: string - a comma-separated list of file extensions and MIME types, like the accept attribute of a file input (e.g. \".png,image/jpeg\"); any file is allowed if omitted\n- multiple?: boolean - default false\n- onFiles: (files: File[]) => void\n\nThe zone is an element with role \"button\" whose accessible name is label. Files can be dropped onto the zone, or chosen with a file picker: activating the zone (click, Enter or Space) opens the picker of a hidden file input, which gets the accept and multiple values. When files are dropped or picked, call onFiles with the files that match accept, in their original order. When multiple is false, pass only the first matching file. If no file matches, don't call onFiles."
+  },
+  {
+    "id": "tabs",
+    "file": "components/Tabs.tsx",
+    "export": "Tabs",
+    "prompt": "Write a tabs component in src/components/Tabs.tsx, exported as a named export Tabs.\n\nProps:\n- label: string - names the tab list\n- tabs: { id: string; label: string; content: React.ReactNode }[]\n- defaultSelectedId?: string - defaults to the first tab\n- onChange?: (id: string) => void\n\nRender a tab list (role \"tablist\", named by label) with one tab (role \"tab\", named by its label) per entry, and a tab panel (role \"tabpanel\", named by its tab) showing the selected tab's content. Only the selected tab's panel is shown. The selected tab has aria-selected=\"true\" and the others aria-selected=\"false\". Clicking a tab selects it. With focus on a tab, ArrowRight and ArrowLeft move focus to the next and previous tab, wrapping around at the ends, and Home and End move to the first and last tab; moving focus also selects that tab. Whenever the selection changes, call onChange with the new tab's id."
+  },
+  {
+    "id": "accordion",
+    "file": "components/Accordion.tsx",
+    "export": "Accordion",
+    "prompt": "Write an accordion component in src/components/Accordion.tsx, exported as a named export Accordion.\n\nProps:\n- items: { id: string; title: string; content: React.ReactNode }[]\n- allowMultiple?: boolean - default false\n\nEach item has a header button named by its title, and a panel with role \"region\" labelled by that title. All items start collapsed. Activating a header button (click, Enter or Space) toggles its panel. The header button has aria-expanded=\"true\" when its panel is shown and \"false\" when it is not, and a collapsed panel is not shown. When allowMultiple is false, opening one item closes any other open item; when true, several can be open at once. With focus on a header button, ArrowDown and ArrowUp move focus to the next and previous header, and Home and End to the first and last."
+  },
+  {
+    "id": "menu-button",
+    "file": "components/MenuButton.tsx",
+    "export": "MenuButton",
+    "prompt": "Write a dropdown menu button in src/components/MenuButton.tsx, exported as a named export MenuButton.\n\nProps:\n- label: string - the button's text\n- items: { id: string; label: string }[]\n- onSelect: (id: string) => void\n\nRender a button named by label with aria-haspopup=\"menu\" and aria-expanded (\"true\" when the menu is open, \"false\" when closed). Clicking it, or pressing Enter, Space or ArrowDown on it, opens a menu (role \"menu\") of items (role \"menuitem\", named by their label) and moves focus to the first item. In the open menu, ArrowDown and ArrowUp move focus to the next and previous item, wrapping around, and Home and End move to the first and last item. Enter on an item, or clicking it, calls onSelect with the item's id, closes the menu and returns focus to the button. Escape closes the menu and returns focus to the button."
+  },
+  {
+    "id": "tooltip",
+    "file": "components/Tooltip.tsx",
+    "export": "Tooltip",
+    "prompt": "Write a tooltip component in src/components/Tooltip.tsx, exported as a named export Tooltip.\n\nProps:\n- content: string - the tooltip text\n- children: React.ReactElement - a single focusable element that triggers the tooltip, e.g. a button\n\nThe tooltip is hidden at first. It appears when the pointer hovers over the trigger or the trigger gets keyboard focus (a short delay of up to 300 ms is fine), and it hides when the pointer leaves, when the trigger loses focus, or when Escape is pressed. While it is shown it has role \"tooltip\" and the trigger element itself has aria-describedby pointing at it, so the trigger is described by the tooltip text."
+  },
+  {
+    "id": "pagination",
+    "file": "components/Pagination.tsx",
+    "export": "Pagination",
+    "prompt": "Write a pagination control in src/components/Pagination.tsx, exported as a named export Pagination.\n\nProps:\n- page: number - the current page, starting at 1\n- pageCount: number - total number of pages\n- onPageChange: (page: number) => void\n\nRender a navigation landmark (nav) labelled \"Pagination\" containing a \"Previous page\" button, one button for every page (no ellipsis needed) with the accessible name \"Page N\", and a \"Next page\" button. The current page's button has aria-current=\"page\". Clicking a page button calls onPageChange with its number; Previous and Next call it with page - 1 and page + 1. Previous has the disabled attribute on page 1 and Next has it on the last page."
+  },
+  {
+    "id": "star-rating",
+    "file": "components/StarRating.tsx",
+    "export": "StarRating",
+    "prompt": "Write a star rating input in src/components/StarRating.tsx, exported as a named export StarRating.\n\nProps:\n- label: string - names the group\n- value: number - the current rating, 0 means none\n- max?: number - number of stars, default 5\n- onChange: (value: number) => void\n\nIt works as a radio group: a container with role \"radiogroup\" named by label, with one radio per star whose accessible name is \"1 star\", \"2 stars\", ... up to max. The radio for the current value is checked and the others are not. Clicking a star calls onChange with its number. When the group is reached with Tab, focus lands on the checked star. With focus on a star, ArrowRight or ArrowDown selects the next star and ArrowLeft or ArrowUp selects the previous one, calling onChange with the new value."
+  },
+  {
+    "id": "tag-input",
+    "file": "components/TagInput.tsx",
+    "export": "TagInput",
+    "prompt": "Write a tag input in src/components/TagInput.tsx, exported as a named export TagInput.\n\nProps:\n- label: string - labels the text field\n- tags: string[]\n- onChange: (tags: string[]) => void\n\nShow the current tags as a list (role \"list\", one \"listitem\" per tag) showing the tag text, each with a remove button whose accessible name is \"Remove <tag>\", followed by a text field labelled by label. Typing text and pressing Enter adds the trimmed text as a new tag at the end (calling onChange with the new array) and clears the field. Empty or whitespace-only text, and a tag that is already in the list, are not added. Pressing Backspace while the field is empty removes the last tag. Clicking a remove button removes that tag."
+  },
+  {
+    "id": "slider",
+    "file": "components/Slider.tsx",
+    "export": "Slider",
+    "prompt": "Write a slider in src/components/Slider.tsx, exported as a named export Slider.\n\nProps:\n- label: string - names the slider\n- min: number\n- max: number\n- step?: number - default 1\n- value: number\n- onChange: (value: number) => void\n\nRender a track with a focusable thumb that has role \"slider\", the accessible name label, and aria-valuemin, aria-valuemax and aria-valuenow set to min, max and value. With the thumb focused, ArrowRight and ArrowUp increase the value by step, ArrowLeft and ArrowDown decrease it by step, Home sets it to min and End sets it to max, each by calling onChange with the new value. Values are kept within min and max: onChange is never called with a value outside them."
+  },
+  {
+    "id": "switch",
+    "file": "components/Switch.tsx",
+    "export": "Switch",
+    "prompt": "Write a toggle switch in src/components/Switch.tsx, exported as a named export Switch.\n\nProps:\n- label: string - names the switch\n- checked: boolean\n- onChange: (checked: boolean) => void\n- disabled?: boolean\n\nIt has role \"switch\", the accessible name label, and its checked state reflects checked (aria-checked, or the native checked state). Clicking it or pressing Space while it is focused calls onChange with the opposite of checked. When disabled it is marked disabled (with the disabled attribute or aria-disabled=\"true\") and does not call onChange."
+  },
+  {
+    "id": "multi-step-form",
+    "file": "components/MultiStepForm.tsx",
+    "export": "MultiStepForm",
+    "prompt": "Write a multi-step form (a stepper) in src/components/MultiStepForm.tsx, exported as a named export MultiStepForm.\n\nProps:\n- steps: { title: string; fields: { name: string; label: string; required?: boolean }[] }[]\n- onSubmit: (values: Record<string, string>) => void\n\nShow a step indicator listing the step titles, where the current step's entry has aria-current=\"step\", and the current step's title as a heading. Only the current step's fields are shown, each as a text input labelled by its label. A \"Next\" button moves to the next step, but only if every required field of the current step has a non-blank value; otherwise it stays on the step and marks each empty required field with aria-invalid=\"true\". A \"Back\" button (on every step but the first) returns to the previous step, keeping what was typed. On the last step a \"Submit\" button replaces Next; when the required fields are filled it calls onSubmit with an object mapping every field name, from all steps, to its value (an empty string for fields left blank)."
+  },
+  {
+    "id": "tree-view",
+    "file": "components/TreeView.tsx",
+    "export": "TreeView",
+    "prompt": "Write a tree view in src/components/TreeView.tsx, exported as a named export TreeView.\n\nTypes: type TreeNode = { id: string; label: string; children?: TreeNode[] }\n\nProps:\n- label: string - names the tree\n- nodes: TreeNode[]\n- onSelect?: (id: string) => void\n\nRender a tree (role \"tree\", named by label) of items (role \"treeitem\") showing their labels. Items with children start collapsed, have aria-expanded (\"false\" collapsed, \"true\" expanded), and show their children in a role \"group\" only when expanded. Focus moves between items themselves (roving tabindex): Tab into the tree focuses the first item. ArrowDown and ArrowUp move focus to the next and previous visible item; Home and End to the first and last visible item. ArrowRight expands a collapsed item, or moves focus to the first child of an expanded one. ArrowLeft collapses an expanded item, or moves focus from a child to its parent. Enter, or clicking an item, selects it: the selected item has aria-selected=\"true\", and onSelect is called with its id."
+  },
+  {
+    "id": "drawer",
+    "file": "components/Drawer.tsx",
+    "export": "Drawer",
+    "prompt": "Write a drawer (a side panel that slides over the page) in src/components/Drawer.tsx, exported as a named export Drawer.\n\nProps:\n- open: boolean\n- title: string\n- side?: \"left\" | \"right\" - default \"right\"\n- onClose: () => void\n- children: React.ReactNode\n\nWhen open is false nothing is shown. When open is true it shows a modal dialog (role \"dialog\") labelled by the title, with a close button named \"Close\" and the children as its content. Clicking Close or pressing Escape calls onClose. When the drawer opens, focus moves to the Close button, and while open Tab and Shift+Tab keep focus inside the drawer. When it closes (open goes back to false), focus returns to the element that had focus before it opened."
+  },
+  {
+    "id": "number-input",
+    "file": "components/NumberInput.tsx",
+    "export": "NumberInput",
+    "prompt": "Write a number input with increment and decrement buttons in src/components/NumberInput.tsx, exported as a named export NumberInput.\n\nProps:\n- label: string - labels the field\n- value: number\n- min?: number\n- max?: number\n- step?: number - default 1\n- onChange: (value: number) => void\n\nRender a text field with role \"spinbutton\", labelled by label, showing value, with aria-valuenow (and aria-valuemin / aria-valuemax when min / max are given). Next to it, an \"Increase\" button and a \"Decrease\" button change the value by step. With the field focused, ArrowUp and ArrowDown also change the value by step. The user can also type a number; it is committed when the field loses focus or Enter is pressed. Values are kept within min and max (a typed value outside them is clamped when committed), and the Increase / Decrease button has the disabled attribute when the value is at max / min. Every change calls onChange with the new number."
+  },
+  {
+    "id": "date-picker",
+    "file": "components/DatePicker.tsx",
+    "export": "DatePicker",
+    "prompt": "Write a date picker with a calendar grid in src/components/DatePicker.tsx, exported as a named export DatePicker.\n\nProps:\n- label: string - e.g. \"Start date\"\n- value: string | null - the selected date as \"YYYY-MM-DD\", or null\n- onChange: (date: string) => void - called with \"YYYY-MM-DD\"\n- defaultMonth?: string - \"YYYY-MM\", the month to show when value is null (default: the current month)\n\nRender a toggle button whose accessible name includes label, with aria-expanded (\"true\" when the calendar is open). Clicking it opens a dialog (role \"dialog\") containing a \"Previous month\" button, a \"Next month\" button, and a calendar grid (role \"grid\") labelled by the shown month and year in English, e.g. \"March 2026\". The grid has seven weekday column headers (role \"columnheader\") and the days of the month in cells (role \"gridcell\"), each showing its day number. It opens on the month of value (or defaultMonth). The selected day's gridcell has aria-selected=\"true\". When the calendar opens, focus moves to the selected day (or the 1st of the shown month if there is none). ArrowLeft / ArrowRight move focus one day back / forward and ArrowUp / ArrowDown one week, changing month when needed. Enter or Space on a day, or clicking it, calls onChange with that date, closes the calendar and returns focus to the toggle button. Escape closes the calendar without a change."
+  },
+  {
+    "id": "multi-select-listbox",
+    "file": "components/MultiSelectListbox.tsx",
+    "export": "MultiSelectListbox",
+    "prompt": "Write a multi-select listbox in src/components/MultiSelectListbox.tsx, exported as a named export MultiSelectListbox.\n\nProps:\n- label: string - names the listbox\n- options: { value: string; label: string }[]\n- selected: string[] - selected values\n- onChange: (selected: string[]) => void - called with the new selected values, in the order of options\n\nRender a listbox (role \"listbox\", named by label, aria-multiselectable=\"true\") with one option (role \"option\", named by its label) per entry; each option has aria-selected \"true\" or \"false\". Clicking an option toggles it. It is reachable with Tab; when it gets focus the first option is active. ArrowDown and ArrowUp move the active option, Home and End move to the first and last. Space toggles the active option. Ctrl+A selects all options. Whether DOM focus sits on the active option or on the listbox (with aria-activedescendant) is up to you."
+  }
+]
