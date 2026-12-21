@@ -17,7 +17,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import type { ShavedSourceRow } from "@yakcc/registry";
 
 /** Directories that hold dependencies, build output or tooling, never the project's own source. */
@@ -45,6 +45,10 @@ const BUILD_DIRS = new Set(["dist", "build", "out"]);
  * `dist/`) is read from its build output: that is the only code it has.
  */
 export function collectShaveSources(root: string): { ts: string[]; py: string[] } {
+  // An installed package with `exports` is what its `exports` reach, and what those files require
+  // (#2128): Node loads no other file of it (`@ant-design/icons`' 848 root stubs are not read).
+  if (realOrSelf(root).split(sep).includes("node_modules") && hasExports(root))
+    return { ts: exportsReach(root), py: [] };
   const own = collectUnder(root, SKIP_DIRS);
   if (own.ts.length + own.py.length === 0)
     return collectUnder(root, new Set([...SKIP_DIRS].filter((d) => !BUILD_DIRS.has(d))));
@@ -117,6 +121,71 @@ function packageEntries(root: string): string[] {
     else if (v !== null && typeof v === "object") for (const x of Object.values(v)) leaves(x);
   };
   leaves(manifest.exports);
+  return out;
+}
+
+/**
+ * The files of an installed package its `exports` reach: each target, under any condition, a
+ * pattern's (`./*` → `./lib/icons/*.js`) over the files that exist, and what each requires or
+ * imports by a relative path inside the package, in turn.
+ */
+function exportsReach(root: string): string[] {
+  const realRoot = realOrSelf(root);
+  const held = new Set<string>();
+  const queue: string[] = [];
+  const add = (resolved: string): void => {
+    const rel = relative(realRoot, realOrSelf(resolved));
+    const target = join(root, rel);
+    if (held.has(target) || rel.startsWith("..") || NOT_SOURCE.test(rel)) return;
+    if (!TS_SOURCE.test(rel) || rel.split(sep).includes("node_modules")) return;
+    held.add(target);
+    queue.push(target);
+  };
+  for (const entry of packageEntries(root)) add(entry);
+  for (const file of patternTargets(root)) add(file);
+  for (let file = queue.shift(); file !== undefined; file = queue.shift())
+    for (const resolved of relativeTargets(file)) add(resolved);
+  return [...held].sort();
+}
+
+/** The files a package's `exports` patterns map to (`./lib/icons/*.js`), as they exist. */
+function patternTargets(root: string): string[] {
+  let exportsField: unknown;
+  try {
+    exportsField = (
+      JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { exports?: unknown }
+    ).exports;
+  } catch {
+    return [];
+  }
+  const patterns: string[] = [];
+  const leaves = (v: unknown): void => {
+    if (typeof v === "string") {
+      if (v.includes("*")) patterns.push(v);
+    } else if (Array.isArray(v)) for (const x of v) leaves(x);
+    else if (v !== null && typeof v === "object") for (const x of Object.values(v)) leaves(x);
+  };
+  leaves(exportsField);
+  const out: string[] = [];
+  for (const pattern of patterns) {
+    const [prefix = "", suffix = ""] = pattern.replace(/^\.\//, "").split("*");
+    const base = join(root, dirname(`${prefix}x`));
+    let files: string[];
+    try {
+      files = collectUnder(base, new Set(["node_modules"])).ts;
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      const rel = relative(root, f).split(sep).join("/");
+      if (
+        rel.startsWith(prefix) &&
+        rel.endsWith(suffix) &&
+        rel.length > prefix.length + suffix.length
+      )
+        out.push(f);
+    }
+  }
   return out;
 }
 

@@ -97,13 +97,54 @@ describe("collectShaveSources", () => {
     expect(rel(dir, collectShaveSources(dir).ts)).toEqual(["src/index.ts"]);
   });
 
-  it("reads an installed package's entry though it ships its TypeScript too (ajv's lib/ and dist/)", () => {
+  it("reads only what an installed package's `exports` reach, its TypeScript beside them not (ajv's lib/ and dist/)", () => {
     const dir = tree("node_modules/ajvish", ["lib/ajv.ts", "dist/ajv.js", "dist/other.js"]);
     writeFileSync(
       join(dir, "package.json"),
       JSON.stringify({ name: "a", main: "dist/ajv.js", exports: { ".": "./dist/ajv.js" } }),
     );
-    expect(rel(dir, collectShaveSources(dir).ts)).toEqual(["dist/ajv.js", "lib/ajv.ts"]);
+    expect(rel(dir, collectShaveSources(dir).ts)).toEqual(["dist/ajv.js"]);
+  });
+
+  it("expands an `exports` pattern over the files there, under each condition, and follows their requires (#2128: @ant-design/icons)", () => {
+    const dir = tree("node_modules/iconsish", [
+      "lib/icons/A.js",
+      "lib/icons/B.js",
+      "es/icons/A.js",
+      "lib/components/Icon.js",
+      "A.js",
+      "B.js",
+    ]);
+    writeFileSync(join(dir, "lib", "index.js"), 'module.exports = require("./icons/A");\n');
+    writeFileSync(
+      join(dir, "lib", "icons", "A.js"),
+      'module.exports = require("../components/Icon");\n',
+    );
+    writeFileSync(join(dir, "es", "index.js"), 'export { default } from "./icons/A.js";\n');
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({
+        name: "icons",
+        main: "./lib/index.js",
+        exports: {
+          ".": { types: "./lib/index.d.ts", import: "./es/index.js", require: "./lib/index.js" },
+          "./*": {
+            types: "./lib/icons/*.d.ts",
+            import: "./es/icons/*.js",
+            require: "./lib/icons/*.js",
+          },
+        },
+      }),
+    );
+    // The root stubs (`A.js`, `B.js`) are no file Node loads through `exports`.
+    expect(rel(dir, collectShaveSources(dir).ts)).toEqual([
+      "es/icons/A.js",
+      "es/index.js",
+      "lib/components/Icon.js",
+      "lib/icons/A.js",
+      "lib/icons/B.js",
+      "lib/index.js",
+    ]);
   });
 
   it("reads all of an installed package's build output when it has no `exports`: any file can be required", () => {
