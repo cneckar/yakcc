@@ -259,16 +259,22 @@ describe.skipIf(!hasClang || !canRun("x86_64-linux"))("raised C, lowered freesta
       here("./__fixtures__/c/freestanding-calls-stub.c"),
     ]);
     expect([...d.m.refused]).toEqual([["call_variadic", expect.stringMatching(/a variadic call/)]]);
+    // An external that does not return, of no parameters: its attribute is not one (#2153).
+    expect(d.m.ir).toContain('declare void @"ext_stop"()');
     // Calls through a pointer, and the externals declared at their C types.
     expect(d.m.ir).toMatch(/call zeroext i8 %\w+\(i32 /);
     expect(d.m.ir).toMatch(/call signext i16 %\w+\(i16 signext /);
     expect(d.m.ir).toContain('declare i64 @"ext_scale"(i64, i32)');
     expect(d.m.ir).toContain('declare zeroext i8 @"ext_low"(i32)');
+    // A function's address given to an external: a pointer at C's convention.
+    expect(d.m.ir).toContain('declare i32 @"ext_apply"(ptr, i32)');
     expect(d.actual).toEqual(d.expected);
-    // What the program link supplies: the two externals.
+    // What the program link supplies: the externals.
     expect(d.undefinedSymbols.split("\n").map((l) => l.trim())).toEqual([
+      "U ext_apply",
       "U ext_low",
       "U ext_scale",
+      "U ext_stop",
     ]);
   }, 120_000);
 
