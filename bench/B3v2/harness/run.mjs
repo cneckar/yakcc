@@ -130,7 +130,10 @@ function run(cmd, args, opts) {
     const p = spawn(cmd, args, { ...opts, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     let err = "";
+    // When each stdout chunk arrived: [offset in out, ms] (#2232: each request's own timing).
+    const marks = [];
     p.stdout.on("data", (d) => {
+      marks.push([out.length, Date.now()]);
       out += d;
     });
     p.stderr.on("data", (d) => {
@@ -139,22 +142,54 @@ function run(cmd, args, opts) {
     const timer = setTimeout(() => p.kill("SIGTERM"), opts.timeoutMs);
     p.on("close", (code, signal) => {
       clearTimeout(timer);
-      res({ code, signal, out, err });
+      res({ code, signal, out, err, marks });
     });
   });
 }
 
 /** Claude Code's stream-json lines: the result, the tools called, the MCP servers' state. */
-function readStream(text) {
+function readStream(text, marks = []) {
   const events = [];
+  const arrived = [];
+  let at = 0;
+  let m = 0;
   for (const line of text.split("\n")) {
+    const end = at + line.length;
+    at = end + 1;
     if (!line.trim()) continue;
+    while (m + 1 < marks.length && marks[m + 1][0] <= end) m++;
     try {
       events.push(JSON.parse(line));
+      arrived.push(marks[m]?.[1] ?? null);
     } catch {
       // A partial last line from a killed session.
     }
   }
+  // Each model request's own usage and when its message arrived, in order (#2232: the cost per
+  // request against that request's context, and the wait before it, to test cache expiry).
+  const requests = [];
+  const byId = new Map();
+  const t0 = marks[0]?.[1] ?? null;
+  events.forEach((e, i) => {
+    if (e.type !== "assistant" || !e.message?.usage) return;
+    const u = e.message.usage;
+    const r = {
+      id: e.message.id ?? null,
+      ms: arrived[i] != null && t0 != null ? arrived[i] - t0 : null,
+      input: u.input_tokens ?? 0,
+      cacheWrite: u.cache_creation_input_tokens ?? 0,
+      cacheRead: u.cache_read_input_tokens ?? 0,
+      output: u.output_tokens ?? 0,
+      cacheWrite5m: u.cache_creation?.ephemeral_5m_input_tokens ?? null,
+      cacheWrite1h: u.cache_creation?.ephemeral_1h_input_tokens ?? null,
+    };
+    // One request streams as one assistant event per content block, all with its id.
+    if (r.id && byId.has(r.id)) Object.assign(byId.get(r.id), { ...r, ms: byId.get(r.id).ms });
+    else {
+      requests.push(r);
+      if (r.id) byId.set(r.id, r);
+    }
+  });
   const init = events.find((e) => e.type === "system" && e.subtype === "init");
   const result = events.find((e) => e.type === "result");
   const tools = [];
@@ -184,6 +219,7 @@ function readStream(text) {
             answer: (results.get(c.id) ?? "").slice(0, 12000),
           });
   return {
+    requests,
     yakccTrace,
     status: result?.subtype ?? "no-result",
     dollars: result?.total_cost_usd ?? null,
@@ -561,7 +597,7 @@ async function session({ task, request, arm, model, order, rep }) {
     });
     row.ms = Date.now() - t0;
     row.timedOut = r.signal === "SIGTERM";
-    Object.assign(row, readStream(r.out));
+    Object.assign(row, readStream(r.out, r.marks));
     row.funnel = readFunnelEnvelopes(telemetry).envelopes;
     Object.assign(row, keptOf(row.funnel));
     row.diff = tail(git(dir, ["diff", "--stat"]), 3000);
