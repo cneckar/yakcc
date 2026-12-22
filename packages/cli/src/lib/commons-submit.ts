@@ -197,7 +197,8 @@ export function makeCommonsBinding(policy: CommonsBindingPolicy): CommonsBinding
           const catalogs = await pushRoots(r, url, fetchOpts);
           if (pushed.queued > 0 || pushed.modules > 0 || catalogs.packages > 0) {
             announce();
-            const unsent = pushed.failedBatches > 0 || catalogs.failed > 0;
+            const unsent =
+              pushed.failedBatches > 0 || (pushed.notStarted ?? 0) > 0 || catalogs.failed > 0;
             warn(
               `yakcc: sent ${pushed.accepted} graphs, ${pushed.modules} module records and ${catalogs.sent} package catalogs to ${url}${
                 pushed.refused.length > 0 ? `; ${pushed.refused.length} refused by its checks` : ""

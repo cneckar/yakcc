@@ -17,7 +17,7 @@ import {
 import { type BlockTripletRow, openRegistry } from "@yakcc/registry";
 import { describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
-import { commons } from "./commons.js";
+import { commons, feedLine } from "./commons.js";
 
 const EMBEDDINGS = {
   dimension: 384,
@@ -201,5 +201,41 @@ describe("yakcc commons flush --sent-from (#1886)", () => {
     const { markAnsweredFrom } = await import("./commons.js");
     expect(await markAnsweredFrom(fresh, join(dir, "missing.sqlite"))).toMatch(/cannot open/);
     await fresh.close();
+  });
+});
+
+describe("feedLine (#2306)", () => {
+  const base = {
+    queued: 10,
+    accepted: 3,
+    refused: [],
+    waiting: [],
+    modules: 0,
+    notOffered: 0,
+    held: 0,
+  };
+
+  it("says a time budget stopped the push, apart from batches the commons did not answer", () => {
+    const line = feedLine(
+      {
+        ...base,
+        failedBatches: 1,
+        timeouts: 2,
+        notStarted: 7,
+        answered: { batches: 3, ms: 45_000 },
+        waitedMs: 300_000,
+        error: "/v1/duc/submit: 504",
+      },
+      "https://commons.example",
+    );
+    expect(line).toContain("; 1 batches not answered (/v1/duc/submit: 504), left queued");
+    expect(line).toContain("; 7 batches not started (stopped at its time budget), left queued");
+    expect(line).toContain("; 3 batches answered, 15.0 s each on average");
+    expect(line).toContain("; 300 s spent on submissions not answered");
+  });
+
+  it("names none of them when nothing was left", () => {
+    const line = feedLine({ ...base, failedBatches: 0 }, "https://commons.example");
+    expect(line).not.toMatch(/not answered|not started|answered,|spent on/);
   });
 });
