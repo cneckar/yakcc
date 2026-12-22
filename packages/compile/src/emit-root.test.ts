@@ -357,6 +357,29 @@ describe("collectClosure (#1651)", () => {
       ).toBe("c1".repeat(32));
   });
 
+  it("a graph root under two contracts resolves to the one stating conditions, whatever their order", async () => {
+    const graphRoot = "b".repeat(64);
+    for (const [stated, derived] of [
+      ["c1".repeat(32), "c2".repeat(32)],
+      ["c2".repeat(32), "c1".repeat(32)],
+    ] as const) {
+      const contracts: Record<string, object> = {
+        [stated]: { postconditions: ["result >= 0"], preconditions: [] },
+        [derived]: { postconditions: [], preconditions: [], names: { $v0: "x" } },
+      };
+      const view = {
+        enumerateDucSpecs: async () => [stated, derived],
+        listDucImplementations: async () => [graphRoot],
+        getDucContract: async (spec: string) =>
+          new TextEncoder().encode(JSON.stringify(contracts[spec])),
+      } as unknown as Parameters<typeof resolveGraphRoot>[0];
+      expect(await resolveGraphRoot(view, graphRoot.slice(0, 12))).toEqual({
+        specHash: stated,
+        graphRoot,
+      });
+    }
+  });
+
   it("the closure emitted to TypeScript runs; the same roots give the same bytes", async () => {
     const root = [{ specHash: specs.quad as string, graphRoot: roots.quad as string }];
     const a = emitClosure(await collectClosure(registry, root), "ts");

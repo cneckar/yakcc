@@ -892,8 +892,28 @@ export async function resolveGraphRoot(
   const byRoot = all.filter((r) => r.graphRoot.startsWith(a as string));
   const rootsNamed = new Set(byRoot.map((r) => r.graphRoot));
   if (rootsNamed.size === 1) {
-    // One graph root can implement more than one contract: the first contract, in order.
-    return [...byRoot].sort((x, y) => (x.specHash < y.specHash ? -1 : 1))[0] as GraphRootRef;
+    // One graph root can implement more than one contract: a root's own, derived from its code, and
+    // the one its author stated (`@requires`/`@ensures`), which says more. The one that states the
+    // most conditions, then the first in order: not a contract's hash alone, which a change to what
+    // a contract carries (its source names, DEC-CONTRACT-SOURCE-NAMES-001) reorders.
+    const conditions = async (spec: string): Promise<number> => {
+      const bytes = await registry.getDucContract(spec);
+      if (bytes === null) return 0;
+      try {
+        const c = JSON.parse(new TextDecoder().decode(bytes)) as {
+          preconditions?: unknown[];
+          postconditions?: unknown[];
+        };
+        return (c.preconditions?.length ?? 0) + (c.postconditions?.length ?? 0);
+      } catch {
+        return 0;
+      }
+    };
+    const ranked = await Promise.all(
+      byRoot.map(async (r) => ({ r, n: await conditions(r.specHash) })),
+    );
+    ranked.sort((x, y) => y.n - x.n || (x.r.specHash < y.r.specHash ? -1 : 1));
+    return (ranked[0] as (typeof ranked)[number]).r;
   }
   if (rootsNamed.size > 1) throw new Error(`${text} names ${rootsNamed.size} graph roots`);
   const bySpec = specs.filter((s) => s.startsWith(a as string));
