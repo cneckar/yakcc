@@ -1285,6 +1285,41 @@ async function servedIndex(roots: readonly ServedRoot[]): Promise<ModuleIndex | 
   return readCachedIndex(file, catalogKey(roots, model));
 }
 
+/** The project's last cached index as text → vector, with its model; null when there is none. */
+async function priorProjectVectors(): Promise<{
+  model: string;
+  byText: Map<string, Float32Array>;
+} | null> {
+  const { existsSync } = await import("node:fs");
+  const { projectRegistryPath } = await import("@yakcc/registry");
+  const file = joinPath(dirnamePath(projectRegistryPath()), "module-index.cache.json");
+  if (!existsSync(file)) return null;
+  const o = JSON.parse(await readFile(file, "utf8")) as {
+    model?: unknown;
+    entries?: { text?: unknown }[];
+    vectors?: number[][];
+  };
+  if (typeof o.model !== "string" || !Array.isArray(o.entries) || !Array.isArray(o.vectors))
+    return null;
+  const byText = new Map<string, Float32Array>();
+  o.entries.forEach((e, i) => {
+    const v = o.vectors?.[i];
+    if (typeof e.text === "string" && Array.isArray(v)) byText.set(e.text, Float32Array.from(v));
+  });
+  return { model: o.model, byText };
+}
+
+/**
+ * The index built of the project's own catalog, kept where promptHookIndex reads it, under the
+ * same key (the catalog's rows and the embedding model), so the next server starts from it.
+ */
+async function saveProjectIndex(roots: readonly ServedRoot[], index: ModuleIndex): Promise<void> {
+  const { projectRegistryPath } = await import("@yakcc/registry");
+  const file = joinPath(dirnamePath(projectRegistryPath()), "module-index.cache.json");
+  const { catalogKey, writeCachedIndex } = await import("./prompt-search.js");
+  writeCachedIndex(file, catalogKey(roots, index.model), index);
+}
+
 async function saveServedIndex(roots: readonly ServedRoot[], index: ModuleIndex): Promise<void> {
   const file = servedIndexFile();
   const { mkdirSync } = await import("node:fs");
@@ -1385,8 +1420,25 @@ export const defaultModuleDeps: ModuleToolDeps = {
           () => null,
         );
         if (cached) return cached;
-        const built = await indexFromRoots(roots, (t) => defaultModuleDeps.embed(t));
-        if (indexFromServer) await saveServedIndex(roots, built).catch(() => {});
+        // A catalog that changed by a shave keeps the vectors of the roots it already had (#2347):
+        // the project's last index, read by text, once the embedder's own model is seen to match.
+        const prior = indexFromServer ? null : await priorProjectVectors().catch(() => null);
+        let model: string | undefined;
+        const built = await indexFromRoots(roots, async (t) => {
+          if (prior !== null && model === prior.model) {
+            const v = prior.byText.get(t);
+            if (v !== undefined) return { vector: v, model: prior.model };
+          }
+          const e = await defaultModuleDeps.embed(t);
+          model ??= e.model;
+          return e;
+        });
+        // Kept for the next server (#2347): without it every session after a shave embedded the
+        // whole catalog again in its first lookup (137 s on a fresh init's 2,670 roots).
+        await (indexFromServer
+          ? saveServedIndex(roots, built)
+          : saveProjectIndex(roots, built)
+        ).catch(() => {});
         return built;
       })
       .then((index) => {

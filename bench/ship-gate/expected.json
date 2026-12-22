@@ -13,6 +13,8 @@
     "mcp-starts": "pass",
     "first-lookup": "fail",
     "lookup-latency": "pass",
+    "lookup-decides": "pass",
+    "lookup-decides-file": "fail",
     "improve-from-duplicates": "pass",
     "apply-fix": "pass",
     "specialize": "pass",
