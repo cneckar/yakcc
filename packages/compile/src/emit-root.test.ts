@@ -332,6 +332,31 @@ describe("collectClosure (#1651)", () => {
     expect(await resolveGraphRoot(walked, "tally@1.2.3/index.js#count")).toEqual(want);
   });
 
+  it("a root catalog id names the contract its record gives, whatever else the root implements (#2437)", async () => {
+    const graphRoot = "a".repeat(64);
+    const mine = "c2".repeat(32);
+    const record = (contract?: string) => JSON.stringify(contract ? { contract } : {});
+    const view = (rec: string, stored: string[]) =>
+      ({
+        listRootNames: async () => [
+          { pkg: "x@1.0.0", id: "x.cjs#xxh64", file: "x.cjs", graphRoot, record: rec },
+        ],
+        // Another package's contract for the same graph root, first in order (c1 < c2).
+        findDucImplementationsByRoot: async () => stored.map((specHash) => ({ specHash })),
+      }) as unknown as Parameters<typeof resolveGraphRoot>[0];
+    const want = { specHash: mine, graphRoot, module: "x@1.0.0/x.cjs" };
+    expect(await resolveGraphRoot(view(record(mine), [mine]), "x@1.0.0/x.cjs#xxh64")).toEqual(want);
+    expect(
+      await resolveGraphRoot(view(record(mine), ["c1".repeat(32), mine]), "x@1.0.0/x.cjs#xxh64"),
+    ).toEqual(want);
+    // A record from before, or one naming a contract not stored for the root: the first in order.
+    for (const rec of [record(), record("c9".repeat(32))])
+      expect(
+        (await resolveGraphRoot(view(rec, ["c1".repeat(32), mine]), "x@1.0.0/x.cjs#xxh64"))
+          .specHash,
+      ).toBe("c1".repeat(32));
+  });
+
   it("the closure emitted to TypeScript runs; the same roots give the same bytes", async () => {
     const root = [{ specHash: specs.quad as string, graphRoot: roots.quad as string }];
     const a = emitClosure(await collectClosure(registry, root), "ts");
@@ -631,8 +656,8 @@ describe("collectClosure (#1651)", () => {
     // since no name here is reassigned after its export.
     expect(text).not.toMatch(/__yk_require|Object\.defineProperties/);
     // A module required twice runs once: its body is written once.
-    expect(text.match(/\{ "v": \(3\) \}/g)).toHaveLength(1);
-    expect(text.match(/\(600\)/g)).toHaveLength(1);
+    expect(text.match(/\{ "v": 3 \}/g)).toHaveLength(1);
+    expect(text.match(/\b600\b/g)).toHaveLength(1);
     const file = join(work, "wrapper.ts");
     writeFileSync(file, text);
     const out = (await import(pathToFileURL(file).href)) as { x: unknown };

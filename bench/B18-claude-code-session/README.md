@@ -24,7 +24,10 @@ Each task and seed runs two sessions with the same model and the same request:
 
 - `--setting-sources project`: the bench machine's user settings stay out.
 - `--strict-mcp-config`: the yakcc arm gets the project's yakcc server and nothing else; the plain arm gets no server.
-- **Allowed tools:** Read, Write, Edit, Glob, Grep and the yakcc MCP tools. Everything else needs a permission a headless session cannot get, so it is refused. That includes running code, which neither arm can do. A few read-only shell commands (`ls`, `cat`) are allowed by Claude Code itself in both arms.
+- **Allowed tools, by harness (#2347, steward 12-22):** the same in both arms. Everything else needs a permission a headless session can't get, so it's refused.
+  - **Harness 2, the default from 12-22:** Read, Write, Edit, Glob, Grep, the yakcc MCP tools, and `node`, `mkdir` and `ls` in the shell, so a session can run what it wrote. Claude Code still refuses a `mkdir` outside the session's directory and any command that deletes or changes files, so writing stays with Write and Edit.
+  - **Harness 1, every row before 12-22 19:35:** no shell beyond the read-only commands Claude Code allows itself. Sessions tried to run their code about five times a session, in both arms, and were refused each time.
+  - **Choosing one:** `B18_HARNESS=1` runs harness 1, for the bridging run. Every row records its `harness`. B16's sessions use the same tools.
 - `--max-turns 30`, one session per run, never resumed. From #1822 the session is kept on disk, as a user's is: the edit hook reads the session's transcript, and with `--no-session-persistence` there is none. Earlier runs did not keep it.
 
 ## The bench registry

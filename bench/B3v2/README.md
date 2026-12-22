@@ -6,6 +6,8 @@ Five open-source TypeScript repositories, 25 merged pull requests each. Every ta
 
 Design and decisions: cneckar/yakcc#2089 (DEC-BENCH-B3-V2-001). Model: claude-haiku-5-5, seed 20261216, with no commons send.
 
+**Tools (harness, #2347):** both arms may use `Bash` in full, with Read, Write, Edit, Glob and Grep, so a session can run its code and the project's tests. B3 v2 never had the fault that B18 and B16 had before their harness 2 (12-22): its results are comparable with harness 2's as they stand.
+
 **Bars,** stated before the run:
 - **Capture (retired as mis-aimed, #2232, 12-20: for 18 to 19 of 20 new helper functions nothing published does the job; see the last section):** yakcc is kept on at least 30% of the opportunity ("helper") tasks, with the yakcc pass rate no more than 0.05 below plain. Below 10% kept is KILL.
 - **No harm:** on the "none" tasks, yakcc cost is at most 1.05× plain, and the pass rate is within 0.05 of plain.

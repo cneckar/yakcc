@@ -41,14 +41,55 @@ export function taskPrompt(task) {
   return `${task.spec}\n\nWrite it to \`${SOLUTION_FILE}\` in this directory. The file must be self-contained: it may not import anything, so any code it uses must be in the file.`;
 }
 
-/** The tools both arms may use without asking. A headless session is refused anything else. */
-export const ALLOWED_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "mcp__yakcc"];
+/**
+ * The tools both arms may use without asking, by harness (#2347, steward 12-22 19:35). A headless
+ * session is refused anything else.
+ * - Harness 1 (to 12-22): no shell. Sessions tried to run what they wrote about five times a
+ *   session, in both arms, were refused each time, never tested their code, and read a fetched file
+ *   they could not run. Every result before 12-22 19:35 is harness 1.
+ * - Harness 2 (from 12-22): a session may run its own code, as a developer's agent can: `node`,
+ *   `mkdir` and `ls`. Claude Code still refuses a `mkdir` outside the session's directory, and any
+ *   command that deletes or changes files (`rm`, a shell redirect), so writing stays with Write and
+ *   Edit, inside the directory. Same tasks, same scoring.
+ */
+export const HARNESS_TOOLS = {
+  1: ["Read", "Write", "Edit", "Glob", "Grep", "mcp__yakcc"],
+  2: [
+    "Read",
+    "Write",
+    "Edit",
+    "Glob",
+    "Grep",
+    "mcp__yakcc",
+    "Bash(node:*)",
+    "Bash(mkdir:*)",
+    "Bash(ls:*)",
+  ],
+};
+
+/** The harness a run uses: B18_HARNESS (1 or 2), else 2, the default from 12-22. */
+export function harness(env = process.env) {
+  const h = Number(env.B18_HARNESS ?? 2);
+  if (!(h in HARNESS_TOOLS)) throw new Error(`B18_HARNESS must be 1 or 2, not ${env.B18_HARNESS}`);
+  return h;
+}
+
+/** Harness 1's tools, kept under its old name for the runners that read it. */
+export const ALLOWED_TOOLS = HARNESS_TOOLS[1];
 
 /**
  * Claude Code's arguments for one session. With `resume` (a session id), the request continues
  * that session; with `persist`, the session is kept on disk so a later request can resume it.
  */
-export function claudeArgs({ prompt, model, mcpConfig, maxTurns = 30, resume, persist = false }) {
+export function claudeArgs({
+  prompt,
+  model,
+  mcpConfig,
+  maxTurns = 30,
+  resume,
+  persist = false,
+  tools = HARNESS_TOOLS[harness()],
+}) {
   return [
     ...(resume ? ["--resume", resume] : []),
     "-p",
@@ -65,7 +106,7 @@ export function claudeArgs({ prompt, model, mcpConfig, maxTurns = 30, resume, pe
     "--mcp-config",
     mcpConfig,
     "--allowedTools",
-    ...ALLOWED_TOOLS,
+    ...tools,
     "--max-turns",
     String(maxTurns),
     ...(persist ? [] : ["--no-session-persistence"]),

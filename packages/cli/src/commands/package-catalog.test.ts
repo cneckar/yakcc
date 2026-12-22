@@ -56,6 +56,13 @@ describe("root catalog in the bootstrap and the seed (#1871)", () => {
         ["isVowel", false],
       ]);
       expect(rows.every((r) => r.graphRoot !== null)).toBe(true);
+      // Each record names the root's own contract (#2437), one its graph root is stored under.
+      for (const r of rows) {
+        const contract = JSON.parse(r.record).contract as string;
+        expect(contract).toMatch(/^[0-9a-f]{64}$/);
+        const impls = await registry.findDucImplementationsByRoot(r.graphRoot as string);
+        expect(impls.map((i) => i.specHash)).toContain(contract);
+      }
       expect(await registry.listDucModules()).toHaveLength(1);
     } finally {
       await registry.close();

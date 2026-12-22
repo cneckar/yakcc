@@ -34,6 +34,7 @@ import {
   SOLUTION_FILE,
   claudeArgs,
   fetchedTarget,
+  harness,
   readStream,
   scoreSession,
   setupProject,
@@ -169,6 +170,8 @@ async function session({ seed, task, arm }) {
       arm,
       model,
       // The experiment arm a yakcc session ran under (#2129): YAKCC_ARM, inherited by the session.
+      // The harness the session ran on (#2347): 2 lets it run its own code; 1 is every row before.
+      harness: harness(),
       ...(arm === "yakcc"
         ? {
             yakccArm: process.env.YAKCC_ARM || null,

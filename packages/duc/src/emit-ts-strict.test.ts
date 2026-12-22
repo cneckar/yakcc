@@ -178,6 +178,7 @@ describe("strictTypeScript (#2348)", () => {
     for (const text of [
       "function f(i, j) { const k = (i, j); return k; }\n",
       "function f(x) { if (x === null) { (0)(); } return x; }\n",
+      "function f(x) { if (x === null) { 0(); } return x; }\n",
       "function f(cb) { return setTimeout(cb, 1); }\n",
       // A call short of arguments, and a loop over values the checker cannot type.
       "function f(a) { function g(x, y) { return [x, y]; } return g(a); }\n",

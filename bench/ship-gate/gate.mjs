@@ -3268,6 +3268,91 @@ const STEPS = [
     },
   },
   {
+    id: "roots-declared-types",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` of a JavaScript package with its own `.d.ts`: an exported root's contract states the declared types, which the emitted file's contract line writes, and the emitted root returns what the package's does",
+    async run() {
+      const dir = join(project, "src-declared");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "declaredpkg",
+          version: "1.0.0",
+          main: "index.js",
+          types: "index.d.ts",
+        }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        '"use strict";\nexports.pad = function pad(s, n) {\n  while (s.length < n) s = "0" + s;\n  return s;\n};\n',
+      );
+      writeFileSync(
+        join(dir, "index.d.ts"),
+        "export declare function pad(s: string, n: number): string;\n",
+      );
+      const shaved = yakcc(["shave", "src-declared", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "declaredpkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const row = rows.find((r) => r.id === "index.js#pad");
+      if (!row?.graphRoot) return { ok: false, detail: "no root index.js#pad" };
+      const out = join(project, "out-declared");
+      const emitted = yakcc(["emit", row.graphRoot, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      const typed = /pad\(s: string, n: number\): string/.test(text);
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.pad("7", 3));`,
+      ]);
+      return {
+        ok: typed && ran.code === 0 && ran.stdout.trim() === "007",
+        detail: `contract line typed: ${typed}; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "roots-comma-exports",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` of a minified CommonJS build that exports in one comma sequence (`exports.a = f, exports.b = function (…) {…}`): each export is an exported root",
+    async run() {
+      const dir = join(project, "src-comma");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "commapkg", version: "1.0.0", main: "index.cjs" }),
+      );
+      writeFileSync(
+        join(dir, "index.cjs"),
+        '"use strict";function g(e){return e*2}exports.double=g,exports.triple=function(e){return e*3};\n',
+      );
+      const shaved = yakcc(["shave", "src-comma", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "commapkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const triple = rows.find((r) => r.id === "index.cjs#triple");
+      const double = rows.find((r) => r.id === "index.cjs#g");
+      return {
+        ok: Boolean(triple?.graphRoot) && triple.exported === true && double?.exported === true,
+        detail: `triple: ${triple ? `exported ${triple.exported}` : "none"}; g: ${double ? `exported ${double.exported}` : "none"}`,
+      };
+    },
+  },
+  {
     id: "emit-iife-params",
     part: 2,
     issue: 2348,
@@ -7583,7 +7668,7 @@ const STEPS = [
       if (
         emitted.code !== 0 ||
         !/^took .* fix \[checked\]/m.test(emitted.out) ||
-        !/< \(0\)/.test(code)
+        !/< 0\b/.test(code)
       )
         return { ok: false, detail: `emit --improved: ${tail(emitted.out, 2)}` };
       const improvedAudit = yakcc([

@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import { ECMASCRIPT, NODE, primitiveReport } from "./base-set.js";
 import { emitGo } from "./emit-go.js";
@@ -874,9 +875,41 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
       ].join("\n"),
     );
   const merged = mergedImports(withoutRuntimeImports(imports, bodies));
-  return [...merged, ...(merged.length > 0 ? [""] : []), bodies.join("\n\n"), ""]
-    .join("\n")
-    .replace(/^\n+/, "");
+  return withoutEmptyBlocks(
+    [...merged, ...(merged.length > 0 ? [""] : []), bodies.join("\n\n"), ""].join("\n"),
+  ).replace(/^\n+/, "");
+}
+
+/**
+ * The text without its empty statement blocks (a statement of a module that writes nothing,
+ * `"use strict"`): a block of no statements whose parent is the file or another block, which runs
+ * nothing. Found by parsing, so a template's text is never touched; each goes with its line.
+ */
+function withoutEmptyBlocks(text: string): string {
+  let out = text;
+  for (let was = ""; was !== out; ) {
+    was = out;
+    const sf = ts.createSourceFile("closure.ts", out, ts.ScriptTarget.Latest, true);
+    const cuts: [number, number][] = [];
+    const visit = (n: ts.Node): void => {
+      if (
+        ts.isBlock(n) &&
+        n.statements.length === 0 &&
+        (ts.isSourceFile(n.parent) || ts.isBlock(n.parent))
+      ) {
+        const start = out.lastIndexOf("\n", n.getStart(sf) - 1) + 1;
+        const end = out.indexOf("\n", n.end);
+        // Alone on its lines, or left as it is.
+        if (out.slice(start, n.getStart(sf)).trim() === "" && out.slice(n.end, end).trim() === "")
+          cuts.push([start, end + 1]);
+        return;
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    for (const [a, b] of cuts.reverse()) out = out.slice(0, a) + out.slice(b);
+  }
+  return out;
 }
 
 /**

@@ -65,8 +65,12 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * property's name. 15 (#2348): a function member of an object literal the module exports
  * (`module.exports = { add: function add() {…} }`, `var api = {…}; module.exports = api`, `export
  * default {…}`) is a root named by its key, where it reads no receiver and nothing writes that key.
+ * 16 (#2348): a sequence of export assignments in one statement, as a minifier writes it
+ * (`exports.a = f, exports.b = function (…) {…}`), exports each, its root's source its own assignment.
+ * 17 (#2348): an exported root of a JavaScript file is shaved with the parameter and return types its
+ * package declares (DEC-SHAVE-DECLARED-TYPES-001, declared-types.ts).
  */
-export const NAMES_VERSION = 15;
+export const NAMES_VERSION = 17;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -477,45 +481,47 @@ function parseFile(absPath: string, file: string): ParsedFile {
       exportedLiterals.push(st.expression);
     } else if (ts.isExportAssignment(st) && ts.isIdentifier(st.expression)) {
       exportsMap.set("default", st.expression.text);
-    } else if (
-      ts.isExpressionStatement(st) &&
-      ts.isBinaryExpression(st.expression) &&
-      st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken
-    ) {
+    } else if (ts.isExpressionStatement(st) && assignmentsOf(st.expression).length > 0) {
       // module.exports = x; module.exports.a = b; exports.a = b; and a chain of them,
       // `exports.format = exports.formatDate = format` (date-fns, NAMES_VERSION 5): every target
-      // takes the chain's last value.
-      const targets: string[] = [];
-      let rhs: ts.Expression = st.expression;
-      while (ts.isBinaryExpression(rhs) && rhs.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-        targets.push(asExports(rhs.left.getText(sf)));
-        rhs = rhs.right;
-      }
-      for (const lhs of targets) {
-        const m = /^(?:module\.)?exports(?:\.(\w+))?$/.exec(lhs);
-        if (m && ts.isIdentifier(rhs)) exportsMap.set(m[1] ?? "default", rhs.text);
-        // module.exports = function (…) {…}: named after the file; exports.a = function …: `a`.
-        // Babel's `exports.default = function (…) {…}` is a default export with no name of its
-        // own, named as `export default function` is (NAMES_VERSION 6): `default` binds nothing.
-        if (m && isFnLike(rhs))
-          define(
-            m[1] !== undefined && m[1] !== "default" ? m[1] : (fnName(rhs) ?? stem),
-            rhs,
-            st,
-            m[1] ?? "default",
-          );
-        // Babel's `exports.default = { … }`, an object literal of data as the default export (a
-        // preset's `{ presets: […], plugins: […] }`): a value named after its file (NAMES_VERSION 7).
-        if (m?.[1] === "default" && ts.isObjectLiteralExpression(rhs) && plainObject(rhs))
-          define(stem, rhs, st, "default");
-        if (m && !m[1] && ts.isObjectLiteralExpression(rhs))
-          for (const p of rhs.properties) {
-            if (ts.isShorthandPropertyAssignment(p)) exportsMap.set(p.name.text, p.name.text);
-            else if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.initializer))
-              exportsMap.set(p.name.getText(sf), p.initializer.text);
-          }
-        if (m && (!m[1] || m[1] === "default") && ts.isObjectLiteralExpression(rhs))
-          exportedLiterals.push(rhs);
+      // takes the chain's last value. A sequence of them in one statement, as a minifier writes
+      // (`exports.a = f, exports.b = function (…) {…}`), is each assignment on its own (#2348).
+      const parts = assignmentsOf(st.expression);
+      for (const part of parts) {
+        // The part is its own anchor in a sequence: a root's source is its assignment alone.
+        const anchor: ts.Node = parts.length === 1 && part === st.expression ? st : part;
+        const targets: string[] = [];
+        let rhs: ts.Expression = part;
+        while (ts.isBinaryExpression(rhs) && rhs.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+          targets.push(asExports(rhs.left.getText(sf)));
+          rhs = rhs.right;
+        }
+        for (const lhs of targets) {
+          const m = /^(?:module\.)?exports(?:\.(\w+))?$/.exec(lhs);
+          if (m && ts.isIdentifier(rhs)) exportsMap.set(m[1] ?? "default", rhs.text);
+          // module.exports = function (…) {…}: named after the file; exports.a = function …: `a`.
+          // Babel's `exports.default = function (…) {…}` is a default export with no name of its
+          // own, named as `export default function` is (NAMES_VERSION 6): `default` binds nothing.
+          if (m && isFnLike(rhs))
+            define(
+              m[1] !== undefined && m[1] !== "default" ? m[1] : (fnName(rhs) ?? stem),
+              rhs,
+              anchor,
+              m[1] ?? "default",
+            );
+          // Babel's `exports.default = { … }`, an object literal of data as the default export (a
+          // preset's `{ presets: […], plugins: […] }`): a value named after its file (NAMES_VERSION 7).
+          if (m?.[1] === "default" && ts.isObjectLiteralExpression(rhs) && plainObject(rhs))
+            define(stem, rhs, anchor, "default");
+          if (m && !m[1] && ts.isObjectLiteralExpression(rhs))
+            for (const p of rhs.properties) {
+              if (ts.isShorthandPropertyAssignment(p)) exportsMap.set(p.name.text, p.name.text);
+              else if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.initializer))
+                exportsMap.set(p.name.getText(sf), p.initializer.text);
+            }
+          if (m && (!m[1] || m[1] === "default") && ts.isObjectLiteralExpression(rhs))
+            exportedLiterals.push(rhs);
+        }
       }
     }
   }
@@ -771,6 +777,17 @@ function readsReceiver(fn: ts.Node): boolean {
   };
   visit(fn);
   return found;
+}
+
+/**
+ * The assignments an expression statement makes: itself when it is one, each operand of a comma
+ * sequence that is one (`exports.a = f, exports.b = g`), none otherwise.
+ */
+function assignmentsOf(e: ts.Expression): ts.BinaryExpression[] {
+  if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken) return [e];
+  if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.CommaToken)
+    return [...assignmentsOf(e.left), ...assignmentsOf(e.right)];
+  return [];
 }
 
 /** An object literal of plain properties: no method, accessor, spread or computed key. */
