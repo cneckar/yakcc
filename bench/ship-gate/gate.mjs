@@ -1271,6 +1271,123 @@ const quantile = (xs, q) => {
   return s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)];
 };
 
+/** The functions lookup-decides shaves and asks for, one per case so neither finds the other's. */
+const LOOKUP_DECIDES = {
+  dir: {
+    dir: "src-ld",
+    file: "days.ts",
+    source:
+      "/** The number of days in a month (1-12) of a Gregorian year. */\nexport function daysInMonth(year: number, month: number): number {\n  if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;\n  return [4, 6, 9, 11].includes(month) ? 30 : 31;\n}\n",
+    need: "The number of days in a month (1-12) of a given Gregorian year, with leap years.",
+    examples: [
+      { args: [2024, 2], returns: 29 },
+      { args: [2023, 2], returns: 28 },
+      { args: [2023, 4], returns: 30 },
+      { args: [2023, 12], returns: 31 },
+    ],
+    call: (f) => `${f}(2000, 2), ${f}(1900, 2)`,
+    prints: "29 28",
+  },
+  file: {
+    dir: "src-lf",
+    file: "year.ts",
+    source:
+      "/** The number of days in a Gregorian year: 366 in a leap year, else 365. */\nexport function daysInYear(year: number): number {\n  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365;\n}\n",
+    need: "The number of days in a given Gregorian year, 366 in a leap year and 365 otherwise.",
+    examples: [
+      { args: [2024], returns: 366 },
+      { args: [2023], returns: 365 },
+      { args: [1900], returns: 365 },
+      { args: [2000], returns: 366 },
+    ],
+    call: (f) => `${f}(2000), ${f}(2100)`,
+    prints: "366 365",
+  },
+};
+
+/**
+ * lookup-decides (#2347): shave a case's function (its directory, or with `shaveFile` the one
+ * file), then, through .mcp.json's server as init writes it, a yakcc_lookup with examples must
+ * decide reuse of that function and yakcc_get_module write it into a file that runs.
+ */
+async function lookupDecides(c, shaveFile) {
+  const dir = c.dir;
+  // A function of this project's own, shaved first: the seed's contents are not this step's to
+  // assume (in CI a semver lookup decided unread, 25 candidates not run within the budget).
+  // lookup-decides shaves its directory, as shave-ts does; lookup-decides-file the one file, which
+  // records no module root until #2402.
+  mkdirSync(join(project, dir), { recursive: true });
+  writeFileSync(join(project, dir, c.file), c.source);
+  const shaved = yakcc(["shave", shaveFile ? `${dir}/${c.file}` : dir, "--offline"], {
+    timeout: 900_000,
+  });
+  if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+  // The surface a user gets: .mcp.json's server as written, no YAKCC_MCP_TOOLS (steward, #2347).
+  const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+  if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+  const file = join(project, `${dir}-run.mjs`);
+  try {
+    const r = await mcpSession(entry, async (request) => {
+      const text = (a) => a.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+      const lookup = async () =>
+        text(
+          await request(
+            "tools/call",
+            {
+              name: "yakcc_lookup",
+              arguments: {
+                need: c.need,
+                examples: c.examples,
+              },
+            },
+            300_000,
+          ),
+        );
+      // A new server's first lookup can run out of its budget starting the runner; that cold
+      // start is first-lookup's to measure. This step asks once more, warm, in the same server.
+      let answer = await lookup();
+      let warm = false;
+      if (!/^Decision — reuse /m.test(answer)) {
+        answer = await lookup();
+        warm = true;
+      }
+      const id = /^Decision — reuse (\S+):/m.exec(answer)?.[1];
+      if (id === undefined) return { answer, warm };
+      const name = id.split("#").pop();
+      const got = JSON.parse(
+        text(
+          await request(
+            "tools/call",
+            {
+              name: "yakcc_get_module",
+              arguments: {
+                id,
+                into: `${dir}-run.mjs`,
+                append: `console.log(${c.call(name)});`,
+              },
+            },
+            240_000,
+          ),
+        ) || "{}",
+      );
+      return { answer, id, got, warm };
+    });
+    if (r.id === undefined)
+      return {
+        ok: false,
+        detail: `${r.warm ? "warm: " : ""}${r.answer.split("\n").slice(0, 4).join(" ⏎ ").slice(0, 400)}`,
+      };
+    if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
+    const ran = run(process.execPath, [file]);
+    return {
+      ok: r.id.startsWith(`${dir}/`) && ran.code === 0 && ran.out.trim() === c.prints,
+      detail: `reuse ${r.id}${r.warm ? " (second lookup, warm)" : ""}; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
+    };
+  } catch (e) {
+    return { ok: false, detail: e.message };
+  }
+}
+
 const STEPS = [
   {
     id: "install",
@@ -1500,14 +1617,19 @@ const STEPS = [
       const all = { ...entry, env: { ...(entry.env ?? {}), YAKCC_MCP_TOOLS: "all" } };
       ctx.mcpEntry = all;
       const list = async (e) =>
-        (await mcpSession(e, async (request) => (await request("tools/list", {})).result?.tools ?? [])).map(
-          (t) => t.name,
-        );
+        (
+          await mcpSession(
+            e,
+            async (request) => (await request("tools/list", {})).result?.tools ?? [],
+          )
+        ).map((t) => t.name);
       try {
         const compact = await list(entry);
         const full = await list(all);
         const compactOk =
-          compact.length === 2 && compact.includes("yakcc_lookup") && compact.includes("yakcc_get_module");
+          compact.length === 2 &&
+          compact.includes("yakcc_lookup") &&
+          compact.includes("yakcc_get_module");
         const fullOk = full.includes("yakcc_resolve") && full.includes("yakcc_find_modules");
         return {
           ok: compactOk && fullOk,
@@ -1570,83 +1692,18 @@ const STEPS = [
     needs: ["init"],
     what: "Through the default (compact) surface `init` registered, a lookup with examples decides reuse of a shaved function and yakcc_get_module writes it into a file that runs",
     async run() {
-      // A function of this project's own, shaved first: the seed's contents are not this step's to
-      // assume (in CI a semver lookup decided unread, 25 candidates not run within the budget).
-      // Its directory, as shave-ts does: a single file's shave stores the atom but no module root,
-      // so the lookup cannot find it (#2347).
-      mkdirSync(join(project, "src-ld"), { recursive: true });
-      writeFileSync(
-        join(project, "src-ld", "days.ts"),
-        "/** The number of days in a month (1-12) of a Gregorian year. */\nexport function daysInMonth(year: number, month: number): number {\n  if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;\n  return [4, 6, 9, 11].includes(month) ? 30 : 31;\n}\n",
-      );
-      const shaved = yakcc(["shave", "src-ld", "--offline"], { timeout: 900_000 });
-      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
-      // The surface a user gets: .mcp.json's server as written, no YAKCC_MCP_TOOLS (steward, #2347).
-      const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
-      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
-      const file = join(project, "lookup-decides.mjs");
-      try {
-        const r = await mcpSession(entry, async (request) => {
-          const text = (a) => a.result?.content?.map((c) => c.text ?? "").join("") ?? "";
-          const lookup = async () =>
-            text(
-              await request(
-                "tools/call",
-                {
-                  name: "yakcc_lookup",
-                  arguments: {
-                    need: "The number of days in a month (1-12) of a given Gregorian year, with leap years.",
-                    examples: [
-                      { args: [2024, 2], returns: 29 },
-                      { args: [2023, 2], returns: 28 },
-                      { args: [2023, 4], returns: 30 },
-                      { args: [2023, 12], returns: 31 },
-                    ],
-                  },
-                },
-                300_000,
-              ),
-            );
-          // A new server's first lookup can run out of its budget starting the runner; that cold
-          // start is first-lookup's to measure. This step asks once more, warm, in the same server.
-          let answer = await lookup();
-          let warm = false;
-          if (!/^Decision — reuse /m.test(answer)) {
-            answer = await lookup();
-            warm = true;
-          }
-          const id = /^Decision — reuse (\S+):/m.exec(answer)?.[1];
-          if (id === undefined) return { answer, warm };
-          const name = id.split("#").pop();
-          const got = JSON.parse(
-            text(
-              await request(
-                "tools/call",
-                {
-                  name: "yakcc_get_module",
-                  arguments: {
-                    id,
-                    into: "lookup-decides.mjs",
-                    append: `console.log(${name}(2000, 2), ${name}(1900, 2));`,
-                  },
-                },
-                240_000,
-              ),
-            ) || "{}",
-          );
-          return { answer, id, got, warm };
-        });
-        if (r.id === undefined)
-          return { ok: false, detail: `${r.warm ? "warm: " : ""}${r.answer.split("\n").slice(0, 4).join(" ⏎ ").slice(0, 400)}` };
-        if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
-        const ran = run(process.execPath, [file]);
-        return {
-          ok: ran.code === 0 && ran.out.trim() === "29 28",
-          detail: `reuse ${r.id}${r.warm ? " (second lookup, warm)" : ""}; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
-        };
-      } catch (e) {
-        return { ok: false, detail: e.message };
-      }
+      return lookupDecides(LOOKUP_DECIDES.dir, false);
+    },
+  },
+  {
+    id: "lookup-decides-file",
+    part: 2,
+    issue: 2402,
+    needs: ["init"],
+    what: "As lookup-decides, with one file shaved (`yakcc shave src-lf/year.ts`): the lookup decides reuse of daysInYear",
+    async run() {
+      // Expected fail until #2402: a single file's shave records no module root (steward, #2347).
+      return lookupDecides(LOOKUP_DECIDES.file, true);
     },
   },
   {
