@@ -6,7 +6,13 @@ import { parseModuleIndex, searchModules } from "@yakcc/discovery-search";
 import { recordFetch, settleFetches } from "@yakcc/hooks-base";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { asynchronousReason, bundleStored, loadFunction, loadStored } from "../behavior.js";
+import {
+  ADAPTER_TRIALS,
+  asynchronousReason,
+  bundleStored,
+  loadFunction,
+  loadStored,
+} from "../behavior.js";
 import { type HttpClient, HttpError } from "../http-client.js";
 import {
   type ExampleRun,
@@ -639,6 +645,25 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     for (const c of before.candidates) expect(c.got).toBeUndefined();
   });
 
+  it("with check-claims off, a near miss (all but one of three) still shows its one failure (#2347)", async () => {
+    const examples = [
+      { args: ["42"], returns: 42 },
+      { args: ["7"], returns: 7 },
+      { args: ["4x"], throws: true },
+    ];
+    const r = await json(off.handler({ need: "read a number from text", k: 2, examples }, http));
+    const loose = r.candidates.find((c: { id: string }) => c.id === "lib/parseLoose");
+    expect(loose.examples).toMatchObject({ passed: 2, total: 3 });
+    expect(loose.got).toEqual([{ example: 2, args: '["4x"]', expected: "throws", returns: "4" }]);
+    const strict = r.candidates.find((c: { id: string }) => c.id === "lib/parseStrict");
+    expect(strict.got).toBeUndefined();
+    // Two examples are too few to call a miss near: nothing is shown with the arm off.
+    const two = await json(
+      off.handler({ need: "read a number from text", k: 2, examples: [examples[0], examples[2]] }, http),
+    );
+    for (const c of two.candidates) expect(c.got).toBeUndefined();
+  });
+
   it("shows a wrong expected value as wrong: the candidate's own result beside it (#2129)", async () => {
     const claims = makeFindModulesTool(
       {
@@ -1192,6 +1217,8 @@ describe("into with append writes the calling code in the same call (#1854 H4)",
       const r = await json(tool.handler(call, http));
       expect(r).toMatchObject({ wrote: "s.ts", defines: "parse", lines: 2 });
       expect(r.note).toMatch(/then your code\. The file is complete/);
+      // B16 phase9f (#2347): sessions read the bundle's `require(...)` as imports and rewrote it.
+      expect(r.note).toMatch(/runs as it is .*`require` calls .* its own loader.*not imports.*or rewrite it/);
       await tool.handler(call, http);
       expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
         "const parse = () => 1;\nexport const solve = () => parse();\n",
@@ -1367,6 +1394,39 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       ["b", pass],
     ]);
     expect(decideByExamples(["a", "b"], runs, 2)).toMatchObject({ decision: "reuse", id: "b" });
+  });
+
+  it("tries each adapter only until its second failing example, and reports the plain run in full (#2347)", () => {
+    const loaded = loadFunction("function never(s) { globalThis.__n = (globalThis.__n || 0) + 1; return -1; }", "never");
+    const examples = [
+      { args: ["a"], returns: 1 },
+      { args: ["b"], returns: 2 },
+      { args: ["c"], returns: 3 },
+    ];
+    const r = runWithAdapters(loaded, examples);
+    // The plain run counts every example; it is the one shown.
+    expect(r).toMatchObject({ executable: true, passed: 0, total: 3 });
+    const calls = (loaded.context as { __n?: number }).__n ?? 0;
+    // Three for the plain run, then at most two per adapter: each stops at its second failure.
+    expect(calls).toBeGreaterThan(3);
+    expect(calls).toBeLessThanOrEqual(3 + 2 * ADAPTER_TRIALS.length);
+  });
+
+  it("shows a near miss behind an adapter, and never decides it (#2347: semver's minVersion)", () => {
+    // Returns an object whose string form is the answer, and throws where the task wants null.
+    const loaded = loadFunction(
+      "function minV(r) { class V { constructor(s) { this.s = s; } toString() { return this.s; } } if (r === 'bad') throw new TypeError('Invalid'); return new V(r.replace(/[^0-9.]/g, '')); }",
+      "minV",
+    );
+    const examples = [
+      { args: ["^1.2.3"], returns: "1.2.3" },
+      { args: [">=2.0.0"], returns: "2.0.0" },
+      { args: ["bad"], returns: null },
+    ];
+    const r = runWithAdapters(loaded, examples);
+    expect(r).toMatchObject({ executable: true, passed: 2, total: 3 });
+    expect((r as { adapter?: string }).adapter).toMatch(/string form/);
+    expect(decideByExamples(["m"], new Map([["m", r]]), 3)).toMatchObject({ decision: "none" });
   });
 
   it("passes integers as BigInt to a raised C function's 64-bit integers (#2130 ask 5)", () => {

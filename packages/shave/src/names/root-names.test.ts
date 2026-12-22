@@ -342,3 +342,53 @@ describe("why an entry gives no root (#2128)", () => {
     ).toMatch(/no function or named value/);
   });
 });
+
+describe("TypeScript's inline helpers are roots where their binding is certainly the function (#2348)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-ts-helpers-"));
+  const write = (file: string, lines: string[]): string => {
+    writeFileSync(join(dir, file), lines.join("\n"));
+    return join(dir, file);
+  };
+  const helper =
+    "var __clamp = (this && this.__clamp) || function (x, lo, hi) { return x < lo ? lo : x > hi ? hi : x; };";
+  const names = (file: string) => namePackage(dir, [file], "helpers@1.0.0").map((r) => r.name);
+
+  it("names a helper at the module's top, before anything may write its exports", () => {
+    const file = write("top.js", [
+      '"use strict";',
+      // `__extends`' immediately called function writes nothing of the module's.
+      "var __extends = (this && this.__extends) || (function () { return function (d, b) { d.b = b; }; })();",
+      helper,
+      'Object.defineProperty(exports, "__esModule", { value: true });',
+      "function clampAll(xs) { return xs.map(function (x) { return __clamp(x, 0, 10); }); }",
+      "exports.clampAll = clampAll;",
+    ]);
+    expect(names(file)).toEqual(expect.arrayContaining(["__clamp", "clampAll"]));
+    // Its right side is no function: still not a root.
+    expect(names(file)).not.toContain("__extends");
+  });
+
+  it("refuses one where the exports may already hold the name (refuse, do not guess)", () => {
+    // After a statement that writes the exports.
+    expect(
+      names(
+        write("late.js", [
+          'Object.defineProperty(exports, "__esModule", { value: true });',
+          helper,
+        ]),
+      ),
+    ).not.toContain("__clamp");
+    // After a function that names them, which something may call.
+    expect(
+      names(write("fn.js", ["function set() { exports.__clamp = 1; }", "set();", helper])),
+    ).not.toContain("__clamp");
+    // A name every object inherits.
+    expect(
+      names(
+        write("proto.js", [
+          "var hasOwnProperty = (this && this.hasOwnProperty) || function (o, k) { return k in o; };",
+        ]),
+      ),
+    ).not.toContain("hasOwnProperty");
+  });
+});

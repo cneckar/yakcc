@@ -44,3 +44,15 @@ feedback event to be sent. It no longer waits (the event is flushed when the cli
 Note: `init` writes `.mcp.json` as `npx -y @yakcc/cli mcp`, the published CLI, so step 0's overhead
 probe measured the published server (the same 16 tools). The compact probe uses the workspace CLI
 (`{"command":"yakcc","args":["mcp","--tools","compact"]}`), as the B3 v2 and B18 harnesses do.
+
+### Change 2 (revision 9 of the rules, the compact default, the skip, the card cap)
+Measured with `B24_WORKSPACE_MCP=1` (the MCP server from the workspace CLI; `init`'s `.mcp.json`
+runs the published one) in a project under `/tmp`. Claude Code loads no `CLAUDE.md` for a project
+under its own data directory, so a probe run there reads +809 and misses the rules.
+
+| | measured |
+|---|---|
+| overhead, "hi" and a code request | **+1,366 tokens** each (bar ≤ 2,500): the rules about 557, the MCP server 809; tools 38 → 40 |
+| the rules a model reads | 962 characters, from 6,723 |
+| prompt hook's context | capped at 1,500 characters (about 400 tokens), whatever the registry holds |
+

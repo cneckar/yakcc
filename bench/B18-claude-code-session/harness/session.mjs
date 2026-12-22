@@ -151,7 +151,13 @@ export function readStream(text) {
     toolCalls: tools.length,
     toolNames: tools.map((t) => t.name),
     yakccCalls: yakccTools.length,
-    searched: yakccTools.some((t) => /find_modules|resolve|search/.test(t.name)),
+    searched: yakccTools.some((t) => /lookup|find_modules|resolve|search/.test(t.name)),
+    // Code written with the bypass (#2347): a write whose text carries "yakcc: skip".
+    skipped: tools.filter(
+      (t) =>
+        /^(Write|Edit|MultiEdit)$/.test(t.name) &&
+        JSON.stringify(t.input ?? {}).includes("yakcc: skip"),
+    ).length,
     fetched,
     shown: promptHook.some((h) =>
       String(h.stdout ?? h.output ?? "").includes(PROMPT_CONTEXT_MARKER),
@@ -170,7 +176,7 @@ export function readStream(text) {
  */
 export function findDecisions(events, yakccTools) {
   const calls = new Map(
-    yakccTools.filter((t) => /find_modules/.test(t.name)).map((t) => [t.id, t]),
+    yakccTools.filter((t) => /find_modules|lookup/.test(t.name)).map((t) => [t.id, t]),
   );
   const out = [];
   for (const e of events) {
@@ -180,6 +186,12 @@ export function findDecisions(events, yakccTools) {
       const raw = Array.isArray(c.content)
         ? c.content.map((x) => x?.text ?? "").join("")
         : String(c.content ?? "");
+      // yakcc_lookup answers in text (#2347): "Decision — reuse <id>: …".
+      const said = /^Decision — (reuse|none|ambiguous|unread)(?: (\S+?):)?/.exec(raw);
+      if (said) {
+        out.push({ decision: said[1], ...(said[2] ? { id: said[2] } : {}) });
+        continue;
+      }
       let body;
       try {
         body = JSON.parse(raw);

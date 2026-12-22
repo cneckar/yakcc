@@ -30,15 +30,16 @@ describe("which tools are served (#2347)", () => {
   ].map((name) => ({ name }));
   const names = (w: string | undefined) => servedTools(all, w).map((t) => t.name);
 
-  it("serves today's default unset: every tool but the lookup", () => {
-    expect(names(undefined)).toEqual([
+  it("serves the compact surface unset (#2347 change 2), and the old default for legacy", () => {
+    expect(names(undefined)).toEqual(["yakcc_lookup", "yakcc_get_module"]);
+    expect(names("")).toEqual(names(undefined));
+    expect(names("default")).toEqual(names(undefined));
+    expect(names("legacy")).toEqual([
       "yakcc_resolve",
       "yakcc_find_modules",
       "yakcc_get_module",
       "yakcc_feedback",
     ]);
-    expect(names("")).toEqual(names(undefined));
-    expect(names("default")).toEqual(names(undefined));
   });
 
   it("serves the lookup and the fetch for compact", () => {

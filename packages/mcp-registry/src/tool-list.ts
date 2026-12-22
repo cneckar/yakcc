@@ -14,18 +14,18 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
 
 /**
  * The compact surface (#2347, DEC-MCP-LOOKUP-001): the lookup and the fetch. Each listed tool costs
- * tokens on every request (step 0: 16 tools, 1,576 tokens). Served with `--tools compact`; it
- * becomes the default together with the rules that name it (the second change on #2347), since a
- * default without find_modules while the rules name find_modules would break every session.
+ * tokens on every request (step 0: 16 tools, 1,576 tokens; these two, 809). The default since
+ * the second change on #2347, together with the rules (revision 9) that name only these two.
  */
 export const COMPACT_TOOLS: ReadonlySet<string> = new Set(["yakcc_lookup", "yakcc_get_module"]);
 
-/** Today's default: every tool but the lookup, as before #2347. */
+/** The default before #2347, served with `--tools legacy`: every tool but the lookup. */
 export const LEGACY_EXCLUDED: ReadonlySet<string> = new Set(["yakcc_lookup"]);
 
 /**
- * The tools to serve: "all" (every one, the lookup and the aliases included), "compact", a comma
- * list of names, or, unset, today's default.
+ * The tools to serve: unset, "" or "compact" (the default: the lookup and the fetch), "all"
+ * (every one, find_modules and resolve included as aliases), "legacy" (the default before
+ * #2347), or a comma list of names.
  */
 export function servedTools<T extends { name: string }>(
   tools: readonly T[],
@@ -33,13 +33,12 @@ export function servedTools<T extends { name: string }>(
 ): T[] {
   const w = which?.trim();
   if (w === "all") return [...tools];
-  if (w === undefined || w === "" || w === "default")
-    return tools.filter((t) => !LEGACY_EXCLUDED.has(t.name));
+  if (w === "legacy") return tools.filter((t) => !LEGACY_EXCLUDED.has(t.name));
   const names =
-    w === "compact"
+    w === undefined || w === "" || w === "default" || w === "compact"
       ? COMPACT_TOOLS
       : new Set(
-          w
+          (w as string)
             .split(",")
             .map((n) => n.trim())
             .filter(Boolean)

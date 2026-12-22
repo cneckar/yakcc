@@ -127,6 +127,22 @@ describe("propertyRootSource (#1832 item 4)", () => {
     expect(propertyRootSource("o.f = function g() { return g; };", "f")).toBeUndefined();
   });
 
+  it("gives TypeScript's inline helper as its function, the binding root-names found certain (#2348)", () => {
+    expect(
+      propertyRootSource(
+        "var __clamp = (this && this.__clamp) || function (x) { return x; };",
+        "__clamp",
+      ),
+    ).toBe("var __clamp = function (x) { return x; };\n");
+    // Its right side is no function, or the test reads another name: not a helper.
+    expect(
+      propertyRootSource("var __e = (this && this.__e) || (function () { return 1; })();", "__e"),
+    ).toBeUndefined();
+    expect(
+      propertyRootSource("var __a = (this && this.__b) || function (x) { return x; };", "__a"),
+    ).toBeUndefined();
+  });
+
   it("binds Babel's anonymous default export under the name the catalog gives it (#2128)", () => {
     // `default` is no binding: the root is named after its file, as `export default function` is.
     expect(propertyRootSource("exports.default = function (_ref) { return _ref.t; };", "lib")).toBe(

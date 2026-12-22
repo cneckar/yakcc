@@ -23,7 +23,10 @@ function specSearched(r) {
       return readFileSync(f, "utf8")
         .split("\n")
         .some(
-          (l) => l.includes("yakcc_find_modules") && l.includes('"spec"') && l.includes("tool_use"),
+          (l) =>
+            l.includes("tool_use") &&
+            ((l.includes("yakcc_find_modules") && l.includes('"spec"')) ||
+              (l.includes("yakcc_lookup") && l.includes('"examples"'))),
         );
   }
   return null;

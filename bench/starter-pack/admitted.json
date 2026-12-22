@@ -1,0 +1,590 @@
+{
+  "admitted": 20,
+  "roots": [
+    {
+      "root": "uuid/dist-node/v35.js#stringToBytes",
+      "package": "uuid@14.0.3",
+      "licence": "MIT",
+      "integrity": "sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==",
+      "lock": {
+        "sha256": "0a22b1dcd8e8cab0db61ac8de979ebee6453b063b7fe5ce633688ae87656bfec",
+        "roots": [
+          {
+            "root": "uuid/dist-node/v35.js#stringToBytes",
+            "specHash": "acd214f9b6f3a75cfbdac46d38c5e62d046c46726d06afef18b1a7a71079f644",
+            "graphRoot": "baf2245d5cf480344eb147fc583adda8841323a0516f26c808b3a99f1a19df78",
+            "contract": "stringToBytes(str: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(str: string) => Uint8Array<ArrayBufferLike>"
+      },
+      "bodyAny": 22
+    },
+    {
+      "root": "react-native-uuid/dist/cjs/utils.js#stringToBytes",
+      "package": "react-native-uuid@3.0.0",
+      "licence": "MIT",
+      "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
+      "lock": {
+        "sha256": "15d373493d24b9663d05ae1f13e2bb9526bc76cb9572dd1823e09ebc64ed9555",
+        "roots": [
+          {
+            "root": "react-native-uuid/dist/cjs/utils.js#stringToBytes",
+            "specHash": "0a1390303fe9525eef1e635faba073e18ab2e5ef63f9c147bc6ae82d5a03e094",
+            "graphRoot": "ed468b13f298f8d864f649d34697056d4e58547a1b028592550735a1ebca3d01",
+            "contract": "stringToBytes(str: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(str: string) => Uint8Array<ArrayBufferLike>"
+      },
+      "bodyAny": 9
+    },
+    {
+      "root": "compare-versions/lib/umd/index.js#validate",
+      "package": "compare-versions@6.1.1",
+      "licence": "MIT",
+      "integrity": "sha512-4hm4VPpIecmlg59CHXnRDnqGplJFrbLG4aFEl5vl6cK1u76ws3LLvX7ikFnTDl5vo39sjWD6AaDPYodJp/NNHg==",
+      "lock": {
+        "sha256": "4330a310bc4f168abfb38d4951273e4c3d5038e6853dd3cf979adc807d7758f9",
+        "roots": [
+          {
+            "root": "compare-versions/lib/umd/index.js#validate",
+            "specHash": "9c8ca54e41cdd7a000158f32c11fbb71c1f66aac5a3c7e54d7d2e8539e716ca0",
+            "graphRoot": "e08048fa49f97a3017b0980a042439f9831b704e8bda385c659419fcb7ba583c",
+            "contract": "validate(version: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 84,
+        "seededFromExamples": 8
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(version: string) => boolean"
+      },
+      "bodyAny": 5
+    },
+    {
+      "root": "compare-versions/lib/umd/index.js#validateStrict",
+      "package": "compare-versions@6.1.1",
+      "licence": "MIT",
+      "integrity": "sha512-4hm4VPpIecmlg59CHXnRDnqGplJFrbLG4aFEl5vl6cK1u76ws3LLvX7ikFnTDl5vo39sjWD6AaDPYodJp/NNHg==",
+      "lock": {
+        "sha256": "eded9ca0c7c96ab4721d79c2aeead92937fc281ceb049cc0267bc5c53538327e",
+        "roots": [
+          {
+            "root": "compare-versions/lib/umd/index.js#validateStrict",
+            "specHash": "aa1dd877c1affff20a300830e3978dbd64aaee942eda194362f0d4076c848934",
+            "graphRoot": "40ca45bf60a30d53a01ba42bb96314d6cd3daf54e2487209c7689acb4b501f14",
+            "contract": "validateStrict(version: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 93,
+        "seededFromExamples": 1
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(version: string) => boolean"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "cron-schedule/dist/utils.js#getDaysBetweenWeekdays",
+      "package": "cron-schedule@8.0.1",
+      "licence": "MIT",
+      "integrity": "sha512-tbizs7j3wAtDEGq/xmC65UHGCktdJBiJkrPcCIxX8JPIUg3stl4WuqxwKS0BYFVoTAsDzsH+MgzAjW48YxRu2g==",
+      "lock": {
+        "sha256": "a9869b72b5f0c3a338f18d1926e64b9e4193cdbd07262cc23fe320c2ec241bb9",
+        "roots": [
+          {
+            "root": "cron-schedule/dist/utils.js#getDaysBetweenWeekdays",
+            "specHash": "12fc8420ae35103753c7dc4bbc64cae562dfdcbc046f9f9b02a50f0c64b6c825",
+            "graphRoot": "b1854208388520b89260c229df1e0da5ca31e5a959227c497708745ec1f12d1e",
+            "contract": "getDaysBetweenWeekdays(weekday1: unknown, weekday2: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 193,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(weekday1: number, weekday2: number) => number"
+      },
+      "bodyAny": 6
+    },
+    {
+      "root": "picoquery/lib/string-util.js#encodeString",
+      "package": "picoquery@3.0.2",
+      "licence": "MIT",
+      "integrity": "sha512-o1vWbySWBR53z5iTTYuS17GfvV4/59VBSSqBbfYLyd5c4Crvt8Lf0pXDslTvVN1Rk1e/lgMuUx37SA7JLYH4AQ==",
+      "lock": {
+        "sha256": "e3ced16acd2989d24781df21f6d1f88335f40b9edfc8867b00bcef4b372604bb",
+        "roots": [
+          {
+            "root": "picoquery/lib/string-util.js#encodeString",
+            "specHash": "10bb2efe31cfe98e6f8f0f72811d35893ebaf21111a2fc78d049aaf82e4d8238",
+            "graphRoot": "cdfc63cd636d575c2d932cdacde99e7bef511777d4ea29e396e80ea6949b7d1f",
+            "contract": "encodeString(str: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(str: string) => string"
+      },
+      "bodyAny": 13
+    },
+    {
+      "root": "picoquery/lib/parse.js#numberValueDeserializer",
+      "package": "picoquery@3.0.2",
+      "licence": "MIT",
+      "integrity": "sha512-o1vWbySWBR53z5iTTYuS17GfvV4/59VBSSqBbfYLyd5c4Crvt8Lf0pXDslTvVN1Rk1e/lgMuUx37SA7JLYH4AQ==",
+      "lock": {
+        "sha256": "4ecbfda61c5f3a4f363f158eabdb5f800ef6b303e261e88cb12f54e9433bce84",
+        "roots": [
+          {
+            "root": "picoquery/lib/parse.js#numberValueDeserializer",
+            "specHash": "e50084b5235cdfe66d49243c756912cd814b43e69d2a3b9660b57a5fcc000445",
+            "graphRoot": "80d86f608825921c47d9420eab75cb36ee152c011d29c1b8852158f8f764074e",
+            "contract": "numberValueDeserializer(key: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(value: string, key: PropertyKey) => unknown"
+      },
+      "bodyAny": 24
+    },
+    {
+      "root": "picoquery/lib/decode-uri-component.js#decodeURIComponent",
+      "package": "picoquery@3.0.2",
+      "licence": "MIT",
+      "integrity": "sha512-o1vWbySWBR53z5iTTYuS17GfvV4/59VBSSqBbfYLyd5c4Crvt8Lf0pXDslTvVN1Rk1e/lgMuUx37SA7JLYH4AQ==",
+      "lock": {
+        "sha256": "b1cf83c66bfbcf08729dfa6132720541652f7b15b3ca205a20c097038f26d3f4",
+        "roots": [
+          {
+            "root": "picoquery/lib/decode-uri-component.js#decodeURIComponent",
+            "specHash": "1667124dae62c7ba9eed2b837fa0ee276c9ea7501cf498482b68fd51fbe79069",
+            "graphRoot": "0d323612efe43ad4b3fff8d4fbcefb27882e3f344e1829826442a8db69c702a7",
+            "contract": "decodeURIComponent(uri: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(uri: string) => string | null"
+      },
+      "bodyAny": 15
+    },
+    {
+      "root": "cookie/dist/index.js#parseCookie",
+      "package": "cookie@2.0.2",
+      "licence": "MIT",
+      "integrity": "sha512-SL0cVuEdETEp7pN0FuZb01toc3vnODEfVUCooxG1SJN0yIirh7JMb9X9bvfCFf0vzzbT68RdbKDHYTiWy7a7iw==",
+      "lock": {
+        "sha256": "c0733c3d64699164b01d5c0f1d88db397caf94d39bdd0a1fb2cc673344613bed",
+        "roots": [
+          {
+            "root": "cookie/dist/index.js#parseCookie",
+            "specHash": "22c119e3f80884ea5c470d593034db5a720d8b072832ca4a5257785a538681a2",
+            "graphRoot": "7ec02903d320194a475237b478a199e1c05091fe4120eea0f58a9afbc5cd4890",
+            "contract": "parseCookie(str: unknown, options: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 122,
+        "seededFromExamples": 1
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(str: string, options: ParseOptions | undefined) => Cookies"
+      },
+      "bodyAny": 22
+    },
+    {
+      "root": "pretty-ms/index.js#prettyMilliseconds",
+      "package": "pretty-ms@10.0.0",
+      "licence": "MIT",
+      "integrity": "sha512-6BWuxY2dCNgT45VnGzZcfNy7WeLqXiZqhhy4aHThTE6KI56R2ZBw9HQ7spPFKYchDizvJbPxTEknIpmW4FSmQA==",
+      "lock": {
+        "sha256": "f9caf480f31e06591955fd93294ef64b8e6694345049d4d9de26a5eb19237a83",
+        "roots": [
+          {
+            "root": "pretty-ms/index.js#prettyMilliseconds",
+            "specHash": "a0bb690639c8a72c55c3859649b61900a57cd3141b0b9f4eb02a458b5ddc2634",
+            "graphRoot": "097015264c5f0c5952e696d13c77ec622b786225c56e19b2f425e701c490a893",
+            "contract": "prettyMilliseconds(milliseconds: unknown, options: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 189,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(milliseconds: number | bigint, options: Options | undefined) => string"
+      },
+      "bodyAny": 48
+    },
+    {
+      "root": "bytes/index.js#parse",
+      "package": "bytes@3.1.2",
+      "licence": "MIT",
+      "integrity": "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==",
+      "lock": {
+        "sha256": "9fe75734b21bfce07a17d2b1cd2013ebbecc0bda507f4e4672953ab2d5cd8a03",
+        "roots": [
+          {
+            "root": "bytes/index.js#parse",
+            "specHash": "21197657b09a1d87979a119ad8667deac65e5b136e9d2a56eab76643f7d0c251",
+            "graphRoot": "7e0514d2774d94753e268e78a571f5044774482d2fcb84203712c5f27956612b",
+            "contract": "parse(val: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 108,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "@types@3.1.7",
+        "types": {
+          "name": "@types/bytes",
+          "version": "3.1.7",
+          "integrity": "sha512-r8MhI3qNTjcnHvIG20+z+qMZnqGsHTMxfJUssNidIiecInEyGE3DZ90V0SKZwGSMSMCbNd+i3w+J+tCCIBpZug=="
+        },
+        "signature": "(value: string | number) => number | null"
+      },
+      "bodyAny": 8
+    },
+    {
+      "root": "pretty-bytes/index.js#prettyBytes",
+      "package": "pretty-bytes@7.2.0",
+      "licence": "MIT",
+      "integrity": "sha512-T2kroepGB5DRVbkN/nOpW03+VRWqdtJhZNuCW3wYk3chdPjgi4GcTBOaxWfHq1MIM0ypidxsSWbQaAiRpxnXmg==",
+      "lock": {
+        "sha256": "cfa96bafe228ade35be14bb2cbe4dd7490dce6de0a2420831530cd121f724001",
+        "roots": [
+          {
+            "root": "pretty-bytes/index.js#prettyBytes",
+            "specHash": "f9e9ea51d9e84d8d0c22c5a73bf73d78f87d203b107dd075c96fae3f5e78ff9b",
+            "graphRoot": "2b51ba649c25cbfb7bfdb2766a79892e10e3f2aecb7b015b9ce39acdd86b0f10",
+            "contract": "prettyBytes(number: unknown, options: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 191,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(number: number | bigint, options: Options | undefined) => string"
+      },
+      "bodyAny": 39
+    },
+    {
+      "root": "magic-bytes.js/dist/model/toHex.js#toHex",
+      "package": "magic-bytes.js@1.14.2",
+      "licence": "MIT",
+      "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
+      "lock": {
+        "sha256": "b37ad7eeadeae83c2331c54eb7214115fd52fc49ff0f47d574b0e1be92b94ae7",
+        "roots": [
+          {
+            "root": "magic-bytes.js/dist/model/toHex.js#toHex",
+            "specHash": "d09b8be0da3116af3b66c7b2a6ae9e154e7464eef6d9f6dfab6e5456caa0d1fa",
+            "graphRoot": "e124ebe822516a32d4b18d105d3ac6b090a980c275100547ac28536b7356c516",
+            "contract": "toHex(num: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 197,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(num: number) => string"
+      },
+      "bodyAny": 6
+    },
+    {
+      "root": "magic-bytes.js/dist/model/tree.js#createNode",
+      "package": "magic-bytes.js@1.14.2",
+      "licence": "MIT",
+      "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
+      "lock": {
+        "sha256": "43656a330ce8287bdbd90cda93f1fe828c1f0b003ee6b3f67478dd92a3261c46",
+        "roots": [
+          {
+            "root": "magic-bytes.js/dist/model/tree.js#createNode",
+            "specHash": "674ff733cd41e432a1cdd9d7ccc245567fe79dc3147eea80de0faea6f52f62a3",
+            "graphRoot": "77d1edf529163cd6bb0dbd2c8dd87012732e6ffdfd5a71f9288138eebffb15c3",
+            "contract": "createNode(typename: unknown, bytes: unknown, info: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 196,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(typename: string, bytes: string[], info: Info | undefined) => NewNode"
+      },
+      "bodyAny": 7
+    },
+    {
+      "root": "base64-url/dist/index.cjs#unescape",
+      "package": "base64-url@3.0.1",
+      "licence": "ISC",
+      "integrity": "sha512-hbYD+8sOtUDMHgt/Bl97u21wFZT5FbU/uSq+ceJCrvmGoJ4/gPIfTFPpfCql2kn3+qp2ANe/MOkLGDSJ/otreg==",
+      "lock": {
+        "sha256": "b4f43ffb1ca7796abc4093e8b2c2f334716cd3147fc9640b3d03da5a436fc4cf",
+        "roots": [
+          {
+            "root": "base64-url/dist/index.cjs#unescape",
+            "specHash": "01298300c43af408a14778392f04dbbf183444abaf21468eef780e6d0b5e2870",
+            "graphRoot": "411d1c502709d804656cf1d9902c2c26b4d8846b6f2bdd0c18664ff433f816c3",
+            "contract": "unescape(str: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(str: string) => string"
+      },
+      "bodyAny": 5
+    },
+    {
+      "root": "base64-url/dist/index.cjs#escape",
+      "package": "base64-url@3.0.1",
+      "licence": "ISC",
+      "integrity": "sha512-hbYD+8sOtUDMHgt/Bl97u21wFZT5FbU/uSq+ceJCrvmGoJ4/gPIfTFPpfCql2kn3+qp2ANe/MOkLGDSJ/otreg==",
+      "lock": {
+        "sha256": "54ee0b1d2f25601cd6ee63712aa1c989bcada7b3a7d838c1333b4329db062ea0",
+        "roots": [
+          {
+            "root": "base64-url/dist/index.cjs#escape",
+            "specHash": "5b35069d2f3415cb556922eb45a1ad271092c2a3c07c0ac3165a8c8a98da4028",
+            "graphRoot": "a323a244740030979286b22de4b61fb7497ff8bcbb4055093205aae5e184eea8",
+            "contract": "escape(str: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 179,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(str: string) => string"
+      },
+      "bodyAny": 5
+    },
+    {
+      "root": "diff/libcjs/diff/line.js#tokenize",
+      "package": "diff@9.0.0",
+      "licence": "BSD-3-Clause",
+      "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
+      "lock": {
+        "sha256": "e9b43b1be5ece54e663dbf1c5008b898626cf60bed2f63db73fc04881972fb96",
+        "roots": [
+          {
+            "root": "diff/libcjs/diff/line.js#tokenize",
+            "specHash": "3966dcc7f57b3d4ef3b6ff84b5a8b9db496df15067bb36db75e2eee4dc17a466",
+            "graphRoot": "7b738eb1db24c0bfa38f69e1f0eee408a507feeb9867852b0ec8f3cb5ac62340",
+            "contract": "tokenize(value: unknown, options: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 70,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(value: string, options: DiffLinesOptionsAbortable | DiffLinesOptionsNonabortable) => string[]"
+      },
+      "bodyAny": 71
+    },
+    {
+      "root": "fast-diff/diff.js#diff",
+      "package": "fast-diff@1.3.0",
+      "licence": "Apache-2.0",
+      "integrity": "sha512-VxPP4NqbUjj6MaAOafWeUn2cXWLcCtljklUtZf0Ind4XQ+QPtmA0b18zZy0jIQx+ExRVCR/ZQpBmik5lXshNsw==",
+      "lock": {
+        "sha256": "a065e2aad46c2d1aca69a1d814c77e02ebbc7acd89c173de3736f6d913f47458",
+        "roots": [
+          {
+            "root": "fast-diff/diff.js#diff",
+            "specHash": "b53b9d3826e96f1137796c504b7156333f475d90e84c9e824b9ef3a0ea85027d",
+            "graphRoot": "858add4ac02d1ab8f4e5a7c16e1d1a42c263892af49d534ab42c63226cdad37a",
+            "contract": "diff(text1: unknown, text2: unknown, cursor_pos: unknown, cleanup: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 183,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(text1: string, text2: string, cursorPos: number | CursorInfo | undefined, cleanup: boolean | undefined) => Diff[]"
+      },
+      "bodyAny": 154
+    },
+    {
+      "root": "ignore/index.js#isPathValid",
+      "package": "ignore@7.0.18",
+      "licence": "MIT",
+      "integrity": "sha512-bI/oTzsM5+A0ZoAToYlhqkGAsbmxf8P2umUxhZXW12h2OzBYmy5BqRITFzd7FIzbS7fK15X4t6JmyzXgzdel+g==",
+      "lock": {
+        "sha256": "549b191f55695a157a1bc8fa3df42e39060769cb709c54c95f1be6fa1492d002",
+        "roots": [
+          {
+            "root": "ignore/index.js#isPathValid",
+            "specHash": "59760f693cfe069ef31dae1e149c793fdd64b2f0ca2ac501773a422f99e0662d",
+            "graphRoot": "511d702dd61cddcf175b4d13d5f487097d77c0275a86c9c20b196f2c1c03be84",
+            "contract": "isPathValid(path: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 50,
+        "seededFromExamples": 1
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(pathname: string) => boolean"
+      },
+      "bodyAny": 212
+    },
+    {
+      "root": "path-to-regexp/dist/index.js#parse",
+      "package": "path-to-regexp@9.0.1",
+      "licence": "MIT",
+      "integrity": "sha512-chr6hUVY0v3a2i2VfLvSNuMYXG31fKOc/eTay7y1JqemLvtnHhCY7l6VoF83Q6OZOHajiEOD+P68nn5myU0R7g==",
+      "lock": {
+        "sha256": "c09d9a81c4af2fc31d29d6026304c4157da02d1e63ef3564c9d146462e4c47c7",
+        "roots": [
+          {
+            "root": "path-to-regexp/dist/index.js#parse",
+            "specHash": "f0cf1536d8bb45768491af82d7c1eaf311c336c23f6c856c4e8867314c4f69c4",
+            "graphRoot": "2a6124de103419ec1a7a73a8a09877011d54cbcfa7545cc7c54dd5e8619d79a6",
+            "contract": "parse(str: unknown, options: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 115,
+        "seededFromExamples": 0
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(str: string, options: ParseOptions | undefined) => TokenData"
+      },
+      "bodyAny": 44
+    }
+  ]
+}

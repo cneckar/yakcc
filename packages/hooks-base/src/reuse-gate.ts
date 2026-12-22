@@ -175,12 +175,12 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   if (saidNone)
     return [
       `${REUSE_GATE_MARKER}: a NONE needs a search by need-spec first. The shown modules were found from the words of the request, not its behavior.`,
-      "Call yakcc_find_modules({ spec: { need, examples, postconditions } }) with example calls of the part a module would do; it runs every candidate in the library on them and names the one to use, or says none does. Then use that module, or write the code.",
+      "Call yakcc_lookup({ need, examples }) with example calls of the part a module would do; it runs the library's candidates on them and names the one to use, or says none does. Then use that module, or write the code.",
     ].join(" ");
   return [
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
     'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>", append: "<your code that calls it>" }) writes the whole module into the file, every file it needs included and no imports, then your code: the file is complete.',
-    "If none of the shown modules does it, or you cannot tell, search the library by need-spec first: yakcc_find_modules({ spec: { need, examples, postconditions } }) runs every candidate on example calls from the task and names the one to use.",
-    `Only if that search decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
+    "If none of the shown modules does it, or you cannot tell, call yakcc_lookup({ need, examples }) once with example calls from the task: it runs the candidates and names the one to use.",
+    `If it decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
   ].join(" ");
 }

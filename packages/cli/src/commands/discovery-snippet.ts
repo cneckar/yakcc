@@ -90,13 +90,13 @@ interface ClaudeSettings {
  * The short operative imperative embedded in settings.json.
  *
  * This text tells the LLM host what to do; the full "when to call" guidance
- * rides the `yakcc_resolve` MCP tool description (bite 1).  We keep this
+ * rides the `yakcc_lookup` MCP tool description (#2347; it named yakcc_resolve before).  We keep this
  * minimal so the settings.json remains human-readable.  Operators who want the
  * full prompt text load it from promptRef.
  */
 const DISCOVERY_INSTRUCTION =
-  "Before emitting any code (Edit/Write/MultiEdit), call the yakcc_resolve MCP tool " +
-  "with an IntentCard describing your intent. Full guidance in promptRef.";
+  "Before writing a generic function of more than about 15 lines, call the yakcc_lookup MCP " +
+  "tool once with the need and two example calls. Full guidance in promptRef.";
 
 // ---------------------------------------------------------------------------
 // Helpers
