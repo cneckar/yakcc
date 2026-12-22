@@ -12,12 +12,34 @@ Bars (#2345):
 
 ## The task set
 
-`tasks.mjs` is empty until the stack is frozen. Each task, written then, has B14's shape
-(`id`, `size`, `spec`, `cases`, as B18's runner scores them) and one more field:
+`tasks.mjs`, written 12-22 after the stack was frozen at **2c253abe** (posted on #2347), before any
+session ran on it. 12 tasks in B14's shape (`id`, `size`, `spec`, `cases`), plus `class`:
 
-- `class`: `fit` when an admitted module of the pack does the task's core, `none` when nothing in
-  the pack does. The class is set when the task is written, from the pack's admitted list, before
-  any session runs; it is not changed after.
+| class | tasks | sizes |
+|---|---|---|
+| `fit`: an admitted root of the pack does the core (`lib.id` names it) | fnv64-hex, duration-parts, set-cookie-parse, fill-route, line-diff-counts, uuid-v6-to-v1 | 2 medium, 4 large |
+| `none`: no admitted root does the core | luhn-valid, roman-to-int, hex-color-rgb, word-wrap, edit-distance, iban-valid | 3 small, 2 medium, 1 large |
+
+- **Fit tasks:** the cases are the named module's own answers, from the bundle the product serves. Each fit task's reference glue passes all its cases on that bundle.
+- **None tasks:** each has a reference solution that passes all its cases.
+- **Left out:** the README's three examples (prettyBytes, prettyMilliseconds, crc32) and B18's tasks.
+- **Class:** set from `bench/starter-pack/admitted.json` when the task was written, and never changed after.
+
+## Running it (once)
+
+    node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <starter pack .br>
+    bash bench/B25-held-out-lift/run.sh held-out 30
+
+The registry is `yakcc init` from the pinned pack in an empty git project, then
+`yakcc hook-prompt --build`: 523 atoms and the module index of 105 modules. The same two files serve
+every session.
+
+## Scoring
+
+- **Job rate:** `harness/job.mjs` answers whether a yakcc session fetched a module that does the job. It takes the bundle the product serves for each fetched module, appends the task's reference glue calling it by name, and scores the result on the task's cases, as B18 scores a solution.
+  - B18's own `job.mjs` loads modules from B14's package fixtures, which hold none of the pack's packages, so B25 can't use it.
+- **Cost:** per session, from B18's rows (Claude Code's own `total_cost_usd`).
+- **The none-class cost bar:** judged paired by task and seed.
 
 ## What each session records
 

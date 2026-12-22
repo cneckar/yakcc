@@ -226,6 +226,9 @@ export function findDecisions(events, yakccTools) {
 
 /** Whether a fetched id names the task's target module (`<pkg>@<v>/<file>#<name>` or similar). */
 export function fetchedTarget(task, ids) {
+  // B25's tasks (#2347): a none task has no target; a fit task names its module by id.
+  if (!task.lib) return false;
+  if (!task.lib.file) return ids.includes(task.lib.id);
   const [pkgDir, ...rest] = task.lib.file.split("/");
   const pkg = pkgDir.replace(/-\d+\.\d+\.\d+$/, "");
   const file = rest.join("/").replace(/\.(c|m)?js$/, "");

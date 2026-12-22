@@ -28,8 +28,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { tasks as allTasks } from "../../B14-module-reuse/tasks.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { tasks as b14Tasks } from "../../B14-module-reuse/tasks.mjs";
 import {
   SOLUTION_FILE,
   claudeArgs,
@@ -52,8 +52,13 @@ const cliBin = join(repo, "packages", "cli", "dist", "bin.js");
 const { readFunnelEnvelopes } = await import(
   join(repo, "packages", "hooks-base", "dist", "index.js")
 );
-const registry = join(cache, "registry.sqlite");
-const moduleIndexCache = join(cache, "module-index.cache.json");
+// B18_REGISTRY, B18_MODULE_INDEX, B18_TASKS (B25, #2347 item 4): the same sessions over another
+// registry (the starter pack as a fresh init installs it) and another task set (B14's shape).
+const registry = process.env.B18_REGISTRY ?? join(cache, "registry.sqlite");
+const moduleIndexCache = process.env.B18_MODULE_INDEX ?? join(cache, "module-index.cache.json");
+const allTasks = process.env.B18_TASKS
+  ? (await import(pathToFileURL(resolve(process.env.B18_TASKS)).href)).tasks
+  : b14Tasks;
 
 import { CORPUS } from "./corpus.mjs";
 
