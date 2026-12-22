@@ -422,6 +422,63 @@ seed. It is the recipe the seed is built from (lane:c, #2348). The ship gate's
 `starter-pack-emit` step emits every admitted root from the seeded registry. It is expected to
 fail until the seed carries the pack.
 
+## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
+
+The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a
+package's exported, declared functions, not its internal helpers, and the bar of 200 counts those.
+A helper nobody exports travels inside the closure of the export that uses it; typing helpers
+from their call sites or their bodies is parked.
+
+`declared.mjs` counts the unit and where each one stops:
+
+- **A declared function** is a function exported by the declaration of one of the package's public
+  entry points. The entry points are each subpath of its `exports` map (its `types`, or the
+  declaration beside or paired with the file it names), its `types` or `typings`, and its
+  `index.d.ts`; an ambient `declare module "<package>"` counts. The declarations are the package's
+  own, or `@types/<package>` at the paired version when it ships none. A function declared in both
+  an ESM and a CJS copy (`libesm/`, `libcjs/`) is one.
+- Each is matched to the package's roots in `emit-check.json` by the surface stage's own lookup,
+  and takes the furthest stage any of its roots reached. A function the surface stage refused is
+  split by its declaration: overloaded (the check takes one signature), typed `any`, or a body that
+  does not check against it.
+- A function no pure root matches is looked up among the top-level statements of the package's
+  modules, split as `yield.mjs` splits them: impure (with the yield's reason), or no top-level
+  statement declares its name (a minified bundle, a function made inside a factory, an anonymous
+  `module.exports = function`).
+
+Of the 109 packages, 83 publish declarations that export functions (64 bundled, 19 `@types`), 9
+declare only classes or objects, and 17 publish none. They declare 366 exported functions:
+
+| Stops at | Declared functions |
+|---|---:|
+| no pure root: impure | 162 |
+| no pure root: no top-level declaration of that name | 124 |
+| catalog | 5 |
+| emit | 3 |
+| strict | 11 |
+| surface: the declaration has overloads | 14 |
+| surface: the declaration types it `any` | 5 |
+| surface: the body does not check against it | 12 |
+| surface: other (a rest parameter) | 1 |
+| exercise | 18 |
+| **admitted** | **11** |
+
+Of the 20 roots `admitted.json` holds, 11 are in the unit. The other 9 are functions of files no
+entry point exports (magic-bytes' `model/*`, uuid's `v35#stringToBytes`, picoquery's internals).
+The impure 162 are mostly semver's 35 (`internal/debug.js` reads `process.env.NODE_DEBUG` and may
+log) and hash-wasm's 51 (a binding its WebAssembly glue reassigns). Of the 124 with no top-level
+declaration, 9 are pure top-level statements the root catalog of that build did not name (uuid's
+`parse`, `stringify`, `validate`, `version`, `v1ToV6`, `v6ToV1`, node-cron's `getTask` and
+`getTasks`, wildcard-match's default export). On main, uuid's are roots (#2389), so the next run
+measures them again.
+
+Measured on `emit-check.json` and `admitted.json` as committed; the statements of the packages
+with no pure root are split by the shave of the build it runs on.
+
+```bash
+node bench/starter-pack/declared.mjs --work bench/starter-pack/tmp
+```
+
 ## Running it
 
 ```bash

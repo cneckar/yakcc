@@ -115,7 +115,14 @@ export function ambientOf(modules) {
     const statements =
       m.parts === undefined
         ? undefined
-        : record.statements.map((st, i) => ({ ...st, graph: unpackGraph(m.parts[i]) }));
+        : record.statements.map((st, i) => {
+            // A stored row holds no annotations as null; a packed graph as undefined.
+            const part = m.parts[i];
+            return {
+              ...st,
+              graph: unpackGraph({ ...part, annotations: part.annotations ?? undefined }),
+            };
+          });
     byId.set(record.id, { record, statements });
   }
   const why = new Map(); // statement → reason, for those found ambient

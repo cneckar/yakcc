@@ -35,7 +35,7 @@ const OPTIONS = {
 };
 
 /** The declaration file of a JavaScript file beside it, if the package ships one. */
-function besideDeclaration(file) {
+export function besideDeclaration(file) {
   const base = file.replace(/\.(c|m)?js$/, "");
   for (const ext of [".d.ts", ".d.cts", ".d.mts"]) if (existsSync(base + ext)) return base + ext;
   return undefined;
@@ -46,7 +46,7 @@ function besideDeclaration(file) {
  * object naming `types: T` beside a file F (`default`, `require`, `import`, `node`) types F's
  * directory from T's, so `<dir of F>/x.js` is declared by `<dir of T>/x.d.ts`.
  */
-function pairedDeclaration(pkgRoot, file) {
+export function pairedDeclaration(pkgRoot, file) {
   const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"));
   const pairs = [];
   const walk = (e) => {
@@ -71,7 +71,7 @@ function pairedDeclaration(pkgRoot, file) {
 }
 
 /** The package's types entry: `types`, `typings`, or the types condition of `exports["."]`. */
-function typesEntry(pkgRoot) {
+export function typesEntry(pkgRoot) {
   const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"));
   const pick = (e) => {
     if (typeof e === "string") return /\.d\.[cm]?ts$/.test(e) ? e : undefined;
