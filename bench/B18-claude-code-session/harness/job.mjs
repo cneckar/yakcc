@@ -5,7 +5,13 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { tasks } from "../../B14-module-reuse/tasks.mjs";
+import { resolve as resolvePath } from "node:path";
+import { pathToFileURL } from "node:url";
+import { tasks as b14Tasks } from "../../B14-module-reuse/tasks.mjs";
+// B18_TASKS (B25): the task set the rows were run on, as run.mjs reads it.
+const tasks = process.env.B18_TASKS
+  ? (await import(pathToFileURL(resolvePath(process.env.B18_TASKS)).href)).tasks
+  : b14Tasks;
 import { doesJob } from "../../B19-need-specs/harness/job.mjs";
 
 const rows = readFileSync(process.argv[2], "utf8")
