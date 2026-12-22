@@ -1,0 +1,776 @@
+{
+  "overall": {
+    "packages": 39,
+    "roots": 322,
+    "unnamed": 199,
+    "emitted": 261,
+    "strict": 252,
+    "admitted": 245,
+    "failedAt": {
+      "catalog": 49,
+      "imports": 4,
+      "differential": 7,
+      "emit": 8,
+      "strict": 9
+    }
+  },
+  "packages": [
+    {
+      "package": "email-validator@2.0.4",
+      "roots": 0,
+      "unnamed": 1,
+      "emitted": 0,
+      "strict": 0,
+      "admitted": 0,
+      "failures": []
+    },
+    {
+      "package": "uuid@14.0.3",
+      "roots": 7,
+      "unnamed": 0,
+      "emitted": 7,
+      "strict": 7,
+      "admitted": 7,
+      "failures": []
+    },
+    {
+      "package": "react-native-uuid@3.0.0",
+      "roots": 17,
+      "unnamed": 15,
+      "emitted": 16,
+      "strict": 16,
+      "admitted": 16,
+      "failures": [
+        {
+          "root": "react-native-uuid/dist/cjs/validate.js#__importDefault",
+          "stage": "catalog",
+          "why": "error: no root react-native-uuid/dist/cjs/validate.js#__importDefault in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "ip@2.0.1",
+      "roots": 1,
+      "unnamed": 19,
+      "emitted": 0,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "ip/lib/ip.js#_normalizeFamily",
+          "stage": "imports",
+          "why": "import __yk_node_buffer from \"node:buffer\";"
+        }
+      ]
+    },
+    {
+      "package": "semver@7.8.6",
+      "roots": 32,
+      "unnamed": 0,
+      "emitted": 32,
+      "strict": 32,
+      "admitted": 32,
+      "failures": []
+    },
+    {
+      "package": "transliteration@2.7.0",
+      "roots": 10,
+      "unnamed": 0,
+      "emitted": 10,
+      "strict": 10,
+      "admitted": 9,
+      "failures": [
+        {
+          "root": "transliteration/dist/node/src/node/index.js#W",
+          "stage": "differential",
+          "why": "computes otherwise: {\"args\":[{\"\":\"\"},0,[],[]],\"package\":{\"value\":\"\"},\"emitted\":{\"threw\":\"TypeError\"}}"
+        }
+      ]
+    },
+    {
+      "package": "papaparse@5.7.2",
+      "roots": 8,
+      "unnamed": 0,
+      "emitted": 0,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "papaparse/papaparse.js#stripBom",
+          "stage": "catalog",
+          "why": "error: no root papaparse/papaparse.js#stripBom in the root catalog"
+        },
+        {
+          "root": "papaparse/papaparse.js#escapeRegExp",
+          "stage": "catalog",
+          "why": "error: no root papaparse/papaparse.js#escapeRegExp in the root catalog"
+        },
+        {
+          "root": "papaparse/papaparse.js#mainThreadReceivedMessage",
+          "stage": "catalog",
+          "why": "error: no root papaparse/papaparse.js#mainThreadReceivedMessage in the root catalog"
+        },
+        {
+          "root": "papaparse/papaparse.js#completeWorker",
+          "stage": "catalog",
+          "why": "error: no root papaparse/papaparse.js#completeWorker in the root catalog"
+        },
+        {
+          "root": "papaparse/papaparse.js#notImplemented",
+          "stage": "catalog",
+          "why": "error: no root papaparse/papaparse.js#notImplemented in the root catalog"
+        },
+        {
+          "root": "papaparse/papaparse.js#copy",
+          "stage": "catalog",
+          "why": "error: no root papaparse/papaparse.js#copy in the root catalog"
+        },
+        {
+          "root": "papaparse/papaparse.js#bindFunction",
+          "stage": "catalog",
+          "why": "error: no root papaparse/papaparse.js#bindFunction in the root catalog"
+        },
+        {
+          "root": "papaparse/papaparse.js#isFunction",
+          "stage": "catalog",
+          "why": "error: no root papaparse/papaparse.js#isFunction in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "ini@7.0.0",
+      "roots": 5,
+      "unnamed": 0,
+      "emitted": 5,
+      "strict": 5,
+      "admitted": 3,
+      "failures": [
+        {
+          "root": "ini/lib/ini.js#splitSections",
+          "stage": "differential",
+          "why": "did not finish: ETIMEDOUT"
+        },
+        {
+          "root": "ini/lib/ini.js#decode",
+          "stage": "differential",
+          "why": "computes otherwise: {\"args\":[\"\",\"\"],\"package\":{\"value\":{}},\"emitted\":{\"threw\":\"TypeError\"}}"
+        }
+      ]
+    },
+    {
+      "package": "picoquery@3.0.2",
+      "roots": 13,
+      "unnamed": 0,
+      "emitted": 12,
+      "strict": 12,
+      "admitted": 12,
+      "failures": [
+        {
+          "root": "picoquery/lib/string-util.js#hexTable",
+          "stage": "catalog",
+          "why": "error: no root picoquery/lib/string-util.js#hexTable in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "querystringify@2.2.0",
+      "roots": 4,
+      "unnamed": 0,
+      "emitted": 4,
+      "strict": 4,
+      "admitted": 3,
+      "failures": [
+        {
+          "root": "querystringify/index.js#querystring",
+          "stage": "differential",
+          "why": "did not finish: ETIMEDOUT"
+        }
+      ]
+    },
+    {
+      "package": "json-stable-stringify-without-jsonify@1.0.1",
+      "roots": 2,
+      "unnamed": 1,
+      "emitted": 0,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "json-stable-stringify-without-jsonify/index.js#isArray",
+          "stage": "catalog",
+          "why": "error: no root json-stable-stringify-without-jsonify/index.js#isArray in the root catalog"
+        },
+        {
+          "root": "json-stable-stringify-without-jsonify/index.js#objectKeys",
+          "stage": "catalog",
+          "why": "error: no root json-stable-stringify-without-jsonify/index.js#objectKeys in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "fast-json-stable-stringify@2.1.0",
+      "roots": 0,
+      "unnamed": 1,
+      "emitted": 0,
+      "strict": 0,
+      "admitted": 0,
+      "failures": []
+    },
+    {
+      "package": "cookie@2.0.2",
+      "roots": 9,
+      "unnamed": 0,
+      "emitted": 8,
+      "strict": 8,
+      "admitted": 8,
+      "failures": [
+        {
+          "root": "cookie/dist/index.js#NullObject",
+          "stage": "catalog",
+          "why": "error: no root cookie/dist/index.js#NullObject in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "js-cookie@3.0.8",
+      "roots": 2,
+      "unnamed": 0,
+      "emitted": 0,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "js-cookie/dist/js.cookie.js#assign",
+          "stage": "catalog",
+          "why": "error: no root js-cookie/dist/js.cookie.js#assign in the root catalog"
+        },
+        {
+          "root": "js-cookie/dist/js.cookie.js#defaultConverter",
+          "stage": "catalog",
+          "why": "error: no root js-cookie/dist/js.cookie.js#defaultConverter in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "pretty-ms@10.0.0",
+      "roots": 6,
+      "unnamed": 0,
+      "emitted": 6,
+      "strict": 6,
+      "admitted": 6,
+      "failures": []
+    },
+    {
+      "package": "ms@2.1.3",
+      "roots": 4,
+      "unnamed": 1,
+      "emitted": 4,
+      "strict": 4,
+      "admitted": 4,
+      "failures": []
+    },
+    {
+      "package": "bytes@3.1.2",
+      "roots": 3,
+      "unnamed": 0,
+      "emitted": 3,
+      "strict": 3,
+      "admitted": 3,
+      "failures": []
+    },
+    {
+      "package": "pretty-bytes@7.2.0",
+      "roots": 11,
+      "unnamed": 0,
+      "emitted": 11,
+      "strict": 11,
+      "admitted": 11,
+      "failures": []
+    },
+    {
+      "package": "buffer-crc32@1.0.0",
+      "roots": 1,
+      "unnamed": 0,
+      "emitted": 1,
+      "strict": 1,
+      "admitted": 1,
+      "failures": []
+    },
+    {
+      "package": "fnv-plus@1.3.1",
+      "roots": 1,
+      "unnamed": 0,
+      "emitted": 0,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "fnv-plus/index.js#fnvplus",
+          "stage": "catalog",
+          "why": "error: no root fnv-plus/index.js#fnvplus in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "@sindresorhus/fnv1a@4.0.0",
+      "roots": 1,
+      "unnamed": 0,
+      "emitted": 1,
+      "strict": 1,
+      "admitted": 1,
+      "failures": []
+    },
+    {
+      "package": "@node-rs/xxhash@1.7.8",
+      "roots": 4,
+      "unnamed": 0,
+      "emitted": 0,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "@node-rs/xxhash/index.js#isFileMusl",
+          "stage": "emit",
+          "why": "error: the closure is not closed: 82 hole(s): require(\"./xxhash.linux-x64-gnu.node\") (unlinked, in 25e542d98ece), require(\"@node-rs/xxhash-linux-riscv64-gnu\") (unlinked, in 25e542d98ece), require(\"@no"
+        },
+        {
+          "root": "@node-rs/xxhash/index.js#isMuslFromFilesystem",
+          "stage": "emit",
+          "why": "error: the closure is not closed: 82 hole(s): require(\"./xxhash.linux-x64-gnu.node\") (unlinked, in 25e542d98ece), require(\"@node-rs/xxhash-linux-riscv64-gnu\") (unlinked, in 25e542d98ece), require(\"@no"
+        },
+        {
+          "root": "@node-rs/xxhash/index.js#isMuslFromChildProcess",
+          "stage": "emit",
+          "why": "error: the closure is not closed: 82 hole(s): require(\"./xxhash.linux-x64-gnu.node\") (unlinked, in 25e542d98ece), require(\"@node-rs/xxhash-linux-riscv64-gnu\") (unlinked, in 25e542d98ece), require(\"@no"
+        },
+        {
+          "root": "@node-rs/xxhash/index.js#createLoadErrorChain",
+          "stage": "emit",
+          "why": "error: the closure is not closed: 82 hole(s): require(\"./xxhash.linux-x64-gnu.node\") (unlinked, in 25e542d98ece), require(\"@node-rs/xxhash-linux-riscv64-gnu\") (unlinked, in 25e542d98ece), require(\"@no"
+        }
+      ]
+    },
+    {
+      "package": "base64url@3.0.1",
+      "roots": 1,
+      "unnamed": 0,
+      "emitted": 1,
+      "strict": 1,
+      "admitted": 1,
+      "failures": []
+    },
+    {
+      "package": "base64-url@3.0.1",
+      "roots": 4,
+      "unnamed": 0,
+      "emitted": 4,
+      "strict": 4,
+      "admitted": 4,
+      "failures": []
+    },
+    {
+      "package": "hex-encode-decode@1.0.0",
+      "roots": 1,
+      "unnamed": 2,
+      "emitted": 1,
+      "strict": 1,
+      "admitted": 1,
+      "failures": []
+    },
+    {
+      "package": "@elysiajs/server-timing@1.4.1",
+      "roots": 4,
+      "unnamed": 0,
+      "emitted": 1,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "@elysiajs/server-timing/dist/cjs/index.js#__export",
+          "stage": "emit",
+          "why": "error: the closure is not closed: 1 hole(s): require(\"elysia\") (unlinked, in 14e9d17470bd)"
+        },
+        {
+          "root": "@elysiajs/server-timing/dist/cjs/index.js#__copyProps",
+          "stage": "emit",
+          "why": "error: the closure is not closed: 1 hole(s): require(\"elysia\") (unlinked, in 14e9d17470bd)"
+        },
+        {
+          "root": "@elysiajs/server-timing/dist/cjs/index.js#__toCommonJS",
+          "stage": "emit",
+          "why": "error: the closure is not closed: 1 hole(s): require(\"elysia\") (unlinked, in 14e9d17470bd)"
+        },
+        {
+          "root": "@elysiajs/server-timing/dist/cjs/index.js#getLabel",
+          "stage": "strict",
+          "why": "tsc --strict refuses the emitted text: TS2355 at 575: A function whose declared type is neither 'undefined', 'void', nor 'any' must return a value."
+        }
+      ]
+    },
+    {
+      "package": "exponential-backoff@3.1.3",
+      "roots": 10,
+      "unnamed": 0,
+      "emitted": 0,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "exponential-backoff/dist/backoff.js#__awaiter",
+          "stage": "catalog",
+          "why": "error: no root exponential-backoff/dist/backoff.js#__awaiter in the root catalog"
+        },
+        {
+          "root": "exponential-backoff/dist/backoff.js#__generator",
+          "stage": "catalog",
+          "why": "error: no root exponential-backoff/dist/backoff.js#__generator in the root catalog"
+        },
+        {
+          "root": "exponential-backoff/dist/delay/always/always.delay.js#__extends",
+          "stage": "catalog",
+          "why": "error: no root exponential-backoff/dist/delay/always/always.delay.js#__extends in the root catalog"
+        },
+        {
+          "root": "exponential-backoff/dist/jitter/no/no.jitter.js#noJitter",
+          "stage": "catalog",
+          "why": "error: no root exponential-backoff/dist/jitter/no/no.jitter.js#noJitter in the root catalog"
+        },
+        {
+          "root": "exponential-backoff/dist/delay/skip-first/skip-first.delay.js#__extends",
+          "stage": "catalog",
+          "why": "error: no root exponential-backoff/dist/delay/skip-first/skip-first.delay.js#__extends in the root catalog"
+        },
+        {
+          "root": "exponential-backoff/dist/delay/skip-first/skip-first.delay.js#__awaiter",
+          "stage": "catalog",
+          "why": "error: no root exponential-backoff/dist/delay/skip-first/skip-first.delay.js#__awaiter in the root catalog"
+        },
+        {
+          "root": "exponential-backoff/dist/delay/skip-first/skip-first.delay.js#__generator",
+          "stage": "catalog",
+          "why": "error: no root exponential-backoff/dist/delay/skip-first/skip-first.delay.js#__generator in the root catalog"
+        },
+        {
+          "root": "exponential-backoff/dist/options.js#__assign",
+          "stage": "catalog",
+          "why": "error: no root exponential-backoff/dist/options.js#__assign in the root catalog"
+        },
+        {
+          "root": "exponential-backoff/dist/options.js#defaultOptions",
+          "stage": "catalog",
+          "why": "error: no root exponential-backoff/dist/options.js#defaultOptions in the root catalog"
+        },
+        {
+          "root": "exponential-backoff/dist/options.js#getSanitizedOptions",
+          "stage": "catalog",
+          "why": "error: no root exponential-backoff/dist/options.js#getSanitizedOptions in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "@lifeomic/attempt@3.1.0",
+      "roots": 1,
+      "unnamed": 0,
+      "emitted": 1,
+      "strict": 1,
+      "admitted": 1,
+      "failures": []
+    },
+    {
+      "package": "rate-limiter-flexible@11.9.0",
+      "roots": 9,
+      "unnamed": 118,
+      "emitted": 5,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "rate-limiter-flexible/lib/RateLimiterDrizzleNonAtomic.js#RateLimiterDrizzleError",
+          "stage": "strict",
+          "why": "tsc --strict refuses the emitted text: TS2408 at 3154: Setters cannot return a value."
+        },
+        {
+          "root": "rate-limiter-flexible/lib/RateLimiterDrizzleNonAtomic.js#getDrizzleOperators",
+          "stage": "strict",
+          "why": "tsc --strict refuses the emitted text: TS2408 at 5198: Setters cannot return a value."
+        },
+        {
+          "root": "rate-limiter-flexible/lib/RateLimiterDrizzle.js#RateLimiterDrizzleError",
+          "stage": "strict",
+          "why": "tsc --strict refuses the emitted text: TS2408 at 3136: Setters cannot return a value."
+        },
+        {
+          "root": "rate-limiter-flexible/lib/RateLimiterDynamo.js#DynamoItem",
+          "stage": "strict",
+          "why": "tsc --strict refuses the emitted text: TS2408 at 2485: Setters cannot return a value."
+        },
+        {
+          "root": "rate-limiter-flexible/lib/RateLimiterQueue.js#getTokensRemaining",
+          "stage": "strict",
+          "why": "tsc --strict refuses the emitted text: TS2339 at 1211: Property 'captureStackTrace' does not exist on type 'ErrorConstructor'."
+        },
+        {
+          "root": "rate-limiter-flexible/lib/component/MemoryStorage/MemoryStorage.js#runOutsideCallerContext",
+          "stage": "catalog",
+          "why": "error: no root rate-limiter-flexible/lib/component/MemoryStorage/MemoryStorage.js#runOutsideCallerContext in the root catalog"
+        },
+        {
+          "root": "rate-limiter-flexible/lib/RateLimiterCluster.js#masterSendToWorker",
+          "stage": "imports",
+          "why": "import __yk_node_async_hooks from \"node:async_hooks\";"
+        },
+        {
+          "root": "rate-limiter-flexible/lib/RateLimiterCluster.js#getOpts",
+          "stage": "imports",
+          "why": "import __yk_node_async_hooks from \"node:async_hooks\";"
+        },
+        {
+          "root": "rate-limiter-flexible/lib/RateLimiterCluster.js#masterProcessMsg",
+          "stage": "imports",
+          "why": "import __yk_node_async_hooks from \"node:async_hooks\";"
+        }
+      ]
+    },
+    {
+      "package": "p-queue@10.0.0",
+      "roots": 3,
+      "unnamed": 0,
+      "emitted": 3,
+      "strict": 3,
+      "admitted": 3,
+      "failures": []
+    },
+    {
+      "package": "toposort@2.0.2",
+      "roots": 4,
+      "unnamed": 1,
+      "emitted": 4,
+      "strict": 4,
+      "admitted": 4,
+      "failures": []
+    },
+    {
+      "package": "quick-lru@8.0.0",
+      "roots": 2,
+      "unnamed": 0,
+      "emitted": 2,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "quick-lru/index.js#isValidMaxSize",
+          "stage": "strict",
+          "why": "tsc --strict refuses the emitted text: TS7057 at 12985: 'yield' expression implicitly results in an 'any' type because its containing generator lacks a return-type annotation."
+        },
+        {
+          "root": "quick-lru/index.js#hasExpiry",
+          "stage": "strict",
+          "why": "tsc --strict refuses the emitted text: TS7057 at 12969: 'yield' expression implicitly results in an 'any' type because its containing generator lacks a return-type annotation."
+        }
+      ]
+    },
+    {
+      "package": "diff@9.0.0",
+      "roots": 58,
+      "unnamed": 21,
+      "emitted": 48,
+      "strict": 48,
+      "admitted": 48,
+      "failures": [
+        {
+          "root": "diff/libcjs/index.js#__importDefault",
+          "stage": "catalog",
+          "why": "error: no root diff/libcjs/index.js#__importDefault in the root catalog"
+        },
+        {
+          "root": "diff/libcjs/diff/line.js#__importDefault",
+          "stage": "catalog",
+          "why": "error: no root diff/libcjs/diff/line.js#__importDefault in the root catalog"
+        },
+        {
+          "root": "diff/libcjs/patch/apply.js#__importDefault",
+          "stage": "catalog",
+          "why": "error: no root diff/libcjs/patch/apply.js#__importDefault in the root catalog"
+        },
+        {
+          "root": "diff/libcjs/util/distance-iterator.js#default_1",
+          "stage": "emit",
+          "why": "error: TypeScript syntax error(s) in atom source: 'default' is not allowed as a variable declaration name."
+        },
+        {
+          "root": "diff/libcjs/diff/array.js#__importDefault",
+          "stage": "catalog",
+          "why": "error: no root diff/libcjs/diff/array.js#__importDefault in the root catalog"
+        },
+        {
+          "root": "diff/libcjs/diff/json.js#__importDefault",
+          "stage": "catalog",
+          "why": "error: no root diff/libcjs/diff/json.js#__importDefault in the root catalog"
+        },
+        {
+          "root": "diff/libcjs/diff/css.js#__importDefault",
+          "stage": "catalog",
+          "why": "error: no root diff/libcjs/diff/css.js#__importDefault in the root catalog"
+        },
+        {
+          "root": "diff/libcjs/diff/sentence.js#__importDefault",
+          "stage": "catalog",
+          "why": "error: no root diff/libcjs/diff/sentence.js#__importDefault in the root catalog"
+        },
+        {
+          "root": "diff/libcjs/diff/word.js#__importDefault",
+          "stage": "catalog",
+          "why": "error: no root diff/libcjs/diff/word.js#__importDefault in the root catalog"
+        },
+        {
+          "root": "diff/libcjs/diff/character.js#__importDefault",
+          "stage": "catalog",
+          "why": "error: no root diff/libcjs/diff/character.js#__importDefault in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "diff-sequences@29.6.3",
+      "roots": 11,
+      "unnamed": 0,
+      "emitted": 11,
+      "strict": 11,
+      "admitted": 8,
+      "failures": [
+        {
+          "root": "diff-sequences/build/index.js#extendPathsF",
+          "stage": "differential",
+          "why": "did not finish: ETIMEDOUT"
+        },
+        {
+          "root": "diff-sequences/build/index.js#extendPathsR",
+          "stage": "differential",
+          "why": "did not finish: ETIMEDOUT"
+        },
+        {
+          "root": "diff-sequences/build/index.js#extendOverlappablePathsR",
+          "stage": "differential",
+          "why": "did not finish: ETIMEDOUT"
+        }
+      ]
+    },
+    {
+      "package": "ts-deepmerge@8.0.0",
+      "roots": 2,
+      "unnamed": 1,
+      "emitted": 2,
+      "strict": 2,
+      "admitted": 2,
+      "failures": []
+    },
+    {
+      "package": "deepmerge-json@1.5.0",
+      "roots": 11,
+      "unnamed": 2,
+      "emitted": 0,
+      "strict": 0,
+      "admitted": 0,
+      "failures": [
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#directReplace",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#directReplace in the root catalog"
+        },
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#shallowCopyArray",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#shallowCopyArray in the root catalog"
+        },
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#shallowCopyObj",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#shallowCopyObj in the root catalog"
+        },
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#mergeObjects",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#mergeObjects in the root catalog"
+        },
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#mergeArrays",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#mergeArrays in the root catalog"
+        },
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#mergeArrayWithParams",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#mergeArrayWithParams in the root catalog"
+        },
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#indexedReplace",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#indexedReplace in the root catalog"
+        },
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#indexedMerge",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#indexedMerge in the root catalog"
+        },
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#insert",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#insert in the root catalog"
+        },
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#arrayMergeFn",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#arrayMergeFn in the root catalog"
+        },
+        {
+          "root": "deepmerge-json/dist/deepmerge-json.js#merge",
+          "stage": "catalog",
+          "why": "error: no root deepmerge-json/dist/deepmerge-json.js#merge in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "ignore@7.0.18",
+      "roots": 31,
+      "unnamed": 1,
+      "emitted": 30,
+      "strict": 29,
+      "admitted": 29,
+      "failures": [
+        {
+          "root": "ignore/index.js#makeArray",
+          "stage": "strict",
+          "why": "tsc --strict refuses the emitted text: TS2630 at 1573: Cannot assign to '_typeof' because it is a function."
+        },
+        {
+          "root": "ignore/index.js#REPLACERS",
+          "stage": "catalog",
+          "why": "error: no root ignore/index.js#REPLACERS in the root catalog"
+        }
+      ]
+    },
+    {
+      "package": "picomatch@4.0.7",
+      "roots": 12,
+      "unnamed": 15,
+      "emitted": 12,
+      "strict": 12,
+      "admitted": 12,
+      "failures": []
+    },
+    {
+      "package": "path-to-regexp@9.0.1",
+      "roots": 17,
+      "unnamed": 0,
+      "emitted": 16,
+      "strict": 16,
+      "admitted": 16,
+      "failures": [
+        {
+          "root": "path-to-regexp/dist/index.js#NullObject",
+          "stage": "catalog",
+          "why": "error: no root path-to-regexp/dist/index.js#NullObject in the root catalog"
+        }
+      ]
+    }
+  ]
+}

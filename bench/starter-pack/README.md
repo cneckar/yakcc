@@ -44,7 +44,8 @@ split into top-level statements, as `YAKCC_SPLIT_MODULES=1` stores them. For eac
   bindings and the package modules it requires, must be one of these:
   - a global of the language that duc's ECMAScript base set labels with no capability and not
     nondeterministic (`Math` but not `Math.random`; not `Date`, `process`, `Buffer` or `crypto`);
-  - the module object.
+  - the module object. A read of `exports.m` is as pure as the statements that write `exports.m`
+    or declare `m`, and a member of `globalThis` counts as the global of that name.
 
   A module the shave stores whole counts as ambient. This is the purity half of the admission bar;
   the licence, the pin and property tests are the other half. It is not the stricter no-effect
@@ -67,18 +68,18 @@ those counts were seen before this decision was written. No other package's coun
 
 ## Results (2026-12-21)
 
-**559 pure functions of 1210, from 56 packages: the list passes the bar of 200.**
+**556 pure functions of 1210, from 56 packages: the list passes the bar of 200.**
 
 | Category | Packages | Functions | Pure |
 |---|---:|---:|---:|
-| Validation and formats | 12 | 227 | 107 |
+| Validation and formats | 12 | 227 | 105 |
 | Parsers and serializers | 14 | 92 | 71 |
 | Hashing and encoding | 14 | 50 | 19 |
-| Reliability and collections | 16 | 841 | 362 |
+| Reliability and collections | 16 | 841 | 361 |
 
-The yield is concentrated. Two packages give 216 of the 559: `rate-limiter-flexible` (128,
+The yield is concentrated. Two packages give 216 of the 556: `rate-limiter-flexible` (128,
 mostly class methods that pass the ambient check but keep state on `this`) and `diff` (88). Without
-`rate-limiter-flexible`, the list gives 431. Hashing and encoding is thin: 19 pure, because
+`rate-limiter-flexible`, the list gives 428. Hashing and encoding is thin: 19 pure, because
 the drawn packages lean on Node's `Buffer`, the `crypto` module, WebAssembly or `TextEncoder`.
 Those are host globals, not language ones, so the check refuses them.
 
@@ -89,6 +90,11 @@ The shave itself loses some candidates. 17 modules are stored whole:
 - four of uuid's modules, two of picoquery's and one of p-queue's. Nothing lifts from `csv-parse`'s or `as-hex`'s
 entry, and the shave throws on `node-cron`. Each of these is a gap in the shave, reported on #2348,
 and none counts as a pure function here.
+
+The admission check (below) found two holes in the purity check, closed before these counts:
+`react-native-uuid`'s `v1` read its random state through `exports.v1Bytes`, and its `getCrypto`
+read `globalThis.crypto`. Both had passed. Closing them took the count from 559 to 556; the rule
+and the bar were not otherwise changed.
 
 The first full run counted only statements that declare a name, which missed
 `exports.validate = function …` and objects of methods. It read 325 of 514. The count was
@@ -118,7 +124,7 @@ were not changed. A statement's functions share its verdict.
 | cookie | `cookie@2.0.2` | 10 | 9 | reads Date (nondeterministic) (1) |  |
 | cookie | `js-cookie@3.0.8` | 4 | 3 | reads Date (nondeterministic) (1) |  |
 | csv | `csv-parse@7.0.3` | 0 | 0 |  | nothing lifted from the entry |
-| csv | `papaparse@5.7.2` | 22 | 8 | reads the host global window (8); reads the host global Blob (2) |  |
+| csv | `papaparse@5.7.2` | 22 | 8 | reads the host global window (8); reads moduleFactory, a name nothing in the package declares (2) |  |
 | duration | `pretty-ms@10.0.0` | 6 | 6 |  |  |
 | duration | `ms@2.1.3` | 5 | 5 |  |  |
 | ini | `confbox@0.3.2` | 0 | 0 |  | 1 module(s) stored whole |
@@ -138,7 +144,7 @@ were not changed. A statement's functions share its verdict.
 | path-match | `path-to-regexp@9.0.1` | 18 | 18 |  |  |
 | path-match | `escape-string-regexp@5.0.0` | 0 | 0 |  | 1 module(s) stored whole |
 | token-bucket | `rate-limiter-flexible@11.9.0` | 384 | 128 | reads the host global setTimeout (192); reads Date (nondeterministic) (37) |  |
-| token-bucket | `p-queue@10.0.0` | 93 | 4 | reads the host global EventTarget (77); requires p-queue/dist/lower-bound.js, stored whole (11) | 1 module(s) stored whole |
+| token-bucket | `p-queue@10.0.0` | 93 | 3 | reads the host global process (78); requires p-queue/dist/lower-bound.js, stored whole (11) | 1 module(s) stored whole |
 | toposort | `toposort@2.0.2` | 5 | 5 |  |  |
 | toposort | `toposort-class@1.0.1` | 0 | 0 |  | 1 module(s) stored whole |
 | cron | `cronstrue@3.71.0` | 0 | 0 |  | 1 module(s) stored whole |
@@ -152,7 +158,115 @@ were not changed. A statement's functions share its verdict.
 | slug | `slugify@1.6.9` | 0 | 0 |  | 1 module(s) stored whole |
 | slug | `transliteration@2.7.0` | 21 | 10 | reads Date (nondeterministic) (11) |  |
 | uuid | `uuid@14.0.3` | 26 | 7 | requires uuid/dist-node/regex.js, stored whole (11); reads Date (nondeterministic) (3) | 4 module(s) stored whole |
-| uuid | `react-native-uuid@3.0.0` | 48 | 34 | reads nativeSource, a binding its module reassigns (9); reads Date (nondeterministic) (3) |  |
+| uuid | `react-native-uuid@3.0.0` | 48 | 32 | reads nativeSource, a binding its module reassigns (7); reads the host global crypto (4) |  |
+
+## Admission (`emit-check.mjs` → `emit-check.json`, `admitted.json`)
+
+A pure function joins the pack only if what yakcc emits from it is the code the issue asks for and
+computes what the package computes. Each root goes through four stages in order and stops at the
+first it fails:
+
+1. **catalog**: the shave catalogs it as a root, `<package>/<file>#<name>`, a pure statement that
+   declares a function by name. A pure function made without a name (`exports.f = function`) has
+   no root to emit by and is counted apart, as *unnamed*.
+2. **emit**: `yakcc emit <root> --target ts --strict`, twice. It succeeds, the text has no import,
+   and both emits are the same bytes.
+3. **strict**: TypeScript's checker accepts the text with every strict option, for ES2024.
+4. **differential**: the property test. Shaved package atoms have no recorded test runs, so the
+   emitted function is checked against the package's own function: 200 runs of fast-check (seed
+   2348) on arguments drawn from the parameter types in the module's provenance header. Both get
+   the same cloned arguments, and their results, or the fact that both throw, must agree. A call
+   that does not return within two minutes fails.
+
+The bar, stated before the final run: **at least 200 roots admitted.**
+
+**Result: 245 admitted, from 39 packages. The bar is met.**
+
+| Stage | Roots | Failed here |
+|---|---|---|
+| Pure roots in the catalog | 322 (+199 unnamed) | |
+| catalog | | 49 |
+| emit | | 8 |
+| imports | | 4 |
+| strict | | 9 |
+| differential | | 7 |
+| **Admitted** | **245** | |
+
+What stops the rest, by stage:
+
+- **catalog (49) and unnamed (199)**: the root is not found under its name (for example functions
+  inside a UMD factory), or the function has no name to be a root by. Both are the shave's naming
+  and belong to lane:core.
+- **emit (8)**: `@node-rs/xxhash`'s loader requires a native `.node` binary, and
+  `@elysiajs/server-timing` requires `elysia`, which is not in the pack. Both are refused because
+  their closure is not closed. One `diff` root has a variable named `default`, which the atom
+  source parser refuses.
+- **imports (4)**: the closure reaches `node:buffer` (`ip`) or `node:async_hooks`
+  (`rate-limiter-flexible`'s cluster limiter).
+- **strict (9)**: four setters that return a value (TS2408), which `--strict` leaves refused
+  rather than change what the setter does; `Error.captureStackTrace`, which ES2024 does not
+  declare; two generators whose `yield` has no type (TS7057); a function assigned to its own name
+  (TS2630); and a function declared to return a value on a path that does not (TS2355).
+- **differential (7)**:
+  - `querystringify`'s `querystring` never returns, because the lift makes one regular
+    expression where the source makes one per call (cneckar/yakcc#2367).
+  - `ini`'s `decode` and `transliteration`'s `W` differ for real. Both packages are sloppy-mode
+    CommonJS, where a property write on a primitive is silently ignored, while the emit is a
+    strict-mode module, where it throws. `W` writes `t.pages` on whatever `t` it is given, and the
+    property gives it the number 0.
+  - `ini`'s `splitSections` and three `diff-sequences` roots do not return on some generated
+    arguments. Both sides loop on the same input (for example an empty separator), but the property
+    cannot tell a shared loop from a broken emit, so they are refused.
+
+By package:
+
+| Package | Roots | Unnamed | Emitted | Strict | Admitted |
+|---|---|---|---|---|---|
+| `email-validator@2.0.4` | 0 | 1 | 0 | 0 | 0 |
+| `uuid@14.0.3` | 7 | 0 | 7 | 7 | 7 |
+| `react-native-uuid@3.0.0` | 17 | 15 | 16 | 16 | 16 |
+| `ip@2.0.1` | 1 | 19 | 0 | 0 | 0 |
+| `semver@7.8.6` | 32 | 0 | 32 | 32 | 32 |
+| `transliteration@2.7.0` | 10 | 0 | 10 | 10 | 9 |
+| `papaparse@5.7.2` | 8 | 0 | 0 | 0 | 0 |
+| `ini@7.0.0` | 5 | 0 | 5 | 5 | 3 |
+| `picoquery@3.0.2` | 13 | 0 | 12 | 12 | 12 |
+| `querystringify@2.2.0` | 4 | 0 | 4 | 4 | 3 |
+| `json-stable-stringify-without-jsonify@1.0.1` | 2 | 1 | 0 | 0 | 0 |
+| `fast-json-stable-stringify@2.1.0` | 0 | 1 | 0 | 0 | 0 |
+| `cookie@2.0.2` | 9 | 0 | 8 | 8 | 8 |
+| `js-cookie@3.0.8` | 2 | 0 | 0 | 0 | 0 |
+| `pretty-ms@10.0.0` | 6 | 0 | 6 | 6 | 6 |
+| `ms@2.1.3` | 4 | 1 | 4 | 4 | 4 |
+| `bytes@3.1.2` | 3 | 0 | 3 | 3 | 3 |
+| `pretty-bytes@7.2.0` | 11 | 0 | 11 | 11 | 11 |
+| `buffer-crc32@1.0.0` | 1 | 0 | 1 | 1 | 1 |
+| `fnv-plus@1.3.1` | 1 | 0 | 0 | 0 | 0 |
+| `@sindresorhus/fnv1a@4.0.0` | 1 | 0 | 1 | 1 | 1 |
+| `@node-rs/xxhash@1.7.8` | 4 | 0 | 0 | 0 | 0 |
+| `base64url@3.0.1` | 1 | 0 | 1 | 1 | 1 |
+| `base64-url@3.0.1` | 4 | 0 | 4 | 4 | 4 |
+| `hex-encode-decode@1.0.0` | 1 | 2 | 1 | 1 | 1 |
+| `@elysiajs/server-timing@1.4.1` | 4 | 0 | 1 | 0 | 0 |
+| `exponential-backoff@3.1.3` | 10 | 0 | 0 | 0 | 0 |
+| `@lifeomic/attempt@3.1.0` | 1 | 0 | 1 | 1 | 1 |
+| `rate-limiter-flexible@11.9.0` | 9 | 118 | 5 | 0 | 0 |
+| `p-queue@10.0.0` | 3 | 0 | 3 | 3 | 3 |
+| `toposort@2.0.2` | 4 | 1 | 4 | 4 | 4 |
+| `quick-lru@8.0.0` | 2 | 0 | 2 | 0 | 0 |
+| `diff@9.0.0` | 58 | 21 | 48 | 48 | 48 |
+| `diff-sequences@29.6.3` | 11 | 0 | 11 | 11 | 8 |
+| `ts-deepmerge@8.0.0` | 2 | 1 | 2 | 2 | 2 |
+| `deepmerge-json@1.5.0` | 11 | 2 | 0 | 0 | 0 |
+| `ignore@7.0.18` | 31 | 1 | 30 | 29 | 29 |
+| `picomatch@4.0.7` | 12 | 15 | 12 | 12 | 12 |
+| `path-to-regexp@9.0.1` | 17 | 0 | 16 | 16 | 16 |
+
+`admitted.json` has, for each admitted root, its package and version, licence, the tarball's
+integrity from `list.json`, the emit's `yakcc.lock.json` entry, and the differential's runs and
+seed. It is the recipe the seed is built from (lane:c, #2348). The ship gate's
+`starter-pack-emit` step emits every admitted root from the seeded registry. It is expected to
+fail until the seed carries the pack.
 
 ## Running it
 
@@ -162,6 +276,10 @@ node bench/starter-pack/draw.mjs
 
 ```bash
 pnpm --filter @yakcc/shave... build && node bench/starter-pack/yield.mjs
+```
+
+```bash
+pnpm --filter @yakcc/cli... build && node bench/starter-pack/emit-check.mjs
 ```
 
 `draw.mjs` needs the npm registry's search. `yield.mjs` needs the registry for the tarballs, and

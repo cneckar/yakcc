@@ -1941,6 +1941,71 @@ const STEPS = [
     },
   },
   {
+    id: "starter-pack-emit",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "Every admitted starter-pack atom (`bench/starter-pack/admitted.json`) emits from the seeded registry with `yakcc emit --target ts --strict`: no import, `tsc --strict` accepts it, and a second emit gives the same bytes",
+    async run() {
+      let roots;
+      try {
+        roots = JSON.parse(
+          readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+        ).roots.map((r) => r.root);
+      } catch {
+        return { ok: false, detail: "bench/starter-pack/admitted.json is missing or not JSON" };
+      }
+      if (roots.length === 0) return { ok: false, detail: "no admitted roots" };
+      const require = createRequire(join(project, "package.json"));
+      const { Project, ts } = require("ts-morph");
+      const failed = [];
+      for (const [i, root] of roots.entries()) {
+        const texts = [];
+        let why;
+        for (const side of ["a", "b"]) {
+          const out = join(project, "out-starter", String(i), side);
+          const emitted = yakcc(["emit", root, "--target", "ts", "--strict", "-o", out]);
+          if (emitted.code !== 0) {
+            why = tail(emitted.out, 1);
+            break;
+          }
+          texts.push(readFileSync(join(out, "closure.ts"), "utf8"));
+        }
+        if (why === undefined && texts[0] !== texts[1]) why = "two emits differ";
+        if (why === undefined && /^import\s/m.test(texts[0])) why = "imports";
+        if (why === undefined) {
+          const checker = new Project({
+            useInMemoryFileSystem: true,
+            compilerOptions: {
+              strict: true,
+              target: ts.ScriptTarget.ES2024,
+              module: ts.ModuleKind.ES2022,
+              lib: ["lib.es2024.d.ts"],
+              noEmit: true,
+            },
+          });
+          const errors = checker
+            .createSourceFile("closure.ts", texts[0])
+            .getPreEmitDiagnostics()
+            .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error);
+          if (errors.length > 0) why = `tsc --strict: TS${errors[0].getCode()}`;
+        }
+        // The first failure decides the step; stopping there keeps a failing run short.
+        if (why !== undefined) {
+          failed.push(`${root}: ${why}`);
+          break;
+        }
+      }
+      return {
+        ok: failed.length === 0,
+        detail:
+          failed.length === 0
+            ? `${roots.length} of ${roots.length} emit clean`
+            : `fails at root ${roots.length === 0 ? 0 : roots.findIndex((r) => failed[0].startsWith(r)) + 1} of ${roots.length}: ${failed[0]}`,
+      };
+    },
+  },
+  {
     id: "emit-ts-one-scope",
     part: 2,
     issue: 2124,
