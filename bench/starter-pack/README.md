@@ -259,12 +259,14 @@ logic. Each root goes through six stages in order and stops at the first it fail
    A declared signature must have one call signature with no `any`, and **the emitted body must
    type-check against it**: the root's function is given the declared parameter and return types
    and `tsc --strict` checks it. A local `let` of the lowering that an error traces to is widened
-   to `any` and counted; an error that traces to a parameter or the return refuses the root. A
+   to `any` and counted, as is a parameter the lowering writes `p = undefined` (a default kept for
+   the function's length, `params = {}` in the source) of a function the body makes and names; an
+   error that traces to the root's parameters or its return refuses the root. A
    root no source types is refused.
 5. **differential**: the emitted function against the package's own: 200 runs of fast-check
    (seed 2348) on arguments drawn from the declared types (else the contract's). Both get the same
-   cloned arguments, and their results, or the fact that both throw, must agree. A call that does
-   not return within two minutes fails.
+   cloned arguments, and their results, or the fact that both throw, must agree, as must the calls
+   each makes of a function it is given. A call that does not return within two minutes fails.
 6. **exercise** (the steward's ruling of 21:30 UTC 12-21): at least 50 of the 200 calls reach a
    result that is not an error and not the run's most frequent result. Where the typed arguments
    reach fewer, the run is repeated with arguments seeded from the package's own examples in the
@@ -307,6 +309,18 @@ how a stage measures, not what it requires:
 
   An admitted root that reads one carries `uses` in `admitted.json` (`["Date on its argument",
   "TextEncoder"]`).
+
+- **Functions in and out.** Each side gets its own copy of the arguments. A function among them is
+  wrapped to record what it is called with, and the calls each side makes are compared as well as
+  its result. (Before, `structuredClone` threw on a function argument, so a function taking a
+  callback was never exercised.) When the declared return is a function type, the function a call
+  returns is called with arguments drawn from that type, and what it gives is compared. (Before,
+  two returned functions compared equal as functions, and nothing in them was exercised.)
+- **Strings from the function's own patterns.** When the emitted closure tests or matches a string
+  (`.test`, `.exec`, `.match`, `.matchAll`, `.search`), each regular expression in it (a literal, or
+  `RegExp` of constant text) becomes a generator of strings it matches (fast-check's
+  `stringMatching`). Strings are drawn from those as well as at random. This is the steward's
+  "derived from the function's own name-independent structure"; nothing is written for the pack.
 
 `declared.mjs` records, for each impure declared function, everything it reaches (`reaches`), not
 only the first cause, and the group it falls in (`group`).

@@ -33,8 +33,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 const [file, name, closure, declaredJson] = process.argv.slice(2);
-/** The declared parameter types (the surface stage's, from bundled declarations or @types), if any. */
-const declared = declaredJson === undefined ? undefined : JSON.parse(declaredJson);
+/**
+ * The declared parameter types (the surface stage's, from bundled declarations or @types), if any:
+ * `{ params, returns }`, `{ overloads }`, or (as written before) the parameters alone.
+ */
+const declaredGiven = declaredJson === undefined ? undefined : JSON.parse(declaredJson);
+const declared = Array.isArray(declaredGiven?.params) ? declaredGiven.params : declaredGiven;
+/** The declared return type, when there is one signature. */
+const declaredReturns =
+  typeof declaredGiven?.returns === "string" ? declaredGiven.returns : undefined;
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const fromCli = createRequire(join(REPO, "packages", "cli", "package.json"));
 const RUNS = 200;
@@ -45,6 +52,61 @@ const EXERCISED = 50;
 // fast-check is the CLI's own dependency (docs/ATOMS.md: property tests are fast-check tests).
 const fc = (await import(pathToFileURL(fromCli.resolve("fast-check")).href)).default;
 const ts = fromCli("typescript");
+
+/**
+ * The regular expressions the function tests its input against, from its own emitted source (the
+ * steward's ruling of 06:55 UTC 12-22 on #2348: evidence in the function's own source, not inputs
+ * written for the pack): each regular expression in the closure (a literal, or `RegExp` of constant text), when the closure tests or
+ * matches with one (`.test`, `.exec`, `.match`, `.matchAll`, `.search`). Strings are drawn from
+ * them as well as at random, so a validator's accepting path is reached.
+ */
+function patterns() {
+  const text = readFileSync(closure, "utf8");
+  const sf = ts.createSourceFile("closure.ts", text, ts.ScriptTarget.Latest, true);
+  const found = [];
+  let tests = false;
+  const visit = (n) => {
+    if (ts.isRegularExpressionLiteral(n)) found.push(n.text);
+    // `new RegExp("…", "…")` or `RegExp("…")` with constant text, as the emit writes some.
+    if (
+      (ts.isNewExpression(n) || ts.isCallExpression(n)) &&
+      ts.isIdentifier(n.expression) &&
+      n.expression.text === "RegExp" &&
+      n.arguments !== undefined &&
+      n.arguments.length >= 1 &&
+      n.arguments.every((a) => ts.isStringLiteralLike(a))
+    )
+      found.push(`/${n.arguments[0].text}/${n.arguments[1]?.text ?? ""}`);
+    if (
+      ts.isCallExpression(n) &&
+      ts.isPropertyAccessExpression(n.expression) &&
+      ["test", "exec", "match", "matchAll", "search"].includes(n.expression.name.text)
+    )
+      tests = true;
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  if (!tests) return [];
+  const out = [];
+  for (const literal of new Set(found)) {
+    const end = literal.lastIndexOf("/");
+    // A global or sticky flag keeps state between calls; the pattern is what is drawn from.
+    const flags = literal.slice(end + 1).replace(/[gy]/g, "");
+    try {
+      const re = new RegExp(literal.slice(1, end), flags);
+      // fast-check builds the generator from the pattern; one it cannot read is left out.
+      fc.sample(fc.stringMatching(re), { numRuns: 1, seed: SEED });
+      out.push(fc.stringMatching(re));
+    } catch {}
+  }
+  return out;
+}
+const PATTERNS = patterns();
+/** A string, at random or (when the function tests against patterns) drawn from one of them. */
+const stringArbitrary = () =>
+  PATTERNS.length === 0
+    ? fc.string({ maxLength: 24 })
+    : fc.oneof(fc.string({ maxLength: 24 }), fc.oneof(...PATTERNS));
 
 /** The type of each parameter of the root, as its contract gives them. */
 function parameterTypes() {
@@ -196,7 +258,7 @@ function arbitrary(type) {
     );
   if (/^-?\d+(\.\d+)?$/.test(t)) return fc.constant(Number(t));
   if (t === "true" || t === "false") return fc.constant(t === "true");
-  if (t === "string") return fc.string({ maxLength: 24 });
+  if (t === "string") return stringArbitrary();
   if (t === "integer" || t === "int") return fc.integer();
   // Small integers as often as wide ones: an index, a count or a length is most often small.
   if (t === "number" || t === "float" || t === "double")
@@ -238,8 +300,10 @@ function arbitrary(type) {
         arbitrary: fc.anything({ maxDepth: 2, withNullPrototype: false, withBoxedValues: false }),
       },
     );
-  // Not known: any plain value (JSON-like, with undefined, NaN and -0).
-  return fc.anything({ maxDepth: 2, withNullPrototype: false, withBoxedValues: false });
+  // Not known: any plain value (JSON-like, with undefined, NaN and -0), or a string the
+  // function's patterns match.
+  const anything = fc.anything({ maxDepth: 2, withNullPrototype: false, withBoxedValues: false });
+  return PATTERNS.length === 0 ? anything : fc.oneof(anything, fc.oneof(...PATTERNS));
 }
 
 /** The package's directory: the nearest one up from the module with a package.json. */
@@ -423,15 +487,71 @@ function comparable(value, seen = new Map()) {
   return out;
 }
 
-/** What a call gives: its value (awaited when it is a promise) or the kind of error it throws. */
-const outcome = async (f, args, rest) => {
+/**
+ * A copy of generated arguments for one side of the property, each function in them wrapped to
+ * record what it is called with (`structuredClone` cannot copy a function): both sides get their
+ * own copies, and the calls each makes of a function it is given are compared as well as its value.
+ */
+function copied(value, calls) {
+  if (typeof value === "function")
+    return function (...a) {
+      calls.push(comparable(a));
+      return value.apply(this, a);
+    };
+  if (Array.isArray(value)) return value.map((v) => copied(v, calls));
+  if (
+    value !== null &&
+    typeof value === "object" &&
+    Object.getPrototypeOf(value) === Object.prototype
+  ) {
+    const out = {};
+    for (const k of Object.keys(value)) out[k] = copied(value[k], calls);
+    return out;
+  }
+  return structuredClone(value);
+}
+
+/** The parameters of a function type `(a0: T, a1?: U) => R`, as `[{ type, optional, rest }]`. */
+function functionParams(t) {
+  if (functionType(t) === undefined) return undefined;
+  let depth = 0;
+  let end = 0;
+  for (let i = 0; i < t.length; i++) {
+    if ("([{<".includes(t[i])) depth++;
+    else if (")]}>".includes(t[i]) && !(t[i] === ">" && t[i - 1] === "=")) depth--;
+    if (depth === 0) {
+      end = i;
+      break;
+    }
+  }
+  const out = [];
+  for (const part of topLevel(t.slice(1, end), ",")) {
+    const m = /^(\.\.\.)?\s*[\w$]+(\?)?\s*:\s*([\s\S]*)$/.exec(part);
+    if (m === null) return undefined;
+    out.push({ type: m[3], optional: m[2] !== undefined, rest: m[1] !== undefined });
+  }
+  return out;
+}
+
+/**
+ * What a call gives: its value (awaited when it is a promise) or the kind of error it throws; the
+ * calls it made of the functions it was given; and, when it returns a function and the declaration
+ * says how to call it, what that function gives on `then`.
+ */
+let thenRest = false;
+const outcome = async (f, args, rest, then) => {
+  const calls = [];
   try {
-    const xs = structuredClone(args);
+    const xs = copied(args, calls);
     let value = f(...(rest ? [...xs.slice(0, -1), ...xs.at(-1)] : xs));
     if (value instanceof Promise) value = await value;
-    return { value: comparable(value) };
+    if (typeof value === "function" && then !== undefined) {
+      const next = await outcome(value, then, thenRest, undefined);
+      return { value: { returned: next, calls } };
+    }
+    return { value: calls.length === 0 ? comparable(value) : { value: comparable(value), calls } };
   } catch (e) {
-    return { threw: e?.constructor?.name ?? typeof e };
+    return { threw: e?.constructor?.name ?? typeof e, ...(calls.length > 0 ? { calls } : {}) };
   }
 };
 
@@ -463,17 +583,25 @@ const result = await (async () => {
     parameterTypes() ??
     Array.from({ length: b.length }, () => ({ type: "unknown", optional: false, rest: false }));
   const rest = params.at(-1)?.rest ?? false;
+  // A function the call returns is called too, with arguments of the declared function type's.
+  const returnedParams =
+    declaredReturns === undefined ? undefined : functionParams(declaredReturns);
+  thenRest = returnedParams?.at(-1)?.rest ?? false;
+  const thenArgs =
+    returnedParams === undefined
+      ? fc.constant(undefined)
+      : fc.tuple(...returnedParams.map(parameter));
   /** One run of the property on `args`: whether the two agree, and how many calls exercise it. */
   const property = async (args) => {
     let counterexample;
     const results = [];
     const check = await fc.check(
-      fc.asyncProperty(args, async (xs) => {
-        const x = await outcome(a, xs, rest);
-        const y = await outcome(b, xs, rest);
+      fc.asyncProperty(fc.tuple(args, thenArgs), async ([xs, then]) => {
+        const x = await outcome(a, xs, rest, then);
+        const y = await outcome(b, xs, rest, then);
         const same =
           "threw" in x
-            ? "threw" in y && x.threw === y.threw
+            ? "threw" in y && x.threw === y.threw && isDeepStrictEqual(x.calls, y.calls)
             : "value" in y && isDeepStrictEqual(x.value, y.value);
         if (!same) counterexample = { args: xs, package: x, emitted: y };
         else if (!("threw" in x)) results.push(key(x.value));
