@@ -308,6 +308,35 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
         start !== undefined && d.getSourceFile() !== undefined
           ? nodeAt(sf, start, d.getLength() ?? 0)
           : undefined;
+      // A spread of arguments a call's declared parameters do not take as a tuple (`super(...arguments)`
+      // in a class whose base declares none, TS2556): JavaScript passes them all, so what is called
+      // is read `as any`: for `super(…)` the class's base, else the callee.
+      if (d.getCode() === 2556 && node !== undefined) {
+        const spread = Node.isSpreadElement(node)
+          ? node
+          : (node.getFirstAncestorByKind(ts.SyntaxKind.SpreadElement) ??
+            node.getFirstDescendantByKind(ts.SyntaxKind.SpreadElement));
+        const call = spread?.getParent();
+        if (call !== undefined && Node.isCallExpression(call)) {
+          const callee = call.getExpression();
+          const target =
+            callee.getKind() === ts.SyntaxKind.SuperKeyword
+              ? call
+                  .getFirstAncestor((a) => Node.isClassDeclaration(a) || Node.isClassExpression(a))
+                  ?.getFirstDescendantByKind(ts.SyntaxKind.HeritageClause)
+                  ?.getFirstDescendantByKind(ts.SyntaxKind.ExpressionWithTypeArguments)
+                  ?.getExpression()
+              : callee;
+          if (target !== undefined && !/ as any\)$/.test(target.getText())) {
+            edits.push({
+              pos: target.getStart(),
+              end: target.getEnd(),
+              text: `(${target.getText()} as any)`,
+            });
+            continue;
+          }
+        }
+      }
       // `this` read in a function: the function is given a `this: any` parameter.
       if (d.getCode() === 2683 && node !== undefined) {
         const fn = node.getFirstAncestor(

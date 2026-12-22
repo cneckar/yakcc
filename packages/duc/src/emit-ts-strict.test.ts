@@ -109,6 +109,32 @@ describe("strictTypeScript (#2348)", () => {
     expect(errors(typed)).toEqual([]);
   });
 
+  it("reads a base or callee as any where a spread passes what its parameters do not take", () => {
+    // diff's `LineDiff extends Diff`, written flat: `super(...arguments)` to a base whose
+    // constructor declares no parameters (TS2556). JavaScript passes them all.
+    const text = [
+      "let Diff;",
+      "{",
+      "  const $v = class Diff { constructor() {} diff(a) { return a; } };",
+      "  Diff = $v;",
+      "}",
+      "export const LineDiff = class LineDiff extends Diff {",
+      "  constructor() {",
+      "    super(...arguments);",
+      "  }",
+      "};",
+      "function none() { return 1; }",
+      "export function call(xs) { return none(...xs); }",
+      "",
+    ].join("\n");
+    expect(errors(text)).toContain("TS2556");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toContain("class LineDiff extends (Diff as any) {");
+    expect(out).toContain("super(...arguments);");
+    expect(out).toContain("(none as any)(...xs)");
+  });
+
   it("reads a member of a function of the text that is set where it runs as any", () => {
     // fnv1a: `hash.BASE = …` set through another name (as the lowering writes it), read as a
     // parameter's default.
