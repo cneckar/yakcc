@@ -3035,6 +3035,54 @@ const STEPS = [
     },
   },
   {
+    id: "emit-literal-member",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of a module that exports an object literal of functions (`module.exports = { add: function add(a, b) {…}, mul(a, b) {…} }`): each function member is an exported root, and the emitted root returns what the package's does",
+    async run() {
+      const dir = join(project, "src-literal");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "literalpkg", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          '"use strict";',
+          "module.exports = {",
+          "  add: function add(a, b) { return a + b; },",
+          "  mul(a, b) { return a * b; },",
+          "};",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-literal", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "literalpkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const row = rows.find((r) => r.id === "index.js#mul");
+      if (!row?.graphRoot) return { ok: false, detail: "no root index.js#mul" };
+      const out = join(project, "out-literal");
+      const emitted = yakcc(["emit", row.graphRoot, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.mul(6, 7));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "42",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-iife-params",
     part: 2,
     issue: 2348,

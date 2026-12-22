@@ -115,6 +115,24 @@ describe("propertyRootSource (#1832 item 4)", () => {
     ).toBeDefined();
   });
 
+  it("gives an object literal's function member as the binding of its key (#2348)", () => {
+    expect(propertyRootSource("add: function add(a, b) { return a + b; }", "add")).toBe(
+      "const add = function add(a, b) { return a + b; };\n",
+    );
+    expect(propertyRootSource("sub: (a, b) => a - b", "sub")).toBe(
+      "const sub = (a, b) => a - b;\n",
+    );
+    // A method is the arrow it is equal to: not a constructor, no prototype.
+    expect(propertyRootSource("mul(a, b) { return a * b; }", "mul")).toBe(
+      "const mul = (a, b) => { return a * b; };\n",
+    );
+    expect(propertyRootSource("async get(k) { return k; }", "get")).toBe(
+      "const get = async (k) => { return k; };\n",
+    );
+    expect(propertyRootSource("*gen() { yield 1; }", "gen")).toBeUndefined();
+    expect(propertyRootSource("f: function g() {}", "f")).toBeUndefined();
+  });
+
   it("keeps the assignment when the binding would not be the same function", () => {
     // Its `this` is the object when called as its method; an arrow's is its surroundings'.
     expect(propertyRootSource("o.f = function () { return this.x; };", "f")).toBeUndefined();

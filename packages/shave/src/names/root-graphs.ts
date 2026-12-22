@@ -1960,6 +1960,10 @@ function requiredJson(modules: readonly ModuleSource[], root: string): ModuleSou
  * (the object, when called as its method) keeps the assignment (refuse, do not guess).
  */
 export function propertyRootSource(source: string, name: string): string | undefined {
+  // A member of an exported object literal (#2348): `add: function add(a, b) {…}`, `sub: (a, b) =>
+  // …`, or a method `mul(a, b) {…}`, bound to its key as the object binds it.
+  if (new RegExp(`^\\s*(?:async\\s+)?(?:${name}|"${name}"|'${name}')\\s*[:(]`).test(source))
+    return memberRootSource(source, name);
   const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("root.js", source, {
     scriptKind: ScriptKind.JS,
   });
@@ -2029,6 +2033,40 @@ export function propertyRootSource(source: string, name: string): string | undef
   if (body !== undefined) visit(body);
   if (readsThis) return undefined;
   return `const ${name} = ${rhs.getText()};\n`;
+}
+
+/**
+ * A function member of an object literal as the binding of its key (#2348): a function expression
+ * or an arrow as written (`const add = function add(a, b) {…};`), a method as the arrow it is
+ * equal to (`const mul = (a, b) => {…};`: neither is a constructor nor has a `prototype`, and
+ * root-names takes a method only where it reads none of `this`, `super`, `arguments` and
+ * `new.target`, and is no generator). Undefined for anything else.
+ */
+function memberRootSource(source: string, name: string): string | undefined {
+  const text = `({\n${source}\n});`;
+  const sf = ts.createSourceFile("member.js", text, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS);
+  const [st, ...more] = sf.statements;
+  if (st === undefined || more.length > 0 || !ts.isExpressionStatement(st)) return undefined;
+  let e: ts.Expression = st.expression;
+  while (ts.isParenthesizedExpression(e)) e = e.expression;
+  if (!ts.isObjectLiteralExpression(e) || e.properties.length !== 1) return undefined;
+  const [p] = e.properties;
+  if (p === undefined || p.name === undefined) return undefined;
+  if (!(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) || p.name.text !== name)
+    return undefined;
+  if (ts.isPropertyAssignment(p)) {
+    const fn = p.initializer;
+    if (!ts.isFunctionExpression(fn) && !ts.isArrowFunction(fn)) return undefined;
+    if (ts.isFunctionExpression(fn) && fn.name !== undefined && fn.name.text !== name)
+      return undefined;
+    return `const ${name} = ${fn.getText(sf)};\n`;
+  }
+  if (ts.isMethodDeclaration(p) && p.body !== undefined && !p.asteriskToken) {
+    const async = p.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) ? "async " : "";
+    const params = p.parameters.map((x) => x.getText(sf)).join(", ");
+    return `const ${name} = ${async}(${params}) => ${p.body.getText(sf)};\n`;
+  }
+  return undefined;
 }
 
 export function rootImplementations(
