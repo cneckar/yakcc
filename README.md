@@ -91,8 +91,10 @@ An atom is not offered because it looks right. It is offered because it ran righ
 - **It says what it does.** Every atom has a contract: typed inputs and outputs, pre- and
   postconditions, and its effects. The effects are derived from its code, not written by hand; an
   empty list means it touches nothing outside its arguments.
-- **It carries its tests.** Every atom ships property tests (fast-check) as its evidence, and a
-  registry re-runs them before it calls the atom `conforming`.
+- **It carries its tests, and says whether they ran.** Every atom ships property tests
+  (fast-check), and a registry re-runs them before it calls the atom `conforming`. The header of
+  emitted code gives the atom's recorded test runs; an atom whose tests never ran says
+  `no recorded tests`, which today is every atom shaved from a package.
 - **Its name is its content.** An atom's id is a hash of its code. The same id is always the same
   bytes, and a registry recomputes the hash of everything it receives and refuses a mismatch.
 - **It is run on your examples before it is offered.** When your agent searches with example calls
