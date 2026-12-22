@@ -11,6 +11,7 @@
   "mcp-starts": 1,
   "first-lookup": 110,
   "lookup-latency": 600,
+  "readme-examples": 30,
   "prompt-in-project": 0,
   "shave-ts": 3,
   "query-finds-shaved": 1,

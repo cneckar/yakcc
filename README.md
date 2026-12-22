@@ -9,6 +9,44 @@ emitted again as a program in the language or binary format you need.
 
 The name is a yak-shave joke that is also the thesis: do the shave once, for everyone.
 
+## In two minutes
+
+In your project, with Node 22:
+
+```sh
+npx @yakcc/cli init
+```
+
+1. `init` seeds a local registry with the starter pack (functions shaved from published npm
+   packages, each checked against the package it came from) and wires up the coding agents it
+   finds. For Claude Code that means the MCP server, the hooks and a short set of rules in the
+   project. Cursor, Cline, Continue, Windsurf and Aider get their hooks.
+2. Open your agent and ask for something generic: format a byte count, format a duration, parse a
+   size like 1.5MB.
+3. The agent looks it up first. A match is run on example calls from your task, when it gives
+   some, before it is offered, and the agent writes it into your file. What it writes that is new
+   can go back as an atom.
+
+By default, atoms your project stores are sent to the public commons, dedicated to the public
+domain, along with hook telemetry (hashes, scores and counts, never source or prompt text).
+`yakcc init --local` sends nothing. `yakcc init --airgapped` also fetches nothing, so it takes the
+seed from `--seed-file`; once `init` is done, the agent's lookups need no network.
+
+### What this release does, and does not do yet
+
+**Works, and is gated** ([bench/ship-gate](bench/ship-gate/README.md)):
+`init` on macOS, Linux and Windows; lookup and fetch through MCP; shaving TypeScript and
+JavaScript; emitting a root as one TypeScript module with its provenance; mirroring the public
+commons, and running with no network at all.
+
+**Experimental:** in the code, but outside this release's promise and gates. This covers native
+executables on Linux, the other emit targets (LLVM IR, WasmGC, JVM, Python, Go, Rust), and
+shaving C.
+
+**Planned:** shaving C++, Rust and Python; machine-checked proofs (in this release, a starter atom
+is tested against the published function it was shaved from); federation between registries;
+[findings](docs/FINDINGS.md) and [improvements](docs/IMPROVEMENTS.md).
+
 ## The four parts
 
 | | Part | What it does | Start here |
