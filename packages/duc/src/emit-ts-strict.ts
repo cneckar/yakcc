@@ -532,6 +532,27 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
           });
           continue;
         }
+        // A function of the text given members where it runs (`merge.clone = …`, written through
+        // another name, which TypeScript does not follow): the function is read `as any`.
+        const fn =
+          object !== undefined &&
+          Node.isIdentifier(object) &&
+          (object
+            .getSymbol()
+            ?.getDeclarations()
+            .some(
+              (decl) =>
+                Node.isFunctionDeclaration(decl) && decl.getSourceFile() === object.getSourceFile(),
+            ) ??
+            false);
+        if (fn && object !== undefined) {
+          edits.push({
+            pos: object.getStart(),
+            end: object.getEnd(),
+            text: `(${object.getText()} as any)`,
+          });
+          continue;
+        }
       }
       // `this.x` in a class whose members are set where it runs (a constructor's `this.x = …`),
       // which JavaScript declares nowhere: the class takes an index signature, a type only.
