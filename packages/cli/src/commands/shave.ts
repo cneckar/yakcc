@@ -46,7 +46,7 @@ import { canonicalize } from "@yakcc/contracts";
 import { raisePath, recordRoot } from "@yakcc/duc";
 import { type CUnitRecord, staticsToJson } from "@yakcc/federation";
 import { buildPackageBehavior } from "@yakcc/mcp-registry/behavior-build";
-import type { Registry, RegistryOptions, ShavedSourceRow } from "@yakcc/registry";
+import type { Registry, RegistryOptions, RootNameRow, ShavedSourceRow } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
 import {
   FOREIGN_POLICY_DEFAULT,
@@ -67,6 +67,7 @@ import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
 import {
+  type PackagePlan,
   type ShavedAtom,
   moduleFallbackLinksOf,
   moduleLinksOf,
@@ -457,7 +458,17 @@ export async function shave(
       logPyReport(sourcePath, report, counts, logger);
       return report.seen > 0 && report.shaved === 0 ? 1 : 0;
     }
-    const result = await shaveImpl(resolve(sourcePath), shaveRegistry, { offline, foreignPolicy });
+    // One file is catalogued as its directory's shave catalogues it (#2402): its module stored
+    // whole with its record, its definitions named as roots of the directory's package, so a lookup
+    // finds them. The package's other files keep their rows.
+    const file = resolve(sourcePath);
+    const plan = planPackageCatalog(dirname(file), [file]);
+    const result = await shaveImpl(file, shaveRegistry, {
+      offline,
+      foreignPolicy,
+      moduleLinks: moduleLinksOf(plan, file),
+      moduleFallbackLinks: moduleFallbackLinksOf(plan, file),
+    });
     logger.log(`Shaved ${result.sourcePath}:`);
     logger.log(`  atoms: ${result.atoms.length}`);
     logger.log(`  intentCards: ${result.intentCards.length}`);
@@ -466,6 +477,12 @@ export async function shave(
       (a) => a.merkleRoot !== undefined && !storedRoots.has(a.merkleRoot),
     ).length;
     logger.log(`  stored: ${counts.stored} new, ${counts.present + matched} already present`);
+    const rows = await catalogOneFile(registry, plan, file, result.atoms, licence);
+    logger.log(
+      `  roots: ${rows.length} named (${rows.filter((r) => r.exported).length} exported, ${rows.filter((r) => r.graphRoot !== null).length} with a graph) as ${plan.pkg}; ${plan.modules.some((m) => m.file === relative(plan.root, file)) ? "its module stored whole" : "its module not stored whole"}`,
+    );
+    const rootL2 = await checkRootsL2(registry, rows);
+    if (rootL2 !== undefined) logger.log(`  verify-l2: ${rootL2}`);
     if (result.atoms.length > 0) {
       logger.log("  atoms detail:");
       for (const atom of result.atoms) {
@@ -514,6 +531,55 @@ export async function shave(
     await registry.close();
     releaseLock?.();
   }
+}
+
+/**
+ * One file's root catalog, source identity and behavior fingerprints, as its directory's shave
+ * writes them (#2402); the rows of the package's other files are kept. Returns the file's roots.
+ */
+async function catalogOneFile(
+  registry: Registry,
+  plan: PackagePlan,
+  file: string,
+  atoms: readonly ShavedAtom[],
+  licence: string | undefined,
+): Promise<readonly RootNameRow[]> {
+  const rel = relative(plan.root, file);
+  const prior = await registry.listRootNames(plan.pkg);
+  const { rows } = await storePackageCatalog(registry, plan, () => atoms, [rel]);
+  const sources = ((await registry.listSources?.(plan.pkg)) ?? []).filter((r) => r.file !== rel);
+  await registry.replaceSources?.(plan.pkg, [
+    ...sources,
+    ...withLicence(sourceIdentity(plan.root, plan.pkg, [file]), licence),
+  ]);
+  try {
+    const built = buildPackageBehavior(
+      plan.root,
+      plan.pkg,
+      rows.map((r) => ({ id: r.id, file: r.file, name: r.name, text: r.rendered })),
+    );
+    const replaced = new Set([
+      ...prior.filter((r) => r.file === rel).map((r) => r.id),
+      ...rows.map((r) => r.id),
+    ]);
+    const old = (await registry.listBehavior?.(plan.pkg))?.[0];
+    const kept =
+      old === undefined
+        ? []
+        : (JSON.parse(old.entries) as { readonly id: string }[]).filter((e) => !replaced.has(e.id));
+    await registry.replaceBehavior?.(plan.pkg, {
+      pkg: plan.pkg,
+      version: 1,
+      entries: JSON.stringify([...kept, ...built.entries]),
+      files: JSON.stringify({
+        ...(old === undefined ? {} : JSON.parse(old.files)),
+        ...built.files,
+      }),
+    });
+  } catch {
+    // Fingerprints are for yakcc_check_duplicates; a file that does not run has none.
+  }
+  return rows;
 }
 
 /**

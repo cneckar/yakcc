@@ -14,7 +14,7 @@
     "first-lookup": "fail",
     "lookup-latency": "pass",
     "lookup-decides": "pass",
-    "lookup-decides-file": "fail",
+    "lookup-decides-file": "pass",
     "improve-from-duplicates": "pass",
     "apply-fix": "pass",
     "specialize": "pass",
