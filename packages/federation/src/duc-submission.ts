@@ -118,6 +118,12 @@ export interface SharedImplementation {
   readonly evidence: readonly ConformanceVector[];
   /** The target base set the graph's primitives are drawn from. */
   readonly baseSet: { readonly target: string; readonly version: number };
+  /**
+   * Why the graph, shaved from sloppy-mode source, means something its strict emit does not
+   * (#2348), when it does. A receiver keeps it, and its emit refuses the graph: a mark only ever
+   * adds a refusal, so it is taken from any sender.
+   */
+  readonly sloppy?: string;
 }
 
 /** What the receiving store already holds. */
