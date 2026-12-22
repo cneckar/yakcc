@@ -109,6 +109,26 @@ describe("strictTypeScript (#2348)", () => {
     expect(errors(typed)).toEqual([]);
   });
 
+  it("reads a member of a function of the text that is set where it runs as any", () => {
+    // fnv1a: `hash.BASE = …` set through another name (as the lowering writes it), read as a
+    // parameter's default.
+    const text = [
+      "function hash(s: string, h = hash.BASE): number {",
+      "  return (h ^ s.length) >>> 0;",
+      "}",
+      "{",
+      "  let $v1$: any = hash;",
+      "  $v1$.BASE = 2166136261;",
+      "}",
+      "export { hash };",
+      "",
+    ].join("\n");
+    expect(errors(text)).toContain("TS2339");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toContain("= (hash as any).BASE)");
+  });
+
   it("leaves text the checker accepts unchanged", () => {
     const text = "export function f(x: number): number {\n  return x + 1;\n}\n";
     expect(strictTypeScript(text)).toBe(text);
