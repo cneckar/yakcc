@@ -120,6 +120,7 @@ import { staticExtract } from "../intent/static-extract.js";
 import { validateIntentCard } from "../intent/validate-intent-card.js";
 import { ducImplementationOf } from "../persist/atom-persist.js";
 import { specFromIntent } from "../persist/spec-from-intent.js";
+import { type DeclaredSignature, typedRootSource } from "./declared-types.js";
 import { type PureNames, esPurity } from "./es-purity.js";
 import { type RootName, helperFunctionOf } from "./root-names.js";
 import { type SloppyContext, runsStrict, sloppyContextOf, sloppyReason } from "./sloppy.js";
@@ -2080,11 +2081,21 @@ export function rootImplementations(
    * strict. Its module's `sloppy` otherwise. Unknown, a root is not marked.
    */
   sloppyOf?: (file: string) => SloppyContext | null | undefined,
+  /**
+   * A root's signature as its package declares it (DEC-SHAVE-DECLARED-TYPES-001): its source is
+   * given those types before its contract and graph are derived. Absent: shaved as written.
+   */
+  declaredOf?: (id: string) => DeclaredSignature | undefined,
 ): RootImplementation[] {
   const moduleOf = new Map(modules.map((m) => [m.file, m]));
   const contracts = new Map<string, ReturnType<typeof contractOf>>();
   const sourceOf = new Map(
-    defs.map((d) => [d.name.id, propertyRootSource(d.source, d.name.name) ?? d.source]),
+    defs.map((d) => {
+      const own = propertyRootSource(d.source, d.name.name) ?? d.source;
+      const sig = declaredOf?.(d.name.id);
+      const typed = sig !== undefined ? typedRootSource(own, d.name.name, sig) : undefined;
+      return [d.name.id, typed ?? own];
+    }),
   );
   for (const d of defs) {
     try {

@@ -67,8 +67,10 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * default {…}`) is a root named by its key, where it reads no receiver and nothing writes that key.
  * 16 (#2348): a sequence of export assignments in one statement, as a minifier writes it
  * (`exports.a = f, exports.b = function (…) {…}`), exports each, its root's source its own assignment.
+ * 17 (#2348): an exported root of a JavaScript file is shaved with the parameter and return types its
+ * package declares (DEC-SHAVE-DECLARED-TYPES-001, declared-types.ts).
  */
-export const NAMES_VERSION = 16;
+export const NAMES_VERSION = 17;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
