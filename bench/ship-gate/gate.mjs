@@ -1662,6 +1662,9 @@ const STEPS = [
           dir = join(scratch, `first-lookup-${n}`);
           mkdirSync(dir, { recursive: true });
           writeFileSync(join(dir, "package.json"), "{}\n");
+          // The packed CLI the gate installed: `.mcp.json` runs `npx -y @yakcc/cli`, which without
+          // it fetches the published version instead (that has no yakcc_lookup before 0.8).
+          symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
           const r = yakcc(["init", "--local", "--ide", "claude-code"], {
             cwd: dir,
             timeout: 900_000,
