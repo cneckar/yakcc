@@ -75,6 +75,19 @@ export const WATCHES = [
       "packages/compile/src/emit-root.test.ts",
     ],
   },
+  // The lift is every backend's input: what it lifts differently, each backend must still lower.
+  // These compare a corpus of functions across the backends, pin which forms lift, and run a
+  // shaved package through every target (the 2026-12-22 nightly was red in nine jobs after the
+  // lift made regex literals where they are evaluated and lifted more `finally` forms; no pull
+  // request had run any of the three). About a minute and a half together, on a lift change only.
+  {
+    files: /^packages\/duc\/src\/lift\.ts$/,
+    tests: [
+      "packages/duc/src/function-forms.test.ts",
+      "packages/duc/src/corpus-lowering.test.ts",
+      "packages/compile/src/emit-roundtrip.test.ts",
+    ],
+  },
   // The C front end writes the text of the shaved libraries under atoms/, which these compare
   // with a fresh shave of musl, of CORE-MATH (operations: "atoms/math.ts equals shaving CORE-MATH
   // and musl now"), of ICU and of the native runtime's yk.c for each target (#2181 dropped an empty
