@@ -96,6 +96,11 @@ export async function storePackageCatalog(
   registry: Registry,
   plan: PackagePlan,
   atomsOf: (file: string) => readonly ShavedAtom[],
+  /**
+   * When the plan is some of the package's files (`yakcc shave <file>`, #2402): those files,
+   * relative to its root. The catalog replaces only their rows and keeps the other files'.
+   */
+  only?: readonly string[],
 ): Promise<StoredCatalog> {
   const { root, pkg, names, modules } = plan;
   // Each file read once (#2128): a root's source is a slice of its file's text, and a slice keeps
@@ -208,7 +213,12 @@ export async function storePackageCatalog(
       if (old.graphRoot && now && now !== old.graphRoot)
         superseded.push({ oldRoot: old.graphRoot, newRoot: now, pkg, id: old.id });
     }
-  await registry.replaceRootNames(pkg, rows);
+  const replaced = new Set(only);
+  const others =
+    only !== undefined
+      ? (await registry.listRootNames(pkg)).filter((r) => !replaced.has(r.file))
+      : [];
+  await registry.replaceRootNames(pkg, [...others, ...rows]);
   await registry.recordSuperseded?.(superseded);
   return { rows, superseded };
 }

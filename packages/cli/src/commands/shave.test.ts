@@ -667,6 +667,50 @@ describe("shave <file.py> (#1652, DEC-CLI-SHAVE-PY-ROUTE-001)", () => {
 // #1652: a directory — every source file, refusals counted by reason
 // ---------------------------------------------------------------------------
 
+describe("shave <file>: catalogued as its directory's shave catalogues it (#2402)", () => {
+  it("names the file's definitions as roots of the directory's package, and keeps its siblings'", async () => {
+    const { mkdirSync } = await import("node:fs");
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const root = mkdtempSync(join(suiteDir, "file-"));
+    const dir = join(root, "src-ld");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "days.ts"),
+      "/** The number of days in a month (1-12) of a Gregorian year. */\nexport function daysInMonth(year: number, month: number): number {\n  if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;\n  return [4, 6, 9, 11].includes(month) ? 30 : 31;\n}\n",
+    );
+    writeFileSync(
+      join(dir, "twice.ts"),
+      "/** Twice a number. */\nexport function twice(x: number): number {\n  return 2 * x;\n}\n",
+    );
+    const registryPath = join(root, "registry.sqlite");
+    for (const file of ["twice.ts", "days.ts"]) {
+      const logger = new CollectingLogger();
+      expect(
+        await shave([join(dir, file), "--offline", "--registry", registryPath], logger, {
+          embeddings,
+        }),
+      ).toBe(0);
+      expect(logger.logLines).toContain(
+        "  roots: 1 named (1 exported, 1 with a graph) as src-ld; its module stored whole",
+      );
+    }
+    const db = new Database(registryPath, { readonly: true });
+    try {
+      const ids = (
+        db.prepare("SELECT id FROM root_names WHERE pkg = ? ORDER BY id").all("src-ld") as {
+          id: string;
+        }[]
+      ).map((r) => r.id);
+      expect(ids).toEqual(["days.ts#daysInMonth", "twice.ts#twice"]);
+      const modules = db.prepare("SELECT COUNT(*) AS n FROM duc_modules").get() as { n: number };
+      expect(modules.n).toBe(2);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe("shave <dir> (#1652, DEC-CLI-SHAVE-DIR-001)", () => {
   it("shaves every TypeScript and Python source, skips tests and dependencies, counts refusals", async () => {
     const { mkdirSync } = await import("node:fs");

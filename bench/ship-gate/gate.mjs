@@ -1315,7 +1315,7 @@ async function lookupDecides(c, shaveFile) {
   // A function of this project's own, shaved first: the seed's contents are not this step's to
   // assume (in CI a semver lookup decided unread, 25 candidates not run within the budget).
   // lookup-decides shaves its directory, as shave-ts does; lookup-decides-file the one file, which
-  // records no module root until #2402.
+  // records the same module root (#2402).
   mkdirSync(join(project, dir), { recursive: true });
   writeFileSync(join(project, dir, c.file), c.source);
   const shaved = yakcc(["shave", shaveFile ? `${dir}/${c.file}` : dir, "--offline"], {
@@ -1702,7 +1702,6 @@ const STEPS = [
     needs: ["init"],
     what: "As lookup-decides, with one file shaved (`yakcc shave src-lf/year.ts`): the lookup decides reuse of daysInYear",
     async run() {
-      // Expected fail until #2402: a single file's shave records no module root (steward, #2347).
       return lookupDecides(LOOKUP_DECIDES.file, true);
     },
   },
