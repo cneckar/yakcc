@@ -77,6 +77,27 @@ it qualified. It re-takes from that record by the same ranking. Run with `--take
 the original 56 exactly. Three per topic takes 83 packages, four takes 109. `list.json` is
 committed at four per topic.
 
+### The draw for declared functions (`draw-declared.mjs`), stated before it was run
+
+The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348 made the pack's unit a
+package's exported, declared functions (below, "The pack's unit"). It allowed a new draw rule,
+provided it was stated and committed before it was run. The rule was stated on #2348 and is
+committed in this file and in `draw-declared.mjs` before any run:
+
+- **Per topic**, among the packages `list.json` records as qualifying (licence, the topic's words,
+  no runtime dependency), keep those that **publish declarations for their exports**. That means:
+  - at the pinned version, a `types` or `typings` field in `package.json`, a `types` condition in
+    its `exports` map, or an `index.d.ts` at the top of its tarball;
+  - otherwise, `@types/<package>` at the version the surface stage pairs with it.
+- Rank them by dependents and **take the top N = 8**. A package taken for an earlier topic is not
+  taken again.
+- Nothing is searched again: the rule re-takes from the draw's record, as `widen.mjs` does.
+- N was fixed at 8 before any run: twice the last take, at most 224 packages, which one run
+  measures in a working session.
+
+The admission stages and their bars do not change. The result is reported as the funnel of
+declared functions, a miss as a miss.
+
 ## Results (2026-12-22, four per topic)
 
 **1,065 pure functions of 2,079, from 109 packages.** At two per topic, as first drawn, the
