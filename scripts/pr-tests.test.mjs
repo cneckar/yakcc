@@ -139,3 +139,11 @@ test("a change to the lift runs the backends' corpus, the forms it lifts and the
   const emitted = [...emit.selected.values()].flatMap((t) => [...t]);
   assert.ok(!emitted.includes("packages/duc/src/corpus-lowering.test.ts"));
 });
+
+test("a change to the lift or the TypeScript emitter runs lift-semantics", () => {
+  for (const f of ["packages/duc/src/lift.ts", "packages/duc/src/emit-ts.ts"]) {
+    const { selected } = selectTests(new Set([f]), { testsOf: () => [], exists: () => true });
+    const got = [...selected.values()].flatMap((t) => [...t]);
+    assert.ok(got.includes("packages/duc/src/lift-semantics.test.ts"), f);
+  }
+});

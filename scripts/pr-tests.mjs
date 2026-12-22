@@ -80,6 +80,13 @@ export const WATCHES = [
   // shaved package through every target (the 2026-12-22 nightly was red in nine jobs after the
   // lift made regex literals where they are evaluated and lifted more `finally` forms; no pull
   // request had run any of the three). About a minute and a half together, on a lift change only.
+  // The lift and the TypeScript emitter decide the order in which what a source wrote runs:
+  // lift-semantics runs sources and their emitted text against each other (#2401's short circuit
+  // moved a read ahead of code that could run; the test failed on main and no pull request ran it).
+  {
+    files: /^packages\/duc\/src\/(lift|emit-ts)\.ts$/,
+    tests: ["packages/duc/src/lift-semantics.test.ts"],
+  },
   {
     files: /^packages\/duc\/src\/lift\.ts$/,
     tests: [
