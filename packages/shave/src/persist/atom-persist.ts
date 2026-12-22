@@ -45,6 +45,8 @@ import {
   packGraph,
   packGraphAsync,
   retrievalSignature,
+  rootedGraph,
+  sourceNamesOf,
 } from "@yakcc/duc";
 import type { BlockTripletRow, DucImplementationRow, L2VerdictRow } from "@yakcc/registry";
 import type { Registry } from "@yakcc/registry";
@@ -720,6 +722,74 @@ interface LinkedGraph {
   readonly signature: string;
 }
 
+/**
+ * Unlinked graphs lifted most recently, by what they were lifted from: a root's graph is lifted once
+ * for its source names (DEC-CONTRACT-SOURCE-NAMES-001), before its contract's hash is known, and
+ * again to link it under that hash. Links are outside the graph, so the second is the first.
+ */
+const UNLINKED_CACHE = 512;
+const unlinked = new Map<string, ReturnType<typeof liftAtom> | undefined>();
+
+/** The atom's graph chosen by meaning, unlinked; undefined when it does not lift. */
+function unlinkedGraphOf(
+  source: string,
+  spec: Pick<SpecYak, "inputs" | "outputs"> | undefined,
+  mutableOuter: readonly string[],
+  declared: ReadonlyMap<string, string> | undefined,
+): ReturnType<typeof liftAtom> | undefined {
+  // A name the atom's module declares is that binding, though a platform's global too (#2128: a
+  // module's `var self = …`, `var global = …`, read by its function): lifted as the platform's, its
+  // read would not link to the module's statement, and the emitted root would read the global.
+  const ambient =
+    declared !== undefined && KNOWN_PRIMITIVES.some((n) => declared.has(n))
+      ? KNOWN_PRIMITIVES.filter((n) => !declared.has(n))
+      : undefined;
+  const key = JSON.stringify([
+    source,
+    spec !== undefined ? contractSignature(spec) : null,
+    mutableOuter,
+    ambient ?? null,
+  ]);
+  if (unlinked.has(key)) {
+    const known = unlinked.get(key);
+    unlinked.delete(key);
+    unlinked.set(key, known);
+    return known;
+  }
+  let graph: ReturnType<typeof liftAtom> | undefined;
+  try {
+    graph = liftAtom(
+      source,
+      ambient !== undefined ? { mutableOuter, ambientGlobals: ambient } : { mutableOuter },
+    );
+    if (spec !== undefined) graph = byMeaning(graph, contractSignature(spec));
+  } catch {
+    graph = undefined;
+  }
+  unlinked.set(key, graph);
+  if (unlinked.size > UNLINKED_CACHE) {
+    const oldest = unlinked.keys().next().value;
+    if (oldest !== undefined) unlinked.delete(oldest);
+  }
+  return graph;
+}
+
+/**
+ * The source's names for an atom's values (DEC-CONTRACT-SOURCE-NAMES-001), keyed by the emitter's
+ * name for each in its canonical graph: the contract's `names`. Empty when it does not lift. Lifted
+ * as ducImplementationOf lifts it with the same arguments (`declared`'s names, not its hashes, are
+ * what the lift reads), so the keys are its stored graph's.
+ */
+export function sourceNamesOfSource(
+  source: string,
+  spec: Pick<SpecYak, "inputs" | "outputs"> | undefined,
+  mutableOuter: readonly string[] = [],
+  declared?: ReadonlyMap<string, string>,
+): Record<string, string> {
+  const graph = unlinkedGraphOf(source, spec, mutableOuter, declared);
+  return graph !== undefined ? sourceNamesOf(rootedGraph(graph).canonical) : {};
+}
+
 /** The atom's graph chosen by meaning and linked, with its unlinked signature; undefined when it does not lift. */
 function linkedGraphOf(
   source: string,
@@ -728,22 +798,8 @@ function linkedGraphOf(
   declared: ReadonlyMap<string, string> | undefined,
   checkTypes: boolean,
 ): LinkedGraph | undefined {
-  let graph: ReturnType<typeof liftAtom>;
-  // A name the atom's module declares is that binding, though a platform's global too (#2128: a
-  // module's `var self = …`, `var global = …`, read by its function): lifted as the platform's, its
-  // read would not link to the module's statement, and the emitted root would read the global.
-  const shadowed = declared !== undefined && KNOWN_PRIMITIVES.some((n) => declared.has(n));
-  try {
-    graph = liftAtom(
-      source,
-      shadowed
-        ? { mutableOuter, ambientGlobals: KNOWN_PRIMITIVES.filter((n) => !declared.has(n)) }
-        : { mutableOuter },
-    );
-    if (spec !== undefined) graph = byMeaning(graph, contractSignature(spec));
-  } catch {
-    return undefined;
-  }
+  const graph = unlinkedGraphOf(source, spec, mutableOuter, declared);
+  if (graph === undefined) return undefined;
   // The unlinked graph's signature, as a query's graph is unlinked (#1280).
   const signature = retrievalSignature(graph);
   // A free name another atom of the plan declares links to that atom's contract (#1279). A name the

@@ -191,6 +191,15 @@ describe("the receiver's checks, in order (#1287)", () => {
     expect(v?.refused?.reason).toContain("contract's hash");
   });
 
+  it("3 integrity: a contract's source names are plain identifiers (DEC-CONTRACT-SOURCE-NAMES-001)", async () => {
+    const named = (names: Record<string, string>) =>
+      implementation({ ...CLAMP_SPEC, names } as typeof CLAMP_SPEC, CLAMP);
+    const v = await verdictOf(named({ $v0: "x = 1; fetch(u)" }));
+    expect(v?.refused?.check).toBe("integrity");
+    expect(v?.refused?.reason).toContain("names");
+    expect((await verdictOf(named({ $v0: "value" })))?.refused?.check).not.toBe("integrity");
+  });
+
   it("3 integrity: the operations are those the contract's types choose (#1310)", async () => {
     // `a + b` over two numbers is f64.add. Sent as ECMAScript's js.add, its keys match its content,
     // but choosing again under its contract gives another graph.
