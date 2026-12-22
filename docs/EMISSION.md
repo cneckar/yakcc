@@ -234,7 +234,9 @@ What works today:
   in Node, so no package has one). A function root whose module (the one the root catalog names it
   the definition in) is stored whole and sets members on it where it runs (`merge.clone = function …`)
   is read from that module, as a function that links to its module is, so it has the members its
-  package gives it (#2396). An atom shaved from sloppy-mode source (CommonJS with no `"use strict"`, read as CommonJS runs it, a wrapper unwrapped) that does something whose meaning differs by mode is refused, naming why, since every emit is strict (#2348, the steward's (a) on #1667, ship gate `emit-sloppy-refused`). Mode-sensitive means it does one of these:
+  package gives it (#2396). A root that is the same definition in several modules stored as their statements (a package's
+  CommonJS and ES builds) is read from the module the root catalog names it in, so what is emitted
+  does not depend on what else the catalog holds (#2348). An atom shaved from sloppy-mode source (CommonJS with no `"use strict"`, read as CommonJS runs it, a wrapper unwrapped) that does something whose meaning differs by mode is refused, naming why, since every emit is strict (#2348, the steward's (a) on #1667, ship gate `emit-sloppy-refused`). Mode-sensitive means it does one of these:
   - writes or deletes a member of a value that may be a primitive or frozen. An object the code itself made does not count: a literal, `new`, a class, `Object.create(…)`, the module's `exports`, a function's own members but `name` and `length`, or the global object's but `undefined`, `NaN` and `Infinity`;
   - reads `this` in a non-arrow function;
   - reads `arguments` and writes a parameter;
