@@ -44,6 +44,13 @@ describe("emit provenance (#2348)", () => {
     expect(h).toContain(`verification: ${root.verification}`);
   });
 
+  it("names what the closure reaches beyond the language, when it reaches anything", () => {
+    expect(provenanceHeader([root], "r")).not.toContain("reaches");
+    expect(provenanceHeader([root], "r", ["Date", "TextEncoder"])).toContain(
+      "// reaches: Date, TextEncoder\n",
+    );
+  });
+
   it("locks a file by its hash, keeping what is locked for others, in a stable order", () => {
     const path = join(dir, "lock.json");
     writeFileSync(path, lockText(path, [{ file: "z.ts", text: "z", roots: [root] }]));
@@ -78,6 +85,8 @@ describe("emit provenance (#2348)", () => {
     expect(text.startsWith("// Emitted by yakcc")).toBe(true);
     expect(text).toContain("//   yakcc emit units/units.js#double --target ts\n");
     expect(text).toMatch(/\/\/ {3}double\(n: [^)]*\): .*; effects none; level L\d/);
+    // `n * 2` reads nothing beyond the language.
+    expect(text).not.toContain("// reaches:");
     const lock = JSON.parse(readFileSync(join(out, LOCK_FILE), "utf8"));
     expect(lock.files["closure.ts"].roots[0].root).toBe("units/units.js#double");
     // The same root gives the same bytes, header and lock included.
@@ -85,5 +94,35 @@ describe("emit provenance (#2348)", () => {
     expect(await emit(args, new CollectingLogger(), { embeddings })).toBe(0);
     expect(readFileSync(join(out, "closure.ts"), "utf8")).toBe(text);
     expect(readFileSync(join(out, LOCK_FILE), "utf8")).toBe(lockBytes);
+  });
+
+  it("yakcc emit names the globals a closure reads beyond the language", async () => {
+    const embeddings = createOfflineEmbeddingProvider();
+    const proj = join(dir, "reach");
+    mkdirSync(proj, { recursive: true });
+    writeFileSync(
+      join(proj, "reach.js"),
+      [
+        "function bytes(s) {",
+        "  return new TextEncoder().encode(s).length + Math.floor(new Date(s).getTime());",
+        "}",
+        "module.exports = { bytes };",
+        "",
+      ].join("\n"),
+    );
+    const registry = join(dir, "reach.sqlite");
+    expect(
+      await shave([proj, "--offline", "--registry", registry], new CollectingLogger(), {
+        embeddings,
+      }),
+    ).toBe(0);
+    const out = join(dir, "reach-out");
+    const logger = new CollectingLogger();
+    const args = ["reach/reach.js#bytes", "--target", "ts", "-o", out, "--registry", registry];
+    expect(await emit(args, logger, { embeddings }), logger.errLines.join("\n")).toBe(0);
+    // `Math.floor` is the language's and deterministic: not named.
+    expect(readFileSync(join(out, "closure.ts"), "utf8")).toContain(
+      "// reaches: Date, TextEncoder\n",
+    );
   });
 });

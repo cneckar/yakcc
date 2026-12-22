@@ -14,6 +14,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
+import { ECMASCRIPT, NODE, primitiveReport } from "./base-set.js";
 import { emitGo } from "./emit-go.js";
 import { emitJvm } from "./emit-jvm.js";
 import { type NativeModule, emitNativeModules } from "./emit-llvm-boxed.js";
@@ -127,6 +128,32 @@ export interface ModulePart {
 /** An atom's graphs: its own, or its parts' (a module stored as its statements, #1958). */
 const graphsOf = (a: ClosureAtom): readonly DucGraph[] =>
   a.parts !== undefined ? a.parts.map((p) => p.graph) : [a.graph];
+
+/**
+ * What a closure reaches beyond the language (#2348), for the provenance a team reads: each global
+ * its graphs read that is not one of ECMAScript's own (a host global: `TextEncoder`, `process`,
+ * `Buffer`), or that is one labelled nondeterministic or with a capability (`Date`,
+ * `Math.random`), written by its name, or by `name.member` for a labelled member. Sorted; empty for
+ * a closure that reads none.
+ */
+export function closureReaches(closure: GraphClosure): string[] {
+  const out = new Set<string>();
+  for (const a of closure.atoms)
+    for (const g of graphsOf(a))
+      for (const use of primitiveReport(g, NODE).uses) {
+        const own = ECMASCRIPT.primitives[use.symbol];
+        if (own === undefined || own.capability !== undefined || own.nondeterministic) {
+          out.add(use.symbol);
+          continue;
+        }
+        for (const m of use.members) {
+          const labels = own.members?.[m];
+          if (labels?.capability !== undefined || labels?.nondeterministic)
+            out.add(`${use.symbol}.${m}`);
+        }
+      }
+  return [...out].sort();
+}
 
 /**
  * The free names a module of its own's functions write (#2128), which they may do once its block has

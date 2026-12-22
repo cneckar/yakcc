@@ -34,6 +34,7 @@ import {
   EMIT_TARGETS,
   type EmitTarget,
   StrictTypeScriptError,
+  closureReaches,
   emitClosure,
   inlineSingleUse,
   strictTypeScript,
@@ -192,9 +193,11 @@ export async function emit(
       ...(parsed.values["slice-members"] === true ? ["--slice-members"] : []),
       ...(parsed.values.improved === true ? ["--improved"] : []),
     ].join(" ");
+    // What the closure reads beyond the language, named in the header (#2348).
+    const reaches = target === "ts" ? closureReaches(closure) : [];
     const written = checked.map((f) =>
       target === "ts" && f.path.endsWith(".ts") && typeof f.contents === "string"
-        ? { ...f, contents: provenanceHeader(provenance, regenerate) + f.contents }
+        ? { ...f, contents: provenanceHeader(provenance, regenerate, reaches) + f.contents }
         : f,
     );
     for (const f of written) {
