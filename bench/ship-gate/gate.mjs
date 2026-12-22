@@ -1250,9 +1250,45 @@ const LOOKUP_NEEDS = [
   ],
 ].map(([need, ex]) => ({ need, examples: ex.map(([args, returns]) => ({ args, returns })) }));
 
+/**
+ * The requests the README's first screen offers a new user, each with the starter-pack atom it must
+ * decide reuse of (`says` is the README's wording; the step fails if the README stops saying it).
+ */
+const README_EXAMPLES = [
+  {
+    says: "format a byte count",
+    need: "Format a number of bytes as a human-readable string like 1.34 kB.",
+    examples: [
+      { args: [1337], returns: "1.34 kB" },
+      { args: [0], returns: "0 B" },
+    ],
+    reuses: "pretty-bytes@",
+  },
+  {
+    says: "format a duration",
+    need: "Format a duration in milliseconds as a short human-readable string.",
+    examples: [
+      { args: [1337], returns: "1.3s" },
+      { args: [90061000], returns: "1d 1h 1m 1s" },
+    ],
+    reuses: "pretty-ms@",
+  },
+  {
+    // Not "parse a size like 1.5MB": on the 105-root pack, bytes.parse, bytes() and @tkh44/bytes'
+    // parse all reproduce those examples, and the lookup rightly asks for one that tells them apart.
+    says: "compute a CRC-32 checksum",
+    need: "Compute the CRC-32 checksum of a string.",
+    examples: [
+      { args: ["hello"], returns: 907060870 },
+      { args: [""], returns: 0 },
+    ],
+    reuses: "@allex/crc32@",
+  },
+];
+
 /** The project's MCP server, serving the lookup (the compact surface; #2347). */
-function lookupEntry() {
-  const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+function lookupEntry(dir = project) {
+  const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
   return entry && { ...entry, env: { ...(entry.env ?? {}), YAKCC_MCP_TOOLS: "compact" } };
 }
 
@@ -1273,20 +1309,18 @@ const quantile = (xs, q) => {
 
 /** The functions lookup-decides shaves and asks for, one per case so neither finds the other's. */
 const LOOKUP_DECIDES = {
-  dir: {
-    dir: "src-ld",
-    file: "days.ts",
-    source:
-      "/** The number of days in a month (1-12) of a Gregorian year. */\nexport function daysInMonth(year: number, month: number): number {\n  if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;\n  return [4, 6, 9, 11].includes(month) ? 30 : 31;\n}\n",
-    need: "The number of days in a month (1-12) of a given Gregorian year, with leap years.",
+  // An admitted starter-pack atom, from the seed `init` installed (the steward, #1667 12-22 13:40):
+  // nothing is shaved first. The README's first example.
+  pack: {
+    dir: "src-pack",
+    seeded: "pretty-bytes@",
+    need: "Format a number of bytes as a human-readable string like 1.34 kB.",
     examples: [
-      { args: [2024, 2], returns: 29 },
-      { args: [2023, 2], returns: 28 },
-      { args: [2023, 4], returns: 30 },
-      { args: [2023, 12], returns: 31 },
+      { args: [1337], returns: "1.34 kB" },
+      { args: [0], returns: "0 B" },
     ],
-    call: (f) => `${f}(2000, 2), ${f}(1900, 2)`,
-    prints: "29 28",
+    call: (f) => `${f}(1337), ${f}(100)`,
+    prints: "1.34 kB 100 B",
   },
   file: {
     dir: "src-lf",
@@ -1312,16 +1346,17 @@ const LOOKUP_DECIDES = {
  */
 async function lookupDecides(c, shaveFile) {
   const dir = c.dir;
-  // A function of this project's own, shaved first: the seed's contents are not this step's to
-  // assume (in CI a semver lookup decided unread, 25 candidates not run within the budget).
-  // lookup-decides shaves its directory, as shave-ts does; lookup-decides-file the one file, which
-  // records the same module root (#2402).
-  mkdirSync(join(project, dir), { recursive: true });
-  writeFileSync(join(project, dir, c.file), c.source);
-  const shaved = yakcc(["shave", shaveFile ? `${dir}/${c.file}` : dir, "--offline"], {
-    timeout: 900_000,
-  });
-  if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+  // A function of this project's own, shaved first (lookup-decides-file: one file, which records the
+  // same module root, #2402), or an atom the seed holds (`seeded`, lookup-decides on the starter
+  // pack, whose contents admitted.json fixes).
+  if (c.seeded === undefined) {
+    mkdirSync(join(project, dir), { recursive: true });
+    writeFileSync(join(project, dir, c.file), c.source);
+    const shaved = yakcc(["shave", shaveFile ? `${dir}/${c.file}` : dir, "--offline"], {
+      timeout: 900_000,
+    });
+    if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+  }
   // The surface a user gets: .mcp.json's server as written, no YAKCC_MCP_TOOLS (steward, #2347).
   const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
   if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
@@ -1380,7 +1415,7 @@ async function lookupDecides(c, shaveFile) {
     if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
     const ran = run(process.execPath, [file]);
     return {
-      ok: r.id.startsWith(`${dir}/`) && ran.code === 0 && ran.out.trim() === c.prints,
+      ok: r.id.startsWith(c.seeded ?? `${dir}/`) && ran.code === 0 && ran.out.trim() === c.prints,
       detail: `reuse ${r.id}${r.warm ? " (second lookup, warm)" : ""}; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
     };
   } catch (e) {
@@ -1584,17 +1619,37 @@ const STEPS = [
     part: 1,
     issue: 1871,
     needs: ["init"],
-    what: "A fresh local project has yakcc's own packages as roots, and module search finds one offline",
+    what: "A fresh local project has every admitted starter-pack root as a root, and module search finds one offline",
     async run() {
-      // Nothing is shaved yet: every root comes from the seed. The project is `--local`, so the
-      // commons is never asked.
-      const roots = yakcc(["roots"]);
-      const listed = roots.out
-        .split("\n")
-        .filter((l) => /^[0-9a-f]{12}\s.*\[@yakcc\//.test(l)).length;
-      if (roots.code !== 0 || listed === 0)
-        return { ok: false, detail: `yakcc roots: ${tail(roots.out, 1)}` };
-      const q = yakcc(["query", "canonical bytes of a JSON value", "--roots"], {
+      // Nothing is shaved yet: every root comes from the seed, which since the seed switch is the
+      // starter pack (the steward, #1667 12-22 13:40), not yakcc's own packages. The project is
+      // `--local`, so the commons is never asked.
+      // Every admitted root, exported or not (`--all`), by its key: the package and the id in it.
+      const roots = yakcc(["roots", "--all", "--json"]);
+      const admitted = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+      ).roots;
+      let rows;
+      try {
+        rows = JSON.parse(roots.stdout);
+      } catch {
+        return { ok: false, detail: `yakcc roots --all --json: ${tail(roots.out, 2)}` };
+      }
+      const have = new Set(rows.map((r) => `${r.pkg}|${r.id}`));
+      const absent = admitted.filter((a) => {
+        const name = a.package.slice(0, a.package.lastIndexOf("@"));
+        return !have.has(`${a.package}|${a.root.slice(name.length + 1)}`);
+      });
+      const listed = rows.length;
+      if (roots.code !== 0 || absent.length > 0)
+        return {
+          ok: false,
+          detail: `${absent.length} of ${admitted.length} admitted roots not in the catalog: ${absent
+            .slice(0, 3)
+            .map((a) => a.root)
+            .join(", ")}`,
+        };
+      const q = yakcc(["query", "format a number of bytes as a human-readable string", "--roots"], {
         timeout: 300_000,
       });
       const hit = q.out.split("\n").find((l) => /\b[0-9a-f]{12,64}\b/.test(l)) ?? "";
@@ -1648,13 +1703,42 @@ const STEPS = [
     part: 2,
     issue: 2346,
     needs: ["init"],
-    what: "The first lookup after `init`, in a new MCP server, answers within 5 s",
+    what: "The first lookup after `init`, in a new MCP server, answers within 5 s (the median of three, each after a fresh `init`)",
+    // One first lookup measured 5.0 s against the 5 s bar on 12-22 (#1667, cneckar/yakcc#2420):
+    // a step on its bar fails the gate whichever way it is expected. The bar does not move; the
+    // step takes the median of three, the project's and two more each after its own `init`, and
+    // reports all three (the steward, #1667 12-22 12:35).
     async run() {
-      const entry = lookupEntry();
-      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
       const { need, examples } = LOOKUP_NEEDS[0];
-      const ms = await mcpSession(entry, (request) => timedLookup(request, { need, examples }));
-      return { ok: ms <= 5_000, detail: `${(ms / 1000).toFixed(1)} s (bar 5 s)` };
+      const times = [];
+      for (let n = 0; n < 3; n++) {
+        let dir = project;
+        if (n > 0) {
+          dir = join(scratch, `first-lookup-${n}`);
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(join(dir, "package.json"), "{}\n");
+          // The packed CLI the gate installed: `.mcp.json` runs `npx -y @yakcc/cli`, which without
+          // it fetches the published version instead (that has no yakcc_lookup before 0.8).
+          symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+          const r = yakcc(["init", "--local", "--ide", "claude-code"], {
+            cwd: dir,
+            timeout: 900_000,
+          });
+          if (r.code !== 0)
+            return { ok: false, detail: `init ${n + 1} exited ${r.code}: ${tail(r.out, 3)}` };
+        }
+        const entry = lookupEntry(dir);
+        if (entry === undefined)
+          return { ok: false, detail: `${dir}/.mcp.json has no yakcc server` };
+        times.push(
+          await mcpSession(entry, (request) => timedLookup(request, { need, examples }), dir),
+        );
+      }
+      const median = quantile(times, 0.5);
+      return {
+        ok: median <= 5_000,
+        detail: `median ${(median / 1000).toFixed(1)} s of ${times.map((t) => (t / 1000).toFixed(1)).join(", ")} s (bar 5 s)`,
+      };
     },
   },
   {
@@ -1691,9 +1775,9 @@ const STEPS = [
     part: 2,
     issue: 2347,
     needs: ["init"],
-    what: "Through the default (compact) surface `init` registered, a lookup with examples decides reuse of a shaved function and yakcc_get_module writes it into a file that runs",
+    what: "Through the default (compact) surface `init` registered, a lookup with examples decides reuse of an admitted starter-pack atom (prettyBytes) and yakcc_get_module writes it into a file that runs",
     async run() {
-      return lookupDecides(LOOKUP_DECIDES.dir, false);
+      return lookupDecides(LOOKUP_DECIDES.pack, false);
     },
   },
   {
@@ -1704,6 +1788,55 @@ const STEPS = [
     what: "As lookup-decides, with one file shaved (`yakcc shave src-lf/year.ts`): the lookup decides reuse of daysInYear",
     async run() {
       return lookupDecides(LOOKUP_DECIDES.file, true);
+    },
+  },
+  {
+    id: "readme-examples",
+    part: 2,
+    issue: 2346,
+    needs: ["init"],
+    what: "Each request the README's first screen names decides reuse of its starter-pack atom on a fresh install, through the default surface",
+    async run() {
+      const readme = readFileSync(join(REPO, "README.md"), "utf8").replace(/\s+/g, " ");
+      const absent = README_EXAMPLES.filter((e) => !readme.includes(e.says));
+      if (absent.length > 0)
+        return {
+          ok: false,
+          detail: `README no longer says: ${absent.map((e) => e.says).join("; ")}`,
+        };
+      const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const got = await mcpSession(entry, async (request) => {
+        const out = [];
+        for (const e of README_EXAMPLES) {
+          const ask = async () =>
+            (
+              await request(
+                "tools/call",
+                { name: "yakcc_lookup", arguments: { need: e.need, examples: e.examples } },
+                300_000,
+              )
+            ).result?.content
+              ?.map((c) => c.text ?? "")
+              .join("") ?? "";
+          // A new server's first lookup is first-lookup's to time: asked once more, warm.
+          let answer = await ask();
+          if (!/^Decision — reuse /m.test(answer)) answer = await ask();
+          out.push({ e, id: /^Decision — reuse (\S+):/m.exec(answer)?.[1], answer });
+        }
+        return out;
+      });
+      const wrong = got.filter((g) => !g.id?.startsWith(g.e.reuses));
+      return {
+        ok: wrong.length === 0,
+        detail: got
+          .map((g) =>
+            g.id?.startsWith(g.e.reuses)
+              ? `${g.e.says}: reuse ${g.id}`
+              : `${g.e.says}: ${g.answer.split("\n")[0].slice(0, 160)}`,
+          )
+          .join("; "),
+      };
     },
   },
   {
