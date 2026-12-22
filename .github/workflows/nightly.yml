@@ -46,7 +46,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
@@ -101,7 +103,9 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.verified-cache.outputs.cache-hit != 'true'
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -167,7 +171,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
       - name: The native harness's tools (LLVM's llc, lld; the other Linux targets under QEMU)
         # The native tests (native-harness.ts's canRun) skip without them (#1664). clang is the
@@ -218,7 +224,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
@@ -253,7 +261,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
@@ -293,7 +303,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
       - name: The native harness's tools (LLVM's llc, lld; the other Linux targets under QEMU)
         # As the duc shards' (#1664); clang is the runner's own (#1562).
