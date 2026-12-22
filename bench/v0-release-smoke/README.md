@@ -128,6 +128,21 @@ and on every push to `main`.
 Results are posted as comments on issue #360. If all 10 steps pass and `warned === 0`,
 the script auto-closes #360 with a certification comment.
 
+## Published versions' seeds
+
+`published-seeds.mjs` checks that every published `@yakcc/cli` version can still fetch the seed it
+pins. It reads each version's npm tarball for the pinned asset (tag, url, compressed sha256),
+downloads it and compares the hash. The `published-seeds` workflow runs it daily at 07:41 UTC,
+after `bootstrap-accumulate`'s prune.
+
+`0.7.0-alpha.3` is the one recorded loss: its seed, `bootstrap-registry-2026-12-06-47691865614`,
+was pruned before the prune kept published pins (DEC-BOOTSTRAP-SEED-ASSET-001). It is passed with
+`--known-lost`, so it is reported without hiding a new loss.
+
+```bash
+node bench/v0-release-smoke/published-seeds.mjs --known-lost 0.7.0-alpha.3
+```
+
 ## Decision reference
 
 | Decision ID | File | Description |
