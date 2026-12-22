@@ -51,6 +51,7 @@
     "roots-exported-as": "pass",
     "roots-member-export": "pass",
     "emit-literal-member": "pass",
+    "roots-comma-exports": "pass",
     "emit-iife-params": "pass",
     "emit-umd-rollup": "pass",
     "emit-nested-var-read": "pass",

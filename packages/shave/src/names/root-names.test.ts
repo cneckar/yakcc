@@ -345,6 +345,30 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
     expect(names.find((n) => n.id === "b.js#replaced")?.line).toBe(9);
   });
 
+  it("a sequence of export assignments in one statement exports each (#2348: a minifier's)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-comma-exports-"));
+    writeFileSync(
+      join(dir, "min.cjs"),
+      [
+        '"use strict";',
+        "function g(e) { return e * 2; }",
+        "exports.double = g, exports.triple = function (e) { return e * 3; }, exports.n = 1;",
+        "",
+      ].join("\n"),
+    );
+    const names = namePackage(dir, [join(dir, "min.cjs")], "m@1.0.0");
+    expect(names.find((n) => n.id === "min.cjs#g")).toMatchObject({
+      exported: true,
+      exportedAs: ["double"],
+    });
+    const triple = names.find((n) => n.id === "min.cjs#triple");
+    expect(triple?.exported).toBe(true);
+    // Its source is its own assignment, not the whole sequence.
+    expect(triple?.end).toBeLessThan(
+      readFileSync(join(dir, "min.cjs"), "utf8").indexOf("exports.n"),
+    );
+  });
+
   it("a chain of export assignments exports every name in it (date-fns's format)", () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-chained-exports-"));
     writeFileSync(

@@ -3268,6 +3268,39 @@ const STEPS = [
     },
   },
   {
+    id: "roots-comma-exports",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` of a minified CommonJS build that exports in one comma sequence (`exports.a = f, exports.b = function (…) {…}`): each export is an exported root",
+    async run() {
+      const dir = join(project, "src-comma");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "commapkg", version: "1.0.0", main: "index.cjs" }),
+      );
+      writeFileSync(
+        join(dir, "index.cjs"),
+        '"use strict";function g(e){return e*2}exports.double=g,exports.triple=function(e){return e*3};\n',
+      );
+      const shaved = yakcc(["shave", "src-comma", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "commapkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const triple = rows.find((r) => r.id === "index.cjs#triple");
+      const double = rows.find((r) => r.id === "index.cjs#g");
+      return {
+        ok: Boolean(triple?.graphRoot) && triple.exported === true && double?.exported === true,
+        detail: `triple: ${triple ? `exported ${triple.exported}` : "none"}; g: ${double ? `exported ${double.exported}` : "none"}`,
+      };
+    },
+  },
+  {
     id: "emit-iife-params",
     part: 2,
     issue: 2348,
