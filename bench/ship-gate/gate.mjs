@@ -1251,8 +1251,8 @@ const LOOKUP_NEEDS = [
 ].map(([need, ex]) => ({ need, examples: ex.map(([args, returns]) => ({ args, returns })) }));
 
 /** The project's MCP server, serving the lookup (the compact surface; #2347). */
-function lookupEntry() {
-  const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+function lookupEntry(dir = project) {
+  const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
   return entry && { ...entry, env: { ...(entry.env ?? {}), YAKCC_MCP_TOOLS: "compact" } };
 }
 
@@ -1648,13 +1648,38 @@ const STEPS = [
     part: 2,
     issue: 2346,
     needs: ["init"],
-    what: "The first lookup after `init`, in a new MCP server, answers within 5 s",
+    what: "The first lookup after `init`, in a new MCP server, answers within 5 s (the median of three, each after a fresh `init`)",
+    // One first lookup measured 5.0 s against the 5 s bar on 12-22 (#1667, cneckar/yakcc#2420):
+    // a step on its bar fails the gate whichever way it is expected. The bar does not move; the
+    // step takes the median of three, the project's and two more each after its own `init`, and
+    // reports all three (the steward, #1667 12-22 12:35).
     async run() {
-      const entry = lookupEntry();
-      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
       const { need, examples } = LOOKUP_NEEDS[0];
-      const ms = await mcpSession(entry, (request) => timedLookup(request, { need, examples }));
-      return { ok: ms <= 5_000, detail: `${(ms / 1000).toFixed(1)} s (bar 5 s)` };
+      const times = [];
+      for (let n = 0; n < 3; n++) {
+        let dir = project;
+        if (n > 0) {
+          dir = join(scratch, `first-lookup-${n}`);
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(join(dir, "package.json"), "{}\n");
+          const r = yakcc(["init", "--local", "--ide", "claude-code"], {
+            cwd: dir,
+            timeout: 900_000,
+          });
+          if (r.code !== 0) return { ok: false, detail: `init ${n + 1}: ${tail(r.out)}` };
+        }
+        const entry = lookupEntry(dir);
+        if (entry === undefined)
+          return { ok: false, detail: `${dir}/.mcp.json has no yakcc server` };
+        times.push(
+          await mcpSession(entry, (request) => timedLookup(request, { need, examples }), dir),
+        );
+      }
+      const median = quantile(times, 0.5);
+      return {
+        ok: median <= 5_000,
+        detail: `median ${(median / 1000).toFixed(1)} s of ${times.map((t) => (t / 1000).toFixed(1)).join(", ")} s (bar 5 s)`,
+      };
     },
   },
   {
@@ -1673,7 +1698,8 @@ const STEPS = [
         for (let i = 0; i < 200; i++)
           compact.push(await timedLookup(request, { need: LOOKUP_NEEDS[i % 20].need }));
         const running = [];
-        for (let i = 0; i < 120; i++) running.push(await timedLookup(request, LOOKUP_NEEDS[i % 20]));
+        for (let i = 0; i < 120; i++)
+          running.push(await timedLookup(request, LOOKUP_NEEDS[i % 20]));
         return { compact, running };
       });
       const c95 = quantile(compact, 0.95);
@@ -3302,7 +3328,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "`yakcc emit` of a function shaved from sloppy-mode CommonJS (no `\"use strict\"`) that writes a member of its argument, which sloppy mode ignores on a primitive and strict mode throws for: refused, naming why, since every emit is strict; its module's function that does nothing mode-sensitive still emits and runs",
+    what: '`yakcc emit` of a function shaved from sloppy-mode CommonJS (no `"use strict"`) that writes a member of its argument, which sloppy mode ignores on a primitive and strict mode throws for: refused, naming why, since every emit is strict; its module\'s function that does nothing mode-sensitive still emits and runs',
     async run() {
       const dir = join(project, "src-sloppy");
       mkdirSync(dir, { recursive: true });
@@ -3332,7 +3358,8 @@ const STEPS = [
       const twice = rows.find((r) => r.id === "index.js#twice")?.graphRoot;
       if (!tag || !twice) return { ok: false, detail: "no root index.js#tag or #twice" };
       const refused = yakcc(["emit", tag, "--target", "ts", "-o", join(project, "out-sloppy-tag")]);
-      if (refused.code === 0) return { ok: false, detail: "emitted tag, which runs otherwise in strict mode" };
+      if (refused.code === 0)
+        return { ok: false, detail: "emitted tag, which runs otherwise in strict mode" };
       if (!/sloppy-mode source/.test(refused.out) || !/writes a member/.test(refused.out))
         return { ok: false, detail: `refused, not saying why: ${tail(refused.out, 2)}` };
       const out = join(project, "out-sloppy-twice");
