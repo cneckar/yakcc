@@ -1564,6 +1564,70 @@ const STEPS = [
     },
   },
   {
+    id: "lookup-decides",
+    part: 2,
+    issue: 2347,
+    needs: ["init"],
+    what: "Through the default (compact) surface `init` registered, a lookup with examples decides reuse and yakcc_get_module writes the module into a file that runs",
+    async run() {
+      // The surface a user gets: .mcp.json's server as written, no YAKCC_MCP_TOOLS (steward, #2347).
+      const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const file = join(project, "lookup-decides.mjs");
+      try {
+        const r = await mcpSession(entry, async (request) => {
+          const text = (a) => a.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+          const answer = text(
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_lookup",
+                arguments: {
+                  need: "Compare two semantic version strings and return -1, 0 or 1.",
+                  examples: [
+                    { args: ["1.2.3", "1.2.4"], returns: -1 },
+                    { args: ["2.0.0", "2.0.0"], returns: 0 },
+                    { args: ["1.10.0", "1.9.0"], returns: 1 },
+                  ],
+                },
+              },
+              300_000,
+            ),
+          );
+          const id = /^Decision — reuse (\S+):/m.exec(answer)?.[1];
+          if (id === undefined) return { answer };
+          const name = id.split("#").pop();
+          const got = JSON.parse(
+            text(
+              await request(
+                "tools/call",
+                {
+                  name: "yakcc_get_module",
+                  arguments: {
+                    id,
+                    into: "lookup-decides.mjs",
+                    append: `console.log(${name}("1.10.0", "1.9.0"), ${name}("0.9.9", "1.0.0"));`,
+                  },
+                },
+                240_000,
+              ),
+            ) || "{}",
+          );
+          return { answer, id, got };
+        });
+        if (r.id === undefined) return { ok: false, detail: r.answer.split("\n")[0].slice(0, 200) };
+        if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
+        const ran = run(process.execPath, [file]);
+        return {
+          ok: ran.code === 0 && ran.out.trim() === "1 -1",
+          detail: `reuse ${r.id}; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "prompt-in-project",
     part: 2,
     issue: 1653,
