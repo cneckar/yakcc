@@ -374,7 +374,7 @@ fetched; phase 6 passed 13–15 of 15 by fetching validator's checks), and 18 of
 phase 6's 154 of 165. A bypass of the gate is used where the gate matters, so it was taken out of the
 rules, the messages and the gate.
 
-## Revision 10: the glue lines out (#2347, 12-22)
+## Revision 10: the glue lines out, one line to keep the module (#2347, 12-22)
 
 Revision 9 as merged carried three lines in rule 2: "A fetched module is your base: write the glue
 around it …, test that code with the task's examples, and fix the glue, not the module." On B16 they
@@ -391,13 +391,30 @@ for S3 and by task, seed and run for cost), 3 runs per arm, alternated:
 | compact, revision 9 as merged | −0.033 [−0.17, 0.07] | 1.10 [1.01, 1.20] |
 | compact, the glue line only after a fetch | −0.022 [−0.14, 0.09] | 1.22 [1.10, 1.32] |
 
-The glue lines are the cost on either surface; the compact surface is not. Only the arm without them
-passed on both counts, so it is revision 10. A conditional wording was worse, not better.
+The glue lines are the cost on either surface; the compact surface is not. A conditional wording was
+worse, not better.
 
-Still being measured (steward 14:35): one line that keeps the part that helped B16 without the
-testing ("Do not rewrite a module you fetched. If it differs from the task in one case, handle that
-case in your own code around the call."), against revision 10 on B18 and B16; it replaces it only if it
-passes both. If it does not, the national-ID loss is recorded here as the price of revision 10.
+**What the one line is for.** The part of the glue lines that helped B16 was keeping the fetched
+module and adapting around it; the part that cost B18 was testing with the task's examples. Revision
+10 keeps the first alone, after "Do not search again with a broader query.":
+
+> Do not rewrite a module you fetched. If it differs from the task in one case, handle that case in
+> your own code around the call.
+
+Against revision 9 without the glue lines, on the same build (main with the card fix, 47ee1ac3):
+
+| | revision 10 − without the glue lines | interval |
+|---|---|---|
+| B18 S3, 3 runs each, paired by task | +0.078 (0.68 against 0.60) | [+0.02, +0.13] |
+| B18 small-task cost, paired by task, seed and run | 0.90× | [0.82, 1.01] |
+| B16 pass, 10 hard tasks × 15 seeds, paired by task and seed | −0.020 (135 against 138 of 150) | [−0.067, +0.013] |
+| B16 national IDs (bulgarian-egn, czech-birth-number) | 21 against 20 of 30 | |
+
+It passes both by the paired rule (the steward's 14:35 test), so it is revision 10. It is the first
+rules change on #2347 whose S3 gain is outside the noise, from separating what a line asked for rather
+than rewording it. B16's one task that moved is coerce-version (10 against 13 of 15). The national-ID
+tasks stay below revision 9 as merged (37 of 45 there); that difference is the price of dropping the
+testing.
 
 ## Changing this
 
