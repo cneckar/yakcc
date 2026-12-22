@@ -14,7 +14,7 @@
  * Expects `packages/cli` built for publishing (tsup, copy-seed-blocks, sync-publish-assets).
  * Usage: node bench/v0-release-smoke/packed-install.mjs
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -168,6 +168,36 @@ check(
   "uninstall --purge returns the project to its starting tree",
   JSON.stringify(after) === JSON.stringify(before),
   after.filter((p) => !before.includes(p)).join(", "),
+);
+
+// The default is global mode, and `init` says so (the owner's decision of 12-21; the README's
+// first screen repeats it). A second, empty project: nothing seeded, nothing stored, and the
+// commons pointed at a refused port, so the mirror ends at once and nothing leaves the machine.
+const globalProject = join(work, "global-project");
+mkdirSync(globalProject);
+const globalInit = spawnSync(
+  process.execPath,
+  [
+    join(project, "node_modules", "@yakcc", "cli", "dist", "bin.js"),
+    "init",
+    "--ide",
+    "claude-code",
+    "--no-seed",
+  ],
+  {
+    cwd: globalProject,
+    env: { ...env, YAKCC_COMMONS_URL: "http://127.0.0.1:9" },
+    encoding: "utf8",
+  },
+);
+check(
+  "a default init says atoms are sent to the public commons, and how to send nothing",
+  globalInit.status === 0 &&
+    /This project is in global mode\. yakcc will send:/.test(globalInit.stderr) &&
+    /yakcc init --local/.test(globalInit.stderr),
+  globalInit.status === 0
+    ? (globalInit.stderr.split("\n").find((l) => l.includes("global mode")) ?? "no notice")
+    : `exit ${globalInit.status}`,
 );
 
 process.exit(failures.length === 0 ? 0 : 1);
