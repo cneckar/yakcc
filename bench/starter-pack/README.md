@@ -180,7 +180,16 @@ first it fails:
 
 The bar, stated before the final run: **at least 200 roots admitted.**
 
-**Result: 245 admitted, from 39 packages. The bar is met.**
+**Result: not yet measured.** Admission has two more stages than the four above, and the run
+below does not apply them, so its 245 is a count of roots that passed four stages, not of admitted
+roots, and `admitted.json` is not committed until the run with all six:
+
+5. **The differential property exercises the function.** Of the 200 calls, at least 50 reach a
+   result that is not an error and not the same constant for every call. Where arguments drawn
+   from the types do not reach 50, the generator is seeded from the package's own documented
+   examples and test inputs. The count is recorded with the root.
+6. **A typed surface.** No `any`, and no `unknown` narrowed by a cast, on the root's exported
+   parameters or its return; `any` inside the body is counted per root.
 
 | Stage | Roots | Failed here |
 |---|---|---|
@@ -190,7 +199,7 @@ The bar, stated before the final run: **at least 200 roots admitted.**
 | imports | | 4 |
 | strict | | 9 |
 | differential | | 7 |
-| **Admitted** | **245** | |
+| **Passed these four stages** | **245** | |
 
 What stops the rest, by stage:
 

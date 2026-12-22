@@ -301,9 +301,13 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
         }
       }
       // A function its own return expressions reach (recursion), whose return type the checker
-      // cannot infer: its return is annotated `any`, after its parameters' parentheses (the
-      // emitter writes an arrow's parameters in parentheses too).
-      if ((d.getCode() === 7023 || d.getCode() === 7024) && node !== undefined) {
+      // cannot infer, or a generator whose `yield` gives a value it uses (TS7057): its return is
+      // annotated `any`, after its parameters' parentheses (the emitter writes an arrow's
+      // parameters in parentheses too), once however many errors it has.
+      if (
+        (d.getCode() === 7023 || d.getCode() === 7024 || d.getCode() === 7057) &&
+        node !== undefined
+      ) {
         const isFn = (a: Node) =>
           Node.isFunctionDeclaration(a) ||
           Node.isFunctionExpression(a) ||
@@ -315,7 +319,10 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
           fn as unknown as { getReturnTypeNode(): Node | undefined } | undefined
         )?.getReturnTypeNode();
         if (fn !== undefined && close !== undefined && returns === undefined) {
-          edits.push({ pos: close.getEnd(), text: ": any" });
+          if (!signed.has(close.getEnd())) {
+            signed.add(close.getEnd());
+            edits.push({ pos: close.getEnd(), text: ": any" });
+          }
           continue;
         }
       }
@@ -449,6 +456,33 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
           continue;
         }
         if (object !== undefined && !/ as any\)$/.test(object.getText())) {
+          edits.push({
+            pos: object.getStart(),
+            end: object.getEnd(),
+            text: `(${object.getText()} as any)`,
+          });
+          continue;
+        }
+      }
+      // A host's member of a language global (`Error.captureStackTrace`, V8's), which the
+      // language's types do not declare: the global is read `as any`.
+      if ((d.getCode() === 2339 || d.getCode() === 2551) && node !== undefined) {
+        const access = Node.isPropertyAccessExpression(node) ? node : node.getParent();
+        const object = Node.isPropertyAccessExpression(access) ? access.getExpression() : undefined;
+        const global =
+          object !== undefined &&
+          Node.isIdentifier(object) &&
+          object.getText() in ECMASCRIPT.primitives &&
+          (object
+            .getSymbol()
+            ?.getDeclarations()
+            .every(
+              (decl) =>
+                decl.getSourceFile().isFromExternalLibrary() ||
+                decl.getSourceFile().isDeclarationFile(),
+            ) ??
+            false);
+        if (global && object !== undefined) {
           edits.push({
             pos: object.getStart(),
             end: object.getEnd(),
