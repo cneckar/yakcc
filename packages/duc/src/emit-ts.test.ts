@@ -252,5 +252,8 @@ describe("parameters by their contract's names (#2348)", () => {
     });
     expect(named).toContain("f(state: unknown, now: number): unknown");
     expect(named).not.toContain("V7State");
+    // `{}` says nothing (a declaration's `string[]` the contract could not write): not known.
+    const empty = emitTypeScript(h, { inputs: ["{}", "number"], names: ["state", "now"] });
+    expect(empty).toContain("f(state: unknown, now: number)");
   });
 });

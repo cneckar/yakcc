@@ -170,10 +170,32 @@ function untypedDeclaration(node: Node): Node | undefined {
  * later value need not share.
  */
 function assignedDeclaration(code: number, node: Node): Node | undefined {
+  // A spread of a value not known to be an object (TS2698): the value's untyped declaration.
+  if (code === 2698) {
+    const spread =
+      Node.isSpreadAssignment(node) || Node.isSpreadElement(node)
+        ? node
+        : node.getFirstAncestor((a) => Node.isSpreadAssignment(a) || Node.isSpreadElement(a));
+    return spread === undefined
+      ? undefined
+      : untypedDeclaration((spread as import("ts-morph").SpreadAssignment).getExpression());
+  }
   if (code !== 2322) return undefined;
+  // The error on the `return` itself: what it returns.
+  const returned = Node.isReturnStatement(node)
+    ? node
+    : Node.isReturnStatement(node.getParent())
+      ? (node.getParent() as import("ts-morph").ReturnStatement)
+      : undefined;
+  const value = returned?.getExpression();
+  if (value !== undefined) return untypedDeclaration(value);
   for (let n: Node | undefined = node; n !== undefined; n = n.getParent()) {
-    if (Node.isStatement(n) || Node.isFunctionLikeDeclaration(n)) return undefined;
     const parent = n.getParent();
+    // A value returned that the function's declared return type does not admit: a join's
+    // variable (`let v$; if (c) v$ = a; else v$ = b; return v$;`) the checker thinks may be unset.
+    if (Node.isReturnStatement(parent) && parent.getExpression() === n)
+      return untypedDeclaration(n);
+    if (Node.isStatement(n) || Node.isFunctionLikeDeclaration(n)) return undefined;
     if (
       Node.isBinaryExpression(parent) &&
       parent.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&

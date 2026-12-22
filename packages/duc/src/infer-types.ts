@@ -181,7 +181,7 @@ export function typeToTypeScript(t: DucType): string {
 /**
  * The type a contract names, written where nothing else is declared (#2348): a name the package's
  * declaration gives (`V7State`, an interface) is not in the emitted text, so it is written
- * `unknown`; the language's own types are written as they are. Where the parameter has a default
+ * `unknown`, as is `{}`, which says nothing; the language's own types are written as they are. Where the parameter has a default
  * of `undefined` (an optional parameter, which keeps the function's arity), `undefined` joins the
  * type, as `tsc --strict` needs.
  */
@@ -193,10 +193,13 @@ export function declaredTypeScript(text: string, defaulted = false): string {
       case "tuple":
         return { k: "tuple", items: t.items.map(own) };
       case "object":
-        return {
-          k: "object",
-          fields: Object.fromEntries(Object.entries(t.fields).map(([k, v]) => [k, own(v)])),
-        };
+        // `{}` says nothing a value must have, and admits almost anything: it is not known.
+        return Object.keys(t.fields).length === 0
+          ? UNKNOWN_TYPE
+          : {
+              k: "object",
+              fields: Object.fromEntries(Object.entries(t.fields).map(([k, v]) => [k, own(v)])),
+            };
       case "fn":
         return { k: "fn", params: t.params.map(own), result: own(t.result) };
       case "union":
