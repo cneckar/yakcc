@@ -11,7 +11,7 @@
  *   candidate its signature, what it touches, its property-test status and how it did on the
  *   examples, and one decision. This tool is find_modules' search and decision underneath, with:
  *   - a compact text answer, one short card per candidate (aim: ≤ 60 tokens a card);
- *   - a hard time budget on running (YAKCC_LOOKUP_BUDGET_MS, default 4000): candidates are run
+ *   - a hard time budget on running (YAKCC_LOOKUP_BUDGET_MS, default 3500): candidates are run
  *     in rank order until it runs out, the rest listed as `not run`, never as failed; a "none"
  *     with unrun candidates is not a none (it reads `unread`);
  *   - a fast arm (YAKCC_LOOKUP_MODE=fast, the steward's measured alternative): retrieval and the
@@ -33,8 +33,13 @@ import {
 } from "./modules.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
-/** The running budget, in milliseconds, unless YAKCC_LOOKUP_BUDGET_MS says otherwise. */
-export const LOOKUP_BUDGET_MS = 4_000;
+/**
+ * The running budget, in milliseconds, unless YAKCC_LOOKUP_BUDGET_MS says otherwise. 3.5 s, not
+ * 4, so the 5 s bar has headroom: main's p95 sat at 4.6-4.9 s on CI with 4 s (the steward, #1667
+ * 12-22 03:30; measured on #2346: on the 25k seed 0.5 s more ran about one more candidate a call
+ * and decided none).
+ */
+export const LOOKUP_BUDGET_MS = 3_500;
 
 /** The longest a card's one-line description is, in characters. */
 const SAYS_CHARS = 140;
