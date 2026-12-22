@@ -654,9 +654,14 @@ publishes it:
    - every catalogued root's package is one `list.json` took, at the version it pinned;
    - the file is at most 64 MB, since `init` downloads it.
 3. The registry is published Brotli-compressed under an immutable release,
-   `starter-pack-<date>-<run id>`, with both sha256s. `packages/cli/src/seed-asset.ts` then pins
-   that tag. The pin changes only after `init`'s 90 s bar and the first-lookup bar have been
-   measured on the pack.
+   `starter-pack-<date>-<commit>`, with both sha256s. `packages/cli/src/seed-asset.ts` then pins
+   that tag. The pin changes only in a reviewed pull request, after `init`'s 90 s bar and the
+   first-lookup bar have been measured on the pack.
+
+The `starter-seed` workflow runs on each push to `main` that changes `admitted.json`,
+`build-seed.mjs` or the workflow, and on demand. So every admission rerun publishes its pack and
+no re-pin waits on a person (the steward, cneckar/yakcc#1667 12-22 14:35). It never moves the pin
+itself.
 
 ```bash
 pnpm -r build && node bench/starter-pack/build-seed.mjs seed.sqlite && node bench/starter-pack/check-seed.mjs seed.sqlite

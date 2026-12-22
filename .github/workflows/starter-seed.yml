@@ -8,16 +8,30 @@
 # This job builds the pack's registry from bench/starter-pack/build-seed.mjs (the recipe, owned
 # with track C), checks it with bench/starter-pack/check-seed.mjs (a non-empty catalog, only
 # packages list.json took at their pinned versions, a size `init` can download), and publishes
-# an immutable release `starter-pack-<YYYY-MM-DD>-<run id>`: the registry Brotli-compressed, the
+# an immutable release `starter-pack-<YYYY-MM-DD>-<commit>`: the registry Brotli-compressed, the
 # sha256 of the uncompressed file, and SHA256SUMS. A seed pins one by tag and both sha256s
 # (packages/cli/src/seed-asset.ts). Nothing prunes this prefix.
-# Properties: on demand only; airgapped (the pack is shaved from pinned tarballs and publishes
-# nothing to the commons); blocks nothing.
+# Properties: runs on a push to main that changes the pack (admitted.json), its recipe
+# (build-seed.mjs) or this workflow, and on demand; airgapped (the pack is shaved from pinned
+# tarballs and publishes nothing to the commons); blocks nothing.
+# Amended 2026-12-22 (the steward, #1667 14:35): it was on demand only, and a pin that needs a
+# person to press a button is a release step that stalls (the seed switch waited on one: agents
+# cannot dispatch a workflow). Conditions: the release is immutable and named for the commit it is
+# built from (a second run on the same commit fails at `gh release create`, it overwrites nothing);
+# it builds with the refusing recipe (build-seed.mjs refuses a root whose lock does not hold, and
+# then nothing is published); and it never changes the pin: SEED_ASSET moves only in a reviewed
+# pull request.
 
 name: starter-seed
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - bench/starter-pack/admitted.json
+      - bench/starter-pack/build-seed.mjs
+      - .github/workflows/starter-seed.yml
 
 concurrency:
   group: starter-seed
@@ -33,7 +47,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          # The commit that triggered the run (on demand: main's head), which the tag names.
+          ref: ${{ github.sha }}
 
       # pnpm/action-setup@v4 with NO `with: version:` (DEC-CI-OFFLINE-004).
       - uses: pnpm/action-setup@v4
@@ -71,7 +86,7 @@ jobs:
           '
           sha256sum dist-seed/registry.sqlite | cut -d' ' -f1 > dist-seed/yakcc.registry.sqlite.sha256
           (cd dist-seed && sha256sum yakcc.registry.sqlite.br > SHA256SUMS)
-          echo "tag=starter-pack-$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+          echo "tag=starter-pack-$(date -u +%Y-%m-%d)-$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
           {
             echo "compressed sha256: $(cut -d' ' -f1 dist-seed/SHA256SUMS)"
             echo "sqlite sha256: $(cat dist-seed/yakcc.registry.sqlite.sha256)"
