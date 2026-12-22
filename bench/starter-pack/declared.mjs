@@ -17,7 +17,7 @@
 //   [--list list.json] [--emit-check emit-check.json] [--admitted admitted.json]
 //   (<dir> as emit-check.mjs's: `pkgs/<name>@<version>/x`, `types/`.)
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { createRequire, isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -32,7 +32,7 @@ const { moduleImplementations } = await import(
 const { requireClosure } = await import(
   pathToFileURL(join(REPO, "bench", "B10-import-replacement", "harness", "shave-emit.mjs")).href
 );
-const { ambientOf, entryOf } = await import(pathToFileURL(join(HERE, "ambient.mjs")).href);
+const { ambientOf, entryOf, reachOf } = await import(pathToFileURL(join(HERE, "ambient.mjs")).href);
 const { values } = parseArgs({
   options: {
     work: { type: "string" },
@@ -211,13 +211,61 @@ function statementsOf(name, root) {
     source: readFileSync(path, "utf8"),
   }));
   const { byId, why } = ambientOf(moduleImplementations(name, sources, root, { split: true }));
+  const reach = reachOf(byId);
   const out = new Map();
   for (const [id, mod] of byId)
     out.set(
       id.slice(name.length + 1),
-      (mod.statements ?? []).map((st) => ({ declares: st.declares ?? [], why: why.get(st) })),
+      (mod.statements ?? []).map((st) => ({
+        declares: st.declares ?? [],
+        why: why.get(st),
+        reaches: [...(reach.get(st) ?? [])].sort(),
+      })),
     );
   return out;
+}
+
+/**
+ * The groups of what an impure function reaches (the steward's question of 06:55 UTC 12-22 on
+ * #2348), most severe last: each reach is put in one, and a function in the most severe it reaches.
+ */
+const GROUPS = [
+  "(i) a deterministic standard global",
+  "(ii) Date, as arithmetic on a value passed in",
+  "(iii) the clock or randomness",
+  "(iv) Node-only API",
+  "(v) the file system, network, environment or process",
+  "(vi) ambient mutation: a module binding another statement reassigns",
+  "(vii) other: dynamic code, a name nothing declares, a package outside it",
+];
+const STANDARD =
+  /^(?:TextEncoder|TextDecoder|URL|URLSearchParams|atob|btoa|Intl|structuredClone)(?:\.|$)/;
+const CLOCK =
+  /^(?:Date \(clock\)|Math\.random|crypto\.(?:getRandomValues|randomUUID)|performance|setTimeout|setInterval|setImmediate|clearTimeout|clearInterval|queueMicrotask)(?:\.|$)/;
+const OUTSIDE =
+  /^(?:fs|fs\/promises|net|http|https|http2|child_process|os|dgram|dns|tls|worker_threads|cluster|readline|tty|v8|vm|inspector|perf_hooks)$/;
+const HOST =
+  /^(?:process|console|fetch|XMLHttpRequest|WebSocket|localStorage|document|window|navigator)(?:\.|$)/;
+/** The group of one reach. */
+function groupOfReach(r) {
+  if (STANDARD.test(r)) return 0;
+  if (r === "Date") return 1;
+  if (CLOCK.test(r)) return 2;
+  if (r === "Date (local time)") return 4;
+  if (HOST.test(r)) return 4;
+  if (r.startsWith("reassigned binding ")) return 5;
+  if (/^(?:Buffer|crypto)(?:\.|$)/.test(r)) return 3;
+  const required = /^requires (?:node:)?(.+)$/.exec(r);
+  if (required !== null && isBuiltin(required[1])) return OUTSIDE.test(required[1]) ? 4 : 3;
+  return 6;
+}
+/** The groups by severity, least first: the file system, network and process last. */
+const SEVERITY = [0, 1, 2, 3, 5, 6, 4];
+/** The most severe group of what a function reaches. */
+function groupOf(reaches) {
+  const gs = (reaches ?? []).map(groupOfReach);
+  if (gs.length === 0) return GROUPS[6];
+  return GROUPS[gs.reduce((a, b) => (SEVERITY.indexOf(b) > SEVERITY.indexOf(a) ? b : a))];
 }
 
 /** Why a declared function has no pure root: its statement's impurity, or no statement. */
@@ -226,7 +274,12 @@ function noPureRoot(statements, jsFile, declaredName) {
   for (const f of files) {
     const st = statements.get(f)?.find((x) => x.declares.includes(declaredName));
     if (st !== undefined && st.why !== undefined)
-      return { stage: "no pure root: impure", why: st.why };
+      return {
+        stage: "no pure root: impure",
+        why: st.why,
+        reaches: st.reaches,
+        group: groupOf(st.reaches),
+      };
     if (st !== undefined)
       return {
         stage: "no pure root: not a top-level declaration",
@@ -357,6 +410,7 @@ const overall = {
   declared: 0,
   stoppedAt: {},
   impure: {},
+  reach: {},
 };
 for (const s of ORDER) overall.stoppedAt[s] = 0;
 for (const r of packages) {
@@ -364,8 +418,10 @@ for (const r of packages) {
   overall.declared += r.declared;
   for (const f of r.functions ?? []) {
     overall.stoppedAt[f.stage]++;
-    if (f.why !== undefined && f.stage === "no pure root: impure")
+    if (f.why !== undefined && f.stage === "no pure root: impure") {
       overall.impure[f.why] = (overall.impure[f.why] ?? 0) + 1;
+      overall.reach[f.group] = (overall.reach[f.group] ?? 0) + 1;
+    }
   }
 }
 overall.helperRoots = packages.reduce((n, r) => n + (r.helpers ?? 0), 0);

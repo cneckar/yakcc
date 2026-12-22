@@ -178,6 +178,9 @@ export function ambientOf(modules) {
             if (reason !== undefined) break;
             continue;
           }
+          // A deterministic standard global, or `Date` on a value passed in, is admitted with its
+          // reach on the card (the steward's ruling of 07:35 UTC 12-22 on #2348): not a reason.
+          if (free.primitive.has(name) && usesOf(name, st.graph) !== undefined) continue;
           reason = free.primitive.has(name)
             ? primitiveWhy(name, members)
             : `reads ${name}, a name nothing in the package declares`;
@@ -221,4 +224,148 @@ export function entryOf(root) {
   for (const c of [base, `${base}.js`, `${base}.cjs`, `${base}.mjs`, join(base, "index.js")])
     if (existsSync(c) && statSync(c).isFile()) return relative(root, c);
   return undefined;
+}
+
+/**
+ * The globals a function may read and still be admitted, with the reach written on its card (the
+ * steward's ruling of 07:35 UTC 12-22 on #2348): a deterministic standard global present in Node
+ * and browsers, and `Date` as arithmetic on a value passed in.
+ */
+const STANDARD_GLOBALS = new Set([
+  "TextEncoder",
+  "TextDecoder",
+  "URL",
+  "URLSearchParams",
+  "atob",
+  "btoa",
+  "structuredClone",
+]);
+/** The members of a date that read the host's time zone or locale. */
+const LOCAL_TIME =
+  /^(?:get|set)(?:FullYear|Month|Date|Day|Hours|Minutes|Seconds|Milliseconds)$|^getTimezoneOffset$|^to(?:Date|Time|Locale\w*)String$|^getYear$/;
+
+/**
+ * What a statement's read of the global `name` is written as on its card (`TextEncoder`, `Date on
+ * its argument`), or undefined when the read is not one admitted with its reach: `Date` that reads
+ * the clock (`new Date()`, `Date.now()`) or the host's time zone (`getHours`, `toLocaleString`).
+ */
+export function usesOf(name, g) {
+  if (STANDARD_GLOBALS.has(name)) return name;
+  if (name !== "Date") return undefined;
+  if (clockReads(g)) return undefined;
+  for (const n of allNodes(g)) {
+    const m = n.kind === "op" ? /^\??\.([\w$]+)$/.exec(n.label ?? "") : null;
+    if (m !== null && LOCAL_TIME.test(m[1])) return undefined;
+  }
+  return "Date on its argument";
+}
+
+/** The `new` expressions of a graph that construct `Date` with no argument: a read of the clock. */
+function clockReads(g) {
+  const dates = new Set();
+  for (const n of allNodes(g))
+    if (n.kind === "diamond-source" && n.diamond?.symbol === "Date") dates.add(n.outputs[0]);
+  let clock = false;
+  for (const n of allNodes(g)) {
+    if (n.label === "NewExpression" && n.inputs.length === 1 && dates.has(n.inputs[0]))
+      clock = true;
+    if (n.label === ".now" && dates.has(n.inputs[0])) clock = true;
+  }
+  return clock;
+}
+
+/**
+ * Everything each statement reaches, not only the first cause ambientOf keeps: the host globals it
+ * reads (with the members read off them), the modules outside the package it requires, the module
+ * bindings it reads that another statement reassigns, and the names nothing declares, through the
+ * bindings, exports and package modules it reads, as ambientOf follows them. `Date` is split into
+ * `Date (clock)`, a `new Date()` or `Date.now()`, and `Date`, arithmetic on a value passed in.
+ */
+export function reachOf(byId) {
+  const reach = new Map();
+  const deps = new Map();
+  for (const [, mod] of byId) {
+    if (mod.statements === undefined) continue;
+    for (const st of mod.statements) {
+      const own = new Set();
+      const on = [];
+      const free = freeNames(st.graph);
+      const moduleDeps = (id) => {
+        const m = byId.get(id);
+        if (m === undefined) own.add(`module ${id} (not shaved)`);
+        else if (m.statements === undefined) own.add(`module ${id} (stored whole)`);
+        else on.push(...m.statements);
+      };
+      for (const [name, members] of free.names) {
+        if (MODULE.has(name)) {
+          for (const m of name === "exports" ? members : [])
+            on.push(
+              ...mod.statements.filter((o) => o.declares.includes(m) || writesExport(o.graph, m)),
+            );
+          continue;
+        }
+        if (name === "require") {
+          for (const spec of st.runs ?? []) {
+            const id = mod.record.requires?.[spec];
+            if (id === undefined) own.add(`requires ${spec}`);
+            else moduleDeps(id);
+          }
+          continue;
+        }
+        const decl = mod.statements.find((d) => d.declares.includes(name));
+        if (decl !== undefined) {
+          if (mod.statements.some((o) => o !== decl && rebinds(o.graph, name)))
+            own.add(`reassigned binding ${name}`);
+          on.push(decl);
+          continue;
+        }
+        const imported = (mod.record.imports ?? []).find((im) => im.local === name);
+        if (imported !== undefined) {
+          moduleDeps(imported.from ?? imported.module);
+          continue;
+        }
+        if (!free.primitive.has(name)) {
+          own.add(`undeclared ${name}`);
+          continue;
+        }
+        if (name === "Date") {
+          own.add(
+            clockReads(st.graph)
+              ? "Date (clock)"
+              : usesOf(name, st.graph)
+                ? "Date"
+                : "Date (local time)",
+          );
+          continue;
+        }
+        // The global object: a member read off it is the global of that name; read whole, it is
+        // the global object (feature detection, `typeof window`).
+        if (["globalThis", "global", "self", "window"].includes(name)) {
+          const ms = [...members].filter((m) => !/[^\w$]/.test(m));
+          for (const m of ms) if (primitiveWhy(m, []) !== undefined) own.add(m);
+          if (ms.length === 0) own.add("the global object");
+          continue;
+        }
+        // A host global by the members read off it; a language global by its ambient members.
+        const ms = [...members].filter((m) => !/[^\w$]/.test(m) && primitiveWhy(name, [m]));
+        for (const m of ms) own.add(`${name}.${m}`);
+        if (ms.length === 0 && primitiveWhy(name, []) !== undefined) own.add(name);
+      }
+      reach.set(st, own);
+      deps.set(st, on);
+    }
+  }
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [st, on] of deps) {
+      const own = reach.get(st);
+      for (const d of on)
+        for (const r of reach.get(d) ?? [])
+          if (!own.has(r)) {
+            own.add(r);
+            changed = true;
+          }
+    }
+  }
+  return reach;
 }
