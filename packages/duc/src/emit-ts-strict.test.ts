@@ -104,6 +104,9 @@ describe("strictTypeScript (#2348)", () => {
       "function f(s) { return /[\\p{L}--[a-z]]/v.test(s); }\n",
       // A private member set on what `super()` returns.
       "function f() { class B {} class C extends B { #m = 1; constructor() { const v = super(); v.#m = 2; } } return new C(); }\n",
+      // A member a host gives a language global, and the value of a `yield`.
+      "function f(e) { if (Error.captureStackTrace) Error.captureStackTrace(e, f); return e; }\n",
+      "function f(x) { function* g() { const v = yield x; const w = yield v; return w; } return g(); }\n",
       // A web global Node gives too.
       "function f() { return typeof navigator !== 'undefined' && navigator.platform; }\n",
     ]) {
