@@ -238,14 +238,25 @@ function escapes(id: ts.Identifier): boolean {
   return true;
 }
 
-/** A name's kind in a scope that declares it: made or a function only if every declaration is. */
-function kindIn(scope: Scope, name: string): Kind | undefined {
+/**
+ * A name's kind in a scope that declares it: made or a function only if every declaration is. Where
+ * the code can freeze (`freezes`), an object it made counts only if it never escapes (#2348).
+ */
+function kindIn(scope: Scope, name: string, freezes = true): Kind | undefined {
   const kinds = scope.declared.get(name);
   if (kinds === undefined) return undefined;
   if (scope.assigned.has(name) || kinds.size !== 1) return "other";
   const kind = [...kinds][0];
-  // An object it made that may be frozen elsewhere is not shown writable (#2348).
-  return kind === "made" && scope.escaped.has(name) ? "other" : kind;
+  return kind === "made" && freezes && scope.escaped.has(name) ? "other" : kind;
+}
+
+/**
+ * Whether a text can freeze an object: it names `freeze`, `seal` or `preventExtensions` (#2348). The
+ * steward's rule: "never frozen by the module", checked from its own source. Where nothing can, a
+ * made object is writable wherever it goes; where something can, only one that never escapes is.
+ */
+function canFreeze(text: string): boolean {
+  return /\b(?:freeze|seal|preventExtensions)\b/.test(text);
 }
 
 /** The module an atom stands in: its top level's bindings, for an atom that is a piece of it. */
@@ -256,6 +267,8 @@ export interface SloppyContext {
   readonly made: ReadonlySet<string>;
   /** Its top-level names bound to a function, never rebound. */
   readonly functions: ReadonlySet<string>;
+  /** Whether the module's text can freeze an object (#2348). */
+  readonly freezes?: boolean;
 }
 
 /** Every name a text declares, at any depth. */
@@ -292,14 +305,15 @@ export function sloppyContextOf(moduleText: string): SloppyContext {
     ts.ScriptKind.JS,
   );
   const top = scopeOf(sf);
+  const freezes = canFreeze(moduleText);
   const made = new Set<string>();
   const functions = new Set<string>();
   for (const name of top.declared.keys()) {
-    const k = kindIn(top, name);
+    const k = kindIn(top, name, freezes);
     if (k === "made") made.add(name);
     if (k === "fn") functions.add(name);
   }
-  return { names: allDeclared(sf), made, functions };
+  return { names: allDeclared(sf), made, functions, freezes };
 }
 
 /**
@@ -368,6 +382,7 @@ export function sloppyReason(
     context instanceof Set
       ? { names: context, made: new Set(), functions: new Set() }
       : (context as SloppyContext);
+  const freezes = ctx.freezes === true || canFreeze(source);
   // Every name the atom or its module declares anywhere: an assignment to any other is to an
   // undeclared name. Shadowing aside, this errs towards calling a write declared.
   // CommonJS's wrapper declares the module's `exports`, `module`, `require`, `__filename` and
@@ -386,7 +401,7 @@ export function sloppyReason(
   const kindAt = (name: string, at: ts.Node): Kind | undefined => {
     for (let a: ts.Node | undefined = at; a !== undefined; a = a.parent)
       if (isScope(a)) {
-        const k = kindIn(scope(a), name);
+        const k = kindIn(scope(a), name, freezes);
         if (k !== undefined) return k;
       }
     if (name === "exports" || name === "module") return "made";
