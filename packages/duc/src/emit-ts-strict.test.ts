@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
+import { graphIdentity } from "./canonical.js";
 import { StrictTypeScriptError, strictDiagnostics, strictTypeScript } from "./emit-ts-strict.js";
+import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 import { packGraph } from "./store.js";
 
@@ -80,6 +82,31 @@ describe("strictTypeScript (#2348)", () => {
     const out = strictTypeScript(text);
     expect(errors(out)).toEqual([]);
     expect(out).toContain("(Object.getOwnPropertyDescriptor(p, k) as any).get");
+  });
+
+  it("writes a short circuit its source wrote as one, so the checker narrows through it", () => {
+    // bytes' `format`: `options && options.decimalPlaces !== undefined`, written as an if that
+    // assigns a name, left `options.decimalPlaces` possibly undefined against its declaration.
+    const source = [
+      "export function places(options: any): any {",
+      "  const p = options && options.decimalPlaces !== undefined ? options.decimalPlaces : 2;",
+      "  const sep = (options && options.unitSeparator) || '';",
+      "  return [p, sep];",
+      "}",
+      "",
+    ].join("\n");
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+    expect(code).toMatch(/const \$v\d+ = \$v0 && \(undefined !== \$v0\.decimalPlaces\);/);
+    expect(code).toMatch(/const \$v\d+ = \$v0 && \$v0\.unitSeparator;/);
+    expect(code).not.toContain("if (");
+    // Its parameter typed as a declaration types it: the reads check.
+    const typed = code.replace(
+      "function f($v0)",
+      "function f($v0: { decimalPlaces?: number; unitSeparator?: string } | undefined)",
+    );
+    expect(errors(typed)).toEqual([]);
   });
 
   it("leaves text the checker accepts unchanged", () => {
