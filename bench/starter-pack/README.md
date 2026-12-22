@@ -728,7 +728,7 @@ ts --strict`) and measures the text with TypeScript's parser.
 
 | Bar | What is counted |
 |---|---|
-| Surface | the exported function declaration has the declared signature that admitted it (`admitted.json`'s `surface`): its names, its types, its return; no `any` or `unknown` on it |
+| Surface | the exported function (a declaration, or a top-level `const` of an arrow or function expression) has the declared signature that admitted it (`admitted.json`'s `surface`): its names, its types, its return; no `any` or `unknown` on it |
 | Names | `$`-prefixed parameters: none; `$`-prefixed locals: at most 10% of the file's locals |
 | Structure | empty blocks (not function bodies), `(0 as any, …)`, parenthesised bare literals, `new RegExp` of literal strings, `else { if … }` where the chain is `else if`: none of each |
 | Scaffolding | files with a module-replay wrapper (`module_<hash>`), issue numbers in comments outside the header: none |
@@ -788,6 +788,29 @@ The `(0 as any, …)` count did not grow: the measure counts an `as` of a number
 `((0) as any, f)`, whose operand was a parenthesised number. The 185 empty blocks left are all
 `if (c) {} else { … }`: an arm of several statements. Writing `if (!c)` there is another graph
 (a `!`), so it waits on the lifter.
+
+**After the contract's names on a bound root, `const` functions for statements that bind one,
+regular expressions as literals, `else if`, and literal arms (#2348, item 3):** the same 105 and
+seed (`readable.json` holds this run).
+
+| Bar | Item 2 | Now | Bar |
+|---|---:|---:|---:|
+| Surface: not a function | 24 | 9 | 0 |
+| Surface: `any`/`unknown` | 81 | 96 | 0 |
+| `$`-prefixed parameters | 1,170 | 1,141 | 0 |
+| `$`-prefixed locals | 11,712 of 12,432 | 11,498 of 12,218 | 10% per file |
+| `new RegExp` of literals | 182 | 11 | 0 |
+| `else { if … }` | 29 | 0 | 0 |
+| Size: emitted lines, median ratio | 23,410, 2.51 | 22,924, 2.49 | 1.5 |
+
+Fifteen of the 24 exports that were key-named functions (`({ "sha1": (b) => … })["sha1"]`) are
+`const sha1 = (bytes: unknown): unknown => …` now, and so are the module's other statements of that
+shape. Each statement rewrite is kept only where its text lifts to the graph of the statement as
+emitted: of 155 across the 105 emits, 73 lift to the stored graph itself, 80 to the graph of the
+text they replace (where the shave typed the stored graph, so no untyped text lifts to it), and 2
+were refused and are written as before. The 9 left are modules still written as blocks (their
+exports are read from the module object) and one whose declared signature has no parameter where
+the function has one. The `any`/`unknown` surface waits on lane:core's typed contracts.
 
 The ten worst by size, first measured:
 

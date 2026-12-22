@@ -97,7 +97,7 @@ const norm = (s) => s.replace(/\s+/g, " ").trim();
 export function measure(ts, text, name, signature) {
   const sf = ts.createSourceFile("closure.ts", text, ts.ScriptTarget.ES2022, true);
   const m = {
-    surface: "not a function declaration",
+    surface: "not a function",
     params: 0,
     dollarParams: 0,
     locals: 0,
@@ -160,6 +160,19 @@ export function measure(ts, text, name, signature) {
     }
     if (ts.isFunctionDeclaration(node) && node.name?.text === name && exported === undefined)
       exported = node;
+    // Or a const of a function (`const pad = (s: string, n: number): string => ..`), which the
+    // steward's 18:35 ruling allows where the graph is the same.
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === name &&
+      exported === undefined &&
+      ts.isVariableStatement(node.parent?.parent) &&
+      ts.isSourceFile(node.parent.parent.parent) &&
+      node.initializer !== undefined &&
+      (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
+    )
+      exported = node.initializer;
     ts.forEachChild(node, visit);
   };
   visit(sf);

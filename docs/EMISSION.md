@@ -336,7 +336,7 @@ What works today:
   any module of the closure reads its CommonJS `module`, `exports` or `require` (TypeScript's
   CommonJS output does), runs only when a function first reads it, holds a name in a cell (one a
   function writes after it is exported), or declares a name another module or atom of the file
-  declares or reads free. The flat text lifts to the same graph. A root its module declares is written with its contract's parameter names and types, as it is when emitted on its own (#2348); names do not feed the graph. A lifted `try` is written there as a `try`
+  declares or reads free. The flat text lifts to the same graph. A root its module declares is written with its contract's parameter names and types, as it is when emitted on its own (#2348); names do not feed the graph. A statement that binds a name to a function (`let X; { X = ({ "X": (a) => … })["X"]; }`) is written as that binding, `const X = (a) => …;` (`let` where another statement writes it), with the root's names and types where it is one; the rewrite is kept only where it lifts to the graph the statement as emitted does. A lifted `try` is written there as a `try`
   statement, not as closures passed to `__yakccTry` (the default `emitTypeScript` keeps the
   round-trip form). A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript

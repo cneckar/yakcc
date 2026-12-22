@@ -532,3 +532,44 @@ describe("emitClosure ts: a root its module declares takes its contract's names 
     expect([m.strip("a+b"), m.strip("ab")]).toEqual(["a!", "ab"]);
   });
 });
+
+describe("emitClosure ts: a statement binding a function is written as that binding (#2348)", () => {
+  it("writes `const pad = (..) => ..` with the root's names, not a key-named function, and lifts the same", async () => {
+    const statement = "void 0;\nconst pad = (s, n) => s.padStart(n, '.');\nexport { pad };";
+    const parts = [{ kind: "statement" as const, declares: ["pad"], graph: liftAtom(statement) }];
+    const closure: GraphClosure = {
+      atoms: [
+        {
+          name: "module_000000000002",
+          graph: parts[0].graph,
+          module: { id: "pkg@1.0.0/pad.js", requires: {} },
+          parts,
+        },
+        {
+          name: "pad",
+          graph: liftAtom("const pad = (s, n) => s.padStart(n, '.');"),
+          signature: {
+            inputs: ["unknown", "unknown"],
+            output: "unknown",
+            names: ["text", "width"],
+          },
+          binding: { module: "module_000000000002", name: "pad" },
+        },
+      ],
+      exports: ["pad"],
+    };
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    expect(text).not.toContain('["pad"]');
+    expect(text).toMatch(/^const pad = \(text: unknown, width: unknown\): unknown => \{$/m);
+    const own = /^void 0;\nconst pad = [\s\S]*?^};$/m.exec(text)?.[0] as string;
+    expect(graphIdentity(liftAtom(`${own}\nexport { pad };`)), text).toBe(
+      graphIdentity(parts[0].graph),
+    );
+    const file = join(work, "bound-statement.ts");
+    writeFileSync(file, text);
+    const m = (await import(pathToFileURL(file).href)) as {
+      pad: (s: string, n: number) => string;
+    };
+    expect(m.pad("ab", 4)).toBe("..ab");
+  });
+});
