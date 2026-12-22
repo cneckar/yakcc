@@ -34,6 +34,9 @@ seed from `--seed-file`; once `init` is done, the agent's lookups need no networ
 
 ### What this release does, and does not do yet
 
+**Each claim this release makes, its bar and its latest result, misses included:**
+[yakcc.com/benchmarks](https://yakcc.com/benchmarks), generated from the measurements.
+
 **Works, and is gated** ([bench/ship-gate](bench/ship-gate/README.md)):
 `init` on macOS, Linux and Windows; lookup and fetch through MCP; shaving TypeScript and
 JavaScript; emitting a root as one TypeScript module with its provenance; mirroring the public

@@ -1,477 +1,113 @@
 ---
 /**
- * benchmarks.astro — outcome-oriented narrative for external audience
+ * benchmarks.astro: the current numbers (#2346, track A item 3).
  *
- * Replaces the prior internal-codename grid (B1, B2, …) with sections framed
- * around the real problems yakcc solves. Per operator dispatch 2026-05-31:
+ * One row per claim the release makes (the exit criteria of #2345): the bar, the latest result,
+ * its date and its source, misses included. The rows are generated at build time by
+ * scripts/current-numbers.mjs from committed results files and the latest runs on main of the CI
+ * jobs that measure them, so the page cannot drift from what is measured. Nothing on it is typed
+ * in as a result.
  *
- *   "This is for an audience that has no idea about the internals of the
- *   project. The internal names of the benchmarks mean nothing to this
- *   audience, don't use that. Instead this should be formatted as sections
- *   that call out specific problems with AI generated code and traditional
- *   dev process, and then show what a bunch of things look like before and
- *   after using the yakcc paradigm."
- *
- * @decision DEC-WEBSITE-BENCH-PAGE-NARRATIVE-001
- * Title: /benchmarks page organized by property/problem, not by internal codename
- * Status: accepted (2026-05-31)
- * Rationale: External audience doesn't know B1..B10. They know "is my supply
- * chain safe?", "is this AI-generated code auditable?", "does this save tokens?"
- * Each section gets a problem statement, a yakcc claim, and a real-data SVG.
- * Internal-codename grid moves to "raw results" footer for credibility / drill-down.
- *
- * Honest measurement (DEC-BENCH-METHODOLOGY-NEVER-SYNTHETIC-001): every section
- * cites real bench data; in-flight / pending results shown as such.
- *
- * Dogfood (DEC-WEBSITE-DOGFOOD-001): no runtime JS introduced. SVGs are static.
+ * It replaces the page of benchmark charts and narrative sections, whose figures came from
+ * benchmarks that were retired or replaced and which no current gate backs.
  */
 import BaseLayout from "../layouts/BaseLayout.astro";
-import benchmarks from "../data/benchmarks.json";
+import numbers from "../data/numbers.json";
 
-type Bench = {
-  slug: string;
-  name: string;
-  status: string;
-  caption: string;
-  metric: string | null;
-  svgPath: string;
-  hasData: boolean;
+type Row = {
+  criterion: string;
+  claim: string;
+  bar: string;
+  state: string;
+  result: string;
+  date?: string;
+  source?: { label: string; url: string };
 };
-const rawBenches = benchmarks as Bench[];
-
-interface Section {
-  id: string;
-  title: string;
-  problem: string;
-  yakccClaim: string;
-  evidence: string;
-  svg: string;
-  alt: string;
-  /** Optional in-flight banner with link to a tracking issue. */
-  inFlight?: { note: string; issue: string };
-}
-
-const sections: Section[] = [
-  {
-    id: "third-party-risk",
-    title: "Your import for isEmail ships 86 other validators you'll never call",
-    problem:
-      "An AI generating code to validate an email instinctively writes `import validator from 'validator'`. That single line drags in 86 different validators — isCreditCard, isBtcAddress, isEthereumAddress, isFQDN, isIBAN — plus 425 internal helpers. Every byte ships to your users. Every package gets scanned by every supply-chain tool. Every transitive dep is something you didn't audit.",
-    yakccClaim:
-      "yakcc serves a 6-function atom that does exactly the email validation you needed. No transitive closure. No extra surface. No bytes for behaviors you didn't ask for.",
-    evidence:
-      "Measured: 511 reachable functions → 6 reachable functions (98.8% reduction). 260,056 bytes → 5,301 bytes (98.0%). 114 files → 1 file.",
-    svg: "/benchmarks/sections/01-third-party-risk.svg",
-    alt: "Side-by-side comparison: validator npm package showing all 86 is* validators with isEmail highlighted vs the yakcc atom's 6 function call graph",
-  },
-  {
-    id: "dead-code",
-    title: "When you import a JSON schema validator, ~78% of what ships is dead on your contract",
-    problem:
-      "ajv@8 is the de-facto JSON Schema validator on npm. To validate a single schema your code uses, it ships 471 functions across 6 packages and 133 files. The 156-case JSON Schema 2020-12 test suite — the same one yakcc's atom passes — exercises maybe 22% of those functions at most. The rest is dead-on-your-contract code, but still in your bundle, still scanned by every CVE tool, still attack surface.",
-    yakccClaim:
-      "yakcc's JSON Schema validator atom is 17 functions, 1 file, 11 KB minified. Every function is exercised by the same 156-case suite. There is no dead code because there is nothing in the bundle that isn't part of the contract.",
-    evidence:
-      "Measured: 471 functions → 17 functions (96.4% reduction). 117,520 bytes → 11,352 bytes (90.3%). 156 / 156 test cases pass on both. Caveat: the yakcc validator in this comparison was written by hand in atom style, so it shows what is possible, not yet what the shave-and-emit pipeline produces.",
-    svg: "/benchmarks/sections/02-dead-code.svg",
-    alt: "Dot cluster of all 471 ajv functions (faded for dead-on-contract, dark red for exercised) vs the 17-function yakcc atom call graph with every function colored as exercised",
-  },
-  {
-    id: "vulnerability-management",
-    title: "Every transitive dep is a backdoor opportunity your team didn't review",
-    problem:
-      "Recent npm supply-chain attacks all entered through deps users barely knew they had. event-stream (2018) added a Bitcoin wallet stealer to a transitive dep of millions of projects. ua-parser-js (2021) had its maintainer's account hijacked and a crypto miner pushed to a package with 7M weekly downloads. colors / faker (2022) self-sabotaged, breaking thousands of production apps. polyfill.io (2024) was sold and malware-injected into 100K+ sites. xz-utils (2024) was nearly the worst — a multi-year social engineering attack to backdoor sshd, caught one week before it would have shipped in Debian and Fedora.",
-    yakccClaim:
-      "Atoms have no transitive closure to compromise. They are not packages with maintainers; they are content-addressed bytes. The only way to alter an atom is to compute a SHA collision on BLAKE3, which is not a known attack. There is no registry mirror to poison and no dep tree to walk.",
-    evidence:
-      "Architecture proof: every transferred atom is integrity-checked by recomputing its BlockMerkleRoot from the received bytes. A tampered transfer fails loud. No maintainer trust required.",
-    svg: "/benchmarks/sections/03-vulnerability-management.svg",
-    alt: "Five named npm supply chain attacks (event-stream, ua-parser-js, colors/faker, polyfill.io, xz-utils) with weekly download impact, vs yakcc's content-addressed atom model with no maintainer to compromise",
-  },
-  {
-    id: "avoid-regeneration",
-    title: "Your team writes parseRfc3339Datetime 47 times. So does every team.",
-    problem:
-      "Every project generates parseInt, debounce, isEmail, and 6,000 other small utilities from scratch — from an LLM, from Stack Overflow, from copy-paste. Each implementation is slightly different. Each gets its own bugs. Each consumes review time. Across the industry, the same handful of functions get re-derived millions of times a year.",
-    yakccClaim:
-      "Write each atom exactly once, globally. Every reuse pulls the same content-addressed bytes the original author wrote. The first person pays the cost; everyone after gets it free. The commons accumulates one verified atom per problem, period.",
-    evidence:
-      "Current commons size: 6,000+ atoms (bootstrap/expected-roots.json over git history). Per-user reuse rate sprint measurement: pending #187.",
-    svg: "/benchmarks/sections/04-avoid-regeneration.svg",
-    alt: "Status-quo column listing five duplicated-implementation scenarios vs yakcc commons with 6000+ atoms, write-once-pay-once model",
-    inFlight: {
-      note: "Per-user reuse rate measurement (B3 sprint) is filed and pending dispatch.",
-      issue: "https://github.com/cneckar/yakcc/issues/187",
-    },
-  },
-  {
-    id: "token-cost",
-    title: "When the registry is confident, the model emits a reference instead of re-writing the code",
-    problem:
-      "When an LLM emits a function, it spends 500–2000 output tokens generating the implementation. Complex tasks need expensive models — Opus, Sonnet, GPT-4 — because cheaper models fail. That's the per-emission cost: real money, real latency, real carbon.",
-    yakccClaim:
-      "TOKEN ECONOMICS (measured, B4-v5 — 162 runs). When the registry is confident (auto_accept), the model emits a compact reference (~25–35 tokens in isolation) instead of re-writing the implementation: 91% oracle pass on the referenced atom, and ~1.1–5.2× less output than writing it verbatim within a full multi-turn run. In a controlled reference-emit experiment the isolated emission is 17–100× smaller than the full body. Prompt caching is 36–53% cheaper with no quality loss. The ceiling today is resolve coverage (56–72%): when confidence is low the model may ignore the reference, and the hooked context can underperform the unhooked baseline — so raising coverage is the next milestone.",
-    evidence:
-      "Measured 2026-06-01 (B4-v5, 162 runs, $24.40). auto_accept tier: 91% oracle pass (58/64 runs). candidate_list tier: 14% (6/44). prompt cache: −36–53% cost, no quality change. Coverage ceiling: 56–72% (auto_accept coverage by model). Raw-aggregate hooked vs unhooked REDUCES pass rate — the conditional win is the honest headline.",
-    svg: "/benchmarks/sections/05-token-cost.svg",
-    alt: "TOKEN ECONOMICS: bar chart showing followed path 538–780 tokens vs ignored path 700–2772 tokens (in-run B4-v5 data); auto_accept 91% oracle pass; prompt cache −36–53% cost; coverage ceiling 56–72%",
-  },
-  {
-    id: "mathematical-proofs",
-    title: "Atoms can be mathematically proven to do exactly what's advertised — and nothing more",
-    problem:
-      "A function the LLM hands you compiles and passes the tests you wrote. That's all you know about it. Does it log to /var/log? Does it phone home? Does it correctly match RFC 5321 across all edge cases? Without exhaustive property tests, you don't know — you just trust.",
-    yakccClaim:
-      "Every yakcc atom carries three artifacts: spec (the contract), impl (the strict-subset pure-function code), and proof (fast-check property tests). The property tests generate thousands of inputs; the impl passes every one. The atom does exactly what the spec promises — verifiable, not trusted.",
-    evidence:
-      "Property-test contract authority: packages/contracts/src/proof-manifest.ts. Strict-subset enforcement: no I/O, no globals, no eval. Coverage discipline tracked via the bench/B9 min-surface benchmark.",
-    svg: "/benchmarks/sections/06-mathematical-proofs.svg",
-    alt: "Hand-written validateEmail with no verifiable bound on behavior vs yakcc atom triplet (spec, impl, proof) with property-test verification",
-  },
-  {
-    id: "cross-language-reuse",
-    title: "Shave once. Use from any supported language.",
-    problem:
-      "Your team writes the same parsing function in TypeScript for the frontend, Python for the data pipeline, and Go for the service backend. Three implementations. Three sets of bugs. Three review cycles. The function is the same; the languages are an implementation detail.",
-    yakccClaim:
-      "yakcc stores atoms in a language-neutral intermediate representation. Compile adapters lower the same atom into TypeScript, Python, or Go on demand. The atom is the contract; the languages are surfaces.",
-    evidence:
-      "Round-trip verified: 51 samber/lo functions to Go, 9 bs4 functions to Python. Same atom, byte-identical lower in each target language.",
-    svg: "/benchmarks/sections/07-cross-language-reuse.svg",
-    alt: "Central yakcc atom in IR form with three arrows to TypeScript, Python, and Go compile adapters, each showing the same atom's signature in the target language",
-  },
-  {
-    id: "air-gap",
-    title: "Zero outbound network during a full pipeline run",
-    problem:
-      "Regulated industries (defense, finance, healthcare), unreliable-connectivity environments, and air-gapped networks can't take a hard dependency on always-on internet. Most modern dev tooling fails this bar — npm install alone fires hundreds of outbound requests; LLM coding assistants make a network call per generation.",
-    yakccClaim:
-      "In airgapped mode yakcc's pipeline — init, shave, query, compile, verify — runs with zero outbound network calls. The local registry is the source of truth. The network is optional: useful for syncing with the shared commons, but not required for any operation.",
-    evidence:
-      "Measured: a seven-step command-line flow in airgapped mode, 0 outbound connections and 0 failed steps, checked by intercepting network calls inside the process. By default a project does use the network (it mirrors from and contributes to the public registry); airgapped mode is opt-in.",
-    svg: "/benchmarks/sections/08-air-gap.svg",
-    alt: "Timeline of a full yakcc pipeline run with six phases (install, init, shave, query, compile, verify) and a giant '0' representing outbound packets sent",
-  },
-  {
-    id: "reproducibility",
-    title: "Same atom on every machine produces byte-identical bytes",
-    problem:
-      "\"Works on my machine\" isn't a meme; it's an industry. The same Python program produces different floating-point results on different CPUs. The same npm install produces different lockfiles on different days. The same Docker build varies by ~110 bytes between dev and CI because of build-time timestamps and host-specific paths. Reproducibility is asserted constantly and proven almost never.",
-    yakccClaim:
-      "Every name in yakcc is a hash of canonical content, so the same logic gets the same name on every machine. The test is yakcc itself: it shaves its own source into atoms and checks the result against a committed manifest of roots on every push to main. Emission is held to the same standard: the same graph and target give a byte-identical object file.",
-    evidence:
-      "Checked in CI: the self-shave manifest check on every push, and byte-identical native objects and WebAssembly modules in the engine's tests. A stricter two-pass check (recompile yakcc from its own atoms and shave again) exists and is run by hand.",
-    svg: "/benchmarks/sections/09-reproducibility.svg",
-    alt: "Status quo column showing nondeterministic Python floats, varying package sha256s, and differing build output sizes, vs yakcc's two-pass self-shave proof checking atom roots against a committed manifest",
-  },
-  {
-    id: "composition",
-    title: "Programs are graphs of verified atoms, not opaque LLM-emitted monoliths",
-    problem:
-      "When an LLM gives you a 500-line file, the unit of trust is the entire file. You read it linearly. If there's a bug, you re-read it linearly. If a reviewer wants to verify it, they read it linearly. Provenance per function is informal at best — the file is one undifferentiated thing emitted in one breath. There is no graph to walk, no atom to bisect, no individual piece you can verify and check off.",
-    yakccClaim:
-      "`yakcc compile` produces a program as a graph: a top-level binding, its child atoms, their child atoms, and so on. Every node carries a content-addressed BlockMerkleRoot. Every program ships with a provenance manifest naming every constituent atom by its content hash. Code review collapses from \"read all 500 lines\" to \"verify only the atoms not already verified.\" Bug in production? Identify the atom hash; every other program using the same atom is bug-compatible, so the bug isolates instantly.",
-    evidence:
-      "Structural property of every yakcc compile output. Provenance manifest produced by packages/compile/src. README authority: \"Every assembled program carries a provenance manifest naming every constituent block by its content-address. Bit-for-bit reproducibility is not a build option — it is the default.\"",
-    svg: "/benchmarks/sections/10-composition.svg",
-    alt: "Status quo monolithic 500-line LLM-emitted file you have to read top to bottom, vs yakcc compile output as a tree of named atoms each with a content hash and verifiable independently",
-  },
-];
-
-const BADGE_COLORS: Record<string, { bg: string; border: string; text: string }> = {
-  PROVEN: { bg: "#14532d", border: "#16a34a", text: "#4ade80" },
-  PARTIAL: { bg: "#422006", border: "#ca8a04", text: "#fbbf24" },
-  "MEASUREMENT-LIMITED": { bg: "#431407", border: "#ea580c", text: "#fb923c" },
-  PENDING: { bg: "#1e293b", border: "#475569", text: "#94a3b8" },
-};
+const rows = numbers.rows as Row[];
+const exit = rows.filter((r) => r.criterion !== "");
+const other = rows.filter((r) => r.criterion === "");
+const met = exit.filter((r) => r.state === "met").length;
+const generated = numbers.generated.slice(0, 10);
+/** `code` spans in the generated text, written as such; the rest escaped. */
+const md = (s: string) =>
+  s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
 ---
-<BaseLayout title="Benchmarks — yakcc">
-  <article class="bench-narrative">
-    <header class="hero">
-      <h1>Benchmarks</h1>
-      <p class="lead">
-        Ten properties of the yakcc paradigm and what the evidence shows for
-        each. <strong>Click any section to expand its full detail</strong>
-        (problem statement, what yakcc changes, real-data infographic).
-        Inside each section, click the infographic to open it at full size.
-      </p>
-      <p class="lead-honest">
-        Every claim cites real measurement data; results that are partial, in
-        flight, or pending are shown as such.
-      </p>
-    </header>
 
-    {sections.map((s) => (
-      <details id={s.id} class="bench-section">
-        <summary>
-          <span class="bench-title">{s.title}</span>
-          <span class="bench-chevron" aria-hidden="true">+</span>
-        </summary>
-        <div class="bench-body">
-          <p class="problem">{s.problem}</p>
-          <p class="claim"><strong>What yakcc changes:</strong> {s.yakccClaim}</p>
-          <p class="evidence">{s.evidence}</p>
-          {s.inFlight && (
-            <p class="in-flight">
-              <strong>In flight:</strong> {s.inFlight.note}{" "}
-              <a href={s.inFlight.issue} target="_blank" rel="noopener">Tracking issue &rarr;</a>
-            </p>
-          )}
-          <figure class="infographic">
-            <a href={s.svg} target="_blank" rel="noopener" title="Click to open at full size">
-              <img src={s.svg} alt={s.alt} loading="lazy" />
-            </a>
-            <figcaption class="infographic-hint">Click image to open at full size in a new tab</figcaption>
-          </figure>
-        </div>
-      </details>
-    ))}
+<BaseLayout title="Current numbers — yakcc">
+  <main class="numbers">
+    <h1>Current numbers</h1>
+    <p class="lead">
+      Each claim the next release (0.9.0-rc.1) makes, the bar it was given before it was measured,
+      and the latest result. <strong>{met} of {exit.length}</strong> are met. The release is tagged
+      when all of them are. A miss is shown as a miss.
+    </p>
+    <p class="muted">
+      Generated {generated} from committed results files and the latest runs on main of the jobs
+      that measure them. The installed version today is {numbers.version}.
+    </p>
 
-    <hr />
+    <table>
+      <thead>
+        <tr><th>#</th><th>Claim</th><th>Bar</th><th>Latest result</th><th>State</th><th>Date</th><th>Source</th></tr>
+      </thead>
+      <tbody>
+        {exit.map((r) => (
+          <tr>
+            <td>{r.criterion}</td>
+            <td>{r.claim}</td>
+            <td set:html={md(r.bar)} />
+            <td set:html={md(r.result)} />
+            <td><span class={`state state-${r.state.replace(/ /g, "-")}`}>{r.state}</span></td>
+            <td>{r.date ?? ""}</td>
+            <td>{r.source ? <a href={r.source.url}>{r.source.label}</a> : ""}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
 
-    <section id="raw-results" class="raw-results">
-      <h2>For benchmark nerds: raw results by codename</h2>
-      <p class="raw-lead">
-        The internal naming convention is B1..B10. The grid below maps each
-        codename to its current status.
-      </p>
-      <div class="raw-grid">
-        {rawBenches.map((b) => {
-          const colors = BADGE_COLORS[b.status] ?? BADGE_COLORS.PENDING;
-          return (
-            <div class="raw-card">
-              <header class="raw-card-header">
-                <span class="raw-name">{b.name}</span>
-                <span
-                  class="raw-badge"
-                  style={`background:${colors.bg};border:1px solid ${colors.border};color:${colors.text};`}
-                >{b.status}</span>
-              </header>
-              <p class="raw-caption">{b.caption}</p>
-              {b.metric && <p class="raw-metric">{b.metric}</p>}
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  </article>
+    <h2>Also reported</h2>
+    <table>
+      <thead>
+        <tr><th>What</th><th>Bar</th><th>Latest result</th><th>State</th><th>Date</th><th>Source</th></tr>
+      </thead>
+      <tbody>
+        {other.map((r) => (
+          <tr>
+            <td>{r.claim}</td>
+            <td set:html={md(r.bar)} />
+            <td set:html={md(r.result)} />
+            <td><span class={`state state-${r.state.replace(/ /g, "-")}`}>{r.state}</span></td>
+            <td>{r.date ?? ""}</td>
+            <td>{r.source ? <a href={r.source.url}>{r.source.label}</a> : ""}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+
+    <p class="muted">
+      Every suite and its rules are in <a href="https://github.com/cneckar/yakcc/blob/main/docs/BENCHMARKS.md">docs/BENCHMARKS.md</a>;
+      the plan and the bars are <a href="https://github.com/cneckar/yakcc/issues/2345">#2345</a>.
+    </p>
+  </main>
 
   <style>
-    .bench-narrative {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 3rem 1.5rem 4rem;
-    }
-
-    .hero h1 {
-      font-size: 2.4rem;
-      font-weight: 700;
-      letter-spacing: -0.025em;
-      margin-bottom: 0.5rem;
-    }
-    .hero .lead {
-      font-size: 1.05rem;
-      color: var(--color-text);
-      max-width: 700px;
-      margin-bottom: 1rem;
-    }
-    .hero .lead strong {
-      color: var(--color-accent);
-    }
-    .hero .lead-honest {
-      font-size: 0.9rem;
-      color: var(--color-text-muted);
-      max-width: 700px;
-      margin-bottom: 3rem;
-    }
-
-    /* Each section is a disclosure widget. Collapsed by default so the page
-     * loads as a scannable list of problem-framed callouts; click to expand
-     * the full detail (prose + infographic). Pure HTML5 <details>/<summary>,
-     * zero runtime JS required, dogfood gate untouched. */
-    .bench-section {
-      margin: 0.6rem 0;
-      background: var(--color-surface);
-      border: 1px solid var(--color-border);
-      border-radius: 8px;
-      scroll-margin-top: 2rem;
-      overflow: hidden;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    .bench-section:hover {
-      border-color: var(--color-accent-dim);
-    }
-    .bench-section[open] {
-      background: var(--color-bg);
-      border-color: var(--color-accent-dim);
-    }
-
-    /* Summary is the always-visible callout. Native disclosure marker
-     * hidden in favor of a custom +/− chevron on the right. */
-    .bench-section summary {
-      list-style: none;
-      cursor: pointer;
-      padding: 1rem 1.25rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      user-select: none;
-    }
-    .bench-section summary::-webkit-details-marker {
-      display: none;
-    }
-    .bench-title {
-      font-size: 1.05rem;
-      font-weight: 600;
-      line-height: 1.35;
-      color: var(--color-text);
-    }
-    .bench-chevron {
-      font-size: 1.4rem;
-      font-weight: 400;
-      color: var(--color-text-muted);
-      width: 1.5rem;
-      text-align: center;
-      flex-shrink: 0;
-      transition: transform 0.18s, color 0.15s;
-    }
-    .bench-section[open] .bench-chevron {
-      transform: rotate(45deg);
-      color: var(--color-accent);
-    }
-
-    /* Expanded body: full prose + full-width infographic. */
-    .bench-body {
-      padding: 0 1.25rem 1.5rem;
-      border-top: 1px solid var(--color-border);
-    }
-    .bench-body p {
-      font-size: 0.95rem;
-      line-height: 1.65;
-      color: var(--color-text);
-      margin: 1rem 0 0.9rem;
-      max-width: 720px;
-    }
-    .bench-body .problem {
-      color: var(--color-text-muted);
-    }
-    .bench-body .claim strong {
-      color: var(--color-accent);
-    }
-    .bench-body .evidence {
-      font-size: 0.85rem;
-      color: var(--color-text-muted);
-      font-family: var(--font-mono);
-      padding: 0.75rem 1rem;
-      background: var(--color-surface);
-      border-left: 3px solid var(--color-accent);
-      border-radius: 0 4px 4px 0;
-      margin-top: 1rem;
-      max-width: 720px;
-    }
-    .bench-body .in-flight {
-      font-size: 0.85rem;
-      color: #e3b341;
-      background: var(--color-warning-bg);
-      border: 1px solid var(--color-warning);
-      border-radius: 4px;
-      padding: 0.6rem 0.85rem;
-      margin-top: 1rem;
-      max-width: 720px;
-    }
-    .bench-body .in-flight a {
-      color: #f0c147;
-      font-weight: 600;
-    }
-
-    .infographic {
-      margin: 1.5rem 0 0;
-      background: #fafafa;
-      border: 1px solid var(--color-border);
-      border-radius: 8px;
-      padding: 1rem;
-    }
-    .infographic a {
-      display: block;
-      cursor: zoom-in;
-      text-decoration: none;
-    }
-    .infographic img {
-      width: 100%;
-      height: auto;
-      display: block;
-      max-width: 100%;
-    }
-    .infographic-hint {
-      font-size: 0.78rem;
-      color: var(--color-text-muted);
-      text-align: center;
-      margin-top: 0.6rem;
-      font-style: italic;
-    }
-
-    hr {
-      border: none;
-      border-top: 1px solid var(--color-border);
-      margin: 5rem 0 3rem;
-    }
-
-    .raw-results h2 {
-      font-size: 1.25rem;
-      font-weight: 600;
-      color: var(--color-text);
-      margin-bottom: 0.5rem;
-      border-bottom: none;
-      padding-bottom: 0;
-    }
-    .raw-lead {
-      color: var(--color-text-muted);
-      font-size: 0.9rem;
-      margin-bottom: 1.5rem;
-    }
-    .raw-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 0.85rem;
-    }
-    .raw-card {
-      background: var(--color-surface);
-      border: 1px solid var(--color-border);
-      border-radius: 6px;
-      padding: 0.85rem 1rem;
-    }
-    .raw-card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 0.5rem;
-      gap: 0.5rem;
-    }
-    .raw-name {
-      font-family: var(--font-mono);
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: var(--color-text);
-    }
-    .raw-badge {
-      font-size: 0.7rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      padding: 0.18rem 0.5rem;
-      border-radius: 3px;
-      white-space: nowrap;
-    }
-    .raw-caption {
-      font-size: 0.85rem;
-      color: var(--color-text-muted);
-      margin-bottom: 0.3rem;
-      line-height: 1.45;
-    }
-    .raw-metric {
-      font-size: 0.8rem;
-      color: var(--color-accent);
-      font-family: var(--font-mono);
-    }
+    .numbers { max-width: 1280px; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
+    h1 { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 0.5rem; }
+    h2 { font-size: 1.3rem; margin: 2.5rem 0 0.75rem; }
+    .lead { max-width: 760px; margin-bottom: 0.5rem; }
+    .muted { color: var(--color-text-muted); font-size: 0.9rem; max-width: 760px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1.25rem; font-size: 0.9rem; }
+    th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--color-border); }
+    th { font-weight: 600; color: var(--color-text-muted); }
+    td:first-child { white-space: nowrap; }
+    td:nth-last-child(2) { white-space: nowrap; }
+    .state { white-space: nowrap; font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 4px; border: 1px solid var(--color-border); }
+    .state-met { color: #1a7f37; border-color: #1a7f37; }
+    .state-not-met { color: #cf222e; border-color: #cf222e; }
+    .state-not-measured, .state-not-read, .state-reported { color: var(--color-text-muted); }
   </style>
 </BaseLayout>

@@ -5,6 +5,12 @@ The fourth part of yakcc is the measurement that keeps the other three honest. E
 document maps the suites to the project's goals and gives the current number for each, including
 the ones that miss.
 
+The release's claims, each with its bar and latest result, are on one page,
+[yakcc.com/benchmarks](https://yakcc.com/benchmarks). It is generated at each deploy by
+`website/scripts/current-numbers.mjs` from the committed results files and the latest runs on main
+of the jobs that measure each claim, and redeployed when the ship gate finishes on main, so it is
+not edited by hand.
+
 ## The ship gate
 
 Before any benchmark: can someone outside this repository use yakcc at all?
