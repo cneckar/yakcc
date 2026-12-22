@@ -360,8 +360,11 @@ export function structuralText(
 }
 
 let sharedProject: Project | undefined;
-const declarationProject = (): Project =>
-  (sharedProject ??= new Project({ compilerOptions: OPTIONS, skipAddingFilesFromTsConfig: true }));
+const declarationProject = (): Project => {
+  if (sharedProject === undefined)
+    sharedProject = new Project({ compilerOptions: OPTIONS, skipAddingFilesFromTsConfig: true });
+  return sharedProject;
+};
 
 /** A declaration file's exported call signatures, by export name (`=` for `export =`). */
 function exportedSignatures(dts: string): Map<string, DeclaredSignature | null> {
