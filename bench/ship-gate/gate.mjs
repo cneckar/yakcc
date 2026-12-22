@@ -2790,6 +2790,59 @@ const STEPS = [
     },
   },
   {
+    id: "emit-regex-per-evaluation",
+    part: 2,
+    issue: 2367,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of a function that makes a global regex once and runs `exec` in a loop (querystringify's `querystring`): the regex is made where the source makes it, its `lastIndex` carried, and the emitted function returns what the package's does, where before it looped forever",
+    async run() {
+      const dir = join(project, "src-regex");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "regexpkg", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          "function pairs(query) {",
+          "  var parser = /([^=?#&]+)=?([^&]*)/g, result = {}, part;",
+          "  while (part = parser.exec(query)) result[part[1]] = part[2];",
+          "  return result;",
+          "}",
+          "exports.pairs = pairs;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-regex", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "regexpkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "index.js#pairs")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root index.js#pairs" };
+      const out = join(project, "out-regex");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(JSON.stringify(m.pairs("a=1&b=2")));`,
+        ],
+        { timeout: 20_000 },
+      );
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === '{"a":"1","b":"2"}',
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,
