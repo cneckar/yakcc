@@ -130,6 +130,21 @@ describe("DUC implementations over the wire (#1291)", () => {
     expect(await mirrorDuc(client, target)).toMatchObject({ fetched: 0, stored: 0 });
   });
 
+  it("a sloppy-mode mark is received, served and mirrored, and kept (#2348)", async () => {
+    const marked = { ...inc, sloppy: "it reads this in a function" };
+    expect((await receiveDucSubmission(source, [marked, twice])).accepted).toBe(true);
+    expect((await source.getDucImplementation(specHash(INC), inc.root))?.sloppy).toBe(
+      "it reads this in a function",
+    );
+    await mirrorDuc(createDucClient(served.url), target);
+    expect((await target.getDucImplementation(specHash(INC), inc.root))?.sloppy).toBe(
+      "it reads this in a function",
+    );
+    expect(
+      (await target.getDucImplementation(specHash(TWICE), twice.root))?.sloppy,
+    ).toBeUndefined();
+  });
+
   it("listed in pages and mirrored from the listing, not contract by contract (#1862)", async () => {
     await receiveDucSubmission(source, [inc, twice]);
     // The listing: by contract then root, a page at a time, the cursor the last one's spec:root.

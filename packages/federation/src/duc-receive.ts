@@ -97,6 +97,8 @@ export function ducRowOf(
     evidence: canonicalText(impl.evidence),
     baseSet: canonicalText(impl.baseSet),
     signature: retrievalSignature(graph),
+    // A sender's sloppy-mode mark, kept: it only ever adds a refusal (#2348).
+    ...(impl.sloppy !== undefined ? { sloppy: impl.sloppy } : {}),
   };
 }
 
@@ -171,5 +173,6 @@ export function sharedImplementationOf(
         ? (JSON.parse(row.evidence) as ConformanceVector[])
         : [],
     baseSet: base,
+    ...(row.sloppy !== undefined && row.sloppy !== null ? { sloppy: row.sloppy } : {}),
   };
 }
