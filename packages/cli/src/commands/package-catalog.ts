@@ -10,11 +10,15 @@ import { relative, resolve } from "node:path";
 import type { DucImplementationRow, Registry, RootNameRow } from "@yakcc/registry";
 import {
   type RootName,
+  iifeModule,
   moduleImplementations,
   moduleLinkOf,
   namePackage,
   renderName,
   rootImplementations,
+  runsStrict,
+  sloppyContextOf,
+  umdFactoryModule,
 } from "@yakcc/shave";
 import { coveringAtom, packageName } from "./shave-dir.js";
 
@@ -119,6 +123,13 @@ export async function storePackageCatalog(
   for (const impl of rootImplementations(
     names.filter((n) => n.value !== true).map((n) => ({ name: n, source: sourceOf(n) })),
     modules,
+    // A file with no module stored (one the lifter refused whole): whether it runs sloppy, read
+    // from its text as CommonJS runs it, a wrapper unwrapped, and its bindings if so (#2348).
+    (file) => {
+      const text = texts.get(resolve(root, file)) ?? readFileSync(resolve(root, file), "utf8");
+      const unwrapped = iifeModule(text) ?? umdFactoryModule(text) ?? text;
+      return runsStrict(unwrapped, file) ? null : sloppyContextOf(unwrapped);
+    },
   )) {
     await registry.storeDucImplementation(impl.row);
     rootGraphs.set(impl.id, impl.row.graphRoot);

@@ -844,6 +844,12 @@ export interface DucImplementationRow {
   /** The emitted TypeScript, a cache of the graph. */
   readonly tsCache?: string | null;
   /**
+   * Why its meaning in sloppy mode differs from strict (#2348): set when it was lifted from source
+   * that runs sloppy (CommonJS with no `"use strict"`) and does something whose meaning differs by
+   * mode. Every emit is strict, so the emit refuses it with this reason. Once stored, never cleared.
+   */
+  readonly sloppy?: string | null;
+  /**
    * The graph's retrieval signature (#1280), the text its search vector is embedded from. When
    * given, the store embeds it and the graph becomes findable by findDucGraphsBySignature.
    */

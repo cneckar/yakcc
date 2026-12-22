@@ -53,6 +53,7 @@ import type { MutationResult } from "@yakcc/variance";
 import { extractCorpus } from "../corpus/index.js";
 import type { CorpusAtomSpec, CorpusExtractionOptions, CorpusSource } from "../corpus/index.js";
 import type { IntentCard } from "../intent/types.js";
+import { type SloppyContext, sloppyReason } from "../names/sloppy.js";
 import type { NovelGlueEntry } from "../universalize/types.js";
 import {
   type DucGateMode,
@@ -74,6 +75,12 @@ import { buildTriplet } from "./triplet.js";
  * Options for persistNovelGlueAtom() and maybePersistNovelGlueAtom().
  */
 export interface PersistOptions {
+  /**
+   * When the atom's file runs sloppy (CommonJS with no `"use strict"`): the file's bindings. An
+   * atom that does something whose meaning differs by mode is stored marked with why, and the
+   * emit, which is strict, refuses it (#2348).
+   */
+  readonly sloppyContext?: SloppyContext;
   /**
    * Root cache directory for corpus extraction source (c) — AI-derived synthesis.
    * When provided, the AI-derived cache path is attempted after (a) and (b).
@@ -448,8 +455,13 @@ export async function prepareNovelGlueAtom(
       // The graph beside the block (#1279, #1291): the implementation keyed by (specHash, graph root),
       // with the emitted TypeScript as its cache.
       if (ducImpl !== undefined && typeof registry.storeDucImplementation === "function") {
+        const sloppy =
+          options?.sloppyContext !== undefined
+            ? sloppyReason(entry.source, options.sloppyContext)
+            : undefined;
         await registry.storeDucImplementation({
           ...ducImpl,
+          ...(sloppy !== undefined ? { sloppy } : {}),
           blockMerkleRoot: blockRoot,
           ...(options?.ducEvidence !== undefined
             ? { evidence: options.ducEvidence.evidence, trustLevel: options.ducEvidence.trustLevel }

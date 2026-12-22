@@ -122,6 +122,7 @@ import { ducImplementationOf } from "../persist/atom-persist.js";
 import { specFromIntent } from "../persist/spec-from-intent.js";
 import { type PureNames, esPurity } from "./es-purity.js";
 import { type RootName, helperFunctionOf } from "./root-names.js";
+import { type SloppyContext, runsStrict, sloppyContextOf, sloppyReason } from "./sloppy.js";
 import { iifeModule, umdFactoryModule } from "./umd.js";
 
 /** A named definition, and its source text. */
@@ -190,6 +191,12 @@ export interface ModuleImplementation {
    */
   readonly parts?: readonly DucImplementationRow[];
   readonly declaredBy?: ReadonlyMap<string, string>;
+  /**
+   * Its bindings, where it runs sloppy (no ES module, no `"use strict"` prologue): an atom of it that
+   * does something whose meaning differs by mode is marked, and the emit, which is strict, refuses
+   * it (#2348). Absent: it runs strict.
+   */
+  readonly sloppy?: SloppyContext;
 }
 
 /** The contract a module's name links to: the statement declaring it, or the module's atom. */
@@ -203,6 +210,8 @@ export function moduleLinkOf(
 /** One top-level statement of a split module (#1958), as the record lists it. */
 interface SplitStatement {
   readonly row: DucImplementationRow;
+  /** Its source text, as it was lifted. */
+  readonly text: string;
   readonly kind: "function" | "statement";
   readonly declares: readonly string[];
   readonly reads: readonly string[];
@@ -546,6 +555,7 @@ function splitStatements(
     }
     return {
       row: l.row,
+      text: l.part.text,
       kind: l.fn ? "function" : "statement",
       declares: l.declares,
       reads: readsOf(l.part.node, moduleNames, l.declares),
@@ -1838,11 +1848,21 @@ export function moduleImplementations(
       ...(esm.exportStar.length > 0 ? { exportStar: esm.exportStar } : {}),
       ...(esm.requests !== undefined && esm.requests.length > 0 ? { requests: esm.requests } : {}),
     });
+    // Sloppy-mode source (#2348): each atom that does something whose meaning differs by mode is
+    // marked with why, for the emit to refuse.
+    const context = runsStrict(m.source, m.file) ? undefined : sloppyContextOf(m.source);
+    const sloppyOf = (text: string): { sloppy?: string } => {
+      if (context === undefined) return {};
+      const why = sloppyReason(text, context);
+      return why !== undefined ? { sloppy: why } : {};
+    };
     out.push({
       file: m.file,
+      ...(context !== undefined ? { sloppy: context } : {}),
       row: {
         ...row,
         specCanonicalBytes: canonicalize(spec as unknown as Parameters<typeof canonicalize>[0]),
+        ...sloppyOf(m.source),
       },
       // What the file's atoms link to this module: the names it declares, and those it imports.
       declares: [
@@ -1852,7 +1872,7 @@ export function moduleImplementations(
       record: { moduleRoot: recordRoot(text), record: text },
       ...(split !== undefined
         ? {
-            parts: split.map((p) => p.row),
+            parts: split.map((p) => ({ ...p.row, ...sloppyOf(p.text) })),
             declaredBy: new Map(
               split.flatMap((p) => p.declares.map((d) => [d, p.row.specHash] as const)),
             ),
@@ -2013,7 +2033,15 @@ export function propertyRootSource(source: string, name: string): string | undef
 
 export function rootImplementations(
   defs: readonly NamedSource[],
-  modules: readonly Pick<ModuleImplementation, "file" | "row" | "declares" | "declaredBy">[] = [],
+  modules: readonly Pick<
+    ModuleImplementation,
+    "file" | "row" | "declares" | "declaredBy" | "sloppy"
+  >[] = [],
+  /**
+   * For a file with no module here (#2348): its bindings where it runs sloppy, null where it runs
+   * strict. Its module's `sloppy` otherwise. Unknown, a root is not marked.
+   */
+  sloppyOf?: (file: string) => SloppyContext | null | undefined,
 ): RootImplementation[] {
   const moduleOf = new Map(modules.map((m) => [m.file, m]));
   const contracts = new Map<string, ReturnType<typeof contractOf>>();
@@ -2061,11 +2089,17 @@ export function rootImplementations(
       declared,
     );
     if (row === undefined) continue;
+    // Sloppy-mode source (#2348): the root marked with why its meaning differs by mode, for the
+    // emit, which is strict, to refuse it.
+    const context = mod !== undefined ? (mod.sloppy ?? null) : (sloppyOf?.(d.name.file) ?? null);
+    const why =
+      context !== null ? sloppyReason(sourceOf.get(d.name.id) as string, context) : undefined;
     out.push({
       id: d.name.id,
       row: {
         ...row,
         specCanonicalBytes: canonicalize(spec as unknown as Parameters<typeof canonicalize>[0]),
+        ...(why !== undefined ? { sloppy: why } : {}),
       },
     });
   }
@@ -2095,6 +2129,8 @@ export function fileFunctionImplementations(
   declared: ReadonlyMap<string, string> = new Map(),
   /** Names linked only when neither `declared` nor the file's functions give them (#1882). */
   fallback: ReadonlyMap<string, string> = new Map(),
+  /** When the file runs sloppy: its bindings, for marking what differs by mode (#2348). */
+  sloppyContext?: SloppyContext,
 ): Map<string, DucImplementationRow> {
   const functions: { name: string; text: string }[] = [];
   try {
@@ -2128,9 +2164,11 @@ export function fileFunctionImplementations(
     const own = new Map([...links, [f.name, specHash(spec)]]);
     const row = ducImplementationOf(f.text, specHash(spec), null, spec, undefined, [], own);
     if (row === undefined) continue;
+    const why = sloppyContext !== undefined ? sloppyReason(f.text, sloppyContext) : undefined;
     out.set(f.name, {
       ...row,
       specCanonicalBytes: canonicalize(spec as unknown as Parameters<typeof canonicalize>[0]),
+      ...(why !== undefined ? { sloppy: why } : {}),
     });
   }
   return out;

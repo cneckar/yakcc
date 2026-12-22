@@ -38,7 +38,7 @@ afterEach(async () => {
 
 describe("DUC implementations (#1291)", () => {
   it("is at schema 23", () => {
-    expect(SCHEMA_VERSION).toBe(34);
+    expect(SCHEMA_VERSION).toBe(35);
   });
 
   it("stores and loads an implementation by its contract and root", async () => {
@@ -69,6 +69,22 @@ describe("DUC implementations (#1291)", () => {
       baseSet: '{"target":"ecmascript","version":1}',
     });
     expect(await registry.getDucImplementation("spec-a", "root-2")).toBeNull();
+  });
+
+  it("keeps a sloppy-mode reason, the first one, never cleared by a later store (#2348)", async () => {
+    await registry.storeDucImplementation(row({ sloppy: "it writes a member of a value" }));
+    expect((await registry.getDucImplementation("spec-a", "root-1"))?.sloppy).toBe(
+      "it writes a member of a value",
+    );
+    // The same graph stored again from strict source, or with another reason: the mark stays.
+    await registry.storeDucImplementation(row({}));
+    await registry.storeDucImplementation(row({ sloppy: "it reads this" }));
+    expect((await registry.getDucImplementation("spec-a", "root-1"))?.sloppy).toBe(
+      "it writes a member of a value",
+    );
+    // An implementation stored without one has none.
+    await registry.storeDucImplementation(row({ graphRoot: "root-2" }));
+    expect((await registry.getDucImplementation("spec-a", "root-2"))?.sloppy).toBeUndefined();
   });
 
   it("one structure, two roots: the same graph linked two ways is two implementations", async () => {
@@ -157,7 +173,7 @@ describe("migration 19 (#1291)", () => {
     expect(columns).toContain("graph_root");
     expect(columns).toContain("trust_level");
     expect(db.prepare("SELECT count(*) AS n FROM duc_implementations").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 34 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 35 });
     // Graphs and module records carry their commons state (DEC-COMMONS-FEED-GRAPHS-001).
     expect(columns).toContain("submitted_at");
     db.close();
@@ -274,7 +290,7 @@ describe("source identity, supersession and trust (#1570)", () => {
     expect(db.prepare("SELECT pkg, licence FROM shaved_sources").all()).toEqual([
       { pkg: "p", licence: null },
     ]);
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 34 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 35 });
     // Run again: a column already there is kept.
     db.prepare("UPDATE schema_version SET version = ?").run(33);
     expect(() => applyMigrations(db)).not.toThrow();

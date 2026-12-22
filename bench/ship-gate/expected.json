@@ -35,6 +35,7 @@
     "emit-loop-body-var": "pass",
     "emit-try-continue-switch": "pass",
     "emit-iife-module": "pass",
+    "emit-sloppy-refused": "pass",
     "emit-ts-helper": "pass",
     "emit-default-expression": "pass",
     "emit-empty-if-body": "pass",

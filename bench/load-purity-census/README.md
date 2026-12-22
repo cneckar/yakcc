@@ -131,22 +131,24 @@ By the steward's reading on the old call, the count was 2 of 19 plus four that m
 
 The steward's step 2 (#2128, 03:55 UTC 2026-12-21). `check.mjs --path` takes every package, whether a rule fires in it or not, through the emit path with the slicing rules as they stand. The steps: shaved; a root its entry exposes; `yakcc emit` of it; the emitted module loads; its use-shaped call (`uses.mjs`) returns what the package's returns. Each package's verdict is the first step that fails (`emit-path.json`). No fix was made while measuring, and no call was changed for a package. The rows are from main at c395835f (the use-shaped calls, after cneckar/yakcc#2340), except clean-webpack-plugin, re-measured at f000fd9c after the two lift fixes it needed (cneckar/yakcc#2354, cneckar/yakcc#2359).
 
-**10 of the 19 in scope run the same; none of them only on a thrown error.**
+**3 of the 19 in scope run the same** (re-measured at c454b2fc with cneckar/yakcc#2391, which refuses at the emit an atom shaved from sloppy-mode source that does something whose meaning differs by mode). **It was 10.** The seven that left, and antd and tsup, are now refused by that rule: each names its atom and the operation.
 
 | Column | Count | Packages |
 |---|---:|---|
-| **Runs the same** | **10** | babel-preset-es2015, babel-preset-react, babel-preset-stage-0, babel-preset-stage-2, babel-plugin-transform-runtime, babel-plugin-transform-object-rest-spread, babel-plugin-transform-class-properties (babel-core 6's output through the emitted preset or plugin equals the package's); sass-loader, less-loader (the emitted loader compiles the same CSS); clean-webpack-plugin (applied to a recording compiler, the same hooks, options and paths) |
+| **Runs the same** | **3** | sass-loader, less-loader (the emitted loader compiles the same CSS); babel-plugin-transform-runtime (babel-core 6's output through the emitted plugin equals the package's) |
 | Same only on a thrown error | 0 | |
-| Fails | 9 | the groups below |
+| Fails | 16 | the groups below |
 | Out of scope | 1 | @babel/polyfill: its entry exports nothing, so there is nothing to emit and call; its use is its load |
 
 | Group (cause) | Packages | Which |
 |---|---:|---|
-| A `require` with a computed specifier stays a hole | 4 | babel-preset-env (browserslist resolving a config by path), babel-register (babel-core loading plugins by name), eslint-plugin-jest (its rules read from a directory listing), eslint-plugin-flowtype (and `eslint`, a peer dependency not installed, which the emit names for the user to install). Each is genuinely dynamic and stays a refusal |
-| A dependency's shave takes over 20 minutes | 2 | antd (`@ant-design/icons`), tsup (`rollup`, which alone shaves in 11 minutes after cneckar/yakcc#2363; staged with tsup's other dependencies it still meets the limit) |
-| The emit refuses a closure that reads its file's `__filename` | 1 | webpack-dev-server (`module_a5d11c37c85d reads __filename`) |
+| An atom from sloppy-mode source does something whose meaning differs by mode, and the emit, which is strict, refuses it (cneckar/yakcc#2391) | 12 | Mostly core-js 2 and lodash, which Babel 6 and others ship. A write to a member of a value that may be a primitive or frozen: core-js's `core[name]` (babel-preset-react, babel-preset-stage-0, babel-plugin-transform-object-rest-spread, babel-plugin-transform-class-properties) and `O[P]` (babel-preset-stage-2), lodash's `value[symToStringTag]` (babel-preset-es2015), antd's `t.__proto__`, tsup's `paths[i]`, clean-webpack-plugin's `options[m]`, eslint-plugin-flowtype's `this.__wrapped__`. Or `this` read in a function: babel-preset-env, babel-register. Each is a real difference |
+| A `require` with a computed specifier stays a hole | 1 | eslint-plugin-jest (its rules read from a directory listing). Genuinely dynamic, and stays a refusal |
+| The emit refuses a closure that reads its file's `__filename` | 1 | webpack-dev-server |
 | No roots: the entry is one wrapper call, a bundler's bootstrap | 1 | babel-jest |
 | The package itself does not load in Node 22 | 1 | enzyme (a dependency's subpath is not in its `exports`) |
+
+Before cneckar/yakcc#2391 (main at c395835f, and f000fd9c for clean-webpack-plugin) the count was 10: babel-preset-es2015, babel-preset-react, babel-preset-stage-0, babel-preset-stage-2, babel-plugin-transform-object-rest-spread, babel-plugin-transform-class-properties and clean-webpack-plugin also ran the same. antd and tsup met the 20-minute shave limit then; both shave within it now (cneckar/yakcc#2363). babel-preset-env, babel-register and eslint-plugin-flowtype stopped earlier, at a computed `require`.
 
 What moved the count from the 12:57 reading (2 of 19):
 - **General lifter bugs this set found**, which no B10 package hit:
@@ -166,4 +168,4 @@ An installed package is read as Node loads it (#2128, cneckar/yakcc#2307): the `
 
 A package whose entry exports no root now gets a reason from `yakcc shave` (`no exported root in <entry>: …`), and an entry that exports nothing is out of the emit path's scope (the steward, 06:15).
 
-B10's bars are measured on 15 tasks whose packages emit. Of the 19 held-out packages in scope, 10 emit and run the same on a call shaped like their use.
+B10's bars are measured on 15 tasks whose packages emit. Of the 19 held-out packages in scope, 3 emit and run the same on a call shaped like their use (10 before cneckar/yakcc#2391, which refuses sloppy-mode atoms that differ by mode).

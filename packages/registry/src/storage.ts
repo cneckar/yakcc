@@ -2450,6 +2450,14 @@ class SqliteRegistry implements Registry {
       );
       for (const l of row.links)
         insertLink.run(row.graphRoot, l.reason, l.symbol, l.module ?? "", l.spec);
+      // Sloppy-mode source whose meaning differs by mode (#2348): kept, the first reason, never
+      // cleared by a later store of the same graph from strict source.
+      if (row.sloppy !== undefined && row.sloppy !== null)
+        this.db
+          .prepare(
+            "INSERT OR IGNORE INTO duc_sloppy(spec_hash, graph_root, reason) VALUES (?, ?, ?)",
+          )
+          .run(row.specHash, row.graphRoot, row.sloppy);
       if (row.annotations !== undefined && row.annotations !== null) {
         this.db
           .prepare(
@@ -2547,6 +2555,9 @@ class SqliteRegistry implements Registry {
     const sig = this.db
       .prepare("SELECT signature FROM duc_signatures WHERE graph_identity = ?")
       .get(impl.graph_identity) as { signature: string } | undefined;
+    const sloppy = this.db
+      .prepare("SELECT reason FROM duc_sloppy WHERE spec_hash = ? AND graph_root = ?")
+      .get(specHash, graphRoot) as { reason: string } | undefined;
     return {
       specHash: impl.spec_hash,
       graphIdentity: impl.graph_identity,
@@ -2568,6 +2579,7 @@ class SqliteRegistry implements Registry {
       baseSet: impl.base_set,
       tsCache: impl.ts_cache,
       signature: sig?.signature ?? null,
+      ...(sloppy !== undefined ? { sloppy: sloppy.reason } : {}),
       createdAt: impl.created_at,
     };
   }
