@@ -565,7 +565,10 @@ publishes it:
      unless its sha512 is the recorded integrity.
    - It shaves the package with `YAKCC_SPLIT_MODULES=1` into one local registry, and nothing is
      sent anywhere.
-   - It then prunes the root catalog to the admitted roots.
+   - It then prunes the root catalog to the admitted roots, and drops everything outside their
+     closures: blocks, graphs, contracts and embeddings nothing admitted reads. Each root is
+     emitted before and after, and the prune must change no byte (on the 20 of 12-22: 33.1 MB and
+     2,796 atoms became 9.2 MB and 123).
    - It writes no seed if an admitted root is missing, or comes out on another graph than its
      `lock` entry records. So `admitted.json` and the seed are built on the same lifter.
 2. `check-seed.mjs <registry.sqlite> [--max-mb <n>]` must pass before anything is published.
