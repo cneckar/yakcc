@@ -9,7 +9,7 @@ on:
       - 'README.md'
       - 'website/**'
       - 'packages/cli/package.json'
-  # The page of current numbers (benchmarks.astro) is read from the latest runs on main of the jobs
+  # The page of current numbers (numbers.astro) is read from the latest runs on main of the jobs
   # that measure each claim (#2346), so it is rebuilt when the ship gate finishes on main.
   workflow_run:
     workflows: [ship-gate]

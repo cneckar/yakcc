@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "node scripts/current-numbers.mjs",
     "dev": "astro dev",
-    "prebuild": "node scripts/current-numbers.mjs",
+    "prebuild": "node scripts/generate-benchmark-svgs.mjs && node scripts/current-numbers.mjs",
     "build": "node scripts/sync-docs.mjs && astro build",
     "preview": "astro preview"
   },

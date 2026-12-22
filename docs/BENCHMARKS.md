@@ -6,7 +6,7 @@ document maps the suites to the project's goals and gives the current number for
 the ones that miss.
 
 The release's claims, each with its bar and latest result, are on one page,
-[yakcc.com/benchmarks](https://yakcc.com/benchmarks). It is generated at each deploy by
+[yakcc.com/numbers](https://yakcc.com/numbers). It is generated at each deploy by
 `website/scripts/current-numbers.mjs` from the committed results files and the latest runs on main
 of the jobs that measure each claim, and redeployed when the ship gate finishes on main, so it is
 not edited by hand.
