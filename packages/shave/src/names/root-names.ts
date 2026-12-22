@@ -34,7 +34,7 @@ import { readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { ts } from "ts-morph";
-import { iifeModuleMapped, trueUnderCommonJs, umdModuleMapped } from "./umd.js";
+import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMapped } from "./umd.js";
 
 /**
  * The version of the naming rules, stamped on every record. 3 (#1806): Node built-ins count as
@@ -57,9 +57,12 @@ import { iifeModuleMapped, trueUnderCommonJs, umdModuleMapped } from "./umd.js";
  * () { …; return { … }; })();` exported as `module.exports = X`) is named as the module CommonJS
  * runs, the function's statements, its return the module's export; and an export under a test every
  * CommonJS module passes (ipaddr.js's `if (typeof module !== 'undefined' && module.exports) {
- * module.exports = ipaddr; } else { … }`) is the module's export.
+ * module.exports = ipaddr; } else { … }`) is the module's export. 13 (#2348): a definition exported
+ * under another name records it (`exports.parse = querystring`: `exportedAs: ["parse"]`, shown in its
+ * rendered name), and a module-level name bound to the exports (utf8's `var root = typeof exports ===
+ * 'undefined' ? … : exports`) exports what is assigned to its properties.
  */
-export const NAMES_VERSION = 12;
+export const NAMES_VERSION = 13;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -105,6 +108,11 @@ export interface RootName {
   /** Character offset just past the definition's end. */
   readonly end: number;
   readonly exported: boolean;
+  /**
+   * The other names its module exports it under (`exports.parse = querystring`: `parse`), sorted;
+   * absent when there are none (#2348). The name a declaration and a reader know it by.
+   */
+  readonly exportedAs?: readonly string[];
   /** Names from the nearest exported caller down to this definition, when it is not exported. */
   readonly entryPath: readonly string[];
   readonly params: readonly string[];
@@ -344,6 +352,15 @@ function parseFile(absPath: string, file: string): ParsedFile {
   // Whether the module's exports are still the fresh object (no statement so far may have written
   // them): where a TypeScript helper's `this.__x` is certainly undefined.
   let exportsFresh = true;
+  // Module-level names bound to the module's exports (utf8's `var root = typeof exports ===
+  // 'undefined' ? this.utf8 = {} : exports`, as its parameter is read, #2348): `root.encode = f`
+  // is `exports.encode = f`.
+  const exportsAliases = exportsAliasesOf(sf);
+  const asExports = (lhs: string): string => {
+    const dot = lhs.indexOf(".");
+    const head = dot === -1 ? lhs : lhs.slice(0, dot);
+    return exportsAliases.has(head) ? `exports${dot === -1 ? "" : lhs.slice(dot)}` : lhs;
+  };
   for (const st of sf.statements.flatMap(underCommonJs)) {
     const exported = hasModifier(st, ts.SyntaxKind.ExportKeyword);
     const freshHere = exportsFresh;
@@ -403,7 +420,7 @@ function parseFile(absPath: string, file: string): ParsedFile {
             ts.isBinaryExpression(rhs) &&
             rhs.operatorToken.kind === ts.SyntaxKind.EqualsToken
           ) {
-            targets.push(rhs.left.getText(sf));
+            targets.push(asExports(rhs.left.getText(sf)));
             rhs = rhs.right;
           }
           for (const lhs of targets) {
@@ -461,7 +478,7 @@ function parseFile(absPath: string, file: string): ParsedFile {
       const targets: string[] = [];
       let rhs: ts.Expression = st.expression;
       while (ts.isBinaryExpression(rhs) && rhs.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-        targets.push(rhs.left.getText(sf));
+        targets.push(asExports(rhs.left.getText(sf)));
         rhs = rhs.right;
       }
       for (const lhs of targets) {
@@ -562,6 +579,58 @@ function underCommonJs(st: ts.Statement): readonly ts.Statement[] {
     return true;
   };
   return branch.length > 0 && branch.every(assignsExports) ? branch : [st];
+}
+
+/** `{ exportedAs }`: the other names a module exports `local` under, when there are any. */
+function exportedAsOf(
+  exportsMap: ReadonlyMap<string, string>,
+  local: string,
+): { exportedAs?: readonly string[] } {
+  const as = [...exportsMap]
+    .filter(([e, l]) => l === local && e !== local && e !== "default")
+    .map(([e]) => e)
+    .sort();
+  return as.length > 0 ? { exportedAs: as } : {};
+}
+
+/**
+ * The module-level names bound to its exports where CommonJS runs it: `var r = exports`, `var r =
+ * module.exports`, or a conditional whose test decides it so (`typeof exports === 'undefined' ? …
+ * : exports`). A name assigned again anywhere is not one.
+ */
+function exportsAliasesOf(sf: ts.SourceFile): ReadonlySet<string> {
+  const isExports = (e: ts.Expression): boolean => {
+    const x = ts.isParenthesizedExpression(e) ? isExports(e.expression) : undefined;
+    if (x !== undefined) return x;
+    if (ts.isIdentifier(e)) return e.text === "exports";
+    return /^module\.exports$/.test(e.getText(sf));
+  };
+  const decides = (e: ts.Expression): boolean => {
+    const x = ts.isParenthesizedExpression(e) ? e.expression : e;
+    if (isExports(x)) return true;
+    if (!ts.isConditionalExpression(x)) return false;
+    if (trueUnderCommonJs(x.condition)) return decides(x.whenTrue);
+    if (falseUnderCommonJs(x.condition)) return decides(x.whenFalse);
+    return false;
+  };
+  const out = new Set<string>();
+  for (const st of sf.statements)
+    if (ts.isVariableStatement(st))
+      for (const d of st.declarationList.declarations)
+        if (ts.isIdentifier(d.name) && d.initializer !== undefined && decides(d.initializer))
+          out.add(d.name.text);
+  // Assigned again: not certainly the exports.
+  const visit = (n: ts.Node): void => {
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(n.left)
+    )
+      out.delete(n.left.text);
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
 }
 
 /** An object literal of plain properties: no method, accessor, spread or computed key. */
@@ -1009,6 +1078,7 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         offset: anchor.getStart(pf.sf) - pf.delta,
         end: anchor.getEnd() - pf.delta,
         exported: top.exported,
+        ...exportedAsOf(pf.exportsMap, name),
         entryPath: path.length > 1 ? path.map((k) => split(k)[1]) : [],
         params: paramNames(fn),
         types: declaredTypes(fn, pf.sf),
@@ -1061,6 +1131,7 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         offset: anchor.getStart(pf.sf) - pf.delta,
         end: anchor.getEnd() - pf.delta,
         exported: true,
+        ...exportedAsOf(pf.exportsMap, name),
         entryPath: [],
         params: [],
         types: null,
@@ -1170,7 +1241,11 @@ export function renderName(
   const ident = on.has("identity")
     ? `${r.pkg.replace(/-\d[\d.]*$/, "")} › ${r.entryPath.length > 1 ? r.entryPath.join(" › ") : r.name}`
     : r.name;
-  parts.push(`${ident}${sig}${on.has("identity") && r.exported ? " [entry]" : ""}`);
+  const as =
+    on.has("identity") && r.exportedAs !== undefined && r.exportedAs.length > 0
+      ? ` (exported as ${r.exportedAs.join(", ")})`
+      : "";
+  parts.push(`${ident}${sig}${on.has("identity") && r.exported ? " [entry]" : ""}${as}`);
   if (on.has("doc") && r.doc) parts.push(r.doc);
   if (on.has("composition") && (r.closureSize > 0 || r.callees.length > 0))
     parts.push(

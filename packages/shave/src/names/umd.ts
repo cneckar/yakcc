@@ -100,6 +100,14 @@ export function trueUnderCommonJs(e: ts.Expression): boolean {
   );
 }
 
+/** A test every CommonJS module fails: `typeof exports === 'undefined'`, `typeof module === 'undefined'`. */
+export function falseUnderCommonJs(e: ts.Expression): boolean {
+  const x = unwrap(e);
+  if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+    return falseUnderCommonJs(x.left) && falseUnderCommonJs(x.right);
+  return typeofIs(x, "exports", ["undefined"], true) || typeofIs(x, "module", ["undefined"], true);
+}
+
 /** The CommonJS module a UMD file runs, as text; undefined unless the file is exactly that. */
 export function umdFactoryModule(source: string): string | undefined {
   return umdModuleMapped(source)?.text;

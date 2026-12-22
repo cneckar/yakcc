@@ -46,6 +46,7 @@
     "emit-for-in-try-rebind": "pass",
     "emit-revealing-module": "pass",
     "roots-commonjs-guard": "pass",
+    "roots-exported-as": "pass",
     "emit-iife-params": "pass",
     "emit-umd-rollup": "pass",
     "emit-nested-var-read": "pass",

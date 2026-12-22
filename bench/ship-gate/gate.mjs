@@ -2932,6 +2932,38 @@ const STEPS = [
     },
   },
   {
+    id: "roots-exported-as",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` of a module that exports a definition under another name (querystringify's `exports.parse = querystring`, utf8's `root.encode = utf8encode` with `root` its exports): the root is exported and records the name it is exported as",
+    async run() {
+      const dir = join(project, "src-exportedas");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "exportedas", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "var root = typeof exports === 'undefined' ? {} : exports;",
+          "function querystring(q) { return q.split('&').length; }",
+          "root.parse = querystring;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-exportedas", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const listed = yakcc(["roots", "exportedas@1.0.0", "--full"]);
+      const line = listed.out.split("\n").find((l) => l.includes("querystring"));
+      return {
+        ok: listed.code === 0 && line?.includes("[entry] (exported as parse)") === true,
+        detail: line?.trim() ?? tail(listed.out, 2),
+      };
+    },
+  },
+  {
     id: "emit-iife-params",
     part: 2,
     issue: 2348,
