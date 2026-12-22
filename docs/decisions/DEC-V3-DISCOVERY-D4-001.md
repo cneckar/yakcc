@@ -416,6 +416,18 @@ than rewording it. B16's one task that moved is coerce-version (10 against 13 of
 tasks stay below revision 9 as merged (37 of 45 there); that difference is the price of dropping the
 testing.
 
+The price, on the same build against revision 9 as merged (B16, paired by task and seed):
+
+| against revision 9 as merged | pass | paired difference | national IDs of 30 |
+|---|---|---|---|
+| revision 9 without the glue lines | 138 vs 140 | −0.013 [−0.08, +0.04] | 20 vs 25 |
+| revision 10 | 135 vs 140 | −0.033 [−0.11, +0.03] | 21 vs 25 |
+
+Four national-ID passes in 30, mostly czech-birth-number (9 against 13); neither overall difference
+is outside the noise. The rows are `bench/B16-frontier-parity/results/phase10{a-noglue,b-keep,c-glue}`
+(`harness/paired.mjs`); three sessions of phase10c were killed by the operator and run again, the
+first rows kept as `rows.before-rerun.jsonl`.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
