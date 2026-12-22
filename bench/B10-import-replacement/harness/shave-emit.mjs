@@ -169,7 +169,8 @@ export function requireClosure(pkgDir, entries) {
     if (f.endsWith(".json")) continue;
     const text = readFileSync(f, "utf8");
     for (const m of text.matchAll(
-      /\brequire\(\s*["'](\.{1,2}\/[^"']*)["']\s*\)|\bfrom\s+["'](\.{1,2}\/[^"']*)["']|\bimport\(\s*["'](\.{1,2}\/[^"']*)["']\s*\)/g,
+      // `from` and a bare `import` with or without a space (a minified module writes `from"./a.mjs"`).
+      /\brequire\(\s*["'](\.{1,2}\/[^"']*)["']\s*\)|\b(?:from|import)\s*["'](\.{1,2}\/[^"']*)["']|\bimport\(\s*["'](\.{1,2}\/[^"']*)["']\s*\)/g,
     )) {
       const r = resolveFile(f, m[1] ?? m[2] ?? m[3]);
       if (r?.startsWith(resolve(pkgDir))) todo.push(r);

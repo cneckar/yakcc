@@ -29,10 +29,15 @@ const ts = createRequire(join(REPO, "packages", "cli", "package.json"))("typescr
 const { moduleImplementations } = await import(
   pathToFileURL(join(REPO, "packages", "shave", "dist", "names", "root-graphs.js")).href
 );
+const { namePackage } = await import(
+  pathToFileURL(join(REPO, "packages", "shave", "dist", "names", "root-names.js")).href
+);
 const { requireClosure } = await import(
   pathToFileURL(join(REPO, "bench", "B10-import-replacement", "harness", "shave-emit.mjs")).href
 );
-const { ambientOf, entryOf, reachOf } = await import(pathToFileURL(join(HERE, "ambient.mjs")).href);
+const { ambientOf, entriesOf, entryOf, reachOf } = await import(
+  pathToFileURL(join(HERE, "ambient.mjs")).href
+);
 const { values } = parseArgs({
   options: {
     work: { type: "string" },
@@ -65,6 +70,7 @@ const ORDER = [
   "no pure root: impure",
   "catalog",
   "emit",
+  "deterministic",
   "imports",
   "strict",
   "surface: declared any",
@@ -72,6 +78,7 @@ const ORDER = [
   "surface: the lookup missed it",
   "surface: fails its declaration",
   "surface: other",
+  "differential",
   "exercise",
   "admitted",
 ];
@@ -202,9 +209,9 @@ function rootDeclaration(program, dts, name, locals) {
  * reason it is impure (undefined: pure), by module file.
  */
 function statementsOf(name, root) {
-  const entry = entryOf(root);
-  if (entry === undefined) return new Map();
-  const files = requireClosure(root, [entry]).filter((f) => !f.endsWith(".json"));
+  const entries = entriesOf(root);
+  if (entries.length === 0) return new Map();
+  const files = requireClosure(root, entries).filter((f) => !f.endsWith(".json"));
   const sources = files.map((path) => ({
     file: relative(root, path),
     path,
@@ -223,6 +230,14 @@ function statementsOf(name, root) {
       })),
     );
   return out;
+}
+
+/** The package's root records, as the shave names them (with the names each is exported as). */
+function recordsOf(name, root) {
+  const entries = entriesOf(root);
+  if (entries.length === 0) return [];
+  const files = requireClosure(root, entries).filter((f) => !f.endsWith(".json"));
+  return namePackage(root, files, name);
 }
 
 /**
@@ -268,8 +283,72 @@ function groupOf(reaches) {
   return GROUPS[gs.reduce((a, b) => (SEVERITY.indexOf(b) > SEVERITY.indexOf(a) ? b : a))];
 }
 
-/** Why a declared function has no pure root: its statement's impurity, or no statement. */
-function noPureRoot(statements, jsFile, declaredName) {
+/**
+ * The roots a declared function is exported as, by `file#name` (lane:core's finding of 14:10 UTC
+ * 12-22 on #2348): a root whose module exports it under the declared name (its record's
+ * `exportedAs`: fnv-plus's `_hash32_1a_fast`, exported as `fast1a32`), and, for the module's own
+ * export (`export =`, `default`), the root that export is: the function it names, or the one it
+ * defines (named after the file when it has no name, as the shave names it).
+ */
+function exportedRoots(records, jsFile, names, pkgRoot) {
+  const out = new Set();
+  for (const r of records)
+    if ((r.exportedAs ?? []).some((a) => names.has(a))) out.add(`${r.file}#${r.name}`);
+  if (names.has("=") || names.has("default")) {
+    const local = defaultExport(join(pkgRoot, jsFile));
+    if (local !== undefined) out.add(`${jsFile}#${local}`);
+  }
+  return out;
+}
+
+/** The name of the root a module's own export is (`module.exports = f`, `export default f`). */
+function defaultExport(path) {
+  if (!existsSync(path)) return undefined;
+  const sf = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
+  const stem = path.slice(path.lastIndexOf("/") + 1).replace(/\.[cm]?js$/, "");
+  const named = (expression) => {
+    let e = expression;
+    while (ts.isParenthesizedExpression(e)) e = e.expression;
+    if (ts.isIdentifier(e)) return e.text;
+    if (ts.isFunctionExpression(e) || ts.isClassExpression(e)) return e.name?.text ?? stem;
+    if (ts.isArrowFunction(e)) return stem;
+    return undefined;
+  };
+  let found;
+  for (const st of sf.statements) {
+    if (ts.isExportAssignment(st)) found = named(st.expression) ?? found;
+    else if (
+      (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) &&
+      st.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)
+    )
+      found = st.name?.text ?? stem;
+    else if (
+      ts.isExpressionStatement(st) &&
+      ts.isBinaryExpression(st.expression) &&
+      st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      st.expression.left.getText(sf) === "module.exports"
+    )
+      found = named(st.expression.right) ?? found;
+  }
+  return found;
+}
+
+/**
+ * Why a declared function has no pure root: the impurity of the statement declaring a root it is
+ * exported as, or of one declaring its name; or no statement.
+ */
+function noPureRoot(statements, jsFile, declaredName, exported = new Set()) {
+  for (const id of exported) {
+    const at = id.lastIndexOf("#");
+    const st = statements.get(id.slice(0, at))?.find((x) => x.declares.includes(id.slice(at + 1)));
+    if (st !== undefined && st.why !== undefined)
+      return {
+        stage: "no pure root: impure",
+        why: st.why,
+        reaches: st.reaches,
+        group: groupOf(st.reaches),
+      };
+  }
   const files = [jsFile, ...[...statements.keys()].filter((f) => f !== jsFile)];
   for (const f of files) {
     const st = statements.get(f)?.find((x) => x.declares.includes(declaredName));
@@ -369,26 +448,47 @@ for (const e of taken) {
     else (byDecl.get(k) ?? byDecl.set(k, []).get(k)).push(r);
   }
   let statements;
+  let records;
   row.functions = [...declared.values()].map((d) => {
     // Its roots, by its declarations; else, for a package whose roots are looked up in a copy of
     // its declarations its entries do not reach, by its name among the roots no declaration matched.
     const direct = [...d.keys].flatMap((k) => byDecl.get(k) ?? []);
     const names = new Set([d.declared, ...d.names.map((n) => n.slice(n.lastIndexOf("#") + 1))]);
     const byName = direct.length === 0;
+    // The JavaScript file a bundled declaration is beside (`x.d.ts` for `x.js`), else the entry.
+    const k = [...d.keys][0];
+    const dts = k.slice(0, k.lastIndexOf(":"));
+    const js =
+      typesRoot === undefined
+        ? relative(pkgRoot, dts).replace(/\.d\.([cm]?)ts$/, ".$1js")
+        : (entryOf(pkgRoot) ?? "");
+    // The roots it is exported as, by their records (`exportedAs`) or as the module's own export.
+    let exported = new Set();
+    if (byName) {
+      records ??= recordsOf(name, pkgRoot);
+      exported = exportedRoots(
+        records,
+        existsSync(join(pkgRoot, js)) ? js : (entryOf(pkgRoot) ?? js),
+        names,
+        pkgRoot,
+      );
+    }
     const matched = byName
-      ? unmatched.filter((r) => names.has(r.root.slice(r.root.lastIndexOf("#") + 1)))
+      ? unmatched.filter(
+          (r) =>
+            names.has(r.root.slice(r.root.lastIndexOf("#") + 1)) ||
+            exported.has(r.root.slice(name.length + 1)),
+        )
       : direct;
     const typing = { overloads: d.overloads, anyTyped: d.anyTyped };
     if (matched.length === 0) {
       statements ??= statementsOf(name, pkgRoot);
-      // The JavaScript file a bundled declaration is beside (`x.d.ts` for `x.js`), else the entry.
-      const k = [...d.keys][0];
-      const dts = k.slice(0, k.lastIndexOf(":"));
-      const js =
-        typesRoot === undefined
-          ? relative(pkgRoot, dts).replace(/\.d\.([cm]?)ts$/, ".$1js")
-          : (entryOf(pkgRoot) ?? "");
-      return { exported: d.names, ...typing, roots: [], ...noPureRoot(statements, js, d.declared) };
+      return {
+        exported: d.names,
+        ...typing,
+        roots: [],
+        ...noPureRoot(statements, js, d.declared, exported),
+      };
     }
     const stages = matched.map((m) => stageOf(m.failure, d));
     const stage = stages.reduce((best, x) => (ORDER.indexOf(x) > ORDER.indexOf(best) ? x : best));

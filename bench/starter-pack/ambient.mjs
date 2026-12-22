@@ -227,6 +227,29 @@ export function entryOf(root) {
 }
 
 /**
+ * The package's public entry points, built: its main entry (`entryOf`), then each other subpath of
+ * its `exports` map (`./disposable`, `./parse`), by the same conditions; a pattern (`./*`) and
+ * `./package.json` are not entries. A function the package exports only from a subpath is declared
+ * by it (declared.mjs counts every public entry), so its module is read too.
+ */
+export function entriesOf(root) {
+  const main = entryOf(root);
+  const out = main === undefined ? [] : [main];
+  const ex = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).exports;
+  if (ex === null || typeof ex !== "object" || Array.isArray(ex)) return out;
+  for (const [k, v] of Object.entries(ex)) {
+    if (!k.startsWith("./") || k.includes("*") || k === "./package.json") continue;
+    const spec = condition(v);
+    if (typeof spec !== "string") continue;
+    const f = resolve(root, spec);
+    if (!/\.[cm]?js$/.test(f) || !existsSync(f) || !statSync(f).isFile()) continue;
+    const rel = relative(root, f);
+    if (!out.includes(rel)) out.push(rel);
+  }
+  return out;
+}
+
+/**
  * The globals a function may read and still be admitted, with the reach written on its card (the
  * steward's ruling of 07:35 UTC 12-22 on #2348): a deterministic standard global present in Node
  * and browsers, and `Date` as arithmetic on a value passed in.

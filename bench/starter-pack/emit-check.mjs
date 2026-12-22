@@ -68,7 +68,7 @@ const ts = createRequire(join(REPO, "packages", "cli", "package.json"))("typescr
 const { strictTypeScript } = await import(
   pathToFileURL(join(REPO, "packages", "duc", "dist", "index.js")).href
 );
-const { ambientOf, functionsOf, entryOf, reachOf } = await import(
+const { ambientOf, functionsOf, entriesOf, entryOf, reachOf } = await import(
   pathToFileURL(join(HERE, "ambient.mjs")).href
 );
 
@@ -186,8 +186,7 @@ for (const y of yields.packages) {
     console.log(JSON.stringify(row));
     continue;
   }
-  const entry = entryOf(root);
-  const files = requireClosure(root, [entry]).filter((f) => !f.endsWith(".json"));
+  const files = requireClosure(root, entriesOf(root)).filter((f) => !f.endsWith(".json"));
   const sources = files.map((path) => ({
     file: relative(root, path),
     path,
