@@ -1572,12 +1572,14 @@ const STEPS = [
     async run() {
       // A function of this project's own, shaved first: the seed's contents are not this step's to
       // assume (in CI a semver lookup decided unread, 25 candidates not run within the budget).
+      // Its directory, as shave-ts does: a single file's shave stores the atom but no module root,
+      // so the lookup cannot find it (#2347).
       mkdirSync(join(project, "src-ld"), { recursive: true });
       writeFileSync(
         join(project, "src-ld", "days.ts"),
         "/** The number of days in a month (1-12) of a Gregorian year. */\nexport function daysInMonth(year: number, month: number): number {\n  if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;\n  return [4, 6, 9, 11].includes(month) ? 30 : 31;\n}\n",
       );
-      const shaved = yakcc(["shave", "src-ld/days.ts", "--offline"], { timeout: 900_000 });
+      const shaved = yakcc(["shave", "src-ld", "--offline"], { timeout: 900_000 });
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
       // The surface a user gets: .mcp.json's server as written, no YAKCC_MCP_TOOLS (steward, #2347).
       const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
