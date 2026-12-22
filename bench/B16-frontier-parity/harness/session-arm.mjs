@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import {
   SOLUTION_FILE,
   claudeArgs,
+  harness,
   readStream,
   setupProject,
   taskPrompt,
@@ -178,6 +179,8 @@ async function session({ seed, task }) {
       // The experiment arm the sessions ran under (#2129): YAKCC_ARM, inherited by Claude Code
       // and the MCP server; null is the project's own, which `init --airgapped` leaves unset.
       yakccArm: process.env.YAKCC_ARM || null,
+      // The harness (#2347): B18's, read from B18_HARNESS; 2 lets a session run its own code.
+      harness: harness(),
       rules: process.env.B16_RULES ? process.env.B16_RULES.split("/").pop() : null,
       tools: process.env.YAKCC_MCP_TOOLS || null,
       shown: s.shown,

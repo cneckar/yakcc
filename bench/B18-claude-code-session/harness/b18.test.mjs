@@ -6,9 +6,11 @@ import { describe, it } from "node:test";
 import { tasks } from "../../B14-module-reuse/tasks.mjs";
 import {
   ALLOWED_TOOLS,
+  HARNESS_TOOLS,
   PROMPT_CONTEXT_MARKER,
   claudeArgs,
   fetchedTarget,
+  harness,
   readStream,
   scoreSession,
   summarize,
@@ -44,12 +46,24 @@ describe("B18", () => {
     }
   });
 
-  it("gives both arms the same tools and no shell", () => {
-    const a = claudeArgs({ prompt: "x", model: "m", mcpConfig: "c.json" });
+  it("harness 1 gives both arms the same tools and no shell", () => {
+    const a = claudeArgs({ prompt: "x", model: "m", mcpConfig: "c.json", tools: HARNESS_TOOLS[1] });
     const i = a.indexOf("--allowedTools");
     assert.deepEqual(a.slice(i + 1, i + 1 + ALLOWED_TOOLS.length), ALLOWED_TOOLS);
-    assert.ok(!ALLOWED_TOOLS.includes("Bash"));
+    assert.ok(!ALLOWED_TOOLS.some((t) => t.startsWith("Bash")));
     assert.ok(a.includes("--strict-mcp-config"));
+  });
+
+  it("harness 2, the default, adds running the session's own code and nothing broader (#2347)", () => {
+    assert.equal(harness({}), 2);
+    assert.equal(harness({ B18_HARNESS: "1" }), 1);
+    assert.throws(() => harness({ B18_HARNESS: "3" }));
+    const extra = HARNESS_TOOLS[2].filter((t) => !HARNESS_TOOLS[1].includes(t));
+    assert.deepEqual(extra, ["Bash(node:*)", "Bash(mkdir:*)", "Bash(ls:*)"]);
+    assert.ok(!HARNESS_TOOLS[2].includes("Bash"));
+    const a = claudeArgs({ prompt: "x", model: "m", mcpConfig: "c.json", tools: HARNESS_TOOLS[2] });
+    const i = a.indexOf("--allowedTools");
+    assert.deepEqual(a.slice(i + 1, i + 1 + HARNESS_TOOLS[2].length), HARNESS_TOOLS[2]);
   });
 
   it("reads a session's stream", () => {
