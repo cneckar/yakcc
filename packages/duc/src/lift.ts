@@ -7866,6 +7866,17 @@ function findPrimaryFunction(file: Node): FunctionLike | undefined {
   const own = Node.isFunctionDeclaration(only)
     ? only
     : only.getFirstAncestorByKind(SyntaxKind.VariableStatement);
+  // Not the function alone where its own statement declares more (#2351: `const o = {..}, f =
+  // function () {..}` declares `o` too), or where a function expression's own name is not the
+  // variable's (`const f = function g() {..}`: its `name` is `g`, the binding `f`). The module path
+  // lifts both, declaring every name and keeping the function's own.
+  if (own !== undefined && Node.isVariableStatement(own) && own.getDeclarations().length > 1)
+    return undefined;
+  if (Node.isFunctionExpression(only)) {
+    const own2 = only.getName();
+    const decl = only.getFirstAncestorByKind(SyntaxKind.VariableDeclaration);
+    if (own2 !== undefined && decl !== undefined && decl.getName() !== own2) return undefined;
+  }
   for (const stmt of sourceFile.getStatements()) {
     if (stmt === own || !runsAtModuleLevel(stmt)) continue;
     return undefined;
