@@ -10,6 +10,7 @@ import { relative, resolve } from "node:path";
 import type { DucImplementationRow, Registry, RootNameRow } from "@yakcc/registry";
 import {
   type RootName,
+  declaredSignatures,
   iifeModule,
   moduleImplementations,
   moduleLinkOf,
@@ -125,6 +126,7 @@ export async function storePackageCatalog(
   // roots it calls. A definition that does not lift whole keeps its covering atom's graph.
   const rootGraphs = new Map<string, string>();
   const rootRows = new Map<string, DucImplementationRow>();
+  const declared = declaredSignatures(root, names);
   for (const impl of rootImplementations(
     names.filter((n) => n.value !== true).map((n) => ({ name: n, source: sourceOf(n) })),
     modules,
@@ -135,6 +137,8 @@ export async function storePackageCatalog(
       const unwrapped = iifeModule(text) ?? umdFactoryModule(text) ?? text;
       return runsStrict(unwrapped, file) ? null : sloppyContextOf(unwrapped);
     },
+    // Its signature as the package declares it (DEC-SHAVE-DECLARED-TYPES-001).
+    (id) => declared.get(id),
   )) {
     await registry.storeDucImplementation(impl.row);
     rootGraphs.set(impl.id, impl.row.graphRoot);
