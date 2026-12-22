@@ -313,6 +313,66 @@ describe("iifeModule of a function whose parameters receive arguments (#2348)", 
   });
 });
 
+describe("iifeModule of the revealing-module pattern (#2348: fnv-plus)", () => {
+  // fnv-plus's shape: `var X = (function () { …; return { … }; })();`, X exported under CommonJS.
+  const FNV = [
+    "var fnvplus = (function(){",
+    "  var hl = [], useUTF8 = false;",
+    "  for (var i = 0; i < 4; i++) hl[i] = i * 2;",
+    "  function setUTF8(v) { useUTF8 = v; }",
+    "  function fast(str) { return hl[str.length % 4] + str.length; }",
+    "  return {",
+    "    useUTF8: setUTF8,",
+    "    fast1a32: fast",
+    "  };",
+    "})();",
+    "",
+    'if (typeof module != "undefined" && typeof module.exports != "undefined") module.exports = fnvplus;',
+    "",
+  ].join("\n");
+
+  it("is the function's statements, its return the module's export, every line and offset the file's", () => {
+    const m = iifeModuleMapped(FNV);
+    if (m === undefined) throw new Error("not unwrapped");
+    expect(m.delta).toBe(0);
+    expect(m.text.split("\n").length).toBe(FNV.split("\n").length);
+    for (const name of ["function setUTF8", "function fast", "var hl"])
+      expect(m.text.indexOf(name)).toBe(FNV.indexOf(name));
+    expect(m.text).toContain("module.exports = {");
+    expect(m.text).not.toContain("fnvplus");
+  });
+
+  it("runs as the file does under CommonJS", () => {
+    const whole = runCommonJs(FNV) as { fast1a32: (s: string) => number };
+    const unwrapped = runCommonJs(iifeModule(FNV) as string) as typeof whole;
+    for (const s of ["", "ab", "abcde"]) expect(unwrapped.fast1a32(s)).toBe(whole.fast1a32(s));
+  });
+
+  it("refuses whatever is not exactly that (refuse, do not guess)", () => {
+    const shape = (body: string, after = "module.exports = M;") =>
+      `var M = (function () { ${body} })();\n${after}\n`;
+    expect(iifeModule(shape("function f() {} return { f: f };"))).toBeDefined();
+    // A return before the end, `this`, a parameter, an argument.
+    expect(iifeModule(shape("if (x) return 1; return { };"))).toBeUndefined();
+    expect(iifeModule(shape("var t = this; return { t: t };"))).toBeUndefined();
+    expect(
+      iifeModule("var M = (function (a) { return { a: a }; })(1);\nmodule.exports = M;\n"),
+    ).toBeUndefined();
+    // A function made in the returned expression; a name the wrapper gives; its own name read.
+    expect(iifeModule(shape("return { f: function () {} };"))).toBeUndefined();
+    expect(iifeModule(shape("var exports = {}; return exports;"))).toBeUndefined();
+    expect(iifeModule(shape("function f() { return M; } return { f: f };"))).toBeUndefined();
+    // After it: anything but the export of M under CommonJS, or a read of its names.
+    expect(
+      iifeModule(shape("var a = 1; return { a: a };", "module.exports = M; a;")),
+    ).toBeUndefined();
+    expect(
+      iifeModule(shape("return {};", "if (typeof define === 'function') define(M);")),
+    ).toBeUndefined();
+    expect(iifeModule(shape("return {};", "window.M = M;"))).toBeUndefined();
+  });
+});
+
 describe("umdFactoryModule of rollup's and named UMD wrappers (#2348)", () => {
   // rollup's UMD: under CommonJS the factory is called with `exports`.
   const ROLLUP = [

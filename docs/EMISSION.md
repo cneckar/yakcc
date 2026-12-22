@@ -215,7 +215,17 @@ What works today:
   (what it is under CommonJS) and the body's `'use strict'` kept first; the declarations share the
   file's first line, so each line is the file's and root names map offsets back to it. An argument
   holding a function or reading `arguments`, more arguments than parameters, or a parameter that is
-  not a plain name is refused (#2348, `NAMES_VERSION` 9). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
+  not a plain name is refused (#2348, `NAMES_VERSION` 9). The revealing-module pattern
+  (fnv-plus's `var X = (function () { …; return { … }; })();` followed only by `module.exports =
+  X`, bare or under a test every CommonJS module passes) is the function's statements too, its final
+  `return` written in place as `module.exports =` and the export statements blanked. It is refused
+  where the function takes parameters or arguments, returns elsewhere, reads its own `this`,
+  `arguments` or `new.target`, declares a name CommonJS's wrapper gives or `X`, reads `X`, makes a
+  function in the returned expression, or where what follows reads its names (#2348, `NAMES_VERSION`
+  12). An export under a test every CommonJS module passes (ipaddr.js's `if (typeof module !==
+  'undefined' && module.exports) { module.exports = ipaddr; } else { root.ipaddr = ipaddr; }`) is
+  the module's export, its other branch never run, where that branch only assigns the module's
+  exports (#2348, `NAMES_VERSION` 12). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
   the binding of its value, `const compareSync = function …`, unless it reads its own `this`.
   TypeScript's inline helper (`var __importDefault = (this && this.__importDefault) || function …`,
   and `__awaiter`, `__generator`, `__assign`) is a root by its name, lifted as `var __importDefault

@@ -2820,6 +2820,150 @@ const STEPS = [
     },
   },
   {
+    id: "emit-revealing-module",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of the revealing-module pattern (fnv-plus's `var X = (function () { …; return { … }; })();` exported as `module.exports = X`): the function's definitions are roots, exported by the object it returns, and the emitted root returns what the package's does",
+    async run() {
+      const dir = join(project, "src-reveal");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "revealpkg", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          "var hashes = (function(){",
+          "  var table = [];",
+          "  for (var i = 0; i < 16; i++) table[i] = (i * 7) % 16;",
+          "  var verbose = false;",
+          "  function setVerbose(v) { verbose = v; }",
+          "  function mix(str) {",
+          "    var h = 0;",
+          "    for (var j = 0; j < str.length; j++) h = (h * 31 + table[str.charCodeAt(j) % 16]) % 65536;",
+          "    return h;",
+          "  }",
+          "  return {",
+          "    fastMix: mix,",
+          "    useVerbose: setVerbose",
+          "  };",
+          "})();",
+          "",
+          'if (typeof module != "undefined" && typeof module.exports != "undefined") module.exports = hashes;',
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-reveal", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "revealpkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const row = rows.find((r) => r.id === "index.js#mix");
+      if (!row?.graphRoot) return { ok: false, detail: "no root index.js#mix" };
+      if (!row.exported) return { ok: false, detail: "index.js#mix is not exported" };
+      const out = join(project, "out-reveal");
+      const emitted = yakcc(["emit", row.graphRoot, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.mix("abc"), m.mix(""));`,
+      ]);
+      const want = (() => {
+        const table = [];
+        for (let i = 0; i < 16; i++) table[i] = (i * 7) % 16;
+        const mix = (str) => {
+          let h = 0;
+          for (let j = 0; j < str.length; j++) h = (h * 31 + table[str.charCodeAt(j) % 16]) % 65536;
+          return h;
+        };
+        return `${mix("abc")} ${mix("")}`;
+      })();
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === want,
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)} (want ${want})`,
+      };
+    },
+  },
+  {
+    id: "roots-commonjs-guard",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` of a module that exports under a test every CommonJS module passes (ipaddr.js's `if (typeof module !== 'undefined' && module.exports) { module.exports = ipaddr; } else { … }`): the functions on the exported object are exported roots",
+    async run() {
+      const dir = join(project, "src-cjsguard");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "cjsguard", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "const ipaddr = {};",
+          "ipaddr.isDotted = function (s) { return s.split('.').length === 4; };",
+          "if (typeof module !== 'undefined' && module.exports) {",
+          "  module.exports = ipaddr;",
+          "} else {",
+          "  this.ipaddr = ipaddr;",
+          "}",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-cjsguard", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "cjsguard@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const row = rows.find((r) => r.id === "lib.js#isDotted");
+      return {
+        ok: row?.exported === true && Boolean(row.graphRoot),
+        detail: row === undefined ? "no root lib.js#isDotted" : `exported: ${row.exported}`,
+      };
+    },
+  },
+  {
+    id: "roots-exported-as",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` of a module that exports a definition under another name (querystringify's `exports.parse = querystring`, utf8's `root.encode = utf8encode` with `root` its exports): the root is exported and records the name it is exported as",
+    async run() {
+      const dir = join(project, "src-exportedas");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "exportedas", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "var root = typeof exports === 'undefined' ? {} : exports;",
+          "function querystring(q) { return q.split('&').length; }",
+          "root.parse = querystring;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-exportedas", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const listed = yakcc(["roots", "exportedas@1.0.0", "--full"]);
+      const line = listed.out.split("\n").find((l) => l.includes("querystring"));
+      return {
+        ok: listed.code === 0 && line?.includes("[entry] (exported as parse)") === true,
+        detail: line?.trim() ?? tail(listed.out, 2),
+      };
+    },
+  },
+  {
     id: "emit-iife-params",
     part: 2,
     issue: 2348,
