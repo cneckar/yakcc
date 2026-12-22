@@ -737,6 +737,18 @@ function exportedName(source: string): string | undefined {
   return undefined;
 }
 
+/**
+ * An implementation lifted from sloppy-mode source that does something whose meaning differs by
+ * mode (#2348, the steward's (a) on #1667): refused, with why. Every emit is strict-mode code, so
+ * emitting it would run it otherwise without saying so (refuse, do not guess).
+ */
+function refuseSloppy(row: DucImplementationRow): void {
+  if (row.sloppy === undefined || row.sloppy === null) return;
+  throw new Error(
+    `${row.graphRoot.slice(0, 12)} was shaved from sloppy-mode source (CommonJS with no "use strict"), and ${row.sloppy}; every emit is strict, so it is refused`,
+  );
+}
+
 /** A contract's implementations, in graph-root order (the order is the choice: deterministic). */
 async function implementationsOf(
   registry: RegistryView,
@@ -1895,6 +1907,7 @@ export async function collectClosure(
       state.sliced.add(i);
       impl = { row: impl.row, graph: sliced };
     } else state.sliced.delete(i);
+    refuseSloppy(impl.row);
     state.kept.set(i, impl);
     const self = { specHash: impl.row.specHash, graphRoot: impl.row.graphRoot };
     const graphReads = new Set(diamondsOf(impl.graph).map((d) => d.symbol));
@@ -2081,6 +2094,7 @@ export async function collectClosure(
   const visit = async (row: DucImplementationRow, graph: DucGraph): Promise<void> => {
     const key = keyOf(row);
     if (done.has(key) || visiting.has(key)) return;
+    refuseSloppy(row);
     visiting.add(key);
     const self = { specHash: row.specHash, graphRoot: row.graphRoot };
     const refs = referencesOf(graph);

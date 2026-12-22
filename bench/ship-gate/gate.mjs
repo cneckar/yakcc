@@ -3012,6 +3012,58 @@ const STEPS = [
     },
   },
   {
+    id: "emit-sloppy-refused",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc emit` of a function shaved from sloppy-mode CommonJS (no `\"use strict\"`) that writes a member of its argument, which sloppy mode ignores on a primitive and strict mode throws for: refused, naming why, since every emit is strict; its module's function that does nothing mode-sensitive still emits and runs",
+    async run() {
+      const dir = join(project, "src-sloppy");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "sloppypkg", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          "function tag(o) { o.tagged = true; return 'tagged'; }",
+          "function twice(n) { return n * 2; }",
+          "exports.tag = tag;",
+          "exports.twice = twice;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-sloppy", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "sloppypkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const tag = rows.find((r) => r.id === "index.js#tag")?.graphRoot;
+      const twice = rows.find((r) => r.id === "index.js#twice")?.graphRoot;
+      if (!tag || !twice) return { ok: false, detail: "no root index.js#tag or #twice" };
+      const refused = yakcc(["emit", tag, "--target", "ts", "-o", join(project, "out-sloppy-tag")]);
+      if (refused.code === 0) return { ok: false, detail: "emitted tag, which runs otherwise in strict mode" };
+      if (!/sloppy-mode source/.test(refused.out) || !/writes a member/.test(refused.out))
+        return { ok: false, detail: `refused, not saying why: ${tail(refused.out, 2)}` };
+      const out = join(project, "out-sloppy-twice");
+      const emitted = yakcc(["emit", twice, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: `twice: ${tail(emitted.out, 2)}` };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.twice(21));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "42",
+        detail: `tag refused (writes a member); twice ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,

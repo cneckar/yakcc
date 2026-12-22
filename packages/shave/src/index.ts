@@ -306,6 +306,8 @@ export {
   type ModuleImplementation,
   type ModuleSource,
 } from "./names/root-graphs.js";
+export { runsStrict, sloppyContextOf, sloppyReason } from "./names/sloppy.js";
+export { iifeModule, umdFactoryModule } from "./names/umd.js";
 export { persistRaisedUnit } from "./persist/raised-persist.js";
 export type { RaisedAtomSource, RaisedPersistResult } from "./persist/raised-persist.js";
 export type { NamedSource, RootImplementation } from "./names/root-graphs.js";
@@ -398,6 +400,8 @@ import { extractIntent } from "./intent/extract.js";
 import type { IntentCard } from "./intent/types.js";
 import { locateProjectRoot } from "./locate-root.js";
 import { fileFunctionImplementations } from "./names/root-graphs.js";
+import { runsStrict, sloppyContextOf } from "./names/sloppy.js";
+import { iifeModule, umdFactoryModule } from "./names/umd.js";
 import { maybePersistNovelGlueAtom, planDeclarations } from "./persist/atom-persist.js";
 import { DucGateRejection, collectInternalSymbols, moduleBindingsOf } from "./persist/duc-gate.js";
 import { withImportedReassigned } from "./persist/module-bindings.js";
@@ -659,11 +663,19 @@ export async function universalize(
     for (const [name, spec] of options?.moduleLinks ?? []) declared.set(name, spec);
     // A top-level function no atom of the plan declares (decomposed into fragments) is stored
     // whole, and calls to it link to it (DEC-SHAVE-FILE-FUNCTIONS-001, #1652).
+    // Whether the file runs sloppy (#2348): CommonJS with no `"use strict"`, read as CommonJS runs
+    // it, a wrapper unwrapped. Its atoms that do something whose meaning differs by mode are marked.
+    const unwrapped =
+      iifeModule(candidate.source) ?? umdFactoryModule(candidate.source) ?? candidate.source;
+    const sloppyContext = runsStrict(unwrapped, options?.sourceFilePath ?? "m.js")
+      ? undefined
+      : sloppyContextOf(unwrapped);
     if (typeof registry.storeDucImplementation === "function") {
       const whole = fileFunctionImplementations(
         candidate.source,
         declared,
         options?.moduleFallbackLinks ?? new Map(),
+        sloppyContext,
       );
       for (const [name, row] of whole) {
         if (declared.has(name)) continue;
@@ -718,6 +730,7 @@ export async function universalize(
             enclosingBindings: enclosingBindingsOf(candidate.source, entry.sourceRange),
             declared,
             mutationContext: mutationContextFor(moduleFunctions, entry.source),
+            ...(sloppyContext !== undefined ? { sloppyContext } : {}),
           });
         } catch (err) {
           if (!isGateRefusal(err)) throw err;

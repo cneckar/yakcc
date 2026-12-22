@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 34;
+export const SCHEMA_VERSION = 35;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1882,6 +1882,21 @@ export function applyMigrations(db: MigrationsDb): void {
       if (!/duplicate column name: licence/i.test(msg)) throw err;
     }
     db.prepare("UPDATE schema_version SET version = ?").run(34);
+  }
+
+  // Migration 34 → 35: implementations lifted from sloppy-mode source that do something whose
+  // meaning differs by mode (#2348, the steward's (a) on #1667, 00:55 UTC 12-22). Every emit is
+  // strict, so the emit refuses such an implementation with the reason kept here. Kept by
+  // (spec_hash, graph_root), never removed: the same graph from strict source is refused too, which
+  // is safe. Outside every identity. Pure DDL, no backfill.
+  if (currentVersion < 35) {
+    db.exec(`CREATE TABLE IF NOT EXISTS duc_sloppy (
+      spec_hash  TEXT NOT NULL,
+      graph_root TEXT NOT NULL,
+      reason     TEXT NOT NULL,
+      PRIMARY KEY (spec_hash, graph_root)
+    )`);
+    db.prepare("UPDATE schema_version SET version = ?").run(35);
   }
 }
 

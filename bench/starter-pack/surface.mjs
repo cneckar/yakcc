@@ -147,6 +147,58 @@ export function definitelyTyped(name, version, work) {
   return root === undefined ? undefined : { root, version: chosen, integrity };
 }
 
+/**
+ * A declared type written out for the differential's generator: a named object type (an options
+ * interface, a record the function reads) as the object literal type of its properties, an array
+ * of one by its element, a union member by member, a function type by its parameters and return,
+ * a string-indexed one as a `Record`, to a depth of six; the rest as the checker writes it. The
+ * generator knows the literal forms, not the names a package declares.
+ */
+function shapeOf(checker, t, at, depth) {
+  const write = (x) => checker.typeToString(x, undefined, ts.TypeFormatFlags.NoTruncation);
+  if (depth > 6) return write(t);
+  if (t.isUnion()) {
+    // `boolean` is the union `true | false` to the checker.
+    if (t.types.every((x) => x.flags & ts.TypeFlags.BooleanLiteral)) return "boolean";
+    return t.types.map((x) => parenthesized(shapeOf(checker, x, at, depth))).join(" | ");
+  }
+  if (checker.isArrayType(t)) {
+    const [element] = checker.getTypeArguments(t);
+    return `${parenthesized(shapeOf(checker, element, at, depth + 1))}[]`;
+  }
+  if (!(t.flags & ts.TypeFlags.Object) || checker.isTupleType(t)) return write(t);
+  const calls = t.getCallSignatures();
+  if (calls.length === 1 && t.getProperties().length === 0) {
+    const sig = calls[0];
+    const params = sig
+      .getParameters()
+      .map(
+        (p, i) =>
+          `a${i}: ${shapeOf(checker, checker.getTypeOfSymbolAtLocation(p, at), at, depth + 1)}`,
+      );
+    return `(${params.join(", ")}) => ${shapeOf(checker, sig.getReturnType(), at, depth + 1)}`;
+  }
+  // A type of the language's library (Date, Map, RegExp, Uint8Array) is written by its name.
+  const declaredIn = t.getSymbol()?.declarations?.[0]?.getSourceFile().fileName ?? "";
+  if (calls.length > 0 || /\/typescript\/lib\/|\/@types\/node\//.test(declaredIn)) return write(t);
+  const props = t.getProperties();
+  const index = t.getStringIndexType();
+  if (props.length === 0 && index !== undefined)
+    return `Record<string, ${shapeOf(checker, index, at, depth + 1)}>`;
+  if (props.length === 0 || index !== undefined) return write(t);
+  const fields = props.map((p) => {
+    const optional = (p.flags & ts.SymbolFlags.Optional) !== 0;
+    const pt = checker.getTypeOfSymbolAtLocation(p, at);
+    // An optional property's type is `T | undefined` to the checker: the `?` says it.
+    const own = optional && pt.isUnion() ? checker.getNonNullableType(pt) : pt;
+    return `${JSON.stringify(p.name)}${optional ? "?" : ""}: ${shapeOf(checker, own, at, depth + 1)}`;
+  });
+  return `{ ${fields.join("; ")} }`;
+}
+
+/** A type in parentheses when it is a union or a function type, as an array element or a member. */
+const parenthesized = (x) => (/[|]|=>/.test(x) && !/^[({[].*[)}\]]$/.test(x) ? `(${x})` : x);
+
 /** The one call signature `name` has in a declaration file, by its exports or (beside) its locals. */
 function signatureIn(dts, name, { locals }) {
   const program = ts.createProgram([dts], OPTIONS);
@@ -181,8 +233,25 @@ function signatureIn(dts, name, { locals }) {
   const decl = symbol.valueDeclaration ?? symbol.declarations?.[0];
   if (decl === undefined) return undefined;
   const signatures = checker.getTypeOfSymbolAtLocation(symbol, decl).getCallSignatures();
-  if (signatures.length !== 1) return { overloads: signatures.length };
-  const sig = signatures[0];
+  if (signatures.length === 0) return undefined;
+  const isAny = (t) => (t.flags & ts.TypeFlags.Any) !== 0;
+  // Each call signature: one, or the declaration's overloads, every one a call the body must take.
+  const overloads = signatures.map((sig) => signatureOf(checker, sig, decl));
+  const typed =
+    exportName !== undefined &&
+    overloads.every((o) => !o.params.some((p) => p.any) && !o.anyReturn);
+  return {
+    dts,
+    exportName,
+    params: overloads[0].params,
+    returns: overloads[0].returns,
+    ...(overloads.length > 1 ? { overloads } : {}),
+    typed,
+  };
+}
+
+/** One call signature's parameters (name, type, shape, any, optional, rest) and return. */
+function signatureOf(checker, sig, decl) {
   const isAny = (t) => (t.flags & ts.TypeFlags.Any) !== 0;
   const params = sig.getParameters().map((p) => {
     const t = checker.getTypeOfSymbolAtLocation(p, decl);
@@ -190,6 +259,7 @@ function signatureIn(dts, name, { locals }) {
     return {
       name: p.name,
       type: checker.typeToString(t, undefined, ts.TypeFormatFlags.NoTruncation),
+      shape: shapeOf(checker, t, decl, 0),
       any: isAny(t),
       optional:
         pd !== undefined &&
@@ -200,11 +270,9 @@ function signatureIn(dts, name, { locals }) {
   });
   const ret = sig.getReturnType();
   return {
-    dts,
-    exportName,
     params,
     returns: checker.typeToString(ret, undefined, ts.TypeFormatFlags.NoTruncation),
-    typed: exportName !== undefined && !params.some((p) => p.any) && !isAny(ret),
+    anyReturn: isAny(ret),
   };
 }
 
@@ -268,7 +336,25 @@ const specifier = (dts) =>
  * `checkFile`. Returns { widened } (the local `let`s widened `any`) when it checks, else { error }.
  */
 export function checkAgainstDeclaration(strictText, name, signature, checkFile) {
-  if (signature.params.some((p) => p.rest))
+  // An overloaded declaration: the body checks against each overload, the k-th of n taken from
+  // the declaration's type by matching its n call signatures; `widened` is the most any one needs.
+  if (signature.overloads !== undefined) {
+    let widened = 0;
+    for (let k = 0; k < signature.overloads.length; k++) {
+      const checked = checkOne(strictText, name, signature, checkFile, k);
+      if (checked.error !== undefined)
+        return { error: `overload ${k + 1} of ${signature.overloads.length}: ${checked.error}` };
+      widened = Math.max(widened, checked.widened);
+    }
+    return { widened };
+  }
+  return checkOne(strictText, name, signature, checkFile, undefined);
+}
+
+/** The check against the declaration's one signature, or (`k`) its k-th overload. */
+function checkOne(strictText, name, signature, checkFile, k) {
+  const params = k === undefined ? signature.params : signature.overloads[k].params;
+  if (params.some((p) => p.rest))
     return { error: "a rest parameter, which the check does not place" };
   const sf = ts.createSourceFile("closure.ts", strictText, ts.ScriptTarget.Latest, true);
   // The function the root's name binds: declared by it, or the function or arrow a variable or a
@@ -290,7 +376,9 @@ export function checkAgainstDeclaration(strictText, name, signature, checkFile) 
     return { error: `no function declaration ${name} in the emitted text` };
   const edits = [];
   fn.parameters.forEach((p, i) => {
-    const text = `: Parameters<__Declared>[${i}]`;
+    // A parameter past the declaration's (or the overload's) arity: a call passes nothing for it.
+    const text = i < params.length ? `: Parameters<__Declared>[${i}]` : ": undefined";
+    i < params.length || k === undefined ? `: Parameters<__Declared>[${i}]` : ": undefined";
     if (p.type !== undefined)
       edits.push({ pos: p.type.getFullStart() - 1, end: p.type.getEnd(), text });
     else edits.push({ pos: p.name.getEnd(), end: p.name.getEnd(), text });
@@ -307,7 +395,20 @@ export function checkAgainstDeclaration(strictText, name, signature, checkFile) 
   // `export =`: the module is the function.
   const declared =
     signature.exportName === "=" ? module : `${module}[${JSON.stringify(signature.exportName)}]`;
-  text = `type __Declared = ${declared};\n${text}`;
+  if (k === undefined) text = `type __Declared = ${declared};\n${text}`;
+  else {
+    // `T extends { (...a: infer A0): infer R0; …; (...a: infer An): infer Rn }` infers each of the
+    // n overloads in order, when T has exactly n.
+    const n = signature.overloads.length;
+    const sigs = Array.from({ length: n }, (_, i) => `(...a: infer A${i}): infer R${i}`).join("; ");
+    const pairs = Array.from({ length: n }, (_, i) => `[A${i}, R${i}]`).join(", ");
+    text = [
+      `type __Overloads<T> = T extends { ${sigs} } ? [${pairs}] : never;`,
+      `type __Overload = __Overloads<${declared}>[${k}];`,
+      "type __Declared = (...a: __Overload[0]) => __Overload[1];",
+      text,
+    ].join("\n");
+  }
   // The lowering's join variables (`let $v1$ = $v0; if (…) $v1$ = …`) take their type from their
   // first value, which a declared parameter now gives: a local `let` an error traces to is
   // widened `any`, as the strict pass widens it, and counted in the body. An error that traces to

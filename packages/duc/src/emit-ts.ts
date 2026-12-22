@@ -643,6 +643,8 @@ function emitFunction(
   const inline = new Set<NodeId>();
   // Branches written as the `&&`, `||` or `?:` of the select that joins them.
   const lazyBranches = new Set<string>();
+  // Branches written as a `const` of that operator where the branch stands (below).
+  const expressionBranches = new Set<string>();
   // Loops whose condition is written in the body: `while (true) { ..c..; if (!(c)) break; ... }`.
   const guardLoops = new Set<NodeId>();
   // A class's members are written inside the class, not as statements of their own (#1276).
@@ -794,6 +796,58 @@ function emitFunction(
     }
   }
 
+  // A branch its source wrote as `&&`, `||` or `?:` that computes its value from arms of reads and
+  // operators (`o && o.k`, `c ? a : b.k`) is written as that operator where the branch stands, as
+  // its source wrote it, not as an if that assigns a name: lifted
+  // again, the same branch and select (as a loop header's, above), and a checker narrows through
+  // it (#2348: written as an if, `options && options.decimalPlaces` left TypeScript reading
+  // `options.decimalPlaces` as possibly undefined). Not an arm that calls, writes or makes a
+  // function: those stay statements of the if.
+  for (const b of branches) {
+    if (lazyBranches.has(b.id)) continue;
+    const joins = joinsOf.get(b.id) ?? [];
+    const sel = joins[0];
+    // (Only one its source wrote as an expression: an if's join is a structure of its own.)
+    if (
+      joins.length !== 1 ||
+      sel === undefined ||
+      sel.kind !== "sel" ||
+      sel.origin?.kind !== "Conditional"
+    )
+      continue;
+    const [c, t, e] = sel.inputs as [ValueId, ValueId, ValueId];
+    if (c !== b.cond || (t === c && e === c)) continue;
+    const arms: DucNode[] = [];
+    const expression = (v: ValueId, side: string): boolean => {
+      const p = producer.get(v);
+      if (p === undefined || p.kind === "literal-source") return true;
+      if (p.region !== side) return p.region === undefined || !isPrefix(side, p.region);
+      const label = p.label ?? "";
+      if (
+        p.kind !== "op" ||
+        p.closure !== undefined ||
+        p.outputs.length !== 1 ||
+        new Set(consumers.get(v) ?? []).size !== 1 ||
+        !(
+          isMemberRead(label) ||
+          (BINARY.has(label) && p.inputs.length === 2) ||
+          (PREFIX.has(label) && p.inputs.length === 1) ||
+          label === "TypeOfExpression"
+        )
+      )
+        return false;
+      arms.push(p);
+      return p.inputs.every((i) => expression(i, side));
+    };
+    const tSide = sidePath(b, "t");
+    const eSide = sidePath(b, "e");
+    if (!(t === c || expression(t, tSide)) || !(e === c || expression(e, eSide))) continue;
+    const armIds = new Set(arms.map((n) => n.id));
+    if (nodesWithin(tSide, eSide).some((n) => !armIds.has(n.id) && !inline.has(n.id))) continue;
+    for (const n of arms) inline.add(n.id);
+    expressionBranches.add(b.id);
+  }
+
   /** The nodes written inline in a value's expression, the value's own producer included. */
   const inlineWithin = (v: ValueId | undefined): DucNode[] => {
     const p = v === undefined ? undefined : producer.get(v);
@@ -859,7 +913,8 @@ function emitFunction(
     }
     if (node.kind === "sel") {
       const [c, a, b] = node.inputs as [ValueId, ValueId, ValueId];
-      if (lazyBranches.has(owners.get(node.id)?.id ?? "")) {
+      const owner = owners.get(node.id)?.id ?? "";
+      if (lazyBranches.has(owner) || expressionBranches.has(owner)) {
         if (b === c) return `${ref(c)} && ${ref(a)}`;
         if (a === c) return `${ref(c)} || ${ref(b)}`;
       }
@@ -1652,6 +1707,9 @@ function emitFunction(
   };
 
   const emitBranch = (b: DucBranch): Lines => {
+    const only = joinsOf.get(b.id)?.[0];
+    if (expressionBranches.has(b.id) && only !== undefined)
+      return [`const ${nameOf(only.outputs[0] as ValueId)} = ${render(only)};`];
     const thenPath = sidePath(b, "t");
     const elsePath = sidePath(b, "e");
     const inside = (v: ValueId): boolean => {
