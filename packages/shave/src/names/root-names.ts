@@ -71,8 +71,12 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * package declares (DEC-SHAVE-DECLARED-TYPES-001, declared-types.ts). 18 (#2348): a type the package
  * declares (an interface, an alias) is written as its structure, so the contract names only
  * TypeScript's own types; and TypeScript's library is read, so a declared `string[]` is no longer `{}`.
+ * 19 (#2348): a function bound and exported in one chain (`var extractVersion = module.exports.version
+ * = function (…) {…}`) is a root by its binding, exported as each name of the chain; and a definition
+ * another module of the package exports under another name (semver's `simplifyRange: require(
+ * './ranges/simplify')`) records that name in `exportedAs`.
  */
-export const NAMES_VERSION = 18;
+export const NAMES_VERSION = 19;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -437,9 +441,19 @@ function parseFile(absPath: string, file: string): ParsedFile {
             targets.push(asExports(rhs.left.getText(sf)));
             rhs = rhs.right;
           }
-          for (const lhs of targets) {
+          const exported = targets.flatMap((lhs) => {
             const m = /^(?:module\.)?exports(?:\.(\w+))?$/.exec(lhs);
-            if (m && ts.isIdentifier(rhs)) exportsMap.set(m[1] ?? "default", rhs.text);
+            return m ? [m[1] ?? "default"] : [];
+          });
+          for (const k of exported) if (ts.isIdentifier(rhs)) exportsMap.set(k, rhs.text);
+          // `var extractVersion = module.exports.version = function (…) {…}` (uuid-validate): the
+          // binding's function, exported under each name of the chain (NAMES_VERSION 19).
+          if (exported.length > 0 && exported.length === targets.length && isFnLike(rhs)) {
+            if (!defs.has(name)) {
+              defs.set(name, d);
+              for (const k of exported) exportsMap.set(k, name);
+            }
+            continue;
           }
         }
         if (init && isRequire(init)) addImport(name, requireSpec(init), "*");
@@ -1145,6 +1159,34 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
     return info;
   };
   const sortedFiles = [...files].sort();
+  // Another module of the package exporting a definition under another name (semver's
+  // `const simplifyRange = require('./ranges/simplify'); module.exports = { simplifyRange, … }`):
+  // the definition is exported as that name too (NAMES_VERSION 19).
+  const reexportedAs = new Map<string, Set<string>>();
+  for (const abs of sortedFiles) {
+    const pf = fileOf(abs);
+    if (!pf) continue;
+    for (const [exported, local] of pf.exportsMap) {
+      if (exported === "default" || pf.defs.has(local)) continue;
+      const imp = pf.imports.get(local);
+      if (imp === undefined) continue;
+      const c = resolveSpec(abs, imp.spec).find((f) => fileOf(f));
+      const key =
+        c === undefined ? null : resolveExport(c, imp.imported === "*" ? "default" : imp.imported);
+      if (key === null || split(key)[1] === exported) continue;
+      const set = reexportedAs.get(key) ?? new Set<string>();
+      set.add(exported);
+      reexportedAs.set(key, set);
+    }
+  }
+  const exportedAsWith = (
+    own: { exportedAs?: readonly string[] },
+    key: string,
+  ): { exportedAs?: readonly string[] } => {
+    const more = reexportedAs.get(key);
+    if (more === undefined) return own;
+    return { exportedAs: [...new Set([...(own.exportedAs ?? []), ...more])].sort() };
+  };
   for (const abs of sortedFiles) {
     const pf = fileOf(abs);
     if (pf) for (const n of pf.defs.keys()) nodeInfo(abs, n);
@@ -1237,7 +1279,7 @@ export function namePackage(root: string, files: readonly string[], pkg: string)
         offset: anchor.getStart(pf.sf) - pf.delta,
         end: anchor.getEnd() - pf.delta,
         exported: top.exported,
-        ...exportedAsOf(pf.exportsMap, name),
+        ...exportedAsWith(exportedAsOf(pf.exportsMap, name), top.key),
         entryPath: path.length > 1 ? path.map((k) => split(k)[1]) : [],
         params: paramNames(fn),
         types: declaredTypes(fn, pf.sf),

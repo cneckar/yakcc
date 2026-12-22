@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Descriptive root names (#1309, DEC-SHAVE-ROOT-NAMES-001) on a real package of the fixture corpus.
-import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -367,6 +374,60 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
     expect(triple?.end).toBeLessThan(
       readFileSync(join(dir, "min.cjs"), "utf8").indexOf("exports.n"),
     );
+  });
+
+  it("a function bound and exported in one chain is a root by its binding (#2348: uuid-validate)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-var-chain-"));
+    writeFileSync(
+      join(dir, "index.js"),
+      [
+        "module.exports = function (uuid) { return extractVersion(uuid) > 0; };",
+        "var extractVersion = module.exports.version = function (uuid) {",
+        "  return uuid.charAt(14) | 0;",
+        "};",
+        "",
+      ].join("\n"),
+    );
+    const names = namePackage(dir, [join(dir, "index.js")], "u@1.0.0");
+    expect(names.find((n) => n.id === "index.js#extractVersion")).toMatchObject({
+      exported: true,
+      exportedAs: ["version"],
+      params: ["uuid"],
+    });
+    expect(names.find((n) => n.id === "index.js#index")?.callees).toEqual(["extractVersion"]);
+  });
+
+  it("a definition another module exports under another name records it (#2348: semver)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-reexport-as-"));
+    mkdirSync(join(dir, "ranges"));
+    writeFileSync(
+      join(dir, "ranges", "simplify.js"),
+      "module.exports = (versions, range) => versions.filter((v) => v !== range);\n",
+    );
+    writeFileSync(
+      join(dir, "ranges", "same.js"),
+      "module.exports = function same(a) { return a; };\n",
+    );
+    writeFileSync(
+      join(dir, "index.js"),
+      [
+        "const simplifyRange = require('./ranges/simplify');",
+        "const same = require('./ranges/same');",
+        "module.exports = { simplifyRange, same };",
+        "",
+      ].join("\n"),
+    );
+    const names = namePackage(
+      dir,
+      [join(dir, "index.js"), join(dir, "ranges", "simplify.js"), join(dir, "ranges", "same.js")],
+      "s@1.0.0",
+    );
+    expect(names.find((n) => n.id === "ranges/simplify.js#simplify")).toMatchObject({
+      exported: true,
+      exportedAs: ["simplifyRange"],
+    });
+    // Exported under its own name: nothing to record.
+    expect(names.find((n) => n.id === "ranges/same.js#same")?.exportedAs).toBeUndefined();
   });
 
   it("a chain of export assignments exports every name in it (date-fns's format)", () => {
