@@ -172,6 +172,12 @@ describe("a try with a return inside a loop (#1330)", () => {
       "export function f(xs) { let n = 0; for (const x of xs) { try { for (const y of x) { if (y < 0) break; n += y; } } catch {} } return n; }",
       [[1, -1, 5], [2]],
     ],
+    [
+      // Not lifted before #2325; a finally that jumps out of itself is now inline after the try.
+      "a break from a finally lifts (#2325)",
+      "export function f(xs) { let n = 0; for (const x of xs) { try { n += x; } finally { if (x > 1) break; } } return n; }",
+      [1, 1, 3, 4],
+    ],
   ];
   for (const [name, source, input] of JUMPS) {
     it(name, () => {
@@ -188,13 +194,6 @@ describe("a try with a return inside a loop (#1330)", () => {
       expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
     });
   }
-
-  it("a break from a finally is not lifted yet", () => {
-    const g = liftAtom(
-      "export function f(xs) { let n = 0; for (const x of xs) { try { n += x; } finally { if (x > 1) break; } } return n; }",
-    );
-    expect(opaque(g).length).toBeGreaterThan(0);
-  });
 });
 
 describe("closures over a for loop's per-pass binding, and destructuring in a try (#1330)", () => {

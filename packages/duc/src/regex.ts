@@ -672,3 +672,24 @@ export function regexMatcherGraph(literal: string): {
   const { source, parsed } = regexMatcherSource(pattern, flags);
   return { graph: liftAtom(source), parsed, pattern, flags };
 }
+
+/**
+ * The literal a `new RegExp(pattern, flags)` stands for, as the lifter writes a regex literal
+ * (#2367): its operands are the RegExp primitive and one or two constant strings. Undefined for any
+ * other `new RegExp(…)`, which a lowering refuses as dynamic.
+ */
+export function regexLiteralOf(
+  ins: readonly string[],
+  producer: ReadonlyMap<string, { readonly kind: string; readonly label?: string }>,
+): string | undefined {
+  if (ins.length !== 2 && ins.length !== 3) return undefined;
+  const strings: string[] = [];
+  for (const v of ins.slice(1)) {
+    const p = producer.get(v);
+    if (p?.kind !== "literal-source" || !p.label?.startsWith('"')) return undefined;
+    strings.push(JSON.parse(p.label) as string);
+  }
+  const [pattern, flags = ""] = strings;
+  if (pattern === undefined || pattern === "" || !/^[dgimsuy]*$/.test(flags)) return undefined;
+  return `/${pattern}/${flags}`;
+}
