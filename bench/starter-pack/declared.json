@@ -4,26 +4,28 @@
     "withDeclarations": 178,
     "declared": 792,
     "stoppedAt": {
-      "no pure root: not a top-level declaration": 272,
-      "no pure root: impure": 236,
-      "catalog": 21,
-      "emit": 19,
-      "imports": 13,
-      "strict": 10,
+      "no pure root: not a top-level declaration": 168,
+      "no pure root: impure": 287,
+      "catalog": 22,
+      "emit": 38,
+      "deterministic": 1,
+      "imports": 14,
+      "strict": 11,
       "surface: declared any": 11,
-      "surface: overloaded": 3,
-      "surface: the lookup missed it": 4,
-      "surface: fails its declaration": 29,
+      "surface: overloaded": 4,
+      "surface: the lookup missed it": 12,
+      "surface: fails its declaration": 30,
       "surface: other": 5,
-      "exercise": 95,
-      "admitted": 71,
-      "differential": null
+      "differential": 3,
+      "exercise": 81,
+      "admitted": 105
     },
     "impure": {
       "reads the host global fetch": 1,
+      "reads the host global setTimeout": 12,
       "reads the host global crypto": 8,
       "reads the host global AbortController": 1,
-      "reads the host global Buffer": 26,
+      "reads the host global Buffer": 29,
       "reads Date (nondeterministic)": 10,
       "reads V7Generator, a binding its module reassigns": 2,
       "reads rng_js_1, a binding its module reassigns": 1,
@@ -31,56 +33,64 @@
       "requires crypto": 5,
       "reads the host global process": 43,
       "reads hasRequiredGrammar, a binding its module reassigns": 2,
-      "reads _Cron_timeZone, a binding its module reassigns": 1,
       "requires child_process": 2,
       "requires events": 3,
       "reads activeLogger, a binding its module reassigns": 1,
       "reads globalRunCoordinator, a binding its module reassigns": 1,
-      "reads the host global setTimeout": 5,
       "requires url": 1,
+      "requires @visulima/string/dist/get-string-width.js, stored whole": 5,
+      "requires @visulima/string/dist/packem_shared/generate-cache-key-th9N8-CB.js, stored whole": 1,
+      "requires @visulima/string/dist/packem_shared/joinSegments-9qx7xSy7.js, stored whole": 1,
+      "reads Function (dynamic-code)": 4,
       "reads getPathAndExtension, a name nothing in the package declares": 1,
       "requires string_decoder": 3,
       "requires stream": 5,
+      "reads the host global window": 3,
       "requires util": 1,
+      "reads e, a name nothing in the package declares": 20,
+      "reads i, a name nothing in the package declares": 2,
+      "reads t, a name nothing in the package declares": 2,
       "reads the host global console": 5,
       "reads ParseOptions, a binding its module reassigns": 1,
       "reads WASM_VECTOR_LEN, a binding its module reassigns": 2,
-      "reads the host global WebAssembly": 1,
+      "reads the host global WebAssembly": 3,
       "reads group, a binding its module reassigns": 1,
+      "reads the host global Blob": 1,
       "reads the host global ReadableStream": 1,
       "reads _a, a binding its module reassigns": 51,
       "reads wasmJson$i, a binding its module reassigns": 1,
       "reads polyBuffer, a binding its module reassigns": 1,
       "reads _hash1024, a binding its module reassigns": 2,
+      "reads useUTF8, a binding its module reassigns": 1,
       "reads encoder, a binding its module reassigns": 1,
       "reads keySecret, a binding its module reassigns": 5,
       "reads cachedSeedLow, a binding its module reassigns": 5,
-      "reads the host global window": 2,
       "requires node:buffer": 4,
-      "reads the host global navigator": 2,
+      "reads the host global navigator": 4,
       "requires a module it does not shave": 3,
       "requires @tcds-io/crypto/dist/compare.js, stored whole": 1,
       "requires node:crypto": 7,
       "requires elysia": 1,
+      "reads byteArray, a binding its module reassigns": 1,
       "reads the host global TextDecoder": 1,
       "reads the host global TextEncoder": 1,
       "reads Math.random (nondeterministic)": 5,
       "reads the host global DOMException": 1,
       "reads the host global clearInterval": 2,
       "reads the host global Request": 1,
-      "reads Function (dynamic-code)": 2,
+      "reads TMP_KEY_IGNORE, a binding its module reassigns": 1,
       "requires glob": 1,
       "reads loc, a binding its module reassigns": 1
     },
     "reach": {
-      "(v) the file system, network, environment or process": 63,
-      "(iv) Node-only API": 51,
-      "(vii) other: dynamic code, a name nothing declares, a package outside it": 76,
-      "(iii) the clock or randomness": 19,
-      "(vi) ambient mutation: a module binding another statement reassigns": 25,
+      "(v) the file system, network, environment or process": 71,
+      "(iv) Node-only API": 52,
+      "(vii) other: dynamic code, a name nothing declares, a package outside it": 114,
+      "(iii) the clock or randomness": 20,
+      "(vi) ambient mutation: a module binding another statement reassigns": 28,
       "(i) a deterministic standard global": 2
     },
-    "helperRoots": 1436
+    "helperRoots": 2164
   },
   "packages": [
     {
@@ -248,8 +258,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@magikmaker/email-validator/dist/disposable/index.cjs#isDisposableDomain"
+          ],
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -258,8 +270,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@magikmaker/email-validator/dist/disposable/index.cjs#isDisposableEmail"
+          ],
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -268,8 +282,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@magikmaker/email-validator/dist/disposable/index.cjs#createDisposableCheck"
+          ],
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -278,8 +294,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@magikmaker/email-validator/dist/dns/index.cjs#domainOfEmail"
+          ],
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -288,8 +306,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@magikmaker/email-validator/dist/dns/index.cjs#isNullMx"
+          ],
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -299,7 +319,15 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global setTimeout",
+          "reaches": [
+            "AbortController",
+            "clearTimeout",
+            "fetch",
+            "setTimeout"
+          ],
+          "group": "(v) the file system, network, environment or process"
         },
         {
           "exported": [
@@ -309,7 +337,17 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global setTimeout",
+          "reaches": [
+            "AbortController",
+            "Date (clock)",
+            "URL",
+            "clearTimeout",
+            "fetch",
+            "setTimeout"
+          ],
+          "group": "(v) the file system, network, environment or process"
         },
         {
           "exported": [
@@ -319,7 +357,17 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global setTimeout",
+          "reaches": [
+            "AbortController",
+            "Date (clock)",
+            "URL",
+            "clearTimeout",
+            "fetch",
+            "setTimeout"
+          ],
+          "group": "(v) the file system, network, environment or process"
         },
         {
           "exported": [
@@ -706,8 +754,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@magikmaker/email-validator/dist/kickbox-csv/index.cjs#parseCsv"
+          ],
+          "stage": "emit"
         },
         {
           "exported": [
@@ -716,8 +766,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@magikmaker/email-validator/dist/kickbox-csv/index.cjs#headerKey"
+          ],
+          "stage": "emit"
         },
         {
           "exported": [
@@ -727,7 +779,16 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global setTimeout",
+          "reaches": [
+            "AbortController",
+            "URLSearchParams",
+            "clearTimeout",
+            "fetch",
+            "setTimeout"
+          ],
+          "group": "(v) the file system, network, environment or process"
         },
         {
           "exported": [
@@ -736,8 +797,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@magikmaker/email-validator/dist/providers/kickbox/index.cjs#kickboxStatusOf"
+          ],
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -746,8 +809,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@magikmaker/email-validator/dist/providers/kickbox/index.cjs#kickboxRawRecord"
+          ],
+          "stage": "surface: fails its declaration"
         },
         {
           "exported": [
@@ -756,8 +821,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@magikmaker/email-validator/dist/providers/kickbox/index.cjs#backoffMs"
+          ],
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -767,7 +834,16 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global setTimeout",
+          "reaches": [
+            "AbortController",
+            "URLSearchParams",
+            "clearTimeout",
+            "fetch",
+            "setTimeout"
+          ],
+          "group": "(v) the file system, network, environment or process"
         },
         {
           "exported": [
@@ -777,10 +853,16 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global setTimeout",
+          "reaches": [
+            "clearTimeout",
+            "setTimeout"
+          ],
+          "group": "(iii) the clock or randomness"
         }
       ],
-      "helpers": 11
+      "helpers": 21
     },
     {
       "package": "@ubuligan/email-validator@1.0.1",
@@ -817,7 +899,7 @@
           "roots": [
             "uuid/dist-node/parse.js#parse"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -854,7 +936,7 @@
           "roots": [
             "uuid/dist-node/v1ToV6.js#v1ToV6"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -925,7 +1007,7 @@
           "roots": [
             "uuid/dist-node/v6ToV1.js#v6ToV1"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -951,7 +1033,7 @@
           "roots": [
             "uuid/dist-node/validate.js#validate"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -962,7 +1044,7 @@
           "roots": [
             "uuid/dist-node/version.js#version"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         }
       ],
       "helpers": 8
@@ -979,11 +1061,14 @@
           ],
           "overloads": 2,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "uuid-by-string/src/index.js#generateUuid"
+          ],
+          "byName": true,
+          "stage": "surface: overloaded"
         }
       ],
-      "helpers": 11
+      "helpers": 10
     },
     {
       "package": "uuid-validate@0.0.3",
@@ -1112,7 +1197,7 @@
           "roots": [
             "react-native-uuid/dist/cjs/parse.js#parse"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -1151,7 +1236,7 @@
           "roots": [
             "react-native-uuid/dist/cjs/validate.js#validate"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -1164,7 +1249,7 @@
           "roots": [
             "react-native-uuid/dist/cjs/version.js#version"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -1350,7 +1435,7 @@
           "roots": [
             "uuid4/index.js#valid"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -1384,7 +1469,7 @@
           "roots": [
             "cidr-regex/dist/index.js#v4"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -1395,7 +1480,7 @@
           "roots": [
             "cidr-regex/dist/index.js#v6"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -1406,7 +1491,7 @@
           "roots": [
             "cidr-regex/dist/index.js#cidrRegex"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         }
       ],
       "helpers": 2
@@ -1650,7 +1735,7 @@
     },
     {
       "package": "@chainsafe/is-ip@2.1.0",
-      "pure": false,
+      "pure": true,
       "source": "bundled",
       "declared": 8,
       "functions": [
@@ -1697,8 +1782,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@chainsafe/is-ip/lib/parse.js#parseIPv4"
+          ],
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -1706,8 +1793,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@chainsafe/is-ip/lib/parse.js#parseIPv4Mapped"
+          ],
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -1715,8 +1804,10 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@chainsafe/is-ip/lib/parse.js#parseIPv6"
+          ],
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -1724,11 +1815,13 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@chainsafe/is-ip/lib/parse.js#parseIP"
+          ],
+          "stage": "admitted"
         }
       ],
-      "helpers": 0
+      "helpers": 1
     },
     {
       "package": "semver@7.8.6",
@@ -2651,7 +2744,7 @@
           "anyTyped": false,
           "roots": [],
           "stage": "no pure root: impure",
-          "why": "reads _Cron_timeZone, a binding its module reassigns",
+          "why": "reads the host global setTimeout",
           "reaches": [
             "Date",
             "Date (clock)",
@@ -2662,7 +2755,7 @@
           "group": "(v) the file system, network, environment or process"
         }
       ],
-      "helpers": 17
+      "helpers": 19
     },
     {
       "package": "@mike007jd/cron-parser@1.0.0",
@@ -3090,11 +3183,11 @@
           "stage": "no pure root: not a top-level declaration"
         }
       ],
-      "helpers": 13
+      "helpers": 26
     },
     {
       "package": "@visulima/string@3.1.4",
-      "pure": false,
+      "pure": true,
       "source": "bundled",
       "declared": 56,
       "functions": [
@@ -3106,7 +3199,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "requires @visulima/string/dist/get-string-width.js, stored whole",
+          "reaches": [
+            "module @visulima/string/dist/get-string-width.js (stored whole)"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -3172,7 +3270,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "requires @visulima/string/dist/packem_shared/generate-cache-key-th9N8-CB.js, stored whole",
+          "reaches": [
+            "module @visulima/string/dist/packem_shared/generate-cache-key-th9N8-CB.js (stored whole)"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -3194,7 +3297,13 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "requires @visulima/string/dist/packem_shared/joinSegments-9qx7xSy7.js, stored whole",
+          "reaches": [
+            "module @visulima/string/dist/packem_shared/generate-cache-key-th9N8-CB.js (stored whole)",
+            "module @visulima/string/dist/packem_shared/joinSegments-9qx7xSy7.js (stored whole)"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -3281,8 +3390,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/case/split-by-case.js#mt"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -3364,8 +3476,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/direction.js#c"
+          ],
+          "byName": true,
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -3374,8 +3489,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/packem_shared/eastAsianWidth-DcNBImpT.js#l"
+          ],
+          "byName": true,
+          "stage": "surface: the lookup missed it"
         },
         {
           "exported": [
@@ -3384,8 +3502,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/packem_shared/eastAsianWidth-DcNBImpT.js#n"
+          ],
+          "byName": true,
+          "stage": "surface: the lookup missed it"
         },
         {
           "exported": [
@@ -3395,7 +3516,14 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads Function (dynamic-code)",
+          "reaches": [
+            "Date (clock)",
+            "Function.prototype",
+            "module @visulima/string/dist/get-string-width.js (stored whole)"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -3404,8 +3532,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/get-string-truncated-width.js#O"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -3424,8 +3555,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/packem_shared/dedent-CDXp3nZQ.js#m"
+          ],
+          "byName": true,
+          "stage": "surface: the lookup missed it"
         },
         {
           "exported": [
@@ -3474,8 +3608,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/packem_shared/closest-CSX4px2F.js#U"
+          ],
+          "byName": true,
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -3484,8 +3621,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/levenshtein.js#h"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -3494,8 +3634,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/packem_shared/closest-CSX4px2F.js#I"
+          ],
+          "byName": true,
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -3504,8 +3647,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/levenshtein.js#y"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -3535,7 +3681,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "requires @visulima/string/dist/get-string-width.js, stored whole",
+          "reaches": [
+            "module @visulima/string/dist/get-string-width.js (stored whole)"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -3565,7 +3716,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "requires @visulima/string/dist/get-string-width.js, stored whole",
+          "reaches": [
+            "module @visulima/string/dist/get-string-width.js (stored whole)"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -3574,8 +3730,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/utilities.js#C"
+          ],
+          "byName": true,
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -3584,8 +3743,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/utilities.js#g"
+          ],
+          "byName": true,
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -3594,8 +3756,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/utilities.js#A"
+          ],
+          "byName": true,
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -3604,8 +3769,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/utilities.js#f"
+          ],
+          "byName": true,
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -3614,8 +3782,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/utilities.js#a"
+          ],
+          "byName": true,
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -3635,7 +3806,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "requires @visulima/string/dist/get-string-width.js, stored whole",
+          "reaches": [
+            "module @visulima/string/dist/get-string-width.js (stored whole)"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -3643,8 +3819,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/test/utils.js#g"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -3653,7 +3832,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "requires @visulima/string/dist/get-string-width.js, stored whole",
+          "reaches": [
+            "module @visulima/string/dist/get-string-width.js (stored whole)"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -3661,8 +3845,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@visulima/string/dist/test/utils.js#r"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -3674,7 +3861,7 @@
           "stage": "no pure root: not a top-level declaration"
         }
       ],
-      "helpers": 0
+      "helpers": 125
     },
     {
       "package": "@browsery/slugify@3.0.1-rev.2",
@@ -3875,7 +4062,7 @@
           "group": "(iv) Node-only API"
         }
       ],
-      "helpers": 4
+      "helpers": 56
     },
     {
       "package": "@fast-csv/parse@6.2.3",
@@ -3989,7 +4176,23 @@
           "overloads": 6,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global window",
+          "reaches": [
+            "Blob",
+            "Date",
+            "File",
+            "XMLHttpRequest",
+            "console.warn",
+            "reassigned binding workerIdCounter",
+            "setTimeout",
+            "the global object",
+            "undeclared FileReader",
+            "undeclared FileReaderSync",
+            "undeclared PAPA_BROWSER_CONTEXT",
+            "undeclared moduleFactory"
+          ],
+          "group": "(v) the file system, network, environment or process"
         },
         {
           "exported": [
@@ -3997,11 +4200,14 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "papaparse/papaparse.js#JsonToCsv"
+          ],
+          "byName": true,
+          "stage": "imports"
         }
       ],
-      "helpers": 9
+      "helpers": 8
     },
     {
       "package": "csv-stringify@6.9.0",
@@ -4045,17 +4251,13 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: impure",
-          "why": "reads the host global Buffer",
-          "reaches": [
-            "Buffer",
-            "Buffer.isBuffer"
+          "roots": [
+            "csv-stringify/dist/esm/sync.js#normalize_options"
           ],
-          "group": "(iv) Node-only API"
+          "stage": "strict"
         }
       ],
-      "helpers": 12
+      "helpers": 75
     },
     {
       "package": "@fast-csv/format@6.2.3",
@@ -4330,7 +4532,7 @@
     },
     {
       "package": "confbox@0.3.2",
-      "pure": false,
+      "pure": true,
       "source": "bundled",
       "declared": 12,
       "functions": [
@@ -4342,7 +4544,13 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e",
+            "undeclared t"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4352,7 +4560,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4362,7 +4575,13 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads i, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e",
+            "undeclared i"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4372,7 +4591,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4382,7 +4606,15 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "Date",
+            "Temporal",
+            "undeclared Temporal",
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4392,7 +4624,15 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "Date",
+            "atob",
+            "btoa",
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4402,7 +4642,12 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads t, a name nothing in the package declares",
+          "reaches": [
+            "undeclared t"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4412,7 +4657,12 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4422,7 +4672,13 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared a",
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4432,7 +4688,12 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4442,7 +4703,15 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "Date",
+            "Temporal",
+            "undeclared Temporal",
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4452,10 +4721,18 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "Date",
+            "atob",
+            "btoa",
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         }
       ],
-      "helpers": 0
+      "helpers": 218
     },
     {
       "package": "ini-simple-parser@1.0.1",
@@ -4840,7 +5117,7 @@
     },
     {
       "package": "@depup/confbox@0.3.2-depup.0",
-      "pure": false,
+      "pure": true,
       "source": "bundled",
       "declared": 12,
       "functions": [
@@ -4852,7 +5129,13 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e",
+            "undeclared t"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4862,7 +5145,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4872,7 +5160,13 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads i, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e",
+            "undeclared i"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4882,7 +5176,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4892,7 +5191,15 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "Date",
+            "Temporal",
+            "undeclared Temporal",
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4902,7 +5209,15 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "Date",
+            "atob",
+            "btoa",
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4912,7 +5227,12 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads t, a name nothing in the package declares",
+          "reaches": [
+            "undeclared t"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4922,7 +5242,12 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4932,7 +5257,13 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared a",
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4942,7 +5273,12 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4952,7 +5288,15 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "Date",
+            "Temporal",
+            "undeclared Temporal",
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -4962,10 +5306,18 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads e, a name nothing in the package declares",
+          "reaches": [
+            "Date",
+            "atob",
+            "btoa",
+            "undeclared e"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         }
       ],
-      "helpers": 0
+      "helpers": 218
     },
     {
       "package": "querystringify@2.2.0",
@@ -4979,8 +5331,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "querystringify/index.js#querystring"
+          ],
+          "byName": true,
+          "stage": "surface: the lookup missed it"
         },
         {
           "exported": [
@@ -4988,11 +5343,14 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "querystringify/index.js#querystringify"
+          ],
+          "byName": true,
+          "stage": "surface: the lookup missed it"
         }
       ],
-      "helpers": 4
+      "helpers": 2
     },
     {
       "package": "json-stable-stringify-without-jsonify@1.0.1",
@@ -5060,11 +5418,14 @@
           ],
           "overloads": 2,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@solana/fast-stable-stringify/dist/index.node.cjs#index_default"
+          ],
+          "byName": true,
+          "stage": "catalog"
         }
       ],
-      "helpers": 3
+      "helpers": 2
     },
     {
       "package": "fast-safe-stringify@2.1.1",
@@ -5099,7 +5460,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads Function (dynamic-code)",
+          "reaches": [
+            "Function.prototype"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         }
       ],
       "helpers": 0
@@ -5792,7 +6158,15 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global Blob",
+          "reaches": [
+            "Blob.prototype",
+            "Date",
+            "Function.prototype",
+            "the global object"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         }
       ],
       "helpers": 12
@@ -6068,11 +6442,14 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "@aegenet/belt-crc32/dist/index.cjs#l"
+          ],
+          "byName": true,
+          "stage": "surface: the lookup missed it"
         }
       ],
-      "helpers": 1
+      "helpers": 0
     },
     {
       "package": "@allex/crc32@1.0.4",
@@ -7185,8 +7562,20 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration",
-          "why": "pure, not a catalog root"
+          "stage": "no pure root: impure",
+          "why": "reads useUTF8, a binding its module reassigns",
+          "reaches": [
+            "reassigned binding _hash1024",
+            "reassigned binding _hash128",
+            "reassigned binding _hash256",
+            "reassigned binding _hash32",
+            "reassigned binding _hash512",
+            "reassigned binding _hash52",
+            "reassigned binding _hash64",
+            "reassigned binding useUTF8",
+            "reassigned binding version"
+          ],
+          "group": "(vi) ambient mutation: a module binding another statement reassigns"
         },
         {
           "exported": [
@@ -7194,8 +7583,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "fnv-plus/index.js#_hash32_1a_fast"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -7203,8 +7595,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "fnv-plus/index.js#_hash32_1a_fast_hex"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -7212,8 +7607,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "fnv-plus/index.js#_hash32_1a_fast_utf"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -7221,8 +7619,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "fnv-plus/index.js#_hash32_1a_fast_hex_utf"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -7230,8 +7631,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "fnv-plus/index.js#_hash52_1a_fast"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -7239,8 +7643,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "fnv-plus/index.js#_hash52_1a_fast_hex"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -7248,8 +7655,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "fnv-plus/index.js#_hash52_1a_fast_utf"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -7257,8 +7667,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "fnv-plus/index.js#_hash52_1a_fast_hex_utf"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -7266,8 +7679,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "fnv-plus/index.js#_hash64_1a_fast"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -7284,8 +7700,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "fnv-plus/index.js#_hash64_1a_fast_utf"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -7297,7 +7716,7 @@
           "stage": "no pure root: not a top-level declaration"
         }
       ],
-      "helpers": 42
+      "helpers": 32
     },
     {
       "package": "@sindresorhus/fnv1a@4.0.0",
@@ -7436,7 +7855,13 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global WebAssembly",
+          "reaches": [
+            "TextEncoder",
+            "WebAssembly.instantiate"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         }
       ],
       "helpers": 0
@@ -7516,7 +7941,13 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer",
+          "reaches": [
+            "Buffer.from",
+            "requires #xxhash/canon"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -7528,7 +7959,13 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer",
+          "reaches": [
+            "Buffer.from",
+            "requires #xxhash/canon"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         },
         {
           "exported": [
@@ -7542,7 +7979,7 @@
           "roots": [
             "@js-fns/xxhash/xxh32.cjs#xxh32"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -7556,7 +7993,7 @@
           "roots": [
             "@js-fns/xxhash/xxh64.cjs#xxh64"
           ],
-          "stage": "exercise"
+          "stage": "deterministic"
         },
         {
           "exported": [
@@ -7568,7 +8005,12 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer",
+          "reaches": [
+            "Buffer.from"
+          ],
+          "group": "(iv) Node-only API"
         },
         {
           "exported": [
@@ -7580,7 +8022,12 @@
           "overloads": 1,
           "anyTyped": true,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer",
+          "reaches": [
+            "Buffer.from"
+          ],
+          "group": "(iv) Node-only API"
         }
       ],
       "helpers": 8
@@ -7598,7 +8045,14 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global WebAssembly",
+          "reaches": [
+            "TextEncoder",
+            "WebAssembly.Instance",
+            "WebAssembly.Module"
+          ],
+          "group": "(vii) other: dynamic code, a name nothing declares, a package outside it"
         }
       ],
       "helpers": 0
@@ -8259,8 +8713,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "b2a/lib/index.js#atob$1"
+          ],
+          "byName": true,
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -8279,8 +8736,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "b2a/lib/index.js#btoa$1"
+          ],
+          "byName": true,
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -8294,7 +8754,7 @@
           "stage": "admitted"
         }
       ],
-      "helpers": 7
+      "helpers": 5
     },
     {
       "package": "@corbado/webauthn-json@2.2.0",
@@ -8312,7 +8772,6 @@
           "stage": "no pure root: impure",
           "why": "reads the host global navigator",
           "reaches": [
-            "atob",
             "btoa",
             "navigator.credentials"
           ],
@@ -8328,7 +8787,6 @@
           "stage": "no pure root: impure",
           "why": "reads the host global navigator",
           "reaches": [
-            "atob",
             "btoa",
             "navigator.credentials"
           ],
@@ -8341,7 +8799,13 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global navigator",
+          "reaches": [
+            "btoa",
+            "navigator.credentials"
+          ],
+          "group": "(v) the file system, network, environment or process"
         },
         {
           "exported": [
@@ -8350,10 +8814,16 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads the host global navigator",
+          "reaches": [
+            "btoa",
+            "navigator.credentials"
+          ],
+          "group": "(v) the file system, network, environment or process"
         }
       ],
-      "helpers": 16
+      "helpers": 61
     },
     {
       "package": "@telorun/secret-seed@0.2.0",
@@ -9020,8 +9490,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "utf8/utf8.js#utf8encode"
+          ],
+          "byName": true,
+          "stage": "emit"
         },
         {
           "exported": [
@@ -9030,10 +9503,17 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads byteArray, a binding its module reassigns",
+          "reaches": [
+            "reassigned binding byteArray",
+            "reassigned binding byteCount",
+            "reassigned binding byteIndex"
+          ],
+          "group": "(vi) ambient mutation: a module binding another statement reassigns"
         }
       ],
-      "helpers": 6
+      "helpers": 5
     },
     {
       "package": "@borewit/text-codec@0.2.3",
@@ -9101,7 +9581,7 @@
           "stage": "strict"
         }
       ],
-      "helpers": 6
+      "helpers": 8
     },
     {
       "package": "utf8-buffer@1.0.0",
@@ -9930,7 +10410,7 @@
           "roots": [
             "@pnpm/deps.graph-sequencer/lib/index.js#graphSequencer"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10058,7 +10538,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#addNode"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10080,7 +10560,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#removeEdge"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10113,7 +10593,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#getNode"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10124,7 +10604,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#hasNode"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10135,7 +10615,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#hasEdge"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10179,7 +10659,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#inDegree"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10190,7 +10670,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#outDegree"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10201,7 +10681,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#roots"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10212,7 +10692,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#leaves"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10267,7 +10747,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#topologicalSort"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10278,7 +10758,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#topologicalGenerations"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10300,7 +10780,7 @@
           "roots": [
             "@orcish/dag/dist/index.mjs#isDAG"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -10600,7 +11080,7 @@
           "roots": [
             "diff/libcjs/diff/sentence.js#diffSentences"
           ],
-          "stage": "admitted"
+          "stage": "exercise"
         },
         {
           "exported": [
@@ -10805,11 +11285,14 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "parse-diff/index.js#z"
+          ],
+          "byName": true,
+          "stage": "surface: the lookup missed it"
         }
       ],
-      "helpers": 7
+      "helpers": 6
     },
     {
       "package": "diff-sequences@29.6.3",
@@ -11175,7 +11658,12 @@
           "overloads": 1,
           "anyTyped": false,
           "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "stage": "no pure root: impure",
+          "why": "reads TMP_KEY_IGNORE, a binding its module reassigns",
+          "reaches": [
+            "reassigned binding TMP_KEY_IGNORE"
+          ],
+          "group": "(vi) ambient mutation: a module binding another statement reassigns"
         }
       ],
       "helpers": 30
@@ -11206,7 +11694,7 @@
           "roots": [
             "glob-to-regex.js/lib/index.js#toRegex"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [
@@ -11567,7 +12055,7 @@
           "roots": [
             "node-match-path/lib/cjs.js#pathToRegExp"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         }
       ],
       "helpers": 0
@@ -11601,8 +12089,11 @@
           ],
           "overloads": 1,
           "anyTyped": false,
-          "roots": [],
-          "stage": "no pure root: not a top-level declaration"
+          "roots": [
+            "regexp-tree/dist/generator/index.js#gen"
+          ],
+          "byName": true,
+          "stage": "surface: the lookup missed it"
         },
         {
           "exported": [
@@ -11668,7 +12159,7 @@
           "stage": "no pure root: not a top-level declaration"
         }
       ],
-      "helpers": 133
+      "helpers": 132
     },
     {
       "package": "@textlint/regexp-string-matcher@2.0.4",
@@ -11685,7 +12176,7 @@
           "roots": [
             "@textlint/regexp-string-matcher/lib/regexp-string-matcher.js#createRegExp"
           ],
-          "stage": "exercise"
+          "stage": "admitted"
         },
         {
           "exported": [

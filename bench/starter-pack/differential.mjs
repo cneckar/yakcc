@@ -91,7 +91,7 @@ function patterns() {
   for (const literal of new Set(found)) {
     const end = literal.lastIndexOf("/");
     // A global or sticky flag keeps state between calls; the pattern is what is drawn from.
-    const flags = literal.slice(end + 1).replace(/[gy]/g, "");
+    const flags = literal.slice(end + 1).replace(/[gyi]/g, "");
     try {
       const re = new RegExp(literal.slice(1, end), flags);
       // fast-check builds the generator from the pattern; one it cannot read is left out.
@@ -102,11 +102,18 @@ function patterns() {
   return out;
 }
 const PATTERNS = patterns();
-/** A string, at random or (when the function tests against patterns) drawn from one of them. */
+/**
+ * A string, at random or (when the function tests against patterns) drawn from one of them, three
+ * times in four: a random string takes the one path that rejects it, and a function of two such
+ * strings reaches its accepting paths only when both match.
+ */
 const stringArbitrary = () =>
   PATTERNS.length === 0
     ? fc.string({ maxLength: 24 })
-    : fc.oneof(fc.string({ maxLength: 24 }), fc.oneof(...PATTERNS));
+    : fc.oneof(
+        { weight: 1, arbitrary: fc.string({ maxLength: 24 }) },
+        { weight: 3, arbitrary: fc.oneof(...PATTERNS) },
+      );
 
 /** The type of each parameter of the root, as its contract gives them. */
 function parameterTypes() {
@@ -147,10 +154,31 @@ function parameterTypes() {
   return undefined;
 }
 
+/**
+ * Whether Node runs a file as an ES module: by its extension (`.mjs`, `.cjs`), else by the nearest
+ * `package.json`'s `type`; a `.js` file with neither is read by what it holds (an `import` or
+ * `export` statement), as a bundler would.
+ */
+function isModule(path, source) {
+  if (path.endsWith(".mjs")) return true;
+  if (path.endsWith(".cjs")) return false;
+  for (let dir = dirname(path); ; dir = dirname(dir)) {
+    const pkg = join(dir, "package.json");
+    if (existsSync(pkg)) {
+      const type = JSON.parse(readFileSync(pkg, "utf8")).type;
+      if (type === "module") return true;
+      if (type === "commonjs") return false;
+      break;
+    }
+    if (dirname(dir) === dir) break;
+  }
+  return /^\s*(?:import\s*[\w{*"']|export\s)/m.test(source);
+}
+
 /** The package's definition of `name`, from its module as Node would run it. */
 async function original() {
   const source = readFileSync(file, "utf8");
-  if (/^\s*(?:import\s*[\w{*"']|export\s)/m.test(source)) {
+  if (isModule(file, source)) {
     // An ES module: a copy beside it (so its imports resolve the same) that exports the binding too.
     const copy = `${file}.differential.mjs`;
     writeFileSync(copy, `${source}\n;export { ${name} as __differential };\n`);
@@ -271,7 +299,10 @@ function arbitrary(type) {
   if (t === "boolean") return fc.boolean();
   if (t === "null") return fc.constant(null);
   if (t === "undefined" || t === "void") return fc.constant(undefined);
-  if (t === "Uint8Array" || t === "Buffer") return fc.uint8Array({ maxLength: 32 });
+  // Bytes, with or without the buffer type TypeScript 5.7 writes after it (`Uint8Array<ArrayBufferLike>`).
+  if (/^(?:Uint8Array|Buffer)(?:<[\w\s|]*>)?$/.test(t)) return fc.uint8Array({ maxLength: 32 });
+  if (/^Uint8ClampedArray(?:<[\w\s|]*>)?$/.test(t))
+    return fc.uint8Array({ maxLength: 32 }).map((xs) => new Uint8ClampedArray(xs));
   // An object literal type, `{ "a": T; "b"?: U }`, as the surface stage writes a declared
   // interface out: a record of its properties, an optional one left out at times.
   if (t.startsWith("{") && t.endsWith("}")) {
@@ -287,6 +318,20 @@ function arbitrary(type) {
     const required = Object.keys(fields).filter((k) => !optional.includes(k));
     return fc.record(fields, { requiredKeys: required });
   }
+  // A key (a type parameter bounded by `PropertyKey`, as the surface stage writes it): drawn from
+  // a small set, so that a lookup of one in a map drawn the same way finds something.
+  if (t === "PropertyKey") return fc.constantFrom("a", "b", "c", "d");
+  // A map or a set, of entries or elements of the types it holds.
+  const map = /^Map<(.*)>$/.exec(t);
+  if (map !== null) {
+    const [k, v] = topLevel(map[1], ",");
+    if (k !== undefined && v !== undefined)
+      return fc
+        .array(fc.tuple(arbitrary(k), arbitrary(v)), { maxLength: 6 })
+        .map((entries) => new Map(entries));
+  }
+  const set = /^Set<(.*)>$/.exec(t);
+  if (set !== null) return fc.array(arbitrary(set[1]), { maxLength: 6 }).map((xs) => new Set(xs));
   const arrayLike = /^(?:ArrayLike|Iterable)<(.*)>$/.exec(t);
   if (arrayLike !== null) return fc.array(arbitrary(arrayLike[1]), { maxLength: 8 });
   const record = /^Record<string,\s*(.*)>$/.exec(t);
@@ -446,6 +491,10 @@ function key(value) {
     if (typeof v === "object" && v !== null) {
       if (seen.has(v)) return "[cycle]";
       seen.add(v);
+      // A regular expression or a date is told apart by what it holds, which `JSON.stringify`
+      // drops (every RegExp writes `{}`): a function that builds one is exercised by the ones it builds.
+      if (v instanceof RegExp) return `[RegExp ${String(v)}]`;
+      if (v instanceof Date) return `[Date ${v.getTime()}]`;
       if (v instanceof Map) return ["[Map]", ...v];
       if (v instanceof Set) return ["[Set]", ...v];
       if (ArrayBuffer.isView(v))
@@ -487,6 +536,12 @@ function comparable(value, seen = new Map()) {
   return out;
 }
 
+/** Whether an object is a plain one: the language's object prototype, or none. */
+const plain = (value) => {
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
 /**
  * A copy of generated arguments for one side of the property, each function in them wrapped to
  * record what it is called with (`structuredClone` cannot copy a function): both sides get their
@@ -499,16 +554,51 @@ function copied(value, calls) {
       return value.apply(this, a);
     };
   if (Array.isArray(value)) return value.map((v) => copied(v, calls));
-  if (
-    value !== null &&
-    typeof value === "object" &&
-    Object.getPrototypeOf(value) === Object.prototype
-  ) {
-    const out = {};
+  // A plain object, with the language's prototype or none (fast-check's `record` draws both):
+  // copied property by property, its prototype kept, so a function in it is wrapped and not
+  // handed to `structuredClone` (which cannot copy one and throws on both sides alike).
+  if (value !== null && typeof value === "object" && plain(value)) {
+    const out = Object.getPrototypeOf(value) === null ? Object.create(null) : {};
     for (const k of Object.keys(value)) out[k] = copied(value[k], calls);
     return out;
   }
   return structuredClone(value);
+}
+
+/** The keys of every map in a value (its own, its properties', its elements'), a few levels down. */
+function mapKeys(value, out = new Set(), depth = 0) {
+  if (depth > 3 || value === null || typeof value !== "object") return out;
+  if (value instanceof Map) for (const k of value.keys()) out.add(k);
+  const children =
+    value instanceof Map || value instanceof Set
+      ? [...value.values()]
+      : Array.isArray(value)
+        ? value
+        : plain(value)
+          ? Object.values(value)
+          : [];
+  for (const v of children) mapKeys(v, out, depth + 1);
+  return out;
+}
+
+/**
+ * Arguments where a key parameter (a type parameter bounded by `PropertyKey`) is, half the time, one
+ * of the keys of the maps among the other arguments: a function given a map keyed by `K` and a `K`
+ * looks the one up in the other, and a key drawn apart from the map is most often not in it.
+ */
+function keyed(args, ps) {
+  if (!ps.some((p) => p.type === "PropertyKey")) return args;
+  return args.chain((xs) => {
+    const keys = [...mapKeys(xs)];
+    if (keys.length === 0) return fc.constant(xs);
+    return fc.tuple(
+      ...xs.map((x, i) =>
+        ps[i]?.type === "PropertyKey"
+          ? fc.oneof(fc.constant(x), fc.constantFrom(...keys))
+          : fc.constant(x),
+      ),
+    );
+  });
 }
 
 /** The parameters of a function type `(a0: T, a1?: U) => R`, as `[{ type, optional, rest }]`. */
@@ -617,7 +707,7 @@ const result = await (async () => {
   };
   const typedArgs =
     overloads === undefined
-      ? fc.tuple(...params.map(parameter))
+      ? keyed(fc.tuple(...params.map(parameter)), params)
       : fc.oneof(
           ...overloads.map((o) =>
             fc

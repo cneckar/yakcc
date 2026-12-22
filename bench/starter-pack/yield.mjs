@@ -46,7 +46,7 @@ const { moduleImplementations } = await import(
 const { requireClosure } = await import(
   pathToFileURL(join(REPO, "bench", "B10-import-replacement", "harness", "shave-emit.mjs")).href
 );
-const { ambientOf, entryOf, functionsOf } = await import(
+const { ambientOf, entriesOf, entryOf, functionsOf } = await import(
   pathToFileURL(join(HERE, "ambient.mjs")).href
 );
 
@@ -91,7 +91,8 @@ for (const p of taken) {
     const entry = entryOf(root);
     if (entry === undefined) throw new Error("no built entry");
     row.entry = entry;
-    const files = requireClosure(root, [entry]).filter((f) => !f.endsWith(".json"));
+    // Every public entry point's modules: a function exported only from a subpath counts too.
+    const files = requireClosure(root, entriesOf(root)).filter((f) => !f.endsWith(".json"));
     const sources = files.map((path) => ({
       file: relative(root, path),
       path,
