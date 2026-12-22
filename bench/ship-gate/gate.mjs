@@ -1293,20 +1293,26 @@ const STEPS = [
     part: 2,
     issue: 1653,
     needs: ["init"],
-    what: "The MCP server `init` registered starts, and lists yakcc_resolve",
+    what: "The MCP server `init` registered starts and lists the compact surface (yakcc_lookup, yakcc_get_module) by default, and every tool (yakcc_resolve, yakcc_find_modules) with YAKCC_MCP_TOOLS=all",
     async run(ctx) {
       const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
       if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
-      ctx.mcpEntry = entry;
-      try {
-        const tools = await mcpSession(
-          entry,
-          async (request) => (await request("tools/list", {})).result?.tools ?? [],
+      // The steps after this one call every tool, so they get the full surface (#2347 change 2).
+      const all = { ...entry, env: { ...(entry.env ?? {}), YAKCC_MCP_TOOLS: "all" } };
+      ctx.mcpEntry = all;
+      const list = async (e) =>
+        (await mcpSession(e, async (request) => (await request("tools/list", {})).result?.tools ?? [])).map(
+          (t) => t.name,
         );
-        const names = tools.map((t) => t.name);
+      try {
+        const compact = await list(entry);
+        const full = await list(all);
+        const compactOk =
+          compact.length === 2 && compact.includes("yakcc_lookup") && compact.includes("yakcc_get_module");
+        const fullOk = full.includes("yakcc_resolve") && full.includes("yakcc_find_modules");
         return {
-          ok: names.includes("yakcc_resolve"),
-          detail: `${[entry.command, ...(entry.args ?? [])].join(" ")} → ${names.length} tools`,
+          ok: compactOk && fullOk,
+          detail: `${[entry.command, ...(entry.args ?? [])].join(" ")} → default [${compact.join(", ")}]; all ${full.length} tools`,
         };
       } catch (e) {
         return {
