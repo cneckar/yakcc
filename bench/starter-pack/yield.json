@@ -1,33 +1,33 @@
 {
   "list": "list.json",
   "overall": {
-    "packages": 56,
+    "packages": 109,
     "failed": 1,
-    "modules": 218,
+    "modules": 305,
     "whole": 17,
-    "functions": 1210,
-    "pure": 556
+    "functions": 2079,
+    "pure": 1065
   },
   "byCategory": {
     "validation": {
-      "packages": 12,
-      "functions": 227,
-      "pure": 105
+      "packages": 24,
+      "functions": 392,
+      "pure": 219
     },
     "parsers": {
-      "packages": 14,
-      "functions": 92,
-      "pure": 71
+      "packages": 26,
+      "functions": 414,
+      "pure": 303
     },
     "hashing": {
-      "packages": 14,
-      "functions": 50,
-      "pure": 19
+      "packages": 27,
+      "functions": 261,
+      "pure": 111
     },
     "reliability": {
-      "packages": 16,
-      "functions": 841,
-      "pure": 361
+      "packages": 32,
+      "functions": 1012,
+      "pure": 432
     }
   },
   "packages": [
@@ -58,6 +58,30 @@
       "seconds": 0
     },
     {
+      "package": "node-email-validation@1.0.4",
+      "category": "validation",
+      "topic": "email",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 1,
+      "pure": 1,
+      "impure": {},
+      "seconds": 0
+    },
+    {
+      "package": "all-good-emails@0.0.5",
+      "category": "validation",
+      "topic": "email",
+      "entry": "src/index.js",
+      "modules": 2,
+      "whole": 0,
+      "functions": 1,
+      "pure": 1,
+      "impure": {},
+      "seconds": 1
+    },
+    {
       "package": "uuid@14.0.3",
       "category": "validation",
       "topic": "uuid",
@@ -72,7 +96,36 @@
         "reads the host global crypto": 3,
         "reads the host global Buffer": 2
       },
-      "seconds": 2
+      "seconds": 1
+    },
+    {
+      "package": "uuid-validate@0.0.3",
+      "category": "validation",
+      "topic": "uuid",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 1,
+      "functions": 0,
+      "pure": 0,
+      "impure": {},
+      "seconds": 0
+    },
+    {
+      "package": "uuidv7@1.2.1",
+      "category": "validation",
+      "topic": "uuid",
+      "entry": "dist/index.cjs",
+      "modules": 1,
+      "whole": 0,
+      "functions": 31,
+      "pure": 16,
+      "impure": {
+        "reads Date (nondeterministic)": 10,
+        "reads UUIDV7_DENY_WEAK_RNG, a name nothing in the package declares": 1,
+        "reads the host global crypto": 2,
+        "reads V7Generator, a binding its module reassigns": 2
+      },
+      "seconds": 0
     },
     {
       "package": "react-native-uuid@3.0.0",
@@ -89,7 +142,7 @@
         "reads the host global crypto": 4,
         "reads rng_js_1, a binding its module reassigns": 2
       },
-      "seconds": 4
+      "seconds": 2
     },
     {
       "package": "ip@2.0.1",
@@ -106,16 +159,42 @@
       "seconds": 1
     },
     {
+      "package": "address@2.0.3",
+      "category": "validation",
+      "topic": "ip-cidr",
+      "entry": "dist/commonjs/index.js",
+      "modules": 2,
+      "whole": 0,
+      "functions": 15,
+      "pure": 13,
+      "impure": {
+        "reads the host global process": 2
+      },
+      "seconds": 0
+    },
+    {
       "package": "ipaddr.js@2.5.0",
       "category": "validation",
       "topic": "ip-cidr",
       "entry": "lib/ipaddr.js",
       "modules": 1,
-      "whole": 1,
-      "functions": 0,
-      "pure": 0,
+      "whole": 0,
+      "functions": 33,
+      "pure": 33,
       "impure": {},
       "seconds": 1
+    },
+    {
+      "package": "request-ip@3.3.0",
+      "category": "validation",
+      "topic": "ip-cidr",
+      "entry": "lib/index.js",
+      "modules": 2,
+      "whole": 0,
+      "functions": 9,
+      "pure": 9,
+      "impure": {},
+      "seconds": 0
     },
     {
       "package": "semver@7.8.6",
@@ -130,7 +209,31 @@
         "reads the host global process": 73,
         "reads makeSafeRegex, a binding its module reassigns": 1
       },
-      "seconds": 10
+      "seconds": 4
+    },
+    {
+      "package": "semver-regex@5.0.0",
+      "category": "validation",
+      "topic": "semver",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 1,
+      "functions": 0,
+      "pure": 0,
+      "impure": {},
+      "seconds": 0
+    },
+    {
+      "package": "semver-compare@1.0.0",
+      "category": "validation",
+      "topic": "semver",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 1,
+      "pure": 1,
+      "impure": {},
+      "seconds": 0
     },
     {
       "package": "compare-versions@6.1.1",
@@ -138,11 +241,27 @@
       "topic": "semver",
       "entry": "lib/umd/index.js",
       "modules": 1,
-      "whole": 1,
-      "functions": 0,
-      "pure": 0,
+      "whole": 0,
+      "functions": 12,
+      "pure": 12,
       "impure": {},
       "seconds": 0
+    },
+    {
+      "package": "cron-schedule@8.0.1",
+      "category": "validation",
+      "topic": "cron",
+      "entry": "dist/index.js",
+      "modules": 5,
+      "whole": 1,
+      "functions": 42,
+      "pure": 10,
+      "impure": {
+        "reads _Cron_timeZone, a binding its module reassigns": 21,
+        "reads the host global setTimeout": 4,
+        "reads Date (nondeterministic)": 7
+      },
+      "seconds": 1
     },
     {
       "package": "cronstrue@3.71.0",
@@ -154,7 +273,19 @@
       "functions": 0,
       "pure": 0,
       "impure": {},
-      "seconds": 4
+      "seconds": 2
+    },
+    {
+      "package": "cron-validator@1.4.0",
+      "category": "validation",
+      "topic": "cron",
+      "entry": "lib/index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 17,
+      "pure": 17,
+      "impure": {},
+      "seconds": 0
     },
     {
       "package": "node-cron@4.6.0",
@@ -166,7 +297,7 @@
       "functions": 0,
       "pure": 0,
       "error": "The \"buffer\" argument must be of type string or an instance of Buffer, TypedArray, DataView, or ArrayBuffer. Received null",
-      "seconds": 7
+      "seconds": 3
     },
     {
       "package": "slugify@1.6.9",
@@ -192,19 +323,49 @@
       "impure": {
         "reads Date (nondeterministic)": 11
       },
-      "seconds": 9
+      "seconds": 4
+    },
+    {
+      "package": "github-slugid@1.0.1",
+      "category": "validation",
+      "topic": "slug",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 1,
+      "pure": 1,
+      "impure": {},
+      "seconds": 0
+    },
+    {
+      "package": "cozy-slug@0.2.2",
+      "category": "validation",
+      "topic": "slug",
+      "entry": "main.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 2,
+      "pure": 0,
+      "impure": {
+        "reads removelist, a binding its module reassigns": 1,
+        "reads slug, a binding its module reassigns": 1
+      },
+      "seconds": 1
     },
     {
       "package": "csv-parse@7.0.3",
       "category": "parsers",
       "topic": "csv",
       "entry": "dist/cjs/index.cjs",
-      "modules": 0,
+      "modules": 1,
       "whole": 0,
-      "functions": 0,
-      "pure": 0,
-      "impure": {},
-      "seconds": 2
+      "functions": 22,
+      "pure": 4,
+      "impure": {
+        "reads the host global Buffer": 15,
+        "requires stream": 3
+      },
+      "seconds": 3
     },
     {
       "package": "papaparse@5.7.2",
@@ -223,7 +384,36 @@
         "reads the host global console": 1,
         "reads the host global File": 1
       },
-      "seconds": 10
+      "seconds": 4
+    },
+    {
+      "package": "csv-stringify@6.9.0",
+      "category": "parsers",
+      "topic": "csv",
+      "entry": "dist/cjs/index.cjs",
+      "modules": 1,
+      "whole": 0,
+      "functions": 19,
+      "pure": 12,
+      "impure": {
+        "reads the host global Buffer": 3,
+        "requires stream": 4
+      },
+      "seconds": 2
+    },
+    {
+      "package": "csv-parser@3.2.1",
+      "category": "parsers",
+      "topic": "csv",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 11,
+      "pure": 3,
+      "impure": {
+        "reads the host global Buffer": 8
+      },
+      "seconds": 1
     },
     {
       "package": "confbox@0.3.2",
@@ -238,6 +428,27 @@
       "seconds": 0
     },
     {
+      "package": "@leonsilicon/confbox@0.2.5",
+      "category": "parsers",
+      "topic": "ini",
+      "entry": "dist/index.mjs",
+      "modules": 8,
+      "whole": 2,
+      "functions": 90,
+      "pure": 48,
+      "impure": {
+        "reads the host global process": 3,
+        "reads Date (nondeterministic)": 29,
+        "reads CharacterCodes, a binding its module reassigns": 1,
+        "reads ParseOptions, a binding its module reassigns": 4,
+        "reads ScanError, a binding its module reassigns": 1,
+        "reads SyntaxKind, a binding its module reassigns": 1,
+        "reads ParseErrorCode, a binding its module reassigns": 1,
+        "reads the host global console": 2
+      },
+      "seconds": 7
+    },
+    {
       "package": "ini@7.0.0",
       "category": "parsers",
       "topic": "ini",
@@ -248,6 +459,20 @@
       "pure": 5,
       "impure": {
         "reads the host global process": 1
+      },
+      "seconds": 0
+    },
+    {
+      "package": "cool-ini-parser@1.1.2",
+      "category": "parsers",
+      "topic": "ini",
+      "entry": "dist/index.js",
+      "modules": 5,
+      "whole": 0,
+      "functions": 16,
+      "pure": 12,
+      "impure": {
+        "reads State, a binding its module reassigns": 4
       },
       "seconds": 1
     },
@@ -302,6 +527,32 @@
       "seconds": 0
     },
     {
+      "package": "safe-stable-stringify@3.0.1",
+      "category": "parsers",
+      "topic": "canonical-json",
+      "entry": "wrapper.cjs",
+      "modules": 2,
+      "whole": 0,
+      "functions": 19,
+      "pure": 16,
+      "impure": {
+        "reads the host global process": 3
+      },
+      "seconds": 1
+    },
+    {
+      "package": "fast-safe-stringify@2.1.1",
+      "category": "parsers",
+      "topic": "canonical-json",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 8,
+      "pure": 8,
+      "impure": {},
+      "seconds": 0
+    },
+    {
       "package": "cookie@2.0.2",
       "category": "parsers",
       "topic": "cookie",
@@ -313,7 +564,35 @@
       "impure": {
         "reads Date (nondeterministic)": 1
       },
+      "seconds": 0
+    },
+    {
+      "package": "set-cookie-parser@4.1.1",
+      "category": "parsers",
+      "topic": "cookie",
+      "entry": "dist/set-cookie.cjs",
+      "modules": 1,
+      "whole": 0,
+      "functions": 11,
+      "pure": 8,
+      "impure": {
+        "reads the host global console": 3
+      },
       "seconds": 1
+    },
+    {
+      "package": "cookie-signature@1.2.2",
+      "category": "parsers",
+      "topic": "cookie",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 2,
+      "pure": 0,
+      "impure": {
+        "requires crypto": 2
+      },
+      "seconds": 0
     },
     {
       "package": "js-cookie@3.0.8",
@@ -325,7 +604,7 @@
       "functions": 4,
       "pure": 3,
       "impure": {
-        "reads Date (nondeterministic)": 1
+        "reads the host global document": 1
       },
       "seconds": 0
     },
@@ -339,6 +618,34 @@
       "functions": 6,
       "pure": 6,
       "impure": {},
+      "seconds": 0
+    },
+    {
+      "package": "parse-duration@2.2.0",
+      "category": "parsers",
+      "topic": "duration",
+      "entry": "index.js",
+      "modules": 2,
+      "whole": 0,
+      "functions": 3,
+      "pure": 2,
+      "impure": {
+        "reads group, a binding its module reassigns": 1
+      },
+      "seconds": 0
+    },
+    {
+      "package": "humanize-duration@3.36.1",
+      "category": "parsers",
+      "topic": "duration",
+      "entry": "humanize-duration.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 88,
+      "pure": 87,
+      "impure": {
+        "reads define, a name nothing in the package declares": 1
+      },
       "seconds": 1
     },
     {
@@ -375,7 +682,33 @@
       "functions": 11,
       "pure": 11,
       "impure": {},
-      "seconds": 1
+      "seconds": 0
+    },
+    {
+      "package": "object-sizeof@3.0.1",
+      "category": "parsers",
+      "topic": "byte-size",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 13,
+      "pure": 12,
+      "impure": {
+        "reads Date (nondeterministic)": 1
+      },
+      "seconds": 0
+    },
+    {
+      "package": "magic-bytes.js@1.14.2",
+      "category": "parsers",
+      "topic": "byte-size",
+      "entry": "dist/index.js",
+      "modules": 4,
+      "whole": 0,
+      "functions": 20,
+      "pure": 20,
+      "impure": {},
+      "seconds": 2
     },
     {
       "package": "buffer-crc32@1.0.0",
@@ -392,16 +725,62 @@
       "seconds": 0
     },
     {
+      "package": "@node-rs/crc32@1.10.8",
+      "category": "hashing",
+      "topic": "crc32",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 12,
+      "pure": 4,
+      "impure": {
+        "reads the host global process": 8
+      },
+      "seconds": 1
+    },
+    {
+      "package": "cyclic-32@1.2.0",
+      "category": "hashing",
+      "topic": "crc32",
+      "entry": "lib/crc32.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 8,
+      "pure": 3,
+      "impure": {
+        "requires stream": 5
+      },
+      "seconds": 1
+    },
+    {
       "package": "hash-wasm@4.13.0",
       "category": "hashing",
       "topic": "crc32",
       "entry": "dist/index.umd.js",
       "modules": 1,
-      "whole": 1,
-      "functions": 0,
-      "pure": 0,
+      "whole": 0,
+      "functions": 107,
+      "pure": 38,
+      "impure": {
+        "reads SuppressedError, a name nothing in the package declares": 1,
+        "reads the host global global": 1,
+        "reads _a, a binding its module reassigns": 65,
+        "reads wasmJson$i, a binding its module reassigns": 1,
+        "reads polyBuffer, a binding its module reassigns": 1
+      },
+      "seconds": 5
+    },
+    {
+      "package": "hash.fnv@1.0.10",
+      "category": "hashing",
+      "topic": "fnv",
+      "entry": "fnv.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 1,
+      "pure": 1,
       "impure": {},
-      "seconds": 3
+      "seconds": 0
     },
     {
       "package": "fnv-plus@1.3.1",
@@ -413,7 +792,7 @@
       "functions": 1,
       "pure": 1,
       "impure": {},
-      "seconds": 30
+      "seconds": 16
     },
     {
       "package": "@sindresorhus/fnv1a@4.0.0",
@@ -430,6 +809,18 @@
       "seconds": 0
     },
     {
+      "package": "fnv1a@1.1.1",
+      "category": "hashing",
+      "topic": "fnv",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 1,
+      "pure": 1,
+      "impure": {},
+      "seconds": 0
+    },
+    {
       "package": "xxhash-wasm@1.1.0",
       "category": "hashing",
       "topic": "xxhash",
@@ -441,10 +832,38 @@
       "impure": {
         "reads the host global WebAssembly": 1
       },
-      "seconds": 1
+      "seconds": 0
     },
     {
       "package": "@node-rs/xxhash@1.7.8",
+      "category": "hashing",
+      "topic": "xxhash",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 12,
+      "pure": 4,
+      "impure": {
+        "reads the host global process": 8
+      },
+      "seconds": 1
+    },
+    {
+      "package": "js-xxhash@5.0.1",
+      "category": "hashing",
+      "topic": "xxhash",
+      "entry": "dist/cjs/index.cjs",
+      "modules": 1,
+      "whole": 0,
+      "functions": 5,
+      "pure": 3,
+      "impure": {
+        "reads encoder, a binding its module reassigns": 2
+      },
+      "seconds": 0
+    },
+    {
+      "package": "@ohos-ports/node-rs-xxhash@1.7.8-beta.0",
       "category": "hashing",
       "topic": "xxhash",
       "entry": "index.js",
@@ -472,6 +891,21 @@
       "seconds": 0
     },
     {
+      "package": "@hexagon/base64@2.0.4",
+      "category": "hashing",
+      "topic": "base64url",
+      "entry": "dist/base64.cjs",
+      "modules": 1,
+      "whole": 0,
+      "functions": 15,
+      "pure": 7,
+      "impure": {
+        "reads the host global TextDecoder": 7,
+        "reads the host global TextEncoder": 1
+      },
+      "seconds": 0
+    },
+    {
       "package": "base64-url@3.0.1",
       "category": "hashing",
       "topic": "base64url",
@@ -484,6 +918,21 @@
         "requires node:buffer": 4
       },
       "seconds": 0
+    },
+    {
+      "package": "b2a@1.1.2",
+      "category": "hashing",
+      "topic": "base64url",
+      "entry": "lib/index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 11,
+      "pure": 3,
+      "impure": {
+        "reads the host global btoa": 4,
+        "reads the host global atob": 4
+      },
+      "seconds": 1
     },
     {
       "package": "hex-encode-decode@1.0.0",
@@ -510,6 +959,18 @@
       "seconds": 0
     },
     {
+      "package": "string-hexer@0.0.2",
+      "category": "hashing",
+      "topic": "hex",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 1,
+      "pure": 1,
+      "impure": {},
+      "seconds": 0
+    },
+    {
       "package": "tsscmp@1.0.6",
       "category": "hashing",
       "topic": "constant-time",
@@ -520,6 +981,34 @@
       "pure": 0,
       "impure": {
         "requires crypto": 2
+      },
+      "seconds": 0
+    },
+    {
+      "package": "compare-timing-safe@2.1.2",
+      "category": "hashing",
+      "topic": "constant-time",
+      "entry": "lib/index.cjs",
+      "modules": 1,
+      "whole": 0,
+      "functions": 2,
+      "pure": 0,
+      "impure": {
+        "requires crypto": 2
+      },
+      "seconds": 1
+    },
+    {
+      "package": "timing-safe-equal@1.0.0",
+      "category": "hashing",
+      "topic": "constant-time",
+      "entry": "index.js",
+      "modules": 2,
+      "whole": 0,
+      "functions": 1,
+      "pure": 0,
+      "impure": {
+        "reads the host global Buffer": 1
       },
       "seconds": 0
     },
@@ -535,13 +1024,13 @@
       "impure": {
         "requires elysia": 3
       },
-      "seconds": 1
+      "seconds": 0
     },
     {
-      "package": "utf8@3.0.0",
+      "package": "encode-utf8@2.0.0",
       "category": "hashing",
       "topic": "utf8",
-      "entry": "utf8.js",
+      "entry": "index.js",
       "modules": 1,
       "whole": 1,
       "functions": 0,
@@ -550,15 +1039,48 @@
       "seconds": 0
     },
     {
+      "package": "utf8@3.0.0",
+      "category": "hashing",
+      "topic": "utf8",
+      "entry": "utf8.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 9,
+      "pure": 6,
+      "impure": {
+        "reads byteCount, a binding its module reassigns": 1,
+        "reads byteIndex, a binding its module reassigns": 1,
+        "reads byteArray, a binding its module reassigns": 1
+      },
+      "seconds": 0
+    },
+    {
+      "package": "@borewit/text-codec@0.2.3",
+      "category": "hashing",
+      "topic": "utf8",
+      "entry": "lib/index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 17,
+      "pure": 13,
+      "impure": {
+        "reads the host global TextDecoder": 2,
+        "reads the host global TextEncoder": 2
+      },
+      "seconds": 1
+    },
+    {
       "package": "hi-base32@0.7.0",
       "category": "hashing",
       "topic": "utf8",
       "entry": "src/base32.js",
       "modules": 1,
-      "whole": 1,
-      "functions": 0,
-      "pure": 0,
-      "impure": {},
+      "whole": 0,
+      "functions": 9,
+      "pure": 8,
+      "impure": {
+        "reads define, a name nothing in the package declares": 1
+      },
       "seconds": 1
     },
     {
@@ -592,6 +1114,63 @@
       "seconds": 0
     },
     {
+      "package": "@ide/backoff@1.1.0",
+      "category": "reliability",
+      "topic": "backoff",
+      "entry": "build/backoff.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 2,
+      "pure": 1,
+      "impure": {
+        "reads Math.random (nondeterministic)": 1
+      },
+      "seconds": 1
+    },
+    {
+      "package": "backo2@1.0.2",
+      "category": "reliability",
+      "topic": "backoff",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 6,
+      "pure": 5,
+      "impure": {
+        "reads Math.random (nondeterministic)": 1
+      },
+      "seconds": 0
+    },
+    {
+      "package": "limiter@4.1.0",
+      "category": "reliability",
+      "topic": "token-bucket",
+      "entry": "dist/cjs/index.js",
+      "modules": 5,
+      "whole": 0,
+      "functions": 31,
+      "pure": 4,
+      "impure": {
+        "reads the host global performance": 26,
+        "reads the host global setTimeout": 1
+      },
+      "seconds": 1
+    },
+    {
+      "package": "rate-limit-redis@6.0.2",
+      "category": "reliability",
+      "topic": "token-bucket",
+      "entry": "dist/index.cjs",
+      "modules": 1,
+      "whole": 0,
+      "functions": 19,
+      "pure": 2,
+      "impure": {
+        "reads Date (nondeterministic)": 17
+      },
+      "seconds": 1
+    },
+    {
       "package": "rate-limiter-flexible@11.9.0",
       "category": "reliability",
       "topic": "token-bucket",
@@ -608,7 +1187,7 @@
         "reads the host global process": 3,
         "requires crypto": 10
       },
-      "seconds": 12
+      "seconds": 6
     },
     {
       "package": "p-queue@10.0.0",
@@ -627,6 +1206,20 @@
       "seconds": 1
     },
     {
+      "package": "tsort@0.0.1",
+      "category": "reliability",
+      "topic": "toposort",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 4,
+      "pure": 3,
+      "impure": {
+        "requires util": 1
+      },
+      "seconds": 0
+    },
+    {
       "package": "toposort@2.0.2",
       "category": "reliability",
       "topic": "toposort",
@@ -639,16 +1232,57 @@
       "seconds": 0
     },
     {
+      "package": "graph-data-structure@4.5.0",
+      "category": "reliability",
+      "topic": "toposort",
+      "entry": "dist/index.cjs",
+      "modules": 1,
+      "whole": 0,
+      "functions": 37,
+      "pure": 7,
+      "impure": {
+        "reads the host global console": 30
+      },
+      "seconds": 1
+    },
+    {
       "package": "toposort-class@1.0.1",
       "category": "reliability",
       "topic": "toposort",
       "entry": "index.js",
       "modules": 2,
-      "whole": 1,
-      "functions": 0,
-      "pure": 0,
+      "whole": 0,
+      "functions": 2,
+      "pure": 2,
       "impure": {},
       "seconds": 0
+    },
+    {
+      "package": "simple-lru-cache@0.0.2",
+      "category": "reliability",
+      "topic": "lru",
+      "entry": "index.js",
+      "modules": 2,
+      "whole": 0,
+      "functions": 12,
+      "pure": 12,
+      "impure": {},
+      "seconds": 0
+    },
+    {
+      "package": "weak-lru-cache@1.2.3",
+      "category": "reliability",
+      "topic": "lru",
+      "entry": "dist/index.cjs",
+      "modules": 1,
+      "whole": 0,
+      "functions": 20,
+      "pure": 2,
+      "impure": {
+        "reads WeakRef (nondeterministic)": 17,
+        "reads the host global setInterval": 1
+      },
+      "seconds": 1
     },
     {
       "package": "@alloc/quick-lru@5.3.0",
@@ -662,7 +1296,7 @@
       "impure": {
         "reads Date (nondeterministic)": 23
       },
-      "seconds": 1
+      "seconds": 0
     },
     {
       "package": "quick-lru@8.0.0",
@@ -676,7 +1310,19 @@
       "impure": {
         "reads Date (nondeterministic)": 40
       },
-      "seconds": 1
+      "seconds": 0
+    },
+    {
+      "package": "arr-diff@4.0.0",
+      "category": "reliability",
+      "topic": "diff",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 2,
+      "pure": 2,
+      "impure": {},
+      "seconds": 0
     },
     {
       "package": "diff@9.0.0",
@@ -692,7 +1338,19 @@
         "reads the host global TextEncoder": 11,
         "reads Date (nondeterministic)": 12
       },
-      "seconds": 6
+      "seconds": 4
+    },
+    {
+      "package": "fast-diff@1.3.0",
+      "category": "reliability",
+      "topic": "diff",
+      "entry": "diff.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 19,
+      "pure": 19,
+      "impure": {},
+      "seconds": 2
     },
     {
       "package": "diff-sequences@29.6.3",
@@ -728,6 +1386,32 @@
       "functions": 15,
       "pure": 15,
       "impure": {},
+      "seconds": 0
+    },
+    {
+      "package": "putil-merge@3.13.0",
+      "category": "reliability",
+      "topic": "deep-merge",
+      "entry": "lib/merge.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 5,
+      "pure": 1,
+      "impure": {
+        "reads Function (dynamic-code)": 4
+      },
+      "seconds": 0
+    },
+    {
+      "package": "extend-merge@1.0.6",
+      "category": "reliability",
+      "topic": "deep-merge",
+      "entry": "index.js",
+      "modules": 4,
+      "whole": 0,
+      "functions": 4,
+      "pure": 4,
+      "impure": {},
       "seconds": 1
     },
     {
@@ -742,7 +1426,33 @@
       "impure": {
         "reads TMP_KEY_IGNORE, a binding its module reassigns": 17
       },
-      "seconds": 3
+      "seconds": 1
+    },
+    {
+      "package": "glob-to-regexp@0.4.1",
+      "category": "reliability",
+      "topic": "glob",
+      "entry": "index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 1,
+      "pure": 1,
+      "impure": {},
+      "seconds": 0
+    },
+    {
+      "package": "glob-promise@6.0.7",
+      "category": "reliability",
+      "topic": "glob",
+      "entry": "lib/index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 1,
+      "pure": 0,
+      "impure": {
+        "requires glob": 1
+      },
+      "seconds": 0
     },
     {
       "package": "picomatch@4.0.7",
@@ -756,7 +1466,7 @@
       "impure": {
         "reads the host global process": 13
       },
-      "seconds": 11
+      "seconds": 5
     },
     {
       "package": "path-to-regexp@9.0.1",
@@ -771,6 +1481,18 @@
       "seconds": 1
     },
     {
+      "package": "unicode-match-property-value-ecmascript@2.2.1",
+      "category": "reliability",
+      "topic": "path-match",
+      "entry": "index.js",
+      "modules": 2,
+      "whole": 0,
+      "functions": 1,
+      "pure": 1,
+      "impure": {},
+      "seconds": 0
+    },
+    {
       "package": "escape-string-regexp@5.0.0",
       "category": "reliability",
       "topic": "path-match",
@@ -779,6 +1501,18 @@
       "whole": 1,
       "functions": 0,
       "pure": 0,
+      "impure": {},
+      "seconds": 0
+    },
+    {
+      "package": "wildcard-match@5.1.6",
+      "category": "reliability",
+      "topic": "path-match",
+      "entry": "build/index.js",
+      "modules": 1,
+      "whole": 0,
+      "functions": 5,
+      "pure": 5,
       "impure": {},
       "seconds": 0
     }

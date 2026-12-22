@@ -1,6 +1,6 @@
 {
   "drawn": "2026-12-21",
-  "take": 2,
+  "take": 4,
   "topics": [
     {
       "category": "validation",
@@ -42,7 +42,7 @@
           "licence": "MIT",
           "integrity": "sha512-TVMlaHHJLLqtgTZqb/1+ZybuNYb19eDepQ+ChMtW4I7AoukcYwsqybhBPRCNSm+JScY92VqVWx4iRTsJkjI3LA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "node-email-validation",
@@ -50,8 +50,8 @@
           "version": "1.0.4",
           "licence": "MIT",
           "integrity": "sha512-lzH6b0HqyQ/eSiCqpGf1S/xx6y+1KiW6Oo/rmPKx3gQZXaDPodW0Eb3mF2N7LSBWU39SbuhosqcLmbx+Y67aog==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "node-email-check",
@@ -68,8 +68,8 @@
           "version": "0.0.5",
           "licence": "MIT",
           "integrity": "sha512-VyKs9gHbAv5fKph+wmK9M6Ydjuo793cuIpEuDWjx3hFMlQX3WLjSCHTPMHH036jLO+8nWeONiJ2e+DrD2UwBRA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "js-email-validator",
@@ -78,7 +78,7 @@
           "licence": "MIT",
           "integrity": "sha512-MLkxRN7CHJIjWqF3+TQ25saLR9BCQZ6lhbJ5aC8mh6VDg48zfr2LNePwhdtV9L0M/xpwjbQ2RxH79b+JjIY6eQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "deep-email-validator",
@@ -105,7 +105,7 @@
           "licence": "MIT",
           "integrity": "sha512-vaT2KZ6uVzz0kC/xlAiRgwXLH0VW0zYtlYHNgDy09fJVWzLUgrOTX+xbaNsTeqTZA/fkfB/9TXXn2OufNHw2Qg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "howdygo-company-email-validator",
@@ -132,7 +132,7 @@
           "licence": "MIT",
           "integrity": "sha512-OHeQ36Hsa7ig/3VVBuIA01SaRtKbIn5TSlamF/LfgALJlhf6FlSVhzDIK9AkIpopLs4vqm23A26j4uNTrag19g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ryancavanaugh/email-validator",
@@ -141,7 +141,7 @@
           "licence": "MIT",
           "integrity": "sha512-6iDQooAydr51J1kFKIFojBR5/1BOBbpnv/X34HP57CA+XCngPIN0XzY8Vdg1+mlqUZncMXWhiN+/jRCvxF/Gqg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "node-red-contrib-email-validator",
@@ -159,7 +159,7 @@
           "licence": "MIT",
           "integrity": "sha512-3HCrLxL6Bx6EBkYiUtMHKsjd8T9evYMfm/WtINe6poD7qu1ido3B7OMuU9zoBeJ/hrBU+ZA3UF5d+FdUlG0pkg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "simple-node-email-validator",
@@ -168,7 +168,7 @@
           "licence": "ISC",
           "integrity": "sha512-wC5fbh5flCLBTzYiyTUG0tVsnWAM/AuMP5vaw1trCzRnrhTJ3/UN4Ul1wZkcvb0U4XpijQKIiTSftCUQBtH5HA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "node-deep-email-validator",
@@ -195,7 +195,7 @@
           "licence": "ISC",
           "integrity": "sha512-qYiZ5roqxCDunWtOd35Q6Fgo/Lj7F59qz5CXr6YlmHxcd0hZ0kJAR19TvSBYyLgoeurx8L9Sxp07e/fcaQPCCQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "n8n-nodes-apivault-email-validator",
@@ -204,7 +204,7 @@
           "licence": "MIT",
           "integrity": "sha512-IOLaWzI6HCN4agpzMPGpM2ppICoOLgLMCHEulob49uYqOXFk9a0toZdnfTZM/qx2n/hvyTZsGvM0eepN3dh2gw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "cruter",
@@ -221,7 +221,7 @@
           "licence": "MIT",
           "integrity": "sha512-u3CHyjlht++/0pF0CsVzwj6oI5JUyHMyFcBlhrMrUbqhIJzQfDLYu+o1pEeuQauJMJNYm52hoTv1JZYghE3FXQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "is-it-email",
@@ -230,7 +230,7 @@
           "licence": "MIT",
           "integrity": "sha512-HqDCj/OaugJAFOsAEky8J473rnnqizafIYRXiSrSNYAcBrslKviDGwuLsI41qT0yICiZMkEeuiHdumLzeDMgRA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "email-presence-validator",
@@ -239,7 +239,7 @@
           "licence": "ISC",
           "integrity": "sha512-/CkiYVO+9BYGLtcN9qsewWDEb8nvH2D+8u9hkmpepXA2+JFOzgjQ2g6bTCX6/MZAk59WMCyMQGnr4WzoJnooZw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "n8n-nodes-scrub",
@@ -248,7 +248,7 @@
           "licence": "MIT",
           "integrity": "sha512-vVXPtATrIYqgXnXbV2X76FImwFZRRmunoTaP5ofLlpAscjsrHjMCSgqM8NG8pX14pG/JTUvMLRaAgS442wRwMQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "validateemailweb",
@@ -266,7 +266,7 @@
           "licence": "MIT",
           "integrity": "sha512-HAaERjoZ8yxQ9QPl96dLV0j1is7J2y6gIg8TdiG7IXSeduKeKjmLXlpL9/KqBk1BFqWll63qE6xmkQCOiDIM3Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@idvalidator/global-email",
@@ -284,7 +284,7 @@
           "licence": "MIT",
           "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "checkok-email",
@@ -311,7 +311,7 @@
           "licence": "Unlicense",
           "integrity": "sha512-FyVadxb0d3qnPu1uqByuymgrTkLeQKIb1/nLVIDeURTccYTCX0f2UBtsdqIWKVuV7D2FzpMxKJdl2nakHra/FA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ubuligan/email-validator",
@@ -320,7 +320,7 @@
           "licence": "MIT",
           "integrity": "sha512-dr+hcrRIOcQfqfKpZrFLfhQuDDdjyHDyaFDcfcwY81xpUheI8klwqS/1E5VQnrgGyFRsZzHQ+5b3lRvDxsZ4Mg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "easy-email-validator",
@@ -329,7 +329,7 @@
           "licence": "Unlicense",
           "integrity": "sha512-UswRlrraLZJr8MKms7i3L4Mqhlroa96PGI1vlRqPhWUPhcOca54DGyRgkRvrtn9BrrdzvJXfdU9GF0di8g0fPQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@bernierllc/email-validator",
@@ -347,7 +347,7 @@
           "licence": "MIT",
           "integrity": "sha512-CHusbaEmI9bMREntVyoAeN1tGhaiPm8YzMbolvohT1KfZ9WBOk73UE+9owojtUW9WQ6xA3autvQWKuNM8LVbDg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "aitemailvalidator",
@@ -356,7 +356,7 @@
           "licence": "ISC",
           "integrity": "sha512-GAwLMvckbIV6AxSxucmNYyD3jUJv++nQX+AMWjEz5KeGQczWKghbLyIQh7uAcIg+GKuFCtI/si24mSYrQ9rXkw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ecustomemailvalidator",
@@ -365,7 +365,7 @@
           "licence": "ISC",
           "integrity": "sha512-TVDHftl0NAJirSwU2x8u7Z2In9qbUUT+JeHuaKGVWIB8XGRSlJgSuvmqccBhWFyr1oKOK4Z+TxNWNbMATUx9qw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "lazymac-mcp-email-validator",
@@ -374,7 +374,7 @@
           "licence": "MIT",
           "integrity": "sha512-jigfz9aD1pBOeuYf2aJMsppIReW96zhKkG167Khe9mXLaaTIVO+UFQ1weR48yNbQR/6EkiHeTgJVrgrByxJBXw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "customvalidatoremail",
@@ -383,7 +383,7 @@
           "licence": "ISC",
           "integrity": "sha512-uuaacorXe+8sD55r1a4yRFgQ/ZC4/sOq/gIkvWKO5guvzrYM8NfDc+YWG8lHcLJRQw5nKYe0XAz09qYz5kOIBw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "customvalidateemail",
@@ -392,7 +392,7 @@
           "licence": "ISC",
           "integrity": "sha512-rsSJp9S/a7ARZ34CLtkmcEe1Kr+5zt5xGyLLKivLkEqGR7PRQbztqEtzn1cr7lbTLMi8nxOULv2DIU1uBx4Zyw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "custommailvalidator",
@@ -418,7 +418,7 @@
           "licence": "MIT",
           "integrity": "sha512-I7eM1584J0G71J1JJAM4v+4vc914DYNAhj0nw+ibxWVGzEtkOMtOYR80BgSIjJy/z7Jct+iBK7A4z7j+GXCxEw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "validateemailcustomly",
@@ -427,7 +427,7 @@
           "licence": "ISC",
           "integrity": "sha512-Z7km8jFKdgB76+Ww1QrTdtL3iW65LOMgExuSGW3NRE8olFmicRyLg1UsEAG3amJKyQo3EhyMpU049YdeH1ZTuA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@emailcheck/email-validator-js",
@@ -445,7 +445,7 @@
           "licence": "MIT",
           "integrity": "sha512-xoPaLzZlVtA+emINv/LSc3ggZq4BL4beAclonYrTSFaMT4w0rLnR2lCOweNE9hmj3vrR2CulAZfW+2LOOij11A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "validateemail",
@@ -454,7 +454,7 @@
           "licence": "MIT",
           "integrity": "sha512-TFK5AUy65OseASr2cFg8b/JbnwUfOyr2qer0l2EQLd7nmHmP0m6N0iBP5xQYjf+p4y/8n172k2G3XTSw/6bhfA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         }
       ]
     },
@@ -480,7 +480,7 @@
           "licence": "MIT",
           "integrity": "sha512-OdmXxA8rDsQ7YpNVbKSJkNzTw2I+S5WsbMDnCtIWSQaosNAcWtFuI/YK1TjzUI6nbkgiqEyh8gWngfcv8Asd9A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@smithy/uuid",
@@ -507,7 +507,7 @@
           "licence": "MIT",
           "integrity": "sha512-HuzNI0zVLghMrqW50i0ki5njYQybEukrOKRlO2LrLjsEFyOssvX9xknXNMf+FYm48LCaENzANCQSMYcN/cHYhw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "lil-uuid",
@@ -516,7 +516,7 @@
           "licence": "MIT",
           "integrity": "sha512-GhWI8f61tBlMeqULZ1QWhFiiyFIFdPlg//S8Udq1wjq1FJhpFKTfnbduSxAQjueofeUtpr7UvQ/lIK/sKUF8dg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "uuid-v4",
@@ -541,8 +541,8 @@
           "version": "0.0.3",
           "licence": "MIT",
           "integrity": "sha512-Fykw5U4eZESbq739BeLvEBFRuJODfrlmjx5eJux7W817LjRaq4b7/i4t2zxQmhcX+fAj4nMfRdTzO4tmwLKn0w==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "simply-uuid",
@@ -551,7 +551,7 @@
           "licence": "MIT",
           "integrity": "sha512-fD5kUVX3NCwsCaCAdo7ns7rQl3S8aiAH3b6sCwxOU0cOSUSWxg1wUwl9bSxCEL7huCvn0QpXM6gR8BdIcN5vgQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "pure-uuid",
@@ -560,7 +560,7 @@
           "licence": "MIT",
           "integrity": "sha512-xJzjKStYxaGLtRcrTObZx0XE63h+pdTxqrLZaPtpeIn/fKllOeOkYrAwKjpLMlEr+/dFMFHfDDxTElVn6Sb/Gg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@braintree/uuid",
@@ -569,7 +569,7 @@
           "licence": "ISC",
           "integrity": "sha512-4pv311AIfmU57aUh1w0SvtT5g8O+chQmetpMDoeLAGQzGMqp/eQA9YlHLR1/4xt6kpVgUMqG3ooJDijG69HB1Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "is-uuid",
@@ -578,7 +578,7 @@
           "licence": "MIT",
           "integrity": "sha512-tCByphFcJgf2qmiMo5hMCgNAquNSagOetVetDvBXswGkNfoyEMvGH1yDlF8cbZbKnbVBr4Y5/rlpMz9umxyBkQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "angular2-uuid",
@@ -587,7 +587,7 @@
           "licence": "MIT",
           "integrity": "sha512-6AXPyii9q8KBFGagybLNVmdGJLPcVZAhmv3odNGSJIA18LuJ3xOe6uN9GvjlQsGfdmYeuxlsGnFEUu7gPhkc+g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@types/uuid-validate",
@@ -601,8 +601,8 @@
           "version": "1.2.1",
           "licence": "Apache-2.0",
           "integrity": "sha512-4kPkK3/XTQW9Hbm4CaqfICn+kY9LJtDVEOfgsRRra/+n2Ofg4NqzRFceAkxvQ/Ud/6BpHOPzj8cirqM7TzTN5Q==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "@types/is-uuid",
@@ -626,7 +626,7 @@
           "licence": "MIT",
           "integrity": "sha512-L+TdqlKbIwO6XxkqpoRkE+MohbL1y6TpEbdDKuxs0MQ2rpO/Hv7Ktp76VneGAbGJRfmwQgvUlRXD6jO0mCzD9Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@types/node-uuid",
@@ -641,7 +641,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-KRT/hufMSxXKEDSQujfVE0Faa/kZ51ihUcZQAcmP04t00DvPj7Ox5anHke1sJYUtzSuiT/Y5uyzg/W7bBEGhCg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "react-native-uuid",
@@ -659,7 +659,7 @@
           "licence": "MIT",
           "integrity": "sha512-YSTy4dvHHXhonkeXzxrJKNA86HmtMcsYgLUJjo1llCmqFkyuXnymIjRAXOKbl9SNnd13l4XY9tiGVbIs9wWAXg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@comunica/actor-function-factory-term-str-uuid",
@@ -677,7 +677,7 @@
           "licence": "MIT",
           "integrity": "sha512-AHTJn95nj5y/M4d2nqWYzWJNd/C/9XA7aYIdVxnySeDFXv/lq5ZlL9RtH/iNvD1pbEZIkZmnPHqJKPYQDelEUg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "uuid4",
@@ -686,7 +686,7 @@
           "licence": "ISC",
           "integrity": "sha512-CTpAkEVXMNJl2ojgtpLXHgz23dh8z81u6/HEPiQFOvBc/c2pde6TVHmH4uwY0d/GLF3tb7+VDAj4+2eJaQSdZQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@types/uuid-encoder",
@@ -728,7 +728,7 @@
           "licence": "MIT",
           "integrity": "sha512-03WVzlgLErJRRGMqaMdx5ufEoN3Scpdsnd0f8vXMhcbeEzKZ61lbI8z/m6ZttM/LhpzPALuFtDc5u+N5LFP8Fg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "bookshelf-uuid",
@@ -797,7 +797,7 @@
           "licence": "Unlicense",
           "integrity": "sha512-6kF9H9mDFECO0WtLFf6MRFHeR8KnocTvp+yea27pvBZK4PAM2w7/id2Eol9/RqqYnYEjB0QMDRBeN0Vsn/pxtA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@lowdefy/operators-uuid",
@@ -824,7 +824,7 @@
           "licence": "MIT",
           "integrity": "sha512-UGuYz0MDQRNf/n8PrO2OXGyl4PDUP4zURZFB+GwJuYL2cDAo39rfaI2R1MI8skh3rns/znegRu8ik/TDlzwp+w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "vue3-uuid",
@@ -848,7 +848,7 @@
           "licence": "MIT",
           "integrity": "sha512-fY9Wu3Tr5+jY7QEiMuwo8sswvbBE0Z+3HXpLdmFeACJTWejFB6fZH8cEOXSWjRAtkRdgE5sT3elT6w+P8nVryA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "uuid-tool",
@@ -857,7 +857,7 @@
           "licence": "MIT",
           "integrity": "sha512-En9cTJm+bLgjjfoIVEW91f0Irr0HZ9mqzK0BwntzZzOg82bOUEIzIw8pNwvC+dhVnnJ8x+fQV8TQ+q6te1ximA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "uuid-regexp",
@@ -866,7 +866,7 @@
           "licence": "MIT",
           "integrity": "sha512-C22snda9jmpEbX+sGz6uMlfhOrWBSfXcvTw7cAFj3FPQDF0GTfV/19O/Pn752LE6FCwHQ+GByVpRgB1+opPb1Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@types/lil-uuid",
@@ -898,7 +898,7 @@
           "licence": "MIT",
           "integrity": "sha512-XLCXew+wpU/CQm8lCBPEn2Vyy3W7mE9AxYYUloZ7YiVGvX9x0omW5lIa4x7aYtRfWIotwDP91mUqQbQkV5tnGQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "cidr-regex",
@@ -907,7 +907,7 @@
           "licence": "BSD-2-Clause",
           "integrity": "sha512-D8F5oI0M5PagJvTjyycBf7LG+LufTNLrg0WY9J0cPUuG1dIWC2hFvl5SNQr8btm4Qtl7bS7IPvhw/+30IyhBmA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "is-cidr",
@@ -943,7 +943,7 @@
           "licence": "MIT",
           "integrity": "sha512-SZcjmxxNkaCVcsFAuT+Xo9YLG9vbkrdFrspC9IVG+3kfSC84hfMzVEHttNrr0C9u7gTNf7OUYwb1WnM5pZtLZg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ip-range-check",
@@ -970,7 +970,7 @@
           "licence": "MIT",
           "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ip",
@@ -1003,7 +1003,7 @@
           "licence": "MIT",
           "integrity": "sha512-vvbEg1GsxzXtpk7+d4RdKFv1d0/1BJtw9EEBbAT/EiKrosmWi76k5mD5BLep1Uipz6E74ORs1WhtqkzblxaMEA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ip6addr",
@@ -1020,8 +1020,8 @@
           "version": "2.0.3",
           "licence": "MIT",
           "integrity": "sha512-XNAb/a6TCqou+TufU8/u11HCu9x1gYvOoxLwtlXgIqmkrYQADVv6ljyW2zwiPhHz9R1gItAWpuDrdJMmrOBFEA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "ip-regex",
@@ -1030,7 +1030,7 @@
           "licence": "MIT",
           "integrity": "sha512-fOCG6lhoKKakwv+C6KdsOnGvgXnmgfmp0myi3bcNwj3qfwPAxRKWEuFhvEFF7ceYIz6+1jRZ+yguLFAmUNPEfw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "neoip",
@@ -1039,7 +1039,7 @@
           "licence": "MIT",
           "integrity": "sha512-KtkXRRp1XK2BzJpLF7PRHyndphWn/bU5XkQFUJtAdm6rdUenkJZwQDpxifG+Q/7PLpxhc+wdcZiE15L/cZhnXA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "internal-ip",
@@ -1075,7 +1075,7 @@
           "licence": "MIT",
           "integrity": "sha512-ONPnazC96VKDntab9j9JKwIWhZ4ZUceB4A9Epu4Ssg0hYFmtHZSeQ+n15nIwTFmcBUKtExOer8WTJ4GF9MO64A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "express-ipfilter",
@@ -1102,7 +1102,7 @@
           "licence": "MIT",
           "integrity": "sha512-D/JofQ0ZWVVehTb8b6JH6Dbp7QXGeOFgffb3QkkQvyrsrJQ0WNNoxUbzyfZMD1b9mzdtIpYMXjIH/GO36KEwzQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "is-localhost-ip",
@@ -1111,7 +1111,7 @@
           "licence": "MIT",
           "integrity": "sha512-OwNA8bw72L/gDVfCrhJ3GFb3AGp+I7t+cvJaQGkiLZgeBAZmAygIduAdhLq56JycuJ68NCICxA2yyIaAtbR9Kg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "public-ip",
@@ -1129,7 +1129,7 @@
           "licence": "ISC",
           "integrity": "sha512-nM/iSmcBqQUvvJmR0B+jNirTANtSGMX9TpqNbwXGd5e2X4TPHRTfCxbkacFhidOA6LgL1sZqOnecYOyc01k0Mw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@uipath/apms-tool",
@@ -1144,7 +1144,7 @@
           "licence": "MIT",
           "integrity": "sha512-wlt6JW69MHqLY2M6Sm/jVyCojNRKq2CBvwH0Hbx24SFhDQQGkgEjeKxVutDxHSyrWixFaOSLXC27euzxijhyMQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "request-ip",
@@ -1152,8 +1152,8 @@
           "version": "3.3.0",
           "licence": "MIT",
           "integrity": "sha512-cA6Xh6e0fDBBBwH77SLJaJPBmD3nWVAcF9/XAcsrIHdjhFzFiB5aNQFytdjCGPezU3ROwrR11IddKAM08vohxA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "@f5devcentral/atg-shared-utilities",
@@ -1174,7 +1174,7 @@
           "licence": "MIT",
           "integrity": "sha512-U5NE6QJKNOhIsVrI6sicbwGtEmEORbrz9B5Mbl+Mi05sz1Ic4egoLGV4DkJp56VWva61WxOf+vzIxTKEmRazqg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "request-filtering-agent",
@@ -1249,7 +1249,7 @@
           "licence": "MIT",
           "integrity": "sha512-KIjt+6IfysQ4GCv66xihEitBjvhU/bixbbbFxdJ1sqCp4uJ0wuZiYBPhksZoy4lfaF0k9cwNzY5upEW/VWdw3w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ac-ip",
@@ -1285,7 +1285,7 @@
           "licence": "MIT",
           "integrity": "sha512-ILUwBIELtMS+gpHjzyNTLks3KtlV7uvSOyzBaIH3lDG/lrfxRQSg8cmShiM959+++01F2LhhIe3ZXn8EIB6ZKw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "range_check",
@@ -1321,7 +1321,7 @@
           "licence": "MIT",
           "integrity": "sha512-ZXRCHgVSUfjkOSdlNTeVxKXppzfPvwYbC5z5vwZzHB4mcipgWcd1aBznMCWaoD19MXphSId8XPj7yML0qW967Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         }
       ]
     },
@@ -1352,8 +1352,8 @@
           "version": "5.0.0",
           "licence": "MIT",
           "integrity": "sha512-IQnDpyY07+l+UuTwaY0YSefp/i0GszFMPfd0hf/SDCxUuGAyiFCBIpOHV+MyusZwXoN0PepNWaPdAiyOFw6FBQ==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "semver-truncate",
@@ -1370,8 +1370,8 @@
           "version": "1.0.0",
           "licence": "MIT",
           "integrity": "sha512-YM3/ITh2MJ5MtzaM429anh+x2jiLVjqILF4m4oyQB18W7Ggea7BfqdH/wGMK7dDiMghv/6WG7znWMwUDzJiXow==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "semver-stable",
@@ -1398,7 +1398,7 @@
           "licence": "MIT",
           "integrity": "sha512-RGiSBw2vRYu5PnPTAaJR8R/VV86boURoojuohaJJcAZMgRKrpvRLlmUsK5A8WWLMH0JD9dHoYCpXHZdAZFlFTw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "semver-utils",
@@ -1416,7 +1416,7 @@
           "licence": "MIT",
           "integrity": "sha512-ZvOv58J8vDKC9b+Y4QD3veCkaTbL1E/+1r4eoYfZJoM/0CQgliHYPzhlDZMZNoJMkuHDZLgv4Y53XOFQROfNFg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse-semver",
@@ -1434,7 +1434,7 @@
           "licence": "MIT",
           "integrity": "sha512-TcZvGMMy9vodEFSse30lWinkj+JgOBvPn8wRItpQRSayhc+4ssDs335uklkfvQQJgL/WvmHLVj4Ycv2s7QCQMg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "comver-to-semver",
@@ -1443,7 +1443,7 @@
           "licence": "MIT",
           "integrity": "sha512-4pxiLt2bXHe5BDrolTJs9wfwwT0pPQPQxeUj+X6SKTCkpi8VwvOvgMzohTVVDLXHmAjrZuKEq+tyb0C5zzTSxw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "semver-greatest-satisfied-range",
@@ -1470,7 +1470,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-xXR3KGeoxTNWPD4aBvL5NUpMTT7WMANr3EWnaS190QVkY52lqqcVRD7Q05UVbBhiWDGWMlJEUam9m7uFFGVScw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "balena-semver",
@@ -1518,7 +1518,7 @@
           "licence": "MIT",
           "integrity": "sha512-pJDh5/4wrEnXX/VWRZvruAGHkzKdr46z11OlTPN+VrATlWWhSKewNCJ1futCO5C7eJB3nPMFZA1LeYtcFboZ2A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "compare-versions",
@@ -1554,7 +1554,7 @@
           "licence": "MIT",
           "integrity": "sha512-zqIx4tK5+gR8xE8VgLNr+IA0mqKDgMNdsfX86DTfNNnVKyuVUhjGdz6KA0rO3q445WUfGpEeJym1m3Xym7ot6w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "verkit",
@@ -1563,7 +1563,7 @@
           "licence": "MIT",
           "integrity": "sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "binary-version-check",
@@ -1626,7 +1626,7 @@
           "licence": "ISC",
           "integrity": "sha512-3Yc1fUTs69MG/uZbJlLSI3JISMn2UV2rg+1D/vROUqZyh3l6iYHCs7GMp+M40ZD7yOdDbYjJcU1oTJhrc+dGKg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "binary-version",
@@ -1653,7 +1653,7 @@
           "licence": "MIT",
           "integrity": "sha512-BeJTTAegvEHqgldGtJuZMCC0IfC/mVyxR1parznqCTtPwQSYrjft4tDvKd+oBMJQjcl7sp70G8rPR89ecpeicg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "clean-semver",
@@ -1671,7 +1671,7 @@
           "licence": "ISC",
           "integrity": "sha512-RMf2+Nbd0Hiq5u8LADzqnSRb09Vu1UKOLFw9P9nm8XY3JPeFjv3DLVYBZjPWFHUxBVz7ktIVGR3xFjYilHlXng==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "semver-select",
@@ -1719,7 +1719,7 @@
           "licence": "MIT",
           "integrity": "sha512-bprE8+K5V+DPX7q2e2K57ImqNBdfGHDIWaGI5xHxZoxbKOuQZn4wzPiUxOAHnsUr3w3xHrWXwN7gnG/iIuEMIg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@snyk/ruby-semver",
@@ -1764,7 +1764,7 @@
           "licence": "MIT",
           "integrity": "sha512-QNI2ChmuioGC1/xjyYwyZYADILWyW6AmS1UH6gDj/SFUUUS4MBAWs/7mxnkRPc/F4iHezDP+O8t0dO8WHiEOdg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         }
       ]
     },
@@ -1781,7 +1781,7 @@
           "licence": "MIT",
           "integrity": "sha512-2tNdmqbZjRBv/ttz2Kcr1IW0xsgtbx7srzWvFjv0DQ4YIZiX3h6DTTc+RrwsTXjvoNoUVMaX1lbey8pE1emUGQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@visulima/cron-parser",
@@ -1790,7 +1790,7 @@
           "licence": "MIT",
           "integrity": "sha512-AdFPb6S7ISZcJrEqZNK6PPdmbWrRcG19GUEXih1Eev6QBfh6lHwe94FbQ76CVBF/pckwEZXzBOaae3Inuh8BxQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@joshoy/quartz-cron-parser",
@@ -1799,7 +1799,7 @@
           "licence": "MIT",
           "integrity": "sha512-Eo+44nC/A5MVauRvOdXextmpkUyw94/y10nPVUL2lufIzkgdxcPOyRJDDSyDvF3HF0E1OXY3TI/NYOOP5vfSjw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@tarpit/cron",
@@ -1826,7 +1826,7 @@
           "licence": "MIT",
           "integrity": "sha512-BcCLOW/bdjAtQTgmYco5sV0k0Iz1VXMCGP76xFLOI5+3TsJKf9fpDRWqUDeDcgicUvJbNcrFweA45fWIlZNXlA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@suckless/cron",
@@ -1835,7 +1835,7 @@
           "licence": "MIT",
           "integrity": "sha512-ZpcDVVOmP6QSCYe7LYqVrUaoEMQjuORYDwdOFsUTfdwZsuY1ciLL4yazDS2IFBG6K26pUVmhmJZJnlno9pmBXQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@cdmx/n8n-nodes-cron-parser",
@@ -1871,7 +1871,7 @@
           "licence": "MIT",
           "integrity": "sha512-03yc9hYWt4Fhu3K9kWw7cV3ig3aefMFMp3ylkqa1t/wWHSwelwzmepHRXlvKL8ZsegnDWK1yQuzS2oruspmLiA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@asifrazartu/cron-expression-parser",
@@ -1880,7 +1880,7 @@
           "licence": "MIT",
           "integrity": "sha512-vEjp1cYk0BgI1oBAxkTLlNjUh5SyKVY2YnU380jQ2ZaXy3JRPHx3OZHEMQXD/emsn9DoJ0yI4Inic2YFaABwZg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "cron-parser",
@@ -1907,7 +1907,7 @@
           "licence": "MIT",
           "integrity": "sha512-/wpZAu8s5i0PvEgwgeeteByrAblMhTC+iuek7ZVt7bACAWAZxg0Zap+Bt+90zEWAY8dcPvtk1zIAW0CXnKfEaw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "cron-schedule",
@@ -1915,8 +1915,8 @@
           "version": "8.0.1",
           "licence": "MIT",
           "integrity": "sha512-tbizs7j3wAtDEGq/xmC65UHGCktdJBiJkrPcCIxX8JPIUg3stl4WuqxwKS0BYFVoTAsDzsH+MgzAjW48YxRu2g==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "@paulsmith/cronmatch",
@@ -1925,7 +1925,7 @@
           "licence": "MIT",
           "integrity": "sha512-hlPCKkj8MMA88WtdwFxIr5+R1+KKlNpXe7+3TGuAdLN1+TwsJ0nof0NkvncLHa7qFsN7Veu7CD2aWU6Mi11pcA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "aws-cron",
@@ -1943,7 +1943,7 @@
           "licence": "MIT",
           "integrity": "sha512-mL0uiSiMHQfb25xQ7lLUzZQQFDy6LP1sJ6OsyVZBjFkTZbAA0pWmevjYsoMa1/CwCYy8lj3xIjRmdJtc7+yrJg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "posix-cron-parser",
@@ -1952,7 +1952,7 @@
           "licence": "MIT",
           "integrity": "sha512-nPaVeGzQgBw1Hz4Gd/Mr3ZdI23UZeG8J/P8K4H9DS6m8Ysd9otyKjUPShTNqj7XdduVMoBFATpUGaIMThvuA2A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "cronstrue",
@@ -1985,7 +1985,7 @@
           "licence": "MIT",
           "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@lazymac/cron-parser-api",
@@ -2003,7 +2003,7 @@
           "licence": "MIT",
           "integrity": "sha512-7PkDqAZwzKNGA9sjAzFAfFHlRuXzsQttej5JzG0XHwuJb5cRC3jZmTzuChv5yjAmgtwamzB/1gUL67zp8BNn2g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "hermes-parser",
@@ -2018,7 +2018,7 @@
           "licence": "MIT",
           "integrity": "sha512-loUec8qX475xxVeLVe+yGkWR81BJ6TXT04fzZ9g1u178TfNhYi0nHLZkOdxgpvKbLcaC92in4B4nhK6EBq097g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "jsdoc-type-pratt-parser",
@@ -2092,8 +2092,8 @@
           "version": "1.4.0",
           "licence": "MIT",
           "integrity": "sha512-wGcJ9FCy65iaU6egSH8b5dZYJF7GU/3Jh06wzaT9lsa5dbqExjljmu+0cJ8cpKn+vUyZa/EM4WAxeLR6SypJXw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "cron-fast",
@@ -2102,7 +2102,7 @@
           "licence": "MIT",
           "integrity": "sha512-m+iWVEoG+PA3r900fF2lCcBhOVKlvgfULNq2jejXq+O+9mllzYGmmpJB2DOwnMndb7Nu3b+MCJDfnayOqTo9SA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "regex-parser",
@@ -2159,7 +2159,7 @@
           "licence": "ISC",
           "integrity": "sha512-g0osBTdp+1ryDw2vzlG6UpDPaa4fO94ZChF2R0lEnRurbuUEL74XEVX7xZJ13m4Mq/gb3ni6UQu8+Oqt+eocsw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "mathjs",
@@ -2250,8 +2250,8 @@
           "version": "1.0.1",
           "licence": "Apache-2.0",
           "integrity": "sha512-L5uVRzSM8jyWTgHUtaHwmymZW8S234JrIaOGotPK+0emNz9XsO6qqgw1KiI5YfP1SyBjG0ApNYU0vpb01teM9Q==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "helper-slugify",
@@ -2287,7 +2287,7 @@
           "licence": "MIT",
           "integrity": "sha512-jj1a1XSm+XuCptqlLiile2/m25z5rtvDFP6mE3Aj1MswO0XZqDoqCeGU7+nFt8oUFN3IR6bVryNxTdna4UzETA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "typescript-slugify",
@@ -2296,7 +2296,7 @@
           "licence": "MIT",
           "integrity": "sha512-P8sCnDGd0rgJw6EzCZF3Q+JMsMrHIMI/x5WKytgG+bOfbSOFkgOBQCqZQbE3rMZO1aGC4rNpkXUB1sVX23QpSg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "strapi-plugin-slugify",
@@ -2329,7 +2329,7 @@
           "licence": "MIT",
           "integrity": "sha512-/w8CN+EmVy2MZtD8cFyqhCCZcN4JdaLGKnFKPI2akDngI1l5AGUciDIcYVGLFn8giweYXgzYP3ItH1YFmsRyoA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "skewered",
@@ -2338,7 +2338,7 @@
           "licence": "ISC",
           "integrity": "sha512-iJnsFsHdd/gDQzYWL6ZByT7oY/8dzAFsZXt1r/Y6kAJ+wPKihXcXX2lrFkwYXuWv7C5JUEfDSaMBE0yHYLT3uQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@persepolis/slugify",
@@ -2347,7 +2347,7 @@
           "licence": "MIT",
           "integrity": "sha512-7Sq/TdIaVvg9Tjvj76vDeRaqw+0ICnxhqEjVO1wLEy+J+zF9vuq5g9xZT4wOw79UeL2rP1LN4YJCG3Ce6tbAXQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "slugify-cli",
@@ -2374,7 +2374,7 @@
           "licence": "MIT",
           "integrity": "sha512-pcSpvziUxtBxp1wM16gW43pYJWWxD2zBpE8YlD/adHU1dOqJf9XWg8fy0JAJWkLqDe+vb2B9wX07Nmme+V2wHQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "slugify-ts",
@@ -2419,7 +2419,7 @@
           "licence": "ISC",
           "integrity": "sha512-xMb4VNv0n/TsQn7fYkN4lPl/o2xccZx1AsnAw6p6GW6apS7/kFB+93eOcqfl3dOavsdOjPglert38rkaIP7oSg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@kzttools/auto-slugify",
@@ -2437,7 +2437,7 @@
           "licence": "ISC",
           "integrity": "sha512-EV6XOjMRQqtrW1DEnOKYiXM0VoZvfqklzgM6fvclAH/Kg7YJR5INPooPL81AEKd9Mu6sEA1cJA/cfuu7STnwZQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "slugifyjs",
@@ -2446,7 +2446,7 @@
           "licence": "MIT",
           "integrity": "sha512-cg9ssXhZ56xkQ3CfFIOTMxK+xHvTSJ5r61cJCJRWYrV0DK2x74h/ZmEuYMiRO3o82cUrwIPyJMIPnR4xnz1IAg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "markdown-slug",
@@ -2490,7 +2490,7 @@
           "licence": "MIT",
           "integrity": "sha512-s38QM/XvPOHafUvHwv9LHeXmuWKAN3Orf+F37WryyiLuwZVQGJrcZLElT722h56/rgt0f8jBoArb9uT0eVHwew==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@substrate-system/slugify",
@@ -2516,7 +2516,7 @@
           "licence": "ISC",
           "integrity": "sha512-BRTBuCIwz4g9rMAJ1JQXYqGIu//1qTmAoKxxNyYMFBq1TZrJ3hd31wiSqT8mc+NpxXUkxACvPc0pkpQYzxWqYw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "node-slug",
@@ -2543,7 +2543,7 @@
           "licence": "MIT",
           "integrity": "sha512-o3eP9QFUUfAy3b0/Nwdtt2xL400YaG/v1132EcIgxgyz8y8ypG45gZFT6HtqjlAzVmoYm4iVQVbqogoLkcE/Gw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "slugify-pl",
@@ -2552,7 +2552,7 @@
           "licence": "MIT",
           "integrity": "sha512-RNaX/3g7jgmw4TZGI4H6T+RuCkOjmlNX69P/MUsp2XqKwkFdZ1Frs38kBfJkJkzndpAZwj/o5t/2ZBQj3QIpqw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@storyteller-platform/transliteration",
@@ -2570,7 +2570,7 @@
           "licence": "MIT",
           "integrity": "sha512-CkkFTTE6FoS2aKA6qAr4XpHvF9B7OeWDIhzCfh3XqOuHAvdMYNYWEhycqTovQImphYZFs41R5zARJ0rqS8vW/Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "handlebars-helper-slugify",
@@ -2579,7 +2579,7 @@
           "licence": "MIT",
           "integrity": "sha512-y+45XgelB4eLOkabcOWHMksIjAz2XVb6ONkgYVTw6NI8MNR05sOP1yqTKW/nexjOb1v3evwlfqiB49lXbAKw4A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@lumeland/plugin-slugify-urls",
@@ -2588,7 +2588,7 @@
           "licence": "MIT",
           "integrity": "sha512-7EE28T5jikMgA5kcD3ggioHzntkSqi9tuvlE/CW5h4eqsviH4UJ5JNZBLANgS7fsmt2eYtKwKA6+fwSnxDGJnA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "cozy-slug",
@@ -2596,8 +2596,8 @@
           "version": "0.2.2",
           "licence": "MIT",
           "integrity": "sha512-Qerk2ZepAvbc888sUsUg6W3Vl5Qbck/oyiMJN+vRfDCh55Cr/LKeHvmPZKsmbBiNyGi6BUGiKy8UwA7q4FOlXA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "slugify-bg",
@@ -2606,7 +2606,7 @@
           "licence": "MIT",
           "integrity": "sha512-YGFo+B2mesUpsEO9Bx4C3QfmUAB9sT6w5tDmY+yZ3LzeDWg6YqRanfPZzPcoOegzwQcvNGOpo4icrRrsQjw28A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@justrelate/slugify",
@@ -2615,7 +2615,7 @@
           "licence": "MIT",
           "integrity": "sha512-dDumFGut2mqxI/A50cpoDQ509HEETF+Zj6l4LqJHNiUYsiT6mZeXsZlOFvh9m5gk29QfvO0YSpqUYhaBzSiGcw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "objectionjs-slugify",
@@ -2650,7 +2650,7 @@
           "licence": "MIT",
           "integrity": "sha512-jeBJSyoTcEL7as3ztLzc5B5YHKEGlCUnjAiup3uXIitrEwm/5H2yGg1539SIYU5HGmQXm+CMW71/uVUzGMPVEg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@vtex/react-csv-parse",
@@ -2677,7 +2677,7 @@
           "licence": "MIT",
           "integrity": "sha512-fopt7VY/srspxfPz2tJdR41z9fGTjbuwcKRxWTqwXjcutJBBgHp+ot8Vr5oa5XO5sGHEbPNyX9mxtsJso8oVYw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@lyo/csv-parse",
@@ -2686,7 +2686,7 @@
           "licence": "BSD-3-Clause",
           "integrity": "sha512-p/LJXmd8a9hiW4FXf+8x3zAqVdDtpRopraawOUUiCv5PWSm7jL50fQ9GbFV5D7DnW3CiCJSD9u8ytCGAYKBtdQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "csv-iter-parse",
@@ -2695,7 +2695,7 @@
           "licence": "MIT",
           "integrity": "sha512-QSCB0553Idx1LOO7hZ5DDyHtX8BZWvkDQefdJ1KSq/Plc03eNS2xfvvs6vz/K+t2ZO0p8I/nJ4/IHFz138VoYw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "papaparse",
@@ -2713,7 +2713,7 @@
           "licence": "MIT",
           "integrity": "sha512-LrTqKlxAynF9bkC22srkhBa6JASmR3vBF/irba/j7VvYQwXqEuwADYIUf8EgsIEYwluUSNcEPXyRTG0jK5gC+g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "fast-csv",
@@ -2739,8 +2739,8 @@
           "version": "6.9.0",
           "licence": "MIT",
           "integrity": "sha512-6b3e29CILFfSQ2nDRuZMRROzQOpPuJ+s8zPB5H7eK5ncXBbFOyVuRLU5Sx/zAUmVri3Ly49GyC8NEme4SVSAbA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "snooze-csv",
@@ -2767,7 +2767,7 @@
           "licence": "MIT",
           "integrity": "sha512-EJUCF8KkLfbQiMMk/+HcotdKVBIBBWISYXJcEaZOnB0orp/x4mWB1rx6mcuDS7lHa1ug0OKYLY8TSuarQSiZYg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@fast-csv/format",
@@ -2776,7 +2776,7 @@
           "licence": "MIT",
           "integrity": "sha512-U4FB4wxu7EqlVmDSVcJy9MtPfbw1THk3JWLsCo+VBDuLwqemGakl4Tmvdn59FES10GxZYKhgUgRWjvSN8Xr8Kw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "csv-string",
@@ -2785,7 +2785,7 @@
           "licence": "MIT",
           "integrity": "sha512-KGvaJEZEdh2O/EVvczwbPLqJZtSQaWQ4cEJbiOJEG4ALq+dBBqNmBkRXTF4NV79V25+XYtiqbco1IWrmHLm5FQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "csv-loader",
@@ -2820,8 +2820,8 @@
           "version": "3.2.1",
           "licence": "MIT",
           "integrity": "sha512-v8RPMSglouR9od735SnwSxLBbCJqEPSbgm1R5qfr8yIiMUCEFjox56kRZid0SvgHJEkxeIEu3+a9QS3YRh7CuA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "parse-entities",
@@ -2845,7 +2845,7 @@
           "licence": "MIT",
           "integrity": "sha512-NUWjZXOhyvPVXUgBrRs5ukXzmjNYwdJ2DPqHjsDsiSgWP1gbo+zJj0GRpEoo2z1O4Vz6sdg9QeJvUURksO4AxA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "hast-util-parse-selector",
@@ -2869,7 +2869,7 @@
           "licence": "MIT",
           "integrity": "sha512-ZhFd7HI31mZpRLsTXbTcmMKxJt0heu6V50q2CfeBu7Yx77a8sMTf1fbm6B1NcLMg+di+5qfivwdkPHEMBMsWgQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@depup/csv-parse",
@@ -2878,7 +2878,7 @@
           "licence": "MIT",
           "integrity": "sha512-n9a4P7d7sO/q7/JToVbK0NCTvP3iTLpRpQzCohpKfrVm3XaY1tCMZAOlz6XwpIV4WBBVfsPDMnTmRmG/os9Z9A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "path-parse",
@@ -2893,7 +2893,7 @@
           "licence": "MIT",
           "integrity": "sha512-ti2LOzDFM+hPDtsvedDL+B0NiEPaiLV5wCe7vKxAbMsLL2x82ZFeQg94vebUewUKnPK4YoQ0zEZD3Wa9S6plkA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse-json",
@@ -2914,7 +2914,7 @@
           "licence": "MIT",
           "integrity": "sha512-1G69uT4HKxLRL3dH5UlwlEBpHFOh7A9T86XZn6IkCXkb2k5cnk3xhxNpLcYZvoBFpC1SIZTXBPHzNGd16cIp/A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "zstreams-csv-parse",
@@ -2964,7 +2964,7 @@
           "licence": "MIT",
           "integrity": "sha512-0AAgazKJUywtjvZbclNuovIiQY/WyvojWw15Y2k3kPixE+pDiOFnfg5FcH3CfDqqnrB2f3p5oPAc446EXD01Tw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse-passwd",
@@ -2979,7 +2979,7 @@
           "licence": "MIT",
           "integrity": "sha512-NHi5SNDOQY3GOHIvyeWWy0D6WuTwbYn7+8tl7n/A0AwoeNmjZDbrWb3ko31eh5bNciWpXI2BoLtmvp4Co8MMtA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "html-parse-stringify",
@@ -2994,7 +2994,7 @@
           "licence": "MIT",
           "integrity": "sha512-58nRft7GD8xFJanL5gkEJyJyT2dJnwML07i9DVJELv9lYkvKkRxPfingRe+juiyKqS16dNSEoaaA7ouK9pUzaw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "pdf-parse",
@@ -3027,7 +3027,7 @@
           "licence": "MIT",
           "integrity": "sha512-NOx7YDFWEsM/fTRAJjRpPp8t+MKRVvniAg9wQlUKx20MFrPs73WLJhFf5iteqrxNYnsy924K3Iroh3yNHeYd2g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse5",
@@ -3059,7 +3059,7 @@
           "licence": "MIT",
           "integrity": "sha512-myU5nhF2miBQP3tO/giUi+8BI9QhfM/XRZd0RD7G0p+40K6KPAwxMDtH3UEtJ2XJZbd+ZiQOoGh432DTYfzNVQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "iniparser",
@@ -3094,7 +3094,7 @@
           "licence": "MIT",
           "integrity": "sha512-h/hrZFTA23DAXBF2ssK2jGI9W6X0YYVmlzRpsuOAEXdRfBTfh9W47w26FDHmTqJEQGPNxHp0mqD3G+eThZGMag==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "config-ini-parser",
@@ -3112,7 +3112,7 @@
           "licence": "MIT",
           "integrity": "sha512-TOZ7v9eARFDatUty6wi3lCKqTjD2yH/cj6qFAbiT37O7mH/4zSCz7d+AAO5oKhs4Pcsryp1fmtJ0H5zPdQ6xUw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "superini",
@@ -3121,7 +3121,7 @@
           "licence": "MIT",
           "integrity": "sha512-mFkgcmfyqt3dj0ZQj+yggnAhTRKNVc0Fq59UYdfWJ2IhvWHCjO1KxN6G6Gs3HQLoHAoCiOM+t0ci4/4nFJjFRg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "virtuoso-ini-parser",
@@ -3137,8 +3137,8 @@
           "version": "0.2.5",
           "licence": "MIT",
           "integrity": "sha512-sZsG0oKh94skpAX+T5rDUVWF1phrUno3SqCvDIKm7GH9b9wPyIdUfJ206Fir7AOxm8ftIYnCaw587/f3L9vBhw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "node-ini-parser",
@@ -3147,7 +3147,7 @@
           "licence": "ISC",
           "integrity": "sha512-ZH3C2PgGn54Ym40yJenF8aqc+kivwT3d/I6OWIlsBHeHujiftew0Tj1KOnYiHgvg06hWQsnbA11uPsp97ZCyOg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "simple-ini-parser",
@@ -3156,7 +3156,7 @@
           "licence": "ISC",
           "integrity": "sha512-nBlhf1tqExhMEYXL1TJ2UvknHKswTXAxJ8tA+DF481wlW8x8KyGucwYSLLgyFhVhtyRLkYT9mMRIZkGuX0UnMw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ini-parser",
@@ -3173,7 +3173,7 @@
           "licence": "MIT",
           "integrity": "sha512-YTh90S1uBUXxfGOsOsuA9JNqXt+kztuUDltWjtAENn1VZuV0IvZmndhrxitkjrzJSDiZVOTavvqagEFP/KmAoA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ini-data",
@@ -3182,7 +3182,7 @@
           "licence": "MIT",
           "integrity": "sha512-QrEI4Ndu3uU5Iy9ewg+fpcef5oBMbsG2rAQZjcfB1GV3k2oip+2fImMSR5j5TP6aHZX9cZ5GMadOeSf19/urPA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "multilevel-ini",
@@ -3199,7 +3199,7 @@
           "licence": "MIT",
           "integrity": "sha512-IGdUwmS5uJy9w+OSXIYtmZf6yMtYz18NZ4bm2Rg2oTCt/Cvp24VhpjhtaGG+bwwDs61T4rwAZAnxIOChy9AFiA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@depup/confbox",
@@ -3208,7 +3208,7 @@
           "licence": "MIT",
           "integrity": "sha512-FNYeuVeIh++oLF4lPWC8j9cOvtDNsvbr0PM+3pNAl0SvIdOPZ1i/SLgNPlq36W4lyXEwffnD88VKUPUZusPFrQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "packagesmith.formats.ini",
@@ -3226,7 +3226,7 @@
           "licence": "ISC",
           "integrity": "sha512-2CUoAeU2gMW36eYdFIOVPKv1/NHB1jtIp2VhxxNK4ucz39nmYZeySrgILSRxG7HUyco0HIX04k1XgZeffyZDCQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ini",
@@ -3252,7 +3252,7 @@
           "licence": "ISC",
           "integrity": "sha512-OkozZtpjeYuJ7IYDhn2aUplRNwCCf5As8dB3ucegwPQOIOr1TrIFaXVNy3d2LdWmtlQutZE0p/sRB/mmffCkVg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@castlelemongrab/iniedit",
@@ -3308,8 +3308,8 @@
           "version": "1.1.2",
           "licence": "MIT",
           "integrity": "sha512-E4DjQftfxHJvDIpQ0m08hQPS7T4VvLrTGMwAa+GaQbXqIfTxvi0ix4TSDgriRv9UfdECuWJ5DnSjZ2fsfnWaxw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "range-parser",
@@ -3330,7 +3330,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-izBDOtn6TCf0BtqH5ymAH6qpERfaStTB+WnraClYbsGZeE1Mgx/hlKJF4TCpUkyN5CIzYMgsP0xjb6nw2GtswA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "inline-style-parser",
@@ -3807,8 +3807,8 @@
           "version": "3.0.1",
           "licence": "MIT",
           "integrity": "sha512-tQUOE7EhXynTVsedprW7zvmY7sCETpwRRywh0XiF9Ml+yRAfaP6/UnZ+eDhhrX/tkQZeKBb2AZ1c1L8XCmEyzg==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "fastest-stable-stringify",
@@ -3817,7 +3817,7 @@
           "licence": "MIT",
           "integrity": "sha512-bijHueCGd0LqqNK9b5oCMHc0MluJAx0cwqASgbWMvkO01lCYgIhacVRLcaDz3QnyYIRNJRDwMb41VuT6pHJ91Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@solana/fast-stable-stringify",
@@ -3826,7 +3826,7 @@
           "licence": "MIT",
           "integrity": "sha512-WJBZ+R5LmfTXKRowPFEMDhGRr2csONpFACYCeqA4iFwmmEdJM3GLOhmt1E+X796igaLUKA/3njInCqPaUGNFrQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "fast-json-stringify",
@@ -3840,8 +3840,8 @@
           "version": "2.1.1",
           "licence": "MIT",
           "integrity": "sha512-W+KJc2dmILlPplD/H4K9l9LcAHAfPtP6BY84uVLXQ6Evcz9Lcg33Y2z1IVblT6xdY54PXYVHEv+0Wpq8Io6zkA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "unist-util-stringify-position",
@@ -3856,7 +3856,7 @@
           "licence": "MIT",
           "integrity": "sha512-51hXdg4UQB4WbeeHpMGCJluvkPC4FwguxntfA3K5q/Vrwn8NC6apnwAvhZRBPYFbEicxCgrQ0ZNkwVEA4WvGYA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "fast-stable-stringify",
@@ -3865,7 +3865,7 @@
           "licence": "MIT",
           "integrity": "sha512-wpYMUmFu5f00Sm0cj2pfivpmawLZ0NKdviQ4w9zJeR8JVtOpOxHmLaJuj0vxvGqMJQWyP/COUkF75/57OKyRag==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "comment-json",
@@ -3940,7 +3940,7 @@
           "licence": "MIT",
           "integrity": "sha512-6UiiM9hRn9P+nfznAif3TsmulMJTvlmfNDN8mAmDUvDW/JbSyczdgT0w7NVJvWQwMS83iLnYkH2IXNRZUB4iFg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "endent",
@@ -3991,7 +3991,7 @@
           "licence": "MIT",
           "integrity": "sha512-Vb97XtUeXiime8tEzKp5BV7Hy1mWH/7YrRlQr+QbbGAIRahptpuIcOwb5U7A6rk/66AApurOW8qKB1h3kv31fQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "lossless-json",
@@ -4036,7 +4036,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-PQcj4PFOTAQxE8PgoQ4KrM0DcKWZd7S3ELOON8rmysl9I8JuFMgxu1H9v+oZsTPjjkpeS3IHPwLjr7d+gKygnw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "retext-stringify",
@@ -4087,7 +4087,7 @@
           "licence": "MIT",
           "integrity": "sha512-qGap/PByiJTnX1CUQ1/7zBkWoyAgIdyqM741W9lFAeQyeKJgSxt9x0qYOsMxbmwuvmvR07mPoD61T11I4MWNJg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "json-stringify-nice",
@@ -4131,7 +4131,7 @@
           "licence": "MIT",
           "integrity": "sha512-MQW1eu2TqEcj/eBu9D4IRUYZx+D0+ehxuYuMo8R07p/R3y6Aicx78d+F2UzQSI57ETQrIgu1v9MW5TqwU6PfMg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse5",
@@ -4146,7 +4146,7 @@
           "licence": "MIT",
           "integrity": "sha512-OUzSht/rFnr1CQI5thoDvSiwjQ92Bs+f39R9H/C0SjOMUWLKSeR5Wmx/++ErBQ5ribsDIDtbFoMr8S3ySih1dg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "tough-cookie",
@@ -4203,7 +4203,7 @@
           "licence": "MIT",
           "integrity": "sha512-UaXxwISYJPTr9hwQxMFYZ7kNhSXboMXP+Z3TRX6f1/NyaGPfuNUZOWP1pUEb75B2HjfklIYLVRfWiFZJyC6Npg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "cookie-lite",
@@ -4265,8 +4265,8 @@
           "version": "4.1.1",
           "licence": "MIT",
           "integrity": "sha512-Dv451Ojnrp3T2akfqOlX2bAwMJRR76ZHGzg/M14/7N9s1/46yc+afuWkBf0X6Tm1mBxk9WnnojBmizuNHNS82g==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "serialize-error",
@@ -4286,8 +4286,8 @@
           "version": "1.2.2",
           "licence": "MIT",
           "integrity": "sha512-D76uU73ulSXrD1UXF4KE2TMxVVwhsnCgfAyTg9k8P6KGZjlXKrOLe4dJQKI3Bxi5wjesZoFXJWElNWBjPZMbhg==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "@peculiar/json-schema",
@@ -4347,7 +4347,7 @@
           "licence": "MIT",
           "integrity": "sha512-Vq8e5GsupfJ7okHIvEPcfs5neCo7MZ1ZuWrO3sllYi3DOWt6bSSCpADzqXjz3k0fXehnoFIrmmhty9IN6U6BXQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "bcp-47",
@@ -4419,7 +4419,7 @@
           "licence": "MIT",
           "integrity": "sha512-/25yDGNv+/1NDzCjSzXxKgrGHuQgziUWTFnMv5E1deGBNUAfOZEDzEpHItmOnu4gmDIDPQ4M67nvNKP+YzXLOA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "adaptivecards",
@@ -4499,7 +4499,7 @@
           "licence": "MIT",
           "integrity": "sha512-5vBA7nMZfKv0v7Y7WEEtlzrro6ZGN7S/AX7TLCj1CDVySpAp2LhDRS0oPXdLvm92/awAwPW/UmYLcTryTvcJEQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "pretty-ms",
@@ -4516,8 +4516,8 @@
           "version": "2.2.0",
           "licence": "MIT",
           "integrity": "sha512-4wbsKrW1TKF15ylX+2zj4H0ZMvxxq30TdB7CLj1aJ3M7LXhHU+sYzQsjZ7Im1tyzX7V4w+O/C8FpRE5l2wdHew==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "@sapphire/duration",
@@ -4526,7 +4526,7 @@
           "licence": "MIT",
           "integrity": "sha512-nkksFA1WSzdNcNoh05JCtwPcGbtU0lTZZGdbNgoEhX9xTC3svBEJJN881T+wFmB3RpnOONEcxp/6pv7el7dZyw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse-duration-ms",
@@ -4535,7 +4535,7 @@
           "licence": "MIT",
           "integrity": "sha512-6yvHGGtBLcxF7pXLOxDOSCD8hnAycp1uiS+4vJ2x5O01wxC0mbEg5Zyc1Ru/+Sj5He/D+IwvQTFQ1SuJ/yAL0g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "humanize-duration",
@@ -4543,8 +4543,8 @@
           "version": "3.36.1",
           "licence": "Unlicense",
           "integrity": "sha512-bbbopuTnTvONUt3jFcYkxOnMmQL3XlYpi1zCE9h3GgjrwvoYZ3FGE5T0BTmp+QPNvfVOg/rmRfU+oTNr2eQfhQ==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "delay-cli",
@@ -4562,7 +4562,7 @@
           "licence": "MIT",
           "integrity": "sha512-w82IXh/6aWNHFA0qlQazJYJrZTWieTItuuGTE7YX4cxPaZTWhmVImbsBBiMK1/OhGDgiinuCpJoSFILYLDSKDg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@lukeed/ms",
@@ -4571,7 +4571,7 @@
           "licence": "MIT",
           "integrity": "sha512-9I2Zn6+NJLfaGoz9jN3lpwDgAYvfGeNYdbAIjJOqzs4Tpc+VU3Jqq4IofSUBKajiDS8k9fZIg18/z13mpk1bsA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "iso8601-duration",
@@ -4580,7 +4580,7 @@
           "licence": "MIT",
           "integrity": "sha512-gyr8oFS2Xb/zaZOISDq91hAJn+KNR90iGQoKhnwhEDwswmcLsOkkICWnu19dS1I6FLhkKYmkB0llQ/3HttnM/A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "fix-webm-duration",
@@ -4589,7 +4589,7 @@
           "licence": "MIT",
           "integrity": "sha512-zVAqi4gE+8ywxJuAyV/rlJVX6CMtvyapEbQx6jyoeX9TMjdqAlt/FdG5d7rXSSkDVzTvS0H7CtwzHcH/vh4FPA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "typed-duration",
@@ -4598,7 +4598,7 @@
           "licence": "ISC",
           "integrity": "sha512-XTOtfRR/l2hkCjFANwqu/IdLq17jBPts49tnxXc+Oc2ewngECupdu4FEH2H9hQHginRfOXCZ39tb9+pVcBlTcQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@sindresorhus/to-milliseconds",
@@ -4607,7 +4607,7 @@
           "licence": "MIT",
           "integrity": "sha512-Gkdb2ufaJjg+E2ThIo3MVIV8bqW4ytkSjr/aFE/4Cz1gUZidffhlqlbZGT1jURHB5V5wyMu3KMPz39BSJq/+CA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@sitespeed.io/tracium",
@@ -4631,7 +4631,7 @@
           "licence": "MIT",
           "integrity": "sha512-NemFoamVYn7TmtwZKZ3OiliM9fZkr6EWiTM+wKknco6POSy2gS689xx/pXip0JYp40HXpUw6k65CUYHWYUXdaA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "pretty-cache-header",
@@ -4646,7 +4646,7 @@
           "licence": "MIT",
           "integrity": "sha512-XwV/uP4LlQ/eboLtOF1joL0+dHxOoRlKalSDt0e9aRGugcIyqYFaey+KVYk8cn7JJkp+yirgcyUPvMJexF65eg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@fix-webm-duration/parser",
@@ -4664,7 +4664,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-feCNKFQEO/iIXyc0uNWO+py2ERv8PESWhW09VxmYHZ5+cmODR48wFX+9NOckAsZklEW35lUcj9Uxc+bqOtDsaw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "format-duration",
@@ -4673,7 +4673,7 @@
           "licence": "ISC",
           "integrity": "sha512-89qM0msBKKXCDSLQGCYYeosK+Ojw9Cvis3TB/BdgfLQlkm0iqXt9aa7XoRdNxNUQtOxg0h4Qv5f/tQbmAeaWqA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@sanely/duration",
@@ -4682,7 +4682,7 @@
           "licence": "MIT",
           "integrity": "sha512-r3HPUGIl25/nj2HefuGdEoV41jiZ1OlWqRvbtecTgeSdU575dfYf47tylMfKXVYzP9uBEB+MfhTv+pHHoj184Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@tehshrike/duration-iso-8601",
@@ -4691,7 +4691,7 @@
           "licence": "MIT",
           "integrity": "sha512-REPYF0F+B9vsYHCrdBylDn2hXnEqjLbo6g5mFNcOb/23jU1Gk2QjXZ1mKQhbQd09iGJsNQnND20xw6DptCyT5w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ms-parse-duration",
@@ -4700,7 +4700,7 @@
           "licence": "MIT",
           "integrity": "sha512-1X7EVvC/asZzgd4YesRMf6Tt0ZKDEunN8xqkRHEr0cbkA/GtFl0fwyMQcC0sVqdhuxyq/pt3cQPqMcEqlzvxFw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse-iso-duration",
@@ -4709,7 +4709,7 @@
           "licence": "MIT",
           "integrity": "sha512-gZ4xqt/7/pWg9Z7mhwQdsqZAVMKMVbBH7C4rQBtXpVjphPVjEow2ASxukh/m32QoSVn11OO7T1XAC2KN+No5EQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse-entities",
@@ -4766,7 +4766,7 @@
           "licence": "MIT",
           "integrity": "sha512-I/zdjC6qYdwWJ2H1/PZbI3g58pPIiI/eOe5XDTtQ/v36d0ogcvAylqwOIWj/teY1rBnIMzUyWfX7PMm9I67WWg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse-json",
@@ -4787,7 +4787,7 @@
           "licence": "MIT",
           "integrity": "sha512-V/lf7y33dGaypZZetVI1eu7BmvkbC4dItq12OElLRpKuaU5JxQstV2zHwLv8P7cNbQ+KL1WD80zMCTx5dNC4dg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "csv-parse",
@@ -4811,7 +4811,7 @@
           "licence": "MIT",
           "integrity": "sha512-uy/+lCu1EpmUPo3KMYt4PvJIgdD6nltQUYClczx2iiADgD3uH9YQ55cfIvCLRt/VQyTpNsN99CXy/ejxmEM/mQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "shell-quote",
@@ -4838,7 +4838,7 @@
           "licence": "MIT",
           "integrity": "sha512-7G13wh93e2KQsJ6SK5m9RjmmDkFynZArSxv+8RSXIl4U9cwn0E5A3ZiLZlRDiUGosHT8mEHXMazFtp5Dt0dLVQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "remark-parse",
@@ -4865,7 +4865,7 @@
           "licence": "MIT",
           "integrity": "sha512-qoXjOsH97r+NrOa6sK5V2cwBOouVG/LI9jwgwKvjVkyqGpZ72yilWjjzFJYPqqbvNZDwpRMaLEUFE+PTefvOEA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "html-parse-stringify",
@@ -4886,7 +4886,7 @@
           "licence": "MIT",
           "integrity": "sha512-lOETlkIeYSJWcbbcvjRKGxVMXJR+8+OQb/mTPbA4ObPMytYIsUbuOE0Jzy60hjARYszq1id0j8KgVhC+WGZVTg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         }
       ]
     },
@@ -4933,7 +4933,7 @@
           "licence": "MIT",
           "integrity": "sha512-iaiV2wyzJ4mW358NX4CX3yGit+WjKYzpaQ+rldK9BjL/5jFpeV6ruWnZVq7MEyMn3Gd0DLi8g/79NZAAQaGscw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "exif-parser",
@@ -4972,7 +4972,7 @@
           "licence": "MIT",
           "integrity": "sha512-fey6+4jDK7TFtFg/klGSvNKJctyU7n2aQdnM+CO0ruLPbqqMOM8Tio0Pc+deqUeVKX1tL5DQep1zQ7+37aTAsA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "hast-util-parse-selector",
@@ -5005,7 +5005,7 @@
           "licence": "MIT",
           "integrity": "sha512-iv7LhNVO047HzYR3InF6pUcUsPQiHTM1Qal51DcGSuZFBil1aBBWG5eHPNek7bvILMaYJ/8RU1e8w1AMdHmLQQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "hast-util-from-html",
@@ -5055,8 +5055,8 @@
           "version": "3.0.1",
           "licence": "MIT",
           "integrity": "sha512-YD85507hGtRptDyNcemDUXgKTtNT5pdtyOLuGc7GlN2eeDRuqIji+2PqX+Xl3ZAVN3yw4HpZ68n/bvTsGXPnRw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "hermes-parser",
@@ -5092,7 +5092,7 @@
           "licence": "MIT",
           "integrity": "sha512-Xc3VhU02wqZ1HvHRJUwL09HkZSTvidqY5Ya0NXBSYOxAp+Ln9dcJr9fySI+CkONzP3PekQo9WdzCv0PGER/mOA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse-statements",
@@ -5124,8 +5124,8 @@
           "version": "1.14.2",
           "licence": "MIT",
           "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "parse-github-url",
@@ -5218,7 +5218,7 @@
           "licence": "MIT",
           "integrity": "sha512-/uIO2Lv5qfDa1aQ2Gq6tQOzpls9r4Ks+s2GmexfHS/O7o7HvrY8009gungAqRkOzWJhvNzjHejvLNwDMtIgTDA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "hast-util-raw",
@@ -5275,8 +5275,8 @@
           "version": "1.10.8",
           "licence": "MIT",
           "integrity": "sha512-gOYKFwkojSdWrSmreCcGocRcAXSpRkNZYxv6nscmtddSWBKVGypdMbfLxu5qgmymdaCNApajuwZblYEfs7HswA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "@node-rs/crc32-linux-x64-gnu",
@@ -5285,7 +5285,7 @@
           "licence": "MIT",
           "integrity": "sha512-DFd0eV47MAykz4PQDcBSlEvY3CtXqPt2gkBpvPngCpOUoIJgEk9tKtPjEgUwLatMkvsy4fEvAg7gckGickOyEw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-linux-x64-musl",
@@ -5294,7 +5294,7 @@
           "licence": "MIT",
           "integrity": "sha512-U7fP8FjDQuOb61YoT8EoWDIJ9x40ZrCzM6OcAH1wqYiu9Z94U14S+i8KwTC7YorotGtICdYZ/APn1eI8vNne5w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-linux-arm64-gnu",
@@ -5303,7 +5303,7 @@
           "licence": "MIT",
           "integrity": "sha512-Vr1P3+WF+RsUVI8CNLiunl1vuzdpgTR1sf9PxgQFr3o//hh2KdqJeU4zZsFVTn+GbGZtqvRoba0wi8nKMzRLeg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-linux-arm64-musl",
@@ -5312,7 +5312,7 @@
           "licence": "MIT",
           "integrity": "sha512-eS8YXANJLBqdOzf5jCNVEXiDI4wjXVqQybaJextJJINvHhnhhOXPar8402GMagewOxGxYsy4C69G8rBIzqL4cg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-darwin-arm64",
@@ -5321,7 +5321,7 @@
           "licence": "MIT",
           "integrity": "sha512-ylDspj/s3i+FCdTGoLZtOBsbR2PvAsI5taJDE5Pl7kDgeKX7IywdAYQtkh2orvTs0RqCjcnIBxrCDI/O/r+z1g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-win32-x64-msvc",
@@ -5330,7 +5330,7 @@
           "licence": "MIT",
           "integrity": "sha512-4O6G7yme7s98LUGwiqW7q2QqYmWD2IRQvV+q7+S4vjkUWiXUMbP8QEPYP9cF2WEQSdXCkyDEqDW10zeUdniPRA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-freebsd-x64",
@@ -5339,7 +5339,7 @@
           "licence": "MIT",
           "integrity": "sha512-ZzuW7RS9VFy7zD64YUFI2dK6tJrlAFfe1NBuNx/ouKZ6SK+NHW5F8hxZNrZCkv2XB7QyZk9wZ53oJ20PKylQTw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-darwin-x64",
@@ -5348,7 +5348,7 @@
           "licence": "MIT",
           "integrity": "sha512-DVTORLWomcx7F0CxQxlfBszAcMh8IkNGx/hgYHQ4iDnuf/uVjhs7l1hoVBghPymdFxP129+I/+b1WoQBbTJzaQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-android-arm-eabi",
@@ -5357,7 +5357,7 @@
           "licence": "MIT",
           "integrity": "sha512-Ed2P9uQAOlOSveuPKSlmCctcZ73+9VIBTD84F8MjfKU26q33Y0hYlcl9vlzfc9UQX7LLMGEZhOuU1xxYtx49tg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@types/crc32-stream",
@@ -5372,7 +5372,7 @@
           "licence": "MIT",
           "integrity": "sha512-5/2kW7V4KMV3o37ApvcnF4Pk11luzLnd38kQZowVCw5D/xGlCByEQOODfJHX9pv0C+4hp+8Dosul06RODjPEUw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-win32-arm64-msvc",
@@ -5381,7 +5381,7 @@
           "licence": "MIT",
           "integrity": "sha512-VJezyT9OWnMPnArDR5ok0ARLemiL83LLNYh4MC++oHoLegqzyBllqNlO8fVp2PmczGkn+rfKkZbtG4w3MQ6BbQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-android-arm64",
@@ -5390,7 +5390,7 @@
           "licence": "MIT",
           "integrity": "sha512-gvEOdU8tkSwK2McdlMeXDoyqtvJFPYShNopJtGaGMNoltN5EzFOsM/7XKF3rk9JLQ9GnZHQrCxur0Cksonow2A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "turbo-crc32",
@@ -5399,7 +5399,7 @@
           "licence": "MIT",
           "integrity": "sha512-8yyRd1ZdNp+AQLGqi3lTaA2k81JjlIZOyFQEsi7GQWBgirnQOxjqVtDEbYHM2Z4yFdJ5AQw0fxBLLnDCl6RXoQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-win32-ia32-msvc",
@@ -5408,7 +5408,7 @@
           "licence": "MIT",
           "integrity": "sha512-01HooQK7WiG07/vvp0XzRnqSC5cvXvQ1MsQwlH9wwMWZ9qqHRO1j08cSeSt7DM4eALNisfX83bjqqrHzSKI9Iw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@aws-crypto/crc32c",
@@ -5435,7 +5435,7 @@
           "licence": "MIT",
           "integrity": "sha512-8XeHQma6qxTcVNEnEl433hhdfTUhp4tj3sN+0bIL5+YKpBghQxp3f/sgKQpo4PNMnVB13SliC4wtT9ecNqECjQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@tsxper/crc32",
@@ -5444,7 +5444,7 @@
           "licence": "MIT",
           "integrity": "sha512-rXl9x70a+UXsB0wPUQIl2T7rXrPzqe30l3X268geYZj3DPBah+aB3WilY7UJB9+HUNXzhv5RBQ6jq1R08qThZw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@lichtblick/crc",
@@ -5453,7 +5453,7 @@
           "licence": "MIT",
           "integrity": "sha512-8R57nwIbAFNShC3+i3H8q+yF7Q+NNiC9+R7UwW1votU6RI9euQtf4HMTzQZBGfyiLbLRs0Azu1fw6rSOnYdOJA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "lighter-crc32",
@@ -5462,7 +5462,7 @@
           "licence": "ISC",
           "integrity": "sha512-LrIfodTnyocYw4VMp84OcJkR0VL5hP0Q0H3qyDuWywxtE6Uk5bpKNtQfODD9AT4cakGQS52eaEFeysxdApd/AA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "cyclic-32",
@@ -5470,8 +5470,8 @@
           "version": "1.2.0",
           "licence": "MIT",
           "integrity": "sha512-lHmTMKGQtbsdFy+S1byzblPY0R2WNhkI8/NIKWvYD0UjYPXRxgJ8S8JqhEnrkj/X98CwgGcWz7muecM5xfQziw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "@balena/node-crc-utils",
@@ -5488,7 +5488,7 @@
           "licence": "MIT",
           "integrity": "sha512-d+Y7LFUivhIbEydXUrUU9B0xOI+K/cmmtnZ+a0nUo4a3j9Vbagx7gBkuGJj0kX0D3K0lwlEYIX9ccu60amYmtw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "easy-crc32",
@@ -5497,7 +5497,7 @@
           "licence": "MIT",
           "integrity": "sha512-pQVfWsP9cdJiFzuwlkvjgliBwDvW0J68ov8/Xkhx4BdpcT2WBsKn12mXbNu8aLls8xutknF5tN8ROoo+0o3nKw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ohos-ports/node-rs-crc32-openharmony-arm64",
@@ -5506,7 +5506,7 @@
           "licence": "MIT",
           "integrity": "sha512-xAsc3LS4u+mC+/4Atm0WIrfqM73he5SkA3DlM1Bg8Gps2XylesfT1qQDlRCIgFgI2Mzmm7VGZwhuqOykp5HKsw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "js-crc32",
@@ -5515,7 +5515,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-1Lj65x3vOd0SnuNsCY8EtLf531mTSDJKGBbSJfYDcRkDDVoPAtulzzqaWiZGUo9JvLKovaVEKdnyE3UospUg/g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "yencode",
@@ -5533,7 +5533,7 @@
           "licence": "MIT",
           "integrity": "sha512-WsN3VPmX2u2DIyvYlEVXGCPeMOoaLTQFZtkJI2OI5WjQ37MFEXur/uZ4pyCC/vOmoq3uQbwdIPwONMEW02W3KA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "hash-wasm",
@@ -5560,7 +5560,7 @@
           "licence": "MIT",
           "integrity": "sha512-wuo3x1KUU/ISGv6TTINstnss3et/tiZDpjCqOHbpMFlsN6a/Bo7AgLEVE0focTvteXcFLyX3OdBvdwwOo61ymw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ohos-ports/deflate-crc32-stream",
@@ -5596,7 +5596,7 @@
           "licence": "MIT",
           "integrity": "sha512-BH8hGUlM40+73vYKaXfT3QxJ8czwn4lG2hWRYWOYRI/TDa3N40DlH+5R3+BZENpVaQMxIk58dMG1tfroT0CW6w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@se-oss/crc32",
@@ -5605,7 +5605,7 @@
           "licence": "MIT",
           "integrity": "sha512-qzZUz26uP+xLw6XnMH/CmyFb/JtxauuPT6DatHKJtDEdOROJFJ6nDhRTkJV5JzmDaZDkEaCWMypRgJn28/NvpQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-linux",
@@ -5614,7 +5614,7 @@
           "licence": "MIT",
           "integrity": "sha512-/p6WFbReFT1yKSn0kcFZ4PGKYQF/tkN4ZsfPdniSu87UTF3s9QVvLgus8xTHwGRb3+qzeJJq3swh6Xi+45Nxlg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@thaunknown/yencode",
@@ -5641,7 +5641,7 @@
           "licence": "MIT",
           "integrity": "sha512-l5Dn31X8CJm8ow6zUBcZ7x0Kh/li8wkhdfRBfVDRcfpLzKO5mYqR/63jns2Ph7JaZ5m05VVTHLHe3Cj8StMljg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "jazor-crc32",
@@ -5659,7 +5659,7 @@
           "licence": "MIT",
           "integrity": "sha512-8sbIek/dxYEKG9/ZQQbEfbuXl+OhWEwpe2i74dkp1UdOpWYweWVvc7t8x7owz7IzolskBpZyb3UkP7R0AWTXLw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-linux-musl",
@@ -5668,7 +5668,7 @@
           "licence": "MIT",
           "integrity": "sha512-SGzEVc7irdzSbk84ksuNBqFfgmmIoDXPyPW2YxuotslgTdB3o4pi6xGvsO2+kl9/PzgwfMz3xD2w74tEkR2qZQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/crc32-darwin",
@@ -5677,7 +5677,7 @@
           "licence": "MIT",
           "integrity": "sha512-iVXXDrGRiPgxhIwks+ONs9ZEt63SmwIR66D8n6zfK8Hawyp3tPlckVmsRzWClmMVMlLLL5P9WsqctusxyUyDFg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         }
       ]
     },
@@ -5702,8 +5702,8 @@
           "version": "1.0.10",
           "licence": "MIT",
           "integrity": "sha512-0axhFf1FOVd4p7gCWXjIh+iHYhOUkUzjaFnXiVX6Ob7h0bnMDfkYIXCp/KlStyV4lJwq63pSyj96iZnnXBo+Mw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "fnv1a-64",
@@ -5712,7 +5712,7 @@
           "licence": "MIT",
           "integrity": "sha512-mJbcILTPybAR1jdOwt/lVv8N2cffeJFFP+gVbSAwLEx1ujXH27RpPd8Rokec/KX9c76UYIB6Co+H4lQzxPnJfA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "fnv-plus",
@@ -5739,7 +5739,7 @@
           "licence": "MIT",
           "integrity": "sha512-BCN9uNWH8AmiP7BXBJqEinUY9KXalmRzo+L0cB/mQsmFfzODxwQrbvxCHXUNH2iP+qKkWYtB4vyy8N62PViMFw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "fnv-hash",
@@ -5757,7 +5757,7 @@
           "licence": "MIT",
           "integrity": "sha512-Y7iaFmz24pNJX+nqXgDuyHYFTfV9XPWJRfqp0hlG0Xuz1vKnelwLwvmKkbvVVvp5WzYWnrovBTLdk2PWkOYzCg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "fnv1a52",
@@ -5766,7 +5766,7 @@
           "licence": "MIT",
           "integrity": "sha512-dUnV6Uok578HuGYTC/EM0LqeXewXBCHsh/kmLkdcqN1zgSy7K3gCIrshPBS5JwW20XSaRv4Vnz7z8lMjOV8jWw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@types/fnv-plus",
@@ -5798,8 +5798,8 @@
           "version": "1.1.1",
           "licence": "MIT",
           "integrity": "sha512-S2HviLR9UyNbt8R+vU6YeQtL8RliPwez9DQEVba5MAvN3Od+RSgKUSL2+qveOMt3owIeBukKoRu2enoOck5uag==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "object-hash",
@@ -5841,7 +5841,7 @@
           "licence": "MIT",
           "integrity": "sha512-1+oWWbvWx4yNfuVSIt0E0OPzh3oqLTGgvqbGePuzIkLB5yCb1Jj67awcp/JXK+UMkyW1Jd67kDi9/wF576436Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "hash-base",
@@ -5880,7 +5880,7 @@
           "licence": "MIT",
           "integrity": "sha512-vFpjraECuQBG0T4zIJI3JDLC4NLEKKeiRmuVuELJV6huawOTVLGXwNqvTfFvCRdATt+6Vbkvmxyiatm2cM/AEA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@pnpm/crypto.base32-hash",
@@ -6073,8 +6073,8 @@
           "version": "5.0.1",
           "licence": "MIT",
           "integrity": "sha512-OGuTCR9wqYqF2FrhjtGb6fx8Rm1jzhdpUEsY2sLkXbNYLzOS+XWcYT4KTUL7vnaRTmBuGuVpW1AK2zzxjgZXGg==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "@node-rs/xxhash-linux-x64-gnu",
@@ -6083,7 +6083,7 @@
           "licence": "MIT",
           "integrity": "sha512-tWvNBiFu73/gbZ57uU/3T/3tJ/q+NFAYQj06hsORt6qtllGLz0wJ7azYG/ZlJBfijJA0K7fT+3rThzKJlIdkZg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-linux-x64-musl",
@@ -6092,7 +6092,7 @@
           "licence": "MIT",
           "integrity": "sha512-HW29+JFyWbBHYzD/SfwkD9xxj5k2VH/VqG+Ltn9JH0PlJHvLQtG4IgXxLPboF9e6Kmwb1fjjBJn46GdT8hxA1w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-linux-arm64-musl",
@@ -6101,7 +6101,7 @@
           "licence": "MIT",
           "integrity": "sha512-L847azl5081s2QEsX8KqQF8sJAYw1W7j7rpBQH4l5IBC2/kITgdXTNVmPM/MrDHXI2OumKCtRVoNTVuEP8zYVg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "xxhashjs",
@@ -6119,7 +6119,7 @@
           "licence": "MIT",
           "integrity": "sha512-Z9YH6BQ1Zywk/nl0j9MG3jRBsIYOed6rSZAGTMT4p924wo9nHll39DZ9hd43kksofInkXOv3WMemzDy7zQ6QFw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-darwin-arm64",
@@ -6128,7 +6128,7 @@
           "licence": "MIT",
           "integrity": "sha512-cwhxfUesdIPesdN23VSwh7Ypx9Kx4gvVmH3v6UINADcavnBeizdWRXXefRzdckDphUM2y8WGLko9WMM/86KHYQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-darwin-x64",
@@ -6137,7 +6137,7 @@
           "licence": "MIT",
           "integrity": "sha512-YO1x98WbSnMdkaiJiKojnMxNaNxg2QrnHz7W9U4BTSw/IcvvpXGFNxNaSm0FYtO6lZAlfvQpiDr4XGXFXjJtJw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-android-arm-eabi",
@@ -6146,7 +6146,7 @@
           "licence": "MIT",
           "integrity": "sha512-dOwbmnDzULc5uRgbIvcrxDa7vGdk51GQVREcY98DdxTBd0lomRg/gqAR9ny/S533cD5QTRSvrK+q8KEJMqoG4w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-freebsd-x64",
@@ -6155,7 +6155,7 @@
           "licence": "MIT",
           "integrity": "sha512-MDsskeigVvvGNEm7G9avNKyHeoqgzBCaDo6KLYsi0T/nEBih+xybVIjZ57+GPxTnpUbet8SrcmU64DgAQC5Rnw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-android-arm64",
@@ -6164,7 +6164,7 @@
           "licence": "MIT",
           "integrity": "sha512-djHN4MBgYkD0uPIGM+IyWrO5aT4vEdsO5bzNxV2+NVl7r1Hdk3PB7GIv0BOKV1C+fkBGXHYJ5xezlOEY1LFDzA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-win32-x64-msvc",
@@ -6173,7 +6173,7 @@
           "licence": "MIT",
           "integrity": "sha512-gccfpBxTsIAtwx23lvw40j+8moYQWBjc9/1ainrRBSke9HV4Oo8d4xQLgcR1wUXBhwE4mtK/f0T4EAE2oshOkg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-win32-arm64-msvc",
@@ -6182,7 +6182,7 @@
           "licence": "MIT",
           "integrity": "sha512-3vf7hmj1LVOfrUXMfRZI67G9h6fNjWg39vmgbD/IQdC/CQ/39aAXvnNmOY0MJNEnVixml668CCiyRccll0ZiyQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-wasm32-wasi",
@@ -6200,7 +6200,7 @@
           "licence": "MIT",
           "integrity": "sha512-ld25nCGEGedwnmn2YgpFbgQNdKnvdQXDeqrwqMuORIbRhtc+QOm1dlcbq+tULN2Vii9G0bcpb6i1lPTEv5ejyQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@node-rs/xxhash-win32-ia32-msvc",
@@ -6209,7 +6209,7 @@
           "licence": "MIT",
           "integrity": "sha512-1yqUghB7/Megd3AhDO5KkOi/SiVtK+l0ERunxOTiDLmxvO3Vs4nmb3IW2EmH6mNPB732YYN8I2Y4ZQi3eJRt9Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "xxhash-addon",
@@ -6227,7 +6227,7 @@
           "licence": "MIT",
           "integrity": "sha512-WSryk539sIKc1tYAJ+05Fc7HnH+IPOjoGhtmZSXHHibPH1970EvGah0OG7wnPUn/a0gfG51cwQUtMwNosA+kCA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@subsquid/util-xxhash",
@@ -6245,7 +6245,7 @@
           "licence": "MIT",
           "integrity": "sha512-B5u4bxtHIDCZKrzezapjWRIcquI4O7MnRYJrEEo7Supkm7XqnkDcOqj2Wa6BuyZzp6syWjVpEq04UfwOHLEM5g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ts-xxhash",
@@ -6272,7 +6272,7 @@
           "licence": "MIT",
           "integrity": "sha512-l8eGd5lmKJ3uHATTwdyXxhDYFcX1XbNIYyM0beSyoggw+vV8cz40Xsjf/l+5I6QfUGEunannaY+1aEL1OB55Jg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "xxh3-ts",
@@ -6290,7 +6290,7 @@
           "licence": "MIT",
           "integrity": "sha512-s+7ye1jsN3rtyLCTEdKXVVDy8jjp0wdmBUvO1WsTIhjVd0pe8CSsEKyz7khGpQBepv3+ZXePn3sL/rhBLc55OA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "react-native-xxhash",
@@ -6299,7 +6299,7 @@
           "licence": "MIT",
           "integrity": "sha512-x+3j0TBfJ17xmuRBCxe5xygJGMzsGy3/KHexffeJi5sVxJf1tFMSL/xjF6hV5Qhsmiee3c1+uNEahsVqvj1Q1w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ohos-ports/xxhash",
@@ -6335,7 +6335,7 @@
           "licence": "MIT",
           "integrity": "sha512-F5OdZHDOxvscCkrrrvOFKtuSFwS/DOf8PNMFYAl7D+YFuDCdk/voiQcTuuX/wAPHJDfJPpNNx0HEF/fWN9+25w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "pure-xxhash",
@@ -6344,7 +6344,7 @@
           "licence": "MIT",
           "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@javascriptcommon/react-native-xxhash",
@@ -6353,7 +6353,7 @@
           "licence": "MIT",
           "integrity": "sha512-gYaG7thcHdaHLgFTloxbz/kjQAR0+zWsEuK7mxvPrW42wzlnrYkXL7wp19ZzMbkFLxprM1PK30LmqEWSm/jkbA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "hash-wasm",
@@ -6370,8 +6370,8 @@
           "version": "1.7.8-beta.0",
           "licence": "MIT",
           "integrity": "sha512-rdL/Imju+D0e6qSYg4dwrsWfOXAA4HMbCvac4ckyv7jkhaFlhNr3fvhJ2fRdmuoZgmXRMrXXmHENWW7yG0shWw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "node-xxhash",
@@ -6460,7 +6460,7 @@
           "licence": "MIT",
           "integrity": "sha512-9ZvSnJTeTKdacK70aULaSmZHNTNigcwVdEdNA06KOZhYzMcZGw05dP82FiNuOwA+JE2dLM+CgTOlucPimrFE2Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "xxhash32-node-cmake",
@@ -6522,7 +6522,7 @@
           "licence": "MIT",
           "integrity": "sha512-IQ1v2L7MBjucscoO0aY0GhRagvsEl/LcEWhV0wD4oB1jXLO2v2q2PoxD3DezDC0Ckb+FYLSS6I1NEX6hxg3ZEw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "base64url-universal",
@@ -6539,8 +6539,8 @@
           "version": "2.0.4",
           "licence": "MIT",
           "integrity": "sha512-H/ZY6rGyaEuk0mwQgZ3BVi9hMjFTYpBNFbmtOuec/pPibuGhCMXd8fGtwBaO0h44FkWMurysMsDrpkJsBRmoWQ==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "base64-url",
@@ -6594,7 +6594,7 @@
           "licence": "MIT",
           "integrity": "sha512-kdtlht3wX7D7wPFq8fk8eR5pG6XhwyvIgw7CRenAiR3qDs7WU7fthuVr0UAOvF4Yv7YUffGrjFZzZg2Q8WVL3Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@darkwolf/base64url",
@@ -6621,7 +6621,7 @@
           "licence": "ISC",
           "integrity": "sha512-W1NZie4iM4r00YYSS6qPF4acluKIFVj+XqzqeIi1asGSAFBYED80UIfQ3pOacoPqntcM+huCf5s8cUMl7J38vA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@portable/base64",
@@ -6638,8 +6638,8 @@
           "version": "1.1.2",
           "licence": "MIT",
           "integrity": "sha512-Ee7SUAyWeIx4ICRygOi7dVlGpHRxynsaLIZwOtHtGKls3LhLchTRk5KrI0O8ioWqy94ikkE8Z2Li3LWNd027/A==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "ganiyem-util-base64url",
@@ -6657,7 +6657,7 @@
           "licence": "MIT",
           "integrity": "sha512-VGilibArRe9YBeWq24SKDRFY9fkqeoMzHDdBG+Srs9apxaVwqNGAKvHw15/KkbVHW50ixkh5Z1da7gqdBhHzTA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@cfworker/base64url",
@@ -6684,7 +6684,7 @@
           "licence": "MIT",
           "integrity": "sha512-g4y3JgTsBjmga6EdhCixDAoWIXqNvA3GjQxif844qHhPNq2V6xsLzqse4OHhJWDF229jD+q4DV9d/hUkQbHPHA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "buffer-lite",
@@ -6720,7 +6720,7 @@
           "licence": "MIT",
           "integrity": "sha512-g/gKldcyOAiCHxk9SLHxtve2wEEXEz6HVA+DKv1JvfUS4X6aV4ytvqACPFwJQlJ46fo8OEKV86U6j2Z8QaMgbA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "utf8-base64",
@@ -6729,7 +6729,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-DNeEx/I7HruiVsfk/DbEl4bpdRR/mv5p6FGDFZVyA8wqdMOqYp0CeCgW4/DzsPIW/skOq5Bxv49/eYfvAYJTWg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "b64web",
@@ -6738,7 +6738,7 @@
           "licence": "MIT",
           "integrity": "sha512-TJEsvh3ZjSvGMBEJelIjfsPyd5f/m8kdWMwd/zFm2DNfVONkTB6m4W4GWpls86m78onKHjT39DKoZRwr3Lv3wg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@hazae41/base64.wasm",
@@ -6747,7 +6747,7 @@
           "licence": "Unlicense",
           "integrity": "sha512-UPApu4C5J3BQVuDyrfYvhC3qQr9GCZkoTjzO/WAcg1LsBQPw+G7iPhwDjmdu8CS1j3P+HastoujenVqfghMbSw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@darkwolf/base64url.mjs",
@@ -6756,7 +6756,7 @@
           "licence": "MIT",
           "integrity": "sha512-14sYulpuB1niO4ZpYeNtPfMk370+2g65wYaHfzv0QAtds0EBiYr2d+4AVjuvJCKufP5ifyWLkhZU9nla453D7Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@darkwolf/base64url.cjs",
@@ -6765,7 +6765,7 @@
           "licence": "MIT",
           "integrity": "sha512-NnLfuJWbkxqG4IxTV5kpv2dQ1IZ3vRo0f87XXb8hJGkabW78E9AyOX5W2+kUCmk4Rr0g5Jy4lA/uCw/aqinxYA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "christa-base64url",
@@ -6774,7 +6774,7 @@
           "licence": "MIT",
           "integrity": "sha512-EUb3+QSC8vKLAQdpXrA2xKy7E4jBD1yUBGIkK6u4FTVs5WAucQxcRVLxoonZyQX2uqwNR32PuaEAjKjy8mXOew==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "base64url-xplatform",
@@ -6792,7 +6792,7 @@
           "licence": "MIT",
           "integrity": "sha512-IIr/yhw9+dmKOBkOZUkzgCTK6YFk3slXRYU4TG+/oCyRgzmtGxlZXvYp/EDZsoxhw3LnrMk9QtrQ9mxU4g3MPA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "uport-base64url",
@@ -6810,7 +6810,7 @@
           "licence": "Unlicense",
           "integrity": "sha512-MpJjH6sXgv3TewYi9qvuVpkZjlLHBGze8IsTOzLYDNpCW5pc+BDOm3F9kDORsalfn94g9G4ql6aPWQVImV4+Zw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@qix/base64url-arraybuffer",
@@ -6819,7 +6819,7 @@
           "licence": "MIT",
           "integrity": "sha512-OCd4A/JlL0jgwWGzYuJFvvTTqgmUgsRLTuBgi10inZElk/yFlmoo6pFuc8qQtSbW8UdCEvbu/xdurrzMMTC0vw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@hazae41/alocer",
@@ -6828,7 +6828,7 @@
           "licence": "Unlicense",
           "integrity": "sha512-G9rtFHpcyh7rVWVPyJdrDH63cNPk51NYYygM5F3R/YzBAkzaSzlqW+rC1CjNGcVbHlzSnThGAPUoOpnfopM45A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@tamga-network/core",
@@ -6846,7 +6846,7 @@
           "licence": "MIT",
           "integrity": "sha512-McbWiNA4++e47okoveDuLlNUCHhz+Uo/qYDgHZ5WW2bBmssYyu4YFinnlI+vCDD4PFK6g86cHFrdJb2B2sRDeA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@lp-labs/base64url-text-codec",
@@ -6855,7 +6855,7 @@
           "licence": "MIT",
           "integrity": "sha512-HXjxKXJAJfBpxbziWO9iipIqPdcfF5s5fXZe0AmSc7vYYxFXf4EAsVv/hwijZYbW+vFtodJyRCf6DrNy2pLnNw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@baseworks/core",
@@ -6872,7 +6872,7 @@
           "licence": "MIT",
           "integrity": "sha512-iqtCVNAToTetT0+4DkPXTZknbpM6U5tSMno76t2+NJuVotx99ChCsqPEhDG8YsMTRW8TtE/fcTa617MwrM/mNg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ls-base64url-explained-muy1ukjv",
@@ -6881,7 +6881,7 @@
           "licence": "MIT",
           "integrity": "sha512-OYHT2QyHV7hYqMdkN/piRfFuhn+sqP0gLUrIlyyxmpyk+eQfktA7PQXsac6zzae59xYYE2MaIV8MdIGBum4Ejg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ls-base64url-explained-muy1tbpa",
@@ -6890,7 +6890,7 @@
           "licence": "MIT",
           "integrity": "sha512-rosgr+wxfwhtzPHPaVLOAgFJiL3+HZAINFrBFZQrZFA+4ni+dHB6H5goDO3W2n+0Kg2vtBj22sVILShYMpESSQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@y0x54a/base64url-node",
@@ -6899,7 +6899,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-MPyF49KggncGOBmz4BTmHEXw5hBubdtZmPr+dzNeFLxX0w0VVRDHNzRXImjDVCZxXNFMywPc1qQlq1kJ0wVGpA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@orkestrel/codec",
@@ -6917,7 +6917,7 @@
           "licence": "MIT",
           "integrity": "sha512-gUP0JBzKkyCz4PvN4ihjr2KBzG64A/3Rx+k5olgwUdX7xSNh1WrKkoZIFkfaYDu23la2ol8FqI3XGfLXs+l2bQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "ls-base64url-explained-muy1sieb",
@@ -6926,7 +6926,7 @@
           "licence": "MIT",
           "integrity": "sha512-bEhTkRGIEgwBbgAqpG//bHr/3oAXghtEO0noWA0sPv3z1swObcSjn1VO06zblsOTd7d7W14htnEUwOr+wi0bgg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@bjorkhaug/sbase64url",
@@ -6935,7 +6935,7 @@
           "licence": "MIT",
           "integrity": "sha512-SUjjQnwxutSnLBmWI5YfuvHpDN4vyMhPp8fs/CmAaQCWffxXhKXUXze0uFgalcEwtEciNFcAztx+JfSc4IKutA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "base64-2-safe",
@@ -6944,7 +6944,7 @@
           "licence": "MIT",
           "integrity": "sha512-4xwBmz+YqSyZ2Qd76Sqhed63kSGwJGyW8mxHPdiHZZFs4nEds9eRoeG++zqWxXQfyMwgMT6h7n6kp+Fi5Bstng==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         }
       ]
     },
@@ -6987,8 +6987,8 @@
           "version": "0.0.2",
           "licence": "MIT",
           "integrity": "sha512-CXh27YBXyeuIsXZDnc18KD+WOzWZ3ZNTc98ceJpYgFvluH7AYUCIIgM9tfGikD3WNgQXZ6xGSlurIkaGpd5YNA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "@better-auth/utils",
@@ -7284,7 +7284,7 @@
           "licence": "MIT",
           "integrity": "sha512-GaR9oTnvoLH++Iw+X2RuXZ1YMPr4H38sroJB91GPsMCQbsOoA4/EqC/ZOqNGpIptVPy4KiIR6b5nNIJoiWWtFQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@coasterjs/utils",
@@ -7302,7 +7302,7 @@
           "licence": "ISC",
           "integrity": "sha512-fFKRTIfLeHb24jzUYTHz3qxma3shrkdO9DNBvklibtbBQDe5RkTVLwpIWdccnLxytCj7Rl6lr0RIT+KygEW8qw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "tsscmp",
@@ -7337,8 +7337,8 @@
           "version": "2.1.2",
           "licence": "Unlicense",
           "integrity": "sha512-xhhOfX8kX08xb15q30YXeonettGiMuQt9nVGkEIvCeYP0+sXHmk7nFGbUB15cTE+sJnD7Im8CvOs+CDmu/xZmg==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "timing-safe-compare",
@@ -7356,7 +7356,7 @@
           "licence": "MIT",
           "integrity": "sha512-1022xuChDn4GDpmMbDZpAvi00pRu2UTPdLc02MY3gxycqHrztmIOQpx8hdNcYIyTGm5OMGzHf9v5VMoR6BYBMA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "secure-compare",
@@ -7505,8 +7505,8 @@
           "version": "1.0.0",
           "licence": "MIT",
           "integrity": "sha512-anJOzi3Tdj8nmVWzLCObzb9G991eF8T2TuuChcZt6v0im6wgv5jS1GTxDrtbFJcacVNQQkiGUCyuc8hImWORXg==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "@deepseek-ai/dsh-time-context",
@@ -7545,7 +7545,7 @@
           "licence": "Unlicense",
           "integrity": "sha512-AMhfQVC+que87xh7nAW2ShSDK6E3CYFC3zGieewF7OHBW9vGPCatMuVPzZ9afoIOT5q6ldKPOKeuQf9hVZlvhw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@elysiajs/server-timing",
@@ -7637,7 +7637,7 @@
           "licence": "MIT",
           "integrity": "sha512-S/QSLezp3qvG4ld5PUfXiH7mCFxLKjSVZRFkB3DOjgwHuJPFDkInAXc/anf7BAbHt/D38ozDzL+QMZ6/7gsI6w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@scure/base",
@@ -7669,8 +7669,8 @@
           "version": "2.0.0",
           "licence": "MIT",
           "integrity": "sha512-3EyMFxZj1/7oMotElDQUEQcP7N4TIe1aJ0m1uBDoyQ8I2LBHhBsXx8P3KsPbqNlGzG+NYxFwEauUwMPHZg3YDQ==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "libqp",
@@ -7711,8 +7711,8 @@
           "version": "0.2.3",
           "licence": "MIT",
           "integrity": "sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "bech32",
@@ -7919,7 +7919,7 @@
           "licence": "MIT",
           "integrity": "sha512-ueuhzvWnp5JU5CiGSY4WdKbiN/PO2AZ/lpeLiz2l38qwdLy/cW40XobgyuIWucNyum0B33bVB0owjFCeGBSLqg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ethersproject/base64",
@@ -7968,7 +7968,7 @@
           "licence": "MIT",
           "integrity": "sha512-j28KNnVei6CAVQmcF0UJRh10R9Y8FwyJA9L/2TDQW20mCbph+NZyr9zjBQnL9CgfMvwn1BvEAN2IyEfElwMAHQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "promise-fn-retry",
@@ -7977,7 +7977,7 @@
           "licence": "MIT",
           "integrity": "sha512-dDx/DOGnptx3RA09ET7svgOhY7OgDylUjWE6tCHmF5+v9Fo1bqxqcKEGsxYyMeKMdH0MFWCaG9lyeRu9nHcRSw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@bernierllc/backoff-retry",
@@ -7995,7 +7995,7 @@
           "licence": "MIT",
           "integrity": "sha512-qz1n7K2PU1NsJpDArWOoCS7/NwyCE5yMOOcz28ocsaqG/8d++TEbDhhRpZoxnpu43+MB7VFDxXpmIp+19PDfnQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@nodii/retry",
@@ -8004,7 +8004,7 @@
           "licence": "MIT",
           "integrity": "sha512-OGSbGQyiUUsYCA9DL/FVioPsuXLs92UVNe3uESvAJT+NSbQjf4SsAY7zqNDOX1JlVGaevfIiyMG31EE4QA+pAQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "fetch-backoff",
@@ -8013,7 +8013,7 @@
           "licence": "MIT",
           "integrity": "sha512-ubEuz6aZM8Ugsl+p+2s+z30zMoIdXCq3K14eNUt0GMLboKOw+ijO0/7cembn0QaRfEI+jgEJBSHqQGh6Z/gXeA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@vedant_/retry-kit",
@@ -8022,7 +8022,7 @@
           "licence": "MIT",
           "integrity": "sha512-wacg0PHb+LwtjkMcMfUUTKktnOnPW16iiWMMav/IygXQ7pt9xpm4CHzqW2B9SfCPX19Kkc8+zYTiwSzKyJNesg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "againly",
@@ -8031,7 +8031,7 @@
           "licence": "MIT",
           "integrity": "sha512-Xd0PS7GWLyvdIQvJ1Oz4Qq+UKjMxt5vBF1XoYqqr6B/9sC2Ha+kPp2+RAYq+Y2xy/HJ3lpVsHPoX4hxkoytUyQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@async-kit/retryx",
@@ -8040,7 +8040,7 @@
           "licence": "MIT",
           "integrity": "sha512-qOvtgjChZ9lMpIYkufvyFfbyQE+Xr2ATRUXHLqbkzUJBqili2+HrBZCBAPV/kSpupRBILyx/xL/KrCyVncoQZA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "fetch-retry-logic",
@@ -8049,7 +8049,7 @@
           "licence": "MIT",
           "integrity": "sha512-2izqBAHVYG4SIhNsVp/27RnfmVv6V8d6eWYD4j3lmYu8ZoyQKRykJOb30ETliHiEJSGF6eq69+ttMZ0DizFMEA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "failover-boundary",
@@ -8058,7 +8058,7 @@
           "licence": "MIT",
           "integrity": "sha512-GDcNXqxGPd4c8zW06gp1penTJvW1hVGmp1Oi1W6IWgOCOIqpR2eX4OtrMZvDFYM1TYMYZ41KYvICHOync9Pl1g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@hcengineering/retry",
@@ -8085,7 +8085,7 @@
           "licence": "MIT",
           "integrity": "sha512-eq2zjd2fW0hhw0vGaM2/6ew8M+f0RL0MroSdN3Gl1nomrDFChjJItfmNxmSOnngxjexoRLBGocAdYIDoA9ZsdQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@variablesoftware/ts-retry-backoff",
@@ -8094,7 +8094,7 @@
           "licence": "MIT",
           "integrity": "sha512-C0DS1WlFWuZLp2hUyEgKtWOIGPctSnRdHmu42SQJd6BZDG8EUaaVh64Xw4BuQjQyL85TeF+eeJYjIb0i/74nzA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "nano-retry",
@@ -8103,7 +8103,7 @@
           "licence": "MIT",
           "integrity": "sha512-+NWnPeXNfJGiu3un63OG8cdwt+Nr0r2AX5uwvAe8xdqWKAOa/6KykGUEha3g7vmdMjRUS0fAmSNBBuarHBR6pA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "retry-with-backoff",
@@ -8112,7 +8112,7 @@
           "licence": "ISC",
           "integrity": "sha512-yJcz+cUYmeA9i6t2nCJLM1+xO/nJyl9+BkAgOHH9nU09dBnfwsJw6RQYFAwNnnIANJAkd0dnqEE/HaGWY89bvw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ekaone/retry",
@@ -8121,7 +8121,7 @@
           "licence": "MIT",
           "integrity": "sha512-b+ZpGNw5Uzz60BYARxJhpmjXxf9fmAxJZYS9wppS8ojGpGCUjJck3uQBWiLbf2GvXtfrCWA370Qr6uyOFWErfg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@arik0108/retryly",
@@ -8130,7 +8130,7 @@
           "licence": "MIT",
           "integrity": "sha512-+5R3etwOybImYaoA50ssjxS8oqwcpI0YYntRmjykjtGeyTV8H1Qvuh8VDClHJJpwvtyhFq1zklkrDmdnjNz27Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "retry-jitter",
@@ -8139,7 +8139,7 @@
           "licence": "MIT",
           "integrity": "sha512-z8c6G3hBjyc2J2hm5A8N4WxLtAO9opvLnJJgPxFC+ODKweD3hn87gsZO7Mu7/23yzYqixST1en0DpS979s8ZVg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "async-retry-backoff",
@@ -8148,7 +8148,7 @@
           "licence": "MIT",
           "integrity": "sha512-zEFqtUF9JvU9uKEirLkCOe0NcNTUZwtOsOVOhN+dsn1iYVsWktUFjKPcScIq/+jNurafLiEu88kZ5IyYQcYtZw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@nds-stack/bun-retry",
@@ -8157,7 +8157,7 @@
           "licence": "MIT",
           "integrity": "sha512-XlSQCesHRFnD+EOMuzCxfdhBtKLXFfRl1jy4e4wF2F0IqujQn0gxvbFIrfZ3Yd/Vj4fB2YsLaz56j+5jlYlFzg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@rafaelsilvadeveloper/resilient-fetch",
@@ -8166,7 +8166,7 @@
           "licence": "MIT",
           "integrity": "sha512-w4nYLJHyZXcpweS+pX28ivLLAL9DovJdeUCWwXiGJs43WKg0SN3yTUCaKkcIc0PNTuil4xgBW9JrXJ+BH1eWCA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@lacspace/retry",
@@ -8184,7 +8184,7 @@
           "licence": "MIT",
           "integrity": "sha512-3irp0arob0jdgss+aUS1Grz+3F56v7EARHSwOPeuU1ELg4pkc3Z7B7wy/lVohDNKd4hgA5ydmCmncOhZ2L/UWA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@lifeomic/attempt",
@@ -8202,7 +8202,7 @@
           "licence": "MIT",
           "integrity": "sha512-TcxTNwm3a9KmSCFV1VIZN2ACeKGldqXjv9yURqE+V3NFrO1CAfa2z218eByu0Vf6lc/o4z9Uob5phAsE33RCAA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@p-vbordei/pretry",
@@ -8211,7 +8211,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-d+QvYmK6dRpQj+NE3jHGglxZYTMRVPHYIma6vvvfiLsjBGOI1a2PJlBOLkBR5awMMbmCX56c1OJjJPHNlv75Gg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@codessy/fetch-shield",
@@ -8220,7 +8220,7 @@
           "licence": "MIT",
           "integrity": "sha512-G+4qV8gD+/a+tewRcggiuabVbX5YTE8Ck7Gb2QK2Uc5yI4SLHeqjfxUgL6Yt9Aaq8jwBoPE7YIFCxROQm1Ye9w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@spectrayan/sse-client",
@@ -8229,7 +8229,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-bAAY+hmoXftfVtBN5y61n7fEnhyaAMofVuxHW6hRv0FA1EWC4LStVN2nGo8L4jEh0OA03hCrWoI/pp8zSP8ryw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "retry-await",
@@ -8238,7 +8238,7 @@
           "licence": "MIT",
           "integrity": "sha512-ny0uOhYlorbIkjvEilcw6MYGO2UccdRdqMyPI7QOYcCt9l8X5Zg0eFwUW04WvMuqEEMiMWpm5eDCEpA5hh9wIA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "retry-await-util",
@@ -8247,7 +8247,7 @@
           "licence": "MIT",
           "integrity": "sha512-aYS0zcNrAo7sDAGCa2vGic9nzpc7H7H+PoCxipo5QHGb5XeHVwMPmHtqdTDRsA9YztnQxXfj5CDGj7j4PLk6UQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@deepseek-ai/dsh-llm-retry",
@@ -8265,7 +8265,7 @@
           "licence": "MIT",
           "integrity": "sha512-vwQa9tBkyNmzA4ngzpviqFk2qTidTbTyM0xrTkCl4Rj1hOIteiaWpHJHDvL7Duy2KgMkdNL8soDppXcrVYexUw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@yogeshyc/retryable",
@@ -8274,7 +8274,7 @@
           "licence": "MIT",
           "integrity": "sha512-N4ZBa6m0E65WbFARjwHPXihgJEth/7JFs9hPGUyqi49dgEIlGj+cg8c3NEQ2T9N1dO1qcn+xF0iTU6N52AsKJw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@nodezor/smart-retry-ts",
@@ -8283,7 +8283,7 @@
           "licence": "MIT",
           "integrity": "sha512-bXhTuDKVaesg+A7/L0D+Rfzoa2+oxSTRZAke+EYx94pgcXLJhvCkLqqDnGTPxuEZca1Q5PPAjoxF1oto5uvuMg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@xemahq/managed-fetch",
@@ -8300,8 +8300,8 @@
           "version": "1.1.0",
           "licence": "MIT",
           "integrity": "sha512-HcTuTh5qCWzMeH6BUbXU2SzRN+xXCZGIGwW33XG3LyCs/KbPBMnidhNx6MN+Pk6053iIWZip6VR6x+r2EwYXmQ==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "aws4fetch",
@@ -8316,7 +8316,7 @@
           "licence": "MIT",
           "integrity": "sha512-poQFnrj4M6VueFvRbVdkVXtP5HY5Sdt5C0pTARkTVKa7QoXvuimaK8cTSfgXut5AJsFGicldQYiQl8UTiEYAQw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "retry-circuit",
@@ -8325,7 +8325,7 @@
           "licence": "MIT",
           "integrity": "sha512-C4M1/IYyBdbujqK7lGm8qR66euA3E7x+Bub6+c5MfrSgrF09i6wdgsUv/gT9D4qGk6b/sq70oxfWh/vz9Bl7hw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "a-smart-retry",
@@ -8334,7 +8334,7 @@
           "licence": "MIT",
           "integrity": "sha512-JFxwbffzR5OllKV8dQFMip56yguQxeBwS1v9vecgO04x0258LMNDpxNXQTVI/03GdZrcXu6O3BJvfqmnlBtFXQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "async-retry-pro",
@@ -8343,7 +8343,7 @@
           "licence": "MIT",
           "integrity": "sha512-CnESmb5asAwEKDP+MM03idbx8k6/Lzobrf/VxqajKAwJdkT6RvN7rtfzGomrBGhH++O0dLeETn1CP5zde7P2QQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@rootvector/smart-retry",
@@ -8352,7 +8352,7 @@
           "licence": "MIT",
           "integrity": "sha512-v4FUjzLeq6duv1mg7MA0u0bUfjY8Eb3gmRmA7qo2CwAsC3MDt9T5Z8FATZd6v+FWAo1s1QrlmpDpnmv0Sj7fBg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "failure-management",
@@ -8361,7 +8361,7 @@
           "licence": "MIT",
           "integrity": "sha512-9/ZsstttIZVM/LUnz4vXlbIcBaPxI40zsbBIGa2jnBo+KEyeK7lyg0GUN00zF9eswjWIVl3MxMSnAlmV4qcvVg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@cryptoteep/llm-retry",
@@ -8370,7 +8370,7 @@
           "licence": "MIT",
           "integrity": "sha512-OSvAti7TVAT+SqcgwvYNhgUaM5oEnPbV2qKSSAVl5joBamC1N6mM1FWUQfCWH8ahTeq56+qZ+D0prcM+tX5KCw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "backo2",
@@ -8378,8 +8378,8 @@
           "version": "1.0.2",
           "licence": "MIT",
           "integrity": "sha512-zj6Z6M7Eq+PBZ7PQxl5NT665MvJdAkzp0f60nAJ+sLaSCBPMwVak5ZegFbgVCzFcCJTKFoMizvM5Ld7+JrRJHA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "resiliencekit",
@@ -8388,7 +8388,7 @@
           "licence": "MIT",
           "integrity": "sha512-N8iXm1uqSEtfYRQuZeR4o2lMu0eO5u8kQ9zLJJeBeMf7nvn5lGAzmGA1ZxmicKTXOwjK4d7grQcj6HZWhWNIkA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ferrow/websocket-client",
@@ -8397,7 +8397,7 @@
           "licence": "MIT",
           "integrity": "sha512-vcX8rwq6d0RIo5MWipJoX/fRdIDSDxV7MDhTFau0sdNgCO27QQduS6SahMsgwB7tQN5Zn3iz47tBJfNcXz3NjQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "retry-kit-js",
@@ -8406,7 +8406,7 @@
           "licence": "MIT",
           "integrity": "sha512-mUEXbunUOl39wDvy25RG15rACXAKGz85S/tBFdwKC12KnsAIb4iEGhvyXn0D2AA6hXRO3unqf1WyQzlMFSp6vA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         }
       ]
     },
@@ -8449,8 +8449,8 @@
           "version": "4.1.0",
           "licence": "MIT",
           "integrity": "sha512-dx+FIOmHyJSBT6CTOPrVmhcwhfK2cDjM7d0p6oghDYJeMMfGDIVM/83qX+EM9MgQpRxEwu9QLsScocXIWqz+VA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "p-ratelimit",
@@ -8459,7 +8459,7 @@
           "licence": "MIT",
           "integrity": "sha512-tKBGoow6aWRH68K2eQx+qc1gSegjd5VLirZYc1Yms9pPFsYQ9TFI6aMn0vJH2vmvzjNpjlWZOFft4aPUen2w0A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@fastify/rate-limit",
@@ -8476,8 +8476,8 @@
           "version": "6.0.2",
           "licence": "MIT",
           "integrity": "sha512-EpUHNriVypMSM/DyaSaweK496XMgTj+FgDXzqoxZIFuLZPfDPOpGhAZS4eDgJmseOaR1nlJNhBJd1oifDAj5qg==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "hono-rate-limiter",
@@ -8486,7 +8486,7 @@
           "licence": "MIT",
           "integrity": "sha512-ukmCVpYmc70QNetah5FzMoHRVEp9JvqqpONm1G1GycWdvQ4q6vl0r53S5HTkNlIcue/On/u3FY6k/0+pWwPfzA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@sapphire/ratelimits",
@@ -8495,7 +8495,7 @@
           "licence": "MIT",
           "integrity": "sha512-tzActQnGDxLLYsIatY3uMi6juh+h9arc0IAwdpSP3Jth04vJ38YudI2g73fD8CLGFxz1c7KDpyhpDpXFV1IWyA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@scratch/task-herder",
@@ -8537,7 +8537,7 @@
           "licence": "MIT",
           "integrity": "sha512-zwJei9JbqokmQsx8Fp5qXfntqqqvx5MlF5U4zOXedXonYA8STs6F7LqzajNAuue2Ll7s+clc6/Hs2lwSkvdwig==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "stopcock",
@@ -8546,7 +8546,7 @@
           "licence": "MIT",
           "integrity": "sha512-SNTAH55X9Ra5uE1JIxiPT3WwZiNMTcdCup+7qWOULNVUqiqi62qctNJ+x1R4znNudtkyu8LGc7Ok6Ldt+8N5iQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "graphql-rate-limit-directive",
@@ -8555,7 +8555,7 @@
           "licence": "MIT",
           "integrity": "sha512-2EYUwaVEsRfxZFyXEKse+EZ3xxLXHxN7ssIFoBt0GBNagWbIVhP5wG1mv1oEOp9CvDlSdC/hcM5zbhNMwAjYqw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@universal-rate-limit/hono",
@@ -8600,7 +8600,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-zVJxMitqaH+c2EDbyspU5F+imWjVp86Kfzb75TCopv3BAbcX29dYEcQcW2YlFrZo2pZlJ53BOTDT/ZJeRs1zjQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "koa2-ratelimit",
@@ -8609,7 +8609,7 @@
           "licence": "MIT",
           "integrity": "sha512-gdrIw6m/D7pmScScL4dz50qLbRR3UGqvO1Vuy2dc7hVIuFAl1OVTnu6WFyEJ5GbfyLZFaCMWzRw6t4krvzvUTg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "redis-token-bucket-ratelimiter",
@@ -8618,7 +8618,7 @@
           "licence": "MIT",
           "integrity": "sha512-4LF+CxjlEyhP0wA22xBETQ1lYyVG0w8KGHsTJ2fgHhxEC7VI1rOvv0r9D+XCS16+u1gJmIe5POWb6fFN+gbfaQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "express-slow-down",
@@ -8651,7 +8651,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-WghqV1H+i1NT4CG/IoafhNRNzYvWBMhMnCHC/bQk8W4b2eD7SZ/l8nhNftZ9Fwp+vzmbUtJqG7MyMfRhUWsRwQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ws-kit/rate-limit",
@@ -8660,7 +8660,7 @@
           "licence": "MIT",
           "integrity": "sha512-KixZzx2mEEBQ7pKRTS4otBPP7MKlc0gj2h3Du4gIy7JSKSrZpOXt31DBISn809R1qJ1FMa3yk4lAqHCSv0cpPA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@vercel/firewall",
@@ -8669,7 +8669,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-VrXNShq9JdvXnUio/29Pdb9HTdEaUHV8Q8PulV8arUfWwB5sMwgqbqaSIRf6E0DvHTmVLioBp+vegWkDinR2eQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@graphql-mesh/plugin-rate-limit",
@@ -8702,7 +8702,7 @@
           "licence": "MIT",
           "integrity": "sha512-lz1jxp48XnCtqpV/nxscAwnHL486mL4WaP4nli8x6iVlUr7FS6A087yKrfXQC3GkZIEA8VDGBLJXQTIWrzuwPA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@aws-sdk/middleware-bucket-endpoint",
@@ -8738,7 +8738,7 @@
           "licence": "MIT",
           "integrity": "sha512-XNFOWy3kSz+96MeBCDUMmsLMSb7SmkAIfnhOsPRPz9V2Dx2agNmqjT//3QvXOgIH7FcGPfXMj8peajKHYuQ/Sw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "p-limit",
@@ -8780,7 +8780,7 @@
           "licence": "MIT",
           "integrity": "sha512-RSrVX5N2Oo/xXApskegu667cBVHyr8RXGWnbRDGjU2py8pN4BttEKSHA0iKi3BAwh1xSkENgDRng4tpFD9DbKg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "p-queue",
@@ -8798,7 +8798,7 @@
           "licence": "MIT",
           "integrity": "sha512-Qg2pOz18RXqmbt1R9lO+UAodMUyaroJ7+QUUsD8d4LTktnmVtH7zD2MOKvHArQf8jn+Q+JqlrAZaXJRs9iXhvg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@kidkarolis/not-so-fast",
@@ -8807,7 +8807,7 @@
           "licence": "MIT",
           "integrity": "sha512-j6kC9XkW3NliuiHnHoSAXmbG5wy/RlDCT4hrSutPsMva79giKQTwZbhmwdHeXk1ssZOt5eW6D4INxz0h935HVg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "rate-limit-mongo",
@@ -8825,7 +8825,7 @@
           "licence": "MIT",
           "integrity": "sha512-7/Yws+GmBmaB091QxVQ/lXXt9p9k9k2HM/89hfaDXC7Yt6AgIazAPXV4Di5U1DAizxHolIfwz7su/mWqYhc6aw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "rate-limit-threshold",
@@ -8834,7 +8834,7 @@
           "licence": "MIT",
           "integrity": "sha512-WWn+uXLg0KMO/M9TaA4JzIAwvQ0aE87PM0pO4TVvCeHb3kXe82rOXLuUfIS9OZdxbYIca7quInuReAr27LMktQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "haraka-plugin-limit",
@@ -8866,7 +8866,7 @@
           "licence": "MIT",
           "integrity": "sha512-BmO2t72jjJ3B9PZC3LTHyojgNynOKEvWG4GiYqyfSMUjtO6+yZK0oozlMYVA+tC6YvS3NZh4OPx6QaolEYOg6A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "tsort",
@@ -8874,8 +8874,8 @@
           "version": "0.0.1",
           "licence": "MIT",
           "integrity": "sha512-Tyrf5mxF8Ofs1tNoxA13lFeZ2Zrbd6cKbuH3V+MQ5sb6DtBj5FjrXVsRWT8YvNAQTqNoz66dz1WsbigI22aEnw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "toposort",
@@ -8892,8 +8892,8 @@
           "version": "4.5.0",
           "licence": "MIT",
           "integrity": "sha512-OCeIzpK9JnV5js4gtDJgwebRbcOsZpoN9CNIwEooHkV/FNol+OykWPOugSTXBH/QICEW2N6U+6L2d9DcK4YBcw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "@pnpm/deps.graph-sequencer",
@@ -8902,7 +8902,7 @@
           "licence": "MIT",
           "integrity": "sha512-L79faEqB4a4ecI8bKksPvMJ5fz99V7rZjOfURBVMnH/wp7QPUJ657GzOdSROwZAD/OD0ilADPBghgTpkzxoLEQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "toposort-class",
@@ -8929,7 +8929,7 @@
           "licence": "MIT",
           "integrity": "sha512-gnVrglTqyH/ZMKngD0UR/0zoopHdUF8N6aRSMjthYL8JV+VS4NgviK0k+fxGYOKzX0Sq8OTqbzovs0NxfG42eg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@pnpm/graph-sequencer",
@@ -8938,7 +8938,7 @@
           "licence": "MIT",
           "integrity": "sha512-nlLogZV9i8J2z9vw1cHtKAX8Caj3WeYUw63G1ni2ULLwvb+FfRAhdIfDsuce0gUHdOClF/gsKN+7H28yryNlAw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ruvector/rudag",
@@ -8956,7 +8956,7 @@
           "licence": "MIT",
           "integrity": "sha512-I46mnQZ7vhWfGIlAQgjKfiGs14o4vxIdQ/aKk0MYbLbzcYQlCas9aF9OaXZnM0MP9IpDpRXFz/P8a9sAOMePew==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "sequence-graph-data-structure",
@@ -8965,7 +8965,7 @@
           "licence": "MIT",
           "integrity": "sha512-ga35VolOTEcBlorK2HetkqrYQZRilxvAtnJ+1bD+2ptSfoyP86KhTwk0MiwRa7pEdklNLOuk06u3Mp1/EyHqGA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "graph-sequencer",
@@ -8983,7 +8983,7 @@
           "licence": "MIT",
           "integrity": "sha512-jlj1lrlzd25vJIhUQhPHBIUSgTsOk9EztZN9lxq/++QmBfOa4/2q34uDb6gvSuvgS2FxnRwJi3HZ00MajK9gOA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@coiggahou2002/dagdo",
@@ -9019,7 +9019,7 @@
           "licence": "MIT",
           "integrity": "sha512-Ss38N976Wi8Ne+qLa66lSSrl7MRJZMLC+JHePjLXs0Rs+A5cBduTbgObCixxLHZ6xfgZmuGO5PXYSHkE8t0qng==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@statewalker/backbone.core",
@@ -9028,7 +9028,7 @@
           "licence": "MIT",
           "integrity": "sha512-26Rf+9gLcfngUB7WStQRaEexyODuzgCbou0oipgFkibqCKNMal5P8k4ZfLHDs+e3hlDYC/83BKZSNu8e3OCCvQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "scuttlesort",
@@ -9064,7 +9064,7 @@
           "licence": "MIT",
           "integrity": "sha512-AT7YhuOsUKgKDGLkeKu6RczrYUiSOrhEinj+If2rLLt2oQINwmaZCQPULhTvXMtSqIMvAcYn6ta4B2sXCe3idw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "topo-kahn",
@@ -9073,7 +9073,7 @@
           "licence": "MIT",
           "integrity": "sha512-LEA0Qpm50YAC7WKQPgyBP2sSzrQeUDILUS8zgVFd4xLttZJwXilFY5f4DfLzPQvKy9bB4p2XnPOG3yTZ5grdzg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@000alen/toposort",
@@ -9082,7 +9082,7 @@
           "licence": "MIT",
           "integrity": "sha512-1SZs2C6mRX86Y/djy9AulPZslXnSvVfX+ZVeQQ/M69c65jFRCJ5lHlGwPFI7/udDwLCi05MOXohEoOAcPu2/XA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@statedelta-actions/graph",
@@ -9117,7 +9117,7 @@
           "licence": "MIT",
           "integrity": "sha512-c02E4BUxBXdL2gU7qsQKDGsrZjG5bCf+MY36Bs50zvjxup4/J8aruojhSB/IzK5NvYYQmPtKiq7/6uVQj9UhEQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "u-toposort",
@@ -9126,7 +9126,7 @@
           "licence": "MIT",
           "integrity": "sha512-lh0P8U+2NicU3424pGNn+97TAP2RTytqVuGk/XcrszbnImL8ssFFT+gEhNZ8p8gHOMBQS08dOsUNMB6hxoKN7A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@rbxts/graph-data-structure",
@@ -9144,7 +9144,7 @@
           "licence": "MIT",
           "integrity": "sha512-/yDSmHVJBTsU5cT8b1rXNrULlPY6pD9cuv9bQRvkShLPusHyFsE3tv0t5483bFrxnxNEfdc9ffliU5/QY+WWew==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "graph-data-structure-tmp",
@@ -9153,7 +9153,7 @@
           "licence": "MIT",
           "integrity": "sha512-hoGma2nm11n68z0efEU1lRAj/7vsPYx1zbJJh/NPQmYg2sYGlVWhZfsDioS8evRE2sp/9DDbaEYISg9OpcrOyw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "topologicalsort",
@@ -9180,7 +9180,7 @@
           "licence": "MIT",
           "integrity": "sha512-tDVUl8fs7y+InNeI8+IcvQfElS6oWi7IwNBYwzWIr5xT04aMQYt8jImcRHCCjX9DUb+IVRUc8vVybtWrsNH+3g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "graph-run",
@@ -9198,7 +9198,7 @@
           "licence": "MIT",
           "integrity": "sha512-VhiIFC3U/dbiAFr7UXKza58C/VTvUwBxlpu+J+muJWK9dnAtIbha0QRnFwQ7UqjedkY0rty54K2h86lrmyvRWg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "topological-dependency-graph",
@@ -9207,7 +9207,7 @@
           "licence": "MIT",
           "integrity": "sha512-6nf1wE6gRbh8LqqN80QeHY6WjXj/+hiAWqKpFBXUkspFTu7m48jvGsVOrfc7v5+OTWqQJCaSTtn/Zw0PQZONrg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@vltpkg/graph-run",
@@ -9222,7 +9222,7 @@
           "licence": "MIT",
           "integrity": "sha512-2PcBOeu2oOSWMeMtgHC+zh45qogkwI1DS6BBmxcYNNyoi8NKHN/BvV4+Roq7O814zTkjBsIHSMaPYYhTzrswRg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@577-industries/workflow-dag",
@@ -9240,7 +9240,7 @@
           "licence": "MIT",
           "integrity": "sha512-zyHUuhdtLO6E22TzOZGXA7ER2WaqIwANsu54OStKfcrdTyJCUKJiHpUl+MO2wetcP9chTY6Laxgyqcb3ecBWHw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@billdaddy/graphkit",
@@ -9249,7 +9249,7 @@
           "licence": "MIT",
           "integrity": "sha512-eRF9LHSU0nZZpsjWV7LO6vuBLszGmKwL9Zxen6g6II+WJ18RsXrb2RTYDkXFEQVqlpxz1lkGoZoz8bQ1xDE6cA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@obieg-zero/pipeline",
@@ -9266,7 +9266,7 @@
           "licence": "MIT",
           "integrity": "sha512-bJCRurCn8d/D/GIxANv5WSGKqU3eTLjABWpI4hzfyiv7ac0m0PAiFXXt2WphCUqKUEOqgpM2DRaA/5kLRmHHWA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@slaus/simple_streams",
@@ -9275,7 +9275,7 @@
           "licence": "MIT",
           "integrity": "sha512-uIFb1W+slOfjrW3NJDRGEe9v132W5xN3dmicwHG3pNmjUUW5/4lnutINy6e+8bWR/LCUFJq4bOoY+TXtNLYiGA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "eslint-plugin-simple-import-sort",
@@ -9309,8 +9309,8 @@
           "version": "0.0.2",
           "licence": "MIT",
           "integrity": "sha512-uEv/AFO0ADI7d99OHDmh1QfYzQk/izT1vCmu/riQfh7qjBVUUgRT87E5s5h7CxWCA/+YoZerykpEthzVrW3LIw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "weak-lru-cache",
@@ -9318,8 +9318,8 @@
           "version": "1.2.3",
           "licence": "MIT",
           "integrity": "sha512-pF0uTATIDYJFeEX4GDD5zjOe2jU9EJbBRcpcGPonUcao7eSp2hl6VA0b2Ims9jisMX33x6zgnozvaBCEsXNGPw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "@alloc/quick-lru",
@@ -9346,7 +9346,7 @@
           "licence": "MIT",
           "integrity": "sha512-Jp57Qyy8wXeMkdNuZiglE6v2Cypg13eDA1chHwDG6kq51X7gk4K7P7HaDdzZKCxkegXkVHNcPD0n5aW6OZH3aA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@isaacs/ttlcache",
@@ -9382,7 +9382,7 @@
           "licence": "MIT",
           "integrity": "sha512-nDH+EHcUXp+cJdnkq8Hb+99kr82EDmAiFY40Bb02nB00A4N/dUqw3SCIJSgH8SUP2uee9EFijbMlf5WSul22uw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "flru",
@@ -9391,7 +9391,7 @@
           "licence": "MIT",
           "integrity": "sha512-kWyh8ADvHBFz6ua5xYOPnUroZTT/bwWfrCeL0Wj1dzG4/YOmOcfJ99W8dOVyyynJN35rZ9aCOtHChqQovV7yog==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "lru.min",
@@ -9400,7 +9400,7 @@
           "licence": "MIT",
           "integrity": "sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "lru-cache-fs",
@@ -9427,7 +9427,7 @@
           "licence": "MIT",
           "integrity": "sha512-z3M7Mg407phHF3PnQ5YSAIyOd96nQQGefPnVqxsZQN/WFfJM4jxrvFFLtrX5dRuzcE7SONLdB1wQZTgTOewgMw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "level-lru-cache",
@@ -9454,7 +9454,7 @@
           "licence": "MIT",
           "integrity": "sha512-GyQkE8M32pULhQk7Sko5raoIbPalAk90ICG+An4fq6fCsFHsP6fB2K46WGXVdoJpy4SGMnZ/EKbo123fZJomWg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "lrucache",
@@ -9522,7 +9522,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-PFu7PEmbDSFehdsGXz7JtE1L5fFktV+apTcmyamWPo5IuDnFaTc5dT24JlrgB2RzYclLunimWUX5i3vBkPfv9w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "cache-chunk-store",
@@ -9558,7 +9558,7 @@
           "licence": "MIT",
           "integrity": "sha512-1jCBmnKRVmDQHQXsrxjXH4GEPLAIXj/mDZ6lRt9ckBDXEtMI4vgMA8XTI7MFhcOE835KlL+hQnOsEy7f1pt3pw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@deepnotes/simple-lru-cache",
@@ -9567,7 +9567,7 @@
           "licence": "MIT",
           "integrity": "sha512-jD3J8lvxoq2xKgsTXD7GwWU02fBqrdpIXtIAqdb/yxbmGxByt7BrDGnaUTRF6STVq9lTri7bQmlWq+qqF+zHog==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "expiring-lru-cache",
@@ -9611,7 +9611,7 @@
           "licence": "MIT",
           "integrity": "sha512-J5Q8BMh6L71a/ZYcjUt+T0FF7RrXVXfFwGWsCGUi9bRMllWJtJMxNy5icnYn2ywOnJIFs2K9fTDD9rWWanHAkQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "egg-lru",
@@ -9629,7 +9629,7 @@
           "licence": "MIT",
           "integrity": "sha512-POlgTgPauh/q/mdh51G828HXqSI+/7KU6tKf59lppkTeTUznztGcqjeUxwjJPVOpKTgWH28DOFtbp9DpXq0zLA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@strapi-community/plugin-rest-cache",
@@ -9665,7 +9665,7 @@
           "licence": "MIT",
           "integrity": "sha512-YWt/Nq5o/fmuLsZ/lsDBzuhYjb10AqxbnZSJ5oK+HVUSqgMoGcO9Diq+6V9tizxdNmde/zgURgcLBznl1yenhg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@here/harp-lrucache",
@@ -9683,7 +9683,7 @@
           "licence": "MIT",
           "integrity": "sha512-crMyaBr9ydx+72akbdv61qJxGMNbLYzjFTvHKhJwZqBodRUXhdl4yPnMStbypn4Wg8PNOupnY59T9v+kuE059w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "map-lru",
@@ -9692,7 +9692,7 @@
           "licence": "Unlicense",
           "integrity": "sha512-Fa9E3knqtjzLtgtz49B2LjEFUH1asuG4iX7nA4rrlRq6Ey75xvi3hqvHnhs6IAj06o8ldasoFLEQtTATGD/GgA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@jbrowse/quick-lru",
@@ -9701,7 +9701,7 @@
           "licence": "MIT",
           "integrity": "sha512-zToC0THd94TGr4cWMp9eOCRB8eeN004ncajZzVOoM8WEWV90YMTX5SX9zY6Nk1hhY7ASKWnfOmguXt7SoXaLzw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "stream-catcher",
@@ -9737,7 +9737,7 @@
           "licence": "ISC",
           "integrity": "sha512-r1lasvJbg3lrTS37W5h4Ugy9miaWluYqviZGbfH9A6AbjxSDJCtPNqtGr5MRl/RG/EfYrwe07DC4zQEBnY2q4w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "webpack-lru-middleware",
@@ -9763,7 +9763,7 @@
           "licence": "MIT",
           "integrity": "sha512-Rn+RuwkmkDwCi2/oXOFS9Gsr5lJZu/yTGpK7wAaAIE75CC+LCGEZHpY6VQJa/RoJcrmaA/docWJZvYohlNkWPA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "deep-object-diff-mod",
@@ -9772,7 +9772,7 @@
           "licence": "MIT",
           "integrity": "sha512-VQkZ0kwWjuygxYADv7qWXh4Ao1WIcqwrzgHM4xdVGqaiTODXBRy/lf6HNwC7q0jITrBhKTFbWn1IDS3n5du2yw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "deep-diff-ts",
@@ -9781,7 +9781,7 @@
           "licence": "MIT",
           "integrity": "sha512-mfS27z9xjq9l0FUrDMoEyhyM4iROULu8sWEqJ6if6sdfsB/3cPRGa9/DeG9CAGIkDjbNvgPbe/rp4aaNDntGPQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@adobe/optimized-diff",
@@ -9790,7 +9790,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-4tBt4NLL1UPK+4O1kFIr0Qb5qgcokyDcEomhVsqSwmmXxBMv2vaC/ymRFyhTIzbh1xfgQkTkh54Lcy7J+QEZxw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@lindorm/utils",
@@ -9808,7 +9808,7 @@
           "licence": "MIT",
           "integrity": "sha512-5k8X5M3W7M7/eLaf9locmTbgbaCU5qNeRfzrtJfcwb+jrsxRl4TNME8cD883pI69cn8em9qoZMjJw0t3/ouF3w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@airthium/deep-object-diff",
@@ -9817,7 +9817,7 @@
           "licence": "MIT",
           "integrity": "sha512-WI0iFh5XV7V/1pvkSkrTx5gk8OiMhuklA5BWqkEgJ0TiLwCxFjHRU7bcn2CY4iZk5QY8z4E0llEN4/jwxbjAhQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "audit-log-diff",
@@ -9826,7 +9826,7 @@
           "licence": "MIT",
           "integrity": "sha512-kcGDUI7axrsDzR6i4TIw/YVnF71c4uMR0ws3lG5JJ5LmTpM4Bca3KUM9v3PwTCTqrnrrbkRZjUqJJowDoCq+zg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "diff-match-patch",
@@ -9835,7 +9835,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-IayShXAgj/QMXgB0IWmKx+rOPuGMhqm5w6jvFxmVenXKIzRqTAAsbBPT3kWQeGANj3jGgvcvv4yK6SxqYmikgw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "arr-diff",
@@ -9843,8 +9843,8 @@
           "version": "4.0.0",
           "licence": "MIT",
           "integrity": "sha512-YVIQ82gZPGBebQV/a8dar4AitzCQs0jjXwMPZllpXMaGjXPYVUawSxQrRsjhjupyVxEvbHgUmIhKVlND+j02kA==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "deep-object-diff-array",
@@ -9853,7 +9853,7 @@
           "licence": "MIT",
           "integrity": "sha512-xUWYw+X9f3nNfx952N7jPhuXzXkd5lALu7r41TiPSXOwk3xDR7fHFeeLsAVkdQ0gqZg1G61kkwOsee37DqFIWg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@2ltech/deep-object-diff",
@@ -9862,7 +9862,7 @@
           "licence": "MIT",
           "integrity": "sha512-4cmRbNv0lTYI1IT3/DiW4jcXo4Jr36z9gJFMecN6ZmzbDbB2RCw1tvzEtUnJLdbsME47m/SvmStB2yLUC+PI4g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@raw2dd4/deep-object-diff",
@@ -9871,7 +9871,7 @@
           "licence": "MIT",
           "integrity": "sha512-AO6wZlms+gq6onVnPbT6yAtEi0QTpqCYD2ZaOn1uJRx81rsnC8TusHU0LlQEWSVelgQaH8ewWzGAyMHYYD6Ipw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "jsondiffpatch",
@@ -9889,7 +9889,7 @@
           "licence": "MIT",
           "integrity": "sha512-w7JWt8Bno6I8h0rEqlxr4lNG4UbT1FVtWo42wWosIiaJ+rP3pXh7shCYDnyqBrYx36LJ1CZ64p8A62aVp0sJpQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "update-diff",
@@ -9898,7 +9898,7 @@
           "licence": "MIT",
           "integrity": "sha512-rCiBPiHxZwT4+sBhEbChzpO5hYHjm91kScWgdHf4Qeafs6Ba7MBl+d9GlGv72bcTZQO0sLmtQS1pHSWoCLtN/A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "diff",
@@ -9916,7 +9916,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-jAnlP3ggZk7FeLX1awaMR8Y2sMyil9P9FXvNjaIJIQBAom1zvpKGGH31htOVrUFp0vlyygmJJpNrbJ4rfjsxrA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "react-diff-viewer",
@@ -9952,7 +9952,7 @@
           "licence": "MIT",
           "integrity": "sha512-OYTthRfSh55WOItVqwpefPtNt2VdKsq5AnAK6apdtR6yCH8pr0CmSr710J0Mf+WdQy7K/OzMy7K2MgAfdQURDw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "parse-conflict-json",
@@ -9973,7 +9973,7 @@
           "licence": "MIT",
           "integrity": "sha512-S59eriX5u3/QhMNq3v/gm8Kd0w8OS6Tz2FS1NG4blv+z0MuQcBRJyFWjdovM0Rad4/P4aUPFtnkNjMjyMlMSYA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "git-diff-tree",
@@ -9990,8 +9990,8 @@
           "version": "1.3.0",
           "licence": "Apache-2.0",
           "integrity": "sha512-VxPP4NqbUjj6MaAOafWeUn2cXWLcCtljklUtZf0Ind4XQ+QPtmA0b18zZy0jIQx+ExRVCR/ZQpBmik5lXshNsw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "@dreamworld/deep-object-diff",
@@ -10000,7 +10000,7 @@
           "licence": "MIT",
           "integrity": "sha512-Icq/kcLLpNiwL6XsvJ7uJuTmGNGMM3b3f/ji1R34X9LBdQPljpYm6M4mqn5/oPHS+FO2JreI7AYNaldGXV9Jhw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@sanity/diff",
@@ -10018,7 +10018,7 @@
           "licence": "MIT",
           "integrity": "sha512-ewM8zZPBcr31hfWC7zFWg/vb4kZok3WxfaeklQAWwDoRwfhfNCLOJIL4AaMxVbofK5UXLn7z86j19MsbPSNyzw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "fs-tree-diff",
@@ -10051,7 +10051,7 @@
           "licence": "MIT",
           "integrity": "sha512-OsqBjHXCn8cadasoAZBP6nWYvMsRhpMzGXTpxJ5aO04NlbdhIz+FVe3q49l0AwVhsz/cEmIpBes6gAFl1/dWQg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "blink-diff",
@@ -10069,7 +10069,7 @@
           "licence": "MIT",
           "integrity": "sha512-XjIGW9JtqcpT0lASn8whDjxrrRaeZVH5SMoZ3GzXtDUH9xYadvgCnIcA7WAEzU4qfzOxyEZj3SyvxrUoADFL9A==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@blazediff/core",
@@ -10087,7 +10087,7 @@
           "licence": "MIT",
           "integrity": "sha512-mwuV3lHL+utI9z7vxah/27wrMJprx925xhkw1N4KuGa1dqIi0DLHWfXJpHEyR+ZI0Ij80zN58ztiGp3KlH0wtw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "deep-extend",
@@ -10108,7 +10108,7 @@
           "licence": "MIT",
           "integrity": "sha512-OAEYKmqw0JQrleoXjptGAIsix15QskX5mrP+Fnhx2/Gnr3nR/U84n55TWT806qAVZr5lfP9qsT/YaKdO4ReCXQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "object-copy",
@@ -10123,7 +10123,7 @@
           "licence": "MIT",
           "integrity": "sha512-yth8FSkgsmgafnGFT3RtaZfBIQ4vh7lUBQyknuMn380j3FEnkSTHADexDqPnVwtaTkT/AEWM1v2Ez0Z9Yhfsww==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "modified-deep-object-diff",
@@ -10132,7 +10132,7 @@
           "licence": "MIT",
           "integrity": "sha512-SvJmz+Jhq2zPxfdDVNpzGDDG+7EIcsldx9KQacVuFLtkaD3ZrFsYhtDzoNBylR1NpuhMcsjf6DBuy+cGTmIyaQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "react-native-background-timer",
@@ -10162,7 +10162,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-+Sl+/H47ArQiKPp8fA307M1RwyCwFqNhggw0mAEFherLNL/J2ZUFZsnELj65Cir91VfVPx3jlNzeKBdr+QAFTw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "hashery",
@@ -10230,7 +10230,7 @@
           "licence": "MIT",
           "integrity": "sha512-HB9o1McZBFETyxKLrXylYkgdP8SfOhcaFXkcqYt8mN2wjAOD3vjFVJGCB0x7xUI+Ao9+Xc/Xxuh9BCMxZly+Ag==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@trojs/deep-merge",
@@ -10239,7 +10239,7 @@
           "licence": "MIT",
           "integrity": "sha512-5EVhjDijV1EkKMzEpuoxt2xaVJRl5mmMy6lTe3TwkpSiyh5ToCnk782BoBRkdhZrwz0qUaRRoGcXIWuPu8AxkA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "n-deep-merge",
@@ -10248,7 +10248,7 @@
           "licence": "MIT",
           "integrity": "sha512-3rq+o4DjEokoMa3ZXR+sTK7Gv8DgbBkH6xMby5oXvFsFb7b4fsC8pxu+FkPfhHoXqmXTQsyEhYHXSXXAeKzi+Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "json-deep-merge-patch",
@@ -10257,7 +10257,7 @@
           "licence": "MIT",
           "integrity": "sha512-OLSFQG7UAMjfLQmsIvjgmx1+bjsGjUam7X+EGb36/Tuj/tYaroJnEKx21oDLexxndlJzV/zAd78L8ZVYJWStDA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@tracker1/deep-merge",
@@ -10266,7 +10266,7 @@
           "licence": "MIT",
           "integrity": "sha512-DvhpVZuOr/M53m3V8tIqQ7ZwI2mBqIz9VMZmfiXT0f2NO8K7FrGQQN7sPENx1s+841hZSb/5FYmlFZSrZHq56Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "putil-merge",
@@ -10274,8 +10274,8 @@
           "version": "3.13.0",
           "licence": "MIT",
           "integrity": "sha512-NP5hjzOr+ihZn/yegmrf3x1Une+eCBPHRHaqO6o8PDhIolTvFEZwzhf/NOF8hSHHrHqMWP8jTOPp/sN8yMCWpQ==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "yamlize",
@@ -10293,7 +10293,7 @@
           "licence": "MIT",
           "integrity": "sha512-aKttDKcU3pyZqKcCkDhsMn70WmZFG2JGDQLP9EcLyTSIFQRCPWLAmBZRLJnrVUrhPG1jETEEbfdgbNtJf1LyMg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "deep-merge-object",
@@ -10302,7 +10302,7 @@
           "licence": "MIT",
           "integrity": "sha512-OQ6oqohi5m1q8y4BiuVdN0X35sMHvNyCnl3LZVwXW+7addEzotFyVKCcbeY0ljt5rSqepq0ChWLhSwBkYc97uA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "deepmerge-yaml",
@@ -10320,7 +10320,7 @@
           "licence": "MIT",
           "integrity": "sha512-lyl7TNoNH1Hru2oEmkDqU+cCoEIO3yInnNZgx0xl1VD4P3f318XAsIXdPPEL2wCmC1tXTqamL9LeP5fJtMyqTg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@jayjaybeeuk/deep-merge",
@@ -10329,7 +10329,7 @@
           "licence": "MIT",
           "integrity": "sha512-33QZzsnTm80cWWkgzp3ZJCYkYreK0+Fp078dp+Rw09MxcyO2OSV762rgTi7LFOvHKG9nfjKdOtoBCmW38TuOdw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@rotorsoft/act-patch",
@@ -10338,7 +10338,7 @@
           "licence": "MIT",
           "integrity": "sha512-IHYzKceMJ4JFiLS/inmU6G1H7vok2Cf2kEOY+xzt17m2iVQu9yDn4kp+4JSIKJniXsEOW+rzVoLfDMFMMuluWg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@hsworks/deep-merge",
@@ -10347,7 +10347,7 @@
           "licence": "MIT",
           "integrity": "sha512-sCXPy4GMbnGVPTKa5KptaDIlNlnwuRKp9r8UwgmyPDBJQgnUKvuzTuoIm+CHS6E5fIm85US1JIfWqfF+ZJJzjA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "deepie-merge",
@@ -10356,7 +10356,7 @@
           "licence": "BSD-2-Clause",
           "integrity": "sha512-UvkR3M4gVbDEISFkV/j7U/wW1V0gj1dBxRk2P+yhhFK/KVrtC57nwEVFC4ID+oS3KRA4g+1ZGFbYPDhvnsJQfg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@jalik/deep-extend",
@@ -10365,7 +10365,7 @@
           "licence": "MIT",
           "integrity": "sha512-HoxeahgkPIGZV2sqrSX5hqQvCpRkHlWja3s0Ofub4y5rgephHPHLHlkGEWd6I23Y9dd1xnXAIV4sDj1A1lkJyg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "gattai-merge",
@@ -10383,7 +10383,7 @@
           "licence": "ISC",
           "integrity": "sha512-bxIfWS0vXoZ7ThsnhtFDpCdVqDx9zYrzb3at5ANLPIQvFu4hNpg/UD7eszsgZZTJzVq3OryWpjSndpq4sJpi5Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "extend-merge",
@@ -10391,8 +10391,8 @@
           "version": "1.0.6",
           "licence": "MIT",
           "integrity": "sha512-l+uaoA2lIWzXtm+159+nOZmMA+aNp7V91Wwa71GBCrMYVtTT9t7fcYu2DgH6lB/h2uGtDXc/FSVOtAGyNPRW8A==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "@hypernym/merge",
@@ -10401,7 +10401,7 @@
           "licence": "MIT",
           "integrity": "sha512-1kGBHKCpX49Tz/JbxDm4/9+fBDIq+1IT0c01ca6T83iYwm7RwrFzRut4TMlaaNCII8m/0QFc2Nb67YFxpJyLCw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@copyfrom/deep-merge",
@@ -10455,7 +10455,7 @@
           "licence": "MIT",
           "integrity": "sha512-tIIokwVkVUHDYoEdGeunDSEyOnblEQtJbHTCUJWYRI3ZfTw92WpvncEJ0egm5U5Tlv3DMxf6lPTbGzRIJSREqA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@weaver-conf/config-engine",
@@ -10473,7 +10473,7 @@
           "licence": "MIT",
           "integrity": "sha512-mQDcX3ErxcL8T6qyI/UollBLc5lqJHDaYlAgXcsrVjAtRLWfqsjLYTmHSVquEPdDso9/vaZOUya5Y+l1HVmAlA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@utilz/deepmerge",
@@ -10500,7 +10500,7 @@
           "licence": "MIT",
           "integrity": "sha512-aO0ym2lBcvQuU9FytFmFm5+5/4lGXsKOyOrfOw24+7x46auRxhBObqQv0mi2iaBjXlFTz13ZoH1lihHMYQDHCw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@bugsee/util",
@@ -10527,7 +10527,7 @@
           "licence": "MIT",
           "integrity": "sha512-BM2aUinbgb2tOFcR5D/7ybqr+ZBLYVzYhU1mcPWIvd5JRPY/m1rqjQW13xtFIK8GqqbAQKy4Hgeg3pib29AjPg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@brikcss/merge",
@@ -10562,7 +10562,7 @@
           "licence": "MIT",
           "integrity": "sha512-UKghHxKs7Be8hQsXiAUG2UqQmoQh4AGMsI3P8esYOA7e0f2QqEWc4lmm2tgEFxZspAlecpGQwOzaH1jlb06JPw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@henry781/deep-merge",
@@ -10571,7 +10571,7 @@
           "licence": "ISC",
           "integrity": "sha512-zXnIGEA+AAmks1H2niX9FwHxf+5LpXbpIO5+3FyhRbw8aWcUgFILIC4xpW2odtbZFwDDqi7TYkg5GKXEZc2EhA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "merge-deeper-object",
@@ -10580,7 +10580,7 @@
           "licence": "MIT",
           "integrity": "sha512-Zc/GiJPFkjJmDEQZKsONJqXxUrS78xNTSTpf13o1hHNystuSK9tIxB9k3FENOLL8ZCCv0fS1yZkGdt49D5QiMg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "smart-merge",
@@ -10597,7 +10597,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-peVJKLf/mHRM+qIheE067sH8y+nyWYqL4AAOGyIVCrvaAp93rBVZW3xN2hod8kTKhLX5p3wVeMezLszY893WVw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@vitkuz/deep-merge",
@@ -10614,7 +10614,7 @@
           "licence": "MIT",
           "integrity": "sha512-l7O53EpZwiZoEQ2rHjdp6ypQhpJD4nAGtn9P9mzBB/32j62hXIAbQ7CNeNVWmvfz/hikUVAE9zre1O+OmtAt7g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@h8io/psi",
@@ -10623,7 +10623,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-PYBX8KFOlUesbNvFdnE0S+clu2F2nHzpL+YYUlZOPO5NTBkRQzZMXMxiyZ1ZrE/Ma3+VCYUx/kPbTxDUbKrbyg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@jscoding/merge",
@@ -10694,7 +10694,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-zhWhMRsgnOym+1txhUmYJGD6eUsbUdrZv55gCYKuJX8t2p3+M8My23PD09bEIsreGUs5pnSa/idmcfp2/IlqGg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "micromatch",
@@ -10726,8 +10726,8 @@
           "version": "0.4.1",
           "licence": "BSD-2-Clause",
           "integrity": "sha512-lkX1HJXwyMcprw/5YUZc2s7DrpAiHB21/V+E1rHUrVNokkvB6bqMzT0VfV6/86ZNabt1k14YOIaT7nDvOX3Iiw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "multimatch",
@@ -10754,7 +10754,7 @@
           "licence": "MIT",
           "integrity": "sha512-L/cXYz8x7qer1HAyUQ+mbjcUsJVdpRxpAf7CwqHoNBs9vTpABlGfNN4tzkDxt+u3Z7ZncVyKlCNPtzb0R/7WbA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "glob",
@@ -10817,7 +10817,7 @@
           "licence": "ISC",
           "integrity": "sha512-Dh5N543my42ynFsbT0v6iPpaqJt95MOK1n/lhojVTe/hS3gpP6e938bbzsfaS0goLlJbhEOCIJPe/Tc3hckoaQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "license-checker",
@@ -10865,7 +10865,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-rSqmMJDdLFUsyxR6FMtD00nfQKKLFb1kv+qBbOVKqErvloEIJLo5bDTJTQNTYgeyp78JsA7u/NPi5jT1GR/MuA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "glob-promise",
@@ -10873,8 +10873,8 @@
           "version": "6.0.7",
           "licence": "MIT",
           "integrity": "sha512-DEAe6br1w8ZF+y6KM2pzgdfhpreladtNvyNNVgSkxxkFWzXTJFXxQrJQQbAnc7kL0EUd7w5cR8u4K0P4+/q+Gw==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "filelist",
@@ -10991,7 +10991,7 @@
           "licence": "MIT",
           "integrity": "sha512-OOOvN7+YAet/NA+ZimgRYoGlscbiS7aAST4ppQIFdUAoQuXdJFqCFpDPLMiGukSxgBHRGibbrGybv0NMoTOFoA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@ac-kit/format-glob",
@@ -11018,7 +11018,7 @@
           "licence": "MIT",
           "integrity": "sha512-tmciSlVyHnX0LC86+zSr+0LURw9rDPw8ilhXcmTpVUOnI6OsKdCzXQs5fTG10Bjz26IBdnKL3XIaP+QvGsk5YQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "zeptomatch",
@@ -11091,7 +11091,7 @@
           "licence": "MIT",
           "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "glob-to-regexp",
@@ -11100,7 +11100,7 @@
           "licence": "BSD-2-Clause",
           "integrity": "sha512-lkX1HJXwyMcprw/5YUZc2s7DrpAiHB21/V+E1rHUrVNokkvB6bqMzT0VfV6/86ZNabt1k14YOIaT7nDvOX3Iiw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "taken for an earlier topic"
         },
         {
           "name": "@isaacs/nonrecursive-glob-match",
@@ -11118,7 +11118,7 @@
           "licence": "MIT",
           "integrity": "sha512-IvN0kCVRFtr12gBS3Nk8PRqjWjE/80ydze2DNQ0Z74ZjnMDWibVoaYFqGv9vR2LoiUfcVgEVaBWLFyp15M5YJg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "type-level-regexp",
@@ -11127,7 +11127,7 @@
           "licence": "MIT",
           "integrity": "sha512-wTk4DH3cxwk196uGLK/E9pE45aLfeKJacKmcEgEOA/q5dnPGNxXt0cfYdFxb57L+sEpf1oJH4Dnx/pnRcku9jg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "regexp-match-indices",
@@ -11160,7 +11160,7 @@
           "licence": "MIT",
           "integrity": "sha512-RSYAtP31mvYLkAHrOlh25pCNQ5hWnT106VukGaaFfuJrZFkGRX5GhUAdPqpSDXxOhA2c4akmRuplv1mRqnBn6Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "convert-route",
@@ -11169,7 +11169,7 @@
           "licence": "MIT",
           "integrity": "sha512-AmkhLDhWQhWjniqUxv4s4u50MlDeFFpmdGb8qojEUMGN2VBjHjxrLw2Mgx71PsVvXPgcN32dEJX1qQf70cAqCQ==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@stdlib/regexp-extended-length-path",
@@ -11195,8 +11195,8 @@
           "version": "2.2.1",
           "licence": "MIT",
           "integrity": "sha512-JQ84qTuMg4nVkx8ga4A16a1epI9H6uTXAknqxkGF/aFfRLw1xC/Bp24HNLaZhHSkWd3+84t8iXnp1J0kYcZHhg==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, third most dependents of the topic"
         },
         {
           "name": "escape-string-regexp",
@@ -11232,7 +11232,7 @@
           "licence": "Apache-2.0",
           "integrity": "sha512-zhWhMRsgnOym+1txhUmYJGD6eUsbUdrZv55gCYKuJX8t2p3+M8My23PD09bEIsreGUs5pnSa/idmcfp2/IlqGg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "node-match-path",
@@ -11241,7 +11241,7 @@
           "licence": "MIT",
           "integrity": "sha512-fB1reOHKLRZCJMAka28hIxCwQLxGmd7WewOCBDYKpyA1KXi68A7vaGgdZAPhY2E6SXoYt3KqYCCvXLJ+O0Fu/Q==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "regexp-to-ast",
@@ -11250,7 +11250,7 @@
           "licence": "MIT",
           "integrity": "sha512-tlbJqcMHnPKI9zSrystikWKwHkBqu2a/Sgw01h3zFjvYrMxEDYHzzoMZnUrbIfpTFEsoRnnviOXNCzFiSc54Qw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "path-to-regexp-typed",
@@ -11259,7 +11259,7 @@
           "licence": "MIT",
           "integrity": "sha512-3XoV7MNLxtKDznqJ5IzJA8Pe1unRLtnfHBnfRBFnPhvsYwXAtXRJmnvm54zi/sOFuRCmXXPg9UTKJY1ib21w0w==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "anymatch",
@@ -11276,8 +11276,8 @@
           "version": "5.1.6",
           "licence": "ISC",
           "integrity": "sha512-Dh5N543my42ynFsbT0v6iPpaqJt95MOK1n/lhojVTe/hS3gpP6e938bbzsfaS0goLlJbhEOCIJPe/Tc3hckoaQ==",
-          "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "taken": true,
+          "why": "qualifies, fourth most dependents of the topic"
         },
         {
           "name": "@qixian.cs/path-to-regexp",
@@ -11286,7 +11286,7 @@
           "licence": "MIT",
           "integrity": "sha512-2jIiLiVZB1jnY7IIRQKtoV8Gnr7XIhk4mC88ONGunZE3hYt5IHUG4BE/6+JiTBjjEWQLBeWnZB8hGpppkufiVw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@stdlib/regexp-eol",
@@ -11304,7 +11304,7 @@
           "licence": "MIT",
           "integrity": "sha512-iETxpjK6YoRWJG5o6hXLwvjYAoW+FEZn9os0PD/b6AP6xQwsa/Y7lCVgIixBbUPMfhu+i2LtdeAqVTgGlQarfA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "re2",
@@ -11322,7 +11322,7 @@
           "licence": "MIT",
           "integrity": "sha512-wK/RrUO/UsfxKa/Flhu2583n2Om38w4Ds5uh4nMedIX/+wL1uL9FH8vgK9YDlsO4jNkp5LbjTp5XDnQTd1VYPg==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "@stdlib/regexp-regexp",
@@ -11445,7 +11445,7 @@
           "licence": "MIT",
           "integrity": "sha512-Z/5ochRUyD5TkJgFq+66ajKePlj6KzpSLfDO2lOLOLu7E82xAjNux0m8mx1DAXBj5ECHiRCBWoqL25b4lkwcgw==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "is-regexp",
@@ -11454,7 +11454,7 @@
           "licence": "MIT",
           "integrity": "sha512-rbku49cWloU5bSMI+zaRaXdQHXnthP6DZ/vLnfdSKyL4zUzuWnomtOEiZZOd+ioQ+avFo/qau3KPTc7Fjy1uPA==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         },
         {
           "name": "clean-regexp",
@@ -11514,9 +11514,10 @@
           "licence": "MIT",
           "integrity": "sha512-KF9XxmUQJ2DIlMj3TqNqY1AWvyvTuIuq11CuuekxyaYMiFuMKGgQrePYMX5bXKLhLG3sDI4CsGAYHPaT7VV7+g==",
           "taken": false,
-          "why": "qualifies, fewer dependents than the 2 taken"
+          "why": "qualifies, fewer dependents than the 4 taken"
         }
       ]
     }
-  ]
+  ],
+  "widened": "from the draw of 2026-12-21, by its recorded results"
 }
