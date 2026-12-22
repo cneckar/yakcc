@@ -358,5 +358,40 @@ export function inlineSingleUse(code: string): string {
     if (edits.length === 0) break;
     for (const e of edits) text = text.slice(0, e.pos) + e.text + text.slice(e.end);
   }
+  return elseIfChains(project, text);
+}
+
+/**
+ * An `else` whose block is one `if` statement and nothing else, written `else if` (#2348): the
+ * same statement, which lifts to the same graph. The inner statement's lines move out one level.
+ */
+function elseIfChains(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const edits: { pos: number; end: number; text: string }[] = [];
+    let last = -1;
+    file.forEachDescendant((n) => {
+      if (!Node.isIfStatement(n)) return;
+      const block = n.getElseStatement();
+      if (block === undefined || !Node.isBlock(block) || block.getStart() < last) return;
+      const [only, ...rest] = block.getStatements();
+      if (only === undefined || rest.length > 0 || !Node.isIfStatement(only)) return;
+      // Nothing but the statement in the block: no comment to lose.
+      const inside = text.slice(block.getStart() + 1, block.getEnd() - 1);
+      if (inside.trim() !== only.getText()) return;
+      const lines = only.getText().split("\n");
+      if (lines.slice(1).some((l) => l.length > 0 && !l.startsWith("  "))) return;
+      edits.push({
+        pos: block.getStart(),
+        end: block.getEnd(),
+        text: [lines[0], ...lines.slice(1).map((l) => l.slice(2))].join("\n"),
+      });
+      last = block.getEnd();
+    });
+    if (edits.length === 0) break;
+    for (const e of edits.sort((a, b) => b.pos - a.pos))
+      text = text.slice(0, e.pos) + e.text + text.slice(e.end);
+  }
   return text;
 }

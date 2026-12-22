@@ -41,6 +41,32 @@ describe("single-use values written where they are used (#2348)", () => {
     });
   }
 
+  it("writes a regular expression of literal strings as its literal, and a chain of ifs as else if", () => {
+    const source = [
+      "export function f(s, n) {",
+      "  const a = /\\B(?=(\\d{3})+(?!\\d))/g; const b = /a\\/b/i; const c = new RegExp('');",
+      "  const out = [];",
+      "  if (n === 1) { out.push(s.replace(a, ',')); } else if (n === 2) { out.push(b.test(s)); } else if (n === 3) { out.push(c.source); } else { out.push(/[/]/.test(s)); }",
+      "  return out;",
+      "}",
+    ].join("\n");
+    const g = liftAtom(source);
+    const code = inlined(source);
+    expect(code).toContain("/\\B(?=(\\d{3})+(?!\\d))/g");
+    expect(code).toContain("/a\\/b/i");
+    expect(code).toContain('new RegExp("")');
+    expect(code).not.toMatch(/else \{\s*if/);
+    expect(code.match(/\} else if \(/g)).toHaveLength(2);
+    expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+    for (const args of [
+      ["1234567", 1],
+      ["xA/By", 2],
+      ["z", 3],
+      ["/", 4],
+    ])
+      expect(run(code, args), code).toEqual(runSource(source, args));
+  });
+
   it("writes a conditional the source wrote with a call in an arm as one, the call still lazy", () => {
     // email-addresses' `stripPlusTag`: `i < 0 ? s : s.slice(0, i)`, once an if with an empty branch.
     const source =

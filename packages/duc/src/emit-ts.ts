@@ -888,6 +888,8 @@ function emitFunction(
     // A literal is written bare; the one place a number needs parentheses, a member read of it
     // (`(2).toFixed`), adds them there.
     if (p.kind === "literal-source") return expr;
+    // A regular expression written as its literal is a literal too.
+    if (label === "NewExpression" && regexLiteral(p) !== undefined) return expr;
     return label === "..." || label.startsWith("OmittedExpression#") || isMemberRead(label)
       ? expr
       : `(${expr})`;
@@ -919,6 +921,38 @@ function emitFunction(
       JSON.parse(text) as string,
       asModule && prefix === "" && node.region === undefined,
     );
+  };
+
+  /**
+   * `new RegExp("<source>", "<flags>")` of the language's `RegExp` and literal strings, as the
+   * literal that makes it (`/<source>/<flags>`), which lifts to the same: where the pattern is its
+   * own `source` (no `/` or line break to escape) and the flags are valid.
+   */
+  const regexLiteral = (node: DucNode): string | undefined => {
+    const callee = producer.get(node.inputs[0] as ValueId);
+    if (
+      callee?.kind !== "diamond-source" ||
+      (callee.diamond?.reason !== "free-identifier" &&
+        callee.diamond?.reason !== "platform-primitive") ||
+      callee.diamond.symbol !== "RegExp" ||
+      node.inputs.length < 2 ||
+      node.inputs.length > 3
+    )
+      return undefined;
+    const strings = node.inputs.slice(1).map((v) => {
+      const p = producer.get(v);
+      if (p?.kind !== "literal-source" || !/^"/.test(p.label ?? "")) return undefined;
+      return JSON.parse(p.label as string) as string;
+    });
+    const [source, flags = ""] = strings;
+    if (source === undefined || strings.includes(undefined)) return undefined;
+    try {
+      if (new RegExp(source, flags).source !== source || !/^[dgimsuvy]*$/.test(flags))
+        return undefined;
+    } catch {
+      return undefined;
+    }
+    return `/${source}/${flags}`;
   };
 
   /** An operation, literal or select, as an expression. */
@@ -1010,7 +1044,7 @@ function emitFunction(
         .slice(1)
         .map((v) => ref(v))
         .join(", ");
-      if (label === "NewExpression") return `new ${callee}(${args})`;
+      if (label === "NewExpression") return regexLiteral(node) ?? `new ${callee}(${args})`;
       return label === "CallExpression?." ? `${callee}?.(${args})` : `${callee}(${args})`;
     }
     if (label === "ArrayLiteral") return `[${ins.map((v) => ref(v)).join(", ")}]`;
