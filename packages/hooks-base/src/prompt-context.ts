@@ -55,18 +55,83 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
     return undefined;
   }
   if (found.length === 0) return undefined;
-  const cards = found
-    .slice(0, PROMPT_CANDIDATES)
-    .map(
-      (c, i) =>
-        `${i + 1}. ${c.id}\n${c.module}\nfetch: yakcc_get_module({ id: ${JSON.stringify(c.id)}, into: "<your file>", append: "<your code that calls it>" })`,
-    )
-    .join("\n\n");
-  return [
-    `${PROMPT_CONTEXT_MARKER}; a search by its words need not be repeated.`,
-    "",
-    cards,
-    "",
-    'Use the one that does what is asked, whatever its size: fetch it with yakcc_get_module and call it rather than writing that code. It is the published package\'s own code. Its fetch line writes the whole module into your file, every file it needs included and no imports, then your code that calls it (append): the file is then complete. These were found from the words of your request. If none of them does what is asked, or you cannot tell, do not write the code yet: first search the library by need-spec, yakcc_find_modules({ spec: { need, examples, postconditions } }), which runs every candidate on example calls from the task and names the one to use (DEC-NEED-SPEC-001). The edit hook holds a write made before that search. If the search decides none does, write the code yourself, starting it with the comment "// yakcc: NONE <the reason>" (DEC-HOOK-REUSE-GATE-001).',
-  ].join("\n");
+  const head = `${PROMPT_CONTEXT_MARKER}; a search by its words need not be repeated.`;
+  const tail =
+    'Use the one that does what is asked, whatever its size: its fetch line writes the whole module into your file, every file it needs and no imports, then your code that calls it (append). If none does, or you cannot tell, call yakcc_lookup({ need, examples }) once before writing; the edit hook holds a write made before it. If it decides none, write the code starting with "// yakcc: NONE <the reason>" (DEC-HOOK-REUSE-GATE-001).';
+  // The cap (#2347): the whole context stays within PROMPT_CONTEXT_MAX_CHARS. A card keeps what
+  // decides a pick, its name, its description and the cases it handles (isTaxID's "cases: bg-BG
+  // cs-CZ de-DE …"), and drops its structure lines first; a candidate that no longer fits is left
+  // out. With the cases cut, B16's national-ID sessions stopped fetching isTaxID (phase9b-noskip).
+  let room = PROMPT_CONTEXT_MAX_CHARS - head.length - tail.length - 4;
+  const shown = found.slice(0, PROMPT_CANDIDATES);
+  const fetchOf = (id: string) =>
+    `fetch: yakcc_get_module({ id: ${JSON.stringify(id)}, into: "<your file>", append: "<your code>" })`;
+  // What each card needs uncut; room left by a short card goes to the longer ones.
+  const need = shown.map((c) => pickCard(c.module, Number.MAX_SAFE_INTEGER).length);
+  const cards: string[] = [];
+  for (const [i, c] of shown.entries()) {
+    const fetch = fetchOf(c.id);
+    const fixed = `${i + 1}. \n`.length + fetch.length + 2;
+    if (room - fixed < PROMPT_CARD_MIN_CHARS) break;
+    const later = shown
+      .slice(i + 1)
+      .reduce((n, d, j) => n + Math.min(need[i + 1 + j] ?? 0, PROMPT_CARD_MIN_CHARS * 2) + fetchOf(d.id).length + 6, 0);
+    const body = pickCard(c.module, Math.max(PROMPT_CARD_MIN_CHARS, room - fixed - later));
+    const card = `${i + 1}. ${body}\n${fetch}`;
+    room -= card.length + 2;
+    cards.push(card);
+  }
+  if (cards.length === 0) return undefined;
+  return [head, "", cards.join("\n\n"), "", tail].join("\n");
+}
+
+/**
+ * The context's length cap (#2347): about 400 tokens at four characters a token, the bar's
+ * "≤ 400 tokens on the first message". Cards are code-like and tokenize denser, so a margin.
+ */
+export const PROMPT_CONTEXT_MAX_CHARS = 1500;
+
+/** A card is not cut shorter than this; a candidate that would be is left out. */
+const PROMPT_CARD_MIN_CHARS = 120;
+
+/** A card's lines kept under the cap, in this order of need: what it is, then what it handles. */
+const CARD_KEPT = /^cases:/;
+
+/**
+ * A module card within `max` characters: its first line (name and signature), its "cases:" line
+ * if it has one, and its description, cut to what is left. Structure lines (calls, closure, host
+ * APIs, loops, about, licence) go first: they help pick less than what the module handles.
+ */
+export function pickCard(text: string, max: number): string {
+  const lines = text.trim().split("\n");
+  const name = lines[0] ?? "";
+  const description = lines[1] ?? "";
+  const kept = lines.slice(2).filter((l) => CARD_KEPT.test(l));
+  const whole = [name, description, ...kept].filter(Boolean).join("\n");
+  if (whole.length <= max) return whole;
+  if (name.length + 1 >= max) return cutCard(name, max);
+  // The description, up to a third of what is left (at least a line's start), then the cases.
+  let left = max - name.length - 1;
+  const parts = [name];
+  if (description) {
+    const d = cutCard(description, Math.min(description.length, Math.max(80, Math.floor(left / 3))));
+    parts.push(d);
+    left -= d.length + 1;
+  }
+  for (const k of kept) {
+    if (left < 20) break;
+    const cut = cutCard(k, left);
+    parts.push(cut);
+    left -= cut.length + 1;
+  }
+  return parts.join("\n");
+}
+
+/** A module card cut to `max` characters at a line end where it can be, marked when cut. */
+export function cutCard(text: string, max: number): string {
+  const t = text.trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const nl = cut.lastIndexOf("\n");
+  return `${(nl > max / 2 ? cut.slice(0, nl) : cut).trimEnd()}…`;
 }

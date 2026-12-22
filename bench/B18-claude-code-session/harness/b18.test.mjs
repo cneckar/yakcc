@@ -160,6 +160,40 @@ describe("B18", () => {
     ]);
   });
 
+  it("reads yakcc_lookup's text decisions and counts writes made with the skip (#2347)", () => {
+    const ev = (content, type = "assistant") => ({ type, message: { content: [content] } });
+    const lines = [
+      ev({ type: "tool_use", id: "l", name: "mcp__yakcc__yakcc_lookup", input: { need: "x" } }),
+      ev(
+        {
+          type: "tool_result",
+          tool_use_id: "l",
+          content: [
+            { type: "text", text: "Decision — reuse v@1/a.js#a: it passes 2 of 2.\nFetch it: …" },
+          ],
+        },
+        "user",
+      ),
+      ev({ type: "tool_use", id: "m", name: "mcp__yakcc__yakcc_lookup", input: { need: "y" } }),
+      ev(
+        { type: "tool_result", tool_use_id: "m", content: "Decision — none: nothing fits." },
+        "user",
+      ),
+      ev({
+        type: "tool_use",
+        id: "w",
+        name: "Write",
+        input: { content: "// yakcc: skip glue\nx" },
+      }),
+      ev({ type: "tool_use", id: "v", name: "Write", input: { content: "y" } }),
+      { type: "result", subtype: "success" },
+    ];
+    const s = readStream(lines.map((l) => JSON.stringify(l)).join("\n"));
+    assert.deepEqual(s.decisions, [{ decision: "reuse", id: "v@1/a.js#a" }, { decision: "none" }]);
+    assert.equal(s.searched, true);
+    assert.equal(s.skipped, 1);
+  });
+
   it("summarizes dollars per passing session", () => {
     const row = (arm, pass, dollars) => ({
       arm,

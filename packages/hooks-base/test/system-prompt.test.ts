@@ -62,60 +62,55 @@ describe("system-prompt file", () => {
 // Test: D4 revision 2 — the rules the benchmarks support
 // ---------------------------------------------------------------------------
 
-describe("D4 revision 2: route by size, search at module size, decide by running (#1569)", () => {
-  it("routes first: write code of about 15 lines or fewer at once, with no lookup", () => {
-    expect(promptText).toMatch(/15 lines/);
-    expect(promptText).toMatch(/write it now/i);
-    expect(promptText).toMatch(/Do not call any yakcc tool for it/);
+describe("D4 revision 9: the rules cut to routing (#2347)", () => {
+  // What a model reads: the decision records in HTML comments are left out (#1569).
+  const live = promptText.replace(/<!--[\s\S]*?-->/g, "");
+
+  it("is about 400 tokens: under 1,600 characters a model reads (the bar's overhead is 2,500)", () => {
+    expect(live.trim().length).toBeLessThan(1600);
   });
 
-  it("revision 3: writes what it knows from memory, searches what it would have to work out", () => {
-    expect(promptText).toMatch(/^# Revision: 8 .*Revision 3 \(#1569\)/m);
-    expect(promptText).toMatch(/an algorithm you can write from memory/);
-    expect(promptText).toMatch(/When unsure, write it\./);
+  it("uses a shown module that does what is asked, whatever its size, by fetching it", () => {
+    expect(live).toMatch(/yakcc modules listed and one does what is asked/);
+    expect(live).toMatch(/yakcc_get_module\(\{ id, into, append \}\)/);
+    expect(live).toMatch(/whatever its size/);
+    expect(live).toMatch(/Do not copy it by hand/);
   });
 
-  it("revision 3: a `none` decision may still be a component, wrapped with a conversion", () => {
-    expect(promptText).toMatch(/does the heavy lifting with other inputs or outputs/);
-    expect(promptText).toMatch(/PICK it and write the conversion around it/);
+  it("routes by size: a generic function over about 15 lines is looked up once, with examples", () => {
+    expect(live).toMatch(/more than about 15 lines/);
+    expect(live).toMatch(/call\s+`yakcc_lookup` once/);
+    expect(live).toMatch(/two example calls taken from the task/);
+    expect(live).toMatch(/`reuse` → fetch it/);
+    expect(live).toMatch(/`none` → write it,\s+starting with\s+`\/\/ yakcc: NONE <the reason>`/);
+    expect(live).toMatch(/Do not search again with a broader query/);
   });
 
-  it("names the capability with no code, and searches whole modules with examples", () => {
-    expect(promptText).toMatch(/one or two sentences/);
-    expect(promptText).toMatch(/yakcc_find_modules\(\{ need: .*examples/);
-    expect(promptText).toMatch(/returns: value/);
-    expect(promptText).toMatch(/throws: true/);
+  it("builds on a fetched module: glue around it, tested with the task's examples, not a rewrite (#2347)", () => {
+    expect(live).toMatch(/A fetched module is your base: write the glue around it/);
+    expect(live).toMatch(/test that code with the task's examples/);
+    expect(live).toMatch(/fix\s+the glue, not the module\. Do not rewrite it\./);
   });
 
-  it("makes PICK or NONE a required step before writing, and forbids widening a query", () => {
-    expect(promptText).toMatch(/PICK <n>/);
-    expect(promptText).toMatch(/`NONE`/);
-    expect(promptText).toMatch(/You MUST give this answer before writing the code/);
-    expect(promptText).toMatch(/do not search again with\s+a broader query/);
+  it("writes small code and the project's own logic at once, and offers no bypass of the gate", () => {
+    expect(live).toMatch(/write it now, with no yakcc call/);
+    expect(live).not.toMatch(/When unsure, write/);
+    expect(live).toMatch(/If the edit hook\s+holds a write, make the call it names\./);
+    expect(live).toMatch(/name the standard in the need/);
+    // #2347: B16 sessions wrote the national-ID checks under "// yakcc: skip" instead of fetching.
+    expect(live).not.toMatch(/yakcc: skip/);
   });
 
-  it("decides by running the examples, never by score", () => {
-    expect(promptText).toMatch(/Decide by running, not by score/);
-    for (const decision of ["reuse", "ambiguous", "none", "unverified"])
-      expect(promptText).toContain(`\`${decision}\``);
-    expect(promptText).toMatch(
-      /You MUST NOT reuse as a drop-in a candidate that fails one of your examples/,
-    );
-    expect(promptText).toMatch(/A retrieval score is not a decision/);
+  it("names only the lookup and the fetch, the compact surface's tools", () => {
+    const tools = new Set(live.match(/yakcc_[a-z_]+/g));
+    expect([...tools].sort()).toEqual(["yakcc_get_module", "yakcc_lookup"]);
   });
 
   it("has no score bands, no auto-accept on a score, and no zoom-in rule", () => {
-    // Outside the decision records kept in HTML comments, which state the history.
-    const live = promptText.replace(/<!--[\s\S]*?-->/g, "");
     expect(live).not.toMatch(/0\.85|0\.70|0\.50/);
     expect(live).not.toMatch(/auto_accept|auto-accept/);
     expect(live).not.toMatch(/[Zz]oom in|zoom out/);
     expect(live).not.toMatch(/MUST query `yakcc_resolve` before writing ANY code/);
-  });
-
-  it("keeps yakcc_resolve for a single function, reused only on its contract", () => {
-    expect(promptText).toMatch(/`yakcc_resolve` searches single functions/);
-    expect(promptText).toMatch(/orders candidates; it does not decide/);
   });
 });
 
@@ -226,40 +221,22 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revisions 8, 7, 6, 5 and 4", () => {
-    expect(promptText.startsWith("# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/# Revision: 8 \(#1854 H4\)/);
-    expect(promptText).toMatch(/Revision 7 \(#1854 H4\)/);
-    expect(promptText).toMatch(/Revision 6 \(#1854\)/);
-    expect(promptText).toMatch(/Revision 5 \(#1822\)/);
-    expect(promptText).toMatch(/Revision 4 \(#1705\)/);
+  it("begins with the D4 authority comment and names revisions 9 back to 3", () => {
+    expect(promptText.startsWith("<!--\n# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
+    expect(promptText).toMatch(/^# Revision: 9 \(#2347\)/m);
+    for (const r of [
+      /Revision 8 \(#1854 H4\)/,
+      /Revision 7 \(#1854 H4\)/,
+      /Revision 6 \(#1854\)/,
+      /Revision 5 \(#1822\)/,
+      /Revision 4 \(#1705\)/,
+      /Revision 3 \(#1569\)/,
+    ])
+      expect(promptText).toMatch(r);
   });
 
-  it("revision 5: a shown module that does what is asked is used at any size, before the size rule", () => {
-    expect(promptText).toMatch(/a module that does what is asked is used, whatever its size/);
-    expect(promptText).toMatch(
-      /yakcc_get_module\(\{ id, into: "<your file>", append: "<your code that calls it>" \}\)/,
-    );
-    expect(promptText).toMatch(/`\/\/ yakcc: NONE <the reason>`/);
-    expect(promptText.indexOf("## Modules shown with the request")).toBeLessThan(
-      promptText.indexOf("## Route first"),
-    );
-  });
-
-  it("revision 6: when the shown modules do not settle it, search by need-spec", () => {
-    expect(promptText).toMatch(
-      /yakcc_find_modules\(\{ spec: \{ need, examples, postconditions \} \}\)/,
-    );
-    expect(promptText).toMatch(/`returns` only where you\s+are certain of the value/);
-    expect(promptText).toMatch(/a NONE said without a spec search is held too/);
-    // NONE only after a spec search: the shown modules came from the words of the request.
-    expect(promptText).toMatch(/If the spec search decides none does it, write the code yourself/);
-  });
-
-  it("revision 4: composition and atom emission are fetched with yakcc_emission_guide", () => {
-    expect(promptText).toMatch(/Call `yakcc_emission_guide` once in a session/);
+  it("revision 4: composition and atom emission are in the guide yakcc_emission_guide returns", () => {
     expect(promptText).not.toMatch(/## LLM atom-triplet emission format/);
-    expect(promptText).not.toMatch(/### Section B/);
     expect(guideText).toMatch(/## LLM atom-triplet emission format/);
   });
 

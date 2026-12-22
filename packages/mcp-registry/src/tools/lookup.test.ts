@@ -2,7 +2,7 @@
 import { parseModuleIndex } from "@yakcc/discovery-search";
 import { describe, expect, it } from "vitest";
 import type { HttpClient } from "../http-client.js";
-import { card, makeLookupTool, reachLabel, testsLabel } from "./lookup.js";
+import { card, makeLookupTool, nearMissLine, reachLabel, testsLabel } from "./lookup.js";
 import type { ModuleToolDeps } from "./modules.js";
 
 const http = {} as HttpClient;
@@ -175,3 +175,23 @@ describe("cards", () => {
     expect(c.split("\n").length).toBeLessThanOrEqual(4);
   });
 });
+
+describe("nearMissLine (#2347)", () => {
+  it("names a first candidate that misses one check of three or more, and nothing else", () => {
+    const run = (passed: number, total: number) => ({ executable: true as const, passed, total });
+    expect(nearMissLine({ id: "semver#minVersion", examples: run(3, 4) })).toMatch(
+      /^The closest, semver#minVersion, reproduces 3 of 4\. If the one it misses .*fetch it and do that\. Otherwise w$/,
+    );
+    expect(
+      nearMissLine({
+        id: "semver#minVersion",
+        examples: run(3, 4),
+        got: [{ args: '["junk"]', expected: "null", throws: "TypeError: Invalid" }],
+      }),
+    ).toContain('On ["junk"] you expected null; it throws TypeError: Invalid. If your expected value is the wrong one, fetch it.');
+    expect(nearMissLine({ id: "a", examples: run(1, 2) })).toBe("");
+    expect(nearMissLine({ id: "a", examples: run(2, 4) })).toBe("");
+    expect(nearMissLine(undefined)).toBe("");
+  });
+});
+

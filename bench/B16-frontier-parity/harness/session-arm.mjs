@@ -16,7 +16,7 @@
 // stopped run resumes. Analyze with B16_PRIMARY=G-haiku harness/analyze.mjs --run phase1-scratch
 // --run phase2 --run phase3-session.
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,10 +103,42 @@ let spent = [...done.values()].reduce((s, r) => s + (r.dollars ?? 0), 0);
 const todo = plan.filter((p) => !done.has(`${p.task.id}|${p.seed}`));
 console.log(`${todo.length} of ${plan.length} sessions to run; $${spent.toFixed(3)} spent so far`);
 
+/** The yakcc calls of one session's stream-json, appended to the run's calls.jsonl. */
+function keepCalls(stream, taskId, seed) {
+  const uses = new Map();
+  const calls = [];
+  for (const line of String(stream).split("\n")) {
+    let m;
+    try {
+      m = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    for (const b of m?.message?.content ?? []) {
+      if (b.type === "tool_use" && String(b.name).startsWith("mcp__yakcc__")) uses.set(b.id, b);
+      if (b.type === "tool_result" && uses.has(b.tool_use_id)) {
+        const u = uses.get(b.tool_use_id);
+        const text = Array.isArray(b.content)
+          ? b.content.map((c) => c.text ?? "").join("")
+          : String(b.content ?? "");
+        calls.push({ tool: u.name.slice("mcp__yakcc__".length), input: u.input, answer: text.slice(0, 4000) });
+      }
+    }
+  }
+  appendFileSync(join(dirname(out), "calls.jsonl"), `${JSON.stringify({ task: taskId, seed, calls })}\n`);
+}
+
 async function session({ seed, task }) {
   const dir = mkdtempSync(join(tmpdir(), `b16g-${task.id}-`));
   try {
     const { mcpConfig } = setupProject({ dir, arm: "yakcc", shim, registry, moduleIndexCache });
+    // B16_RULES=<file> (#2347): an A/B of the rules alone. The prompt init installed is replaced
+    // by this file, as init writes it (HTML comments out, no run of blank lines).
+    if (process.env.B16_RULES)
+      writeFileSync(
+        join(dir, ".yakcc", "discovery-prompt.md"),
+        `${readFileSync(process.env.B16_RULES, "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n").trim()}\n`,
+      );
     const t0 = Date.now();
     const r = await run(
       "claude",
@@ -114,6 +146,9 @@ async function session({ seed, task }) {
       { cwd: dir },
     );
     const s = readStream(r.out);
+    // B16_KEEP_CALLS (#2347): each yakcc tool call's input and answer, beside the rows, to read
+    // what a lookup was asked and what it said.
+    if (process.env.B16_KEEP_CALLS) keepCalls(r.out, task.id, seed);
     const file = join(dir, SOLUTION_FILE);
     const code = existsSync(file) ? readFileSync(file, "utf8") : null;
     const score =
@@ -137,11 +172,14 @@ async function session({ seed, task }) {
       mcp: s.mcp,
       yakccCalls: s.yakccCalls,
       searched: s.searched,
+      skipped: s.skipped,
       fetched: s.fetched,
       decisions: s.decisions,
       // The experiment arm the sessions ran under (#2129): YAKCC_ARM, inherited by Claude Code
       // and the MCP server; null is the project's own, which `init --airgapped` leaves unset.
       yakccArm: process.env.YAKCC_ARM || null,
+      rules: process.env.B16_RULES ? process.env.B16_RULES.split("/").pop() : null,
+      tools: process.env.YAKCC_MCP_TOOLS || null,
       shown: s.shown,
       hookFailures: s.hookFailures,
       toolNames: s.toolNames,

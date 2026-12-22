@@ -52,7 +52,7 @@ describe("yakcc hook-prompt (#1705)", () => {
     const o = JSON.parse(r.out.join(""));
     expect(o.hookSpecificOutput.hookEventName).toBe("UserPromptSubmit");
     expect(o.hookSpecificOutput.additionalContext).toContain(
-      "1. uuid/md5.js#md5\nuuid › md5(bytes)",
+      '1. uuid › md5(bytes)\nfetch: yakcc_get_module({ id: "uuid/md5.js#md5"',
     );
     expect(r.builds).toEqual([]);
   });

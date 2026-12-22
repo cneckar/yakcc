@@ -63,7 +63,7 @@ async function initThenUninstall(project: string, home: string): Promise<void> {
     mcpServers: Record<string, unknown>;
   };
   expect(mcp.mcpServers.yakcc).toEqual(YAKCC_MCP_ENTRY);
-  expect(readFileSync(join(project, PROJECT_PROMPT_PATH), "utf-8")).toContain("yakcc_resolve");
+  expect(readFileSync(join(project, PROJECT_PROMPT_PATH), "utf-8")).toContain("yakcc_lookup");
   expect(readFileSync(join(project, "CLAUDE.md"), "utf-8")).toContain(`@${PROJECT_PROMPT_PATH}`);
   const settings = JSON.parse(readFileSync(join(project, ".claude", "settings.json"), "utf-8"));
   expect(settings["yakcc-discovery"].promptRef).toBe(PROJECT_PROMPT_PATH);

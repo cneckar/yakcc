@@ -907,7 +907,8 @@ export function bundleStored(
     .join("\n");
   const bundle = [
     `// ${name}, from ${sourceFile}: the published package's own code, bundled by yakcc with every`,
-    "// file it requires. It imports nothing.",
+    "// file it requires. It imports nothing: each `require(...)` below is this bundle's own loader over",
+    "// the files it carries, so the file runs as it is, with no install.",
     `const ${name}${t(": (...args: any[]) => any", "")} = (() => {`,
     `  const files${t(": Record<string, [Function, Record<string, string>]>", "")} = {`,
     modules,
