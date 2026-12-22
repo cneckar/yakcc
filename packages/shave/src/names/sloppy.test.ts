@@ -119,6 +119,47 @@ describe("what sloppy mode runs otherwise (#2348)", () => {
     ).toMatch(/writes/);
   });
 
+  it("an object it made is writable only where nothing could have frozen it (#2348)", () => {
+    // A module binding made and never rebound, used only through its members: the same in both modes.
+    const table = "var table = { a: {} };\nfunction put(k, v) { table[k] = v; }\n";
+    const put = "function put(k, v) { table[k] = v; }";
+    expect(sloppyReason(put, sloppyContextOf(table))).toBeUndefined();
+    // Where the module can freeze, one passed on, aliased, exported or stored may be frozen.
+    const freezing = "Object.freeze(other);\n";
+    for (const leak of [
+      "Object.freeze(table);",
+      "helper(table);",
+      "var alias = table;",
+      "module.exports = table;",
+      "var both = { table: table };",
+    ]) {
+      expect(sloppyReason(put, sloppyContextOf(`${table}${freezing}${leak}\n`)), leak).toMatch(
+        /writes a member/,
+      );
+      // The steward's rule is the module's own source: where nothing in it freezes, nothing does.
+      if (!leak.includes("freeze"))
+        expect(sloppyReason(put, sloppyContextOf(`${table}${leak}\n`)), leak).toBeUndefined();
+    }
+    // Never escaping, it stays writable even where the module freezes something else.
+    expect(sloppyReason(put, sloppyContextOf(`${table}${freezing}`))).toBeUndefined();
+    // A local filled and then returned, bare or inside what is returned: out after its writes.
+    const fr = "Object.freeze(x); ";
+    expect(sloppyReason(`function a() { ${fr}var o = {}; o.x = 1; return o; }`)).toBeUndefined();
+    expect(
+      sloppyReason(`function a() { ${fr}var o = {}; o.x = 1; return { o: o, n: 1 }; }`),
+    ).toBeUndefined();
+    // Returned while a function inside keeps it and writes it later, or passed on before a write.
+    expect(
+      sloppyReason(
+        `function a() { ${fr}var o = {}; o.x = 1; setTimeout(function () { o.y = 2; }); return o; }`,
+      ),
+    ).toMatch(/writes a member/);
+    expect(sloppyReason(`function a() { ${fr}var o = {}; f(o); o.x = 1; }`)).toMatch(
+      /writes a member/,
+    );
+    expect(sloppyReason("function a() { var o = {}; f(o); o.x = 1; }")).toBeUndefined();
+  });
+
   it("CommonJS's wrapper parameters are declared: `exports = module.exports = …` makes no global", () => {
     expect(sloppyReason("exports = module.exports = function f() {};")).toBeUndefined();
   });
