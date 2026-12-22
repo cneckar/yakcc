@@ -1568,8 +1568,17 @@ const STEPS = [
     part: 2,
     issue: 2347,
     needs: ["init"],
-    what: "Through the default (compact) surface `init` registered, a lookup with examples decides reuse and yakcc_get_module writes the module into a file that runs",
+    what: "Through the default (compact) surface `init` registered, a lookup with examples decides reuse of a shaved function and yakcc_get_module writes it into a file that runs",
     async run() {
+      // A function of this project's own, shaved first: the seed's contents are not this step's to
+      // assume (in CI a semver lookup decided unread, 25 candidates not run within the budget).
+      mkdirSync(join(project, "src-ld"), { recursive: true });
+      writeFileSync(
+        join(project, "src-ld", "days.ts"),
+        "/** The number of days in a month (1-12) of a Gregorian year. */\nexport function daysInMonth(year: number, month: number): number {\n  if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;\n  return [4, 6, 9, 11].includes(month) ? 30 : 31;\n}\n",
+      );
+      const shaved = yakcc(["shave", "src-ld/days.ts", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
       // The surface a user gets: .mcp.json's server as written, no YAKCC_MCP_TOOLS (steward, #2347).
       const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
       if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
@@ -1584,11 +1593,12 @@ const STEPS = [
                 {
                   name: "yakcc_lookup",
                   arguments: {
-                    need: "Compare two semantic version strings and return -1, 0 or 1.",
+                    need: "The number of days in a month (1-12) of a given Gregorian year, with leap years.",
                     examples: [
-                      { args: ["1.2.3", "1.2.4"], returns: -1 },
-                      { args: ["2.0.0", "2.0.0"], returns: 0 },
-                      { args: ["1.10.0", "1.9.0"], returns: 1 },
+                      { args: [2024, 2], returns: 29 },
+                      { args: [2023, 2], returns: 28 },
+                      { args: [2023, 4], returns: 30 },
+                      { args: [2023, 12], returns: 31 },
                     ],
                   },
                 },
@@ -1615,7 +1625,7 @@ const STEPS = [
                   arguments: {
                     id,
                     into: "lookup-decides.mjs",
-                    append: `console.log(${name}("1.10.0", "1.9.0"), ${name}("0.9.9", "1.0.0"));`,
+                    append: `console.log(${name}(2000, 2), ${name}(1900, 2));`,
                   },
                 },
                 240_000,
@@ -1625,11 +1635,11 @@ const STEPS = [
           return { answer, id, got, warm };
         });
         if (r.id === undefined)
-          return { ok: false, detail: `${r.warm ? "warm: " : ""}${r.answer.split("\n")[0].slice(0, 200)}` };
+          return { ok: false, detail: `${r.warm ? "warm: " : ""}${r.answer.split("\n").slice(0, 4).join(" ⏎ ").slice(0, 400)}` };
         if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
         const ran = run(process.execPath, [file]);
         return {
-          ok: ran.code === 0 && ran.out.trim() === "1 -1",
+          ok: ran.code === 0 && ran.out.trim() === "29 28",
           detail: `reuse ${r.id}${r.warm ? " (second lookup, warm)" : ""}; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
         };
       } catch (e) {
