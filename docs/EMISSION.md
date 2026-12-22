@@ -217,6 +217,12 @@ What works today:
   holding a function or reading `arguments`, more arguments than parameters, or a parameter that is
   not a plain name is refused (#2348, `NAMES_VERSION` 9). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
   the binding of its value, `const compareSync = function …`, unless it reads its own `this`.
+  TypeScript's inline helper (`var __importDefault = (this && this.__importDefault) || function …`,
+  and `__awaiter`, `__generator`, `__assign`) is a root by its name, lifted as `var __importDefault
+  = function …`, where nothing before it in the module may have written its exports, so `this.__x`
+  is certainly undefined. This holds for CommonJS's fresh `exports` (a name of `Object.prototype` is
+  refused) and for an ES module's undefined `this`. A helper whose right side is not a function
+  (`__extends`' immediately called function) stays unnamed (#2348, `NAMES_VERSION` 11).
   `collectClosure`
   reads the records (#1651): each `require` a module atom makes resolves, through its record, to
   the module the record names, which joins the closure as a module of its own. TypeScript emits each
