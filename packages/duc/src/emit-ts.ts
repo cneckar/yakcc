@@ -1468,9 +1468,16 @@ function emitFunction(
     needsMemo.set(node.id, out);
     return out;
   };
-  /** A node ordered among the heap operations: its place is structure (#1285). */
+  /**
+   * A node ordered among the heap operations: its place is structure (#1285). Also one a later
+   * operation is ordered after: an arm of a short circuit written inline (`a && v * 3` converts `v`,
+   * which may run code a later read must follow, #2398).
+   */
+  const orderedUpon = new Set<ValueId>([...after.values()].flat());
   const heapOrdered = (n: DucNode): boolean =>
-    isHeapLabel(n.label ?? "") || (after.get(n.id)?.length ?? 0) > 0;
+    isHeapLabel(n.label ?? "") ||
+    (after.get(n.id)?.length ?? 0) > 0 ||
+    n.outputs.some((v) => orderedUpon.has(v));
   /**
    * The values of the heap-ordered inline nodes a node writes (a spread), through the inline nodes
    * it writes: a statement ordered after one of them comes after the statement that writes it.
