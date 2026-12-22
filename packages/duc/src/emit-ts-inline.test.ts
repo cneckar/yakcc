@@ -94,6 +94,39 @@ describe("single-use values written where they are used (#2348)", () => {
     }
   });
 
+  it("writes a function used once where it is used, without `(0, ..)` where nothing names it", () => {
+    const source = [
+      "export function f(xs, o) {",
+      "  o.n = 1;",
+      "  const ys = xs.map(function (x) { return x + o.n; });",
+      "  o.cb = (y) => y * 2;",
+      "  return { ys, kept: (0, () => 3), list: [(z) => z] };",
+      "}",
+    ].join("\n");
+    const g = liftAtom(source);
+    const code = inlined(source);
+    // The argument, the member's value and the array's element are written bare; the object's
+    // entry would name it, so it keeps `(0, ..)`.
+    expect(code).toMatch(/\.map\(function \(/);
+    expect(code).toMatch(/\.cb = \(/);
+    expect(code).toMatch(/\[\([$\w]+\) => \{/);
+    expect(code.match(/\(0, /g)).toHaveLength(1);
+    expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+    const outcome = (call: (args: readonly unknown[]) => unknown): unknown => {
+      const o: { n?: number; cb?: (y: number) => number } = {};
+      const r = call([[1, 2], o]) as {
+        ys: number[];
+        kept: () => number;
+        list: ((z: number) => number)[];
+      };
+      return [r.ys, r.kept(), r.kept.name, r.list[0]?.(5), r.list[0]?.name, o.cb?.(4), o.cb?.name];
+    };
+    expect(
+      outcome((a) => run(code, a)),
+      code,
+    ).toEqual(outcome((a) => runSource(source, a)));
+  });
+
   it("writes a conditional with an object or array literal in an arm as one, with no empty branch", () => {
     // email-addresses' split: `i < 0 ? null : { local: s.slice(0, i), domain: s.slice(i + 1) }`.
     const source =

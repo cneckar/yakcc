@@ -180,6 +180,24 @@ const isFunctionValue = (e: Node): boolean =>
   (Node.isParenthesizedExpression(e) && isFunctionValue(e.getExpression())) ||
   (Node.isBinaryExpression(e) && e.getOperatorToken().getKind() === ts.SyntaxKind.CommaToken);
 
+/**
+ * An arrow or function expression, bare or kept nameless by `(0, f)`: the function itself, which
+ * evaluates nothing as it is made. Undefined for anything else.
+ */
+function anonymousFunction(e: Node): Node | undefined {
+  if (Node.isArrowFunction(e) || Node.isFunctionExpression(e)) return e;
+  if (Node.isParenthesizedExpression(e)) return anonymousFunction(e.getExpression());
+  if (
+    Node.isBinaryExpression(e) &&
+    e.getOperatorToken().getKind() === ts.SyntaxKind.CommaToken &&
+    Node.isNumericLiteral(e.getLeft())
+  ) {
+    const right = e.getRight();
+    return Node.isArrowFunction(right) || Node.isFunctionExpression(right) ? right : undefined;
+  }
+  return undefined;
+}
+
 const isMemberRead = (e: Node): boolean =>
   Node.isPropertyAccessExpression(e) ||
   Node.isElementAccessExpression(e) ||
@@ -197,6 +215,27 @@ function replacement(ref: Node, e: Node): string | undefined {
   const asArgument =
     (Node.isCallExpression(parent) || Node.isNewExpression(parent)) &&
     (parent.getArguments() as Node[]).includes(ref);
+  // Where a function is not named by where it is written: an argument, a return, an array's
+  // element, an arm of `?:`, `||`, `&&` or `??`, the value assigned to a member (`o.p = ..`; a
+  // name, `x = ..`, names it).
+  const unnamed =
+    asArgument ||
+    (Node.isReturnStatement(parent) && parent.getExpression() === ref) ||
+    Node.isArrayLiteralExpression(parent) ||
+    Node.isConditionalExpression(parent) ||
+    (Node.isBinaryExpression(parent) &&
+      [
+        ts.SyntaxKind.BarBarToken,
+        ts.SyntaxKind.AmpersandAmpersandToken,
+        ts.SyntaxKind.QuestionQuestionToken,
+      ].includes(parent.getOperatorToken().getKind())) ||
+    (Node.isBinaryExpression(parent) &&
+      parent.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+      parent.getRight() === ref &&
+      isMemberRead(parent.getLeft()));
+  // There `(0, (x) => ..)` is `(x) => ..`.
+  const fn = unnamed ? anonymousFunction(e) : undefined;
+  if (fn !== undefined) return fn.getText();
   if (isFunctionValue(e) && !asArgument) return undefined;
   // A shorthand property `{ $v3 }` names its key by the value's name.
   if (Node.isShorthandPropertyAssignment(parent)) return undefined;
@@ -304,10 +343,21 @@ function inlineRound(file: SourceFile): TextEdit[] {
         continue;
       const init = d.getInitializer();
       // A value made of literals alone stays a name: written in, the lifter folds it (`false && x`).
-      if (init === undefined || constant(init)) continue;
+      if (init === undefined || (anonymousFunction(init) === undefined && constant(init))) continue;
       // Declarations that evaluate nothing may stand between the value and its use.
       let j = i + 1;
       while (j + 1 < list.length && evaluatesNothing(list[j] as Node)) j++;
+      // A function made where it is used may move past any statement: making it observes nothing.
+      if (anonymousFunction(init) !== undefined) {
+        const at = (uses.get(name.getText()) ?? []).find((n) => n.getStart() >= decl.getEnd());
+        const k =
+          at === undefined
+            ? -1
+            : list.findIndex(
+                (st, n) => n > i && st.getStart() <= at.getStart() && at.getEnd() <= st.getEnd(),
+              );
+        if (k > j) j = k;
+      }
       const stmt = list[j] as Node;
       if (touched.has(stmt)) continue;
       const blockEnd = (list[list.length - 1] as Node).getEnd();
@@ -317,7 +367,10 @@ function inlineRound(file: SourceFile): TextEdit[] {
       if (refs.length !== 1) continue;
       const ref = refs[0] as Node;
       if (ref.getStart() < stmt.getStart() || ref.getEnd() > stmt.getEnd()) continue;
-      if (!evaluatedOnce(ref, stmt) || !inertBefore(ref, stmt, assigned)) continue;
+      // A function made where it is used reads nothing as it is made (it holds its names, not their
+      // values), so what is read before its use may be read before it is made.
+      if (!evaluatedOnce(ref, stmt)) continue;
+      if (anonymousFunction(init) === undefined && !inertBefore(ref, stmt, assigned)) continue;
       const written = replacement(ref, init);
       if (written === undefined) continue;
       // A write inside another this round (a closure's value written in while its body is) waits
