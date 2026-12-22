@@ -43,7 +43,7 @@ import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { fails, report, verdictOf } from "./report.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -2328,6 +2328,58 @@ const STEPS = [
           failed.length === 0
             ? `${roots.length} of ${roots.length} emit clean`
             : `fails at root ${roots.length === 0 ? 0 : roots.findIndex((r) => failed[0].startsWith(r)) + 1} of ${roots.length}: ${failed[0]}`,
+      };
+    },
+  },
+  {
+    id: "starter-pack-readable",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "Every admitted starter-pack atom, emitted as a user gets it (`yakcc emit <root> --target ts --strict`), meets the readability bars (the steward, #2348 12-22 16:36; `bench/starter-pack/readable.mjs`): its exported function is the declared signature with no `any` or `unknown`, no `$`-prefixed parameter and at most 10% `$`-prefixed locals, no empty block, `(0 as any, …)`, parenthesised literal, `new RegExp` of literals or `else { if }`, no module-replay wrapper or issue number, and a median of at most 1.5 emitted lines per source line",
+    async run() {
+      let admitted;
+      let sourceLines;
+      try {
+        admitted = JSON.parse(
+          readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+        ).roots;
+        sourceLines = new Map(
+          JSON.parse(
+            readFileSync(join(REPO, "bench", "starter-pack", "readable.json"), "utf8"),
+          ).rows.map((r) => [r.root, r.sourceLines]),
+        );
+      } catch {
+        return {
+          ok: false,
+          detail: "bench/starter-pack/admitted.json or readable.json is missing",
+        };
+      }
+      const { measure, summarize } = await import(
+        pathToFileURL(join(REPO, "bench", "starter-pack", "readable.mjs")).href
+      );
+      const require = createRequire(join(project, "package.json"));
+      const { ts } = require("ts-morph");
+      const rows = [];
+      for (const [i, a] of admitted.entries()) {
+        const name = a.root.slice(a.root.lastIndexOf("#") + 1);
+        const out = join(project, "out-readable", String(i));
+        const emitted = yakcc(["emit", a.root, "--target", "ts", "--strict", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: `${a.root}: ${tail(emitted.out, 1)}` };
+        const text = readFileSync(join(out, "closure.ts"), "utf8");
+        rows.push({
+          root: a.root,
+          ...measure(ts, text, name, a.surface?.signature),
+          sourceLines: sourceLines.get(a.root) ?? null,
+        });
+      }
+      const t = summarize(rows);
+      const missed = Object.entries(t.bars)
+        .filter(([, held]) => !held)
+        .map(([bar]) => bar);
+      return {
+        ok: missed.length === 0,
+        detail: `${t.roots} roots; declared surface ${t.surfaceDeclared}, $ params ${t.dollarParams}, files over 10% $ locals ${t.filesOverDollarLocalShare}, empty blocks ${t.emptyBlocks}, (0 as any) ${t.zeroAsAny}, (literal) ${t.parenLiterals}, new RegExp ${t.regexpCalls}, else { if } ${t.elseIf}, wrappers ${t.wrappers}, issue numbers ${t.issueNumbers}, size median ${t.sizeMedian}${missed.length > 0 ? `; bars missed: ${missed.join(", ")}` : ""}`,
       };
     },
   },

@@ -719,6 +719,65 @@ with no pure root are split by the shave of the build it runs on.
 node bench/starter-pack/declared.mjs --work bench/starter-pack/tmp
 ```
 
+## Readability (`readable.mjs` → `readable.json`)
+
+The steward's ruling of 16:36 UTC 12-22 on #2348 fixed bars for the emitted text. They come from
+reading `bytes`'s `format` and `pretty-bytes`'s `prettyBytes` from a fresh `init` (exit criterion 6
+of #1667). `readable.mjs` emits each admitted root as a user gets it (`yakcc emit <root> --target
+ts --strict`) and measures the text with TypeScript's parser.
+
+| Bar | What is counted |
+|---|---|
+| Surface | the exported function declaration has the declared signature that admitted it (`admitted.json`'s `surface`): its names, its types, its return; no `any` or `unknown` on it |
+| Names | `$`-prefixed parameters: none; `$`-prefixed locals: at most 10% of the file's locals |
+| Structure | empty blocks (not function bodies), `(0 as any, …)`, parenthesised bare literals, `new RegExp` of literal strings, `else { if … }` where the chain is `else if`: none of each |
+| Scaffolding | files with a module-replay wrapper (`module_<hash>`), issue numbers in comments outside the header: none |
+| Size | emitted code lines over the source lines of the same closure: median at most 1.5; the ten worst listed |
+
+The source side of size comes from the closure emit collects. For each module it keeps, it is the
+source declarations of the names its kept parts declare: the shallowest declaration of each name
+in the module's file, in the pinned tarball. Parts that declare nothing (module glue) are not
+counted as source. Lines are code lines, neither blank nor only a comment. A minified source
+counts few lines, so its ratio is high (`@sizucen/slugify`).
+
+The ship gate's `starter-pack-readable` step runs the same measure on the packed CLI against the
+pinned seed. It takes the source lines from `readable.json`, since the gate has no tarballs. It is
+`fail` until every bar holds.
+
+**The 105, first measured (main at fd1d0f4b, the seed pinned at 6b9eaa4b): every bar is missed.**
+
+| Bar | Measured | Bar |
+|---|---:|---:|
+| Surface: the declared signature written | 0 of 105 (81 `any`/`unknown`, 24 not a function declaration) | 105 |
+| `$`-prefixed parameters | 1,170 of 1,178 | 0 |
+| `$`-prefixed locals | 11,916 of 12,971 (91.9%); 104 files over 10% | 10% per file |
+| Empty blocks | 348 | 0 |
+| `(0 as any, …)` | 149 | 0 |
+| Parenthesised bare literals | 2,351 | 0 |
+| `new RegExp` of literals | 182 | 0 |
+| `else { if … }` | 28 | 0 |
+| Files with a module-replay wrapper | 104 of 105 | 0 |
+| Issue numbers in comments | 104 | 0 |
+| Size: emitted / source lines, median | 2.92 (24,883 / 12,917 in all) | 1.5 |
+
+The ten worst by size:
+
+| Root | Emitted | Source | Ratio |
+|---|---:|---:|---:|
+| `@sizucen/slugify/dist/slugify.js#slugify` | 188 | 10 | 18.8 |
+| `magic-bytes.js/dist/model/toHex.js#toHex` | 32 | 2 | 16 |
+| `compare-versions/lib/umd/index.js#validate` | 31 | 2 | 15.5 |
+| `compare-versions/lib/umd/index.js#validateStrict` | 22 | 2 | 11 |
+| `react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6Bytes` | 148 | 14 | 10.57 |
+| `ip-address/dist/v6/regular-expressions.js#groupPossibilities` | 250 | 27 | 9.26 |
+| `@suchipi/femver/index.js#parse` | 109 | 12 | 9.08 |
+| `uuid/dist-node/v35.js#stringToBytes` | 80 | 9 | 8.89 |
+| `rfc6902/diff.js#isDestructive` | 35 | 4 | 8.75 |
+| `ip-address/dist/v6/regular-expressions.js#padGroup` | 255 | 30 | 8.5 |
+
+Every change toward these bars must lift back to the same graph: the round trip is the proof that
+nothing changed (the steward, 16:36).
+
 ## Running it
 
 ```bash
@@ -731,6 +790,10 @@ pnpm --filter @yakcc/shave... build && node bench/starter-pack/yield.mjs
 
 ```bash
 pnpm --filter @yakcc/cli... build && node bench/starter-pack/emit-check.mjs
+```
+
+```bash
+node bench/starter-pack/build-seed.mjs seed.sqlite --work /tmp/seed && node bench/starter-pack/readable.mjs --project /tmp/seed/project --pkgs /tmp/seed/pkgs
 ```
 
 `draw.mjs` needs the npm registry's search. `yield.mjs` needs the registry for the tarballs, and

@@ -1,0 +1,389 @@
+#!/usr/bin/env node
+// readable.mjs: the starter pack's emitted text against the readability bars (the steward's ruling
+// of 16:36 UTC 12-22 on cneckar/yakcc#2348, exit criterion 6 of #1667). Each admitted root is
+// emitted as a user gets it, `yakcc emit <root> --target ts --strict`, and its text is measured:
+//
+//   surface      the exported function's parameters and return are the declared names and types
+//                (the signature that admitted it, `admitted.json`'s `surface`), with no `any` or
+//                `unknown` on them
+//   names        no `$`-prefixed parameter; `$`-prefixed locals at most 10% of the file's locals
+//   structure    no empty block, no `(0 as any, …)`, no parenthesised bare literal, no `new
+//                RegExp` of literal strings, no `else { if … }` where a chain is `else if`
+//   scaffolding  no module-replay wrapper (`module_<hash>`), no issue number in the text
+//   size         emitted code lines at most 1.5× the source lines of the same closure, median over
+//                the pack; the ten worst listed
+//
+// Usage: node bench/starter-pack/readable.mjs --project <dir> [--pkgs <dir>] [--out readable.json]
+//   --project  a project whose registry holds the pack (`yakcc init`, or build-seed.mjs's work
+//              project before it is copied out)
+//   --pkgs     the packages' extracted tarballs, `<pkgs>/<name with / as __>@<version>/<top>`, as
+//              build-seed.mjs leaves them; the source lines of each closure are counted from them.
+//              Without it, they are read from the --out file of an earlier run.
+//
+// `measure()` is what the ship gate's `starter-pack-readable` step runs on each emitted file.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = resolve(HERE, "..", "..");
+
+/** The bars, as numbers a run is held to. */
+export const BARS = {
+  surface: 0, // admitted roots whose exported function is not the declared signature
+  dollarParams: 0, // `$`-prefixed parameters, over the pack
+  dollarLocalShare: 0.1, // per file
+  emptyBlocks: 0,
+  zeroAsAny: 0,
+  parenLiterals: 0,
+  regexpCalls: 0,
+  elseIf: 0,
+  wrappers: 0, // files with a module-replay wrapper
+  issueNumbers: 0,
+  sizeMedian: 1.5,
+};
+
+/** Code lines: not blank and not only a comment. */
+export function codeLines(text) {
+  let inBlock = false;
+  let n = 0;
+  for (const raw of text.split("\n")) {
+    let line = raw.trim();
+    if (inBlock) {
+      const end = line.indexOf("*/");
+      if (end < 0) continue;
+      inBlock = false;
+      line = line.slice(end + 2).trim();
+    }
+    if (line.startsWith("/*")) {
+      const end = line.indexOf("*/", 2);
+      if (end < 0) {
+        inBlock = true;
+        continue;
+      }
+      line = line.slice(end + 2).trim();
+    }
+    if (line === "" || line.startsWith("//")) continue;
+    n++;
+  }
+  return n;
+}
+
+/** The declared signature `(a: A, b?: B) => R`, split into its parameters and return. */
+export function splitSignature(ts, signature) {
+  const sf = ts.createSourceFile("s.ts", `type T = ${signature};`, ts.ScriptTarget.ES2022, true);
+  const fn = sf.statements[0]?.type;
+  if (fn === undefined || !ts.isFunctionTypeNode(fn)) return undefined;
+  return {
+    params: fn.parameters.map((p) => ({
+      name: p.name.getText(sf),
+      type: p.type ? p.type.getText(sf) : "any",
+      optional: p.questionToken !== undefined,
+    })),
+    returns: fn.type.getText(sf),
+  };
+}
+
+const norm = (s) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * One emitted file against the bars. `name` is the exported function's name and `signature` the
+ * declared one that admitted it.
+ */
+export function measure(ts, text, name, signature) {
+  const sf = ts.createSourceFile("closure.ts", text, ts.ScriptTarget.ES2022, true);
+  const m = {
+    surface: "not a function declaration",
+    params: 0,
+    dollarParams: 0,
+    locals: 0,
+    dollarLocals: 0,
+    emptyBlocks: 0,
+    zeroAsAny: 0,
+    parenLiterals: 0,
+    regexpCalls: 0,
+    elseIf: 0,
+    wrapper: false,
+    issueNumbers: 0,
+    lines: codeLines(text),
+  };
+  const isLiteral = (e) =>
+    ts.isNumericLiteral(e) ||
+    ts.isStringLiteral(e) ||
+    ts.isBigIntLiteral(e) ||
+    ts.isNoSubstitutionTemplateLiteral(e) ||
+    ts.isRegularExpressionLiteral(e) ||
+    e.kind === ts.SyntaxKind.TrueKeyword ||
+    e.kind === ts.SyntaxKind.FalseKeyword ||
+    e.kind === ts.SyntaxKind.NullKeyword;
+  let exported;
+  const visit = (node) => {
+    if (ts.isParameter(node)) {
+      m.params++;
+      if (node.name.getText(sf).startsWith("$")) m.dollarParams++;
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      m.locals++;
+      if (node.name.text.startsWith("$")) m.dollarLocals++;
+      if (/^module_[0-9a-f]{12}$/.test(node.name.text)) m.wrapper = true;
+    } else if (ts.isBlock(node) && node.statements.length === 0) {
+      if (!ts.isFunctionLike(node.parent)) m.emptyBlocks++;
+    } else if (ts.isParenthesizedExpression(node)) {
+      const e = node.expression;
+      if (isLiteral(e)) m.parenLiterals++;
+      if (
+        ts.isBinaryExpression(e) &&
+        e.operatorToken.kind === ts.SyntaxKind.CommaToken &&
+        ts.isAsExpression(e.left) &&
+        ts.isNumericLiteral(e.left.expression)
+      )
+        m.zeroAsAny++;
+    } else if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "RegExp" &&
+      (node.arguments ?? []).length > 0 &&
+      node.arguments.every((a) => ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a))
+    ) {
+      m.regexpCalls++;
+    } else if (
+      ts.isIfStatement(node) &&
+      node.elseStatement !== undefined &&
+      ts.isBlock(node.elseStatement) &&
+      node.elseStatement.statements.length === 1 &&
+      ts.isIfStatement(node.elseStatement.statements[0])
+    ) {
+      m.elseIf++;
+    }
+    if (ts.isFunctionDeclaration(node) && node.name?.text === name && exported === undefined)
+      exported = node;
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  // Issue numbers in comments, outside the provenance header (the file's first comment block).
+  const body = text.replace(/^(?:\/\/[^\n]*\n)+/, "");
+  for (const c of body.match(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g) ?? [])
+    m.issueNumbers += (c.match(/#\d{3,}\b/g) ?? []).length;
+  const want = signature === undefined ? undefined : splitSignature(ts, signature);
+  if (exported !== undefined) {
+    const have = {
+      params: exported.parameters.map((p) => ({
+        name: p.name.getText(sf),
+        type: p.type ? p.type.getText(sf) : "any",
+      })),
+      returns: exported.type ? exported.type.getText(sf) : undefined,
+    };
+    const loose = (t) => t === undefined || /\b(?:any|unknown)\b/.test(t);
+    if (have.params.some((p) => loose(p.type)) || loose(have.returns)) m.surface = "any or unknown";
+    else if (want === undefined) m.surface = "no declared signature";
+    else if (
+      want.params.length !== have.params.length ||
+      want.params.some((p, i) => p.name !== have.params[i].name)
+    )
+      m.surface = "other names";
+    else if (
+      want.params.some((p, i) => norm(p.type) !== norm(have.params[i].type)) ||
+      norm(want.returns) !== norm(have.returns)
+    )
+      m.surface = "other types";
+    else m.surface = "declared";
+  }
+  return m;
+}
+
+/**
+ * The source lines of a root's closure, from the closure emit collects: for each module it keeps,
+ * the source declarations of the names its kept parts declare (the shallowest declaration of each
+ * name in the module's file). Parts that declare nothing are module glue, not counted as source.
+ */
+function sourceLines(ts, closure, fileOf) {
+  let lines = 0;
+  const parsed = new Map();
+  for (const atom of closure.atoms) {
+    if (atom.module === undefined || atom.parts === undefined) continue;
+    const path = fileOf(atom.module.id);
+    if (path === undefined) return undefined;
+    if (!parsed.has(path)) {
+      const text = readFileSync(path, "utf8");
+      const sf = ts.createSourceFile(path, text, ts.ScriptTarget.ES2022, true);
+      // The shallowest declaration of each name: the statement it is in, and its depth.
+      const decl = new Map();
+      const walk = (n, depth) => {
+        let name;
+        let st;
+        if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) {
+          name = n.name.text;
+          st = n.parent?.parent && ts.isVariableStatement(n.parent.parent) ? n.parent.parent : n;
+        } else if ((ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n)) && n.name) {
+          name = n.name.text;
+          st = n;
+        }
+        if (name !== undefined && (!decl.has(name) || decl.get(name).depth > depth))
+          decl.set(name, { st, depth });
+        ts.forEachChild(n, (c) => walk(c, depth + 1));
+      };
+      walk(sf, 0);
+      parsed.set(path, { text, sf, decl, counted: new Set() });
+    }
+    const f = parsed.get(path);
+    for (const part of atom.parts)
+      for (const name of part.declares ?? []) {
+        const d = f.decl.get(name);
+        if (d === undefined || f.counted.has(d.st)) continue;
+        f.counted.add(d.st);
+        lines += codeLines(f.text.slice(d.st.getStart(f.sf), d.st.getEnd()));
+      }
+  }
+  return lines;
+}
+
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  if (s.length === 0) return 0;
+  const k = Math.floor(s.length / 2);
+  return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2;
+};
+
+/** The pack's totals and whether each bar holds. */
+export function summarize(rows) {
+  const sum = (k) => rows.reduce((a, r) => a + (r[k] ?? 0), 0);
+  const ratios = rows.filter((r) => r.sourceLines > 0).map((r) => r.lines / r.sourceLines);
+  const t = {
+    roots: rows.length,
+    surfaceDeclared: rows.filter((r) => r.surface === "declared").length,
+    surfaceBy: Object.fromEntries(
+      [...new Set(rows.map((r) => r.surface))].map((s) => [
+        s,
+        rows.filter((r) => r.surface === s).length,
+      ]),
+    ),
+    dollarParams: sum("dollarParams"),
+    params: sum("params"),
+    filesOverDollarLocalShare: rows.filter(
+      (r) => r.locals > 0 && r.dollarLocals / r.locals > BARS.dollarLocalShare,
+    ).length,
+    dollarLocals: sum("dollarLocals"),
+    locals: sum("locals"),
+    emptyBlocks: sum("emptyBlocks"),
+    zeroAsAny: sum("zeroAsAny"),
+    parenLiterals: sum("parenLiterals"),
+    regexpCalls: sum("regexpCalls"),
+    elseIf: sum("elseIf"),
+    wrappers: rows.filter((r) => r.wrapper).length,
+    issueNumbers: sum("issueNumbers"),
+    lines: sum("lines"),
+    sourceLines: sum("sourceLines"),
+    sizeMedian: Number(median(ratios).toFixed(2)),
+    worst: rows
+      .filter((r) => r.sourceLines > 0)
+      .map((r) => ({
+        root: r.root,
+        lines: r.lines,
+        sourceLines: r.sourceLines,
+        ratio: Number((r.lines / r.sourceLines).toFixed(2)),
+      }))
+      .sort((a, b) => b.ratio - a.ratio)
+      .slice(0, 10),
+  };
+  t.bars = {
+    surface: t.roots - t.surfaceDeclared <= BARS.surface,
+    names: t.dollarParams <= BARS.dollarParams && t.filesOverDollarLocalShare === 0,
+    structure:
+      t.emptyBlocks <= BARS.emptyBlocks &&
+      t.zeroAsAny <= BARS.zeroAsAny &&
+      t.parenLiterals <= BARS.parenLiterals &&
+      t.regexpCalls <= BARS.regexpCalls &&
+      t.elseIf <= BARS.elseIf,
+    scaffolding: t.wrappers <= BARS.wrappers && t.issueNumbers <= BARS.issueNumbers,
+    size: t.sizeMedian <= BARS.sizeMedian,
+  };
+  return t;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { values } = parseArgs({
+    options: {
+      project: { type: "string" },
+      pkgs: { type: "string" },
+      out: { type: "string" },
+      admitted: { type: "string" },
+    },
+  });
+  if (values.project === undefined) throw new Error("--project <dir> is required");
+  const out = resolve(values.out ?? join(HERE, "readable.json"));
+  const project = resolve(values.project);
+  const require = createRequire(join(REPO, "packages", "cli", "package.json"));
+  const ts = require("typescript");
+  const BIN = join(REPO, "packages", "cli", "dist", "bin.js");
+  const admitted = JSON.parse(
+    readFileSync(resolve(values.admitted ?? join(HERE, "admitted.json")), "utf8"),
+  ).roots;
+  const earlier = existsSync(out)
+    ? new Map(JSON.parse(readFileSync(out, "utf8")).rows.map((r) => [r.root, r.sourceLines]))
+    : new Map();
+  let reg;
+  let collectClosure;
+  let resolveGraphRoot;
+  if (values.pkgs !== undefined) {
+    const { openRegistry } = await import(
+      pathToFileURL(join(REPO, "packages", "registry", "dist", "index.js")).href
+    );
+    ({ collectClosure, resolveGraphRoot } = await import(
+      pathToFileURL(join(REPO, "packages", "compile", "dist", "index.js")).href
+    ));
+    reg = await openRegistry(join(project, ".yakcc", "registry.sqlite"));
+  }
+  // A module id `<name>@<version>/<file>` to its file in the extracted tarballs.
+  const fileOf = (id) => {
+    const at = id.indexOf("@", 1);
+    const slash = id.indexOf("/", at);
+    const dir = join(resolve(values.pkgs), id.slice(0, slash).replace("/", "__"));
+    if (!existsSync(dir)) return undefined;
+    const top = readdirSync(dir).filter((f) => f !== "package.tgz" && f !== "x");
+    const path = join(dir, top.length === 1 ? top[0] : "package", id.slice(slash + 1));
+    return existsSync(path) ? path : undefined;
+  };
+  const rows = [];
+  const dir = join(project, "out-readable");
+  mkdirSync(dir, { recursive: true });
+  for (const [i, a] of admitted.entries()) {
+    const at = a.package.lastIndexOf("@");
+    const pkgName = a.package.slice(0, at);
+    const id = a.root.slice(pkgName.length + 1);
+    const name = id.slice(id.lastIndexOf("#") + 1);
+    const o = join(dir, String(i));
+    const r = spawnSync(
+      process.execPath,
+      [BIN, "emit", a.root, "--target", "ts", "--strict", "-o", o],
+      {
+        cwd: project,
+        encoding: "utf8",
+      },
+    );
+    if (r.status !== 0) {
+      rows.push({ root: a.root, error: (r.stderr || r.stdout).trim().split("\n").pop() });
+      continue;
+    }
+    const text = readFileSync(join(o, "closure.ts"), "utf8");
+    const m = measure(ts, text, name, a.surface?.signature);
+    let lines = earlier.get(a.root);
+    if (reg !== undefined)
+      lines = sourceLines(
+        ts,
+        await collectClosure(reg, [await resolveGraphRoot(reg, a.root)]),
+        fileOf,
+      );
+    rows.push({ root: a.root, ...m, sourceLines: lines ?? null });
+  }
+  await reg?.close();
+  const measured = rows.filter((r) => r.error === undefined);
+  const summary = summarize(measured);
+  summary.emitFailed = rows
+    .filter((r) => r.error !== undefined)
+    .map((r) => `${r.root}: ${r.error}`);
+  writeFileSync(out, `${JSON.stringify({ bars: BARS, summary, rows }, null, 1)}\n`);
+  console.log(JSON.stringify(summary, null, 1));
+}
