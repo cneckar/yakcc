@@ -17,6 +17,8 @@
  *   tokens per request and no model turn.
  */
 
+import { searchCall } from "./search-call.js";
+
 /** A candidate as yakcc_find_modules returns it: its id and its card. */
 export interface PromptCandidate {
   readonly id: string;
@@ -57,7 +59,10 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
   if (found.length === 0) return undefined;
   const head = `${PROMPT_CONTEXT_MARKER}; a search by its words need not be repeated.`;
   const tail =
-    'Use the one that does what is asked, whatever its size: its fetch line writes the whole module into your file, every file it needs and no imports, then your code that calls it (append). If none does, or you cannot tell, call yakcc_lookup({ need, examples }) once before writing; the edit hook holds a write made before it. If it decides none, write the code starting with "// yakcc: NONE <the reason>" (DEC-HOOK-REUSE-GATE-001).';
+    // "These were found from the words…" and "do not write the code yet" (#2347, 12-22): #2356
+    // cut both, and B18 sessions fetched a near card (semver's satisfies for a maxSatisfying task)
+    // without the search that names the right module.
+    `These were found from your request's words. Use one that does exactly what is asked, at any size: its fetch line writes the whole module into your file, every file it needs and no imports, then your code (append). If none does, or you cannot tell, do not write the code yet: first call ${searchCall()} once; the edit hook holds a write made before it. If it decides none, start the code with "// yakcc: NONE <the reason>".`;
   // The cap (#2347): the whole context stays within PROMPT_CONTEXT_MAX_CHARS. A card keeps what
   // decides a pick, its name, its description and the cases it handles (isTaxID's "cases: bg-BG
   // cs-CZ de-DE …"), and drops its structure lines first; a candidate that no longer fits is left

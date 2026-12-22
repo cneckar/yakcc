@@ -1,0 +1,338 @@
+{
+ "cond-change": {
+  "arms": {
+   "change": "cond",
+   "ctl": ""
+  },
+  "S3": {
+   "change": [
+    0.6666666666666666,
+    0.5333333333333333,
+    0.7
+   ],
+   "changePooled": 0.6333333333333333,
+   "ctl": [
+    0.7,
+    0.6,
+    0.5666666666666667
+   ],
+   "ctlPooled": 0.6222222222222221,
+   "pairedByTask": {
+    "mean": 0.01111111111111111,
+    "ci95": [
+     -0.08888888888888889,
+     0.11111111111111112
+    ],
+    "perTask": {
+     "range-within-range": 0,
+     "deep-copy": -0.11,
+     "best-compatible-version": -0.22,
+     "apply-path-updates": 0,
+     "sort-iso-timestamps": -0.22,
+     "canonical-emails": 0.33,
+     "keep-valid-urls": 0.11,
+     "md5-hex": 0,
+     "name-based-uuid": 0,
+     "spell-suggest": 0.22
+    }
+   }
+  },
+  "H4": {
+   "smallTasks": [
+    "build-order",
+    "iso-utc-string",
+    "base64-decode"
+   ],
+   "pairs": 27,
+   "costRatioChangeOverCtl": 1.1054797124049045,
+   "ci95": [
+    1.016410295347302,
+    1.202064475811658
+   ]
+  },
+  "H1pass": {
+   "change": "117/117",
+   "ctl": "117/117"
+  }
+ },
+ "cond-ctl": {
+  "arms": {
+   "change": "cond",
+   "ctl": "ctl"
+  },
+  "S3": {
+   "change": [
+    0.6666666666666666,
+    0.5333333333333333,
+    0.7
+   ],
+   "changePooled": 0.6333333333333333,
+   "ctl": [
+    0.7666666666666667,
+    0.6,
+    0.6
+   ],
+   "ctlPooled": 0.6555555555555556,
+   "pairedByTask": {
+    "mean": -0.022222222222222237,
+    "ci95": [
+     -0.14444444444444446,
+     0.08888888888888886
+    ],
+    "perTask": {
+     "range-within-range": 0,
+     "deep-copy": 0,
+     "best-compatible-version": 0,
+     "apply-path-updates": -0.44,
+     "sort-iso-timestamps": -0.11,
+     "canonical-emails": 0.33,
+     "keep-valid-urls": 0.11,
+     "md5-hex": 0,
+     "name-based-uuid": 0,
+     "spell-suggest": -0.11
+    }
+   }
+  },
+  "H4": {
+   "smallTasks": [
+    "build-order",
+    "iso-utc-string",
+    "base64-decode"
+   ],
+   "pairs": 27,
+   "costRatioChangeOverCtl": 1.2172568396031398,
+   "ci95": [
+    1.102398513397305,
+    1.318458003414382
+   ]
+  },
+  "H1pass": {
+   "change": "117/117",
+   "ctl": "116/117"
+  }
+ },
+ "ng-change": {
+  "arms": {
+   "change": "ng",
+   "ctl": ""
+  },
+  "S3": {
+   "change": [
+    0.6666666666666666,
+    0.6666666666666666,
+    0.6333333333333333
+   ],
+   "changePooled": 0.6555555555555556,
+   "ctl": [
+    0.7,
+    0.6,
+    0.5666666666666667
+   ],
+   "ctlPooled": 0.6222222222222221,
+   "pairedByTask": {
+    "mean": 0.03333333333333334,
+    "ci95": [
+     -0.07777777777777779,
+     0.15555555555555556
+    ],
+    "perTask": {
+     "range-within-range": 0,
+     "best-compatible-version": -0.11,
+     "deep-copy": -0.11,
+     "apply-path-updates": 0.22,
+     "sort-iso-timestamps": -0.22,
+     "canonical-emails": 0.44,
+     "name-based-uuid": 0,
+     "keep-valid-urls": -0.11,
+     "md5-hex": 0,
+     "spell-suggest": 0.22
+    }
+   }
+  },
+  "H4": {
+   "smallTasks": [
+    "build-order",
+    "iso-utc-string",
+    "base64-decode"
+   ],
+   "pairs": 27,
+   "costRatioChangeOverCtl": 0.9654319586839286,
+   "ci95": [
+    0.8593305036780876,
+    1.0774798517080526
+   ]
+  },
+  "H1pass": {
+   "change": "117/117",
+   "ctl": "117/117"
+  }
+ },
+ "ng-ctl": {
+  "arms": {
+   "change": "ng",
+   "ctl": "ctl"
+  },
+  "S3": {
+   "change": [
+    0.6666666666666666,
+    0.6666666666666666,
+    0.6333333333333333
+   ],
+   "changePooled": 0.6555555555555556,
+   "ctl": [
+    0.7666666666666667,
+    0.6,
+    0.6
+   ],
+   "ctlPooled": 0.6555555555555556,
+   "pairedByTask": {
+    "mean": -5.551115123125783e-18,
+    "ci95": [
+     -0.0888888888888889,
+     0.11111111111111112
+    ],
+    "perTask": {
+     "range-within-range": 0,
+     "best-compatible-version": 0.11,
+     "deep-copy": 0,
+     "apply-path-updates": -0.22,
+     "sort-iso-timestamps": -0.11,
+     "canonical-emails": 0.44,
+     "name-based-uuid": 0,
+     "keep-valid-urls": -0.11,
+     "md5-hex": 0,
+     "spell-suggest": -0.11
+    }
+   }
+  },
+  "H4": {
+   "smallTasks": [
+    "build-order",
+    "iso-utc-string",
+    "base64-decode"
+   ],
+   "pairs": 27,
+   "costRatioChangeOverCtl": 1.0630485948248996,
+   "ci95": [
+    0.975873071210541,
+    1.1606832530693103
+   ]
+  },
+  "H1pass": {
+   "change": "117/117",
+   "ctl": "116/117"
+  }
+ },
+ "r8g-change": {
+  "arms": {
+   "change": "r8g",
+   "ctl": ""
+  },
+  "S3": {
+   "change": [
+    0.7666666666666667,
+    0.7333333333333333,
+    0.6333333333333333
+   ],
+   "changePooled": 0.7111111111111111,
+   "ctl": [
+    0.7,
+    0.6,
+    0.5666666666666667
+   ],
+   "ctlPooled": 0.6222222222222221,
+   "pairedByTask": {
+    "mean": 0.08888888888888889,
+    "ci95": [
+     -0.022222222222222216,
+     0.22222222222222224
+    ],
+    "perTask": {
+     "range-within-range": 0,
+     "deep-copy": -0.11,
+     "best-compatible-version": 0.11,
+     "apply-path-updates": 0.56,
+     "name-based-uuid": 0,
+     "keep-valid-urls": -0.11,
+     "sort-iso-timestamps": 0.11,
+     "canonical-emails": 0,
+     "spell-suggest": 0.33,
+     "md5-hex": 0
+    }
+   }
+  },
+  "H4": {
+   "smallTasks": [
+    "build-order",
+    "iso-utc-string",
+    "base64-decode"
+   ],
+   "pairs": 27,
+   "costRatioChangeOverCtl": 1.023554720147671,
+   "ci95": [
+    0.9257933057770736,
+    1.1333020771141615
+   ]
+  },
+  "H1pass": {
+   "change": "117/117",
+   "ctl": "117/117"
+  }
+ },
+ "r8g-ctl": {
+  "arms": {
+   "change": "r8g",
+   "ctl": "ctl"
+  },
+  "S3": {
+   "change": [
+    0.7666666666666667,
+    0.7333333333333333,
+    0.6333333333333333
+   ],
+   "changePooled": 0.7111111111111111,
+   "ctl": [
+    0.7666666666666667,
+    0.6,
+    0.6
+   ],
+   "ctlPooled": 0.6555555555555556,
+   "pairedByTask": {
+    "mean": 0.05555555555555556,
+    "ci95": [
+     -0.011111111111111117,
+     0.14444444444444443
+    ],
+    "perTask": {
+     "range-within-range": 0,
+     "deep-copy": 0,
+     "best-compatible-version": 0.33,
+     "apply-path-updates": 0.11,
+     "name-based-uuid": 0,
+     "keep-valid-urls": -0.11,
+     "sort-iso-timestamps": 0.22,
+     "canonical-emails": 0,
+     "spell-suggest": 0,
+     "md5-hex": 0
+    }
+   }
+  },
+  "H4": {
+   "smallTasks": [
+    "build-order",
+    "iso-utc-string",
+    "base64-decode"
+   ],
+   "pairs": 27,
+   "costRatioChangeOverCtl": 1.127048257717355,
+   "ci95": [
+    1.027190514279024,
+    1.2372476464356452
+   ]
+  },
+  "H1pass": {
+   "change": "117/117",
+   "ctl": "116/117"
+  }
+ }
+}
