@@ -145,6 +145,24 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     const r = await ask(tool, { need: "read a number from text", k: 2 });
     expect(r.text).toMatch(/^Decision — unread: no examples, so nothing was run/);
   });
+
+  it("decides none, not an error, when the registry has no module index (lane:c 12-22)", async () => {
+    const msg =
+      "This project is in local mode, so the commons is not contacted. The local registry is still searched.";
+    const tool = makeLookupTool(
+      deps({
+        loadIndex: async () => {
+          throw new Error(msg);
+        },
+      }),
+      {},
+    );
+    const r = await ask(tool, { need: "format a byte count", examples });
+    expect(r.text).toMatch(/^Decision — none: this project's registry has no module index/);
+    expect(r.text).toMatch(/\/\/ yakcc: NONE no module index/);
+    expect(r.text).not.toMatch(/"error"/);
+    expect(r.funnel?.decision).toBe("none");
+  });
 });
 
 describe("cards", () => {

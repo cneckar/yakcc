@@ -224,6 +224,16 @@ export function makeLookupTool(
       } catch {
         return r;
       }
+      // No module index (#2347, lane:c 12-22): a registry seeded with blocks but no root catalog
+      // (`init --no-seed`, then the bundled seed) has nothing to look up, and in local mode the
+      // commons is not asked. An error leaves the session nothing to act on; this decides none.
+      if (inner.error === "index_unavailable") {
+        const why = typeof inner.message === "string" ? inner.message : "";
+        return answer(
+          `Decision — none: this project's registry has no module index to search${why ? ` (${why})` : ""}. Write it yourself, starting with // yakcc: NONE no module index. Do not search again.`,
+          { decision: "none", why: "index_unavailable", message: why },
+        );
+      }
       if (typeof inner.error === "string") return r;
       const candidates = (Array.isArray(inner.candidates) ? inner.candidates : []) as {
         id: string;
