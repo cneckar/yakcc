@@ -291,8 +291,14 @@ The seed `yakcc init` installs in this release is the starter pack (the steward'
 cneckar/yakcc#1667, 2026-12-21). The `starter-seed` workflow, run by hand, builds it and
 publishes it:
 
-1. `build-seed.mjs <out.sqlite>`, the recipe, writes the admitted atoms into an empty registry.
-   It is not written yet (#2348).
+1. `build-seed.mjs <out.sqlite>`, the recipe, builds the registry from `admitted.json`:
+   - For each package, in order, it fetches the tarball at its pinned version and refuses it
+     unless its sha512 is the recorded integrity.
+   - It shaves the package with `YAKCC_SPLIT_MODULES=1` into one local registry, and nothing is
+     sent anywhere.
+   - It then prunes the root catalog to the admitted roots.
+   - It writes no seed if an admitted root is missing, or comes out on another graph than its
+     `lock` entry records. So `admitted.json` and the seed are built on the same lifter.
 2. `check-seed.mjs <registry.sqlite> [--max-mb <n>]` must pass before anything is published.
    It checks three things:
    - the root catalog is not empty;
@@ -304,5 +310,5 @@ publishes it:
    measured on the pack.
 
 ```bash
-node bench/starter-pack/check-seed.mjs .yakcc/registry.sqlite
+pnpm -r build && node bench/starter-pack/build-seed.mjs seed.sqlite && node bench/starter-pack/check-seed.mjs seed.sqlite
 ```
