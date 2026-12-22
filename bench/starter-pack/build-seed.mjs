@@ -14,6 +14,14 @@
 // contract and graph its `lock` entry recorded: a root whose shave gives another graph is an error,
 // not a seed. Last, everything outside the admitted roots' closures is dropped (blocks, graphs,
 // contracts, embeddings), and each root must emit the same bytes before and after.
+//
+// --commons builds the same registry for the commons, not for a seed (the steward's ruling B,
+// #2306 12-22 17:35): the shave runs in global mode, so it feeds the commons as every shave of an
+// admitted package does, with the graphs held back (YAKCC_COMMONS_PUSH_MINUTES=0, as the nightly's
+// bootstrap step). The blocks go as they are stored; after the prune, what is left queued is the
+// admitted roots' closures, which `yakcc commons flush --registry <out>` sends. Nothing stored in
+// local mode is sent: these are shaved in global mode from the start. The graphs are the seed's,
+// by the same lock check.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -30,6 +38,7 @@ const { values, positionals } = parseArgs({
   options: {
     admitted: { type: "string", default: join(here, "admitted.json") },
     work: { type: "string", default: join(tmpdir(), "yakcc-starter-seed") },
+    commons: { type: "boolean", default: false },
     cli: {
       type: "string",
       default: resolve(here, "..", "..", "packages", "cli", "dist", "bin.js"),
@@ -39,7 +48,7 @@ const { values, positionals } = parseArgs({
 const out = positionals[0];
 if (!out) {
   console.error(
-    "usage: build-seed.mjs <out.sqlite> [--admitted <file>] [--work <dir>] [--cli <bin.js>]",
+    "usage: build-seed.mjs <out.sqlite> [--admitted <file>] [--work <dir>] [--cli <bin.js>] [--commons]",
   );
   process.exit(2);
 }
@@ -50,8 +59,15 @@ const work = resolve(values.work);
 rmSync(work, { recursive: true, force: true });
 const project = join(work, "project");
 mkdirSync(project, { recursive: true });
-writeFileSync(join(project, ".yakccrc.json"), '{"mode":"local"}\n');
-const env = { ...process.env, YAKCC_SPLIT_MODULES: "1" };
+writeFileSync(
+  join(project, ".yakccrc.json"),
+  values.commons ? '{"mode":"global"}\n' : '{"mode":"local"}\n',
+);
+const env = {
+  ...process.env,
+  YAKCC_SPLIT_MODULES: "1",
+  ...(values.commons ? { YAKCC_COMMONS_PUSH_MINUTES: "0" } : {}),
+};
 const yakcc = (args) =>
   spawnSync(process.execPath, [values.cli, ...args], {
     cwd: project,

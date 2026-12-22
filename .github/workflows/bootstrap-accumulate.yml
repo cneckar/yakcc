@@ -151,6 +151,25 @@ jobs:
           YAKCC_COMMONS_PUSH_MINUTES: "0"
         run: node scripts/commons-shave.mjs --into seed --registry bootstrap/yakcc.registry.sqlite --summary "$GITHUB_STEP_SUMMARY"
 
+      - name: Feed the commons the starter pack first
+        # The steward's ruling B (#2306, 12-22 17:35): the hour goes first to the starter pack's
+        # admitted atoms, the ones a user's seed holds, then to the commons' packages below. The
+        # pack is built by its own recipe from admitted.json, with --commons: the same tarballs,
+        # integrity, lock check and prune as the published seed, so the graphs are the seed's, but
+        # shaved in global mode with the graphs held back. Its blocks go as they are stored; what is
+        # left queued after the prune is the admitted roots' closures, and one flush sends it,
+        # within 20 of the hour's 60 minutes. Nothing stored in local mode is sent. The log's
+        # "Sent" line is the pack's own (#2306: how many of the pack's graphs went).
+        continue-on-error: true
+        env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+        run: |
+          node bench/starter-pack/build-seed.mjs bootstrap/starter-commons.sqlite --commons --work "$RUNNER_TEMP/starter-commons"
+          node packages/cli/dist/bin.js commons status --registry bootstrap/starter-commons.sqlite
+          YAKCC_COMMONS_PUSH_MINUTES=20 node packages/cli/dist/bin.js commons flush --registry bootstrap/starter-commons.sqlite \
+            || echo "::warning::the starter pack's flush did not finish; see this step's log"
+          rm -f bootstrap/starter-commons.sqlite bootstrap/starter-commons.sqlite-wal bootstrap/starter-commons.sqlite-shm
+
       - name: Shave the commons' packages into a registry the commons is fed from, not the seed
         # Everything admitted after the seed's packages (commons/install-commons) and the C
         # libraries of commons/c-libraries.json (#2130 ask 5) live in the commons, fetched on demand
@@ -158,8 +177,9 @@ jobs:
         # to the commons and never packaged. Until the receiver is redeployed (#1886) nothing it
         # sends is kept there; they are shaved again each night from the pinned lists.
         # Each package's shave sends nothing when it closes the registry (YAKCC_COMMONS_PUSH_MINUTES=0);
-        # one flush sends the queue, within 60 minutes (30 until 12-22, when the seed registry's
-        # flush was dropped and its hour came here, #2306). With the budget on every shave, each one
+        # one flush sends the queue, within 40 minutes (30 until 12-22, when the seed registry's
+        # flush was dropped and its hour came here; 60 until the starter pack took the first 20 of
+        # it, #2306). With the budget on every shave, each one
         # spent up to 30 minutes on the whole queue so far: from the first dependency on, packages
         # that shave in 2 to 11 s took 8 to 17 minutes, and the job hit its 300-minute timeout on
         # 2026-12-17 and 12-18 (#1664).
@@ -171,7 +191,7 @@ jobs:
           rm -f bootstrap/commons.registry.sqlite bootstrap/commons.registry.sqlite-wal bootstrap/commons.registry.sqlite-shm
           node scripts/commons-shave.mjs --into commons --registry bootstrap/commons.registry.sqlite --summary "$GITHUB_STEP_SUMMARY"
           node packages/cli/dist/bin.js commons status --registry bootstrap/commons.registry.sqlite
-          YAKCC_COMMONS_PUSH_MINUTES=60 node packages/cli/dist/bin.js commons flush --registry bootstrap/commons.registry.sqlite \
+          YAKCC_COMMONS_PUSH_MINUTES=40 node packages/cli/dist/bin.js commons flush --registry bootstrap/commons.registry.sqlite \
             || echo "::warning::the commons registry's flush did not finish; see this step's log"
           rm -f bootstrap/commons.registry.sqlite bootstrap/commons.registry.sqlite-wal bootstrap/commons.registry.sqlite-shm
 
