@@ -20,6 +20,7 @@
  */
 import { ROUTE_LINES, codeLines, describeCode, words } from "./code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "./prompt-context.js";
+import { searchCall } from "./search-call.js";
 
 /** A candidate as the hook shows it. */
 export interface AdviceCandidate {
@@ -109,7 +110,7 @@ export async function adviseForEmission(input: AdviceInput): Promise<Advice | un
   if (!input.searched && !input.advisedUnsearched && lines > SEARCH_FIRST_LINES)
     return {
       kind: "search-first",
-      message: `yakcc: you are writing \`${intent.signature}\` (${lines} lines) without having searched. For code this long, unless you know it from memory, call yakcc_lookup({ need, examples }) once first, with example calls from the task; reuse what it decides, or write the code after a none (DEC-V3-DISCOVERY-D4-001). This is said once per session.`,
+      message: `yakcc: you are writing \`${intent.signature}\` (${lines} lines) without having searched. For code this long, unless you know it from memory, call ${searchCall()} once first, with example calls from the task; reuse what it decides, or write the code after a none (DEC-V3-DISCOVERY-D4-001). This is said once per session.`,
     };
   return undefined;
 }
