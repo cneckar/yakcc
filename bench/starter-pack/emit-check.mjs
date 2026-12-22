@@ -33,6 +33,16 @@ import { parseArgs } from "node:util";
 import { checkAgainstDeclaration, surfaceSource } from "./surface.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+/** The standard globals an admitted function may read, with its reach on its card. */
+const STANDARD = new Set([
+  "TextEncoder",
+  "TextDecoder",
+  "URL",
+  "URLSearchParams",
+  "atob",
+  "btoa",
+  "structuredClone",
+]);
 const REPO = resolve(HERE, "..", "..");
 const { values } = parseArgs({
   options: {
@@ -58,7 +68,7 @@ const ts = createRequire(join(REPO, "packages", "cli", "package.json"))("typescr
 const { strictTypeScript } = await import(
   pathToFileURL(join(REPO, "packages", "duc", "dist", "index.js")).href
 );
-const { ambientOf, functionsOf, entryOf } = await import(
+const { ambientOf, functionsOf, entryOf, reachOf } = await import(
   pathToFileURL(join(HERE, "ambient.mjs")).href
 );
 
@@ -184,6 +194,8 @@ for (const y of yields.packages) {
     source: readFileSync(path, "utf8"),
   }));
   const { byId, why } = ambientOf(moduleImplementations(name, sources, root, { split: true }));
+  // What each statement reaches, for the card of one admitted with its reach.
+  const reach = reachOf(byId);
   for (const [id, mod] of byId) {
     for (const st of mod.statements ?? []) {
       const count = functionsOf(st, st.graph);
@@ -264,15 +276,16 @@ for (const y of yields.packages) {
           widened = checked.widened ?? 0;
         }
         const bodyAny = anyInBody(typed) + widened;
+        // The declared parameters, for the generator: of the one signature, or of each overload.
+        const paramsOf = (ps) =>
+          ps.map((q) => ({ type: q.shape ?? q.type, optional: q.optional, rest: q.rest }));
         const params =
           surface.signature === undefined
             ? undefined
             : JSON.stringify(
-                surface.signature.params.map((q) => ({
-                  type: q.type,
-                  optional: q.optional,
-                  rest: q.rest,
-                })),
+                surface.signature.overloads === undefined
+                  ? paramsOf(surface.signature.params)
+                  : { overloads: surface.signature.overloads.map((o) => paramsOf(o.params)) },
               );
         const agrees = differential(file, declared, join(out, "a", "closure.ts"), params);
         const measured = {
@@ -281,7 +294,12 @@ for (const y of yields.packages) {
           signature:
             surface.signature === undefined
               ? contract.signature
-              : `(${surface.signature.params.map((q) => `${q.name}: ${q.type}`).join(", ")}) => ${surface.signature.returns}`,
+              : (surface.signature.overloads ?? [surface.signature])
+                  .map(
+                    (o) =>
+                      `(${o.params.map((q) => `${q.name}: ${q.type}`).join(", ")}) => ${o.returns}`,
+                  )
+                  .join(" & "),
           contractUntyped: contract.untyped,
           against,
           bodyAny,
@@ -317,6 +335,15 @@ for (const y of yields.packages) {
         }
         row.admitted++;
         const lock = JSON.parse(readFileSync(join(out, "a", "yakcc.lock.json"), "utf8"));
+        // Not pure but admitted with its reach (the steward's ruling of 07:35 UTC 12-22): the
+        // standard globals it reads and `Date` on its argument, written on its card.
+        const uses = [...(reach.get(st) ?? [])]
+          .map((r) => (r === "Date" ? "Date on its argument" : r.replace(/\..*$/, "")))
+          .filter(
+            (r, i, all) =>
+              all.indexOf(r) === i && (r === "Date on its argument" || STANDARD.has(r)),
+          )
+          .sort();
         const source = taken.get(y.package);
         admitted.push({
           root: rootId,
@@ -336,6 +363,7 @@ for (const y of yields.packages) {
             signature: measured.signature,
           },
           bodyAny,
+          ...(uses.length > 0 ? { uses } : {}),
         });
       }
     }

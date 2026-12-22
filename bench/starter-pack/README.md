@@ -274,6 +274,43 @@ logic. Each root goes through six stages in order and stops at the first it fail
 
 `any` inside an admitted root's body is counted and recorded (`bodyAny`).
 
+### The levers for declared functions (the steward's rulings of 06:55 and 07:35 UTC 12-22)
+
+The funnel of the pack's unit ("The pack's unit" below) put the work inside the stages. These change
+how a stage measures, not what it requires:
+
+- **Arguments from the declared type, written out.** The surface stage writes each declared
+  parameter's type out for the generator (`shapeOf` in `surface.mjs`):
+  - a named object type (an options interface, a record the function reads) as the object type of
+    its properties;
+  - a string-indexed one as a `Record`;
+  - an array of one by its element, and a union member by member;
+  - a function type by its parameters and return;
+  - to a depth of six.
+
+  The generator (`differential.mjs`) draws a record for an object type, leaving optional
+  properties out at times, and a function of its arguments for a function type (fast-check's
+  `func`, the same function on both sides). A number is drawn small (−2 to 16) as often as wide:
+  an index, a count or a length is most often small. Before, a name the generator did not know
+  was `undefined` or any value, and a function reading it threw on almost every call.
+- **Overloads.** A declaration with overloads is no longer refused. The body must check against
+  **each** overload, the k-th of n taken from the declared type by matching its n call signatures.
+  The generator draws each call from one overload. A parameter past the declaration's arity (or
+  the overload's) is checked as `undefined`, which is what a call by it passes.
+- **Reach on the card.** Groups (i) and (ii) of what an impure function reaches are admitted,
+  with their reach on the card, not called pure (`ambient.mjs`, `usesOf`):
+  - (i) a deterministic standard global (`TextEncoder`, `TextDecoder`, `URL`, `URLSearchParams`,
+    `atob`, `btoa`, `structuredClone`);
+  - (ii) `Date` as arithmetic on a value passed in. A `new Date()` with no argument or
+    `Date.now()` is the clock. A date's local-time members (`getHours`, `toLocaleString`, …) read
+    the host's time zone. Either keeps the function out.
+
+  An admitted root that reads one carries `uses` in `admitted.json` (`["Date on its argument",
+  "TextEncoder"]`).
+
+`declared.mjs` records, for each impure declared function, everything it reaches (`reaches`), not
+only the first cause, and the group it falls in (`group`).
+
 The bar, stated before the run: **at least 200 roots admitted.**
 
 **Result: 20 admitted, from the list widened to four packages per topic. The bar is missed.** At

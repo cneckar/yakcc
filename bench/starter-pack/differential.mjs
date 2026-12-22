@@ -135,6 +135,21 @@ function parameter(p) {
   return p.optional ? fc.option(arbitrary(p.type), { nil: undefined }) : arbitrary(p.type);
 }
 
+/** The return type of a function type `(…) => R` (its parameters in balanced parentheses), if it is one. */
+function functionType(t) {
+  if (!t.startsWith("(")) return undefined;
+  let depth = 0;
+  for (let i = 0; i < t.length; i++) {
+    if ("([{<".includes(t[i])) depth++;
+    else if (")]}>".includes(t[i]) && !(t[i] === ">" && t[i - 1] === "=")) depth--;
+    if (depth === 0) {
+      const rest = t.slice(i + 1).trim();
+      return rest.startsWith("=>") ? rest.slice(2).trim() : undefined;
+    }
+  }
+  return undefined;
+}
+
 /** The parts of a type at its top level split on `sep` (outside brackets, braces and quotes). */
 function topLevel(t, sep) {
   const parts = [];
@@ -147,7 +162,7 @@ function topLevel(t, sep) {
       if (c === quote && t[i - 1] !== "\\") quote = undefined;
     } else if (c === '"' || c === "'") quote = c;
     else if ("([{<".includes(c)) depth++;
-    else if (")]}>".includes(c)) depth--;
+    else if (")]}>".includes(c) && !(c === ">" && t[i - 1] === "=")) depth--;
     else if (depth === 0 && c === sep) {
       parts.push(t.slice(start, i).trim());
       start = i + 1;
@@ -164,6 +179,10 @@ function topLevel(t, sep) {
  */
 function arbitrary(type) {
   const t = String(type ?? "unknown").trim();
+  // A function type, `(a0: T, a1: U) => R`: a function of its arguments to an R, the same for the
+  // same arguments (fast-check's `func`), so both sides of the property get one function.
+  const fn = functionType(t);
+  if (fn !== undefined) return fc.func(arbitrary(fn));
   const union = topLevel(t, "|");
   if (union.length > 1) return fc.oneof(...union.map(arbitrary));
   if (/^\(.*\)$/.test(t) && topLevel(t.slice(1, -1), "|").length > 0 && !t.includes("=>"))
@@ -179,13 +198,38 @@ function arbitrary(type) {
   if (t === "true" || t === "false") return fc.constant(t === "true");
   if (t === "string") return fc.string({ maxLength: 24 });
   if (t === "integer" || t === "int") return fc.integer();
+  // Small integers as often as wide ones: an index, a count or a length is most often small.
   if (t === "number" || t === "float" || t === "double")
-    return fc.oneof(fc.integer({ min: -1e6, max: 1e6 }), fc.double());
+    return fc.oneof(
+      fc.integer({ min: -2, max: 16 }),
+      fc.integer({ min: -1e6, max: 1e6 }),
+      fc.double(),
+    );
   if (t === "bigint") return fc.bigInt({ min: -(2n ** 70n), max: 2n ** 70n });
   if (t === "boolean") return fc.boolean();
   if (t === "null") return fc.constant(null);
   if (t === "undefined" || t === "void") return fc.constant(undefined);
   if (t === "Uint8Array" || t === "Buffer") return fc.uint8Array({ maxLength: 32 });
+  // An object literal type, `{ "a": T; "b"?: U }`, as the surface stage writes a declared
+  // interface out: a record of its properties, an optional one left out at times.
+  if (t.startsWith("{") && t.endsWith("}")) {
+    const fields = {};
+    const optional = [];
+    for (const part of topLevel(t.slice(1, -1), ";")) {
+      const m = /^("(?:[^"\\]|\\.)*"|[\w$]+)(\??):\s*([\s\S]*)$/.exec(part);
+      if (m === null) continue;
+      const k = m[1].startsWith('"') ? JSON.parse(m[1]) : m[1];
+      fields[k] = arbitrary(m[3]);
+      if (m[2] === "?") optional.push(k);
+    }
+    const required = Object.keys(fields).filter((k) => !optional.includes(k));
+    return fc.record(fields, { requiredKeys: required });
+  }
+  const arrayLike = /^(?:ArrayLike|Iterable)<(.*)>$/.exec(t);
+  if (arrayLike !== null) return fc.array(arbitrary(arrayLike[1]), { maxLength: 8 });
+  const record = /^Record<string,\s*(.*)>$/.exec(t);
+  if (record !== null)
+    return fc.dictionary(fc.string({ maxLength: 8 }), arbitrary(record[1]), { maxKeys: 4 });
   if (/^[A-Z][\w.]*(<.*>)?$/.test(t))
     return fc.oneof(
       { weight: 2, arbitrary: fc.constant(undefined) },
@@ -410,8 +454,12 @@ const result = await (async () => {
   if (typeof b !== "function")
     return { ok: false, why: `the emitted closure exports no function ${name}` };
   // With neither a header nor a declaration, as many parameters of unknown type as it declares.
+  // An overloaded declaration: each call drawn from one of its overloads, padded to the longest.
+  const overloads = Array.isArray(declared?.overloads) ? declared.overloads : undefined;
   const params =
-    declared ??
+    (overloads === undefined
+      ? declared
+      : overloads.reduce((a, o) => (o.length > a.length ? o : a))) ??
     parameterTypes() ??
     Array.from({ length: b.length }, () => ({ type: "unknown", optional: false, rest: false }));
   const rest = params.at(-1)?.rest ?? false;
@@ -439,7 +487,19 @@ const result = await (async () => {
     const mode = Math.max(0, ...counts.values());
     return { failed: check.failed, counterexample, exercised: results.length - mode };
   };
-  const typedArgs = fc.tuple(...params.map(parameter));
+  const typedArgs =
+    overloads === undefined
+      ? fc.tuple(...params.map(parameter))
+      : fc.oneof(
+          ...overloads.map((o) =>
+            fc
+              .tuple(...o.map(parameter))
+              .map((xs) => [
+                ...xs,
+                ...Array(Math.max(0, params.length - xs.length)).fill(undefined),
+              ]),
+          ),
+        );
   const typed = await property(typedArgs);
   if (typed.failed)
     return {
