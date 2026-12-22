@@ -166,6 +166,28 @@ function shapeOf(checker, t, at, depth) {
     const [element] = checker.getTypeArguments(t);
     return `${parenthesized(shapeOf(checker, element, at, depth + 1))}[]`;
   }
+  // A type parameter of a generic function: a key when it is bounded by `PropertyKey` (a map's or
+  // a record's key, which the generator draws from a small set so that lookups find something),
+  // else its default or its constraint, else any value.
+  if (t.flags & ts.TypeFlags.TypeParameter) {
+    const bound = t.getConstraint();
+    if (bound !== undefined && write(bound) === "PropertyKey") return "PropertyKey";
+    const given = t.getDefault() ?? bound;
+    return given === undefined ? "unknown" : shapeOf(checker, given, at, depth + 1);
+  }
+  // A map or a set of the language's library, by what it holds.
+  const library = t.getSymbol()?.name;
+  if (
+    (library === "Map" ||
+      library === "ReadonlyMap" ||
+      library === "Set" ||
+      library === "ReadonlySet") &&
+    t.flags & ts.TypeFlags.Object
+  ) {
+    const args = checker.getTypeArguments(t).map((x) => shapeOf(checker, x, at, depth + 1));
+    if (library.endsWith("Map") && args.length === 2) return `Map<${args[0]}, ${args[1]}>`;
+    if (library.endsWith("Set") && args.length === 1) return `Set<${args[0]}>`;
+  }
   if (!(t.flags & ts.TypeFlags.Object) || checker.isTupleType(t)) return write(t);
   const calls = t.getCallSignatures();
   if (calls.length === 1 && t.getProperties().length === 0) {

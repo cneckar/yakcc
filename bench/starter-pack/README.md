@@ -101,49 +101,88 @@ declared functions, a miss as a miss.
 ## Results for the declared draw (2026-12-22, eight per topic)
 
 The draw for declared functions (above) took **205 packages**: 48 for validation and formats, 48
-for parsers and serializers, 45 for hashing and encoding, 64 for reliability and collections. Run on
-main at cneckar/yakcc#2419, with lane:core's cneckar/yakcc#2414 (revealing modules).
+for parsers and serializers, 45 for hashing and encoding, 64 for reliability and collections.
 
-**The bar is missed. 71 of the pack's unit are admitted: 71 of 792 declared functions (9.0%),
-against a bar of 200.** Counting every admitted root, declared or not, it is 105 roots from 43
-packages.
+First measured on main at cneckar/yakcc#2419, with lane:core's cneckar/yakcc#2414 (revealing
+modules). Measured again for item 3 of the steward's ruling of 13:40 UTC 12-22 and lane:core's
+finding of 14:10 on #2348, on main at cneckar/yakcc#2420, with three corrections to the
+measurement:
+- the exercise stage's harness ("The exercise stage, measured again", below);
+- the modules read, now every public entry point's, followed through minified imports (below);
+- how `declared.mjs` matches a declared function to its roots ("The pack's unit", below).
 
-**Yield** (`yield.json`): 2,990 pure functions of 4,748, from 175 packages with any (2 packages
-fail to shave).
+The 73 packages these change were run again. Every other package stops before the differential,
+where none of the three applies, and keeps its row. Rebuilding the seed on #2420 reproduced all 105
+locks of the first run (cneckar/yakcc#2422).
+
+**The bar is missed. 105 of the pack's unit are admitted: 105 of 792 declared functions (13.3%),
+against a bar of 200.** It was 71 (9.0%). Counting every admitted root, declared or not, it is 144
+roots from 47 packages; it was 105 from 43.
+
+**`admitted.json` is not changed by this run: it stays the 105 the seed holds.** The steward's
+ruling of 16:36 UTC 12-22 puts the emitted text's readability ahead of growing the pack, and
+`admitted.json` is what the seed is built from. The 144 the run admits are each package's
+`admitted` count and the roots no failure names, in `emit-check.json`. The seed built from them
+reproduces all 144 locks (19.0 MB, 595 atoms).
+
+**The modules read.** `yield.mjs`, `emit-check.mjs` and `declared.mjs` read the modules every
+public entry point reaches:
+- the main entry (`entryOf`);
+- each other subpath of the `exports` map, by the same conditions (`entriesOf` in `ambient.mjs`).
+
+The walk follows `from"./a.mjs"` as well as `from "./a.mjs"`. Before, it read the main entry only,
+and a minified ES module's imports (no space after `from`) were not followed. confbox and
+@visulima/string yielded nothing. @magikmaker/email-validator's `./disposable` and
+@chainsafe/is-ip's `./parse` were not read. 15 packages change.
+
+**Yield** (`yield.json`): 3,979 pure functions of 6,127, from 179 packages with any (2 packages
+fail to shave). It was 2,990 of 4,748. Some of the growth is the same code in a package's two
+builds, which a subpath reaches (csv-parse, hi-base32).
 
 | Category | Packages | Functions | Pure |
 |---|---:|---:|---:|
-| Validation and formats | 48 | 1027 | 686 |
-| Parsers and serializers | 48 | 818 | 662 |
-| Hashing and encoding | 45 | 672 | 427 |
+| Validation and formats | 48 | 1329 | 905 |
+| Parsers and serializers | 48 | 1811 | 1382 |
+| Hashing and encoding | 45 | 756 | 477 |
 | Reliability and collections | 64 | 2231 | 1215 |
 
-**Admission, by root** (`emit-check.json`, `admitted.json`): 1,722 pure roots in the catalog
-(+412 unnamed), from 175 packages.
+**Admission, by root** (`emit-check.json`, `admitted.json`): 2,503 pure roots in the catalog
+(+438 unnamed), from 179 packages.
 
 | Stops at | Roots |
 |---|---:|
-| catalog | 291 |
-| emit | 178 |
-| deterministic | 0 |
+| catalog | 386 |
+| emit | 248 |
+| deterministic | 1 |
 | imports | 98 |
-| strict | 102 |
-| untyped surface | 774 |
-| differential | 6 |
-| exercise | 168 |
-| **admitted** | **105** |
+| strict | 616 |
+| untyped surface | 829 |
+| differential | 8 |
+| exercise | 173 |
+| **admitted** | **144** |
 
-Of the 178 that stop at emit, most are lane:core's sloppy-mode refusal (cneckar/yakcc#2391): a
-member write in CommonJS with no `"use strict"`, which sloppy mode does differently on a primitive.
-fnv-plus's 42 (its `fnvConstants[…]`), @magikmaker/email-validator's 19 and fast-diff's 8 are
-that. fast-diff was admitted before #2391, so it is a loss of this run, not a gain. Of the 6 at
-the differential, 4 do not finish within the two minutes, run alone as well as in parallel
-(`cron-schedule`'s `findOffsetTransition`, `diff-sequences`' `diffSequence`, `diff`'s
+Most of the growth at catalog, emit and strict is the newly read modules. @visulima/string alone
+has 142 roots, none admitted: the shave leaves holes in its closures (emit), and the emitted text
+of its chunks does not pass `tsc --strict` (TS2769).
+
+Of the emit stops, most are still lane:core's sloppy-mode refusal (cneckar/yakcc#2391): a member
+write in CommonJS with no `"use strict"`, which sloppy mode does differently on a primitive.
+fnv-plus's 42 (its `fnvConstants[…]`) and @magikmaker/email-validator's are that.
+
+Of the 8 at the differential, 4 do not finish within the two minutes, run alone as well as in
+parallel (`cron-schedule`'s `findOffsetTransition`, `diff-sequences`' `diffSequence`, `diff`'s
 `applyPatch`, `rfc6902`'s `diffArrays`). That is a miss at the stage's limit, not a disagreement.
 
-Of the 105, 12 carry `uses` on the card: `Date on its argument` (7), `TextEncoder` (3), `URL` (1),
-`btoa` (1). The most admitted come from diff (12), ip-address (9), react-native-uuid (8) and
-cron-schedule (6).
+Of the 144, 13 carry `uses` on the card: `Date on its argument` (8), `TextEncoder` (3), `URL` (1),
+`btoa` (1). The most admitted come from @orcish/dag (13, from 1), diff (13), react-native-uuid
+(12, from 8), ip-address (9), uuid (7, from 1) and cron-schedule (7).
+
+The one at deterministic is @js-fns/xxhash's `xxh64`. It passed every stage here, and then the seed
+build refused it: emitted from the seed's registry, its header names another contract. The shave
+stores other contracts and links for its graph when other packages were shaved first
+(cneckar/yakcc#2437, lane:core's). The stage emits twice from one registry, so it cannot see
+this. The root is refused here on the seed build's evidence, and the seed's 144 reproduce their
+locks.
 
 **The unit** (`declared.json`) is below, under "The pack's unit".
 
@@ -293,7 +332,9 @@ logic. Each root goes through six stages in order and stops at the first it fail
    declares a function by name. A pure function made without a name (`exports.f = function`) has
    no root to emit by and is counted apart, as *unnamed*.
 2. **emit**: `yakcc emit <root> --target ts`, twice. It succeeds, the text has no import
-   (`imports`), and both emits are the same bytes (`deterministic`).
+   (`imports`), and both emits are the same bytes (`deterministic`). Both emits read one
+   registry, so a root `build-seed.mjs` refuses for emitting other bytes from the seed's registry
+   is also refused here, with that as the reason (cneckar/yakcc#2437).
 3. **strict**: `yakcc emit --strict`'s pass accepts it: TypeScript's checker with every strict
    option, for ES2024 and Node's own types (`@types/node`).
 4. **untyped surface** (the steward's rulings of 21:55 UTC 12-21 and 01:35 UTC 12-22): the
@@ -373,6 +414,46 @@ how a stage measures, not what it requires:
 
 `declared.mjs` records, for each impure declared function, everything it reaches (`reaches`), not
 only the first cause, and the group it falls in (`group`).
+
+### The exercise stage, measured again (item 3 of the steward's ruling of 13:40 UTC 12-22)
+
+The 95 declared functions stopped at exercise were sorted by cause, @orcish/dag's 23 first. Most
+were faults in the harness, not in the functions; each made a whole class unreachable:
+
+- **A record holding a function was not copied.** fast-check draws an object type as a record
+  with no prototype at times. The copy for each side took only records with the language's
+  prototype apart, and handed the rest to `structuredClone`, which cannot copy a function and threw
+  on both sides alike. Every @orcish/dag state (`{ nodes, out, in, idOf }`, `idOf` a function) was
+  such a record: all 200 calls "threw the same", so none exercised anything. A record of either
+  prototype is now copied property by property.
+- **Every regular expression compared as `{}`.** A function that builds one (`cidr-regex`,
+  `glob-to-regex.js`, `node-match-path`) gave 200 results with one key, so it never had 50
+  exercising calls. A RegExp is now keyed by its source and flags, and a date by its time.
+- **A case-insensitive pattern was dropped.** fast-check's `stringMatching` refuses the `i` flag;
+  the pattern was left out, so uuid's `validate` saw only random strings. The flag is dropped for
+  drawing: a string the pattern matches as written, it matches case-insensitively too.
+- **`Uint8Array<ArrayBufferLike>` was not read as bytes.** TypeScript 5.7 writes the buffer type
+  after it; the generator knew only `Uint8Array` and drew any value. Bytes are drawn for both forms,
+  and for `Uint8ClampedArray`.
+- **A module's kind was guessed from its text.** A minified ES module (`export{…}` with no space)
+  was run as CommonJS and did not run at all; a CommonJS file holding an `export ` line was run as
+  an ES module. The kind is now Node's: the extension, else the nearest `package.json`'s `type`,
+  else the text.
+
+Two levers come from the declared types, as the 06:55 ruling allows:
+
+- **Maps, sets and type parameters.** The surface stage writes a `Map`/`ReadonlyMap` or
+  `Set`/`ReadonlySet` by its type arguments, and a type parameter by its default or constraint. One
+  bounded by `PropertyKey` (a key) is written `PropertyKey`. The generator draws a map of entries and
+  a set of elements of those types, and a key from a small set, so that a key and a map drawn the
+  same way can meet. Half the time a key argument is one of the keys of the maps among the other
+  arguments: a function given a map keyed by `K` and a `K` looks one up in the other.
+- **Strings from the function's own patterns, three times in four.** When the function tests
+  against patterns, a random string takes the one path that rejects it, and a function of two such
+  strings reaches its accepting paths only when both match. Strings are drawn from the patterns
+  three times in four, not one in two.
+
+What is left at exercise is listed under "The pack's unit" below.
 
 The bar, stated before the run: **at least 200 roots admitted.**
 
@@ -562,48 +643,74 @@ from their call sites or their bodies is parked.
   and takes the furthest stage any of its roots reached. A function the surface stage refused is
   split by its declaration: overloaded (the check takes one signature), typed `any`, or a body that
   does not check against it.
+- A function the lookup does not match is matched by the roots it is exported as (lane:core's
+  finding of 14:10 UTC 12-22 on #2348), by the shave's own records of the package (`namePackage`):
+  - a root whose module exports it under the declared name (its record's `exportedAs`: fnv-plus's
+    `_hash32_1a_fast`, exported as `fast1a32`);
+  - for `export =` or `default`, the root the module's own export is: the function
+    `module.exports` or `export default` names, or the one it defines, named after the file when
+    it has no name (`ms`'s `index.js#index`).
 - A function no pure root matches is looked up among the top-level statements of the package's
-  modules, split as `yield.mjs` splits them: impure (with the yield's reason), or no top-level
-  statement declares its name (a minified bundle, a function made inside a factory, an anonymous
-  `module.exports = function`).
+  modules, split as `yield.mjs` splits them:
+  - impure, with the yield's reason. The statement is the one declaring a root it is exported as,
+    else one declaring its name;
+  - or no top-level statement declares it: a function made inside a factory, a member of an object
+    a factory builds, or one only the package's other build names.
 
 Of the 205 packages of the declared draw, 178 publish declarations. They declare 792 exported
-functions:
+functions. The first run is beside the second, measured as described above:
 
-| Stops at | Declared functions |
-|---|---:|
-| no pure root: impure | 236 |
-| no pure root: no top-level declaration of that name | 272 |
-| catalog | 21 |
-| emit | 19 |
-| imports | 13 |
-| strict | 10 |
-| surface: the declaration has overloads | 3 |
-| surface: the declaration types it `any` | 11 |
-| surface: the body does not check against it | 29 |
-| surface: the lookup missed it | 4 |
-| surface: other | 5 |
-| differential | 3 |
-| exercise | 95 |
-| **admitted** | **71** |
+| Stops at | First run | Measured again |
+|---|---:|---:|
+| no pure root: impure | 236 | 287 |
+| no pure root: no top-level declaration of that name | 272 | 168 |
+| catalog | 21 | 22 |
+| emit | 19 | 38 |
+| deterministic | 0 | 1 |
+| imports | 13 | 14 |
+| strict | 10 | 11 |
+| surface: the declaration has overloads | 3 | 4 |
+| surface: the declaration types it `any` | 11 | 11 |
+| surface: the body does not check against it | 29 | 30 |
+| surface: the lookup missed it | 4 | 12 |
+| surface: other | 5 | 5 |
+| differential | 3 | 3 |
+| exercise | 95 | 81 |
+| **admitted** | **71** | **105** |
 
-**71 of 792, a rate of 9.0%, against the bar of 200.** Of the 105 roots `admitted.json` holds, 71
-are in the unit. The rest are functions of files no entry point exports.
+**105 of 792, a rate of 13.3%, against the bar of 200.** Of the 144 roots the run admits,
+105 are in the unit. The rest are functions of files no entry point exports.
 
-- **No top-level declaration (272):** lane:core's work. These are functions assigned to a
-  property, made inside a factory, or anonymous.
-- **Impure (236):** what they reach, by the 07:35 groups (`declared.json`, `reach`):
-  - (vii) dynamic code, a name nothing declares, or a package outside the draw: 76;
-  - (v) the file system, network, environment or process: 63;
-  - (iv) a Node-only API: 51. These are Buffer atoms; the pack's code runs on Node, but an atom
+- **No top-level declaration (168):** 104 fewer, matched now by the roots they are exported as
+  (to a stage, or to impure). What is left:
+  - **roots the shave names that `emit-check.mjs` does not try.** The emit stage tries a root only
+    where a top-level statement declares it. The shave's catalog also names a member a factory
+    builds and a function assigned to a property: ipaddr.js's `lib/ipaddr.js#fromByteArray`,
+    picomatch's `lib/picomatch.js#isMatch`. That is lane:native's next change: roots from the
+    catalog's records;
+  - **the other build.** graph-data-structure's 14 are `exports.f = function` in the CommonJS
+    build the walk reads, and named only in its ES build;
+  - **no root on main** (lane:core's list of 41): @visulima/string's case functions, regexp-tree,
+    the napi addons.
+- **Impure (287):** what they reach, by the 07:35 groups (`declared.json`, `reach`):
+  - (vii) dynamic code, a name nothing declares, or a package outside the draw: 114;
+  - (v) the file system, network, environment or process: 71;
+  - (iv) a Node-only API: 52. These are Buffer atoms; the pack's code runs on Node, but an atom
     that reads `Buffer` does not run in a browser;
-  - (vi) a module binding another statement reassigns: 25;
-  - (iii) the clock or randomness: 19;
+  - (vi) a module binding another statement reassigns: 28;
+  - (iii) the clock or randomness: 20;
   - (i) a deterministic standard global outside the admitted list: 2.
-- **Emit (19):** 17 are the sloppy-mode refusal: @magikmaker/email-validator's 15, fast-diff's
-  and fast-safe-stringify's.
-- **Exercise (95):** the largest single stop after the impure ones. @orcish/dag gives 23 (graph
-  operations on random adjacency) and @magikmaker/email-validator 9.
+- **Emit (38):** most are the sloppy-mode refusal: @magikmaker/email-validator's 17 and fnv-plus's
+  10 (matched now by `exportedAs`), fast-diff's and fast-safe-stringify's. @visulima/string's 6
+  are holes in the closure.
+- **Exercise (81):** @magikmaker/email-validator 14, @orcish/dag 11 (from 23), @visulima/string
+  8, @nodii/retry 6, @suchipi/femver 5. Some cannot be exercised as the stage counts it:
+  - a function of no arguments (`createTree`, `getTLDs`) gives one value every call;
+  - a constant one (@nodii/retry's `retryAll`, `retryNone`) does too;
+  - a class constructor called without `new` throws on both sides.
+
+  A boolean function of two strings (femver's `gt`, `lt`) gives its rarer answer on fewer than 50
+  of 200 calls when only both strings matching reaches it.
 
 Measured on `emit-check.json` and `admitted.json` as committed; the statements of the packages
 with no pure root are split by the shave of the build it runs on.

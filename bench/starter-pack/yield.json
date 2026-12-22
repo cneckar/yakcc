@@ -3,26 +3,26 @@
   "overall": {
     "packages": 205,
     "failed": 2,
-    "modules": 596,
-    "whole": 41,
-    "functions": 4748,
-    "pure": 2990
+    "modules": 715,
+    "whole": 64,
+    "functions": 6127,
+    "pure": 3979
   },
   "byCategory": {
     "validation": {
       "packages": 48,
-      "functions": 1027,
-      "pure": 686
+      "functions": 1329,
+      "pure": 905
     },
     "parsers": {
       "packages": 48,
-      "functions": 818,
-      "pure": 662
+      "functions": 1811,
+      "pure": 1382
     },
     "hashing": {
       "packages": 45,
-      "functions": 672,
-      "pure": 427
+      "functions": 756,
+      "pure": 477
     },
     "reliability": {
       "packages": 64,
@@ -105,15 +105,16 @@
       "category": "validation",
       "topic": "email",
       "entry": "dist/index.cjs",
-      "modules": 3,
+      "modules": 8,
       "whole": 0,
-      "functions": 62,
-      "pure": 58,
+      "functions": 91,
+      "pure": 79,
       "impure": {
+        "reads the host global setTimeout": 8,
         "reads the host global crypto": 2,
         "reads the host global AbortController": 2
       },
-      "seconds": 3
+      "seconds": 5
     },
     {
       "package": "@ubuligan/email-validator@1.0.1",
@@ -272,12 +273,12 @@
       "category": "validation",
       "topic": "ip-cidr",
       "entry": "dist/commonjs/index.js",
-      "modules": 2,
+      "modules": 3,
       "whole": 0,
-      "functions": 15,
+      "functions": 18,
       "pure": 13,
       "impure": {
-        "reads the host global process": 2
+        "reads the host global process": 5
       },
       "seconds": 1
     },
@@ -334,12 +335,12 @@
       "category": "validation",
       "topic": "ip-cidr",
       "entry": "lib/is-ip.node.js",
-      "modules": 0,
+      "modules": 2,
       "whole": 0,
-      "functions": 0,
-      "pure": 0,
+      "functions": 17,
+      "pure": 17,
       "impure": {},
-      "seconds": 0
+      "seconds": 1
     },
     {
       "package": "semver@7.8.6",
@@ -491,13 +492,14 @@
       "category": "validation",
       "topic": "cron",
       "entry": "dist/index.js",
-      "modules": 5,
+      "modules": 7,
       "whole": 1,
-      "functions": 42,
-      "pure": 17,
+      "functions": 55,
+      "pure": 19,
       "impure": {
-        "reads _Cron_timeZone, a binding its module reassigns": 21,
-        "reads the host global setTimeout": 4
+        "reads Date (nondeterministic)": 3,
+        "reads the host global setTimeout": 25,
+        "reads _IntervalBasedCronScheduler_intervalId, a binding its module reassigns": 8
       },
       "seconds": 2
     },
@@ -520,12 +522,12 @@
       "category": "validation",
       "topic": "cron",
       "entry": "dist/cronstrue.js",
-      "modules": 1,
-      "whole": 1,
+      "modules": 3,
+      "whole": 2,
       "functions": 0,
       "pure": 0,
       "impure": {},
-      "seconds": 3
+      "seconds": 14
     },
     {
       "package": "node-cron@4.6.0",
@@ -582,24 +584,31 @@
       "category": "validation",
       "topic": "slug",
       "entry": "dist/node/src/node/index.js",
-      "modules": 1,
+      "modules": 2,
       "whole": 0,
-      "functions": 21,
-      "pure": 21,
+      "functions": 42,
+      "pure": 42,
       "impure": {},
-      "seconds": 7
+      "seconds": 9
     },
     {
       "package": "@visulima/string@3.1.4",
       "category": "validation",
       "topic": "slug",
       "entry": "dist/index.js",
-      "modules": 1,
-      "whole": 1,
-      "functions": 0,
-      "pure": 0,
-      "impure": {},
-      "seconds": 0
+      "modules": 57,
+      "whole": 17,
+      "functions": 219,
+      "pure": 158,
+      "impure": {
+        "requires @visulima/string/dist/get-string-width.js, stored whole": 17,
+        "reads Function (dynamic-code)": 26,
+        "reads Date (nondeterministic)": 3,
+        "requires @visulima/string/dist/packem_shared/joinSegments-9qx7xSy7.js, stored whole": 11,
+        "requires @visulima/string/dist/case/upper-first.js, stored whole": 2,
+        "requires @visulima/string/dist/packem_shared/generate-cache-key-th9N8-CB.js, stored whole": 2
+      },
+      "seconds": 43
     },
     {
       "package": "@browsery/slugify@3.0.1-rev.2",
@@ -663,15 +672,16 @@
       "category": "parsers",
       "topic": "csv",
       "entry": "dist/cjs/index.cjs",
-      "modules": 1,
-      "whole": 0,
-      "functions": 22,
-      "pure": 4,
+      "modules": 5,
+      "whole": 1,
+      "functions": 196,
+      "pure": 56,
       "impure": {
-        "reads the host global Buffer": 15,
+        "reads inited, a binding its module reassigns": 92,
+        "reads the host global Buffer": 45,
         "requires stream": 3
       },
-      "seconds": 5
+      "seconds": 30
     },
     {
       "package": "@fast-csv/parse@6.2.3",
@@ -711,15 +721,16 @@
       "category": "parsers",
       "topic": "csv",
       "entry": "dist/cjs/index.cjs",
-      "modules": 1,
-      "whole": 0,
-      "functions": 19,
-      "pure": 12,
+      "modules": 4,
+      "whole": 1,
+      "functions": 168,
+      "pure": 76,
       "impure": {
-        "reads the host global Buffer": 3,
+        "reads inited, a binding its module reassigns": 81,
+        "reads the host global Buffer": 7,
         "requires stream": 4
       },
-      "seconds": 4
+      "seconds": 19
     },
     {
       "package": "@fast-csv/format@6.2.3",
@@ -783,12 +794,18 @@
       "category": "parsers",
       "topic": "ini",
       "entry": "dist/index.mjs",
-      "modules": 1,
+      "modules": 15,
       "whole": 1,
-      "functions": 0,
-      "pure": 0,
-      "impure": {},
-      "seconds": 0
+      "functions": 335,
+      "pure": 302,
+      "impure": {
+        "reads e, a name nothing in the package declares": 16,
+        "reads Temporal, a name nothing in the package declares": 7,
+        "reads the host global Temporal": 8,
+        "reads i, a name nothing in the package declares": 1,
+        "reads t, a name nothing in the package declares": 1
+      },
+      "seconds": 19
     },
     {
       "package": "ini-simple-parser@1.0.1",
@@ -845,20 +862,20 @@
       "category": "parsers",
       "topic": "ini",
       "entry": "dist/index.mjs",
-      "modules": 8,
-      "whole": 2,
+      "modules": 11,
+      "whole": 5,
       "functions": 90,
       "pure": 77,
       "impure": {
-        "reads the host global process": 3,
         "reads CharacterCodes, a binding its module reassigns": 1,
         "reads ParseOptions, a binding its module reassigns": 4,
         "reads ScanError, a binding its module reassigns": 1,
         "reads SyntaxKind, a binding its module reassigns": 1,
         "reads ParseErrorCode, a binding its module reassigns": 1,
-        "reads the host global console": 2
+        "reads the host global console": 2,
+        "reads the host global process": 3
       },
-      "seconds": 11
+      "seconds": 9
     },
     {
       "package": "@one-ini/wasm@0.2.3",
@@ -883,12 +900,18 @@
       "category": "parsers",
       "topic": "ini",
       "entry": "dist/index.mjs",
-      "modules": 1,
+      "modules": 15,
       "whole": 1,
-      "functions": 0,
-      "pure": 0,
-      "impure": {},
-      "seconds": 0
+      "functions": 335,
+      "pure": 302,
+      "impure": {
+        "reads e, a name nothing in the package declares": 16,
+        "reads Temporal, a name nothing in the package declares": 7,
+        "reads the host global Temporal": 8,
+        "reads i, a name nothing in the package declares": 1,
+        "reads t, a name nothing in the package declares": 1
+      },
+      "seconds": 9
     },
     {
       "package": "querystringify@2.2.0",
@@ -1556,12 +1579,14 @@
       "category": "hashing",
       "topic": "xxhash",
       "entry": "index.cjs",
-      "modules": 3,
+      "modules": 9,
       "whole": 0,
-      "functions": 10,
+      "functions": 14,
       "pure": 10,
-      "impure": {},
-      "seconds": 0
+      "impure": {
+        "reads the host global Buffer": 4
+      },
+      "seconds": 1
     },
     {
       "package": "@ridafkih/xxhash-wasm@2.0.3",
@@ -1692,15 +1717,15 @@
       "category": "hashing",
       "topic": "base64url",
       "entry": "dist/cjs/webauthn-json.cjs",
-      "modules": 1,
+      "modules": 4,
       "whole": 0,
-      "functions": 24,
-      "pure": 17,
+      "functions": 100,
+      "pure": 65,
       "impure": {
-        "reads the host global navigator": 6,
-        "reads the host global window": 1
+        "reads the host global window": 4,
+        "reads the host global navigator": 31
       },
-      "seconds": 1
+      "seconds": 2
     },
     {
       "package": "@telorun/secret-seed@0.2.0",
@@ -1890,14 +1915,16 @@
       "category": "hashing",
       "topic": "utf8",
       "entry": "src/base32.js",
-      "modules": 1,
-      "whole": 0,
-      "functions": 9,
-      "pure": 8,
+      "modules": 4,
+      "whole": 1,
+      "functions": 13,
+      "pure": 10,
       "impure": {
+        "reads e, a binding its module reassigns": 1,
+        "reads the host global self": 1,
         "reads define, a name nothing in the package declares": 1
       },
-      "seconds": 1
+      "seconds": 7
     },
     {
       "package": "utf8-buffer@1.0.0",
