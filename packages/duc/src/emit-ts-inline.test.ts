@@ -94,6 +94,18 @@ describe("single-use values written where they are used (#2348)", () => {
     }
   });
 
+  it("writes a conditional with an object or array literal in an arm as one, with no empty branch", () => {
+    // email-addresses' split: `i < 0 ? null : { local: s.slice(0, i), domain: s.slice(i + 1) }`.
+    const source =
+      "export function f(s) { const i = s.indexOf('@'); return i < 0 ? null : { local: s.slice(0, i), domain: s.slice(i + 1), at: [i] }; }";
+    const g = liftAtom(source);
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\}/);
+    expect(code).toMatch(/ \? null : \(?\{ "local": /);
+    expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+    for (const s of ["a@b.c", "ab"]) expect(run(code, [s]), code).toEqual(runSource(source, [s]));
+  });
+
   it("writes a literal bare, but where a member of a number is read or a sign meets a sign", () => {
     const source =
       "export function f(x) { const a = 3; const b = (2).toFixed(1); const c = 1.5.toFixed(2); return [a, b, c, - -x, x - -1, -(-1), 'k', null, true]; }";

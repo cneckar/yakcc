@@ -845,7 +845,13 @@ function emitFunction(
           label === "TypeOfExpression" ||
           // A call the source wrote in the arm runs there, lazily, as it does in the source
           // (`i < 0 ? s : s.slice(0, i)`), with no empty branch of an if.
-          (CALLS.has(label) && !callsRequire(p))
+          (CALLS.has(label) && !callsRequire(p)) ||
+          // So is an array or object literal of values, with no method or accessor of its own.
+          label === "ArrayLiteral" ||
+          (label.startsWith("object:") &&
+            objectSlots(JSON.parse(label.slice("object:".length))).every(
+              (slot) => slot.member === undefined,
+            ))
         )
       )
         return false;
@@ -893,6 +899,17 @@ function emitFunction(
     return label === "..." || label.startsWith("OmittedExpression#") || isMemberRead(label)
       ? expr
       : `(${expr})`;
+  };
+
+  /**
+   * A value where the grammar takes any expression but a sequence (an argument, an array element,
+   * an object entry's value, a template's part): written inline, it needs no parentheses of its
+   * own; a sequence writes its own.
+   */
+  const item = (v: ValueId): string => {
+    const p = producer.get(v);
+    if (keyNamed.has(v) || p === undefined || !inline.has(p.id) || p.kind !== "op") return ref(v);
+    return render(p);
   };
 
   /** The value outside the loops a value is an invariant of. */
@@ -1042,12 +1059,12 @@ function emitFunction(
       const callee = arg(0);
       const args = ins
         .slice(1)
-        .map((v) => ref(v))
+        .map((v) => item(v))
         .join(", ");
       if (label === "NewExpression") return regexLiteral(node) ?? `new ${callee}(${args})`;
       return label === "CallExpression?." ? `${callee}?.(${args})` : `${callee}(${args})`;
     }
-    if (label === "ArrayLiteral") return `[${ins.map((v) => ref(v)).join(", ")}]`;
+    if (label === "ArrayLiteral") return `[${ins.map((v) => item(v)).join(", ")}]`;
     if (label.startsWith("array-with-holes:")) {
       // The holes at their positions, the elements in the rest; a last hole needs its own comma.
       const holes = new Set(JSON.parse(label.slice("array-with-holes:".length)) as number[]);
@@ -1070,14 +1087,14 @@ function emitFunction(
     if (label.startsWith("object:")) {
       const entries = JSON.parse(label.slice("object:".length)) as unknown[];
       let at = 0;
-      const next = (): string => ref(ins[at++] as ValueId);
+      const next = (): string => item(ins[at++] as ValueId);
       const parts = entries.map((entry) => {
-        if (entry === null) return `...${next()}`;
+        if (entry === null) return `...${ref(ins[at++] as ValueId)}`;
         if (entry === 1) {
           const key = next();
           const v = ins[at++] as ValueId;
           const fn = keyNamed.get(v);
-          return `[${key}]: ${fn ?? ref(v)}`;
+          return `[${key}]: ${fn ?? item(v)}`;
         }
         if (typeof entry === "string") return `${JSON.stringify(entry)}: ${next()}`;
         throw new EmitError("an object method or accessor has no TypeScript form here");
@@ -1096,7 +1113,7 @@ function emitFunction(
       const exprs = tagged ? ins.slice(1) : ins;
       let text = `\`${parts[0] ?? ""}`;
       exprs.forEach((v, i) => {
-        text += `\${${ref(v)}}${parts[i + 1] ?? ""}`;
+        text += `\${${item(v)}}${parts[i + 1] ?? ""}`;
       });
       text += "`";
       return tagged ? `${arg(0)}${text}` : text;
