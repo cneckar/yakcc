@@ -326,7 +326,7 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     }
   });
 
-  it("past its deadline a push starts no batch; the rest stays queued (2026-12-09)", async () => {
+  it("past its deadline a push starts no batch; the rest stays queued, counted as not started (2026-12-09, #2306)", async () => {
     const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
     try {
       for (const i of [inc, twice]) await project.storeDucImplementation(ducRowOf(i, "conforming"));
@@ -342,8 +342,15 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
         deadline: 3_600_000,
         now: () => clock,
       });
-      expect(report).toMatchObject({ accepted: 1, failedBatches: 1 });
-      expect(report.error).toContain("time budget");
+      // Not started is not "not answered": the commons answered every batch it was sent (#2306).
+      expect(report).toMatchObject({
+        accepted: 1,
+        failedBatches: 0,
+        notStarted: 1,
+        answered: { batches: 1, ms: 3_600_000 },
+      });
+      expect(report.error).toBeUndefined();
+      expect(report.waitedMs).toBeUndefined();
       const left = (await project.listUnsubmittedDucImplementations?.(10)) ?? [];
       expect(left.map((l) => l.graphRoot)).toEqual([twice.root]);
     } finally {

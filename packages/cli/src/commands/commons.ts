@@ -205,7 +205,12 @@ export async function commons(
       opts?.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {},
     );
     if (catalogs.packages > 0) logger.log(catalogLine(catalogs, url));
-    return unsent.length > 0 || pushed.failedBatches > 0 || catalogs.failed > 0 ? 1 : 0;
+    return unsent.length > 0 ||
+      pushed.failedBatches > 0 ||
+      (pushed.notStarted ?? 0) > 0 ||
+      catalogs.failed > 0
+      ? 1
+      : 0;
   } finally {
     await registry.close();
   }
@@ -221,7 +226,19 @@ export function feedLine(r: DucPushReport, url: string): string {
     (r.timeouts ?? 0) > 0
       ? `; ${r.timeouts} submissions timed out (each sent again smaller, or left queued alone)`
       : "";
-  return `Sent ${r.accepted} of ${r.queued - r.notOffered - r.held} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.waiting.length} waiting on contracts or a base set it lacks, left queued; ${r.held} it held already; ${r.notOffered} not offered (fragments a function's whole atom covers)${waited}${failed}.`;
+  const budget =
+    (r.notStarted ?? 0) > 0
+      ? `; ${r.notStarted} batches not started (stopped at its time budget), left queued`
+      : "";
+  const rate =
+    r.answered !== undefined
+      ? `; ${r.answered.batches} batches answered, ${(r.answered.ms / r.answered.batches / 1000).toFixed(1)} s each on average`
+      : "";
+  const lost =
+    (r.waitedMs ?? 0) > 0
+      ? `; ${Math.round((r.waitedMs ?? 0) / 1000)} s spent on submissions not answered`
+      : "";
+  return `Sent ${r.accepted} of ${r.queued - r.notOffered - r.held} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.waiting.length} waiting on contracts or a base set it lacks, left queued; ${r.held} it held already; ${r.notOffered} not offered (fragments a function's whole atom covers)${waited}${failed}${budget}${rate}${lost}.`;
 }
 
 /** One line for what a feed of catalogs sent (DEC-COMMONS-FEED-CATALOGS-001). */

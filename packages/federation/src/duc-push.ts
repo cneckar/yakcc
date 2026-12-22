@@ -102,6 +102,16 @@ export interface DucPushReport {
    * left queued alone (#2306): the night's log says how much of a push went to waiting.
    */
   readonly timeouts?: number;
+  /**
+   * Batches not started because the push reached its time budget (`deadline`): left queued, and
+   * not counted in `failedBatches`, so a budget is not reported as a commons not answering (#2306:
+   * 2026-12-22's "290 batches not answered (504)" was six timeouts and an hour run out).
+   */
+  readonly notStarted?: number;
+  /** Batches the commons answered, and the milliseconds they took altogether: its rate. */
+  readonly answered?: { readonly batches: number; readonly ms: number };
+  /** Milliseconds spent on submissions not answered: timeouts, and waits before asking again. */
+  readonly waitedMs?: number;
   readonly error?: string;
 }
 
@@ -261,6 +271,10 @@ export async function pushDuc(
   let failedInARow = 0;
   let timeoutsInARow = 0;
   let timeouts = 0;
+  let notStarted = 0;
+  let answeredBatches = 0;
+  let answeredMs = 0;
+  let waitedMs = 0;
   const pending = [...batches];
   const clock = options.now ?? Date.now;
   // Implementations and bytes per batch since a timeout (see above); none until one times out.
@@ -281,8 +295,7 @@ export async function pushDuc(
   };
   for (let whole = pending.shift(); whole !== undefined; whole = pending.shift()) {
     if (options.deadline !== undefined && clock() >= options.deadline) {
-      failedBatches += pending.length + 1;
-      error ??= "stopped at its time budget; the rest stays queued";
+      notStarted = pending.length + 1;
       break;
     }
     // A component that links to a contract not sent is not sent either, all of it together.
@@ -301,6 +314,7 @@ export async function pushDuc(
     let timedOut = false;
     let tooLarge = false;
     let started = clock();
+    const first = started;
     for (let attempt = 0; verdict === undefined; attempt++) {
       started = clock();
       try {
@@ -320,6 +334,8 @@ export async function pushDuc(
         await wait(RETRY_WAITS[attempt] ?? 0);
       }
     }
+    if (verdict === undefined) waitedMs += clock() - first;
+    else waitedMs += started - first;
     // Larger than the commons (or a proxy in front of it) takes: split as on a timeout; one
     // component alone that is still too large is recorded refused for its size, and not offered
     // again (#2306: offered every night, and three in a row stopped the push as a commons not there).
@@ -385,6 +401,8 @@ export async function pushDuc(
     failedInARow = 0;
     timeoutsInARow = 0;
     const took = clock() - started;
+    answeredBatches++;
+    answeredMs += took;
     // Slower than the aim: the next is cut to what would have taken the aim. Faster: it may be up to
     // twice this one (a small batch's time is mostly the round trip, not the commons' checks).
     if (items.length > 0)
@@ -429,6 +447,9 @@ export async function pushDuc(
     held,
     failedBatches,
     ...(timeouts > 0 ? { timeouts } : {}),
+    ...(notStarted > 0 ? { notStarted } : {}),
+    ...(answeredBatches > 0 ? { answered: { batches: answeredBatches, ms: answeredMs } } : {}),
+    ...(waitedMs > 0 ? { waitedMs } : {}),
     ...(error !== undefined ? { error } : {}),
   };
 }
