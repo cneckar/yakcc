@@ -24,10 +24,18 @@
  *   with no type, stays untyped, and so does the root when its parameters and the declaration's do
  *   not correspond one to one (count, rest). A root whose typed source does not lift keeps its
  *   untyped one.
+ *
+ *   A type the package declares (an interface, an alias) is written as its structure (#2348:
+ *   `state: IWallTime` becomes `state: { year: number; month: number; … }`), its members written the
+ *   same way, so the contract names only TypeScript's own types and an emit that writes it needs
+ *   nothing beside the function. A class or an enum (nominal), a type that refers to itself, a
+ *   generic or overloaded function member, or text over MAX_STRUCTURE keeps its name. The contract's
+ *   types are meaning (byMeaning infers from them), so a structure can change a graph where a name
+ *   could not: a field read of a declared number is then a number.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { ts } from "ts-morph";
+import { Project, ts } from "ts-morph";
 import type { RootName } from "./root-names.js";
 
 /** One declared parameter: its type as TypeScript writes it, and whether it is optional or rest. */
@@ -168,10 +176,205 @@ export function declarationOf(pkgRoot: string, file: string): string | undefined
   return mt !== undefined && same(mt.main, abs) ? mt.types : undefined;
 }
 
+/** The longest structural text written in place of a type's name. */
+const MAX_STRUCTURE = 1000;
+
+/**
+ * A declared type written as its structure (DEC-SHAVE-DECLARED-TYPES-001): an interface or alias
+ * the package declares becomes the object, function, array or union type it stands for, its members
+ * written the same way, so the text names only TypeScript's own library. Undefined when it cannot be
+ * written exactly so: a class or enum (nominal), a type parameter, a type that refers to itself, a
+ * symbol-keyed member, an overloaded or generic function, a member read through `this`, or text
+ * longer than MAX_STRUCTURE.
+ */
+export function structuralText(
+  type: ts.Type,
+  program: ts.Program,
+  checker: ts.TypeChecker,
+): string | undefined {
+  const lib = (s: ts.Symbol | undefined): boolean =>
+    s !== undefined &&
+    (s.declarations?.length ?? 0) > 0 &&
+    (s.declarations ?? []).every((d) => program.isSourceFileDefaultLibrary(d.getSourceFile()));
+  const plain = (t: ts.Type): string =>
+    checker.typeToString(t, undefined, ts.TypeFormatFlags.NoTruncation);
+  const key = (name: string): string =>
+    /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name);
+  // In a union or an array, a function or union type takes parentheses.
+  const wrap = (_t: ts.Type, text: string): string => {
+    // Only a `|`, `&` or `=>` outside every bracket and string binds looser than `[]` or `|`.
+    let depth = 0;
+    let quote: string | undefined;
+    for (let k = 0; k < text.length; k++) {
+      const c = text[k] as string;
+      if (quote !== undefined) {
+        if (c === "\\") k++;
+        else if (c === quote) quote = undefined;
+      } else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if ("([{<".includes(c)) depth++;
+      else if (")]}".includes(c) || (c === ">" && text[k - 1] !== "=")) depth--;
+      else if (depth === 0 && (c === "|" || c === "&" || (c === "=" && text[k + 1] === ">")))
+        return `(${text})`;
+    }
+    return text;
+  };
+  // `undefined` and `null` last, as TypeScript writes a union; an optional member's `undefined`
+  // left to its `?`.
+  const NULLISH = ts.TypeFlags.Undefined | ts.TypeFlags.Null;
+  const members = (t: ts.Type, optional: boolean): ts.Type[] =>
+    t.isUnion()
+      ? [
+          ...t.types.filter((x) => !(x.flags & NULLISH)),
+          ...t.types.filter((x) => x.flags & ts.TypeFlags.Null),
+          ...(optional ? [] : t.types.filter((x) => x.flags & ts.TypeFlags.Undefined)),
+        ]
+      : [t];
+  const writeMember = (t: ts.Type, optional: boolean): string | undefined => {
+    if (!t.isUnion() || (t.aliasSymbol !== undefined && lib(t.aliasSymbol))) return write(t);
+    const kept = members(t, optional);
+    return kept.length === t.types.length ? write(t) : writeUnion(kept);
+  };
+  const path = new Set<ts.Type>();
+  const REFUSED =
+    ts.TypeFlags.Any |
+    ts.TypeFlags.TypeParameter |
+    ts.TypeFlags.Index |
+    ts.TypeFlags.IndexedAccess |
+    ts.TypeFlags.Conditional |
+    ts.TypeFlags.Substitution |
+    ts.TypeFlags.EnumLiteral |
+    ts.TypeFlags.Enum |
+    ts.TypeFlags.UniqueESSymbol;
+  const signature = (sig: ts.Signature): string | undefined => {
+    if ((sig.getTypeParameters()?.length ?? 0) > 0 || sig.thisParameter !== undefined)
+      return undefined;
+    const decl = sig.getDeclaration();
+    const params: string[] = [];
+    for (const p of sig.getParameters()) {
+      const pd = p.valueDeclaration;
+      const optional =
+        pd !== undefined &&
+        ts.isParameter(pd) &&
+        (pd.questionToken !== undefined || pd.initializer !== undefined);
+      const rest = pd !== undefined && ts.isParameter(pd) && pd.dotDotDotToken !== undefined;
+      const t = writeMember(checker.getTypeOfSymbolAtLocation(p, decl ?? pd ?? decl), optional);
+      if (t === undefined) return undefined;
+      params.push(`${rest ? "..." : ""}${key(p.name)}${optional && !rest ? "?" : ""}: ${t}`);
+    }
+    const returns = write(sig.getReturnType());
+    return returns === undefined ? undefined : `(${params.join(", ")}) => ${returns}`;
+  };
+  const libArgs = (name: string, args: readonly ts.Type[] | undefined): string | undefined => {
+    if (args === undefined || args.length === 0) return name;
+    const ws = args.map(write);
+    return ws.some((x) => x === undefined) ? undefined : `${name}<${ws.join(", ")}>`;
+  };
+  const writeUnion = (types: readonly ts.Type[]): string | undefined => {
+    // `true | false`, as the checker writes it: boolean, where the first of them stood.
+    const bools = types.filter((x) => x.flags & ts.TypeFlags.BooleanLiteral);
+    const parts: (string | undefined)[] = [];
+    for (const x of types) {
+      if (bools.length === 2 && bools.includes(x)) {
+        if (x === bools[0]) parts.push("boolean");
+        continue;
+      }
+      const w = write(x);
+      parts.push(w === undefined ? undefined : wrap(x, w));
+    }
+    return parts.some((x) => x === undefined) ? undefined : parts.join(" | ");
+  };
+  const write = (t: ts.Type): string | undefined => {
+    if (t.flags & REFUSED) return undefined;
+    const alias = t.aliasSymbol;
+    // TypeScript's own (Date, Uint8Array, Record<…>, ArrayBufferLike): by its name, its type
+    // arguments written the same way.
+    if (alias !== undefined && lib(alias)) return libArgs(alias.name, t.aliasTypeArguments);
+    if (t.isUnion()) return writeUnion(members(t, false));
+    if (t.isIntersection()) {
+      const parts = t.types.map((x) => {
+        const w = write(x);
+        return w === undefined ? undefined : wrap(x, w);
+      });
+      return parts.some((x) => x === undefined) ? undefined : parts.join(" & ");
+    }
+    if (!(t.flags & ts.TypeFlags.Object)) return plain(t);
+    if (checker.isArrayType(t)) {
+      const el = checker.getTypeArguments(t as ts.TypeReference)[0];
+      const w = el === undefined ? undefined : write(el);
+      if (el === undefined || w === undefined) return undefined;
+      const ro = t.getSymbol()?.name === "ReadonlyArray" ? "readonly " : "";
+      return `${ro}${wrap(el, w)}[]`;
+    }
+    if (checker.isTupleType(t)) {
+      const target = (t as ts.TypeReference).target as ts.TupleType;
+      if (target.elementFlags.some((f) => f !== ts.ElementFlags.Required)) return undefined;
+      const els = checker.getTypeArguments(t as ts.TypeReference).map(write);
+      if (els.some((x) => x === undefined)) return undefined;
+      return `${target.readonly ? "readonly " : ""}[${els.join(", ")}]`;
+    }
+    const sym = t.getSymbol();
+    if (alias === undefined && lib(sym))
+      return libArgs(
+        (sym as ts.Symbol).name,
+        ((t as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0
+          ? checker.getTypeArguments(t as ts.TypeReference)
+          : undefined,
+      );
+    if (sym !== undefined && sym.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Enum))
+      return undefined;
+    if (path.has(t)) return undefined;
+    path.add(t);
+    try {
+      if (t.getConstructSignatures().length > 0) return undefined;
+      const props = t.getProperties();
+      const indexes = checker.getIndexInfosOfType(t);
+      const calls = t.getCallSignatures();
+      if (calls.length > 0)
+        return calls.length === 1 && props.length === 0 && indexes.length === 0
+          ? signature(calls[0] as ts.Signature)
+          : undefined;
+      const members: string[] = [];
+      for (const p of props) {
+        if (p.name.startsWith("__@") || p.name.startsWith("#")) return undefined;
+        const decl = p.valueDeclaration ?? p.declarations?.[0];
+        if (decl === undefined) return undefined;
+        const opt = p.flags & ts.SymbolFlags.Optional ? "?" : "";
+        const w = writeMember(checker.getTypeOfSymbolAtLocation(p, decl), opt !== "");
+        if (w === undefined) return undefined;
+        const ro = ts.getCombinedModifierFlags(decl) & ts.ModifierFlags.Readonly ? "readonly " : "";
+        members.push(`${ro}${key(p.name)}${opt}: ${w}; `);
+      }
+      for (const info of indexes) {
+        const k = write(info.keyType);
+        const v = write(info.type);
+        if (k === undefined || v === undefined) return undefined;
+        members.push(`${info.isReadonly ? "readonly " : ""}[key: ${k}]: ${v}; `);
+      }
+      return members.length === 0 ? "{}" : `{ ${members.join("")}}`;
+    } finally {
+      path.delete(t);
+    }
+  };
+  const out = write(type);
+  return out !== undefined && out.length <= MAX_STRUCTURE ? out : undefined;
+}
+
+let sharedProject: Project | undefined;
+const declarationProject = (): Project =>
+  (sharedProject ??= new Project({ compilerOptions: OPTIONS, skipAddingFilesFromTsConfig: true }));
+
 /** A declaration file's exported call signatures, by export name (`=` for `export =`). */
 function exportedSignatures(dts: string): Map<string, DeclaredSignature | null> {
   const out = new Map<string, DeclaredSignature | null>();
-  const program = ts.createProgram([dts], OPTIONS);
+  // Through ts-morph's project, which holds TypeScript's own library declarations: a program made
+  // with ts.createProgram here finds none on disk, and then `string[]` reads as `{}`. One project
+  // for the process, so the library is parsed once; the files read for one declaration are taken
+  // out after it.
+  const project = declarationProject();
+  for (const f of project.getSourceFiles()) project.removeSourceFile(f);
+  project.addSourceFileAtPath(dts);
+  project.resolveSourceFileDependencies();
+  const program = project.getProgram().compilerObject;
   const checker = program.getTypeChecker();
   const sf = program.getSourceFile(dts);
   const module = sf === undefined ? undefined : checker.getSymbolAtLocation(sf);
@@ -185,10 +388,17 @@ function exportedSignatures(dts: string): Map<string, DeclaredSignature | null> 
     // One call signature with no type parameters: overloads and generics are not one surface.
     const sig = sigs.length === 1 ? sigs[0] : undefined;
     if (sig === undefined || (sig.getTypeParameters()?.length ?? 0) > 0) return null;
-    const text = (t: ts.Type): string | undefined =>
+    const plain = (t: ts.Type): string | undefined =>
       t.flags & ts.TypeFlags.Any
         ? undefined
         : checker.typeToString(t, undefined, ts.TypeFormatFlags.NoTruncation);
+    // A type the package declares (an interface, an alias) is written as its structure, so the
+    // contract names no type that only the package's declarations hold; one that cannot be written
+    // so keeps its name.
+    const text = (t: ts.Type): string | undefined => {
+      const named = plain(t);
+      return named === undefined ? undefined : (structuralText(t, program, checker) ?? named);
+    };
     const params = sig.getParameters().map((p): DeclaredParameter => {
       const pd = p.valueDeclaration;
       const optional =

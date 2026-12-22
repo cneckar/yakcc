@@ -68,9 +68,11 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * 16 (#2348): a sequence of export assignments in one statement, as a minifier writes it
  * (`exports.a = f, exports.b = function (…) {…}`), exports each, its root's source its own assignment.
  * 17 (#2348): an exported root of a JavaScript file is shaved with the parameter and return types its
- * package declares (DEC-SHAVE-DECLARED-TYPES-001, declared-types.ts).
+ * package declares (DEC-SHAVE-DECLARED-TYPES-001, declared-types.ts). 18 (#2348): a type the package
+ * declares (an interface, an alias) is written as its structure, so the contract names only
+ * TypeScript's own types; and TypeScript's library is read, so a declared `string[]` is no longer `{}`.
  */
-export const NAMES_VERSION = 17;
+export const NAMES_VERSION = 18;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
