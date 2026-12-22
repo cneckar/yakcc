@@ -163,6 +163,28 @@ function untypedDeclaration(node: Node): Node | undefined {
   return undefined;
 }
 
+/**
+ * A value assigned to a variable that its type does not admit (TS2322), the error on a part of the
+ * value (a property of an object literal): the variable's untyped declaration. A join's variable
+ * takes its type from its first value (`let v$ = a; if (c) v$ = { matches: [..] };`), which a
+ * later value need not share.
+ */
+function assignedDeclaration(code: number, node: Node): Node | undefined {
+  if (code !== 2322) return undefined;
+  for (let n: Node | undefined = node; n !== undefined; n = n.getParent()) {
+    if (Node.isStatement(n) || Node.isFunctionLikeDeclaration(n)) return undefined;
+    const parent = n.getParent();
+    if (
+      Node.isBinaryExpression(parent) &&
+      parent.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+      parent.getRight() === n &&
+      Node.isIdentifier(parent.getLeft())
+    )
+      return untypedDeclaration(parent.getLeft());
+  }
+  return undefined;
+}
+
 /** A declaration written `any` (`any[]` for a rest parameter), replacing an `unknown` it has. */
 function annotate(decl: Node, edits: Edit[]): void {
   const rest = Node.isParameterDeclaration(decl) && decl.isRestParameter();
@@ -534,7 +556,10 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
         }
         if (open !== undefined) continue;
       }
-      const decl = node !== undefined ? untypedDeclaration(node) : undefined;
+      const decl =
+        node !== undefined
+          ? (untypedDeclaration(node) ?? assignedDeclaration(d.getCode(), node))
+          : undefined;
       // A `for … of` variable takes no annotation: the values it iterates are read `as any`. A
       // `for … in` variable is a string, which no annotation of its own changes.
       const header = decl?.getParent()?.getParent();
@@ -550,6 +575,25 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
       if (decl !== undefined && !Node.isForInStatement(header)) {
         annotate(decl, edits);
         continue;
+      }
+      // A member of a value the library types as possibly undefined, where no declaration is
+      // there to type (`Object.getOwnPropertyDescriptor(p, k).get`, TS2532, TS18048): the value is
+      // read `as any`, as JavaScript reads it.
+      if ((d.getCode() === 2532 || d.getCode() === 18048) && node !== undefined) {
+        const access = node.getParent();
+        if (
+          (Node.isPropertyAccessExpression(access) || Node.isElementAccessExpression(access)) &&
+          access.getExpression() === node &&
+          !Node.isIdentifier(node) &&
+          !/ as any\)$/.test(node.getText())
+        ) {
+          edits.push({
+            pos: node.getStart(),
+            end: node.getEnd(),
+            text: `(${node.getText()} as any)`,
+          });
+          continue;
+        }
       }
       unfixed ??= `TS${d.getCode()} at ${start ?? "?"}: ${ts.flattenDiagnosticMessageText(
         d.getMessageText() as string | ts.DiagnosticMessageChain,
