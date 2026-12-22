@@ -158,7 +158,8 @@ jobs:
         # to the commons and never packaged. Until the receiver is redeployed (#1886) nothing it
         # sends is kept there; they are shaved again each night from the pinned lists.
         # Each package's shave sends nothing when it closes the registry (YAKCC_COMMONS_PUSH_MINUTES=0);
-        # one flush sends the queue, within 30 minutes. With the budget on every shave, each one
+        # one flush sends the queue, within 60 minutes (30 until 12-22, when the seed registry's
+        # flush was dropped and its hour came here, #2306). With the budget on every shave, each one
         # spent up to 30 minutes on the whole queue so far: from the first dependency on, packages
         # that shave in 2 to 11 s took 8 to 17 minutes, and the job hit its 300-minute timeout on
         # 2026-12-17 and 12-18 (#1664).
@@ -170,34 +171,16 @@ jobs:
           rm -f bootstrap/commons.registry.sqlite bootstrap/commons.registry.sqlite-wal bootstrap/commons.registry.sqlite-shm
           node scripts/commons-shave.mjs --into commons --registry bootstrap/commons.registry.sqlite --summary "$GITHUB_STEP_SUMMARY"
           node packages/cli/dist/bin.js commons status --registry bootstrap/commons.registry.sqlite
-          YAKCC_COMMONS_PUSH_MINUTES=30 node packages/cli/dist/bin.js commons flush --registry bootstrap/commons.registry.sqlite \
+          YAKCC_COMMONS_PUSH_MINUTES=60 node packages/cli/dist/bin.js commons flush --registry bootstrap/commons.registry.sqlite \
             || echo "::warning::the commons registry's flush did not finish; see this step's log"
           rm -f bootstrap/commons.registry.sqlite bootstrap/commons.registry.sqlite-wal bootstrap/commons.registry.sqlite-shm
 
-      - name: Feed the commons what the shave queued and it did not confirm
-        # The shave sends as it goes; what was not answered, or failed, stays queued in the
-        # registry and is sent here (`yakcc commons flush`). A commons that is down does not stop
-        # the release: the step warns and what is left is in the published registry's queue.
-        # What the previous run's registry (the rolling release, not yet replaced) records the
-        # commons answered, accepted or refused, is marked so first (--sent-from), so only what is
-        # new, or was not answered, is sent; then within a budget.
-        continue-on-error: true
-        env:
-          YAKCC_COMMONS_PUSH_MINUTES: "60"
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p previous
-          SENT_FROM=""
-          if gh release download bootstrap-registry -p yakcc.registry.sqlite.br -D previous --clobber; then
-            node -e 'const fs=require("fs"),z=require("zlib");require("stream/promises").pipeline(fs.createReadStream("previous/yakcc.registry.sqlite.br"),z.createBrotliDecompress(),fs.createWriteStream("previous/yakcc.registry.sqlite")).catch((e)=>{console.error(e);process.exit(1)})' \
-              && SENT_FROM="--sent-from previous/yakcc.registry.sqlite"
-          else
-            echo "::warning::no previous registry; every queued graph is offered"
-          fi
-          node packages/cli/dist/bin.js commons status --registry bootstrap/yakcc.registry.sqlite
-          node packages/cli/dist/bin.js commons flush --registry bootstrap/yakcc.registry.sqlite $SENT_FROM \
-            || echo "::warning::the commons flush did not finish; see this step's log"
-          rm -rf previous
+      # yakcc's own seed registry is not flushed to the commons (the steward, #2306 12-22 09:55):
+      # 18,452 of the 22,900 graphs queued on 12-22 were yakcc's own shaved source, 118 of that
+      # night's were refused for linking to node:fs or to yakcc's own registry, and none is what a
+      # user comes to the commons for; since 12-21 the seed a user installs is the starter pack. Its
+      # hour goes to the commons' packages, above. Its queue stays in the published registry, and
+      # nothing already in the commons is deleted.
 
       - name: Package the registry, manifest and report
         id: package
