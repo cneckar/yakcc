@@ -15,7 +15,9 @@
 #
 #   SCHEDULE: 10:00 UTC daily — after the B1 nightly benchmark (09:00 UTC) so
 #   both nightly jobs don't compete for runner capacity during peak UTC morning.
-#   Also triggers on every push to main to validate each merge immediately.
+#   Also triggers on every push to main to validate each merge immediately, and on every pull
+#   request that changes a workspace package, the discovery rules, the starter pack's lock, the
+#   lockfile or the walkthrough (#2430).
 #
 #   NON-FATAL SMOKE STEP: smoke.mjs always exits 0 regardless of step results.
 #   The post-comment step fires unconditionally (if: always()) and posts the
@@ -51,10 +53,20 @@ on:
   workflow_dispatch:          # manual trigger for ad-hoc runs
   push:
     branches: [main]          # also run on push to main to validate every merge
-  pull_request:               # and on a pull request that changes the walkthrough itself (#2346)
+  # And on every pull request that can break what it checks (#2430): a check that runs only after
+  # the merge is a report, not a gate. packed-install was red on main for 13 commits because
+  # #2356 changed the discovery rules and the MCP surface, which this job checks, on a pull
+  # request it did not run on. The packed CLI inlines every workspace package it reaches, so the
+  # paths are those of ship-gate.yml: any package, the rules, the starter pack's lock (the pin
+  # moves with it), the lockfile, and the walkthrough itself.
+  pull_request:
     paths:
       - .github/workflows/v0-release-smoke.yml
       - bench/v0-release-smoke/**
+      - "packages/**"
+      - "docs/system-prompts/**"
+      - bench/starter-pack/admitted.json
+      - pnpm-lock.yaml
 
 concurrency:
   group: v0-release-smoke-${{ github.ref }}
@@ -100,8 +112,9 @@ jobs:
         # This prevents the CI job from blocking on partial-pass — the comment is the signal.
         run: node bench/v0-release-smoke/smoke.mjs
 
+      # A pull request's run is read from its checks; only main's and the schedule's post.
       - name: Post smoke results to issue #360
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

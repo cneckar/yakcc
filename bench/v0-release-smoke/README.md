@@ -9,6 +9,13 @@ Every component (hook, discovery, substitution, atomize) has unit tests. This be
 verifies they **compose** for a real fresh-project user who is not running code inside
 the yakcc monorepo. Without this, v0 ships with an unverified integration assumption.
 
+## When it runs
+
+On every push to main, weekly, and on every pull request that changes a workspace package, the
+discovery rules (`docs/system-prompts`), the starter pack's lock, the lockfile or the walkthrough
+([#2430](https://github.com/cneckar/yakcc/issues/2430)). `packed-install` (macOS, Linux, Windows)
+fails the check; a pull request's run posts nothing to #360.
+
 ## Ubuntu-only (CI-authoritative) note
 
 **The canonical pass/fail verdict runs on `ubuntu-latest` via GitHub Actions.**
