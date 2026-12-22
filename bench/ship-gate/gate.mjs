@@ -1945,7 +1945,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "Every admitted starter-pack atom (`bench/starter-pack/admitted.json`) emits from the seeded registry with `yakcc emit --target ts --strict`: no import, `tsc --strict` accepts it, and a second emit gives the same bytes",
+    what: "Every admitted starter-pack atom (`bench/starter-pack/admitted.json`) emits from the seeded registry with `yakcc emit --target ts --strict`: no import, `tsc --strict` accepts it in a Node project (Node's own types), and a second emit gives the same bytes",
     async run() {
       let roots;
       try {
@@ -1956,8 +1956,22 @@ const STEPS = [
         return { ok: false, detail: "bench/starter-pack/admitted.json is missing or not JSON" };
       }
       if (roots.length === 0) return { ok: false, detail: "no admitted roots" };
+      // TypeScript's checker as the installed package has it, as in a Node project: every strict
+      // option, ES2024, and Node's own types (`@types/node`, which the CLI brings).
       const require = createRequire(join(project, "package.json"));
       const { Project, ts } = require("ts-morph");
+      const checker = new Project({
+        skipAddingFilesFromTsConfig: true,
+        compilerOptions: {
+          strict: true,
+          target: ts.ScriptTarget.ES2024,
+          module: ts.ModuleKind.ES2022,
+          lib: ["lib.es2024.d.ts"],
+          types: ["node"],
+          typeRoots: [join(project, "node_modules", "@types")],
+          noEmit: true,
+        },
+      });
       const failed = [];
       for (const [i, root] of roots.entries()) {
         const texts = [];
@@ -1974,20 +1988,13 @@ const STEPS = [
         if (why === undefined && texts[0] !== texts[1]) why = "two emits differ";
         if (why === undefined && /^import\s/m.test(texts[0])) why = "imports";
         if (why === undefined) {
-          const checker = new Project({
-            useInMemoryFileSystem: true,
-            compilerOptions: {
-              strict: true,
-              target: ts.ScriptTarget.ES2024,
-              module: ts.ModuleKind.ES2022,
-              lib: ["lib.es2024.d.ts"],
-              noEmit: true,
-            },
-          });
-          const errors = checker
-            .createSourceFile("closure.ts", texts[0])
+          const file = checker.addSourceFileAtPath(
+            join(project, "out-starter", String(i), "a", "closure.ts"),
+          );
+          const errors = file
             .getPreEmitDiagnostics()
             .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error);
+          checker.removeSourceFile(file);
           if (errors.length > 0) why = `tsc --strict: TS${errors[0].getCode()}`;
         }
         // The first failure decides the step; stopping there keeps a failing run short.

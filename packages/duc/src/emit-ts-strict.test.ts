@@ -1,19 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Project, ts } from "ts-morph";
 import { describe, expect, it } from "vitest";
-import { STRICT_OPTIONS, StrictTypeScriptError, strictTypeScript } from "./emit-ts-strict.js";
+import { StrictTypeScriptError, strictDiagnostics, strictTypeScript } from "./emit-ts-strict.js";
 import { liftAtom } from "./lift.js";
 import { packGraph } from "./store.js";
 
-/** The strict checker's errors on a text. */
-function errors(text: string): string[] {
-  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: STRICT_OPTIONS });
-  return project
-    .createSourceFile("t.ts", text)
-    .getPreEmitDiagnostics()
-    .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error)
-    .map((d) => `TS${d.getCode()}`);
-}
+/** The strict checker's errors on a text, checked as in a Node project. */
+const errors = (text: string): string[] => strictDiagnostics(text).map((d) => `TS${d.code}`);
 
 describe("strictTypeScript (#2348)", () => {
   it("types what the checker cannot infer as any, and nothing else", () => {
@@ -112,15 +104,16 @@ describe("strictTypeScript (#2348)", () => {
     ]) {
       const out = strictTypeScript(text);
       // Checked as in a Node project, where Node's types declare its globals.
-      expect(
-        errors(`declare var setTimeout: any, navigator: any, crypto: any, Buffer: any;\n${out}`),
-        out,
-      ).toEqual([]);
+      expect(errors(out), out).toEqual([]);
       expect(packGraph(liftAtom(out)).identity, out).toBe(packGraph(liftAtom(text)).identity);
     }
-    // The host's global is declared beside the text, not in it.
+    // Node's globals are Node's types', not declared in the text.
     expect(strictTypeScript("function f(cb) { return setTimeout(cb, 1); }\n")).not.toMatch(
       /declare/,
     );
+    // A global no Node type declares, which a Node project's checker refuses too.
+    expect(() =>
+      strictTypeScript("function f() { return typeof window === 'object' && window.name; }\n"),
+    ).toThrow(StrictTypeScriptError);
   });
 });
