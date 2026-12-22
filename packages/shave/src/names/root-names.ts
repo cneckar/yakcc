@@ -53,7 +53,7 @@ import { iifeModuleMapped, umdModuleMapped } from "./umd.js";
  * declared first, its offsets mapped back to the file's. 10 (#2348): a UMD file (bcryptjs's, rollup's
  * `factory(exports)`, a named wrapper's) is named as the module CommonJS runs, its factory's body.
  */
-export const NAMES_VERSION = 10;
+export const NAMES_VERSION = 11;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -210,6 +210,78 @@ const isLiteral = (n: ts.Expression): boolean =>
 const isFnInit = (n: ts.Node | undefined): boolean =>
   n !== undefined && (ts.isArrowFunction(n) || ts.isFunctionExpression(n));
 
+/**
+ * TypeScript's inline helper, `var __importDefault = (this && this.__importDefault) || function (mod)
+ * {…}` (#2348: diff's, exponential-backoff's): its function, where the binding is certainly it. At a
+ * module's top, before anything can write its exports, `this.__x` is undefined: CommonJS's `this` is
+ * the fresh `exports` object, which has no own property and inherits none named so (a name of
+ * `Object.prototype` is refused), and an ES module's `this` is undefined. Whether the statement
+ * stands there is the caller's to say.
+ */
+export function helperFunctionOf(
+  init: ts.Expression | undefined,
+  name: string,
+): ts.FunctionExpression | undefined {
+  const bare = (e: ts.Expression): ts.Expression =>
+    ts.isParenthesizedExpression(e) ? bare(e.expression) : e;
+  if (init === undefined || name in Object.prototype) return undefined;
+  if (helperTestOf(init, name) === undefined) return undefined;
+  const fn = bare((bare(init) as ts.BinaryExpression).right);
+  return ts.isFunctionExpression(fn) ? fn : undefined;
+}
+
+/** A TypeScript helper's test, `(this && this.__x)`, the left side of its `||`, whatever its right. */
+function helperTestOf(init: ts.Expression | undefined, name: string): ts.Expression | undefined {
+  const bare = (e: ts.Expression): ts.Expression =>
+    ts.isParenthesizedExpression(e) ? bare(e.expression) : e;
+  if (init === undefined) return undefined;
+  const e = bare(init);
+  if (!ts.isBinaryExpression(e) || e.operatorToken.kind !== ts.SyntaxKind.BarBarToken)
+    return undefined;
+  const test = bare(e.left);
+  if (
+    !ts.isBinaryExpression(test) ||
+    test.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken ||
+    bare(test.left).kind !== ts.SyntaxKind.ThisKeyword
+  )
+    return undefined;
+  const read = bare(test.right);
+  return ts.isPropertyAccessExpression(read) &&
+    read.expression.kind === ts.SyntaxKind.ThisKeyword &&
+    read.name.text === name
+    ? e.left
+    : undefined;
+}
+
+/**
+ * Whether a module statement may write the module's exports: it names `exports`, `module`,
+ * `require`, `eval` or `Function`, or reads the module's `this` (a function's own `this` aside),
+ * other than in `skip` (a helper's own `this && this.__x`).
+ */
+function mayWriteExports(st: ts.Node, skip?: ts.Node): boolean {
+  const named = new Set(["exports", "module", "require", "eval", "Function"]);
+  let found = false;
+  const visit = (n: ts.Node, ownThis: boolean): void => {
+    if (found || n === skip) return;
+    if (n.kind === ts.SyntaxKind.ThisKeyword ? !ownThis : ts.isIdentifier(n) && named.has(n.text)) {
+      found = true;
+      return;
+    }
+    // A function's `this` is its own; the names it reads count wherever it may be called.
+    const own =
+      ownThis ||
+      ts.isFunctionDeclaration(n) ||
+      ts.isFunctionExpression(n) ||
+      ts.isMethodDeclaration(n) ||
+      ts.isAccessor(n) ||
+      ts.isConstructorDeclaration(n) ||
+      ts.isClassStaticBlockDeclaration(n);
+    ts.forEachChild(n, (c) => visit(c, own));
+  };
+  visit(st, false);
+  return found;
+}
+
 const hasModifier = (n: ts.Node, kind: ts.SyntaxKind): boolean =>
   ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === kind);
 
@@ -263,8 +335,25 @@ function parseFile(absPath: string, file: string): ParsedFile {
     const builtin = nodeBuiltin(spec);
     if (builtin) builtins.set(local, builtin);
   };
+  // Whether the module's exports are still the fresh object (no statement so far may have written
+  // them): where a TypeScript helper's `this.__x` is certainly undefined.
+  let exportsFresh = true;
   for (const st of sf.statements) {
     const exported = hasModifier(st, ts.SyntaxKind.ExportKeyword);
+    const freshHere = exportsFresh;
+    if (exportsFresh) {
+      const d =
+        ts.isVariableStatement(st) && st.declarationList.declarations.length === 1
+          ? st.declarationList.declarations[0]
+          : undefined;
+      // A helper's own `this && this.__x` reads, and writes, nothing (its right side, `__extends`'
+      // immediately called function included, is read as any statement is).
+      const test =
+        d !== undefined && ts.isIdentifier(d.name)
+          ? helperTestOf(d.initializer, d.name.text)
+          : undefined;
+      if (mayWriteExports(st, test)) exportsFresh = false;
+    }
     if (
       (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) &&
       st.name === undefined &&
@@ -325,7 +414,11 @@ function parseFile(absPath: string, file: string): ParsedFile {
           // var _x = _interopRequireDefault(require("./x"))
           const inner = init.arguments[0];
           if (inner && isRequire(inner)) addImport(name, requireSpec(inner), "*");
-        } else if (isFnInit(init) || (init && ts.isClassExpression(init))) {
+        } else if (
+          isFnInit(init) ||
+          (init && ts.isClassExpression(init)) ||
+          (freshHere && helperFunctionOf(init, name) !== undefined)
+        ) {
           defs.set(name, d);
           if (exported) exportsMap.set(name, name);
         } else if (init && !isLiteral(init)) {
@@ -665,7 +758,12 @@ export function docAbove(fileText: string, lineStart: number): string | null {
 
 /** The definition's function-like node: itself, or a const's function or class initializer. */
 function functionOf(node: DefNode): ts.Node {
-  return ts.isVariableDeclaration(node) && node.initializer ? node.initializer : node;
+  if (!ts.isVariableDeclaration(node) || !node.initializer) return node;
+  // A TypeScript helper's binding is its function (#2348).
+  const helper = ts.isIdentifier(node.name)
+    ? helperFunctionOf(node.initializer, node.name.text)
+    : undefined;
+  return helper ?? node.initializer;
 }
 
 function paramNames(fn: ts.Node): string[] {

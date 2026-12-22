@@ -2951,6 +2951,61 @@ const STEPS = [
     },
   },
   {
+    id: "emit-ts-helper",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of TypeScript's CommonJS output with an inline helper (`var __clamp = (this && this.__clamp) || function …`, as tsc writes `__importDefault`, `__awaiter`): the helper is a root by its name, and it and the function calling it, emitted, return what the package's do",
+    async run() {
+      const dir = join(project, "src-tshelper");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "tshelper", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          '"use strict";',
+          "var __clamp = (this && this.__clamp) || function (x, lo, hi) { return x < lo ? lo : x > hi ? hi : x; };",
+          'Object.defineProperty(exports, "__esModule", { value: true });',
+          "exports.clampAll = void 0;",
+          "function clampAll(xs) { return xs.map(function (x) { return __clamp(x, 0, 10); }).join(','); }",
+          "exports.clampAll = clampAll;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-tshelper", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "tshelper@1.0.0", "--all", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const details = [];
+      for (const [id, name, call, want] of [
+        ["index.js#__clamp", "__clamp", "__clamp(12, 0, 10)", "10"],
+        ["index.js#clampAll", "clampAll", "clampAll([-3, 4, 12])", "0,4,10"],
+      ]) {
+        const root = rows.find((r) => r.id === id)?.graphRoot;
+        if (!root) return { ok: false, detail: `no root ${id}` };
+        const out = join(project, `out-tshelper-${name}`);
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: `${id}: ${tail(emitted.out, 2)}` };
+        const ran = run(process.execPath, [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.${call});`,
+        ]);
+        if (ran.code !== 0 || ran.stdout.trim() !== want)
+          return { ok: false, detail: `${id} ran: ${ran.stdout.trim() || tail(ran.out, 2)}` };
+        details.push(`${call} = ${want}`);
+      }
+      return { ok: true, detail: details.join(", ") };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,
