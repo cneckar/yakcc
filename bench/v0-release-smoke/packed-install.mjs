@@ -5,7 +5,8 @@
  * into an empty project with nothing else:
  *   1. `yakcc init --ide claude-code` writes a working MCP entry, and the prompt into the project;
  *   2. an MCP client, started exactly as that entry says, lists the `yakcc_*` tools;
- *   3. after `yakcc seed`, `yakcc_resolve` returns a seeded atom;
+ *   3. `init` seeds the pinned starter pack, and `yakcc_lookup` (the default, compact surface,
+ *      #2347) decides reuse of one of its atoms;
  *   4. `yakcc --version` is the packed build's, and `roots` and `emit` run: a small file shaved
  *      offline is listed as a root, and emits to TypeScript (#2346, exit criterion 1);
  *   5. `yakcc uninstall --purge` returns the project to its starting tree.
@@ -44,7 +45,7 @@ const home = join(work, "home");
 mkdirSync(project);
 mkdirSync(join(home, ".claude"), { recursive: true });
 // A fresh install fetches its embedding model once (seed); the MCP client is air-gapped so that
-// yakcc_resolve answers from the project's registry alone, not the commons.
+// yakcc_lookup answers from the project's registry alone, not the commons.
 const env = { ...process.env, HOME: home, USERPROFILE: home };
 // On Windows npm and npx are .cmd shims, which only a shell runs (the macOS, Linux and Windows
 // jobs all run this, #2346).
@@ -90,9 +91,10 @@ run("npm", ["init", "-y"]);
 run("npm", ["install", "--no-audit", "--no-fund", join(work, tarball)]);
 const before = tree();
 
-// --local: nothing is sent, and the embedding model can still be fetched. --airgapped fetches
-// nothing (DEC-CLI-NETWORK-MODES-001), and this runs on a machine with an empty model cache.
-run("npx", ["yakcc", "init", "--ide", "claude-code", "--local", "--no-seed"]);
+// --local: nothing is sent, and the embedding model and the seed can still be fetched. --airgapped
+// fetches nothing (DEC-CLI-NETWORK-MODES-001), and this runs on a machine with empty caches. The
+// seed is the pinned starter pack, 3.1 MB (#2346): what a user's first `init` downloads.
+run("npx", ["yakcc", "init", "--ide", "claude-code", "--local"], { timeout: 600_000 });
 const mcp = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
 check(
   "init writes the MCP entry `npx -y @yakcc/cli mcp`",
@@ -100,9 +102,10 @@ check(
 );
 check(
   "init copies the discovery prompt into the project",
-  readFileSync(join(project, ".yakcc", "discovery-prompt.md"), "utf8").includes("yakcc_resolve"),
+  // Since the rules were cut to routing (#2356, #2347 change 2) the prompt names the compact
+  // surface's lookup, not yakcc_resolve, which only YAKCC_MCP_TOOLS=all serves.
+  readFileSync(join(project, ".yakcc", "discovery-prompt.md"), "utf8").includes("yakcc_lookup"),
 );
-run("npx", ["yakcc", "seed"]);
 
 const client = new Client({ name: "packed-install-smoke", version: "0" });
 await client.connect(
@@ -117,16 +120,33 @@ await client.connect(
 );
 const { tools } = await client.listTools();
 const names = tools.map((t) => t.name);
-check("an MCP client lists the yakcc tools", names.includes("yakcc_resolve"), names.join(", "));
-const result = await client.callTool({
-  name: "yakcc_resolve",
-  arguments: { intent: { title: "parse an integer from a string", description: "smoke" } },
-});
-const body = JSON.parse(result.content?.[0]?.text ?? "{}");
+// The surface a user gets by default (#2347 change 2): yakcc_lookup and yakcc_get_module.
 check(
-  "yakcc_resolve returns a seeded atom",
-  (body.candidates?.length ?? 0) > 0,
-  `${body.confidence_tier}, ${body.candidates?.length ?? 0} candidate(s)`,
+  "an MCP client lists the yakcc tools",
+  names.includes("yakcc_lookup") && names.includes("yakcc_get_module"),
+  names.join(", "),
+);
+// The README's first example (#2346): with examples, the lookup runs the candidates and decides.
+const result = await client.callTool(
+  {
+    name: "yakcc_lookup",
+    arguments: {
+      need: "Format a number of bytes as a human-readable string like 1.34 kB.",
+      examples: [
+        { args: [1337], returns: "1.34 kB" },
+        { args: [0], returns: "0 B" },
+      ],
+    },
+  },
+  undefined,
+  { timeout: 300_000 },
+);
+const text = (result.content ?? []).map((c) => c.text ?? "").join("\n");
+const decided = /^Decision — reuse (\S+):/m.exec(text)?.[1];
+check(
+  "yakcc_lookup decides reuse of a seeded atom",
+  !result.isError && decided?.startsWith("pretty-bytes@") === true,
+  decided ?? text.split("\n")[0].slice(0, 200),
 );
 await client.close();
 
