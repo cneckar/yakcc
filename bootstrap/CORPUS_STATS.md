@@ -40,8 +40,9 @@ format) is about 156 MB, over GitHub's per-file limit, so it is not committed. T
 xz-compressed, with the merged manifest `expected-roots.json`, the per-file `report.json` and their
 sha256s, as release assets:
 
-- under an immutable tag `bootstrap-registry-<YYYY-MM-DD>-<run id>` (kept 14 days, or for good when
-  `packages/cli/src/seed-asset.ts` pins it: `yakcc init` seeds from that one, DEC-BOOTSTRAP-SEED-ASSET-001), and
+- under an immutable tag `bootstrap-registry-<YYYY-MM-DD>-<run id>` (kept 14 days, or for good while
+  `packages/cli/src/seed-asset.ts` or a published `@yakcc/cli` version pins it: `yakcc init` seeds
+  from that one, DEC-BOOTSTRAP-SEED-ASSET-001), and
 - under the rolling tag `bootstrap-registry` (the latest run):
   `gh release download bootstrap-registry -p 'yakcc.registry.sqlite.xz' -D bootstrap --clobber`
 

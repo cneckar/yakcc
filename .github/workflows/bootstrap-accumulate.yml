@@ -247,19 +247,33 @@ jobs:
           gh release upload bootstrap-registry "${files[@]}" --clobber
 
       - name: Prune dated releases older than 14 days, except a pinned seed
-        # packages/cli/src/seed-asset.ts names the tag the seed pins (DEC-BOOTSTRAP-SEED-ASSET-001);
-        # it is never pruned.
+        # A seed tag is never pruned while anything pins it (DEC-BOOTSTRAP-SEED-ASSET-001): the tag
+        # packages/cli/src/seed-asset.ts names, and the tag each published @yakcc/cli version names,
+        # read from its npm tarball. 0.7.0-alpha.3's `init` lost its seed to this step before the
+        # published pins were kept (#2346). If npm cannot be read, nothing is pruned.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pinned=$(grep -oE 'bootstrap-registry-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+' packages/cli/src/seed-asset.ts | head -1 || true)
+          set -euo pipefail
+          pattern='bootstrap-registry-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+'
+          keep=$(grep -oE "$pattern" packages/cli/src/seed-asset.ts | head -1)
+          [[ -n "$keep" ]] || { echo "no pin found in seed-asset.ts; pruning nothing"; exit 0; }
+          pins=$(mktemp -d)
+          versions=$(npm view @yakcc/cli versions --json) || { echo "npm unreadable; pruning nothing"; exit 0; }
+          for v in $(echo "$versions" | tr -d '[]", ' | grep .); do
+            (cd "$pins" && npm pack -q "@yakcc/cli@$v" >/dev/null) \
+              || { echo "could not fetch @yakcc/cli@$v; pruning nothing"; exit 0; }
+            tag=$(tar -xzOf "$pins/yakcc-cli-$v.tgz" | grep -aoE "$pattern" | sort -u || true)
+            [[ -n "$tag" ]] && echo "@yakcc/cli@$v pins $tag"
+            keep="$keep"$'\n'"$tag"
+          done
           cutoff=$(date -u -d '14 days ago' +%Y-%m-%d)
           gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[].tag_name' \
             | grep -E '^bootstrap-registry-[0-9]{4}-[0-9]{2}-[0-9]{2}-' \
             | while read -r tag; do
                 day=$(echo "$tag" | cut -d- -f3-5)
-                if [[ "$tag" != "$pinned" && "$day" < "$cutoff" ]]; then
+                if ! grep -qxF "$tag" <<<"$keep" && [[ "$day" < "$cutoff" ]]; then
                   echo "pruning $tag"
                   gh release delete "$tag" --yes --cleanup-tag
                 fi
