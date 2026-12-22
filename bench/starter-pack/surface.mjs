@@ -272,6 +272,7 @@ function signatureOf(checker, sig, decl) {
   return {
     params,
     returns: checker.typeToString(ret, undefined, ts.TypeFormatFlags.NoTruncation),
+    returnsShape: shapeOf(checker, ret, decl, 0),
     anyReturn: isAny(ret),
   };
 }
@@ -378,7 +379,6 @@ function checkOne(strictText, name, signature, checkFile, k) {
   fn.parameters.forEach((p, i) => {
     // A parameter past the declaration's (or the overload's) arity: a call passes nothing for it.
     const text = i < params.length ? `: Parameters<__Declared>[${i}]` : ": undefined";
-    i < params.length || k === undefined ? `: Parameters<__Declared>[${i}]` : ": undefined";
     if (p.type !== undefined)
       edits.push({ pos: p.type.getFullStart() - 1, end: p.type.getEnd(), text });
     else edits.push({ pos: p.name.getEnd(), end: p.name.getEnd(), text });
@@ -411,8 +411,9 @@ function checkOne(strictText, name, signature, checkFile, k) {
   }
   // The lowering's join variables (`let $v1$ = $v0; if (…) $v1$ = …`) take their type from their
   // first value, which a declared parameter now gives: a local `let` an error traces to is
-  // widened `any`, as the strict pass widens it, and counted in the body. An error that traces to
-  // a parameter or the return is the body disagreeing with its declaration.
+  // widened `any`, as the strict pass widens it, and counted in the body; so is a parameter of a
+  // function the body makes and names, written `p = undefined`. An error that traces to the root's
+  // parameters or its return is the body disagreeing with its declaration.
   const options = {
     strict: true,
     noEmit: true,
@@ -439,9 +440,9 @@ function checkOne(strictText, name, signature, checkFile, k) {
     // flows into) can go with it. A round that widens nothing ends with the first error.
     const lets = new Map();
     for (const d of errors) {
-      const decl =
+      const decls =
         d.start === undefined || round >= 20 ? undefined : localLet(file, checker, d.start);
-      if (decl !== undefined) lets.set(decl.name.getEnd(), decl);
+      for (const decl of decls ?? []) lets.set(decl.name.getEnd(), decl);
     }
     if (lets.size === 0) {
       const d = errors[0];
@@ -479,6 +480,9 @@ function localLet(file, checker, pos) {
       candidates.push(n.expression);
     if (ts.isElementAccessExpression(n) && ts.isIdentifier(n.expression))
       candidates.push(n.expression);
+    // `return f;`, the error on the statement: the name it returns.
+    if (ts.isReturnStatement(n) && n.expression !== undefined && ts.isIdentifier(n.expression))
+      candidates.push(n.expression);
   }
   for (const id of candidates) {
     const decl = checker.getSymbolAtLocation(id)?.valueDeclaration;
@@ -489,7 +493,23 @@ function localLet(file, checker, pos) {
       ts.isIdentifier(decl.name) &&
       (decl.parent.flags & ts.NodeFlags.Let) !== 0
     )
-      return decl;
+      return [decl];
+    // A function of the lowering's own, bound to a name: its parameters the lowering writes
+    // `p = undefined` (a default kept for the function's length, `params = {}` in the source) are
+    // typed `undefined` by the checker, which the source never meant.
+    const init =
+      decl !== undefined && ts.isVariableDeclaration(decl) ? decl.initializer : undefined;
+    if (init !== undefined && (ts.isFunctionExpression(init) || ts.isArrowFunction(init))) {
+      const defaulted = init.parameters.filter(
+        (p) =>
+          p.type === undefined &&
+          ts.isIdentifier(p.name) &&
+          p.initializer !== undefined &&
+          ts.isIdentifier(p.initializer) &&
+          p.initializer.text === "undefined",
+      );
+      if (defaulted.length > 0) return defaulted;
+    }
   }
   return undefined;
 }
