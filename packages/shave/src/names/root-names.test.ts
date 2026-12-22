@@ -269,6 +269,41 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
     expect(renderName(byId("qs.js#querystring") as RootName)).toContain("(exported as parse)");
   });
 
+  it("a function set on the module's exported object is exported under the property (papaparse)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-member-export-"));
+    writeFileSync(
+      join(dir, "papa.js"),
+      [
+        "var Papa = {};",
+        "Papa.parse = CsvToJson;",
+        "function CsvToJson(input) { return input.split(','); }",
+        "function helper(x) { return x; }",
+        "module.exports = Papa;",
+        "",
+      ].join("\n"),
+    );
+    // An object the module does not export exports nothing.
+    writeFileSync(
+      join(dir, "local.js"),
+      [
+        "var Papa = {};",
+        "Papa.parse = CsvToJson;",
+        "function CsvToJson(input) { return input.split(','); }",
+        "module.exports = {};",
+        "",
+      ].join("\n"),
+    );
+    const names = namePackage(
+      dir,
+      ["papa.js", "local.js"].map((f) => join(dir, f)),
+      "p@1.0.0",
+    );
+    const byId = (id: string) => names.find((n) => n.id === id);
+    expect(byId("papa.js#CsvToJson")).toMatchObject({ exported: true, exportedAs: ["parse"] });
+    expect(byId("papa.js#helper")?.exported).toBe(false);
+    expect(byId("local.js#CsvToJson")?.exported).toBe(false);
+  });
+
   it("a chain of export assignments exports every name in it (date-fns's format)", () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-chained-exports-"));
     writeFileSync(
