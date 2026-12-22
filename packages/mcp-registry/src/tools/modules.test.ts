@@ -1217,6 +1217,8 @@ describe("into with append writes the calling code in the same call (#1854 H4)",
       const r = await json(tool.handler(call, http));
       expect(r).toMatchObject({ wrote: "s.ts", defines: "parse", lines: 2 });
       expect(r.note).toMatch(/then your code\. The file is complete/);
+      // B16 phase9f (#2347): sessions read the bundle's `require(...)` as imports and rewrote it.
+      expect(r.note).toMatch(/runs as it is .*`require` calls .* its own loader.*not imports.*or rewrite it/);
       await tool.handler(call, http);
       expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
         "const parse = () => 1;\nexport const solve = () => parse();\n",

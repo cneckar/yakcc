@@ -2325,7 +2325,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
               lines: bundle.split("\n").length + glue.split("\n").length - 1,
               defines: entry.name,
               ...licenceShown(entry),
-              note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete: do not copy the bundle again.`,
+              note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is (the \`require\` calls inside the bundle are its own loader over the files it carries, not imports): do not copy the bundle again or rewrite it.`,
             });
           return text({
             id: a.id,
