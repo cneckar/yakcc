@@ -2066,7 +2066,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "`yakcc emit --target ts` heads the module with the root's content hashes, its contract in one line and its verification status, and records it in `yakcc.lock.json` by hash; both are the same bytes on a second emit",
+    what: "`yakcc emit --target ts` heads the module with the root's content hashes, its contract in one line and what it reaches, and records it in `yakcc.lock.json` by hash with its verification status; both are the same bytes on a second emit, and the module is the same bytes from a registry that records other checks of the root",
     async run() {
       const dir = join(project, "src-provenance");
       mkdirSync(dir, { recursive: true });
@@ -2098,10 +2098,12 @@ const STEPS = [
       const missing = [
         [row.graphRoot, "the graph root"],
         ["toMillis(", "the contract line"],
-        ["verification:", "the verification status"],
+        ["// pure:", "what it reaches"],
         [`yakcc emit ${row.graphRoot} --target ts --strict`, "how to regenerate it"],
       ].find(([needle]) => !head.includes(needle));
       if (missing) return { ok: false, detail: `the header lacks ${missing[1]}` };
+      if (head.includes("verification"))
+        return { ok: false, detail: "the header names a registry's verification status" };
       let lock;
       try {
         lock = JSON.parse(lockText);
@@ -2110,11 +2112,46 @@ const STEPS = [
       }
       const entry = lock.files?.["closure.ts"];
       const sha = createHash("sha256").update(text).digest("hex");
+      if (!(entry?.sha256 === sha && entry.roots?.[0]?.graphRoot === row.graphRoot))
+        return {
+          ok: false,
+          detail: entry
+            ? `locked ${entry.sha256.slice(0, 12)} (file ${sha.slice(0, 12)})`
+            : "no lock entry",
+        };
+      if (typeof entry.roots[0].verification !== "string")
+        return { ok: false, detail: "the lock entry has no verification status" };
+      // A registry that records an L2 verdict for the root writes the same module; its lock entry
+      // says what it records.
+      const other = join(project, "provenance-other.sqlite");
+      copyFileSync(join(project, ".yakcc", "registry.sqlite"), other);
+      const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+      const db = new Database(other);
+      db.prepare(
+        "INSERT INTO l2_root_verdicts (graph_root, spec_hash, verdict, record, record_hash, at) VALUES (?, ?, ?, ?, ?, ?)",
+      ).run(row.graphRoot, entry.roots[0].specHash, "proven", "{}", "0".repeat(64), 1);
+      db.close();
+      const outOther = join(project, "out-provenance-other");
+      const again = yakcc([
+        "emit",
+        row.graphRoot,
+        "--target",
+        "ts",
+        "--strict",
+        "-o",
+        outOther,
+        "--registry",
+        other,
+      ]);
+      if (again.code !== 0) return { ok: false, detail: tail(again.out, 2) };
+      const otherText = readFileSync(join(outOther, "closure.ts"), "utf8");
+      const otherLock = JSON.parse(readFileSync(join(outOther, "yakcc.lock.json"), "utf8"));
+      const otherVerification = otherLock.files?.["closure.ts"]?.roots?.[0]?.verification;
+      if (otherText !== text)
+        return { ok: false, detail: "a registry recording other checks writes other bytes" };
       return {
-        ok: entry?.sha256 === sha && entry.roots?.[0]?.graphRoot === row.graphRoot,
-        detail: entry
-          ? `locked ${entry.sha256.slice(0, 12)} (file ${sha.slice(0, 12)})`
-          : "no lock entry",
+        ok: typeof otherVerification === "string" && otherVerification.includes("L2 proven"),
+        detail: `locked ${sha.slice(0, 12)} from both registries; lock: "${entry.roots[0].verification}", then "${otherVerification}"`,
       };
     },
   },
@@ -2987,6 +3024,39 @@ const STEPS = [
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
       const listed = yakcc(["roots", "exportedas@1.0.0", "--full"]);
       const line = listed.out.split("\n").find((l) => l.includes("querystring"));
+      return {
+        ok: listed.code === 0 && line?.includes("[entry] (exported as parse)") === true,
+        detail: line?.trim() ?? tail(listed.out, 2),
+      };
+    },
+  },
+  {
+    id: "roots-member-export",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` of a module whose exported object has a function of the module set on it (papaparse's `Papa.parse = CsvToJson`): the function is an exported root, exported as the property",
+    async run() {
+      const dir = join(project, "src-memberexport");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "memberexport", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "var Papa = {};",
+          "Papa.parse = CsvToJson;",
+          "function CsvToJson(input) { return input.split(',').length; }",
+          "module.exports = Papa;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-memberexport", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const listed = yakcc(["roots", "memberexport@1.0.0", "--full"]);
+      const line = listed.out.split("\n").find((l) => l.includes("CsvToJson"));
       return {
         ok: listed.code === 0 && line?.includes("[entry] (exported as parse)") === true,
         detail: line?.trim() ?? tail(listed.out, 2),

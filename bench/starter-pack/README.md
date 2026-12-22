@@ -98,7 +98,56 @@ committed in this file and in `draw-declared.mjs` before any run:
 The admission stages and their bars do not change. The result is reported as the funnel of
 declared functions, a miss as a miss.
 
-## Results (2026-12-22, four per topic)
+## Results for the declared draw (2026-12-22, eight per topic)
+
+The draw for declared functions (above) took **205 packages**: 48 for validation and formats, 48
+for parsers and serializers, 45 for hashing and encoding, 64 for reliability and collections. Run on
+main at cneckar/yakcc#2419, with lane:core's cneckar/yakcc#2414 (revealing modules).
+
+**The bar is missed. 71 of the pack's unit are admitted: 71 of 792 declared functions (9.0%),
+against a bar of 200.** Counting every admitted root, declared or not, it is 105 roots from 43
+packages.
+
+**Yield** (`yield.json`): 2,990 pure functions of 4,748, from 175 packages with any (2 packages
+fail to shave).
+
+| Category | Packages | Functions | Pure |
+|---|---:|---:|---:|
+| Validation and formats | 48 | 1027 | 686 |
+| Parsers and serializers | 48 | 818 | 662 |
+| Hashing and encoding | 45 | 672 | 427 |
+| Reliability and collections | 64 | 2231 | 1215 |
+
+**Admission, by root** (`emit-check.json`, `admitted.json`): 1,722 pure roots in the catalog
+(+412 unnamed), from 175 packages.
+
+| Stops at | Roots |
+|---|---:|
+| catalog | 291 |
+| emit | 178 |
+| deterministic | 0 |
+| imports | 98 |
+| strict | 102 |
+| untyped surface | 774 |
+| differential | 6 |
+| exercise | 168 |
+| **admitted** | **105** |
+
+Of the 178 that stop at emit, most are lane:core's sloppy-mode refusal (cneckar/yakcc#2391): a
+member write in CommonJS with no `"use strict"`, which sloppy mode does differently on a primitive.
+fnv-plus's 42 (its `fnvConstants[…]`), @magikmaker/email-validator's 19 and fast-diff's 8 are
+that. fast-diff was admitted before #2391, so it is a loss of this run, not a gain. Of the 6 at
+the differential, 4 do not finish within the two minutes, run alone as well as in parallel
+(`cron-schedule`'s `findOffsetTransition`, `diff-sequences`' `diffSequence`, `diff`'s
+`applyPatch`, `rfc6902`'s `diffArrays`). That is a miss at the stage's limit, not a disagreement.
+
+Of the 105, 12 carry `uses` on the card: `Date on its argument` (7), `TextEncoder` (3), `URL` (1),
+`btoa` (1). The most admitted come from diff (12), ip-address (9), react-native-uuid (8) and
+cron-schedule (6).
+
+**The unit** (`declared.json`) is below, under "The pack's unit".
+
+## Results of the earlier draw (2026-12-22, four per topic)
 
 **1,065 pure functions of 2,079, from 109 packages.** At two per topic, as first drawn, the
 list gave 659 of 1,404 on the same build (556 of 1,210 on the first run; the shave has since
@@ -518,31 +567,43 @@ from their call sites or their bodies is parked.
   statement declares its name (a minified bundle, a function made inside a factory, an anonymous
   `module.exports = function`).
 
-Of the 109 packages, 83 publish declarations that export functions (64 bundled, 19 `@types`), 9
-declare only classes or objects, and 17 publish none. They declare 366 exported functions:
+Of the 205 packages of the declared draw, 178 publish declarations. They declare 792 exported
+functions:
 
 | Stops at | Declared functions |
 |---|---:|
-| no pure root: impure | 162 |
-| no pure root: no top-level declaration of that name | 124 |
-| catalog | 5 |
-| emit | 3 |
-| strict | 11 |
-| surface: the declaration has overloads | 14 |
-| surface: the declaration types it `any` | 5 |
-| surface: the body does not check against it | 12 |
-| surface: other (a rest parameter) | 1 |
-| exercise | 18 |
-| **admitted** | **11** |
+| no pure root: impure | 236 |
+| no pure root: no top-level declaration of that name | 272 |
+| catalog | 21 |
+| emit | 19 |
+| imports | 13 |
+| strict | 10 |
+| surface: the declaration has overloads | 3 |
+| surface: the declaration types it `any` | 11 |
+| surface: the body does not check against it | 29 |
+| surface: the lookup missed it | 4 |
+| surface: other | 5 |
+| differential | 3 |
+| exercise | 95 |
+| **admitted** | **71** |
 
-Of the 20 roots `admitted.json` holds, 11 are in the unit. The other 9 are functions of files no
-entry point exports (magic-bytes' `model/*`, uuid's `v35#stringToBytes`, picoquery's internals).
-The impure 162 are mostly semver's 35 (`internal/debug.js` reads `process.env.NODE_DEBUG` and may
-log) and hash-wasm's 51 (a binding its WebAssembly glue reassigns). Of the 124 with no top-level
-declaration, 9 are pure top-level statements the root catalog of that build did not name (uuid's
-`parse`, `stringify`, `validate`, `version`, `v1ToV6`, `v6ToV1`, node-cron's `getTask` and
-`getTasks`, wildcard-match's default export). On main, uuid's are roots (#2389), so the next run
-measures them again.
+**71 of 792, a rate of 9.0%, against the bar of 200.** Of the 105 roots `admitted.json` holds, 71
+are in the unit. The rest are functions of files no entry point exports.
+
+- **No top-level declaration (272):** lane:core's work. These are functions assigned to a
+  property, made inside a factory, or anonymous.
+- **Impure (236):** what they reach, by the 07:35 groups (`declared.json`, `reach`):
+  - (vii) dynamic code, a name nothing declares, or a package outside the draw: 76;
+  - (v) the file system, network, environment or process: 63;
+  - (iv) a Node-only API: 51. These are Buffer atoms; the pack's code runs on Node, but an atom
+    that reads `Buffer` does not run in a browser;
+  - (vi) a module binding another statement reassigns: 25;
+  - (iii) the clock or randomness: 19;
+  - (i) a deterministic standard global outside the admitted list: 2.
+- **Emit (19):** 17 are the sloppy-mode refusal: @magikmaker/email-validator's 15, fast-diff's
+  and fast-safe-stringify's.
+- **Exercise (95):** the largest single stop after the impure ones. @orcish/dag gives 23 (graph
+  operations on random adjacency) and @magikmaker/email-validator 9.
 
 Measured on `emit-check.json` and `admitted.json` as committed; the statements of the packages
 with no pure root are split by the shave of the build it runs on.
@@ -582,9 +643,11 @@ publishes it:
    - It then prunes the root catalog to the admitted roots, and drops everything outside their
      closures: blocks, graphs, contracts and embeddings nothing admitted reads. Each root is
      emitted before and after, and the prune must change no byte (on the 20 of 12-22: 33.1 MB and
-     2,796 atoms became 9.2 MB and 123).
-   - It writes no seed if an admitted root is missing, or comes out on another graph than its
-     `lock` entry records. So `admitted.json` and the seed are built on the same lifter.
+     2,796 atoms became 9.2 MB and 123; on the 105 of the declared draw, the seed is 17.8 MB and
+     523 atoms).
+   - It writes no seed if an admitted root is missing, comes out on another graph than its
+     `lock` entry records, or emits other bytes than its lock's sha256. So `admitted.json` and the
+     seed are built on the same lifter and emitter.
 2. `check-seed.mjs <registry.sqlite> [--max-mb <n>]` must pass before anything is published.
    It checks three things:
    - the root catalog is not empty;

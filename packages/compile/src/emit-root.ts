@@ -2391,9 +2391,13 @@ export async function collectClosure(
     if (entry === asGiven && declaredNamesOf(entry.graph) === undefined) {
       const n = await rootName(row);
       const split = (await recordsOf()).split;
-      const home = [...(await homesOf(row.graphRoot))].filter((id) =>
+      const homes = [...(await homesOf(row.graphRoot))].filter((id) =>
         split.get(id)?.statements.some((x) => x.declares.includes(n)),
       );
+      // The same definition in several modules (a package's CommonJS and ES builds): the one the
+      // root catalog names it the definition in, so the closure does not depend on what else the
+      // catalog holds.
+      const home = r.module !== undefined && homes.includes(r.module) ? [r.module] : homes;
       // A function a statement binds (`let take = (n) => …`, #2128) may read and assign the other
       // statements' bindings (nanoid's `fillPool` assigning `pool`): read it from its module.
       const byStatement =

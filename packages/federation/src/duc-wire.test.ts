@@ -51,3 +51,25 @@ describe("duc-wire: evidence encodings", () => {
     ).toThrow(/encoding is not one this reader knows/);
   });
 });
+
+describe("duc-wire: the sloppy-mode mark (#2348)", () => {
+  it("carries a sloppy-mode reason, and none where there is none", () => {
+    const marked = roundTrip({
+      ...base,
+      evidence: [],
+      sloppy: "it reads this in a function",
+    } as SharedImplementation);
+    expect(marked.sloppy).toBe("it reads this in a function");
+    expect(roundTrip({ ...base, evidence: [] } as SharedImplementation).sloppy).toBeUndefined();
+  });
+
+  it("refuses a mark that is not a short string", () => {
+    const wire = {
+      ...serializeDucImplementation({ ...base, evidence: [] } as SharedImplementation),
+    };
+    expect(() => deserializeDucImplementation({ ...wire, sloppy: 1 })).toThrow(/sloppy/);
+    expect(() => deserializeDucImplementation({ ...wire, sloppy: "x".repeat(1001) })).toThrow(
+      /sloppy/,
+    );
+  });
+});
