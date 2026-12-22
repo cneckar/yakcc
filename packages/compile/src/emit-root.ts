@@ -2456,8 +2456,15 @@ export async function collectClosure(
           };
     atoms.push({
       name: state.name,
-      // Its names, declared (its statements are its parts).
-      graph: liftAtom(declared.length > 0 ? `var ${declared.join(", ")};` : "void 0;"),
+      // Its names, declared (its statements are its parts). `default` is not a variable: a default
+      // export declares it (#2348: uuid's `export default /^…$/i`, split).
+      graph: liftAtom(
+        declared.length > 0
+          ? declared
+              .map((n) => (n === "default" ? "export default void 0;" : `var ${n};`))
+              .join("\n")
+          : "void 0;",
+      ),
       specHash: state.self.specHash,
       graphRoot: state.self.graphRoot,
       ...(state.globals.size > 0 ? { globals: [...state.globals].sort() } : {}),

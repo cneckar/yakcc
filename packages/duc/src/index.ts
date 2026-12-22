@@ -55,6 +55,7 @@ export type { EmitSignature } from "./emit-ts.js";
 export { EmitError, emitTypeScript } from "./emit-ts.js";
 export {
   STRICT_OPTIONS,
+  strictDiagnostics,
   StrictTypeScriptError,
   strictTypeScript,
 } from "./emit-ts-strict.js";

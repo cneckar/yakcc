@@ -9,18 +9,26 @@
  * declaration (or replaces its `unknown`, a contract's "not known"), then checks again. An error it cannot trace to such a declaration is not guessed at:
  * the pass throws with it.
  */
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { Node, Project, type SourceFile, ts } from "ts-morph";
-import { ECMASCRIPT, NODE, WEB } from "./base-set.js";
+import { ECMASCRIPT } from "./base-set.js";
 
 /**
  * The compiler options the emitted text is checked under: `--strict`, ES2024 (what Node 20 and
- * later run, regular expressions' `v` flag included), no DOM, no emit.
+ * later run, regular expressions' `v` flag included), no DOM, no emit, and Node's own types
+ * (`@types/node`), as a Node project has them: a global Node gives (`process`, `setTimeout`,
+ * `Buffer`, `navigator`) is typed as Node types it, and one no host types (`window`, an AMD
+ * loader's `define`) is not declared at all.
  */
 export const STRICT_OPTIONS: ts.CompilerOptions = {
   strict: true,
   target: ts.ScriptTarget.ES2024,
   module: ts.ModuleKind.ES2022,
   lib: ["lib.es2024.d.ts"],
+  types: ["node"],
+  typeRoots: ["/node_modules/@types"],
   noEmit: true,
   skipLibCheck: true,
 };
@@ -28,23 +36,60 @@ export const STRICT_OPTIONS: ts.CompilerOptions = {
 const MAX_ROUNDS = 64;
 
 /**
- * "Cannot find name": plain (TS2304), with a near name (TS2552), with a library hint (TS2584), with a
- * types hint (TS2591, TS2580).
+ * Node's types, `@types/node` and the `undici-types` it imports, as the checker's in-memory files
+ * (path, text), read once. Its `ts5.6` folder serves older TypeScript only.
  */
-/** The file beside the text that declares the host globals it reads. */
-const HOST_FILE = "host-globals.d.ts";
+let nodeTypes: ReadonlyArray<readonly [string, string]> | undefined;
+function nodeTypeFiles(): ReadonlyArray<readonly [string, string]> {
+  if (nodeTypes !== undefined) return nodeTypes;
+  const node = dirname(createRequire(import.meta.url).resolve("@types/node/package.json"));
+  const undici = [
+    join(node, "node_modules", "undici-types"),
+    join(node, "..", "..", "undici-types"),
+  ].find((d) => existsSync(join(d, "package.json")));
+  if (undici === undefined)
+    throw new StrictTypeScriptError("undici-types, which @types/node imports, is not installed");
+  const files: Array<readonly [string, string]> = [];
+  const walk = (dir: string, to: string): void => {
+    for (const entry of readdirSync(dir).sort()) {
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) {
+        if (entry !== "ts5.6" && entry !== "node_modules") walk(path, `${to}/${entry}`);
+      } else if (entry.endsWith(".d.ts") || entry === "package.json") {
+        files.push([`${to}/${entry}`, readFileSync(path, "utf8")]);
+      }
+    }
+  };
+  walk(node, "/node_modules/@types/node");
+  walk(undici, "/node_modules/undici-types");
+  nodeTypes = files;
+  return files;
+}
 
-const HOST_UNDECLARED = new Set([2304, 2552, 2580, 2584, 2591]);
+/** A checker's project with Node's types in place, made once and reused: only the text changes. */
+let shared: Project | undefined;
+function checkerProject(): Project {
+  if (shared !== undefined) return shared;
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: STRICT_OPTIONS });
+  const fs = project.getFileSystem();
+  for (const [path, text] of nodeTypeFiles()) fs.writeFileSync(path, text);
+  shared = project;
+  return project;
+}
 
-/**
- * The globals a host gives that ECMAScript does not, Node's or the web's: what an emitted closure
- * may read where it runs (Node 21 and later give `navigator` too).
- */
-const HOST_GLOBALS: ReadonlySet<string> = new Set(
-  [...Object.keys(NODE.primitives), ...Object.keys(WEB.primitives)].filter(
-    (n) => !(n in ECMASCRIPT.primitives),
-  ),
-);
+/** Errors `tsc --strict` reports in `text`, checked as the strict pass checks it (STRICT_OPTIONS). */
+export function strictDiagnostics(text: string, fileName = "emit.ts"): ts.Diagnostic[] {
+  const project = checkerProject();
+  const sf = project.createSourceFile(fileName, text, { overwrite: true });
+  try {
+    return sf
+      .getPreEmitDiagnostics()
+      .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error)
+      .map((d) => d.compilerObject);
+  } finally {
+    project.removeSourceFile(sf);
+  }
+}
 
 export class StrictTypeScriptError extends Error {
   constructor(message: string) {
@@ -212,20 +257,20 @@ function apply(text: string, edits: readonly Edit[]): string {
  * first error that traces to no such declaration.
  */
 export function strictTypeScript(text: string, fileName = "emit.ts"): string {
-  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: STRICT_OPTIONS });
+  const project = checkerProject();
+  try {
+    return annotateStrict(project, text, fileName);
+  } finally {
+    const left = project.getSourceFile(fileName);
+    if (left !== undefined) project.removeSourceFile(left);
+  }
+}
+
+function annotateStrict(project: Project, text: string, fileName: string): string {
   let current = text;
   let sf = project.createSourceFile(fileName, current, { overwrite: true });
   current = apply(current, annotateCatch(sf));
-  const declared = new Set<string>();
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    project.createSourceFile(
-      HOST_FILE,
-      [...declared]
-        .sort()
-        .map((n) => `declare var ${n}: any;\n`)
-        .join(""),
-      { overwrite: true },
-    );
     sf = project.createSourceFile(fileName, current, { overwrite: true });
     const errors = sf
       .getPreEmitDiagnostics()
@@ -234,7 +279,6 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
     const edits: Edit[] = [];
     // The classes given an index signature this round, by where it goes.
     const signed = new Set<number>();
-    let hostAdded = false;
     let unfixed: string | undefined;
     for (const d of errors) {
       const start = d.getStart();
@@ -286,17 +330,6 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
           callee = callee.getExpression();
         if (callee !== undefined && Node.isLiteralExpression(callee)) {
           edits.push({ pos: callee.getEnd(), text: " as any" });
-          continue;
-        }
-      }
-      // A global the host gives (Node's `TextEncoder`, `setTimeout`, `console`, `Buffer`) that
-      // ECMAScript's library does not declare: declared `any` beside the text, as Node's types
-      // would be in a project, not in it (a declaration in the text is read by the lifter).
-      if (HOST_UNDECLARED.has(d.getCode()) && node !== undefined && Node.isIdentifier(node)) {
-        const name = node.getText();
-        if (HOST_GLOBALS.has(name)) {
-          declared.add(name);
-          hostAdded = true;
           continue;
         }
       }
@@ -425,19 +458,6 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
       }
       // `o[k]` where `o`'s type has no index signature (`globalThis[name]`): `o` is read `as any`.
       if ((d.getCode() === 7017 || d.getCode() === 7053) && node !== undefined) {
-        // `globalThis.crypto`: a host's global, declared beside the text like any other.
-        const member = Node.isPropertyAccessExpression(node)
-          ? node
-          : node.getFirstAncestor((a) => Node.isPropertyAccessExpression(a));
-        if (
-          Node.isPropertyAccessExpression(member) &&
-          member.getExpression().getText() === "globalThis" &&
-          HOST_GLOBALS.has(member.getName())
-        ) {
-          declared.add(member.getName());
-          hostAdded = true;
-          continue;
-        }
         const access = Node.isElementAccessExpression(node)
           ? node
           : node.getFirstAncestor((a) => Node.isElementAccessExpression(a));
@@ -536,7 +556,7 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
         " ",
       )}`;
     }
-    if (edits.length === 0 && !hostAdded)
+    if (edits.length === 0)
       throw new StrictTypeScriptError(`tsc --strict refuses the emitted text: ${unfixed}`);
     current = apply(current, edits);
   }
