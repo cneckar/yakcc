@@ -805,6 +805,64 @@ export async function init(
   }
 
   // -------------------------------------------------------------------------
+  // 8b. The search index (#2346)
+  //
+  // @decision DEC-CLI-INIT-SEARCH-INDEX-001
+  // @title `init` builds the module index the first lookup would otherwise build
+  // @status accepted (#2346, exit criterion 4: the first lookup after init)
+  // @rationale
+  //   `yakcc_find_modules` (and the lookup built on it) embeds every root of the catalog into a
+  //   module index on its first call unless the prompt hook's cache is next to the registry
+  //   (DEC-MCP-PROMPT-SEARCH-001). Measured on a fresh install (2,669 roots), that made the first
+  //   call 86–92 s against 35 s for the next, and an airgapped query after init failed because
+  //   nothing had fetched the embedding model. So init builds that cache, after the mirror (which
+  //   can add catalog rows, and the cache is keyed by them), with the embedding the find tool uses
+  //   and the same key, and shows its progress. Building it loads the model, which provisions it
+  //   for airgapped use. An airgapped init loads the model from the cache only, as the seed does.
+  //   A failure is a note, not an error: the first lookup builds the index as before.
+  // -------------------------------------------------------------------------
+
+  if (existsSync(registryPath)) {
+    const started = Date.now();
+    try {
+      const embed = await (async () => {
+        if (opts?.embeddings !== undefined) {
+          const p = opts.embeddings;
+          return async (t: string) => ({ vector: await p.embed(t), model: p.modelId });
+        }
+        const { createLocalEmbeddingProvider } = await import("@yakcc/contracts");
+        const p = createLocalEmbeddingProvider(undefined, undefined, { airgapped: isAirgapped });
+        return async (t: string) => ({ vector: await p.embed(t), model: p.modelId });
+      })();
+      const { buildPromptIndex } = await import("@yakcc/mcp-registry/prompt-search");
+      const { promptCacheFile } = await import("./hook-prompt.js");
+      let shown = 0;
+      const n = await buildPromptIndex({
+        registryPath,
+        cacheFile: promptCacheFile(registryPath),
+        embed,
+        onProgress: (done, total) => {
+          if (done === 1) logger.log(`search index: embedding ${total} roots...`);
+          const quarter = Math.floor((done * 4) / total);
+          if (quarter > shown && done < total) {
+            shown = quarter;
+            logger.log(`search index: ${done} of ${total}`);
+          }
+        },
+      });
+      if (n > 0)
+        logger.log(
+          `search index: ${n} roots in ${((Date.now() - started) / 1000).toFixed(0)} s, so the first lookup does not build it`,
+        );
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      logger.error(
+        `Note: the search index was not built (${detail.split("\n")[0]}); the first lookup builds it.`,
+      );
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // 9. Write / update .yakccrc.json
   //
   // New additive fields per DEC-CLI-INIT-002 (NG4: no version bump, additive only):

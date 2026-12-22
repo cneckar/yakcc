@@ -276,6 +276,49 @@ describe("Babel's default export of an object literal (#2128, NAMES_VERSION 6)",
   });
 });
 
+describe("a file that is one immediately called function (#2128, NAMES_VERSION 8)", () => {
+  it("is named as its statements, at the file's offsets", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-iife-"));
+    const source = [
+      ";(function () {",
+      "  var FACTOR = 3;",
+      "  function scale(x) { return x * FACTOR; }",
+      "  function scaleAll(xs) { return xs.map(scale).join(','); }",
+      "  module.exports = { scaleAll: scaleAll };",
+      "}.call(this));",
+      "",
+    ].join("\n");
+    writeFileSync(join(dir, "lib.js"), source);
+    const names = namePackage(dir, [join(dir, "lib.js")], "p@1.0.0");
+    const root = names.find((n) => n.id === "lib.js#scaleAll");
+    expect(root?.exported).toBe(true);
+    expect(root?.closureKeys.some((k) => k.endsWith("#scale"))).toBe(true);
+    // Its source is the file's slice at its offsets, as the shave cuts it.
+    expect(source.slice(root?.offset, root?.end)).toMatch(/^function scaleAll\(xs\)/);
+    expect(root?.line).toBe(4);
+  });
+});
+
+describe("a file that is one immediately called function with parameters (#2348)", () => {
+  it("is named at the file's offsets", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-iife-params-"));
+    const source = [
+      "(function (root) {",
+      "  'use strict';",
+      "  function scale(x) { return x * 3; }",
+      "  const lib = { scale: scale };",
+      "  module.exports = lib;",
+      "}(this));",
+      "",
+    ].join("\n");
+    writeFileSync(join(dir, "lib.js"), source);
+    const names = namePackage(dir, [join(dir, "lib.js")], "p@1.0.0");
+    const root = names.find((n) => n.id === "lib.js#scale");
+    expect(source.slice(root?.offset, root?.end)).toMatch(/^function scale\(x\)/);
+    expect(root?.line).toBe(3);
+  });
+});
+
 describe("why an entry gives no root (#2128)", () => {
   it("it exports nothing: a polyfill", () => {
     expect(noRootReason('require("core-js/shim");\nrequire("regenerator-runtime");\n')).toMatch(
@@ -297,5 +340,55 @@ describe("why an entry gives no root (#2128)", () => {
         '"use strict";\nexports.default = { presets: [1] };\nmodule.exports = exports.default;\n',
       ),
     ).toMatch(/no function or named value/);
+  });
+});
+
+describe("TypeScript's inline helpers are roots where their binding is certainly the function (#2348)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yakcc-ts-helpers-"));
+  const write = (file: string, lines: string[]): string => {
+    writeFileSync(join(dir, file), lines.join("\n"));
+    return join(dir, file);
+  };
+  const helper =
+    "var __clamp = (this && this.__clamp) || function (x, lo, hi) { return x < lo ? lo : x > hi ? hi : x; };";
+  const names = (file: string) => namePackage(dir, [file], "helpers@1.0.0").map((r) => r.name);
+
+  it("names a helper at the module's top, before anything may write its exports", () => {
+    const file = write("top.js", [
+      '"use strict";',
+      // `__extends`' immediately called function writes nothing of the module's.
+      "var __extends = (this && this.__extends) || (function () { return function (d, b) { d.b = b; }; })();",
+      helper,
+      'Object.defineProperty(exports, "__esModule", { value: true });',
+      "function clampAll(xs) { return xs.map(function (x) { return __clamp(x, 0, 10); }); }",
+      "exports.clampAll = clampAll;",
+    ]);
+    expect(names(file)).toEqual(expect.arrayContaining(["__clamp", "clampAll"]));
+    // Its right side is no function: still not a root.
+    expect(names(file)).not.toContain("__extends");
+  });
+
+  it("refuses one where the exports may already hold the name (refuse, do not guess)", () => {
+    // After a statement that writes the exports.
+    expect(
+      names(
+        write("late.js", [
+          'Object.defineProperty(exports, "__esModule", { value: true });',
+          helper,
+        ]),
+      ),
+    ).not.toContain("__clamp");
+    // After a function that names them, which something may call.
+    expect(
+      names(write("fn.js", ["function set() { exports.__clamp = 1; }", "set();", helper])),
+    ).not.toContain("__clamp");
+    // A name every object inherits.
+    expect(
+      names(
+        write("proto.js", [
+          "var hasOwnProperty = (this && this.hasOwnProperty) || function (o, k) { return k in o; };",
+        ]),
+      ),
+    ).not.toContain("hasOwnProperty");
   });
 });

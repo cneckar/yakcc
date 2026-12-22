@@ -205,7 +205,11 @@ describe("collectClosure (#1651)", () => {
     expect(closure.exports).toEqual(["quad"]);
     expect(closure.atoms.map((a) => a.graphRoot)).toEqual([roots.inc, roots.twice, roots.quad]);
     // The root's boundary carries its contract's types.
-    expect(closure.atoms[2]?.signature).toEqual({ inputs: ["number"], output: "number" });
+    expect(closure.atoms[2]?.signature).toEqual({
+      inputs: ["number"],
+      output: "number",
+      names: ["a0"],
+    });
   });
 
   it("several roots: exactly their union, as one library", async () => {
@@ -300,6 +304,32 @@ describe("collectClosure (#1651)", () => {
     const ref = { specHash: specHash(ADD_ONE), graphRoot: root };
     expect(await resolveGraphRoot(registry, block)).toEqual(ref);
     expect(await resolveGraphRoot(registry, block.slice(0, 12))).toEqual(ref);
+  });
+
+  it("a root catalog id is resolved by the root's index, not by walking every contract (#2346)", async () => {
+    const graphRoot = "a".repeat(64);
+    const catalog = async () => [
+      { pkg: "tally@1.2.3", id: "index.js#count", file: "index.js", graphRoot },
+    ];
+    // Two contracts the root implements, out of order: the first in order is chosen.
+    const byRoot = async () => [{ specHash: "c2".repeat(32) }, { specHash: "c1".repeat(32) }];
+    const want = { specHash: "c1".repeat(32), graphRoot, module: "tally@1.2.3/index.js" };
+    const indexed = {
+      listRootNames: catalog,
+      findDucImplementationsByRoot: byRoot,
+      enumerateDucSpecs: async () => {
+        throw new Error("walked every contract");
+      },
+    } as unknown as Parameters<typeof resolveGraphRoot>[0];
+    expect(await resolveGraphRoot(indexed, "tally@1.2.3/index.js#count")).toEqual(want);
+    expect(await resolveGraphRoot(indexed, "tally/index.js#count")).toEqual(want);
+    // A registry without the index is walked, with the same answer.
+    const walked = {
+      listRootNames: catalog,
+      enumerateDucSpecs: async () => ["c2".repeat(32), "c1".repeat(32), "c3".repeat(32)],
+      listDucImplementations: async (spec: string) => (spec === "c3".repeat(32) ? [] : [graphRoot]),
+    } as unknown as Parameters<typeof resolveGraphRoot>[0];
+    expect(await resolveGraphRoot(walked, "tally@1.2.3/index.js#count")).toEqual(want);
   });
 
   it("the closure emitted to TypeScript runs; the same roots give the same bytes", async () => {

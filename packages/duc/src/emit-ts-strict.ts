@@ -9,19 +9,87 @@
  * declaration (or replaces its `unknown`, a contract's "not known"), then checks again. An error it cannot trace to such a declaration is not guessed at:
  * the pass throws with it.
  */
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { Node, Project, type SourceFile, ts } from "ts-morph";
+import { ECMASCRIPT } from "./base-set.js";
 
-/** The compiler options the emitted text is checked under: `--strict`, ES2022, no DOM, no emit. */
+/**
+ * The compiler options the emitted text is checked under: `--strict`, ES2024 (what Node 20 and
+ * later run, regular expressions' `v` flag included), no DOM, no emit, and Node's own types
+ * (`@types/node`), as a Node project has them: a global Node gives (`process`, `setTimeout`,
+ * `Buffer`, `navigator`) is typed as Node types it, and one no host types (`window`, an AMD
+ * loader's `define`) is not declared at all.
+ */
 export const STRICT_OPTIONS: ts.CompilerOptions = {
   strict: true,
-  target: ts.ScriptTarget.ES2022,
+  target: ts.ScriptTarget.ES2024,
   module: ts.ModuleKind.ES2022,
-  lib: ["lib.es2022.d.ts"],
+  lib: ["lib.es2024.d.ts"],
+  types: ["node"],
+  typeRoots: ["/node_modules/@types"],
   noEmit: true,
   skipLibCheck: true,
 };
 
 const MAX_ROUNDS = 64;
+
+/**
+ * Node's types, `@types/node` and the `undici-types` it imports, as the checker's in-memory files
+ * (path, text), read once. Its `ts5.6` folder serves older TypeScript only.
+ */
+let nodeTypes: ReadonlyArray<readonly [string, string]> | undefined;
+function nodeTypeFiles(): ReadonlyArray<readonly [string, string]> {
+  if (nodeTypes !== undefined) return nodeTypes;
+  const node = dirname(createRequire(import.meta.url).resolve("@types/node/package.json"));
+  const undici = [
+    join(node, "node_modules", "undici-types"),
+    join(node, "..", "..", "undici-types"),
+  ].find((d) => existsSync(join(d, "package.json")));
+  if (undici === undefined)
+    throw new StrictTypeScriptError("undici-types, which @types/node imports, is not installed");
+  const files: Array<readonly [string, string]> = [];
+  const walk = (dir: string, to: string): void => {
+    for (const entry of readdirSync(dir).sort()) {
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) {
+        if (entry !== "ts5.6" && entry !== "node_modules") walk(path, `${to}/${entry}`);
+      } else if (entry.endsWith(".d.ts") || entry === "package.json") {
+        files.push([`${to}/${entry}`, readFileSync(path, "utf8")]);
+      }
+    }
+  };
+  walk(node, "/node_modules/@types/node");
+  walk(undici, "/node_modules/undici-types");
+  nodeTypes = files;
+  return files;
+}
+
+/** A checker's project with Node's types in place, made once and reused: only the text changes. */
+let shared: Project | undefined;
+function checkerProject(): Project {
+  if (shared !== undefined) return shared;
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: STRICT_OPTIONS });
+  const fs = project.getFileSystem();
+  for (const [path, text] of nodeTypeFiles()) fs.writeFileSync(path, text);
+  shared = project;
+  return project;
+}
+
+/** Errors `tsc --strict` reports in `text`, checked as the strict pass checks it (STRICT_OPTIONS). */
+export function strictDiagnostics(text: string, fileName = "emit.ts"): ts.Diagnostic[] {
+  const project = checkerProject();
+  const sf = project.createSourceFile(fileName, text, { overwrite: true });
+  try {
+    return sf
+      .getPreEmitDiagnostics()
+      .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error)
+      .map((d) => d.compilerObject);
+  } finally {
+    project.removeSourceFile(sf);
+  }
+}
 
 export class StrictTypeScriptError extends Error {
   constructor(message: string) {
@@ -45,10 +113,10 @@ function untypedDeclaration(node: Node): Node | undefined {
   if (Node.isParameterDeclaration(node) || Node.isVariableDeclaration(node))
     return untyped(node) && Node.isIdentifier(node.getNameNode()) ? node : undefined;
   // An expression rooted at a name: `o.x`, `o[k]`, `f(..)`: the root name decides. An error on a
-  // member's name (`k` of `o.k`, TS2339) is the access's.
+  // member's name (`k` of `o.k`, or `#k` of `o.#k`, TS2339) is the access's.
   const access = node.getParent();
   let root: Node =
-    Node.isIdentifier(node) &&
+    (Node.isIdentifier(node) || Node.isPrivateIdentifier(node)) &&
     Node.isPropertyAccessExpression(access) &&
     access.getNameNode() === node
       ? access
@@ -61,6 +129,18 @@ function untypedDeclaration(node: Node): Node | undefined {
       root = root.getExpression();
     else break;
   }
+  // `(c ? a : b).x`, `(a || b).x`: a branch's untyped declaration, one a round.
+  if (Node.isConditionalExpression(root))
+    return untypedDeclaration(root.getWhenTrue()) ?? untypedDeclaration(root.getWhenFalse());
+  if (
+    Node.isBinaryExpression(root) &&
+    [
+      ts.SyntaxKind.BarBarToken,
+      ts.SyntaxKind.QuestionQuestionToken,
+      ts.SyntaxKind.AmpersandAmpersandToken,
+    ].includes(root.getOperatorToken().getKind())
+  )
+    return untypedDeclaration(root.getLeft()) ?? untypedDeclaration(root.getRight());
   // A declaration's own name: the diagnostic is on it (TS7006, TS7034).
   const parent = root.getParent();
   if (
@@ -79,6 +159,53 @@ function untypedDeclaration(node: Node): Node | undefined {
       decl.getSourceFile() === root.getSourceFile()
     )
       return decl;
+  }
+  return undefined;
+}
+
+/** A declaration written `any` (`any[]` for a rest parameter), replacing an `unknown` it has. */
+function annotate(decl: Node, edits: Edit[]): void {
+  const rest = Node.isParameterDeclaration(decl) && decl.isRestParameter();
+  const name = (decl as unknown as { getNameNode(): Node }).getNameNode();
+  // A parameter marked optional by `?` keeps it before the type.
+  const q = Node.isParameterDeclaration(decl) ? decl.getQuestionTokenNode() : undefined;
+  const typeNode = (decl as unknown as { getTypeNode(): Node | undefined }).getTypeNode();
+  if (typeNode !== undefined)
+    edits.push({ pos: typeNode.getStart(), end: typeNode.getEnd(), text: rest ? "any[]" : "any" });
+  else edits.push({ pos: (q ?? name).getEnd(), text: rest ? ": any[]" : ": any" });
+}
+
+/** A diagnostic's message as one line. */
+const messageOf = (d: import("ts-morph").Diagnostic): string =>
+  ts.flattenDiagnosticMessageText(
+    d.getMessageText() as unknown as string | ts.DiagnosticMessageChain,
+    " ",
+  );
+
+/** The parameters of the function a call calls, where its declaration is in the text. */
+function calleeParameters(call: Node): import("ts-morph").ParameterDeclaration[] | undefined {
+  let callee: Node = (call as unknown as { getExpression(): Node }).getExpression();
+  while (Node.isParenthesizedExpression(callee)) callee = callee.getExpression();
+  const target = Node.isPropertyAccessExpression(callee) ? callee.getNameNode() : callee;
+  for (const decl of target.getSymbol()?.getDeclarations() ?? []) {
+    if (decl.getSourceFile() !== call.getSourceFile()) continue;
+    let fn: Node | undefined = decl;
+    if (Node.isVariableDeclaration(decl) || Node.isPropertyAssignment(decl)) {
+      fn = decl.getInitializer();
+      while (fn !== undefined && Node.isParenthesizedExpression(fn)) fn = fn.getExpression();
+      // `(0, function …)`, a function kept unnamed.
+      if (fn !== undefined && Node.isBinaryExpression(fn)) fn = fn.getRight();
+    }
+    if (Node.isClassDeclaration(fn) || Node.isClassExpression(fn)) fn = fn.getConstructors()[0];
+    if (
+      fn !== undefined &&
+      (Node.isFunctionDeclaration(fn) ||
+        Node.isFunctionExpression(fn) ||
+        Node.isArrowFunction(fn) ||
+        Node.isMethodDeclaration(fn) ||
+        Node.isConstructorDeclaration(fn))
+    )
+      return fn.getParameters();
   }
   return undefined;
 }
@@ -130,7 +257,16 @@ function apply(text: string, edits: readonly Edit[]): string {
  * first error that traces to no such declaration.
  */
 export function strictTypeScript(text: string, fileName = "emit.ts"): string {
-  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: STRICT_OPTIONS });
+  const project = checkerProject();
+  try {
+    return annotateStrict(project, text, fileName);
+  } finally {
+    const left = project.getSourceFile(fileName);
+    if (left !== undefined) project.removeSourceFile(left);
+  }
+}
+
+function annotateStrict(project: Project, text: string, fileName: string): string {
   let current = text;
   let sf = project.createSourceFile(fileName, current, { overwrite: true });
   current = apply(current, annotateCatch(sf));
@@ -141,6 +277,8 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
       .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error);
     if (errors.length === 0) return current;
     const edits: Edit[] = [];
+    // The classes given an index signature this round, by where it goes.
+    const signed = new Set<number>();
     let unfixed: string | undefined;
     for (const d of errors) {
       const start = d.getStart();
@@ -173,25 +311,244 @@ export function strictTypeScript(text: string, fileName = "emit.ts"): string {
         let left = Node.isBinaryExpression(comma) ? comma.getLeft() : undefined;
         while (left !== undefined && Node.isParenthesizedExpression(left))
           left = left.getExpression();
-        if (left !== undefined && Node.isNumericLiteral(left) && left.getText() === "0") {
+        // So is any other name or literal the sequence evaluates for nothing (`(i, j)`).
+        if (left !== undefined && (Node.isIdentifier(left) || Node.isLiteralExpression(left))) {
           edits.push({ pos: left.getEnd(), text: " as any" });
           continue;
         }
       }
-      const decl = node !== undefined ? untypedDeclaration(node) : undefined;
-      if (decl !== undefined) {
-        const rest = Node.isParameterDeclaration(decl) && decl.isRestParameter();
-        const name = (decl as unknown as { getNameNode(): Node }).getNameNode();
-        // A parameter marked optional by `?` keeps it before the type.
-        const q = Node.isParameterDeclaration(decl) ? decl.getQuestionTokenNode() : undefined;
-        const typeNode = (decl as unknown as { getTypeNode(): Node | undefined }).getTypeNode();
-        if (typeNode !== undefined)
+      // `(0)()`, the lifter's way to throw the TypeError a protocol check throws: the checker
+      // refuses to call a number, so the number is written `0 as any`.
+      if (d.getCode() === 2349 && node !== undefined) {
+        const call = Node.isCallExpression(node)
+          ? node
+          : node.getFirstAncestor((a) => Node.isCallExpression(a));
+        let callee: Node | undefined = Node.isCallExpression(call)
+          ? call.getExpression()
+          : undefined;
+        while (callee !== undefined && Node.isParenthesizedExpression(callee))
+          callee = callee.getExpression();
+        if (callee !== undefined && Node.isLiteralExpression(callee)) {
+          edits.push({ pos: callee.getEnd(), text: " as any" });
+          continue;
+        }
+      }
+      // A function its own return expressions reach (recursion), whose return type the checker
+      // cannot infer, or a generator whose `yield` gives a value it uses (TS7057): its return is
+      // annotated `any`, after its parameters' parentheses (the emitter writes an arrow's
+      // parameters in parentheses too), once however many errors it has.
+      if (
+        (d.getCode() === 7023 || d.getCode() === 7024 || d.getCode() === 7057) &&
+        node !== undefined
+      ) {
+        const isFn = (a: Node) =>
+          Node.isFunctionDeclaration(a) ||
+          Node.isFunctionExpression(a) ||
+          Node.isArrowFunction(a) ||
+          Node.isMethodDeclaration(a);
+        const fn = isFn(node) ? node : node.getFirstAncestor(isFn);
+        const close = fn?.getFirstChildByKind(ts.SyntaxKind.CloseParenToken);
+        const returns = (
+          fn as unknown as { getReturnTypeNode(): Node | undefined } | undefined
+        )?.getReturnTypeNode();
+        if (fn !== undefined && close !== undefined && returns === undefined) {
+          if (!signed.has(close.getEnd())) {
+            signed.add(close.getEnd());
+            edits.push({ pos: close.getEnd(), text: ": any" });
+          }
+          continue;
+        }
+      }
+      // A call passing fewer arguments than the function names (JavaScript gives the rest
+      // `undefined`): those parameters are marked optional.
+      if ((d.getCode() === 2554 || d.getCode() === 2555) && node !== undefined) {
+        const call =
+          Node.isCallExpression(node) || Node.isNewExpression(node)
+            ? node
+            : node.getFirstAncestor((a) => Node.isCallExpression(a) || Node.isNewExpression(a));
+        const params = call !== undefined ? calleeParameters(call) : undefined;
+        if (call !== undefined && params !== undefined) {
+          const got = (call as unknown as { getArguments(): Node[] }).getArguments().length;
+          const late = params
+            .slice(got)
+            .filter(
+              (p) =>
+                !p.isRestParameter() &&
+                p.getQuestionTokenNode() === undefined &&
+                p.getInitializer() === undefined,
+            );
+          if (late.length > 0) {
+            for (const p of late) edits.push({ pos: p.getNameNode().getEnd(), text: "?" });
+            continue;
+          }
+        }
+      }
+      // An argument whose type the checker does not match to its parameter (a parameter a default
+      // `undefined` types, an array literal's `never[]`, `arguments` to a tuple): read `as any`.
+      if (d.getCode() === 2345 && node !== undefined) {
+        let arg: Node | undefined = node;
+        while (arg !== undefined) {
+          const parent: Node | undefined = arg.getParent();
+          if (
+            parent !== undefined &&
+            (Node.isCallExpression(parent) || Node.isNewExpression(parent)) &&
+            parent.getArguments().includes(arg)
+          )
+            break;
+          arg = parent;
+        }
+        // A parameter typed `never` (`[].push(x)`) takes nothing, `any` included: the receiver's
+        // untyped declaration is written `any` instead.
+        const call = arg?.getParent();
+        const receiver =
+          call !== undefined && (Node.isCallExpression(call) || Node.isNewExpression(call))
+            ? untypedDeclaration(call.getExpression())
+            : undefined;
+        if (/type 'never'/.test(messageOf(d)) && receiver !== undefined) {
+          annotate(receiver, edits);
+          continue;
+        }
+        if (arg !== undefined && !Node.isSpreadElement(arg) && !/ as any\)$/.test(arg.getText())) {
+          edits.push({ pos: arg.getStart(), end: arg.getEnd(), text: `(${arg.getText()} as any)` });
+          continue;
+        }
+      }
+      // A call passing more arguments than its function names, which JavaScript allows: the
+      // callee is read `as any`.
+      if (
+        d.getCode() === 2554 &&
+        node !== undefined &&
+        /^Expected \d+ arguments?, but got \d+\.$/.test(messageOf(d))
+      ) {
+        const m = /^Expected (\d+) arguments?, but got (\d+)\.$/.exec(messageOf(d));
+        const call =
+          Node.isCallExpression(node) || Node.isNewExpression(node)
+            ? node
+            : node.getFirstAncestor((a) => Node.isCallExpression(a) || Node.isNewExpression(a));
+        const callee = call?.getExpression();
+        if (
+          m !== null &&
+          Number(m[2]) > Number(m[1]) &&
+          callee !== undefined &&
+          !/ as any\)$/.test(callee.getText())
+        ) {
           edits.push({
-            pos: typeNode.getStart(),
-            end: typeNode.getEnd(),
-            text: rest ? "any[]" : "any",
+            pos: callee.getStart(),
+            end: callee.getEnd(),
+            text: `(${callee.getText()} as any)`,
           });
-        else edits.push({ pos: (q ?? name).getEnd(), text: rest ? ": any[]" : ": any" });
+          continue;
+        }
+      }
+      // An operator over types the checker finds apart (`string !== boolean`, `number * bigint`),
+      // which JavaScript computes: the left operand is read `as any`.
+      if ((d.getCode() === 2367 || d.getCode() === 2365) && node !== undefined) {
+        const bin = Node.isBinaryExpression(node)
+          ? node
+          : node.getFirstAncestor((a) => Node.isBinaryExpression(a));
+        const left = Node.isBinaryExpression(bin) ? bin.getLeft() : undefined;
+        if (left !== undefined && !/ as any\)$/.test(left.getText())) {
+          edits.push({
+            pos: left.getStart(),
+            end: left.getEnd(),
+            text: `(${left.getText()} as any)`,
+          });
+          continue;
+        }
+      }
+      // `o[k]` where `o`'s type has no index signature (`globalThis[name]`): `o` is read `as any`.
+      if ((d.getCode() === 7017 || d.getCode() === 7053) && node !== undefined) {
+        const access = Node.isElementAccessExpression(node)
+          ? node
+          : node.getFirstAncestor((a) => Node.isElementAccessExpression(a));
+        const object = Node.isElementAccessExpression(access) ? access.getExpression() : undefined;
+        const key = Node.isElementAccessExpression(access)
+          ? access.getArgumentExpression()
+          : undefined;
+        // `globalThis[k]`, which the lifter reads as a global by name: the key is cast, not the
+        // object, so the text lifts the same.
+        if (
+          object?.getText() === "globalThis" &&
+          key !== undefined &&
+          !/ as keyof /.test(key.getText())
+        ) {
+          edits.push({ pos: key.getEnd(), text: " as keyof typeof globalThis" });
+          continue;
+        }
+        if (object !== undefined && !/ as any\)$/.test(object.getText())) {
+          edits.push({
+            pos: object.getStart(),
+            end: object.getEnd(),
+            text: `(${object.getText()} as any)`,
+          });
+          continue;
+        }
+      }
+      // A host's member of a language global (`Error.captureStackTrace`, V8's), which the
+      // language's types do not declare: the global is read `as any`.
+      if ((d.getCode() === 2339 || d.getCode() === 2551) && node !== undefined) {
+        const access = Node.isPropertyAccessExpression(node) ? node : node.getParent();
+        const object = Node.isPropertyAccessExpression(access) ? access.getExpression() : undefined;
+        const global =
+          object !== undefined &&
+          Node.isIdentifier(object) &&
+          object.getText() in ECMASCRIPT.primitives &&
+          (object
+            .getSymbol()
+            ?.getDeclarations()
+            .every(
+              (decl) =>
+                decl.getSourceFile().isFromExternalLibrary() ||
+                decl.getSourceFile().isDeclarationFile(),
+            ) ??
+            false);
+        if (global && object !== undefined) {
+          edits.push({
+            pos: object.getStart(),
+            end: object.getEnd(),
+            text: `(${object.getText()} as any)`,
+          });
+          continue;
+        }
+      }
+      // `this.x` in a class whose members are set where it runs (a constructor's `this.x = …`),
+      // which JavaScript declares nowhere: the class takes an index signature, a type only.
+      if ((d.getCode() === 2339 || d.getCode() === 2551) && node !== undefined) {
+        const access = Node.isPropertyAccessExpression(node) ? node : node.getParent();
+        let object: Node | undefined = Node.isPropertyAccessExpression(access)
+          ? access.getExpression()
+          : undefined;
+        while (object !== undefined && Node.isParenthesizedExpression(object))
+          object = object.getExpression();
+        const cls =
+          object !== undefined && object.getKind() === ts.SyntaxKind.ThisKeyword
+            ? object.getFirstAncestor(
+                (a) => Node.isClassDeclaration(a) || Node.isClassExpression(a),
+              )
+            : undefined;
+        const open = cls?.getFirstChildByKind(ts.SyntaxKind.OpenBraceToken);
+        if (open !== undefined && !signed.has(open.getEnd())) {
+          signed.add(open.getEnd());
+          edits.push({ pos: open.getEnd(), text: " [key: string]: any;" });
+          continue;
+        }
+        if (open !== undefined) continue;
+      }
+      const decl = node !== undefined ? untypedDeclaration(node) : undefined;
+      // A `for … of` variable takes no annotation: the values it iterates are read `as any`. A
+      // `for … in` variable is a string, which no annotation of its own changes.
+      const header = decl?.getParent()?.getParent();
+      if (decl !== undefined && Node.isForOfStatement(header)) {
+        const iterable = header.getExpression();
+        edits.push({
+          pos: iterable.getStart(),
+          end: iterable.getEnd(),
+          text: `(${iterable.getText()} as any)`,
+        });
+        continue;
+      }
+      if (decl !== undefined && !Node.isForInStatement(header)) {
+        annotate(decl, edits);
         continue;
       }
       unfixed ??= `TS${d.getCode()} at ${start ?? "?"}: ${ts.flattenDiagnosticMessageText(

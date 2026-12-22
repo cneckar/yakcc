@@ -10,7 +10,7 @@ pnpm add @yakcc/registry
 
 ## Status
 
-Public alpha (`0.5.0-alpha.0`). SQLite-backed registry with vector search is stable.
+Public alpha; the version is the one in this package's `package.json`. SQLite-backed registry with vector search is stable.
 
 ## What this package provides
 

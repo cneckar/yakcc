@@ -15,7 +15,9 @@
  * roots and target give the same bytes. `--slice-members` leaves out the class members the closure
  * cannot reach (DEC-EMIT-MEMBER-SLICE-001), opt-in until a recorded benchmark shows a task it moves.
  * `--strict` (ts, #2348): the text `tsc --strict` accepts, each declaration it cannot type given
- * `any` (strictTypeScript), or a refusal with the checker's error.
+ * `any` (strictTypeScript), or a refusal with the checker's error. TypeScript begins with a header
+ * naming each root (hashes, contract, verification) and is recorded in `yakcc.lock.json` beside it.
+ * A value TypeScript uses once is written where it is used (inlineSingleUse).
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,13 +25,22 @@ import { parseArgs } from "node:util";
 import {
   type ClosureHole,
   ClosureHolesError,
+  type GraphRootRef,
   collectClosure,
   graphSubstitutions,
   resolveGraphRoot,
 } from "@yakcc/compile";
-import { EMIT_TARGETS, type EmitTarget, emitClosure, strictTypeScript } from "@yakcc/duc";
+import {
+  EMIT_TARGETS,
+  type EmitTarget,
+  StrictTypeScriptError,
+  emitClosure,
+  inlineSingleUse,
+  strictTypeScript,
+} from "@yakcc/duc";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
+import { LOCK_FILE, lockText, provenanceHeader, rootProvenance } from "./emit-provenance.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 
 export interface EmitOptions {
@@ -106,7 +117,7 @@ export async function emit(
   );
   if (registry === null) return 1;
   try {
-    const roots = [];
+    const roots: GraphRootRef[] = [];
     for (const text of parsed.positionals) roots.push(await resolveGraphRoot(registry, text));
     // `--improved` (#1694 phase 2): the closure with the improvements the default policy takes
     // (fixes and attestations, checked or better) in place of what they improve.
@@ -137,18 +148,66 @@ export async function emit(
       ...(nativeTarget !== undefined ? { nativeTarget } : {}),
       ...(emitMode === "obj" ? { emit: "obj" as const } : {}),
     });
-    // Checked before anything is written: a refusal leaves no file behind.
-    const written = strict
-      ? files.map((f) =>
-          f.path.endsWith(".ts") && typeof f.contents === "string"
-            ? { ...f, contents: strictTypeScript(f.contents, f.path) }
-            : f,
-        )
-      : files;
+    // TypeScript is written with each single-use value where it is used (inlineSingleUse, #2348),
+    // and with `--strict` checked before anything is written: a refusal leaves no file behind. Where
+    // the checker cannot type an inlined expression it could type as a named value, the named text
+    // is the one written.
+    const readable = (text: string, path: string): string => {
+      const inlined = inlineSingleUse(text);
+      if (!strict) return inlined;
+      try {
+        return strictTypeScript(inlined, path);
+      } catch (e) {
+        if (!(e instanceof StrictTypeScriptError)) throw e;
+        return strictTypeScript(text, path);
+      }
+    };
+    const checked =
+      target === "ts"
+        ? files.map((f) =>
+            f.path.endsWith(".ts") && typeof f.contents === "string"
+              ? { ...f, contents: readable(f.contents, f.path) }
+              : f,
+          )
+        : files;
+    // TypeScript carries its provenance (#2348): a header naming each root, and a lock entry.
+    const provenance =
+      target === "ts"
+        ? await Promise.all(
+            parsed.positionals.map((text, i) => {
+              const ref = roots[i] as GraphRootRef;
+              const name = text.includes("#")
+                ? text.slice(text.lastIndexOf("#") + 1)
+                : (closure.exports[i] ?? closure.exports[0] ?? "root");
+              return rootProvenance(registry, text, ref, name);
+            }),
+          )
+        : [];
+    const regenerate = [
+      "yakcc emit",
+      ...parsed.positionals,
+      "--target ts",
+      ...(strict ? ["--strict"] : []),
+      ...(chosen ?? []).map((e) => `--export ${e}`),
+      ...(parsed.values["slice-members"] === true ? ["--slice-members"] : []),
+      ...(parsed.values.improved === true ? ["--improved"] : []),
+    ].join(" ");
+    const written = checked.map((f) =>
+      target === "ts" && f.path.endsWith(".ts") && typeof f.contents === "string"
+        ? { ...f, contents: provenanceHeader(provenance, regenerate) + f.contents }
+        : f,
+    );
     for (const f of written) {
       const path = join(out, f.path);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, f.contents);
+    }
+    if (target === "ts") {
+      const lockPath = join(out, LOCK_FILE);
+      const entries = written
+        .filter((f) => f.path.endsWith(".ts") && typeof f.contents === "string")
+        .map((f) => ({ file: f.path, text: f.contents as string, roots: provenance }));
+      writeFileSync(lockPath, lockText(lockPath, entries));
     }
     logger.log(
       `emitted ${closure.atoms.length} atom(s) (exports: ${closure.exports.join(", ")}) to ${target}: ${files.map((f) => join(out, f.path)).join(", ")}`,

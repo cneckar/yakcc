@@ -1,19 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Project, ts } from "ts-morph";
 import { describe, expect, it } from "vitest";
-import { STRICT_OPTIONS, StrictTypeScriptError, strictTypeScript } from "./emit-ts-strict.js";
+import { StrictTypeScriptError, strictDiagnostics, strictTypeScript } from "./emit-ts-strict.js";
 import { liftAtom } from "./lift.js";
 import { packGraph } from "./store.js";
 
-/** The strict checker's errors on a text. */
-function errors(text: string): string[] {
-  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: STRICT_OPTIONS });
-  return project
-    .createSourceFile("t.ts", text)
-    .getPreEmitDiagnostics()
-    .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error)
-    .map((d) => `TS${d.getCode()}`);
-}
+/** The strict checker's errors on a text, checked as in a Node project. */
+const errors = (text: string): string[] => strictDiagnostics(text).map((d) => `TS${d.code}`);
 
 describe("strictTypeScript (#2348)", () => {
   it("types what the checker cannot infer as any, and nothing else", () => {
@@ -71,5 +63,57 @@ describe("strictTypeScript (#2348)", () => {
     const out = strictTypeScript(text);
     expect(out).not.toBe(text);
     expect(packGraph(liftAtom(out)).identity).toBe(packGraph(liftAtom(text)).identity);
+  });
+
+  it("writes a sequence's unused name, a called literal and a host global so the checker accepts them, and lifts the same", () => {
+    // `(i, j)` evaluates `i` for nothing; `(0)()` is the lifter's TypeError; `setTimeout` is Node's.
+    for (const text of [
+      "function f(i, j) { const k = (i, j); return k; }\n",
+      "function f(x) { if (x === null) { (0)(); } return x; }\n",
+      "function f(cb) { return setTimeout(cb, 1); }\n",
+      // A call short of arguments, and a loop over values the checker cannot type.
+      "function f(a) { function g(x, y) { return [x, y]; } return g(a); }\n",
+      "function f(o) { let s; s = o.items; let n = 0; for (const x of s) { n += x.size; } return n; }\n",
+      // Functions their own return expressions reach, whose return type the checker cannot infer.
+      "function f(n) { function z(t) { return t.next ? z(t.next) : t; } return z(n); }\n",
+      "function f(n) { const z = (t) => (t.next ? z(t.next) : t); return z(n); }\n",
+      // A member of an empty object or a parameter, read through a conditional.
+      "function f(o = undefined) { const d = {}; return (o === undefined ? d : o).encode; }\n",
+      // A class whose members its constructor sets, read through `this`.
+      "function f() { const C = class { constructor() { this.map = new Map(); } get(k) { return this.map.get(k); } }; return new C(); }\n",
+      // An argument its parameter's type refuses, and a receiver typed `never[]`.
+      "function f(x) { function g(a = undefined) { return a; } return g(false) || x; }\n",
+      "function f(x) { const o = { items: [] }; o.items.push(x); return o; }\n",
+      // A call with more arguments than its function names.
+      "function f(x) { function g() { return 1; } return g(x); }\n",
+      // Operators over types the checker finds apart.
+      "function f(x) { const s = String(x); return [s !== false, 2 * 3n]; }\n",
+      // A global by its web name, through globalThis, and by a near name.
+      "function f(k) { return [globalThis.crypto, globalThis[k], Buffer]; }\n",
+      // An element of an object whose type has no index signature.
+      "function f(k) { const o = { a: 1 }; return o[k]; }\n",
+      // A regular expression with the `v` flag.
+      "function f(s) { return /[\\p{L}--[a-z]]/v.test(s); }\n",
+      // A private member set on what `super()` returns.
+      "function f() { class B {} class C extends B { #m = 1; constructor() { const v = super(); v.#m = 2; } } return new C(); }\n",
+      // A member a host gives a language global, and the value of a `yield`.
+      "function f(e) { if (Error.captureStackTrace) Error.captureStackTrace(e, f); return e; }\n",
+      "function f(x) { function* g() { const v = yield x; const w = yield v; return w; } return g(); }\n",
+      // A web global Node gives too.
+      "function f() { return typeof navigator !== 'undefined' && navigator.platform; }\n",
+    ]) {
+      const out = strictTypeScript(text);
+      // Checked as in a Node project, where Node's types declare its globals.
+      expect(errors(out), out).toEqual([]);
+      expect(packGraph(liftAtom(out)).identity, out).toBe(packGraph(liftAtom(text)).identity);
+    }
+    // Node's globals are Node's types', not declared in the text.
+    expect(strictTypeScript("function f(cb) { return setTimeout(cb, 1); }\n")).not.toMatch(
+      /declare/,
+    );
+    // A global no Node type declares, which a Node project's checker refuses too.
+    expect(() =>
+      strictTypeScript("function f() { return typeof window === 'object' && window.name; }\n"),
+    ).toThrow(StrictTypeScriptError);
   });
 });

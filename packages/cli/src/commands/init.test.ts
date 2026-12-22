@@ -1901,3 +1901,95 @@ describe("init — present-but-throwing corpus exits non-zero with banner (DEC-C
     expect(errOutput).toContain("yakcc init --no-seed");
   });
 });
+
+// ---------------------------------------------------------------------------
+// The search index (#2346, DEC-CLI-INIT-SEARCH-INDEX-001)
+// ---------------------------------------------------------------------------
+
+describe("init — builds the search index the first lookup would build (#2346)", () => {
+  /** A registry at the project's path with a two-root catalog, as a seeded or shaved one has. */
+  async function withCatalog(): Promise<string> {
+    const registryPath = join(tmpDir, ".yakcc", "registry.sqlite");
+    mkdirSync(join(tmpDir, ".yakcc"), { recursive: true });
+    const reg = await openRegistry(registryPath, { embeddings: createOfflineEmbeddingProvider() });
+    const row = (name: string, rendered: string) => ({
+      pkg: "uuid@1.0.0",
+      id: `${name}.js#${name}`,
+      name,
+      file: `${name}.js`,
+      exported: true,
+      graphRoot: null,
+      closureSize: 1,
+      closureChars: 40,
+      version: 1,
+      record: "{}",
+      rendered,
+      source: `function ${name}(x) { return x; }`,
+    });
+    await reg.replaceRootNames("uuid@1.0.0", [
+      row("md5", "uuid › md5(bytes)\nComputes the MD5 hash digest of bytes."),
+      row("v4", "uuid › v4()\nA random UUID."),
+    ]);
+    await reg.close();
+    return registryPath;
+  }
+
+  it("writes the module-index cache of the catalog next to the registry, showing its progress", async () => {
+    await withCatalog();
+    const logger = new CollectingLogger();
+    const code = await init(["--target", tmpDir, "--local", "--no-seed", "--skip-hooks"], logger, {
+      overrideHome: tmpDir,
+      embeddings: createOfflineEmbeddingProvider(),
+    });
+    expect(code).toBe(0);
+    const cache = join(tmpDir, ".yakcc", "module-index.cache.json");
+    expect(existsSync(cache)).toBe(true);
+    const written = JSON.parse(readFileSync(cache, "utf-8")) as { entries: { id: string }[] };
+    expect(written.entries.map((e) => e.id).sort()).toEqual([
+      "uuid@1.0.0/md5.js#md5",
+      "uuid@1.0.0/v4.js#v4",
+    ]);
+    expect(logger.logLines).toContain("search index: embedding 2 roots...");
+    expect(logger.logLines.some((l) => /^search index: 2 roots in \d+ s/.test(l))).toBe(true);
+  });
+
+  it("an embedding that fails leaves a note and no cache; init still exits 0", async () => {
+    await withCatalog();
+    const logger = new CollectingLogger();
+    const failing = {
+      ...createOfflineEmbeddingProvider(),
+      embed: async (): Promise<Float32Array> => {
+        throw new Error("bge model not cached; provision it for air-gap operation");
+      },
+    };
+    const code = await init(["--target", tmpDir, "--local", "--no-seed", "--skip-hooks"], logger, {
+      overrideHome: tmpDir,
+      embeddings: failing,
+    });
+    expect(code).toBe(0);
+    expect(existsSync(join(tmpDir, ".yakcc", "module-index.cache.json"))).toBe(false);
+    expect(logger.errLines).toContain(
+      "Note: the search index was not built (bge model not cached; provision it for air-gap operation); the first lookup builds it.",
+    );
+  });
+
+  it("a registry with no catalog is not indexed, and nothing is embedded", async () => {
+    const logger = new CollectingLogger();
+    let embedded = 0;
+    const counting = {
+      ...createOfflineEmbeddingProvider(),
+      embed: async (): Promise<Float32Array> => {
+        embedded++;
+        return new Float32Array(384);
+      },
+    };
+    const code = await init(["--target", tmpDir, "--local", "--no-seed", "--skip-hooks"], logger, {
+      overrideHome: tmpDir,
+      embeddings: counting,
+    });
+    expect(code).toBe(0);
+    expect(embedded).toBe(0);
+    expect(existsSync(join(tmpDir, ".yakcc", "module-index.cache.json"))).toBe(false);
+    expect(logger.logLines.some((l) => l.startsWith("search index:"))).toBe(false);
+  });
+});

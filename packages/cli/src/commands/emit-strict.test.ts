@@ -5,8 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
-import { STRICT_OPTIONS } from "@yakcc/duc";
-import { Project, ts } from "ts-morph";
+import { strictDiagnostics } from "@yakcc/duc";
 import { afterAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
 import { emit } from "./emit.js";
@@ -31,12 +30,9 @@ const SOURCE = [
   "",
 ].join("\n");
 
+/** `tsc --strict`'s errors on a text, checked as in a Node project (Node's own types). */
 const strictErrors = (text: string): number[] =>
-  new Project({ useInMemoryFileSystem: true, compilerOptions: STRICT_OPTIONS })
-    .createSourceFile("closure.ts", text)
-    .getPreEmitDiagnostics()
-    .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error)
-    .map((d) => d.getCode());
+  strictDiagnostics(text, "closure.ts").map((d) => d.code);
 
 describe("yakcc emit --strict (#2348)", () => {
   it("writes text tsc --strict accepts, the same bytes each time", async () => {
@@ -75,6 +71,8 @@ describe("yakcc emit --strict (#2348)", () => {
     expect(strictErrors(strict)).toEqual([]);
     expect(strict).toContain(": any");
     expect(await run(join(dir, "strict-b"), true)).toBe(strict);
+    // A value used once is written where it is used: `n * minute` reads both cells in place.
+    expect(plain).toMatch(/[\w$]+\.value \* [\w$]+\.value/);
   });
 
   it("is refused for another target", async () => {

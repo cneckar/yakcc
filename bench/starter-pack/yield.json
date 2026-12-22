@@ -6,13 +6,13 @@
     "modules": 218,
     "whole": 17,
     "functions": 1210,
-    "pure": 559
+    "pure": 556
   },
   "byCategory": {
     "validation": {
       "packages": 12,
       "functions": 227,
-      "pure": 107
+      "pure": 105
     },
     "parsers": {
       "packages": 14,
@@ -27,7 +27,7 @@
     "reliability": {
       "packages": 16,
       "functions": 841,
-      "pure": 362
+      "pure": 361
     }
   },
   "packages": [
@@ -72,7 +72,7 @@
         "reads the host global crypto": 3,
         "reads the host global Buffer": 2
       },
-      "seconds": 1
+      "seconds": 2
     },
     {
       "package": "react-native-uuid@3.0.0",
@@ -82,12 +82,12 @@
       "modules": 20,
       "whole": 0,
       "functions": 48,
-      "pure": 34,
+      "pure": 32,
       "impure": {
-        "reads nativeSource, a binding its module reassigns": 9,
+        "reads nativeSource, a binding its module reassigns": 7,
         "reads Date (nondeterministic)": 3,
-        "reads pool, a binding its module reassigns": 1,
-        "reads rng_js_1, a binding its module reassigns": 1
+        "reads the host global crypto": 4,
+        "reads rng_js_1, a binding its module reassigns": 2
       },
       "seconds": 4
     },
@@ -130,7 +130,7 @@
         "reads the host global process": 73,
         "reads makeSafeRegex, a binding its module reassigns": 1
       },
-      "seconds": 9
+      "seconds": 10
     },
     {
       "package": "compare-versions@6.1.1",
@@ -154,7 +154,7 @@
       "functions": 0,
       "pure": 0,
       "impure": {},
-      "seconds": 5
+      "seconds": 4
     },
     {
       "package": "node-cron@4.6.0",
@@ -166,7 +166,7 @@
       "functions": 0,
       "pure": 0,
       "error": "The \"buffer\" argument must be of type string or an instance of Buffer, TypedArray, DataView, or ArrayBuffer. Received null",
-      "seconds": 6
+      "seconds": 7
     },
     {
       "package": "slugify@1.6.9",
@@ -192,7 +192,7 @@
       "impure": {
         "reads Date (nondeterministic)": 11
       },
-      "seconds": 10
+      "seconds": 9
     },
     {
       "package": "csv-parse@7.0.3",
@@ -204,7 +204,7 @@
       "functions": 0,
       "pure": 0,
       "impure": {},
-      "seconds": 1
+      "seconds": 2
     },
     {
       "package": "papaparse@5.7.2",
@@ -217,13 +217,13 @@
       "pure": 8,
       "impure": {
         "reads the host global window": 8,
-        "reads the host global Blob": 2,
+        "reads moduleFactory, a name nothing in the package declares": 2,
         "reads Date (nondeterministic)": 1,
         "reads the host global setTimeout": 1,
         "reads the host global console": 1,
         "reads the host global File": 1
       },
-      "seconds": 8
+      "seconds": 10
     },
     {
       "package": "confbox@0.3.2",
@@ -401,7 +401,7 @@
       "functions": 0,
       "pure": 0,
       "impure": {},
-      "seconds": 4
+      "seconds": 3
     },
     {
       "package": "fnv-plus@1.3.1",
@@ -413,7 +413,7 @@
       "functions": 1,
       "pure": 1,
       "impure": {},
-      "seconds": 34
+      "seconds": 30
     },
     {
       "package": "@sindresorhus/fnv1a@4.0.0",
@@ -574,7 +574,7 @@
         "reads the host global setTimeout": 7,
         "reads Math.random (nondeterministic)": 2
       },
-      "seconds": 3
+      "seconds": 2
     },
     {
       "package": "@lifeomic/attempt@3.1.0",
@@ -589,7 +589,7 @@
         "reads the host global setTimeout": 1,
         "reads Math.random (nondeterministic)": 2
       },
-      "seconds": 1
+      "seconds": 0
     },
     {
       "package": "rate-limiter-flexible@11.9.0",
@@ -608,7 +608,7 @@
         "reads the host global process": 3,
         "requires crypto": 10
       },
-      "seconds": 14
+      "seconds": 12
     },
     {
       "package": "p-queue@10.0.0",
@@ -618,13 +618,13 @@
       "modules": 3,
       "whole": 1,
       "functions": 93,
-      "pure": 4,
+      "pure": 3,
       "impure": {
-        "reads the host global EventTarget": 77,
+        "reads the host global process": 78,
         "reads the host global DOMException": 1,
         "requires p-queue/dist/lower-bound.js, stored whole": 11
       },
-      "seconds": 2
+      "seconds": 1
     },
     {
       "package": "toposort@2.0.2",
@@ -692,7 +692,7 @@
         "reads the host global TextEncoder": 11,
         "reads Date (nondeterministic)": 12
       },
-      "seconds": 7
+      "seconds": 6
     },
     {
       "package": "diff-sequences@29.6.3",
@@ -756,7 +756,7 @@
       "impure": {
         "reads the host global process": 13
       },
-      "seconds": 10
+      "seconds": 11
     },
     {
       "package": "path-to-regexp@9.0.1",

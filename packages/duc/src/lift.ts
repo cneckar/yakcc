@@ -373,6 +373,11 @@ function normalizeJumps(
     sf = reparse(text);
   }
   for (let round = 0; round < 64; round++) {
+    const text = forHeadReboundInTry(sf, round);
+    if (text === undefined) break;
+    sf = reparse(text);
+  }
+  for (let round = 0; round < 64; round++) {
     const text = perPassForBinding(sf);
     if (text === undefined) break;
     sf = reparse(text);
@@ -754,6 +759,94 @@ function braceLoopBodies(sf: SourceFile): string | undefined {
   let text = sf.getFullText();
   for (const e of edits) text = text.slice(0, e.at) + e.text + text.slice(e.at);
   return text;
+}
+
+/**
+ * A for-in or for-of header's name that a try statement in the body assigns (#2128: glob's
+ * `for (var p in matchset) { try { p = self._makeAbs(p); … } catch (er) { … } }`): the try's block,
+ * lowered as a closure, would rebind the loop's own binding, which the graph does not hold in a
+ * cell. The header binds a name of its own, and the body starts by assigning it to the name, which
+ * is then an ordinary binding the try writes: `for (var p in o) S` is `var p; for (var $fhN in o)
+ * { p = $fhN; S }`, and a `let` header's is the body's own `let p = $fhN;`, each pass's, as the
+ * header's was. One loop per call, outermost first. Undefined when no loop needs it.
+ */
+function forHeadReboundInTry(sf: SourceFile, round: number): string | undefined {
+  const text = sf.getFullText();
+  const opaque = (n: Node) =>
+    isFunctionLikeNode(n) || Node.isClassDeclaration(n) || Node.isClassExpression(n);
+  const loops = [
+    ...sf.getDescendantsOfKind(SyntaxKind.ForInStatement),
+    ...sf.getDescendantsOfKind(SyntaxKind.ForOfStatement),
+  ].sort((a, b) => a.getStart() - b.getStart());
+  for (const loop of loops) {
+    const init = loop.getInitializer();
+    if (!Node.isVariableDeclarationList(init)) continue;
+    const [decl, ...more] = init.getDeclarations();
+    if (decl === undefined || more.length > 0 || !Node.isIdentifier(decl.getNameNode())) continue;
+    const kind = init.getDeclarationKind();
+    if (kind === VariableDeclarationKind.Const) continue;
+    const name = decl.getName();
+    const body = loop.getStatement();
+    // An assignment of the name (`=`, a compound `+=`, `++`, `--`) inside a try's block or handler in
+    // the body, not inside a function nested in it or a declaration of its own.
+    const assigned = body.getDescendantsOfKind(SyntaxKind.Identifier).some((id) => {
+      if (id.getText() !== name) return false;
+      const parent = id.getParent();
+      const written =
+        (Node.isBinaryExpression(parent) &&
+          parent.getLeft() === id &&
+          parent.getOperatorToken().getKind() >= SyntaxKind.FirstAssignment &&
+          parent.getOperatorToken().getKind() <= SyntaxKind.LastAssignment) ||
+        ((Node.isPrefixUnaryExpression(parent) || Node.isPostfixUnaryExpression(parent)) &&
+          [SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken].includes(
+            parent.getOperatorToken(),
+          ));
+      if (!written) return false;
+      const t = id.getFirstAncestor((a) => Node.isTryStatement(a) || opaque(a) || a === body);
+      return (
+        t !== undefined &&
+        Node.isTryStatement(t) &&
+        t.getFinallyBlock()?.containsRange(id.getPos(), id.getEnd()) !== true
+      );
+    });
+    if (!assigned) continue;
+    const fresh = `$fh${round}`;
+    const edits: { from: number; to: number; text: string }[] = [
+      { from: decl.getNameNode().getStart(), to: decl.getNameNode().getEnd(), text: fresh },
+    ];
+    const enter =
+      kind === VariableDeclarationKind.Let ? `let ${name} = ${fresh};` : `${name} = ${fresh};`;
+    if (Node.isBlock(body))
+      edits.push({ from: body.getStart() + 1, to: body.getStart() + 1, text: ` ${enter}` });
+    else {
+      edits.push({ from: body.getStart(), to: body.getStart(), text: `{ ${enter} ` });
+      edits.push({ from: body.getEnd(), to: body.getEnd(), text: " }" });
+    }
+    if (kind === VariableDeclarationKind.Var) {
+      let statement: Node = loop;
+      while (Node.isLabeledStatement(statement.getParent()))
+        statement = statement.getParentOrThrow();
+      const parent = statement.getParent();
+      const inList =
+        parent !== undefined &&
+        (Node.isBlock(parent) ||
+          Node.isSourceFile(parent) ||
+          Node.isCaseClause(parent) ||
+          Node.isDefaultClause(parent) ||
+          Node.isModuleBlock(parent));
+      edits.push({
+        from: statement.getStart(),
+        to: statement.getStart(),
+        text: inList ? `var ${name}; ` : `{ var ${name}; `,
+      });
+      if (!inList) edits.push({ from: statement.getEnd(), to: statement.getEnd(), text: " }" });
+    }
+    let out = text;
+    for (const e of edits.sort((a, b) => b.from - a.from || b.to - a.to))
+      out = out.slice(0, e.from) + e.text + out.slice(e.to);
+    return out;
+  }
+  return undefined;
 }
 
 /**
@@ -5554,6 +5647,7 @@ class Lifter {
         return this.argumentsValue();
       return this.resolveIdentifier(node.getText());
     }
+    if (Node.isRegularExpressionLiteral(node)) return this.liftRegexLiteral(node.getText());
     if (isLiteralExpression(node)) {
       return this.emit("literal-source", [], 1, {
         origin: { kind: node.getKindName(), text: truncate(node.getText()) },
@@ -6087,8 +6181,18 @@ class Lifter {
       return value;
     }
     // `(0, () => ..)`: the function (or class), unnamed, as the TypeScript printer writes an anonymous one so
-    // that the const it initializes does not name it (#1370).
-    if (op === SyntaxKind.CommaToken && Node.isNumericLiteral(left)) {
+    // that the const it initializes does not name it (#1370). `(0 as any, () => ..)` too, as the strict
+    // emit writes it (#2348): an assertion does nothing at run time.
+    let zero: Node = left;
+    while (
+      Node.isParenthesizedExpression(zero) ||
+      Node.isAsExpression(zero) ||
+      Node.isTypeAssertion(zero) ||
+      Node.isNonNullExpression(zero) ||
+      Node.isSatisfiesExpression(zero)
+    )
+      zero = zero.getExpression();
+    if (op === SyntaxKind.CommaToken && Node.isNumericLiteral(zero)) {
       let right: Node = node.getRight();
       while (Node.isParenthesizedExpression(right)) right = right.getExpression();
       if (
@@ -6539,6 +6643,38 @@ class Lifter {
     if (args.some((a) => Node.isSpreadElement(a))) return undefined;
     if (mathOperation(callee.getName(), args.length) === undefined) return undefined;
     return this.isPlatformName("Math") ? `Math.${callee.getName()}` : undefined;
+  }
+
+  /**
+   * A regex literal (#2367): each evaluation makes a new object, with its own `lastIndex`, so it is
+   * not one value shared by every place that writes it. It is `new RegExp(pattern, flags)` of the
+   * intrinsic RegExp, made where the source evaluates it: `var p = /a/g; while (p.exec(s)) …` makes
+   * one before the loop, and two literals are two objects. The pattern is the source as written
+   * (its `.source`), the flags in one order (#1303). Refused where the program binds `RegExp`,
+   * whose literal would still be the intrinsic's.
+   */
+  private liftRegexLiteral(text: string): ValueId {
+    const end = text.lastIndexOf("/");
+    const pattern = text.slice(1, end);
+    const flags = [...text.slice(end + 1)].sort().join("");
+    if (!this.isPlatformName("RegExp"))
+      throw new DucLiftError(
+        `a regex literal (${truncate(text)}) where the program binds its own RegExp`,
+        [],
+      );
+    const string = (value: string): ValueId =>
+      this.emit("literal-source", [], 1, {
+        origin: { kind: "StringLiteral", text: truncate(JSON.stringify(value)) },
+        label: JSON.stringify(value),
+      })[0] as ValueId;
+    const inputs = [
+      this.resolveIdentifier("RegExp"),
+      string(pattern),
+      ...(flags.length > 0 ? [string(flags)] : []),
+    ];
+    return this.emit("op", inputs, 1, {
+      origin: { kind: "NewExpression", text: truncate(text) },
+    })[0] as ValueId;
   }
 
   /** Whether a name, read here, is the platform's: nothing in or around the atom binds it. */

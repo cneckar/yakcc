@@ -23,6 +23,7 @@
 // It stays online otherwise: npm packages, the seed registry and the embedding model are fetched.
 
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -39,6 +40,7 @@ import {
 } from "node:fs";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
+import { createServer as createNetServer } from "node:net";
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1100,6 +1102,175 @@ function catalogOf(registry) {
   });
 }
 
+// Release exit criterion 4 (#2345, #2346): the lookup's latency, warm, on CI's runner, and the
+// first lookup after init. The needs are generic, written before any run, and are about how long a
+// lookup takes, not what it finds (relevance is measured with the starter pack, #2348). Bars fixed
+// in the plan: the compact lookup's p95 at most 300 ms over at least 200 calls; a lookup that runs
+// candidates at most 5 s p95 (p50 reported); the first lookup after init at most 5 s.
+const LOOKUP_NEEDS = [
+  [
+    "Check whether a string is a syntactically valid email address.",
+    [
+      [["a@b.co"], true],
+      [["nope"], false],
+    ],
+  ],
+  [
+    "Convert a string to a lowercase URL slug.",
+    [
+      [["Hello World"], "hello-world"],
+      [["A  b"], "a-b"],
+    ],
+  ],
+  [
+    "Parse a duration like 1h30m into milliseconds.",
+    [
+      [["1h"], 3600000],
+      [["30m"], 1800000],
+    ],
+  ],
+  [
+    "Compute the CRC32 checksum of a string.",
+    [
+      [["hello"], 907060870],
+      [[""], 0],
+    ],
+  ],
+  [
+    "Encode a string as base64url without padding.",
+    [
+      [["hi"], "aGk"],
+      [["?"], "Pw"],
+    ],
+  ],
+  [
+    "Compare two semantic version strings and return -1, 0 or 1.",
+    [
+      [["1.2.3", "1.2.4"], -1],
+      [["2.0.0", "2.0.0"], 0],
+    ],
+  ],
+  [
+    "Check whether an IPv4 address is inside a CIDR range.",
+    [
+      [["10.0.0.5", "10.0.0.0/8"], true],
+      [["11.0.0.1", "10.0.0.0/8"], false],
+    ],
+  ],
+  [
+    "Format a byte count as a human-readable size.",
+    [
+      [[1024], "1 KB"],
+      [[0], "0 B"],
+    ],
+  ],
+  [
+    "Parse a URL query string into an object of strings.",
+    [
+      [["a=1&b=2"], { a: "1", b: "2" }],
+      [[""], {}],
+    ],
+  ],
+  [
+    "Topologically sort a dependency graph given as an adjacency object.",
+    [
+      [[{ a: ["b"], b: [] }], ["b", "a"]],
+      [[{}], []],
+    ],
+  ],
+  [
+    "Deep-merge two plain objects.",
+    [
+      [[{ a: { x: 1 } }, { a: { y: 2 } }], { a: { x: 1, y: 2 } }],
+      [[{}, {}], {}],
+    ],
+  ],
+  [
+    "Check whether a string is a valid UUID.",
+    [
+      [["123e4567-e89b-12d3-a456-426614174000"], true],
+      [["x"], false],
+    ],
+  ],
+  [
+    "Convert a hex string to an array of bytes.",
+    [
+      [["ff00"], [255, 0]],
+      [[""], []],
+    ],
+  ],
+  [
+    "Compute the delay before retry n with exponential backoff from 100 ms, capped at 10 s.",
+    [
+      [[0], 100],
+      [[3], 800],
+    ],
+  ],
+  [
+    "Escape a string for safe inclusion in HTML text.",
+    [
+      [["<a>"], "&lt;a&gt;"],
+      [["x"], "x"],
+    ],
+  ],
+  [
+    "Split one CSV line with quoted fields into an array of strings.",
+    [
+      [['a,"b,c",d'], ["a", "b,c", "d"]],
+      [["x"], ["x"]],
+    ],
+  ],
+  [
+    "Match a file path against a glob pattern with * and **.",
+    [
+      [["src/a.ts", "src/*.ts"], true],
+      [["src/a/b.ts", "src/*.ts"], false],
+    ],
+  ],
+  [
+    "Compute the Levenshtein edit distance between two strings.",
+    [
+      [["kitten", "sitting"], 3],
+      [["", ""], 0],
+    ],
+  ],
+  [
+    "Check whether a five-field cron expression is valid.",
+    [
+      [["* * * * *"], true],
+      [["* *"], false],
+    ],
+  ],
+  [
+    "Compare two strings for equality in constant time.",
+    [
+      [["abc", "abc"], true],
+      [["abc", "abd"], false],
+    ],
+  ],
+].map(([need, ex]) => ({ need, examples: ex.map(([args, returns]) => ({ args, returns })) }));
+
+/** The project's MCP server, serving the lookup (the compact surface; #2347). */
+function lookupEntry() {
+  const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+  return entry && { ...entry, env: { ...(entry.env ?? {}), YAKCC_MCP_TOOLS: "compact" } };
+}
+
+/** One yakcc_lookup call through `request`, timed; throws on an error answer. */
+async function timedLookup(request, args) {
+  const t = performance.now();
+  const r = await request("tools/call", { name: "yakcc_lookup", arguments: args }, 300_000);
+  const ms = performance.now() - t;
+  if (r.error || r.result?.isError)
+    throw new Error(`yakcc_lookup: ${JSON.stringify(r.error ?? r.result).slice(0, 200)}`);
+  return ms;
+}
+
+const quantile = (xs, q) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)];
+};
+
 const STEPS = [
   {
     id: "install",
@@ -1128,6 +1299,34 @@ const STEPS = [
     async run() {
       const r = yakcc(["--help"]);
       return { ok: r.code === 0 && r.out.includes("USAGE"), detail: tail(r.out, 2) };
+    },
+  },
+  {
+    id: "fresh-install-parity",
+    part: "all",
+    issue: 2346,
+    needs: ["install"],
+    what: "`yakcc --version` is the packed build's, and `--help` names the commands a fresh install must have",
+    async run() {
+      const packed = JSON.parse(
+        readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
+      ).version;
+      const v = yakcc(["--version"]);
+      const help = yakcc(["--help"]).out;
+      // Release exit criterion 1 (#2345): init, mcp, emit and roots, on every fresh install.
+      const missing = ["init", "mcp", "emit", "roots", "query"].filter(
+        (c) => !new RegExp(`^\\s+${c}\\b`, "m").test(help),
+      );
+      const version = v.out.trim();
+      return {
+        ok: v.code === 0 && version === packed && missing.length === 0,
+        detail: [
+          `--version ${version} (packed ${packed})`,
+          missing.length
+            ? `--help lacks: ${missing.join(", ")}`
+            : "init, mcp, emit, roots, query listed",
+        ].join("; "),
+      };
     },
   },
   {
@@ -1320,6 +1519,48 @@ const STEPS = [
           detail: `${[entry.command, ...(entry.args ?? [])].join(" ")}: ${e.message}`,
         };
       }
+    },
+  },
+  {
+    id: "first-lookup",
+    part: 2,
+    issue: 2346,
+    needs: ["init"],
+    what: "The first lookup after `init`, in a new MCP server, answers within 5 s",
+    async run() {
+      const entry = lookupEntry();
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const { need, examples } = LOOKUP_NEEDS[0];
+      const ms = await mcpSession(entry, (request) => timedLookup(request, { need, examples }));
+      return { ok: ms <= 5_000, detail: `${(ms / 1000).toFixed(1)} s (bar 5 s)` };
+    },
+  },
+  {
+    id: "lookup-latency",
+    part: 2,
+    issue: 2346,
+    needs: ["init"],
+    what: "Warm, the compact lookup's p95 is at most 300 ms over 200 calls, and a lookup that runs candidates at most 5 s",
+    async run() {
+      const entry = lookupEntry();
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const { compact, running } = await mcpSession(entry, async (request) => {
+        // Warm: the index loaded, the model and the runner started.
+        for (const n of LOOKUP_NEEDS.slice(0, 3)) await timedLookup(request, n);
+        const compact = [];
+        for (let i = 0; i < 200; i++)
+          compact.push(await timedLookup(request, { need: LOOKUP_NEEDS[i % 20].need }));
+        const running = [];
+        for (let i = 0; i < 40; i++) running.push(await timedLookup(request, LOOKUP_NEEDS[i % 20]));
+        return { compact, running };
+      });
+      const c95 = quantile(compact, 0.95);
+      const r50 = quantile(running, 0.5);
+      const r95 = quantile(running, 0.95);
+      return {
+        ok: c95 <= 300 && r95 <= 5_000,
+        detail: `compact p50 ${quantile(compact, 0.5).toFixed(0)} ms, p95 ${c95.toFixed(0)} ms (bar 300, n 200); running p50 ${(r50 / 1000).toFixed(1)} s, p95 ${(r95 / 1000).toFixed(1)} s (bar 5 s, n 40)`,
+      };
     },
   },
   {
@@ -1614,16 +1855,17 @@ const STEPS = [
       if (texts[0] !== texts[1]) return { ok: false, detail: "two emits of one root differ" };
       if (/^import\s/m.test(texts[0]))
         return { ok: false, detail: `imports ${/^import.*$/m.exec(texts[0])?.[0]}` };
-      // TypeScript's own checker, as the installed package has it, with every strict option.
+      // TypeScript's own checker, as the installed package has it, with every strict option, for
+      // the ES2024 that `--strict` writes for (what Node 20 and later run).
       const require = createRequire(join(project, "package.json"));
       const { Project, ts } = require("ts-morph");
       const checker = new Project({
         useInMemoryFileSystem: true,
         compilerOptions: {
           strict: true,
-          target: ts.ScriptTarget.ES2022,
+          target: ts.ScriptTarget.ES2024,
           module: ts.ModuleKind.ES2022,
-          lib: ["lib.es2022.d.ts"],
+          lib: ["lib.es2024.d.ts"],
           noEmit: true,
         },
       });
@@ -1644,6 +1886,135 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "120000 3000",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-ts-provenance",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc emit --target ts` heads the module with the root's content hashes, its contract in one line and its verification status, and records it in `yakcc.lock.json` by hash; both are the same bytes on a second emit",
+    async run() {
+      const dir = join(project, "src-provenance");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "units.js"), SOURCE_STRICT);
+      const shaved = yakcc(["shave", "src-provenance", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-provenance", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const row = rows.find((r) => r.name === "toMillis");
+      if (!row?.graphRoot) return { ok: false, detail: "toMillis has no root" };
+      const out = join(project, "out-provenance");
+      const files = [];
+      for (let i = 0; i < 2; i++) {
+        const emitted = yakcc(["emit", row.graphRoot, "--target", "ts", "--strict", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+        files.push([
+          readFileSync(join(out, "closure.ts"), "utf8"),
+          readFileSync(join(out, "yakcc.lock.json"), "utf8"),
+        ]);
+      }
+      if (files[0][0] !== files[1][0] || files[0][1] !== files[1][1])
+        return { ok: false, detail: "a second emit differs" };
+      const [text, lockText] = files[0];
+      const head = text.slice(0, text.indexOf("\n\n"));
+      const missing = [
+        [row.graphRoot, "the graph root"],
+        ["toMillis(", "the contract line"],
+        ["verification:", "the verification status"],
+        [`yakcc emit ${row.graphRoot} --target ts --strict`, "how to regenerate it"],
+      ].find(([needle]) => !head.includes(needle));
+      if (missing) return { ok: false, detail: `the header lacks ${missing[1]}` };
+      let lock;
+      try {
+        lock = JSON.parse(lockText);
+      } catch {
+        return { ok: false, detail: "yakcc.lock.json is not JSON" };
+      }
+      const entry = lock.files?.["closure.ts"];
+      const sha = createHash("sha256").update(text).digest("hex");
+      return {
+        ok: entry?.sha256 === sha && entry.roots?.[0]?.graphRoot === row.graphRoot,
+        detail: entry
+          ? `locked ${entry.sha256.slice(0, 12)} (file ${sha.slice(0, 12)})`
+          : "no lock entry",
+      };
+    },
+  },
+  {
+    id: "starter-pack-emit",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "Every admitted starter-pack atom (`bench/starter-pack/admitted.json`) emits from the seeded registry with `yakcc emit --target ts --strict`: no import, `tsc --strict` accepts it in a Node project (Node's own types), and a second emit gives the same bytes",
+    async run() {
+      let roots;
+      try {
+        roots = JSON.parse(
+          readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+        ).roots.map((r) => r.root);
+      } catch {
+        return { ok: false, detail: "bench/starter-pack/admitted.json is missing or not JSON" };
+      }
+      if (roots.length === 0) return { ok: false, detail: "no admitted roots" };
+      // TypeScript's checker as the installed package has it, as in a Node project: every strict
+      // option, ES2024, and Node's own types (`@types/node`, which the CLI brings).
+      const require = createRequire(join(project, "package.json"));
+      const { Project, ts } = require("ts-morph");
+      const checker = new Project({
+        skipAddingFilesFromTsConfig: true,
+        compilerOptions: {
+          strict: true,
+          target: ts.ScriptTarget.ES2024,
+          module: ts.ModuleKind.ES2022,
+          lib: ["lib.es2024.d.ts"],
+          types: ["node"],
+          typeRoots: [join(project, "node_modules", "@types")],
+          noEmit: true,
+        },
+      });
+      const failed = [];
+      for (const [i, root] of roots.entries()) {
+        const texts = [];
+        let why;
+        for (const side of ["a", "b"]) {
+          const out = join(project, "out-starter", String(i), side);
+          const emitted = yakcc(["emit", root, "--target", "ts", "--strict", "-o", out]);
+          if (emitted.code !== 0) {
+            why = tail(emitted.out, 1);
+            break;
+          }
+          texts.push(readFileSync(join(out, "closure.ts"), "utf8"));
+        }
+        if (why === undefined && texts[0] !== texts[1]) why = "two emits differ";
+        if (why === undefined && /^import\s/m.test(texts[0])) why = "imports";
+        if (why === undefined) {
+          const file = checker.addSourceFileAtPath(
+            join(project, "out-starter", String(i), "a", "closure.ts"),
+          );
+          const errors = file
+            .getPreEmitDiagnostics()
+            .filter((d) => d.getCategory() === ts.DiagnosticCategory.Error);
+          checker.removeSourceFile(file);
+          if (errors.length > 0) why = `tsc --strict: TS${errors[0].getCode()}`;
+        }
+        // The first failure decides the step; stopping there keeps a failing run short.
+        if (why !== undefined) {
+          failed.push(`${root}: ${why}`);
+          break;
+        }
+      }
+      return {
+        ok: failed.length === 0,
+        detail:
+          failed.length === 0
+            ? `${roots.length} of ${roots.length} emit clean`
+            : `fails at root ${roots.length === 0 ? 0 : roots.findIndex((r) => failed[0].startsWith(r)) + 1} of ${roots.length}: ${failed[0]}`,
       };
     },
   },
@@ -2151,6 +2522,496 @@ const STEPS = [
     },
   },
   {
+    id: "emit-for-in-try-rebind",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function whose callback's `for (var p in …)` key a `try` reassigns (glob's `_finish`: `try { p = self._makeAbs(p); … } catch (er) { … }`): the emit is not refused for an opaque closure, and the function returns what the package's does",
+    async run() {
+      const dir = join(project, "src-fht");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "fht", version: "1.0.0", main: "finish.js" }),
+      );
+      writeFileSync(
+        join(dir, "finish.js"),
+        [
+          "var paths = { abs: function (p) { return '/' + p; } };",
+          "exports.finish = function finish(matches) {",
+          "  var out = [];",
+          "  matches.forEach(function (matchset, index) {",
+          "    var set = out[index] = {};",
+          "    for (var p in matchset) {",
+          "      try { p = paths.abs(p); if (p === '/bad') throw { syscall: 'stat' }; set[p] = true; }",
+          "      catch (er) { if (er.syscall === 'stat') set[p + '!'] = true; else throw er; }",
+          "    }",
+          "  });",
+          "  return JSON.stringify(out);",
+          "};",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-fht", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "fht@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "finish.js#finish")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root finish.js#finish" };
+      const out = join(project, "out-fht");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.finish([{ a: 1, bad: 1 }, { c: 1 }]));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === '[{"/a":true,"/bad!":true},{"/c":true}]',
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-shadowed-global",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc emit` of a function that reads module bindings named like platform globals (`var self = …`, `var global = …`): the emitted root reads the module's bindings, not the globals, and returns what the package's does",
+    async run() {
+      const dir = join(project, "src-amb");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "amb", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "var self = { prefix: 'mod:' };",
+          "var global = { count: 2 };",
+          "exports.tag = function tag(x) { return self.prefix + x + '#' + global.count; };",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-amb", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "amb@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib.js#tag")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib.js#tag" };
+      const out = join(project, "out-amb");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.tag("x"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "mod:x#2",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-iife-module",
+    part: 2,
+    issue: 2128,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` (modules as statements) of a file that is one immediately called function (lodash's `(function () { … }.call(this))`): its definitions are roots, and the emitted root keeps only the statements it reads and returns what the package's does",
+    async run() {
+      const dir = join(project, "src-iife");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "iifepkg", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          ";(function () {",
+          "  var FACTOR = 3;",
+          "  var calls = 0;",
+          "  function scale(x) { calls++; return x * FACTOR; }",
+          "  function scaleAll(xs) { return xs.map(scale).join(','); }",
+          "  function count() { return calls; }",
+          "  module.exports = { scaleAll: scaleAll, count: count };",
+          "}.call(this));",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-iife", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "iifepkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib.js#scaleAll")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib.js#scaleAll" };
+      const out = join(project, "out-iife");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      if (text.includes("function count"))
+        return { ok: false, detail: "kept count, which scaleAll never reads" };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scaleAll([1, 2, 5]));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "3,6,15",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-iife-params",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of a file that is one immediately called function whose parameter receives an argument (ipaddr.js's `(function (root) { … }(this))`): its definitions are roots, the parameter is bound to the argument, and the emitted root returns what the package's does",
+    async run() {
+      const dir = join(project, "src-iifep");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "iifep", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "(function (root) {",
+          "  'use strict';",
+          "  function scale(x) { return x * root.factor; }",
+          "  module.exports = { scale: scale };",
+          "}({ factor: 3 }));",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-iifep", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "iifep@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "lib.js#scale")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root lib.js#scale" };
+      const out = join(project, "out-iifep");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.scale(2));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "6",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-umd-rollup",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of rollup's UMD build (`factory(exports)` under CommonJS, a browser global otherwise; compare-versions', hash-wasm's) and babel's (`factory(exports, module)`, toposort-class's): the factory's functions are exported roots, and each emitted root returns what the package's does",
+    async run() {
+      const dir = join(project, "src-umdr");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "umdr", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          "(function (global, factory) {",
+          "    typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports) :",
+          "    typeof define === 'function' && define.amd ? define(['exports'], factory) :",
+          "    (global = typeof globalThis !== 'undefined' ? globalThis : global || self, factory(global.lib = {}));",
+          "})(this, (function (exports) { 'use strict';",
+          "    const twice = (x) => x * 2;",
+          "    function quad(x) { return twice(twice(x)); }",
+          "    exports.twice = twice;",
+          "    exports.quad = quad;",
+          "}));",
+          "",
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(dir, "babel.js"),
+        [
+          "(function (global, factory) {",
+          "  if (typeof define === 'function' && define.amd) { define('Lib', ['exports', 'module'], factory); }",
+          "  else if (typeof exports !== 'undefined' && typeof module !== 'undefined') { factory(exports, module); }",
+          "  else { var mod = { exports: {} }; factory(mod.exports, mod); global.Lib = mod.exports; }",
+          "})(this, function (exports, module) {",
+          "  'use strict';",
+          "  function half(x) { return x / 2; }",
+          "  function eighth(x) { return half(half(half(x))); }",
+          "  module.exports = { half: half, eighth: eighth };",
+          "});",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-umdr", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "umdr@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const details = [];
+      for (const [id, name, arg, want] of [
+        ["index.js#quad", "quad", 3, "12"],
+        ["babel.js#eighth", "eighth", 16, "2"],
+      ]) {
+        const root = rows.find((r) => r.id === id)?.graphRoot;
+        if (!root) return { ok: false, detail: `no root ${id}` };
+        const out = join(project, `out-umdr-${name}`);
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: `${id}: ${tail(emitted.out, 2)}` };
+        const ran = run(process.execPath, [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.${name}(${arg}));`,
+        ]);
+        if (ran.code !== 0 || ran.stdout.trim() !== want)
+          return { ok: false, detail: `${id} ran: ${ran.stdout.trim() || tail(ran.out, 2)}` };
+        details.push(`${name}(${arg}) = ${want}`);
+      }
+      return { ok: true, detail: details.join(", ") };
+    },
+  },
+  {
+    id: "emit-regex-per-evaluation",
+    part: 2,
+    issue: 2367,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of a function that makes a global regex once and runs `exec` in a loop (querystringify's `querystring`): the regex is made where the source makes it, its `lastIndex` carried, and the emitted function returns what the package's does, where before it looped forever",
+    async run() {
+      const dir = join(project, "src-regex");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "regexpkg", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          "function pairs(query) {",
+          "  var parser = /([^=?#&]+)=?([^&]*)/g, result = {}, part;",
+          "  while (part = parser.exec(query)) result[part[1]] = part[2];",
+          "  return result;",
+          "}",
+          "exports.pairs = pairs;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-regex", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "regexpkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "index.js#pairs")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root index.js#pairs" };
+      const out = join(project, "out-regex");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(JSON.stringify(m.pairs("a=1&b=2")));`,
+        ],
+        { timeout: 20_000 },
+      );
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === '{"a":"1","b":"2"}',
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-empty-if-body",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of a JavaScript function with an empty `if` body (`if (c);`, csv-parse's, acorn's, rollup's built files): valid JavaScript that TypeScript's own rule refuses is stored, and the emitted root keeps the condition's effects and returns what the package's does",
+    async run() {
+      const dir = join(project, "src-emptyif");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "emptyif", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          "function skip(xs) {",
+          "  var i = 0, seen = 0;",
+          "  while (i < xs.length && xs[i++] === ' ') if (++seen > 100);",
+          "  if (i > 0); else return -1;",
+          "  return seen;",
+          "}",
+          "exports.skip = skip;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-emptyif", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "emptyif@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "index.js#skip")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root index.js#skip" };
+      const out = join(project, "out-emptyif");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.skip("  ab"), m.skip(""));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "2 -1",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-default-expression",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` (modules as statements) of an ES module whose default export is an expression (uuid's `export default /^…$/i`), read by another module's function: the module splits, its default a statement, and the emitted function returns what the package's does",
+    async run() {
+      const dir = join(project, "src-defexpr");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "defexpr", version: "1.0.0", type: "module", main: "use.js" }),
+      );
+      writeFileSync(
+        join(dir, "re.js"),
+        ['const D = "[0-9]";', 'export default new RegExp("^" + D + "+$");', ""].join("\n"),
+      );
+      writeFileSync(
+        join(dir, "use.js"),
+        [
+          'import re from "./re.js";',
+          "export function digits(s) { return re.test(s); }",
+          "export function size(s) { return s.length; }",
+          "",
+        ].join("\n"),
+      );
+      const env = { YAKCC_SPLIT_MODULES: "1" };
+      const shaved = yakcc(["shave", "src-defexpr", "--offline"], { timeout: 900_000, env });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "defexpr@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "use.js#digits")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root use.js#digits" };
+      const out = join(project, "out-defexpr");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.digits("123"), m.digits("1a"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "true false",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "emit-ts-helper",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of TypeScript's CommonJS output with an inline helper (`var __clamp = (this && this.__clamp) || function …`, as tsc writes `__importDefault`, `__awaiter`): the helper is a root by its name, and it and the function calling it, emitted, return what the package's do",
+    async run() {
+      const dir = join(project, "src-tshelper");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "tshelper", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          '"use strict";',
+          "var __clamp = (this && this.__clamp) || function (x, lo, hi) { return x < lo ? lo : x > hi ? hi : x; };",
+          'Object.defineProperty(exports, "__esModule", { value: true });',
+          "exports.clampAll = void 0;",
+          "function clampAll(xs) { return xs.map(function (x) { return __clamp(x, 0, 10); }).join(','); }",
+          "exports.clampAll = clampAll;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-tshelper", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "tshelper@1.0.0", "--all", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const details = [];
+      for (const [id, name, call, want] of [
+        ["index.js#__clamp", "__clamp", "__clamp(12, 0, 10)", "10"],
+        ["index.js#clampAll", "clampAll", "clampAll([-3, 4, 12])", "0,4,10"],
+      ]) {
+        const root = rows.find((r) => r.id === id)?.graphRoot;
+        if (!root) return { ok: false, detail: `no root ${id}` };
+        const out = join(project, `out-tshelper-${name}`);
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+        if (emitted.code !== 0) return { ok: false, detail: `${id}: ${tail(emitted.out, 2)}` };
+        const ran = run(process.execPath, [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.${call});`,
+        ]);
+        if (ran.code !== 0 || ran.stdout.trim() !== want)
+          return { ok: false, detail: `${id} ran: ${ran.stdout.trim() || tail(ran.out, 2)}` };
+        details.push(`${call} = ${want}`);
+      }
+      return { ok: true, detail: details.join(", ") };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,
@@ -2364,7 +3225,8 @@ const STEPS = [
         "package.json": JSON.stringify({ name: "iife", version: "1.0.0", main: "index.js" }),
         "ast.js": "exports.isA = function isA(s) { return s === 'a'; };\n",
         "utils.js": "(function () {\n  'use strict';\n  exports.ast = require('./ast');\n}());\n",
-        "index.js": "var utils = require('./utils');\nexports.check = function check(s) { return utils.ast.isA(s); };\n",
+        "index.js":
+          "var utils = require('./utils');\nexports.check = function check(s) { return utils.ast.isA(s); };\n",
       };
       for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
       const shaved = yakcc(["shave", "src-iife", "--offline"], { timeout: 900_000 });
@@ -2401,7 +3263,11 @@ const STEPS = [
       const dir = join(project, "src-reqroot");
       mkdirSync(join(dir, "lib"), { recursive: true });
       const files = {
-        "package.json": JSON.stringify({ name: "reqroot", version: "1.0.0", main: "lib/plugin.js" }),
+        "package.json": JSON.stringify({
+          name: "reqroot",
+          version: "1.0.0",
+          main: "lib/plugin.js",
+        }),
         "lib/syntax.js": '"use strict";\nmodule.exports = function syntax(n) { return n * 2; };\n',
         "lib/plugin.js": [
           '"use strict";',
@@ -2539,7 +3405,8 @@ const STEPS = [
       const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
       if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
       const text = readFileSync(join(out, "closure.ts"), "utf8");
-      if (!/super\.m\(/.test(text)) return { ok: false, detail: "no super.m( in the emitted closure" };
+      if (!/super\.m\(/.test(text))
+        return { ok: false, detail: "no super.m( in the emitted closure" };
       const ran = run(process.execPath, [
         "--input-type=module",
         "-e",
@@ -2615,7 +3482,7 @@ const STEPS = [
         "lib/icons/B.js": 'module.exports = require("../components/icon")("B");\n',
         "lib/components/icon.js": "module.exports = function icon(name) { return { name }; };\n",
         "es/index.js": 'export { default as A } from "./icons/A.js";\n',
-        "es/icons/A.js": "export default { name: \"A\" };\n",
+        "es/icons/A.js": 'export default { name: "A" };\n',
         "A.js": 'module.exports = require("./lib/icons/A");\n',
         "B.js": 'module.exports = require("./lib/icons/B");\n',
       };
@@ -5145,6 +6012,116 @@ const STEPS = [
     },
   },
   {
+    id: "init-commons-unreachable",
+    part: 2,
+    issue: 2346,
+    needs: ["install"],
+    what: "With the commons refused, and with it accepting and never answering, a fresh `init` exits 0 within 90 s with atoms seeded; then an airgapped query answers with no connection attempted",
+    async run() {
+      // A host that accepts a connection and never answers, in this process (the inits run async).
+      const held = [];
+      const silent = createNetServer((s) => {
+        held.push(s);
+        s.on("error", () => {});
+      });
+      await new Promise((r) => silent.listen(0, "127.0.0.1", r));
+      // Every outbound connection a command attempts, logged by a preload, so "none attempted" is
+      // read from the process itself rather than from what a listener happened to see.
+      const preload = join(scratch, "connect-log.cjs");
+      writeFileSync(
+        preload,
+        [
+          'const net = require("node:net"), fs = require("node:fs");',
+          "const connect = net.Socket.prototype.connect;",
+          "net.Socket.prototype.connect = function (...a) {",
+          "  const o = typeof a[0] === 'object' && a[0] !== null ? a[0] : { port: a[0], host: a[1] };",
+          "  if (o.path === undefined) fs.appendFileSync(process.env.YAKCC_GATE_CONNECT_LOG, `${o.host ?? 'localhost'}:${o.port}\\n`);",
+          "  return connect.apply(this, a);",
+          "};",
+        ].join("\n"),
+      );
+      const fresh = (name, url) =>
+        new Promise((resolve) => {
+          const dir = join(scratch, `unreachable-${name}`);
+          const h = join(dir, "home");
+          mkdirSync(h, { recursive: true });
+          const t0 = Date.now();
+          // A fresh user: a new HOME and cache, so the seed is fetched as a first `init` fetches it.
+          const env = {
+            ...ENV,
+            HOME: h,
+            USERPROFILE: h,
+            XDG_CACHE_HOME: join(h, ".cache"),
+            YAKCC_COMMONS_URL: url,
+          };
+          const child = spawn(bin(), ["init", "--ide", "claude-code"], { cwd: dir, env });
+          let out = "";
+          child.stdout.on("data", (d) => {
+            out += d;
+          });
+          child.stderr.on("data", (d) => {
+            out += d;
+          });
+          const timer = setTimeout(() => child.kill(), 300_000);
+          child.on("close", (code) => {
+            clearTimeout(timer);
+            resolve({ name, dir, env, code: code ?? -1, out, s: (Date.now() - t0) / 1000 });
+          });
+        });
+      try {
+        const report = [];
+        let ok = true;
+        // In turn, not together: each is timed against the bar on its own.
+        for (const [name, url] of [
+          ["refused", "http://127.0.0.1:9"],
+          ["silent", `http://127.0.0.1:${silent.address().port}`],
+        ]) {
+          const r = await fresh(name, url);
+          const db = join(r.dir, ".yakcc", "registry.sqlite");
+          let blocks = 0;
+          if (existsSync(db)) {
+            const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+            const d = new Database(db, { readonly: true });
+            blocks = d.prepare("select count(*) n from blocks").get().n;
+            d.close();
+          }
+          const said = r.out
+            .split("\n")
+            .find((l) => /Note: mirror|could not reach|unreachable/i.test(l));
+          const pass = r.code === 0 && r.s <= 90 && blocks > 0 && said !== undefined;
+          ok &&= pass;
+          report.push(
+            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s, ${blocks} atoms${said ? "" : ", nothing said about the commons"}`,
+          );
+          if (name !== "refused" || r.code !== 0) continue;
+          const log = join(scratch, "connects-airgapped.log");
+          writeFileSync(log, "");
+          const q = run(bin(), ["query", "parse a JSON value", "--top", "3"], {
+            cwd: r.dir,
+            env: {
+              ...r.env,
+              YAKCC_AIRGAP: "1",
+              YAKCC_GATE_CONNECT_LOG: log,
+              NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${preload}`.trim(),
+            },
+            timeout: 600_000,
+          });
+          const connects = readFileSync(log, "utf8").split("\n").filter(Boolean);
+          const first = q.out.split("\n").find((l) => /^1\. /.test(l));
+          const qok = q.code === 0 && first !== undefined && connects.length === 0;
+          ok &&= qok;
+          report.push(
+            `airgapped query: exit ${q.code}, ${first ? "an atom returned" : `none returned (${tail(q.out, 1)})`}, ${connects.length} connection(s) attempted${connects.length ? ` (${[...new Set(connects)].slice(0, 3).join(", ")})` : ""}`,
+          );
+        }
+        return { ok, detail: report.join("; ") };
+      } finally {
+        for (const s of held) s.destroy();
+        silent.close();
+      }
+    },
+  },
+  {
     id: "emit-found-c",
     part: 3,
     issue: 1819,
@@ -6082,7 +7059,7 @@ const STEPS = [
       const applied = yakcc(["improve", "--apply"], { cwd: dir, timeout: 600_000 });
       if (
         applied.code !== 0 ||
-        !/^took [0-9a-f]{12} → [0-9a-f]{12}  fix \(finding/m.test(applied.out)
+        !/^took [0-9a-f]{12} → [0-9a-f]{12} {2}fix \(finding/m.test(applied.out)
       )
         return { ok: false, detail: `apply: ${tail(applied.out, 2)}` };
       const b2 = yakcc(["build"], { cwd: dir, timeout: 600_000 });
@@ -6472,12 +7449,14 @@ function shardOf(spec) {
     return t;
   };
   // best[k][j]: the least longest shard of the first j steps in k slices, and where the last begins.
-  const best = [ids.map((_, j) => (j === 0 ? { t: 0, from: 0 } : { t: Infinity, from: 0 }))];
-  best[0].push({ t: Infinity, from: 0 });
+  const best = [
+    ids.map((_, j) => (j === 0 ? { t: 0, from: 0 } : { t: Number.POSITIVE_INFINITY, from: 0 })),
+  ];
+  best[0].push({ t: Number.POSITIVE_INFINITY, from: 0 });
   for (let k = 1; k <= n; k++) {
     const row = [];
     for (let j = 0; j <= ids.length; j++) {
-      let pick = { t: Infinity, from: 0 };
+      let pick = { t: Number.POSITIVE_INFINITY, from: 0 };
       for (let f = k - 1; f < j; f++) {
         const t = Math.max(best[k - 1][f].t, cost(f, j));
         if (t < pick.t) pick = { t, from: f };

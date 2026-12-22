@@ -6,26 +6,37 @@
  *   1. `yakcc init --ide claude-code` writes a working MCP entry, and the prompt into the project;
  *   2. an MCP client, started exactly as that entry says, lists the `yakcc_*` tools;
  *   3. after `yakcc seed`, `yakcc_resolve` returns a seeded atom;
- *   4. `yakcc uninstall --purge` returns the project to its starting tree.
+ *   4. `yakcc --version` is the packed build's, and `roots` and `emit` run: a small file shaved
+ *      offline is listed as a root, and emits to TypeScript (#2346, exit criterion 1);
+ *   5. `yakcc uninstall --purge` returns the project to its starting tree.
  * Unlike smoke.mjs, a failure here exits 1: this is the gate the issue asks for.
  *
  * Expects `packages/cli` built for publishing (tsup, copy-seed-blocks, sync-publish-assets).
  * Usage: node bench/v0-release-smoke/packed-install.mjs
  */
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cliDir = resolve(here, "..", "..", "packages", "cli");
 const require = createRequire(join(cliDir, "package.json"));
-const { Client } = await import(require.resolve("@modelcontextprotocol/sdk/client/index.js"));
-const { StdioClientTransport } = await import(
-  require.resolve("@modelcontextprotocol/sdk/client/stdio.js")
-);
+// import() takes a URL: a Windows path (`D:\\...`) reads as the scheme `d:` (#2346).
+const load = (spec) => import(pathToFileURL(require.resolve(spec)).href);
+const { Client } = await load("@modelcontextprotocol/sdk/client/index.js");
+const { StdioClientTransport } = await load("@modelcontextprotocol/sdk/client/stdio.js");
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-packed-"));
 const project = join(work, "project");
@@ -35,8 +46,17 @@ mkdirSync(join(home, ".claude"), { recursive: true });
 // A fresh install fetches its embedding model once (seed); the MCP client is air-gapped so that
 // yakcc_resolve answers from the project's registry alone, not the commons.
 const env = { ...process.env, HOME: home, USERPROFILE: home };
+// On Windows npm and npx are .cmd shims, which only a shell runs (the macOS, Linux and Windows
+// jobs all run this, #2346).
 const run = (cmd, args, opts = {}) =>
-  execFileSync(cmd, args, { cwd: project, env, encoding: "utf8", stdio: "pipe", ...opts });
+  execFileSync(cmd, args, {
+    cwd: project,
+    env,
+    encoding: "utf8",
+    stdio: "pipe",
+    shell: process.platform === "win32",
+    ...opts,
+  });
 
 /** Every path under the project but node_modules and the npm files the install made. */
 const tree = () => {
@@ -110,12 +130,74 @@ check(
 );
 await client.close();
 
+// Parity (#2346): the version is the build's; roots and emit run on what this install shaves.
+const packed = JSON.parse(
+  readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
+).version;
+const version = run("npx", ["yakcc", "--version"]).trim();
+check("yakcc --version is the packed build's", version === packed, `${version} (packed ${packed})`);
+mkdirSync(join(project, "src"));
+writeFileSync(
+  join(project, "src", "clamp.ts"),
+  "export function clamp(x: number, lo: number, hi: number): number {\n  return x < lo ? lo : x > hi ? hi : x;\n}\n",
+);
+run("npx", ["yakcc", "shave", "src", "--offline"]);
+const listed = run("npx", ["yakcc", "roots"])
+  .split("\n")
+  .find((l) => /^[0-9a-f]{12}\s.*\bclamp\(/.test(l));
+check("yakcc roots lists what was shaved", listed !== undefined, listed?.slice(0, 80) ?? "");
+const root = listed?.split(/\s/)[0] ?? "none";
+let emitted = "";
+try {
+  run("npx", ["yakcc", "emit", root, "--target", "ts", "-o", "emitted"]);
+  emitted = readFileSync(join(project, "emitted", "closure.ts"), "utf8");
+} catch (e) {
+  emitted = String(e.stderr ?? e.message);
+}
+check(
+  "yakcc emit writes the root as TypeScript",
+  /export function clamp\(/.test(emitted),
+  emitted.split("\n")[0].slice(0, 80),
+);
+for (const made of ["src", "emitted"])
+  if (existsSync(join(project, made))) rmSync(join(project, made), { recursive: true });
+
 run("npx", ["yakcc", "uninstall", "--purge"]);
 const after = tree();
 check(
   "uninstall --purge returns the project to its starting tree",
   JSON.stringify(after) === JSON.stringify(before),
   after.filter((p) => !before.includes(p)).join(", "),
+);
+
+// The default is global mode, and `init` says so (the owner's decision of 12-21; the README's
+// first screen repeats it). A second, empty project: nothing seeded, nothing stored, and the
+// commons pointed at a refused port, so the mirror ends at once and nothing leaves the machine.
+const globalProject = join(work, "global-project");
+mkdirSync(globalProject);
+const globalInit = spawnSync(
+  process.execPath,
+  [
+    join(project, "node_modules", "@yakcc", "cli", "dist", "bin.js"),
+    "init",
+    "--ide",
+    "claude-code",
+    "--no-seed",
+  ],
+  {
+    cwd: globalProject,
+    env: { ...env, YAKCC_COMMONS_URL: "http://127.0.0.1:9" },
+    encoding: "utf8",
+  },
+);
+check(
+  "a default init says atoms are sent to the public commons, and how to send nothing",
+  globalInit.status === 0 &&
+    /This project is in global mode\. yakcc will send:/.test(globalInit.stderr) &&
+    /yakcc init --local/.test(globalInit.stderr),
+  globalInit.status === 0
+    ? (globalInit.stderr.split("\n").find((l) => l.includes("global mode")) ?? "no notice")
+    : `exit ${globalInit.status}`,
 );
 
 process.exit(failures.length === 0 ? 0 : 1);

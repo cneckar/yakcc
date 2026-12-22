@@ -92,6 +92,19 @@ function arrayDestructures(source: string): boolean {
   return found;
 }
 
+/** Does the source write a regex literal (lifted as `new RegExp(…)` of the intrinsic, #2367)? */
+function hasRegexLiteral(source: string): boolean {
+  const file = parseAtomSource(source).file.compilerNode;
+  let found = false;
+  const visit = (n: ts.Node): void => {
+    if (found) return;
+    if (n.kind === ts.SyntaxKind.RegularExpressionLiteral) found = true;
+    else ts.forEachChild(n, visit);
+  };
+  visit(file);
+  return found;
+}
+
 /** The names an atom's source reads without declaring them, by TypeScript's binder. */
 export function sourceFreeNames(source: string): Set<string> {
   // What never runs is not read: the lifter drops it, and so does this (esbuild's `__name(f, "f")`
@@ -209,9 +222,12 @@ export function liftFidelity(source: string, graph: DucGraph): LiftFidelity {
   const missing = [...inSource].filter((n) => !inGraph.has(n)).sort();
   const module = topLevelNames(source);
   // Array destructuring is lifted as ECMAScript's iterator protocol, which reads Symbol.iterator
-  // (#1370): the one name a graph may read that its source does not write, when it destructures.
+  // (#1370), and a regex literal as `new RegExp(pattern, flags)` (#2367): the names a graph may read
+  // that its source does not write, when it destructures or writes a regex literal.
   const destructures = arrayDestructures(source);
-  const intrinsic = (n: string): boolean => n === "Symbol" && destructures;
+  const regex = hasRegexLiteral(source);
+  const intrinsic = (n: string): boolean =>
+    (n === "Symbol" && destructures) || (n === "RegExp" && regex);
   const extra = [...inGraph]
     .filter((n) => !inSource.has(n) && !module.has(n) && !intrinsic(n))
     .sort();

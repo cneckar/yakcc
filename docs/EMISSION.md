@@ -26,7 +26,7 @@ All in `@yakcc/duc`.
 
 | Target | Entry point | Output | Run or link with | State |
 |---|---|---|---|---|
-| **TypeScript** | `emitTypeScript(graph, signature?)` | Source | Node, any TS toolchain | The reference lowering. Lift, emit, lift again gives the same identity. An emitted closure needs nothing but itself: the runtime primitives it calls (`__yakccTry…`, `__yakccObjectRest`) are written into it from `packages/duc/src/runtime.ts`, only those it uses (#2004, ship gate `emit-ts-runtime-primitives`). With `yakcc emit --strict` (`strictTypeScript`, #2348) the text is what `tsc --strict` accepts: each declaration the checker cannot type is written `any`, or the emit refuses (ship gate `emit-ts-strict`). |
+| **TypeScript** | `emitTypeScript(graph, signature?)` | Source | Node, any TS toolchain | The reference lowering. Lift, emit, lift again gives the same identity. A function's parameter is written under the name its contract gives it unless that name would hide another the function reads; otherwise, and for a closure's parameters and every other value, under an emitter name `$vN` (#2348). The contract, not the source text: a mirror holds contracts and no source text, and writes the same bytes (ship gate `emit-from-mirror`). An emitted closure needs nothing but itself: the runtime primitives it calls (`__yakccTry…`, `__yakccObjectRest`) are written into it from `packages/duc/src/runtime.ts`, only those it uses (#2004, ship gate `emit-ts-runtime-primitives`). With `yakcc emit --strict` (`strictTypeScript`, #2348) the text is what `tsc --strict` accepts: each declaration the checker cannot type is written `any`, or the emit refuses (ship gate `emit-ts-strict`); it is checked as in a Node project, with Node's own types (`@types/node`), so it passes `tsc --strict` there, and a global no Node type declares (`window`) refuses. `yakcc emit` heads the text with each root's hashes, contract line and verification status, and records the file in `yakcc.lock.json` beside it (ship gate `emit-ts-provenance`). It writes a value used once where it is used (`inlineSingleUse`), where moving it there changes nothing that runs; the text lifts to the same graph. |
 | **LLVM IR, typed** | `emitLlvm(graph, …)` | `.ll` | `llc` | Numbers and booleans only; unboxed. |
 | **LLVM IR, general** | `emitLlvmBoxed(graph, symbol)`, `emitNativeModules` | `.ll` | `llc`, then `clang` or `lld` | Whole programs; values are NaN-boxed 64-bit words. |
 | **Native object** | `compileObject(module, { target })` | `.o` (ELF, Mach-O, COFF) | Any standard linker | Byte-identical for the same graph and triple. |
@@ -193,11 +193,36 @@ What works today:
   specifier to the package's module; a catalog root's module-level names (constants, values a
   `require` binds) link to its own module's atom (DEC-SHAVE-MODULE-ATOMS-001), and so do the file's
   atoms' (#1657). A UMD build (one call of a wrapper that, under CommonJS, sets
-  `module.exports = factory()`) is stored as the module CommonJS runs: the factory's statements, its
-  final `return x` as `module.exports = x`, so its names are the module's; a factory that reads its
-  own `this` or `arguments`, returns elsewhere, or a wrapper that passes it anything, is stored as
-  written (#1832). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
+  `module.exports = factory()`, rollup's that calls `factory(exports)`, or babel's that calls
+  `factory(exports, module)`) is stored, and since `NAMES_VERSION` 10 its roots named, as the
+  module CommonJS runs: the factory's statements, a final `return x` as `module.exports = x`, and
+  the factory's parameters bound to `exports` and `module`, the wrapper blanked
+  so each offset is the file's. The factory is the wrapper's one function argument (the others the
+  module's `this` or literals, as slugify's `('slugify', this, function () { … })`), and a use of it
+  in a branch no CommonJS module takes (the rejected side of `typeof exports === 'object' && typeof
+  module !== 'undefined'` and the like) does not count. A factory that reads its own `this` or
+  `arguments` or returns elsewhere, a wrapper that hands it anything but `exports` and `module` in
+  that order, a parameter the wrapper passes nothing, or a second call
+  where CommonJS runs (slugify's `module.exports['default'] = factory()`), is stored as written
+  (#1832, #2348). A file that is one immediately called function of no parameters (hi-base32's
+  `(function () { … })()`, lodash's `(function () { … }.call(this))`) is stored, and its roots named, as the function's statements,
+  the wrapper blanked so each offset is the file's; one that reads its own `this`, `arguments` or
+  `new.target`, returns, or declares `require`, `module`, `__filename` or `__dirname` (or `exports`
+  where something names it before its declaration) is stored as written (#2128, `NAMES_VERSION` 8).
+  One whose parameters receive arguments (ipaddr.js's `(function (root) { … }(this))`, utf8's
+  `(…(typeof exports === 'undefined' ? this.utf8 = {} : exports))`) is the same, after a
+  `var <parameter> = <argument>;` for each, a module-level `this` in an argument read as `exports`
+  (what it is under CommonJS) and the body's `'use strict'` kept first; the declarations share the
+  file's first line, so each line is the file's and root names map offsets back to it. An argument
+  holding a function or reading `arguments`, more arguments than parameters, or a parameter that is
+  not a plain name is refused (#2348, `NAMES_VERSION` 9). A root assigned to a property (`bcrypt.compareSync = function …`) is lifted as
   the binding of its value, `const compareSync = function …`, unless it reads its own `this`.
+  TypeScript's inline helper (`var __importDefault = (this && this.__importDefault) || function …`,
+  and `__awaiter`, `__generator`, `__assign`) is a root by its name, lifted as `var __importDefault
+  = function …`, where nothing before it in the module may have written its exports, so `this.__x`
+  is certainly undefined. This holds for CommonJS's fresh `exports` (a name of `Object.prototype` is
+  refused) and for an ES module's undefined `this`. A helper whose right side is not a function
+  (`__extends`' immediately called function) stays unnamed (#2348, `NAMES_VERSION` 11).
   `collectClosure`
   reads the records (#1651): each `require` a module atom makes resolves, through its record, to
   the module the record names, which joins the closure as a module of its own. TypeScript emits each

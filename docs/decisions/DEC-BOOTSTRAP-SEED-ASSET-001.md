@@ -18,7 +18,7 @@ The seed resolves its source in this order:
 
 A download that doesn't match both hashes is discarded, and the seed fails loudly. The seed copies the corpus blocks and also its DUC implementations, including their graphs, links, contracts, annotations and retrieval signatures, plus its module records. A seeded registry's `yakcc query` results therefore have graphs and links.
 
-The nightly `bootstrap-accumulate` job publishes each run's registry under an immutable tag, `bootstrap-registry-<YYYY-MM-DD>-<run id>`. It also publishes to the rolling tag `bootstrap-registry`. Dated tags older than 14 days are pruned, except the one `seed-asset.ts` pins. Moving the seed forward is a one-line change: a new tag and its two hashes.
+The nightly `bootstrap-accumulate` job publishes each run's registry under an immutable tag, `bootstrap-registry-<YYYY-MM-DD>-<run id>`. It also publishes to the rolling tag `bootstrap-registry`. Dated tags older than 14 days are pruned, except a tag something pins: the one `seed-asset.ts` names, and the one each published `@yakcc/cli` version names, read from its npm tarball. If npm cannot be read, nothing is pruned. (Until 12-22 only the `seed-asset.ts` pin was kept. So `0.7.0-alpha.3`'s seed, `bootstrap-registry-2026-12-06-47691865614`, was pruned, and that version's `init` cannot fetch it.) Moving the seed forward is a one-line change: a new tag and its two hashes.
 
 ## Why
 - **Size:** at the locked format the registry is about 156 MB (56 MB as xz), over GitHub's 100 MB file limit. Measured on #1656:

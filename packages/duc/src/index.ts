@@ -55,9 +55,11 @@ export type { EmitSignature } from "./emit-ts.js";
 export { EmitError, emitTypeScript } from "./emit-ts.js";
 export {
   STRICT_OPTIONS,
+  strictDiagnostics,
   StrictTypeScriptError,
   strictTypeScript,
 } from "./emit-ts-strict.js";
+export { inlineSingleUse } from "./emit-ts-inline.js";
 export type { PackedGraph, StoredLink } from "./store.js";
 export type { RootedGraph } from "./root.js";
 export { rootedGraph } from "./root.js";
@@ -145,6 +147,7 @@ export type { BaseSet, PrimitiveLabels, PrimitiveReport, PrimitiveUse } from "./
 export {
   BASE_SETS,
   ECMASCRIPT,
+  KNOWN_PRIMITIVES,
   NODE,
   WEB,
   closingBaseSet,

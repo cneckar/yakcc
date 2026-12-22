@@ -50,7 +50,7 @@ and an edge is a value appearing as one node's output and another's input.
 | Kind | What it is | Label |
 |---|---|---|
 | `param-source` | A parameter of the atom. | Its index; `...` for a rest parameter, `=` for one with a default. |
-| `literal-source` | A literal. | Its normal form: canonical JSON for numbers and strings, cooked template parts, sorted regex flags. |
+| `literal-source` | A literal. | Its normal form: canonical JSON for numbers and strings, cooked template parts, sorted regex flags. A regex literal makes a new object each time it is evaluated, so since lifter 86 it lifts as `new RegExp(pattern, flags)` of the platform's `RegExp`, made where it stands, not as a literal (#2367); graphs from earlier lifters still hold it as one. |
 | `diamond-source` | A reference the atom does not own (written ♦). See below. | Reason, symbol, module. |
 | `op` | An operation. | Its name: see [labels](#labels). |
 | `sel` | A join. Its condition is an ordinary input, so control is data. | |

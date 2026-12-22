@@ -121,8 +121,8 @@ import { validateIntentCard } from "../intent/validate-intent-card.js";
 import { ducImplementationOf } from "../persist/atom-persist.js";
 import { specFromIntent } from "../persist/spec-from-intent.js";
 import { type PureNames, esPurity } from "./es-purity.js";
-import type { RootName } from "./root-names.js";
-import { umdFactoryModule } from "./umd.js";
+import { type RootName, helperFunctionOf } from "./root-names.js";
+import { iifeModule, umdFactoryModule } from "./umd.js";
 
 /** A named definition, and its source text. */
 export interface NamedSource {
@@ -246,6 +246,12 @@ function splitStatements(
     if (Node.isExportAssignment(st)) {
       // `export default name`: the record's `exports.default`, the binding `name`; it runs nothing.
       if (esm && !st.isExportEquals() && Node.isIdentifier(st.getExpression())) continue;
+      // `export default <expression>`: a statement that binds the value to `default`, as the
+      // record's `exports.default` says (#2348: uuid's `export default /^…$/i`).
+      if (esm && !st.isExportEquals()) {
+        texts.push(st.getText());
+        continue;
+      }
       return undefined;
     }
     // `var a = …, b = …`: one statement per declarator, which runs the same (in order, each binding
@@ -1739,7 +1745,7 @@ export function moduleImplementations(
   const soleFunctionImports = new Map<number, ReturnType<typeof esmBindings>["imports"]>();
   for (const file of modules) {
     // A UMD build is stored as the module CommonJS runs: its factory's body (#1832).
-    const umd = umdFactoryModule(file.source);
+    const umd = umdFactoryModule(file.source) ?? iifeModule(file.source);
     const m = umd !== undefined ? { ...file, source: umd } : file;
     let spec: ReturnType<typeof contractOf>;
     try {
@@ -1939,8 +1945,19 @@ export function propertyRootSource(source: string, name: string): string | undef
   });
   const statements = sf.getStatements();
   const [st] = statements;
-  if (statements.length !== 1 || st === undefined || !Node.isExpressionStatement(st))
-    return undefined;
+  if (statements.length !== 1 || st === undefined) return undefined;
+  // TypeScript's inline helper (#2348), a root only where root-names found its binding certainly
+  // the function: `var __x = function …;`.
+  if (Node.isVariableStatement(st)) {
+    const [d, ...more] = st.getDeclarations();
+    if (d === undefined || more.length > 0 || d.getName() !== name) return undefined;
+    const fn = helperFunctionOf(
+      d.getInitializer()?.compilerNode as ts.Expression | undefined,
+      name,
+    );
+    return fn === undefined ? undefined : `var ${name} = ${fn.getText()};\n`;
+  }
+  if (!Node.isExpressionStatement(st)) return undefined;
   const e = st.getExpression();
   if (!Node.isBinaryExpression(e) || e.getOperatorToken().getKind() !== SyntaxKind.EqualsToken)
     return undefined;

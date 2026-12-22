@@ -127,22 +127,36 @@ Three columns from now on. Only the first is the count:
 - **same only on a thrown error:** both throw the same error, which is what the four starred passes below were;
 - **fails:** with its group.
 
-By the steward's reading on the old call, the count is 2 of 19 plus four that matched on an error. The rerun with these calls replaces that count.
+By the steward's reading on the old call, the count was 2 of 19 plus four that matched on an error.
 
-The steward's step 2 (#2128, 03:55 UTC 2026-12-21). `check.mjs --path` takes every package, whether a rule fires in it or not, through the emit path with the slicing rules as they stand. The steps: shaved; a root its entry exposes; `yakcc emit` of it; the emitted module loads; one call returns what the package returns. Each package's verdict is the first step that fails (`emit-path.json`). No fix was made while measuring. Three harness gaps were closed so the packages could be measured: a dependency whose `exports` has no `.` entry, the root a Babel default export or `module.exports = name` names, and a timed-out shave's child process.
+The steward's step 2 (#2128, 03:55 UTC 2026-12-21). `check.mjs --path` takes every package, whether a rule fires in it or not, through the emit path with the slicing rules as they stand. The steps: shaved; a root its entry exposes; `yakcc emit` of it; the emitted module loads; its use-shaped call (`uses.mjs`) returns what the package's returns. Each package's verdict is the first step that fails (`emit-path.json`). No fix was made while measuring, and no call was changed for a package. The rows are from main at c395835f (the use-shaped calls, after cneckar/yakcc#2340), except clean-webpack-plugin, re-measured at f000fd9c after the two lift fixes it needed (cneckar/yakcc#2354, cneckar/yakcc#2359).
 
-**4 of the 19 in scope reach "one call returns what the package returns"** (1 of 20 at the first measure: sass-loader).
+**10 of the 19 in scope run the same; none of them only on a thrown error.**
+
+| Column | Count | Packages |
+|---|---:|---|
+| **Runs the same** | **10** | babel-preset-es2015, babel-preset-react, babel-preset-stage-0, babel-preset-stage-2, babel-plugin-transform-runtime, babel-plugin-transform-object-rest-spread, babel-plugin-transform-class-properties (babel-core 6's output through the emitted preset or plugin equals the package's); sass-loader, less-loader (the emitted loader compiles the same CSS); clean-webpack-plugin (applied to a recording compiler, the same hooks, options and paths) |
+| Same only on a thrown error | 0 | |
+| Fails | 9 | the groups below |
+| Out of scope | 1 | @babel/polyfill: its entry exports nothing, so there is nothing to emit and call; its use is its load |
 
 | Group (cause) | Packages | Which |
 |---|---:|---|
-| A `require` stays unlinked | 5 | clean-webpack-plugin (`rimraf`: its module was dropped by the shave, whose type inference threw on an opaque `do { try … finally … } while (true)`; fixed by the opaque-loop change, which stores it, and the emit then meets the opaque loop); babel-register, babel-preset-env and eslint-plugin-jest (`require(<computed>)`, which stays a hole); eslint-plugin-flowtype (`eslint/use-at-your-own-risk`, a peer dependency not installed, for which the emit names the package to install, and a computed one) |
-| No root for what the entry exports | 4 | babel-preset-react, babel-preset-stage-0, babel-preset-stage-2 (an object literal as the default export had no root; a plain-data one is a value root since the preset-roots change, and the three move group on the next census run); babel-jest (one wrapper call, a bundler's bootstrap: the shave now says so) |
-| The TypeScript backend refuses | 2 | babel-preset-es2015 (a module declares `exports`, the CommonJS wrapper's own name), less-loader (a closure with no TypeScript form) |
-| A dependency's shave takes over 20 minutes | 2 | antd (`@ant-design/icons`), tsup (`rollup`) |
-| The emit refuses a closure that reads its file's `__dirname` or `__filename` | 1 | webpack-dev-server (`module_a5d11c37c85d reads __filename`; it stopped at `schema-utils`, `ajv`, then `ajv/dist/standalone` before the installed-package change) |
+| A `require` with a computed specifier stays a hole | 4 | babel-preset-env (browserslist resolving a config by path), babel-register (babel-core loading plugins by name), eslint-plugin-jest (its rules read from a directory listing), eslint-plugin-flowtype (and `eslint`, a peer dependency not installed, which the emit names for the user to install). Each is genuinely dynamic and stays a refusal |
+| A dependency's shave takes over 20 minutes | 2 | antd (`@ant-design/icons`), tsup (`rollup`, which alone shaves in 11 minutes after cneckar/yakcc#2363; staged with tsup's other dependencies it still meets the limit) |
+| The emit refuses a closure that reads its file's `__filename` | 1 | webpack-dev-server (`module_a5d11c37c85d reads __filename`) |
+| No roots: the entry is one wrapper call, a bundler's bootstrap | 1 | babel-jest |
 | The package itself does not load in Node 22 | 1 | enzyme (a dependency's subpath is not in its `exports`) |
-| **Pass** | **4** | sass-loader, babel-plugin-transform-runtime, babel-plugin-transform-object-rest-spread and babel-plugin-transform-class-properties (their `require` in the default export's body is the module's, #2301; the census's one call passes no argument, and both the emitted plugin and the package throw the same `TypeError` reading `types`: the same by the census's rule, not a run of the plugin's work) |
-| Out of scope | 1 | @babel/polyfill: its entry exports nothing, so there is nothing to emit and call; its use is its load |
+
+What moved the count from the 12:57 reading (2 of 19):
+- **General lifter bugs this set found**, which no B10 package hit:
+  - a closure capturing a `for` header's `var` (cneckar/yakcc#2322);
+  - a top-level `for (var …)` header's names (cneckar/yakcc#2334);
+  - a loop body's `var` read after the loop (cneckar/yakcc#2340), which made es2015's emit spin forever;
+  - a `continue` from a `catch` across a `switch` (cneckar/yakcc#2354);
+  - a for-in key reassigned in a `try` (cneckar/yakcc#2359).
+- **Emit:** a `finally` that jumps (cneckar/yakcc#2325), and a module atom with two records (cneckar/yakcc#2327).
+- **The use-shaped calls themselves.** The Babel plugins that matched only on a thrown error now run babel-core's transform, and match.
 
 Since the first measure: Babel's anonymous `exports.default = function …` is named after its file (NAMES_VERSION 6) and gets a root of its own. Four packages had read as "the emitted module reads `exports`": that was a bare read of `exports.default`, because the function had no graph. Of those four, babel-plugin-transform-runtime now passes; babel-register, babel-plugin-transform-object-rest-spread and babel-plugin-transform-class-properties now stop at an unlinked `require`.
 
@@ -152,4 +166,4 @@ An installed package is read as Node loads it (#2128, cneckar/yakcc#2307): the `
 
 A package whose entry exports no root now gets a reason from `yakcc shave` (`no exported root in <entry>: …`), and an entry that exports nothing is out of the emit path's scope (the steward, 06:15).
 
-B10's bars are measured on 15 tasks whose packages emit. Of the 19 held-out packages in scope, 4 emit and run.
+B10's bars are measured on 15 tasks whose packages emit. Of the 19 held-out packages in scope, 10 emit and run the same on a call shaped like their use.

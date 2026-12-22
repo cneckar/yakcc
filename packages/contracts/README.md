@@ -11,7 +11,7 @@ pnpm add @yakcc/contracts
 
 ## Status
 
-Public alpha (`0.5.0-alpha.0`). API is stable for the core contract types;
+Public alpha; the version is the one in this package's `package.json`. API is stable for the core contract types;
 see CHANGELOG for per-release changes.
 
 ## What this package provides

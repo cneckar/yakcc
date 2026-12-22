@@ -37,7 +37,7 @@ export {
  * same source (a new construct lifted, a canonical rule) changes identities, so it bumps this: a
  * stored graph from an older lifter is still valid, but relifting its source may give another.
  */
-export const LIFTER_VERSION = 83;
+export const LIFTER_VERSION = 86;
 
 export interface PackedGraph {
   /** The graph's root (#1306): its identity, its links and its format version, committed to. */
@@ -54,18 +54,16 @@ export interface PackedGraph {
 }
 
 /**
- * Text over this many bytes is compressed at brotli quality 9, not 11 (#1652). The compressed bytes
- * are not hashed: the identity and the root are computed from the canonical graph before
- * compressing, and a receiver decodes the bytes and recomputes both. Quality 11 costs about 1.7 s a
- * megabyte: llhttp's parser, a 58 MB structure, took 100 s at 11 and takes 8 s at 9, 25% larger.
- * Every other graph stored is far below this, so its bytes are as before.
+ * The brotli quality structures are stored at (#2128). The compressed bytes are not hashed: the
+ * identity and the root are computed from the canonical graph before compressing, and a receiver
+ * decodes the bytes and recomputes both. Quality 11 (and 9 over 4 MiB, #1652) was most of a large
+ * package's shave: on rollup's 731 structures, 1.6 MB of text, 11 takes 2.2 s and 7 takes 65 ms,
+ * for 13% more bytes (9 takes 0.46 s for the same size as 7).
  */
-export const BROTLI_BEST_MAX_BYTES = 4 * 1024 * 1024;
+export const BROTLI_QUALITY = 7;
 
-function brotliOptions(bytes: Buffer) {
-  return {
-    params: { [constants.BROTLI_PARAM_QUALITY]: bytes.length > BROTLI_BEST_MAX_BYTES ? 9 : 11 },
-  };
+function brotliOptions(_bytes: Buffer) {
+  return { params: { [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY } };
 }
 
 const compress = (text: string): Uint8Array => {

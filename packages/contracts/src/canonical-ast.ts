@@ -427,7 +427,7 @@ function grammarErrors(project: Project, file: SourceFile): GrammarError[] {
       message: ts.flattenDiagnosticMessageText(d.messageText, "\n"),
     }));
   // The checker reports a grammar error only on a source that parsed without any error, of any
-  // code; an empty if body it reports as a plain error, whatever the parse.
+  // code.
   errors.push(...contextErrors(sf, syntactic.length === 0));
   return errors.sort((a, b) => a.start - b.start || a.code - b.code);
 }
@@ -439,7 +439,6 @@ const CONTEXT_MESSAGES: Readonly<Record<number, string>> = {
   1108: "A 'return' statement can only be used within a function body.",
   1163: "A 'yield' expression is only allowed in a generator body.",
   1211: "A class declaration without the 'default' modifier must have a name.",
-  1313: "The body of an 'if' statement cannot be the empty statement.",
   1115: "A 'continue' statement can only jump to a label of an enclosing iteration statement.",
   1116: "A 'break' statement can only jump to a label of an enclosing statement.",
   1308: "'await' expressions are only allowed within async functions and at the top levels of modules.",
@@ -460,14 +459,15 @@ const NO_JUMPS: JumpScope = { breaks: false, continues: false, labels: new Map()
  * The grammar errors a fragment takes from having nothing around it: a `return` outside a
  * function, an `await` or `for await` outside an async function, a `yield` outside a generator, a
  * `break` or `continue` outside the loop, switch or label it names, a class expression taken out
- * as a declaration with no name. With them, the one other 1xxx error the checker reports over
- * these sources: an `if` whose body is an empty statement. `parsedCleanly` false keeps only that
- * one, as the checker does.
+ * as a declaration with no name. `parsedCleanly` false reports none of them, as the checker does.
+ * An `if` whose body is an empty statement (`if (c);`, TS1313) is not among them: TypeScript reports
+ * it as a rule of its own, and it is valid JavaScript, whose lift keeps the condition's effects
+ * (#2348: csv-parse's, acorn's and rollup's built files).
  */
 function contextErrors(sf: ts.SourceFile, parsedCleanly: boolean): GrammarError[] {
   const errors: GrammarError[] = [];
   const report = (node: ts.Node, code: number): void => {
-    if (!parsedCleanly && code !== 1313) return;
+    if (!parsedCleanly) return;
     errors.push({ start: node.getStart(sf), code, message: CONTEXT_MESSAGES[code] ?? "" });
   };
   // A module's top level awaits (#1368: an ES module's `await` outside any function, assemblyscript's
@@ -486,8 +486,6 @@ function contextErrors(sf: ts.SourceFile, parsedCleanly: boolean): GrammarError[
       !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Default)
     )
       report(node, 1211);
-    if (ts.isIfStatement(node) && ts.isEmptyStatement(node.thenStatement))
-      report(node.thenStatement, 1313);
     if (ts.isAwaitExpression(node)) {
       if (fn === undefined) {
         if (!module) report(node, 1375);

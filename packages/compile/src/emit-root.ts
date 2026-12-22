@@ -711,12 +711,18 @@ function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
   if (bytes === null) return undefined;
   try {
     const spec = JSON.parse(new TextDecoder().decode(bytes)) as {
-      inputs?: { type?: string }[];
+      inputs?: { name?: string; type?: string }[];
       outputs?: { type?: string }[];
     };
     const inputs = (spec.inputs ?? []).map((i) => i.type ?? "unknown");
+    // The parameters' names, which the TypeScript emitter writes them by (#2348).
+    const names = (spec.inputs ?? []).map((i) => i.name);
     const output = spec.outputs?.[0]?.type;
-    return output !== undefined ? { inputs, output } : { inputs };
+    return {
+      inputs,
+      ...(output !== undefined ? { output } : {}),
+      ...(names.some((n) => n !== undefined) ? { names } : {}),
+    };
   } catch {
     return undefined;
   }
@@ -772,10 +778,17 @@ export async function resolveGraphRoot(
     if (pkgs.size > 1)
       throw new Error(`${text} names roots in ${pkgs.size} versions of the package`);
     const row = rows[0] as (typeof rows)[number];
-    const specs: string[] = [];
-    for (const spec of (await registry.enumerateDucSpecs()).slice().sort())
-      if ((await registry.listDucImplementations(spec)).includes(row.graphRoot as string))
-        specs.push(spec);
+    // The contracts this root implements, first in order. By the root's index where the registry
+    // has one: walking every contract read ~27,600 of them per call, about 25 s on the seed (#2346).
+    const specs: string[] = registry.findDucImplementationsByRoot
+      ? (await registry.findDucImplementationsByRoot(row.graphRoot as string))
+          .map((r) => r.specHash)
+          .sort()
+      : [];
+    if (!registry.findDucImplementationsByRoot)
+      for (const spec of (await registry.enumerateDucSpecs()).slice().sort())
+        if ((await registry.listDucImplementations(spec)).includes(row.graphRoot as string))
+          specs.push(spec);
     if (specs[0] === undefined) throw new Error(`the root ${text} has no stored implementation`);
     return {
       specHash: specs[0],
@@ -2443,8 +2456,15 @@ export async function collectClosure(
           };
     atoms.push({
       name: state.name,
-      // Its names, declared (its statements are its parts).
-      graph: liftAtom(declared.length > 0 ? `var ${declared.join(", ")};` : "void 0;"),
+      // Its names, declared (its statements are its parts). `default` is not a variable: a default
+      // export declares it (#2348: uuid's `export default /^…$/i`, split).
+      graph: liftAtom(
+        declared.length > 0
+          ? declared
+              .map((n) => (n === "default" ? "export default void 0;" : `var ${n};`))
+              .join("\n")
+          : "void 0;",
+      ),
       specHash: state.self.specHash,
       graphRoot: state.self.graphRoot,
       ...(state.globals.size > 0 ? { globals: [...state.globals].sort() } : {}),
