@@ -258,6 +258,54 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The starter pack's locks (the steward, #1667 12-22 21:35): a change to the lifter, the emitter
+  # or the shave's contract code that moves an admitted root re-records bench/starter-pack/admitted.json
+  # in the same pull request. `build-seed.mjs --check-locks` runs the seed's recipe as far as the
+  # locks and publishes nothing; it fails with every root whose graph, contract or emitted bytes
+  # moved. Without it a moved lock is found only by starter-seed after the merge (#2443).
+  starter-pack-locks:
+    name: starter pack locks (when the lifter, emitter or shave changes)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Does this PR change what the pack's roots shave or emit?
+        id: changes
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(packages/duc/src/(emit-ts|emit-closure|lift)[^/]*\.ts|packages/compile/src/emit-root[^/]*\.ts|packages/shave/src/(names/|index\.ts)|packages/cli/src/commands/(package-catalog|emit-provenance|emit|shave)\.ts|bench/starter-pack/)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No change to the lifter, the TypeScript emitter, the shave's root catalog or bench/starter-pack: nothing to check." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - if: steps.changes.outputs.run == 'true'
+        uses: pnpm/action-setup@v4
+
+      - if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
+          cache: pnpm
+
+      - if: steps.changes.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - if: steps.changes.outputs.run == 'true'
+        run: pnpm -r build
+
+      - name: Check every admitted root against its lock
+        if: steps.changes.outputs.run == 'true'
+        env:
+          # The recipe shaves in local mode, as starter-seed does: nothing is sent.
+          NODE_OPTIONS: "--max-old-space-size=12288"
+        run: node bench/starter-pack/build-seed.mjs --check-locks --work "$RUNNER_TEMP/starter-locks"
+
   branch-hygiene:
     name: branch hygiene check
     runs-on: ubuntu-latest
