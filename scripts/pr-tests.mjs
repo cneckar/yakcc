@@ -134,6 +134,12 @@ export const WATCHES = [
   },
   // This selection itself (#2131).
   { files: /^scripts\/pr-tests(\.test)?\.mjs$/, tests: ["scripts/pr-tests.test.mjs"] },
+  // The CI Node pin and the vendored Node it must equal (#1667, 12-22).
+  {
+    files:
+      /^(\.github\/node-version|\.github\/workflows\/(nightly|pr-ci)\.yml|packages\/duc\/vendor\/node\/src\/node_version\.h|scripts\/node-pin\.test\.mjs)$/,
+    tests: ["scripts/node-pin.test.mjs"],
+  },
 ];
 const isTest = (f) => /\.test\.(ts|mts|mjs|js)$/.test(f);
 /** The package a file is in (`packages/<name>`); `scripts` for the repository's own scripts. */

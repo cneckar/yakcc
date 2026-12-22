@@ -51,7 +51,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -78,7 +80,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -106,7 +110,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -148,7 +154,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -211,7 +219,9 @@ jobs:
       - if: steps.changes.outputs.run == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
 
       - if: steps.changes.outputs.run == 'true'
@@ -286,7 +296,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
+          # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
+          node-version-file: .github/node-version
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
