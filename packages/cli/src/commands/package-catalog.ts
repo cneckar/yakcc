@@ -83,6 +83,17 @@ export function moduleFallbackLinksOf(
   return new Map(mod.declares.filter((d) => defined.has(d)).map((d) => [d, moduleLinkOf(mod, d)]));
 }
 
+/**
+ * A root's catalog record: its name record, and `contract`, the contract its graph root is stored as
+ * an implementation of for this root (#2437), which the emit names. Absent: the root has no graph.
+ */
+export function contractRecord(
+  n: RootName,
+  contract: string | undefined,
+): RootName & { contract?: string } {
+  return contract !== undefined ? { ...n, contract } : n;
+}
+
 export interface StoredCatalog {
   readonly rows: readonly RootNameRow[];
   readonly superseded: readonly { oldRoot: string; newRoot: string; pkg: string; id: string }[];
@@ -167,14 +178,22 @@ export async function storePackageCatalog(
       createdAt: Date.now() + 1,
     });
   }
+  // Each root's own contract (#2437): a graph root can implement several contracts (the root's, its
+  // stated one, another package's with the same graph), so the catalog entry names the one that is
+  // this root's, and the emit reads it from there, not from what else the registry holds.
+  const rootContracts = new Map<string, string>();
+  for (const [id, row] of rootRows) rootContracts.set(id, row.specHash);
   // An exported value's graph is its module's atom: the code that computes it (#1832).
   for (const n of names) {
     const mod = n.value === true ? modules.find((m) => m.file === n.file) : undefined;
     if (mod === undefined) continue;
     // Split: the statement that declares it, whose slice is what computes it (#1958).
     const spec = moduleLinkOf(mod, n.name);
-    const graph = (mod.parts ?? [mod.row]).find((r) => r.specHash === spec)?.graphRoot;
-    if (graph !== undefined) rootGraphs.set(n.id, graph);
+    const part = (mod.parts ?? [mod.row]).find((r) => r.specHash === spec);
+    if (part?.graphRoot !== undefined) {
+      rootGraphs.set(n.id, part.graphRoot);
+      rootContracts.set(n.id, part.specHash);
+    }
   }
   const rows: RootNameRow[] = [];
   for (const n of names) {
@@ -195,7 +214,8 @@ export async function storePackageCatalog(
       closureSize: n.closureSize,
       closureChars: n.closureChars,
       version: n.version,
-      record: JSON.stringify(n),
+      // The name record, with the root's own contract (#2437) where it has a graph.
+      record: JSON.stringify(contractRecord(n, rootContracts.get(n.id) ?? block?.specHash)),
       rendered: renderName(n),
       source: sourceOf(n),
     });
