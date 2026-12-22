@@ -725,7 +725,7 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
     const requires = hoist && a.module !== undefined ? requireText(a.module.requires) : undefined;
     const code = refusing("ts", a.name, () =>
       a.parts !== undefined
-        ? partsText(a.parts, requires, tag ? a.name : undefined)
+        ? partsText(a.parts, requires, tag ? a.name : undefined, boundSignatures(closure, a.name))
         : emitTypeScript(a.graph, a.signature, {
             name: a.name,
             tryStatements: true,
@@ -955,6 +955,8 @@ function partsText(
   requires?: (specifier: string, topLevel: boolean) => RequireWritten,
   /** A probe's emit: each part's functions tagged `<tag>#<part>:<path>`, a function part `<tag>#<part>:`. */
   tag?: string,
+  /** The contracts' signatures of the closure's definitions this module binds, by name. */
+  signatures?: ReadonlyMap<string, EmitSignature>,
 ): string {
   const bound = new Set<string>();
   const imports: string[] = [];
@@ -967,7 +969,7 @@ function partsText(
     const tagged = tag !== undefined ? { tag: `${tag}#${i}` } : {};
     const code =
       p.kind === "function"
-        ? emitTypeScript(p.graph, undefined, {
+        ? emitTypeScript(p.graph, signatures?.get(p.declares[0] as string), {
             name: p.declares[0] as string,
             tryStatements: true,
             ...(requires !== undefined ? { requires } : {}),
@@ -991,6 +993,19 @@ function partsText(
       );
   }
   return [...imports, ...body].join("\n");
+}
+
+/**
+ * The signatures of the closure's definitions a module binds (#2348), by the name it binds: its
+ * function declaration is written with its contract's parameter names and types, as the definition
+ * is where it is emitted on its own. Names do not feed the graph: the text lifts to the same one.
+ */
+function boundSignatures(closure: GraphClosure, module: string): Map<string, EmitSignature> {
+  const out = new Map<string, EmitSignature>();
+  for (const a of closure.atoms)
+    if (a.binding?.module === module && a.signature !== undefined)
+      out.set(a.binding.name, a.signature);
+  return out;
 }
 
 /**
