@@ -86,10 +86,16 @@ describe("D4 revision 9: the rules cut to routing (#2347)", () => {
     expect(live).toMatch(/Do not search again with a broader query/);
   });
 
-  it("builds on a fetched module: glue around it, tested with the task's examples, not a rewrite (#2347)", () => {
-    expect(live).toMatch(/A fetched module is your base: write the glue around it/);
-    expect(live).toMatch(/test that code with the task's examples/);
-    expect(live).toMatch(/fix\s+the glue, not the module\. Do not rewrite it\./);
+  it("asks for no check of the task's examples after a fetch: revision 10 (#2347, 12-22)", () => {
+    // The glue lines cost B18's small tasks 10% (paired, interval above 1): sessions wrote and ran
+    // a check file. The arm without them passed against the same-build control on both counts.
+    expect(live).not.toMatch(/test that code with the task's examples/);
+    expect(live).not.toMatch(/A fetched module is your base/);
+  });
+
+  it("keeps a fetched module and handles a case it differs in around the call (#2347, 12-22)", () => {
+    expect(live).toMatch(/Do not rewrite a module you fetched\./);
+    expect(live).toMatch(/handle that case in\s+your own code around the call\./);
   });
 
   it("writes small code and the project's own logic at once, and offers no bypass of the gate", () => {
@@ -221,9 +227,10 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revisions 9 back to 3", () => {
+  it("begins with the D4 authority comment and names revisions 10 back to 3", () => {
     expect(promptText.startsWith("<!--\n# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/^# Revision: 9 \(#2347\)/m);
+    expect(promptText).toMatch(/^# Revision: 10 \(#2347, steward 12-22 14:35 and 15:35\)/m);
+    expect(promptText).toMatch(/Revision 9 \(#2347\)/);
     for (const r of [
       /Revision 8 \(#1854 H4\)/,
       /Revision 7 \(#1854 H4\)/,
