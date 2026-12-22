@@ -1577,25 +1577,34 @@ const STEPS = [
       try {
         const r = await mcpSession(entry, async (request) => {
           const text = (a) => a.result?.content?.map((c) => c.text ?? "").join("") ?? "";
-          const answer = text(
-            await request(
-              "tools/call",
-              {
-                name: "yakcc_lookup",
-                arguments: {
-                  need: "Compare two semantic version strings and return -1, 0 or 1.",
-                  examples: [
-                    { args: ["1.2.3", "1.2.4"], returns: -1 },
-                    { args: ["2.0.0", "2.0.0"], returns: 0 },
-                    { args: ["1.10.0", "1.9.0"], returns: 1 },
-                  ],
+          const lookup = async () =>
+            text(
+              await request(
+                "tools/call",
+                {
+                  name: "yakcc_lookup",
+                  arguments: {
+                    need: "Compare two semantic version strings and return -1, 0 or 1.",
+                    examples: [
+                      { args: ["1.2.3", "1.2.4"], returns: -1 },
+                      { args: ["2.0.0", "2.0.0"], returns: 0 },
+                      { args: ["1.10.0", "1.9.0"], returns: 1 },
+                    ],
+                  },
                 },
-              },
-              300_000,
-            ),
-          );
+                300_000,
+              ),
+            );
+          // A new server's first lookup can run out of its budget starting the runner; that cold
+          // start is first-lookup's to measure. This step asks once more, warm, in the same server.
+          let answer = await lookup();
+          let warm = false;
+          if (!/^Decision — reuse /m.test(answer)) {
+            answer = await lookup();
+            warm = true;
+          }
           const id = /^Decision — reuse (\S+):/m.exec(answer)?.[1];
-          if (id === undefined) return { answer };
+          if (id === undefined) return { answer, warm };
           const name = id.split("#").pop();
           const got = JSON.parse(
             text(
@@ -1613,14 +1622,15 @@ const STEPS = [
               ),
             ) || "{}",
           );
-          return { answer, id, got };
+          return { answer, id, got, warm };
         });
-        if (r.id === undefined) return { ok: false, detail: r.answer.split("\n")[0].slice(0, 200) };
+        if (r.id === undefined)
+          return { ok: false, detail: `${r.warm ? "warm: " : ""}${r.answer.split("\n")[0].slice(0, 200)}` };
         if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
         const ran = run(process.execPath, [file]);
         return {
           ok: ran.code === 0 && ran.out.trim() === "1 -1",
-          detail: `reuse ${r.id}; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
+          detail: `reuse ${r.id}${r.warm ? " (second lookup, warm)" : ""}; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
         };
       } catch (e) {
         return { ok: false, detail: e.message };
