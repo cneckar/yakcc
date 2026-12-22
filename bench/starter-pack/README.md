@@ -760,7 +760,21 @@ pinned seed. It takes the source lines from `readable.json`, since the gate has 
 | Issue numbers in comments | 104 | 0 |
 | Size: emitted / source lines, median | 2.92 (24,883 / 12,917 in all) | 1.5 |
 
-The ten worst by size:
+**After modules are written flat (#2348, item 1 of the order): the wrapper is gone from 73 files.**
+The same 105 and seed, measured again (`readable.json` holds this run):
+
+| Bar | First | Flat | Bar |
+|---|---:|---:|---:|
+| Files with a module-replay wrapper | 104 | 31 | 0 |
+| Issue numbers in comments | 104 | 31 | 0 |
+| Locals (`$`-prefixed) | 12,971 (11,916) | 12,636 (11,916) | 10% per file |
+| Size: emitted lines, median ratio | 24,883, 2.92 | 24,294, 2.70 | 1.5 |
+
+The other bars are unchanged. The 31 still in blocks are TypeScript's CommonJS output, which
+reads `exports` and `require` (16 and 12), two modules a function runs at its first read, and one
+that reads `module`. They are next, with the glue rewritten where it lifts to the same graph.
+
+The ten worst by size, first measured:
 
 | Root | Emitted | Source | Ratio |
 |---|---:|---:|---:|
