@@ -246,6 +246,12 @@ function splitStatements(
     if (Node.isExportAssignment(st)) {
       // `export default name`: the record's `exports.default`, the binding `name`; it runs nothing.
       if (esm && !st.isExportEquals() && Node.isIdentifier(st.getExpression())) continue;
+      // `export default <expression>`: a statement that binds the value to `default`, as the
+      // record's `exports.default` says (#2348: uuid's `export default /^…$/i`).
+      if (esm && !st.isExportEquals()) {
+        texts.push(st.getText());
+        continue;
+      }
       return undefined;
     }
     // `var a = …, b = …`: one statement per declarator, which runs the same (in order, each binding

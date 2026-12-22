@@ -35,6 +35,7 @@
     "emit-loop-body-var": "pass",
     "emit-try-continue-switch": "pass",
     "emit-iife-module": "pass",
+    "emit-default-expression": "pass",
     "emit-empty-if-body": "pass",
     "emit-regex-per-evaluation": "pass",
     "emit-shadowed-global": "pass",
