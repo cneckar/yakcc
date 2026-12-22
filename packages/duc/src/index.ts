@@ -30,6 +30,7 @@ export type {
   WellFormednessResult,
   WellFormednessViolation,
 } from "./wellformed.js";
+export { isEmitterValueName, isSourceName, sourceNamesOf } from "./source-names.js";
 export { isWellFormed } from "./wellformed.js";
 
 export type { LiftOptions } from "./lift.js";

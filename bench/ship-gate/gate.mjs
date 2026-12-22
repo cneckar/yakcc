@@ -3320,6 +3320,53 @@ const STEPS = [
     },
   },
   {
+    id: "roots-source-names",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` of a JavaScript package: an exported root's contract, the one its catalog entry names, carries the source's names for its values (its parameter, its loop variable, its declared locals), keyed by the emitter's names, so every registry holding the contract can write them (DEC-CONTRACT-SOURCE-NAMES-001)",
+    async run() {
+      const dir = join(project, "src-names");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "namespkg", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        '"use strict";\nexports.subtotal = function subtotal(items) {\n  let sum = 0;\n  for (const item of items) sum = sum + item.price;\n  const tax = sum / 10;\n  return sum + tax + tax;\n};\n',
+      );
+      const shaved = yakcc(["shave", "src-names", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const require = createRequire(join(project, "package.json"));
+      const Database = require("better-sqlite3");
+      const db = new Database(join(project, ".yakcc", "registry.sqlite"), { readonly: true });
+      let names;
+      try {
+        const row = db
+          .prepare("select record from root_names where pkg = ? and id = ?")
+          .get("namespkg@1.0.0", "index.js#subtotal");
+        const contract = row ? JSON.parse(row.record).contract : undefined;
+        const spec = contract
+          ? db
+              .prepare("select spec_canonical_bytes b from duc_contracts where spec_hash = ?")
+              .get(contract)
+          : undefined;
+        names = spec ? JSON.parse(Buffer.from(spec.b).toString("utf8")).names : undefined;
+      } finally {
+        db.close();
+      }
+      if (names === undefined) return { ok: false, detail: "no names on the root's contract" };
+      const given = Object.values(names);
+      const keyed = Object.keys(names).every((k) => /^\$(?:n\d+_)*v\d+$/.test(k));
+      const want = ["items", "sum", "item", "tax"];
+      return {
+        ok: keyed && want.every((n) => given.includes(n)),
+        detail: `names: ${JSON.stringify(names)}`,
+      };
+    },
+  },
+  {
     id: "roots-comma-exports",
     part: 2,
     issue: 2348,

@@ -14,6 +14,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-DUC-GRAPH-ROOT-001](DEC-DUC-GRAPH-ROOT-001.md) | A root commits to a graph's identity, its links and the format version. | Decided; registry migration pending |
 | [DEC-DUC-REGISTRY-001](DEC-DUC-REGISTRY-001.md) | The registry tables and wire format for graphs. | Decided |
 | [DEC-DUC-FRAGMENT-COMPLETION-001](DEC-DUC-FRAGMENT-COMPLETION-001.md) | How a fragment that returns records its result. | Decided |
+| [DEC-CONTRACT-SOURCE-NAMES-001](DEC-CONTRACT-SOURCE-NAMES-001.md) | A root's contract carries the source's names for its values, keyed by the emitter's value names; covered by the spec hash, never identity. | Accepted 2026-12-22; shave half built |
 
 ## Leaves and operations
 

@@ -166,6 +166,13 @@ export interface SpecYak {
       }
     | undefined;
 
+  /**
+   * The source's names for the implementation's values (DEC-CONTRACT-SOURCE-NAMES-001): from the
+   * emitter's own name for a value (`$v12`, `$n15_v1` inside closure n15) to the name the source
+   * gave it (`total`). Filled by the shave; the emit writes them. Covered by the spec hash, never
+   * the graph's identity. Absent: the emitter's names.
+   */
+  readonly names?: Readonly<Record<string, string>> | undefined;
   /** Property test cases (v0 ContractSpec.propertyTests). */
   readonly propertyTests?:
     | ReadonlyArray<{
@@ -255,6 +262,24 @@ export function validateSpecYak(value: unknown): SpecYak {
   // Validate name is a non-empty string.
   if (typeof obj.name !== "string" || (obj.name as string).length === 0) {
     throw new TypeError(`validateSpecYak: field "name" must be a non-empty string`);
+  }
+
+  // Source names (DEC-CONTRACT-SOURCE-NAMES-001) are written into emitted code, so a contract from
+  // anywhere carries only plain identifiers keyed by the emitter's value names, or is refused.
+  if (obj.names !== undefined) {
+    const names = obj.names;
+    if (names === null || typeof names !== "object" || Array.isArray(names))
+      throw new TypeError(`validateSpecYak: field "names" must be an object`);
+    for (const [key, name] of Object.entries(names as Record<string, unknown>)) {
+      if (!/^\$(?:n\d+_)*v\d+$/.test(key))
+        throw new TypeError(
+          `validateSpecYak: "names" key ${JSON.stringify(key)} is not a value name`,
+        );
+      if (typeof name !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
+        throw new TypeError(
+          `validateSpecYak: "names" value for ${key} is not a plain identifier: ${JSON.stringify(name)}`,
+        );
+    }
   }
 
   // The value is structurally valid. Return as SpecYak.

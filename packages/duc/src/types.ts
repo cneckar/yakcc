@@ -114,6 +114,11 @@ export interface NodeOrigin {
   readonly kind: string;
   /** A short source excerpt, for witnesses. Truncated by the lifter. */
   readonly text?: string;
+  /**
+   * The name the source declares this node's value by (`const total = …`), where it declares one
+   * (DEC-CONTRACT-SOURCE-NAMES-001). A reader annotation: never identity.
+   */
+  readonly name?: string;
 }
 
 // ---------------------------------------------------------------------------

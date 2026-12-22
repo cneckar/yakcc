@@ -118,7 +118,7 @@ import { Node, Project, ScriptKind, SyntaxKind, type VariableStatement, ts } fro
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
 import { staticExtract } from "../intent/static-extract.js";
 import { validateIntentCard } from "../intent/validate-intent-card.js";
-import { ducImplementationOf } from "../persist/atom-persist.js";
+import { ducImplementationOf, sourceNamesOfSource } from "../persist/atom-persist.js";
 import { specFromIntent } from "../persist/spec-from-intent.js";
 import { type DeclaredSignature, typedRootSource } from "./declared-types.js";
 import { type PureNames, esPurity } from "./es-purity.js";
@@ -383,9 +383,19 @@ function splitStatements(
     }
     known.push({ part, spec, fn, declares });
   }
+  const moduleNames = new Set(known.flatMap((k) => k.declares));
+  // Each statement's contract carries the source's names for its values, as a root's does
+  // (DEC-CONTRACT-SOURCE-NAMES-001), read before any link: a function statement and its root are
+  // then still one implementation of one contract. The lift reads which names are linked only.
+  for (const k of known) {
+    const linked = new Map(
+      readsOf(k.part.node, moduleNames, []).map((n) => [n, "0".repeat(64)] as const),
+    );
+    const names = sourceNamesOfSource(k.part.text, k.spec, [], linked);
+    if (Object.keys(names).length > 0) k.spec = { ...k.spec, names };
+  }
   const declaring = new Map<string, string>();
   for (const k of known) for (const d of k.declares) declaring.set(d, specHash(k.spec));
-  const moduleNames = new Set(declaring.keys());
   const lifted: {
     part: (typeof parts)[number];
     row: DucImplementationRow;
@@ -2107,11 +2117,11 @@ export function rootImplementations(
   // A callee is linked by name: the definition of that name in the same file, else the only one.
   const byName = new Map<string, string[]>();
   for (const d of defs) byName.set(d.name.name, [...(byName.get(d.name.name) ?? []), d.name.id]);
-  const out: RootImplementation[] = [];
-  for (const d of defs) {
-    const spec = contracts.get(d.name.id);
-    if (spec === undefined) continue;
+  // The names each root links, to the contracts they have now: the lift reads which names are
+  // linked, not to what, so a root's graph is the same under these and under the final contracts.
+  const linksOf = (d: (typeof defs)[number], spec: ReturnType<typeof contractOf>) => {
     const declared = new Map<string, string>();
+    // A callee: the definition of that name in the same file, else the only one.
     for (const callee of d.name.callees) {
       const ids = byName.get(callee) ?? [];
       const id =
@@ -2127,6 +2137,30 @@ export function rootImplementations(
       for (const name of mod.declares)
         if (name !== d.name.name && !declared.has(name))
           declared.set(name, moduleLinkOf(mod, name));
+    return declared;
+  };
+  // Each root's contract carries the source's names for its values (DEC-CONTRACT-SOURCE-NAMES-001),
+  // read off its graph, so the emit writes them in every registry. Before any link: a contract's
+  // hash covers its names, and a caller links to its callee's hash.
+  const named = new Map<string, ReturnType<typeof contractOf>>();
+  for (const d of defs) {
+    const spec = contracts.get(d.name.id);
+    if (spec === undefined) continue;
+    const names = sourceNamesOfSource(
+      sourceOf.get(d.name.id) as string,
+      spec,
+      [],
+      linksOf(d, spec),
+    );
+    named.set(d.name.id, Object.keys(names).length > 0 ? { ...spec, names } : spec);
+  }
+  for (const [id, spec] of named) contracts.set(id, spec);
+  const out: RootImplementation[] = [];
+  for (const d of defs) {
+    const spec = contracts.get(d.name.id);
+    if (spec === undefined) continue;
+    const declared = linksOf(d, spec);
+    const mod = moduleOf.get(d.name.file);
     const hash = specHash(spec);
     const row = ducImplementationOf(
       sourceOf.get(d.name.id) as string,

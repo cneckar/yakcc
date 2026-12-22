@@ -16,7 +16,7 @@
 import { stripTypeScriptTypes } from "node:module";
 import vm from "node:vm";
 import { brotliDecompressSync } from "node:zlib";
-import { type SpecYak, specHash } from "@yakcc/contracts";
+import { type SpecYak, specHash, validateSpecYak } from "@yakcc/contracts";
 import {
   type BaseSet,
   type CSignature,
@@ -419,6 +419,15 @@ function decodeAndInspect(impl: SharedImplementation, fixedCap: number | undefin
   const spec = specHash(impl.spec);
   if (spec !== impl.specHash) {
     throw new Refusal("integrity", `the contract's hash is ${spec}, not ${impl.specHash}`);
+  }
+  // The source's names (DEC-CONTRACT-SOURCE-NAMES-001) are written into emitted code: a contract
+  // carries only plain identifiers, each keyed by an emitter's value name, or it is refused.
+  if (impl.spec.names !== undefined) {
+    try {
+      validateSpecYak(impl.spec);
+    } catch (e) {
+      throw new Refusal("integrity", `the contract's names: ${(e as Error).message}`);
+    }
   }
   // The operations are those the contract's types choose (#1310): choosing again gives the same graph.
   const chosen = graphIdentity(byMeaning(graph, contractSignature(impl.spec)));
