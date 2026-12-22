@@ -47,6 +47,41 @@ describe("strictTypeScript (#2348)", () => {
     expect(out).toContain("const n = 2;");
   });
 
+  it("types a join's variable any when a later value does not fit the type of its first", () => {
+    // The lowering's join: the variable starts from one side's value and the other side assigns
+    // an object whose member has another type than the first value's (magic-bytes' `merge`).
+    const text = [
+      "export function merge(c: boolean, m: unknown) {",
+      "  const first = { matches: undefined, bytes: {} };",
+      "  let v$ = first;",
+      "  if (c) {",
+      "    v$ = { matches: [m], bytes: {} };",
+      "  }",
+      "  return v$;",
+      "}",
+      "",
+    ].join("\n");
+    expect(errors(text)).toContain("TS2322");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toContain("let v$: any = first;");
+    expect(out).toContain("const first = { matches: undefined, bytes: {} };");
+  });
+
+  it("reads a member of a value the library types as possibly undefined as any", () => {
+    // safe-stable-stringify: `Object.getOwnPropertyDescriptor(p, k).get`, no declaration to type.
+    const text = [
+      "export function getter(p: object, k: PropertyKey) {",
+      "  return Object.getOwnPropertyDescriptor(p, k).get;",
+      "}",
+      "",
+    ].join("\n");
+    expect(errors(text)).toContain("TS2532");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toContain("(Object.getOwnPropertyDescriptor(p, k) as any).get");
+  });
+
   it("leaves text the checker accepts unchanged", () => {
     const text = "export function f(x: number): number {\n  return x + 1;\n}\n";
     expect(strictTypeScript(text)).toBe(text);
