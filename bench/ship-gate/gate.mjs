@@ -1669,7 +1669,8 @@ const STEPS = [
             cwd: dir,
             timeout: 900_000,
           });
-          if (r.code !== 0) return { ok: false, detail: `init ${n + 1}: ${tail(r.out)}` };
+          if (r.code !== 0)
+            return { ok: false, detail: `init ${n + 1} exited ${r.code}: ${tail(r.out, 3)}` };
         }
         const entry = lookupEntry(dir);
         if (entry === undefined)
