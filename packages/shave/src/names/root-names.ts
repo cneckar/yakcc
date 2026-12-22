@@ -60,9 +60,11 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * module.exports = ipaddr; } else { … }`) is the module's export. 13 (#2348): a definition exported
  * under another name records it (`exports.parse = querystring`: `exportedAs: ["parse"]`, shown in its
  * rendered name), and a module-level name bound to the exports (utf8's `var root = typeof exports ===
- * 'undefined' ? … : exports`) exports what is assigned to its properties.
+ * 'undefined' ? … : exports`) exports what is assigned to its properties. 14 (#2348): a function of the
+ * module set on its exported object (papaparse's `Papa.parse = CsvToJson`) is exported under the
+ * property's name.
  */
-export const NAMES_VERSION = 13;
+export const NAMES_VERSION = 14;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -524,13 +526,19 @@ function parseFile(absPath: string, file: string): ParsedFile {
         continue;
       const lhs = st.expression.left;
       const rhs = st.expression.right;
-      if (!ts.isPropertyAccessExpression(lhs) || !ts.isIdentifier(lhs.expression) || !isFnLike(rhs))
-        continue;
+      if (!ts.isPropertyAccessExpression(lhs) || !ts.isIdentifier(lhs.expression)) continue;
       const obj = lhs.expression.text;
       if (obj === "exports" || obj === "module") continue;
-      propObjects.add(obj);
       const exportedObj =
         returned.has(obj) || [...exportsMap.values()].includes(obj) || exportsMap.has(obj);
+      // `Papa.parse = CsvToJson` (papaparse, #2348): a function of the module set on its exported
+      // object is exported, under the property's name.
+      if (ts.isIdentifier(rhs)) {
+        if (exportedObj && !exportsMap.has(lhs.name.text)) exportsMap.set(lhs.name.text, rhs.text);
+        continue;
+      }
+      if (!isFnLike(rhs)) continue;
+      propObjects.add(obj);
       define(lhs.name.text, rhs, st, exportedObj);
     }
   }

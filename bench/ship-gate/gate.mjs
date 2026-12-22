@@ -2964,6 +2964,39 @@ const STEPS = [
     },
   },
   {
+    id: "roots-member-export",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` of a module whose exported object has a function of the module set on it (papaparse's `Papa.parse = CsvToJson`): the function is an exported root, exported as the property",
+    async run() {
+      const dir = join(project, "src-memberexport");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "memberexport", version: "1.0.0", main: "lib.js" }),
+      );
+      writeFileSync(
+        join(dir, "lib.js"),
+        [
+          "var Papa = {};",
+          "Papa.parse = CsvToJson;",
+          "function CsvToJson(input) { return input.split(',').length; }",
+          "module.exports = Papa;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-memberexport", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const listed = yakcc(["roots", "memberexport@1.0.0", "--full"]);
+      const line = listed.out.split("\n").find((l) => l.includes("CsvToJson"));
+      return {
+        ok: listed.code === 0 && line?.includes("[entry] (exported as parse)") === true,
+        detail: line?.trim() ?? tail(listed.out, 2),
+      };
+    },
+  },
+  {
     id: "emit-iife-params",
     part: 2,
     issue: 2348,
