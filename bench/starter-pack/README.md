@@ -773,3 +773,24 @@ itself.
 ```bash
 pnpm -r build && node bench/starter-pack/build-seed.mjs seed.sqlite && node bench/starter-pack/check-seed.mjs seed.sqlite
 ```
+
+## The pack in the commons
+
+The nightly (`bootstrap-accumulate`) feeds the commons the starter pack before anything else
+(the steward's ruling B, cneckar/yakcc#2306, 2026-12-22). It runs the same recipe with `--commons`:
+
+- `build-seed.mjs <out.sqlite> --commons` fetches, checks and shaves exactly as above, and checks
+  every root against its lock. The difference is the mode: the shave runs in **global** mode, with
+  the graphs held back (`YAKCC_COMMONS_PUSH_MINUTES=0`).
+- The blocks go to the commons as they are stored, as for every admitted package the nightly
+  shaves.
+- After the prune, the queue holds exactly the admitted roots' closures. `yakcc commons flush
+  --registry <out.sqlite>` sends them within the first 20 minutes of the nightly's flush hour. The
+  commons' own packages get the other 40.
+- The commons gets the seed's graphs: they come from the same tarballs, through the same lock
+  check. An `npm ci` install would link each package's requires to its dependencies, and the
+  graphs would differ.
+- What a project stores in local mode is never sent later (DEC-COMMONS-SUBMIT-LOCAL-QUEUE-001),
+  and this does not change that: these are shaved in global mode from the start.
+- There is no second list of the pack's packages to keep in step with `admitted.json`: the recipe
+  reads it.
