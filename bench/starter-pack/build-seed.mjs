@@ -12,14 +12,16 @@
 //      `.yakccrc.json` is `{"mode":"local"}` (nothing is sent anywhere).
 // Then the root catalog is pruned to the admitted roots. Each admitted root must be in it, with the
 // contract and graph its `lock` entry recorded: a root whose shave gives another graph is an error,
-// not a seed.
+// not a seed. Last, everything outside the admitted roots' closures is dropped (blocks, graphs,
+// contracts, embeddings), and each root must emit the same bytes before and after.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -112,6 +114,97 @@ if (missing.length > 0 || wrong.length > 0) {
   for (const w of wrong) console.error(`wrong graph: ${w}`);
   process.exit(1);
 }
+// Keep only what the admitted roots need: what a user downloads at `init` is their closures, not
+// the whole shaved packages (the steward, #1667 12-22 08:35). Kept: every implementation of each
+// contract that emitting a root reads (its closure's atoms, and the contracts emit lists while it
+// collects it), their graphs, signatures, annotations and links, the contracts they name, their
+// blocks, and the embeddings of what is left. Each root is emitted before and after, and the prune
+// must change no byte of any of them.
+const emitAll = (tag) =>
+  roots.map((r) => {
+    const dir = join(work, "emit", tag, r.root.replace(/[^\w.-]+/g, "_"));
+    must(yakcc(["emit", r.root, "--target", "ts", "-o", dir]), `emit ${r.root}`);
+    return Object.values(JSON.parse(readFileSync(join(dir, "yakcc.lock.json"), "utf8")).files)[0]
+      .sha256;
+  });
+const before = emitAll("before");
+const repo = resolve(here, "..", "..");
+const { openRegistry } = await import(
+  pathToFileURL(join(repo, "packages/registry/dist/index.js")).href
+);
+const { collectClosure, resolveGraphRoot } = await import(
+  pathToFileURL(join(repo, "packages/compile/dist/index.js")).href
+);
+const specs = new Set();
+const blocksRead = new Set();
+{
+  const reg = await openRegistry(registry);
+  const watched = new Proxy(reg, {
+    get(target, key) {
+      const value = target[key];
+      if (typeof value !== "function") return value;
+      return (...args) => {
+        if (["listDucImplementations", "getDucImplementation", "getDucContract"].includes(key))
+          specs.add(args[0]);
+        if (key === "getBlock") blocksRead.add(args[0]);
+        return value.apply(target, args);
+      };
+    },
+  });
+  for (const r of roots) {
+    const closure = await collectClosure(watched, [await resolveGraphRoot(watched, r.root)]);
+    for (const a of closure.atoms) if (a.specHash !== undefined) specs.add(a.specHash);
+  }
+  await reg.close();
+}
+const sql = createRequire(join(repo, "packages/registry/package.json"));
+const store = new (sql("better-sqlite3"))(registry);
+sql("sqlite-vec").load(store);
+store.exec(
+  "CREATE TEMP TABLE keep_spec(s TEXT PRIMARY KEY); CREATE TEMP TABLE keep_block(b TEXT PRIMARY KEY)",
+);
+for (const s of specs) store.prepare("INSERT OR IGNORE INTO keep_spec VALUES (?)").run(s);
+for (const b of blocksRead) store.prepare("INSERT OR IGNORE INTO keep_block VALUES (?)").run(b);
+store.exec(`
+  DELETE FROM duc_implementations WHERE spec_hash NOT IN (SELECT s FROM keep_spec);
+  DELETE FROM duc_annotations WHERE NOT EXISTS (SELECT 1 FROM duc_implementations i
+    WHERE i.spec_hash = duc_annotations.spec_hash AND i.graph_root = duc_annotations.graph_root);
+  DELETE FROM duc_links WHERE graph_root NOT IN (SELECT graph_root FROM duc_implementations);
+  DELETE FROM duc_signatures WHERE graph_identity NOT IN (SELECT graph_identity FROM duc_implementations);
+  DELETE FROM duc_graphs WHERE graph_identity NOT IN (SELECT graph_identity FROM duc_implementations);
+  DELETE FROM duc_contracts WHERE spec_hash NOT IN (SELECT spec_hash FROM duc_implementations)
+    AND spec_hash NOT IN (SELECT target_spec FROM duc_links);
+  INSERT OR IGNORE INTO keep_block SELECT block_merkle_root FROM duc_implementations
+    WHERE block_merkle_root IS NOT NULL;
+  DELETE FROM block_artifacts WHERE block_merkle_root NOT IN (SELECT b FROM keep_block);
+  DELETE FROM blocks WHERE block_merkle_root NOT IN (SELECT b FROM keep_block);
+`);
+const named = new Set(
+  store
+    .prepare("SELECT spec_hash FROM blocks UNION SELECT spec_hash FROM duc_contracts")
+    .all()
+    .map((r) => r.spec_hash),
+);
+const dropEmbedding = store.prepare("DELETE FROM contract_embeddings WHERE spec_hash = ?");
+for (const { spec_hash } of store.prepare("SELECT spec_hash FROM contract_embeddings").all())
+  if (!named.has(spec_hash)) dropEmbedding.run(spec_hash);
+store.exec("VACUUM");
+store.close();
+const after = emitAll("after");
+const moved = roots.filter((_, i) => before[i] !== after[i]).map((r) => r.root);
+if (moved.length > 0) {
+  for (const m of moved) console.error(`the prune changed the emit of ${m}`);
+  process.exit(1);
+}
+// The lock's file hash is the emitter's output at admission: a later emitter can write other bytes
+// for the same graph (the graph is checked above). Said, not refused.
+roots.forEach((r, i) => {
+  if (after[i] !== r.lock.sha256)
+    console.log(
+      `note: ${r.root} emits ${after[i].slice(0, 12)}, admitted as ${r.lock.sha256.slice(0, 12)} (same graph)`,
+    );
+});
+
 mkdirSync(dirname(resolve(out)), { recursive: true });
 copyFileSync(registry, out);
 console.log(`${kept.size} admitted roots from ${packages.length} packages -> ${out}`);
