@@ -774,6 +774,21 @@ The other bars are unchanged. The 31 still in blocks are TypeScript's CommonJS o
 reads `exports` and `require` (16 and 12), two modules a function runs at its first read, and one
 that reads `module`. They are next, with the glue rewritten where it lifts to the same graph.
 
+**After bare literals, conditionals with calls in an arm, and no empty statement blocks (#2348,
+item 2):** the same 105 and seed (`readable.json` holds this run).
+
+| Bar | Flat | Now | Bar |
+|---|---:|---:|---:|
+| Parenthesised bare literals | 2,351 | 0 | 0 |
+| Empty blocks | 348 | 185 | 0 |
+| `(0 as any, …)` | 149 | 209 | 0 |
+| Size: emitted lines, median ratio | 24,294, 2.70 | 23,410, 2.51 | 1.5 |
+
+The `(0 as any, …)` count did not grow: the measure counts an `as` of a number, and it missed
+`((0) as any, f)`, whose operand was a parenthesised number. The 185 empty blocks left are all
+`if (c) {} else { … }`: an arm of several statements. Writing `if (!c)` there is another graph
+(a `!`), so it waits on the lifter.
+
 The ten worst by size, first measured:
 
 | Root | Emitted | Source | Ratio |

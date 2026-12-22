@@ -41,10 +41,50 @@ describe("single-use values written where they are used (#2348)", () => {
     });
   }
 
+  it("writes a conditional the source wrote with a call in an arm as one, the call still lazy", () => {
+    // email-addresses' `stripPlusTag`: `i < 0 ? s : s.slice(0, i)`, once an if with an empty branch.
+    const source =
+      "export function f(s, o) { const i = s.indexOf('+'); const t = i < 0 ? s : s.slice(0, i); return [t, o.n > 0 ? o.g(o.n) : o.h()]; }";
+    const g = liftAtom(source);
+    for (const code of [emitTypeScript(g), inlined(source)]) {
+      expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+      expect(code).not.toMatch(/\{\s*\}/);
+      expect(code).toMatch(/ \? \$v0 : \(?\$v0\.slice\(0, /);
+      const calls: string[] = [];
+      const o = (n: number) => ({
+        n,
+        g: (x: number) => {
+          calls.push(`g${x}`);
+          return x;
+        },
+        h: () => {
+          calls.push("h");
+          return 0;
+        },
+      });
+      expect(run(code, ["a+b", o(2)])).toEqual(["a", 2]);
+      expect(run(code, ["ab", o(0)])).toEqual(["ab", 0]);
+      expect(calls).toEqual(["g2", "h"]);
+    }
+  });
+
+  it("writes a literal bare, but where a member of a number is read or a sign meets a sign", () => {
+    const source =
+      "export function f(x) { const a = 3; const b = (2).toFixed(1); const c = 1.5.toFixed(2); return [a, b, c, - -x, x - -1, -(-1), 'k', null, true]; }";
+    const g = liftAtom(source);
+    for (const code of [emitTypeScript(g), inlined(source)]) {
+      expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+      expect(code).not.toMatch(/= \((?:\d[\d.]*|"[^"]*"|null|true|false|undefined)\);/);
+      expect(code).not.toMatch(/(?<![-+])--|\+\+/);
+      expect(run(code, [4]), code).toEqual(runSource(source, [4]));
+    }
+    expect(inlined(source)).toContain("(2).toFixed(1)");
+  });
+
   it("writes a chain of values as the one expression the source wrote", () => {
     const code = inlined("export function f(s) { return String(s).trim().length * 2; }");
     expect(code).not.toMatch(/const \$v/);
-    expect(code).toContain("return String($v0).trim().length * (2);");
+    expect(code).toContain("return String($v0).trim().length * 2;");
   });
 
   it("does not move a value past a call that runs before its use", () => {

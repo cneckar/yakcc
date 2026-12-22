@@ -7616,7 +7616,7 @@ const STEPS = [
       if (
         emitted.code !== 0 ||
         !/^took .* fix \[checked\]/m.test(emitted.out) ||
-        !/< \(0\)/.test(code)
+        !/< 0\b/.test(code)
       )
         return { ok: false, detail: `emit --improved: ${tail(emitted.out, 2)}` };
       const improvedAudit = yakcc([

@@ -803,6 +803,16 @@ function emitFunction(
   // it (#2348: written as an if, `options && options.decimalPlaces` left TypeScript reading
   // `options.decimalPlaces` as possibly undefined). Not an arm that calls, writes or makes a
   // function: those stay statements of the if.
+  /** Whether a call's callee is the free `require` (or a closure's capture of it). */
+  const callsRequire = (node: DucNode): boolean => {
+    let at = node.inputs[0] as ValueId;
+    for (let o = invariantOuter.get(at); o !== undefined; o = invariantOuter.get(at)) at = o;
+    const callee = producer.get(at);
+    return (
+      (callee?.kind === "diamond-source" || callee?.kind === "param-source") &&
+      nameOf(at) === "require"
+    );
+  };
   for (const b of branches) {
     if (lazyBranches.has(b.id)) continue;
     const joins = joinsOf.get(b.id) ?? [];
@@ -832,7 +842,10 @@ function emitFunction(
           isMemberRead(label) ||
           (BINARY.has(label) && p.inputs.length === 2) ||
           (PREFIX.has(label) && p.inputs.length === 1) ||
-          label === "TypeOfExpression"
+          label === "TypeOfExpression" ||
+          // A call the source wrote in the arm runs there, lazily, as it does in the source
+          // (`i < 0 ? s : s.slice(0, i)`), with no empty branch of an if.
+          (CALLS.has(label) && !callsRequire(p))
         )
       )
         return false;
@@ -872,7 +885,9 @@ function emitFunction(
     if (p === undefined || !inline.has(p.id)) return nameOf(v);
     const label = p.label ?? "";
     const expr = render(p);
-    if (p.kind === "literal-source") return /^[0-9.]/.test(expr) ? `(${expr})` : expr;
+    // A literal is written bare; the one place a number needs parentheses, a member read of it
+    // (`(2).toFixed`), adds them there.
+    if (p.kind === "literal-source") return expr;
     return label === "..." || label.startsWith("OmittedExpression#") || isMemberRead(label)
       ? expr
       : `(${expr})`;
@@ -933,7 +948,13 @@ function emitFunction(
       return `${arg(0)} ${label} ${arg(1)}`;
     }
     if (label === "," && ins.length === 2) return `(${arg(0)}, ${arg(1)})`;
-    if (PREFIX.has(label) && ins.length === 1) return `${label}${arg(0)}`;
+    if (PREFIX.has(label) && ins.length === 1) {
+      // `- -1` is not `--1`.
+      const operand = arg(0);
+      return /^[+-]/.test(operand) && /[+-]$/.test(label)
+        ? `${label}(${operand})`
+        : `${label}${operand}`;
+    }
     if (label === "TypeOfExpression") {
       // A module's `require`, where its calls are written as its modules, is its loader's, a
       // function (#2124).
@@ -974,7 +995,8 @@ function emitFunction(
       // The parent's member: its input is the receiver `super` reads with, written as `super`.
       if (label.startsWith("super.")) return label;
       if (label === "super[]") return `super[${arg(1)}]`;
-      return `${arg(0)}${label}`;
+      const object = arg(0);
+      return /^[0-9.]/.test(object) ? `(${object})${label}` : `${object}${label}`;
     }
     if (CALLS.has(label)) {
       const module = requireCall(node);
