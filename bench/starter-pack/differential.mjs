@@ -8,22 +8,39 @@
 // closure's export. fast-check draws the arguments from the contract's input types, with a fixed
 // seed: both give the same value (deep equality, a function compared as a function), or both throw.
 //
+// The property must exercise the function (the steward's ruling of 21:30 UTC 12-21 on #2348): a
+// call exercises it when neither side throws and its result is not the most frequent result of
+// the run (a validator answering `false` 190 times and `true` 10 times exercises it 10 times).
+// Where the arguments drawn from the types exercise it fewer than EXERCISED times, the property
+// runs again with arguments seeded from the package's own examples: the literal arguments of calls
+// to the function in the pinned tarball's README code blocks, test files and `@example`
+// documentation comments, and mutations of them
+// (a character inserted, removed or replaced, a prefix, a number moved), mixed with typed ones.
+// Nothing is written for the pack. Both runs must agree; the count is the run's that decides.
+//
 // Usage (Node with type stripping, as the emitted file is TypeScript):
-//   node differential.mjs <module file> <name> <closure.ts>
+//   node differential.mjs <module file> <name> <closure.ts> [<declared parameters as JSON>]
+// (the declared parameters, [{ type, optional, rest }], come from surface.mjs: the arguments are
+// drawn from them in place of the contract's types)
 // (Node 22.18 or later, which runs the emitted TypeScript by stripping its types.)
-// Prints one JSON line: { ok, runs, seed } or { ok: false, why, counterexample }.
+// Prints one JSON line: { ok, runs, seed, exercised, typed, seeded?, examples } or
+// { ok: false, why, counterexample, exercised? }.
 
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
-const [file, name, closure] = process.argv.slice(2);
+const [file, name, closure, declaredJson] = process.argv.slice(2);
+/** The declared parameter types (the surface stage's, from bundled declarations or @types), if any. */
+const declared = declaredJson === undefined ? undefined : JSON.parse(declaredJson);
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const fromCli = createRequire(join(REPO, "packages", "cli", "package.json"));
 const RUNS = 200;
 const SEED = 2348;
+/** The exercising calls admission needs, of RUNS. */
+const EXERCISED = 50;
 
 // fast-check is the CLI's own dependency (docs/ATOMS.md: property tests are fast-check tests).
 const fc = (await import(pathToFileURL(fromCli.resolve("fast-check")).href)).default;
@@ -81,17 +98,35 @@ async function original() {
       rmSync(copy, { force: true });
     }
   }
-  const module = { exports: {} };
   // A CommonJS module's scope, with a `return` of the binding at its end.
-  const run = new Function(
-    "exports",
-    "require",
-    "module",
-    "__filename",
-    "__dirname",
+  const ran = runCommonJs(
     `${source}\n;return typeof ${name} === "undefined" ? undefined : ${name};`,
   );
-  return run(module.exports, createRequire(file), module, file, dirname(file));
+  const top = ran.value;
+  if (typeof top === "function") return top;
+  // A UMD factory that writes `exports.name = name`: the module's own export of that name.
+  const exported = ran.module.exports?.[name];
+  if (typeof exported === "function") return exported;
+  // Declared inside a function the module calls at once (an IIFE or a UMD factory, which the
+  // shave reads as the module): the one declaration of the name in statement position is captured
+  // where it stands, when the module runs.
+  const declaration = new RegExp(
+    `(^|[;{}\\n])(\\s*)function\\s+${name.replace(/\$/g, "\\$")}\\s*\\(`,
+    "g",
+  );
+  const found = [...source.matchAll(declaration)];
+  if (found.length !== 1) return top;
+  const at = found[0].index + found[0][1].length + found[0][2].length;
+  return runCommonJs(
+    `var __differential;\n${source.slice(0, at)}__differential = ${name};${source.slice(at)}\n;return __differential;`,
+  ).value;
+}
+
+/** A CommonJS module's body, run as Node runs the file: what it returns, and its module. */
+function runCommonJs(body) {
+  const module = { exports: {} };
+  const run = new Function("exports", "require", "module", "__filename", "__dirname", body);
+  return { value: run(module.exports, createRequire(file), module, file, dirname(file)), module };
 }
 
 /** An arbitrary for a parameter: what a caller may pass. */
@@ -100,18 +135,216 @@ function parameter(p) {
   return p.optional ? fc.option(arbitrary(p.type), { nil: undefined }) : arbitrary(p.type);
 }
 
-/** An arbitrary for a contract type. */
+/** The parts of a type at its top level split on `sep` (outside brackets, braces and quotes). */
+function topLevel(t, sep) {
+  const parts = [];
+  let depth = 0;
+  let quote;
+  let start = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (quote !== undefined) {
+      if (c === quote && t[i - 1] !== "\\") quote = undefined;
+    } else if (c === '"' || c === "'") quote = c;
+    else if ("([{<".includes(c)) depth++;
+    else if (")]}>".includes(c)) depth--;
+    else if (depth === 0 && c === sep) {
+      parts.push(t.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(t.slice(start).trim());
+  return parts.filter((x) => x.length > 0);
+}
+
+/**
+ * An arbitrary for a type as a contract or a declaration writes it: primitives, literal types,
+ * unions, arrays, `bigint`, byte arrays. A name the arbitrary does not know (an options interface)
+ * is any plain value, with `undefined` often, as a caller leaves options out.
+ */
 function arbitrary(type) {
   const t = String(type ?? "unknown").trim();
+  const union = topLevel(t, "|");
+  if (union.length > 1) return fc.oneof(...union.map(arbitrary));
+  if (/^\(.*\)$/.test(t) && topLevel(t.slice(1, -1), "|").length > 0 && !t.includes("=>"))
+    return arbitrary(t.slice(1, -1));
   if (t.endsWith("[]")) return fc.array(arbitrary(t.slice(0, -2)), { maxLength: 8 });
-  if (/^(string|"[^"]*")$/.test(t)) return fc.string({ maxLength: 24 });
+  const generic = /^(?:readonly\s+)?(?:Array|ReadonlyArray)<(.*)>$/.exec(t);
+  if (generic !== null) return fc.array(arbitrary(generic[1]), { maxLength: 8 });
+  if (/^"(?:[^"\\]|\\.)*"$/.test(t) || /^'(?:[^'\\]|\\.)*'$/.test(t))
+    return fc.constant(
+      JSON.parse(t.startsWith("'") ? `"${t.slice(1, -1).replace(/"/g, '\\"')}"` : t),
+    );
+  if (/^-?\d+(\.\d+)?$/.test(t)) return fc.constant(Number(t));
+  if (t === "true" || t === "false") return fc.constant(t === "true");
+  if (t === "string") return fc.string({ maxLength: 24 });
   if (t === "integer" || t === "int") return fc.integer();
-  if (t === "number" || t === "float" || t === "double") return fc.double();
+  if (t === "number" || t === "float" || t === "double")
+    return fc.oneof(fc.integer({ min: -1e6, max: 1e6 }), fc.double());
+  if (t === "bigint") return fc.bigInt({ min: -(2n ** 70n), max: 2n ** 70n });
   if (t === "boolean") return fc.boolean();
   if (t === "null") return fc.constant(null);
   if (t === "undefined" || t === "void") return fc.constant(undefined);
+  if (t === "Uint8Array" || t === "Buffer") return fc.uint8Array({ maxLength: 32 });
+  if (/^[A-Z][\w.]*(<.*>)?$/.test(t))
+    return fc.oneof(
+      { weight: 2, arbitrary: fc.constant(undefined) },
+      {
+        weight: 1,
+        arbitrary: fc.anything({ maxDepth: 2, withNullPrototype: false, withBoxedValues: false }),
+      },
+    );
   // Not known: any plain value (JSON-like, with undefined, NaN and -0).
   return fc.anything({ maxDepth: 2, withNullPrototype: false, withBoxedValues: false });
+}
+
+/** The package's directory: the nearest one up from the module with a package.json. */
+function packageDir() {
+  let dir = dirname(file);
+  while (!existsSync(join(dir, "package.json")) && dirname(dir) !== dir) dir = dirname(dir);
+  return dir;
+}
+
+/** The value of a literal expression (strings, numbers, booleans, null, arrays and objects of them), or NONE. */
+const NONE = Symbol("none");
+function literal(n) {
+  if (ts.isParenthesizedExpression(n)) return literal(n.expression);
+  if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) return n.text;
+  if (ts.isNumericLiteral(n)) return Number(n.text);
+  if (ts.isPrefixUnaryExpression(n) && n.operator === ts.SyntaxKind.MinusToken) {
+    const v = literal(n.operand);
+    return typeof v === "number" ? -v : NONE;
+  }
+  if (n.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (n.kind === ts.SyntaxKind.FalseKeyword) return false;
+  if (n.kind === ts.SyntaxKind.NullKeyword) return null;
+  if (ts.isIdentifier(n) && n.text === "undefined") return undefined;
+  if (ts.isArrayLiteralExpression(n)) {
+    const out = n.elements.map(literal);
+    return out.includes(NONE) ? NONE : out;
+  }
+  if (ts.isObjectLiteralExpression(n)) {
+    const out = {};
+    for (const p of n.properties) {
+      if (!ts.isPropertyAssignment(p)) return NONE;
+      const key = ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : undefined;
+      const v = literal(p.initializer);
+      if (key === undefined || v === NONE) return NONE;
+      out[key] = v;
+    }
+    return out;
+  }
+  return NONE;
+}
+
+/**
+ * The package's own examples of calling `name`: the literal argument lists of calls to it (by
+ * itself or as a member, `x.name(...)`) in the pinned tarball's README code blocks and the
+ * JavaScript or TypeScript files under a test, spec or example folder or named so, and the
+ * `@example` blocks of the documentation comments in its other JavaScript and declaration files.
+ */
+function examples() {
+  const dir = packageDir();
+  const texts = [];
+  const walk = (d, depth) => {
+    for (const e of readdirSync(d)) {
+      if (e === "node_modules") continue;
+      const p = join(d, e);
+      if (statSync(p).isDirectory()) {
+        if (depth < 4) walk(p, depth + 1);
+        continue;
+      }
+      const rel = p.slice(dir.length + 1);
+      if (/^readme(\.\w+)?$/i.test(e)) {
+        for (const m of readFileSync(p, "utf8").matchAll(/```[\w-]*\n([\s\S]*?)```/g))
+          texts.push(m[1]);
+      } else if (
+        /\.(c|m)?[jt]s$/.test(e) &&
+        /(^|\/)(tests?|spec|__tests__|examples?)(\/|$)|\.(test|spec)\.|(^|\/)(test|example)s?\.[cm]?[jt]s$/i.test(
+          rel,
+        )
+      ) {
+        texts.push(readFileSync(p, "utf8"));
+      } else if (/\.(c|m)?[jt]s$/.test(e)) {
+        // The package's documentation comments: each `@example` block, to the next tag or the end
+        // of its comment, with the comment's leading `*` taken off.
+        for (const c of readFileSync(p, "utf8").matchAll(/\/\*\*([\s\S]*?)\*\//g))
+          for (const m of c[1].matchAll(/@example\b([\s\S]*?)(?=\n\s*\*\s*@\w|$)/g))
+            texts.push(
+              m[1]
+                .split("\n")
+                .map((l) => l.replace(/^\s*\* ?/, ""))
+                .join("\n")
+                .replace(/```[\w-]*/g, ""),
+            );
+      }
+    }
+  };
+  walk(dir, 0);
+  const found = new Map();
+  for (const text of texts) {
+    const sf = ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true);
+    const visit = (n) => {
+      if (ts.isCallExpression(n)) {
+        const callee = n.expression;
+        const called = ts.isIdentifier(callee)
+          ? callee.text
+          : ts.isPropertyAccessExpression(callee)
+            ? callee.name.text
+            : undefined;
+        if (called === name) {
+          const args = n.arguments.map(literal);
+          if (!args.includes(NONE) && args.length > 0) found.set(JSON.stringify(args), args);
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+  return [...found.values()];
+}
+
+/** An arbitrary that mutates a value a little: what the examples' neighborhood holds. */
+function mutated(value) {
+  if (typeof value === "string")
+    return fc.oneof(
+      fc.constant(value),
+      fc
+        .tuple(fc.nat(value.length), fc.string({ minLength: 1, maxLength: 1 }))
+        .map(([i, c]) => value.slice(0, i) + c + value.slice(i)),
+      fc.nat(Math.max(0, value.length - 1)).map((i) => value.slice(0, i) + value.slice(i + 1)),
+      fc
+        .tuple(fc.nat(Math.max(0, value.length - 1)), fc.string({ minLength: 1, maxLength: 1 }))
+        .map(([i, c]) => value.slice(0, i) + c + value.slice(i + 1)),
+      fc.nat(value.length).map((i) => value.slice(0, i)),
+    );
+  if (typeof value === "number")
+    return fc.oneof(
+      fc.constant(value),
+      fc.integer({ min: -3, max: 3 }).map((d) => value + d),
+      fc.constantFrom(value * 10, value / 10, -value, Math.trunc(value)),
+    );
+  if (Array.isArray(value)) return fc.tuple(...value.map(mutated));
+  return fc.constant(value);
+}
+
+/** A key that identifies a call's result for counting: two equal results give the same key. */
+function key(value) {
+  const seen = new WeakSet();
+  return JSON.stringify(value, (_, v) => {
+    if (typeof v === "bigint") return `${v}n`;
+    if (typeof v === "number" && !Number.isFinite(v)) return String(v);
+    if (v === undefined) return "[undefined]";
+    if (typeof v === "object" && v !== null) {
+      if (seen.has(v)) return "[cycle]";
+      seen.add(v);
+      if (v instanceof Map) return ["[Map]", ...v];
+      if (v instanceof Set) return ["[Set]", ...v];
+      if (ArrayBuffer.isView(v))
+        return ["[bytes]", ...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)];
+    }
+    return v;
+  });
 }
 
 /** The realm's built-in prototypes. */
@@ -178,30 +411,84 @@ const result = await (async () => {
     return { ok: false, why: `the emitted closure exports no function ${name}` };
   // With neither a header nor a declaration, as many parameters of unknown type as it declares.
   const params =
+    declared ??
     parameterTypes() ??
     Array.from({ length: b.length }, () => ({ type: "unknown", optional: false, rest: false }));
   const rest = params.at(-1)?.rest ?? false;
-  const args = fc.tuple(...params.map(parameter));
-  let counterexample;
-  const check = await fc.check(
-    fc.asyncProperty(args, async (xs) => {
-      const x = await outcome(a, xs, rest);
-      const y = await outcome(b, xs, rest);
-      const same =
-        "threw" in x
-          ? "threw" in y && x.threw === y.threw
-          : "value" in y && isDeepStrictEqual(x.value, y.value);
-      if (!same) counterexample = { args: xs, package: x, emitted: y };
-      return same;
-    }),
-    { numRuns: RUNS, seed: SEED },
-  );
-  if (check.failed)
+  /** One run of the property on `args`: whether the two agree, and how many calls exercise it. */
+  const property = async (args) => {
+    let counterexample;
+    const results = [];
+    const check = await fc.check(
+      fc.asyncProperty(args, async (xs) => {
+        const x = await outcome(a, xs, rest);
+        const y = await outcome(b, xs, rest);
+        const same =
+          "threw" in x
+            ? "threw" in y && x.threw === y.threw
+            : "value" in y && isDeepStrictEqual(x.value, y.value);
+        if (!same) counterexample = { args: xs, package: x, emitted: y };
+        else if (!("threw" in x)) results.push(key(x.value));
+        return same;
+      }),
+      { numRuns: RUNS, seed: SEED },
+    );
+    // The calls whose result is not the run's most frequent one.
+    const counts = new Map();
+    for (const k of results) counts.set(k, (counts.get(k) ?? 0) + 1);
+    const mode = Math.max(0, ...counts.values());
+    return { failed: check.failed, counterexample, exercised: results.length - mode };
+  };
+  const typedArgs = fc.tuple(...params.map(parameter));
+  const typed = await property(typedArgs);
+  if (typed.failed)
     return {
       ok: false,
       why: "computes otherwise",
-      counterexample: JSON.stringify(counterexample).slice(0, 300),
+      counterexample: JSON.stringify(typed.counterexample).slice(0, 300),
     };
-  return { ok: true, runs: RUNS, seed: SEED };
+  if (typed.exercised >= EXERCISED)
+    return { ok: true, runs: RUNS, seed: SEED, exercised: typed.exercised, typed: typed.exercised };
+  // Seeded from the package's own examples, of the function's arity, mixed with typed arguments.
+  const own = examples()
+    .filter((xs) => rest || xs.length <= params.length)
+    .map((xs) => (rest ? xs : [...xs, ...Array(params.length - xs.length).fill(undefined)]));
+  if (own.length === 0)
+    return {
+      ok: false,
+      why: `exercised by ${typed.exercised} of ${RUNS} calls (at least ${EXERCISED}), and the package has no examples to seed from`,
+      exercised: typed.exercised,
+      typed: typed.exercised,
+      examples: 0,
+    };
+  const seededArgs = fc.oneof(
+    { weight: 2, arbitrary: fc.constantFrom(...own) },
+    { weight: 3, arbitrary: fc.constantFrom(...own).chain((xs) => fc.tuple(...xs.map(mutated))) },
+    { weight: 1, arbitrary: typedArgs },
+  );
+  const seeded = await property(seededArgs);
+  if (seeded.failed)
+    return {
+      ok: false,
+      why: "computes otherwise (on the package's examples)",
+      counterexample: JSON.stringify(seeded.counterexample).slice(0, 300),
+    };
+  if (seeded.exercised < EXERCISED)
+    return {
+      ok: false,
+      why: `exercised by ${seeded.exercised} of ${RUNS} calls seeded from ${own.length} examples (typed: ${typed.exercised}; at least ${EXERCISED})`,
+      exercised: seeded.exercised,
+      typed: typed.exercised,
+      examples: own.length,
+    };
+  return {
+    ok: true,
+    runs: RUNS,
+    seed: SEED,
+    exercised: seeded.exercised,
+    typed: typed.exercised,
+    seeded: true,
+    examples: own.length,
+  };
 })();
 console.log(JSON.stringify(result));
