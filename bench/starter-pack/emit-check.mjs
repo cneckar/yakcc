@@ -276,7 +276,8 @@ for (const y of yields.packages) {
           widened = checked.widened ?? 0;
         }
         const bodyAny = anyInBody(typed) + widened;
-        // The declared parameters, for the generator: of the one signature, or of each overload.
+        // The declared parameters, for the generator: of the one signature, or of each overload;
+        // and the declared return, so a function it returns is called too.
         const paramsOf = (ps) =>
           ps.map((q) => ({ type: q.shape ?? q.type, optional: q.optional, rest: q.rest }));
         const params =
@@ -284,7 +285,10 @@ for (const y of yields.packages) {
             ? undefined
             : JSON.stringify(
                 surface.signature.overloads === undefined
-                  ? paramsOf(surface.signature.params)
+                  ? {
+                      params: paramsOf(surface.signature.params),
+                      returns: surface.signature.returnsShape ?? surface.signature.returns,
+                    }
                   : { overloads: surface.signature.overloads.map((o) => paramsOf(o.params)) },
               );
         const agrees = differential(file, declared, join(out, "a", "closure.ts"), params);

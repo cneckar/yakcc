@@ -8,6 +8,7 @@ import { graphIdentity, liftAtom } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
 import {
   NAMES_VERSION,
+  type RootName,
   namePackage,
   noRootReason,
   nodeBuiltin,
@@ -198,6 +199,74 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
     expect(camel?.closureSize).toBe(2);
     const compounder = names.find((n) => n.id === "createCompounder.js#createCompounder");
     expect(camel?.closureChars).toBeGreaterThan(compounder?.closureChars ?? 0);
+  });
+
+  it("an export under a test every CommonJS module passes is the module's export (ipaddr.js)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-guarded-exports-"));
+    const file = (name: string, guard: string, exported: string) =>
+      writeFileSync(
+        join(dir, name),
+        [
+          "const ipaddr = {};",
+          "ipaddr.isDot = function (s) { return s.indexOf('.') !== -1; };",
+          `if (${guard}) { ${exported} } else { this.ipaddr = ipaddr; }`,
+          "",
+        ].join("\n"),
+      );
+    file("a.js", "typeof module !== 'undefined' && module.exports", "module.exports = ipaddr;");
+    // A test CommonJS may fail, or a branch that does more than export, is not read as taken.
+    file("b.js", "typeof define === 'function'", "module.exports = ipaddr;");
+    file("c.js", "typeof module !== 'undefined'", "module.exports = ipaddr; ipaddr.x = 1;");
+    const names = namePackage(
+      dir,
+      ["a.js", "b.js", "c.js"].map((f) => join(dir, f)),
+      "ip@1.0.0",
+    );
+    expect(names.find((n) => n.id === "a.js#isDot")?.exported).toBe(true);
+    expect(names.find((n) => n.id === "b.js#isDot")?.exported).toBe(false);
+    expect(names.find((n) => n.id === "c.js#isDot")?.exported).toBe(false);
+  });
+
+  it("a definition exported under another name records it (querystringify, utf8)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-exported-as-"));
+    writeFileSync(
+      join(dir, "qs.js"),
+      [
+        "function querystring(q) { return q.split('&'); }",
+        "function helper(x) { return x; }",
+        "exports.parse = querystring;",
+        "exports.helper = helper;",
+        "",
+      ].join("\n"),
+    );
+    // utf8's shape, its parameter read: a module-level name bound to the exports.
+    writeFileSync(
+      join(dir, "u.js"),
+      [
+        "var root = typeof exports === 'undefined' ? {} : exports;",
+        "function utf8encode(s) { return unescape(encodeURIComponent(s)); }",
+        "root.encode = utf8encode;",
+        "",
+      ].join("\n"),
+    );
+    // Assigned again: not certainly the exports.
+    writeFileSync(
+      join(dir, "v.js"),
+      ["var root = exports;", "root = {};", "function f(s) { return s; }", "root.f = f;", ""].join(
+        "\n",
+      ),
+    );
+    const names = namePackage(
+      dir,
+      ["qs.js", "u.js", "v.js"].map((f) => join(dir, f)),
+      "q@1.0.0",
+    );
+    const byId = (id: string) => names.find((n) => n.id === id);
+    expect(byId("qs.js#querystring")).toMatchObject({ exported: true, exportedAs: ["parse"] });
+    expect(byId("qs.js#helper")?.exportedAs).toBeUndefined();
+    expect(byId("u.js#utf8encode")).toMatchObject({ exported: true, exportedAs: ["encode"] });
+    expect(byId("v.js#f")?.exported).toBe(false);
+    expect(renderName(byId("qs.js#querystring") as RootName)).toContain("(exported as parse)");
   });
 
   it("a chain of export assignments exports every name in it (date-fns's format)", () => {
