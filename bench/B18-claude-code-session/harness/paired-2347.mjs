@@ -1,11 +1,12 @@
-// #2347 B18 paired analysis: change (r2347a-c) vs control (r2347ctla-c), pooled.
+// #2347 B18 paired analysis: node b18pair2.mjs <armA prefix> <armB prefix> (r2347<p>{a,b,c}); defaults "" and "ctl".
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const dir = "/tmp/yk-c2/bench/B18-claude-code-session";
 const runs = (p) => ["a", "b", "c"].map((x) => `${dir}/results/claude-haiku-5-5.r2347${p}${x}.jsonl`);
 const job = (f) => JSON.parse(execFileSync("node", ["harness/job.mjs", f], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }));
 const rows = (f) => readFileSync(f, "utf8").trim().split("\n").map(JSON.parse);
-const arms = { change: runs(""), ctl: runs("ctl") };
+const [A = "", B = "ctl"] = process.argv.slice(2);
+const arms = { change: runs(A), ctl: runs(B) };
 const out = {};
 for (const [k, files] of Object.entries(arms)) {
   const js = files.map(job);
@@ -31,4 +32,4 @@ const pairs = out.change.rows.filter((r) => r.arm === "yakcc" && small.has(r.tas
 const ratio = (p) => mean(p.map((x) => x[0])) / mean(p.map((x) => x[1]));
 const br = []; for (let b = 0; b < 20000; b++) br.push(ratio(pairs.map(() => pairs[Math.floor(rnd() * pairs.length)])));
 const pass = (k) => out[k].rows.filter((r) => r.arm === "yakcc").reduce((s, r) => s + (r.pass ? 1 : 0), 0) + "/" + out[k].rows.filter((r) => r.arm === "yakcc").length;
-console.log(JSON.stringify({ S3: { change: out.change.perRun, changePooled: out.change.pooled, ctl: out.ctl.perRun, ctlPooled: out.ctl.pooled, pairedByTask: { mean: mean(d), ci95: [q(bs, 0.025), q(bs, 0.975)], perTask: Object.fromEntries(tasks.map((t, i) => [t, +d[i].toFixed(2)])) } }, H4: { smallTasks: [...small], pairs: pairs.length, costRatioChangeOverCtl: ratio(pairs), ci95: [q(br, 0.025), q(br, 0.975)] }, H1pass: { change: pass("change"), ctl: pass("ctl") } }, null, 1));
+console.log(JSON.stringify({ arms: { change: A || "(merged change)", ctl: B }, S3: { change: out.change.perRun, changePooled: out.change.pooled, ctl: out.ctl.perRun, ctlPooled: out.ctl.pooled, pairedByTask: { mean: mean(d), ci95: [q(bs, 0.025), q(bs, 0.975)], perTask: Object.fromEntries(tasks.map((t, i) => [t, +d[i].toFixed(2)])) } }, H4: { smallTasks: [...small], pairs: pairs.length, costRatioChangeOverCtl: ratio(pairs), ci95: [q(br, 0.025), q(br, 0.975)] }, H1pass: { change: pass("change"), ctl: pass("ctl") } }, null, 1));

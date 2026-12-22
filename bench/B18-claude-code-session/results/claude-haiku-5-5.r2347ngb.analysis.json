@@ -1,0 +1,373 @@
+{
+  "H1": {
+    "plain": 1,
+    "yakcc": 1,
+    "holds": true
+  },
+  "H2": {
+    "ratio": 0.8281441373941936,
+    "lo": 0.5004942052546076,
+    "hi": 1.4728788984249017,
+    "holds": true
+  },
+  "H3": {
+    "fetchedTargetLarge": 0.6666666666666666,
+    "holds": true
+  },
+  "H4": {
+    "smallCostRatio": 1.4695693190443972,
+    "holds": false
+  },
+  "mechanics": {
+    "mcpConnected": 39,
+    "hookFailures": 0,
+    "runs": 39,
+    "holds": true
+  },
+  "perTask": [
+    {
+      "task": "deep-copy",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.008469426666666667,
+        "lines": 130.33333333333334,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.01176562,
+        "lines": 962,
+        "fetchedTarget": 0.6666666666666666,
+        "shown": 1
+      }
+    },
+    {
+      "task": "sort-iso-timestamps",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.013025916666666665,
+        "lines": 145,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.012382426666666668,
+        "lines": 113,
+        "fetchedTarget": 0,
+        "shown": 1
+      }
+    },
+    {
+      "task": "canonical-emails",
+      "size": "medium",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.0037855633333333336,
+        "lines": 41.333333333333336,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.009426796666666666,
+        "lines": 99.66666666666667,
+        "fetchedTarget": 0.6666666666666666,
+        "shown": 1
+      }
+    },
+    {
+      "task": "apply-path-updates",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.006779080000000001,
+        "lines": 44.666666666666664,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.00900514,
+        "lines": 510.6666666666667,
+        "fetchedTarget": 0.6666666666666666,
+        "shown": 1
+      }
+    },
+    {
+      "task": "keep-valid-urls",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.006234766666666666,
+        "lines": 53.666666666666664,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.008741326666666667,
+        "lines": 211,
+        "fetchedTarget": 0.3333333333333333,
+        "shown": 1
+      }
+    },
+    {
+      "task": "best-compatible-version",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.028414356666666668,
+        "lines": 293.6666666666667,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.01316189,
+        "lines": 1886.3333333333333,
+        "fetchedTarget": 0.3333333333333333,
+        "shown": 1
+      }
+    },
+    {
+      "task": "name-based-uuid",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.008637920000000002,
+        "lines": 154.33333333333334,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.00901874,
+        "lines": 291,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    },
+    {
+      "task": "md5-hex",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.008423976666666666,
+        "lines": 118,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.00940225,
+        "lines": 194.33333333333334,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    },
+    {
+      "task": "spell-suggest",
+      "size": "medium",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.004584626666666667,
+        "lines": 40.333333333333336,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.011354686666666664,
+        "lines": 200.33333333333334,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    },
+    {
+      "task": "build-order",
+      "size": "small",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.004587973333333334,
+        "lines": 58,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.007309823333333333,
+        "lines": 136,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    },
+    {
+      "task": "iso-utc-string",
+      "size": "small",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.0033851266666666668,
+        "lines": 10.666666666666666,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.00520124,
+        "lines": 7,
+        "fetchedTarget": 0,
+        "shown": 1
+      }
+    },
+    {
+      "task": "base64-decode",
+      "size": "small",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.0057718000000000005,
+        "lines": 53.333333333333336,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.007688019999999999,
+        "lines": 153,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    },
+    {
+      "task": "range-within-range",
+      "size": "large",
+      "plain": {
+        "pass": 1,
+        "dollars": 0.04414456,
+        "lines": 313.6666666666667,
+        "fetchedTarget": 0,
+        "shown": 0
+      },
+      "yakcc": {
+        "pass": 1,
+        "dollars": 0.006654056666666667,
+        "lines": 1625,
+        "fetchedTarget": 1,
+        "shown": 1
+      }
+    }
+  ],
+  "northStars": {
+    "rows": 39,
+    "sessions": 39,
+    "events": 225,
+    "counts": {
+      "session.start": 39,
+      "prompt.cards": 39,
+      "fetch": 29,
+      "kept": 29,
+      "session.end": 39,
+      "gate.held": 13,
+      "search": 17,
+      "unmet": 6,
+      "none": 14
+    },
+    "metrics": {
+      "adopt.error-sessions": {
+        "num": 0,
+        "den": 39,
+        "value": 0
+      },
+      "adopt.error-calls": {
+        "num": 0,
+        "den": 46,
+        "value": 0
+      },
+      "cheaper.fetched-per-request": {
+        "num": 6,
+        "den": 17,
+        "value": 0.35294117647058826
+      },
+      "cheaper.kept-per-fetch": {
+        "num": 26,
+        "den": 29,
+        "value": 0.896551724137931
+      },
+      "cheaper.none-per-search": {
+        "num": 6,
+        "den": 17,
+        "value": 0.35294117647058826
+      },
+      "less-code.closure-decided": {
+        "num": 5856,
+        "den": 7,
+        "value": 836.5714285714286
+      },
+      "less-code.lines-under-none": {
+        "num": 586,
+        "den": 14,
+        "value": 41.857142857142854
+      },
+      "less-code.ambiguous-per-search": {
+        "num": 2,
+        "den": 17,
+        "value": 0.11764705882352941
+      },
+      "attack-surface.effects-over-allowed": {
+        "num": 0,
+        "den": 29,
+        "value": null,
+        "missing": "kept.effects"
+      },
+      "reuse.decided-per-search": {
+        "num": 7,
+        "den": 17,
+        "value": 0.4117647058823529
+      },
+      "reuse.fetched-per-session": {
+        "num": 29,
+        "den": 39,
+        "value": 0.7435897435897436
+      },
+      "reuse.kept-per-session": {
+        "num": 26,
+        "den": 39,
+        "value": 0.6666666666666666
+      },
+      "statement.examples-per-search": {
+        "num": 17,
+        "den": 17,
+        "value": 1
+      },
+      "statement.searches-per-request": {
+        "num": 17,
+        "den": 17,
+        "value": 1
+      },
+      "statement.refused-per-spec": {
+        "num": 0,
+        "den": 0,
+        "value": null
+      }
+    },
+    "codes": {
+      "noneReasons": {
+        "unknown": 14
+      },
+      "said": {},
+      "gateHeld": {
+        "not-searched": 13
+      },
+      "decisions": {
+        "none": 6,
+        "unverified": 2,
+        "ambiguous": 2,
+        "reuse": 7
+      },
+      "toolErrors": {}
+    }
+  }
+}
