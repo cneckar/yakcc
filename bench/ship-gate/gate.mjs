@@ -1274,13 +1274,15 @@ const README_EXAMPLES = [
     reuses: "pretty-ms@",
   },
   {
-    says: "parse a size like 1.5MB",
-    need: "Parse a human-readable byte size string like 1KB into a number of bytes.",
+    // Not "parse a size like 1.5MB": on the 105-root pack, bytes.parse, bytes() and @tkh44/bytes'
+    // parse all reproduce those examples, and the lookup rightly asks for one that tells them apart.
+    says: "compute a CRC-32 checksum",
+    need: "Compute the CRC-32 checksum of a string.",
     examples: [
-      { args: ["1KB"], returns: 1024 },
-      { args: ["1.5MB"], returns: 1572864 },
+      { args: ["hello"], returns: 907060870 },
+      { args: [""], returns: 0 },
     ],
-    reuses: "bytes@",
+    reuses: "@allex/crc32@",
   },
 ];
 
@@ -1617,17 +1619,37 @@ const STEPS = [
     part: 1,
     issue: 1871,
     needs: ["init"],
-    what: "A fresh local project has yakcc's own packages as roots, and module search finds one offline",
+    what: "A fresh local project has every admitted starter-pack root as a root, and module search finds one offline",
     async run() {
-      // Nothing is shaved yet: every root comes from the seed. The project is `--local`, so the
-      // commons is never asked.
-      const roots = yakcc(["roots"]);
-      const listed = roots.out
-        .split("\n")
-        .filter((l) => /^[0-9a-f]{12}\s.*\[@yakcc\//.test(l)).length;
-      if (roots.code !== 0 || listed === 0)
-        return { ok: false, detail: `yakcc roots: ${tail(roots.out, 1)}` };
-      const q = yakcc(["query", "canonical bytes of a JSON value", "--roots"], {
+      // Nothing is shaved yet: every root comes from the seed, which since the seed switch is the
+      // starter pack (the steward, #1667 12-22 13:40), not yakcc's own packages. The project is
+      // `--local`, so the commons is never asked.
+      // Every admitted root, exported or not (`--all`), by its key: the package and the id in it.
+      const roots = yakcc(["roots", "--all", "--json"]);
+      const admitted = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+      ).roots;
+      let rows;
+      try {
+        rows = JSON.parse(roots.stdout);
+      } catch {
+        return { ok: false, detail: `yakcc roots --all --json: ${tail(roots.out, 2)}` };
+      }
+      const have = new Set(rows.map((r) => `${r.pkg}|${r.id}`));
+      const absent = admitted.filter((a) => {
+        const name = a.package.slice(0, a.package.lastIndexOf("@"));
+        return !have.has(`${a.package}|${a.root.slice(name.length + 1)}`);
+      });
+      const listed = rows.length;
+      if (roots.code !== 0 || absent.length > 0)
+        return {
+          ok: false,
+          detail: `${absent.length} of ${admitted.length} admitted roots not in the catalog: ${absent
+            .slice(0, 3)
+            .map((a) => a.root)
+            .join(", ")}`,
+        };
+      const q = yakcc(["query", "format a number of bytes as a human-readable string", "--roots"], {
         timeout: 300_000,
       });
       const hit = q.out.split("\n").find((l) => /\b[0-9a-f]{12,64}\b/.test(l)) ?? "";
