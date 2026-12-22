@@ -811,6 +811,17 @@ function chosen<T extends { graph: DucGraph }>(impls: readonly T[]): T | undefin
  * `<pkg>/<file>#<name>` (`bcryptjs@2.4.3/dist/bcrypt.js#compareSync`, the package with or without
  * its version), names the definition's atom in that module (#1958).
  */
+/** The contract a root catalog record names as the root's own (#2437), if it names one. */
+function recordContract(record: string | undefined): string | undefined {
+  if (record === undefined) return undefined;
+  try {
+    const c = (JSON.parse(record) as { contract?: unknown }).contract;
+    return typeof c === "string" && /^[0-9a-f]{64}$/.test(c) ? c : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function resolveGraphRoot(
   registry: RegistryView,
   text: string,
@@ -826,7 +837,24 @@ export async function resolveGraphRoot(
     if (pkgs.size > 1)
       throw new Error(`${text} names roots in ${pkgs.size} versions of the package`);
     const row = rows[0] as (typeof rows)[number];
-    // The contracts this root implements, first in order. By the root's index where the registry
+    // The root's own contract, as its catalog record names it (#2437): the same whatever else the
+    // registry stores for its graph root (another package's contract for the same graph, a stated
+    // one), so the emitted bytes are the root's alone.
+    const own = recordContract(row.record);
+    if (
+      own !== undefined &&
+      (registry.findDucImplementationsByRoot
+        ? (await registry.findDucImplementationsByRoot(row.graphRoot as string)).some(
+            (r) => r.specHash === own,
+          )
+        : (await registry.listDucImplementations(own)).includes(row.graphRoot as string))
+    )
+      return {
+        specHash: own,
+        graphRoot: row.graphRoot as string,
+        module: `${row.pkg}/${row.file}`,
+      };
+    // A record from before (#2437): the contracts this root implements, first in order. By the root's index where the registry
     // has one: walking every contract read ~27,600 of them per call, about 25 s on the seed (#2346).
     const specs: string[] = registry.findDucImplementationsByRoot
       ? (await registry.findDucImplementationsByRoot(row.graphRoot as string))
