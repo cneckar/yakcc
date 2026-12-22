@@ -29,6 +29,7 @@
  */
 import { codeLines } from "./code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "./prompt-context.js";
+import { searchCall } from "./search-call.js";
 
 /** The first words of the gate's denial; it counts its own denials by them. */
 export const REUSE_GATE_MARKER = "yakcc reuse gate";
@@ -175,12 +176,12 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   if (saidNone)
     return [
       `${REUSE_GATE_MARKER}: a NONE needs a search by need-spec first. The shown modules were found from the words of the request, not its behavior.`,
-      "Call yakcc_lookup({ need, examples }) with example calls of the part a module would do; it runs the library's candidates on them and names the one to use, or says none does. Then use that module, or write the code.",
+      `Call ${searchCall()} with example calls of the part a module would do; it runs the library's candidates on them and names the one to use, or says none does. Then use that module, or write the code.`,
     ].join(" ");
   return [
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
     'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>", append: "<your code that calls it>" }) writes the whole module into the file, every file it needs included and no imports, then your code: the file is complete.',
-    "If none of the shown modules does it, or you cannot tell, call yakcc_lookup({ need, examples }) once with example calls from the task: it runs the candidates and names the one to use.",
+    `If none of the shown modules does exactly what is asked, or you cannot tell, call ${searchCall()} once with example calls from the task: it runs the candidates and names the one to use.`,
     `If it decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
   ].join(" ");
 }

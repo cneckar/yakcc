@@ -1,0 +1,170 @@
+{
+ "card-merged": {
+  "arms": {
+   "change": "card",
+   "ctl": "merged"
+  },
+  "S3": {
+   "change": [
+    0.7333333333333333,
+    0.6333333333333333,
+    0.7
+   ],
+   "changePooled": 0.6888888888888888,
+   "ctl": [
+    0.6,
+    0.5333333333333333,
+    0.5666666666666667
+   ],
+   "ctlPooled": 0.5666666666666667,
+   "pairedByTask": {
+    "mean": 0.12222222222222223,
+    "ci95": [
+     -0.07777777777777778,
+     0.33333333333333337
+    ],
+    "perTask": {
+     "range-within-range": 0,
+     "best-compatible-version": 0.56,
+     "apply-path-updates": 0,
+     "deep-copy": -0.22,
+     "sort-iso-timestamps": 0.11,
+     "canonical-emails": 0.56,
+     "keep-valid-urls": -0.44,
+     "name-based-uuid": 0,
+     "md5-hex": 0,
+     "spell-suggest": 0.67
+    }
+   }
+  },
+  "H4": {
+   "smallTasks": [
+    "build-order",
+    "iso-utc-string",
+    "base64-decode"
+   ],
+   "pairs": 27,
+   "costRatioChangeOverCtl": 0.9790501720927441,
+   "ci95": [
+    0.8727450548472737,
+    1.1124434632570463
+   ]
+  },
+  "H1pass": {
+   "change": "117/117",
+   "ctl": "117/117"
+  }
+ },
+ "card-change": {
+  "arms": {
+   "change": "card",
+   "ctl": ""
+  },
+  "S3": {
+   "change": [
+    0.7333333333333333,
+    0.6333333333333333,
+    0.7
+   ],
+   "changePooled": 0.6888888888888888,
+   "ctl": [
+    0.7,
+    0.6,
+    0.5666666666666667
+   ],
+   "ctlPooled": 0.6222222222222221,
+   "pairedByTask": {
+    "mean": 0.06666666666666668,
+    "ci95": [
+     -0.06666666666666665,
+     0.2111111111111111
+    ],
+    "perTask": {
+     "range-within-range": 0,
+     "best-compatible-version": 0.22,
+     "apply-path-updates": 0.22,
+     "deep-copy": -0.22,
+     "sort-iso-timestamps": -0.11,
+     "canonical-emails": 0.56,
+     "keep-valid-urls": -0.22,
+     "name-based-uuid": 0,
+     "md5-hex": 0,
+     "spell-suggest": 0.22
+    }
+   }
+  },
+  "H4": {
+   "smallTasks": [
+    "build-order",
+    "iso-utc-string",
+    "base64-decode"
+   ],
+   "pairs": 27,
+   "costRatioChangeOverCtl": 1.084455181309671,
+   "ci95": [
+    0.9804745958586607,
+    1.192153852616506
+   ]
+  },
+  "H1pass": {
+   "change": "117/117",
+   "ctl": "117/117"
+  }
+ },
+ "merged-change": {
+  "arms": {
+   "change": "merged",
+   "ctl": ""
+  },
+  "S3": {
+   "change": [
+    0.6,
+    0.5333333333333333,
+    0.5666666666666667
+   ],
+   "changePooled": 0.5666666666666667,
+   "ctl": [
+    0.7,
+    0.6,
+    0.5666666666666667
+   ],
+   "ctlPooled": 0.6222222222222221,
+   "pairedByTask": {
+    "mean": -0.05555555555555556,
+    "ci95": [
+     -0.18888888888888888,
+     0.06666666666666667
+    ],
+    "perTask": {
+     "range-within-range": 0,
+     "best-compatible-version": -0.33,
+     "deep-copy": 0,
+     "apply-path-updates": 0.22,
+     "sort-iso-timestamps": -0.22,
+     "canonical-emails": 0,
+     "keep-valid-urls": 0.22,
+     "name-based-uuid": 0,
+     "md5-hex": 0,
+     "spell-suggest": -0.44
+    }
+   }
+  },
+  "H4": {
+   "smallTasks": [
+    "build-order",
+    "iso-utc-string",
+    "base64-decode"
+   ],
+   "pairs": 27,
+   "costRatioChangeOverCtl": 1.1076604776970942,
+   "ci95": [
+    0.9928381290280833,
+    1.2329280913721588
+   ]
+  },
+  "H1pass": {
+   "change": "117/117",
+   "ctl": "117/117"
+  }
+ }
+}

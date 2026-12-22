@@ -94,6 +94,12 @@ type Kind = "made" | "fn" | "other";
 interface Scope {
   readonly declared: ReadonlyMap<string, ReadonlySet<Kind>>;
   readonly assigned: ReadonlySet<string>;
+  /**
+   * Names whose value leaves the code's own member reads and writes (#2348): passed to a function,
+   * aliased, stored, returned, thrown or spread. Such an object may be frozen (`Object.freeze(o)`,
+   * or a helper that freezes), so a write to its member is not shown to be the same in both modes.
+   */
+  readonly escaped: ReadonlySet<string>;
 }
 
 const isScope = (n: ts.Node): boolean =>
@@ -153,15 +159,104 @@ function scopeOf(node: ts.Node): Scope {
     ts.forEachChild(n, writes);
   };
   writes(node);
-  return { declared, assigned };
+  const escaped = new Set<string>();
+  // Returned: out only after this call's own writes, unless a function inside keeps it (#2348).
+  const returned = new Set<string>();
+  const inner = new Set<string>();
+  const uses = (n: ts.Node, nested: boolean): void => {
+    if (ts.isIdentifier(n) && declared.has(n.text)) {
+      if (nested) inner.add(n.text);
+      if (!nested && inReturn(n, node)) returned.add(n.text);
+      else if (escapes(n)) escaped.add(n.text);
+    }
+    ts.forEachChild(n, (c) => uses(c, nested || (c !== node && isScope(c))));
+  };
+  uses(node, false);
+  for (const name of returned) if (inner.has(name)) escaped.add(name);
+  return { declared, assigned, escaped };
 }
 
-/** A name's kind in a scope that declares it: made or a function only if every declaration is. */
-function kindIn(scope: Scope, name: string): Kind | undefined {
+/**
+ * Whether a reference is part of what its scope returns (`return o`, `return { email, answer }`, an
+ * arrow's expression body): it leaves only when the call ends, after the call's own writes.
+ */
+function inReturn(id: ts.Node, scope: ts.Node): boolean {
+  for (let a: ts.Node | undefined = id; a !== undefined && a !== scope; a = a.parent) {
+    const up: ts.Node | undefined = a.parent;
+    if (up === undefined) return false;
+    if (ts.isReturnStatement(up) && up.expression === a) return true;
+    if (ts.isArrowFunction(up) && up.body === a && up === scope) return true;
+    if (isScope(up) && up !== scope) return false;
+  }
+  return false;
+}
+
+/**
+ * Whether this reference lets its value out: anything but a declaration, the object of a member
+ * read or write, the target of an assignment, `typeof`, a comparison, `instanceof`, the right of
+ * `in`, or a test. Conservative: a name an inner scope declares again counts as the outer's.
+ */
+function escapes(id: ts.Identifier): boolean {
+  const p = id.parent;
+  if (p === undefined) return false;
+  if (
+    (ts.isVariableDeclaration(p) ||
+      ts.isBindingElement(p) ||
+      ts.isParameter(p) ||
+      ts.isFunctionDeclaration(p) ||
+      ts.isFunctionExpression(p) ||
+      ts.isClassDeclaration(p) ||
+      ts.isClassExpression(p)) &&
+    p.name === id
+  )
+    return false;
+  if ((ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === id)
+    return false;
+  // A name of a member, a key, a label: not a reference.
+  if (ts.isPropertyAccessExpression(p) && p.name === id) return false;
+  if ((ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p)) && p.name === id) return false;
+  if (ts.isTypeOfExpression(p)) return false;
+  if (ts.isBinaryExpression(p)) {
+    const op = p.operatorToken.kind;
+    if (op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment && p.left === id)
+      return false;
+    if (
+      op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+      op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+      op === ts.SyntaxKind.EqualsEqualsToken ||
+      op === ts.SyntaxKind.ExclamationEqualsToken ||
+      op === ts.SyntaxKind.InstanceOfKeyword ||
+      (op === ts.SyntaxKind.InKeyword && p.right === id)
+    )
+      return false;
+  }
+  if ((ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) && p.operand === id)
+    return false;
+  if ((ts.isIfStatement(p) || ts.isWhileStatement(p) || ts.isDoStatement(p)) && p.expression === id)
+    return false;
+  if (ts.isConditionalExpression(p) && p.condition === id) return false;
+  return true;
+}
+
+/**
+ * A name's kind in a scope that declares it: made or a function only if every declaration is. Where
+ * the code can freeze (`freezes`), an object it made counts only if it never escapes (#2348).
+ */
+function kindIn(scope: Scope, name: string, freezes = true): Kind | undefined {
   const kinds = scope.declared.get(name);
   if (kinds === undefined) return undefined;
   if (scope.assigned.has(name) || kinds.size !== 1) return "other";
-  return [...kinds][0];
+  const kind = [...kinds][0];
+  return kind === "made" && freezes && scope.escaped.has(name) ? "other" : kind;
+}
+
+/**
+ * Whether a text can freeze an object: it names `freeze`, `seal` or `preventExtensions` (#2348). The
+ * steward's rule: "never frozen by the module", checked from its own source. Where nothing can, a
+ * made object is writable wherever it goes; where something can, only one that never escapes is.
+ */
+function canFreeze(text: string): boolean {
+  return /\b(?:freeze|seal|preventExtensions)\b/.test(text);
 }
 
 /** The module an atom stands in: its top level's bindings, for an atom that is a piece of it. */
@@ -172,6 +267,8 @@ export interface SloppyContext {
   readonly made: ReadonlySet<string>;
   /** Its top-level names bound to a function, never rebound. */
   readonly functions: ReadonlySet<string>;
+  /** Whether the module's text can freeze an object (#2348). */
+  readonly freezes?: boolean;
 }
 
 /** Every name a text declares, at any depth. */
@@ -208,14 +305,15 @@ export function sloppyContextOf(moduleText: string): SloppyContext {
     ts.ScriptKind.JS,
   );
   const top = scopeOf(sf);
+  const freezes = canFreeze(moduleText);
   const made = new Set<string>();
   const functions = new Set<string>();
   for (const name of top.declared.keys()) {
-    const k = kindIn(top, name);
+    const k = kindIn(top, name, freezes);
     if (k === "made") made.add(name);
     if (k === "fn") functions.add(name);
   }
-  return { names: allDeclared(sf), made, functions };
+  return { names: allDeclared(sf), made, functions, freezes };
 }
 
 /**
@@ -284,6 +382,7 @@ export function sloppyReason(
     context instanceof Set
       ? { names: context, made: new Set(), functions: new Set() }
       : (context as SloppyContext);
+  const freezes = ctx.freezes === true || canFreeze(source);
   // Every name the atom or its module declares anywhere: an assignment to any other is to an
   // undeclared name. Shadowing aside, this errs towards calling a write declared.
   // CommonJS's wrapper declares the module's `exports`, `module`, `require`, `__filename` and
@@ -302,7 +401,7 @@ export function sloppyReason(
   const kindAt = (name: string, at: ts.Node): Kind | undefined => {
     for (let a: ts.Node | undefined = at; a !== undefined; a = a.parent)
       if (isScope(a)) {
-        const k = kindIn(scope(a), name);
+        const k = kindIn(scope(a), name, freezes);
         if (k !== undefined) return k;
       }
     if (name === "exports" || name === "module") return "made";

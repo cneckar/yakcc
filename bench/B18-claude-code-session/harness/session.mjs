@@ -100,6 +100,17 @@ export function setupProject({ dir, arm, shim, registry, moduleIndexCache }) {
     { cwd: dir, stdio: "ignore" },
   );
   copyFileSync(registry, join(dir, ".yakcc", "registry.sqlite"));
+  // B18_RULES=<file> (#2347): a control on the same build with other rules, as B16_RULES. The
+  // prompt init installed is replaced by this file, as init writes it (HTML comments out, no run of
+  // blank lines). YAKCC_MCP_TOOLS reaches the MCP server through the environment.
+  if (process.env.B18_RULES)
+    writeFileSync(
+      join(dir, ".yakcc", "discovery-prompt.md"),
+      `${readFileSync(process.env.B18_RULES, "utf8")
+        .replace(/<!--[\s\S]*?-->/g, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim()}\n`,
+    );
   if (moduleIndexCache && existsSync(moduleIndexCache))
     copyFileSync(moduleIndexCache, join(dir, ".yakcc", "module-index.cache.json"));
   // The installed commands, as init wrote them, with `yakcc` resolved to the shim.

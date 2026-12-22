@@ -40,9 +40,30 @@ describe("contextForPrompt (#1705)", () => {
     expect(text).toMatch(/its fetch line writes the whole module into your file/);
     // A write before the lookup is held (DEC-HOOK-REUSE-GATE-001), so the card says so rather
     // than inviting one (#1854 H4: a held write is a wasted turn).
-    expect(text).toMatch(/call yakcc_lookup\(\{ need, examples \}\) once before writing/);
+    expect(text).toMatch(/first call yakcc_lookup\(\{ need, examples \}\) once;/);
     expect(text).toContain("the edit hook holds a write made before it.");
     expect(text).not.toMatch(/with Edit/);
+    // #2347, 12-22: the cards were found by words, and a near one is not a pick. Without these
+    // two clauses B18 sessions fetched semver's satisfies for a maxSatisfying task unsearched.
+    expect(text).toContain("These were found from your request's words.");
+    expect(text).toContain("Use one that does exactly what is asked");
+    expect(text).toContain("If none does, or you cannot tell, do not write the code yet");
+  });
+
+  it("names the search the server serves: yakcc_find_modules on the legacy surface (#2347)", async () => {
+    const before = process.env.YAKCC_MCP_TOOLS;
+    process.env.YAKCC_MCP_TOOLS = "legacy";
+    try {
+      const text = await contextForPrompt({
+        prompt: "Write a function that returns the md5 hex digest of a string",
+        search: async () => [cand(1)],
+      });
+      expect(text).toContain("yakcc_find_modules({ spec: { need, examples } })");
+      expect(text).not.toContain("yakcc_lookup");
+    } finally {
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_MCP_TOOLS");
+      else process.env.YAKCC_MCP_TOOLS = before;
+    }
   });
 
   it("adds nothing without a registry, for a short reply, with no candidates, or when search fails", async () => {
@@ -98,7 +119,10 @@ describe("contextForPrompt (#1705)", () => {
         "licence: MIT",
       ].join("\n"),
     };
-    const other = (n: number) => ({ id: `pkg/m.js#f${n}@1`, module: `pkg › f${n}(x)\n${"Words. ".repeat(80)}` });
+    const other = (n: number) => ({
+      id: `pkg/m.js#f${n}@1`,
+      module: `pkg › f${n}(x)\n${"Words. ".repeat(80)}`,
+    });
     const text = (await contextForPrompt({
       prompt: "Write a function that checks a German tax identification number",
       search: async () => [taxId, other(2), other(3)],
