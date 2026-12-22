@@ -196,14 +196,17 @@ if (moved.length > 0) {
   for (const m of moved) console.error(`the prune changed the emit of ${m}`);
   process.exit(1);
 }
-// The lock's file hash is the emitter's output at admission: a later emitter can write other bytes
-// for the same graph (the graph is checked above). Said, not refused.
-roots.forEach((r, i) => {
-  if (after[i] !== r.lock.sha256)
-    console.log(
-      `note: ${r.root} emits ${after[i].slice(0, 12)}, admitted as ${r.lock.sha256.slice(0, 12)} (same graph)`,
+// The lock's file hash is of bytes any registry holding the root writes: the emitted header says
+// only what the root's content determines (the steward's ruling of 10:35 UTC 12-22). A root the
+// seed emits otherwise is refused, not noted.
+const differ = roots.filter((r, i) => after[i] !== r.lock.sha256);
+if (differ.length > 0) {
+  for (const r of differ)
+    console.error(
+      `${r.root} emits ${after[roots.indexOf(r)].slice(0, 12)}, locked as ${r.lock.sha256.slice(0, 12)}`,
     );
-});
+  process.exit(1);
+}
 
 mkdirSync(dirname(resolve(out)), { recursive: true });
 copyFileSync(registry, out);
