@@ -2843,6 +2843,56 @@ const STEPS = [
     },
   },
   {
+    id: "emit-empty-if-body",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` and `yakcc emit` of a JavaScript function with an empty `if` body (`if (c);`, csv-parse's, acorn's, rollup's built files): valid JavaScript that TypeScript's own rule refuses is stored, and the emitted root keeps the condition's effects and returns what the package's does",
+    async run() {
+      const dir = join(project, "src-emptyif");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "emptyif", version: "1.0.0", main: "index.js" }),
+      );
+      writeFileSync(
+        join(dir, "index.js"),
+        [
+          "function skip(xs) {",
+          "  var i = 0, seen = 0;",
+          "  while (i < xs.length && xs[i++] === ' ') if (++seen > 100);",
+          "  if (i > 0); else return -1;",
+          "  return seen;",
+          "}",
+          "exports.skip = skip;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-emptyif", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "emptyif@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = rows.find((r) => r.id === "index.js#skip")?.graphRoot;
+      if (!root) return { ok: false, detail: "no root index.js#skip" };
+      const out = join(project, "out-emptyif");
+      const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.skip("  ab"), m.skip(""));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "2 -1",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-nested-var-read",
     part: 2,
     issue: 2128,
