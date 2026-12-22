@@ -118,3 +118,24 @@ test("a change to the shave's statement records runs the CLI's catalog test", ()
   assert.ok(got.includes("packages/cli/src/commands/package-catalog.test.ts"));
   assert.ok(got.includes("packages/cli/src/commands/emit-keys.test.ts"));
 });
+
+test("a change to the lift runs the backends' corpus, the forms it lifts and the round trip", () => {
+  const { selected } = selectTests(new Set(["packages/duc/src/lift.ts"]), {
+    testsOf: () => [],
+    exists: () => true,
+  });
+  const got = [...selected.values()].flatMap((t) => [...t]);
+  for (const t of [
+    "packages/duc/src/function-forms.test.ts",
+    "packages/duc/src/corpus-lowering.test.ts",
+    "packages/compile/src/emit-roundtrip.test.ts",
+  ])
+    assert.ok(got.includes(t), t);
+  // An emitter's change does not pay for them.
+  const emit = selectTests(new Set(["packages/duc/src/emit-ts.ts"]), {
+    testsOf: () => [],
+    exists: () => true,
+  });
+  const emitted = [...emit.selected.values()].flatMap((t) => [...t]);
+  assert.ok(!emitted.includes("packages/duc/src/corpus-lowering.test.ts"));
+});
