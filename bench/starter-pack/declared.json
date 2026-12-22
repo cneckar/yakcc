@@ -1,0 +1,3839 @@
+{
+  "overall": {
+    "packages": 109,
+    "withDeclarations": 83,
+    "declared": 366,
+    "stoppedAt": {
+      "no pure root: not a top-level declaration": 124,
+      "no pure root: impure": 162,
+      "catalog": 5,
+      "emit": 3,
+      "imports": 0,
+      "strict": 11,
+      "surface: declared any": 5,
+      "surface: overloaded": 14,
+      "surface: the lookup missed it": 0,
+      "surface: fails its declaration": 12,
+      "surface: other": 1,
+      "exercise": 18,
+      "admitted": 11
+    },
+    "impure": {
+      "reads the host global crypto": 6,
+      "reads the host global Buffer": 8,
+      "reads Date (nondeterministic)": 8,
+      "reads V7Generator, a binding its module reassigns": 2,
+      "reads rng_js_1, a binding its module reassigns": 1,
+      "reads nativeSource, a binding its module reassigns": 1,
+      "reads the host global process": 42,
+      "reads _Cron_timeZone, a binding its module reassigns": 1,
+      "requires child_process": 2,
+      "requires events": 3,
+      "reads activeLogger, a binding its module reassigns": 1,
+      "reads globalRunCoordinator, a binding its module reassigns": 1,
+      "reads the host global setTimeout": 3,
+      "requires url": 1,
+      "requires stream": 1,
+      "reads the host global console": 3,
+      "reads ParseOptions, a binding its module reassigns": 1,
+      "reads State, a binding its module reassigns": 1,
+      "reads group, a binding its module reassigns": 1,
+      "reads _a, a binding its module reassigns": 51,
+      "reads wasmJson$i, a binding its module reassigns": 1,
+      "reads polyBuffer, a binding its module reassigns": 1,
+      "reads encoder, a binding its module reassigns": 1,
+      "requires node:buffer": 4,
+      "reads the host global atob": 1,
+      "reads the host global btoa": 1,
+      "requires crypto": 1,
+      "requires elysia": 1,
+      "reads the host global TextDecoder": 4,
+      "reads the host global TextEncoder": 4,
+      "reads Math.random (nondeterministic)": 3,
+      "reads Function (dynamic-code)": 1,
+      "requires glob": 1
+    },
+    "helperRoots": 569
+  },
+  "packages": [
+    {
+      "package": "react-email-validator@1.0.2",
+      "pure": false,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "email-validator@2.0.4",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#validate"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#validate_async"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "node-email-validation@1.0.4",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "all-good-emails@0.0.5",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default", "../src/index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["all-good-emails/src/index.js#valid"],
+          "stage": "exercise"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "uuid@14.0.3",
+      "pure": true,
+      "source": "bundled",
+      "declared": 12,
+      "functions": [
+        {
+          "exported": ["index.d.ts#parse"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration",
+          "why": "pure, not a catalog root"
+        },
+        {
+          "exported": ["index.d.ts#stringify"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration",
+          "why": "pure, not a catalog root"
+        },
+        {
+          "exported": ["index.d.ts#v1"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global crypto"
+        },
+        {
+          "exported": ["index.d.ts#v1ToV6"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration",
+          "why": "pure, not a catalog root"
+        },
+        {
+          "exported": ["index.d.ts#v3"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer"
+        },
+        {
+          "exported": ["index.d.ts#v4"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global crypto"
+        },
+        {
+          "exported": ["index.d.ts#v5"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer"
+        },
+        {
+          "exported": ["index.d.ts#v6"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global crypto"
+        },
+        {
+          "exported": ["index.d.ts#v6ToV1"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration",
+          "why": "pure, not a catalog root"
+        },
+        {
+          "exported": ["index.d.ts#v7"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Date (nondeterministic)"
+        },
+        {
+          "exported": ["index.d.ts#validate"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration",
+          "why": "pure, not a catalog root"
+        },
+        {
+          "exported": ["index.d.ts#version"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration",
+          "why": "pure, not a catalog root"
+        }
+      ],
+      "helpers": 7
+    },
+    {
+      "package": "uuid-validate@0.0.3",
+      "pure": false,
+      "source": "@types@0.0.3",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#version"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "uuidv7@1.2.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 4,
+      "functions": [
+        {
+          "exported": ["index.d.ts#uuidv7"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["uuidv7/dist/index.cjs#uuidv7"],
+          "stage": "strict"
+        },
+        {
+          "exported": ["index.d.ts#uuidv7obj"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads V7Generator, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#uuidv4"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["uuidv7/dist/index.cjs#uuidv4"],
+          "stage": "strict"
+        },
+        {
+          "exported": ["index.d.ts#uuidv4obj"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads V7Generator, a binding its module reassigns"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "react-native-uuid@3.0.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 15,
+      "functions": [
+        {
+          "exported": ["index.d.ts#parse", "index.native.d.ts#parse", "../esm/index.d.ts#parse"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["react-native-uuid/dist/cjs/parse.js#parse"],
+          "stage": "exercise"
+        },
+        {
+          "exported": [
+            "index.d.ts#stringify",
+            "index.native.d.ts#stringify",
+            "../esm/index.d.ts#stringify"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["react-native-uuid/dist/cjs/stringify.js#stringify"],
+          "stage": "exercise"
+        },
+        {
+          "exported": [
+            "index.d.ts#unparse",
+            "index.native.d.ts#unparse",
+            "../esm/index.d.ts#unparse"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["react-native-uuid/dist/cjs/unparse.js#unparse"],
+          "stage": "exercise"
+        },
+        {
+          "exported": [
+            "index.d.ts#validate",
+            "index.native.d.ts#validate",
+            "../esm/index.d.ts#validate"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["react-native-uuid/dist/cjs/validate.js#validate"],
+          "stage": "exercise"
+        },
+        {
+          "exported": [
+            "index.d.ts#version",
+            "index.native.d.ts#version",
+            "../esm/index.d.ts#version"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["react-native-uuid/dist/cjs/version.js#version"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.ts#rng", "index.native.d.ts#rng", "../esm/index.d.ts#rng"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global crypto"
+        },
+        {
+          "exported": [
+            "index.d.ts#randomSource",
+            "index.native.d.ts#randomSource",
+            "../esm/index.d.ts#randomSource"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global crypto"
+        },
+        {
+          "exported": ["index.d.ts#v1", "index.native.d.ts#v1", "../esm/index.d.ts#v1"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads rng_js_1, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#v3", "index.native.d.ts#v3", "../esm/index.d.ts#v3"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#v4", "index.native.d.ts#v4", "../esm/index.d.ts#v4"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global crypto"
+        },
+        {
+          "exported": ["index.d.ts#v5", "index.native.d.ts#v5", "../esm/index.d.ts#v5"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#v6", "index.native.d.ts#v6", "../esm/index.d.ts#v6"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads nativeSource, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#v7", "index.native.d.ts#v7", "../esm/index.d.ts#v7"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Date (nondeterministic)"
+        },
+        {
+          "exported": ["index.d.ts#v1ToV6", "index.native.d.ts#v1ToV6", "../esm/index.d.ts#v1ToV6"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": ["react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": ["index.d.ts#v6ToV1", "index.native.d.ts#v6ToV1", "../esm/index.d.ts#v6ToV1"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": ["react-native-uuid/dist/cjs/v6ToV1.js#v6ToV1"],
+          "stage": "surface: overloaded"
+        }
+      ],
+      "helpers": 10
+    },
+    {
+      "package": "ip@2.0.1",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "address@2.0.3",
+      "pure": true,
+      "source": "bundled",
+      "declared": 7,
+      "functions": [
+        {
+          "exported": [
+            "index.d.ts#default",
+            "index.d.ts#address",
+            "../esm/index.d.ts#default",
+            "../esm/index.d.ts#address"
+          ],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#getInterfaceAddress", "../esm/index.d.ts#getInterfaceAddress"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": ["address/dist/commonjs/address.js#getInterfaceAddress"],
+          "stage": "catalog"
+        },
+        {
+          "exported": ["index.d.ts#ip", "../esm/index.d.ts#ip"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["address/dist/commonjs/address.js#ip"],
+          "stage": "catalog"
+        },
+        {
+          "exported": ["index.d.ts#ipv6", "../esm/index.d.ts#ipv6"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["address/dist/commonjs/address.js#ipv6"],
+          "stage": "catalog"
+        },
+        {
+          "exported": [
+            "index.d.ts#mac",
+            "promises.d.ts#mac",
+            "../esm/index.d.ts#mac",
+            "../esm/promises.d.ts#mac"
+          ],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": [
+            "index.d.ts#dns",
+            "promises.d.ts#dns",
+            "../esm/index.d.ts#dns",
+            "../esm/promises.d.ts#dns"
+          ],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": ["address/dist/commonjs/address.js#dns"],
+          "stage": "catalog"
+        },
+        {
+          "exported": ["promises.d.ts#address", "../esm/promises.d.ts#address"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        }
+      ],
+      "helpers": 8
+    },
+    {
+      "package": "ipaddr.js@2.5.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 7,
+      "functions": [
+        {
+          "exported": ["ipaddr.d.ts#fromByteArray"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["ipaddr.d.ts#isValid"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["ipaddr.d.ts#isValidCIDR"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["ipaddr.d.ts#parse"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["ipaddr.d.ts#parseCIDR"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["ipaddr.d.ts#process"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["ipaddr.d.ts#subnetMatch"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 4
+    },
+    {
+      "package": "request-ip@3.3.0",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "semver@7.8.6",
+      "pure": true,
+      "source": "@types@7.8.0",
+      "declared": 38,
+      "functions": [
+        {
+          "exported": ["index.d.ts#clean"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#compare"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#compareBuild"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#compareLoose"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#diff"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#inc"],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#major"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#minor"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#parse"],
+          "overloads": 3,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#patch"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#prerelease"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#rcompare"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#rsort"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#sort"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#truncate"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#valid"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#cmp"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#coerce"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#eq"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#gt"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#gte"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#lt"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#lte"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#neq"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#subset"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#gtr"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#intersects"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#ltr"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#maxSatisfying"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#minSatisfying"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#minVersion"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#outside"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#satisfies"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#toComparators"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#validRange"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#simplifyRange"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#compareIdentifiers"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["semver/internal/identifiers.js#compareIdentifiers"],
+          "stage": "surface: fails its declaration"
+        },
+        {
+          "exported": ["index.d.ts#rcompareIdentifiers"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["semver/internal/identifiers.js#rcompareIdentifiers"],
+          "stage": "surface: fails its declaration"
+        }
+      ],
+      "helpers": 30
+    },
+    {
+      "package": "semver-regex@5.0.0",
+      "pure": false,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "semver-compare@1.0.0",
+      "pure": true,
+      "source": "@types@1.0.3",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "compare-versions@6.1.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 5,
+      "functions": [
+        {
+          "exported": ["index.d.ts#compare"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["compare-versions/lib/umd/index.js#compare"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.ts#compareVersions"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["compare-versions/lib/umd/index.js#compareVersions"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.ts#satisfies"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["compare-versions/lib/umd/index.js#satisfies"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.ts#validate"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["compare-versions/lib/umd/index.js#validate"],
+          "stage": "admitted"
+        },
+        {
+          "exported": ["index.d.ts#validateStrict"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["compare-versions/lib/umd/index.js#validateStrict"],
+          "stage": "admitted"
+        }
+      ],
+      "helpers": 7
+    },
+    {
+      "package": "cron-schedule@8.0.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#parseCronExpression"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _Cron_timeZone, a binding its module reassigns"
+        }
+      ],
+      "helpers": 10
+    },
+    {
+      "package": "cronstrue@3.71.0",
+      "pure": false,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["cronstrue.d.ts#toString", "../i18n.d.ts#toString"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "cron-validator@1.4.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#isValidCron"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 16
+    },
+    {
+      "package": "node-cron@4.6.0",
+      "pure": false,
+      "source": "bundled",
+      "declared": 11,
+      "functions": [
+        {
+          "exported": ["node-cron.d.cts#createTask", "node-cron.d.ts#createTask"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires child_process"
+        },
+        {
+          "exported": ["node-cron.d.cts#getTask", "node-cron.d.ts#getTask"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration",
+          "why": "pure, not a catalog root"
+        },
+        {
+          "exported": ["node-cron.d.cts#getTasks", "node-cron.d.ts#getTasks"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration",
+          "why": "pure, not a catalog root"
+        },
+        {
+          "exported": ["node-cron.d.cts#parse", "node-cron.d.ts#parse"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires events"
+        },
+        {
+          "exported": ["node-cron.d.cts#schedule", "node-cron.d.ts#schedule"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires child_process"
+        },
+        {
+          "exported": ["node-cron.d.cts#setLogger", "node-cron.d.ts#setLogger"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads activeLogger, a binding its module reassigns"
+        },
+        {
+          "exported": ["node-cron.d.cts#setRunCoordinator", "node-cron.d.ts#setRunCoordinator"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads globalRunCoordinator, a binding its module reassigns"
+        },
+        {
+          "exported": ["node-cron.d.cts#shutdown", "node-cron.d.ts#shutdown"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global setTimeout"
+        },
+        {
+          "exported": ["node-cron.d.cts#solvePath", "node-cron.d.ts#solvePath"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires url"
+        },
+        {
+          "exported": ["node-cron.d.cts#validate", "node-cron.d.ts#validate"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires events"
+        },
+        {
+          "exported": ["node-cron.d.cts#validateDetailed", "node-cron.d.ts#validateDetailed"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires events"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "slugify@1.6.9",
+      "pure": false,
+      "source": "bundled",
+      "declared": 3,
+      "functions": [
+        {
+          "exported": ["slugify.d.ts#extend"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["slugify.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["slugify.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "transliteration@2.7.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#transliterate", "latin.d.ts#transliterate"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#slugify", "latin.d.ts#slugify"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 10
+    },
+    {
+      "package": "github-slugid@1.0.1",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "cozy-slug@0.2.2",
+      "pure": false,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "csv-parse@7.0.3",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": [
+            "index.d.cts#parse",
+            "stream.d.cts#parse",
+            "sync.d.cts#parse",
+            "../esm/index.d.ts#parse",
+            "../esm/sync.d.ts#parse",
+            "../../lib/index.d.ts#parse",
+            "../../lib/stream.d.ts#parse",
+            "../../lib/sync.d.ts#parse"
+          ],
+          "overloads": 6,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer"
+        },
+        {
+          "exported": [
+            "index.d.cts#normalize_options",
+            "stream.d.cts#normalize_options",
+            "sync.d.cts#normalize_options",
+            "../esm/index.d.ts#normalize_options",
+            "../esm/sync.d.ts#normalize_options",
+            "../../lib/index.d.ts#normalize_options",
+            "../../lib/stream.d.ts#normalize_options",
+            "../../lib/sync.d.ts#normalize_options"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer"
+        }
+      ],
+      "helpers": 4
+    },
+    {
+      "package": "papaparse@5.7.2",
+      "pure": true,
+      "source": "@types@5.5.3",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#parse"],
+          "overloads": 6,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#unparse"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 8
+    },
+    {
+      "package": "csv-stringify@6.9.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": [
+            "index.d.cts#stringify",
+            "sync.d.cts#stringify",
+            "../esm/index.d.ts#stringify",
+            "../esm/sync.d.ts#stringify",
+            "../../lib/index.d.ts#stringify",
+            "../../lib/sync.d.ts#stringify"
+          ],
+          "overloads": 4,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires stream"
+        },
+        {
+          "exported": [
+            "index.d.cts#normalize_options",
+            "sync.d.cts#normalize_options",
+            "../esm/index.d.ts#normalize_options",
+            "../esm/sync.d.ts#normalize_options",
+            "../../lib/index.d.ts#normalize_options",
+            "../../lib/sync.d.ts#normalize_options"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer"
+        }
+      ],
+      "helpers": 12
+    },
+    {
+      "package": "csv-parser@3.2.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 2
+    },
+    {
+      "package": "confbox@0.3.2",
+      "pure": false,
+      "source": "bundled",
+      "declared": 12,
+      "functions": [
+        {
+          "exported": ["index.d.mts#parseINI", "ini.d.mts#parseINI"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#parseJSON", "json.d.mts#parseJSON"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#parseJSON5", "json5.d.mts#parseJSON5"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#parseJSONC", "jsonc.d.mts#parseJSONC"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#parseTOML", "toml.d.mts#parseTOML"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#parseYAML", "yaml.d.mts#parseYAML"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#stringifyINI", "ini.d.mts#stringifyINI"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#stringifyJSON", "json.d.mts#stringifyJSON"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#stringifyJSON5", "json5.d.mts#stringifyJSON5"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#stringifyJSONC", "jsonc.d.mts#stringifyJSONC"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#stringifyTOML", "toml.d.mts#stringifyTOML"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#stringifyYAML", "yaml.d.mts#stringifyYAML"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "@leonsilicon/confbox@0.2.5",
+      "pure": true,
+      "source": "bundled",
+      "declared": 12,
+      "functions": [
+        {
+          "exported": ["index.d.mts#parseINI", "ini.d.mts#parseINI"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.mts#parseJSON"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["@leonsilicon/confbox/dist/jsonc-MxC40HwS.mjs#parseJSON"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.mts#parseJSON5", "json5.d.mts#parseJSON5"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global console"
+        },
+        {
+          "exported": ["index.d.mts#parseJSONC", "jsonc.d.mts#parseJSONC"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads ParseOptions, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.mts#parseTOML", "toml.d.mts#parseTOML"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Date (nondeterministic)"
+        },
+        {
+          "exported": ["index.d.mts#parseYAML", "yaml.d.mts#parseYAML"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.mts#stringifyINI", "ini.d.mts#stringifyINI"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.mts#stringifyJSON"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": ["@leonsilicon/confbox/dist/jsonc-MxC40HwS.mjs#stringifyJSON"],
+          "stage": "surface: declared any"
+        },
+        {
+          "exported": ["index.d.mts#stringifyJSON5", "json5.d.mts#stringifyJSON5"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": ["@leonsilicon/confbox/dist/json5.mjs#stringifyJSON5"],
+          "stage": "surface: declared any"
+        },
+        {
+          "exported": ["index.d.mts#stringifyJSONC", "jsonc.d.mts#stringifyJSONC"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": ["@leonsilicon/confbox/dist/jsonc-MxC40HwS.mjs#stringifyJSONC"],
+          "stage": "surface: declared any"
+        },
+        {
+          "exported": ["index.d.mts#stringifyTOML", "toml.d.mts#stringifyTOML"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Date (nondeterministic)"
+        },
+        {
+          "exported": ["index.d.mts#stringifyYAML", "yaml.d.mts#stringifyYAML"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 34
+    },
+    {
+      "package": "ini@7.0.0",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "cool-ini-parser@1.1.2",
+      "pure": true,
+      "source": "bundled",
+      "declared": 7,
+      "functions": [
+        {
+          "exported": ["index.d.ts#parseIniFromString"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads State, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#addConfigurationSectionKey"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["cool-ini-parser/dist/adder.js#addConfigurationSectionKey"],
+          "stage": "emit"
+        },
+        {
+          "exported": ["index.d.ts#addConfigurationSectionKeyByIndex"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["cool-ini-parser/dist/adder.js#addConfigurationSectionKeyByIndex"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.ts#modifyConfigurationSectionKey"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["cool-ini-parser/dist/modifier.js#modifyConfigurationSectionKey"],
+          "stage": "emit"
+        },
+        {
+          "exported": ["index.d.ts#modifyConfigurationSectionKeyByIndex"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["cool-ini-parser/dist/modifier.js#modifyConfigurationSectionKeyByIndex"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.ts#removeConfigurationSectionKey"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["cool-ini-parser/dist/remover.js#removeConfigurationSectionKey"],
+          "stage": "emit"
+        },
+        {
+          "exported": ["index.d.ts#removeConfigurationSectionKeyByIndex"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["cool-ini-parser/dist/remover.js#removeConfigurationSectionKeyByIndex"],
+          "stage": "exercise"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "picoquery@3.0.2",
+      "pure": true,
+      "source": "bundled",
+      "declared": 4,
+      "functions": [
+        {
+          "exported": ["main.d.ts#parse"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Date (nondeterministic)"
+        },
+        {
+          "exported": ["main.d.ts#stringify"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["main.d.ts#defaultValueSerializer"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Date (nondeterministic)"
+        },
+        {
+          "exported": ["main.d.ts#defaultShouldSerializeObject"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Date (nondeterministic)"
+        }
+      ],
+      "helpers": 13
+    },
+    {
+      "package": "querystringify@2.2.0",
+      "pure": true,
+      "source": "@types@2.0.2",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#parse"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#stringify"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 4
+    },
+    {
+      "package": "json-stable-stringify-without-jsonify@1.0.1",
+      "pure": true,
+      "source": "@types@1.0.2",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 2
+    },
+    {
+      "package": "fast-json-stable-stringify@2.1.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "safe-stable-stringify@3.0.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 3,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 16
+    },
+    {
+      "package": "fast-safe-stringify@2.1.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": ["fast-safe-stringify/index.js#stringify"],
+          "stage": "surface: declared any"
+        }
+      ],
+      "helpers": 7
+    },
+    {
+      "package": "cookie@2.0.2",
+      "pure": true,
+      "source": "bundled",
+      "declared": 4,
+      "functions": [
+        {
+          "exported": ["index.d.ts#parseCookie"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["cookie/dist/index.js#parseCookie"],
+          "stage": "admitted"
+        },
+        {
+          "exported": ["index.d.ts#stringifyCookie"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["cookie/dist/index.js#stringifyCookie"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.ts#stringifySetCookie"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["cookie/dist/index.js#stringifySetCookie"],
+          "stage": "surface: fails its declaration"
+        },
+        {
+          "exported": ["index.d.ts#parseSetCookie"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Date (nondeterministic)"
+        }
+      ],
+      "helpers": 6
+    },
+    {
+      "package": "set-cookie-parser@4.1.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 4,
+      "functions": [
+        {
+          "exported": ["set-cookie.d.ts#parseSetCookie", "set-cookie.d.ts#parse"],
+          "overloads": 3,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global console"
+        },
+        {
+          "exported": ["set-cookie.d.ts#parseString"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global console"
+        },
+        {
+          "exported": ["set-cookie.d.ts#splitCookiesString"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["set-cookie-parser/dist/set-cookie.cjs#splitCookiesString"],
+          "stage": "surface: fails its declaration"
+        },
+        {
+          "exported": ["set-cookie.d.ts#default"],
+          "overloads": 3,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 7
+    },
+    {
+      "package": "cookie-signature@1.2.2",
+      "pure": false,
+      "source": "@types@1.1.2",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#sign"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#unsign"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "js-cookie@3.0.8",
+      "pure": true,
+      "source": "@types@3.0.6",
+      "declared": 0,
+      "functions": [],
+      "helpers": 2
+    },
+    {
+      "package": "pretty-ms@10.0.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["pretty-ms/index.js#prettyMilliseconds"],
+          "stage": "admitted"
+        }
+      ],
+      "helpers": 5
+    },
+    {
+      "package": "parse-duration@2.2.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads group, a binding its module reassigns"
+        }
+      ],
+      "helpers": 2
+    },
+    {
+      "package": "humanize-duration@3.36.1",
+      "pure": true,
+      "source": "@types@3.27.4",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["humanize-duration/humanize-duration.js#humanizeDuration"],
+          "stage": "catalog"
+        }
+      ],
+      "helpers": 21
+    },
+    {
+      "package": "ms@2.1.3",
+      "pure": true,
+      "source": "@types@2.1.0",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 4
+    },
+    {
+      "package": "bytes@3.1.2",
+      "pure": true,
+      "source": "@types@3.1.7",
+      "declared": 3,
+      "functions": [
+        {
+          "exported": ["index.d.ts#format"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["bytes/index.js#format"],
+          "stage": "surface: fails its declaration"
+        },
+        {
+          "exported": ["index.d.ts#parse"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["bytes/index.js#parse"],
+          "stage": "admitted"
+        },
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": ["bytes/index.js#bytes"],
+          "stage": "surface: overloaded"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "pretty-bytes@7.2.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["pretty-bytes/index.js#prettyBytes"],
+          "stage": "admitted"
+        }
+      ],
+      "helpers": 10
+    },
+    {
+      "package": "object-sizeof@3.0.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 12
+    },
+    {
+      "package": "magic-bytes.js@1.14.2",
+      "pure": true,
+      "source": "bundled",
+      "declared": 5,
+      "functions": [
+        {
+          "exported": ["index.d.ts#filetypeinfo", "index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["magic-bytes.js/dist/index.js#filetypeinfo"],
+          "stage": "strict"
+        },
+        {
+          "exported": ["index.d.ts#filetypename"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["magic-bytes.js/dist/index.js#filetypename"],
+          "stage": "strict"
+        },
+        {
+          "exported": ["index.d.ts#filetypemime"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["magic-bytes.js/dist/index.js#filetypemime"],
+          "stage": "strict"
+        },
+        {
+          "exported": ["index.d.ts#filetypeextension"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["magic-bytes.js/dist/index.js#filetypeextension"],
+          "stage": "strict"
+        },
+        {
+          "exported": ["index.d.ts#register"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["magic-bytes.js/dist/index.js#register"],
+          "stage": "strict"
+        }
+      ],
+      "helpers": 15
+    },
+    {
+      "package": "buffer-crc32@1.0.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 3,
+      "functions": [
+        {
+          "exported": ["index.d.cts#signed", "../index.d.ts#signed"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.cts#unsigned", "../index.d.ts#unsigned"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.cts#=", "../index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "@node-rs/crc32@1.10.8",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#crc32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#crc32c"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 4
+    },
+    {
+      "package": "cyclic-32@1.2.0",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "hash-wasm@4.13.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 53,
+      "functions": [
+        {
+          "exported": ["index.d.ts#adler32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createAdler32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#argon2i"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#argon2id"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#argon2d"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#argon2Verify"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#blake2b"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createBLAKE2b"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#blake2s"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads wasmJson$i, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createBLAKE2s"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#blake3"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createBLAKE3"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#crc32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createCRC32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#crc64"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads polyBuffer, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createCRC64"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#md4"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createMD4"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#md5"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createMD5"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#sha1"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createSHA1"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#sha3"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createSHA3"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#keccak"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createKeccak"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#sha224"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createSHA224"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#sha256"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createSHA256"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#sha384"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createSHA384"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#sha512"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createSHA512"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#xxhash32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createXXHash32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#xxhash64"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createXXHash64"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#xxhash3"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createXXHash3"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#xxhash128"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createXXHash128"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#ripemd160"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createRIPEMD160"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createHMAC"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#pbkdf2"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#scrypt"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#bcrypt"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#bcryptVerify"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#whirlpool"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createWhirlpool"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#sm3"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        },
+        {
+          "exported": ["index.d.ts#createSM3"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads _a, a binding its module reassigns"
+        }
+      ],
+      "helpers": 36
+    },
+    {
+      "package": "hash.fnv@1.0.10",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "fnv-plus@1.3.1",
+      "pure": true,
+      "source": "@types@1.3.2",
+      "declared": 15,
+      "functions": [
+        {
+          "exported": ["index.d.ts#hash"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#seed"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#useUTF8"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a32hex"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a32utf"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a32hexutf"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a52"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a52hex"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a52utf"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a52hexutf"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a64"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a64hex"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a64utf"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#fast1a64hexutf"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "@sindresorhus/fnv1a@4.0.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "fnv1a@1.1.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["fnv1a/index.js#hash"],
+          "stage": "strict"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "xxhash-wasm@1.1.0",
+      "pure": false,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["types.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "@node-rs/xxhash@1.7.8",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#xxh32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#xxh64"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 4
+    },
+    {
+      "package": "js-xxhash@5.0.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.cts#xxHash32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads encoder, a binding its module reassigns"
+        }
+      ],
+      "helpers": 3
+    },
+    {
+      "package": "@ohos-ports/node-rs-xxhash@1.7.8-beta.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#xxh32"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#xxh64"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 4
+    },
+    {
+      "package": "base64url@3.0.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["base64url.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "@hexagon/base64@2.0.4",
+      "pure": true,
+      "source": "bundled",
+      "declared": 5,
+      "functions": [
+        {
+          "exported": ["base64.d.cts#toArrayBuffer", "base64.d.ts#toArrayBuffer"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["base64.d.cts#fromArrayBuffer", "base64.d.ts#fromArrayBuffer"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["base64.d.cts#fromString", "base64.d.ts#fromString"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["base64.d.cts#validate", "base64.d.ts#validate"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["base64.d.cts#toString", "base64.d.ts#toString"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 7
+    },
+    {
+      "package": "base64-url@3.0.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 7,
+      "functions": [
+        {
+          "exported": ["index.d.cts#decode", "index.d.mts#decode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires node:buffer"
+        },
+        {
+          "exported": ["index.d.cts#decodeBytes", "index.d.mts#decodeBytes"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires node:buffer"
+        },
+        {
+          "exported": ["index.d.cts#decodeStrict", "index.d.mts#decodeStrict"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires node:buffer"
+        },
+        {
+          "exported": ["index.d.cts#encode", "index.d.mts#encode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires node:buffer"
+        },
+        {
+          "exported": ["index.d.cts#escape", "index.d.mts#escape"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["base64-url/dist/index.cjs#escape"],
+          "stage": "admitted"
+        },
+        {
+          "exported": ["index.d.cts#isCanonical", "index.d.mts#isCanonical"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["base64-url/dist/index.cjs#isCanonical"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.cts#unescape", "index.d.mts#unescape"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["base64-url/dist/index.cjs#unescape"],
+          "stage": "admitted"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "b2a@1.1.2",
+      "pure": true,
+      "source": "@types@1.1.3",
+      "declared": 4,
+      "functions": [
+        {
+          "exported": ["index.d.ts#atob"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#atobu"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global atob"
+        },
+        {
+          "exported": ["index.d.ts#btoa"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#btoau"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global btoa"
+        }
+      ],
+      "helpers": 3
+    },
+    {
+      "package": "hex-encode-decode@1.0.0",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "as-hex@1.0.1",
+      "pure": false,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.ts#encode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.ts#decode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "string-hexer@0.0.2",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "tsscmp@1.0.6",
+      "pure": false,
+      "source": "@types@1.0.2",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 2,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires crypto"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "compare-timing-safe@2.1.2",
+      "pure": false,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "timing-safe-equal@1.0.0",
+      "pure": false,
+      "source": "@types@1.0.2",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global Buffer"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "@elysiajs/server-timing@1.4.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": [
+            "index.d.ts#serverTiming",
+            "index.d.ts#default",
+            "../index.d.ts#serverTiming",
+            "../index.d.ts#default"
+          ],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires elysia"
+        }
+      ],
+      "helpers": 4
+    },
+    {
+      "package": "encode-utf8@2.0.0",
+      "pure": false,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "utf8@3.0.0",
+      "pure": true,
+      "source": "@types@3.0.3",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#encode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#decode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 6
+    },
+    {
+      "package": "@borewit/text-codec@0.2.3",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#textDecode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global TextDecoder"
+        },
+        {
+          "exported": ["index.d.ts#textEncode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global TextEncoder"
+        }
+      ],
+      "helpers": 13
+    },
+    {
+      "package": "hi-base32@0.7.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#encode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["hi-base32/src/base32.js#encode"],
+          "stage": "strict"
+        },
+        {
+          "exported": ["index.d.ts#decode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["hi-base32/src/base32.js#decode"],
+          "stage": "strict"
+        }
+      ],
+      "helpers": 6
+    },
+    {
+      "package": "exponential-backoff@3.1.3",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["backoff.d.ts#backOff"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global setTimeout"
+        }
+      ],
+      "helpers": 10
+    },
+    {
+      "package": "@lifeomic/attempt@3.1.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 3,
+      "functions": [
+        {
+          "exported": ["index.d.ts#sleep"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global setTimeout"
+        },
+        {
+          "exported": ["index.d.ts#defaultCalculateDelay"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Math.random (nondeterministic)"
+        },
+        {
+          "exported": ["index.d.ts#retry"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Math.random (nondeterministic)"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "@ide/backoff@1.1.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["backoff.d.ts#computeNextBackoffInterval"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Math.random (nondeterministic)"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "backo2@1.0.2",
+      "pure": true,
+      "source": "@types@1.0.4",
+      "declared": 0,
+      "functions": [],
+      "helpers": 1
+    },
+    {
+      "package": "limiter@4.1.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 0,
+      "functions": [],
+      "helpers": 3
+    },
+    {
+      "package": "rate-limit-redis@6.0.2",
+      "pure": true,
+      "source": "bundled",
+      "declared": 0,
+      "functions": [],
+      "helpers": 2
+    },
+    {
+      "package": "rate-limiter-flexible@11.9.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 0,
+      "functions": [],
+      "helpers": 9
+    },
+    {
+      "package": "p-queue@10.0.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 0,
+      "functions": [],
+      "helpers": 3
+    },
+    {
+      "package": "tsort@0.0.1",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "toposort@2.0.2",
+      "pure": true,
+      "source": "@types@2.0.7",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#array"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["toposort/index.js#toposort"],
+          "stage": "surface: fails its declaration"
+        }
+      ],
+      "helpers": 3
+    },
+    {
+      "package": "graph-data-structure@4.5.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 14,
+      "functions": [
+        {
+          "exported": [
+            "index.d.cts#cloneGraph",
+            "index.d.mts#cloneGraph",
+            "index.umd.d.ts#cloneGraph"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": [
+            "index.d.cts#depthFirstSearch",
+            "index.d.mts#depthFirstSearch",
+            "index.umd.d.ts#depthFirstSearch"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": [
+            "index.d.cts#deserializeGraph",
+            "index.d.mts#deserializeGraph",
+            "index.umd.d.ts#deserializeGraph"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": [
+            "index.d.cts#findNodes",
+            "index.d.mts#findNodes",
+            "index.umd.d.ts#findNodes"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": [
+            "index.d.cts#getFirstNode",
+            "index.d.mts#getFirstNode",
+            "index.umd.d.ts#getFirstNode"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.cts#getNode", "index.d.mts#getNode", "index.umd.d.ts#getNode"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.cts#hasCycle", "index.d.mts#hasCycle", "index.umd.d.ts#hasCycle"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.cts#indegree", "index.d.mts#indegree", "index.umd.d.ts#indegree"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": [
+            "index.d.cts#lowestCommonAncestors",
+            "index.d.mts#lowestCommonAncestors",
+            "index.umd.d.ts#lowestCommonAncestors"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": [
+            "index.d.cts#outdegree",
+            "index.d.mts#outdegree",
+            "index.umd.d.ts#outdegree"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": [
+            "index.d.cts#serializeGraph",
+            "index.d.mts#serializeGraph",
+            "index.umd.d.ts#serializeGraph"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": [
+            "index.d.cts#shortestPath",
+            "index.d.mts#shortestPath",
+            "index.umd.d.ts#shortestPath"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": [
+            "index.d.cts#shortestPaths",
+            "index.d.mts#shortestPaths",
+            "index.umd.d.ts#shortestPaths"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": [
+            "index.d.cts#topologicalSort",
+            "index.d.mts#topologicalSort",
+            "index.umd.d.ts#topologicalSort"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 7
+    },
+    {
+      "package": "toposort-class@1.0.1",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "simple-lru-cache@0.0.2",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "weak-lru-cache@1.2.3",
+      "pure": true,
+      "source": "bundled",
+      "declared": 0,
+      "functions": [],
+      "helpers": 1
+    },
+    {
+      "package": "@alloc/quick-lru@5.3.0",
+      "pure": false,
+      "source": "bundled",
+      "declared": 0,
+      "functions": [],
+      "helpers": 0
+    },
+    {
+      "package": "quick-lru@8.0.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 0,
+      "functions": [],
+      "helpers": 2
+    },
+    {
+      "package": "arr-diff@4.0.0",
+      "pure": true,
+      "source": "@types@4.0.3",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "diff@9.0.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 20,
+      "functions": [
+        {
+          "exported": ["index.d.ts#diffChars", "../libesm/index.d.ts#diffChars"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/diff/character.js#diffChars"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": ["index.d.ts#diffWords", "../libesm/index.d.ts#diffWords"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/diff/word.js#diffWords"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": ["index.d.ts#diffWordsWithSpace", "../libesm/index.d.ts#diffWordsWithSpace"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/diff/word.js#diffWordsWithSpace"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": ["index.d.ts#diffLines", "../libesm/index.d.ts#diffLines"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/diff/line.js#diffLines"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": ["index.d.ts#diffTrimmedLines", "../libesm/index.d.ts#diffTrimmedLines"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/diff/line.js#diffTrimmedLines"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": ["index.d.ts#diffSentences", "../libesm/index.d.ts#diffSentences"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/diff/sentence.js#diffSentences"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": ["index.d.ts#diffCss", "../libesm/index.d.ts#diffCss"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/diff/css.js#diffCss"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": ["index.d.ts#diffJson", "../libesm/index.d.ts#diffJson"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/diff/json.js#diffJson"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": ["index.d.ts#diffArrays", "../libesm/index.d.ts#diffArrays"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/diff/array.js#diffArrays"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": ["index.d.ts#structuredPatch", "../libesm/index.d.ts#structuredPatch"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/patch/create.js#structuredPatch"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": [
+            "index.d.ts#createTwoFilesPatch",
+            "../libesm/index.d.ts#createTwoFilesPatch"
+          ],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global TextEncoder"
+        },
+        {
+          "exported": ["index.d.ts#createPatch", "../libesm/index.d.ts#createPatch"],
+          "overloads": 5,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global TextEncoder"
+        },
+        {
+          "exported": ["index.d.ts#formatPatch", "../libesm/index.d.ts#formatPatch"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global TextEncoder"
+        },
+        {
+          "exported": ["index.d.ts#applyPatch", "../libesm/index.d.ts#applyPatch"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global TextDecoder"
+        },
+        {
+          "exported": ["index.d.ts#applyPatches", "../libesm/index.d.ts#applyPatches"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global TextDecoder"
+        },
+        {
+          "exported": ["index.d.ts#parsePatch", "../libesm/index.d.ts#parsePatch"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global TextDecoder"
+        },
+        {
+          "exported": ["index.d.ts#reversePatch", "../libesm/index.d.ts#reversePatch"],
+          "overloads": 3,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/patch/reverse.js#reversePatch"],
+          "stage": "surface: overloaded"
+        },
+        {
+          "exported": [
+            "index.d.ts#convertChangesToDMP",
+            "../libesm/index.d.ts#convertChangesToDMP"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/convert/dmp.js#convertChangesToDMP"],
+          "stage": "surface: fails its declaration"
+        },
+        {
+          "exported": [
+            "index.d.ts#convertChangesToXML",
+            "../libesm/index.d.ts#convertChangesToXML"
+          ],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["diff/libcjs/convert/xml.js#convertChangesToXML"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.ts#canonicalize", "../libesm/index.d.ts#canonicalize"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": ["diff/libcjs/diff/json.js#canonicalize"],
+          "stage": "surface: declared any"
+        }
+      ],
+      "helpers": 44
+    },
+    {
+      "package": "fast-diff@1.3.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["diff.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["fast-diff/diff.js#diff"],
+          "stage": "admitted"
+        }
+      ],
+      "helpers": 18
+    },
+    {
+      "package": "diff-sequences@29.6.3",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["diff-sequences/build/index.js#diffSequence"],
+          "stage": "exercise"
+        }
+      ],
+      "helpers": 10
+    },
+    {
+      "package": "ts-deepmerge@8.0.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#merge", "../esm/index.d.ts#merge"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["ts-deepmerge/cjs/index.js#merge"],
+          "stage": "surface: other"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "deepmerge-json@1.5.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["deepmerge-json.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": ["deepmerge-json/dist/deepmerge-json.js#merge"],
+          "stage": "strict"
+        }
+      ],
+      "helpers": 10
+    },
+    {
+      "package": "putil-merge@3.13.0",
+      "pure": true,
+      "source": "bundled",
+      "declared": 3,
+      "functions": [
+        {
+          "exported": ["merge.d.ts#all"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["merge.d.ts#arrayCombine"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["merge.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads Function (dynamic-code)"
+        }
+      ],
+      "helpers": 1
+    },
+    {
+      "package": "extend-merge@1.0.6",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "ignore@7.0.18",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#isPathValid"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["ignore/index.js#isPathValid"],
+          "stage": "admitted"
+        },
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 30
+    },
+    {
+      "package": "glob-to-regexp@0.4.1",
+      "pure": true,
+      "source": "@types@0.4.4",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "glob-promise@6.0.7",
+      "pure": false,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "requires glob"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "picomatch@4.0.7",
+      "pure": true,
+      "source": "@types@4.0.3",
+      "declared": 9,
+      "functions": [
+        {
+          "exported": ["index.d.ts#test"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#matchBase"],
+          "overloads": 1,
+          "anyTyped": true,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#isMatch"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#parse"],
+          "overloads": 3,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#compileRe"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#makeRe"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#toRegex"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        },
+        {
+          "exported": ["index.d.ts#scan"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: impure",
+          "why": "reads the host global process"
+        },
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["picomatch/lib/picomatch.js#picomatch"],
+          "stage": "surface: fails its declaration"
+        }
+      ],
+      "helpers": 11
+    },
+    {
+      "package": "path-to-regexp@9.0.1",
+      "pure": true,
+      "source": "bundled",
+      "declared": 5,
+      "functions": [
+        {
+          "exported": ["index.d.ts#parse"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["path-to-regexp/dist/index.js#parse"],
+          "stage": "admitted"
+        },
+        {
+          "exported": ["index.d.ts#compile"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["path-to-regexp/dist/index.js#compile"],
+          "stage": "surface: fails its declaration"
+        },
+        {
+          "exported": ["index.d.ts#match"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["path-to-regexp/dist/index.js#match"],
+          "stage": "exercise"
+        },
+        {
+          "exported": ["index.d.ts#pathToRegexp"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["path-to-regexp/dist/index.js#pathToRegexp"],
+          "stage": "surface: fails its declaration"
+        },
+        {
+          "exported": ["index.d.ts#stringify"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["path-to-regexp/dist/index.js#stringify"],
+          "stage": "surface: fails its declaration"
+        }
+      ],
+      "helpers": 12
+    },
+    {
+      "package": "unicode-match-property-value-ecmascript@2.2.1",
+      "pure": true,
+      "source": "none",
+      "declared": 0
+    },
+    {
+      "package": "escape-string-regexp@5.0.0",
+      "pure": false,
+      "source": "bundled",
+      "declared": 1,
+      "functions": [
+        {
+          "exported": ["index.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration"
+        }
+      ],
+      "helpers": 0
+    },
+    {
+      "package": "wildcard-match@5.1.6",
+      "pure": true,
+      "source": "bundled",
+      "declared": 2,
+      "functions": [
+        {
+          "exported": ["index.d.ts#="],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": ["wildcard-match/build/index.js#wildcardMatch"],
+          "stage": "surface: fails its declaration"
+        },
+        {
+          "exported": ["index.es.d.ts#default"],
+          "overloads": 1,
+          "anyTyped": false,
+          "roots": [],
+          "stage": "no pure root: not a top-level declaration",
+          "why": "pure, not a catalog root"
+        }
+      ],
+      "helpers": 4
+    }
+  ]
+}
