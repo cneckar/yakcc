@@ -627,11 +627,16 @@ export const tsClosureBackend: GraphBackend = {
     // Its modules of their own in one scope where nothing can tell (#2124), else each in a loader.
     let contents: string | undefined;
     const tag = options?.tagFunctions === true;
+    // Flat where nothing can tell (#2348): each module's statements in the file's own scope, no
+    // module object; else each module a block; else each in a loader.
     if (hoistable(closure))
-      try {
-        contents = tsClosureText(closure, true, tag);
-      } catch (e) {
-        if (!(e instanceof ClosureEmitError)) throw e;
+      for (const flat of [true, false]) {
+        try {
+          contents = tsClosureText(closure, true, tag, flat);
+          break;
+        } catch (e) {
+          if (!(e instanceof ClosureEmitError)) throw e;
+        }
       }
     const text = contents ?? tsClosureText(closure, false, tag);
     const blocks = [valueLeavesText(closure), memoryText(closure)].filter(
@@ -665,8 +670,11 @@ const hoistable = (closure: GraphClosure): boolean =>
  * the module first runs (its first `require`, or the first statement that reads it as the file
  * loads), and its `require` calls are its modules' objects: what each loader would have done, in
  * the same order. Throws a ClosureEmitError where that cannot be shown; the loaders are then kept.
+ * With `flat` too (#2348), a module's statements are the file's own, where its block would run:
+ * no module object, its names read by name. Throws where a module reads its CommonJS wrapper, has
+ * ES imports, runs lazily, or a name it declares is another's in the file.
  */
-function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false): string {
+function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat = false): string {
   const exported = new Set(closure.exports);
   const imports: string[] = [];
   const bodies: string[] = [];
@@ -750,6 +758,28 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false): stri
       }
       if (hoist) {
         const imported = (a.module.imports ?? []).map((i) => i.local);
+        if (flat) {
+          // A name held in a cell is read through it (`.value`), which a read by name is not.
+          if ((a.cells ?? []).length > 0)
+            throw new ClosureEmitError("ts", `${a.name} holds ${a.cells?.[0]} in a cell`);
+          // Its ES requests run first, then its imports read what they import, by name (#1882).
+          const text = [
+            ...(a.module.requests ?? []).map((r) => `${run(r)};`),
+            ...(a.module.imports ?? []).map(
+              (i) => `const ${i.local} = ${readText(i.read, run, settled)};`,
+            ),
+            flatText(a.name, moduleText(code).text, declares ?? []),
+          ].join("\n");
+          blocks.set(a.name, {
+            text,
+            free: new Set(
+              graphsOf(a)
+                .flatMap((g) => [...freeNamesOf(g), ...writtenFreeNames(g)])
+                .filter((n) => !(declares ?? []).includes(n) && !imported.includes(n)),
+            ),
+          });
+          continue;
+        }
         blocks.set(a.name, {
           text: hoistedText(
             a.name,
@@ -830,7 +860,8 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false): stri
     if (owner !== undefined)
       bodies.push(`const ${n} = ${run(owner.name)}.b.${n};\nexport { ${n} };`);
   }
-  if (hoist) hoisted(bodies, blocks);
+  if (flat) flatNames(closure);
+  if (hoist) hoisted(bodies, blocks, flat);
   // A module's own CommonJS object, for the module atoms that write it.
   if (usesModule) bodies.unshift("const module = { exports: {} };");
   if (usesLoader)
@@ -1136,6 +1167,73 @@ const requireText =
   };
 
 /**
+ * A module's name read from its object (`<run>M.b.x`, `<run>M.b["x"]`), as the name itself: in a flat
+ * closure (#2348) the module's statements declare it in the file's scope.
+ */
+function byName(text: string, run: string): string {
+  const local = (n: string): string => (n === "default" ? "__yakccExportDefault" : n);
+  return text
+    .replace(new RegExp(`${run}[\\w$]+\\.b\\.([A-Za-z_$][\\w$]*)`, "g"), (_t, n: string) =>
+      local(n),
+    )
+    .replace(new RegExp(`${run}[\\w$]+\\.b\\["([A-Za-z_$][\\w$]*)"\\]`, "g"), (_t, n: string) =>
+      local(n),
+    );
+}
+
+/**
+ * A CommonJS module's statements in the file's own scope (#2348): only where it never reads its
+ * wrapper (`module`, `exports`, `require`), which a flat file does not have.
+ */
+function flatText(name: string, source: string, declared: readonly string[]): string {
+  const reserved = declared.find((n) => n.startsWith("__yk_"));
+  if (reserved !== undefined)
+    throw new ClosureEmitError("ts", `${name} declares ${reserved}, a name the loader reserves`);
+  const { text } = wrapperDeclared(name, source, declared);
+  const code = text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
+  const wrapper = /(?<![.\w$])(module|exports|require|__yk_load_[\w$]+)\b/.exec(code)?.[1];
+  if (wrapper !== undefined)
+    throw new ClosureEmitError("ts", `${name} reads ${wrapper}, which a flat file does not have`);
+  return text;
+}
+
+/**
+ * The names a flat closure's modules declare in the file's one scope (#2348): each declared once,
+ * by one module, and read free by no other atom unless it reads that module's.
+ */
+function flatNames(closure: GraphClosure): void {
+  const owner = new Map<string, string>();
+  for (const a of closure.atoms) {
+    if (a.module === undefined) continue;
+    // An import under another name than its binding's declares that name in the file too.
+    const renamed = (a.module.imports ?? [])
+      .filter((i) => !("binding" in i.read) || i.read.binding.name !== i.local)
+      .map((i) => i.local);
+    for (const n of [...(moduleDeclares(a) ?? []), ...renamed]) {
+      const had = owner.get(n);
+      if (had !== undefined && had !== a.name)
+        throw new ClosureEmitError("ts", `${n} is declared by ${had} and by ${a.name}`);
+      owner.set(n, a.name);
+    }
+  }
+  for (const a of closure.atoms) {
+    if (a.module !== undefined) continue;
+    // A name it reads from a module is written as that read, not free.
+    const reads = (n: string): boolean => a.reads?.[n] !== undefined;
+    if (a.binding === undefined && owner.has(a.name))
+      throw new ClosureEmitError("ts", `${a.name} is an atom's name and ${owner.get(a.name)}'s`);
+    if (a.binding !== undefined && a.binding.name !== a.name && owner.has(a.name))
+      throw new ClosureEmitError("ts", `${a.name} is read from one module and declared by another`);
+    for (const n of graphsOf(a).flatMap((g) => [...freeNamesOf(g)]))
+      if (owner.has(n) && !reads(n) && a.binding === undefined)
+        throw new ClosureEmitError(
+          "ts",
+          `${a.name} reads ${n} free, which ${owner.get(n)} declares`,
+        );
+  }
+}
+
+/**
  * A CommonJS module of its own as a block (#2124): its `module` and `exports` its own, as its
  * loader's are, and the names read from outside it given out as it ends. A name that can change
  * after it ends (a cell, or a name a statement or a function assigns) is a getter, read when read,
@@ -1204,7 +1302,7 @@ function declaredIn(text: string): Set<string> {
  * nothing runs or reads is not written: no loader would have run it either. A block that reads a
  * free name a module around it declares is not hoisted: it would read that module's.
  */
-function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>): void {
+function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, flat = false): void {
   const placed: string[] = [];
   // Where each module's block was placed: "" at load, or the runner of the module only a function
   // reads. A runner's own block may place what only it requires; nothing else may then name it.
@@ -1245,7 +1343,7 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>): 
           out.push(l.length > 0 ? `${indent}${l}` : l);
       }
       out.push(
-        line.replace(/__yk_load_([\w$]+)/g, (_t, m: string) =>
+        (flat ? byName(line, LOAD) : line).replace(/__yk_load_([\w$]+)/g, (_t, m: string) =>
           lazy.includes(m) ? `__yk_run_${m}()` : m,
         ),
       );
@@ -1255,7 +1353,7 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>): 
   // A module only a function reads runs at the first read, as its loader ran it: one function that
   // runs its block once (set first, so a cycle reads it so far), with what only it requires.
   const reads = (text: string, context: string): string =>
-    text.replace(/__yk_read_([\w$]+)/g, (_t, m: string) => {
+    (flat ? flatReads(text) : text).replace(/__yk_read_([\w$]+)/g, (_t, m: string) => {
       if (placed.includes(m)) {
         named(m, context);
         return m;
@@ -1264,8 +1362,39 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>): 
       if (!lazy.includes(m)) lazy.push(m);
       return `__yk_run_${m}()`;
     });
+  // Flat (#2348): a module a function reads is read by name only once it has run as the file loads.
+  const flatReads = (text: string): string => {
+    for (const [, m] of text.matchAll(/__yk_read_([\w$]+)/g))
+      if (!placed.includes(m as string))
+        throw new ClosureEmitError("ts", `${m} runs where a function first reads it`);
+    return byName(text, READ);
+  };
   for (let i = 0; i < bodies.length; i++) bodies[i] = expand(bodies[i] as string, [], "");
   for (let i = 0; i < bodies.length; i++) bodies[i] = reads(bodies[i] as string, "");
+  if (flat) {
+    if (lazy.length > 0)
+      throw new ClosureEmitError("ts", `${lazy[0]} runs where a function first reads it`);
+    // What is left of a module object: none may be, its names are read by name.
+    for (let i = 0; i < bodies.length; i++) {
+      const kept = (bodies[i] as string)
+        .split("\n")
+        // `const x = x;`, the read of a name a module now declares in the file's scope; `M;`, a
+        // request of a module, which has run where its statements are.
+        .filter(
+          (l) =>
+            !/^\s*const ([\w$]+) = \1;$/.test(l) &&
+            !placed.includes(/^\s*([\w$]+);$/.exec(l)?.[1] ?? ""),
+        )
+        .join("\n");
+      const left = placed.find((m) => new RegExp(`(?<![\\w$])${m}(?![\\w$])`).test(kept));
+      if (left !== undefined)
+        throw new ClosureEmitError("ts", `${left} is read as a module object`);
+      bodies[i] = kept;
+    }
+    for (let i = bodies.length - 1; i >= 0; i--)
+      if ((bodies[i] as string).trim() === "") bodies.splice(i, 1);
+    return;
+  }
   const runners: string[] = [];
   for (let i = 0; i < lazy.length; i++) {
     const m = lazy[i] as string;

@@ -326,7 +326,14 @@ What works today:
   module that only a function reads runs inside a function of its own, once, at the first read, with
   the modules only it requires. Loaders are kept, refused-not-guessed, when a `require` may run later
   or more than once, when a block would hide a name another reads, or when a module some other
-  module also runs is placed inside such a function. A lifted `try` is written there as a `try`
+  module also runs is placed inside such a function. Where it can, a module is written flat
+  (#2348): its statements are the file's own, where its block would have run, with no module
+  object, no `module` or `exports`, and a name it gives out read by that name; an ES module's
+  imports are reads by name (`const t3 = triple;`). The blocks are kept, refused-not-guessed, when
+  any module of the closure reads its CommonJS `module`, `exports` or `require` (TypeScript's
+  CommonJS output does), runs only when a function first reads it, holds a name in a cell (one a
+  function writes after it is exported), or declares a name another module or atom of the file
+  declares or reads free. The flat text lifts to the same graph. A lifted `try` is written there as a `try`
   statement, not as closures passed to `__yakccTry` (the default `emitTypeScript` keeps the
   round-trip form). A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript

@@ -9944,6 +9944,16 @@ export const hasHandler = (file: string): boolean => {
 };
 /** clang's predefined macros for a compiler and its arguments, asked once (`-dM -E`). */
 const macrosByCompile = new Map<string, string>();
+/** A compile's options without its macro definitions and undefinitions (`-DX`, `-D X`, `-UX`). */
+export function withoutMacroOptions(args: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string;
+    if (a === "-D" || a === "-U") i++;
+    else if (!/^-[DU]./.test(a)) out.push(a);
+  }
+  return out;
+}
 function predefinedMacros(clang: string, args: readonly string[]): string {
   const key = [clang, ...args].join("\0");
   let macros = macrosByCompile.get(key);
@@ -9989,7 +9999,9 @@ function shaveUnit(
   const pointer32 =
     args.some((a) => /^(?:--target=|-target$|--target$|-m32$|-arch$)/.test(a)) &&
     /#define __SIZEOF_POINTER__ 4\b/.test(macros);
-  const vaModel = vaModelOf(macros);
+  // (How variable arguments are passed is the target's: a -D or -U changes a macro, not the
+  // calling convention. CORE-MATH's fixture undefines __x86_64__ for its portable paths, #2398.)
+  const vaModel = vaModelOf(predefinedMacros(clang, withoutMacroOptions(args)));
   const indexed = large ? indexUnit(clang, args, file) : undefined;
   // The unit's LLVM IR, once, when a constexpr constant's value is needed (constexprValue).
   let globalsIR: Map<string, string> | undefined;

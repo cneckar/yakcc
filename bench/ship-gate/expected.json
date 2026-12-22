@@ -25,6 +25,7 @@
     "emit-ts-strict": "pass",
     "emit-ts-provenance": "pass",
     "starter-pack-emit": "pass",
+    "starter-pack-readable": "fail",
     "emit-ts-one-scope": "pass",
     "emit-exports-by-key": "pass",
     "emit-entry-import": "pass",
