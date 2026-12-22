@@ -9,9 +9,10 @@
 //   The bootstrap registry at the current schema (blocks with their DUC graphs, links and module
 //   records) is about 156 MB, too large to commit; a committed extract with only what seeding
 //   needs would still add 35–40 MB to git history every time it is regenerated. So it is not in
-//   the repository or the npm package. The nightly bootstrap-accumulate job publishes it as a
-//   release asset under an immutable tag; this file pins one of them by tag, URL and the sha256 of
-//   both the compressed and the decompressed bytes. The seed resolves, in order:
+//   the repository or the npm package. It is published as a release asset under an immutable tag:
+//   since 2026-12-22 the starter pack, by the starter-seed workflow (DEC-STARTER-SEED-001), before
+//   that yakcc's own shaved source, by the nightly bootstrap-accumulate job. This file pins one by
+//   tag, URL and the sha256 of both the compressed and the decompressed bytes. The seed resolves, in order:
 //     1. a file the user passes (`--seed-file`, or YAKCC_SEED_FILE), raw or Brotli-compressed;
 //     2. `bootstrap/yakcc.registry.sqlite` above the CLI, a checkout that ran `yakcc bootstrap`;
 //     3. the pinned asset in the user cache, once downloaded and verified;
@@ -48,12 +49,12 @@ export interface SeedAsset {
   readonly sqliteSha256: string;
 }
 
-/** The pinned bootstrap registry (DEC-BOOTSTRAP-SEED-ASSET-001). */
+/** The pinned seed: the starter pack (DEC-BOOTSTRAP-SEED-ASSET-001, DEC-STARTER-SEED-001). */
 export const SEED_ASSET: SeedAsset = {
-  tag: "bootstrap-registry-2026-12-13-49077857797",
-  url: "https://github.com/cneckar/yakcc/releases/download/bootstrap-registry-2026-12-13-49077857797/yakcc.registry.sqlite.br",
-  compressedSha256: "747c1b800cf8c61e892684207f3da73b534c358c8c49ea28866938c6cca2ea31",
-  sqliteSha256: "3de5af1c53a1f0c023c2afa8bd8e5057de6e63d6588546a006df6d34247cf0dd",
+  tag: "starter-pack-2026-12-22-6b9eaa4b02bd",
+  url: "https://github.com/cneckar/yakcc/releases/download/starter-pack-2026-12-22-6b9eaa4b02bd/yakcc.registry.sqlite.br",
+  compressedSha256: "754ea1c3dca8eeeccf18490834f3578d5c21c369a971f2d61862438dd0ff2e75",
+  sqliteSha256: "f6687580fbfd54652c90c8187baab5e96e8b63d7b35b619547586dd29de1c7d2",
 };
 
 /** The directory downloaded seeds are kept in: `$XDG_CACHE_HOME/yakcc/seed`, else `~/.cache/yakcc/seed`. */
