@@ -10,7 +10,7 @@ pnpm add @yakcc/ir
 
 ## Status
 
-Public alpha (`0.5.0-alpha.0`). Strict-subset validator and IR node types are stable.
+Public alpha; the version is the one in this package's `package.json`. Strict-subset validator and IR node types are stable.
 
 ## What this package provides
 
