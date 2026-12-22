@@ -86,6 +86,12 @@ describe("D4 revision 9: the rules cut to routing (#2347)", () => {
     expect(live).toMatch(/Do not search again with a broader query/);
   });
 
+  it("builds on a fetched module: glue around it, tested with the task's examples, not a rewrite (#2347)", () => {
+    expect(live).toMatch(/A fetched module is your base: write the glue around it/);
+    expect(live).toMatch(/test that code with the task's examples/);
+    expect(live).toMatch(/fix\s+the glue, not the module\. Do not rewrite it\./);
+  });
+
   it("writes small code and the project's own logic at once, and offers no bypass of the gate", () => {
     expect(live).toMatch(/write it now, with no yakcc call/);
     expect(live).not.toMatch(/When unsure, write/);
