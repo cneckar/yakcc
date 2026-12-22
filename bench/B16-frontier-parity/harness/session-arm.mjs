@@ -16,7 +16,7 @@
 // stopped run resumes. Analyze with B16_PRIMARY=G-haiku harness/analyze.mjs --run phase1-scratch
 // --run phase2 --run phase3-session.
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -132,6 +132,13 @@ async function session({ seed, task }) {
   const dir = mkdtempSync(join(tmpdir(), `b16g-${task.id}-`));
   try {
     const { mcpConfig } = setupProject({ dir, arm: "yakcc", shim, registry, moduleIndexCache });
+    // B16_RULES=<file> (#2347): an A/B of the rules alone. The prompt init installed is replaced
+    // by this file, as init writes it (HTML comments out, no run of blank lines).
+    if (process.env.B16_RULES)
+      writeFileSync(
+        join(dir, ".yakcc", "discovery-prompt.md"),
+        `${readFileSync(process.env.B16_RULES, "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n").trim()}\n`,
+      );
     const t0 = Date.now();
     const r = await run(
       "claude",
@@ -171,6 +178,8 @@ async function session({ seed, task }) {
       // The experiment arm the sessions ran under (#2129): YAKCC_ARM, inherited by Claude Code
       // and the MCP server; null is the project's own, which `init --airgapped` leaves unset.
       yakccArm: process.env.YAKCC_ARM || null,
+      rules: process.env.B16_RULES ? process.env.B16_RULES.split("/").pop() : null,
+      tools: process.env.YAKCC_MCP_TOOLS || null,
       shown: s.shown,
       hookFailures: s.hookFailures,
       toolNames: s.toolNames,
