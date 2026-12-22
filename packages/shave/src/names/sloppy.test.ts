@@ -119,6 +119,41 @@ describe("what sloppy mode runs otherwise (#2348)", () => {
     ).toMatch(/writes/);
   });
 
+  it("an object it made is writable only where nothing could have frozen it (#2348)", () => {
+    // A module binding made and never rebound, used only through its members: the same in both modes.
+    const table = "var table = { a: {} };\nfunction put(k, v) { table[k] = v; }\n";
+    expect(sloppyReason("function put(k, v) { table[k] = v; }", sloppyContextOf(table))).toBe(
+      undefined,
+    );
+    // Passed to a function (Object.freeze, or a helper that may freeze it): not shown writable.
+    for (const leak of [
+      "Object.freeze(table);",
+      "helper(table);",
+      "var alias = table;",
+      "module.exports = table;",
+      "var both = { table: table };",
+    ]) {
+      const mod = `${table}${leak}\n`;
+      expect(
+        sloppyReason("function put(k, v) { table[k] = v; }", sloppyContextOf(mod)),
+        leak,
+      ).toMatch(/writes a member/);
+    }
+    // A local filled and then returned, bare or inside what is returned: out after its writes.
+    expect(sloppyReason("function a() { var o = {}; o.x = 1; return o; }")).toBeUndefined();
+    expect(sloppyReason("function a() { var o = {}; o.x = 1; return { o: o, n: 1 }; }")).toBe(
+      undefined,
+    );
+    // Returned while a function inside keeps it, and writes it later: not shown writable.
+    expect(
+      sloppyReason(
+        "function a() { var o = {}; o.x = 1; setTimeout(function () { o.y = 2; }); return o; }",
+      ),
+    ).toMatch(/writes a member/);
+    // Passed on before a write: refused.
+    expect(sloppyReason("function a() { var o = {}; f(o); o.x = 1; }")).toMatch(/writes a member/);
+  });
+
   it("CommonJS's wrapper parameters are declared: `exports = module.exports = …` makes no global", () => {
     expect(sloppyReason("exports = module.exports = function f() {};")).toBeUndefined();
   });
