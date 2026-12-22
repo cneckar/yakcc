@@ -45,6 +45,61 @@ function isModuleExports(e: ts.Expression): boolean {
   return false;
 }
 
+/** `typeof <name> <op> "<value>"`, for one of `values`, `===`/`==` when `equal`, else `!==`/`!=`. */
+function typeofIs(e: ts.Expression, name: string, values: string[], equal: boolean): boolean {
+  const x = unwrap(e);
+  if (!ts.isBinaryExpression(x)) return false;
+  const op = x.operatorToken.kind;
+  const eq = op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken;
+  const ne =
+    op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+    op === ts.SyntaxKind.ExclamationEqualsToken;
+  if (!(equal ? eq : ne)) return false;
+  const [t, v] = ts.isTypeOfExpression(unwrap(x.left)) ? [x.left, x.right] : [x.right, x.left];
+  const to = unwrap(t);
+  const vo = unwrap(v);
+  return (
+    ts.isTypeOfExpression(to) &&
+    ts.isIdentifier(unwrap(to.expression)) &&
+    (unwrap(to.expression) as ts.Identifier).text === name &&
+    ts.isStringLiteral(vo) &&
+    values.includes(vo.text)
+  );
+}
+
+/**
+ * A test every CommonJS module passes (`typeof exports === 'object' && typeof module !==
+ * 'undefined'`, rollup's): the branch it rejects is never taken, and a use of the factory there
+ * does not run. `typeof module.exports != "undefined"` (fnv-plus) passes too.
+ */
+export function trueUnderCommonJs(e: ts.Expression): boolean {
+  const x = unwrap(e);
+  if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
+    return trueUnderCommonJs(x.left) && trueUnderCommonJs(x.right);
+  if (ts.isIdentifier(x)) return x.text === "module" || x.text === "exports";
+  if (isModuleExports(x)) return true;
+  if (ts.isBinaryExpression(x) && ts.isTypeOfExpression(unwrap(x.left))) {
+    const of = unwrap((unwrap(x.left) as ts.TypeOfExpression).expression);
+    const v = unwrap(x.right);
+    const op = x.operatorToken.kind;
+    if (
+      isModuleExports(of) &&
+      ts.isStringLiteral(v) &&
+      v.text === "undefined" &&
+      (op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+        op === ts.SyntaxKind.ExclamationEqualsToken)
+    )
+      return true;
+  }
+  return (
+    typeofIs(x, "exports", ["object"], true) ||
+    typeofIs(x, "module", ["object"], true) ||
+    typeofIs(x, "require", ["function"], true) ||
+    typeofIs(x, "exports", ["undefined"], false) ||
+    typeofIs(x, "module", ["undefined"], false)
+  );
+}
+
 /** The CommonJS module a UMD file runs, as text; undefined unless the file is exactly that. */
 export function umdFactoryModule(source: string): string | undefined {
   return umdModuleMapped(source)?.text;
@@ -79,45 +134,6 @@ export function umdModuleMapped(source: string): { text: string; delta: number }
   if (factory.asteriskToken || factory.modifiers?.length) return undefined;
   const factoryParam = wrapper.parameters[factoryAt]?.name;
   if (factoryParam === undefined || !ts.isIdentifier(factoryParam)) return undefined;
-
-  // A test every CommonJS module passes (`typeof exports === 'object' && typeof module !==
-  // 'undefined'`, rollup's): the branch it rejects is never taken, and a use of the factory there
-  // does not run.
-  const typeofIs = (e: ts.Expression, name: string, values: string[], equal: boolean): boolean => {
-    const x = unwrap(e);
-    if (!ts.isBinaryExpression(x)) return false;
-    const op = x.operatorToken.kind;
-    const eq =
-      op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken;
-    const ne =
-      op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
-      op === ts.SyntaxKind.ExclamationEqualsToken;
-    if (!(equal ? eq : ne)) return false;
-    const [t, v] = ts.isTypeOfExpression(unwrap(x.left)) ? [x.left, x.right] : [x.right, x.left];
-    const to = unwrap(t);
-    const vo = unwrap(v);
-    return (
-      ts.isTypeOfExpression(to) &&
-      ts.isIdentifier(unwrap(to.expression)) &&
-      (unwrap(to.expression) as ts.Identifier).text === name &&
-      ts.isStringLiteral(vo) &&
-      values.includes(vo.text)
-    );
-  };
-  const trueUnderCommonJs = (e: ts.Expression): boolean => {
-    const x = unwrap(e);
-    if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
-      return trueUnderCommonJs(x.left) && trueUnderCommonJs(x.right);
-    if (ts.isIdentifier(x)) return x.text === "module" || x.text === "exports";
-    if (isModuleExports(x)) return true;
-    return (
-      typeofIs(x, "exports", ["object"], true) ||
-      typeofIs(x, "module", ["object"], true) ||
-      typeofIs(x, "require", ["function"], true) ||
-      typeofIs(x, "exports", ["undefined"], false) ||
-      typeofIs(x, "module", ["undefined"], false)
-    );
-  };
 
   // Under CommonJS the wrapper uses its factory once, as `module.exports = factory()` or as
   // rollup's `factory(exports)`; `define(…, factory)` and a branch CommonJS never takes do not run.
@@ -327,7 +343,7 @@ export function iifeModuleMapped(source: string): { text: string; delta: number 
   const statements = sf.statements.filter((s) => !ts.isEmptyStatement(s));
   const [only] = statements;
   if (statements.length !== 1 || only === undefined || !ts.isExpressionStatement(only))
-    return undefined;
+    return revealingModuleMapped(source, sf);
   const call = unwrap(only.expression);
   if (!ts.isCallExpression(call)) return undefined;
   const callee = unwrap(call.expression);
@@ -458,6 +474,118 @@ export function iifeModuleMapped(source: string): { text: string; delta: number 
   );
   const head = `${strict ? "'use strict'; " : ""}${params.map((p, i) => `var ${p} = ${argText[i] ?? "undefined"};`).join(" ")} `;
   return { text: `${head}${body}`, delta: head.length };
+}
+
+/**
+ * The revealing-module pattern (#2348: fnv-plus), as the module CommonJS runs: `var X = (function
+ * () { …; return E; })();` followed only by `module.exports = X`, bare or under a test every
+ * CommonJS module passes (`if (typeof module != "undefined" && …) module.exports = X;`, its else
+ * branch never taken). The function's statements are the module's, its final `return` written in
+ * place as `module.exports =`, the wrapper and the export statements blanked: every offset and line
+ * before that return is the file's.
+ *
+ * Only where that is exactly what the file does: no parameters and no arguments, neither async nor
+ * a generator; at its own level (arrows included) no other return and no `this`, `arguments` or
+ * `new.target`; it declares none of the names CommonJS's wrapper gives a module, nor `X`, and reads
+ * no `X` (which it would read before `X` is assigned); the returned expression makes no function
+ * or class (its offsets follow the longer `module.exports =`); and the statements after it read
+ * none of the names the function declares. Otherwise undefined.
+ */
+function revealingModuleMapped(
+  source: string,
+  sf: ts.SourceFile,
+): { text: string; delta: number } | undefined {
+  const statements = sf.statements.filter((st) => !ts.isEmptyStatement(st));
+  const [first, ...rest] = statements;
+  if (first === undefined || rest.length === 0 || !ts.isVariableStatement(first)) return undefined;
+  const [decl, ...others] = first.declarationList.declarations;
+  if (decl === undefined || others.length > 0 || !ts.isIdentifier(decl.name)) return undefined;
+  const name = decl.name.text;
+  const call = decl.initializer === undefined ? undefined : unwrap(decl.initializer);
+  if (call === undefined || !ts.isCallExpression(call) || call.arguments.length > 0)
+    return undefined;
+  if (!isFunction(call.expression)) return undefined;
+  const fn = unwrap(call.expression) as ts.FunctionExpression;
+  if (fn.asteriskToken || fn.modifiers?.length || fn.parameters.length > 0) return undefined;
+  const body = fn.body.statements;
+  const last = body[body.length - 1];
+  if (last === undefined || !ts.isReturnStatement(last) || last.expression === undefined)
+    return undefined;
+  // Each statement after it exports X under CommonJS, and nothing else.
+  const exportsName = (st: ts.Statement): boolean => {
+    const e = ts.isBlock(st) && st.statements.length === 1 ? st.statements[0] : st;
+    if (e === undefined || !ts.isExpressionStatement(e)) return false;
+    const x = unwrap(e.expression);
+    return (
+      ts.isBinaryExpression(x) &&
+      x.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      isModuleExports(x.left) &&
+      ts.isIdentifier(unwrap(x.right)) &&
+      (unwrap(x.right) as ts.Identifier).text === name
+    );
+  };
+  for (const st of rest)
+    if (
+      !exportsName(st) &&
+      !(ts.isIfStatement(st) && trueUnderCommonJs(st.expression) && exportsName(st.thenStatement))
+    )
+      return undefined;
+  // Its own level: one return, at the end; no `this`, `arguments` or `new.target`.
+  let refused = false;
+  const visit = (n: ts.Node): void => {
+    if (refused) return;
+    if (ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isClassLike(n)) return;
+    if (ts.isMethodDeclaration(n) || ts.isGetAccessor(n) || ts.isSetAccessor(n)) return;
+    if (ts.isReturnStatement(n) && n !== last && !ts.findAncestor(n, ts.isArrowFunction))
+      refused = true;
+    else if (
+      n.kind === ts.SyntaxKind.ThisKeyword ||
+      (ts.isIdentifier(n) && n.text === "arguments") ||
+      ts.isMetaProperty(n)
+    )
+      refused = true;
+    ts.forEachChild(n, visit);
+  };
+  for (const st of body) visit(st);
+  // The returned expression makes no function or class.
+  const makes = (n: ts.Node): boolean =>
+    ts.isFunctionLike(n) || ts.isClassLike(n) || (ts.forEachChild(n, makes) ?? false);
+  if (refused || makes(last.expression)) return undefined;
+  // The names it declares at its own level (a nested function's are its own).
+  const declared = new Set<string>();
+  const bind = (b: ts.BindingName): void => {
+    if (ts.isIdentifier(b)) declared.add(b.text);
+    else for (const e of b.elements) if (!ts.isOmittedExpression(e)) bind(e.name);
+  };
+  const collect = (n: ts.Node): void => {
+    if ((ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n)) && n.name) {
+      declared.add(n.name.text);
+      return;
+    }
+    if (ts.isVariableDeclaration(n)) bind(n.name);
+    if (ts.isFunctionLike(n) || ts.isClassLike(n)) return;
+    ts.forEachChild(n, collect);
+  };
+  for (const st of body) collect(st);
+  for (const w of ["require", "module", "exports", "__filename", "__dirname", name])
+    if (declared.has(w)) return undefined;
+  // It reads no X; what follows it reads none of its names.
+  const reads = (n: ts.Node, names: ReadonlySet<string>): boolean =>
+    (ts.isIdentifier(n) &&
+      names.has(n.text) &&
+      !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) &&
+      !(ts.isPropertyAssignment(n.parent) && n.parent.name === n)) ||
+    (ts.forEachChild(n, (c) => reads(c, names)) ?? false);
+  if (body.some((st) => reads(st, new Set([name])))) return undefined;
+  if (rest.some((st) => reads(st, declared))) return undefined;
+  const blank = (t: string) => t.replace(/[^\r\n\u2028\u2029]/g, " ");
+  const from = fn.body.getStart(sf) + 1;
+  const to = fn.body.end - 1;
+  const at = last.getStart(sf);
+  return {
+    text: `${blank(source.slice(0, from))}${source.slice(from, at)}module.exports =${source.slice(at + "return".length, to)}${blank(source.slice(to))}`,
+    delta: 0,
+  };
 }
 
 function bindsWrapperName(name: ts.BindingName, names: ReadonlySet<string>): boolean {

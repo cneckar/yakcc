@@ -44,6 +44,8 @@
     "emit-regex-per-evaluation": "pass",
     "emit-shadowed-global": "pass",
     "emit-for-in-try-rebind": "pass",
+    "emit-revealing-module": "pass",
+    "roots-commonjs-guard": "pass",
     "emit-iife-params": "pass",
     "emit-umd-rollup": "pass",
     "emit-nested-var-read": "pass",

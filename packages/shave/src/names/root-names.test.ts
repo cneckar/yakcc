@@ -200,6 +200,32 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
     expect(camel?.closureChars).toBeGreaterThan(compounder?.closureChars ?? 0);
   });
 
+  it("an export under a test every CommonJS module passes is the module's export (ipaddr.js)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-guarded-exports-"));
+    const file = (name: string, guard: string, exported: string) =>
+      writeFileSync(
+        join(dir, name),
+        [
+          "const ipaddr = {};",
+          "ipaddr.isDot = function (s) { return s.indexOf('.') !== -1; };",
+          `if (${guard}) { ${exported} } else { this.ipaddr = ipaddr; }`,
+          "",
+        ].join("\n"),
+      );
+    file("a.js", "typeof module !== 'undefined' && module.exports", "module.exports = ipaddr;");
+    // A test CommonJS may fail, or a branch that does more than export, is not read as taken.
+    file("b.js", "typeof define === 'function'", "module.exports = ipaddr;");
+    file("c.js", "typeof module !== 'undefined'", "module.exports = ipaddr; ipaddr.x = 1;");
+    const names = namePackage(
+      dir,
+      ["a.js", "b.js", "c.js"].map((f) => join(dir, f)),
+      "ip@1.0.0",
+    );
+    expect(names.find((n) => n.id === "a.js#isDot")?.exported).toBe(true);
+    expect(names.find((n) => n.id === "b.js#isDot")?.exported).toBe(false);
+    expect(names.find((n) => n.id === "c.js#isDot")?.exported).toBe(false);
+  });
+
   it("a chain of export assignments exports every name in it (date-fns's format)", () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-chained-exports-"));
     writeFileSync(

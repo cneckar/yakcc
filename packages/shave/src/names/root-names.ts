@@ -34,7 +34,7 @@ import { readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { ts } from "ts-morph";
-import { iifeModuleMapped, umdModuleMapped } from "./umd.js";
+import { iifeModuleMapped, trueUnderCommonJs, umdModuleMapped } from "./umd.js";
 
 /**
  * The version of the naming rules, stamped on every record. 3 (#1806): Node built-ins count as
@@ -52,8 +52,14 @@ import { iifeModuleMapped, umdModuleMapped } from "./umd.js";
  * parameters receive arguments (ipaddr.js's `(function (root) { … }(this))`) too, each parameter
  * declared first, its offsets mapped back to the file's. 10 (#2348): a UMD file (bcryptjs's, rollup's
  * `factory(exports)`, a named wrapper's) is named as the module CommonJS runs, its factory's body.
+ * 11 (#2348): TypeScript's inline helpers (`var __assign = (this && this.__assign) || function …`)
+ * are roots by their names. 12 (#2348): the revealing-module pattern (fnv-plus's `var X = (function
+ * () { …; return { … }; })();` exported as `module.exports = X`) is named as the module CommonJS
+ * runs, the function's statements, its return the module's export; and an export under a test every
+ * CommonJS module passes (ipaddr.js's `if (typeof module !== 'undefined' && module.exports) {
+ * module.exports = ipaddr; } else { … }`) is the module's export.
  */
-export const NAMES_VERSION = 11;
+export const NAMES_VERSION = 12;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -338,7 +344,7 @@ function parseFile(absPath: string, file: string): ParsedFile {
   // Whether the module's exports are still the fresh object (no statement so far may have written
   // them): where a TypeScript helper's `this.__x` is certainly undefined.
   let exportsFresh = true;
-  for (const st of sf.statements) {
+  for (const st of sf.statements.flatMap(underCommonJs)) {
     const exported = hasModifier(st, ts.SyntaxKind.ExportKeyword);
     const freshHere = exportsFresh;
     if (exportsFresh) {
@@ -531,6 +537,31 @@ function parseFile(absPath: string, file: string): ParsedFile {
       }),
     ),
   };
+}
+
+/**
+ * A top-level statement as CommonJS runs it (#2348): `if (typeof module !== 'undefined' &&
+ * module.exports) { module.exports = ipaddr; } else { root.ipaddr = ipaddr; }` is its first branch
+ * where the test is one every CommonJS module passes and that branch only assigns the module's
+ * exports; its other branch never runs. Any other statement is itself.
+ */
+function underCommonJs(st: ts.Statement): readonly ts.Statement[] {
+  if (!ts.isIfStatement(st) || !trueUnderCommonJs(st.expression)) return [st];
+  const branch = ts.isBlock(st.thenStatement)
+    ? [...st.thenStatement.statements]
+    : [st.thenStatement];
+  const assignsExports = (x: ts.Statement): boolean => {
+    if (!ts.isExpressionStatement(x)) return false;
+    let e: ts.Expression = x.expression;
+    if (!ts.isBinaryExpression(e) || e.operatorToken.kind !== ts.SyntaxKind.EqualsToken)
+      return false;
+    while (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      if (!/^(?:module\.)?exports(?:\.\w+)?$/.test(e.left.getText())) return false;
+      e = e.right;
+    }
+    return true;
+  };
+  return branch.length > 0 && branch.every(assignsExports) ? branch : [st];
 }
 
 /** An object literal of plain properties: no method, accessor, spread or computed key. */
