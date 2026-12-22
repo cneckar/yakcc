@@ -1,5 +1,5 @@
 import { isHeapLabel } from "./heap-labels.js";
-import { parseType, typeToTypeScript } from "./infer-types.js";
+import { declaredTypeScript } from "./infer-types.js";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Lowering to TypeScript (#1275, decision 5A): a graph is emitted as a TypeScript function whose
@@ -251,10 +251,9 @@ export function emitTypeScript(
             PRIMITIVE_ANNOTATION,
             "",
           );
-          return `${head}: ${typeToTypeScript(parseType(t))}${defaulted ? DEFAULT_UNDEFINED : ""}`;
+          return `${head}: ${declaredTypeScript(t, defaulted)}${defaulted ? DEFAULT_UNDEFINED : ""}`;
         });
-  const result =
-    signature?.output !== undefined ? `: ${typeToTypeScript(parseType(signature.output))}` : "";
+  const result = signature?.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
   if (asModule) return [...importLines, ...body, ""].join("\n");
   return [
     ...importLines,

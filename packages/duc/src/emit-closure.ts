@@ -31,7 +31,7 @@ import {
 } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
 import { GO_PRELUDE } from "./go-prelude.js";
-import { parseType, typeToTypeScript } from "./infer-types.js";
+import { declaredTypeScript } from "./infer-types.js";
 import { isLeafFunction } from "./leaves.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
 import { needsLibcStartup, staticKeys, undefinedStatics, withStatics } from "./native-statics.js";
@@ -1156,10 +1156,9 @@ function signed(
       name !== undefined && name !== own && bindable(name) && !word(name).test(text) ? name : own;
     if (renamed !== own) body = body.replace(word(own), renamed);
     const t = signature.inputs[i] as string;
-    params.push(`${renamed}: ${typeToTypeScript(parseType(t))}`);
+    params.push(`${renamed}: ${declaredTypeScript(t)}`);
   }
-  const result =
-    signature.output !== undefined ? `: ${typeToTypeScript(parseType(signature.output))}` : "";
+  const result = signature.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
   return ts.isArrowFunction(fn)
     ? `(${params.join(", ")})${result} => ${body}`
     : `function (${params.join(", ")})${result} ${body}`;

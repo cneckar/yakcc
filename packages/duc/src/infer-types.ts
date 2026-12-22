@@ -178,6 +178,65 @@ export function typeToTypeScript(t: DucType): string {
   }
 }
 
+/**
+ * The type a contract names, written where nothing else is declared (#2348): a name the package's
+ * declaration gives (`V7State`, an interface) is not in the emitted text, so it is written
+ * `unknown`; the language's own types are written as they are. Where the parameter has a default
+ * of `undefined` (an optional parameter, which keeps the function's arity), `undefined` joins the
+ * type, as `tsc --strict` needs.
+ */
+export function declaredTypeScript(text: string, defaulted = false): string {
+  const own = (t: DucType): DucType => {
+    switch (t.k) {
+      case "array":
+        return t.of === undefined ? t : { k: "array", of: own(t.of) };
+      case "tuple":
+        return { k: "tuple", items: t.items.map(own) };
+      case "object":
+        return {
+          k: "object",
+          fields: Object.fromEntries(Object.entries(t.fields).map(([k, v]) => [k, own(v)])),
+        };
+      case "fn":
+        return { k: "fn", params: t.params.map(own), result: own(t.result) };
+      case "union":
+        return { k: "union", of: t.of.map(own) };
+      case "named":
+        return LANGUAGE_TYPES.has(t.name)
+          ? { k: "named", name: t.name, args: t.args.map(own) }
+          : UNKNOWN_TYPE;
+      default:
+        return t;
+    }
+  };
+  const t = own(parseType(text));
+  const admitsUndefined =
+    t.k === "unknown" ||
+    t.k === "undefined" ||
+    t.k === "void" ||
+    (t.k === "named" && (t.name === "any" || t.name === "unknown")) ||
+    (t.k === "union" && t.of.some((u) => u.k === "undefined" || u.k === "unknown"));
+  return defaulted && !admitsUndefined
+    ? typeToTypeScript({ k: "union", of: [t, { k: "undefined" }] })
+    : typeToTypeScript(t);
+}
+
+const UNKNOWN_TYPE: DucType = { k: "unknown" };
+
+/** The names of types TypeScript's own library declares, which an emitted file can write. */
+const LANGUAGE_TYPES = new Set(
+  (
+    "any never object symbol unknown Array ReadonlyArray ArrayLike Iterable Iterator " +
+    "IterableIterator AsyncIterable Generator Promise PromiseLike Record Partial Readonly " +
+    "Required Pick Omit Exclude Extract NonNullable ReturnType Parameters Function Object String " +
+    "Number Boolean Symbol BigInt Date RegExp RegExpMatchArray RegExpExecArray Error TypeError " +
+    "RangeError SyntaxError Map ReadonlyMap Set ReadonlySet WeakMap WeakSet ArrayBuffer " +
+    "SharedArrayBuffer ArrayBufferLike DataView Int8Array Uint8Array Uint8ClampedArray Int16Array " +
+    "Uint16Array Int32Array Uint32Array Float32Array Float64Array BigInt64Array BigUint64Array " +
+    "PropertyKey JSON Math"
+  ).split(" "),
+);
+
 const wrap = (t: DucType): string =>
   t.k === "union" || t.k === "fn" ? `(${typeToTypeScript(t)})` : typeToTypeScript(t);
 
