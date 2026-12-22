@@ -28,6 +28,11 @@ export const ARM_SETTINGS = {
    * a candidate that fails an example shows what it returned beside what was expected.
    */
   checkClaims: false as boolean,
+  /**
+   * `yakcc_get_module` says how to call what it wrote (#2347 P2): the card's call, and what the
+   * module returned on the examples the lookup ran it on, so the session need not read the file.
+   */
+  howToCall: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -37,6 +42,7 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   default: {},
   "asks-on": { asks: true },
   "check-claims": { checkClaims: true },
+  "how-to-call": { howToCall: true },
 };
 
 /**
