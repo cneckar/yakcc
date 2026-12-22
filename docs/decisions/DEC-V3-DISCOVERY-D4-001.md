@@ -374,6 +374,31 @@ fetched; phase 6 passed 13–15 of 15 by fetching validator's checks), and 18 of
 phase 6's 154 of 165. A bypass of the gate is used where the gate matters, so it was taken out of the
 rules, the messages and the gate.
 
+## Revision 9b: the glue lines out (#2347, 12-22)
+
+Revision 9 as merged carried three lines in rule 2: "A fetched module is your base: write the glue
+around it …, test that code with the task's examples, and fix the glue, not the module." On B16 they
+took the national-ID tasks from 30 to 37 of 45. On B18 they cost the small tasks, which fetch nothing
+that needs glue: sessions wrote and ran a check file (5.3 shell calls against 3.7).
+
+Judged by the paired rule (the change against a same-day control on the same build, paired by task
+for S3 and by task, seed and run for cost), 3 runs per arm, alternated:
+
+| arm, against the control (legacy surface, revision 8) | S3, arm − control | small-task cost, arm / control |
+|---|---|---|
+| compact, revision 9 without the glue lines | 0.000 [−0.09, 0.11] | 1.06 [0.98, 1.16] |
+| legacy, revision 8 plus the glue lines | +0.056 [−0.01, 0.14] | 1.13 [1.03, 1.24] |
+| compact, revision 9 as merged | −0.033 [−0.17, 0.07] | 1.10 [1.01, 1.20] |
+| compact, the glue line only after a fetch | −0.022 [−0.14, 0.09] | 1.22 [1.10, 1.32] |
+
+The glue lines are the cost on either surface; the compact surface is not. Only the arm without them
+passed on both counts, so it is revision 9b. A conditional wording was worse, not better.
+
+Still being measured (steward 14:35): one line that keeps the part that helped B16 without the
+testing ("Do not rewrite a module you fetched. If it differs from the task in one case, handle that
+case in your own code around the call."), against 9b on B18 and B16; it replaces 9b only if it
+passes both. If it does not, the national-ID loss is recorded here as the price of 9b.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
