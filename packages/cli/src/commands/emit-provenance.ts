@@ -87,12 +87,20 @@ export async function rootProvenance(
   };
 }
 
-/** The header a module's text begins with: one block of line comments. */
-export function provenanceHeader(roots: readonly RootProvenance[], regenerate: string): string {
+/**
+ * The header a module's text begins with: one block of line comments. `reaches` is what the
+ * closure reads beyond the language (`closureReaches`), named when there is any.
+ */
+export function provenanceHeader(
+  roots: readonly RootProvenance[],
+  regenerate: string,
+  reaches: readonly string[] = [],
+): string {
   const lines = [
     "// Emitted by yakcc from content-addressed atoms. Regenerate:",
     `//   ${regenerate}`,
   ];
+  if (reaches.length > 0) lines.push(`// reaches: ${reaches.join(", ")}`);
   for (const r of roots) {
     lines.push(`// root ${r.root}`);
     lines.push(`//   contract ${r.specHash}`);

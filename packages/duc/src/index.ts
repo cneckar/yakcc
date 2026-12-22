@@ -244,6 +244,7 @@ export {
   EMIT_TARGETS,
   cValueLeavesFor,
   closureModule,
+  closureReaches,
   emitClosure,
   inlined,
   moduleDeclares,
