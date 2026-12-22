@@ -86,7 +86,7 @@ describe("D4 revision 9: the rules cut to routing (#2347)", () => {
     expect(live).toMatch(/Do not search again with a broader query/);
   });
 
-  it("asks for no check of the task's examples after a fetch: revision 9b (#2347, 12-22)", () => {
+  it("asks for no check of the task's examples after a fetch: revision 10 (#2347, 12-22)", () => {
     // The glue lines cost B18's small tasks 10% (paired, interval above 1): sessions wrote and ran
     // a check file. The arm without them passed against the same-build control on both counts.
     expect(live).not.toMatch(/test that code with the task's examples/);
@@ -222,9 +222,9 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revisions 9b back to 3", () => {
+  it("begins with the D4 authority comment and names revisions 10 back to 3", () => {
     expect(promptText.startsWith("<!--\n# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/^# Revision: 9b \(#2347, steward 12-22 14:35\)/m);
+    expect(promptText).toMatch(/^# Revision: 10 \(#2347, steward 12-22 14:35\)/m);
     expect(promptText).toMatch(/Revision 9 \(#2347\)/);
     for (const r of [
       /Revision 8 \(#1854 H4\)/,
