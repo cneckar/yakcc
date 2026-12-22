@@ -24,6 +24,7 @@ import { bodyPathOf, joinOwners, sidePath } from "./line-form.js";
 import { ecmaScriptView } from "./ops.js";
 import { loweringView } from "./ordering.js";
 import { isRestParam, paramIndex, readsOwnReceiver } from "./params.js";
+import { regexLiteralOf } from "./regex.js";
 import { type ScopeItem, scopePlanner } from "./scopes.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, ValueId } from "./types.js";
 import {
@@ -1246,6 +1247,15 @@ function lowerFunction(
       if (sym === "__yakccTry") return { call: { k: "try" } };
       if (PRIMITIVES[sym] !== undefined) return { call: { k: "prim", name: sym } };
       if (ATOMS[sym] !== undefined) return { call: { k: "atom", name: sym } };
+      if (sym === "RegExp") {
+        // A regex literal, as the lifter writes it (#2367), is refused as the literal it was.
+        for (const n of g.nodes) {
+          if (n.kind !== "op" || n.label !== "NewExpression" || n.inputs[0] !== v) continue;
+          const text = regexLiteralOf(n.inputs, producer);
+          if (text !== undefined)
+            throw new LoweringError(`the literal ${text} is not in the subset`);
+        }
+      }
       throw new LoweringError(`"${sym}" is not in the wasm base set`);
     }
     if (p.kind === "loop") return get((p.loop as DucLoop).carry[p.outputs.indexOf(v)] as ValueId);

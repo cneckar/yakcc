@@ -10,7 +10,7 @@
   {
     "name": "isHex64",
     "origin": "67612218ea2b4b2bd1ff21599181723595c6a63557f0a5828e0db769a894e57f",
-    "identity": "18a2a00955bfbe4733b3c168bc3c07d52690c715ceff8fa014637094eba4f8c5",
+    "identity": "83e7e02f47d8719f0104ccf9fa3b508c77d24fa10dcce78d9adf8ce7dd717267",
     "constructs": ["string", "regex"],
     "args": [
       {
@@ -31,7 +31,7 @@
   {
     "name": "stemToCamelCase",
     "origin": "52639497e79240b419bceac4f50efe6a21fa4707ab0e5a3407f3620735b427fc",
-    "identity": "170d0af6073da9f35c5bbeb423200f636132172c992556c463365950fb2600b4",
+    "identity": "f5618a62017a0e5a15e735db907cf33ea9729822514fc0e2c6af0052f4e04a28",
     "constructs": ["string", "regex", "closure"],
     "args": [
       {
@@ -193,7 +193,7 @@
   {
     "name": "normalizeSource",
     "origin": "d931405d023f5ad6a8a6273dac8f574d7489e138194154d6b3c1ca7e62ddf142",
-    "identity": "d1e285e5f9e88dd2a0c5fae041dc86bbadaf6188b3ebe20cd567927bea9d7095",
+    "identity": "bbaeacebaed334a27e7b9b0d05a1cd3e906715667a86a0db3fc8d56fc3eca1b8",
     "constructs": ["string", "regex"],
     "args": [
       {
@@ -231,7 +231,7 @@
   {
     "name": "collapseWhitespace",
     "origin": "dc29dd0af3022c96ffb31ce0a5c4b99b490d32148e2c0a3317e8669e1ad5486e",
-    "identity": "ecf6e1e2d1163f79c02ce68d58b85cd2648e9a39cdca224571036b9837b433a6",
+    "identity": "0e1d520a8fada6730cc7bcffdfd019951fcf13b1b570d46b15b4b1b63a385192",
     "constructs": ["string", "regex"],
     "args": [
       {
@@ -244,7 +244,7 @@
   {
     "name": "escapeRegex",
     "origin": "4aec71ca159c59215c709bb6e07a6d36af9b2a8948ba2455902f16edba348861",
-    "identity": "ded861b54f98ceec9cce43a3b2a5dec085ad3761bcbae2d8539f388b8e5ff162",
+    "identity": "751a7f0ab3fa85c51c029331d3200cf895d419eac6e130504aec6c7c2b9de4a2",
     "constructs": ["string", "regex"],
     "args": [
       {
@@ -257,7 +257,7 @@
   {
     "name": "normalizeId",
     "origin": "d63e7bcb4889a0ec56b83e44af4d643c6d776fd961cd9589f4f40669b3c2e8c9",
-    "identity": "52a72b9696f60634a635b31cb0ff618fc346d9c5977d4c12a626f77ee0498384",
+    "identity": "3f8cf1090afa342daf619c755c76d1b658ca720572d52adc7d92e7daf3639a6d",
     "constructs": ["string", "regex"],
     "args": [
       {
@@ -286,7 +286,7 @@
   {
     "name": "deriveSpecName",
     "origin": "ab986670f9ece7578a57491799e7f7e07beb2a47d92bc0236b3a54b3b1198607",
-    "identity": "bd5c33a492027007d37063f269a6e4c0cf49a04c807f9ddc785b4577facb6b67",
+    "identity": "58c270288026818f6b423ed30832e0810f59a12f041e1f5c6014196b8d20e916",
     "constructs": ["string", "regex"],
     "args": [
       "str",
@@ -300,7 +300,7 @@
   {
     "name": "normalizeSentence",
     "origin": "ea87254f07e65668087b052870453de09cfe78ea9ae75e3a01bb0f07fb063c15",
-    "identity": "5ac875eaa764bf41740e28e45794008ac8e31fe2255b7e328ccc8a993dcb06f7",
+    "identity": "c9e176eb7e2d7c650c4b76fec10b1711870433582b2c7401c4f58902a7a0c8b2",
     "constructs": ["string", "regex"],
     "args": [
       {
@@ -410,7 +410,7 @@
   {
     "name": "isTestEmission",
     "origin": "7c8f7e55c62bc7b05ee67ce18fc750c97e1c701f4c6a0310b15f9c0e428ae7c0",
-    "identity": "16bd9c850c96fe0bb83e78c4c5003af6189352e0b0fe50ca0b16d0beef1bfff6",
+    "identity": "44fe32d8be09709f02cf810fa25ae697f85ce908c64d0cf4e27319dd94f08b1a",
     "constructs": ["string", "regex"],
     "args": [
       {
@@ -428,7 +428,7 @@
   {
     "name": "extractFunctionName",
     "origin": "6653796f339d542c99f6c1d05111746d938330a3d56a2541ea92172ea15822b2",
-    "identity": "07f1c7e5b663bd677576a13dad1661cd5e101f1504f7168a3591fa68b76a6921",
+    "identity": "0fa93051b05fd3a73a6ee46786e7bc38e860a32d1e93765fa22821c613de952d",
     "constructs": ["regex", "optional-chain"],
     "args": [
       {
@@ -717,7 +717,7 @@
   {
     "name": "tokenize",
     "origin": "55829234954f35c0fc90f111726134b0014d2358c478e9a81691ae755a76a6e1",
-    "identity": "0c4b53969e85b8e67d7612e27bd029a71eac31610cdb7bb64a81251d66c96620",
+    "identity": "7db68f5ccb6a210169aff6f7f51da53dc99a1a7f2806bffc8615220c98d146dc",
     "constructs": ["string", "regex", "closure", "array"],
     "args": [
       {

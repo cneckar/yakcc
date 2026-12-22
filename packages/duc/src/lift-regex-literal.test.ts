@@ -53,6 +53,29 @@ const CASES: { name: string; source: string; args: unknown[] }[] = [
       "function f(s) { return [/\\x41/.source, /a/ig.flags, s.replace(/[\\/]+/g, '-')].join(' '); }",
     args: ["a//b"],
   },
+  {
+    // Node's library destructures RegExp from its primordials (#2398): a literal is still the
+    // intrinsic's, and the binding is the binding.
+    name: "where the program binds its own RegExp, a literal is the intrinsic's",
+    source:
+      "function f(primordials) { const { RegExp } = primordials; return [/a/g.source, /a/g.global, new RegExp('b').source].join(); }",
+    args: [
+      {
+        RegExp: class {
+          source: string;
+          constructor(p: string) {
+            this.source = `X${p}`;
+          }
+        },
+      },
+    ],
+  },
+  {
+    name: "and in a function inside it",
+    source:
+      "function f(s) { var RegExp = function () { return 1; }; var g = function (t) { return /b+/.exec(t)[0] + RegExp(); }; return g(s); }",
+    args: ["abb"],
+  },
 ];
 
 describe("a regex literal is made where it is evaluated (#2367)", () => {
@@ -73,12 +96,6 @@ describe("a regex literal is made where it is evaluated (#2367)", () => {
       JSON.stringify(nodes.map(({ origin: _, ...n }: { origin?: unknown }) => n));
     expect(shape(liftAtom('function f() { return new RegExp("a", "gi"); }').nodes)).toBe(
       shape(g.nodes),
-    );
-  });
-
-  it("refuses a literal where the program binds RegExp (refuse, do not guess)", () => {
-    expect(() => liftAtom("function f() { var RegExp = function () {}; return /a/; }")).toThrow(
-      /binds its own RegExp/,
     );
   });
 });
