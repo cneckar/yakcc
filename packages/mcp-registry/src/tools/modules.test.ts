@@ -30,6 +30,7 @@ import {
   makeFindModulesTool,
   makeGetModuleTool,
   outsideEffects,
+  rememberRun,
   rootSignature,
   runWithAdapters,
   servedCRoot,
@@ -659,7 +660,10 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     expect(strict.got).toBeUndefined();
     // Two examples are too few to call a miss near: nothing is shown with the arm off.
     const two = await json(
-      off.handler({ need: "read a number from text", k: 2, examples: [examples[0], examples[2]] }, http),
+      off.handler(
+        { need: "read a number from text", k: 2, examples: [examples[0], examples[2]] },
+        http,
+      ),
     );
     for (const c of two.candidates) expect(c.got).toBeUndefined();
   });
@@ -1190,6 +1194,59 @@ describe("a module bundled from its stored files (#1822)", () => {
   });
 });
 
+describe("yakcc_get_module says how to call what it wrote (#2347 P2)", () => {
+  it("gives the card's call, and what the module returned on the examples the lookup ran", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const tool = makeGetModuleTool(
+        deps({
+          loadBundle: async () => "const parse = (s) => s.split(',');",
+          loadRunnable: async () =>
+            loadFunction("function parse(s) { return s.split(','); }", "parse"),
+          projectRoot: () => root,
+        }),
+        { howToCall: true },
+      );
+      // Off by default (the default arm): the answer is today's.
+      const off = makeGetModuleTool(
+        deps({
+          loadBundle: async () => "const parse = (s) => s.split(',');",
+          projectRoot: () => root,
+        }),
+      );
+      const plain = await json(off.handler({ id: "csv/parse", into: "z.ts" }, http));
+      expect(plain.howToCall).toBeUndefined();
+      expect(plain.note).not.toMatch(/Call it as/);
+      // Not run in this server: the call alone.
+      const before = await json(tool.handler({ id: "csv/parse", into: "a.ts" }, http));
+      expect(before.howToCall).toEqual({ call: "parse(input, options)" });
+      expect(before.note).toMatch(
+        /Call it as parse\(input, options\)\. You need not read the file/,
+      );
+      rememberRun("csv/parse", [
+        { args: ["a,b"], returns: ["a", "b"] },
+        { args: ["x"], returns: ["x"] },
+        { args: ["p,q,r"], returns: ["p", "q", "r"] },
+      ]);
+      const r = await json(
+        tool.handler(
+          { id: "csv/parse", into: "b.ts", append: "export const solve = parse;" },
+          http,
+        ),
+      );
+      expect(r.howToCall).toEqual({
+        call: "parse(input, options)",
+        onYourExamples: ['parse("a,b") returns ["a","b"]', 'parse("x") returns ["x"]'],
+      });
+      expect(r.note).toMatch(
+        /Run here on your lookup's examples: parse\("a,b"\) returns \["a","b"\]; parse\("x"\) returns \["x"\]\. You need not read the file to call it\./,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("into is written once per file (#1822)", () => {
   it("a repeated call (a client that timed out and retried) does not append a second copy", async () => {
     const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
@@ -1218,7 +1275,9 @@ describe("into with append writes the calling code in the same call (#1854 H4)",
       expect(r).toMatchObject({ wrote: "s.ts", defines: "parse", lines: 2 });
       expect(r.note).toMatch(/then your code\. The file is complete/);
       // B16 phase9f (#2347): sessions read the bundle's `require(...)` as imports and rewrote it.
-      expect(r.note).toMatch(/runs as it is .*`require` calls .* its own loader.*not imports.*or rewrite it/);
+      expect(r.note).toMatch(
+        /runs as it is .*`require` calls .* its own loader.*not imports.*or rewrite it/,
+      );
       await tool.handler(call, http);
       expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
         "const parse = () => 1;\nexport const solve = () => parse();\n",
@@ -1397,7 +1456,10 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
   });
 
   it("tries each adapter only until its second failing example, and reports the plain run in full (#2347)", () => {
-    const loaded = loadFunction("function never(s) { globalThis.__n = (globalThis.__n || 0) + 1; return -1; }", "never");
+    const loaded = loadFunction(
+      "function never(s) { globalThis.__n = (globalThis.__n || 0) + 1; return -1; }",
+      "never",
+    );
     const examples = [
       { args: ["a"], returns: 1 },
       { args: ["b"], returns: 2 },

@@ -568,6 +568,83 @@ export function nearMiss(run: ExampleRun | undefined): boolean {
   return total >= 3 && run.passed === total - 1;
 }
 
+/**
+ * The examples each candidate was last run on in this server (#2347 P2). yakcc_get_module shows
+ * the call and what it returned on them, so a session that fetched a module learns how to call it
+ * from the answer: B25's fetching sessions read and grepped the written file (2.0 a session) to
+ * learn what the lookup's own run already knew. One server serves one session; capped all the same.
+ */
+const ranOn = new Map<string, readonly ModuleExample[]>();
+const RAN_ON_MAX = 200;
+
+/** Keep the examples a candidate ran on (#2347 P2), the latest run winning. */
+export function rememberRun(id: string, examples: readonly ModuleExample[]): void {
+  ranOn.delete(id);
+  if (ranOn.size >= RAN_ON_MAX) {
+    const oldest = ranOn.keys().next().value;
+    if (oldest !== undefined) ranOn.delete(oldest);
+  }
+  ranOn.set(id, examples);
+}
+
+/** The examples a candidate last ran on in this server, if it ran (#2347 P2). */
+export function rememberedRun(id: string): readonly ModuleExample[] | undefined {
+  return ranOn.get(id);
+}
+
+/** How many calls yakcc_get_module shows (#2347 P2): enough to see the shape, never a dump. */
+export const SHOWN_CALLS = 2;
+
+/** How a module is called, from its card's first line: "name(params) → result" (#2347 P2). */
+export function callHead(entry: ModuleEntry): string {
+  const first = (entry.text.split("\n")[0] ?? "").replace(/\s*\[entry\]\s*$/, "").trim();
+  const head = first.includes("›") ? (first.split("›").pop() ?? "").trim() : first;
+  return head.length > 0 ? head : `${entry.name}(…)`;
+}
+
+/** What yakcc_get_module says about calling a module (#2347 P2). */
+export interface HowToCall {
+  readonly call: string;
+  /** What it did on the examples it was last run on, where it ran on some in this server. */
+  readonly onYourExamples?: readonly string[];
+}
+
+/**
+ * The call, and what the module returned on up to SHOWN_CALLS of the examples it was last run on
+ * (#2347 P2), run again here as find_modules runs a candidate: the stored module first.
+ */
+export async function howToCall(
+  entry: ModuleEntry,
+  http: HttpClient,
+  deps: Pick<ModuleToolDeps, "loadRunnable">,
+): Promise<HowToCall> {
+  const call = callHead(entry);
+  const examples = rememberedRun(entry.id);
+  if (examples === undefined || examples.length === 0) return { call };
+  const loaded = await deps.loadRunnable?.(entry, http).catch(() => null);
+  if (!loaded) return { call };
+  const shown: string[] = [];
+  for (const ex of examples.slice(0, SHOWN_CALLS)) {
+    const args = shownKey((JSON.stringify(ex.args) ?? "[]").slice(1, -1));
+    const got = callShown(loaded, ex.args);
+    shown.push(
+      "returns" in got
+        ? `${entry.name}(${args}) returns ${got.returns}`
+        : `${entry.name}(${args}) throws ${got.throws}`,
+    );
+  }
+  return { call, onYourExamples: shown };
+}
+
+/** The sentence a note gives for HowToCall (#2347 P2). */
+export function howToCallLine(h: HowToCall): string {
+  const ran =
+    h.onYourExamples && h.onYourExamples.length > 0
+      ? ` Run here on your lookup's examples: ${h.onYourExamples.join("; ")}.`
+      : "";
+  return `Call it as ${h.call}.${ran} You need not read the file to call it.`;
+}
+
 /** What a `behaviour-differs` claim is answered with (#2129), or why it could not be checked. */
 export type ClaimChecked =
   | {
@@ -1978,6 +2055,7 @@ export function makeFindModulesTool(
           );
           for (const [id, r] of fit.runs) runs.set(id, r);
           hits.push(...fit.hits);
+          for (const [id, r] of runs) if (r.executable === true) rememberRun(id, examples);
           // Those that reproduce every example first; then those that ran and reproduce some; then
           // those that ran and reproduce none; then those that could not run. One that ran tells
           // the agent more (its failed examples, what it got) than one that could not: with those
@@ -2285,7 +2363,12 @@ export function makeFindModulesTool(
 }
 
 /** yakcc_get_module, over the given dependencies. */
-export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): ToolModule {
+export function makeGetModuleTool(
+  deps: ModuleToolDeps = defaultModuleDeps,
+  opts: { readonly howToCall?: boolean } = {},
+): ToolModule {
+  // The experiment arm's setting (#2347 P2), read once as find_modules reads checkClaims.
+  const showCall = opts.howToCall ?? projectArm().settings.howToCall;
   return {
     name: "yakcc_get_module",
     description:
@@ -2370,6 +2453,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             root,
           );
           const signature = (parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "");
+          const how = showCall ? await howToCall(entry, http, deps) : null;
           if (glue !== null)
             return text({
               id: a.id,
@@ -2377,7 +2461,8 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
               lines: bundle.split("\n").length + glue.split("\n").length - 1,
               defines: entry.name,
               ...licenceShown(entry),
-              note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is (the \`require\` calls inside the bundle are its own loader over the files it carries, not imports): do not copy the bundle again or rewrite it.`,
+              ...(how ? { howToCall: how } : {}),
+              note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is (the \`require\` calls inside the bundle are its own loader over the files it carries, not imports): do not copy the bundle again or rewrite it.${how ? ` ${howToCallLine(how)}` : ""}`,
             });
           return text({
             id: a.id,
@@ -2386,7 +2471,8 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             defines: entry.name,
             ...licenceShown(entry),
             definitions: parts.slice(0, 1),
-            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions). Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
+            ...(how ? { howToCall: how } : {}),
+            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions).${how ? ` ${howToCallLine(how)}` : ""} Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
           });
         }
         const projectRoot = (deps.projectRoot ?? (() => process.cwd()))();
