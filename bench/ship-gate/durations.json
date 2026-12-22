@@ -10,7 +10,7 @@
   "seed-has-catalog": 212,
   "mcp-starts": 1,
   "first-lookup": 10,
-  "lookup-latency": 240,
+  "lookup-latency": 600,
   "prompt-in-project": 0,
   "shave-ts": 3,
   "query-finds-shaved": 1,

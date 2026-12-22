@@ -1540,7 +1540,7 @@ const STEPS = [
     part: 2,
     issue: 2346,
     needs: ["init"],
-    what: "Warm, the compact lookup's p95 is at most 300 ms over 200 calls, and a lookup that runs candidates at most 5 s",
+    what: "Warm, the compact lookup's p95 is at most 300 ms over 200 calls, and a lookup that runs candidates at most 5 s over 120",
     async run() {
       const entry = lookupEntry();
       if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
@@ -1551,7 +1551,7 @@ const STEPS = [
         for (let i = 0; i < 200; i++)
           compact.push(await timedLookup(request, { need: LOOKUP_NEEDS[i % 20].need }));
         const running = [];
-        for (let i = 0; i < 40; i++) running.push(await timedLookup(request, LOOKUP_NEEDS[i % 20]));
+        for (let i = 0; i < 120; i++) running.push(await timedLookup(request, LOOKUP_NEEDS[i % 20]));
         return { compact, running };
       });
       const c95 = quantile(compact, 0.95);
@@ -1559,7 +1559,7 @@ const STEPS = [
       const r95 = quantile(running, 0.95);
       return {
         ok: c95 <= 300 && r95 <= 5_000,
-        detail: `compact p50 ${quantile(compact, 0.5).toFixed(0)} ms, p95 ${c95.toFixed(0)} ms (bar 300, n 200); running p50 ${(r50 / 1000).toFixed(1)} s, p95 ${(r95 / 1000).toFixed(1)} s (bar 5 s, n 40)`,
+        detail: `compact p50 ${quantile(compact, 0.5).toFixed(0)} ms, p95 ${c95.toFixed(0)} ms (bar 300, n 200); running p50 ${(r50 / 1000).toFixed(1)} s, p95 ${(r95 / 1000).toFixed(1)} s (bar 5 s, n 120)`,
       };
     },
   },
