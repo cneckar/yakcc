@@ -29,6 +29,13 @@ describe("lift fidelity (#1173)", () => {
     expect(liftFidelity(source, other)).toEqual({ holds: false, missing: ["K"], extra: ["J"] });
   });
 
+  it("a regex literal reads the intrinsic RegExp, which its source need not name (#2367)", () => {
+    expect(holds("function f (s) { return /a/g.test(s) }").holds).toBe(true);
+    // Without a literal, a graph that reads RegExp invents it.
+    const other = liftAtom("function f (s) { return /a/g.test(s) }");
+    expect(liftFidelity("function f (s) { return s }", other).extra).toContain("RegExp");
+  });
+
   it("references inside closures count: a closure's graph is part of the atom's", () => {
     const g = liftAtom("function f (xs) { return xs.map((x) => scale(x)) }");
     expect(graphFreeNames(g).has("scale")).toBe(true);

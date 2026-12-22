@@ -5647,6 +5647,7 @@ class Lifter {
         return this.argumentsValue();
       return this.resolveIdentifier(node.getText());
     }
+    if (Node.isRegularExpressionLiteral(node)) return this.liftRegexLiteral(node.getText());
     if (isLiteralExpression(node)) {
       return this.emit("literal-source", [], 1, {
         origin: { kind: node.getKindName(), text: truncate(node.getText()) },
@@ -6642,6 +6643,38 @@ class Lifter {
     if (args.some((a) => Node.isSpreadElement(a))) return undefined;
     if (mathOperation(callee.getName(), args.length) === undefined) return undefined;
     return this.isPlatformName("Math") ? `Math.${callee.getName()}` : undefined;
+  }
+
+  /**
+   * A regex literal (#2367): each evaluation makes a new object, with its own `lastIndex`, so it is
+   * not one value shared by every place that writes it. It is `new RegExp(pattern, flags)` of the
+   * intrinsic RegExp, made where the source evaluates it: `var p = /a/g; while (p.exec(s)) …` makes
+   * one before the loop, and two literals are two objects. The pattern is the source as written
+   * (its `.source`), the flags in one order (#1303). Refused where the program binds `RegExp`,
+   * whose literal would still be the intrinsic's.
+   */
+  private liftRegexLiteral(text: string): ValueId {
+    const end = text.lastIndexOf("/");
+    const pattern = text.slice(1, end);
+    const flags = [...text.slice(end + 1)].sort().join("");
+    if (!this.isPlatformName("RegExp"))
+      throw new DucLiftError(
+        `a regex literal (${truncate(text)}) where the program binds its own RegExp`,
+        [],
+      );
+    const string = (value: string): ValueId =>
+      this.emit("literal-source", [], 1, {
+        origin: { kind: "StringLiteral", text: truncate(JSON.stringify(value)) },
+        label: JSON.stringify(value),
+      })[0] as ValueId;
+    const inputs = [
+      this.resolveIdentifier("RegExp"),
+      string(pattern),
+      ...(flags.length > 0 ? [string(flags)] : []),
+    ];
+    return this.emit("op", inputs, 1, {
+      origin: { kind: "NewExpression", text: truncate(text) },
+    })[0] as ValueId;
   }
 
   /** Whether a name, read here, is the platform's: nothing in or around the atom binds it. */
