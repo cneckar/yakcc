@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Provenance of emitted TypeScript (#2348): a header on each module naming the roots it was emitted
- * from (each by its content hashes, its contract in one line, and its verification status), and an
- * entry for it in `yakcc.lock.json` beside it, so a team can audit, regenerate, edit or remove it.
- * Nothing here reads a clock: the same roots in the same registry give the same bytes.
+ * from (each by its content hashes and its contract in one line) and what the closure reaches, and
+ * an entry for it in `yakcc.lock.json` beside it, so a team can audit, regenerate, edit or remove it.
+ * The header says only what the roots' content determines, so any registry holding the roots writes
+ * the same bytes; what a registry knows of them and may learn more of (the test runs recorded, the
+ * L2 verdicts) is in the lock entry, not the file (the steward's ruling of 10:35 UTC 12-22). Nothing
+ * here reads a clock.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -18,7 +21,8 @@ export interface RootProvenance {
   readonly graphRoot: string;
   /** The contract in one line: `name(param: type, …): type; effects …; level …`. */
   readonly contract: string;
-  /** The checks recorded for it: its block's test runs, and its L2 verdict. */
+  /** The checks this registry records for it: its block's test runs, and its L2 verdict. In the
+   * lock entry only: another registry may record others. */
   readonly verification: string;
 }
 
@@ -88,8 +92,9 @@ export async function rootProvenance(
 }
 
 /**
- * The header a module's text begins with: one block of line comments. `reaches` is what the
- * closure reads beyond the language (`closureReaches`), named when there is any.
+ * The header a module's text begins with: one block of line comments, of what the roots' content
+ * determines. `reaches` is what the closure reads beyond the language (`closureReaches`): `uses:`
+ * and their names, or `pure` when it reads none.
  */
 export function provenanceHeader(
   roots: readonly RootProvenance[],
@@ -100,13 +105,16 @@ export function provenanceHeader(
     "// Emitted by yakcc from content-addressed atoms. Regenerate:",
     `//   ${regenerate}`,
   ];
-  if (reaches.length > 0) lines.push(`// reaches: ${reaches.join(", ")}`);
+  lines.push(
+    reaches.length > 0
+      ? `// uses: ${reaches.join(", ")}`
+      : "// pure: reads nothing beyond the language",
+  );
   for (const r of roots) {
     lines.push(`// root ${r.root}`);
     lines.push(`//   contract ${r.specHash}`);
     lines.push(`//   graph    ${r.graphRoot}`);
     lines.push(`//   ${r.contract}`);
-    lines.push(`//   verification: ${r.verification}`);
   }
   return `${lines.join("\n")}\n\n`;
 }
