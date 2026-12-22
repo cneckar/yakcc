@@ -262,6 +262,42 @@ function requireUse(
 
 type Node = DucGraph["nodes"][number];
 
+/**
+ * Whether a module atom's statements set a member of the function it declares as `name` where the
+ * module runs (#2396: deepmerge-json's `merge.clone = function …`): a write of a member other than
+ * the binding's own `.value` to a value read from the binding's cell.
+ */
+function setsMembersOf(g: DucGraph, name: string): boolean {
+  const declares = g.nodes.find((n) => n.kind === "op" && n.label?.startsWith("declares:"));
+  if (declares?.label === undefined) return false;
+  let names: unknown;
+  try {
+    names = JSON.parse(declares.label.slice("declares:".length));
+  } catch {
+    return false;
+  }
+  const at = Array.isArray(names) ? names.indexOf(name) : -1;
+  const read =
+    at < 0
+      ? undefined
+      : g.nodes.find((n) => n.outputs.includes(declares.inputs[at] as Node["outputs"][number]));
+  // The binding's cell: what its declared value is read from (`.value` of the cell).
+  if (read?.kind !== "op" || read.label !== ".value") return false;
+  const cell = read.inputs[0];
+  const fromCell = new Set(
+    g.nodes
+      .filter((n) => n.kind === "op" && n.label === ".value" && n.inputs[0] === cell)
+      .map((n) => n.outputs[0]),
+  );
+  return g.nodes.some(
+    (n) =>
+      n.kind === "op" &&
+      /^\.[^=]+=$/.test(n.label ?? "") &&
+      n.label !== ".value=" &&
+      fromCell.has(n.inputs[0] as Node["outputs"][number]),
+  );
+}
+
 /** The keys of the object literal that makes `value`, when every key is a constant name. */
 function objectKeysOf(g: DucGraph, value: Node["outputs"][number]): string[] | undefined {
   const made = g.nodes.find((n) => n.outputs.includes(value));
@@ -1109,11 +1145,33 @@ export async function collectClosure(
     named.set(key, n);
   };
 
+  /**
+   * A function root's module by the root catalog (`GraphRootRef.module`), when it is stored whole,
+   * declares the function, and sets members on it where it runs (#2396): the function's value is
+   * its module's, though its own graph does not link to the module.
+   */
+  const catalogHome = async (
+    own: string,
+    module: string | undefined,
+  ): Promise<{ row: DucImplementationRow; graph: DucGraph } | undefined> => {
+    const target = module === undefined ? undefined : (await recordsOf()).byId.get(module);
+    if (target === undefined) return undefined;
+    const m = (await implementationsOf(registry, target.specHash)).find(
+      (i) => i.row.graphIdentity === target.identity,
+    );
+    if (m === undefined || !(declaredNamesOf(m.graph) ?? []).includes(own)) return undefined;
+    return setsMembersOf(m.graph, own) ? m : undefined;
+  };
+
   /** A function atom read from its own module: its module visited, its binding recorded. */
-  const fromHome = async (impl: {
-    row: DucImplementationRow;
-    graph: DucGraph;
-  }): Promise<boolean> => {
+  const fromHome = async (
+    impl: {
+      row: DucImplementationRow;
+      graph: DucGraph;
+    },
+    /** The module the root catalog names it the definition in, for a root. */
+    module?: string,
+  ): Promise<boolean> => {
     // A definition lifted as statements (a class) declares exactly its own name and has no record.
     const declares = declaredNamesOf(impl.graph);
     if (
@@ -1122,7 +1180,7 @@ export async function collectClosure(
     )
       return false;
     const own = declares?.[0] ?? (await rootName(impl.row));
-    const home = await homeOf(impl, own);
+    const home = (await homeOf(impl, own)) ?? (await catalogHome(own, module));
     if (home === undefined) return false;
     name(keyOf(home.row), moduleName(home.row));
     bindingOf.set(keyOf(impl.row), { module: moduleName(home.row), name: own });
@@ -2295,7 +2353,7 @@ export async function collectClosure(
     return { row: b, graph };
   };
 
-  const rows: { row: DucImplementationRow; graph: DucGraph }[] = [];
+  const rows: { row: DucImplementationRow; graph: DucGraph; module?: string }[] = [];
   const fixed = new Map<string, { row: DucImplementationRow; graph: DucGraph }>();
   const moduleExports: string[] = [];
   // Roots read from their own module: a function, or a definition lifted as statements (a class,
@@ -2364,7 +2422,7 @@ export async function collectClosure(
           definitions.add(keyOf(row));
           name(keyOf(row), n);
           if (!exports.includes(n)) exports.push(n);
-          rows.push(entry);
+          rows.push({ ...entry, ...(r.module !== undefined ? { module: r.module } : {}) });
           fixed.set(row.specHash, entry);
           continue;
         }
@@ -2398,7 +2456,7 @@ export async function collectClosure(
       name(keyOf(row), n);
       if (!exports.includes(n)) exports.push(n);
     }
-    rows.push(entry);
+    rows.push({ ...entry, ...(r.module !== undefined ? { module: r.module } : {}) });
     fixed.set(row.specHash, entry);
   }
   for (const n of options.exports ?? moduleExports) {
@@ -2406,14 +2464,14 @@ export async function collectClosure(
       throw new Error(`the export ${n} is not a name the root modules declare`);
     if (!exports.includes(n)) exports.push(n);
   }
-  for (const { row, graph } of rows) {
+  for (const { row, graph, module } of rows) {
     // A function root its own module binds: read from there.
     if (
       (declaredNamesOf(graph) === undefined || definitions.has(keyOf(row))) &&
       !done.has(keyOf(row))
     ) {
       visiting.add(keyOf(row));
-      const home = await fromHome({ row, graph });
+      const home = await fromHome({ row, graph }, module);
       visiting.delete(keyOf(row));
       if (home) {
         done.add(keyOf(row));
