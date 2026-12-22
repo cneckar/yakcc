@@ -1673,7 +1673,8 @@ const STEPS = [
         for (let i = 0; i < 200; i++)
           compact.push(await timedLookup(request, { need: LOOKUP_NEEDS[i % 20].need }));
         const running = [];
-        for (let i = 0; i < 120; i++) running.push(await timedLookup(request, LOOKUP_NEEDS[i % 20]));
+        for (let i = 0; i < 120; i++)
+          running.push(await timedLookup(request, LOOKUP_NEEDS[i % 20]));
         return { compact, running };
       });
       const c95 = quantile(compact, 0.95);
@@ -2036,7 +2037,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "`yakcc emit --target ts` heads the module with the root's content hashes, its contract in one line and its verification status, and records it in `yakcc.lock.json` by hash; both are the same bytes on a second emit",
+    what: "`yakcc emit --target ts` heads the module with the root's content hashes, its contract in one line and what it reaches, and records it in `yakcc.lock.json` by hash with its verification status; both are the same bytes on a second emit, and the module is the same bytes from a registry that records other checks of the root",
     async run() {
       const dir = join(project, "src-provenance");
       mkdirSync(dir, { recursive: true });
@@ -2068,10 +2069,12 @@ const STEPS = [
       const missing = [
         [row.graphRoot, "the graph root"],
         ["toMillis(", "the contract line"],
-        ["verification:", "the verification status"],
+        ["// pure:", "what it reaches"],
         [`yakcc emit ${row.graphRoot} --target ts --strict`, "how to regenerate it"],
       ].find(([needle]) => !head.includes(needle));
       if (missing) return { ok: false, detail: `the header lacks ${missing[1]}` };
+      if (head.includes("verification"))
+        return { ok: false, detail: "the header names a registry's verification status" };
       let lock;
       try {
         lock = JSON.parse(lockText);
@@ -2080,11 +2083,46 @@ const STEPS = [
       }
       const entry = lock.files?.["closure.ts"];
       const sha = createHash("sha256").update(text).digest("hex");
+      if (!(entry?.sha256 === sha && entry.roots?.[0]?.graphRoot === row.graphRoot))
+        return {
+          ok: false,
+          detail: entry
+            ? `locked ${entry.sha256.slice(0, 12)} (file ${sha.slice(0, 12)})`
+            : "no lock entry",
+        };
+      if (typeof entry.roots[0].verification !== "string")
+        return { ok: false, detail: "the lock entry has no verification status" };
+      // A registry that records an L2 verdict for the root writes the same module; its lock entry
+      // says what it records.
+      const other = join(project, "provenance-other.sqlite");
+      copyFileSync(join(project, ".yakcc", "registry.sqlite"), other);
+      const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+      const db = new Database(other);
+      db.prepare(
+        "INSERT INTO l2_root_verdicts (graph_root, spec_hash, verdict, record, record_hash, at) VALUES (?, ?, ?, ?, ?, ?)",
+      ).run(row.graphRoot, entry.roots[0].specHash, "proven", "{}", "0".repeat(64), 1);
+      db.close();
+      const outOther = join(project, "out-provenance-other");
+      const again = yakcc([
+        "emit",
+        row.graphRoot,
+        "--target",
+        "ts",
+        "--strict",
+        "-o",
+        outOther,
+        "--registry",
+        other,
+      ]);
+      if (again.code !== 0) return { ok: false, detail: tail(again.out, 2) };
+      const otherText = readFileSync(join(outOther, "closure.ts"), "utf8");
+      const otherLock = JSON.parse(readFileSync(join(outOther, "yakcc.lock.json"), "utf8"));
+      const otherVerification = otherLock.files?.["closure.ts"]?.roots?.[0]?.verification;
+      if (otherText !== text)
+        return { ok: false, detail: "a registry recording other checks writes other bytes" };
       return {
-        ok: entry?.sha256 === sha && entry.roots?.[0]?.graphRoot === row.graphRoot,
-        detail: entry
-          ? `locked ${entry.sha256.slice(0, 12)} (file ${sha.slice(0, 12)})`
-          : "no lock entry",
+        ok: typeof otherVerification === "string" && otherVerification.includes("L2 proven"),
+        detail: `locked ${sha.slice(0, 12)} from both registries; lock: "${entry.roots[0].verification}", then "${otherVerification}"`,
       };
     },
   },
@@ -3302,7 +3340,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "`yakcc emit` of a function shaved from sloppy-mode CommonJS (no `\"use strict\"`) that writes a member of its argument, which sloppy mode ignores on a primitive and strict mode throws for: refused, naming why, since every emit is strict; its module's function that does nothing mode-sensitive still emits and runs",
+    what: '`yakcc emit` of a function shaved from sloppy-mode CommonJS (no `"use strict"`) that writes a member of its argument, which sloppy mode ignores on a primitive and strict mode throws for: refused, naming why, since every emit is strict; its module\'s function that does nothing mode-sensitive still emits and runs',
     async run() {
       const dir = join(project, "src-sloppy");
       mkdirSync(dir, { recursive: true });
@@ -3332,7 +3370,8 @@ const STEPS = [
       const twice = rows.find((r) => r.id === "index.js#twice")?.graphRoot;
       if (!tag || !twice) return { ok: false, detail: "no root index.js#tag or #twice" };
       const refused = yakcc(["emit", tag, "--target", "ts", "-o", join(project, "out-sloppy-tag")]);
-      if (refused.code === 0) return { ok: false, detail: "emitted tag, which runs otherwise in strict mode" };
+      if (refused.code === 0)
+        return { ok: false, detail: "emitted tag, which runs otherwise in strict mode" };
       if (!/sloppy-mode source/.test(refused.out) || !/writes a member/.test(refused.out))
         return { ok: false, detail: `refused, not saying why: ${tail(refused.out, 2)}` };
       const out = join(project, "out-sloppy-twice");

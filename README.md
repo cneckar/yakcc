@@ -104,10 +104,11 @@ An atom is not offered because it looks right. It is offered because it ran righ
 - **A stranger's word is labelled.** An atom from a peer that has not reproduced its own evidence is
   marked `claimed` and ranked last.
 - **What lands in your project is readable.** The emitted TypeScript imports nothing, and is headed
-  with the atom's hashes, contract and verification status; it is recorded in `yakcc.lock.json`,
-  so a reviewer sees where each line came from.
+  with the atom's hashes and contract, which any registry holding the atom writes the same; it is
+  recorded in `yakcc.lock.json` with its verification status, so a reviewer sees where each line
+  came from.
 - **What it reaches is named.** The header names every global the emitted code reads beyond the
-  language (`reaches: Date, TextEncoder`). A starter-pack atom is either pure, or reads only a
+  language (`uses: Date, TextEncoder`), or says it is pure. A starter-pack atom is either pure, or reads only a
   deterministic standard global or `Date` on a value passed in, and says so on its card
   (`uses: TextEncoder`). Neither is called pure.
 
