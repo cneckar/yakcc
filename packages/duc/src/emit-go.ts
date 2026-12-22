@@ -16,6 +16,7 @@ import { loweringView } from "./ordering.js";
  */
 import { isPrimitiveParam, isRestParam, paramIndex, readsOwnReceiver } from "./params.js";
 import { NAME_MARKER } from "./raise-rust.js";
+import { regexLiteralOf } from "./regex.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, NodeId, ValueId } from "./types.js";
 
 export { GO_PRELUDE } from "./go-prelude.js";
@@ -547,6 +548,11 @@ function goFunction(
         platform.diamond?.reason === "platform-primitive"
       ) {
         const sym = platform.diamond.symbol;
+        // A regex literal, as the lifter writes it (#2367): lowered as the literal it was.
+        if (sym === "RegExp" && label === "NewExpression") {
+          const text = regexLiteralOf(ins, producer);
+          if (text !== undefined) return literal(text);
+        }
         if (ERRORS.has(sym))
           return `${label === "NewExpression" ? "newError" : "callError"}(${JSON.stringify(sym)}, ${args[0] ?? NONE})`;
         const make = entry(CONSTRUCTORS, sym);
@@ -885,3 +891,8 @@ function goFunction(
   body.push(obs !== undefined ? `return ${ref(obs)}` : "return NONE");
   return { body };
 }
+
+/**
+ * `new RegExp(pattern, flags)` of constant strings, as the lifter writes a regex literal (#2367): its
+ * literal text, `/pattern/flags`, for the literal's lowering; undefined for any other construction.
+ */

@@ -2030,6 +2030,8 @@ class Lifter {
   private readonly imports = new Map<string, ImportBinding>();
   /** Memoized diamond-sources, keyed by symbol so one unknown = one source. */
   private readonly diamonds = new Map<string, ValueId>();
+  /** The platform's values of names the program binds (intrinsic). */
+  private readonly intrinsics = new Map<string, ValueId>();
   /** The name of the class whose member this graph is: it reads as `class-self` (#1276). */
   private classSelf: string | undefined;
   private classSelfValue: ValueId | undefined;
@@ -6650,31 +6652,48 @@ class Lifter {
    * not one value shared by every place that writes it. It is `new RegExp(pattern, flags)` of the
    * intrinsic RegExp, made where the source evaluates it: `var p = /a/g; while (p.exec(s)) …` makes
    * one before the loop, and two literals are two objects. The pattern is the source as written
-   * (its `.source`), the flags in one order (#1303). Refused where the program binds `RegExp`,
-   * whose literal would still be the intrinsic's.
+   * (its `.source`), the flags in one order (#1303). Where the program binds its own `RegExp`
+   * (Node's library destructures it from its primordials), the literal is still the intrinsic's: it
+   * reads the platform's RegExp, not the binding (#2398).
    */
   private liftRegexLiteral(text: string): ValueId {
     const end = text.lastIndexOf("/");
     const pattern = text.slice(1, end);
     const flags = [...text.slice(end + 1)].sort().join("");
-    if (!this.isPlatformName("RegExp"))
-      throw new DucLiftError(
-        `a regex literal (${truncate(text)}) where the program binds its own RegExp`,
-        [],
-      );
     const string = (value: string): ValueId =>
       this.emit("literal-source", [], 1, {
         origin: { kind: "StringLiteral", text: truncate(JSON.stringify(value)) },
         label: JSON.stringify(value),
       })[0] as ValueId;
     const inputs = [
-      this.resolveIdentifier("RegExp"),
+      this.isPlatformName("RegExp") ? this.resolveIdentifier("RegExp") : this.intrinsic("RegExp"),
       string(pattern),
       ...(flags.length > 0 ? [string(flags)] : []),
     ];
     return this.emit("op", inputs, 1, {
       origin: { kind: "NewExpression", text: truncate(text) },
     })[0] as ValueId;
+  }
+
+  /**
+   * The platform's own value of a name the program also binds: the diamond the name would read
+   * where nothing bound it, made at the top level, one per graph, whatever the binding is.
+   */
+  private intrinsic(name: string): ValueId {
+    const known = this.intrinsics.get(name);
+    if (known !== undefined) return known;
+    const savedRegion = this.regionStack.splice(0);
+    let value: ValueId;
+    try {
+      [value] = this.emit("diamond-source", [], 1, {
+        diamond: { reason: "platform-primitive", symbol: name },
+        origin: { kind: "DiamondSource", text: name },
+      }) as [ValueId];
+    } finally {
+      this.regionStack.push(...savedRegion);
+    }
+    this.intrinsics.set(name, value);
+    return value;
   }
 
   /** Whether a name, read here, is the platform's: nothing in or around the atom binds it. */

@@ -16,6 +16,7 @@ import { loweringView } from "./ordering.js";
  */
 import { isPrimitiveParam, isRestParam, paramIndex, readsOwnReceiver } from "./params.js";
 import { NAME_MARKER } from "./raise-rust.js";
+import { regexLiteralOf } from "./regex.js";
 import type { DucBranch, DucGraph, DucLoop, DucNode, NodeId, ValueId } from "./types.js";
 
 export class PyEmitError extends Error {
@@ -2170,6 +2171,11 @@ function pyFunction(
             ? cp.diamond.symbol
             : undefined;
       if (sym !== undefined) {
+        // A regex literal, as the lifter writes it (#2367): lowered as the literal it was.
+        if (sym === "RegExp" && label === "NewExpression") {
+          const text = regexLiteralOf(ins, producer);
+          if (text !== undefined) return literal(text);
+        }
         if (ERRORS.has(sym))
           return `${label === "NewExpression" ? "_new_error" : "_call_error"}(${[JSON.stringify(sym), ...args].join(", ")})`;
         const make = entry(CONSTRUCTORS, sym);
@@ -2521,3 +2527,8 @@ function pyFunction(
   body.push(obs !== undefined ? `return ${ref(obs)}` : "return NONE");
   return { params, body };
 }
+
+/**
+ * `new RegExp(pattern, flags)` of constant strings, as the lifter writes a regex literal (#2367): its
+ * literal text, `/pattern/flags`, for the literal's lowering; undefined for any other construction.
+ */

@@ -231,7 +231,10 @@ What works today:
   module's own top-level `var exports` or `var module` is the wrapper's binding, as in Node, so
   `var exports = module.exports = f` writes its exports (#2128, ship gate `emit-var-exports`); a
   module declaring `require` is refused (`let` or `const` of `module` or `exports` is a syntax error
-  in Node, so no package has one). An atom shaved from sloppy-mode source (CommonJS with no `"use strict"`, read as CommonJS runs it, a wrapper unwrapped) that does something whose meaning differs by mode is refused, naming why, since every emit is strict (#2348, the steward's (a) on #1667, ship gate `emit-sloppy-refused`). Mode-sensitive means it does one of these:
+  in Node, so no package has one). A function root whose module (the one the root catalog names it
+  the definition in) is stored whole and sets members on it where it runs (`merge.clone = function …`)
+  is read from that module, as a function that links to its module is, so it has the members its
+  package gives it (#2396). An atom shaved from sloppy-mode source (CommonJS with no `"use strict"`, read as CommonJS runs it, a wrapper unwrapped) that does something whose meaning differs by mode is refused, naming why, since every emit is strict (#2348, the steward's (a) on #1667, ship gate `emit-sloppy-refused`). Mode-sensitive means it does one of these:
   - writes or deletes a member of a value that may be a primitive or frozen. An object the code itself made does not count: a literal, `new`, a class, `Object.create(…)`, the module's `exports`, a function's own members but `name` and `length`, or the global object's but `undefined`, `NaN` and `Infinity`;
   - reads `this` in a non-arrow function;
   - reads `arguments` and writes a parameter;
