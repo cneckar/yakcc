@@ -39,6 +39,28 @@ describe.skipIf(!tools)("yakcc build --native", () => {
     expect([run.status, run.stdout.toString()]).toEqual([2, "hello, ada\nhello, lovelace\n"]);
   }, 300_000);
 
+  it("declares every name of a declaration list with a function in it, and keeps the function's own name (#2351)", async () => {
+    writeFileSync(
+      join(work, "decl.js"),
+      [
+        "const o = { a: 1 }, f = function g(x) { return x + o.a; };",
+        "const h = function k() {};",
+        "console.log(typeof o, typeof f, f.name, f(2), h.name);",
+        "",
+      ].join("\n"),
+    );
+    const out: string[] = [];
+    const logger = { log: (m: string) => out.push(m), error: (m: string) => out.push(`E ${m}`) };
+    const code = await runCli(
+      ["build", "--native", join(work, "decl.js"), "-o", join(work, "decl"), "--root", work],
+      logger,
+    );
+    expect(code, out.join("\n")).toBe(0);
+    const run = spawnSync(join(work, "decl"), []);
+    // As Node prints it: `o` is declared, and each function keeps its own name.
+    expect([run.status, run.stdout.toString()]).toEqual([0, "object function g 3 k\n"]);
+  }, 300_000);
+
   it("refuses without an entry, with the reason", async () => {
     const out: string[] = [];
     const code = await runCli(["build", "--native"], {
