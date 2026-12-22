@@ -368,7 +368,7 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
           continue;
         }
       }
-      // `(0)()`, the lifter's way to throw the TypeError a protocol check throws: the checker
+      // `0()`, the lifter's way to throw the TypeError a protocol check throws: the checker
       // refuses to call a number, so the number is written `0 as any`.
       if (d.getCode() === 2349 && node !== undefined) {
         const call = Node.isCallExpression(node)
@@ -380,7 +380,15 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
         while (callee !== undefined && Node.isParenthesizedExpression(callee))
           callee = callee.getExpression();
         if (callee !== undefined && Node.isLiteralExpression(callee)) {
-          edits.push({ pos: callee.getEnd(), text: " as any" });
+          // A bare `0()` takes parentheses: `0 as any()` would not parse.
+          if (Node.isParenthesizedExpression(callee.getParentOrThrow()))
+            edits.push({ pos: callee.getEnd(), text: " as any" });
+          else
+            edits.push({
+              pos: callee.getStart(),
+              end: callee.getEnd(),
+              text: `(${callee.getText()} as any)`,
+            });
           continue;
         }
       }

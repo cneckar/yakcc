@@ -100,6 +100,8 @@ describe("yakcc emit --target ts: modules flat in the file's scope (#2348)", () 
         expect(text).not.toMatch(/\blet (?:module|exports)\b/);
         expect(text).not.toMatch(/\.b\[/);
         expect(text).not.toContain("(#2124)");
+        // `"use strict"` writes nothing: no empty block is left for it.
+        expect(text).not.toMatch(/^[ \t]*\{\n[ \t]*\}$/m);
       }
       // Its constants and helper are declared once, in the file's scope.
       expect(fmt.text).toMatch(/^let unit\b/m);

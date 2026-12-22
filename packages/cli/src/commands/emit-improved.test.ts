@@ -129,17 +129,17 @@ describe("yakcc emit/audit --improved (#1694 phase 2)", () => {
   it("a caller's closure takes the fix of the function it calls", async () => {
     expect(fixedRoot).toBeDefined();
     const plain = await emitted(scoreRoot, false, join(root, "out-plain"));
-    expect(plain.text).not.toMatch(/< \(0\)/);
+    expect(plain.text).not.toMatch(/< 0\b/);
     const better = await emitted(scoreRoot, true, join(root, "out-improved"));
     expect(better.log).toMatch(/^took [0-9a-f]{12} → [0-9a-f]{12} {2}fix \[checked\]/m);
-    expect(better.text).toMatch(/< \(0\)/);
+    expect(better.text).toMatch(/< 0\b/);
     expect(await findingsOf(scoreRoot, false)).toHaveLength(1);
     expect(await findingsOf(scoreRoot, true)).toHaveLength(0);
   });
 
   it("the fixed function itself, given as the root, is emitted and audited as its fix", async () => {
     const better = await emitted(clampRoot, true, join(root, "out-self"));
-    expect(better.text).toMatch(/< \(0\)/);
+    expect(better.text).toMatch(/< 0\b/);
     expect(await findingsOf(clampRoot, true)).toHaveLength(0);
   });
 
