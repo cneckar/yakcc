@@ -49,6 +49,7 @@
     "roots-commonjs-guard": "pass",
     "roots-exported-as": "pass",
     "roots-member-export": "pass",
+    "emit-literal-member": "pass",
     "emit-iife-params": "pass",
     "emit-umd-rollup": "pass",
     "emit-nested-var-read": "pass",

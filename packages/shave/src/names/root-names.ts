@@ -62,9 +62,11 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * rendered name), and a module-level name bound to the exports (utf8's `var root = typeof exports ===
  * 'undefined' ? … : exports`) exports what is assigned to its properties. 14 (#2348): a function of the
  * module set on its exported object (papaparse's `Papa.parse = CsvToJson`) is exported under the
- * property's name.
+ * property's name. 15 (#2348): a function member of an object literal the module exports
+ * (`module.exports = { add: function add() {…} }`, `var api = {…}; module.exports = api`, `export
+ * default {…}`) is a root named by its key, where it reads no receiver and nothing writes that key.
  */
-export const NAMES_VERSION = 14;
+export const NAMES_VERSION = 15;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -176,7 +178,8 @@ type DefNode =
   | ts.FunctionExpression
   | ts.ArrowFunction
   | ts.ClassExpression
-  | ts.ObjectLiteralExpression;
+  | ts.ObjectLiteralExpression
+  | ts.MethodDeclaration;
 
 interface ParsedFile {
   readonly file: string;
@@ -358,6 +361,9 @@ function parseFile(absPath: string, file: string): ParsedFile {
   // 'undefined' ? this.utf8 = {} : exports`, as its parameter is read, #2348): `root.encode = f`
   // is `exports.encode = f`.
   const exportsAliases = exportsAliasesOf(sf);
+  // Object literals the module exports as they are (`module.exports = { … }`, `export default { …
+  // }`): their function members are roots (#2348).
+  const exportedLiterals: ts.ObjectLiteralExpression[] = [];
   const asExports = (lhs: string): string => {
     const dot = lhs.indexOf(".");
     const head = dot === -1 ? lhs : lhs.slice(0, dot);
@@ -467,6 +473,8 @@ function parseFile(absPath: string, file: string): ParsedFile {
     ) {
       for (const el of st.exportClause.elements)
         exportsMap.set(el.name.text, (el.propertyName ?? el.name).text);
+    } else if (ts.isExportAssignment(st) && ts.isObjectLiteralExpression(st.expression)) {
+      exportedLiterals.push(st.expression);
     } else if (ts.isExportAssignment(st) && ts.isIdentifier(st.expression)) {
       exportsMap.set("default", st.expression.text);
     } else if (
@@ -506,6 +514,8 @@ function parseFile(absPath: string, file: string): ParsedFile {
             else if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.initializer))
               exportsMap.set(p.name.getText(sf), p.initializer.text);
           }
+        if (m && (!m[1] || m[1] === "default") && ts.isObjectLiteralExpression(rhs))
+          exportedLiterals.push(rhs);
       }
     }
   }
@@ -540,6 +550,43 @@ function parseFile(absPath: string, file: string): ParsedFile {
       if (!isFnLike(rhs)) continue;
       propObjects.add(obj);
       define(lhs.name.text, rhs, st, exportedObj);
+    }
+  }
+  // `var api = { … }; module.exports = api`: a top-level binding, never rebound, to a literal the
+  // module exports.
+  for (const st of sf.statements)
+    if (ts.isVariableStatement(st))
+      for (const d of st.declarationList.declarations)
+        if (
+          ts.isIdentifier(d.name) &&
+          d.initializer !== undefined &&
+          ts.isObjectLiteralExpression(d.initializer) &&
+          [...exportsMap.values()].includes(d.name.text) &&
+          !reboundAnywhere(sf, d.name.text)
+        )
+          exportedLiterals.push(d.initializer);
+  // Each function member of an exported literal (`add: function add(a, b) {…}`, `sub: (a, b) => …`,
+  // `mul(a, b) {…}`), named after its key, where its value is certainly that function: no member of
+  // the object written elsewhere by that key, and no receiver read (#2348).
+  for (const lit of exportedLiterals) {
+    const owner =
+      ts.isVariableDeclaration(lit.parent) && ts.isIdentifier(lit.parent.name)
+        ? lit.parent.name.text
+        : undefined;
+    for (const p of lit.properties) {
+      if (!(ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p))) continue;
+      if (!ts.isIdentifier(p.name) && !ts.isStringLiteral(p.name)) continue;
+      const key = p.name.text;
+      if (!/^[A-Za-z_$][\w$]*$/.test(key) || key === "default") continue;
+      const fn = ts.isPropertyAssignment(p) ? p.initializer : p;
+      if (ts.isPropertyAssignment(p) && !isFnLike(fn)) continue;
+      if (ts.isClassExpression(fn)) continue;
+      // A generator method has no arrow form; a function's own name other than the key would be lost.
+      if (ts.isMethodDeclaration(fn) && fn.asteriskToken) continue;
+      if (ts.isFunctionExpression(fn) && fn.name !== undefined && fn.name.text !== key) continue;
+      if (readsReceiver(fn)) continue;
+      if (owner !== undefined && memberWritten(sf, owner, key)) continue;
+      define(key, fn as DefNode, p, key);
     }
   }
   return {
@@ -639,6 +686,91 @@ function exportsAliasesOf(sf: ts.SourceFile): ReadonlySet<string> {
   };
   visit(sf);
   return out;
+}
+
+/** Whether a name is assigned anywhere in the file after its declaration (`x = …`, `x++`). */
+function reboundAnywhere(sf: ts.SourceFile, name: string): boolean {
+  let found = false;
+  const visit = (n: ts.Node): void => {
+    if (found) return;
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      n.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      ts.isIdentifier(n.left) &&
+      n.left.text === name
+    )
+      found = true;
+    else if (
+      (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
+      ts.isIdentifier(n.operand) &&
+      n.operand.text === name
+    )
+      found = true;
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return found;
+}
+
+/** Whether `owner.key` (or `owner["key"]`) is written, or deleted, anywhere in the file. */
+function memberWritten(sf: ts.SourceFile, owner: string, key: string): boolean {
+  let found = false;
+  const target = (e: ts.Expression): boolean =>
+    (ts.isPropertyAccessExpression(e) &&
+      ts.isIdentifier(e.expression) &&
+      e.expression.text === owner &&
+      e.name.text === key) ||
+    (ts.isElementAccessExpression(e) &&
+      ts.isIdentifier(e.expression) &&
+      e.expression.text === owner &&
+      (!ts.isStringLiteral(e.argumentExpression) || e.argumentExpression.text === key));
+  const visit = (n: ts.Node): void => {
+    if (found) return;
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      n.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      target(n.left)
+    )
+      found = true;
+    else if (ts.isDeleteExpression(n) && target(n.expression)) found = true;
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return found;
+}
+
+/**
+ * Whether a member function depends on being called as a member: it reads `this`, `super`,
+ * `arguments` (a method's, which an arrow would not have) or `new.target` at its own level. Arrows
+ * inside it share its level; nested functions and classes have their own.
+ */
+function readsReceiver(fn: ts.Node): boolean {
+  let found = false;
+  const method = ts.isMethodDeclaration(fn);
+  const visit = (n: ts.Node): void => {
+    if (found) return;
+    if (
+      n !== fn &&
+      (ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isClassLike(n))
+    )
+      return;
+    if (n !== fn && (ts.isMethodDeclaration(n) || ts.isGetAccessor(n) || ts.isSetAccessor(n)))
+      return;
+    if (
+      n.kind === ts.SyntaxKind.ThisKeyword ||
+      n.kind === ts.SyntaxKind.SuperKeyword ||
+      ts.isMetaProperty(n) ||
+      (method && ts.isIdentifier(n) && n.text === "arguments")
+    ) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(fn);
+  return found;
 }
 
 /** An object literal of plain properties: no method, accessor, spread or computed key. */

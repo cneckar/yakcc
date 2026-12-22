@@ -304,6 +304,47 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
     expect(byId("local.js#CsvToJson")?.exported).toBe(false);
   });
 
+  it("a function member of an exported object literal is a root named by its key (#2348)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-literal-members-"));
+    writeFileSync(
+      join(dir, "a.js"),
+      "module.exports = { add: function add(a, b) { return a + b; }, sub: (a, b) => a - b, n: 1 };\n",
+    );
+    writeFileSync(
+      join(dir, "b.js"),
+      [
+        "var api = {",
+        "  mul(a, b) { return a * b; },",
+        "  self() { return this; },",
+        "  args() { return arguments.length; },",
+        "  *gen() { yield 1; },",
+        "  renamed: function other() { return 1; },",
+        "  replaced: function () { return 1; },",
+        "};",
+        "api.replaced = function () { return 2; };",
+        "module.exports = api;",
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(join(dir, "c.mjs"), "export default { div(a, b) { return a / b; } };\n");
+    // A literal the module does not export: nothing.
+    writeFileSync(join(dir, "d.js"), "var local = { f() { return 1; } };\nmodule.exports = {};\n");
+    const files = ["a.js", "b.js", "c.mjs", "d.js"].map((f) => join(dir, f));
+    const names = namePackage(dir, files, "o@1.0.0");
+    const exported = (id: string) => names.find((n) => n.id === id)?.exported;
+    expect(exported("a.js#add")).toBe(true);
+    expect(exported("a.js#sub")).toBe(true);
+    expect(exported("b.js#mul")).toBe(true);
+    expect(exported("c.mjs#div")).toBe(true);
+    // Its receiver, a method's arguments, a generator, another own name, an object not exported:
+    // not roots.
+    for (const id of ["b.js#self", "b.js#args", "b.js#gen", "b.js#renamed", "d.js#f"])
+      expect(exported(id), id).toBeFalsy();
+    // A key written again is the later function, the one the module exports (line 9), not the
+    // literal's.
+    expect(names.find((n) => n.id === "b.js#replaced")?.line).toBe(9);
+  });
+
   it("a chain of export assignments exports every name in it (date-fns's format)", () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-chained-exports-"));
     writeFileSync(
