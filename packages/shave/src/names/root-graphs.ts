@@ -200,12 +200,18 @@ export interface ModuleImplementation {
   readonly sloppy?: SloppyContext;
 }
 
-/** The contract a module's name links to: the statement declaring it, or the module's atom. */
+/**
+ * The contract a module's name links to: the statement declaring it, or the module's atom when the
+ * module is stored whole. A name a module stored as its statements declares by none of them (one it
+ * imports) links to nothing: its atom is not stored, so a link to it would name a contract nothing
+ * implements, which a receiver refuses (#2306). The name stays a reference to its module, which its
+ * record provides, as in the statement's own graph; the emit reads it through that record (#1882).
+ */
 export function moduleLinkOf(
   m: Pick<ModuleImplementation, "row" | "declaredBy">,
   name: string,
-): string {
-  return m.declaredBy?.get(name) ?? m.row.specHash;
+): string | undefined {
+  return m.declaredBy !== undefined ? m.declaredBy.get(name) : m.row.specHash;
 }
 
 /** One top-level statement of a split module (#1958), as the record lists it. */
@@ -2185,8 +2191,10 @@ export function rootImplementations(
     const mod = moduleOf.get(d.name.file);
     if (mod !== undefined)
       for (const name of mod.declares)
-        if (name !== d.name.name && !declared.has(name))
-          declared.set(name, moduleLinkOf(mod, name));
+        if (name !== d.name.name && !declared.has(name)) {
+          const to = moduleLinkOf(mod, name);
+          if (to !== undefined) declared.set(name, to);
+        }
     return declared;
   };
   // Each root's contract carries the source's names for its values (DEC-CONTRACT-SOURCE-NAMES-001),

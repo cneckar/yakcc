@@ -58,6 +58,19 @@ export function planPackageCatalog(root: string, files: readonly string[]): Pack
   return { root, pkg, names, modules };
 }
 
+/** Each name to what its module links it to; a name linked to nothing is left out (#2306). */
+function linksTo(
+  mod: PackagePlan["modules"][number],
+  names: readonly string[],
+): Map<string, string> {
+  return new Map(
+    names.flatMap((d) => {
+      const to = moduleLinkOf(mod, d);
+      return to !== undefined ? [[d, to] as const] : [];
+    }),
+  );
+}
+
 /**
  * The module-level names a file's atoms link to its module's atom: the names the module declares,
  * except its definitions', which link to their own atoms as a root's do (DEC-SHAVE-MODULE-ATOMS-001).
@@ -67,7 +80,10 @@ export function moduleLinksOf(plan: PackagePlan, file: string): Map<string, stri
   const mod = plan.modules.find((m) => m.file === rel);
   if (mod === undefined) return undefined;
   const defined = new Set(plan.names.filter((n) => n.file === rel).map((n) => n.name));
-  return new Map(mod.declares.filter((d) => !defined.has(d)).map((d) => [d, moduleLinkOf(mod, d)]));
+  return linksTo(
+    mod,
+    mod.declares.filter((d) => !defined.has(d)),
+  );
 }
 
 /**
@@ -82,7 +98,10 @@ export function moduleFallbackLinksOf(
   const mod = plan.modules.find((m) => m.file === rel);
   if (mod === undefined) return undefined;
   const defined = new Set(plan.names.filter((n) => n.file === rel).map((n) => n.name));
-  return new Map(mod.declares.filter((d) => defined.has(d)).map((d) => [d, moduleLinkOf(mod, d)]));
+  return linksTo(
+    mod,
+    mod.declares.filter((d) => defined.has(d)),
+  );
 }
 
 /**

@@ -1000,3 +1000,61 @@ describe("Babel's `_interopRequireDefault(require(…))` of a module with no acc
     expect(st).toContainEqual(["api", "none", []]);
   });
 });
+
+describe("links of a module stored as its statements (#2306)", () => {
+  it("every link names a contract a stored statement or root implements; an imported name stays its module's", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-split-links-"));
+    try {
+      const files: Record<string, string> = {
+        "s.js": "export function bump(x) { return x + 1; }\nexport const K = 3;\n",
+        "v.js": [
+          // Names no root of the package defines as such: a renamed import, an imported constant.
+          'import { bump as inc, K } from "./s.js";',
+          "const SCALE = 2;",
+          "export function twice(x) { return inc(x) * SCALE + K; }",
+          "",
+        ].join("\n"),
+      };
+      writeFileSync(join(dir, "package.json"), '{"name":"pkg","version":"1.0.0","type":"module"}');
+      for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
+      const sources = Object.entries(files).map(([file, source]) => ({
+        file,
+        path: join(dir, file),
+        source,
+      }));
+      const mods = moduleImplementations("pkg@1.0.0", sources, dir, { split: true });
+      const v = mods.find((m) => m.file === "v.js");
+      expect(v?.parts?.length).toBeGreaterThan(0);
+      const defs = namePackage(
+        dir,
+        sources.map((s) => s.path),
+        "pkg",
+      ).map((name) => ({
+        name,
+        source: (files[name.file] as string).slice(name.offset, name.end),
+      }));
+      const roots = rootImplementations(defs, mods);
+      // What is stored: each split module's statements and each root, never a split module's atom.
+      const stored = new Set([
+        ...mods.flatMap((m) => (m.parts ?? [m.row]).map((p) => p.specHash)),
+        ...roots.map((r) => r.row.specHash),
+      ]);
+      const twice = roots.find((r) => r.id === "v.js#twice");
+      expect(twice).toBeDefined();
+      for (const r of roots)
+        for (const l of r.row.links)
+          expect(stored.has(l.spec), `${r.id} links ${l.symbol}`).toBe(true);
+      // `SCALE` links to the statement that declares it. The imports `inc` and `K` link to no
+      // atom of v.js, which a split module does not store: they are read through its record.
+      const links = new Map(twice?.row.links.map((l) => [l.symbol, l.spec]));
+      expect(links.get("SCALE")).toBe(v?.declaredBy?.get("SCALE"));
+      expect(links.has("inc")).toBe(false);
+      expect(links.has("K")).toBe(false);
+      // The root is its statement's contract and graph (links are outside the identity).
+      const statement = v?.parts?.find((p) => p.specHash === twice?.row.specHash);
+      expect(statement?.graphIdentity).toBe(twice?.row.graphIdentity);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+});

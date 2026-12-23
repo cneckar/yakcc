@@ -8,6 +8,7 @@
   "init-gitignore": 1,
   "seed-present": 0,
   "seed-has-graphs": 0,
+  "seed-links-close": 0,
   "seed-has-catalog": 3,
   "mcp-starts": 2,
   "first-lookup": 21,
