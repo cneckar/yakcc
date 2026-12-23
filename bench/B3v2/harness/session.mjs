@@ -63,15 +63,21 @@ export function armOrder(keys, seed) {
  */
 export function keptOf(envelopes) {
   const events = envelopes.flatMap((e) => e.events ?? []);
-  const kept = events.filter((e) => e.kind === "kept");
-  const fetched = events.filter((e) => e.kind === "fetch" && e.ok === true).length;
-  const keptCalled = kept.filter(
-    (e) => (e.verdict === "unchanged" || e.verdict === "changed") && e.called === true,
-  );
+  // The project's own roots (`own: true`) are a self-fetch, not reuse: counted as `ownFetched` and
+  // `ownKept`, never in `fetched`, `settled` or `kept` (the steward's ruling 3, #1667 12-23 14:40).
+  const own = (e) => e.own === true;
+  const allKept = events.filter((e) => e.kind === "kept");
+  const kept = allKept.filter((e) => !own(e));
+  const allFetched = events.filter((e) => e.kind === "fetch" && e.ok === true);
+  const fetched = allFetched.filter((e) => !own(e)).length;
+  const isKept = (e) => (e.verdict === "unchanged" || e.verdict === "changed") && e.called === true;
+  const keptCalled = kept.filter(isKept);
   return {
     fetched,
     settled: kept.length,
     kept: keptCalled.length,
+    ownFetched: allFetched.length - fetched,
+    ownKept: allKept.filter((e) => own(e) && isKept(e)).length,
     verdicts: kept.map((e) => `${e.verdict}${e.called ? "+called" : ""}`),
     searches: events.filter((e) => e.kind === "search").length,
     noneReasons: events.filter((e) => e.kind === "none").map((e) => e.reason ?? "unknown"),

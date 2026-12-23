@@ -52,6 +52,24 @@ test("kept counts a fetched module still in the tree and called", () => {
   assert.deepEqual(k.noneReasons, ["too-large"]);
 });
 
+test("the project's own roots are ownFetched and ownKept, never kept (#1667 14:40 ruling 3)", () => {
+  const k = keptOf([
+    {
+      events: [
+        { kind: "fetch", ok: true, root: "bytes@3.1.2/index.js#format" },
+        { kind: "fetch", ok: true, own: true },
+        { kind: "kept", verdict: "unchanged", called: true, root: "bytes@3.1.2/index.js#format" },
+        { kind: "kept", verdict: "unchanged", called: true, own: true },
+      ],
+    },
+  ]);
+  assert.equal(k.fetched, 1);
+  assert.equal(k.settled, 1);
+  assert.equal(k.kept, 1);
+  assert.equal(k.ownFetched, 1);
+  assert.equal(k.ownKept, 1);
+});
+
 test("the type check is a script the project names, else tsc with a tsconfig, else none", () => {
   assert.deepEqual(typeCheckCommand({ scripts: { "type-check": "tsc" } }, true), {
     script: "type-check",

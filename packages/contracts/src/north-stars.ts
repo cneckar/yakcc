@@ -179,6 +179,12 @@ export interface FunnelReport {
     readonly decisions: Readonly<Record<string, number>>;
     readonly toolErrors: Readonly<Record<string, number>>;
   };
+  /**
+   * The project's own roots, counted here and in no reuse rate (the steward's ruling 3, #1667
+   * 12-23 14:40: a self-fetch is not reuse): searches that decided one, successful fetches of one,
+   * and settled fetches of one still in the code at the end (`ownKept`).
+   */
+  readonly own: { readonly decided: number; readonly fetched: number; readonly kept: number };
 }
 
 /** Group envelopes into sessions: events in time order, context merged in order received. */
@@ -276,6 +282,10 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
   let fetchedOk = 0;
   let keptEvents = 0;
   let kept = 0;
+  // The project's own roots (`own: true`): reported beside, never in a reuse rate.
+  let ownDecided = 0;
+  let ownFetched = 0;
+  let ownKept = 0;
   let requestsSearched = 0;
   let requestsFetched = 0;
   // Whether any session recorded a kind at all: a metric over a kind no client emits is null.
@@ -314,7 +324,8 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
           bump(decisions, e.decision);
           if (e.decision === "none") noneDecided++;
           if (e.decision === "ambiguous") ambiguous++;
-          if (e.decision === "reuse") {
+          if (e.decision === "reuse" && e.own === true) ownDecided++;
+          else if (e.decision === "reuse") {
             decided++;
             const c = num(e.closure);
             if (c !== undefined) {
@@ -331,7 +342,8 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
         }
         case "fetch":
           sessionCalls++;
-          if (e.ok === true) {
+          if (e.ok === true && e.own === true) ownFetched++;
+          else if (e.ok === true) {
             fetchedOk++;
             r.fetched = true;
           }
@@ -357,6 +369,10 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
           break;
         case "kept":
           anyKept = true;
+          if (e.own === true) {
+            if (e.verdict === "unchanged" || e.verdict === "changed") ownKept++;
+            break;
+          }
           keptEvents++;
           if (e.verdict === "unchanged" || e.verdict === "changed") {
             kept++;
@@ -402,6 +418,7 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
     counts,
     metrics,
     codes: { noneReasons, said, gateHeld, decisions, toolErrors },
+    own: { decided: ownDecided, fetched: ownFetched, kept: ownKept },
   };
 }
 

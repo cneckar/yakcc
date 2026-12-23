@@ -7,6 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { isOwnPackage } from "@yakcc/hooks-base";
 import { parseFeedback } from "./tools/feedback.js";
 
 /** A public registry root: `<package>@<version>/<file>#<name>`, from the commons or the seed. */
@@ -25,10 +26,20 @@ export function shortTool(name: string): string {
   return name.replace(/^yakcc_/, "");
 }
 
-/** A root as an event may hold it: the id when public, else only that it is the user's own. */
-export function rootFields(id: unknown): { root?: string; own?: boolean } {
+/**
+ * A root as an event may hold it: the id when public, else only that it is the user's own. A
+ * versioned root of a package the project itself names is the user's own too (the steward's
+ * ruling 3, #1667 12-23 14:40: a self-fetch is not reuse), and its id is not sent.
+ * `projectRoot` defaults to the working directory, which is the project's for the MCP server.
+ */
+export function rootFields(
+  id: unknown,
+  projectRoot: string = process.cwd(),
+): { root?: string; own?: boolean } {
   if (typeof id !== "string" || id === "") return {};
-  return PUBLIC_ROOT.test(id) && id.length <= 200 ? { root: id } : { own: true };
+  return PUBLIC_ROOT.test(id) && id.length <= 200 && !isOwnPackage(projectRoot, id)
+    ? { root: id }
+    : { own: true };
 }
 
 /** `decideByExamples`' reason, as a code: its words are the tool's, but a code is what is sent. */

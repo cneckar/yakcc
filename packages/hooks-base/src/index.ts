@@ -1001,3 +1001,9 @@ export {
   settleFetches,
 } from "./fetch-ledger.js";
 export type { FetchEntry, KeptFields, KeptVerdict, SettleOptions } from "./fetch-ledger.js";
+export {
+  forgetProjectPackageNames,
+  isOwnPackage,
+  projectPackageNames,
+  rootPackage,
+} from "./own-package.js";

@@ -2464,7 +2464,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           deps.recordFetch?.(
             fetchEntry(bundle, entry.name, {
               file: relativePath(root, target),
-              ...rootFields(a.id),
+              ...rootFields(a.id, root),
             }),
             root,
           );
@@ -2490,7 +2490,10 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         }
         const projectRoot = (deps.projectRoot ?? (() => process.cwd()))();
         if (bundle && entry)
-          deps.recordFetch?.(fetchEntry(bundle, entry.name, rootFields(a.id)), projectRoot);
+          deps.recordFetch?.(
+            fetchEntry(bundle, entry.name, rootFields(a.id, projectRoot)),
+            projectRoot,
+          );
         if (bundle)
           return text({
             id: a.id,
@@ -2503,11 +2506,13 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
       }
       const [root, ...rest] = parts;
       const named = index.entries.find((e) => e.id === a.id);
-      if (root && named)
+      if (root && named) {
+        const projectRoot = (deps.projectRoot ?? (() => process.cwd()))();
         deps.recordFetch?.(
-          fetchEntry(root.source, named.name, rootFields(a.id)),
-          (deps.projectRoot ?? (() => process.cwd()))(),
+          fetchEntry(root.source, named.name, rootFields(a.id, projectRoot)),
+          projectRoot,
         );
+      }
       return text({
         id: a.id,
         definitions: root ? [root] : [],
