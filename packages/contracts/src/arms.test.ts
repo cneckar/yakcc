@@ -45,22 +45,10 @@ describe("experiment arms (#2034)", () => {
     expect(projectArm(d, { YAKCC_ARM: "check-claims" }).settings).toEqual({
       asks: false,
       checkClaims: true,
-      howToCall: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("check-claims");
-  });
-
-  it("how-to-call sets only howToCall, and is not offered (#2347 P2)", () => {
-    const d = dir();
-    expect(projectArm(d, { YAKCC_ARM: "how-to-call" }).settings).toEqual({
-      asks: false,
-      checkClaims: false,
-      howToCall: true,
-    });
-    expect(projectArm(d, {}).settings.howToCall).toBe(false);
-    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("how-to-call");
   });
 
   it("an unknown arm is the default, and says so", () => {
