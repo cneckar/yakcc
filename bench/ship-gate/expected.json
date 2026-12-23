@@ -10,6 +10,7 @@
     "init-gitignore": "pass",
     "seed-present": "pass",
     "seed-has-graphs": "pass",
+    "seed-links-close": "fail",
     "seed-has-catalog": "pass",
     "query-finds-roots": "pass",
     "mcp-starts": "pass",

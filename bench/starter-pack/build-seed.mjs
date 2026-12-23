@@ -13,7 +13,8 @@
 // Then the root catalog is pruned to the admitted roots. Each admitted root must be in it, with the
 // contract and graph its `lock` entry recorded: a root whose shave gives another graph is an error,
 // not a seed. Last, everything outside the admitted roots' closures is dropped (blocks, graphs,
-// contracts, embeddings), and each root must emit the same bytes before and after.
+// contracts, embeddings), each root must emit the same bytes before and after, and every link of
+// every graph left must name a contract the seed implements.
 //
 // --commons builds the same registry for the commons, not for a seed (the steward's ruling B,
 // #2306 12-22 17:35): the shave runs in global mode, so it feeds the commons as every shave of an
@@ -181,6 +182,14 @@ store.exec(
 );
 for (const s of specs) store.prepare("INSERT OR IGNORE INTO keep_spec VALUES (?)").run(s);
 for (const b of blocksRead) store.prepare("INSERT OR IGNORE INTO keep_block VALUES (?)").run(b);
+// And what those link to, to the end: a receiver closes a graph by its links (#2306), not by what an
+// emit reads, so a contract a kept graph links to keeps its implementations. An operation's link
+// names an atom of the library every yakcc carries (DEC-DUC-OPERATIONS-AS-ATOMS-001), no contract.
+const linked = store.prepare(`INSERT OR IGNORE INTO keep_spec
+  SELECT DISTINCT l.target_spec FROM duc_links l JOIN duc_implementations i ON i.graph_root = l.graph_root
+  WHERE i.spec_hash IN (SELECT s FROM keep_spec) AND l.target_spec IS NOT NULL AND l.reason != 'operation'
+    AND EXISTS (SELECT 1 FROM duc_implementations t WHERE t.spec_hash = l.target_spec)`);
+while (linked.run().changes > 0);
 store.exec(`
   DELETE FROM duc_implementations WHERE spec_hash NOT IN (SELECT s FROM keep_spec);
   DELETE FROM duc_annotations WHERE NOT EXISTS (SELECT 1 FROM duc_implementations i
@@ -204,6 +213,24 @@ const named = new Set(
 const dropEmbedding = store.prepare("DELETE FROM contract_embeddings WHERE spec_hash = ?");
 for (const { spec_hash } of store.prepare("SELECT spec_hash FROM contract_embeddings").all())
   if (!named.has(spec_hash)) dropEmbedding.run(spec_hash);
+// Every link of every graph left names a contract the seed implements (the steward, #1667 12-23
+// 12:45): a receiver closes a graph by its links, not by what an emit can find some other way, so a
+// link to a contract nothing here implements is a graph the commons refuses. The bar is none.
+const dangling = store
+  .prepare(
+    `SELECT DISTINCT l.graph_root g, l.symbol s, l.target_spec t FROM duc_links l
+      WHERE l.target_spec IS NOT NULL AND l.reason != 'operation'
+        AND NOT EXISTS (SELECT 1 FROM duc_implementations i WHERE i.spec_hash = l.target_spec)`,
+  )
+  .all();
+if (dangling.length > 0) {
+  for (const d of dangling)
+    console.error(
+      `graph ${d.g.slice(0, 12)} links ${d.s} to ${d.t.slice(0, 12)}, which nothing implements`,
+    );
+  console.error(`${dangling.length} links to a contract the seed does not implement (bar: 0)`);
+  process.exit(1);
+}
 store.exec("VACUUM");
 store.close();
 const after = emitAll("after");

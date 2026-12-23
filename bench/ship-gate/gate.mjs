@@ -1646,6 +1646,38 @@ const STEPS = [
     },
   },
   {
+    id: "seed-links-close",
+    part: 1,
+    issue: 2306,
+    needs: ["init"],
+    what: "Every link of every graph in the installed seed names a contract the seed implements (an operation's link names an atom of the library every yakcc carries): a receiver closes a graph by its links, so a link to a contract nothing implements is a graph the commons refuses and an emit cannot follow (the steward, #1667 12-23 12:45)",
+    async run() {
+      const require = createRequire(join(project, "package.json"));
+      const Database = require("better-sqlite3");
+      const db = new Database(join(project, ".yakcc", "registry.sqlite"), { readonly: true });
+      try {
+        const links = db
+          .prepare(
+            "select count(*) n from duc_links where target_spec is not null and reason != 'operation'",
+          )
+          .get().n;
+        const dangling = db
+          .prepare(
+            `select distinct l.symbol s, l.target_spec t from duc_links l where l.target_spec is not null
+              and l.reason != 'operation' and not exists (select 1 from duc_implementations i where i.spec_hash = l.target_spec)`,
+          )
+          .all();
+        const shown = dangling.slice(0, 5).map((d) => `${d.s} -> ${d.t.slice(0, 12)}`);
+        return {
+          ok: links > 0 && dangling.length === 0,
+          detail: `${links} links, ${dangling.length} to a contract the seed does not implement${shown.length > 0 ? ` (${shown.join(", ")})` : ""}`,
+        };
+      } finally {
+        db.close();
+      }
+    },
+  },
+  {
     id: "seed-has-catalog",
     part: 1,
     issue: 1871,
@@ -6526,7 +6558,9 @@ const STEPS = [
     what: "`yakcc query` finds a raised function by its source's doc comment, not its name",
     async run() {
       // (SOURCE_RUST's `///` line; the words are not in the function's name or signature.)
-      const r = yakcc(["query", "--atoms", "checksum of a byte buffer", "--top", "5"], { timeout: 600_000 });
+      const r = yakcc(["query", "--atoms", "checksum of a byte buffer", "--top", "5"], {
+        timeout: 600_000,
+      });
       const first = r.out.split("\n").find((l) => /^1\. /.test(l)) ?? "";
       return { ok: r.code === 0 && /fletcher-?16/i.test(first), detail: first || tail(r.out, 3) };
     },
@@ -7128,7 +7162,15 @@ const STEPS = [
       const found = (registry) =>
         / block=([0-9a-f]+)/.exec(
           yakcc(
-            ["query", "--atoms", "adler-32 checksum of a byte buffer", "--top", "1", "--registry", registry],
+            [
+              "query",
+              "--atoms",
+              "adler-32 checksum of a byte buffer",
+              "--top",
+              "1",
+              "--registry",
+              registry,
+            ],
             {
               timeout: 600_000,
             },
@@ -7673,10 +7715,13 @@ const STEPS = [
       });
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
       const q = yakcc(
-        ["query", "--atoms", "hand out the next ticket number from a running counter", "--top", "1"].concat([
-          "--registry",
-          registry,
-        ]),
+        [
+          "query",
+          "--atoms",
+          "hand out the next ticket number from a running counter",
+          "--top",
+          "1",
+        ].concat(["--registry", registry]),
         { timeout: 600_000 },
       );
       const block = / block=([0-9a-f]+)/.exec(q.out)?.[1];
