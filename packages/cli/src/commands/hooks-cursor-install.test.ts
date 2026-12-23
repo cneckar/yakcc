@@ -75,7 +75,9 @@ describe("hooksCursorInstall -- install", () => {
     await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
     const marker = readCursorMarker(tmpDir);
     expect(marker).not.toBeNull();
-    expect(marker?.command).toBe(`npx -y @yakcc/cli@${pkg.version} hook-intercept`);
+    expect(marker?.command).toBe(
+      `node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`,
+    );
     expect(marker?.sessionEnvVar).toBe("CURSOR_SESSION_ID");
   });
 

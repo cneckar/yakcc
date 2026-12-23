@@ -2676,13 +2676,19 @@ class SqliteRegistry implements Registry {
 
   async listUnsubmittedDucImplementations(
     limit: number,
-    state: "queued" | "never-offered" | "retry" = "queued",
+    state: "queued" | "never-offered" | "retry" | "refused" = "queued",
   ): Promise<readonly { readonly specHash: string; readonly graphRoot: string }[]> {
     this.assertOpen();
     const rows = this.db
       .prepare(
         `SELECT spec_hash, graph_root FROM duc_implementations WHERE submitted_at ${
-          state === "queued" ? "= 0" : state === "retry" ? "= -2" : "IS NULL"
+          state === "queued"
+            ? "= 0"
+            : state === "retry"
+              ? "= -2"
+              : state === "refused"
+                ? "= -1"
+                : "IS NULL"
         } ORDER BY created_at, spec_hash, graph_root LIMIT ?`,
       )
       .all(limit) as { spec_hash: string; graph_root: string }[];

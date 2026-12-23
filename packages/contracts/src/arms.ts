@@ -75,6 +75,12 @@ export const ARM_SETTINGS = {
    * A lookup without examples answers "unread" and says that examples would let yakcc decide.
    */
   anyLookupLooks: false as boolean,
+  /**
+   * Pack and commons candidates run before the project's own (#2346, steward 12-23 19:15): in cost
+   * run A's large projects the project's own roots filled the running budget (25 of 29 listed on
+   * the budget-cut lookups were own) and lookups ended "unread" for lack of time.
+   */
+  packFirst: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -91,6 +97,7 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "show-outputs": { showOutputs: true },
   /** The four gate changes tested as one (steward 12-23 14:40): ship together if it passes. */
   "gentle-gate": { noMarker: true, holdOnce: true, ownCardsFree: true, anyLookupLooks: true },
+  "pack-first": { packFirst: true },
 };
 
 /**

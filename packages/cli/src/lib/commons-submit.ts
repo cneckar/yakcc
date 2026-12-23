@@ -13,6 +13,7 @@ import { dirname } from "node:path";
 import { type BlockMerkleRoot, findProjectRc, modeSends, networkMode } from "@yakcc/contracts";
 import { createCommonsSubmitter, pushDuc, pushRoots } from "@yakcc/federation";
 import type { BlockTripletRow, Registry, RegistryOptions } from "@yakcc/registry";
+import { selfCommand } from "./self-command.js";
 import { noticeShown, recordNotice } from "./yakccrc.js";
 
 /** Default commons URL when YAKCC_COMMONS_URL is not set. */
@@ -45,7 +46,7 @@ export function globalModeNotice(
     "  - each atom you store with shave, emit-atom, seed or bootstrap (its contract, implementation",
     `    and tests) to ${url}, dedicated to the public domain (LICENSE-ATOMS);`,
   ];
-  const end = "To send nothing: yakcc init --local. To also fetch nothing: YAKCC_AIRGAP=1.";
+  const end = `To send nothing: ${selfCommand()} init --local. To also fetch nothing: YAKCC_AIRGAP=1.`;
   // With telemetry off, the notice does not say it will be sent (#2346: it did, after saying the
   // path telemetry would be written to), and no session is held out (the holdout, #2463).
   if (opts.telemetryOff === true)
@@ -150,7 +151,7 @@ export function makeCommonsBinding(policy: CommonsBindingPolicy): CommonsBinding
       if (rcDir !== undefined) recordNotice(rcDir, "global");
     }
     if (rcDir === undefined || !noticeShown(rcDir, "firstPush")) {
-      warn(`yakcc: sending new atoms to ${url} (turn off: yakcc init --local).`);
+      warn(`yakcc: sending new atoms to ${url} (turn off: ${selfCommand()} init --local).`);
       if (rcDir !== undefined) recordNotice(rcDir, "firstPush");
     }
   };

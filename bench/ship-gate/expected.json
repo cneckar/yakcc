@@ -16,6 +16,7 @@
     "mcp-starts": "pass",
     "first-lookup": "pass",
     "lookup-latency": "pass",
+    "lookup-large-project": "pass",
     "lookup-decides": "pass",
     "lookup-decides-file": "pass",
     "readme-examples": "pass",
@@ -150,6 +151,8 @@
     "uninstall-clean": "pass",
     "leave-byte-identical": "pass",
     "upgrade-from-0.8.0": "pass",
+    "upgrade-registry-0.8.0": "pass",
+    "stats-hooks-ran": "pass",
     "docs-commands": "pass"
   }
 }

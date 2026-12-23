@@ -331,12 +331,19 @@ What works today:
   module that only a function reads runs inside a function of its own, once, at the first read, with
   the modules only it requires. Loaders are kept, refused-not-guessed, when a `require` may run later
   or more than once, when a block would hide a name another reads, or when a module some other
-  module also runs is placed inside such a function. Where it can, a module is written flat
+  module also runs is placed inside such a function. Exports as bindings (R,
+  DEC-EMIT-EXPORTS-AS-BINDINGS-001) first rewrites, graph to graph, a closure whose modules use
+  `exports` only by constant keys (and whose requirers bind `const x = require(..)` and read it only
+  so): each key read becomes a binding, its own name or the module's name it is written from,
+  declared without a value where the module starts; TypeScript's `__esModule` header goes where
+  nothing reads it; a member called as a method must be a function reading no `this`; a requires
+  cycle refuses. Each rewritten part's text lifts to R's graph, or R refuses and the closure is
+  written as before. Where it can, a module is written flat
   (#2348): its statements are the file's own, where its block would have run, with no module
   object, no `module` or `exports`, and a name it gives out read by that name; an ES module's
   imports are reads by name (`const t3 = triple;`). The blocks are kept, refused-not-guessed, when
   any module of the closure reads its CommonJS `module`, `exports` or `require` (TypeScript's
-  CommonJS output does), runs only when a function first reads it (unless running it only makes
+  CommonJS output does) other than as exports as bindings allow, runs only when a function first reads it (unless running it only makes
   its own values: literals, array and object literals, a negated literal, its own names, functions
   and `new RegExp` of literal strings that compile; such a module runs where the file starts, since
   nothing can tell it ran earlier), holds a name in a cell (one a

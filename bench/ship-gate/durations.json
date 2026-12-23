@@ -13,6 +13,7 @@
   "mcp-starts": 2,
   "first-lookup": 21,
   "lookup-latency": 187,
+  "lookup-large-project": 40,
   "lookup-decides": 5,
   "lookup-decides-file": 7,
   "readme-examples": 9,
@@ -147,5 +148,7 @@
   "uninstall-clean": 1,
   "leave-byte-identical": 60,
   "upgrade-from-0.8.0": 60,
+  "upgrade-registry-0.8.0": 240,
+  "stats-hooks-ran": 30,
   "docs-commands": 300
 }

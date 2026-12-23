@@ -139,6 +139,11 @@ export const WATCHES = [
     files: /^bench\/starter-pack\/(differential(\.test)?\.mjs|fixtures\/differential\/)/,
     tests: ["bench/starter-pack/differential.test.mjs"],
   },
+  // Its ambient stage, which follows what a statement requires through its graph (#2348, 12-23).
+  {
+    files: /^bench\/starter-pack\/(ambient(\.test)?\.mjs|fixtures\/ambient\/)/,
+    tests: ["bench/starter-pack/ambient.test.mjs"],
+  },
   // This selection itself (#2131).
   { files: /^scripts\/pr-tests(\.test)?\.mjs$/, tests: ["scripts/pr-tests.test.mjs"] },
   // The CI Node pin and the vendored Node it must equal (#1667, 12-22).

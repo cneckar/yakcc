@@ -762,6 +762,15 @@ function unreadValues(file: SourceFile): TextEdit[] {
  * it (a `for`'s `let` is one binding each turn), the `let` stays before it: `for (; c; i++)`.
  */
 function forLoops(project: Project, code: string): string {
+  // A loop inside another is written in a later pass: two edits must not overlap.
+  for (let text = code; ; ) {
+    const next = forLoopsOnce(project, text);
+    if (next === text) return text;
+    text = next;
+  }
+}
+
+function forLoopsOnce(project: Project, code: string): string {
   const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
   const edits: TextEdit[] = [];
   for (const list of statementLists(file))
@@ -778,7 +787,18 @@ function forLoops(project: Project, code: string): string {
       if (!Node.isBlock(body)) continue;
       const st = body.getStatements();
       if (st.length < 4) continue;
-      const [b0, b1, b2] = [st[0], st[1], st[2]] as [Node, Node, Node];
+      // The step may stand anywhere in the body: the lift reads the copy's value where `i = t`
+      // assigns it either way.
+      const at = st.findIndex(
+        (n, k) =>
+          k + 2 < st.length - 1 &&
+          Node.isVariableStatement(n) &&
+          n.getDeclarationKind() === "let" &&
+          n.getDeclarations().length === 1 &&
+          n.getDeclarations()[0]?.getInitializer()?.getText() === v.getText(),
+      );
+      if (at < 0) continue;
+      const [b0, b1, b2] = [st[at], st[at + 1], st[at + 2]] as [Node, Node, Node];
       const last = st[st.length - 1] as Node;
       // let t$ = i; t$++; const t = t$; … i = t;
       if (!Node.isVariableStatement(b0) || b0.getDeclarationKind() !== "let") continue;
@@ -788,13 +808,28 @@ function forLoops(project: Project, code: string): string {
       if (!Node.isIdentifier(tmp) || t0.getInitializer()?.getText() !== v.getText()) continue;
       if (!Node.isExpressionStatement(b1)) continue;
       const step = b1.getExpression();
-      if (
-        !(Node.isPostfixUnaryExpression(step) || Node.isPrefixUnaryExpression(step)) ||
-        step.getOperand().getText() !== tmp.getText()
-      )
-        continue;
-      const op = step.getOperatorToken();
-      if (op !== ts.SyntaxKind.PlusPlusToken && op !== ts.SyntaxKind.MinusMinusToken) continue;
+      // `t$++`, `t$--`, or `t$ += k` (any compound assignment) with `k` reading no copy.
+      let upd: string;
+      if (Node.isPostfixUnaryExpression(step) || Node.isPrefixUnaryExpression(step)) {
+        if (step.getOperand().getText() !== tmp.getText()) continue;
+        const op = step.getOperatorToken();
+        if (op !== ts.SyntaxKind.PlusPlusToken && op !== ts.SyntaxKind.MinusMinusToken) continue;
+        upd = `${v.getText()}${op === ts.SyntaxKind.PlusPlusToken ? "++" : "--"}`;
+      } else if (Node.isBinaryExpression(step)) {
+        const k = step.getOperatorToken().getKind();
+        if (
+          k <= ts.SyntaxKind.EqualsToken ||
+          k > ts.SyntaxKind.LastAssignment ||
+          step.getLeft().getText() !== tmp.getText() ||
+          step
+            .getRight()
+            .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+            .some((x) => x.getText() === tmp.getText()) ||
+          !inert(step.getRight(), assignedNames(file))
+        )
+          continue;
+        upd = `${v.getText()} ${step.getOperatorToken().getText()} ${step.getRight().getText()}`;
+      } else continue;
       if (!Node.isVariableStatement(b2) || b2.getDeclarationKind() !== "const") continue;
       const [t1] = b2.getDeclarations();
       if (b2.getDeclarations().length !== 1 || t1 === undefined) continue;
@@ -814,7 +849,7 @@ function forLoops(project: Project, code: string): string {
       const named = (n: string) => ids.filter((x) => x.getText() === n);
       if (named(tmp.getText()).length !== 3 || named(after.getText()).length !== 2) continue;
       // Nothing in the body continues this loop, and nothing else in it assigns `i`.
-      const inner = st.slice(3, -1);
+      const inner = [...st.slice(0, at), ...st.slice(at + 3, -1)];
       let ok = true;
       for (const n of inner)
         n.forEachDescendant((x, t) => {
@@ -863,7 +898,6 @@ function forLoops(project: Project, code: string): string {
       const c = Node.isParenthesizedExpression(cond)
         ? cond.getExpression().getText()
         : cond.getText();
-      const upd = `${v.getText()}${op === ts.SyntaxKind.PlusPlusToken ? "++" : "--"}`;
       const indent = body.getText().match(/\n([ \t]*)\}$/)?.[1] ?? "";
       const lines = inner.map((n) => n.getText());
       const block = `{\n${lines.map((l) => `${indent}  ${l}`).join("\n")}\n${indent}}`;
@@ -874,8 +908,12 @@ function forLoops(project: Project, code: string): string {
       edits.push({ pos: s0.getStart(), end, text: `${head}${block}` });
       i += 1;
     }
+  // The outermost of overlapping loops goes first; the others wait for the next pass.
+  const kept: TextEdit[] = [];
+  for (const e of edits.sort((a, c) => a.pos - c.pos || c.end - a.end))
+    if (kept.every((k) => e.pos >= k.end || e.end <= k.pos)) kept.push(e);
   let text = code;
-  for (const e of edits.sort((a, c) => c.pos - a.pos))
+  for (const e of kept.sort((a, c) => c.pos - a.pos))
     text = text.slice(0, e.pos) + e.text + text.slice(e.end);
   return text;
 }

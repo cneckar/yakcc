@@ -1,6 +1,7 @@
 # Release guide
 
 How yakcc is published to npm, and what to set up before a new package can be published.
+What to check before and after a release, as boxes to tick: [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
 
 ## 1. What is released
 

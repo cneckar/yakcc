@@ -64,6 +64,7 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: false,
       anyLookupLooks: false,
+      packFirst: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -82,6 +83,7 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: false,
       anyLookupLooks: false,
+      packFirst: false,
     });
     expect(projectArm(d, {}).settings.noMarker).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-marker");
@@ -99,6 +101,7 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: false,
       anyLookupLooks: false,
+      packFirst: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
@@ -115,6 +118,7 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: false,
       anyLookupLooks: false,
+      packFirst: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("evidence");
   });
@@ -131,6 +135,7 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: false,
       anyLookupLooks: false,
+      packFirst: false,
     });
     expect(projectArm(d, {}).settings.noRoute).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-route");
@@ -158,8 +163,17 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: true,
+      packFirst: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("gentle-gate");
+  });
+
+  it("pack-first sets packFirst alone, and is not offered (#2346 19:15)", () => {
+    const d = dir();
+    const s = projectArm(d, { YAKCC_ARM: "pack-first" }).settings;
+    expect(s.packFirst).toBe(true);
+    expect(Object.entries(s).filter(([, v]) => v === true)).toEqual([["packFirst", true]]);
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("pack-first");
   });
 
   it("an unknown arm is the default, and says so", () => {

@@ -1768,7 +1768,7 @@ export interface Registry {
    */
   listUnsubmittedDucImplementations?(
     limit: number,
-    state?: "queued" | "never-offered" | "retry",
+    state?: "queued" | "never-offered" | "retry" | "refused",
   ): Promise<readonly { readonly specHash: string; readonly graphRoot: string }[]>;
   /** `null` returns it to never offered: one the commons would not be offered (a fragment). */
   markDucImplementationSubmitted?(

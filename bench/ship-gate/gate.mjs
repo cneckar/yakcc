@@ -27,6 +27,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   cpSync,
+  createWriteStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -44,7 +45,10 @@ import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createBrotliDecompress } from "node:zlib";
 import { fails, report, verdictOf } from "./report.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1843,6 +1847,87 @@ const STEPS = [
       return {
         ok: median <= 5_000,
         detail: `median ${(median / 1000).toFixed(1)} s of ${times.map((t) => (t / 1000).toFixed(1)).join(", ")} s (bar 5 s)`,
+      };
+    },
+  },
+  {
+    id: "lookup-large-project",
+    part: 2,
+    issue: 2346,
+    needs: ["init"],
+    what: "In a project of 3,000 of its own roots, each a candidate the examples fit and none reproducing them, a lookup with examples answers within its 3.5 s budget plus 1 s: the first call in a new server and five warm",
+    // The steward, #2346 12-23 19:15: cost run A's lookups answered at 5.2-5.9 s on a 3.5 s budget
+    // (the search and the first loads outside it), and the project's own roots filled the run. The
+    // index is generated (YAKCC_MODULE_INDEX, as a project's catalog reads): every root takes two
+    // numbers and loops long enough that running them all does not fit, so each is run on the
+    // examples and fails them, and the budget, not the candidates, ends the call.
+    async run() {
+      const entry = lookupEntry();
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const cache = join(project, ".yakcc", "module-index.cache.json");
+      const model = existsSync(cache)
+        ? JSON.parse(readFileSync(cache, "utf8")).model
+        : "Xenova/bge-small-en-v1.5";
+      const N = 3000;
+      const DIM = 384;
+      let seed = 7;
+      const rand = () => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return seed / 2147483648 - 0.5;
+      };
+      const entries = [];
+      const vectors = [];
+      const sources = {};
+      for (let i = 0; i < N; i++) {
+        const id = `own-project/src/part${Math.floor(i / 100)}.ts#score${i}`;
+        entries.push({
+          id,
+          pkg: "own-project",
+          sourceFile: `src/part${Math.floor(i / 100)}.ts`,
+          name: `score${i}`,
+          text: `own-project › score${i}(a: number, b: number) → number [entry]\nScore two numbers for part ${i % 37} of the layout.\nno host APIs`,
+          closureTokens: 60,
+          closure: [id],
+        });
+        const v = Array.from({ length: DIM }, rand);
+        const norm = Math.hypot(...v);
+        vectors.push(v.map((x) => x / norm));
+        sources[id] =
+          `function score${i}(a: number, b: number): number { let s = ${i}; for (let k = 0; k < ${(1 + (i % 40)) * 50_000}; k++) s += a * k - b; return s; }`;
+      }
+      const indexFile = join(scratch, "large-project-index.json");
+      writeFileSync(indexFile, JSON.stringify({ version: 1, model, entries, vectors, sources }));
+      const big = { ...entry, env: { ...entry.env, YAKCC_MODULE_INDEX: indexFile } };
+      const ask = {
+        need: "combine two layout numbers into one score",
+        examples: [
+          { args: [2, 3], returns: -1 },
+          { args: [10, 4], returns: 6 },
+        ],
+      };
+      const BAR = 3_500 + 1_000;
+      const { times, first } = await mcpSession(big, async (request) => {
+        const times = [];
+        let first = "";
+        for (let i = 0; i < 6; i++) {
+          const t = performance.now();
+          const r = await request("tools/call", { name: "yakcc_lookup", arguments: ask }, 300_000);
+          times.push(performance.now() - t);
+          if (r.error || r.result?.isError)
+            throw new Error(`yakcc_lookup: ${JSON.stringify(r.error ?? r.result).slice(0, 200)}`);
+          if (i === 0) first = String(r.result?.content?.[0]?.text ?? "").split("\n")[0];
+        }
+        return { times, first };
+      });
+      const worst = Math.max(...times);
+      return {
+        ok: worst <= BAR,
+        detail: `first ${(times[0] / 1000).toFixed(2)} s, warm ${times
+          .slice(1)
+          .map((t) => (t / 1000).toFixed(2))
+          .join(
+            ", ",
+          )} s (bar ${BAR / 1000} s, ${N} own roots); first answer: ${first.slice(0, 120)}`,
       };
     },
   },
@@ -8672,7 +8757,7 @@ const STEPS = [
     part: 2,
     issue: 2346,
     needs: ["install"],
-    what: "Every `yakcc` command in a shell block of README, USING_YAKCC, INTEGRATION and TROUBLESHOOTING runs as written in a new project, and exits 0",
+    what: "Every `yakcc` command (or `npx @yakcc/cli` one) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING and FIRST-TEN-MINUTES runs as written in a new project, and exits 0",
     async run() {
       // Every command the docs show, run (the steward's 16:10 queue item 5, #1667 12-23). Read from
       // the documents, so a command added there is run here. In a project of the step's own: `init`
@@ -8684,6 +8769,9 @@ const STEPS = [
         "docs/USING_YAKCC.md",
         "docs/INTEGRATION.md",
         "docs/TROUBLESHOOTING.md",
+        // The page for an outside developer (#2432), whose commands are `npx @yakcc/cli …`: run as
+        // this build's `yakcc …`.
+        "docs/FIRST-TEN-MINUTES.md",
       ];
       const commands = [];
       for (const doc of docs) {
@@ -8696,7 +8784,7 @@ const STEPS = [
             inBlock = !inBlock;
             continue;
           }
-          const cmd = line.trim();
+          const cmd = line.trim().replace(/^npx @yakcc\/cli(@\S+)?( |$)/, "yakcc$2");
           if (inBlock && shell && /^yakcc( |$)/.test(cmd) && !commands.some((c) => c.cmd === cmd))
             commands.push({ doc, cmd });
         }
@@ -8820,6 +8908,115 @@ const STEPS = [
                 ? "init did not say what it changed"
                 : `as a fresh install (${files.length} files); said: ${said.trim()}`,
       };
+    },
+  },
+  {
+    id: "stats-hooks-ran",
+    part: 2,
+    issue: 2346,
+    needs: ["install"],
+    what: "`yakcc stats` says in how many of the project's last sessions (counted by the MCP server's starts) no hook ran",
+    async run() {
+      // The steward's ruling 1 of 12-23 17:45 on #1667: a hook that cannot start must not be
+      // silent. Two sessions: in the first the prompt hook runs, in the second none does.
+      const dir = join(scratch, "stats-hooks");
+      mkdirSync(dir, { recursive: true });
+      // The gate's YAKCC_TELEMETRY_DISABLED=1 stays set: the count is kept with sending off too
+      // (the steward's ruling 3 of 12-23 20:40).
+      const env = { YAKCC_TELEMETRY_DIR: join(scratch, "stats-hooks-telemetry") };
+      const steps = [
+        ["mcp", run(bin(), ["mcp"], { cwd: dir, env, input: "" })],
+        ["hook-prompt", run(bin(), ["hook-prompt"], { cwd: dir, env, input: '{"prompt":"hi"}' })],
+        ["mcp", run(bin(), ["mcp"], { cwd: dir, env, input: "" })],
+      ];
+      const bad = steps.find(([, r]) => r.code !== 0);
+      if (bad) return { ok: false, detail: `${bad[0]} exit ${bad[1].code}: ${tail(bad[1].out)}` };
+      const st = run(bin(), ["stats"], { cwd: dir, env });
+      const line = st.out.split("\n").find((l) => l.startsWith("Hooks:")) ?? "";
+      return {
+        ok: st.code === 0 && line.includes("did not run in 1 of your last 2 sessions"),
+        detail: line === "" ? `stats said: ${tail(st.out)}` : line,
+      };
+    },
+  },
+  {
+    id: "upgrade-registry-0.8.0",
+    part: 2,
+    issue: 2346,
+    needs: ["install"],
+    what: "`init` over a project 0.8.0-alpha.0 seeded moves its registry aside unchanged; when it held only that seed the starter pack takes its place, and when it held atoms of the user's too those are kept in the new registry and the old seed's are not",
+    async run() {
+      // The steward's ruling 2 of 12-23 17:45 on #1667. 0.8.0-alpha.0's init downloaded its seed
+      // into the cache and imported it whole; that seed, as the cache holds it, is the registry here,
+      // so the comparison is with the real published file. The second project also shaves a file of
+      // its own before the upgrade.
+      const seed = {
+        url: "https://github.com/cneckar/yakcc/releases/download/bootstrap-registry-2026-12-13-49077857797/yakcc.registry.sqlite.br",
+        sha: "3de5af1c53a1f0c023c2afa8bd8e5057de6e63d6588546a006df6d34247cf0dd",
+      };
+      const h = join(scratch, "upgrade-reg-home");
+      const cache = join(h, ".cache", "yakcc", "seed");
+      mkdirSync(cache, { recursive: true });
+      const cached = join(cache, `${seed.sha}.sqlite`);
+      const res = await fetch(seed.url);
+      if (!res.ok) return { ok: false, detail: `the 0.8.0 seed: GET answered ${res.status}` };
+      await pipeline(
+        Readable.fromWeb(res.body),
+        createBrotliDecompress(),
+        createWriteStream(cached),
+      );
+      const sha = (f) => createHash("sha256").update(readFileSync(f)).digest("hex");
+      if (sha(cached) !== seed.sha) return { ok: false, detail: "the 0.8.0 seed's sha256 differs" };
+      const env = { ...ENV, HOME: h, USERPROFILE: h, XDG_CACHE_HOME: join(h, ".cache") };
+      const results = [];
+      for (const own of [false, true]) {
+        const dir = join(scratch, own ? "upgrade-reg-own" : "upgrade-reg-seed");
+        cpSync(join(HERE, "fixtures", "project-0.8.0-alpha.0"), dir, { recursive: true });
+        writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+        const registry = join(dir, ".yakcc", "registry.sqlite");
+        copyFileSync(cached, registry);
+        if (own) {
+          mkdirSync(join(dir, "src"), { recursive: true });
+          writeFileSync(
+            join(dir, "src", "wrap.ts"),
+            "export function wrapIndex(i: number, n: number): number {\n  return ((i % n) + n) % n;\n}\n",
+          );
+          const sh = run(bin(), ["shave", "src/wrap.ts"], {
+            cwd: dir,
+            env: { ...env, YAKCC_LOCAL: "1" },
+          });
+          if (sh.code !== 0) return { ok: false, detail: `shave exit ${sh.code}: ${tail(sh.out)}` };
+        }
+        const before = sha(registry);
+        const up = run(bin(), ["init", "--ide", "claude-code"], {
+          cwd: dir,
+          env,
+          timeout: 600_000,
+        });
+        const aside = `${registry}.0.8.0-alpha.0`;
+        const roots = run(bin(), ["roots"], { cwd: dir, env }).stdout;
+        const said =
+          up.out.split("\n").find((l) => /0\.8\.0-alpha\.0's seed/.test(l)) ?? "(said nothing)";
+        const count = roots.split("\n").filter((l) => /^[0-9a-f]{12} /.test(l)).length;
+        const why =
+          up.code !== 0
+            ? `init exit ${up.code}: ${tail(up.out)}`
+            : !existsSync(aside) || sha(aside) !== before
+              ? "the old registry is not beside the new one as it was"
+              : own !== /wrapIndex/.test(roots)
+                ? `the user's root is ${own ? "missing from" : "in"} the new registry`
+                : count === 0 || count > 2000
+                  ? `the new registry lists ${count} roots, not the pack's`
+                  : !said.includes(own ? "kept 1 atoms" : "nothing else")
+                    ? `init said: ${said}`
+                    : null;
+        if (why !== null)
+          return { ok: false, detail: `${own ? "with own atoms" : "seed only"}: ${why}` };
+        results.push(`${own ? "with own atoms" : "seed only"}: ${count} roots; ${said.trim()}`);
+        rmSync(dir, { recursive: true, force: true });
+      }
+      rmSync(h, { recursive: true, force: true });
+      return { ok: true, detail: results.join(" | ") };
     },
   },
   {

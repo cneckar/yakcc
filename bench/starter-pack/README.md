@@ -683,6 +683,55 @@ not in the unit were not added (the ruling of 18:35 UTC 12-22). `build-seed.mjs 
 (lane:c, #2455) on the new `admitted.json` prints that all 104 match their locks: graph, contract
 and emitted bytes.
 
+### A require the ambient stage did not follow (12-23): diff's nine leave the pack
+
+The ambient stage (`ambientOf`, stage 1) follows a statement's `require` to the module it runs,
+and keeps a function out when that module reaches the clock, the host or a name nothing declares.
+It took the modules a statement runs from the record's `runs`. The shaver writes `runs` only
+where it proved the statement's effects, so a statement it could not prove listed none:
+`const base_js_1 = __importDefault(require("./base.js"))`, TypeScript's form of an import of a
+default export. The stage then followed nothing that statement requires.
+
+diff's `Diff` class in `base.js` reads the clock: `Date.now()` against the caller's
+`options.timeout`. The stage marked `Diff` as reading `Date`. The nine roots that reach it through
+`__importDefault` were still taken as pure, and admitted.
+
+The stage now reads the modules a statement requires from its graph, its own and its functions':
+each call of the free `require` on a string literal, with the record's `runs`. A statement that
+reads `require` any other way is kept out (`reads require other than called on a string`).
+`reachOf` reads the same.
+
+**The unit goes from 104 to 95.** The nine roots leave it, each for `reads Date (nondeterministic)`,
+and they are reported as misses:
+
+- `createTwoFilesPatch` and `createPatch`
+- `diffLines` and `diffTrimmedLines`
+- `diffArrays`, `diffJson` and `diffCss`
+- `diffWordsWithSpace` and `diffChars`
+
+**How this was measured.** The old and the new stage were run over the 43 unit packages. These
+nine are the only roots the new one keeps out, and no other admitted root's reach changes. No
+lock moves: the other 95 rows are as they were. The per-overload differential (the steward's
+ruling of 20:40 UTC 12-23 on #1667) found the same nine on its own. Where an option set a
+`timeout` of a few milliseconds, the published function and the emitted one gave different
+answers.
+
+**Readability.** `readable.json` drops the nine rows and its totals are summed again
+(`summarize`). The totals fall because diff's closures, the largest in the pack, leave it, not
+because any emit changed:
+
+| | 104 | 95 |
+|---|---:|---:|
+| Lines | 18,373 | 11,813 |
+| `$` locals | 6,356 of 8,387 | 3,996 of 5,344 |
+| Files over the `$` share | 98 | 89 |
+| Module-replay wrappers | 21 | 12 |
+| Empty blocks | 109 | 76 |
+| `(0 as any…)` | 40 | 30 |
+
+`ambient.test.mjs` holds a fixture of this shape. It passes with the fix, and both of its tests
+fail on the stage as it was.
+
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
 The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a
@@ -1102,6 +1151,34 @@ all 104. No root was added or dropped. Three roots' `any` count in the body fall
 size bars are still missed**: 98 files keep more than 10% of their locals as `$` names, and the
 median file is 2.17 times its source. The 29 wrappers are the next change (CommonJS exports written
 as bindings, DEC-EMIT-EXPORTS-AS-BINDINGS-001).
+
+**CommonJS exports written as bindings (#2348, DEC-EMIT-EXPORTS-AS-BINDINGS-001).** A module
+whose every use of `exports` (and of a requirer's binding to it) is a member read or write by a
+constant key is written flat: each key becomes a binding declared where the module starts, and
+TypeScript's `__esModule` header goes where nothing reads it. Anything else refuses with its
+reason and the module stays a block: a miss. The rewrite works on the graph and is checked by
+the round trip, part by part. Two smaller emitter changes go with it: a `for` steps by a compound
+assignment (`off += 64`) and its step may stand anywhere in the loop, and loops nested in each
+other are written as `for`s in turn.
+
+The 12 packages whose roots' bytes change were admitted again (`emit-check.mjs --only`), with
+every unit root among them; 24 of the 104 roots' bytes change, and their locks are re-recorded.
+`build-seed.mjs --check-locks` passes for all 104 on this tree. No root was added or dropped.
+Eight roots lose most of their `any`, among them `rfc6902`'s `escapeToken` and `unescapeToken`
+(8 to 0) and `isDestructive` (9 to 1), and `ip-address`'s `numberToPaddedHex` (12 to 4).
+
+| Bar | Inliner | Exports as bindings | Bar |
+|---|---:|---:|---:|
+| Files with a module-replay wrapper | 29 | 21 | 0 |
+| `$` locals | 6,500 of 8,577 | 6,356 of 8,387 | 10% per file |
+| Files over 10% `$` locals | 98 | 98 | 0 |
+| Size: emitted lines, median ratio | 18,743, 2.17 | 18,373, 2.10 | 1.5 |
+
+The other bars do not move. **The wrappers are still a miss: 21 left.** 18 of them are modules
+that read TypeScript's interop helpers (`__importDefault`, `__importStar`), which the strict rule
+refuses; the steward's 15:40 ruling admits them as named exceptions, and they are the next
+change. The other 3 stay wrapped by the rule: `magic-bytes.js` twice (a function reads itself
+through its key where it is made) and `@rotorsoft/act-patch` (reads `module`).
 
 ## Recall by a description (#1309)
 

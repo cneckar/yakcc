@@ -12,7 +12,7 @@ import {
   testsLabel,
   writeIt,
 } from "./lookup.js";
-import { matchesNeed } from "./modules.js";
+import { matchesNeed, ownEntryTest, recallByFit } from "./modules.js";
 import type { ModuleToolDeps } from "./modules.js";
 
 const http = {} as HttpClient;
@@ -105,9 +105,84 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
       ],
       k: 2,
     });
-    expect(r.text).toMatch(/^Decision — unread: .*not run within the time budget/);
+    // The budget covers the whole call (#2346 19:15), so 10 ms may run out before the first run.
+    expect(r.text).toMatch(
+      /^Decision — unread: .*(not run within the time budget|the time budget ran out first)/,
+    );
     expect(r.text).toMatch(/not run \(time budget\)/);
     expect(r.text).not.toMatch(/Decision — none/);
+  });
+
+  it("answers within the budget though a candidate's load would overrun it (#2346 19:15)", async () => {
+    const slow = deps({
+      loadRunnable: async () => {
+        await new Promise((r) => setTimeout(r, 2000));
+        return null;
+      },
+    });
+    const tool = makeLookupTool(slow, { YAKCC_LOOKUP_BUDGET_MS: "300" });
+    const started = Date.now();
+    const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(Date.now() - started).toBeLessThan(300 + 250);
+    expect(r.text).toMatch(/^Decision — unread: /);
+    expect(r.text).toMatch(/not run \(time budget\)/);
+  });
+
+  it("pack-first runs a pack's candidate before the project's own, whatever their rank (#2346 19:15)", async () => {
+    const mixed = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        { ...index.entries[0], id: "lib/parseLoose", pkg: "lib" },
+        {
+          ...index.entries[1],
+          id: "num@1.0.0/strict.js#parseStrict",
+          pkg: "num@1.0.0",
+          closure: ["num@1.0.0/strict.js#parseStrict"],
+        },
+      ],
+      vectors: [
+        [1, 0],
+        [0.9, 0.1],
+      ],
+      sources: {
+        "lib/parseLoose": index.sources["lib/parseLoose"] as string,
+        "num@1.0.0/strict.js#parseStrict": index.sources["lib/parseStrict"] as string,
+      },
+    });
+    const order = async (arm: string) => {
+      const loaded: string[] = [];
+      const tool = makeLookupTool(
+        deps({
+          loadIndex: async () => mixed,
+          loadRunnable: async (entry) => {
+            loaded.push(`${entry.pkg}#${entry.name}`);
+            return null;
+          },
+        }),
+        { ...unhurried, YAKCC_ARM: arm },
+      );
+      await ask(tool, { need: "read a number from text", examples, k: 2 });
+      return loaded;
+    };
+    expect((await order("default"))[0]).toBe("lib#parseLoose");
+    expect((await order("pack-first"))[0]).toBe("num@1.0.0#parseStrict");
+  });
+
+  it("recall by fit counts the roots its budget left unchecked, and pack-first walks own roots last", async () => {
+    const own = ownEntryTest("/nonexistent");
+    expect(own({ pkg: "lib" })).toBe(true);
+    expect(own({ pkg: "num@1.0.0" })).toBe(false);
+    expect(own({ pkg: "@scope/num@1.0.0" })).toBe(false);
+    const none = await recallByFit(
+      index,
+      [],
+      examples,
+      async () => ({ executable: false, reason: "x" }),
+      0,
+    );
+    expect(none.unchecked).toBe(index.entries.length);
+    expect(none.ran).toBe(0);
   });
 
   it("answers none when every candidate runs and none reproduces the examples", async () => {
@@ -154,6 +229,29 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     const tool = makeLookupTool(deps(), {});
     const r = await ask(tool, { need: "read a number from text", k: 2 });
     expect(r.text).toMatch(/^Decision — unread: no examples, so nothing was run/);
+  });
+
+  it("with one example, runs nothing and asks for two, in the time of a search (#2346 19:15)", async () => {
+    let loads = 0;
+    const counting = deps({
+      loadRunnable: async () => {
+        loads++;
+        return null;
+      },
+    });
+    const tool = makeLookupTool(counting, unhurried);
+    const r = await ask(tool, {
+      need: "read a number from text",
+      examples: [{ args: ["42"], returns: 42 }],
+      k: 2,
+    });
+    expect(r.text).toMatch(/^Decision — unread: 1 example, so nothing was run/);
+    expect(r.text).toMatch(/at least 2 example calls/);
+    expect(r.text).not.toMatch(/passes \d\/1/);
+    expect(loads).toBe(0);
+    const two = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(two.text).toMatch(/^Decision — reuse/);
+    expect(loads).toBeGreaterThan(0);
   });
 
   it("decides none, not an error, when the registry has no module index (lane:c 12-22)", async () => {

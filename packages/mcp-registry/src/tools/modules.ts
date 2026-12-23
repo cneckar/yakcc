@@ -24,7 +24,7 @@
  *   Both tools follow DEC-MCP-ERROR-AS-CONTENT-004: errors come back as content, never thrown.
  */
 
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
@@ -1673,6 +1673,8 @@ export async function recallByFit(
   budgetMs: number = FIT_RECALL_MS,
   /** Retrieval rank by id, from a deeper search than the hits (#2347); unranked roots last. */
   rankOf?: ReadonlyMap<string, number>,
+  /** The pack-first arm (#2346 19:15): roots this says are the project's own come after the rest. */
+  isOwn?: (entry: ModuleEntry) => boolean,
 ): Promise<{
   runs: Map<string, ExampleRun>;
   hits: ModuleHit[];
@@ -1680,6 +1682,8 @@ export async function recallByFit(
   ran: number;
   fitting: number;
   ms: number;
+  /** Roots the budget ended before checking (reported; it changes no decision). */
+  unchecked: number;
 }> {
   const start = Date.now();
   const seen = new Set<string>();
@@ -1694,6 +1698,7 @@ export async function recallByFit(
     .filter((e) => !seen.has(e.id))
     .sort(
       (x, y) =>
+        (isOwn === undefined ? 0 : Number(isOwn(x)) - Number(isOwn(y))) ||
         (rankOf?.get(x.id) ?? Number.MAX_SAFE_INTEGER) -
           (rankOf?.get(y.id) ?? Number.MAX_SAFE_INTEGER) ||
         x.closure.length - y.closure.length ||
@@ -1705,8 +1710,12 @@ export async function recallByFit(
   let ran = 0;
   let fitting = 0;
   let nearMisses = 0;
-  for (const e of order) {
-    if (Date.now() - start >= budgetMs) break;
+  let unchecked = 0;
+  for (const [n, e] of order.entries()) {
+    if (Date.now() - start >= budgetMs) {
+      unchecked = order.length - n;
+      break;
+    }
     const source = index.sources[e.closure[0] as string];
     if (source === undefined) continue;
     const read = await rootSignature(source, e.name).catch(() => null);
@@ -1734,7 +1743,33 @@ export async function recallByFit(
       found.push({ entry: e, score: 0, channels: [], otherBuilds: [] });
     }
   }
-  return { runs, hits: found, ids, ran, fitting, ms: Date.now() - start };
+  return { runs, hits: found, ids, ran, fitting, ms: Date.now() - start, unchecked };
+}
+
+/**
+ * Whether an entry is the project's own code (#2346, the pack-first arm): its package has no
+ * version, or its name is the name in the package.json of the directory the server runs in. The
+ * same rule as the gate's ownCardsFree (hooks-base isOwnPackage), read once per call.
+ */
+export function ownEntryTest(
+  cwd: string = process.cwd(),
+): (entry: { readonly pkg: string }) => boolean {
+  let own: string | undefined;
+  try {
+    const name = (
+      JSON.parse(readFileSync(joinPath(cwd, "package.json"), "utf8")) as {
+        name?: unknown;
+      }
+    ).name;
+    if (typeof name === "string") own = name;
+  } catch {
+    own = undefined;
+  }
+  return (entry) => {
+    const at = entry.pkg.lastIndexOf("@");
+    if (at <= 0) return true;
+    return entry.pkg.slice(0, at) === own;
+  };
 }
 
 /** The ask for parts (#2023): the parts the need reads as, when it reads as several. */
@@ -1783,11 +1818,14 @@ export function makeFindModulesTool(
     readonly asks?: boolean;
     readonly checkClaims?: boolean;
     readonly showOutputs?: boolean;
+    /** The pack-first arm (#2346 19:15); `yakcc_lookup` only runs on a budget, so only it differs. */
+    readonly packFirst?: boolean;
   } = {},
 ): ToolModule {
   const asks = opts.asks ?? projectArm().settings.asks;
   const checkClaims = opts.checkClaims ?? projectArm().settings.checkClaims;
   const showOutputs = opts.showOutputs ?? projectArm().settings.showOutputs;
+  const packFirst = opts.packFirst ?? projectArm().settings.packFirst;
   const tool: ToolModule = {
     name: "yakcc_find_modules",
     description:
@@ -1877,6 +1915,8 @@ export function makeFindModulesTool(
         heldOut?: unknown;
         /** The running budget, from yakcc_lookup only (#2347). */
         budgetMs?: unknown;
+        /** When the call's budget ends, epoch ms, from yakcc_lookup only (#2346 19:15). */
+        deadline?: unknown;
       };
       if (!asks) {
         // The arm without asks (#2034): the arguments of an answer are not this tool's.
@@ -2079,12 +2119,35 @@ export function makeFindModulesTool(
           };
           // A time budget (#2347, yakcc_lookup only): candidates in rank order until it runs out;
           // the rest are listed as not run. find_modules passes none and runs every candidate.
+          // yakcc_lookup passes the end of its whole call (#2346, steward 12-23 19:15: answers came
+          // at 5.2-5.9 s on a 3.5 s budget, the search and the first load outside it); a candidate
+          // still running when it ends is listed as not run, so one slow load does not overrun it.
           const deadline =
-            typeof a.budgetMs === "number" && a.budgetMs > 0
-              ? Date.now() + a.budgetMs
-              : Number.POSITIVE_INFINITY;
+            typeof a.deadline === "number"
+              ? a.deadline
+              : typeof a.budgetMs === "number" && a.budgetMs > 0
+                ? Date.now() + a.budgetMs
+                : Number.POSITIVE_INFINITY;
           const left = () => deadline - Date.now();
-          for (const h of hits) runs.set(h.entry.id, left() > 0 ? await runOne(h.entry) : NOT_RUN);
+          const inTime = async (entry: ModuleEntry): Promise<ExampleRun> => {
+            if (left() <= 0) return NOT_RUN;
+            if (deadline === Number.POSITIVE_INFINITY) return runOne(entry);
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const late = new Promise<ExampleRun>((res) => {
+              timer = setTimeout(() => res(NOT_RUN), Math.max(0, left()));
+            });
+            try {
+              return await Promise.race([runOne(entry), late]);
+            } finally {
+              clearTimeout(timer);
+            }
+          };
+          const isOwn = packFirst ? ownEntryTest() : undefined;
+          const runOrder =
+            isOwn === undefined
+              ? hits
+              : [...hits].sort((x, y) => Number(isOwn(x.entry)) - Number(isOwn(y.entry)));
+          for (const h of runOrder) runs.set(h.entry.id, await inTime(h.entry));
           // Recall by fit (#2024): past the prose, every root whose parameters fit the examples'
           // arguments, the smallest closures first, for FIT_RECALL_MS. What reproduces the examples
           // joins the candidates whatever its card says; what does not is not shown.
@@ -2092,7 +2155,7 @@ export function makeFindModulesTool(
             index,
             hits,
             examples,
-            runOne,
+            inTime,
             Math.max(0, Math.min(deps.fitBudgetMs ?? FIT_RECALL_MS, left())),
             new Map(
               searchModules(index, q.vector, a.need as string, {
@@ -2101,6 +2164,7 @@ export function makeFindModulesTool(
                 inner: true,
               }).map((h, i) => [h.entry.id, i]),
             ),
+            isOwn,
           );
           for (const [id, r] of fit.runs) runs.set(id, r);
           hits.push(...fit.hits);
@@ -2282,10 +2346,17 @@ export function makeFindModulesTool(
           const notRun = [...runs.values()].filter(
             (r) => r.executable === false && r.notRun,
           ).length;
+          const ranAny = [...runs.values()].some((r) => r.executable === true);
           if (decided.decision === "none" && notRun > 0)
             decided = {
               decision: "unverified",
               why: `none of the candidates that ran reproduces every example; ${notRun} were not run within the time budget. Decide by reading, or write it yourself`,
+            } as typeof decided;
+          // The budget ran out before any candidate ran: say so, not that none could be run.
+          else if (decided.decision === "unverified" && !ranAny && notRun > 0)
+            decided = {
+              decision: "unverified",
+              why: `none of the candidates was run: the time budget ran out first (${notRun} not run). Decide by reading, or write it yourself`,
             } as typeof decided;
           const askParts =
             !answering && decided.decision !== "reuse" ? partsAsk(a.need as string) : undefined;

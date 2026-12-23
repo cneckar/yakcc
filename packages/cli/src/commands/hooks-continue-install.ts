@@ -34,6 +34,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Logger } from "../index.js";
 import { hookCommand } from "../lib/hook-command.js";
+import { removeLauncherIfUnused, writeLauncher } from "../lib/hook-launcher.js";
+import { readRc } from "../lib/yakccrc.js";
 import { RC_FILENAME, addInstalledHook, removeInstalledHook } from "../lib/yakccrc.js";
 
 // ---------------------------------------------------------------------------
@@ -151,6 +153,7 @@ export async function hooksContinueInstall(
     const rcDir = overrideCwd ?? process.cwd();
     try {
       removeInstalledHook(rcDir, "continue");
+      removeLauncherIfUnused(rcDir, readRc(rcDir)?.installedHooks ?? []);
     } catch (err) {
       logger.error(`warning: cannot update ${RC_FILENAME}: ${String(err)} — continuing`);
     }
@@ -192,6 +195,7 @@ export async function hooksContinueInstall(
   const rcDir = overrideCwd ?? process.cwd();
   try {
     addInstalledHook(rcDir, "continue");
+    writeLauncher(rcDir);
   } catch (err) {
     logger.error(`warning: cannot update ${RC_FILENAME}: ${String(err)} — continuing`);
   }

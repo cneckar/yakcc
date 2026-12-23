@@ -11,6 +11,7 @@ import {
   claudeArgs,
   fetchedTarget,
   harness,
+  hookTarball,
   installedCommands,
   readStream,
   scoreSession,
@@ -225,6 +226,16 @@ describe("B18", () => {
           UserPromptSubmit: [
             { hooks: [{ type: "command", command: "npx -y @yakcc/cli@0.9.0 hook-prompt" }] },
           ],
+          SessionEnd: [
+            {
+              hooks: [
+                {
+                  type: "command",
+                  command: "node .yakcc/hook.mjs hook-end || npx -y @yakcc/cli@0.9.0 hook-end",
+                },
+              ],
+            },
+          ],
         },
       },
       null,
@@ -234,15 +245,28 @@ describe("B18", () => {
     const byPath = installedCommands(written, mcp, "/c/bin/yakcc", undefined);
     assert.match(byPath.settings, /"command": "\/c\/bin\/yakcc hook-intercept"/);
     assert.match(byPath.settings, /"command": "\/c\/bin\/yakcc hook-prompt"/);
+    // The launcher form (#1667 12-23 20:40): the whole command, fallback included, is replaced.
+    assert.match(byPath.settings, /"command": "\/c\/bin\/yakcc hook-end"/);
     assert.deepEqual(byPath.mcp.mcpServers.yakcc, { command: "/c/bin/yakcc", args: ["mcp"] });
     const shipped = installedCommands(written, mcp, "/c/bin/yakcc", "/p/yakcc-cli.tgz");
     assert.match(shipped.settings, /"command": "npx -y file:\/p\/yakcc-cli.tgz hook-intercept"/);
     assert.match(shipped.settings, /"command": "npx -y file:\/p\/yakcc-cli.tgz hook-prompt"/);
+    // Shipped, the launcher stays as init wrote it: it runs the installed build (#2346 22:05).
+    assert.match(
+      shipped.settings,
+      /"command": "node \.yakcc\/hook\.mjs hook-end \|\| npx -y @yakcc\/cli@0\.9\.0 hook-end"/,
+    );
     assert.deepEqual(shipped.mcp.mcpServers.yakcc, {
       command: "npx",
       args: ["-y", "file:/p/yakcc-cli.tgz", "mcp"],
     });
     assert.deepEqual(mcp.mcpServers.yakcc.args, ["-y", "@yakcc/cli", "mcp"]);
+  });
+
+  it("installs hooks as shipped unless B18_HOOKS=shim, and takes a named tarball (#1667)", () => {
+    assert.equal(hookTarball({ B18_HOOKS: "shim", B18_HOOKS_NPX: "/p/x.tgz" }), undefined);
+    const env = { B18_HOOKS_NPX: "/p/x.tgz" };
+    assert.equal(hookTarball(env), "/p/x.tgz");
   });
 
   it("summarizes dollars per passing session", () => {
