@@ -1755,12 +1755,14 @@ export interface Registry {
   /**
    * Graph implementations and module records not confirmed sent to the commons
    * (DEC-COMMONS-FEED-GRAPHS-001). Their `submitted_at` has a block's three states (NULL never
-   * offered, 0 queued, a time accepted) and -1: refused by the commons' checks, not sent again. A
-   * registry opened with `commonsSubmit` (a global project's) queues each new one it stores.
+   * offered, 0 queued, a time accepted), -1: refused by the commons' checks, not sent again, and
+   * -2 (`retry`): refused at closure only for the names its module record provides, offered once
+   * more (#2306). A registry opened with `commonsSubmit` (a global project's) queues each new one
+   * it stores.
    */
   listUnsubmittedDucImplementations?(
     limit: number,
-    state?: "queued" | "never-offered",
+    state?: "queued" | "never-offered" | "retry",
   ): Promise<readonly { readonly specHash: string; readonly graphRoot: string }[]>;
   /** `null` returns it to never offered: one the commons would not be offered (a fragment). */
   markDucImplementationSubmitted?(

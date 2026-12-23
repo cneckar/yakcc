@@ -244,7 +244,10 @@ closes the registry, to `/v1/duc/submit`, the commons' receiver checks
 (DEC-COMMONS-FEED-GRAPHS-001). They go in the order of their links, so what an implementation links
 to arrives with it or before it, and among those free to go the smallest first, so a large graph
 that times out costs only itself, at the end (#2306); at most 64 to a request (the hosted commons takes 512 and checks
-about four a second). What the commons lists as held already (`GET /v1/duc/impls`) is not sent
+about four a second). A module record goes with every request that holds one of its statements,
+since the commons provides a statement's `require`, `exports` and `module` only from the record
+checked with it; a graph refused only for those names is offered once more by the next push, and
+refused again, for good (#2306). What the commons lists as held already (`GET /v1/duc/impls`) is not sent
 again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
 request its proxy gives up waiting for (504, 524), or not answered in 150 s, is not sent again whole:
 it is split in two, between cycles of links, until what times out is one function or cycle, which
