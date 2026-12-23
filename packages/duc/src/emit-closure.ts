@@ -52,6 +52,11 @@ export interface ClosureAtom {
   readonly graph: DucGraph;
   /** Its contract's types, when the closure knows them (the roots' boundary). */
   readonly signature?: EmitSignature;
+  /**
+   * The source's names for its values, its inner functions' included, by the emitter's own names:
+   * its contract's `names` (#2348, ruling 3 of 12-23). Names are not identity.
+   */
+  readonly names?: Readonly<Record<string, string>>;
   /** Where it came from, when it came from a registry. */
   readonly specHash?: string;
   readonly graphRoot?: string;
@@ -126,6 +131,17 @@ export interface ModulePart {
   readonly kind: "function" | "statement";
   readonly declares: readonly string[];
   readonly graph: DucGraph;
+  /** The source's names for its values, by the emitter's own: its contract's `names` (#2348). */
+  readonly names?: Readonly<Record<string, string>>;
+}
+
+/** A signature with the source's names for values added (#2348). */
+function withNames(
+  signature: EmitSignature | undefined,
+  names: Readonly<Record<string, string>> | undefined,
+): EmitSignature | undefined {
+  if (names === undefined) return signature;
+  return { ...(signature ?? { inputs: [] }), values: names };
 }
 
 /** An atom's graphs: its own, or its parts' (a module stored as its statements, #1958). */
@@ -728,7 +744,7 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
     const code = refusing("ts", a.name, () =>
       a.parts !== undefined
         ? partsText(a.parts, requires, tag ? a.name : undefined, boundSignatures(closure, a.name))
-        : emitTypeScript(a.graph, a.signature, {
+        : emitTypeScript(a.graph, withNames(a.signature, a.names), {
             name: a.name,
             tryStatements: true,
             ...(reads !== undefined ? { reads } : {}),
@@ -972,13 +988,13 @@ function partsText(
     const tagged = tag !== undefined ? { tag: `${tag}#${i}` } : {};
     const code =
       p.kind === "function"
-        ? emitTypeScript(p.graph, signatures?.get(p.declares[0] as string), {
+        ? emitTypeScript(p.graph, withNames(signatures?.get(p.declares[0] as string), p.names), {
             name: p.declares[0] as string,
             tryStatements: true,
             ...(requires !== undefined ? { requires } : {}),
             ...tagged,
           })
-        : emitTypeScript(p.graph, undefined, {
+        : emitTypeScript(p.graph, withNames(undefined, p.names), {
             tryStatements: true,
             ...(requires !== undefined ? { requires } : {}),
             ...tagged,
