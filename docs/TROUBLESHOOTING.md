@@ -28,17 +28,21 @@ Only Claude Code is fully wired today. For other tools, register the MCP server 
 says `Hooks verified` or names the command that failed and why. Your agent runs the hooks the same
 way: one that cannot start is skipped, and yakcc sees none of your requests or edits.
 
-**Check.** The hooks are written as `npx -y @yakcc/cli@<version> hook-…`. Run one by hand in the
-project:
+**Check.** The hooks are written as `node .yakcc/hook.mjs hook-… || npx -y @yakcc/cli@<version>
+hook-…`. Run the launcher by hand in the project's root:
 
 ```bash
-npx -y @yakcc/cli --version
+node .yakcc/hook.mjs --version
 ```
 
-**Fix.** `npx` must work in the project, and reach the npm registry the first time a version is
-used, unless the package is installed in the project. Then run `yakcc init` again. A project set up
-with 0.8.0-alpha.0 or earlier has hooks written as a bare `yakcc …`, which run only after a global
-install; `init` from a later version rewrites them.
+**Fix.** `node` must be on your `PATH`; `npx` must work in the project, and reach the npm registry
+the first time a version is used, unless the package is installed in the project. Then run
+`yakcc init` again. A project set up with 0.8.0-alpha.0 or earlier has hooks written as a bare
+`yakcc …`, which run only after a global install; `init` from a later version rewrites them.
+
+`init` may instead warn that **the launcher did not run** and the hook falls back to npx: the hooks
+work, 0.2 s to 0.7 s slower a call. `.yakcc/hook.mjs` is missing or `init` ran outside the project's
+root; run `yakcc init` again in the root and commit `.yakcc/hook.mjs`.
 
 ## The agent has no `yakcc_*` tools
 

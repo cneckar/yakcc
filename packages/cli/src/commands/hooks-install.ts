@@ -21,6 +21,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Logger } from "../index.js";
 import { hookCommand } from "../lib/hook-command.js";
+import { removeLauncherIfUnused, writeLauncher } from "../lib/hook-launcher.js";
+import { readRc } from "../lib/yakccrc.js";
 import { RC_FILENAME, addInstalledHook, removeInstalledHook } from "../lib/yakccrc.js";
 
 // ---------------------------------------------------------------------------
@@ -238,6 +240,7 @@ export async function hooksClaudeCodeInstall(
     // --- WI-759: update .yakccrc.json.installedHooks ---
     try {
       removeInstalledHook(targetDir, "claude-code");
+      removeLauncherIfUnused(targetDir, readRc(targetDir)?.installedHooks ?? []);
     } catch (err) {
       logger.error(`warning: cannot update ${RC_FILENAME}: ${String(err)} — continuing`);
     }
@@ -273,6 +276,7 @@ export async function hooksClaudeCodeInstall(
   // --- WI-759: update .yakccrc.json.installedHooks ---
   try {
     addInstalledHook(targetDir, "claude-code");
+    writeLauncher(targetDir);
   } catch (err) {
     logger.error(`warning: cannot update ${RC_FILENAME}: ${String(err)} — continuing`);
   }

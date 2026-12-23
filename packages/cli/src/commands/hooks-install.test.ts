@@ -87,7 +87,7 @@ describe("install — fresh directory", () => {
       _yakcc: string;
     }>;
     expect(innerHooks[0]?.type).toBe("command");
-    expect(innerHooks[0]?.command).toBe(`npx -y @yakcc/cli@${pkg.version} hook-intercept`);
+    expect(innerHooks[0]?.command).toBe(`node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`);
     expect(innerHooks[0]?._yakcc).toBe("yakcc-hook-v1");
   });
 
@@ -105,7 +105,7 @@ describe("install — fresh directory", () => {
       ),
     ).toBe(true);
     expect(readFileSync(join(tmpDir, ".claude", "settings.json"), "utf-8")).toContain(
-      `npx -y @yakcc/cli@${pkg.version} hook-intercept`,
+      `node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`,
     );
   });
 
@@ -136,11 +136,11 @@ describe("install — fresh directory", () => {
         e.hooks.map((h) => h.command),
       );
     expect(commands("PreToolUse")).toEqual([
-      `npx -y @yakcc/cli@${pkg.version} hook-intercept`,
+      `node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`,
       "./lint.sh",
     ]);
-    expect(commands("UserPromptSubmit")).toEqual([`npx -y @yakcc/cli@${pkg.version} hook-prompt`]);
-    expect(commands("SessionEnd")).toEqual([`npx -y @yakcc/cli@${pkg.version} hook-end`]);
+    expect(commands("UserPromptSubmit")).toEqual([`node .yakcc/hook.mjs hook-prompt || npx -y @yakcc/cli@${pkg.version} hook-prompt`]);
+    expect(commands("SessionEnd")).toEqual([`node .yakcc/hook.mjs hook-end || npx -y @yakcc/cli@${pkg.version} hook-end`]);
     expect(s.permissions).toEqual({ allow: ["Bash(npm test)"] });
   });
 });
@@ -503,7 +503,7 @@ describe("the SessionEnd hook is installed (#2029)", () => {
           (readSettings(dir) as { hooks?: Record<string, { hooks: { command: string }[] }[]> })
             .hooks?.SessionEnd ?? []
         ).flatMap((e) => e.hooks.map((h) => h.command));
-      expect(end()).toEqual([`npx -y @yakcc/cli@${pkg.version} hook-end`]);
+      expect(end()).toEqual([`node .yakcc/hook.mjs hook-end || npx -y @yakcc/cli@${pkg.version} hook-end`]);
       await hooksClaudeCodeInstall(["--target", dir, "--uninstall"], new CollectingLogger());
       expect(end()).toEqual([]);
     } finally {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import pkg from "../../package.json" with { type: "json" };
+import { launchedCommand } from "./hook-launcher.js";
 
 /**
  * The package `init` writes into a project's agent configuration: this version, pinned (the
@@ -19,7 +20,7 @@ import pkg from "../../package.json" with { type: "json" };
 export const CLI_PACKAGE = `@yakcc/cli@${pkg.version}`;
 
 /** The command an IDE's hook runs, as `init` writes it. */
-export const hookCommand = (sub: string): string => `npx -y ${CLI_PACKAGE} ${sub}`;
+export const hookCommand = (sub: string): string => launchedCommand(sub);
 
 /**
  * Set in the environment of a hook command `init` runs to prove it (`yakcc init` verifies what it

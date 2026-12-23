@@ -89,16 +89,25 @@ To register the server by hand in any MCP client:
   [Module candidates for each request](#module-candidates-for-each-request));
 - a `SessionEnd` entry that runs `yakcc hook-end` when the session ends.
 
-Each is written as `npx -y @yakcc/cli@<version> hook-…`, with the version that ran `init`, as the
-MCP entry is (`npx -y @yakcc/cli@<version> mcp`). The IDE runs a hook in a shell with your `PATH`,
-where a bare `yakcc` is found only after a global install; `npx` runs the project's own install of
-that version, or fetches it once into its cache. The files are committed, so the form works for a
-teammate with nothing installed, and pinned, so every teammate runs the same version and a new
-publish changes nothing until someone runs a newer `init`, which rewrites the pin. An earlier
-version's bare commands are rewritten the same way.
+Each is written as `node .yakcc/hook.mjs hook-… || npx -y @yakcc/cli@<version> hook-…`, with the
+version that ran `init`. `.yakcc/hook.mjs` is a launcher `init` writes and you commit: it runs the
+project's installed `@yakcc/cli` when that is the pinned version, in the same Node process, and
+otherwise `npx -y @yakcc/cli@<version>`. The IDE runs a hook in a shell with your `PATH`, where a
+bare `yakcc` is found only after a global install. When the agent's working directory is not the
+project's root, `node` does not find the launcher and the part after `||` runs npx directly; a hook
+always exits 0, so it never runs twice.
+
+Why a launcher: `npx` costs about 0.2 s a hook call on Linux and macOS and 0.7 s on Windows, and the
+edit hook runs once per file write (the smoke's table, #1667 12-23). The MCP entry, started once a
+session, stays `npx -y @yakcc/cli@<version> mcp`.
+
+Everything is pinned, so every teammate runs the same version and a new publish changes nothing
+until someone runs a newer `init`, which rewrites the pin and the launcher. An earlier version's
+commands are rewritten the same way. `uninstall` removes the launcher with the last IDE's hooks.
 
 Before it reports success, `init` runs each command it wrote once through your shell and says
-`Hooks verified`, or names the one that did not run and why ([troubleshooting](TROUBLESHOOTING.md#init-says-a-hook-did-not-run)).
+`Hooks verified`, or names the one that did not run and why; when only the npx part ran, it says the
+launcher did not ([troubleshooting](TROUBLESHOOTING.md#init-says-a-hook-did-not-run)).
 
 Each call has two halves (DEC-HOOK-ADVICE-001, #1654).
 

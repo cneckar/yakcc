@@ -109,6 +109,7 @@ import { type Registry, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
+import { LAUNCHER_FILE } from "../lib/hook-launcher.js";
 import { type PreviousSeed, upgradeFromPreviousSeed } from "../lib/old-seed.js";
 import { type HookRunner, verifyHooks } from "../lib/verify-hooks.js";
 
@@ -1148,6 +1149,11 @@ export async function init(
     logger.log(
       `Hooks verified: the ${new Set(hookChecks.map((c) => c.command)).size} commands in ${[...new Set(hookChecks.map((c) => c.file))].join(", ")} ran through the shell.`,
     );
+  // A hook that ran only through npx: it works, at npx's cost per call (0.2 s to 0.7 s).
+  for (const c of new Map(hookChecks.filter((x) => x.fellBack).map((x) => [x.command, x])).values())
+    logger.error(
+      `warning: the launcher in ${c.file} did not run (\`node ${LAUNCHER_FILE}\` ${c.fellBack}); that hook falls back to npx, which costs 0.2 s to 0.7 s a call. Run \`yakcc init\` again in the project's root.`,
+    );
   for (const c of failedHooks)
     logger.error(
       `warning: a hook in ${c.file} did not run: \`${c.command}\` ${c.why}. Your agent will run it the same way and go on without it, so yakcc will not see your requests or edits. Check that \`npx\` works in this project, then run \`yakcc init\` again.`,
@@ -1178,7 +1184,7 @@ export async function init(
         : "This project was set up before; this run changed none of its files.",
     );
   logger.log(
-    `Commit ${[...wrote, ".yakcc/"].join(", ")} so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; \`yakcc build\` writes them into .yakcc/atoms/.`,
+    `Commit ${[...wrote, existsSync(join(targetDir, LAUNCHER_FILE)) ? `.yakcc/ (with ${LAUNCHER_FILE}, which runs the hooks)` : ".yakcc/"].join(", ")} so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; \`yakcc build\` writes them into .yakcc/atoms/.`,
   );
   // `--roots`: the functions packages export, as the agent's lookup sees them. Without it the
   // search ranks every atom, and on the starter pack this question's answer is not on the first

@@ -21,6 +21,11 @@ export interface HookCheck {
   readonly ok: boolean;
   /** Why it failed: the exit and the end of what it printed. Empty when it ran. */
   readonly why: string;
+  /**
+   * Set when the command ran only through its fallback: the launcher (`node .yakcc/hook.mjs …`)
+   * did not, and why. The hook works, at npx's cost per call.
+   */
+  readonly fellBack?: string;
 }
 
 /** Runs one command as an IDE runs a hook; returns its exit and output. */
@@ -84,16 +89,23 @@ export function verifyHooks(targetDir: string, run: HookRunner = runInShell): Ho
   return writtenHookCommands(targetDir).map(({ file, command }) => {
     let result = seen.get(command);
     if (result === undefined) {
-      const r = run(command, targetDir);
-      const tail = r.out.trim().split("\n").slice(-2).join(" ").slice(0, 300);
-      result =
-        r.code === 0
-          ? { command, ok: true, why: "" }
-          : {
-              command,
-              ok: false,
-              why: r.timedOut ? "did not finish in 180 s" : `exited ${r.code}: ${tail}`,
-            };
+      const why = (r: ReturnType<HookRunner>) =>
+        r.timedOut
+          ? "did not finish in 180 s"
+          : `exited ${r.code}: ${r.out.trim().split("\n").slice(-2).join(" ").slice(0, 300)}`;
+      // The launcher alone first (the part before ` || `), so a fallback to npx is said, not hidden.
+      const first = command.split(" || ")[0] as string;
+      const launched = first !== command ? run(first, targetDir) : null;
+      if (launched !== null && launched.code === 0) result = { command, ok: true, why: "" };
+      else {
+        const r = run(command, targetDir);
+        result =
+          r.code !== 0
+            ? { command, ok: false, why: why(r) }
+            : launched !== null
+              ? { command, ok: true, why: "", fellBack: why(launched) }
+              : { command, ok: true, why: "" };
+      }
       seen.set(command, result);
     }
     return { file, ...result };

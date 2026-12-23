@@ -70,7 +70,7 @@ describe("hooksContinueInstall — install", () => {
   it("marker file contains the hook command", async () => {
     await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
     const marker = readMarker(fakeContinueDir);
-    expect(marker?.command).toBe(`npx -y @yakcc/cli@${pkg.version} hook-intercept`);
+    expect(marker?.command).toBe(`node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`);
   });
 
   it("marker file contains installedAt timestamp", async () => {
