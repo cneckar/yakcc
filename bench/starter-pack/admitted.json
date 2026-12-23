@@ -1,5 +1,5 @@
 {
-  "admitted": 104,
+  "admitted": 95,
   "roots": [
     {
       "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#stripPlusTag",
@@ -210,7 +210,11 @@
       "differential": {
         "runs": 200,
         "seed": 2348,
-        "exercised": 136,
+        "exercised": 69,
+        "overloads": [
+          69,
+          164
+        ],
         "seededFromExamples": 0,
         "reference": "published",
         "sourceCheck": "agrees"
@@ -219,7 +223,7 @@
         "source": "bundled",
         "signature": "(uuid: string) => string & (uuid: ArrayLike<number>) => Uint8Array<ArrayBufferLike>"
       },
-      "bodyAny": 40
+      "bodyAny": 39
     },
     {
       "root": "react-native-uuid/dist/cjs/stringify.js#unsafeStringify",
@@ -303,7 +307,11 @@
       "differential": {
         "runs": 200,
         "seed": 2348,
-        "exercised": 136,
+        "exercised": 69,
+        "overloads": [
+          69,
+          164
+        ],
         "seededFromExamples": 0,
         "reference": "published",
         "sourceCheck": "agrees"
@@ -1654,7 +1662,11 @@
       "differential": {
         "runs": 200,
         "seed": 2348,
-        "exercised": 122,
+        "exercised": 76,
+        "overloads": [
+          138,
+          76
+        ],
         "seededFromExamples": 0,
         "reference": "published",
         "sourceCheck": "agrees"
@@ -1668,7 +1680,7 @@
         },
         "signature": "(value: number, options: BytesOptions | undefined) => string | null & (value: string) => number | null"
       },
-      "bodyAny": 10
+      "bodyAny": 9
     },
     {
       "root": "bytes/index.js#format",
@@ -2591,136 +2603,6 @@
       "bodyAny": 1
     },
     {
-      "root": "diff/libcjs/patch/create.js#createTwoFilesPatch",
-      "package": "diff@9.0.0",
-      "licence": "BSD-3-Clause",
-      "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
-      "lock": {
-        "sha256": "b5f11f16b6e6890ace8ebe9ade7bc5bdd4ed4d22a2640faf78fda0820069a2c4",
-        "roots": [
-          {
-            "root": "diff/libcjs/patch/create.js#createTwoFilesPatch",
-            "specHash": "f556667ff5d235d425cf64afd0d7e98ae7fdb0309aa93eb3d37dff925563f8e9",
-            "graphRoot": "1d7bf52a21258c7f8c81866528d0c361ec8be4b903acba7fa9f2c46e594e3a18",
-            "contract": "createTwoFilesPatch(oldFileName: string, newFileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: ((patch: string) => void) | ({ context?: number; callback?: ((patch: string | undefined) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; } & { timeout: number; } & { callback: (patch: string | undefined) => void; }) | ({ context?: number; callback?: ((patch: string | undefined) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; } & { maxEditLength: number; } & { callback: (patch: string | undefined) => void; }) | ({ context?: number; callback?: ((patch: string) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; } & { callback: (patch: string) => void; }) | ({ context?: number; callback?: ((patch: string | undefined) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; } & { timeout: number; }) | ({ context?: number; callback?: ((patch: string | undefined) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; } & { maxEditLength: number; }) | ({ context?: number; callback?: ((patch: string) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; })): undefined | string; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 109,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(oldFileName: string, newFileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: CreatePatchCallbackNonabortable) => undefined & (oldFileName: string, newFileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: CreatePatchOptionsAbortable & CreatePatchCallbackOptionAbortable) => undefined & (oldFileName: string, newFileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: CreatePatchOptionsNonabortable & CreatePatchCallbackOptionNonabortable) => undefined & (oldFileName: string, newFileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: CreatePatchOptionsAbortable) => string | undefined & (oldFileName: string, newFileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: CreatePatchOptionsNonabortable | undefined) => string"
-      },
-      "bodyAny": 101,
-      "uses": [
-        "TextEncoder"
-      ]
-    },
-    {
-      "root": "diff/libcjs/patch/create.js#createPatch",
-      "package": "diff@9.0.0",
-      "licence": "BSD-3-Clause",
-      "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
-      "lock": {
-        "sha256": "9c15ef358be338be6e62f477a0efa1234e7641673a26b26c33617d1118010706",
-        "roots": [
-          {
-            "root": "diff/libcjs/patch/create.js#createPatch",
-            "specHash": "64b40adea1ded426f5798980cbf41706659148bade146e5fcc4bf689a2000cda",
-            "graphRoot": "7a0e9d9122ff951968f6faf07b96d3b144d0d2374c56fa41cb7ed53c686429a6",
-            "contract": "createPatch(fileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: ((patch: string) => void) | ({ context?: number; callback?: ((patch: string | undefined) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; } & { timeout: number; } & { callback: (patch: string | undefined) => void; }) | ({ context?: number; callback?: ((patch: string | undefined) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; } & { maxEditLength: number; } & { callback: (patch: string | undefined) => void; }) | ({ context?: number; callback?: ((patch: string) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; } & { callback: (patch: string) => void; }) | ({ context?: number; callback?: ((patch: string | undefined) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; } & { timeout: number; }) | ({ context?: number; callback?: ((patch: string | undefined) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; } & { maxEditLength: number; }) | ({ context?: number; callback?: ((patch: string) => void); headerOptions?: { includeIndex: boolean; includeUnderline: boolean; includeFileHeaders: boolean; }; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; })): undefined | string; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 112,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(fileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: CreatePatchCallbackNonabortable) => undefined & (fileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: CreatePatchOptionsAbortable & CreatePatchCallbackOptionAbortable) => undefined & (fileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: CreatePatchOptionsNonabortable & CreatePatchCallbackOptionNonabortable) => undefined & (fileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: CreatePatchOptionsAbortable) => string | undefined & (fileName: string, oldStr: string, newStr: string, oldHeader: string | undefined, newHeader: string | undefined, options: CreatePatchOptionsNonabortable | undefined) => string"
-      },
-      "bodyAny": 106,
-      "uses": [
-        "TextEncoder"
-      ]
-    },
-    {
-      "root": "diff/libcjs/diff/line.js#diffLines",
-      "package": "diff@9.0.0",
-      "licence": "BSD-3-Clause",
-      "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
-      "lock": {
-        "sha256": "93aa30cf9513158b1a96edcefa55d04f7f63b2aceef80bbc29107f60ee3d0c4a",
-        "roots": [
-          {
-            "root": "diff/libcjs/diff/line.js#diffLines",
-            "specHash": "5e2d2404db1be3582317f18644f57be3102c54f0964abf7af0ae6e44fa58def3",
-            "graphRoot": "346413b28d0f0d57bd1ce49eb507921c9988779b42dca34c8c537107abfba109",
-            "contract": "diffLines(oldStr: string, newStr: string, options: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void) | ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { timeout: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }> & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }) | ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { maxEditLength: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }> & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }) | ({ callback?: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void); stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void; }) | ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { timeout: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { maxEditLength: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | ({ callback?: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void); stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; })): undefined | { value: string; added: boolean; removed: boolean; count: number; }[]; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 113,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(oldStr: string, newStr: string, options: DiffCallbackNonabortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffLinesOptionsAbortable & CallbackOptionAbortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffLinesOptionsNonabortable & CallbackOptionNonabortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffLinesOptionsAbortable) => ChangeObject<string>[] | undefined & (oldStr: string, newStr: string, options: DiffLinesOptionsNonabortable | undefined) => ChangeObject<string>[]"
-      },
-      "bodyAny": 61
-    },
-    {
-      "root": "diff/libcjs/diff/line.js#diffTrimmedLines",
-      "package": "diff@9.0.0",
-      "licence": "BSD-3-Clause",
-      "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
-      "lock": {
-        "sha256": "8369d66b2ef463e103c1a64408d10e6d5c678e4187cf8844505325f4c1ce5f44",
-        "roots": [
-          {
-            "root": "diff/libcjs/diff/line.js#diffTrimmedLines",
-            "specHash": "75953fbab68786c5ea5166e7bde56b06085f6964016d42a2cf4d75a43c26db13",
-            "graphRoot": "95d68f25183700448949eea41a12dd81a770c04fb8376b9d0384a89092d38655",
-            "contract": "diffTrimmedLines(oldStr: string, newStr: string, options: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void) | ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { timeout: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }> & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }) | ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { maxEditLength: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }> & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }) | ({ callback?: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void); stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void; }) | ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { timeout: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { maxEditLength: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | ({ callback?: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void); stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; })): undefined | { value: string; added: boolean; removed: boolean; count: number; }[]; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 144,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(oldStr: string, newStr: string, options: DiffCallbackNonabortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffLinesOptionsAbortable & CallbackOptionAbortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffLinesOptionsNonabortable & CallbackOptionNonabortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffLinesOptionsAbortable) => ChangeObject<string>[] | undefined & (oldStr: string, newStr: string, options: DiffLinesOptionsNonabortable | undefined) => ChangeObject<string>[]"
-      },
-      "bodyAny": 68
-    },
-    {
       "root": "diff/libcjs/diff/line.js#tokenize",
       "package": "diff@9.0.0",
       "licence": "BSD-3-Clause",
@@ -2740,7 +2622,7 @@
       "differential": {
         "runs": 200,
         "seed": 2348,
-        "exercised": 174,
+        "exercised": 180,
         "seededFromExamples": 0,
         "reference": "published",
         "sourceCheck": "agrees"
@@ -2750,161 +2632,6 @@
         "signature": "(value: string, options: DiffLinesOptionsAbortable | DiffLinesOptionsNonabortable) => string[]"
       },
       "bodyAny": 59
-    },
-    {
-      "root": "diff/libcjs/diff/array.js#diffArrays",
-      "package": "diff@9.0.0",
-      "licence": "BSD-3-Clause",
-      "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
-      "lock": {
-        "sha256": "5d2669dc48921abbfd10c8bea206181d6e7189c41f2057e37a9401a7c7fa0284",
-        "roots": [
-          {
-            "root": "diff/libcjs/diff/array.js#diffArrays",
-            "specHash": "59071b2b9b2b72573bab0c22cf24cf31072df398a340ab410c309dacb3ccc75f",
-            "graphRoot": "901353a97f1a5cc72c6c921e2fc4339db72cf97c4d47e8014482c8dab128ac27",
-            "contract": "diffArrays(oldArr: unknown, newArr: unknown, options: unknown): unknown; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 141,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(oldArr: T[], newArr: T[], options: DiffCallbackNonabortable<T[]>) => undefined & (oldArr: T[], newArr: T[], options: DiffArraysOptionsAbortable<T> & CallbackOptionAbortable<T[]>) => undefined & (oldArr: T[], newArr: T[], options: DiffArraysOptionsNonabortable<T> & CallbackOptionNonabortable<T[]>) => undefined & (oldArr: T[], newArr: T[], options: DiffArraysOptionsAbortable<T>) => ChangeObject<T[]>[] | undefined & (oldArr: T[], newArr: T[], options: DiffArraysOptionsNonabortable<T> | undefined) => ChangeObject<T[]>[]"
-      },
-      "bodyAny": 60
-    },
-    {
-      "root": "diff/libcjs/diff/json.js#diffJson",
-      "package": "diff@9.0.0",
-      "licence": "BSD-3-Clause",
-      "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
-      "lock": {
-        "sha256": "c6dfef3b216a49f72de42250b91dfa15b22e06300daeee5b2b5d30bd40c3d1ac",
-        "roots": [
-          {
-            "root": "diff/libcjs/diff/json.js#diffJson",
-            "specHash": "2f4a544d25e244f92ef5ee7cc1641c7e93056d0e5805ba89d61d4a9630a9973c",
-            "graphRoot": "48457cf50d1ef87171a6620fd668924869d8f4ae1d4c65639993d1251ffc1be8",
-            "contract": "diffJson(oldStr: string | object, newStr: string | object, options: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void) | DiffJsonOptionsAbortable & CallbackOptionAbortable<string> | DiffJsonOptionsNonabortable & CallbackOptionNonabortable<string> | DiffJsonOptionsAbortable | DiffJsonOptionsNonabortable): undefined | { value: string; added: boolean; removed: boolean; count: number; }[]; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 109,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(oldStr: string | object, newStr: string | object, options: DiffCallbackNonabortable<string>) => undefined & (oldStr: string | object, newStr: string | object, options: DiffJsonOptionsAbortable & CallbackOptionAbortable<string>) => undefined & (oldStr: string | object, newStr: string | object, options: DiffJsonOptionsNonabortable & CallbackOptionNonabortable<string>) => undefined & (oldStr: string | object, newStr: string | object, options: DiffJsonOptionsAbortable) => ChangeObject<string>[] | undefined & (oldStr: string | object, newStr: string | object, options: DiffJsonOptionsNonabortable | undefined) => ChangeObject<string>[]"
-      },
-      "bodyAny": 90
-    },
-    {
-      "root": "diff/libcjs/diff/css.js#diffCss",
-      "package": "diff@9.0.0",
-      "licence": "BSD-3-Clause",
-      "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
-      "lock": {
-        "sha256": "9183b5eb92893ab7c265289b00fa9ed57f90c8ad909e1032ab878ce35979bcf0",
-        "roots": [
-          {
-            "root": "diff/libcjs/diff/css.js#diffCss",
-            "specHash": "3fd4e223477a1b810bda11b637a61cc8c853743b31e7f9028377688c8bf8fd62",
-            "graphRoot": "7128420727565600475e580f598b91f5120f67651a8b074c70bf9b2dd05acfb7",
-            "contract": "diffCss(oldStr: string, newStr: string, options: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void) | ({ oneChangePerToken?: boolean; } & { timeout: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }> & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }) | ({ oneChangePerToken?: boolean; } & { maxEditLength: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }> & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }) | ({ callback?: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void); oneChangePerToken?: boolean; } & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void; }) | ({ oneChangePerToken?: boolean; } & { timeout: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | ({ oneChangePerToken?: boolean; } & { maxEditLength: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | ({ callback?: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void); oneChangePerToken?: boolean; })): undefined | { value: string; added: boolean; removed: boolean; count: number; }[]; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 113,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(oldStr: string, newStr: string, options: DiffCallbackNonabortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffCssOptionsAbortable & CallbackOptionAbortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffCssOptionsNonabortable & CallbackOptionNonabortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffCssOptionsAbortable) => ChangeObject<string>[] | undefined & (oldStr: string, newStr: string, options: DiffCssOptionsNonabortable | undefined) => ChangeObject<string>[]"
-      },
-      "bodyAny": 55
-    },
-    {
-      "root": "diff/libcjs/diff/word.js#diffWordsWithSpace",
-      "package": "diff@9.0.0",
-      "licence": "BSD-3-Clause",
-      "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
-      "lock": {
-        "sha256": "e5839937e8792f9035158cb94fdefc53fa6edd4de4503a3b9eaf5088d6dad8e3",
-        "roots": [
-          {
-            "root": "diff/libcjs/diff/word.js#diffWordsWithSpace",
-            "specHash": "6e3cb79190a4c3f4174a9ebdc0c7b71de245c97f3af68eb014203a5f3359a863",
-            "graphRoot": "00a6658c3cb7b32c0e562d309a88a1ff7a2533310e8807059e554f375356643d",
-            "contract": "diffWordsWithSpace(oldStr: string, newStr: string, options: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void) | DiffWordsOptionsAbortable & CallbackOptionAbortable<string> | DiffWordsOptionsNonabortable & CallbackOptionNonabortable<string> | DiffWordsOptionsAbortable | DiffWordsOptionsNonabortable): undefined | { value: string; added: boolean; removed: boolean; count: number; }[]; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 61,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(oldStr: string, newStr: string, options: DiffCallbackNonabortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffWordsOptionsAbortable & CallbackOptionAbortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffWordsOptionsNonabortable & CallbackOptionNonabortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffWordsOptionsAbortable) => ChangeObject<string>[] | undefined & (oldStr: string, newStr: string, options: DiffWordsOptionsNonabortable | undefined) => ChangeObject<string>[]"
-      },
-      "bodyAny": 129
-    },
-    {
-      "root": "diff/libcjs/diff/character.js#diffChars",
-      "package": "diff@9.0.0",
-      "licence": "BSD-3-Clause",
-      "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
-      "lock": {
-        "sha256": "9b55945d2b1deea20a178b0b23dc31590457f83e25ab868eb12ceab176edeb29",
-        "roots": [
-          {
-            "root": "diff/libcjs/diff/character.js#diffChars",
-            "specHash": "fa4e75facfef6f3b46051d19980dc19830d30d0195173ad267c300f2c78570a4",
-            "graphRoot": "6405e56e703a7dd624a76503ad4f1c9b3bd3b783bd491af4c956c5b1196c7a5a",
-            "contract": "diffChars(oldStr: string, newStr: string, options: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void) | ({ ignoreCase?: boolean; oneChangePerToken?: boolean; } & { timeout: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }> & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }) | ({ ignoreCase?: boolean; oneChangePerToken?: boolean; } & { maxEditLength: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }> & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }) | ({ callback?: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void); ignoreCase?: boolean; oneChangePerToken?: boolean; } & { callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void; }) | ({ ignoreCase?: boolean; oneChangePerToken?: boolean; } & { timeout: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | ({ ignoreCase?: boolean; oneChangePerToken?: boolean; } & { maxEditLength: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | ({ callback?: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void); ignoreCase?: boolean; oneChangePerToken?: boolean; })): undefined | { value: string; added: boolean; removed: boolean; count: number; }[]; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 113,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(oldStr: string, newStr: string, options: DiffCallbackNonabortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffCharsOptionsAbortable & CallbackOptionAbortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffCharsOptionsNonabortable & CallbackOptionNonabortable<string>) => undefined & (oldStr: string, newStr: string, options: DiffCharsOptionsAbortable) => ChangeObject<string>[] | undefined & (oldStr: string, newStr: string, options: DiffCharsOptionsNonabortable | undefined) => ChangeObject<string>[]"
-      },
-      "bodyAny": 54
     },
     {
       "root": "rfc6902/diff.js#isDestructive",
@@ -3177,7 +2904,7 @@
       "differential": {
         "runs": 200,
         "seed": 2348,
-        "exercised": 70,
+        "exercised": 80,
         "seededFromExamples": 0,
         "reference": "published",
         "sourceCheck": "agrees"

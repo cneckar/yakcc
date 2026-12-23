@@ -45,3 +45,52 @@ test("a name the package's file does not export is not loadable", () => {
   assert.equal(r.ok, false);
   assert.equal(r.loadable, false);
 });
+
+// An overloaded declaration (the steward's ruling of 20:40 UTC 12-23 on #1667): each overload's
+// calls are drawn apart, and each value is of that overload's declared return type at run time.
+const overloadedRun = (name, closure, returns) => {
+  const r = spawnSync(
+    process.execPath,
+    [
+      join(here, "differential.mjs"),
+      join(fixtures, "overloaded-pkg", "index.js"),
+      name,
+      join(fixtures, closure),
+      JSON.stringify({
+        overloads: [
+          [{ type: "string", optional: false, rest: false }],
+          [{ type: "Uint8Array<ArrayBufferLike>", optional: false, rest: false }],
+        ],
+        overloadReturns: returns,
+      }),
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+};
+
+test("an overloaded function whose every value is of its overload's return type agrees", () => {
+  const r = overloadedRun("convert", "overloaded-convert.mjs", [
+    "string",
+    "Uint8Array<ArrayBufferLike>",
+  ]);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.overloads.length, 2);
+  for (const o of r.overloads) assert.ok(o.exercised >= 50, JSON.stringify(o));
+});
+
+test("an overload that returns a value not of its declared type fails, though both sides agree", () => {
+  const r = overloadedRun("measure", "overloaded-measure.mjs", [
+    "string",
+    "Uint8Array<ArrayBufferLike>",
+  ]);
+  assert.equal(r.ok, false);
+  assert.match(r.why, /^overload 1 of 2: returns a value not of its declared type string/);
+});
+
+test("an overload whose return type no run-time check decides is refused, not passed", () => {
+  const r = overloadedRun("convert", "overloaded-convert.mjs", ["Shout", "Uint8Array"]);
+  assert.equal(r.ok, false);
+  assert.match(r.why, /^overload 1 of 2: its return type Shout has no run-time check/);
+});

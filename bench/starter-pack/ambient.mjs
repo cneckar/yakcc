@@ -43,6 +43,42 @@ export function primitiveWhy(name, members) {
   }
   return undefined;
 }
+/**
+ * The modules a statement requires, by specifier, read from its graph (its own and its functions'):
+ * each call of the free `require` on a string literal. The record's `runs` lists them only where
+ * the shaver proved the statement's effects (`effect: "none"`); a statement it could not
+ * (`base_js_1 = __importDefault(require("./base.js"))`) lists none, and a check that went by `runs`
+ * alone followed nothing it requires. Undefined when `require` is read other than called on a
+ * literal: what it runs is then not known.
+ */
+function requiredBy(st) {
+  const specs = new Set(st.runs ?? []);
+  const nodes = [...allNodes(st.graph)];
+  const requires = new Set(
+    nodes
+      .filter((n) => n.kind === "diamond-source" && n.diamond?.symbol === "require")
+      .map((n) => n.outputs[0]),
+  );
+  if (requires.size === 0) return [...specs];
+  const literals = new Map(
+    nodes.filter((n) => n.kind === "literal-source").map((n) => [n.outputs[0], n.label]),
+  );
+  for (const n of nodes) {
+    const at = n.inputs.findIndex((v) => requires.has(v));
+    if (at === -1) continue;
+    const literal = literals.get(n.inputs[1]);
+    if (
+      n.label !== "CallExpression" ||
+      at !== 0 ||
+      n.inputs.length !== 2 ||
+      !/^["']/.test(literal ?? "")
+    )
+      return undefined;
+    specs.add(literal.startsWith("'") ? literal.slice(1, -1) : JSON.parse(literal));
+  }
+  return [...specs];
+}
+
 /** The module object a CommonJS module's statements read and write to export. */
 const MODULE = new Set(["module", "exports"]);
 
@@ -156,11 +192,14 @@ export function ambientOf(modules) {
             continue;
           }
           if (name === "require") {
-            const outside = (st.runs ?? []).find(
-              (spec) => mod.record.requires?.[spec] === undefined,
-            );
+            const runs = requiredBy(st);
+            if (runs === undefined) {
+              reason = "reads require other than called on a string";
+              break;
+            }
+            const outside = runs.find((spec) => mod.record.requires?.[spec] === undefined);
             if (outside !== undefined) reason = `requires ${outside}`;
-            else for (const spec of st.runs ?? []) reason ??= moduleWhy(mod.record.requires[spec]);
+            else for (const spec of runs) reason ??= moduleWhy(mod.record.requires[spec]);
             if (reason !== undefined) break;
             continue;
           }
@@ -328,7 +367,9 @@ export function reachOf(byId) {
           continue;
         }
         if (name === "require") {
-          for (const spec of st.runs ?? []) {
+          const runs = requiredBy(st);
+          if (runs === undefined) own.add("require, other than called on a string");
+          for (const spec of runs ?? []) {
             const id = mod.record.requires?.[spec];
             if (id === undefined) own.add(`requires ${spec}`);
             else moduleDeps(id);

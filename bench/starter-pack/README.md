@@ -412,10 +412,35 @@ how a stage measures, not what it requires:
   `func`, the same function on both sides). A number is drawn small (−2 to 16) as often as wide:
   an index, a count or a length is most often small. Before, a name the generator did not know
   was `undefined` or any value, and a function reading it threw on almost every call.
-- **Overloads.** A declaration with overloads is no longer refused. The body must check against
-  **each** overload, the k-th of n taken from the declared type by matching its n call signatures.
-  The generator draws each call from one overload. A parameter past the declaration's arity (or
-  the overload's) is checked as `undefined`, which is what a call by it passes.
+- **Overloads.** A declaration with overloads is no longer refused. It is now checked as the
+  steward ruled at 20:40 UTC 12-23 on #1667.
+  - **The body against the implementation signature.** TypeScript checks the body of an
+    overloaded function only against its implementation signature, so the stage checks it against
+    the overloads' union. Each parameter is the union of what the overloads take at its position,
+    and the return the union of their returns. Before, the stage checked the body against each
+    overload in turn. That is not TypeScript's rule, and it refused react-native-uuid's
+    `v6ToV1`/`v1ToV6`, whose one body returns a string for a string and bytes for bytes.
+  - **The differential, per overload.** It runs the property on each overload's own calls, drawn
+    from that overload's parameters. Every value a call gives must be of that overload's declared
+    return type at run time (by `typeof`, by constructor, through unions, arrays and object
+    literals), as well as equal to the published function's: a string in, a string out.
+  - **Each overload exercised.** Each overload needs at least 50 exercising calls. Where the
+    typed calls fall short, the package's examples whose arguments are of the overload's types
+    seed it.
+  - **On the card.** An overloaded root's `differential.overloads` in `admitted.json` is each
+    overload's count of exercising calls, and `exercised` the least of them. Re-admitted so, the
+    five unit packages with overloads keep their 32 roots with no lock moved:
+    react-native-uuid's `v6ToV1` and `v1ToV6` count 69 (string) and 164 (bytes), where one count
+    over both was 136; bytes' `bytes` counts 138 (number) and 76 (string), where it was 122.
+  - **No check is a refusal.** A return type no run-time check decides is refused, not passed.
+  - **Callbacks.** A call that gives `undefined` and answers through a callback it was given
+    (diff's callback overloads answer from a timer) is waited for, 20 turns of the event loop at
+    most, and its result is what the callback was given.
+  - **Intersections.** An intersection of object types
+    (`DiffLinesOptions & CallbackOptionAbortable<string>`) is written as one object of all their
+    properties, so the generator draws values of it.
+  - **Arity.** A parameter past the overload's arity is passed as `undefined`, which is what a
+    call by it passes.
 - **Reach on the card.** Groups (i) and (ii) of what an impure function reaches are admitted,
   with their reach on the card, not called pure (`ambient.mjs`, `usesOf`):
   - (i) a deterministic standard global (`TextEncoder`, `TextDecoder`, `URL`, `URLSearchParams`,
@@ -682,6 +707,55 @@ emitted bytes. 79 contracts that had an `unknown` have none now. 37 roots the pa
 not in the unit were not added (the ruling of 18:35 UTC 12-22). `build-seed.mjs --check-locks`
 (lane:c, #2455) on the new `admitted.json` prints that all 104 match their locks: graph, contract
 and emitted bytes.
+
+### A require the ambient stage did not follow (12-23): diff's nine leave the pack
+
+The ambient stage (`ambientOf`, stage 1) follows a statement's `require` to the module it runs,
+and keeps a function out when that module reaches the clock, the host or a name nothing declares.
+It took the modules a statement runs from the record's `runs`. The shaver writes `runs` only
+where it proved the statement's effects, so a statement it could not prove listed none:
+`const base_js_1 = __importDefault(require("./base.js"))`, TypeScript's form of an import of a
+default export. The stage then followed nothing that statement requires.
+
+diff's `Diff` class in `base.js` reads the clock: `Date.now()` against the caller's
+`options.timeout`. The stage marked `Diff` as reading `Date`. The nine roots that reach it through
+`__importDefault` were still taken as pure, and admitted.
+
+The stage now reads the modules a statement requires from its graph, its own and its functions':
+each call of the free `require` on a string literal, with the record's `runs`. A statement that
+reads `require` any other way is kept out (`reads require other than called on a string`).
+`reachOf` reads the same.
+
+**The unit goes from 104 to 95.** The nine roots leave it, each for `reads Date (nondeterministic)`,
+and they are reported as misses:
+
+- `createTwoFilesPatch` and `createPatch`
+- `diffLines` and `diffTrimmedLines`
+- `diffArrays`, `diffJson` and `diffCss`
+- `diffWordsWithSpace` and `diffChars`
+
+**How this was measured.** The old and the new stage were run over the 43 unit packages. These
+nine are the only roots the new one keeps out, and no other admitted root's reach changes. No
+lock moves: the other 95 rows are as they were. The per-overload differential (the steward's
+ruling of 20:40 UTC 12-23 on #1667) found the same nine on its own. Where an option set a
+`timeout` of a few milliseconds, the published function and the emitted one gave different
+answers.
+
+**Readability.** `readable.json` drops the nine rows and its totals are summed again
+(`summarize`). The totals fall because diff's closures, the largest in the pack, leave it, not
+because any emit changed:
+
+| | 104 | 95 |
+|---|---:|---:|
+| Lines | 18,373 | 11,813 |
+| `$` locals | 6,356 of 8,387 | 3,996 of 5,344 |
+| Files over the `$` share | 98 | 89 |
+| Module-replay wrappers | 21 | 12 |
+| Empty blocks | 109 | 76 |
+| `(0 as any…)` | 40 | 30 |
+
+`ambient.test.mjs` holds a fixture of this shape. It passes with the fix, and both of its tests
+fail on the stage as it was.
 
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 

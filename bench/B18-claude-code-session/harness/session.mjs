@@ -6,9 +6,10 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 // SPDX-License-Identifier: Apache-2.0
 // B18 session core: a project per run (plain, or with `yakcc init` over the bench registry), the
@@ -169,6 +170,33 @@ export function hookTarball(env = process.env) {
 }
 
 /**
+ * The packed build installed as a project installs it (`npm install <tarball>`), once per tarball,
+ * in the B18 cache; each bench project links its `node_modules` there. Since #1667 12-23 20:40
+ * ruling 2, `init` writes `node .yakcc/hook.mjs <hook> || npx …`, and the launcher runs the
+ * project's installed @yakcc/cli when it is the pinned version: a session pays what a user's does
+ * only with the build installed (the steward, #2346 22:05: "the shipped arm installs the build and
+ * leaves init's command as written"). A dirty tarball is installed afresh.
+ */
+export function hookInstall(tgz) {
+  const dir = join(dirname(tgz), `install-${basename(tgz, ".tgz")}`);
+  const cli = join(dir, "node_modules", "@yakcc", "cli", "package.json");
+  if (tgz.endsWith("-dirty.tgz") || !existsSync(cli)) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "package.json"), '{ "private": true }\n');
+    execFileSync(
+      "npm",
+      ["install", "--no-save", "--no-audit", "--no-fund", "--loglevel=error", tgz],
+      {
+        cwd: dir,
+        stdio: "ignore",
+        timeout: 1_800_000,
+      },
+    );
+  }
+  return join(dir, "node_modules");
+}
+
+/**
  * The commands `init` installed, pointed at this build. By default `yakcc` (or the pinned
  * `npx -y @yakcc/cli@<v>` form) becomes `shim`, an absolute path. With `npxTarball` (B18_HOOKS_NPX,
  * #1667 steward 12-23 17:45) they run as `init` ships them, through `npx -y`, with the packed build
@@ -177,9 +205,12 @@ export function hookTarball(env = process.env) {
  */
 export function installedCommands(settingsText, mcpJson, shim, npxTarball) {
   const npx = npxTarball ? `npx -y file:${npxTarball}` : null;
+  // With the build installed (npxTarball), the launcher form stays as `init` wrote it: it runs the
+  // installed build. The control (shim) replaces every form, the launcher's fallback included.
   const settings = settingsText.replace(
     /"command": "(?:node \.yakcc\/hook\.mjs (hook-[a-z-]+) \|\| npx -y @yakcc\/cli@[^ "]+ \1|(?:yakcc|npx -y @yakcc\/cli(?:@[^ "]+)?) (hook-[a-z-]+))/g,
-    (_m, launched, bare) => `"command": "${npx ?? shim} ${launched ?? bare}`,
+    (m, launched, bare) =>
+      launched !== undefined && npx !== null ? m : `"command": "${npx ?? shim} ${launched ?? bare}`,
   );
   const mcp = structuredClone(mcpJson);
   mcp.mcpServers.yakcc =
@@ -223,11 +254,13 @@ export function setupProject({ dir, arm, shim, registry, moduleIndexCache }) {
   if (moduleIndexCache && existsSync(moduleIndexCache))
     copyFileSync(moduleIndexCache, join(dir, ".yakcc", "module-index.cache.json"));
   const settingsFile = join(dir, ".claude", "settings.json");
+  const tgz = hookTarball();
+  if (tgz !== undefined) symlinkSync(hookInstall(tgz), join(dir, "node_modules"), "junction");
   const cmds = installedCommands(
     readFileSync(settingsFile, "utf8"),
     JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")),
     shim,
-    hookTarball(),
+    tgz,
   );
   writeFileSync(settingsFile, cmds.settings);
   const mcp = cmds.mcp;
