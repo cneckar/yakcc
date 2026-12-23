@@ -12,7 +12,7 @@ import {
   testsLabel,
   writeIt,
 } from "./lookup.js";
-import { matchesNeed } from "./modules.js";
+import { matchesNeed, ownEntryTest, recallByFit } from "./modules.js";
 import type { ModuleToolDeps } from "./modules.js";
 
 const http = {} as HttpClient;
@@ -126,6 +126,63 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     expect(Date.now() - started).toBeLessThan(300 + 250);
     expect(r.text).toMatch(/^Decision — unread: /);
     expect(r.text).toMatch(/not run \(time budget\)/);
+  });
+
+  it("pack-first runs a pack's candidate before the project's own, whatever their rank (#2346 19:15)", async () => {
+    const mixed = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        { ...index.entries[0], id: "lib/parseLoose", pkg: "lib" },
+        {
+          ...index.entries[1],
+          id: "num@1.0.0/strict.js#parseStrict",
+          pkg: "num@1.0.0",
+          closure: ["num@1.0.0/strict.js#parseStrict"],
+        },
+      ],
+      vectors: [
+        [1, 0],
+        [0.9, 0.1],
+      ],
+      sources: {
+        "lib/parseLoose": index.sources["lib/parseLoose"] as string,
+        "num@1.0.0/strict.js#parseStrict": index.sources["lib/parseStrict"] as string,
+      },
+    });
+    const order = async (arm: string) => {
+      const loaded: string[] = [];
+      const tool = makeLookupTool(
+        deps({
+          loadIndex: async () => mixed,
+          loadRunnable: async (entry) => {
+            loaded.push(`${entry.pkg}#${entry.name}`);
+            return null;
+          },
+        }),
+        { ...unhurried, YAKCC_ARM: arm },
+      );
+      await ask(tool, { need: "read a number from text", examples, k: 2 });
+      return loaded;
+    };
+    expect((await order("default"))[0]).toBe("lib#parseLoose");
+    expect((await order("pack-first"))[0]).toBe("num@1.0.0#parseStrict");
+  });
+
+  it("recall by fit counts the roots its budget left unchecked, and pack-first walks own roots last", async () => {
+    const own = ownEntryTest("/nonexistent");
+    expect(own({ pkg: "lib" })).toBe(true);
+    expect(own({ pkg: "num@1.0.0" })).toBe(false);
+    expect(own({ pkg: "@scope/num@1.0.0" })).toBe(false);
+    const none = await recallByFit(
+      index,
+      [],
+      examples,
+      async () => ({ executable: false, reason: "x" }),
+      0,
+    );
+    expect(none.unchecked).toBe(index.entries.length);
+    expect(none.ran).toBe(0);
   });
 
   it("answers none when every candidate runs and none reproduces the examples", async () => {

@@ -221,7 +221,8 @@ export function makeLookupTool(
   env: NodeJS.ProcessEnv = process.env,
 ): ToolModule {
   const showOutputs = projectArm(undefined, env).settings.showOutputs;
-  const find = makeFindModulesTool(deps, { showOutputs });
+  const packFirst = projectArm(undefined, env).settings.packFirst;
+  const find = makeFindModulesTool(deps, { showOutputs, packFirst });
   return {
     name: "yakcc_lookup",
     description: `${lookupLead(projectArm(undefined, env).settings.noRoute)} Give the need in a sentence and two or more example calls taken from the task; each candidate is run on them. The answer says reuse (fetch it with yakcc_get_module), none (write it yourself and do not search again), ambiguous (add an example that tells them apart), or unread (decide from the cards).`,
