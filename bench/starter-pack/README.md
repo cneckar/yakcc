@@ -353,10 +353,20 @@ logic. Each root goes through six stages in order and stops at the first it fail
    the function's length, `params = {}` in the source) of a function the body makes and names; an
    error that traces to the root's parameters or its return refuses the root. A
    root no source types is refused.
-5. **differential**: the emitted function against the package's own: 200 runs of fast-check
-   (seed 2348) on arguments drawn from the declared types (else the contract's). Both get the same
-   cloned arguments, and their results, or the fact that both throw, must agree, as must the calls
-   each makes of a function it is given. A call that does not return within two minutes fails.
+5. **differential**: the emitted function against the package's published one: 200 runs of
+   fast-check (seed 2348) on arguments drawn from the declared types (else the contract's). Both get
+   the same cloned arguments, and their results, or the fact that both throw, must agree, as must
+   the calls each makes of a function it is given. A call that does not return within two minutes
+   fails. The published function is the root's file loaded as a user loads it (`require`, or
+   `import` for an ES module) and the function it exports by the root's name, or under another name
+   by the function's own name, or the module itself where the module is the function (the
+   steward's ruling of 01:05 UTC 12-23 on #1667). A file that exports no such function is **not
+   loadable**, and the root is not admitted. Before that ruling the reference was the root's
+   definition in its source, run with its module: an emit that dropped a member the module sets on
+   the function agreed with it (`fnv1a`'s `hash`, #2460). That comparison is still made as a
+   weaker check, recorded as `sourceCheck` (`agrees`, `differs`, `does not run alone`), and decides
+   nothing. `differential.test.mjs` is the test of the test: a fixture whose emit drops such a
+   member fails the stage.
 6. **exercise** (the steward's ruling of 21:30 UTC 12-21): at least 50 of the 200 calls reach a
    result that is not an error and not the run's most frequent result. Where the typed arguments
    reach fewer, the run is repeated with arguments seeded from the package's own examples in the
@@ -603,7 +613,7 @@ By package (roots that pass strict are the ones measured for surface, exercise a
 
 ```
 { root, package, licence, integrity, lock,
-  differential: { runs, seed, exercised, seededFromExamples },
+  differential: { runs, seed, exercised, seededFromExamples, reference: "published", sourceCheck },
   surface: { source: "bundled" | "@types@<version>" | "contract", types?: { name, version, integrity }, signature },
   bodyAny }
 ```
@@ -623,6 +633,38 @@ integrity from `list.json`, the emit's `yakcc.lock.json` entry, and the differen
 seed. It is the recipe the seed is built from (lane:c, #2348). The ship gate's
 `starter-pack-emit` step emits every admitted root from the seeded registry. It is expected to
 fail until the seed carries the pack.
+
+### The re-pin of 12-23: the published function, and the shave's new graphs
+
+`admitted.json` is re-recorded on main at b3a6234f, with the shave's typed and structural
+contracts (#2449, #2454, #2456), the members set on a function (#2458, #2460), and this pull
+request's emitter. The unit holds the same 105 roots, and no root was added: each root's entry is
+taken from one full pass of `emit-check.mjs` over the 43 packages that hold them.
+
+The differential's reference is now the package's published function, as ruled at 01:05 UTC 12-23
+on #1667 (stage 5 above). Every one of the 105 was run against it:
+
+| Against the published function | Roots |
+|---|---:|
+| agrees | 105 |
+| differs | 0 |
+| not loadable | 0 |
+
+The weaker comparison against the root's own source also agrees on all 105. Among the candidates
+outside the unit, 2 are not loadable (`KickboxRetryError` and `DISPOSABLE_DOMAINS` of
+`@magikmaker/email-validator`, which its files do not export as functions). Five do not finish
+within two minutes or run out of memory, and none shows a counterexample.
+
+**104 of the 105 are admitted. The miss is `diff`'s `diffSentences`:** it agrees with the
+package, but only 47 of the 200 calls on its new graph reach a result that is not an error and not
+the most frequent one, against a bar of 50, and `diff` has no examples to seed from. It leaves the
+pack, and the pack is 104.
+
+Of the 104, 90 have another graph than their lock had, and all 104 have another contract and other
+emitted bytes. 79 contracts that had an `unknown` have none now. 37 roots the pass admits that are
+not in the unit were not added (the ruling of 18:35 UTC 12-22). `build-seed.mjs --check-locks`
+(lane:c, #2455) on the new `admitted.json` prints that all 104 match their locks: graph, contract
+and emitted bytes.
 
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
@@ -728,7 +770,7 @@ ts --strict`) and measures the text with TypeScript's parser.
 
 | Bar | What is counted |
 |---|---|
-| Surface | the exported function declaration has the declared signature that admitted it (`admitted.json`'s `surface`): its names, its types, its return; no `any` or `unknown` on it |
+| Surface | the exported function (a declaration, or a top-level `const` of an arrow or function expression) has the declared signature that admitted it (`admitted.json`'s `surface`): its names, its types, its return; no `any` or `unknown` on it |
 | Names | `$`-prefixed parameters: none; `$`-prefixed locals: at most 10% of the file's locals |
 | Structure | empty blocks (not function bodies), `(0 as any, …)`, parenthesised bare literals, `new RegExp` of literal strings, `else { if … }` where the chain is `else if`: none of each |
 | Scaffolding | files with a module-replay wrapper (`module_<hash>`), issue numbers in comments outside the header: none |
@@ -788,6 +830,62 @@ The `(0 as any, …)` count did not grow: the measure counts an `as` of a number
 `((0) as any, f)`, whose operand was a parenthesised number. The 185 empty blocks left are all
 `if (c) {} else { … }`: an arm of several statements. Writing `if (!c)` there is another graph
 (a `!`), so it waits on the lifter.
+
+**After the contract's names on a bound root, `const` functions for statements that bind one,
+regular expressions as literals, `else if`, and literal arms (#2348, item 3):** the same 105 and
+seed (`readable.json` holds this run).
+
+| Bar | Item 2 | Now | Bar |
+|---|---:|---:|---:|
+| Surface: not a function | 24 | 9 | 0 |
+| Surface: `any`/`unknown` | 81 | 96 | 0 |
+| `$`-prefixed parameters | 1,170 | 1,141 | 0 |
+| `$`-prefixed locals | 11,712 of 12,432 | 11,399 of 12,119 | 10% per file |
+| `new RegExp` of literals | 182 | 11 | 0 |
+| `else { if … }` | 29 | 0 | 0 |
+| `(0 as any, …)` | 209 | 108 | 0 |
+| Size: emitted lines, median ratio | 23,410, 2.51 | 22,825, 2.45 | 1.5 |
+
+Fifteen of the 24 exports that were key-named functions (`({ "sha1": (b) => … })["sha1"]`) are
+`const sha1 = (bytes: unknown): unknown => …` now, and so are the module's other statements of that
+shape. Each statement rewrite is kept only where its text lifts to the graph of the statement as
+emitted: of 155 across the 105 emits, 73 lift to the stored graph itself, 80 to the graph of the
+text they replace (where the shave typed the stored graph, so no untyped text lifts to it), and 2
+were refused and are written as before. A function used once is written where it is used, and where nothing names it there (an argument,
+a return, an array's element, a member's value) without the `(0, …)` that kept it nameless. Of
+the 108 `(0 as any, …)` left, about 60 are a member called without its object (`(0, m.f)(x)`, as
+TypeScript's CommonJS writes calls of imports); the rest are functions made in one region and used
+in another, or used more than once. The 9 left are modules still written as blocks (their
+exports are read from the module object) and one whose declared signature has no parameter where
+the function has one. The `any`/`unknown` surface waits on lane:core's typed contracts.
+
+**The re-pinned pack (12-23: the shave's typed contracts and this pull request's declared types,
+104 roots):** the seed built from the new `admitted.json` (`readable.json` holds this run).
+
+| Bar | Item 3 (105) | Re-pinned (104) | Bar |
+|---|---:|---:|---:|
+| Surface: the declared signature written | 0 | 37 | 104 |
+| `$`-prefixed parameters | 1,141 of 1,178 | 1,038 of 1,150 | 0 |
+| `$`-prefixed locals | 11,399 of 12,119 | 11,106 of 11,831 | 10% per file |
+| Empty blocks | 185 | 181 | 0 |
+| `(0 as any, …)` | 108 | 108 | 0 |
+| `new RegExp` of literals | 11 | 9 | 0 |
+| Files with a module-replay wrapper | 31 | 36 | 0 |
+| Size: emitted lines, median ratio | 22,825, 2.45 | 22,338, 2.49 | 1.5 |
+
+37 exports now carry their declared names and types: the shave writes the package's declarations
+into the contract, and the emitter writes them as the contract's text. The other 67 still have an
+`unknown` or `any` the declaration does not resolve, a name the file does not declare, or a
+parameter the declaration does not have. **The wrappers are a miss: five more files have one.**
+Of the 36, 15 keep a module whose statements read `exports` (TypeScript's
+`Object.defineProperty(exports, "__esModule", …)`), 13 one whose `require` is loaded
+lazily, 7 a module a function runs at its first read, and 1 one that reads `module`. The six new
+ones are `pretty-bytes`'s `prettyBytes`, `@tinyhttp/cookie`'s `serialize`, `@nodii/retry`'s three,
+and `diff`'s `tokenize`. All but `tokenize` are modules of constants a function reads, which the
+closure now reaches and which run at the function's first read. Where the shave stores a root
+as its function alone, with no module, `readable.mjs` counts the source as that function's
+declaration in the root's file. Two roots, `@justwant/cookie`'s `setCookie` and `deleteCookie`,
+reach functions of another file, so their source is not counted.
 
 The ten worst by size, first measured:
 

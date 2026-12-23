@@ -225,4 +225,17 @@ describe("strictTypeScript (#2348)", () => {
       strictTypeScript("function f() { return typeof window === 'object' && window.name; }\n"),
     ).toThrow(StrictTypeScriptError);
   });
+
+  it("writes any on a spread value not known to be an object and on a join a typed return reads (#2348)", () => {
+    // pretty-bytes' `{ ...defaults, ...options }` with options untyped by its contract, and
+    // femver's parse returning a join the checker thinks may be unset.
+    const spread = strictTypeScript(
+      "export function f(n: number, options: unknown): number {\n  const o = { bits: false, ...options };\n  return n + (o.bits ? 1 : 0);\n}\n",
+    );
+    expect(spread).toContain("options: any");
+    const joined = strictTypeScript(
+      "export function f(s: string): { n: number } {\n  let v;\n  let r$ = undefined;\n  if (s === '') {\n    throw new Error('empty');\n  } else {\n    r$ = { n: v };\n  }\n  return r$;\n}\n",
+    );
+    expect(joined).toContain("let r$: any = undefined");
+  });
 });
