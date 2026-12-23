@@ -683,6 +683,55 @@ not in the unit were not added (the ruling of 18:35 UTC 12-22). `build-seed.mjs 
 (lane:c, #2455) on the new `admitted.json` prints that all 104 match their locks: graph, contract
 and emitted bytes.
 
+### A require the ambient stage did not follow (12-23): diff's nine leave the pack
+
+The ambient stage (`ambientOf`, stage 1) follows a statement's `require` to the module it runs,
+and keeps a function out when that module reaches the clock, the host or a name nothing declares.
+It took the modules a statement runs from the record's `runs`. The shaver writes `runs` only
+where it proved the statement's effects, so a statement it could not prove listed none:
+`const base_js_1 = __importDefault(require("./base.js"))`, TypeScript's form of an import of a
+default export. The stage then followed nothing that statement requires.
+
+diff's `Diff` class in `base.js` reads the clock: `Date.now()` against the caller's
+`options.timeout`. The stage marked `Diff` as reading `Date`. The nine roots that reach it through
+`__importDefault` were still taken as pure, and admitted.
+
+The stage now reads the modules a statement requires from its graph, its own and its functions':
+each call of the free `require` on a string literal, with the record's `runs`. A statement that
+reads `require` any other way is kept out (`reads require other than called on a string`).
+`reachOf` reads the same.
+
+**The unit goes from 104 to 95.** The nine roots leave it, each for `reads Date (nondeterministic)`,
+and they are reported as misses:
+
+- `createTwoFilesPatch` and `createPatch`
+- `diffLines` and `diffTrimmedLines`
+- `diffArrays`, `diffJson` and `diffCss`
+- `diffWordsWithSpace` and `diffChars`
+
+**How this was measured.** The old and the new stage were run over the 43 unit packages. These
+nine are the only roots the new one keeps out, and no other admitted root's reach changes. No
+lock moves: the other 95 rows are as they were. The per-overload differential (the steward's
+ruling of 20:40 UTC 12-23 on #1667) found the same nine on its own. Where an option set a
+`timeout` of a few milliseconds, the published function and the emitted one gave different
+answers.
+
+**Readability.** `readable.json` drops the nine rows and its totals are summed again
+(`summarize`). The totals fall because diff's closures, the largest in the pack, leave it, not
+because any emit changed:
+
+| | 104 | 95 |
+|---|---:|---:|
+| Lines | 18,373 | 11,813 |
+| `$` locals | 6,356 of 8,387 | 3,996 of 5,344 |
+| Files over the `$` share | 98 | 89 |
+| Module-replay wrappers | 21 | 12 |
+| Empty blocks | 109 | 76 |
+| `(0 as any…)` | 40 | 30 |
+
+`ambient.test.mjs` holds a fixture of this shape. It passes with the fix, and both of its tests
+fail on the stage as it was.
+
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
 The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a
