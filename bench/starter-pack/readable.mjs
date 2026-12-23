@@ -210,15 +210,15 @@ export function measure(ts, text, name, signature) {
 /**
  * The source lines of a root's closure, from the closure emit collects: for each module it keeps,
  * the source declarations of the names its kept parts declare (the shallowest declaration of each
- * name in the module's file). Parts that declare nothing are module glue, not counted as source.
+ * name in the module's file). Parts that declare nothing are module glue, not counted as source. A
+ * function atom with no module (a root the shave stores as its function alone) is its declaration
+ * by name in the root's file, `rootModule`; where the file declares no such name, the closure's
+ * source is not known.
  */
-function sourceLines(ts, closure, fileOf) {
+function sourceLines(ts, closure, fileOf, rootModule) {
   let lines = 0;
   const parsed = new Map();
-  for (const atom of closure.atoms) {
-    if (atom.module === undefined || atom.parts === undefined) continue;
-    const path = fileOf(atom.module.id);
-    if (path === undefined) return undefined;
+  const fileText = (path) => {
     if (!parsed.has(path)) {
       const text = readFileSync(path, "utf8");
       const sf = ts.createSourceFile(path, text, ts.ScriptTarget.ES2022, true);
@@ -241,13 +241,29 @@ function sourceLines(ts, closure, fileOf) {
       walk(sf, 0);
       parsed.set(path, { text, sf, decl, counted: new Set() });
     }
-    const f = parsed.get(path);
+    return parsed.get(path);
+  };
+  const count = (f, d) => {
+    if (f.counted.has(d.st)) return;
+    f.counted.add(d.st);
+    lines += codeLines(f.text.slice(d.st.getStart(f.sf), d.st.getEnd()));
+  };
+  for (const atom of closure.atoms) {
+    if (atom.module === undefined) {
+      const path = fileOf(rootModule);
+      const d = path === undefined ? undefined : fileText(path).decl.get(atom.name);
+      if (d === undefined) return undefined;
+      count(fileText(path), d);
+      continue;
+    }
+    if (atom.parts === undefined) continue;
+    const path = fileOf(atom.module.id);
+    if (path === undefined) return undefined;
+    const f = fileText(path);
     for (const part of atom.parts)
       for (const name of part.declares ?? []) {
         const d = f.decl.get(name);
-        if (d === undefined || f.counted.has(d.st)) continue;
-        f.counted.add(d.st);
-        lines += codeLines(f.text.slice(d.st.getStart(f.sf), d.st.getEnd()));
+        if (d !== undefined) count(f, d);
       }
   }
   return lines;
@@ -388,6 +404,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         ts,
         await collectClosure(reg, [await resolveGraphRoot(reg, a.root)]),
         fileOf,
+        `${a.package}/${id.slice(0, id.lastIndexOf("#"))}`,
       );
     rows.push({ root: a.root, ...m, sourceLines: lines ?? null });
   }

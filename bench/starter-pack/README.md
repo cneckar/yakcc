@@ -634,6 +634,38 @@ seed. It is the recipe the seed is built from (lane:c, #2348). The ship gate's
 `starter-pack-emit` step emits every admitted root from the seeded registry. It is expected to
 fail until the seed carries the pack.
 
+### The re-pin of 12-23: the published function, and the shave's new graphs
+
+`admitted.json` is re-recorded on main at b3a6234f, with the shave's typed and structural
+contracts (#2449, #2454, #2456), the members set on a function (#2458, #2460), and this pull
+request's emitter. The unit holds the same 105 roots, and no root was added: each root's entry is
+taken from one full pass of `emit-check.mjs` over the 43 packages that hold them.
+
+The differential's reference is now the package's published function, as ruled at 01:05 UTC 12-23
+on #1667 (stage 5 above). Every one of the 105 was run against it:
+
+| Against the published function | Roots |
+|---|---:|
+| agrees | 105 |
+| differs | 0 |
+| not loadable | 0 |
+
+The weaker comparison against the root's own source also agrees on all 105. Among the candidates
+outside the unit, 2 are not loadable (`KickboxRetryError` and `DISPOSABLE_DOMAINS` of
+`@magikmaker/email-validator`, which its files do not export as functions). Five do not finish
+within two minutes or run out of memory, and none shows a counterexample.
+
+**104 of the 105 are admitted. The miss is `diff`'s `diffSentences`:** it agrees with the
+package, but only 47 of the 200 calls on its new graph reach a result that is not an error and not
+the most frequent one, against a bar of 50, and `diff` has no examples to seed from. It leaves the
+pack, and the pack is 104.
+
+Of the 104, 90 have another graph than their lock had, and all 104 have another contract and other
+emitted bytes. 79 contracts that had an `unknown` have none now. 37 roots the pass admits that are
+not in the unit were not added (the ruling of 18:35 UTC 12-22). `build-seed.mjs --check-locks`
+(lane:c, #2455) on the new `admitted.json` prints that all 104 match their locks: graph, contract
+and emitted bytes.
+
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
 The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a
@@ -826,6 +858,34 @@ TypeScript's CommonJS writes calls of imports); the rest are functions made in o
 in another, or used more than once. The 9 left are modules still written as blocks (their
 exports are read from the module object) and one whose declared signature has no parameter where
 the function has one. The `any`/`unknown` surface waits on lane:core's typed contracts.
+
+**The re-pinned pack (12-23: the shave's typed contracts and this pull request's declared types,
+104 roots):** the seed built from the new `admitted.json` (`readable.json` holds this run).
+
+| Bar | Item 3 (105) | Re-pinned (104) | Bar |
+|---|---:|---:|---:|
+| Surface: the declared signature written | 0 | 37 | 104 |
+| `$`-prefixed parameters | 1,141 of 1,178 | 1,038 of 1,150 | 0 |
+| `$`-prefixed locals | 11,399 of 12,119 | 11,106 of 11,831 | 10% per file |
+| Empty blocks | 185 | 181 | 0 |
+| `(0 as any, …)` | 108 | 108 | 0 |
+| `new RegExp` of literals | 11 | 9 | 0 |
+| Files with a module-replay wrapper | 31 | 36 | 0 |
+| Size: emitted lines, median ratio | 22,825, 2.45 | 22,338, 2.49 | 1.5 |
+
+37 exports now carry their declared names and types: the shave writes the package's declarations
+into the contract, and the emitter writes them as the contract's text. The other 67 still have an
+`unknown` or `any` the declaration does not resolve, a name the file does not declare, or a
+parameter the declaration does not have. **The wrappers are a miss: five more files have one.**
+Of the 36, 15 keep a module whose statements read `exports` (TypeScript's
+`Object.defineProperty(exports, "__esModule", …)`), 13 one whose `require` is loaded
+lazily, 7 a module a function runs at its first read, and 1 one that reads `module`. The six new
+ones are `pretty-bytes`'s `prettyBytes`, `@tinyhttp/cookie`'s `serialize`, `@nodii/retry`'s three,
+and `diff`'s `tokenize`. All but `tokenize` are modules of constants a function reads, which the
+closure now reaches and which run at the function's first read. Where the shave stores a root
+as its function alone, with no module, `readable.mjs` counts the source as that function's
+declaration in the root's file. Two roots, `@justwant/cookie`'s `setCookie` and `deleteCookie`,
+reach functions of another file, so their source is not counted.
 
 The ten worst by size, first measured:
 
