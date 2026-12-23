@@ -48,6 +48,7 @@ import { join, resolve } from "node:path";
 import { assignArm, createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { openRegistry, openRegistrySnapshot } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import pkg from "../../package.json" with { type: "json" };
 import type { Logger } from "../index.js";
 import { CollectingLogger, runCli } from "../index.js";
 import { init } from "./init.js";
@@ -1454,6 +1455,63 @@ function readMcpJson(dir: string): Record<string, unknown> | null {
   return JSON.parse(readFileSync(p, "utf-8")) as Record<string, unknown>;
 }
 
+describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", () => {
+  const withVerify = async (fn: () => Promise<void>) => {
+    const saved = process.env.YAKCC_HOOK_VERIFY;
+    process.env.YAKCC_HOOK_VERIFY = "";
+    try {
+      await fn();
+    } finally {
+      // vitest.config.ts sets it to "off" for every other test.
+      process.env.YAKCC_HOOK_VERIFY = saved ?? "off";
+    }
+  };
+
+  it("runs each pinned command once and says the hooks are verified", async () => {
+    await withVerify(async () => {
+      const ran: string[] = [];
+      const logger = new CollectingLogger();
+      const code = await init(["--target", tmpDir, "--ide", "claude-code", "--no-seed"], logger, {
+        overrideHome: tmpDir,
+        runFederation: noOpMirror,
+        runHook: (command) => {
+          ran.push(command);
+          return { code: 0, out: "", timedOut: false };
+        },
+      });
+      expect(code).toBe(0);
+      expect(ran.sort()).toEqual(
+        ["hook-end", "hook-intercept", "hook-prompt"].map(
+          (h) => `npx -y @yakcc/cli@${pkg.version} ${h}`,
+        ),
+      );
+      expect(logger.logLines.join("\n")).toContain(
+        "Hooks verified: the 3 commands in .claude/settings.json ran through the shell.",
+      );
+    });
+  });
+
+  it("names a hook that did not run, and why, instead of staying silent", async () => {
+    await withVerify(async () => {
+      const logger = new CollectingLogger();
+      const code = await init(["--target", tmpDir, "--ide", "claude-code", "--no-seed"], logger, {
+        overrideHome: tmpDir,
+        runFederation: noOpMirror,
+        runHook: (command) =>
+          command.endsWith("hook-prompt")
+            ? { code: 127, out: "sh: 1: npx: not found", timedOut: false }
+            : { code: 0, out: "", timedOut: false },
+      });
+      expect(code).toBe(0);
+      const err = logger.errLines.join("\n");
+      expect(err).toContain(
+        `warning: a hook in .claude/settings.json did not run: \`npx -y @yakcc/cli@${pkg.version} hook-prompt\` exited 127: sh: 1: npx: not found.`,
+      );
+      expect(logger.logLines.join("\n")).not.toContain("Hooks verified");
+    });
+  });
+});
+
 describe("init — .mcp.json MCP server registration (#1005)", () => {
   // EC-MCP-T1: fresh init writes .mcp.json with mcpServers.yakcc
   it("fresh init --ide claude-code writes .mcp.json with mcpServers.yakcc using npx", async () => {
@@ -1474,7 +1532,7 @@ describe("init — .mcp.json MCP server registration (#1005)", () => {
     expect(yakcc?.command).toBe("npx");
     expect(Array.isArray(yakcc?.args)).toBe(true);
     // `yakcc mcp`, which @yakcc/cli carries; yakcc-mcp-registry was never published (#1653).
-    expect(yakcc?.args).toEqual(["-y", "@yakcc/cli", "mcp"]);
+    expect(yakcc?.args).toEqual(["-y", `@yakcc/cli@${pkg.version}`, "mcp"]);
     // A package npx may fetch and run is always one of this project's own scope.
     for (const arg of (yakcc?.args as string[]).filter((a) => !a.startsWith("-") && a !== "mcp")) {
       expect(arg.startsWith("@yakcc/")).toBe(true);

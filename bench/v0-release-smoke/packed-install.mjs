@@ -94,11 +94,27 @@ const before = tree();
 // --local: nothing is sent, and the embedding model and the seed can still be fetched. --airgapped
 // fetches nothing (DEC-CLI-NETWORK-MODES-001), and this runs on a machine with empty caches. The
 // seed is the pinned starter pack, 3.1 MB (#2346): what a user's first `init` downloads.
-run("npx", ["yakcc", "init", "--ide", "claude-code", "--local"], { timeout: 600_000 });
+const initOut = run("npx", ["yakcc", "init", "--ide", "claude-code", "--local"], {
+  timeout: 600_000,
+});
 const mcp = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+// Pinned to the version that ran init (the steward's ruling of 12-23 17:45 on #1667).
+const packedVersion = JSON.parse(
+  readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
+).version;
 check(
-  "init writes the MCP entry `npx -y @yakcc/cli mcp`",
-  JSON.stringify(mcp?.args) === '["-y","@yakcc/cli","mcp"]',
+  "init writes the MCP entry `npx -y @yakcc/cli@<its version> mcp`",
+  JSON.stringify(mcp?.args) === JSON.stringify(["-y", `@yakcc/cli@${packedVersion}`, "mcp"]),
+  JSON.stringify(mcp?.args),
+);
+// init ran each hook command it wrote, through this system's shell, before it said it was done.
+check(
+  "init says the hooks it wrote were verified",
+  /Hooks verified: the 3 commands in \.claude\/settings\.json ran through the shell\./.test(
+    initOut,
+  ),
+  initOut.split("\n").find((l) => /Hooks verified|did not run/.test(l)) ??
+    "init said nothing about the hooks",
 );
 check(
   "init copies the discovery prompt into the project",
@@ -148,7 +164,102 @@ check(
   !result.isError && decided?.startsWith("pretty-bytes@") === true,
   decided ?? text.split("\n")[0].slice(0, 200),
 );
+// A fetch into a file named by its absolute path, as a client on that system gives it (#1667 12-23
+// 16:10 item 3): `D:\\a\\...\\src\\bytes.ts` on Windows. The tool writes the module, then the code.
+const into = join(project, "src", "bytes.ts");
+const fetched = decided
+  ? await client.callTool(
+      {
+        name: "yakcc_get_module",
+        arguments: { id: decided, into, append: "export const shown = 1;" },
+      },
+      undefined,
+      { timeout: 300_000 },
+    )
+  : undefined;
+const written = existsSync(into) ? readFileSync(into, "utf8") : "";
+check(
+  "yakcc_get_module writes the module and the calling code into a file given by its absolute path",
+  fetched !== undefined &&
+    !fetched.isError &&
+    written.includes("export const shown = 1;") &&
+    written.length > 200,
+  fetched === undefined
+    ? "no module was decided"
+    : fetched.isError
+      ? (fetched.content ?? [])
+          .map((c) => c.text ?? "")
+          .join(" ")
+          .slice(0, 200)
+      : `${written.length} characters in ${into}`,
+);
 await client.close();
+rmSync(join(project, "src"), { recursive: true, force: true });
+
+// The hooks as init wrote them, run as the IDE runs them: through the system's shell, with the
+// user's PATH and no global install (#1667 12-23 16:10 item 3). A bare `yakcc` there exited 127,
+// and Claude Code went on without the hook and said nothing.
+const settings = JSON.parse(readFileSync(join(project, ".claude", "settings.json"), "utf8"));
+const commandOf = (event) =>
+  settings.hooks?.[event]?.flatMap((h) => h.hooks ?? []).find((h) => h._yakcc)?.command;
+const hook = (event, payload) => {
+  const command = commandOf(event);
+  if (command === undefined) return { command: "(none)", code: -1, out: "", err: "" };
+  const r = spawnSync(command, {
+    cwd: project,
+    env,
+    shell: true,
+    encoding: "utf8",
+    input: JSON.stringify({ session_id: `packed-${process.pid}`, cwd: project, ...payload }),
+    timeout: 300_000,
+  });
+  return { command, code: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
+};
+const why = (r) => `\`${r.command}\` exited ${r.code}: ${(r.err || r.out).trim().slice(-200)}`;
+const prompted = hook("UserPromptSubmit", {
+  hook_event_name: "UserPromptSubmit",
+  prompt: "Format a number of bytes as a human-readable string like 1.34 kB.",
+});
+const card = (() => {
+  try {
+    return JSON.parse(prompted.out).hookSpecificOutput?.additionalContext ?? "";
+  } catch {
+    return "";
+  }
+})();
+check(
+  "the prompt hook, run as init wrote it, shows the modules it found",
+  prompted.code === 0 && card.length > 0,
+  prompted.code === 0 ? `${card.length} characters of context` : why(prompted),
+);
+// Claude Code keeps the card in the session's transcript, which the edit hook reads: a code write
+// with modules shown and none looked at is held (DEC-HOOK-REUSE-GATE-001).
+const transcript = join(work, "transcript.jsonl");
+writeFileSync(
+  transcript,
+  `${JSON.stringify({ type: "attachment", attachment: { type: "hook_additional_context", content: [card] } })}\n`,
+);
+const lines = Array.from({ length: 15 }, (_, i) => `  const v${i} = values[${i}] ?? 0;`).join("\n");
+const edited = hook("PreToolUse", {
+  hook_event_name: "PreToolUse",
+  transcript_path: transcript,
+  tool_name: "Write",
+  tool_input: {
+    file_path: join(project, "src", "sum.ts"),
+    content: `export function sum(values: number[]): number {\n${lines}\n  return v0 + v1;\n}\n`,
+  },
+});
+check(
+  "the edit hook, run as init wrote it, holds a code write when shown modules were not looked at",
+  edited.code === 0 && /"permissionDecision":\s*"deny"/.test(edited.out),
+  edited.code === 0 ? edited.out.slice(0, 160) || "no decision" : why(edited),
+);
+const ended = hook("SessionEnd", { hook_event_name: "SessionEnd", reason: "exit" });
+check(
+  "the session-end hook, run as init wrote it, exits 0",
+  ended.code === 0,
+  ended.code === 0 ? "" : why(ended),
+);
 
 // Parity (#2346): the version is the build's; roots and emit run on what this install shaves.
 const packed = JSON.parse(

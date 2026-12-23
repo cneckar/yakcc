@@ -33,6 +33,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Logger } from "../index.js";
+import { hookCommand } from "../lib/hook-command.js";
 import { RC_FILENAME, addInstalledHook, removeInstalledHook } from "../lib/yakccrc.js";
 
 // ---------------------------------------------------------------------------
@@ -46,7 +47,7 @@ const CONTINUE_HOOK_MARKER_FILENAME = "yakcc-continue-hook.json";
 const YAKCC_CONTINUE_MARKER = "yakcc-hook-v1-continue";
 
 /** Subprocess command to be invoked for Continue tool-call interception (future). */
-const HOOK_COMMAND = "yakcc hook-intercept";
+const HOOK_COMMAND = hookCommand("hook-intercept");
 
 // ---------------------------------------------------------------------------
 // Marker helpers

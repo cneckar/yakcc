@@ -39,6 +39,9 @@ export default defineConfig({
     // port and fail at once, as the ship gate's do. (On 2026-12-08 the tests a pull request selected
     // sent their atoms to registry.yakcc.com, which was busy, and each waited out its retries.) A
     // test of the default URL unsets this itself.
-    env: { YAKCC_COMMONS_URL: "http://127.0.0.1:9" },
+    // And `init` does not prove its hook commands by running `npx -y @yakcc/cli@<v>` against the
+    // registry (YAKCC_HOOK_VERIFY): that is the ship gate's and the install smoke's, on the packed
+    // build; init's tests inject the runner.
+    env: { YAKCC_COMMONS_URL: "http://127.0.0.1:9", YAKCC_HOOK_VERIFY: "off" },
   },
 });

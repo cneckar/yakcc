@@ -18,6 +18,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import pkg from "../../package.json" with { type: "json" };
 import { CollectingLogger } from "../index.js";
 import { readRc } from "../lib/yakccrc.js";
 import { hooksAiderInstall } from "./hooks-aider-install.js";
@@ -68,7 +69,7 @@ describe("hooksAiderInstall -- install", () => {
   it("marker file contains the hook command", async () => {
     await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
     const marker = readMarker(fakeAiderDir);
-    expect(marker?.command).toBe("yakcc hook-intercept");
+    expect(marker?.command).toBe(`npx -y @yakcc/cli@${pkg.version} hook-intercept`);
   });
 
   it("marker file contains installedAt timestamp", async () => {

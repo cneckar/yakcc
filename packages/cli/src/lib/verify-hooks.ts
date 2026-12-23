@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * `init` proves the hook commands it wrote (the steward's ruling of 12-23 17:45 on #1667).
+ *
+ * The published 0.8.0-alpha.0 wrote hooks as a bare `yakcc ...`, which a shell finds only after a
+ * global install: after an `npx` install every hook exited 127 and Claude Code went on without it,
+ * saying nothing. Before it reports success, `init` runs each command it wrote once, as the IDE
+ * will: through the platform's shell, with the user's PATH, in the project. HOOK_CHECK_ENV makes
+ * the hook exit 0 at once, so the check records nothing; what it proves is that the shell finds
+ * and starts the pinned version.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { HOOK_CHECK_ENV } from "./hook-command.js";
+
+/** One written hook command and what running it showed. */
+export interface HookCheck {
+  readonly file: string;
+  readonly command: string;
+  readonly ok: boolean;
+  /** Why it failed: the exit and the end of what it printed. Empty when it ran. */
+  readonly why: string;
+}
+
+/** Runs one command as an IDE runs a hook; returns its exit and output. */
+export type HookRunner = (
+  command: string,
+  cwd: string,
+) => { code: number | null; out: string; timedOut: boolean };
+
+const runInShell: HookRunner = (command, cwd) => {
+  const r = spawnSync(command, {
+    cwd,
+    shell: true,
+    env: { ...process.env, [HOOK_CHECK_ENV]: "1" },
+    input: "{}",
+    encoding: "utf8",
+    // The first `npx` of a version fetches it: 10 s measured; a slow network, more.
+    timeout: 180_000,
+  });
+  return {
+    code: r.status,
+    out: `${r.stderr ?? ""}${r.stdout ?? ""}`,
+    timedOut: r.error !== undefined && /ETIMEDOUT/.test(String(r.error)),
+  };
+};
+
+const readJson = (path: string): Record<string, unknown> | null => {
+  if (!existsSync(path)) return null;
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+};
+
+/** The commands of yakcc's own hook entries, per file, as `init` wrote them. */
+export function writtenHookCommands(targetDir: string): { file: string; command: string }[] {
+  const out: { file: string; command: string }[] = [];
+  const claude = readJson(join(targetDir, ".claude", "settings.json"));
+  const hooks = (claude?.hooks ?? {}) as Record<
+    string,
+    { hooks?: { command?: unknown; _yakcc?: unknown }[] }[]
+  >;
+  for (const entries of Object.values(hooks))
+    for (const entry of Array.isArray(entries) ? entries : [])
+      for (const h of entry.hooks ?? [])
+        if (typeof h._yakcc === "string" && typeof h.command === "string")
+          out.push({ file: ".claude/settings.json", command: h.command });
+  for (const dir of [".cursor", ".windsurf"]) {
+    const settings = readJson(join(targetDir, dir, "settings.json"));
+    const entry = (settings?.hooks as Record<string, { command?: unknown; _yakcc?: unknown }>)
+      ?.yakcc;
+    if (typeof entry?._yakcc === "string" && typeof entry.command === "string")
+      out.push({ file: `${dir}/settings.json`, command: entry.command });
+  }
+  return out;
+}
+
+/** Runs each written hook command once, as the IDE will, and says which ran. */
+export function verifyHooks(targetDir: string, run: HookRunner = runInShell): HookCheck[] {
+  const seen = new Map<string, Omit<HookCheck, "file">>();
+  return writtenHookCommands(targetDir).map(({ file, command }) => {
+    let result = seen.get(command);
+    if (result === undefined) {
+      const r = run(command, targetDir);
+      const tail = r.out.trim().split("\n").slice(-2).join(" ").slice(0, 300);
+      result =
+        r.code === 0
+          ? { command, ok: true, why: "" }
+          : {
+              command,
+              ok: false,
+              why: r.timedOut ? "did not finish in 180 s" : `exited ${r.code}: ${tail}`,
+            };
+      seen.set(command, result);
+    }
+    return { file, ...result };
+  });
+}

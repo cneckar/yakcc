@@ -81,12 +81,24 @@ To register the server by hand in any MCP client:
 
 ## The IDE hook
 
-`yakcc hooks claude-code install` adds two entries to `.claude/settings.json`:
+`yakcc hooks claude-code install` (and `init`) adds three entries to `.claude/settings.json`:
 
 - a `PreToolUse` entry that runs `yakcc hook-intercept` before every `Edit`, `Write` and
   `MultiEdit`;
 - a `UserPromptSubmit` entry that runs `yakcc hook-prompt` on each request (see
-  [Module candidates for each request](#module-candidates-for-each-request)).
+  [Module candidates for each request](#module-candidates-for-each-request));
+- a `SessionEnd` entry that runs `yakcc hook-end` when the session ends.
+
+Each is written as `npx -y @yakcc/cli@<version> hook-…`, with the version that ran `init`, as the
+MCP entry is (`npx -y @yakcc/cli@<version> mcp`). The IDE runs a hook in a shell with your `PATH`,
+where a bare `yakcc` is found only after a global install; `npx` runs the project's own install of
+that version, or fetches it once into its cache. The files are committed, so the form works for a
+teammate with nothing installed, and pinned, so every teammate runs the same version and a new
+publish changes nothing until someone runs a newer `init`, which rewrites the pin. An earlier
+version's bare commands are rewritten the same way.
+
+Before it reports success, `init` runs each command it wrote once through your shell and says
+`Hooks verified`, or names the one that did not run and why ([troubleshooting](TROUBLESHOOTING.md#init-says-a-hook-did-not-run)).
 
 Each call has two halves (DEC-HOOK-ADVICE-001, #1654).
 

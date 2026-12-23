@@ -29,6 +29,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Logger } from "../index.js";
+import { hookCommand } from "../lib/hook-command.js";
 import { RC_FILENAME, addInstalledHook, removeInstalledHook } from "../lib/yakccrc.js";
 
 // ---------------------------------------------------------------------------
@@ -42,7 +43,7 @@ const CURSOR_HOOK_MARKER_FILENAME = "yakcc-cursor-hook.json";
 const YAKCC_CURSOR_MARKER = "yakcc-hook-v1-cursor";
 
 /** Subprocess command that should be invoked for cursor tool-call interception. */
-const HOOK_COMMAND = "yakcc hook-intercept";
+const HOOK_COMMAND = hookCommand("hook-intercept");
 
 // ---------------------------------------------------------------------------
 // Settings helpers for .cursor/settings.json
@@ -78,7 +79,11 @@ function applyInstall(settings: CursorSettings): {
   settings: CursorSettings;
   alreadyInstalled: boolean;
 } {
-  if (isYakccInstalled(settings)) {
+  // Installed with today's command; an earlier version's (a bare `yakcc ...`) is rewritten below.
+  if (
+    isYakccInstalled(settings) &&
+    (settings.hooks?.yakcc as Record<string, unknown> | undefined)?.command === HOOK_COMMAND
+  ) {
     return { settings, alreadyInstalled: true };
   }
   return {
