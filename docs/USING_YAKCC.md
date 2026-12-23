@@ -84,10 +84,12 @@ What is sent is described in [REGISTRY.md](REGISTRY.md#the-commons) and
 Search the seeded registry:
 
 ```bash
-yakcc query "parse a bracketed list of integers" --top 5
+yakcc query "format a number of bytes as a human-readable string" --top 5
 ```
 
-You should get ranked atoms with scores. If you get none, see
+You should get the seeded packages' functions ranked by similarity, `bytes`' `format` first. A
+registry with no root catalog says so and ranks atoms; `--atoms` ranks the atoms inside the
+functions instead. If you get none, see
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 If you use Claude Code, restart it in the project, ask it to write something, then:
@@ -110,7 +112,7 @@ By hand:
 1. Find an atom:
 
    ```bash
-   yakcc query "validate an IBAN checksum"
+   yakcc query "validate an IBAN checksum" --atoms
    ```
 
 2. Read its score against the [bands](REGISTRY.md#score-bands). At 0.85 or above it is a strong

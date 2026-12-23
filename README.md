@@ -90,6 +90,20 @@ Set up a project (creates `.yakcc/`, wires detected IDE integrations, seeds the 
 yakcc init
 ```
 
+Search what the registry already holds. Each line is a package's function (a root), nearest first:
+
+```sh
+yakcc query "format a number of bytes as a human-readable string"
+```
+
+```sh
+yakcc query "parse a cookie header into an object"
+```
+
+```sh
+yakcc query "validate an email address"
+```
+
 Shave a file into atoms and search for them:
 
 ```sh

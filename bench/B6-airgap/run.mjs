@@ -509,7 +509,7 @@ export function formatResults(nums: number[]): string {
   step(7, "yakcc query <text> (registry read-back; 'registry list' not in CLI surface)");
   const interceptOut7 = join(workdir, "step7-intercept.json");
   const queryResult = runYakcc(
-    ["query", "add", "--registry", join(workdir, ".yakcc/registry.sqlite")],
+    ["query", "add", "--atoms", "--registry", join(workdir, ".yakcc/registry.sqlite")],
     { cwd: workdir, interceptOut: interceptOut7 }
   );
   const conns7 = readInterceptedConnections(interceptOut7);

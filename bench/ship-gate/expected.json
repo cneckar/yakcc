@@ -11,6 +11,7 @@
     "seed-present": "pass",
     "seed-has-graphs": "pass",
     "seed-has-catalog": "pass",
+    "query-finds-roots": "pass",
     "mcp-starts": "pass",
     "first-lookup": "pass",
     "lookup-latency": "pass",
