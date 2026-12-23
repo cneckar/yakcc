@@ -59,6 +59,7 @@ describe("experiment arms (#2034)", () => {
       checkClaims: true,
       noMarker: false,
       holdOnce: false,
+      needEvidence: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -72,6 +73,7 @@ describe("experiment arms (#2034)", () => {
       checkClaims: false,
       noMarker: true,
       holdOnce: false,
+      needEvidence: false,
     });
     expect(projectArm(d, {}).settings.noMarker).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-marker");
@@ -84,8 +86,21 @@ describe("experiment arms (#2034)", () => {
       checkClaims: false,
       noMarker: false,
       holdOnce: true,
+      needEvidence: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
+  });
+
+  it("evidence sets only needEvidence, and is not offered (#2346 item 4)", () => {
+    const d = dir();
+    expect(projectArm(d, { YAKCC_ARM: "evidence" }).settings).toEqual({
+      asks: false,
+      checkClaims: false,
+      noMarker: false,
+      holdOnce: false,
+      needEvidence: true,
+    });
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("evidence");
   });
 
   it("an unknown arm is the default, and says so", () => {
