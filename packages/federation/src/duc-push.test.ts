@@ -274,6 +274,87 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     }
   });
 
+  it("a shaved block that is its module's statement, reading only the module's names, is not a fragment (#2306)", async () => {
+    // diff's `diffWordsWithSpace`: a block that is the whole function, `return exports.…`; its graph
+    // is its module's statement's, under the block's contract. Its links do not close it
+    // (DEC-SERVE-SHAREABLE-001), its module does: it goes, naming the module, and is accepted.
+    const STATEMENT = contract("diffWordsWithSpace#statement");
+    const BLOCK = contract("diffWordsWithSpace");
+    const graph = liftAtom("export function f(x: number): number { return exports.k + x; }");
+    const statement = { ...implementation(STATEMENT, graph), evidence: [] };
+    const block = { ...implementation(BLOCK, graph), evidence: [] };
+    // A block reading a name its module does not provide, and a real fragment no module has.
+    const OTHER = contract("other#block");
+    const other = {
+      ...implementation(
+        OTHER,
+        liftAtom("export function g(x: number): number { return elsewhere + x; }"),
+      ),
+      evidence: [],
+    };
+    const FRAGMENT = contract("loop body");
+    const fragment = {
+      ...implementation(FRAGMENT, liftAtom("export function h(): number { return parts.length; }")),
+      evidence: [],
+    };
+    // A block its module closes, but which links to the fragment: it would wait for a contract
+    // that never comes, so it stays back too.
+    const LINKER = contract("linker#block");
+    const linkerGraph = linkReferences(
+      liftAtom("export function q(x: number): number { return exports.k + h(); }"),
+      (label) => (label.symbol === "h" ? fragment.specHash : undefined),
+    );
+    const linker = { ...implementation(LINKER, linkerGraph), evidence: [] };
+    expect(linker.links.map((l) => l.spec)).toEqual([fragment.specHash]);
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(statement, "claimed"));
+      const blockRow = (impl: SharedImplementation) => ({
+        ...ducRowOf(impl, "claimed"),
+        blockRoot: `${impl.root.slice(0, 60)}b0`,
+        blockMerkleRoot: `${impl.root.slice(0, 60)}b1`,
+      });
+      for (const impl of [block, other, fragment, linker])
+        await project.storeDucImplementation(blockRow(impl));
+      const record: ModuleRecord = {
+        id: "diff@9.0.0/libcjs/diff/word.js",
+        statements: [
+          {
+            specHash: statement.specHash,
+            identity: statement.identity,
+            kind: "function",
+            declares: ["f"],
+          },
+          {
+            specHash: other.specHash,
+            identity: other.identity,
+            kind: "function",
+            declares: ["g"],
+          },
+          {
+            specHash: linker.specHash,
+            identity: linker.identity,
+            kind: "function",
+            declares: ["q"],
+          },
+        ],
+      } as ModuleRecord;
+      await project.storeDucModule({
+        moduleRoot: moduleRootOf(record),
+        record: JSON.stringify(record),
+      });
+      const report = await pushDuc(project, served.url);
+      expect(report.refused).toEqual([]);
+      expect(report).toMatchObject({ queued: 5, accepted: 2, notOffered: 3, modules: 1 });
+      expect(await commons.listDucImplementations(linker.specHash)).toEqual([]);
+      expect(await commons.listDucImplementations(block.specHash)).toEqual([block.root]);
+      expect(await commons.listDucImplementations(other.specHash)).toEqual([]);
+      expect(await commons.listDucImplementations(fragment.specHash)).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
   it("a graph refused at closure only for its module's names is offered once more, then refused for good (#2306)", async () => {
     // No record lists this statement, so the commons cannot provide its `exports`.
     const LONE = contract("lone");

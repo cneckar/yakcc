@@ -32,13 +32,15 @@
  *   checked with it is the sender's to mend (#2306); refused again, it is refused for good.
  */
 import type { SpecYak } from "@yakcc/contracts";
-import type { Registry } from "@yakcc/registry";
+import { BASE_SETS, closureOf, unpackGraph } from "@yakcc/duc";
+import type { DucImplementationRow, Registry } from "@yakcc/registry";
 import { DucClientError, createDucClient, peerCatalog } from "./duc-client.js";
 import { sharedImplementationOf } from "./duc-receive.js";
 import {
   type ModuleRecord,
   type SharedImplementation,
   type SubmissionVerdict,
+  moduleProvides,
   refusedForItsModuleNames,
   refusedForWhatTheStoreLacks,
 } from "./duc-submission.js";
@@ -200,6 +202,55 @@ async function nameDefinitionModules(
   }
 }
 
+/**
+ * A block of a shave that its links do not close (DEC-SERVE-SHAREABLE-001) is still not a fragment
+ * when its graph is one of a module's statements, found by identity only, and every name it leaves
+ * unlinked is one that module provides: it is that statement's graph under the block's contract,
+ * as a file function is (#2306: diff's `diffWordsWithSpace`, `return exports.wordsWithSpaceDiff…`).
+ * It is shared naming that module, so the receiver checks it in the module's context. A real
+ * fragment (a loop body reading its function's locals) is no module's statement and stays back.
+ */
+function moduleClosedBlock(
+  records: ReadonlyMap<string, ModuleRecord>,
+  row: DucImplementationRow,
+  spec: SpecYak,
+): SharedImplementation | undefined {
+  const record = records.get(row.graphIdentity);
+  if (record === undefined) return undefined;
+  const impl = sharedImplementationOf(row, spec);
+  let unlinked: readonly string[];
+  try {
+    const graph = unpackGraph({
+      formatVersion: row.formatVersion,
+      structure: row.structure,
+      links: row.links as unknown as Parameters<typeof unpackGraph>[0]["links"],
+    });
+    unlinked = closureOf(graph, { linked: new Set(row.links.map((l) => l.symbol)) }).unlinked;
+    const base = BASE_SETS.find(
+      (b) => b.target === impl.baseSet.target && b.version === impl.baseSet.version,
+    );
+    if (base === undefined) return undefined;
+    const provided = moduleProvides(record, graph, base);
+    if (!unlinked.every((n) => provided.has(n))) return undefined;
+  } catch {
+    return undefined;
+  }
+  return { ...impl, module: record.id };
+}
+
+/** The JavaScript module records by the identity of each of their statements' graphs. */
+async function statementRecords(registry: Registry): Promise<Map<string, ModuleRecord>> {
+  const byIdentity = new Map<string, ModuleRecord>();
+  for (const row of await registry.listDucModules()) {
+    const record = JSON.parse(row.record) as ModuleRecord;
+    // A raised unit's record is not a JavaScript module (DEC-DUC-C-UNIT-RECORD-001).
+    if (record.kind === "c-unit") continue;
+    for (const st of record.statements)
+      if (!byIdentity.has(st.identity)) byIdentity.set(st.identity, record);
+  }
+  return byIdentity;
+}
+
 /** Send what the registry queued for the commons at `url`. */
 export async function pushDuc(
   registry: Registry,
@@ -252,6 +303,8 @@ export async function pushDuc(
   const items = new Map<string, Item>();
   const bySpec = new Map<string, string[]>();
   let notOffered = 0;
+  // Blocks its links do not close, held back as fragments until the module records are read.
+  const heldBack: { row: DucImplementationRow; spec: SpecYak }[] = [];
   // What the commons holds already, when it lists its implementations (#1862): a nightly shave
   // stores every graph anew, and each one sent costs the commons its checks (about 0.2 s).
   const clientOptions = options.fetchImpl !== undefined ? { fetch: options.fetchImpl } : {};
@@ -272,15 +325,12 @@ export async function pushDuc(
     if (row === null || contract === null) continue;
     // What `federation serve` would not offer is not sent: an atom of a shave its links do not
     // close (a fragment of a function body), whose function travels whole (DEC-SERVE-SHAREABLE-001).
+    const spec = JSON.parse(new TextDecoder().decode(contract)) as SpecYak;
     if (!isOffered(row, row.blockMerkleRoot !== undefined && row.blockMerkleRoot !== null)) {
-      await registry.markDucImplementationSubmitted(q.specHash, q.graphRoot, null);
-      notOffered++;
+      heldBack.push({ row, spec });
       continue;
     }
-    const impl = sharedImplementationOf(
-      row,
-      JSON.parse(new TextDecoder().decode(contract)) as SpecYak,
-    );
+    const impl = sharedImplementationOf(row, spec);
     // By contract and root: one graph can be stored twice under a contract with different links.
     const key = `${q.specHash}|${impl.root}`;
     items.set(key, {
@@ -290,6 +340,66 @@ export async function pushDuc(
       links: row.links.map((l) => l.spec),
     });
     bySpec.set(q.specHash, [...(bySpec.get(q.specHash) ?? []), key]);
+  }
+  // A held-back block that is one of its module's statements under another contract, and reads
+  // only names that module provides, is not a fragment: it goes, naming the module (#2306). It goes
+  // only while every contract it links to is one this push sends or the commons can have: a block
+  // linking to a real fragment would wait at the commons for a contract that never comes.
+  const records = heldBack.length > 0 ? await statementRecords(registry) : new Map();
+  let closed: { row: DucImplementationRow; impl: SharedImplementation }[] = [];
+  for (const { row, spec } of heldBack) {
+    const impl = moduleClosedBlock(records, row, spec);
+    if (impl === undefined) {
+      await registry.markDucImplementationSubmitted(row.specHash, row.graphRoot, null);
+      notOffered++;
+    } else closed.push({ row, impl });
+  }
+  if (closed.length > 0) {
+    const never = new Set(
+      (await registry.listUnsubmittedDucImplementations(PUSH_LIMIT, "never-offered")).map(
+        (r) => `${r.specHash}|${r.graphRoot}`,
+      ),
+    );
+    const heldSpecs = new Set([...commonsHolds].map((k) => k.slice(0, k.indexOf("|"))));
+    const offeredSpecs = (): Set<string> =>
+      new Set([...bySpec.keys(), ...closed.map((c) => c.row.specHash)]);
+    const available = async (specHash: string, offered: Set<string>): Promise<boolean> =>
+      offered.has(specHash) ||
+      heldSpecs.has(specHash) ||
+      (await registry.listDucImplementations(specHash)).some(
+        (root) => !never.has(`${specHash}|${root}`),
+      );
+    for (let changed = true; changed; ) {
+      changed = false;
+      const offered = offeredSpecs();
+      const keep: typeof closed = [];
+      for (const c of closed) {
+        let ok = true;
+        for (const l of c.row.links)
+          if (!(await available(l.spec, offered))) {
+            ok = false;
+            break;
+          }
+        if (ok) keep.push(c);
+        else {
+          await registry.markDucImplementationSubmitted(c.row.specHash, c.row.graphRoot, null);
+          never.add(`${c.row.specHash}|${c.row.graphRoot}`);
+          notOffered++;
+          changed = true;
+        }
+      }
+      closed = keep;
+    }
+  }
+  for (const { row, impl } of closed) {
+    const key = `${row.specHash}|${impl.root}`;
+    items.set(key, {
+      key,
+      impl,
+      bytes: JSON.stringify(serializeDucImplementation(impl)).length,
+      links: row.links.map((l) => l.spec),
+    });
+    bySpec.set(row.specHash, [...(bySpec.get(row.specHash) ?? []), key]);
   }
   // The module records, keyed by the statements they hold. `sent`: a record the commons was sent
   // before, which goes again only with a definition that names it.
