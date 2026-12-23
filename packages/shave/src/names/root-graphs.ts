@@ -1641,11 +1641,47 @@ function assignedNames(source: string): Set<string> {
         Node.isSetAccessorDeclaration(a) ||
         Node.isClassStaticBlockDeclaration(a),
     ) !== undefined;
+  // A name a function declares for itself (a parameter, its own `let`, a nested function), which a
+  // minifier reuses freely (`let c` inside a function of a module that exports its own `c`), is not
+  // the module's binding: an assignment to it changes nothing an import reads (#2348). Only a name
+  // that resolves to one of the module's top-level declarations, or that resolves to nothing, counts.
+  const checker = sf.getProject().getTypeChecker().compilerObject;
+  const moduleLevel = (id: Node): boolean => {
+    // `({ x } = o)` writes the variable `x`, which the shorthand's value symbol is, not its own.
+    const parent = id.getParent();
+    const symbol =
+      parent !== undefined &&
+      Node.isShorthandPropertyAssignment(parent) &&
+      parent.getNameNode() === id
+        ? checker.getShorthandAssignmentValueSymbol(parent.compilerNode)
+        : id.getSymbol()?.compilerSymbol;
+    const decls = symbol?.getDeclarations() ?? [];
+    if (decls.length === 0) return true;
+    return decls.some((d) => {
+      if (d.getSourceFile() !== sf.compilerNode) return true;
+      if (ts.isParameter(d)) return false;
+      let inBlock = false;
+      for (let a = d.parent; a !== undefined && !ts.isSourceFile(a); a = a.parent) {
+        if (ts.isFunctionLike(a) || ts.isClassStaticBlockDeclaration(a)) return false;
+        if (ts.isBlock(a)) inBlock = true;
+      }
+      // A `let`, `const` or class in a block of the module's own statements is that block's.
+      const blockScoped =
+        ts.isClassDeclaration(d) ||
+        (ts.isVariableDeclaration(d) &&
+          ts.isVariableDeclarationList(d.parent) &&
+          (d.parent.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0);
+      return !(blockScoped && inBlock);
+    });
+  };
+  const add = (id: Node): void => {
+    if (moduleLevel(id)) out.add(id.getText());
+  };
   const targets = (n: Node): void => {
     if (!inFunction(n)) return;
-    if (Node.isIdentifier(n)) out.add(n.getText());
+    if (Node.isIdentifier(n)) add(n);
     else if (Node.isObjectLiteralExpression(n) || Node.isArrayLiteralExpression(n))
-      for (const d of n.getDescendants()) if (Node.isIdentifier(d)) out.add(d.getText());
+      for (const d of n.getDescendants()) if (Node.isIdentifier(d)) add(d);
   };
   sf.forEachDescendant((n) => {
     if (Node.isBinaryExpression(n)) {

@@ -77,9 +77,12 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * './ranges/simplify')`) records that name in `exportedAs`. 20 (#2348): an export of a binding that
  * only renames a function of the module (`var bufferCrc32 = crc32`), or that Rollup's interop helper
  * gives it (`getDefaultExportFromCjs(bufferCrc32)`), is an export of the function itself, so the
- * functions set on it (`crc32.signed = function …`) are exported too.
+ * functions set on it (`crc32.signed = function …`) are exported too. 21 (#2348): an assignment
+ * makes an ES module's binding live only when the name it assigns is the module's own top-level
+ * binding, so a minified bundle's function that assigns its own local of the same spelling no longer
+ * turns the module's import of that name into a hole (confbox's `detect-indent`).
  */
-export const NAMES_VERSION = 20;
+export const NAMES_VERSION = 21;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,

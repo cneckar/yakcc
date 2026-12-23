@@ -449,6 +449,39 @@ describe("an import of a binding its module reassigns is left out (#1882)", () =
     };
     expect((record.imports ?? []).map((i) => i.local)).toEqual(["c", "bump"]);
   });
+
+  it("an assignment to a function's own name of that spelling is not the module's (#2348)", () => {
+    // A minifier reuses names: confbox's detect-indent exports its `c` and assigns a local `c`.
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-esm-shadow-"));
+    const files = {
+      "m.js": [
+        "let w = 0;",
+        "let x = 0;",
+        "let y = 0;",
+        "function r(s) { let c, l; for (const u of s) { c = u; l = c; } return l; }",
+        "function p(c) { c = c + 1; return c; }",
+        "function q() { const c = []; ({ y } = { y: 5 }); return c; }",
+        "function c(s) { return r(s); }",
+        "function bump() { w++; [x] = [1]; }",
+        "export { c as detect, w, x, y, bump };",
+      ].join("\n"),
+      "main.js":
+        "import { detect, w, x, y, bump } from './m.js';\nexport function f(s) { return [detect(s), w, x, y, bump()]; }\n",
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source);
+    const sources = Object.entries(files).map(([file, source]) => ({
+      file,
+      path: join(dir, file),
+      source,
+    }));
+    const mods = moduleImplementations("pkg@1.0.0", sources, dir);
+    const record = JSON.parse(mods.find((x) => x.file === "main.js")?.record.record ?? "{}") as {
+      imports?: { local: string }[];
+    };
+    // `c` is assigned only as a local and a parameter: read. `w`, `x` and `y` (shorthand
+    // destructuring) are the module's, assigned in a function: live, left out.
+    expect((record.imports ?? []).map((i) => i.local)).toEqual(["detect", "bump"]);
+  });
 });
 
 describe("a JSON file a module requires is a module (DEC-SHAVE-MODULE-ATOMS-001)", () => {
