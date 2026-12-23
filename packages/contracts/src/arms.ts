@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Experiment arms (DEC-FIELD-FEEDBACK-001 point 6, #2034): a change to yakcc's interface is tried
@@ -177,4 +178,17 @@ export function projectArm(
     ...(named !== undefined && !known ? { unknown: named.slice(0, 200) } : {}),
     settings: { ...ARM_SETTINGS, ...(ARMS[arm] ?? {}) },
   };
+}
+
+/**
+ * The project a session works in, as `context.project` carries it (#2457): 16 hex digits of
+ * blake3(salt, NUL, the project's directory). The directory is the one holding the nearest
+ * `.yakccrc.json` at or above `dir`, else `dir` itself. `salt` is random and kept on the machine,
+ * so one project reads the same on one install and the directory cannot be recovered.
+ */
+export function projectKey(dir: string, salt: string): string {
+  const rc = findProjectRc(dir);
+  const root = rc !== undefined ? dirname(rc) : resolve(dir);
+  const bytes = blake3(new TextEncoder().encode(`${salt}\u0000${root}`));
+  return Array.from(bytes.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
 }
