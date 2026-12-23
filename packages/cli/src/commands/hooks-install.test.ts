@@ -94,8 +94,18 @@ describe("install — fresh directory", () => {
     const logger = new CollectingLogger();
     await hooksClaudeCodeInstall(["--target", tmpDir], logger);
 
+    // In plain words (#2346): what changes, not the hook wiring; the wiring is in settings.json.
     expect(logger.logLines.some((l) => l.includes("installed"))).toBe(true);
-    expect(logger.logLines.some((l) => l.includes("yakcc hook-intercept"))).toBe(true);
+    expect(
+      logger.logLines.some((l) =>
+        l.includes(
+          "Claude Code now runs yakcc on each prompt, before each file write and at session end",
+        ),
+      ),
+    ).toBe(true);
+    expect(readFileSync(join(tmpDir, ".claude", "settings.json"), "utf-8")).toContain(
+      "yakcc hook-intercept",
+    );
   });
 });
 

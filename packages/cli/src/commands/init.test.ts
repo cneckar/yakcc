@@ -168,7 +168,7 @@ describe("init — fresh directory", () => {
     await init(["--target", tmpDir, "--no-seed", "--local"], logger, { overrideHome: tmpDir });
     const allLog = logger.logLines.join("\n");
     // New summary line per DEC-CLI-INIT-002 / G6
-    expect(allLog).toContain("Installed in");
+    expect(allLog).toContain("yakcc is set up in");
     expect(allLog).toContain(tmpDir);
   });
 });
@@ -819,18 +819,18 @@ describe("init — --peer flag sets mode: global (EC DEC-CLI-INIT-001 backward c
 // ---------------------------------------------------------------------------
 
 describe("init — summary output (G6: ≤6 lines on happy path)", () => {
-  it("success output contains 'Installed in' + target dir", async () => {
+  it("success output says where yakcc is set up (the target dir)", async () => {
     const logger = new CollectingLogger();
     // --local: skip mirror; this test only checks summary content
     await init(["--target", tmpDir, "--no-seed", "--skip-hooks", "--local"], logger, {
       overrideHome: tmpDir,
     });
     const allLog = logger.logLines.join("\n");
-    expect(allLog).toContain("Installed in");
+    expect(allLog).toContain("yakcc is set up in");
     expect(allLog).toContain(tmpDir);
   });
 
-  it("success output contains 'Hooked into:' when an IDE is installed", async () => {
+  it("success output names the coding agent set up, and what it will do differently", async () => {
     const fakeHome = join(tmpDir, "fakehome");
     mkdirSync(join(fakeHome, ".claude"), { recursive: true });
 
@@ -842,8 +842,7 @@ describe("init — summary output (G6: ≤6 lines on happy path)", () => {
     });
 
     const allLog = logger.logLines.join("\n");
-    expect(allLog).toContain("Hooked into:");
-    expect(allLog).toContain("claude-code");
+    expect(allLog).toContain("Your coding agent (claude-code) now looks there");
   });
 
   it("success output is ≤9 lines on default happy path (G6 + WI-760 telemetry lines + compose-by-ref line)", async () => {
@@ -853,6 +852,8 @@ describe("init — summary output (G6: ≤6 lines on happy path)", () => {
     // rationale: WI-760 adds a "telemetry will land in" line from hooksClaudeCodeInstall and a
     //   "Telemetry:" summary line from init itself. DEC-COMPOSE-BY-REF-DEFAULT-001 adds a
     //   "Compose-by-reference:" manifest-scaffold line. Prior G6=8 → G6=9.
+    //   #2346 (12-23): the summary in plain words; the hook installer's three lines became one,
+    //   so the limit stays 9.
     //   DEC-WPE-DEFAULT-PEER-001 mirror path does not add a log line on the happy path (the
     //   pre-mirror log was removed; only a warning is emitted on failure). noOpMirror is
     //   injected here so the count is deterministic even when registry.yakcc.com is unreachable.
@@ -1082,9 +1083,8 @@ describe("init — compound interaction: real sequence end-to-end", () => {
 
     // 5. Summary output references the target dir and the detected IDE
     const allLog = logger.logLines.join("\n");
-    expect(allLog).toContain("Installed in");
-    expect(allLog).toContain("Hooked into:");
-    expect(allLog).toContain("claude-code");
+    expect(allLog).toContain("yakcc is set up in");
+    expect(allLog).toContain("Your coding agent (claude-code) now looks there");
   });
 });
 
@@ -1713,7 +1713,7 @@ describe("init — CLAUDE.md discovery context injection (WI-1008)", () => {
 
     // All three surfaces are written atomically in a single init call —
     // this is the compound-interaction proof that the real production sequence works.
-    expect(logger.logLines.join("\n")).toContain("Installed in");
+    expect(logger.logLines.join("\n")).toContain("yakcc is set up in");
   });
 });
 
@@ -1797,16 +1797,17 @@ describe("init — .yakcc/manifest.json scaffold (DEC-COMPOSE-BY-REF-DEFAULT-001
     expect(manifest.references[0]?.symbol).toBe("myFn");
   });
 
-  // EC-CRD-T3: summary mentions compose-by-reference
-  it("summary output mentions compose-by-reference and yakcc build", async () => {
+  // EC-CRD-T3: the summary says what the manifest is for, in plain words (#2346, 12-23)
+  it("summary output says to commit .yakcc/manifest.json and what yakcc build does", async () => {
     const logger = new CollectingLogger();
     const code = await init(["--target", tmpDir, "--local", "--no-seed", "--skip-hooks"], logger, {
       overrideHome: tmpDir,
     });
     expect(code).toBe(0);
     const allLog = logger.logLines.join("\n");
-    expect(allLog).toContain("Compose-by-reference");
+    expect(allLog).toContain("Commit .yakcc/manifest.json");
     expect(allLog).toContain("yakcc build");
+    expect(allLog).not.toContain("Compose-by-reference");
   });
 
   // EC-CRD-T4: compound — manifest + .yakccrc.json + registry all in one init run
@@ -2040,9 +2041,9 @@ describe("init — the outside developer's path (#2346)", () => {
     } finally {
       process.chdir(cwd);
     }
-    const line = logger.logLines.find((l) => l.startsWith("Installed in "));
-    expect(line).toContain(`Installed in ${resolve(tmpDir)}.`);
-    expect(line).not.toContain("Installed in ..");
+    const line = logger.logLines.find((l) => l.startsWith("yakcc is set up in "));
+    expect(line).toContain(`yakcc is set up in ${resolve(tmpDir)}: `);
+    expect(line).not.toContain("set up in .:");
   });
 
   it("with telemetry off, says so, and does not say it will send telemetry or hold sessions out", async () => {

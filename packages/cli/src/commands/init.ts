@@ -1001,23 +1001,32 @@ export async function init(
   // 10. Print concise summary (G6: ≤6 lines on happy path)
   // -------------------------------------------------------------------------
 
-  const hookedLine =
-    installedHooks.length > 0
-      ? `Hooked into: ${installedHooks.join(", ")}.`
-      : skipHooks
-        ? "Hooks: skipped (--skip-hooks)."
-        : "Hooks: no IDEs detected.";
-
+  // In plain words, nothing a stranger has to look up (the steward, #1667 12-23 07:05): what was
+  // installed, what the agent will do differently, what is sent and how to stop it, and one
+  // command to try. What is sent, in a global project, is the notice on stderr.
   const telemetryDir = process.env.YAKCC_TELEMETRY_DIR ?? join(homedir(), ".yakcc", "telemetry");
   // As hooks-base's telemetry config reads it: "1" turns telemetry off.
   const telemetryOff = process.env.YAKCC_TELEMETRY_DISABLED === "1";
+  const agentLine =
+    installedHooks.length > 0
+      ? `Your coding agent (${installedHooks.join(", ")}) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.`
+      : skipHooks
+        ? "No coding agent was set up (--skip-hooks): nothing changes in how it works until you run `yakcc init --ide <name>`."
+        : "No coding agent was found to set up: see the tip below.";
   logger.log("");
   // The resolved directory: `init` in the current directory printed "Installed in .." (#2346).
-  logger.log(`Installed in ${resolve(targetDir)}. ${hookedLine} Registry: ${seedCount} atoms.`);
+  logger.log(
+    `yakcc is set up in ${resolve(targetDir)}: ${
+      seedCount > 0
+        ? `${seedCount} small, tested pieces of code ready to reuse, in .yakcc/registry.sqlite.`
+        : "an empty registry in .yakcc/registry.sqlite."
+    }`,
+  );
+  logger.log(agentLine);
   logger.log(
     telemetryOff
       ? "Telemetry: off (YAKCC_TELEMETRY_DISABLED=1)."
-      : `Telemetry: ${telemetryDir}/<session>.jsonl (written on next Edit/Write tool call)`,
+      : `Telemetry: counts and hashes of what the agent looked up, never your source or prompts, written to ${telemetryDir}.`,
   );
   if (tellGlobal) {
     // On stderr: a notice about the project, not part of the command's result.
@@ -1030,8 +1039,13 @@ export async function init(
     );
   }
   logger.log(
-    "Compose-by-reference: .yakcc/manifest.json scaffolded — run `yakcc build` to materialize referenced atoms.",
+    "Commit .yakcc/manifest.json: it lists the functions this project uses from yakcc, and `yakcc build` writes them into .yakcc/atoms/.",
   );
+  // `--roots`: the functions packages export, as the agent's lookup sees them. Without it the
+  // search ranks every atom, and on the starter pack this question's answer is not on the first
+  // page (12-23).
+  if (seedCount > 0)
+    logger.log('Try it: yakcc query "format a number of bytes as a human-readable string" --roots');
 
   // @decision DEC-CLI-INIT-NO-IDE-HINT-001 (WI-687-S7 / #746 AC2)
   // title: When auto-detect finds nothing and --skip-hooks was not passed, surface a
