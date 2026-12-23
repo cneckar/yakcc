@@ -74,9 +74,12 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * 19 (#2348): a function bound and exported in one chain (`var extractVersion = module.exports.version
  * = function (…) {…}`) is a root by its binding, exported as each name of the chain; and a definition
  * another module of the package exports under another name (semver's `simplifyRange: require(
- * './ranges/simplify')`) records that name in `exportedAs`.
+ * './ranges/simplify')`) records that name in `exportedAs`. 20 (#2348): an export of a binding that
+ * only renames a function of the module (`var bufferCrc32 = crc32`), or that Rollup's interop helper
+ * gives it (`getDefaultExportFromCjs(bufferCrc32)`), is an export of the function itself, so the
+ * functions set on it (`crc32.signed = function …`) are exported too.
  */
-export const NAMES_VERSION = 19;
+export const NAMES_VERSION = 20;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -541,6 +544,39 @@ function parseFile(absPath: string, file: string): ParsedFile {
       }
     }
   }
+  // An export of a binding that only renames a function of the module (`var bufferCrc32 = crc32`,
+  // neither ever rebound), or that Rollup's interop helper gives it (`const index =
+  // getDefaultExportFromCjs(bufferCrc32)`, which returns its argument unless that is an ES module's
+  // namespace), is an export of the function itself (buffer-crc32, NAMES_VERSION 20).
+  const renamed = new Map<string, string>();
+  for (const st of sf.statements)
+    if (ts.isVariableStatement(st))
+      for (const d of st.declarationList.declarations) {
+        if (!ts.isIdentifier(d.name) || d.initializer === undefined) continue;
+        let init = d.initializer;
+        while (ts.isParenthesizedExpression(init)) init = init.expression;
+        if (
+          ts.isCallExpression(init) &&
+          init.arguments.length === 1 &&
+          ts.isIdentifier(init.expression) &&
+          interopDefaultHelper(sf, init.expression.text)
+        )
+          init = init.arguments[0] as ts.Expression;
+        if (ts.isIdentifier(init) && !reboundAnywhere(sf, d.name.text))
+          renamed.set(d.name.text, init.text);
+      }
+  for (const [k, v] of exportsMap) {
+    let t = v;
+    for (let i = 0; i < 8 && renamed.has(t); i++) t = renamed.get(t) as string;
+    // The function must be the module's, never rebound, and never given `__esModule`.
+    if (
+      t !== v &&
+      defs.has(t) &&
+      !reboundAnywhere(sf, t) &&
+      !new RegExp(`\\b${t.replace(/\$/g, "\\$")}\\s*\\.\\s*__esModule\\b`).test(text)
+    )
+      exportsMap.set(k, t);
+  }
   // Functions assigned to an object's properties (`bcrypt.genSaltSync = function …`), at the top
   // level or in a module wrapper's factory (UMD, an IIFE): each named after its property, exported
   // when its object is (`module.exports = bcrypt`, or the factory returns it).
@@ -711,6 +747,39 @@ function exportsAliasesOf(sf: ts.SourceFile): ReadonlySet<string> {
 }
 
 /** Whether a name is assigned anywhere in the file after its declaration (`x = …`, `x++`). */
+/**
+ * Whether `name` is a module-level function that is Rollup's CommonJS interop helper: one parameter
+ * `x`, and its body `return x && x.__esModule && … ? x['default'] : x` (getDefaultExportFromCjs).
+ */
+function interopDefaultHelper(sf: ts.SourceFile, name: string): boolean {
+  const fn = sf.statements.find(
+    (st): st is ts.FunctionDeclaration => ts.isFunctionDeclaration(st) && st.name?.text === name,
+  );
+  const param = fn?.parameters.length === 1 ? fn.parameters[0] : undefined;
+  if (fn?.body === undefined || param === undefined || !ts.isIdentifier(param.name)) return false;
+  const x = param.name.text;
+  const [ret, ...rest] = fn.body.statements;
+  if (rest.length > 0 || ret === undefined || !ts.isReturnStatement(ret)) return false;
+  const e = ret.expression;
+  if (e === undefined || !ts.isConditionalExpression(e)) return false;
+  const isX = (n: ts.Expression): boolean => ts.isIdentifier(n) && n.text === x;
+  const t = e.whenTrue;
+  const takesDefault =
+    (ts.isElementAccessExpression(t) &&
+      isX(t.expression) &&
+      ts.isStringLiteral(t.argumentExpression) &&
+      t.argumentExpression.text === "default") ||
+    (ts.isPropertyAccessExpression(t) && isX(t.expression) && t.name.text === "default");
+  // The condition requires `x.__esModule`, so a function that has none is returned as it is.
+  const requiresEsModule = (c: ts.Expression): boolean =>
+    (ts.isPropertyAccessExpression(c) && isX(c.expression) && c.name.text === "__esModule") ||
+    (ts.isBinaryExpression(c) &&
+      c.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+      (requiresEsModule(c.left) || requiresEsModule(c.right))) ||
+    (ts.isParenthesizedExpression(c) && requiresEsModule(c.expression));
+  return takesDefault && isX(e.whenFalse) && requiresEsModule(e.condition);
+}
+
 function reboundAnywhere(sf: ts.SourceFile, name: string): boolean {
   let found = false;
   const visit = (n: ts.Node): void => {

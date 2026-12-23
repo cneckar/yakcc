@@ -430,6 +430,47 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
     expect(names.find((n) => n.id === "ranges/same.js#same")?.exportedAs).toBeUndefined();
   });
 
+  it("an export through a rename or Rollup's interop is the function's (#2348: buffer-crc32)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-rollup-interop-"));
+    writeFileSync(
+      join(dir, "index.cjs"),
+      [
+        "'use strict';",
+        "function getDefaultExportFromCjs (x) {",
+        "  return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, 'default') ? x['default'] : x;",
+        "}",
+        "function _crc(buf) { return buf.length; }",
+        "function crc32() { return _crc.apply(null, arguments) + 1; }",
+        "crc32.signed = function () { return _crc.apply(null, arguments); };",
+        "var bufferCrc32 = crc32;",
+        "const index = /*@__PURE__*/getDefaultExportFromCjs(bufferCrc32);",
+        "module.exports = index;",
+        "",
+      ].join("\n"),
+    );
+    // A function given `__esModule` may be its `default`'s namespace: left as the value it is.
+    writeFileSync(
+      join(dir, "esm.cjs"),
+      [
+        "function getDefaultExportFromCjs (x) {",
+        "  return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, 'default') ? x['default'] : x;",
+        "}",
+        "function f() { return 1; }",
+        "f.__esModule = true;",
+        "const index = getDefaultExportFromCjs(f);",
+        "module.exports = index;",
+        "",
+      ].join("\n"),
+    );
+    const names = namePackage(dir, [join(dir, "index.cjs"), join(dir, "esm.cjs")], "c@1.0.0");
+    const exported = (id: string) => names.find((n) => n.id === id)?.exported;
+    expect(exported("index.cjs#crc32")).toBe(true);
+    expect(exported("index.cjs#signed")).toBe(true);
+    expect(exported("index.cjs#index")).toBeFalsy();
+    expect(exported("esm.cjs#f")).toBeFalsy();
+    expect(exported("esm.cjs#index")).toBe(true);
+  });
+
   it("a chain of export assignments exports every name in it (date-fns's format)", () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-chained-exports-"));
     writeFileSync(

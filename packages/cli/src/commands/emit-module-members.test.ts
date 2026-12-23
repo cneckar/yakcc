@@ -24,13 +24,23 @@ const SOURCE = [
   "",
 ].join("\n");
 
+// buffer-crc32's `crc32.signed = function …`: a function nothing in its module reads, its members
+// set on it directly (no cell).
+const DIRECT = [
+  "function _crc(x) { return x * 2; }",
+  "function crc() { return _crc.apply(null, arguments) + 1; }",
+  "crc.signed = function () { return _crc.apply(null, arguments); };",
+  "module.exports = crc;",
+  "",
+].join("\n");
+
 /** `dm.js#merge` shaved (modules whole or split) and emitted as TypeScript, and the package's. */
-async function emitted(name: string, split: boolean) {
+async function emitted(name: string, split: boolean, source = SOURCE, root = "merge") {
   if (split) vi.stubEnv("YAKCC_SPLIT_MODULES", "1");
   const embeddings = createOfflineEmbeddingProvider();
   const proj = join(dir, name);
   mkdirSync(proj, { recursive: true });
-  writeFileSync(join(proj, "dm.js"), SOURCE);
+  writeFileSync(join(proj, "dm.js"), source);
   const registryPath = join(dir, `${name}.sqlite`);
   expect(
     await shave([proj, "--offline", "--registry", registryPath], new CollectingLogger(), {
@@ -43,13 +53,13 @@ async function emitted(name: string, split: boolean) {
   const registry = await openRegistry(registryPath, { embeddings });
   try {
     const closure = await collectClosure(registry, [
-      await resolveGraphRoot(registry, `${name}/dm.js#merge`),
+      await resolveGraphRoot(registry, `${name}/dm.js#${root}`),
     ]);
     const text = String(emitClosure(closure, "ts")[0]?.contents);
     const file = join(dir, `${name}.ts`);
     writeFileSync(file, text);
     const m = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
-    return { merge: m.merge as (a: unknown, b?: unknown) => unknown, text };
+    return { merge: m[root] as (a: unknown, b?: unknown) => unknown, text };
   } finally {
     await registry.close();
   }
@@ -68,4 +78,22 @@ describe("yakcc emit: a function root whose module sets its members (#2396)", ()
     expect(merge(1), text).toEqual(original(1));
     expect(merge(1, 2)).toEqual(original(1, 2));
   });
+
+  it.each([
+    ["whole", false],
+    ["split", true],
+  ])(
+    "modules %s: members set on a function never rebound (buffer-crc32, #2348)",
+    async (mode, split) => {
+      const { merge: crc, text } = await emitted(`direct-${mode}`, split, DIRECT, "crc");
+      writeFileSync(join(dir, `direct-${mode}.js`), DIRECT);
+      const original = pkg(join(dir, `direct-${mode}.js`)) as ((x: number) => number) & {
+        signed: (x: number) => number;
+      };
+      const emittedCrc = crc as unknown as typeof original;
+      expect(emittedCrc(5), text).toBe(original(5));
+      expect(typeof emittedCrc.signed, text).toBe("function");
+      expect(emittedCrc.signed(5)).toBe(original.signed(5));
+    },
+  );
 });
