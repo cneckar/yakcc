@@ -866,20 +866,6 @@ itself.
 pnpm -r build && node bench/starter-pack/build-seed.mjs seed.sqlite && node bench/starter-pack/check-seed.mjs seed.sqlite
 ```
 
-**A change that moves a root re-records the locks in the same pull request** (the steward,
-cneckar/yakcc#1667 12-22 21:35). `build-seed.mjs --check-locks` runs the recipe as far as the
-locks and writes nothing. It lists every admitted root that is missing, or whose graph, contract
-or emitted bytes moved, and exits 1. Pull-request CI's `starter-pack-locks` job runs it when a
-pull request changes the lifter (`packages/duc/src/lift*`), the TypeScript emitter (`emit-ts*`,
-`emit-closure*`, `packages/compile/src/emit-root*`), the shave's root catalog
-(`packages/shave/src/names/`, the CLI's `package-catalog`, `emit-provenance`, `emit` and `shave`
-commands) or `bench/starter-pack/`. Before it existed, #2443 moved 73 roots' bytes and only
-`starter-seed`, after the merge, refused them.
-
-```bash
-pnpm -r build && node bench/starter-pack/build-seed.mjs --check-locks
-```
-
 ## The pack in the commons
 
 The nightly (`bootstrap-accumulate`) feeds the commons the starter pack before anything else

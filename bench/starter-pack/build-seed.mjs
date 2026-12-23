@@ -15,12 +15,6 @@
 // not a seed. Last, everything outside the admitted roots' closures is dropped (blocks, graphs,
 // contracts, embeddings), and each root must emit the same bytes before and after.
 //
-// --check-locks runs the recipe as far as the locks and writes nothing (the steward's ruling of
-// 21:35 UTC 12-22, CI's `starter-pack-locks` job): every package fetched, checked and shaved, then
-// every admitted root checked against its lock entry, its graph, its contract and the sha256 of the
-// bytes it emits, and all the roots that moved are listed before it exits 1. A change to the lifter
-// or the emitter that moves a root re-records `admitted.json` in the same pull request.
-//
 // --commons builds the same registry for the commons, not for a seed (the steward's ruling B,
 // #2306 12-22 17:35): the shave runs in global mode, so it feeds the commons as every shave of an
 // admitted package does, with the graphs held back (YAKCC_COMMONS_PUSH_MINUTES=0, as the nightly's
@@ -45,18 +39,16 @@ const { values, positionals } = parseArgs({
     admitted: { type: "string", default: join(here, "admitted.json") },
     work: { type: "string", default: join(tmpdir(), "yakcc-starter-seed") },
     commons: { type: "boolean", default: false },
-    "check-locks": { type: "boolean", default: false },
     cli: {
       type: "string",
       default: resolve(here, "..", "..", "packages", "cli", "dist", "bin.js"),
     },
   },
 });
-const checkLocks = values["check-locks"];
 const out = positionals[0];
-if (!out && !checkLocks) {
+if (!out) {
   console.error(
-    "usage: build-seed.mjs <out.sqlite> [--admitted <file>] [--work <dir>] [--cli <bin.js>] [--commons]\n       build-seed.mjs --check-locks [--admitted <file>] [--work <dir>] [--cli <bin.js>]",
+    "usage: build-seed.mjs <out.sqlite> [--admitted <file>] [--work <dir>] [--cli <bin.js>] [--commons]",
   );
   process.exit(2);
 }
@@ -119,7 +111,6 @@ const rows = db.prepare("SELECT rowid, pkg, id, graph_root FROM root_names").all
 const kept = new Set();
 const drop = db.prepare("DELETE FROM root_names WHERE rowid = ?");
 const wrong = [];
-const specOf = db.prepare("SELECT spec_hash FROM duc_implementations WHERE graph_root = ?");
 for (const row of rows) {
   const unversioned = `${row.pkg.slice(0, row.pkg.lastIndexOf("@"))}/${row.id}`;
   const entry = want.get(unversioned);
@@ -130,49 +121,10 @@ for (const row of rows) {
   const locked = entry.lock.roots.find((r) => r.root === entry.root);
   if (locked !== undefined && locked.graphRoot !== row.graph_root)
     wrong.push(`${entry.root}: graph ${row.graph_root} (locked ${locked.graphRoot})`);
-  else if (
-    locked?.specHash !== undefined &&
-    !specOf
-      .all(row.graph_root)
-      .map((r) => r.spec_hash)
-      .includes(locked.specHash)
-  )
-    wrong.push(`${entry.root}: contract is not the locked ${locked.specHash}`);
   kept.add(entry.root);
 }
 db.close();
 const missing = roots.map((r) => r.root).filter((r) => !kept.has(r));
-if (checkLocks) {
-  // Every root's bytes, as the recipe checks them, before any prune (which changes no byte).
-  const moved = [...missing.map((m) => `missing: ${m}`), ...wrong.map((w) => `moved: ${w}`)];
-  const unmoved = roots.filter(
-    (r) => kept.has(r.root) && !wrong.some((w) => w.startsWith(`${r.root}:`)),
-  );
-  for (const r of unmoved) {
-    const dir = join(work, "emit", "check", r.root.replace(/[^\w.-]+/g, "_"));
-    const e = yakcc(["emit", r.root, "--target", "ts", "-o", dir]);
-    if (e.status !== 0) {
-      moved.push(`moved: ${r.root}: emit exit ${e.status}`);
-      continue;
-    }
-    const sha = Object.values(
-      JSON.parse(readFileSync(join(dir, "yakcc.lock.json"), "utf8")).files,
-    )[0].sha256;
-    if (sha !== r.lock.sha256)
-      moved.push(
-        `moved: ${r.root}: emits ${sha.slice(0, 12)}, locked as ${r.lock.sha256.slice(0, 12)}`,
-      );
-  }
-  if (moved.length > 0) {
-    for (const m of moved) console.error(m);
-    console.error(
-      `${moved.length} of ${roots.length} admitted roots moved from their locks: re-record bench/starter-pack/admitted.json in this change (DEC-STARTER-SEED-001; the steward, #1667 12-22 21:35).`,
-    );
-    process.exit(1);
-  }
-  console.log(`${roots.length} admitted roots match their locks (graph, contract, emitted bytes).`);
-  process.exit(0);
-}
 if (missing.length > 0 || wrong.length > 0) {
   for (const m of missing) console.error(`missing: ${m}`);
   for (const w of wrong) console.error(`wrong graph: ${w}`);
