@@ -12,7 +12,7 @@
  *
  * When they agree, verify's question is asked of the shave: is every shaved root in the committed
  * `bootstrap/expected-roots.json`? The answer is reported, never an exit code: verify is advisory
- * (DEC-VERIFY-CI-ADVISORY-001). With --write, the committed manifest merged with the shave is
+ * (DEC-VERIFY-CI-GATE-001: until three green comparisons). With --write, the committed manifest merged with the shave is
  * written there when it differs from what is committed, by the rule `yakcc bootstrap` merges with
  * (mergeManifestEntries: union by blockMerkleRoot, the shaved entry wins, sorted ascending), so the
  * nightly can propose it as a pull request.
@@ -104,7 +104,7 @@ function main(argv) {
       "",
       v.missing === 0
         ? "Verify: every shaved root is in the committed manifest."
-        : `Verify (advisory, DEC-VERIFY-CI-ADVISORY-001): **${v.missing} shaved roots are not in the committed manifest.**`,
+        : `Verify (advisory until three green comparisons, DEC-VERIFY-CI-GATE-001): **${v.missing} shaved roots are not in the committed manifest.**`,
       `${v.archived} committed roots are no longer shaved (kept: the manifest only grows).`,
       v.changed
         ? "The merged manifest differs from the committed one."

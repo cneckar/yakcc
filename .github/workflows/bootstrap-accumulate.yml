@@ -21,7 +21,7 @@
 #     A file the shave rejects (the mutation gate, a DidNotReachAtomError) is reported in the
 #     run summary and the published report, and does not fail the job.
 # Cross-reference: the verify step in nightly.yml and bootstrap.yml is permanently advisory
-# (DEC-VERIFY-CI-ADVISORY-001).
+# (DEC-VERIFY-CI-GATE-001, which superseded DEC-VERIFY-CI-ADVISORY-001).
 
 name: bootstrap-accumulate
 

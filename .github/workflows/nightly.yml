@@ -120,9 +120,10 @@ jobs:
   # The two must be byte-identical: a difference is a determinism bug and fails this job.
   # Verify (every shaved root in bootstrap/expected-roots.json) is reported, never failed on:
   #
-  # @decision DEC-VERIFY-CI-ADVISORY-001 — verify is PERMANENTLY advisory per #651 Option B
-  # (operator decision 2026-05-17), consistent with DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001's
-  # eventual-invariant contract. Do not make a verify miss fail this job without superseding it.
+  # @decision DEC-VERIFY-CI-GATE-001 (supersedes DEC-VERIFY-CI-ADVISORY-001, steward 12-23): a
+  # verify miss fails this job once the two shaves' comparison has been green three scheduled
+  # nights running, flipped in its own pull request that names the three runs; until then it is
+  # reported. (It failed unseen from 12-05 to 12-23 because it was advisory.)
   #
   # When the shaves agree and the committed manifest lacks roots they hold, the committed manifest
   # merged with the shave (as `yakcc bootstrap` merges) is pushed to a branch of its own and
