@@ -18,25 +18,8 @@
 /** Lines of code at or below which code is written, not looked up (B14's routed threshold). */
 export const ROUTE_LINES = 15;
 
-/** The lines of code in a text: neither blank nor only a comment. */
-export function codeLines(code: string): number {
-  let n = 0;
-  let inBlock = false;
-  for (const raw of code.split("\n")) {
-    const line = raw.trim();
-    if (inBlock) {
-      if (line.includes("*/")) inBlock = false;
-      continue;
-    }
-    if (line === "" || line.startsWith("//")) continue;
-    if (line.startsWith("/*")) {
-      if (!line.includes("*/")) inBlock = true;
-      continue;
-    }
-    n++;
-  }
-  return n;
-}
+/** The lines of code in a text: neither blank nor only a comment (one definition, in contracts: #2457). */
+export { codeLines } from "@yakcc/contracts";
 
 /** Split an identifier into lowercase words (as shave's root-names.ts `words`). */
 export function words(id: string): string[] {

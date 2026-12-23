@@ -132,6 +132,28 @@ export const EVENT_KINDS = {
     noneWrites: { type: "number" },
     /** How many yakcc calls handed a module or an atom over (#2031). */
     fetched: { type: "number" },
+    // Spend and work (#2457), from the client's own record of the session (session-spend.ts).
+    // Numbers and the model id only; dollars are the collector's, from its price table.
+    /** False when the client's record held no usage: the token fields are then absent, not zero. */
+    usageKnown: { type: "boolean" },
+    inputTokens: { type: "number" },
+    cacheReadTokens: { type: "number" },
+    cacheWriteTokens: { type: "number" },
+    /** Of the cache writes, those kept for an hour (priced at 2x input, against 1.25x). */
+    cacheWrite1hTokens: { type: "number" },
+    outputTokens: { type: "number" },
+    /** The model with the most output tokens, and how many models answered. */
+    model: { type: "string" },
+    models: { type: "number" },
+    /** API responses (distinct assistant messages); `turns` counts transcript lines, about twice as many. */
+    requests: { type: "number" },
+    toolCalls: { type: "number" },
+    seconds: { type: "number" },
+    /** Code lines written and files touched: the work the spend is read against. */
+    linesWritten: { type: "number" },
+    filesTouched: { type: "number" },
+    /** True when the record was longer than the hook reads and only its end was counted. */
+    partial: { type: "boolean" },
   },
 } as const satisfies Record<string, Record<string, FieldRule>>;
 
