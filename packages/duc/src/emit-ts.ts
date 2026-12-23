@@ -366,18 +366,38 @@ function sourceValueNames(
   // (emitFunction's `bound`): the same variable as the value captured, never a name of its own, so
   // a contract's name for one neither names it nor stands for a binding that hides another (#2348).
   const captures = new Set<string>();
+  // Each capture's and each loop invariant's value around it, by key: what it is written as.
+  const outerOf = new Map<string, string>();
+  // The closures by prefix, each with the keys of its captures.
+  const capturesAt = new Map<string, string[]>();
   const visit = (graph: DucGraph, prefix: string): void => {
     for (const n of graph.nodes) {
       if (n.name !== undefined) own.add(n.name);
+      if (n.loop !== undefined) {
+        const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
+        n.loop.invariant.forEach((v, j) =>
+          outerOf.set(`$${prefix}${v}`, `$${prefix}${n.inputs[offset + j]}`),
+        );
+      }
       if (n.closure === undefined) continue;
       const inner = `${prefix}${n.id}_`;
+      const at: string[] = [];
       for (const c of n.closure.nodes)
-        if (c.kind === "param-source" && paramIndex(c.label) < n.inputs.length)
-          captures.add(`$${inner}${c.outputs[0]}`);
+        if (c.kind === "param-source" && paramIndex(c.label) < n.inputs.length) {
+          const key = `$${inner}${c.outputs[0]}`;
+          captures.add(key);
+          at.push(key);
+          outerOf.set(key, `$${prefix}${n.inputs[paramIndex(c.label)]}`);
+        }
+      capturesAt.set(inner, at);
       visit(n.closure, inner);
     }
   };
   visit(g, "");
+  const origin = (key: string): string => {
+    const outer = outerOf.get(key);
+    return outer === undefined ? key : origin(outer);
+  };
   // The parameters' names hold the whole function. One the signature names is written by that name
   // (emitFunction's `contractNames`); one it does not (a module's statement whose declaration has no
   // signature of its own, #2348) by the contract's name for its value, where no name the function
@@ -393,9 +413,15 @@ function sourceValueNames(
       )
       .map((n) => n.outputs[0]),
   );
-  const byName = new Map<string, { key: string; prefix: string }[]>();
-  for (const name of signature.names ?? [])
-    if (name !== undefined) byName.set(name, [{ key: "", prefix: "" }]);
+  const byName = new Map<string, { key: string; prefix: string; value: string }[]>();
+  const paramValue = new Map(
+    g.nodes
+      .filter((n) => n.kind === "param-source")
+      .map((n) => [paramIndex(n.label), n.outputs[0]]),
+  );
+  for (const [i, name] of (signature.names ?? []).entries())
+    if (name !== undefined)
+      byName.set(name, [{ key: "", prefix: "", value: `$${paramValue.get(i) ?? ""}` }]);
   for (const [key, name] of Object.entries(signature.values ?? {}).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
   )) {
@@ -411,13 +437,24 @@ function sourceValueNames(
       own.has(name)
     )
       continue;
-    byName.set(name, [...(byName.get(name) ?? []), { key, prefix: m[1] as string }]);
+    byName.set(name, [...(byName.get(name) ?? []), { key, prefix: m[1] as string, value: key }]);
   }
+  // A name at two depths hides the outer binding from the inner function only where that function,
+  // or one inside it, reads the outer value: by a capture, the only way a function reads another's
+  // value. Two in one function always meet (#2348).
+  const readsWithin = (prefix: string, value: string): boolean => {
+    for (const [at, keys] of capturesAt)
+      if (at.startsWith(prefix) && keys.some((k) => origin(k) === value)) return true;
+    return false;
+  };
   const names = new Map<string, string>();
   for (const [name, at] of byName) {
     const nested = at.some((a, i) =>
       at.some(
-        (b, j) => i !== j && (a.prefix.startsWith(b.prefix) || b.prefix.startsWith(a.prefix)),
+        (b, j) =>
+          i !== j &&
+          b.prefix.startsWith(a.prefix) &&
+          (a.prefix === b.prefix || readsWithin(b.prefix, a.value)),
       ),
     );
     if (!nested) for (const a of at) if (a.key !== "") names.set(a.key, name);

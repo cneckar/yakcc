@@ -297,9 +297,24 @@ describe("values by the source's names, inner functions' included (#2348, ruling
 
   it("keeps the emitter's name where the source's would hide or meet another", () => {
     const g = liftAtom(source);
-    // `total` in the inner function and around it: neither has it.
+    // `total` in the inner function and around it, where the inner one does not read the outer:
+    // both have it, each its own binding.
     const nested = emitTypeScript(g, signature({ $n4_v1: "total", $v9: "total" }));
-    expect(nested).not.toMatch(/\btotal\b/);
+    expect(nested).toContain("const scale = (total) => {");
+    expect(nested).toContain("let total = 0;");
+    expect(graphIdentity(liftAtom(nested))).toBe(graphIdentity(g));
+    expect(run(nested.replace(/: unknown/g, ""), [[1, 2], 3])).toBe(runSource(source, [[1, 2], 3]));
+    // Where the inner one reads the outer value (its capture of `base`), neither has the name.
+    const reads = liftAtom(
+      "function f(items, step) { const base = step * 2; const scale = (x) => { const y = x * base; return y + 1; }; return scale(items) + base; }",
+    );
+    const unnamed = emitTypeScript(reads, signature({}));
+    const base = /const (\$v\d+) = step \* 2;/.exec(unnamed)?.[1] as string;
+    const inner = /const (\$n\d+_v\d+) = \$n\d+_v\d+ \* /.exec(unnamed)?.[1] as string;
+    expect(base).toBeDefined();
+    expect(inner).toBeDefined();
+    const hidden = emitTypeScript(reads, signature({ [inner]: "base", [base]: "base" }));
+    expect(hidden).not.toMatch(/\bbase\b/);
     // A parameter's name, a function's own name, a free name, a reserved word: none is written.
     const others = emitTypeScript(
       g,
