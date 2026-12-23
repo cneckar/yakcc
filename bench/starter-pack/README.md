@@ -1020,6 +1020,50 @@ function expression is the fix. **Size went back by 23 lines**: longer names wra
 Every change toward these bars must lift back to the same graph: the round trip is the proof that
 nothing changed (the steward, 16:36).
 
+**Early returns and a function that names itself (#2348, the steward's 06:45 rulings).** Two
+changes to the emitter, each lifting to the same graph:
+
+- a function that ends `let r = A; if (c) {} else { …; r = B; } return r;` (`A` a literal or a
+  name nothing assigns) is written `if (c) { return A; } …; return B;`, and one that returns no
+  value and ends `if (c) {} else { … }` is written `if (c) { return; } …`. The `if (!c)` the empty
+  arm stands for would be another graph; the early return is the same one;
+- a function (not an arrow) that does not read itself, whose name another value or a parameter
+  holds, names itself, `function path(..)`. path-to-regexp's `compile(path)` keeps its parameter's
+  name, which was the sixth `$` parameter above. The source-names walk leaves such a function's
+  name to it, so `compile`'s contract names `path`. Two contracts change: `compile`'s, and
+  `@sizucen/slugify`'s, whose inner `removeAccents` now has its capture of
+  `getDiacriticsRemovalMap` named (a capture's name writes nothing, and slugify's bytes do not
+  change).
+
+All 43 packages were admitted again (`emit-check.mjs --only`): 142 roots of 554, as before, and
+every unit root among them. 32 of the 104 roots' bytes change, and their locks are re-recorded.
+No root was added or dropped.
+
+Measured on one seed (built from the re-recorded `admitted.json`), the emitter on main against this
+one. **Correction:** at the names re-pin above the table was measured on a seed built before its
+locks were final. On a seed from the merged locks, main writes the same lines, but its surface
+splits 19 any or unknown and 22 other types (not 27 and 14), and the closures hold 1,162
+parameters (not 1,100), still 6 of them `$`.
+
+| Bar | Main | Early returns | Bar |
+|---|---:|---:|---:|
+| Surface: the declared signature written | 37 | 37 | 104 |
+| `$` parameters | 6 of 1,162 | 5 of 1,162 | the source's own (5) |
+| `$` locals | 8,530 of 10,607 | 8,465 of 10,542 | 10% per file |
+| Files over 10% `$` locals | 103 | 103 | 0 |
+| Empty blocks | 179 | 109 | 0 |
+| `(0 as any, …)` | 40 | 40 | 0 |
+| Files with a module-replay wrapper | 29 | 29 | 0 |
+| `require(` in a pure root's file | 0 | 0 | 0 |
+| Size: emitted lines, median ratio | 20,541, 2.43 | 20,412, 2.42 | 1.5 |
+
+**The `$` parameters bar is met**: the 5 left are the parameters the source destructures. **Empty
+blocks miss the bar by 109.** Every one is an empty `then` with code in its `else`, out of the
+early return's reach: 50 inside a loop, 41 with more code after them, 17 followed by a `return` of
+a value the `else` does not assign, and 1 a function's last statement with an `else if` chain
+after the empty arm. `?:` for an if that assigns is a different graph where its operands are
+operations (the lift hoists them out of the branch), as reported on #2348.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
