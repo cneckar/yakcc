@@ -1805,9 +1805,39 @@ describe("init — .yakcc/manifest.json scaffold (DEC-COMPOSE-BY-REF-DEFAULT-001
     });
     expect(code).toBe(0);
     const allLog = logger.logLines.join("\n");
-    expect(allLog).toContain("Commit .yakcc/manifest.json");
+    expect(allLog).toContain("Commit .yakccrc.json, .yakcc/ so your team shares this setup");
+    expect(allLog).toContain(".yakcc/manifest.json lists the functions this project uses");
     expect(allLog).toContain("yakcc build");
     expect(allLog).not.toContain("Compose-by-reference");
+  });
+
+  // The working tree after init (#2346 item 3, steward 12-23 08:45): the summary names exactly
+  // what init wrote for the agent, and nothing of the project's own.
+  it("summary names the files init wrote for the agent as the ones to commit, and no others", async () => {
+    writeFileSync(join(tmpDir, "CLAUDE.md"), "# The project\n");
+    writeFileSync(join(tmpDir, "index.ts"), "export const x = 1;\n");
+    mkdirSync(join(tmpDir, ".github"), { recursive: true });
+    writeFileSync(join(tmpDir, ".github", "ci.yml"), "on: push\n");
+    const logger = new CollectingLogger();
+    const code = await init(
+      ["--target", tmpDir, "--local", "--no-seed", "--ide", "claude-code"],
+      logger,
+      { overrideHome: tmpDir },
+    );
+    expect(code).toBe(0);
+    const commit = logger.logLines.find((l) => l.startsWith("Commit "));
+    expect(commit).toBe(
+      "Commit .claude/settings.json, .mcp.json, .yakccrc.json, CLAUDE.md, .yakcc/ so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; `yakcc build` writes them into .yakcc/atoms/.",
+    );
+  });
+
+  it("the registry's write-ahead files are kept out of git by .yakcc/.gitignore", async () => {
+    const { YAKCC_GITIGNORE } = await import("./init.js");
+    const patterns = YAKCC_GITIGNORE.split("\n").filter((l) => l !== "" && !l.startsWith("#"));
+    const glob = (p: string) => new RegExp(`^${p.replace(/[.]/g, "\\.").replace(/\*/g, ".*")}$`);
+    for (const f of ["registry.sqlite", "registry.sqlite-shm", "registry.sqlite-wal"])
+      expect(patterns.some((p) => glob(p).test(f))).toBe(true);
+    expect(patterns.some((p) => glob(p).test("manifest.json"))).toBe(false);
   });
 
   // EC-CRD-T4: compound — manifest + .yakccrc.json + registry all in one init run

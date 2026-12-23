@@ -98,10 +98,10 @@
 //   ROLLBACK: revert the slice PR; yakcc init returns to offline-first default;
 //   no .yakccrc.json migration needed (change affects new init runs only).
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { PROJECT_MANIFEST_PATH, emptyManifest, serializeProjectManifest } from "@yakcc/compile";
 import { ARMS, ARM_SETTINGS, type ArmSettings, assignArm } from "@yakcc/contracts";
@@ -115,6 +115,50 @@ import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
  * machine's (the registry, its caches, what `yakcc build` materializes). `manifest.json` is not
  * listed: it is the project's.
  */
+/**
+ * The project's configuration files, as they stand: every file at the top of the project and in
+ * its top-level dot-directories (two levels down), but not `.git`, `.yakcc` or `node_modules`.
+ * Taken before and after `init`, the difference is what it wrote for an agent (#2346, steward
+ * 12-23 08:45: name what a team commits once). Each agent's installer writes different files
+ * (`.mcp.json`, `.claude/settings.json`, `.cursor/…`, `CLAUDE.md`, `.yakccrc.json`), so they are
+ * observed, not listed.
+ */
+export function configSnapshot(dir: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const skip = new Set([".git", ".yakcc", "node_modules"]);
+  const walk = (d: string, depth: number, top: boolean): void => {
+    let names: string[];
+    try {
+      names = readdirSync(d);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (top && skip.has(name)) continue;
+      const path = join(d, name);
+      let st: ReturnType<typeof statSync>;
+      try {
+        st = statSync(path);
+      } catch {
+        continue;
+      }
+      if (st.isFile()) out.set(relative(dir, path), `${st.size}:${st.mtimeMs}`);
+      else if (st.isDirectory() && depth > 0 && (!top || name.startsWith(".")))
+        walk(path, depth - 1, false);
+    }
+  };
+  walk(dir, 2, true);
+  return out;
+}
+
+/** The files written between two snapshots, sorted: new or changed. */
+export function writtenSince(before: Map<string, string>, after: Map<string, string>): string[] {
+  return [...after.entries()]
+    .filter(([k, v]) => before.get(k) !== v)
+    .map(([k]) => k.split("\\").join("/"))
+    .sort();
+}
+
 export const YAKCC_GITIGNORE = [
   "# Written by `yakcc init`: what here is this machine's. manifest.json is the project's; keep it.",
   "registry.sqlite*",
@@ -481,6 +525,8 @@ export async function init(
   const noSeed = parsed.values["no-seed"] === true;
   const seedFile = parsed.values["seed-file"];
   const ideRaw = parsed.values.ide;
+  // What the project's configuration looks like before init writes any of it.
+  const configBefore = configSnapshot(resolve(targetDir));
 
   // Determine mode (written to .yakccrc.json for forward-compat).
   // Priority: --airgapped > --peer (implies global) > --local > default (global/registry.yakcc.com).
@@ -1038,8 +1084,11 @@ export async function init(
         : "Mode: airgapped. Nothing is sent from this project and nothing is fetched.",
     );
   }
+  // What a team commits once, named from what this run wrote (#2346, steward 12-23 08:45): the
+  // agent's configuration and .yakcc/, whose .gitignore keeps this machine's files out.
+  const wrote = writtenSince(configBefore, configSnapshot(resolve(targetDir)));
   logger.log(
-    "Commit .yakcc/manifest.json: it lists the functions this project uses from yakcc, and `yakcc build` writes them into .yakcc/atoms/.",
+    `Commit ${[...wrote, ".yakcc/"].join(", ")} so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; \`yakcc build\` writes them into .yakcc/atoms/.`,
   );
   // `--roots`: the functions packages export, as the agent's lookup sees them. Without it the
   // search ranks every atom, and on the starter pack this question's answer is not on the first
