@@ -273,7 +273,9 @@ What works today:
   binding of its `require`), only the writes of those keys are kept (`exports.k = …`,
   `Object.defineProperty(exports, "k", …)`), with any write whose key is not known
   (`module.exports = …`) (#2128, ship gate `emit-exports-by-key`). A statement reading the module's
-  own `exports.k` (`module.exports = exports.default`) keeps the writes of `k`. Where the record
+  own `exports.k` (`module.exports = exports.default`, or a function's `exports.pattern`, in a
+  function of its own too: a function's captures are read as its uses inside read them) keeps the
+  writes of `k` and no others (#2348); its own writes by a constant key read nothing. Where the record
   names the binding the exports are (`exportsAlias`, Babel's `var o = { … }; exports.default = o;
   module.exports = exports.default`) and that statement has no effect, it is kept with only the
   keys read off the exports (ship gate `emit-babel-entry`). A re-export TypeScript and Babel

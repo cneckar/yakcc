@@ -4,7 +4,8 @@
 // `stringify`, which needs `validate.js`. Where the exports object is used any other way (a method
 // call passing it as `this`, the object passed whole), every write is kept: refused, not guessed.
 // An ES module's named import of a CommonJS module reads that key alone (B10's task files, rooted
-// at the task's own call).
+// at the task's own call). A function reading its own module's `exports.pattern`, in a function of
+// its own too, keeps that key's writes alone (#2348).
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -76,6 +77,31 @@ const SOURCES: Record<string, string> = {
     "}",
     "",
   ].join("\n"),
+  // TypeScript's output for `export const pattern` read in a function (iso8601-duration's `parse`).
+  "own.js": [
+    '"use strict";',
+    'Object.defineProperty(exports, "__esModule", { value: true });',
+    "exports.every = exports.fmt = exports.loud = exports.pattern = void 0;",
+    'const check_1 = require("./check");',
+    "exports.pattern = /^[a-z]+$/;",
+    "function loud(x) {",
+    "  if (!(0, check_1.ok)(x)) {",
+    '    throw new TypeError("not a string");',
+    "  }",
+    "  return x.toUpperCase();",
+    "}",
+    "exports.loud = loud;",
+    "function fmt(x) {",
+    "  const test = (y) => exports.pattern.test(y);",
+    '  return test(x) ? x : "?";',
+    "}",
+    "exports.fmt = fmt;",
+    "function every() {",
+    '  return Object.keys(exports).join(",");',
+    "}",
+    "exports.every = every;",
+    "",
+  ].join("\n"),
   // semver's and jsonwebtoken's index: one object of names and `require` calls, read by key.
   "agg.js": [
     '"use strict";',
@@ -132,6 +158,10 @@ async function closures(name: string) {
       ]),
       all: await collectClosure(registry, [
         await resolveGraphRoot(registry, `${name}/wrap.js#all`),
+      ]),
+      fmt: await collectClosure(registry, [await resolveGraphRoot(registry, `${name}/own.js#fmt`)]),
+      every: await collectClosure(registry, [
+        await resolveGraphRoot(registry, `${name}/own.js#every`),
       ]),
       proj,
       emitClosure,
@@ -234,5 +264,33 @@ describe("yakcc emit: exports read by constant keys (#2128)", () => {
     expect(kept(all)["check.js"]).toContain("ok");
     const am = await run<{ all: () => string }>(all, "all.ts");
     expect(am.all()).toBe("check,str,tag,version");
+  }, 900_000);
+
+  it("keeps, of a module's own exports a function reads by key, the writes of those keys (#2348)", async () => {
+    const { fmt, every, proj, emitClosure } = await closures("own");
+    const pkg = createRequire(join(proj, "own.js"))("./own.js") as {
+      fmt: (x: string) => string;
+      every: () => string;
+    };
+    const run = async <T>(c: typeof fmt, file: string): Promise<T> => {
+      const f = join(dir, file);
+      writeFileSync(f, String(emitClosure(c, "ts")[0]?.contents));
+      return (await import(pathToFileURL(f).href)) as T;
+    };
+
+    // `fmt` reads `exports.pattern`, in a function of its own: `loud` and `check.js` are left out.
+    const f = kept(fmt);
+    expect(f["own.js"]).toContain("fmt");
+    expect(f["own.js"]).not.toContain("loud");
+    expect(f["own.js"]).not.toContain("check_1");
+    expect(f["check.js"]).toBeUndefined();
+    const fm = await run<{ fmt: (x: string) => string }>(fmt, "fmt.ts");
+    for (const x of ["abc", "A1", ""]) expect(fm.fmt(x)).toBe(pkg.fmt(x));
+    expect(fm.fmt("abc")).toBe("abc");
+
+    // `Object.keys(exports)`: the exports read whole, every write is kept.
+    expect(kept(every)["own.js"]).toEqual(expect.arrayContaining(["loud", "check_1", "fmt"]));
+    const em = await run<{ every: () => string }>(every, "every.ts");
+    expect(em.every()).toBe(pkg.every());
   }, 900_000);
 });

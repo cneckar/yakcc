@@ -165,9 +165,35 @@ function memberKeysOfValue(
   value: string,
   /** Where given, the keys called as methods (`m.f(x)`), which the caller shows safe. */
   methods?: Set<string>,
+  /** A write by a constant key (`exports.k = …`) reads none of it: a module's own exports. */
+  writes = false,
 ): Set<string> | undefined {
   const keys = new Set<string>();
+  const add = (more: Set<string> | undefined): boolean => {
+    if (more === undefined) return false;
+    for (const k of more) keys.add(k);
+    return true;
+  };
   for (const { node, at } of uses.get(value) ?? []) {
+    // A function that captures it (#2348: TypeScript's `exports.pattern` read in a function): the
+    // capture is the function's parameter of that position, read as its uses inside read it.
+    if (node.kind === "op" && (node.label === "closure" || node.label === "function")) {
+      const p = node.closure?.nodes.find((q) => q.kind === "param-source" && q.label === `${at}`);
+      if (
+        node.closure === undefined ||
+        p === undefined ||
+        !add(memberKeysOfValue(usesOf(node.closure), p.outputs[0] as string, methods, writes))
+      )
+        return undefined;
+      continue;
+    }
+    const w = writes && node.kind === "op" && at === 0 ? MEMBER_WRITE.exec(node.label ?? "") : null;
+    if (w !== null) {
+      // The write's result is the object again (`exports.a = exports.b = void 0`).
+      if (!add(memberKeysOfValue(uses, node.outputs[0] as string, methods, writes)))
+        return undefined;
+      continue;
+    }
     const m = node.kind === "op" && at === 0 ? MEMBER_READ.exec(node.label ?? "") : null;
     if (m === null) return undefined;
     // `m.f(x)` calls `f` with `m` as `this` (the call's callee is the read itself; `(0, m.f)(x)`
@@ -196,6 +222,7 @@ function memberKeysOfName(
   /** An ES import's local, which may be linked: any name but the platform's. */
   imported = false,
   methods?: Set<string>,
+  writes = false,
 ): Set<string> | undefined {
   const keys = new Set<string>();
   const visit = (graph: DucGraph): boolean => {
@@ -209,7 +236,7 @@ function memberKeysOfName(
           : n.diamond.reason !== "free-identifier"
       )
         return false;
-      const k = memberKeysOfValue(uses, n.outputs[0] as string, methods);
+      const k = memberKeysOfValue(uses, n.outputs[0] as string, methods, writes);
       if (k === undefined) return false;
       for (const x of k) keys.add(x);
     }
@@ -2064,16 +2091,24 @@ export async function collectClosure(
     const readsExports = diamondsOf(impl.graph).some(
       (d) => d.spec === undefined && MODULE_OWN.has(d.symbol),
     );
-    // Nor does one that only writes them by constant keys (`exports.k = void 0`, #2128).
+    // Nor does one that only writes them by constant keys (`exports.k = void 0`, #2128), nor one
+    // that reads `exports` only by constant keys (a function's `exports.pattern`, #2348): the
+    // statements that write those keys are kept, below, and no others.
+    const ownKeys = readsExports
+      ? memberKeysOfName(impl.graph, "exports", false, undefined, true)
+      : undefined;
+    const readsModule = diamondsOf(impl.graph).some(
+      (d) => d.spec === undefined && d.symbol === "module",
+    );
     if (
       readsExports &&
       !(st.effect === "none" && st.writes.includes("module.exports")) &&
-      exportKeysWritten(impl.graph) === undefined
+      exportKeysWritten(impl.graph) === undefined &&
+      (ownKeys === undefined || readsModule)
     )
       state.exportsRead = true;
     // What it reads of the module's own exports by key (`module.exports = exports.default`): the
     // statements that write those keys are kept, as for a reader of the exports (#2128).
-    const ownKeys = readsExports ? memberKeysOfName(impl.graph, "exports") : undefined;
     if (ownKeys !== undefined) for (const k of ownKeys) state.ownKeys.add(k);
     await keepWrites(id, from);
   };
