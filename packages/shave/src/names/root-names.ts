@@ -83,9 +83,12 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * turns the module's import of that name into a hole (confbox's `detect-indent`). 22 (#2348): a root whose package
  * declares it with overloads is shaved with its implementation's signature, each parameter the union
  * of the overloads' and the return the union of theirs (`overloadUnion` in declared-types.ts), and its
- * contract records the overloads (`overloads`).
+ * contract records the overloads (`overloads`). 23 (#1309): an exported root's rendered name reads
+ * its package's declaration where its source says less: the declaration's JSDoc summary where the
+ * source has none, its parameter names, and its types where the source has none
+ * (declared-types.ts, withDeclaration).
  */
-export const NAMES_VERSION = 22;
+export const NAMES_VERSION = 23;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,

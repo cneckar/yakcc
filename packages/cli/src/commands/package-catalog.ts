@@ -10,6 +10,7 @@ import { relative, resolve } from "node:path";
 import type { DucImplementationRow, Registry, RootNameRow } from "@yakcc/registry";
 import {
   type RootName,
+  declaredDocs,
   declaredSignatures,
   iifeModule,
   moduleImplementations,
@@ -20,6 +21,7 @@ import {
   runsStrict,
   sloppyContextOf,
   umdFactoryModule,
+  withDeclaration,
 } from "@yakcc/shave";
 import { coveringAtom, packageName } from "./shave-dir.js";
 
@@ -138,6 +140,9 @@ export async function storePackageCatalog(
   const rootGraphs = new Map<string, string>();
   const rootRows = new Map<string, DucImplementationRow>();
   const declared = declaredSignatures(root, names);
+  // What each exported root's declaration says of it for a reader (#1309): its rendered name, which
+  // a session searches, reads it where the source says less.
+  const docs = declaredDocs(root, names);
   for (const impl of rootImplementations(
     names.filter((n) => n.value !== true).map((n) => ({ name: n, source: sourceOf(n) })),
     modules,
@@ -214,9 +219,15 @@ export async function storePackageCatalog(
       closureSize: n.closureSize,
       closureChars: n.closureChars,
       version: n.version,
-      // The name record, with the root's own contract (#2437) where it has a graph.
-      record: JSON.stringify(contractRecord(n, rootContracts.get(n.id) ?? block?.specHash)),
-      rendered: renderName(n),
+      // The name record, with the root's own contract (#2437) where it has a graph, and what its
+      // declaration says of it (#1309).
+      record: JSON.stringify(
+        contractRecord(
+          withDeclaration(n, declared.get(n.id), docs.get(n.id)),
+          rootContracts.get(n.id) ?? block?.specHash,
+        ),
+      ),
+      rendered: renderName(withDeclaration(n, declared.get(n.id), docs.get(n.id))),
       source: sourceOf(n),
     });
   }

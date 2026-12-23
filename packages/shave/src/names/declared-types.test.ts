@@ -7,12 +7,14 @@ import { validateSpecYak } from "@yakcc/contracts";
 import { describe, expect, it } from "vitest";
 import {
   type DeclaredSignature,
+  declaredDocs,
   declaredSignatures,
   overloadUnion,
   typedRootSource,
+  withDeclaration,
 } from "./declared-types.js";
 import { rootImplementations } from "./root-graphs.js";
-import { namePackage } from "./root-names.js";
+import { namePackage, renderName } from "./root-names.js";
 
 const sig = (
   params: [string | undefined, boolean?, boolean?][],
@@ -318,5 +320,51 @@ describe("a contract's overloads", () => {
     ).toThrow(/optional/);
     const two = [one, { inputs: [{ type: "number", rest: true }], output: "number" }];
     expect(validateSpecYak({ ...base, overloads: two }).overloads).toEqual(two);
+  });
+});
+
+describe("a root's name as its declaration describes it (#1309)", () => {
+  it("takes the declaration's JSDoc summary, parameter names and types where the source has none", () => {
+    const dir = pkg({
+      "index.js": 'export function format(e, t) { return String(e) + (t ? " bytes" : "B"); }\n',
+      "index.d.ts":
+        "/**\n * Formats the byte count to a human-readable size string.\n * @param bytes the count\n */\nexport declare function format(bytes: number, long?: boolean): string;\n",
+    });
+    const names = namePackage(dir, [join(dir, "index.js")], "p@1.0.0");
+    const n = names.find((x) => x.id === "index.js#format");
+    expect(n?.doc).toBeNull();
+    const docs = declaredDocs(dir, names);
+    expect(docs.get("index.js#format")).toEqual({
+      params: ["bytes", "long"],
+      doc: "Formats the byte count to a human-readable size string.",
+    });
+    const named = withDeclaration(
+      n as NonNullable<typeof n>,
+      declaredSignatures(dir, names).get("index.js#format"),
+      docs.get("index.js#format"),
+    );
+    expect(named.params).toEqual(["bytes", "long"]);
+    expect(named.types?.params[0]).toBe("number");
+    expect(named.types?.returns).toBe("string");
+    const rendered = renderName(named);
+    expect(rendered).toContain("format(bytes: number, long: ");
+    expect(rendered).toContain("\nFormats the byte count to a human-readable size string.");
+  });
+
+  it("keeps the source's own JSDoc and names where the declaration does not correspond", () => {
+    const dir = pkg({
+      "index.js": "/** Pads it. */\nexport function pad(s, n, c) { return s.padStart(n, c); }\n",
+      "index.d.ts":
+        "/** Other words. */\nexport declare function pad(s: string, n: number): string;\n",
+    });
+    const names = namePackage(dir, [join(dir, "index.js")], "p@1.0.0");
+    const n = names.find((x) => x.id === "index.js#pad") as (typeof names)[number];
+    const named = withDeclaration(
+      n,
+      declaredSignatures(dir, names).get(n.id),
+      declaredDocs(dir, names).get(n.id),
+    );
+    expect(named.doc).toBe(n.doc);
+    expect(named.params).toEqual(["s", "n", "c"]);
   });
 });
