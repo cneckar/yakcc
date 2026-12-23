@@ -3,9 +3,10 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
+    "predev": "node scripts/current-numbers.mjs",
     "dev": "astro dev",
+    "prebuild": "node scripts/generate-benchmark-svgs.mjs && node scripts/current-numbers.mjs",
     "build": "node scripts/sync-docs.mjs && astro build",
-    "prebuild": "node scripts/generate-benchmark-svgs.mjs",
     "preview": "astro preview"
   },
   "dependencies": {

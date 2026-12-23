@@ -36,6 +36,9 @@ goes 30 s without a byte is given up, with the reason and how to pass the file i
 
 ### What this release does, and does not do yet
 
+**Each claim this release makes, its bar and its latest result, misses included:**
+[yakcc.com/numbers](https://yakcc.com/numbers), generated from the measurements.
+
 **Works, and is gated** ([bench/ship-gate](bench/ship-gate/README.md)):
 `init` on macOS, Linux and Windows; lookup and fetch through MCP; shaving TypeScript and
 JavaScript; emitting a root as one TypeScript module with its provenance; mirroring the public

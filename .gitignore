@@ -53,3 +53,6 @@ packages/*/src/**/*.js.map
 tmp/B5-coherence/transcripts/
 tmp/B5-coherence/arm-mapping.json
 nightly-logs/
+
+# Generated at build time by website/scripts/current-numbers.mjs (#2346).
+website/src/data/numbers.json
