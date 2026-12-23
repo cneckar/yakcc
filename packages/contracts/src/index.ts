@@ -306,6 +306,8 @@ export type {
 // Spend per session and the ratio of totals (#2457): one code path for session.end, the collector and the lab.
 export {
   CACHE_MULTIPLIERS,
+  LONG_CONTEXT_RATES,
+  LONG_CONTEXT_TOKENS,
   MODEL_PRICES,
   codeLines,
   modelUsageDollars,
