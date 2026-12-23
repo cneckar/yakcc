@@ -186,6 +186,43 @@ describe("pinned asset", () => {
     await reg.close();
   });
 
+  // A host that stops answering is given up, not waited on (#1667, 12-23): before the response,
+  // and in the middle of the body.
+  const neverAnswers = (): typeof fetch =>
+    ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      })) as unknown as typeof fetch;
+  const stopsAfterOneChunk = (): typeof fetch =>
+    (async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(bytes().subarray(0, 64));
+          },
+        }),
+      )) as unknown as typeof fetch;
+
+  it("a host that never answers is given up after the stall bound, with the reason", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    const t0 = Date.now();
+    await expect(downloadSeedAsset(assetFor(), cache, neverAnswers(), 200)).rejects.toThrow(
+      /no data from https:\/\/example\.invalid\/yakcc\.registry\.sqlite\.br for 0 s; gave up/,
+    );
+    expect(Date.now() - t0).toBeLessThan(5_000);
+    expect(existsSync(cache) ? readdirSync(cache) : []).toEqual([]);
+  });
+
+  it("a body that stops arriving is given up after the stall bound, and leaves nothing", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    const t0 = Date.now();
+    await expect(downloadSeedAsset(assetFor(), cache, stopsAfterOneChunk(), 200)).rejects.toThrow(
+      /gave up/,
+    );
+    expect(Date.now() - t0).toBeLessThan(5_000);
+    expect(existsSync(cache) ? readdirSync(cache) : []).toEqual([]);
+  });
+
   it("an HTTP error fails loud and leaves nothing in the cache", async () => {
     const cache = mkdtempSync(join(dir, "cache-"));
     await expect(

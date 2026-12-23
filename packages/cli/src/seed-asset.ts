@@ -133,13 +133,23 @@ export function cachedSeedAsset(
 }
 
 /**
+ * How long the download may go without a byte, from the request on, before it is given up
+ * (#1667, 12-23): with none, a host that stopped answering held `init` until undici's own
+ * timeouts (five minutes for the headers, five more for each stalled read). A slow link that keeps
+ * sending is not cut off; only silence is.
+ */
+export const SEED_STALL_MS = 30_000;
+
+/**
  * Download an asset, decompress it and verify both sha256s, into the cache directory. Returns the
- * registry's path. Throws, leaving nothing behind, when the download fails or a hash differs.
+ * registry's path. Throws, leaving nothing behind, when the download fails, goes `stallMs` without
+ * a byte, or a hash differs.
  */
 export async function downloadSeedAsset(
   asset: SeedAsset = SEED_ASSET,
   cacheDir = seedCacheDir(),
   fetchImpl: typeof fetch = fetch,
+  stallMs: number = SEED_STALL_MS,
 ): Promise<string> {
   if (asset.sqliteSha256 === "" || asset.compressedSha256 === "") {
     throw new Error("no seed asset is pinned in this build of yakcc");
@@ -149,18 +159,43 @@ export async function downloadSeedAsset(
   const tmp = `${out}.part-${process.pid}`;
   const compressed = createHash("sha256");
   const decompressed = createHash("sha256");
+  // Armed at the request and again at each chunk; when it fires, the request (or the body being
+  // read) is aborted with the reason.
+  const stall = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () =>
+        stall.abort(
+          new Error(`no data from ${asset.url} for ${Math.round(stallMs / 1000)} s; gave up`),
+        ),
+      stallMs,
+    );
+  };
   try {
-    const res = await fetchImpl(asset.url);
+    arm();
+    const res = await fetchImpl(asset.url, { signal: stall.signal });
     if (!res.ok || res.body === null) {
       throw new Error(`GET ${asset.url}: HTTP ${res.status}`);
     }
+    arm();
+    const alive = new Transform({
+      transform(chunk: Buffer, _enc, done) {
+        arm();
+        done(null, chunk);
+      },
+    });
     await pipeline(
       Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]),
+      alive,
       hashing(compressed),
       createBrotliDecompress(),
       hashing(decompressed),
       createWriteStream(tmp),
+      { signal: stall.signal },
     );
+    clearTimeout(timer);
     const gotCompressed = compressed.digest("hex");
     const gotSqlite = decompressed.digest("hex");
     if (gotCompressed !== asset.compressedSha256 || gotSqlite !== asset.sqliteSha256) {
@@ -172,6 +207,9 @@ export async function downloadSeedAsset(
     return out;
   } catch (err) {
     rmSync(tmp, { force: true });
-    throw err;
+    // An abort surfaces as the stall's reason (fetch) or an AbortError wrapping it (pipeline).
+    throw stall.signal.aborted && stall.signal.reason instanceof Error ? stall.signal.reason : err;
+  } finally {
+    clearTimeout(timer);
   }
 }

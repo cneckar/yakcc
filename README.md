@@ -31,7 +31,8 @@ By default, atoms your project stores are sent to the public commons, dedicated 
 domain, along with hook telemetry (hashes, scores and counts, never source or prompt text).
 About one session in ten runs without yakcc, to measure what it saves.
 `yakcc init --local` sends nothing, and has no such sessions. `yakcc init --airgapped` also fetches nothing, so it takes the
-seed from `--seed-file`; once `init` is done, the agent's lookups need no network.
+seed from `--seed-file`; once `init` is done, the agent's lookups need no network. A download of the seed that
+goes 30 s without a byte is given up, with the reason and how to pass the file instead.
 
 ### What this release does, and does not do yet
 
