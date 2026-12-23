@@ -24,7 +24,7 @@
  *   Both tools follow DEC-MCP-ERROR-AS-CONTENT-004: errors come back as content, never thrown.
  */
 
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
@@ -1673,6 +1673,8 @@ export async function recallByFit(
   budgetMs: number = FIT_RECALL_MS,
   /** Retrieval rank by id, from a deeper search than the hits (#2347); unranked roots last. */
   rankOf?: ReadonlyMap<string, number>,
+  /** The pack-first arm (#2346 19:15): roots this says are the project's own come after the rest. */
+  isOwn?: (entry: ModuleEntry) => boolean,
 ): Promise<{
   runs: Map<string, ExampleRun>;
   hits: ModuleHit[];
@@ -1680,6 +1682,8 @@ export async function recallByFit(
   ran: number;
   fitting: number;
   ms: number;
+  /** Roots the budget ended before checking (reported; it changes no decision). */
+  unchecked: number;
 }> {
   const start = Date.now();
   const seen = new Set<string>();
@@ -1694,6 +1698,7 @@ export async function recallByFit(
     .filter((e) => !seen.has(e.id))
     .sort(
       (x, y) =>
+        (isOwn === undefined ? 0 : Number(isOwn(x)) - Number(isOwn(y))) ||
         (rankOf?.get(x.id) ?? Number.MAX_SAFE_INTEGER) -
           (rankOf?.get(y.id) ?? Number.MAX_SAFE_INTEGER) ||
         x.closure.length - y.closure.length ||
@@ -1705,8 +1710,12 @@ export async function recallByFit(
   let ran = 0;
   let fitting = 0;
   let nearMisses = 0;
-  for (const e of order) {
-    if (Date.now() - start >= budgetMs) break;
+  let unchecked = 0;
+  for (const [n, e] of order.entries()) {
+    if (Date.now() - start >= budgetMs) {
+      unchecked = order.length - n;
+      break;
+    }
     const source = index.sources[e.closure[0] as string];
     if (source === undefined) continue;
     const read = await rootSignature(source, e.name).catch(() => null);
@@ -1734,7 +1743,33 @@ export async function recallByFit(
       found.push({ entry: e, score: 0, channels: [], otherBuilds: [] });
     }
   }
-  return { runs, hits: found, ids, ran, fitting, ms: Date.now() - start };
+  return { runs, hits: found, ids, ran, fitting, ms: Date.now() - start, unchecked };
+}
+
+/**
+ * Whether an entry is the project's own code (#2346, the pack-first arm): its package has no
+ * version, or its name is the name in the package.json of the directory the server runs in. The
+ * same rule as the gate's ownCardsFree (hooks-base isOwnPackage), read once per call.
+ */
+export function ownEntryTest(
+  cwd: string = process.cwd(),
+): (entry: { readonly pkg: string }) => boolean {
+  let own: string | undefined;
+  try {
+    const name = (
+      JSON.parse(readFileSync(joinPath(cwd, "package.json"), "utf8")) as {
+        name?: unknown;
+      }
+    ).name;
+    if (typeof name === "string") own = name;
+  } catch {
+    own = undefined;
+  }
+  return (entry) => {
+    const at = entry.pkg.lastIndexOf("@");
+    if (at <= 0) return true;
+    return entry.pkg.slice(0, at) === own;
+  };
 }
 
 /** The ask for parts (#2023): the parts the need reads as, when it reads as several. */
@@ -1783,11 +1818,14 @@ export function makeFindModulesTool(
     readonly asks?: boolean;
     readonly checkClaims?: boolean;
     readonly showOutputs?: boolean;
+    /** The pack-first arm (#2346 19:15); `yakcc_lookup` only runs on a budget, so only it differs. */
+    readonly packFirst?: boolean;
   } = {},
 ): ToolModule {
   const asks = opts.asks ?? projectArm().settings.asks;
   const checkClaims = opts.checkClaims ?? projectArm().settings.checkClaims;
   const showOutputs = opts.showOutputs ?? projectArm().settings.showOutputs;
+  const packFirst = opts.packFirst ?? projectArm().settings.packFirst;
   const tool: ToolModule = {
     name: "yakcc_find_modules",
     description:
@@ -2104,7 +2142,12 @@ export function makeFindModulesTool(
               clearTimeout(timer);
             }
           };
-          for (const h of hits) runs.set(h.entry.id, await inTime(h.entry));
+          const isOwn = packFirst ? ownEntryTest() : undefined;
+          const runOrder =
+            isOwn === undefined
+              ? hits
+              : [...hits].sort((x, y) => Number(isOwn(x.entry)) - Number(isOwn(y.entry)));
+          for (const h of runOrder) runs.set(h.entry.id, await inTime(h.entry));
           // Recall by fit (#2024): past the prose, every root whose parameters fit the examples'
           // arguments, the smallest closures first, for FIT_RECALL_MS. What reproduces the examples
           // joins the candidates whatever its card says; what does not is not shown.
@@ -2121,6 +2164,7 @@ export function makeFindModulesTool(
                 inner: true,
               }).map((h, i) => [h.entry.id, i]),
             ),
+            isOwn,
           );
           for (const [id, r] of fit.runs) runs.set(id, r);
           hits.push(...fit.hits);
