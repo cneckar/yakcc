@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 
 /**
@@ -95,7 +96,7 @@ const hook = defineConfig({
         build.onResolve({ filter: /^ts-morph$/ }, (args) =>
           args.importer.endsWith("lazy-ts-morph.ts")
             ? undefined
-            : { path: new URL("./src/lazy-ts-morph.ts", import.meta.url).pathname },
+            : { path: fileURLToPath(new URL("./src/lazy-ts-morph.ts", import.meta.url)) },
         );
       },
     },

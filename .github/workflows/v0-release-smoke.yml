@@ -175,8 +175,12 @@ jobs:
       - name: Bundle @yakcc/cli as it is published
         # #1653: the packed package must work out of the box. The corpus is the committed
         # bootstrap/yakcc.registry.sqlite; the full publish build would reshave it first.
+        # bash on every system: on Windows the default shell, PowerShell, goes on past a failed
+        # command, and a failed tsup went unseen (#2539).
         working-directory: packages/cli
+        shell: bash
         run: |
+          set -e
           npx tsup
           node scripts/copy-seed-blocks.mjs
           node scripts/sync-publish-assets.mjs
