@@ -144,5 +144,6 @@
   "build-native-shaved": 2,
   "build-native-shaved-stack": 2,
   "build-native-shaved-libc": 2,
-  "uninstall-clean": 1
+  "uninstall-clean": 1,
+  "leave-byte-identical": 60
 }

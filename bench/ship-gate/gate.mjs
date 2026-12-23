@@ -8667,6 +8667,66 @@ const STEPS = [
       };
     },
   },
+  {
+    id: "leave-byte-identical",
+    part: 2,
+    issue: 2346,
+    needs: ["install"],
+    what: "In a git project that already has its own CLAUDE.md, .claude/settings.json and .mcp.json, `init` then `uninstall --purge` leaves every file byte for byte as it was and `git status` as it was before `init`",
+    async run() {
+      // Leaving (the steward's 16:10 queue item 1, #1667 12-23). Uninstall removes yakcc's part of
+      // a file by meaning; without init's record of the originals it wrote the user's own content
+      // back re-indented, with a final newline added. Each file here is in a layout yakcc would not write.
+      const dir = join(scratch, "leave");
+      const h = join(scratch, "leave-home");
+      mkdirSync(join(dir, ".claude"), { recursive: true });
+      mkdirSync(h, { recursive: true });
+      const env = { ...ENV, HOME: h, USERPROFILE: h, XDG_CACHE_HOME: join(h, ".cache") };
+      writeFileSync(join(dir, "package.json"), '{"name":"leaver","version":"1.0.0"}');
+      writeFileSync(join(dir, "CLAUDE.md"), "# Project\n\nUse tabs.");
+      writeFileSync(
+        join(dir, ".claude", "settings.json"),
+        '{ "permissions": { "allow": ["Bash(npm test)"] },\n  "hooks": { "PostToolUse": [ { "matcher": "Edit", "hooks": [ { "type": "command", "command": "npx prettier --write" } ] } ] } }\n',
+      );
+      writeFileSync(join(dir, ".mcp.json"), '{"mcpServers":{"other":{"command":"other-mcp"}}}');
+      writeFileSync(join(dir, ".gitignore"), "node_modules/\n");
+      const git = (args) => run("git", args, { cwd: dir, env });
+      git(["init", "-q"]);
+      git(["add", "-A"]);
+      git(["-c", "user.email=gate@yakcc", "-c", "user.name=gate", "commit", "-qm", "before"]);
+      const state = () => {
+        const files = tree(dir);
+        const sums = files.map(
+          (f) =>
+            `${f} ${createHash("sha256")
+              .update(readFileSync(join(dir, f)))
+              .digest("hex")}`,
+        );
+        return { sums, status: git(["status", "--porcelain", "--ignored"]).out };
+      };
+      const before = state();
+      const i = run(bin(), ["init", "--ide", "claude-code"], { cwd: dir, env, timeout: 600_000 });
+      const changed = git(["status", "--porcelain"]).out.trim().split("\n").length;
+      const u = run(bin(), ["uninstall", "--purge"], { cwd: dir, env, timeout: 120_000 });
+      const after = state();
+      const differ = [
+        ...before.sums.filter((x) => !after.sums.includes(x)).map((x) => `was ${x.split(" ")[0]}`),
+        ...after.sums.filter((x) => !before.sums.includes(x)).map((x) => `now ${x.split(" ")[0]}`),
+      ];
+      const sameStatus = before.status === after.status;
+      return {
+        ok: i.code === 0 && u.code === 0 && changed >= 3 && differ.length === 0 && sameStatus,
+        detail:
+          i.code !== 0
+            ? `init: ${tail(i.out)}`
+            : u.code !== 0
+              ? `uninstall: ${tail(u.out)}`
+              : differ.length > 0 || !sameStatus
+                ? `not as before: ${differ.join(", ")}${sameStatus ? "" : `; git status: ${after.status.trim()}`}`
+                : `${before.sums.length} files byte-identical and git status as before, after init changed ${changed} paths`,
+      };
+    },
+  },
 ];
 
 // ---------------------------------------------------------------------------
