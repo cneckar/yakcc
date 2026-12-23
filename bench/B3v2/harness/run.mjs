@@ -222,6 +222,8 @@ function readStream(text, marks = []) {
   return {
     requests,
     yakccTrace,
+    // Claude Code transcript name: scripts/spend-report.mjs --transcripts prices the row from it.
+    sessionId: result?.session_id ?? init?.session_id ?? null,
     status: result?.subtype ?? "no-result",
     dollars: result?.total_cost_usd ?? null,
     turns: result?.num_turns ?? null,
