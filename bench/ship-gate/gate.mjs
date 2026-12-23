@@ -1851,6 +1851,87 @@ const STEPS = [
     },
   },
   {
+    id: "lookup-large-project",
+    part: 2,
+    issue: 2346,
+    needs: ["init"],
+    what: "In a project of 3,000 of its own roots, each a candidate the examples fit and none reproducing them, a lookup with examples answers within its 3.5 s budget plus 1 s: the first call in a new server and five warm",
+    // The steward, #2346 12-23 19:15: cost run A's lookups answered at 5.2-5.9 s on a 3.5 s budget
+    // (the search and the first loads outside it), and the project's own roots filled the run. The
+    // index is generated (YAKCC_MODULE_INDEX, as a project's catalog reads): every root takes two
+    // numbers and loops long enough that running them all does not fit, so each is run on the
+    // examples and fails them, and the budget, not the candidates, ends the call.
+    async run() {
+      const entry = lookupEntry();
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const cache = join(project, ".yakcc", "module-index.cache.json");
+      const model = existsSync(cache)
+        ? JSON.parse(readFileSync(cache, "utf8")).model
+        : "Xenova/bge-small-en-v1.5";
+      const N = 3000;
+      const DIM = 384;
+      let seed = 7;
+      const rand = () => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return seed / 2147483648 - 0.5;
+      };
+      const entries = [];
+      const vectors = [];
+      const sources = {};
+      for (let i = 0; i < N; i++) {
+        const id = `own-project/src/part${Math.floor(i / 100)}.ts#score${i}`;
+        entries.push({
+          id,
+          pkg: "own-project",
+          sourceFile: `src/part${Math.floor(i / 100)}.ts`,
+          name: `score${i}`,
+          text: `own-project › score${i}(a: number, b: number) → number [entry]\nScore two numbers for part ${i % 37} of the layout.\nno host APIs`,
+          closureTokens: 60,
+          closure: [id],
+        });
+        const v = Array.from({ length: DIM }, rand);
+        const norm = Math.hypot(...v);
+        vectors.push(v.map((x) => x / norm));
+        sources[id] =
+          `function score${i}(a: number, b: number): number { let s = ${i}; for (let k = 0; k < ${(1 + (i % 40)) * 50_000}; k++) s += a * k - b; return s; }`;
+      }
+      const indexFile = join(scratch, "large-project-index.json");
+      writeFileSync(indexFile, JSON.stringify({ version: 1, model, entries, vectors, sources }));
+      const big = { ...entry, env: { ...entry.env, YAKCC_MODULE_INDEX: indexFile } };
+      const ask = {
+        need: "combine two layout numbers into one score",
+        examples: [
+          { args: [2, 3], returns: -1 },
+          { args: [10, 4], returns: 6 },
+        ],
+      };
+      const BAR = 3_500 + 1_000;
+      const { times, first } = await mcpSession(big, async (request) => {
+        const times = [];
+        let first = "";
+        for (let i = 0; i < 6; i++) {
+          const t = performance.now();
+          const r = await request("tools/call", { name: "yakcc_lookup", arguments: ask }, 300_000);
+          times.push(performance.now() - t);
+          if (r.error || r.result?.isError)
+            throw new Error(`yakcc_lookup: ${JSON.stringify(r.error ?? r.result).slice(0, 200)}`);
+          if (i === 0) first = String(r.result?.content?.[0]?.text ?? "").split("\n")[0];
+        }
+        return { times, first };
+      });
+      const worst = Math.max(...times);
+      return {
+        ok: worst <= BAR,
+        detail: `first ${(times[0] / 1000).toFixed(2)} s, warm ${times
+          .slice(1)
+          .map((t) => (t / 1000).toFixed(2))
+          .join(
+            ", ",
+          )} s (bar ${BAR / 1000} s, ${N} own roots); first answer: ${first.slice(0, 120)}`,
+      };
+    },
+  },
+  {
     id: "lookup-latency",
     part: 2,
     issue: 2346,

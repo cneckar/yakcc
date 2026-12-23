@@ -13,6 +13,7 @@
   "mcp-starts": 2,
   "first-lookup": 21,
   "lookup-latency": 187,
+  "lookup-large-project": 40,
   "lookup-decides": 5,
   "lookup-decides-file": 7,
   "readme-examples": 9,
