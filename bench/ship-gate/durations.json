@@ -82,6 +82,7 @@
   "finding-graph-flow": 6,
   "mcp-resolve": 1,
   "holdout": 4,
+  "session-spend": 2,
   "commons-wanted": 6,
   "module-licence": 3,
   "find-c-module": 16,

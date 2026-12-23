@@ -81,6 +81,7 @@
     "mcp-resolve": "pass",
     "funnel-events": "pass",
     "holdout": "pass",
+    "session-spend": "pass",
     "commons-wanted": "pass",
     "module-licence": "pass",
     "find-c-module": "pass",

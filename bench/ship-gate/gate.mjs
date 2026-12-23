@@ -5229,6 +5229,142 @@ const STEPS = [
     },
   },
   {
+    id: "session-spend",
+    part: 2,
+    issue: 2457,
+    needs: ["install"],
+    what: "At the end of a session, `yakcc hook-end` records what it spent and did from the client's transcript: tokens by kind (a repeated line counted once), model, requests, tool calls, seconds, lines written and files touched; with Claude Code's own running total in the record, its tokens and cost are the ones recorded; no prompt text, path or code",
+    async run() {
+      // #2457 point 7: the fields lane:reuse added in #2465, through the packed CLI. The fixture
+      // is Claude Code's transcript shape: assistant lines with message.id and usage, and in the
+      // second session a cost-state line (its total also counts retried requests).
+      const dir = join(scratch, "spend");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+      const at = (s) => new Date(Date.UTC(2026, 11, 23, 9, 0, s)).toISOString();
+      const secret = ["SECRET-PROMPT-TEXT", "/secret/path/a.ts", "const answer"];
+      const first = {
+        type: "assistant",
+        timestamp: at(10),
+        message: {
+          id: "msg_1",
+          model: "fixture-model",
+          usage: {
+            input_tokens: 100,
+            cache_read_input_tokens: 1000,
+            cache_creation_input_tokens: 200,
+            cache_creation: { ephemeral_1h_input_tokens: 50 },
+            output_tokens: 40,
+          },
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_1",
+              name: "Write",
+              input: {
+                file_path: secret[1],
+                content: `${secret[2]} = 42;\nexport default answer;\n// a comment\n`,
+              },
+            },
+          ],
+        },
+      };
+      const lines = [
+        { type: "user", timestamp: at(0), message: { role: "user", content: secret[0] } },
+        first,
+        first, // Claude Code writes a message once per content block: counted once.
+        {
+          type: "assistant",
+          timestamp: at(90),
+          message: {
+            id: "msg_2",
+            model: "fixture-model",
+            usage: { input_tokens: 10, output_tokens: 5 },
+            content: [{ type: "text", text: "done" }],
+          },
+        },
+      ];
+      const session = (name, extra) => {
+        const tele = join(dir, `telemetry-${name}`);
+        const transcript = join(dir, `${name}.jsonl`);
+        writeFileSync(transcript, [...lines, ...extra].map((l) => JSON.stringify(l)).join("\n"));
+        const ended = yakcc(["hook-end"], {
+          cwd: dir,
+          env: { YAKCC_TELEMETRY_DIR: tele },
+          input: JSON.stringify({
+            session_id: `spend-${name}`,
+            transcript_path: transcript,
+            cwd: dir,
+          }),
+        });
+        const funnel = join(tele, "funnel");
+        const text = (existsSync(funnel) ? readdirSync(funnel) : [])
+          .map((f) => readFileSync(join(funnel, f), "utf8"))
+          .join("\n");
+        const end = text
+          .split("\n")
+          .filter(Boolean)
+          .flatMap((l) => JSON.parse(l).events ?? [])
+          .find((e) => e.kind === "session.end");
+        return { code: ended.code, end, text };
+      };
+      const want = (got, expected) =>
+        Object.entries(expected)
+          .filter(([k, v]) => got?.[k] !== v)
+          .map(([k, v]) => `${k} ${got?.[k]} (want ${v})`);
+      const plain = session("messages", []);
+      const own = session("cost-state", [
+        {
+          type: "cost-state",
+          timestamp: at(91),
+          totalCostUSD: 0.42,
+          modelUsage: {
+            "fixture-model": {
+              inputTokens: 500,
+              cacheReadInputTokens: 3000,
+              cacheCreationInputTokens: 400,
+              outputTokens: 60,
+            },
+          },
+        },
+      ]);
+      const problems = [
+        plain.code !== 0 && `hook-end exited ${plain.code}`,
+        own.code !== 0 && `hook-end exited ${own.code} (cost-state)`,
+        ...want(plain.end, {
+          usageKnown: true,
+          inputTokens: 110,
+          cacheReadTokens: 1000,
+          cacheWriteTokens: 200,
+          cacheWrite1hTokens: 50,
+          outputTokens: 45,
+          model: "fixture-model",
+          requests: 2,
+          toolCalls: 1,
+          seconds: 90,
+          linesWritten: 2,
+          filesTouched: 1,
+        }),
+        ...want(own.end, {
+          inputTokens: 500,
+          cacheReadTokens: 3000,
+          cacheWriteTokens: 400,
+          outputTokens: 60,
+          clientCost: 0.42,
+        }).map((p) => `cost-state: ${p}`),
+        ...secret
+          .filter((x) => plain.text.includes(x) || own.text.includes(x))
+          .map((x) => `recorded ${x}`),
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : "session.end: 110 in, 1,000 cache read, 200 cache written (50 for an hour), 45 out, 2 requests, 1 tool call, 90 s, 2 lines in 1 file; from Claude Code's total: 500 in, 60 out, $0.42; no prompt, path or code recorded",
+      };
+    },
+  },
+  {
     id: "commons-wanted",
     part: 2,
     issue: 2033,
