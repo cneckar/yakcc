@@ -226,10 +226,15 @@ const row = (r) => rows.push(r);
   else {
     const l = stepRow(gate, "lookup-latency");
     const f = stepRow(gate, "first-lookup");
+    // Reported beside the criterion, not part of it (#2346, steward 12-23 19:15 and 20:40): a lookup
+    // in a project of 3,000 of its own roots, within its 3.5 s budget plus 1 s.
+    const big = gate.steps.has("lookup-large-project")
+      ? stepRow(gate, "lookup-large-project")
+      : undefined;
     row({
       ...base,
       state: l.pass && f.pass ? "met" : "not met",
-      result: `${l.text}. First lookup: ${f.text}.`,
+      result: `${l.text}. First lookup: ${f.text}.${big ? ` In a project of 3,000 of its own roots: ${big.text}.` : ""}`,
       date: day(gate.run.created_at),
       source: gateSource,
     });
