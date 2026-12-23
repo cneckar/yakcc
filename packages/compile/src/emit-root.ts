@@ -20,7 +20,9 @@ import {
   type ModuleRead,
   type StaticDef,
   declaredNamesOf,
+  isEmitterValueName,
   isLeafFunction,
+  isSourceName,
   knownHelper,
   liftAtom,
   requireSpecifiers,
@@ -775,6 +777,28 @@ function graphOf(impl: DucImplementationRow): DucGraph {
 }
 
 /** The contract's input and output types, as the emitters annotate them. */
+/**
+ * A contract's `names` (DEC-CONTRACT-SOURCE-NAMES-001): each emitter value name to the source's
+ * name for it. Only a pair that is an emitter value name and a name the source can be written by
+ * is kept; a contract that holds none, or none such, gives none.
+ */
+export function contractNamesOf(
+  bytes: Uint8Array | null,
+): Readonly<Record<string, string>> | undefined {
+  if (bytes === null) return undefined;
+  let names: unknown;
+  try {
+    names = (JSON.parse(new TextDecoder().decode(bytes)) as { names?: unknown }).names;
+  } catch {
+    return undefined;
+  }
+  if (names === null || typeof names !== "object" || Array.isArray(names)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(names))
+    if (typeof v === "string" && isEmitterValueName(k) && isSourceName(v)) out[k] = v;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
   if (bytes === null) return undefined;
   try {
@@ -2593,12 +2617,18 @@ export async function collectClosure(
   // The modules stored as their statements, each one atom of the statements it keeps (#1958).
   for (const [id, state] of splits) {
     const mod = (await recordsOf()).split.get(id) as SplitModule;
-    const parts: ModulePart[] = [...state.kept]
-      .sort(([a], [b]) => a - b)
-      .map(([i, impl]) => {
-        const st = mod.statements[i] as SplitModule["statements"][number];
-        return { kind: st.kind, declares: st.declares, graph: impl.graph };
+    const parts: ModulePart[] = [];
+    for (const [i, impl] of [...state.kept].sort(([a], [b]) => a - b)) {
+      const st = mod.statements[i] as SplitModule["statements"][number];
+      // Its contract's names, for the emitter to write (DEC-CONTRACT-SOURCE-NAMES-001).
+      const names = contractNamesOf(await registry.getDucContract(impl.row.specHash));
+      parts.push({
+        kind: st.kind,
+        declares: st.declares,
+        graph: impl.graph,
+        ...(names !== undefined ? { names } : {}),
       });
+    }
     const declared = parts.flatMap((p) => p.declares);
     // Its ES exports of bindings it keeps: one of a binding left out is read by nothing (#2128).
     const esm =
@@ -2653,6 +2683,13 @@ export async function collectClosure(
     options.onHoles(holes);
   }
   esmCycles(atoms);
+  // Each atom's contract's names (DEC-CONTRACT-SOURCE-NAMES-001), for the emitter to write; a
+  // module of its own stored as its statements has them on its parts.
+  for (const [i, a] of atoms.entries()) {
+    if (a.parts !== undefined || a.specHash === undefined || a.names !== undefined) continue;
+    const names = contractNamesOf(await registry.getDucContract(a.specHash));
+    if (names !== undefined) atoms[i] = { ...a, names };
+  }
   const statics = atoms.some((a) =>
     (a.parts?.map((p) => p.graph) ?? [a.graph]).some((g) => staticKeys(g).length > 0),
   )

@@ -56,6 +56,18 @@ named, and the roots are linked under the named contracts. The unlinked lift is 
 linking pass, so a root is lifted once; the second canonicalization is the cost (3.4 s to 4.4 s
 for the 105).
 
+## How the emitter gets them
+
+`collectClosure` gives each atom of a closure its contract's `names` (`ClosureAtom.names`), and each
+statement of a module stored as its statements its own contract's (`ModulePart.names`): every
+function in it, inner functions and class members included, keyed as the emitter names the values
+(`$n4_v0` for a method's parameter). A pair that is not an emitter value name and a source name is
+dropped. Writing them is the emitter's. The bytes stay a function of the root: each part's contract
+hash is in its module's record, which is content-addressed, and the root reaches it by links to
+contract hashes, which cover `names` (lane:core, #1667 12-23 06:20, in place of widening the root's
+contract). Measured on `diff@9.0.0`'s `diffWordsWithSpace` closure (3 modules, 50 statements): the
+statements' own contracts name 39 of 39 top-level parameters and 78 of 89 inside them.
+
 ## Cost
 
 - Every root with names gets a new contract hash. A root that links another root (or itself) gets
