@@ -11,8 +11,8 @@
  * - everything the statement evaluates before the use is a literal or a name nothing assigns, so
  *   the value's own evaluation cannot change it, nor can it change the value;
  * - a member read is not written as a callee (that would pass it as `this`), and a function or
- *   class is written only as a call's argument (anywhere else it would take a name from where it
- *   is written).
+ *   class only where it takes no name from where it is written: a call's argument or callee, a
+ *   return, an array's element, an operand of `?:`, `||`, `&&` or `??`, a member's new value.
  *
  * Written so, the text lifts to the same graph: the value is the same expression at the same
  * point of evaluation. Names the emitter chose for the remaining values are left as they are.
@@ -215,11 +215,13 @@ function replacement(ref: Node, e: Node): string | undefined {
   const asArgument =
     (Node.isCallExpression(parent) || Node.isNewExpression(parent)) &&
     (parent.getArguments() as Node[]).includes(ref);
-  // Where a function is not named by where it is written: an argument, a return, an array's
-  // element, an arm of `?:`, `||`, `&&` or `??`, the value assigned to a member (`o.p = ..`; a
-  // name, `x = ..`, names it).
+  // Where a function is not named by where it is written: an argument, a call's callee (`(() =>
+  // ..)()`), a return, an array's element, an arm of `?:`, `||`, `&&` or `??`, the value assigned
+  // to a member (`o.p = ..`; a name, `x = ..`, names it).
+  const calledHere = Node.isCallExpression(parent) && parent.getExpression() === ref;
   const unnamed =
     asArgument ||
+    calledHere ||
     (Node.isReturnStatement(parent) && parent.getExpression() === ref) ||
     Node.isArrayLiteralExpression(parent) ||
     Node.isConditionalExpression(parent) ||
@@ -235,7 +237,7 @@ function replacement(ref: Node, e: Node): string | undefined {
       isMemberRead(parent.getLeft()));
   // There `(0, (x) => ..)` is `(x) => ..`.
   const fn = unnamed ? anonymousFunction(e) : undefined;
-  if (fn !== undefined) return fn.getText();
+  if (fn !== undefined) return calledHere ? `(${fn.getText()})` : fn.getText();
   if (isFunctionValue(e) && !asArgument) return undefined;
   // A shorthand property `{ $v3 }` names its key by the value's name.
   if (Node.isShorthandPropertyAssignment(parent)) return undefined;
