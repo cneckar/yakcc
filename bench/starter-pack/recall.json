@@ -1,0 +1,1438 @@
+{
+ "summary": {
+  "roots": 104,
+  "described": 100,
+  "fromNaming": 49,
+  "recallAt5": 75,
+  "recallAt1": 29,
+  "bar": {
+   "recallAt5": 104
+  }
+ },
+ "rows": [
+  {
+   "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#stripPlusTag",
+   "id": "@magikmaker/email-validator@0.1.0/dist/canonical-CV9twNO3.cjs#stripPlusTag",
+   "from": "package",
+   "description": "Email address validation that catches what a regex lets through, with",
+   "rank": null,
+   "candidates": [
+    "@ubuligan/email-validator@1.0.1/dist/index.js#isEmail",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+    "ip-address@10.7.7/dist/v6/helpers.js#simpleGroup",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanAll",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml"
+   ]
+  },
+  {
+   "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#canonicalEmailKey",
+   "id": "@magikmaker/email-validator@0.1.0/dist/canonical-CV9twNO3.cjs#canonicalEmailKey",
+   "from": "names it",
+   "description": "canonicalEmailKey(email): one key per mailbox for de-duplication",
+   "rank": null,
+   "candidates": [
+    "diff@9.0.0/libcjs/diff/line.js#tokenize",
+    "diff@9.0.0/libcjs/diff/character.js#diffChars",
+    "diff@9.0.0/libcjs/diff/line.js#diffTrimmedLines",
+    "diff@9.0.0/libcjs/diff/css.js#diffCss",
+    "diff@9.0.0/libcjs/diff/line.js#diffLines"
+   ]
+  },
+  {
+   "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain",
+   "id": "@magikmaker/email-validator@0.1.0/dist/canonical-CV9twNO3.cjs#toAsciiDomain",
+   "from": "names it",
+   "description": "toAsciiDomain(domain) (IDN to punycode through the platform URL",
+   "rank": null,
+   "candidates": [
+    "@tinyhttp/cookie@2.1.2/dist/index.js#serialize",
+    "@hiseven/demo@0.1.2/lib/index.js#slugify",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml",
+    "ip-address@10.7.7/dist/common.js#numberToPaddedHex",
+    "@justwant/cookie@0.1.0/dist/typed.js#setCookie"
+   ]
+  },
+  {
+   "root": "@ubuligan/email-validator/dist/index.js#isEmail",
+   "id": "@ubuligan/email-validator@1.0.1/dist/index.js#isEmail",
+   "from": "names it",
+   "description": "Checks if the given string is a valid email address.",
+   "rank": 1,
+   "candidates": [
+    "@ubuligan/email-validator@1.0.1/dist/index.js#isEmail",
+    "@suchipi/femver@1.0.0/index.js#parse",
+    "@suchipi/femver@1.0.0/index.js#isValid",
+    "bytes@3.1.2/index.js#parse",
+    "ip-address@10.7.7/dist/v6/helpers.js#simpleGroup"
+   ]
+  },
+  {
+   "root": "uuid/dist-node/v35.js#stringToBytes",
+   "id": "uuid@14.0.3/dist-node/v35.js#stringToBytes",
+   "from": "package",
+   "description": "-- This file is auto-generated from READMEjs.md. Changes should be made there.",
+   "rank": null,
+   "candidates": [
+    "diff@9.0.0/libcjs/convert/xml.js#convertChangesToXML",
+    "diff@9.0.0/libcjs/patch/create.js#createPatch",
+    "diff@9.0.0/libcjs/patch/create.js#createTwoFilesPatch",
+    "rfc6902@6.0.0/diff.js#subtract",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttemptFromAttemptsMade"
+   ]
+  },
+  {
+   "root": "react-native-uuid/dist/cjs/utils.js#stringToBytes",
+   "id": "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes",
+   "from": "package",
+   "description": "react-native-uuid is a zero-dependency TypeScript implementation of RFC 9562 (which obsoletes RFC 4122) Universally Unique IDentifiers, with an API compatible with the uuid package. It supports UUID versions 1, 3, 4, 5, 6 and 7, and works in React Native, browsers and Node.js.",
+   "rank": 5,
+   "candidates": [
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6",
+    "react-native-uuid@3.0.0/dist/cjs/v6ToV1.js#v6ToV1",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify",
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6Bytes",
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes"
+   ]
+  },
+  {
+   "root": "react-native-uuid/dist/cjs/v6ToV1.js#v6ToV1",
+   "id": "react-native-uuid@3.0.0/dist/cjs/v6ToV1.js#v6ToV1",
+   "from": "names it",
+   "description": "Generators accept an optional buf (array or Uint8Array) and offset to write the 16 bytes instead of returning a string. See the API documentation for all options.",
+   "rank": 4,
+   "candidates": [
+    "react-native-uuid@3.0.0/dist/cjs/unparse.js#unparse",
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes",
+    "uuid@14.0.3/dist-node/v35.js#stringToBytes",
+    "react-native-uuid@3.0.0/dist/cjs/v6ToV1.js#v6ToV1",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify"
+   ]
+  },
+  {
+   "root": "react-native-uuid/dist/cjs/stringify.js#unsafeStringify",
+   "id": "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify",
+   "from": "package",
+   "description": "react-native-uuid is a zero-dependency TypeScript implementation of RFC 9562 (which obsoletes RFC 4122) Universally Unique IDentifiers, with an API compatible with the uuid package. It supports UUID versions 1, 3, 4, 5, 6 and 7, and works in React Native, browsers and Node.js.",
+   "rank": 3,
+   "candidates": [
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6",
+    "react-native-uuid@3.0.0/dist/cjs/v6ToV1.js#v6ToV1",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify",
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6Bytes",
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes"
+   ]
+  },
+  {
+   "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6Bytes",
+   "id": "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6Bytes",
+   "from": "package",
+   "description": "react-native-uuid is a zero-dependency TypeScript implementation of RFC 9562 (which obsoletes RFC 4122) Universally Unique IDentifiers, with an API compatible with the uuid package. It supports UUID versions 1, 3, 4, 5, 6 and 7, and works in React Native, browsers and Node.js.",
+   "rank": 4,
+   "candidates": [
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6",
+    "react-native-uuid@3.0.0/dist/cjs/v6ToV1.js#v6ToV1",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify",
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6Bytes",
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes"
+   ]
+  },
+  {
+   "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6",
+   "id": "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6",
+   "from": "names it",
+   "description": "Generators accept an optional buf (array or Uint8Array) and offset to write the 16 bytes instead of returning a string. See the API documentation for all options.",
+   "rank": null,
+   "candidates": [
+    "react-native-uuid@3.0.0/dist/cjs/unparse.js#unparse",
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes",
+    "uuid@14.0.3/dist-node/v35.js#stringToBytes",
+    "react-native-uuid@3.0.0/dist/cjs/v6ToV1.js#v6ToV1",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify"
+   ]
+  },
+  {
+   "root": "react-native-uuid/dist/cjs/sha1.js#sha1",
+   "id": "react-native-uuid@3.0.0/dist/cjs/sha1.js#sha1",
+   "from": "package",
+   "description": "react-native-uuid is a zero-dependency TypeScript implementation of RFC 9562 (which obsoletes RFC 4122) Universally Unique IDentifiers, with an API compatible with the uuid package. It supports UUID versions 1, 3, 4, 5, 6 and 7, and works in React Native, browsers and Node.js.",
+   "rank": null,
+   "candidates": [
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6",
+    "react-native-uuid@3.0.0/dist/cjs/v6ToV1.js#v6ToV1",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify",
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6Bytes",
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes"
+   ]
+  },
+  {
+   "root": "react-native-uuid/dist/cjs/md5.js#md5",
+   "id": "react-native-uuid@3.0.0/dist/cjs/md5.js#md5",
+   "from": "package",
+   "description": "react-native-uuid is a zero-dependency TypeScript implementation of RFC 9562 (which obsoletes RFC 4122) Universally Unique IDentifiers, with an API compatible with the uuid package. It supports UUID versions 1, 3, 4, 5, 6 and 7, and works in React Native, browsers and Node.js.",
+   "rank": null,
+   "candidates": [
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6",
+    "react-native-uuid@3.0.0/dist/cjs/v6ToV1.js#v6ToV1",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify",
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6Bytes",
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes"
+   ]
+  },
+  {
+   "root": "react-native-uuid/dist/cjs/unparse.js#unparse",
+   "id": "react-native-uuid@3.0.0/dist/cjs/unparse.js#unparse",
+   "from": "names it",
+   "description": "Generators accept an optional buf (array or Uint8Array) and offset to write the 16 bytes instead of returning a string. See the API documentation for all options.",
+   "rank": 1,
+   "candidates": [
+    "react-native-uuid@3.0.0/dist/cjs/unparse.js#unparse",
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes",
+    "uuid@14.0.3/dist-node/v35.js#stringToBytes",
+    "react-native-uuid@3.0.0/dist/cjs/v6ToV1.js#v6ToV1",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify"
+   ]
+  },
+  {
+   "root": "ip-address/dist/v6/helpers.js#escapeHtml",
+   "id": "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml",
+   "from": "package",
+   "description": "ip-address is a library for validating and manipulating IPv4 and IPv6 addresses in JavaScript and TypeScript.",
+   "rank": 5,
+   "candidates": [
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml"
+   ]
+  },
+  {
+   "root": "ip-address/dist/v6/helpers.js#spanAllZeroes",
+   "id": "ip-address@10.7.7/dist/v6/helpers.js#spanAllZeroes",
+   "from": "package",
+   "description": "ip-address is a library for validating and manipulating IPv4 and IPv6 addresses in JavaScript and TypeScript.",
+   "rank": null,
+   "candidates": [
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml"
+   ]
+  },
+  {
+   "root": "ip-address/dist/v6/helpers.js#spanAll",
+   "id": "ip-address@10.7.7/dist/v6/helpers.js#spanAll",
+   "from": "package",
+   "description": "ip-address is a library for validating and manipulating IPv4 and IPv6 addresses in JavaScript and TypeScript.",
+   "rank": null,
+   "candidates": [
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml"
+   ]
+  },
+  {
+   "root": "ip-address/dist/v6/helpers.js#spanLeadingZeroes",
+   "id": "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+   "from": "package",
+   "description": "ip-address is a library for validating and manipulating IPv4 and IPv6 addresses in JavaScript and TypeScript.",
+   "rank": 4,
+   "candidates": [
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml"
+   ]
+  },
+  {
+   "root": "ip-address/dist/v6/helpers.js#simpleGroup",
+   "id": "ip-address@10.7.7/dist/v6/helpers.js#simpleGroup",
+   "from": "package",
+   "description": "ip-address is a library for validating and manipulating IPv4 and IPv6 addresses in JavaScript and TypeScript.",
+   "rank": null,
+   "candidates": [
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml"
+   ]
+  },
+  {
+   "root": "ip-address/dist/common.js#numberToPaddedHex",
+   "id": "ip-address@10.7.7/dist/common.js#numberToPaddedHex",
+   "from": "package",
+   "description": "ip-address is a library for validating and manipulating IPv4 and IPv6 addresses in JavaScript and TypeScript.",
+   "rank": null,
+   "candidates": [
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml"
+   ]
+  },
+  {
+   "root": "ip-address/dist/v6/regular-expressions.js#groupPossibilities",
+   "id": "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+   "from": "package",
+   "description": "ip-address is a library for validating and manipulating IPv4 and IPv6 addresses in JavaScript and TypeScript.",
+   "rank": 2,
+   "candidates": [
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml"
+   ]
+  },
+  {
+   "root": "ip-address/dist/v6/regular-expressions.js#padGroup",
+   "id": "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+   "from": "package",
+   "description": "ip-address is a library for validating and manipulating IPv4 and IPv6 addresses in JavaScript and TypeScript.",
+   "rank": 3,
+   "candidates": [
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml"
+   ]
+  },
+  {
+   "root": "ip-address/dist/v6/regular-expressions.js#simpleRegularExpression",
+   "id": "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+   "from": "package",
+   "description": "ip-address is a library for validating and manipulating IPv4 and IPv6 addresses in JavaScript and TypeScript.",
+   "rank": 1,
+   "candidates": [
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+    "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+    "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml"
+   ]
+  },
+  {
+   "root": "compare-versions/lib/umd/index.js#validate",
+   "id": "compare-versions@6.1.1/lib/umd/index.js#validate",
+   "from": "package",
+   "description": "Compare semver version strings to find greater, equal or lesser. Runs in the browser as well as Node.js/React Native etc. Has no dependencies and is tiny.",
+   "rank": 2,
+   "candidates": [
+    "compare-versions@6.1.1/lib/umd/index.js#validateStrict",
+    "compare-versions@6.1.1/lib/umd/index.js#validate",
+    "@suchipi/femver@1.0.0/index.js#parse",
+    "react-native-uuid@3.0.0/dist/cjs/unparse.js#unparse",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify"
+   ]
+  },
+  {
+   "root": "compare-versions/lib/umd/index.js#validateStrict",
+   "id": "compare-versions@6.1.1/lib/umd/index.js#validateStrict",
+   "from": "package",
+   "description": "Compare semver version strings to find greater, equal or lesser. Runs in the browser as well as Node.js/React Native etc. Has no dependencies and is tiny.",
+   "rank": 1,
+   "candidates": [
+    "compare-versions@6.1.1/lib/umd/index.js#validateStrict",
+    "compare-versions@6.1.1/lib/umd/index.js#validate",
+    "@suchipi/femver@1.0.0/index.js#parse",
+    "react-native-uuid@3.0.0/dist/cjs/unparse.js#unparse",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify"
+   ]
+  },
+  {
+   "root": "@suchipi/femver/index.js#isValid",
+   "id": "@suchipi/femver@1.0.0/index.js#isValid",
+   "from": "package",
+   "description": "Lightweight alternative to semver, supporting absolute versions only",
+   "rank": 4,
+   "candidates": [
+    "compare-versions@6.1.1/lib/umd/index.js#validate",
+    "@suchipi/femver@1.0.0/index.js#parse",
+    "compare-versions@6.1.1/lib/umd/index.js#validateStrict",
+    "@suchipi/femver@1.0.0/index.js#isValid",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#serialize"
+   ]
+  },
+  {
+   "root": "@suchipi/femver/index.js#parse",
+   "id": "@suchipi/femver@1.0.0/index.js#parse",
+   "from": "package",
+   "description": "Lightweight alternative to semver, supporting absolute versions only",
+   "rank": 2,
+   "candidates": [
+    "compare-versions@6.1.1/lib/umd/index.js#validate",
+    "@suchipi/femver@1.0.0/index.js#parse",
+    "compare-versions@6.1.1/lib/umd/index.js#validateStrict",
+    "@suchipi/femver@1.0.0/index.js#isValid",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#serialize"
+   ]
+  },
+  {
+   "root": "cron-schedule/dist/utils.js#getUtcTime",
+   "id": "cron-schedule@8.0.1/dist/utils.js#getUtcTime",
+   "from": "package",
+   "description": "A zero-dependency cron parser and scheduler for Node.js, Deno, Bun and the browser. Published on npm and JSR.",
+   "rank": null,
+   "candidates": [
+    "@justwant/cookie@0.1.0/dist/typed.js#defineCookie",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTime",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTimeAtOffset",
+    "cron-schedule@8.0.1/dist/utils.js#getDaysBetweenWeekdays"
+   ]
+  },
+  {
+   "root": "cron-schedule/dist/utils.js#getWallTimeAtOffset",
+   "id": "cron-schedule@8.0.1/dist/utils.js#getWallTimeAtOffset",
+   "from": "package",
+   "description": "A zero-dependency cron parser and scheduler for Node.js, Deno, Bun and the browser. Published on npm and JSR.",
+   "rank": 4,
+   "candidates": [
+    "@justwant/cookie@0.1.0/dist/typed.js#defineCookie",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTime",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTimeAtOffset",
+    "cron-schedule@8.0.1/dist/utils.js#getDaysBetweenWeekdays"
+   ]
+  },
+  {
+   "root": "cron-schedule/dist/utils.js#getWallTime",
+   "id": "cron-schedule@8.0.1/dist/utils.js#getWallTime",
+   "from": "package",
+   "description": "A zero-dependency cron parser and scheduler for Node.js, Deno, Bun and the browser. Published on npm and JSR.",
+   "rank": 2,
+   "candidates": [
+    "@justwant/cookie@0.1.0/dist/typed.js#defineCookie",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTime",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTimeAtOffset",
+    "cron-schedule@8.0.1/dist/utils.js#getDaysBetweenWeekdays"
+   ]
+  },
+  {
+   "root": "cron-schedule/dist/utils.js#getDaysInMonth",
+   "id": "cron-schedule@8.0.1/dist/utils.js#getDaysInMonth",
+   "from": "package",
+   "description": "A zero-dependency cron parser and scheduler for Node.js, Deno, Bun and the browser. Published on npm and JSR.",
+   "rank": null,
+   "candidates": [
+    "@justwant/cookie@0.1.0/dist/typed.js#defineCookie",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTime",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTimeAtOffset",
+    "cron-schedule@8.0.1/dist/utils.js#getDaysBetweenWeekdays"
+   ]
+  },
+  {
+   "root": "cron-schedule/dist/utils.js#getWeekday",
+   "id": "cron-schedule@8.0.1/dist/utils.js#getWeekday",
+   "from": "package",
+   "description": "A zero-dependency cron parser and scheduler for Node.js, Deno, Bun and the browser. Published on npm and JSR.",
+   "rank": null,
+   "candidates": [
+    "@justwant/cookie@0.1.0/dist/typed.js#defineCookie",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTime",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTimeAtOffset",
+    "cron-schedule@8.0.1/dist/utils.js#getDaysBetweenWeekdays"
+   ]
+  },
+  {
+   "root": "cron-schedule/dist/utils.js#getDaysBetweenWeekdays",
+   "id": "cron-schedule@8.0.1/dist/utils.js#getDaysBetweenWeekdays",
+   "from": "package",
+   "description": "A zero-dependency cron parser and scheduler for Node.js, Deno, Bun and the browser. Published on npm and JSR.",
+   "rank": 5,
+   "candidates": [
+    "@justwant/cookie@0.1.0/dist/typed.js#defineCookie",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTime",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTimeAtOffset",
+    "cron-schedule@8.0.1/dist/utils.js#getDaysBetweenWeekdays"
+   ]
+  },
+  {
+   "root": "@sizucen/slugify/dist/slugify.js#slugify",
+   "id": "@sizucen/slugify@1.0.7/dist/slugify.js#slugify",
+   "description": null,
+   "rank": null
+  },
+  {
+   "root": "@hiseven/demo/lib/index.js#slugify",
+   "id": "@hiseven/demo@0.1.2/lib/index.js#slugify",
+   "description": null,
+   "rank": null
+  },
+  {
+   "root": "@hiseven/demo/lib/index.js#wordCount",
+   "id": "@hiseven/demo@0.1.2/lib/index.js#wordCount",
+   "description": null,
+   "rank": null
+  },
+  {
+   "root": "@hiseven/demo/lib/index.js#truncate",
+   "id": "@hiseven/demo@0.1.2/lib/index.js#truncate",
+   "description": null,
+   "rank": null
+  },
+  {
+   "root": "@justrelate/slugify/dist/index.cjs#slugify",
+   "id": "@justrelate/slugify@1.0.1/dist/index.cjs#slugify",
+   "from": "names it",
+   "description": "Returns a lowercase, hyphen-separated slug version of the input string.",
+   "rank": 3,
+   "candidates": [
+    "@hiseven/demo@0.1.2/lib/index.js#slugify",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "@justrelate/slugify@1.0.1/dist/index.cjs#slugify",
+    "base64-url@3.0.1/dist/index.cjs#unescape",
+    "@hiseven/demo@0.1.2/lib/index.js#truncate"
+   ]
+  },
+  {
+   "root": "@fast-csv/parse/build/src/parsePreview.js#formatParsePreview",
+   "id": "@fast-csv/parse@6.2.3/build/src/parsePreview.js#formatParsePreview",
+   "from": "package",
+   "description": "fast-csv package to parse CSVs.",
+   "rank": 1,
+   "candidates": [
+    "@fast-csv/parse@6.2.3/build/src/parsePreview.js#formatParsePreview",
+    "@fast-csv/format@6.2.3/build/src/formatter/escapeFormulas.js#prefixFieldIfFormulaInjectionRisk",
+    "path-to-regexp@9.0.1/dist/index.js#parse",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+    "iso8601-duration@2.2.0/lib/index.js#parse"
+   ]
+  },
+  {
+   "root": "@fast-csv/format/build/src/formatter/escapeFormulas.js#prefixFieldIfFormulaInjectionRisk",
+   "id": "@fast-csv/format@6.2.3/build/src/formatter/escapeFormulas.js#prefixFieldIfFormulaInjectionRisk",
+   "from": "package",
+   "description": "fast-csv package to format CSVs.",
+   "rank": 1,
+   "candidates": [
+    "@fast-csv/format@6.2.3/build/src/formatter/escapeFormulas.js#prefixFieldIfFormulaInjectionRisk",
+    "@fast-csv/parse@6.2.3/build/src/parsePreview.js#formatParsePreview",
+    "pretty-ms@10.0.0/index.js#prettyMilliseconds",
+    "bytes@3.1.2/index.js#format",
+    "@lukeed/ms@2.0.2/dist/index.js#format"
+   ]
+  },
+  {
+   "root": "ini-simple-parser/dist/utils.js#stripComments",
+   "id": "ini-simple-parser@1.0.1/dist/utils.js#stripComments",
+   "from": "package",
+   "description": "A simple, fast and configurable INI parser.",
+   "rank": 1,
+   "candidates": [
+    "ini-simple-parser@1.0.1/dist/utils.js#stripComments",
+    "js-ini-parser@1.6.1/dist/index.cjs#addSection",
+    "@fast-csv/format@6.2.3/build/src/formatter/escapeFormulas.js#prefixFieldIfFormulaInjectionRisk",
+    "@fast-csv/parse@6.2.3/build/src/parsePreview.js#formatParsePreview",
+    "@justwant/cookie@0.1.0/dist/typed.js#defineCookie"
+   ]
+  },
+  {
+   "root": "js-ini-parser/dist/index.cjs#addSection",
+   "id": "js-ini-parser@1.6.1/dist/index.cjs#addSection",
+   "from": "package",
+   "description": "A simple parser for ini files. Preserve comments and support global section.",
+   "rank": 2,
+   "candidates": [
+    "ini-simple-parser@1.0.1/dist/utils.js#stripComments",
+    "js-ini-parser@1.6.1/dist/index.cjs#addSection",
+    "@justwant/cookie@0.1.0/dist/typed.js#defineCookie",
+    "path-to-regexp@9.0.1/dist/index.js#compile",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt"
+   ]
+  },
+  {
+   "root": "@tinyhttp/cookie/dist/index.js#parse",
+   "id": "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+   "from": "names it",
+   "description": "Parse an HTTP Cookie header string and returning an object of all cookie name-value pairs.",
+   "rank": 2,
+   "candidates": [
+    "cookie-es@3.1.1/dist/index.mjs#parseSetCookie",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+    "@justwant/cookie@0.1.0/dist/typed.js#deleteCookie",
+    "@justwant/cookie@0.1.0/dist/typed.js#setCookie",
+    "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie"
+   ]
+  },
+  {
+   "root": "@tinyhttp/cookie/dist/index.js#serialize",
+   "id": "@tinyhttp/cookie@2.1.2/dist/index.js#serialize",
+   "from": "names it",
+   "description": "Serialize a cookie name-value pair into a Set-Cookie header string. The name argument is the",
+   "rank": 5,
+   "candidates": [
+    "@justwant/cookie@0.1.0/dist/typed.js#setCookie",
+    "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+    "cookie-es@3.1.1/dist/index.mjs#parseSetCookie",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#serialize"
+   ]
+  },
+  {
+   "root": "@justwant/cookie/dist/primitive.js#serializeCookie",
+   "id": "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie",
+   "from": "names it",
+   "description": "Typed cookie parse/serialize. Root = typed API. /primitive = parseCookies, serializeCookie.",
+   "rank": 3,
+   "candidates": [
+    "@justwant/cookie@0.1.0/dist/typed.js#setCookie",
+    "@justwant/cookie@0.1.0/dist/typed.js#deleteCookie",
+    "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+    "cookie-es@3.1.1/dist/index.mjs#parseSetCookie"
+   ]
+  },
+  {
+   "root": "@justwant/cookie/dist/typed.js#defineCookie",
+   "id": "@justwant/cookie@0.1.0/dist/typed.js#defineCookie",
+   "from": "names it",
+   "description": "For low-level usage without typed store:",
+   "rank": null,
+   "candidates": [
+    "@justrelate/slugify@1.0.1/dist/index.cjs#slugify",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify",
+    "cookie-es@3.1.1/dist/index.mjs#parseSetCookie"
+   ]
+  },
+  {
+   "root": "@justwant/cookie/dist/typed.js#setCookie",
+   "id": "@justwant/cookie@0.1.0/dist/typed.js#setCookie",
+   "from": "package",
+   "description": "Typed cookie parse/serialize. Root = typed API. /primitive = parseCookies, serializeCookie.",
+   "rank": 1,
+   "candidates": [
+    "@justwant/cookie@0.1.0/dist/typed.js#setCookie",
+    "@justwant/cookie@0.1.0/dist/typed.js#deleteCookie",
+    "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+    "cookie-es@3.1.1/dist/index.mjs#parseSetCookie"
+   ]
+  },
+  {
+   "root": "@justwant/cookie/dist/typed.js#deleteCookie",
+   "id": "@justwant/cookie@0.1.0/dist/typed.js#deleteCookie",
+   "from": "package",
+   "description": "Typed cookie parse/serialize. Root = typed API. /primitive = parseCookies, serializeCookie.",
+   "rank": 2,
+   "candidates": [
+    "@justwant/cookie@0.1.0/dist/typed.js#setCookie",
+    "@justwant/cookie@0.1.0/dist/typed.js#deleteCookie",
+    "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+    "cookie-es@3.1.1/dist/index.mjs#parseSetCookie"
+   ]
+  },
+  {
+   "root": "cookie-es/dist/index.mjs#parseSetCookie",
+   "id": "cookie-es@3.1.1/dist/index.mjs#parseSetCookie",
+   "from": "names it",
+   "description": "Parse a Set-Cookie header string into an object with all cookie attributes.",
+   "rank": 2,
+   "candidates": [
+    "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+    "cookie-es@3.1.1/dist/index.mjs#parseSetCookie",
+    "cookie-es@3.1.1/dist/index.mjs#splitSetCookieString",
+    "@justwant/cookie@0.1.0/dist/typed.js#setCookie",
+    "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie"
+   ]
+  },
+  {
+   "root": "cookie-es/dist/index.mjs#splitSetCookieString",
+   "id": "cookie-es@3.1.1/dist/index.mjs#splitSetCookieString",
+   "from": "names it",
+   "description": "Split comma-joined Set-Cookie headers into individual strings. Correctly handles commas within cookie attributes like Expires dates.",
+   "rank": 1,
+   "candidates": [
+    "cookie-es@3.1.1/dist/index.mjs#splitSetCookieString",
+    "cookie-es@3.1.1/dist/index.mjs#parseSetCookie",
+    "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+    "@justwant/cookie@0.1.0/dist/typed.js#defineCookie"
+   ]
+  },
+  {
+   "root": "pretty-ms/index.js#prettyMilliseconds",
+   "id": "pretty-ms@10.0.0/index.js#prettyMilliseconds",
+   "from": "names it",
+   "description": "An integer (number or bigint) is exact at any size.",
+   "rank": null,
+   "candidates": [
+    "@sindresorhus/fnv1a@4.0.0/index.js#fnv1a",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64",
+    "bytes@3.1.2/index.js#parse",
+    "pretty-bytes@7.2.0/index.js#prettyBytes"
+   ]
+  },
+  {
+   "root": "@lukeed/ms/dist/index.js#format",
+   "id": "@lukeed/ms@2.0.2/dist/index.js#format",
+   "from": "names it",
+   "description": "Formats the millisecond count to a human-readable time string.",
+   "rank": null,
+   "candidates": [
+    "pretty-ms@10.0.0/index.js#prettyMilliseconds",
+    "pretty-bytes@7.2.0/index.js#prettyBytes",
+    "cron-schedule@8.0.1/dist/utils.js#getUtcTime",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTime",
+    "cron-schedule@8.0.1/dist/utils.js#getWallTimeAtOffset"
+   ]
+  },
+  {
+   "root": "iso8601-duration/lib/index.js#parse",
+   "id": "iso8601-duration@2.2.0/lib/index.js#parse",
+   "from": "package",
+   "description": "Node/Js-module for parsing and making sense of ISO 8601 durations",
+   "rank": 1,
+   "candidates": [
+    "iso8601-duration@2.2.0/lib/index.js#parse",
+    "cookie-es@3.1.1/dist/index.mjs#parseSetCookie",
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createNode"
+   ]
+  },
+  {
+   "root": "bytes/index.js#bytes",
+   "id": "bytes@3.1.2/index.js#bytes",
+   "from": "names it",
+   "description": "Utility to parse a string bytes (ex: 1TB) to bytes (1099511627776) and vice-versa.",
+   "rank": 1,
+   "candidates": [
+    "bytes@3.1.2/index.js#bytes",
+    "bytes@3.1.2/index.js#parse",
+    "bytes@3.1.2/index.js#format",
+    "react-native-uuid@3.0.0/dist/cjs/unparse.js#unparse",
+    "@tkh44/bytes@1.0.1/dist/index.js#parse"
+   ]
+  },
+  {
+   "root": "bytes/index.js#format",
+   "id": "bytes@3.1.2/index.js#format",
+   "from": "names it",
+   "description": "Default export function. Delegates to either bytes.format or bytes.parse based on the type of value.",
+   "rank": 2,
+   "candidates": [
+    "bytes@3.1.2/index.js#bytes",
+    "bytes@3.1.2/index.js#format",
+    "bytes@3.1.2/index.js#parse",
+    "@fast-csv/parse@6.2.3/build/src/parsePreview.js#formatParsePreview",
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes"
+   ]
+  },
+  {
+   "root": "bytes/index.js#parse",
+   "id": "bytes@3.1.2/index.js#parse",
+   "from": "names it",
+   "description": "Utility to parse a string bytes (ex: 1TB) to bytes (1099511627776) and vice-versa.",
+   "rank": 2,
+   "candidates": [
+    "bytes@3.1.2/index.js#bytes",
+    "bytes@3.1.2/index.js#parse",
+    "bytes@3.1.2/index.js#format",
+    "react-native-uuid@3.0.0/dist/cjs/unparse.js#unparse",
+    "@tkh44/bytes@1.0.1/dist/index.js#parse"
+   ]
+  },
+  {
+   "root": "pretty-bytes/index.js#prettyBytes",
+   "id": "pretty-bytes@7.2.0/index.js#prettyBytes",
+   "from": "names it",
+   "description": "The number to format.",
+   "rank": null,
+   "candidates": [
+    "bytes@3.1.2/index.js#bytes",
+    "bytes@3.1.2/index.js#format",
+    "pretty-ms@10.0.0/index.js#prettyMilliseconds",
+    "@lukeed/ms@2.0.2/dist/index.js#format",
+    "@tkh44/bytes@1.0.1/dist/index.js#format"
+   ]
+  },
+  {
+   "root": "magic-bytes.js/dist/index.js#filetypename",
+   "id": "magic-bytes.js@1.14.2/dist/index.js#filetypename",
+   "from": "names it",
+   "description": "filetypename(bytes: number[]) : Contains type names only: [\"zip\", \"jar\"]",
+   "rank": 1,
+   "candidates": [
+    "magic-bytes.js@1.14.2/dist/index.js#filetypename",
+    "path-to-regexp@9.0.1/dist/index.js#compile",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createNode",
+    "pretty-bytes@7.2.0/index.js#prettyBytes",
+    "bytes@3.1.2/index.js#bytes"
+   ]
+  },
+  {
+   "root": "magic-bytes.js/dist/model/toHex.js#toHex",
+   "id": "magic-bytes.js@1.14.2/dist/model/toHex.js#toHex",
+   "from": "package",
+   "description": "Magic Bytes is a javascript library analyzing the first bytes of a file to tell you its type.",
+   "rank": 1,
+   "candidates": [
+    "magic-bytes.js@1.14.2/dist/model/toHex.js#toHex",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createNode",
+    "magic-bytes.js@1.14.2/dist/index.js#filetypename",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+    "bytes@3.1.2/index.js#bytes"
+   ]
+  },
+  {
+   "root": "magic-bytes.js/dist/model/tree.js#createNode",
+   "id": "magic-bytes.js@1.14.2/dist/model/tree.js#createNode",
+   "from": "package",
+   "description": "Magic Bytes is a javascript library analyzing the first bytes of a file to tell you its type.",
+   "rank": 2,
+   "candidates": [
+    "magic-bytes.js@1.14.2/dist/model/toHex.js#toHex",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createNode",
+    "magic-bytes.js@1.14.2/dist/index.js#filetypename",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+    "bytes@3.1.2/index.js#bytes"
+   ]
+  },
+  {
+   "root": "magic-bytes.js/dist/model/tree.js#createComplexNode",
+   "id": "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+   "from": "package",
+   "description": "Magic Bytes is a javascript library analyzing the first bytes of a file to tell you its type.",
+   "rank": 4,
+   "candidates": [
+    "magic-bytes.js@1.14.2/dist/model/toHex.js#toHex",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createNode",
+    "magic-bytes.js@1.14.2/dist/index.js#filetypename",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+    "bytes@3.1.2/index.js#bytes"
+   ]
+  },
+  {
+   "root": "@tkh44/bytes/dist/index.js#parse",
+   "id": "@tkh44/bytes@1.0.1/dist/index.js#parse",
+   "from": "names it",
+   "description": "Parses the input string, returning the number of bytes or undefined if the value can't be parsed successfully.",
+   "rank": 3,
+   "candidates": [
+    "bytes@3.1.2/index.js#bytes",
+    "bytes@3.1.2/index.js#parse",
+    "@tkh44/bytes@1.0.1/dist/index.js#parse",
+    "bytes@3.1.2/index.js#format",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36"
+   ]
+  },
+  {
+   "root": "@tkh44/bytes/dist/index.js#format",
+   "id": "@tkh44/bytes@1.0.1/dist/index.js#format",
+   "from": "names it",
+   "description": "Formats the byte count to a human-readable size string.",
+   "rank": null,
+   "candidates": [
+    "pretty-bytes@7.2.0/index.js#prettyBytes",
+    "pretty-ms@10.0.0/index.js#prettyMilliseconds",
+    "react-native-uuid@3.0.0/dist/cjs/unparse.js#unparse",
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes",
+    "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify"
+   ]
+  },
+  {
+   "root": "@allex/crc32/lib/crc32.js#hex",
+   "id": "@allex/crc32@1.0.4/lib/crc32.js#hex",
+   "from": "package",
+   "description": "Provide pure JS CRC32 for nodejs & browser. Supports string, Buffer, ArrayBuffer, Uint8Array",
+   "rank": 4,
+   "candidates": [
+    "@allex/crc32@1.0.4/lib/crc32.js#crc32",
+    "uuid@14.0.3/dist-node/v35.js#stringToBytes",
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6",
+    "@allex/crc32@1.0.4/lib/crc32.js#hex",
+    "react-native-uuid@3.0.0/dist/cjs/md5.js#md5"
+   ]
+  },
+  {
+   "root": "@allex/crc32/lib/crc32.js#crc32",
+   "id": "@allex/crc32@1.0.4/lib/crc32.js#crc32",
+   "from": "names it",
+   "description": "Provide pure JS CRC32 for nodejs & browser. Supports string, Buffer, ArrayBuffer, Uint8Array",
+   "rank": 1,
+   "candidates": [
+    "@allex/crc32@1.0.4/lib/crc32.js#crc32",
+    "uuid@14.0.3/dist-node/v35.js#stringToBytes",
+    "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6",
+    "@allex/crc32@1.0.4/lib/crc32.js#hex",
+    "react-native-uuid@3.0.0/dist/cjs/md5.js#md5"
+   ]
+  },
+  {
+   "root": "fnv1a-64/dist/index.mjs#fnv1a64",
+   "id": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64",
+   "from": "names it",
+   "description": "fnv1a64 returns the raw 32-bit lanes and is the fastest path if you never need a string.",
+   "rank": 4,
+   "candidates": [
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64",
+    "fnv1a@1.1.1/index.js#hash"
+   ]
+  },
+  {
+   "root": "fnv1a-64/dist/index.mjs#fnv1a64BigInt",
+   "id": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt",
+   "from": "names it",
+   "description": "fnv1a64BigInt composes the lanes into a bigint when you want a single comparable number.",
+   "rank": 2,
+   "candidates": [
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64",
+    "@sindresorhus/fnv1a@4.0.0/index.js#fnv1a"
+   ]
+  },
+  {
+   "root": "fnv1a-64/dist/index.mjs#fnv1a64Hex",
+   "id": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+   "from": "names it",
+   "description": "fnv1a64Hex and fnv1a64Base36 are what you usually want as a map or cache key.",
+   "rank": 2,
+   "candidates": [
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64",
+    "fnv1a@1.1.1/index.js#hash"
+   ]
+  },
+  {
+   "root": "fnv1a-64/dist/index.mjs#fnv1a64Base36",
+   "id": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36",
+   "from": "names it",
+   "description": "fnv1a64Hex and fnv1a64Base36 are what you usually want as a map or cache key.",
+   "rank": 1,
+   "candidates": [
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64",
+    "fnv1a@1.1.1/index.js#hash"
+   ]
+  },
+  {
+   "root": "@sindresorhus/fnv1a/index.js#fnv1a",
+   "id": "@sindresorhus/fnv1a@4.0.0/index.js#fnv1a",
+   "from": "names it",
+   "description": "FNV-1a non-cryptographic hash function",
+   "rank": 1,
+   "candidates": [
+    "@sindresorhus/fnv1a@4.0.0/index.js#fnv1a",
+    "fnv1a@1.1.1/index.js#hash",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64"
+   ]
+  },
+  {
+   "root": "fnv1a/index.js#hash",
+   "id": "fnv1a@1.1.1/index.js#hash",
+   "from": "names it",
+   "description": "Simple and fast 32 bit FNV-1a hash for node.js based on this.",
+   "rank": 4,
+   "candidates": [
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64",
+    "fnv1a@1.1.1/index.js#hash",
+    "@sindresorhus/fnv1a@4.0.0/index.js#fnv1a"
+   ]
+  },
+  {
+   "root": "base64-url/dist/index.cjs#unescape",
+   "id": "base64-url@3.0.1/dist/index.cjs#unescape",
+   "from": "names it",
+   "description": "encoding defaults to \"utf8\". For encode, it specifies the input string's encoding and is ignored for byte inputs. For decode and decodeStrict, it specifies the output string's encoding. Supported values are ascii, utf8, utf-8, utf16le, utf-16le, ucs2, ucs-2, base64, base64url, latin1, binary, and hex. Encoding handling follows Node's Buffer API.",
+   "rank": 2,
+   "candidates": [
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes",
+    "base64-url@3.0.1/dist/index.cjs#unescape",
+    "@allex/crc32@1.0.4/lib/crc32.js#crc32",
+    "base64-url@3.0.1/dist/index.cjs#escape",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex"
+   ]
+  },
+  {
+   "root": "base64-url/dist/index.cjs#escape",
+   "id": "base64-url@3.0.1/dist/index.cjs#escape",
+   "from": "names it",
+   "description": "encoding defaults to \"utf8\". For encode, it specifies the input string's encoding and is ignored for byte inputs. For decode and decodeStrict, it specifies the output string's encoding. Supported values are ascii, utf8, utf-8, utf16le, utf-16le, ucs2, ucs-2, base64, base64url, latin1, binary, and hex. Encoding handling follows Node's Buffer API.",
+   "rank": 4,
+   "candidates": [
+    "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes",
+    "base64-url@3.0.1/dist/index.cjs#unescape",
+    "@allex/crc32@1.0.4/lib/crc32.js#crc32",
+    "base64-url@3.0.1/dist/index.cjs#escape",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex"
+   ]
+  },
+  {
+   "root": "b2a/lib/index.js#btoau",
+   "id": "b2a@1.1.2/lib/index.js#btoau",
+   "from": "names it",
+   "description": "Since 1.1.0, btoau and atobu are introduced to encode and decode in base64url format.",
+   "rank": 5,
+   "candidates": [
+    "base64-url@3.0.1/dist/index.cjs#escape",
+    "base64-url@3.0.1/dist/index.cjs#unescape",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "b2a@1.1.2/lib/index.js#btoau"
+   ]
+  },
+  {
+   "root": "@nodii/retry/dist/policy.js#baseDelayForAttempt",
+   "id": "@nodii/retry@0.1.1/dist/policy.js#baseDelayForAttempt",
+   "from": "package",
+   "description": "The retry / exponential-backoff / jitter policy for the Nodii stack, as a real package.",
+   "rank": 1,
+   "candidates": [
+    "@nodii/retry@0.1.1/dist/policy.js#baseDelayForAttempt",
+    "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttempt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt"
+   ]
+  },
+  {
+   "root": "@nodii/retry/dist/jitter.js#applyJitter",
+   "id": "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+   "from": "package",
+   "description": "The retry / exponential-backoff / jitter policy for the Nodii stack, as a real package.",
+   "rank": 2,
+   "candidates": [
+    "@nodii/retry@0.1.1/dist/policy.js#baseDelayForAttempt",
+    "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttempt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt"
+   ]
+  },
+  {
+   "root": "@nodii/retry/dist/attempts.js#isFinalAttempt",
+   "id": "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttempt",
+   "from": "package",
+   "description": "The retry / exponential-backoff / jitter policy for the Nodii stack, as a real package.",
+   "rank": 4,
+   "candidates": [
+    "@nodii/retry@0.1.1/dist/policy.js#baseDelayForAttempt",
+    "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttempt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt"
+   ]
+  },
+  {
+   "root": "@nodii/retry/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+   "id": "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+   "from": "package",
+   "description": "The retry / exponential-backoff / jitter policy for the Nodii stack, as a real package.",
+   "rank": 3,
+   "candidates": [
+    "@nodii/retry@0.1.1/dist/policy.js#baseDelayForAttempt",
+    "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttempt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt"
+   ]
+  },
+  {
+   "root": "@nodii/retry/dist/attempts.js#remainingAttempts",
+   "id": "@nodii/retry@0.1.1/dist/attempts.js#remainingAttempts",
+   "from": "package",
+   "description": "The retry / exponential-backoff / jitter policy for the Nodii stack, as a real package.",
+   "rank": null,
+   "candidates": [
+    "@nodii/retry@0.1.1/dist/policy.js#baseDelayForAttempt",
+    "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttempt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt"
+   ]
+  },
+  {
+   "root": "@pnpm/deps.graph-sequencer/lib/index.js#computeStronglyConnectedComponents",
+   "id": "@pnpm/deps.graph-sequencer@1101.0.1/lib/index.js#computeStronglyConnectedComponents",
+   "from": "package",
+   "description": "Sort items in a graph using a topological sort",
+   "rank": 1,
+   "candidates": [
+    "@pnpm/deps.graph-sequencer@1101.0.1/lib/index.js#computeStronglyConnectedComponents",
+    "@orcish/dag@1.2.0/dist/index.mjs#reverse",
+    "rfc6902@6.0.0/diff.js#subtract",
+    "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "glob-to-regex.js@1.3.1/lib/index.js#expandBraces"
+   ]
+  },
+  {
+   "root": "@orcish/dag/dist/index.mjs#reverse",
+   "id": "@orcish/dag@1.2.0/dist/index.mjs#reverse",
+   "from": "names it",
+   "description": "Queries — getNode, hasNode, hasEdge, size, nodes(),",
+   "rank": 4,
+   "candidates": [
+    "@pnpm/deps.graph-sequencer@1101.0.1/lib/index.js#computeStronglyConnectedComponents",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+    "magic-bytes.js@1.14.2/dist/model/tree.js#createNode",
+    "@orcish/dag@1.2.0/dist/index.mjs#reverse",
+    "rfc6902@6.0.0/diff.js#subtract"
+   ]
+  },
+  {
+   "root": "lru.min/lib/index.js#createLRU",
+   "id": "lru.min@1.1.5/lib/index.js#createLRU",
+   "from": "package",
+   "description": "🔥 An extremely fast, efficient, and lightweight LRU Cache for JavaScript ( Browser compatible).",
+   "rank": 1,
+   "candidates": [
+    "lru.min@1.1.5/lib/index.js#createLRU",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36",
+    "cookie-es@3.1.1/dist/index.mjs#parseSetCookie",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt",
+    "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64"
+   ]
+  },
+  {
+   "root": "diff/libcjs/convert/xml.js#convertChangesToXML",
+   "id": "diff@9.0.0/libcjs/convert/xml.js#convertChangesToXML",
+   "from": "names it",
+   "description": "convertChangesToXML(changes) - converts a list of change objects to a serialized XML format",
+   "rank": 1,
+   "candidates": [
+    "diff@9.0.0/libcjs/convert/xml.js#convertChangesToXML",
+    "diff@9.0.0/libcjs/diff/css.js#diffCss",
+    "diff@9.0.0/libcjs/diff/line.js#diffTrimmedLines",
+    "diff@9.0.0/libcjs/diff/character.js#diffChars",
+    "diff@9.0.0/libcjs/diff/line.js#diffLines"
+   ]
+  },
+  {
+   "root": "diff/libcjs/patch/create.js#createTwoFilesPatch",
+   "id": "diff@9.0.0/libcjs/patch/create.js#createTwoFilesPatch",
+   "from": "names it",
+   "description": "createTwoFilesPatch(oldFileName, newFileName, oldStr, newStr[, oldHeader[, newHeader[, options]]]) - creates a unified diff patch by first computing a diff with diffLines and then serializing it to unified diff format.",
+   "rank": 2,
+   "candidates": [
+    "diff@9.0.0/libcjs/patch/create.js#createPatch",
+    "diff@9.0.0/libcjs/patch/create.js#createTwoFilesPatch",
+    "diff@9.0.0/libcjs/diff/word.js#diffWordsWithSpace",
+    "diff@9.0.0/libcjs/diff/line.js#diffLines",
+    "diff@9.0.0/libcjs/diff/json.js#diffJson"
+   ]
+  },
+  {
+   "root": "diff/libcjs/patch/create.js#createPatch",
+   "id": "diff@9.0.0/libcjs/patch/create.js#createPatch",
+   "from": "names it",
+   "description": "createPatch(fileName, oldStr, newStr[, oldHeader[, newHeader[, options]]]) - creates a unified diff patch.",
+   "rank": 1,
+   "candidates": [
+    "diff@9.0.0/libcjs/patch/create.js#createPatch",
+    "diff@9.0.0/libcjs/patch/create.js#createTwoFilesPatch",
+    "diff@9.0.0/libcjs/diff/word.js#diffWordsWithSpace",
+    "diff@9.0.0/libcjs/diff/character.js#diffChars",
+    "diff@9.0.0/libcjs/diff/json.js#diffJson"
+   ]
+  },
+  {
+   "root": "diff/libcjs/diff/line.js#diffLines",
+   "id": "diff@9.0.0/libcjs/diff/line.js#diffLines",
+   "from": "names it",
+   "description": "Split both texts into arrays of \"tokens\". What constitutes a token varies; in diffChars, each character is a token, while in diffLines, each line is a token.",
+   "rank": 2,
+   "candidates": [
+    "diff@9.0.0/libcjs/diff/line.js#tokenize",
+    "diff@9.0.0/libcjs/diff/line.js#diffLines",
+    "diff@9.0.0/libcjs/diff/character.js#diffChars",
+    "rfc6902@6.0.0/pointer.js#unescapeToken",
+    "path-to-regexp@9.0.1/dist/index.js#compile"
+   ]
+  },
+  {
+   "root": "diff/libcjs/diff/line.js#diffTrimmedLines",
+   "id": "diff@9.0.0/libcjs/diff/line.js#diffTrimmedLines",
+   "from": "package",
+   "description": "A JavaScript text differencing implementation. Try it out in the online demo.",
+   "rank": null,
+   "candidates": [
+    "@fast-csv/parse@6.2.3/build/src/parsePreview.js#formatParsePreview",
+    "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+    "@hiseven/demo@0.1.2/lib/index.js#wordCount",
+    "@hiseven/demo@0.1.2/lib/index.js#slugify"
+   ]
+  },
+  {
+   "root": "diff/libcjs/diff/line.js#tokenize",
+   "id": "diff@9.0.0/libcjs/diff/line.js#tokenize",
+   "from": "names it",
+   "description": "The simplest way to customize tokenization behavior is to simply tokenize the texts you want to diff yourself, with your own code, then pass the arrays of tokens to diffArrays. For instance, if you wanted a semantically-aware diff of some code, you could try tokenizing it using a parser specific to the programming language the code is in, then passing the arrays of tokens to diffArrays.",
+   "rank": null,
+   "candidates": [
+    "diff@9.0.0/libcjs/diff/array.js#diffArrays",
+    "path-to-regexp@9.0.1/dist/index.js#compile",
+    "diff@9.0.0/libcjs/diff/word.js#diffWordsWithSpace",
+    "rfc6902@6.0.0/pointer.js#unescapeToken",
+    "glob-to-regex.js@1.3.1/lib/index.js#expandBraces"
+   ]
+  },
+  {
+   "root": "diff/libcjs/diff/array.js#diffArrays",
+   "id": "diff@9.0.0/libcjs/diff/array.js#diffArrays",
+   "from": "names it",
+   "description": "(For more sophisticated detection of sentence breaks, including support for non-English punctuation, consider instead tokenizing with an Intl.Segmenter with granularity: 'sentence' and passing the result to diffArrays.)",
+   "rank": null,
+   "candidates": [
+    "diff@9.0.0/libcjs/diff/word.js#diffWordsWithSpace",
+    "diff@9.0.0/libcjs/diff/line.js#tokenize",
+    "diff@9.0.0/libcjs/diff/character.js#diffChars",
+    "diff@9.0.0/libcjs/diff/css.js#diffCss",
+    "diff@9.0.0/libcjs/diff/line.js#diffLines"
+   ]
+  },
+  {
+   "root": "diff/libcjs/diff/json.js#diffJson",
+   "id": "diff@9.0.0/libcjs/diff/json.js#diffJson",
+   "from": "names it",
+   "description": "diffJson(oldObj, newObj[, options]) - diffs two JSON-serializable objects by first serializing them to prettily-formatted JSON and then treating each line of the JSON as a token. Object properties are ordered alphabetically in the serialized JSON, so the order of properties in the objects being compared doesn't affect the result.",
+   "rank": 1,
+   "candidates": [
+    "diff@9.0.0/libcjs/diff/json.js#diffJson",
+    "diff@9.0.0/libcjs/diff/character.js#diffChars",
+    "diff@9.0.0/libcjs/diff/line.js#diffLines",
+    "diff@9.0.0/libcjs/diff/word.js#diffWordsWithSpace",
+    "diff@9.0.0/libcjs/diff/css.js#diffCss"
+   ]
+  },
+  {
+   "root": "diff/libcjs/diff/css.js#diffCss",
+   "id": "diff@9.0.0/libcjs/diff/css.js#diffCss",
+   "from": "names it",
+   "description": "diffCss(oldStr, newStr[, options]) - diffs two blocks of text, comparing CSS tokens.",
+   "rank": 2,
+   "candidates": [
+    "diff@9.0.0/libcjs/diff/word.js#diffWordsWithSpace",
+    "diff@9.0.0/libcjs/diff/css.js#diffCss",
+    "diff@9.0.0/libcjs/diff/character.js#diffChars",
+    "diff@9.0.0/libcjs/diff/json.js#diffJson",
+    "diff@9.0.0/libcjs/diff/array.js#diffArrays"
+   ]
+  },
+  {
+   "root": "diff/libcjs/diff/word.js#diffWordsWithSpace",
+   "id": "diff@9.0.0/libcjs/diff/word.js#diffWordsWithSpace",
+   "from": "names it",
+   "description": "diffWordsWithSpace(oldStr, newStr[, options]) - diffs two blocks of text, treating each word, punctuation mark, newline, or run of (non-newline) whitespace as a token.",
+   "rank": 1,
+   "candidates": [
+    "diff@9.0.0/libcjs/diff/word.js#diffWordsWithSpace",
+    "diff@9.0.0/libcjs/diff/line.js#diffLines",
+    "diff@9.0.0/libcjs/diff/line.js#diffTrimmedLines",
+    "diff@9.0.0/libcjs/diff/line.js#tokenize",
+    "diff@9.0.0/libcjs/diff/json.js#diffJson"
+   ]
+  },
+  {
+   "root": "diff/libcjs/diff/character.js#diffChars",
+   "id": "diff@9.0.0/libcjs/diff/character.js#diffChars",
+   "from": "names it",
+   "description": "Split both texts into arrays of \"tokens\". What constitutes a token varies; in diffChars, each character is a token, while in diffLines, each line is a token.",
+   "rank": 3,
+   "candidates": [
+    "diff@9.0.0/libcjs/diff/line.js#tokenize",
+    "diff@9.0.0/libcjs/diff/line.js#diffLines",
+    "diff@9.0.0/libcjs/diff/character.js#diffChars",
+    "rfc6902@6.0.0/pointer.js#unescapeToken",
+    "path-to-regexp@9.0.1/dist/index.js#compile"
+   ]
+  },
+  {
+   "root": "rfc6902/diff.js#isDestructive",
+   "id": "rfc6902@6.0.0/diff.js#isDestructive",
+   "from": "package",
+   "description": "Complete implementation of RFC6902 \"JavaScript Object Notation (JSON) Patch\"",
+   "rank": 5,
+   "candidates": [
+    "rfc6902@6.0.0/pointer.js#unescapeToken",
+    "diff@9.0.0/libcjs/diff/json.js#diffJson",
+    "rfc6902@6.0.0/pointer.js#escapeToken",
+    "@suchipi/femver@1.0.0/index.js#parse",
+    "rfc6902@6.0.0/diff.js#isDestructive"
+   ]
+  },
+  {
+   "root": "rfc6902/diff.js#subtract",
+   "id": "rfc6902@6.0.0/diff.js#subtract",
+   "from": "package",
+   "description": "Complete implementation of RFC6902 \"JavaScript Object Notation (JSON) Patch\"",
+   "rank": null,
+   "candidates": [
+    "rfc6902@6.0.0/pointer.js#unescapeToken",
+    "diff@9.0.0/libcjs/diff/json.js#diffJson",
+    "rfc6902@6.0.0/pointer.js#escapeToken",
+    "@suchipi/femver@1.0.0/index.js#parse",
+    "rfc6902@6.0.0/diff.js#isDestructive"
+   ]
+  },
+  {
+   "root": "rfc6902/pointer.js#unescapeToken",
+   "id": "rfc6902@6.0.0/pointer.js#unescapeToken",
+   "from": "package",
+   "description": "Complete implementation of RFC6902 \"JavaScript Object Notation (JSON) Patch\"",
+   "rank": 1,
+   "candidates": [
+    "rfc6902@6.0.0/pointer.js#unescapeToken",
+    "diff@9.0.0/libcjs/diff/json.js#diffJson",
+    "rfc6902@6.0.0/pointer.js#escapeToken",
+    "@suchipi/femver@1.0.0/index.js#parse",
+    "rfc6902@6.0.0/diff.js#isDestructive"
+   ]
+  },
+  {
+   "root": "rfc6902/pointer.js#escapeToken",
+   "id": "rfc6902@6.0.0/pointer.js#escapeToken",
+   "from": "package",
+   "description": "Complete implementation of RFC6902 \"JavaScript Object Notation (JSON) Patch\"",
+   "rank": 3,
+   "candidates": [
+    "rfc6902@6.0.0/pointer.js#unescapeToken",
+    "diff@9.0.0/libcjs/diff/json.js#diffJson",
+    "rfc6902@6.0.0/pointer.js#escapeToken",
+    "@suchipi/femver@1.0.0/index.js#parse",
+    "rfc6902@6.0.0/diff.js#isDestructive"
+   ]
+  },
+  {
+   "root": "@rotorsoft/act-patch/dist/index.cjs#patch",
+   "id": "@rotorsoft/act-patch@1.2.15/dist/index.cjs#patch",
+   "from": "names it",
+   "description": "Immutable deep-merge patch utility for event-sourced apps. Zero dependencies, browser-safe, sub-microsecond on small states.",
+   "rank": null,
+   "candidates": [
+    "diff@9.0.0/libcjs/patch/create.js#createPatch",
+    "diff@9.0.0/libcjs/patch/create.js#createTwoFilesPatch",
+    "@pnpm/deps.graph-sequencer@1101.0.1/lib/index.js#computeStronglyConnectedComponents",
+    "@suchipi/femver@1.0.0/index.js#parse",
+    "pretty-ms@10.0.0/index.js#prettyMilliseconds"
+   ]
+  },
+  {
+   "root": "glob-to-regex.js/lib/index.js#expandBraces",
+   "id": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+   "from": "names it",
+   "description": "expandBraces(pattern: string, max?: number): string[]",
+   "rank": 1,
+   "candidates": [
+    "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "@humanwhocodes/gitignore-to-minimatch@1.0.2/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+    "@textlint/regexp-string-matcher@2.0.4/lib/regexp-parse.js#parseRegExpString",
+    "@textlint/regexp-string-matcher@2.0.4/lib/regexp-parse.js#isRegExpString",
+    "@hiseven/demo@0.1.2/lib/index.js#truncate"
+   ]
+  },
+  {
+   "root": "@humanwhocodes/gitignore-to-minimatch/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+   "id": "@humanwhocodes/gitignore-to-minimatch@1.0.2/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+   "from": "names it",
+   "description": "After importing, call gitignoreToMinimatch with a string argument, like this:",
+   "rank": 1,
+   "candidates": [
+    "@humanwhocodes/gitignore-to-minimatch@1.0.2/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+    "rfc6902@6.0.0/pointer.js#escapeToken",
+    "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+    "rfc6902@6.0.0/diff.js#subtract",
+    "cookie-es@3.1.1/dist/index.mjs#splitSetCookieString"
+   ]
+  },
+  {
+   "root": "path-to-regexp/dist/index.js#parse",
+   "id": "path-to-regexp@9.0.1/dist/index.js#parse",
+   "from": "names it",
+   "description": "options (optional) (See parse for more options)",
+   "rank": 2,
+   "candidates": [
+    "path-to-regexp@9.0.1/dist/index.js#compile",
+    "path-to-regexp@9.0.1/dist/index.js#parse",
+    "@fast-csv/parse@6.2.3/build/src/parsePreview.js#formatParsePreview",
+    "bytes@3.1.2/index.js#bytes",
+    "@tinyhttp/cookie@2.1.2/dist/index.js#parse"
+   ]
+  },
+  {
+   "root": "path-to-regexp/dist/index.js#compile",
+   "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+   "from": "names it",
+   "description": "The compile function will return a function for transforming parameters into a valid path:",
+   "rank": 1,
+   "candidates": [
+    "path-to-regexp@9.0.1/dist/index.js#compile",
+    "path-to-regexp@9.0.1/dist/index.js#parse",
+    "node-match-path@0.6.3/lib/cjs.js#match",
+    "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+    "rfc6902@6.0.0/pointer.js#unescapeToken"
+   ]
+  },
+  {
+   "root": "node-match-path/lib/cjs.js#match",
+   "id": "node-match-path@0.6.3/lib/cjs.js#match",
+   "from": "names it",
+   "description": "Matches a URL against the given path.",
+   "rank": 1,
+   "candidates": [
+    "node-match-path@0.6.3/lib/cjs.js#match",
+    "path-to-regexp@9.0.1/dist/index.js#compile",
+    "path-to-regexp@9.0.1/dist/index.js#parse",
+    "base64-url@3.0.1/dist/index.cjs#escape",
+    "base64-url@3.0.1/dist/index.cjs#unescape"
+   ]
+  },
+  {
+   "root": "@textlint/regexp-string-matcher/lib/regexp-parse.js#parseRegExpString",
+   "id": "@textlint/regexp-string-matcher@2.0.4/lib/regexp-parse.js#parseRegExpString",
+   "from": "package",
+   "description": "Regexp-like string matcher library.",
+   "rank": 1,
+   "candidates": [
+    "@textlint/regexp-string-matcher@2.0.4/lib/regexp-parse.js#parseRegExpString",
+    "@textlint/regexp-string-matcher@2.0.4/lib/regexp-parse.js#isRegExpString",
+    "node-match-path@0.6.3/lib/cjs.js#match",
+    "path-to-regexp@9.0.1/dist/index.js#compile",
+    "path-to-regexp@9.0.1/dist/index.js#parse"
+   ]
+  },
+  {
+   "root": "@textlint/regexp-string-matcher/lib/regexp-parse.js#isRegExpString",
+   "id": "@textlint/regexp-string-matcher@2.0.4/lib/regexp-parse.js#isRegExpString",
+   "from": "package",
+   "description": "Regexp-like string matcher library.",
+   "rank": 2,
+   "candidates": [
+    "@textlint/regexp-string-matcher@2.0.4/lib/regexp-parse.js#parseRegExpString",
+    "@textlint/regexp-string-matcher@2.0.4/lib/regexp-parse.js#isRegExpString",
+    "node-match-path@0.6.3/lib/cjs.js#match",
+    "path-to-regexp@9.0.1/dist/index.js#compile",
+    "path-to-regexp@9.0.1/dist/index.js#parse"
+   ]
+  }
+ ]
+}

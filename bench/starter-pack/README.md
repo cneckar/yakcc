@@ -1020,6 +1020,42 @@ function expression is the fix. **Size went back by 23 lines**: longer names wra
 Every change toward these bars must lift back to the same graph: the round trip is the proof that
 nothing changed (the steward, 16:36).
 
+## Recall by a description (#1309)
+
+Whether a session that needs what a root does finds it by a description in its own words. The
+nearest thing to those words a package gives is its README. `recall.mjs` holds the rule, fixed
+before any result was seen:
+- the description is the first prose line of the package's README that names the root, else the
+  README's first prose line;
+- the query is `yakcc_find_modules { need, k: 5 }`;
+- a hit is the root among the five.
+
+The bar is all 104 (recall@5 = 1); recall@1 is reported beside it. `recall.json` holds the last run.
+
+The rendered name now reads the package's declaration where the source says less: the `.d.ts`
+JSDoc summary where the source has none, the declared parameter names where they correspond one to
+one, and the declared types where the source has none (`withDeclaration`, NAMES_VERSION 23). No
+contract or graph changes, and all 104 locks still match.
+
+| On the re-pinned pack | Names (main) | Declarations | Bar |
+|---|---:|---:|---:|
+| recall@5 | 71 | 75 | 104 |
+| recall@1 | 32 | 29 | |
+
+**Both are misses, and recall@1 went back by 3.**
+- **Found (10):** `@sindresorhus/fnv1a` (first), `base64-url`'s `escape` and `unescape`,
+  `@tkh44/bytes`' `parse`, `ip-address`'s `spanLeadingZeroes`, `@suchipi/femver`'s `isValid`,
+  `@orcish/dag`'s `reverse`, `react-native-uuid`'s `v6ToV1`, and `diff`'s `diffLines` and `diffChars`.
+- **Lost (6):** `pretty-bytes`' `prettyBytes`, whose README line is "The number to format.";
+  `ip-address`'s `numberToPaddedHex`, `cron-schedule`'s `getWeekday`, `@nodii/retry`'s
+  `remainingAttempts`, and `diff`'s `tokenize` and `diffArrays`. All were at ranks 3 to 5 before.
+- **No longer first (6):** a sibling now ranks above them, such as `compare-versions`' `validate`
+  under `validateStrict`, and `path-to-regexp`'s `parse`. The same declaration text makes siblings
+  read alike.
+
+Most of the 29 misses left are roots whose README never names them, or whose line describes
+something else. A rendered name cannot fix that.
+
 ## Running it
 
 ```bash
