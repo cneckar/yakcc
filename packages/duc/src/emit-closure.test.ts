@@ -21,6 +21,7 @@ import {
   type GraphClosure,
   cValueLeavesFor,
   emitClosure,
+  inertModule,
   inlined,
 } from "./emit-closure.js";
 import { emitJvm, jdkAvailable, runJvm } from "./emit-jvm.js";
@@ -571,5 +572,42 @@ describe("emitClosure ts: a statement binding a function is written as that bind
       pad: (s: string, n: number) => string;
     };
     expect(m.pad("ab", 4)).toBe("..ab");
+  });
+});
+
+describe("a module that only makes its own values runs as the file loads (#2348)", () => {
+  // pretty-bytes's constants, read only by its function: run where the file starts instead of at
+  // the function's first read, nothing can tell, so the file is written flat.
+  const mod = (...statements: [string, string][]) => ({
+    name: "m",
+    graph: liftAtom(""),
+    module: { id: "m", requires: {} },
+    parts: statements.map(([name, source]) => ({
+      kind: "statement" as const,
+      declares: [name],
+      graph: liftAtom(source),
+    })),
+  });
+  it("literals, arrays, objects, a negated literal, its own names and a regular expression", () => {
+    expect(
+      inertModule(
+        mod(
+          ["A", 'const A = ["B", "kB"];'],
+          ["B", 'const B = ["b", "kbit"];'],
+          ["S", "const S = [A, B];"],
+          ["O", "const O = { a: 1, s: S };"],
+          ["N", "const N = -1;"],
+          ["R", 'const R = new RegExp("^\\\\d+$", "i");'],
+        ),
+      ),
+    ).toBe(true);
+  });
+  it("not one that reads the clock, calls, writes a member, or makes a pattern that throws", () => {
+    expect(inertModule(mod(["T", "const T = Date.now();"]))).toBe(false);
+    expect(inertModule(mod(["L", "const L = [].concat([1]);"]))).toBe(false);
+    expect(inertModule(mod(["O", "const O = {};"], ["k", "O.k = 2;"]))).toBe(false);
+    expect(inertModule(mod(["R", 'const R = new RegExp("(");']))).toBe(false);
+    expect(inertModule(mod(["X", "const X = Y;"]))).toBe(false);
+    expect(inertModule(mod(["N", "const N = -x;"]))).toBe(false);
   });
 });
