@@ -2004,6 +2004,36 @@ describe("init — builds the search index the first lookup would build (#2346)"
     );
   });
 
+  it("a model that cannot be downloaded is tried again, then said plainly: search will not work yet (#1667)", async () => {
+    await withCatalog();
+    const logger = new CollectingLogger();
+    let tries = 0;
+    const down = {
+      ...createOfflineEmbeddingProvider(),
+      embed: async (): Promise<Float32Array> => {
+        tries++;
+        throw Object.assign(
+          new Error("the embedding model Xenova/bge-small-en-v1.5 could not be downloaded: 504"),
+          { name: "EmbeddingModelUnavailableError" },
+        );
+      },
+    };
+    const code = await init(["--target", tmpDir, "--local", "--no-seed", "--skip-hooks"], logger, {
+      overrideHome: tmpDir,
+      embeddings: down,
+      modelRetryMs: 0,
+    });
+    expect(code).toBe(0);
+    expect(tries).toBe(3);
+    expect(logger.logLines).toContain(
+      "search index: the embedding model did not load (try 1 of 3); again in 0 s",
+    );
+    expect(logger.errLines).toContain(
+      "Search will not work yet: the embedding model could not be downloaded (the embedding model Xenova/bge-small-en-v1.5 could not be downloaded: 504). Run `yakcc init` again in a few minutes; the model is fetched once and kept.",
+    );
+    expect(logger.errLines.some((l) => l.startsWith("Note: the search index"))).toBe(false);
+  });
+
   it("a registry with no catalog is not indexed, and nothing is embedded", async () => {
     const logger = new CollectingLogger();
     let embedded = 0;

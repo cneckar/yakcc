@@ -42,7 +42,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { fileL2Findings, verifyRootL2 } from "@yakcc/compile";
-import { canonicalize } from "@yakcc/contracts";
+import { canonicalize, createLocalEmbeddingProvider } from "@yakcc/contracts";
 import { raisePath, recordRoot } from "@yakcc/duc";
 import { type CUnitRecord, staticsToJson } from "@yakcc/federation";
 import { buildPackageBehavior } from "@yakcc/mcp-registry/behavior-build";
@@ -105,6 +105,26 @@ const SHAVE_PARSE_OPTIONS = {
   // library has no package.json (#2130 ask 5).
   licence: { type: "string" },
 } as const;
+
+/**
+ * The embedder a shave stores with (#1667, steward 12-23 12:45: "`shave --offline` fetching
+ * anything is a bug"). Offline, the local model from its cache only: a model not cached fails the
+ * shave with that reason instead of being downloaded. A hosted provider cannot embed offline, so
+ * the two together are refused. Otherwise the registry's own choice. `given` (a test's) wins.
+ */
+export function shaveEmbeddings(
+  offline: boolean,
+  given: RegistryOptions["embeddings"] | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): { readonly embeddings?: RegistryOptions["embeddings"] } | { readonly refused: string } {
+  if (given !== undefined || !offline) return given !== undefined ? { embeddings: given } : {};
+  const hosted = env.YAKCC_EMBEDDING_PROVIDER;
+  if (hosted !== undefined && hosted !== "")
+    return {
+      refused: `--offline fetches nothing, and YAKCC_EMBEDDING_PROVIDER=${hosted} embeds over the network: unset it, or shave without --offline`,
+    };
+  return { embeddings: createLocalEmbeddingProvider(undefined, undefined, { airgapped: true }) };
+}
 
 /**
  * Handler for `yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <policy>]`.
@@ -232,10 +252,16 @@ export async function shave(
   const absRegistryPath = resolve(registryPath);
   const commonsBinding = makeCommonsBinding({ registryPath: absRegistryPath });
 
+  const chosen = shaveEmbeddings(offline, opts?.embeddings);
+  if ("refused" in chosen) {
+    releaseLock();
+    logger.error(`error: ${chosen.refused}`);
+    return 1;
+  }
   let registry: Registry;
   try {
     registry = await openRegistry(absRegistryPath, {
-      ...(opts?.embeddings !== undefined ? { embeddings: opts.embeddings } : {}),
+      ...(chosen.embeddings !== undefined ? { embeddings: chosen.embeddings } : {}),
       ...(commonsBinding.commonsSubmit !== undefined
         ? { commonsSubmit: commonsBinding.commonsSubmit }
         : {}),
