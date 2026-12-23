@@ -125,8 +125,8 @@ The registry, the hook's substitution and `yakcc_resolve` use this one rule (`au
 
 | Granularity | Find | Tool |
 |---|---|---|
-| **Atom** | One function that does a specific thing. | `yakcc query`, MCP `yakcc_resolve` |
-| **Module** | A root whose closure covers a whole need ("validate email addresses"). | MCP `yakcc_find_modules`, `yakcc_get_module`; reads the root catalog `yakcc shave <dir>` records, and the one of yakcc's own packages that `yakcc init` seeds (#1871) |
+| **Atom** | One function that does a specific thing. | `yakcc query --atoms`, MCP `yakcc_resolve` |
+| **Module** | A root whose closure covers a whole need ("validate email addresses"). | `yakcc query`, MCP `yakcc_find_modules`, `yakcc_get_module`; reads the root catalog `yakcc shave <dir>` records, and the one of yakcc's own packages that `yakcc init` seeds (#1871) |
 | **Duplicate check** | Whether code about to be written or stored already exists, by behavior. | MCP `yakcc_check_duplicates`; reads the behavior fingerprints `yakcc shave <dir>` records |
 
 The benchmarks so far say module-scale discovery is where reuse pays for itself and atom-scale
@@ -135,10 +135,12 @@ lookup of small helpers often costs more than writing them. See
 
 ### From the command line
 
-Search by meaning:
+Search by meaning. `yakcc query` ranks the root catalog (packages' and your own named functions)
+when the registry has one, and atoms when it has none; `--atoms` ranks atoms, with the scores the
+[bands](#score-bands) are stated in:
 
 ```bash
-yakcc query "validate an IBAN checksum" --top 5
+yakcc query "validate an IBAN checksum" --top 5 --atoms
 ```
 
 Search by structure from a contract file:

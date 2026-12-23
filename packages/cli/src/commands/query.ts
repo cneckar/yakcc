@@ -16,6 +16,10 @@
 //   `--roots` (#1657) searches the root catalog instead (`yakcc shave <dir>`'s named
 //   definitions, DEC-SHAVE-ROOT-NAMES-001): each exported root's rendered name is embedded with
 //   the same provider and ranked by cosine similarity to the query, as yakcc_find_modules does.
+//   Since 12-23 (#2346, steward 07:40) a free-text query searches the root catalog by default when
+//   the registry has one: a root is what a person calls, an atom a piece inside it. With no root
+//   catalog it says so on one line and ranks atoms. `--atoms` ranks atoms as before; `--card-file`,
+//   `--rerank` and `--language` are atom searches and imply it. `--roots` is still accepted.
 
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -102,6 +106,7 @@ export async function query(
       "card-file": { type: "string" },
       language: { type: "string" },
       roots: { type: "boolean" },
+      atoms: { type: "boolean" },
     },
     allowPositionals: true,
     strict: true,
@@ -183,15 +188,26 @@ export async function query(
   );
   if (registry === null) return 1;
 
-  if (values.roots === true) {
+  if (values.atoms === true && values.roots === true) {
+    await registry.close();
+    logger.error("error: --atoms and --roots are exclusive");
+    return 1;
+  }
+  // Roots unless the query asks for atoms: --atoms, or an option only the atom search has.
+  const atomsAsked =
+    values.atoms === true ||
+    cardFilePath !== undefined ||
+    values.rerank === true ||
+    values.language !== undefined;
+  const rootRows = atomsAsked && values.roots !== true ? [] : await registry.listRootNames();
+  if (!atomsAsked && rootRows.length === 0 && values.roots !== true)
+    logger.log(
+      "no root catalog in this registry: ranking atoms (`yakcc shave <dir>` catalogs a package's roots)",
+    );
+  if (values.roots === true || rootRows.length > 0) {
     try {
       const provider = opts?.embeddings ?? createLocalEmbeddingProvider();
-      const ranked = await rankRoots(
-        await registry.listRootNames(),
-        intentQuery.behavior,
-        (t) => provider.embed(t),
-        top,
-      );
+      const ranked = await rankRoots(rootRows, intentQuery.behavior, (t) => provider.embed(t), top);
       if (ranked.length === 0) {
         logger.log("no roots: shave a package with `yakcc shave <dir>` to catalog its roots");
         return 0;
