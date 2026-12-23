@@ -907,6 +907,32 @@ there are none in any of the 104 files.
 The 29 left: 15 keep a module whose statements read `exports`, 13 one whose `require` is loaded
 lazily, and 1 one that reads `module`.
 
+**Structure (#2348).** Four changes to how the closure is written. Each lifts to the same graph
+as the text it replaces:
+
+- collectClosure keeps, of a module's own exports, only the writes of the keys its functions read;
+- `(0, m.f)` bound to a const and called once through it is written `m.f`;
+- `new RegExp` of literal strings is written as a literal where a loop or a callback reads `RegExp`;
+- a function called where it is made is written as the callee, `(() => ..)()`.
+
+26 roots' bytes change, in 11 packages: `react-native-uuid`, `@fast-csv/parse`, `cookie-es`,
+`iso8601-duration`, `magic-bytes.js`, `@allex/crc32`, `diff`, `@rotorsoft/act-patch`,
+`glob-to-regex.js`, `@humanwhocodes/gitignore-to-minimatch` and `path-to-regexp`. Those packages
+were admitted again (`emit-check.mjs --only`), and all 34 of their unit roots were admitted. The 26
+agree with the published function, and their locks are re-recorded. No root was added.
+
+| Bar | Constants at load | Structure | Bar |
+|---|---:|---:|---:|
+| `(0 as any, …)` | 108 | 40 | 0 |
+| `new RegExp` of literals | 9 | 0 | 0 |
+| Empty blocks | 181 | 179 | 0 |
+| `$` parameters | 1,038 | 988 | the source's own |
+| Size: emitted lines, median ratio | 22,240, 2.45 | 21,290, 2.43 | 1.5 |
+
+Of the 40 `(0 as any, …)` left, 5 are a function assigned to a name in each arm of an if, where the
+comma keeps the name from naming it, and 35 are read more than once. All 179 empty blocks are
+`if (c) {} else { … }`: `if (!c) { … }` lifts to another graph, so the emitter keeps the empty arm.
+
 The ten worst by size, first measured:
 
 | Root | Emitted | Source | Ratio |
