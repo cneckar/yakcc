@@ -21,7 +21,7 @@ The commons keeps local files populated.
 ## Storage
 
 `@yakcc/registry` opens a SQLite database with the `sqlite-vec` extension:
-`openRegistry(path, options)`. Schema version 35 (`SCHEMA_VERSION`); migrations run on open.
+`openRegistry(path, options)`. Schema version 36 (`SCHEMA_VERSION`); migrations run on open.
 
 ### Schema
 
@@ -42,6 +42,7 @@ The commons keeps local files populated.
 | `root_catalog_sends` | Per package, the commons state of its root catalog: `0` queued when a global project's shave replaced it, a time once sent (schema 26, DEC-COMMONS-FEED-CATALOGS-001). No row: never offered. |
 | `behavior_fragments` | Per shaved package, each top-level function's outputs on fixed probe inputs and the package's code, for `yakcc_check_duplicates`. `emit-atom` stores one per atom too (`yakcc-atom/<root>`), its entries carrying the atom's root. |
 | `duc_sloppy` | An implementation lifted from sloppy-mode source (CommonJS with no `"use strict"`) that does something whose meaning differs by mode, by (`spec_hash`, `graph_root`), with why (schema 35, #2348). Every emit is strict, so the emit refuses it with that reason. A row is never removed: the same graph stored again from strict source is refused too. It travels with the implementation over the commons wire (`sloppy`), and a receiver keeps it from any sender, since a mark only ever adds a refusal. Outside every identity. |
+| `duc_module_claims` | The module record an implementation was accepted under, when it named one, by (`spec_hash`, `graph_root`) (schema 36, #2306): a root's or a callee's own graph, which is not its module's statement, claims that the names it reads free resolve in that record. A receiver keeps the claim it checked the graph under and serves it with the implementation (`module` on the commons wire), so a mirror recomputes check 5 on the same claim. The first claim stays. Outside every identity. See [DEC-DUC-TRUST-MODEL-001](decisions/DEC-DUC-TRUST-MODEL-001.md). |
 | `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory, and the package's licence as its `package.json` declares it (`licence`, schema 34, #2130 ask 3; null when it declares none or the row predates 34). |
 | `superseded_roots` | Graph roots a re-shave replaced, with their successors. The old root stays addressable. |
 | `equivalence_links` | Pairs of blocks run on the same inputs: `equivalent` or `near` (with counterexamples), the inputs, how many agreed, who ran them (#1342, schema 24), and how long each side took on those inputs when both were timed (`timing`, schema 28). Metadata, outside every root. `yakcc_check_duplicates` writes them when given the caller's stored root; `yakcc_find_modules` groups the roots linked equivalent and ranks each group by that timing, then size. |

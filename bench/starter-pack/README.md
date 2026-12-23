@@ -1189,6 +1189,10 @@ The nightly (`bootstrap-accumulate`) feeds the commons the starter pack before a
   the graphs held back (`YAKCC_COMMONS_PUSH_MINUTES=0`).
 - The blocks go to the commons as they are stored, as for every admitted package the nightly
   shaves.
+- In this mode the prune keeps the catalog row of every name whose graph it keeps (a callee an
+  admitted root links to), not only the admitted roots': the flush names each root's and callee's
+  module from its catalog file, and without it the commons checks the graph's `exports` as a hole
+  (cneckar/yakcc#2306). The seed's own catalog is unchanged.
 - After the prune, the queue holds exactly the admitted roots' closures. `yakcc commons flush
   --registry <out.sqlite>` sends them within the first 20 minutes of the nightly's flush hour. The
   commons' own packages get the other 40.

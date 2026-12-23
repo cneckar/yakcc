@@ -119,13 +119,18 @@ const want = new Map(roots.map((r) => [r.root, r]));
 const rows = db.prepare("SELECT rowid, pkg, id, graph_root FROM root_names").all();
 const kept = new Set();
 const drop = db.prepare("DELETE FROM root_names WHERE rowid = ?");
+// For the commons, a name that is not an admitted root keeps its row while its graph is kept (a
+// callee a root links to): the flush reads a graph's module from its catalog file, and without it
+// the commons checks the callee's `exports` as a hole (#2306). Those rows go after the prune below.
+const deferred = [];
 const wrong = [];
 const specOf = db.prepare("SELECT spec_hash FROM duc_implementations WHERE graph_root = ?");
 for (const row of rows) {
   const unversioned = `${row.pkg.slice(0, row.pkg.lastIndexOf("@"))}/${row.id}`;
   const entry = want.get(unversioned);
   if (entry === undefined || entry.package !== row.pkg) {
-    drop.run(row.rowid);
+    if (values.commons && row.graph_root !== null) deferred.push(row.rowid);
+    else drop.run(row.rowid);
     continue;
   }
   const locked = entry.lock.roots.find((r) => r.root === entry.root);
@@ -252,6 +257,10 @@ store.exec(`
   DELETE FROM block_artifacts WHERE block_merkle_root NOT IN (SELECT b FROM keep_block);
   DELETE FROM blocks WHERE block_merkle_root NOT IN (SELECT b FROM keep_block);
 `);
+const dropUnkept = store.prepare(
+  "DELETE FROM root_names WHERE rowid = ? AND graph_root NOT IN (SELECT graph_root FROM duc_implementations)",
+);
+for (const rowid of deferred) dropUnkept.run(rowid);
 const named = new Set(
   store
     .prepare("SELECT spec_hash FROM blocks UNION SELECT spec_hash FROM duc_contracts")

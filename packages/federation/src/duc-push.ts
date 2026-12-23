@@ -144,6 +144,62 @@ interface Item {
   readonly links: readonly string[];
 }
 
+/**
+ * A root's or a callee's own graph, which no module record lists as a statement (it is lifted from
+ * its typed source, so it is not its statement's graph), names the module it is a top-level
+ * definition of, read from the catalog's file for its graph root; a file function, which has no
+ * catalog row, names the module whose statement has its graph. That record goes with it:
+ * otherwise the commons checks its `exports`, `module`, `require` and imported names as holes
+ * (#2306). Each named record is added to `modules` with the definition's key, so it travels in the
+ * same batch, and a record sent before goes again only with it.
+ */
+async function nameDefinitionModules(
+  registry: Registry,
+  items: Map<string, Item>,
+  modules: { root: string; record: ModuleRecord; keys: string[]; sent?: true }[],
+): Promise<void> {
+  if (items.size === 0) return;
+  const records = new Map<string, { root: string; record: ModuleRecord }>();
+  const statements = new Set<string>();
+  // A statement's graph, by identity, to its module: a file function (DEC-SHAVE-FILE-FUNCTIONS-001)
+  // is its statement's graph under another contract, and has no catalog row.
+  const moduleOfIdentity = new Map<string, string>();
+  for (const row of await registry.listDucModules()) {
+    const record = JSON.parse(row.record) as ModuleRecord;
+    for (const st of record.statements) statements.add(`${st.specHash}|${st.identity}`);
+    // A raised unit's record is not a JavaScript module (DEC-DUC-C-UNIT-RECORD-001).
+    if (record.kind === "c-unit") continue;
+    records.set(record.id, { root: row.moduleRoot, record });
+    for (const st of record.statements)
+      if (!moduleOfIdentity.has(st.identity)) moduleOfIdentity.set(st.identity, record.id);
+  }
+  const filesOf = new Map<string, string[]>();
+  for (const n of await registry.listRootNames())
+    if (n.graphRoot !== null)
+      filesOf.set(n.graphRoot, [...(filesOf.get(n.graphRoot) ?? []), `${n.pkg}/${n.file}`]);
+  const byRoot = new Map(modules.map((m) => [m.root, m]));
+  for (const [key, item] of items) {
+    const own = `${item.impl.specHash}|${item.impl.identity}`;
+    if (statements.has(own)) continue;
+    const id =
+      (filesOf.get(item.impl.root) ?? []).find((f) => records.has(f)) ??
+      moduleOfIdentity.get(item.impl.identity) ??
+      (item.impl.module !== undefined && records.has(item.impl.module)
+        ? item.impl.module
+        : undefined);
+    if (id === undefined) continue;
+    const { root, record } = records.get(id) as { root: string; record: ModuleRecord };
+    items.set(key, { ...item, impl: { ...item.impl, module: id } });
+    let m = byRoot.get(root);
+    if (m === undefined) {
+      m = { root, record, keys: [], sent: true };
+      modules.push(m);
+      byRoot.set(root, m);
+    }
+    m.keys.push(own);
+  }
+}
+
 /** Send what the registry queued for the commons at `url`. */
 export async function pushDuc(
   registry: Registry,
@@ -235,8 +291,9 @@ export async function pushDuc(
     });
     bySpec.set(q.specHash, [...(bySpec.get(q.specHash) ?? []), key]);
   }
-  // The module records, keyed by the statements they hold.
-  const modules: { root: string; record: ModuleRecord; keys: string[] }[] = [];
+  // The module records, keyed by the statements they hold. `sent`: a record the commons was sent
+  // before, which goes again only with a definition that names it.
+  const modules: { root: string; record: ModuleRecord; keys: string[]; sent?: true }[] = [];
   for (const root of queuedModules) {
     const row = await registry.getDucModule(root);
     if (row === null) continue;
@@ -247,6 +304,7 @@ export async function pushDuc(
       keys: record.statements.map((s) => `${s.specHash}|${s.identity}`),
     });
   }
+  await nameDefinitionModules(registry, items, modules);
 
   // What is linked to first, each cycle of links together (Tarjan's strongly connected components,
   // which come out in that order); among those free to go, the smallest first (#2306, the steward
@@ -284,7 +342,7 @@ export async function pushDuc(
         placed.add(m.root);
       }
   }
-  const alone = modules.filter((m) => !placed.has(m.root));
+  const alone = modules.filter((m) => !placed.has(m.root) && m.sent === undefined);
   if (alone.length > 0) batches.push({ parts: [], modules: alone });
 
   const client = createDucClient(url, { ...clientOptions, submitTimeoutMs: SUBMIT_TIMEOUT_MS });
@@ -527,7 +585,8 @@ export async function pushDuc(
       }
     }
     for (const m of b.modules) {
-      if (sentModules.has(m.root)) continue;
+      // A record sent before, again with a definition, is not counted again.
+      if (sentModules.has(m.root) || m.sent !== undefined) continue;
       await registry.markDucModuleSubmitted(m.root, now);
       sentModules.add(m.root);
     }
