@@ -217,7 +217,29 @@ export function readStream(text) {
     hookFailures,
     permissionDenials: events.filter((e) => e.subtype === "permission_denied").length,
     decisions: findDecisions(events, yakccTools),
+    lookups: findLookups(events, yakccTools),
   };
+}
+
+/**
+ * Each yakcc_lookup call's input and answer text (#2347, steward 12-23 03:40): lab rows only, so a
+ * later reading of why a lookup decided what it did needs no surviving transcript. The answer is
+ * cut at 4,000 characters.
+ */
+export function findLookups(events, yakccTools) {
+  const calls = new Map(yakccTools.filter((t) => /lookup$/.test(t.name)).map((t) => [t.id, t]));
+  const out = [];
+  for (const e of events) {
+    if (e.type !== "user") continue;
+    for (const c of e.message?.content ?? []) {
+      if (c.type !== "tool_result" || !calls.has(c.tool_use_id)) continue;
+      const answer = Array.isArray(c.content)
+        ? c.content.map((x) => x?.text ?? "").join("")
+        : String(c.content ?? "");
+      out.push({ input: calls.get(c.tool_use_id).input ?? null, answer: answer.slice(0, 4000) });
+    }
+  }
+  return out;
 }
 
 /**
