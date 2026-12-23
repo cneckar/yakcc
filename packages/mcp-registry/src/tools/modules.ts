@@ -1657,10 +1657,15 @@ export type SpecializedRoot =
 
 export function makeFindModulesTool(
   deps: ModuleToolDeps = defaultModuleDeps,
-  opts: { readonly asks?: boolean; readonly checkClaims?: boolean } = {},
+  opts: {
+    readonly asks?: boolean;
+    readonly checkClaims?: boolean;
+    readonly nearModule?: boolean;
+  } = {},
 ): ToolModule {
   const asks = opts.asks ?? projectArm().settings.asks;
   const checkClaims = opts.checkClaims ?? projectArm().settings.checkClaims;
+  const nearModule = opts.nearModule ?? projectArm().settings.nearModule;
   const tool: ToolModule = {
     name: "yakcc_find_modules",
     description:
@@ -2183,7 +2188,9 @@ export function makeFindModulesTool(
               ...otherBuildsShown(h),
               ...equivalentsShown(h),
               examples: runs.get(h.entry.id),
-              ...(checkClaims || nearMiss(runs.get(h.entry.id))
+              ...(checkClaims ||
+              nearMiss(runs.get(h.entry.id)) ||
+              (nearModule && decided.decision === "none")
                 ? ((got) => (got.length > 0 ? { got } : {}))(
                     ((loaded) =>
                       loaded === undefined

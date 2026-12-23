@@ -2,7 +2,14 @@
 import { parseModuleIndex } from "@yakcc/discovery-search";
 import { describe, expect, it } from "vitest";
 import type { HttpClient } from "../http-client.js";
-import { card, makeLookupTool, nearMissLine, reachLabel, testsLabel } from "./lookup.js";
+import {
+  card,
+  makeLookupTool,
+  nearMissLine,
+  nearModuleLine,
+  reachLabel,
+  testsLabel,
+} from "./lookup.js";
 import type { ModuleToolDeps } from "./modules.js";
 
 const http = {} as HttpClient;
@@ -140,6 +147,30 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     });
   });
 
+  it("near-module: a none names the near modules with size and what they returned (#2347 P1)", async () => {
+    // Neither reads "42abc" as 4200: a none, with candidates that ran.
+    const missing = [
+      { args: ["42abc"], returns: 4200 },
+      { args: ["7"], returns: 70 },
+    ];
+    const on = makeLookupTool(deps(), unhurried, { nearModule: true });
+    const r = await ask(on, { need: "read a number from text", examples: missing, k: 2 });
+    expect(r.text).toMatch(/^Decision — none: /);
+    expect(r.text).toMatch(
+      /Nearest: parseLoose\(t: string\) → number \(~103 lines, lib\/parseLoose\) reproduces 0 of 2; on \["42abc"\] it returns 42 where you expected 4200/,
+    );
+    expect(r.text).toMatch(/you may fetch it and wrap it/);
+    expect(r.text).not.toMatch(/: write it yourself\. Nearest/);
+    expect(r.text).toMatch(/Otherwise write it yourself, starting with \/\/ yakcc: NONE/);
+    expect(r.text).not.toMatch(/Decision — reuse/);
+    expect(r.funnel?.decision).toBe("none");
+    // Off (the default): the none as it was.
+    const off = makeLookupTool(deps(), unhurried);
+    const r0 = await ask(off, { need: "read a number from text", examples: missing, k: 2 });
+    expect(r0.text).toMatch(/^Decision — none: /);
+    expect(r0.text).not.toMatch(/Nearest:/);
+  });
+
   it("without examples, says nothing was run and how to get a decision", async () => {
     const tool = makeLookupTool(deps(), {});
     const r = await ask(tool, { need: "read a number from text", k: 2 });
@@ -206,10 +237,30 @@ describe("nearMissLine (#2347)", () => {
         examples: run(3, 4),
         got: [{ args: '["junk"]', expected: "null", throws: "TypeError: Invalid" }],
       }),
-    ).toContain('On ["junk"] you expected null; it throws TypeError: Invalid. If your expected value is the wrong one, fetch it.');
+    ).toContain(
+      'On ["junk"] you expected null; it throws TypeError: Invalid. If your expected value is the wrong one, fetch it.',
+    );
     expect(nearMissLine({ id: "a", examples: run(1, 2) })).toBe("");
     expect(nearMissLine({ id: "a", examples: run(2, 4) })).toBe("");
     expect(nearMissLine(undefined)).toBe("");
   });
 });
 
+describe("nearModuleLine (#2347 P1)", () => {
+  const c = (id: string, passed: number, total: number, executable = true) => ({
+    id,
+    module: `pkg › ${id}(x)\nDoes a thing.`,
+    closureTokens: 350,
+    examples: { executable, passed, total } as never,
+  });
+  it("names at most two that ran, most passed first, with size; nothing when none ran", () => {
+    const line = nearModuleLine([c("a", 0, 3), c("b", 2, 3), c("x", 0, 0, false), c("d", 1, 3)]);
+    expect(line).toMatch(
+      /^Nearest: b\(x\) \(~40 lines, b\) reproduces 2 of 3\. d\(x\) \(~40 lines, d\) reproduces 1 of 3\. None does the whole job\./,
+    );
+    expect(line).not.toMatch(/\ba\(x\)/);
+    expect(line).toMatch(/Otherwise w$/);
+    expect(nearModuleLine([c("x", 0, 0, false)])).toBe("");
+    expect(nearModuleLine([])).toBe("");
+  });
+});

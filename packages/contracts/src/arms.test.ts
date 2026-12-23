@@ -45,10 +45,22 @@ describe("experiment arms (#2034)", () => {
     expect(projectArm(d, { YAKCC_ARM: "check-claims" }).settings).toEqual({
       asks: false,
       checkClaims: true,
+      nearModule: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("check-claims");
+  });
+
+  it("near-module sets only nearModule, and is not offered (#2347 P1)", () => {
+    const d = dir();
+    expect(projectArm(d, { YAKCC_ARM: "near-module" }).settings).toEqual({
+      asks: false,
+      checkClaims: false,
+      nearModule: true,
+    });
+    expect(projectArm(d, {}).settings.nearModule).toBe(false);
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("near-module");
   });
 
   it("an unknown arm is the default, and says so", () => {

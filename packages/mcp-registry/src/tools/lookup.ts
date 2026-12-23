@@ -21,6 +21,7 @@
  *   A retrieval score never decides (B12 AUROC 0.64; the hook's 0.78).
  */
 
+import { projectArm } from "@yakcc/contracts";
 import { type ModuleEntry, hostLine } from "@yakcc/discovery-search";
 import type { HttpClient } from "../http-client.js";
 import {
@@ -131,6 +132,45 @@ export function nearMissLine(
   return `The closest, ${c.id}, reproduces ${r.passed} of ${total}.${miss} If the one it misses is a case your code can handle around it (an invalid input, a format), fetch it and do that. Otherwise w`;
 }
 
+/** How many near modules a none names (#2347 P1). */
+export const NEAR_SHOWN = 2;
+
+/**
+ * The near modules for a none (#2347 P1, the near-module arm): when no candidate reproduces the
+ * examples but some ran, the closest one or two (most examples passed, then rank), each with its
+ * call, its size, and what it returned on one of the session's examples it missed, and that one
+ * may be fetched and wrapped. It is not a reuse: the session weighs wrapping it against writing.
+ * Empty when nothing ran.
+ */
+export function nearModuleLine(
+  candidates: readonly {
+    id: string;
+    module: string;
+    closureTokens: number;
+    examples?: Run;
+    got?: readonly { args: string; expected: string; returns?: string; throws?: string }[];
+  }[],
+): string {
+  const ran = candidates
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => c.examples?.executable === true && (c.examples.total ?? 0) > 0)
+    .sort((a, b) => (b.c.examples?.passed ?? 0) - (a.c.examples?.passed ?? 0) || a.i - b.i)
+    .slice(0, NEAR_SHOWN);
+  if (ran.length === 0) return "";
+  const parts = ran.map(({ c }) => {
+    const call = (headOf(c.module).head.split("›")[1] ?? c.id).trim();
+    const lines = Math.max(1, Math.round((c.closureTokens * 4) / 35));
+    const r = c.examples as Run;
+    const g = c.got?.[0];
+    const on =
+      g === undefined
+        ? ""
+        : `; on ${g.args} it ${g.throws !== undefined ? `throws ${g.throws}` : `returns ${g.returns}`} where you expected ${g.expected}`;
+    return `${call} (~${lines} lines, ${c.id}) reproduces ${r.passed ?? 0} of ${r.total}${on}`;
+  });
+  return `Nearest: ${parts.join(". ")}. None does the whole job. If one does the hard part and the rest is a little code around it, you may fetch it and wrap it (yakcc_get_module with into and append); weigh its size against what you would write. Otherwise w`;
+}
+
 /** One candidate's card: three or four short lines. */
 export function card(
   n: number,
@@ -168,8 +208,10 @@ function answer(textOut: string, inner: unknown): MCPContent[] {
 export function makeLookupTool(
   deps: ModuleToolDeps = defaultModuleDeps,
   env: NodeJS.ProcessEnv = process.env,
+  opts: { readonly nearModule?: boolean } = {},
 ): ToolModule {
-  const find = makeFindModulesTool(deps);
+  const near = opts.nearModule ?? projectArm(undefined, env).settings.nearModule;
+  const find = makeFindModulesTool(deps, { nearModule: near });
   return {
     name: "yakcc_lookup",
     description:
@@ -283,11 +325,13 @@ export function makeLookupTool(
       const word = DECISION_WORD[decision] ?? decision;
       const why = typeof inner.why === "string" ? inner.why : "";
       const fetch = typeof inner.fetch === "string" ? inner.fetch : undefined;
+      // The near modules (#2347 P1): only for a none, only in the near-module arm.
+      const nearText = near && word === "none" ? nearModuleLine(candidates) : "";
       const lead =
         word === "reuse"
           ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
           : word === "none"
-            ? `Decision — none: ${why}. ${nearMissLine(candidates[0]) || "W"}rite it yourself, starting with // yakcc: NONE <reason>. Do not search again with a broader need.`
+            ? `Decision — none: ${nearText ? why.replace(/:\s*write it yourself\.?$/, "") : why}. ${nearText || nearMissLine(candidates[0]) || "W"}rite it yourself, starting with // yakcc: NONE <reason>. Do not search again with a broader need.`
             : word === "ambiguous"
               ? `Decision — ambiguous: ${why}`
               : examples.length === 0
