@@ -183,7 +183,10 @@ async function nameDefinitionModules(
     if (statements.has(own)) continue;
     const id =
       (filesOf.get(item.impl.root) ?? []).find((f) => records.has(f)) ??
-      moduleOfIdentity.get(item.impl.identity);
+      moduleOfIdentity.get(item.impl.identity) ??
+      (item.impl.module !== undefined && records.has(item.impl.module)
+        ? item.impl.module
+        : undefined);
     if (id === undefined) continue;
     const { root, record } = records.get(id) as { root: string; record: ModuleRecord };
     items.set(key, { ...item, impl: { ...item.impl, module: id } });

@@ -850,6 +850,12 @@ export interface DucImplementationRow {
    */
   readonly sloppy?: string | null;
   /**
+   * The id of the module record it names as providing the names it reads free (#2306): a root's or
+   * a callee's own graph, which is not its module's statement. Set when a receiver accepted it on
+   * that claim, or a sender named it; served with the implementation.
+   */
+  readonly module?: string | null;
+  /**
    * The graph's retrieval signature (#1280), the text its search vector is embedded from. When
    * given, the store embeds it and the graph becomes findable by findDucGraphsBySignature.
    */

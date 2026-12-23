@@ -2458,6 +2458,13 @@ class SqliteRegistry implements Registry {
             "INSERT OR IGNORE INTO duc_sloppy(spec_hash, graph_root, reason) VALUES (?, ?, ?)",
           )
           .run(row.specHash, row.graphRoot, row.sloppy);
+      // The module record it was accepted under (#2306): the first claim stays.
+      if (row.module !== undefined && row.module !== null)
+        this.db
+          .prepare(
+            "INSERT OR IGNORE INTO duc_module_claims(spec_hash, graph_root, module) VALUES (?, ?, ?)",
+          )
+          .run(row.specHash, row.graphRoot, row.module);
       if (row.annotations !== undefined && row.annotations !== null) {
         this.db
           .prepare(
@@ -2558,6 +2565,9 @@ class SqliteRegistry implements Registry {
     const sloppy = this.db
       .prepare("SELECT reason FROM duc_sloppy WHERE spec_hash = ? AND graph_root = ?")
       .get(specHash, graphRoot) as { reason: string } | undefined;
+    const claim = this.db
+      .prepare("SELECT module FROM duc_module_claims WHERE spec_hash = ? AND graph_root = ?")
+      .get(specHash, graphRoot) as { module: string } | undefined;
     return {
       specHash: impl.spec_hash,
       graphIdentity: impl.graph_identity,
@@ -2580,6 +2590,7 @@ class SqliteRegistry implements Registry {
       tsCache: impl.ts_cache,
       signature: sig?.signature ?? null,
       ...(sloppy !== undefined ? { sloppy: sloppy.reason } : {}),
+      ...(claim !== undefined ? { module: claim.module } : {}),
       createdAt: impl.created_at,
     };
   }

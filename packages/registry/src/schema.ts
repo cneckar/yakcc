@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 35;
+export const SCHEMA_VERSION = 36;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1897,6 +1897,22 @@ export function applyMigrations(db: MigrationsDb): void {
       PRIMARY KEY (spec_hash, graph_root)
     )`);
     db.prepare("UPDATE schema_version SET version = ?").run(35);
+  }
+
+  // Migration 35 → 36: the module record an implementation was accepted under, when it named one
+  // (#2306, the steward's ruling 3 on #1667, 17:45 UTC 12-23). A root's or a callee's own graph is
+  // not its module's statement; it claims that the names it reads free resolve in this record, and
+  // a receiver that accepted it on that claim keeps it and serves it with the implementation, so a
+  // mirror recomputes check 5 the same way. Kept by (spec_hash, graph_root); the first claim stays.
+  // Outside every identity. Pure DDL, no backfill.
+  if (currentVersion < 36) {
+    db.exec(`CREATE TABLE IF NOT EXISTS duc_module_claims (
+      spec_hash  TEXT NOT NULL,
+      graph_root TEXT NOT NULL,
+      module     TEXT NOT NULL,
+      PRIMARY KEY (spec_hash, graph_root)
+    )`);
+    db.prepare("UPDATE schema_version SET version = ?").run(36);
   }
 }
 
