@@ -147,5 +147,6 @@
   "uninstall-clean": 1,
   "leave-byte-identical": 60,
   "upgrade-from-0.8.0": 60,
+  "upgrade-registry-0.8.0": 240,
   "docs-commands": 300
 }

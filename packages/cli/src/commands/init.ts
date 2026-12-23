@@ -109,6 +109,7 @@ import { type Registry, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
+import { type PreviousSeed, upgradeFromPreviousSeed } from "../lib/old-seed.js";
 import { type HookRunner, verifyHooks } from "../lib/verify-hooks.js";
 
 /**
@@ -429,6 +430,8 @@ export interface InitOptions {
    * YAKCC_HOOK_VERIFY=off (the unit tests: no `npx` against the registry).
    */
   runHook?: HookRunner;
+  /** The seeds earlier versions pinned (default PREVIOUS_SEEDS); tests give their own. */
+  previousSeeds?: readonly PreviousSeed[];
   /**
    * Optional embedding provider to use when seeding the registry. When
    * omitted, openRegistry's default resolver is used (env var or local BGE).
@@ -685,6 +688,19 @@ export async function init(
   // -------------------------------------------------------------------------
 
   const registryPath = join(targetDir, DEFAULT_REGISTRY_SUBPATH);
+  // A registry an earlier version seeded: its seed out, the user's rows kept, told exactly (the
+  // steward's ruling of 12-23 17:45, ruling 2).
+  try {
+    for (const line of await upgradeFromPreviousSeed(registryPath, {
+      embeddings: async () =>
+        opts?.embeddings ?? (await defaultProvider(isAirgapped ? true : undefined)),
+      mayFetch: !isAirgapped,
+      ...(opts?.previousSeeds !== undefined ? { seeds: opts.previousSeeds } : {}),
+    }))
+      logger.log(line);
+  } catch (err) {
+    logger.error(`warning: could not compare the registry with an earlier seed: ${String(err)}`);
+  }
   const registryCode = await registryInit(["--path", registryPath], logger);
   if (registryCode !== 0) {
     return registryCode;

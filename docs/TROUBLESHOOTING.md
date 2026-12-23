@@ -117,6 +117,11 @@ yakcc registry rebuild
 
 This regenerates the vectors and leaves atoms untouched.
 
+A project 0.8.0-alpha.0 set up held that version's 25,033-atom seed. `init` from a later version
+moves that registry aside to `.yakcc/registry.sqlite.0.8.0-alpha.0`, unchanged, and seeds the
+starter pack; atoms of your own that were in it are copied into the new registry first, and `init`
+says how many. Delete the old file once you no longer want it.
+
 ## Every hook record says `passthrough` or `intent-too-broad`
 
 The hook uses the code being written as its query, which is usually longer than the query-length
