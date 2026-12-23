@@ -105,9 +105,27 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
       ],
       k: 2,
     });
-    expect(r.text).toMatch(/^Decision — unread: .*not run within the time budget/);
+    // The budget covers the whole call (#2346 19:15), so 10 ms may run out before the first run.
+    expect(r.text).toMatch(
+      /^Decision — unread: .*(not run within the time budget|the time budget ran out first)/,
+    );
     expect(r.text).toMatch(/not run \(time budget\)/);
     expect(r.text).not.toMatch(/Decision — none/);
+  });
+
+  it("answers within the budget though a candidate's load would overrun it (#2346 19:15)", async () => {
+    const slow = deps({
+      loadRunnable: async () => {
+        await new Promise((r) => setTimeout(r, 2000));
+        return null;
+      },
+    });
+    const tool = makeLookupTool(slow, { YAKCC_LOOKUP_BUDGET_MS: "300" });
+    const started = Date.now();
+    const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(Date.now() - started).toBeLessThan(300 + 250);
+    expect(r.text).toMatch(/^Decision — unread: /);
+    expect(r.text).toMatch(/not run \(time budget\)/);
   });
 
   it("answers none when every candidate runs and none reproduces the examples", async () => {
@@ -154,6 +172,29 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     const tool = makeLookupTool(deps(), {});
     const r = await ask(tool, { need: "read a number from text", k: 2 });
     expect(r.text).toMatch(/^Decision — unread: no examples, so nothing was run/);
+  });
+
+  it("with one example, runs nothing and asks for two, in the time of a search (#2346 19:15)", async () => {
+    let loads = 0;
+    const counting = deps({
+      loadRunnable: async () => {
+        loads++;
+        return null;
+      },
+    });
+    const tool = makeLookupTool(counting, unhurried);
+    const r = await ask(tool, {
+      need: "read a number from text",
+      examples: [{ args: ["42"], returns: 42 }],
+      k: 2,
+    });
+    expect(r.text).toMatch(/^Decision — unread: 1 example, so nothing was run/);
+    expect(r.text).toMatch(/at least 2 example calls/);
+    expect(r.text).not.toMatch(/passes \d\/1/);
+    expect(loads).toBe(0);
+    const two = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(two.text).toMatch(/^Decision — reuse/);
+    expect(loads).toBeGreaterThan(0);
   });
 
   it("decides none, not an error, when the registry has no module index (lane:c 12-22)", async () => {
