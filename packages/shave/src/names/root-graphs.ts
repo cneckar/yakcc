@@ -102,7 +102,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { canonicalAstHash, canonicalize, specHash } from "@yakcc/contracts";
+import { type SpecYakOverload, canonicalAstHash, canonicalize, specHash } from "@yakcc/contracts";
 import {
   declaredNamesOf,
   knownHelper,
@@ -2135,11 +2135,25 @@ export function rootImplementations(
 ): RootImplementation[] {
   const moduleOf = new Map(modules.map((m) => [m.file, m]));
   const contracts = new Map<string, ReturnType<typeof contractOf>>();
+  // The declared overloads of each root whose source took its implementation's types (#2348).
+  const overloadsOf = new Map<string, SpecYakOverload[]>();
   const sourceOf = new Map(
     defs.map((d) => {
       const own = propertyRootSource(d.source, d.name.name) ?? d.source;
       const sig = declaredOf?.(d.name.id);
       const typed = sig !== undefined ? typedRootSource(own, d.name.name, sig) : undefined;
+      if (typed !== undefined && sig?.overloads !== undefined)
+        overloadsOf.set(
+          d.name.id,
+          sig.overloads.map((o) => ({
+            inputs: o.params.map((p) => ({
+              type: p.type as string,
+              ...(p.optional ? { optional: true as const } : {}),
+              ...(p.rest ? { rest: true as const } : {}),
+            })),
+            output: o.returns as string,
+          })),
+        );
       return [d.name.id, typed ?? own];
     }),
   );
@@ -2188,7 +2202,12 @@ export function rootImplementations(
       [],
       linksOf(d, spec),
     );
-    named.set(d.name.id, Object.keys(names).length > 0 ? { ...spec, names } : spec);
+    const overloads = overloadsOf.get(d.name.id);
+    named.set(d.name.id, {
+      ...spec,
+      ...(Object.keys(names).length > 0 ? { names } : {}),
+      ...(overloads !== undefined ? { overloads } : {}),
+    });
   }
   for (const [id, spec] of named) contracts.set(id, spec);
   const out: RootImplementation[] = [];

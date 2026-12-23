@@ -174,7 +174,13 @@ export {
   resolveEmbeddingProviderFromEnv,
   generateEmbedding,
 } from "./embeddings.js";
-export { type SpecHash, type SpecYak, type SpecYakParameter, validateSpecYak } from "./spec-yak.js";
+export {
+  type SpecHash,
+  type SpecYak,
+  type SpecYakOverload,
+  type SpecYakParameter,
+  validateSpecYak,
+} from "./spec-yak.js";
 export {
   type NeedExample,
   type NeedSpec,

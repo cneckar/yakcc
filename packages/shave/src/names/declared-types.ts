@@ -49,6 +49,8 @@ export interface DeclaredParameter {
 export interface DeclaredSignature {
   readonly params: readonly DeclaredParameter[];
   readonly returns: string | undefined;
+  /** An overloaded declaration's overloads, in order, when each is typed throughout (#2348). */
+  readonly overloads?: readonly DeclaredSignature[];
 }
 
 const OPTIONS: ts.CompilerOptions = {
@@ -433,9 +435,14 @@ export function overloadUnion(
     });
   }
   const returns = sigs.map((o) => o.returns);
+  // The overloads themselves, for the contract and the emit to state, when every type is known.
+  const typed = sigs.every(
+    (o) => o.returns !== undefined && o.params.every((p) => p.type !== undefined),
+  );
   return {
     params,
     returns: returns.every((t): t is string => t !== undefined) ? unionText(returns) : undefined,
+    ...(typed ? { overloads: sigs } : {}),
   };
 }
 

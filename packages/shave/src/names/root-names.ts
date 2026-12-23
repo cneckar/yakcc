@@ -82,7 +82,8 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * binding, so a minified bundle's function that assigns its own local of the same spelling no longer
  * turns the module's import of that name into a hole (confbox's `detect-indent`). 22 (#2348): a root whose package
  * declares it with overloads is shaved with its implementation's signature, each parameter the union
- * of the overloads' and the return the union of theirs (`overloadUnion` in declared-types.ts).
+ * of the overloads' and the return the union of theirs (`overloadUnion` in declared-types.ts), and its
+ * contract records the overloads (`overloads`).
  */
 export const NAMES_VERSION = 22;
 
