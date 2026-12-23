@@ -288,7 +288,12 @@ for (const y of yields.packages) {
                       params: paramsOf(surface.signature.params),
                       returns: surface.signature.returnsShape ?? surface.signature.returns,
                     }
-                  : { overloads: surface.signature.overloads.map((o) => paramsOf(o.params)) },
+                  : {
+                      overloads: surface.signature.overloads.map((o) => paramsOf(o.params)),
+                      overloadReturns: surface.signature.overloads.map(
+                        (o) => o.returnsShape ?? o.returns,
+                      ),
+                    },
               );
         const agrees = differential(file, declared, join(out, "a", "closure.ts"), params);
         const measured = {
@@ -307,6 +312,7 @@ for (const y of yields.packages) {
           against,
           bodyAny,
           exercised: agrees.exercised,
+          ...(agrees.overloads === undefined ? {} : { overloads: agrees.overloads }),
           typedExercised: agrees.typed,
           examples: agrees.examples ?? 0,
           sourceCheck: agrees.sourceCheck,
@@ -365,6 +371,11 @@ for (const y of yields.packages) {
             runs: agrees.runs,
             seed: agrees.seed,
             exercised: agrees.exercised,
+            // An overloaded root: each overload's exercising calls, in order, each at least 50
+            // (the steward's ruling of 20:40 UTC 12-23 on #1667).
+            ...(agrees.overloads === undefined
+              ? {}
+              : { overloads: agrees.overloads.map((o) => o.exercised) }),
             seededFromExamples: agrees.seeded === true ? agrees.examples : 0,
             reference: agrees.reference,
             sourceCheck: agrees.sourceCheck,
