@@ -255,5 +255,18 @@ describe("parameters by their contract's names (#2348)", () => {
     // `{}` says nothing (a declaration's `string[]` the contract could not write): not known.
     const empty = emitTypeScript(h, { inputs: ["{}", "number"], names: ["state", "now"] });
     expect(empty).toContain("f(state: unknown, now: number)");
+    // The contract's text as declared: optional members, readonly and literal types (pretty-bytes'
+    // options, @justwant/cookie's `Pick<CookieOptions, "path" | "domain">`).
+    const o = liftAtom(
+      "function f(n: number, o: { readonly bits?: boolean; mode?: 'a' | 'b' }) { return o.bits ? n : -n; }",
+    );
+    const declared = emitTypeScript(o, {
+      inputs: ["number", '{ readonly bits?: boolean; mode?: "a" | "b"; }'],
+      output: "number",
+      names: ["n", "o"],
+    });
+    expect(declared).toContain('o: { readonly bits?: boolean; mode?: "a" | "b"; }');
+    expect(graphIdentity(liftAtom(declared))).toBe(graphIdentity(o));
+    expect(() => strictTypeScript(declared)).not.toThrow();
   });
 });
