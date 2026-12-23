@@ -152,6 +152,11 @@ export const WATCHES = [
     files: /^(\.github\/workflows\/(nightly|bootstrap)\.yml|scripts\/verified-marker\.test\.mjs)$/,
     tests: ["scripts/verified-marker.test.mjs"],
   },
+  // The nightly's two shaves compared (#1667 ruling b, 12-23).
+  {
+    files: /^scripts\/bootstrap-twins(\.test)?\.mjs$/,
+    tests: ["scripts/bootstrap-twins.test.mjs"],
+  },
 ];
 const isTest = (f) => /\.test\.(ts|mts|mjs|js)$/.test(f);
 /**

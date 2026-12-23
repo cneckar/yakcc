@@ -10,9 +10,9 @@
 # no nightly regression goes undetected.
 # Rejected: adding schedule: to the trio directly (fine technically, but this
 # single file is cleaner — the trio's on: blocks remain minimal and unambiguous).
-# Rejected: omitting cache-skip in nightly (nightly restores the same cache the
-# push:main run wrote; a cache hit proves byte-identical re-shave, so skipping is
-# correct even nightly).
+# Revised (#1667, 2026-12-23): the bootstrap jobs here no longer skip on a cached marker. The
+# marker was written whether or not verify passed, so a cache hit proved nothing; the nightly now
+# shaves main twice from nothing and compares the two (bootstrap-shave, bootstrap-verify).
 
 name: nightly
 
@@ -64,90 +64,118 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # bootstrap-verify — content-addressed manifest byte-equality.
-  # Mirrors bootstrap.yml's logic (including cache-skip) on the nightly cadence.
+  # bootstrap-shave — main shaved twice, independently (the steward, #1667 2026-12-23 03:40, b).
+  # Two jobs, each a clean checkout with its own install, build, registry and manifest, and no
+  # cache of any kind: no shave cache, no verified-marker, no pnpm store. Each `yakcc bootstrap`
+  # starts from an empty manifest, so what it writes is exactly what main shaves to today.
+  # Nothing is sent: the commons is a closed port (bootstrap-accumulate is the job that feeds it).
+  # About 95 minutes each on 4 cores (12-23); the duc package's catalog is 19 of them.
   # ---------------------------------------------------------------------------
-  bootstrap-verify:
-    name: yakcc bootstrap --verify
+  bootstrap-shave:
+    name: yakcc bootstrap, shave ${{ matrix.copy }} of 2
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compute source hash
-        id: source-hash
-        run: |
-          HASH=$(
-            { find packages/*/src examples/*/src -name '*.ts' -type f -print0 \
-                  | sort -z \
-                  | xargs -0 sha256sum
-              sha256sum bootstrap/expected-roots.json pnpm-lock.yaml
-            } | sha256sum | awk '{print $1}'
-          )
-          echo "hash=$HASH" >> "$GITHUB_OUTPUT"
-
-      - name: Restore verified-marker cache
-        id: verified-cache
-        uses: actions/cache@v4
-        with:
-          path: bootstrap/.verified-marker
-          # v2 (#1667, 12-23): every marker cached before was written whether or not verify passed,
-          # and verify had failed on every run since at least 12-05. The new prefix discards them all.
-          key: bootstrap-verified-v2-${{ steps.source-hash.outputs.hash }}
-
-      - name: Skip — already verified for this source state
-        if: steps.verified-cache.outputs.cache-hit == 'true'
-        run: cat bootstrap/.verified-marker
-
       - uses: pnpm/action-setup@v4
-        if: steps.verified-cache.outputs.cache-hit != 'true'
 
       - uses: actions/setup-node@v4
-        if: steps.verified-cache.outputs.cache-hit != 'true'
         with:
           # The vendored Node's version (#1667, 12-22): tests compare raised constants with the
           # running Node's; scripts/node-pin.test.mjs keeps the file equal to vendor/node.
           node-version-file: .github/node-version
-          cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-        if: steps.verified-cache.outputs.cache-hit != 'true'
 
       - run: pnpm -r build
-        if: steps.verified-cache.outputs.cache-hit != 'true'
 
-      - name: Verify content-addressed manifest
-        id: verify
-        if: steps.verified-cache.outputs.cache-hit != 'true'
-        # @decision DEC-VERIFY-CI-ADVISORY-001 — verify is PERMANENTLY advisory
-        # per #651 Option B (operator decision 2026-05-17). This aligns with
-        # DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001's eventual-invariant /
-        # best-effort contract: making verify a hard CI gate would contradict
-        # that contract. CI verify failures print the full diagnostic (loud
-        # failure preserved in the run log) but do NOT block merges. The
-        # strict invariant is enforced by local pre-commit / pre-push hooks
-        # where authors can resolve drift inline. Empirical basis: ~80% of
-        # bootstrap-accumulate runs are cancelled by sister activity, so no
-        # retry-budget tuning alone can close the gap (cancellation root cause
-        # tracked in #686). This is not interim — do not flip continue-on-error
-        # to false without superseding this DEC.
-        continue-on-error: true
-        run: node packages/cli/dist/bin.js bootstrap --verify
-
-      - name: Write verified-marker
-        # Only when verify passed (the steward, #1667 12-23 03:40): the step is advisory
-        # (continue-on-error), so its job is green either way, and `outcome` is what it really did.
-        # A marker written after a failure was cached as "verified" and skipped the next run.
-        if: steps.verified-cache.outputs.cache-hit != 'true' && steps.verify.outcome == 'success'
+      - name: Shave main from an empty manifest
+        env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+          YAKCC_COMMONS_URL: "http://127.0.0.1:9"
+          YAKCC_TELEMETRY_DISABLED: "1"
+        # A file the shave refuses makes `bootstrap` exit 1 after it has stored every other file;
+        # the manifest is what is compared, and the report says which files.
         run: |
-          mkdir -p bootstrap
-          {
-            echo "input-hash: ${{ steps.source-hash.outputs.hash }}"
-            echo "verified-at: $(date -u +%FT%TZ)"
-            echo "commit: ${{ github.sha }}"
-            echo "ref: ${{ github.ref }}"
-          } > bootstrap/.verified-marker
-          cat bootstrap/.verified-marker
+          mkdir -p shave
+          node packages/cli/dist/bin.js bootstrap --registry shave/registry.sqlite \
+            --manifest shave/manifest.json --report shave/report.json || echo "bootstrap exited $?"
+          test -s shave/manifest.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap-shave-${{ matrix.copy }}
+          path: |
+            shave/manifest.json
+            shave/report.json
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # bootstrap-verify — the two shaves compared, then verify's question asked of them.
+  # The two must be byte-identical: a difference is a determinism bug and fails this job.
+  # Verify (every shaved root in bootstrap/expected-roots.json) is reported, never failed on:
+  #
+  # @decision DEC-VERIFY-CI-ADVISORY-001 — verify is PERMANENTLY advisory per #651 Option B
+  # (operator decision 2026-05-17), consistent with DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001's
+  # eventual-invariant contract. Do not make a verify miss fail this job without superseding it.
+  #
+  # When the shaves agree and the committed manifest lacks roots they hold, the committed manifest
+  # merged with the shave (as `yakcc bootstrap` merges) is pushed to a branch of its own and
+  # proposed as a pull request, for a lane to merge: nothing is pushed to main. A pull request
+  # opened with this job's token starts no workflow, so its checks run once a person pushes to its
+  # branch (a merge of main will do). If the repository does not let Actions open pull requests,
+  # the branch is pushed and the run's summary names it.
+  # ---------------------------------------------------------------------------
+  bootstrap-verify:
+    name: yakcc bootstrap --verify, two shaves compared
+    needs: bootstrap-shave
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bootstrap-shave-*
+          path: shaves
+
+      - name: Compare the two shaves; verify against the committed manifest
+        id: twins
+        run: |
+          node scripts/bootstrap-twins.mjs shaves/bootstrap-shave-1/manifest.json \
+            shaves/bootstrap-shave-2/manifest.json bootstrap/expected-roots.json \
+            --write bootstrap/expected-roots.json --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Propose the refreshed manifest as a pull request
+        if: steps.twins.outputs.agree == 'true' && steps.twins.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MISSING: ${{ steps.twins.outputs.missing }}
+        run: |
+          branch="bootstrap/manifest-$(date -u +%F)-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add bootstrap/expected-roots.json
+          git commit -q -m "bootstrap: the manifest takes the ${MISSING} roots main shaves to and it lacks (nightly ${GITHUB_RUN_ID})"
+          git push -q origin "$branch"
+          run="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          body="Two independent shaves of ${GITHUB_SHA} agreed byte for byte ([the nightly](${run})). The committed \`bootstrap/expected-roots.json\` lacked ${MISSING} of the roots they hold; this is it merged with them, as \`yakcc bootstrap\` merges (nothing is removed). Opened by the nightly (#1667, ruling b of 12-23). Its checks start when a person pushes to this branch: merge main into it, then merge on green."
+          if url=$(gh pr create --base main --head "$branch" \
+                --title "bootstrap: refresh the manifest from the nightly's two shaves" --body "$body" 2>&1); then
+            echo "Proposed: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::could not open the pull request ($url); the branch is $branch"
+            echo "The refreshed manifest is on branch \`$branch\`; opening its pull request was refused: $url" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   # ---------------------------------------------------------------------------
   # notify-failure — create a GitHub issue if any nightly job fails.
@@ -344,7 +372,7 @@ jobs:
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-verify]
+    needs: [full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write

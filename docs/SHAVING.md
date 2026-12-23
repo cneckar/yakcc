@@ -140,8 +140,11 @@ yakcc bootstrap --verify
 ```
 
 `bootstrap` writes `bootstrap/expected-roots.json` (one entry per atom, sorted by root).
-`--verify` checks that the current shave is a subset of the committed manifest, which is how
-"yakcc can shave itself, deterministically" is kept true.
+`--verify` checks that the current shave is a subset of the committed manifest. The nightly keeps
+"yakcc can shave itself, deterministically" true by shaving main twice, in two clean jobs, and
+requiring the two manifests to be byte-identical; it then asks verify's question of them and, when
+the committed manifest lacks roots, proposes the merged one as a pull request
+(`scripts/bootstrap-twins.mjs`).
 
 | Flag on `yakcc shave` | Meaning |
 |---|---|
