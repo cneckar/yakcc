@@ -153,6 +153,7 @@
     "upgrade-from-0.8.0": "pass",
     "upgrade-registry-0.8.0": "pass",
     "stats-hooks-ran": "pass",
-    "docs-commands": "pass"
+    "docs-commands": "pass",
+    "hook-entry-identical": "pass"
   }
 }

@@ -344,9 +344,11 @@ check(
 
 // How long a hook takes to start, as written and through a project-local launcher (the steward's
 // ruling 1 of 12-23 17:45 on #1667: "measure a project-local launcher against the pinned npx form,
-// time per call, cold and warm, three systems"). A measurement, not a check: printed, and added
-// to the job's summary. YAKCC_HOOK_CHECK=1 makes a hook exit 0 once started, so this is the
-// launch alone; the prompt hook's full run, with the search, is timed beside it.
+// time per call, cold and warm, three systems"), printed and added to the job's summary.
+// YAKCC_HOOK_CHECK=1 makes a hook exit 0 once its code has loaded, so this is the launch alone;
+// the prompt hook's full run, with the search, is timed beside it. The hook as written is held to
+// the steward's bar of 12-23 22:05 (ruling 2): a warm launch of at most 0.25 s on Linux and
+// macOS, 0.5 s on Windows.
 const launchers = [
   [
     "as written: `node .yakcc/hook.mjs hook-prompt || npx … hook-prompt`",
@@ -357,7 +359,11 @@ const launchers = [
     `npx -y @yakcc/cli@${packedVersion} hook-prompt`,
   ],
   [
-    "the installed bin: `node node_modules/@yakcc/cli/dist/bin.js hook-prompt`",
+    "the hook entry alone: `node node_modules/@yakcc/cli/dist/hook.js hook-prompt`",
+    `node ${join("node_modules", "@yakcc", "cli", "dist", "hook.js")} hook-prompt`,
+  ],
+  [
+    "the full CLI: `node node_modules/@yakcc/cli/dist/bin.js hook-prompt`",
     `node ${join("node_modules", "@yakcc", "cli", "dist", "bin.js")} hook-prompt`,
   ],
   // Node's own start on this system, for what the rows above add to it.
@@ -378,12 +384,14 @@ const timeOnce = (command, extraEnv, prompt = "hi") => {
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const sec = (ms) => (Number.isNaN(ms) ? "failed" : `${(ms / 1000).toFixed(2)} s`);
 const rows = [];
+let asWrittenWarm = Number.NaN;
 for (const [name, command] of launchers) {
   if (command === undefined) continue;
   const launch = [0, 1, 2, 3, 4, 5].map(() => timeOnce(command, { YAKCC_HOOK_CHECK: "1" }));
   const full = [0, 1, 2].map(() =>
     timeOnce(command, {}, "Format a number of bytes as a human-readable string like 1.34 kB."),
   );
+  if (command === launchers[0][1]) asWrittenWarm = median(launch.slice(1));
   rows.push(
     `| ${name} | ${sec(launch[0])} | ${sec(median(launch.slice(1)))} | ${sec(median(full))} |`,
   );
@@ -398,6 +406,12 @@ const table = [
 ].join("\n");
 console.log(table);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n`);
+const startBar = process.platform === "win32" ? 500 : 250;
+check(
+  `a hook as written starts, warm, in at most ${sec(startBar)} on this system`,
+  asWrittenWarm <= startBar,
+  `${sec(asWrittenWarm)} (median of 5)`,
+);
 
 // Parity (#2346): the version is the build's; roots and emit run on what this install shaves.
 const packed = JSON.parse(

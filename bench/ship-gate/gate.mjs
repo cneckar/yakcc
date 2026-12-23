@@ -2048,6 +2048,137 @@ const STEPS = [
     },
   },
   {
+    id: "hook-entry-identical",
+    part: 2,
+    issue: 1667,
+    needs: ["init"],
+    what: "The hooks' own entry (`dist/hook.js`, which `.yakcc/hook.mjs` runs) and the full CLI give byte-identical output and exit codes for the same payloads: a prompt that shows modules, a code write held because none was looked at, a small write, a prompt with nothing to show, a session's end",
+    async run() {
+      // The steward's ruling 2 of 12-23 22:05 on #1667: one implementation, two entries, not a
+      // fork. Each side runs the same session from its own home, sessions and telemetry, so the
+      // state one leaves cannot answer for the other; the command `init` wrote is a third side.
+      const dist = join(project, "node_modules", "@yakcc", "cli", "dist");
+      const settings = JSON.parse(readFileSync(join(project, ".claude", "settings.json"), "utf8"));
+      const written = (event) =>
+        settings.hooks?.[event]?.flatMap((h) => h.hooks ?? []).find((h) => h._yakcc)?.command;
+      const lines = Array.from({ length: 15 }, (_, i) => `  const v${i} = values[${i}] ?? 0;`);
+      const session = (name, runHook) => {
+        const home = join(scratch, `hook-entry-${name}`);
+        mkdirSync(home, { recursive: true });
+        const env = {
+          HOME: home,
+          USERPROFILE: home,
+          YAKCC_SESSIONS_DIR: join(home, "sessions"),
+          YAKCC_TELEMETRY_DIR: join(home, "telemetry"),
+        };
+        const call = (sub, payload) =>
+          runHook(
+            sub,
+            env,
+            JSON.stringify({ session_id: "ship-gate-hook-entry", cwd: project, ...payload }),
+          );
+        const out = [];
+        out.push([
+          "the prompt",
+          call("hook-prompt", {
+            hook_event_name: "UserPromptSubmit",
+            prompt: "Format a number of bytes as a human-readable string like 1.34 kB.",
+          }),
+        ]);
+        let card = "";
+        try {
+          card = JSON.parse(out[0][1].stdout).hookSpecificOutput?.additionalContext ?? "";
+        } catch {}
+        // Claude Code keeps the card in the transcript, which the edit hook reads.
+        const transcript = join(home, "transcript.jsonl");
+        writeFileSync(
+          transcript,
+          `${JSON.stringify({ type: "attachment", attachment: { type: "hook_additional_context", content: [card] } })}\n`,
+        );
+        out.push([
+          "the held write",
+          call("hook-intercept", {
+            hook_event_name: "PreToolUse",
+            transcript_path: transcript,
+            tool_name: "Write",
+            tool_input: {
+              file_path: join(project, "src", "sum.ts"),
+              content: `export function sum(values: number[]): number {\n${lines.join("\n")}\n  return v0 + v1;\n}\n`,
+            },
+          }),
+        ]);
+        out.push([
+          "the small write",
+          call("hook-intercept", {
+            hook_event_name: "PreToolUse",
+            tool_name: "Write",
+            tool_input: {
+              file_path: join(project, "src", "squares.ts"),
+              content: SOURCE_HOOK_WRITE,
+            },
+          }),
+        ]);
+        out.push([
+          "the prompt with nothing to show",
+          call("hook-prompt", { hook_event_name: "UserPromptSubmit", prompt: "hi" }),
+        ]);
+        out.push([
+          "the session's end",
+          call("hook-end", { hook_event_name: "SessionEnd", reason: "exit" }),
+        ]);
+        return { out, card };
+      };
+      const node = (file) => (sub, env, input) =>
+        run(process.execPath, [join(dist, file), sub], { env, input, timeout: 300_000 });
+      const full = session("full", node("bin.js"));
+      const entry = session("entry", node("hook.js"));
+      const event = {
+        "hook-prompt": "UserPromptSubmit",
+        "hook-intercept": "PreToolUse",
+        "hook-end": "SessionEnd",
+      };
+      const asWritten = session("as-written", (sub, env, input) => {
+        const r = spawnSync(written(event[sub]) ?? "false", {
+          cwd: project,
+          env: { ...ENV, ...env },
+          shell: true,
+          encoding: "utf8",
+          input,
+          timeout: 300_000,
+        });
+        return {
+          code: r.status,
+          stdout: r.stdout ?? "",
+          out: `${r.stdout ?? ""}${r.stderr ?? ""}`,
+        };
+      });
+      const differ = [];
+      for (const [name, other] of [
+        ["dist/hook.js", entry],
+        ["the command init wrote", asWritten],
+      ])
+        full.out.forEach(([what, r], i) => {
+          const o = other.out[i][1];
+          if (o.code !== r.code || o.stdout !== r.stdout)
+            differ.push(
+              `${what}: ${name} exited ${o.code} with ${JSON.stringify(o.stdout.slice(0, 80))}, the full CLI ${r.code} with ${JSON.stringify(r.stdout.slice(0, 80))}`,
+            );
+        });
+      const held = /"permissionDecision":\s*"deny"/.test(full.out[1][1].stdout);
+      const problems = [
+        full.card === "" && "the prompt showed no modules",
+        !held && "the write was not held",
+        ...differ,
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : `${full.out.length} payloads, byte-identical from bin.js, hook.js and the command init wrote (a card of ${full.card.length} characters; the write held)`,
+      };
+    },
+  },
+  {
     id: "shave-ts",
     part: 1,
     needs: ["init"],

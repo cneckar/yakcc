@@ -101,9 +101,18 @@ Why a launcher: `npx` costs about 0.2 s a hook call on Linux and macOS and 0.7 s
 edit hook runs once per file write (the smoke's table, #1667 12-23). The MCP entry, started once a
 session, stays `npx -y @yakcc/cli@<version> mcp`.
 
+For a hook the launcher runs the package's hook-only entry, `dist/hook.js`: the same hook commands
+as the full CLI, built to load only what a hook runs, and `ts-morph` only when a hook parses code.
+The full CLI is one 24 MB bundle, which took 0.8 s to load on Linux and 1.3 s on Windows; the hook
+entry starts in about 0.05 s on Linux, and the smoke holds a warm start to 0.25 s on Linux and
+macOS and 0.5 s on Windows. Node's compile cache for it is kept in `.yakcc/compile-cache/`, which
+ignores itself in git; delete it at any time. The ship gate's `hook-entry-identical` step checks
+that both entries give byte-identical output for the same payloads.
+
 Everything is pinned, so every teammate runs the same version and a new publish changes nothing
 until someone runs a newer `init`, which rewrites the pin and the launcher. An earlier version's
-commands are rewritten the same way. `uninstall` removes the launcher with the last IDE's hooks.
+commands are rewritten the same way. `uninstall` removes the launcher and the compile cache with
+the last IDE's hooks.
 
 Before it reports success, `init` runs each command it wrote once through your shell and says
 `Hooks verified`, or names the one that did not run and why; when only the npx part ran, it says the

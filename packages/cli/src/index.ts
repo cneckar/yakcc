@@ -47,9 +47,6 @@ import { emit } from "./commands/emit.js";
 import { exportAtomIndex } from "./commands/export-atom-index.js";
 import { runFederation } from "./commands/federation.js";
 import { audit, finding } from "./commands/finding.js";
-import { hookEnd } from "./commands/hook-end.js";
-import { hookIntercept } from "./commands/hook-intercept.js";
-import { hookPrompt } from "./commands/hook-prompt.js";
 import { hooksAiderInstall } from "./commands/hooks-aider-install.js";
 import { hooksClineInstall } from "./commands/hooks-cline-install.js";
 import { hooksContinueInstall } from "./commands/hooks-continue-install.js";
@@ -74,7 +71,7 @@ import { stale } from "./commands/stale.js";
 import { stats } from "./commands/stats.js";
 import { telemetry } from "./commands/telemetry.js";
 import { uninstall } from "./commands/uninstall.js";
-import { HOOK_CHECK_ENV } from "./lib/hook-command.js";
+import { isHookCommand, runHook } from "./hook-run.js";
 import { recordRun } from "./lib/runs.js";
 
 export * from "@yakcc/contracts";
@@ -353,35 +350,10 @@ async function dispatch(
   logger: Logger,
   opts: CliOptions | undefined,
 ): Promise<number> {
-  const [command, subcommand, ...rest] = argv;
+  const [command] = argv;
 
-  // `init` proving a hook command it wrote (HOOK_CHECK_ENV): the shell found and started this
-  // version. Nothing is read, recorded, searched or held.
-  if (
-    (command === "hook-intercept" || command === "hook-prompt" || command === "hook-end") &&
-    process.env[HOOK_CHECK_ENV] === "1"
-  )
-    return 0;
-
-  // Each hook run, and each MCP server start (one per agent session), is recorded locally so
-  // `yakcc stats` can say in how many sessions no hook ran (lib/runs.ts).
-  if (command === "hook-intercept" || command === "hook-prompt" || command === "hook-end") {
-    const what = command;
-    let code: number;
-    try {
-      code = await dispatchCommand(argv, logger, opts);
-    } catch (err) {
-      recordRun({ t: Date.now(), what, project: process.cwd(), failed: String(err).slice(0, 300) });
-      throw err;
-    }
-    recordRun({
-      t: Date.now(),
-      what,
-      project: process.cwd(),
-      ...(code !== 0 ? { failed: `exited ${code}` } : {}),
-    });
-    return code;
-  }
+  // The hook commands' one dispatch, shared with the hook-only entry (hook-run.ts).
+  if (isHookCommand(command)) return runHook(argv, logger);
   if (command === "mcp") recordRun({ t: Date.now(), what: "mcp", project: process.cwd() });
   return dispatchCommand(argv, logger, opts);
 }
@@ -664,27 +636,6 @@ async function dispatchCommand(
       });
       // The server runs until the client closes stdin; the process stays up for the transport.
       return await new Promise<number>(() => {});
-    }
-
-    case "hook-intercept": {
-      // `yakcc hook-intercept` -- Phase-1 stdin-reading subprocess (DEC-CLI-HOOK-INTERCEPT-001).
-      // Claude Code PreToolUse hook spawns this for every Edit/Write/MultiEdit call.
-      // Reads stdin, appends one telemetry JSONL line, ALWAYS exits 0 with empty stdout.
-      const hookInterceptArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
-      return hookIntercept(hookInterceptArgv, logger);
-    }
-
-    case "hook-prompt": {
-      // `yakcc hook-prompt` (#1705, DEC-CLI-HOOK-PROMPT-001): the UserPromptSubmit hook. Searches
-      // the module catalog for the request and prints the candidates as additionalContext;
-      // `--build` caches the catalog's index. Always exits 0 as a hook.
-      return hookPrompt(subcommand !== undefined ? [subcommand, ...rest] : rest, logger);
-    }
-
-    case "hook-end": {
-      // `yakcc hook-end` (#2029, DEC-FIELD-FEEDBACK-001): the SessionEnd hook. Records
-      // session.end with the session's counts; prints nothing and always exits 0.
-      return hookEnd();
     }
 
     case "stats": {

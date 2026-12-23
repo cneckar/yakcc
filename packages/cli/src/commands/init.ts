@@ -170,6 +170,7 @@ export const YAKCC_GITIGNORE = [
   "atoms/",
   "shave-cache/",
   "originals.json",
+  "compile-cache/",
   "",
 ].join("\n");
 import { writeProjectPrompt } from "../lib/discovery-prompt.js";
