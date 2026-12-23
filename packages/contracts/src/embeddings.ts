@@ -143,6 +143,16 @@ export const LOCAL_KNOWN_MODELS: ReadonlyMap<string, number> = new Map([
 // module-level singleton to preserve DEC-EMBED-SINGLETON-CLOSURE-001 semantics for production.
 
 /**
+ * The local embedding model could not be loaded: not downloaded (its host did not answer) or, air
+ * gapped, not in the cache. Nothing was embedded, so a search that meets it has searched nothing
+ * and must say so, never answer that nothing fits (#1667, steward 12-23 12:45). Told apart by
+ * `name`, which survives a copy of the package loaded twice.
+ */
+export class EmbeddingModelUnavailableError extends Error {
+  override readonly name = "EmbeddingModelUnavailableError";
+}
+
+/**
  * Whether the embedding model must come from the cache: the project's mode is `airgapped`
  * (`networkMode`, the one authority for it; DEC-CLI-NETWORK-MODES-001).
  *
@@ -187,14 +197,23 @@ function makePipelineLoader(modelId: string, airgapped?: boolean): () => Promise
           mod.env.allowLocalModels = true;
         }
         return mod.pipeline("feature-extraction", modelId).catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
           if (useAirgap) {
-            const msg = err instanceof Error ? err.message : String(err);
-            throw new Error(
+            throw new EmbeddingModelUnavailableError(
               `bge model not cached; provision it for air-gap operation. Original error: ${msg}`,
+              { cause: err },
             );
           }
-          throw err;
+          throw new EmbeddingModelUnavailableError(
+            `the embedding model ${modelId} could not be downloaded: ${msg}`,
+            { cause: err },
+          );
         });
+      });
+      // A failed load is not kept (#1667, 12-23): a long-lived MCP server that met an outage at
+      // the model's host would otherwise refuse every search until it restarted.
+      pipelinePromise.catch(() => {
+        pipelinePromise = null;
       });
     }
     return pipelinePromise;

@@ -55,6 +55,26 @@ describe("persistRaisedUnit (#1652)", () => {
     }
   }, 120_000);
 
+  it("stops on a model that cannot be loaded, refusing nothing (#1667)", async () => {
+    // During 12-23's outage at huggingface.co, a shave of the runtime read "0 stored, 958 refused".
+    const down = {
+      ...embeddings,
+      embed: async (): Promise<Float32Array> => {
+        throw Object.assign(new Error("the embedding model could not be downloaded: 504"), {
+          name: "EmbeddingModelUnavailableError",
+        });
+      },
+    };
+    const registry = await openRegistry(":memory:", { embeddings: down });
+    try {
+      await expect(
+        persistRaisedUnit(unit, registry, "c", ["__ykU64", "__ykNumToBig", "memcpy_count"]),
+      ).rejects.toThrow("could not be downloaded");
+    } finally {
+      await registry.close();
+    }
+  });
+
   it("refuses an atom using a name nobody declared (the conservation gate)", async () => {
     const registry = await openRegistry(":memory:", { embeddings });
     try {
