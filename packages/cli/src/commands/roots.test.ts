@@ -79,10 +79,15 @@ describe("yakcc roots: closure holes (#1657)", () => {
     );
   }, 180_000);
 
-  it("a file's atoms link a name its module binds to the module's atom, as its roots do (#1657)", async () => {
+  it("a file's atoms link a name its module binds to the module's atom, as its roots do; every implementation of the root's contract and of its function atom's closes, and a lookup finds the function once (#1657, #2454)", async () => {
     // semver: count.js stores `const Range = require('./range')` as an atom of its own; satisfies.js
-    // then matches it, and its function's atom (stored beside its root, under the same contract)
-    // linked `Range` to that lone statement, whose `require` has no module record: a hole.
+    // then matches it, and its function's atom (stored beside its root) linked `Range` to that lone
+    // statement, whose `require` has no module record: a hole.
+    // Since names entered contracts (#2454, DEC-CONTRACT-SOURCE-NAMES-001), the root's contract
+    // carries the source's names and the function atom's does not: two contracts, not one. What
+    // this protects is unchanged and widened to both: whichever implementation a closure through a
+    // link chooses, it closes, and no root lists a hole. And a user's lookup still finds the
+    // function once, not once per contract (the steward, #1667 12-23 04:10).
     const embeddings = createOfflineEmbeddingProvider();
     const proj = join(dir, "sat");
     mkdirSync(proj, { recursive: true });
@@ -108,17 +113,45 @@ describe("yakcc roots: closure holes (#1657)", () => {
     const { collectClosure } = await import("@yakcc/compile");
     const registry = await openRegistry(registryPath, { embeddings });
     try {
-      // Every implementation of satisfies's contract (its root, and its function's atom) closes:
-      // either can be the one a closure through a link to satisfies chooses.
+      // The root's contract, and the function atom's: the contracts named for satisfies.
       const root = (await registry.listRootNames("sat")).find((r) => r.name === "satisfies");
-      const spec = (await registry.findDucImplementationsByRoot(root?.graphRoot ?? ""))[0]
+      const rootSpec = (await registry.findDucImplementationsByRoot(root?.graphRoot ?? ""))[0]
         ?.specHash;
-      const impls = await registry.listDucImplementations(spec ?? "");
-      expect(impls.length).toBeGreaterThan(1);
-      for (const graphRoot of impls)
-        await expect(
-          collectClosure(registry, [{ specHash: spec ?? "", graphRoot }]),
-        ).resolves.toBeDefined();
+      expect(rootSpec).toBeDefined();
+      const contractName = async (spec: string): Promise<string | undefined> => {
+        const bytes = await registry.getDucContract(spec);
+        return bytes === null || bytes === undefined
+          ? undefined
+          : (JSON.parse(Buffer.from(bytes).toString("utf8")) as { name?: string }).name;
+      };
+      // The root's, from the catalog; the function atom's, from the contracts with a block (the
+      // root's has none: a root is stored as a graph, not searched as a block).
+      expect((await contractName(rootSpec ?? ""))?.startsWith("arrow-const-satisfies-")).toBe(true);
+      const satisfiesSpecs = new Set<string>([rootSpec ?? ""]);
+      for (const spec of await registry.enumerateSpecs())
+        if ((await contractName(spec))?.startsWith("arrow-const-satisfies-"))
+          satisfiesSpecs.add(spec);
+      expect(satisfiesSpecs.size).toBe(2);
+      // Every implementation of each closes: any can be the one a closure through a link chooses.
+      for (const spec of satisfiesSpecs) {
+        const impls = await registry.listDucImplementations(spec);
+        expect(impls.length).toBeGreaterThan(0);
+        for (const graphRoot of impls)
+          await expect(
+            collectClosure(registry, [{ specHash: spec, graphRoot }]),
+          ).resolves.toBeDefined();
+      }
+      // A lookup by what it does returns the function once.
+      const found = await registry.findCandidatesByIntent(
+        { behavior: "satisfies version range options", inputs: [], outputs: [] },
+        { k: 10 },
+      );
+      const named = found.filter((m) =>
+        (
+          JSON.parse(Buffer.from(m.block.specCanonicalBytes).toString("utf8")) as { name?: string }
+        ).name?.startsWith("arrow-const-satisfies-"),
+      );
+      expect(named.length).toBe(1);
     } finally {
       await registry.close();
     }
