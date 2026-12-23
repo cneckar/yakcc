@@ -35,6 +35,14 @@ export const ARM_SETTINGS = {
    * is said in the session's reply, and a `none` from the lookup needs nothing written at all.
    */
   noMarker: false as boolean,
+  /**
+   * The gate holds a request's writes once (#2346 item 1, steward 12-23 08:45): after one hold, a
+   * lookup, a decline said in the reply, or nothing at all lets every later write in that request
+   * through, and the hold names the two ways forward in one line. In cost run A the gate held the
+   * first edit in 21 of 22 excalidraw sessions, all with nothing to reuse, 9 of them two to four
+   * times.
+   */
+  holdOnce: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -45,6 +53,7 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "asks-on": { asks: true },
   "check-claims": { checkClaims: true },
   "no-marker": { noMarker: true },
+  "hold-once": { holdOnce: true },
 };
 
 /**

@@ -58,6 +58,7 @@ describe("experiment arms (#2034)", () => {
       asks: false,
       checkClaims: true,
       noMarker: false,
+      holdOnce: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -70,9 +71,21 @@ describe("experiment arms (#2034)", () => {
       asks: false,
       checkClaims: false,
       noMarker: true,
+      holdOnce: false,
     });
     expect(projectArm(d, {}).settings.noMarker).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-marker");
+  });
+
+  it("hold-once sets only holdOnce, and is not offered (#2346 item 1)", () => {
+    const d = dir();
+    expect(projectArm(d, { YAKCC_ARM: "hold-once" }).settings).toEqual({
+      asks: false,
+      checkClaims: false,
+      noMarker: false,
+      holdOnce: true,
+    });
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
 
   it("an unknown arm is the default, and says so", () => {

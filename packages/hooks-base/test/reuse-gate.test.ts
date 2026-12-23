@@ -279,4 +279,43 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
       else process.env.YAKCC_ARM = before;
     }
   });
+
+  it("holds a request's writes once in the hold-once arm, and a decline in the reply clears it (#2346 item 1)", () => {
+    const before = process.env.YAKCC_ARM;
+    process.env.YAKCC_ARM = "hold-once";
+    try {
+      const first = gate([shown]);
+      expect(first).toContain(REUSE_GATE_MARKER);
+      // One line naming the two ways forward.
+      expect(first).not.toContain("\n");
+      expect(first).toMatch(/Either call .* or say "yakcc: NONE <the reason>" in your reply/);
+      // After one hold, the next write goes through, looked or not.
+      expect(gate([shown, denied(first ?? "")])).toBeUndefined();
+      // A decline said in the reply clears the request before any hold.
+      expect(gate([shown, said(`${REUSE_GATE_NONE}: project logic.`)])).toBeUndefined();
+      // A decided module is still named once.
+      const lookup = assistant({
+        type: "tool_use",
+        id: "l1",
+        name: "mcp__yakcc__yakcc_lookup",
+        input: { need: "x", examples: [{ args: [1], returns: 1 }] },
+      });
+      const looked = line({
+        type: "user",
+        message: {
+          content: [
+            { type: "tool_result", tool_use_id: "l1", content: "Decision — reuse deep-copy: …" },
+          ],
+        },
+      });
+      const held = gate([shown, lookup, looked, said(`${REUSE_GATE_NONE}: no.`)]);
+      expect(held).toContain("deep-copy");
+      expect(gate([shown, lookup, looked, denied(held ?? "")])).toBeUndefined();
+    } finally {
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_ARM");
+      else process.env.YAKCC_ARM = before;
+    }
+    // The default arm still holds twice and wants a search before a NONE.
+    expect(gate([shown, denied(`${REUSE_GATE_MARKER}: x`)])).toContain(REUSE_GATE_MARKER);
+  });
 });

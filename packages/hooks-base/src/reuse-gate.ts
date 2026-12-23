@@ -80,6 +80,9 @@ export function isOwnFile(decided: string, filePath: string | undefined): boolea
 /** The `no-marker` arm (#2346 item 2): no hold asks for a comment in the user's source. */
 const noMarker = (): boolean => projectArm(undefined, process.env).settings.noMarker;
 
+/** The `hold-once` arm (#2346 item 1): one hold per request, and a decline in the reply clears it. */
+const holdOnce = (): boolean => projectArm(undefined, process.env).settings.holdOnce;
+
 export function reuseGate(input: ReuseGateInput): string | undefined {
   if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
   if (codeLines(input.code) === 0) return undefined;
@@ -186,6 +189,11 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   // The project's own code in the file being written cannot hold that write: it is the code the
   // write changes (#2346 item 5).
   if (decided !== undefined && isOwnFile(decided, input.filePath)) decided = undefined;
+  if (holdOnce()) {
+    // Held once already, or declined out loud: every later write in this request goes through.
+    // A decided module is still named once, so a decline of it is made knowing what it is.
+    if (denials >= 1 || (saidNone && decided === undefined)) return undefined;
+  }
   // A spec search that decided a module is answered by fetching it (B18 S3: in 4 of the 8
   // sessions whose search decided one, the model wrote the code itself instead).
   // Held once: a model that has found the decided module wrong (B18 S3 r1854c: date-fns formatISO,
@@ -207,6 +215,8 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
       `${REUSE_GATE_MARKER}: a NONE needs a search by need-spec first. The shown modules were found from the words of the request, not its behavior.`,
       `Call ${searchCall()} with example calls of the part a module would do; it runs the library's candidates on them and names the one to use, or says none does. Then use that module, or write the code.`,
     ].join(" ");
+  if (holdOnce() && decided === undefined && !specSearched)
+    return `${REUSE_GATE_MARKER}: yakcc showed modules for this request. Either call ${searchCall()} once with two examples from the task, or say "${REUSE_GATE_NONE} <the reason>" in your reply; either way, this request's later writes go through.`;
   return [
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
     'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>", append: "<your code that calls it>" }) writes the whole module into the file, every file it needs included and no imports, then your code: the file is complete.',
