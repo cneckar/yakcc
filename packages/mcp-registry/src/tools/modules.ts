@@ -1746,6 +1746,16 @@ export type SpecializedRoot =
     }
   | { readonly refused: string };
 
+/**
+ * How an example is written so the call parses (the steward's 14:40 ruling 5, #1667 12-23). The
+ * client parses a tool call's input as JSON before the server sees it, so the server cannot
+ * tolerate what fails there; on cal.diy a session lost calls to `"args": [undefined]` (30111) and
+ * to a line break inside an argument string (30461). Values JSON has no word for are written as the
+ * tagged values the runner already decodes.
+ */
+export const EXAMPLES_JSON =
+  'Write the examples as JSON, not JavaScript: a line break inside a string as \\n; undefined as { "$type": "undefined" }, NaN as { "$type": "NaN" }, Infinity as { "$type": "Infinity" }, a BigInt as { "$bigint": "123" }.';
+
 export function makeFindModulesTool(
   deps: ModuleToolDeps = defaultModuleDeps,
   opts: {
@@ -1771,7 +1781,7 @@ export function makeFindModulesTool(
             'A need-spec, instead of need and examples (#1854): { need, examples, postconditions?, effects?, inputs?, output? }. postconditions are JavaScript function expressions (out, ...args) => boolean, checked on every example that does not throw, so each must hold on every example: guard what an example lacks, e.g. "(out, v) => out !== v && (!v.a || out.a !== v.a)" for a deep copy; an example may then give args alone. Give examples of the part a module would do: one item, not the list the task loops over. effects lists the host APIs allowed, as the index names them: random, io, timers, node:<builtin>; [] for none (time, any use of Date, is always allowed). Every candidate is run on the examples and postconditions, and the result says which one to reuse, if any.',
           properties: {
             need: { type: "string" },
-            examples: { type: "array", maxItems: 20 },
+            examples: { type: "array", maxItems: 20, description: EXAMPLES_JSON },
             postconditions: { type: "array", maxItems: 10, items: { type: "string" } },
             heldOut: { type: "array", maxItems: 20 },
             effects: { type: "array", items: { type: "string" } },
@@ -1783,8 +1793,7 @@ export function makeFindModulesTool(
         examples: {
           type: "array",
           maxItems: 20,
-          description:
-            "Example calls of the need, from your task: { args: [...], returns: value } or { args: [...], throws: true }. Each candidate is run on them; with two or more, the result says which one to reuse, if any.",
+          description: `Example calls of the need, from your task: { args: [...], returns: value } or { args: [...], throws: true }. Each candidate is run on them; with two or more, the result says which one to reuse, if any. ${EXAMPLES_JSON}`,
           items: {
             type: "object",
             properties: {

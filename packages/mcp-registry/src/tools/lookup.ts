@@ -25,6 +25,7 @@ import { projectArm } from "@yakcc/contracts";
 import { type ModuleEntry, hostLine } from "@yakcc/discovery-search";
 import type { HttpClient } from "../http-client.js";
 import {
+  EXAMPLES_JSON,
   type ModuleExample,
   type ModuleToolDeps,
   defaultModuleDeps,
@@ -232,8 +233,12 @@ export function makeLookupTool(
         examples: {
           type: "array",
           maxItems: 20,
-          description:
-            'Example calls from the task: { "args": [...], "returns": value } or { "args": [...], "throws": true }.',
+          description: `Example calls from the task: { "args": [...], "returns": value } or { "args": [...], "throws": true }. ${EXAMPLES_JSON}`,
+          items: {
+            type: "object",
+            properties: { args: { type: "array" }, returns: {}, throws: { type: "boolean" } },
+            required: ["args"],
+          },
         },
         postconditions: {
           type: "array",
