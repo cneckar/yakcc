@@ -44,6 +44,11 @@ export interface AdviceInput {
   readonly searched: boolean;
   /** Whether the hook already advised this session to search. */
   readonly advisedUnsearched: boolean;
+  /**
+   * Lines at or below which the hook says nothing (default ROUTE_LINES). The `no-route` arm (#2347)
+   * passes 0, so candidates are shown for code of any size, as its rules ask a lookup at any size.
+   */
+  readonly routeLines?: number;
 }
 
 export interface Advice {
@@ -66,7 +71,7 @@ export const SEARCH_FIRST_LINES = 3 * ROUTE_LINES;
 /** The hook's message for the code, if any. */
 export async function adviseForEmission(input: AdviceInput): Promise<Advice | undefined> {
   const lines = codeLines(input.code);
-  if (lines <= ROUTE_LINES) return undefined;
+  if (lines <= (input.routeLines ?? ROUTE_LINES)) return undefined;
   const intent = describeCode(input.code);
   if (intent === undefined) return undefined;
   // A lexical hit on the parameters' words or types alone ("input", "string") is no candidate:

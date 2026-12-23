@@ -176,6 +176,16 @@ function answer(textOut: string, inner: unknown): MCPContent[] {
   return [block];
 }
 
+/**
+ * The description's first sentences: when to call. The default routes by size (about 15 lines); the
+ * `no-route` arm (#2347) asks for a lookup before any generic function, at any size.
+ */
+export function lookupLead(noRoute: boolean): string {
+  return noRoute
+    ? "Call once before writing a generic function, whatever its size: a standard, a format, a parser, a hash, or an algorithm with rules. Not for this project's own logic."
+    : "Call once before writing a generic function of more than about 15 lines: a standard, a format, a parser, a hash, or an algorithm with many rules. Not for this project's own logic, and not for code you can write correctly in 15 lines.";
+}
+
 export function makeLookupTool(
   deps: ModuleToolDeps = defaultModuleDeps,
   env: NodeJS.ProcessEnv = process.env,
@@ -183,8 +193,7 @@ export function makeLookupTool(
   const find = makeFindModulesTool(deps);
   return {
     name: "yakcc_lookup",
-    description:
-      "Call once before writing a generic function of more than about 15 lines: a standard, a format, a parser, a hash, or an algorithm with many rules. Not for this project's own logic, and not for code you can write correctly in 15 lines. Give the need in a sentence and two or more example calls taken from the task; each candidate is run on them. The answer says reuse (fetch it with yakcc_get_module), none (write it yourself and do not search again), ambiguous (add an example that tells them apart), or unread (decide from the cards).",
+    description: `${lookupLead(projectArm(undefined, env).settings.noRoute)} Give the need in a sentence and two or more example calls taken from the task; each candidate is run on them. The answer says reuse (fetch it with yakcc_get_module), none (write it yourself and do not search again), ambiguous (add an example that tells them apart), or unread (decide from the cards).`,
     inputSchema: {
       type: "object",
       properties: {

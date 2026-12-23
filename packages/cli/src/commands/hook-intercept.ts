@@ -41,7 +41,7 @@
 
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
-import { REASON_CODES, sessionHeldOut } from "@yakcc/contracts";
+import { REASON_CODES, projectArm, sessionHeldOut } from "@yakcc/contracts";
 import {
   DEFAULT_REGISTRY_HIT_THRESHOLD,
   HOOK_LATENCY_BUDGET_MS,
@@ -453,6 +453,8 @@ export async function hookIntercept(
             ...(lexical !== undefined ? { lookup: lexical } : {}),
             searched: transcriptShowsSearch(transcriptTail(payload.transcript_path)),
             advisedUnsearched,
+            // The no-route arm (#2347): no size floor on the hook's candidates.
+            ...(projectArm(undefined, process.env).settings.noRoute ? { routeLines: 0 } : {}),
           });
         } finally {
           await reg.close().catch(() => {});
