@@ -154,6 +154,8 @@ export const EVENT_KINDS = {
     filesTouched: { type: "number" },
     /** True when the record was longer than the hook reads and only its end was counted. */
     partial: { type: "boolean" },
+    /** The client's own total for the session, in its unit, when its record states one (#2457). */
+    clientCost: { type: "number" },
   },
 } as const satisfies Record<string, Record<string, FieldRule>>;
 

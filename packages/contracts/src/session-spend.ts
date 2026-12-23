@@ -60,6 +60,12 @@ export interface SessionSpend {
   /** Code lines the session wrote (Write contents, Edit and MultiEdit new text), and files it touched. */
   readonly linesWritten: number;
   readonly filesTouched: number;
+  /**
+   * The client's own total for the session, in its own unit (Claude Code: US dollars), when its
+   * record states one. Not the collector's price: it sits beside it, so a stale price table or a
+   * charge the tokens do not show is seen (#2457, steward 12-23 02:35).
+   */
+  readonly clientCost?: number;
 }
 
 interface Usage {
@@ -78,6 +84,7 @@ export function transcriptSpend(transcript: string): SessionSpend {
   // Claude Code's own running total, which also counts requests it retried (billed, and absent
   // from the messages): the last `cost-state` line's per-model usage, when the record has one.
   let clientTotal: Record<string, Record<string, unknown>> | undefined;
+  let clientCost: number | undefined;
   const toolIds = new Set<string>();
   let toolCalls = 0;
   let linesWritten = 0;
@@ -105,6 +112,8 @@ export function transcriptSpend(transcript: string): SessionSpend {
       const mu = (e as { modelUsage?: unknown }).modelUsage;
       if (mu !== null && typeof mu === "object")
         clientTotal = mu as Record<string, Record<string, unknown>>;
+      const cost = (e as { totalCostUSD?: unknown }).totalCostUSD;
+      if (typeof cost === "number" && Number.isFinite(cost)) clientCost = cost;
       continue;
     }
     if (e.type !== "assistant" || e.message === undefined) continue;
@@ -147,6 +156,7 @@ export function transcriptSpend(transcript: string): SessionSpend {
       : {}),
     linesWritten,
     filesTouched: files.size,
+    ...(clientCost !== undefined ? { clientCost } : {}),
   };
   if (usage.size === 0 && clientTotal === undefined)
     return { usageKnown: false, models: 0, ...work };

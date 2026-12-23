@@ -130,7 +130,9 @@ describe("transcriptSpend (#2457)", () => {
       model: "claude-haiku-5-5",
       requests: 2,
       toolCalls: 4,
+      clientCost: 1,
     });
+    expect(transcriptSpend(transcript)).not.toHaveProperty("clientCost");
   });
 
   it("names the model with the most output tokens", () => {
