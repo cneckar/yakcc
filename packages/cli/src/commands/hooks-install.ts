@@ -239,11 +239,15 @@ export async function hooksClaudeCodeInstall(
   if (alreadyInstalled) {
     logger.log(`yakcc hook already installed at ${settingsPath} (idempotent).`);
   } else {
-    logger.log(`yakcc hook installed at ${settingsPath}`);
+    // In plain words (#2346, the outside developer's path): the hook events and commands are in
+    // the settings file for whoever wants them; what a person needs is what changes.
+    const telemetry =
+      process.env.YAKCC_TELEMETRY_DISABLED === "1"
+        ? "telemetry is off (YAKCC_TELEMETRY_DISABLED=1)"
+        : `its telemetry (counts and hashes, never source) goes to ${telemetryDir}`;
     logger.log(
-      `tool-call interception: ${HOOK_MATCHER} → ${HOOK_COMMAND}; each request: ${PROMPT_EVENT} → ${PROMPT_COMMAND}; session end: ${END_EVENT} → ${END_COMMAND}`,
+      `yakcc hook installed at ${settingsPath}: Claude Code now runs yakcc on each prompt, before each file write and at session end; ${telemetry}.`,
     );
-    logger.log(`telemetry will land in ${telemetryDir}/<session>.jsonl`);
   }
   // --- WI-759: update .yakccrc.json.installedHooks ---
   try {
