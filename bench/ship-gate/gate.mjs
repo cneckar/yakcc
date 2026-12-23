@@ -7058,8 +7058,10 @@ const STEPS = [
             .find((l) => /Note: mirror|could not reach|unreachable/i.test(l));
           const pass = r.code === 0 && r.s <= 90 && blocks > 0 && said !== undefined;
           ok &&= pass;
+          // A failing case says what init printed last, so a failure on CI reads without a rerun
+          // (main 12-23 01:34: "silent: exit 1 in 121.1 s, 0 atoms", and nothing else to go on).
           report.push(
-            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s, ${blocks} atoms${said ? "" : ", nothing said about the commons"}`,
+            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s, ${blocks} atoms${said ? "" : ", nothing said about the commons"}${pass ? "" : `; init said: ${tail(r.out, 4)}`}`,
           );
           if (name !== "refused" || r.code !== 0) continue;
           const log = join(scratch, "connects-airgapped.log");
