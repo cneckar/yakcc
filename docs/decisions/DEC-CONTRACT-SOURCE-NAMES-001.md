@@ -30,7 +30,9 @@ the root).
    Within each function (the atom, each closure), a name goes to the first value in canonical
    order that has it. Literals take no name, since the emitter writes a literal where it is used.
    No name goes to anything the graph reads free, declares as a function or class, or the emitter
-   reserves.
+   reserves. A function that is not an arrow and does not read itself is the exception: the emitter
+   writes it naming itself (`function path(..)`), so its name does not keep the name from a value
+   (#2348, path-to-regexp's `compile(path)`).
 3. **Only the source's own names, never an invented one.** Where the source had none (a temporary
    the lift made), the emitter's name stays, or the value is written in place. **A minified source
    keeps its one-letter names**, because that is what it says; `readable.mjs` reports those roots
