@@ -204,6 +204,11 @@ describe("B18", () => {
     ];
     const s = readStream(lines.map((l) => JSON.stringify(l)).join("\n"));
     assert.deepEqual(s.decisions, [{ decision: "reuse", id: "v@1/a.js#a" }, { decision: "none" }]);
+    // Each lookup's input and answer, for a later offline reading (steward 12-23 03:40).
+    assert.deepEqual(s.lookups, [
+      { input: { need: "x" }, answer: "Decision — reuse v@1/a.js#a: it passes 2 of 2.\nFetch it: …" },
+      { input: { need: "y" }, answer: "Decision — none: nothing fits." },
+    ]);
     assert.equal(s.searched, true);
     assert.equal(s.skipped, 1);
   });
