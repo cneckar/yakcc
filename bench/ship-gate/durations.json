@@ -150,5 +150,6 @@
   "upgrade-from-0.8.0": 60,
   "upgrade-registry-0.8.0": 240,
   "stats-hooks-ran": 30,
-  "docs-commands": 300
+  "docs-commands": 300,
+  "hook-entry-identical": 60
 }

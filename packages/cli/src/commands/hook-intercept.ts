@@ -62,7 +62,6 @@ import type { EmissionContext } from "@yakcc/hooks-base";
 import { resolveSessionId, resolveTelemetryDir } from "@yakcc/hooks-base/telemetry.js";
 import { openRegistry, projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
-import { makeCommonsBinding } from "../lib/commons-submit.js";
 import { readRc } from "../lib/yakccrc.js";
 import { FUNNEL_FLUSH_MS } from "./hook-prompt.js";
 
@@ -483,9 +482,11 @@ export async function hookIntercept(
 
     // --- Substrate: inline (tests) or in the detached background process. -------------------
     const prior = loadSessionState(sessionId, ...sessionDirArgs);
+    // Loaded only when it sends: @yakcc/federation's index carries the native backend's tables,
+    // which the hook-only entry does not load otherwise (#1667 12-23 22:05, ruling 2).
     const commons =
       background && hookContributes()
-        ? makeCommonsBinding({ registryPath })
+        ? (await import("../lib/commons-submit.js")).makeCommonsBinding({ registryPath })
         : { commonsSubmit: undefined, bind: () => {} };
     const registry = await openRegistry(registryPath, {
       ...(commons.commonsSubmit !== undefined ? { commonsSubmit: commons.commonsSubmit } : {}),
