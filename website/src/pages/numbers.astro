@@ -1,0 +1,112 @@
+---
+/**
+ * numbers.astro: the current numbers (#2346, track A item 3).
+ *
+ * One row per claim the release makes (the exit criteria of #2345): the bar, the latest result,
+ * its date and its source, misses included. The rows are generated at build time by
+ * scripts/current-numbers.mjs from committed results files and the latest runs on main of the CI
+ * jobs that measure them, so the page cannot drift from what is measured. Nothing on it is typed
+ * in as a result.
+ *
+ * It sits beside /benchmarks (the narrative sections and charts), which it does not replace.
+ */
+import BaseLayout from "../layouts/BaseLayout.astro";
+import numbers from "../data/numbers.json";
+
+type Row = {
+  criterion: string;
+  claim: string;
+  bar: string;
+  state: string;
+  result: string;
+  date?: string;
+  source?: { label: string; url: string };
+};
+const rows = numbers.rows as Row[];
+const exit = rows.filter((r) => r.criterion !== "");
+const other = rows.filter((r) => r.criterion === "");
+const met = exit.filter((r) => r.state === "met").length;
+const generated = numbers.generated.slice(0, 10);
+/** `code` spans in the generated text, written as such; the rest escaped. */
+const md = (s: string) =>
+  s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+---
+
+<BaseLayout title="Current numbers — yakcc">
+  <main class="numbers">
+    <h1>Current numbers</h1>
+    <p class="lead">
+      Each claim the next release (0.9.0-rc.1) makes, the bar it was given before it was measured,
+      and the latest result. <strong>{met} of {exit.length}</strong> are met. The release is tagged
+      when all of them are. A miss is shown as a miss.
+    </p>
+    <p class="muted">
+      Generated {generated} from committed results files and the latest runs on main of the jobs
+      that measure them. The installed version today is {numbers.version}.
+    </p>
+
+    <table>
+      <thead>
+        <tr><th>#</th><th>Claim</th><th>Bar</th><th>Latest result</th><th>State</th><th>Date</th><th>Source</th></tr>
+      </thead>
+      <tbody>
+        {exit.map((r) => (
+          <tr>
+            <td>{r.criterion}</td>
+            <td>{r.claim}</td>
+            <td set:html={md(r.bar)} />
+            <td set:html={md(r.result)} />
+            <td><span class={`state state-${r.state.replace(/ /g, "-")}`}>{r.state}</span></td>
+            <td>{r.date ?? ""}</td>
+            <td>{r.source ? <a href={r.source.url}>{r.source.label}</a> : ""}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+
+    <h2>Also reported</h2>
+    <table>
+      <thead>
+        <tr><th>What</th><th>Bar</th><th>Latest result</th><th>State</th><th>Date</th><th>Source</th></tr>
+      </thead>
+      <tbody>
+        {other.map((r) => (
+          <tr>
+            <td>{r.claim}</td>
+            <td set:html={md(r.bar)} />
+            <td set:html={md(r.result)} />
+            <td><span class={`state state-${r.state.replace(/ /g, "-")}`}>{r.state}</span></td>
+            <td>{r.date ?? ""}</td>
+            <td>{r.source ? <a href={r.source.url}>{r.source.label}</a> : ""}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+
+    <p class="muted">
+      Every suite and its rules are in <a href="https://github.com/cneckar/yakcc/blob/main/docs/BENCHMARKS.md">docs/BENCHMARKS.md</a>;
+      the plan and the bars are <a href="https://github.com/cneckar/yakcc/issues/2345">#2345</a>.
+    </p>
+  </main>
+
+  <style>
+    .numbers { max-width: 1280px; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
+    h1 { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 0.5rem; }
+    h2 { font-size: 1.3rem; margin: 2.5rem 0 0.75rem; }
+    .lead { max-width: 760px; margin-bottom: 0.5rem; }
+    .muted { color: var(--color-text-muted); font-size: 0.9rem; max-width: 760px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1.25rem; font-size: 0.9rem; }
+    th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--color-border); }
+    th { font-weight: 600; color: var(--color-text-muted); }
+    td:first-child { white-space: nowrap; }
+    td:nth-last-child(2) { white-space: nowrap; }
+    .state { white-space: nowrap; font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 4px; border: 1px solid var(--color-border); }
+    .state-met { color: #1a7f37; border-color: #1a7f37; }
+    .state-not-met { color: #cf222e; border-color: #cf222e; }
+    .state-not-measured, .state-not-read, .state-reported { color: var(--color-text-muted); }
+  </style>
+</BaseLayout>
