@@ -27,6 +27,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   cpSync,
+  createWriteStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -44,7 +45,10 @@ import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createBrotliDecompress } from "node:zlib";
 import { fails, report, verdictOf } from "./report.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -8820,6 +8824,86 @@ const STEPS = [
                 ? "init did not say what it changed"
                 : `as a fresh install (${files.length} files); said: ${said.trim()}`,
       };
+    },
+  },
+  {
+    id: "upgrade-registry-0.8.0",
+    part: 2,
+    issue: 2346,
+    needs: ["install"],
+    what: "`init` over a project 0.8.0-alpha.0 seeded moves its registry aside unchanged; when it held only that seed the starter pack takes its place, and when it held atoms of the user's too those are kept in the new registry and the old seed's are not",
+    async run() {
+      // The steward's ruling 2 of 12-23 17:45 on #1667. 0.8.0-alpha.0's init downloaded its seed
+      // into the cache and imported it whole; that seed, as the cache holds it, is the registry here,
+      // so the comparison is with the real published file. The second project also shaves a file of
+      // its own before the upgrade.
+      const seed = {
+        url: "https://github.com/cneckar/yakcc/releases/download/bootstrap-registry-2026-12-13-49077857797/yakcc.registry.sqlite.br",
+        sha: "3de5af1c53a1f0c023c2afa8bd8e5057de6e63d6588546a006df6d34247cf0dd",
+      };
+      const h = join(scratch, "upgrade-reg-home");
+      const cache = join(h, ".cache", "yakcc", "seed");
+      mkdirSync(cache, { recursive: true });
+      const cached = join(cache, `${seed.sha}.sqlite`);
+      const res = await fetch(seed.url);
+      if (!res.ok) return { ok: false, detail: `the 0.8.0 seed: GET answered ${res.status}` };
+      await pipeline(
+        Readable.fromWeb(res.body),
+        createBrotliDecompress(),
+        createWriteStream(cached),
+      );
+      const sha = (f) => createHash("sha256").update(readFileSync(f)).digest("hex");
+      if (sha(cached) !== seed.sha) return { ok: false, detail: "the 0.8.0 seed's sha256 differs" };
+      const env = { ...ENV, HOME: h, USERPROFILE: h, XDG_CACHE_HOME: join(h, ".cache") };
+      const results = [];
+      for (const own of [false, true]) {
+        const dir = join(scratch, own ? "upgrade-reg-own" : "upgrade-reg-seed");
+        cpSync(join(HERE, "fixtures", "project-0.8.0-alpha.0"), dir, { recursive: true });
+        writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+        const registry = join(dir, ".yakcc", "registry.sqlite");
+        copyFileSync(cached, registry);
+        if (own) {
+          mkdirSync(join(dir, "src"), { recursive: true });
+          writeFileSync(
+            join(dir, "src", "wrap.ts"),
+            "export function wrapIndex(i: number, n: number): number {\n  return ((i % n) + n) % n;\n}\n",
+          );
+          const sh = run(bin(), ["shave", "src/wrap.ts"], {
+            cwd: dir,
+            env: { ...env, YAKCC_LOCAL: "1" },
+          });
+          if (sh.code !== 0) return { ok: false, detail: `shave exit ${sh.code}: ${tail(sh.out)}` };
+        }
+        const before = sha(registry);
+        const up = run(bin(), ["init", "--ide", "claude-code"], {
+          cwd: dir,
+          env,
+          timeout: 600_000,
+        });
+        const aside = `${registry}.0.8.0-alpha.0`;
+        const roots = run(bin(), ["roots"], { cwd: dir, env }).stdout;
+        const said =
+          up.out.split("\n").find((l) => /0\.8\.0-alpha\.0's seed/.test(l)) ?? "(said nothing)";
+        const count = roots.split("\n").filter((l) => /^[0-9a-f]{12} /.test(l)).length;
+        const why =
+          up.code !== 0
+            ? `init exit ${up.code}: ${tail(up.out)}`
+            : !existsSync(aside) || sha(aside) !== before
+              ? "the old registry is not beside the new one as it was"
+              : own !== /wrapIndex/.test(roots)
+                ? `the user's root is ${own ? "missing from" : "in"} the new registry`
+                : count === 0 || count > 2000
+                  ? `the new registry lists ${count} roots, not the pack's`
+                  : !said.includes(own ? "kept 1 atoms" : "nothing else")
+                    ? `init said: ${said}`
+                    : null;
+        if (why !== null)
+          return { ok: false, detail: `${own ? "with own atoms" : "seed only"}: ${why}` };
+        results.push(`${own ? "with own atoms" : "seed only"}: ${count} roots; ${said.trim()}`);
+        rmSync(dir, { recursive: true, force: true });
+      }
+      rmSync(h, { recursive: true, force: true });
+      return { ok: true, detail: results.join(" | ") };
     },
   },
   {

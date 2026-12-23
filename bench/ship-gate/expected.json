@@ -150,6 +150,7 @@
     "uninstall-clean": "pass",
     "leave-byte-identical": "pass",
     "upgrade-from-0.8.0": "pass",
+    "upgrade-registry-0.8.0": "pass",
     "docs-commands": "pass"
   }
 }
