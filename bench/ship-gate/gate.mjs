@@ -3777,11 +3777,19 @@ const STEPS = [
           "",
         ].join("\n"),
       );
-      const shaved = yakcc(["shave", "src-tshelper", "--offline"], { timeout: 900_000 });
+      // A registry of its own: `__clamp` stored in the project's would answer funnel-events' search
+      // for a clamp in place of the project's own function, in a run where this step comes first.
+      const registry = join(scratch, "tshelper.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", "src-tshelper", "--offline", "--registry", registry], {
+        timeout: 900_000,
+      });
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
       let rows;
       try {
-        rows = JSON.parse(yakcc(["roots", "tshelper@1.0.0", "--all", "--json"]).out);
+        rows = JSON.parse(
+          yakcc(["roots", "tshelper@1.0.0", "--all", "--json", "--registry", registry]).out,
+        );
       } catch {
         return { ok: false, detail: "yakcc roots --json is not JSON" };
       }
@@ -3793,7 +3801,7 @@ const STEPS = [
         const root = rows.find((r) => r.id === id)?.graphRoot;
         if (!root) return { ok: false, detail: `no root ${id}` };
         const out = join(project, `out-tshelper-${name}`);
-        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out, "--registry", registry]);
         if (emitted.code !== 0) return { ok: false, detail: `${id}: ${tail(emitted.out, 2)}` };
         const ran = run(process.execPath, [
           "--input-type=module",
