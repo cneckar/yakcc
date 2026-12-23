@@ -8918,11 +8918,9 @@ const STEPS = [
       // silent. Two sessions: in the first the prompt hook runs, in the second none does.
       const dir = join(scratch, "stats-hooks");
       mkdirSync(dir, { recursive: true });
-      const env = {
-        YAKCC_TELEMETRY_DISABLED: "",
-        YAKCC_TELEMETRY_ENDPOINT: "off",
-        YAKCC_TELEMETRY_DIR: join(scratch, "stats-hooks-telemetry"),
-      };
+      // The gate's YAKCC_TELEMETRY_DISABLED=1 stays set: the count is kept with sending off too
+      // (the steward's ruling 3 of 12-23 20:40).
+      const env = { YAKCC_TELEMETRY_DIR: join(scratch, "stats-hooks-telemetry") };
       const steps = [
         ["mcp", run(bin(), ["mcp"], { cwd: dir, env, input: "" })],
         ["hook-prompt", run(bin(), ["hook-prompt"], { cwd: dir, env, input: '{"prompt":"hi"}' })],
