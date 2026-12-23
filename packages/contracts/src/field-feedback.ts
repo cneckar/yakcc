@@ -162,6 +162,8 @@ export const EVENT_KINDS = {
     longCacheWriteTokens: { type: "number" },
     longCacheWrite1hTokens: { type: "number" },
     longOutputTokens: { type: "number" },
+    /** A long request from a model with no observed long-context rate: priced at the normal rate. */
+    longContextUnpriced: { type: "boolean" },
   },
 } as const satisfies Record<string, Record<string, FieldRule>>;
 

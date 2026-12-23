@@ -328,6 +328,34 @@ describe("the long-context rate (#2457, 12-23)", () => {
     expect(sessionDollars(s)).toBeCloseTo(0.08403516, 6);
     // Without the rate, the base price: what the 24 under-priced sessions showed.
     expect(sessionDollars(s, MODEL_PRICES, {})).toBeCloseTo(0.0622, 4);
+    // The rate was observed for this model, so its long requests are priced, not flagged.
+    expect(s.longContextUnpriced).toBeUndefined();
+  });
+
+  it("flags a long request from a model with no observed rate, priced at the normal rate (steward 12-23 08:45)", () => {
+    const s = transcriptSpend(
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          id: "a",
+          model: "claude-opus-5-6",
+          usage: { input_tokens: 10, cache_read_input_tokens: 120_000, output_tokens: 10 },
+        },
+      }),
+    );
+    expect(s.longCacheReadTokens).toBe(120_000);
+    expect(s.longContextUnpriced).toBe(true);
+    const short = transcriptSpend(
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          id: "a",
+          model: "claude-opus-5-6",
+          usage: { input_tokens: 10, output_tokens: 10 },
+        },
+      }),
+    );
+    expect(short.longContextUnpriced).toBeUndefined();
   });
 
   it("leaves a session with no request over 100k as it was", () => {

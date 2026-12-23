@@ -76,6 +76,12 @@ export interface SessionSpend {
   readonly longCacheWriteTokens?: number;
   readonly longCacheWrite1hTokens?: number;
   readonly longOutputTokens?: number;
+  /**
+   * True when a long request came from a model with no observed long-context rate: it is priced at
+   * the normal rate, so the report can show how much spend is uncertain (steward 12-23 08:45).
+   * `clientCost` is the check.
+   */
+  readonly longContextUnpriced?: boolean;
 }
 
 /** A request whose context is over this many tokens is billed at its model's long-context rate. */
@@ -166,7 +172,8 @@ export function transcriptSpend(transcript: string): SessionSpend {
   let longWrite = 0;
   let longWrite1h = 0;
   let longOut = 0;
-  for (const { u } of usage.values()) {
+  let unpriced = false;
+  for (const { model, u } of usage.values()) {
     const ctx =
       num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens);
     if (ctx <= LONG_CONTEXT_TOKENS) continue;
@@ -175,6 +182,7 @@ export function transcriptSpend(transcript: string): SessionSpend {
     longWrite += num(u.cache_creation_input_tokens);
     longWrite1h += num(u.cache_creation?.ephemeral_1h_input_tokens);
     longOut += num(u.output_tokens);
+    if (LONG_CONTEXT_RATES[model] === undefined) unpriced = true;
   }
   const long =
     longIn + longRead + longWrite + longOut > 0
@@ -184,6 +192,7 @@ export function transcriptSpend(transcript: string): SessionSpend {
           longCacheWriteTokens: longWrite,
           longCacheWrite1hTokens: longWrite1h,
           longOutputTokens: longOut,
+          ...(unpriced ? { longContextUnpriced: true } : {}),
         }
       : {};
   const work = {
