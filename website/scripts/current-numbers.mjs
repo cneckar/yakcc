@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SLUG = "cneckar/yakcc";
@@ -72,6 +72,22 @@ async function latestMain(workflow) {
   const run = runs.workflow_runs.find((r) => r.conclusion !== "cancelled");
   if (!run) throw new Error(`${workflow}: no completed run on main`);
   return run;
+}
+
+/**
+ * What `bootstrap --verify` itself did in a bootstrap.yml run, not the run's conclusion: the step is
+ * advisory (continue-on-error, DEC-VERIFY-CI-GATE-001), so its job is green either way, which hid
+ * its failure from 12-05 to 12-23. A step skipped on a cache hit means an earlier run on the same
+ * input passed: the marker is written only after a pass (#1667, 12-23 03:40).
+ */
+async function verifyOutcome(run) {
+  const { jobs } = await gh(`actions/runs/${run.id}/jobs?per_page=100`);
+  const step = jobs
+    .flatMap((j) => j.steps ?? [])
+    .find((s) => s.name === "Verify content-addressed manifest");
+  if (step === undefined) return { conclusion: "not found", created_at: run.created_at };
+  const conclusion = step.conclusion === "skipped" ? "success (cached)" : step.conclusion;
+  return { conclusion, created_at: run.created_at };
 }
 
 /** The ship gate's joined report from the latest run on main that has one. */
@@ -184,11 +200,11 @@ const row = (r) => rows.push(r);
       ["install smoke", ci["v0-release-smoke.yml"]],
       ["nightly", ci["nightly.yml"]],
       ["ship gate", gate.run],
-      ["bootstrap --verify", ci["bootstrap.yml"]],
+      ["bootstrap --verify", await verifyOutcome(ci["bootstrap.yml"])],
     ];
     row({
       ...base,
-      state: runs.every(([, r]) => r.conclusion === "success") ? "met" : "not met",
+      state: runs.every(([, r]) => r.conclusion.startsWith("success")) ? "met" : "not met",
       result: runs.map(([n, r]) => `${n} ${r.conclusion} (${day(r.created_at)})`).join("; "),
       date: day(runs.map(([, r]) => r.created_at).sort()[0]),
       source: {
@@ -222,19 +238,45 @@ const row = (r) => rows.push(r);
 
 // 5. Autonomous lift, on the shipped stack (B25).
 {
-  const dir = "bench/B25-held-out-lift/results";
-  if (existsSync(join(REPO, dir)))
-    throw new Error(
-      `${dir} exists: teach current-numbers.mjs to read it before the page says it is not measured`,
-    );
+  // The one run (12-22, Haiku, 12 tasks × 30 seeds × plain and yakcc, 720 rows), read from its rows:
+  // pass, and the none-class cost paired by task and seed (the ratio of the paired sums). The job
+  // rate is scored by harness/job.mjs against the registry built from the pack as it was pinned
+  // then, which has since moved, so it is quoted from the scored result, not recomputed here.
+  const file = "bench/B25-held-out-lift/results/claude-haiku-5-5.held-out.jsonl";
+  const JOB = { done: 102, of: 180, source: 7963551370 }; // lane:reuse's scored result, #2347
+  const { tasks } = await import(
+    pathToFileURL(join(REPO, "bench/B25-held-out-lift/tasks.mjs")).href
+  );
+  const cls = new Map(tasks.map((t) => [t.id, t.class]));
+  const rows = readFileSync(join(REPO, file), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l));
+  const by = new Map(rows.map((r) => [`${r.task} ${r.seed} ${r.arm}`, r]));
+  let yakcc = 0;
+  let plain = 0;
+  for (const r of rows) {
+    if (r.arm !== "plain" || cls.get(r.task) !== "none") continue;
+    const y = by.get(`${r.task} ${r.seed} yakcc`);
+    if (y === undefined) continue;
+    yakcc += y.dollars;
+    plain += r.dollars;
+  }
+  const cost = yakcc / plain;
+  const job = JOB.done / JOB.of;
+  const passes = (arm) => rows.filter((r) => r.arm === arm && r.pass).length;
+  const half = rows.length / 2;
   row({
     criterion: "5",
     claim: "Autonomous lift, on the shipped stack",
     bar: "On tasks written after the stack is frozen, small model, no forced prompting: job rate at least 0.85; parity with reuse holds; where there is nothing to reuse, at most 1.05× a plain session's cost.",
-    state: "not measured",
-    result:
-      "Not run yet on the shipped stack. Before the switch, on the benchmark registry: B18's job rate was 0.77, and on real work in existing repositories there was nothing to reuse (0 of 48 functions over five repositories).",
-    source: { label: "B25", url: BLOB("bench/B25-held-out-lift/README.md") },
+    state: job >= 0.85 && cost <= 1.05 ? "met" : "not met",
+    result: `One run on 12 held-out tasks (the set is spent): job rate ${job.toFixed(3)} (${JOB.done} of ${JOB.of} fit sessions), against 0.85; where there was nothing to reuse, ${cost.toFixed(3)}× a plain session's cost, against 1.05; pass ${passes("yakcc")}/${half} with yakcc, ${passes("plain")}/${half} plain.`,
+    date: "2026-12-22",
+    source: {
+      label: "B25, #2347",
+      url: `${ISSUE(2347)}#issuecomment-${JOB.source}`,
+    },
   });
 }
 
