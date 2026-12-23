@@ -425,7 +425,188 @@ export function inlineSingleUse(code: string): string {
     if (edits.length === 0) break;
     for (const e of edits) text = text.slice(0, e.pos) + e.text + text.slice(e.end);
   }
-  return elseIfChains(project, text);
+  return earlyReturns(project, elseIfChains(project, text));
+}
+
+/** The names a block's own statements declare, or undefined for one that declares a pattern. */
+function ownNames(arm: Node[]): Set<string> | undefined {
+  const own = new Set<string>();
+  for (const st of arm)
+    if (Node.isVariableStatement(st))
+      for (const v of st.getDeclarations()) {
+        if (!Node.isIdentifier(v.getNameNode())) return undefined;
+        own.add(v.getName());
+      }
+    else if (Node.isFunctionDeclaration(st) || Node.isClassDeclaration(st)) {
+      const n = st.getName();
+      if (n === undefined) return undefined;
+      own.add(n);
+    }
+  return own;
+}
+
+const isFunctionNode = (n: Node): boolean =>
+  Node.isFunctionLikeDeclaration(n) || Node.isFunctionExpression(n);
+
+/**
+ * Whether `branch`, a function's last statement, is `if (c) {} else { … }` that can be written
+ * `if (c) { return; } …`: an arm with nothing but its statements, no `return`
+ * of a value in the function itself (its result is undefined either way), and no name of the
+ * arm's that the function uses elsewhere.
+ */
+function voidEarlyReturn(branch: Node, fn: Node, text: string): boolean {
+  if (!Node.isIfStatement(branch)) return false;
+  const then = branch.getThenStatement();
+  const other = branch.getElseStatement();
+  if (!Node.isBlock(then) || then.getStatements().length > 0 || !Node.isBlock(other)) return false;
+  if (text.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return false;
+  const arm = other.getStatements();
+  if (arm.length === 0) return false;
+  const inside = text.slice(other.getStart() + 1, other.getEnd() - 1);
+  if (
+    inside.replace(/\s+/g, "") !==
+    arm
+      .map((st) => st.getText())
+      .join("")
+      .replace(/\s+/g, "")
+  )
+    return false;
+  const returnsValue = fn
+    .getDescendantsOfKind(ts.SyntaxKind.ReturnStatement)
+    .some((r) => r.getExpression() !== undefined && r.getFirstAncestor(isFunctionNode) === fn);
+  if (returnsValue) return false;
+  const own = ownNames(arm);
+  if (own === undefined) return false;
+  return !fn
+    .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+    .some(
+      (i) =>
+        own.has(i.getText()) && (i.getStart() < other.getStart() || i.getEnd() > other.getEnd()),
+    );
+}
+
+/**
+ * A function's result chosen by an `if` with an empty arm, written as an early return (#2348,
+ * steward 12-23 06:45). The emitter writes `if (c) return A; …; return B;` as a join:
+ *
+ *     let r = A;
+ *     if (c) {
+ *     } else {
+ *       …
+ *       r = B;
+ *     }
+ *     return r;
+ *
+ * Where that is the end of a function's body, nothing else reads or writes `r`, the `let` comes
+ * right before the `if`, `A` evaluates nothing the condition could change or that could change
+ * it (a literal, or a name nothing assigns), and the else arm declares no name the function uses
+ * elsewhere, it is written `if (c) { return A; } … return B;`. The same statement, which lifts to
+ * the same graph; the arm's lines move out one level. Repeated, so a join inside the arm is
+ * written so too.
+ */
+function earlyReturns(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const assigned = assignedNames(file);
+    const edits: TextEdit[] = [];
+    file.forEachDescendant((body) => {
+      const parent = body.getParent();
+      if (
+        !Node.isBlock(body) ||
+        !(Node.isFunctionLikeDeclaration(parent) || Node.isFunctionExpression(parent))
+      )
+        return;
+      const fn = body.getParentOrThrow();
+      const list = body.getStatements();
+      const indentOf = (st: Node): string => " ".repeat(st.getStart() - st.getStartLinePos());
+      const movedOut = (arm: Node[], indent: string): string =>
+        arm
+          .map((st) => {
+            const ls = st.getText().split("\n");
+            return [ls[0], ...ls.slice(1).map((l) => (l.startsWith("  ") ? l.slice(2) : l))].join(
+              "\n",
+            );
+          })
+          .map((t) => `${indent}${t}\n`)
+          .join("");
+      // A function that ends `if (c) {} else { … }` and returns nothing: `if (c) { return; } …`.
+      const end = list[list.length - 1];
+      if (end !== undefined && Node.isIfStatement(end) && voidEarlyReturn(end, fn, text)) {
+        const other = end.getElseStatement();
+        if (!Node.isBlock(other)) return;
+        const indent = indentOf(end);
+        edits.push({
+          pos: end.getStart(),
+          end: end.getEnd(),
+          text: `if (${end.getExpression().getText()}) {\n${indent}  return;\n${indent}}\n${movedOut(other.getStatements(), indent).trimEnd()}`,
+        });
+        return;
+      }
+      const [decl, branch, ret] = list.slice(-3);
+      if (decl === undefined || branch === undefined || ret === undefined) return;
+      if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "let") return;
+      const [d, ...more] = decl.getDeclarations();
+      const init = d?.getInitializer();
+      if (d === undefined || more.length > 0 || init === undefined) return;
+      if (!Node.isIdentifier(d.getNameNode()) || d.getTypeNode() !== undefined) return;
+      const name = d.getName();
+      if (!Node.isReturnStatement(ret) || ret.getExpression()?.getText() !== name) return;
+      if (!Node.isIfStatement(branch)) return;
+      const then = branch.getThenStatement();
+      const other = branch.getElseStatement();
+      if (!Node.isBlock(then) || then.getStatements().length > 0 || !Node.isBlock(other)) return;
+      // Nothing but whitespace in the empty arm: no comment to lose.
+      if (text.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
+      const arm = other.getStatements();
+      const last = arm[arm.length - 1];
+      if (last === undefined || !Node.isExpressionStatement(last)) return;
+      const set = last.getExpression();
+      if (
+        !Node.isBinaryExpression(set) ||
+        set.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+        set.getLeft().getText() !== name
+      )
+        return;
+      const cond = branch.getExpression();
+      if (!inert(init, assigned) && !constant(init)) return;
+      // `r` is read and written nowhere else in the function.
+      const uses = fn
+        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+        .filter((i) => i.getText() === name);
+      if (uses.length !== 3) return;
+      // The arm's own names are no other name of the function.
+      const own = ownNames(arm);
+      if (own === undefined) return;
+      const outside = fn
+        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+        .filter(
+          (i) =>
+            own.has(i.getText()) &&
+            (i.getStart() < other.getStart() || i.getEnd() > other.getEnd()),
+        );
+      if (outside.length > 0) return;
+      const inside = text.slice(other.getStart() + 1, other.getEnd() - 1);
+      // The arm holds its statements and nothing else: no comment to lose.
+      const stripped = arm.map((st) => st.getText()).join("");
+      if (inside.replace(/\s+/g, "") !== stripped.replace(/\s+/g, "")) return;
+      const indent = indentOf(decl);
+      const moved = movedOut(arm.slice(0, -1), indent);
+      edits.push({
+        pos: decl.getStart(),
+        end: ret.getEnd(),
+        text: `if (${cond.getText()}) {\n${indent}  return ${init.getText()};\n${indent}}\n${moved}${indent}return ${set.getRight().getText()};`,
+      });
+    });
+    if (edits.length === 0) break;
+    // One write per function body a round: the outermost first, inner ones the next round.
+    const kept: TextEdit[] = [];
+    for (const e of edits.sort((a, b) => a.pos - b.pos))
+      if (!kept.some((k) => e.pos < k.end && k.pos < e.end)) kept.push(e);
+    for (const e of kept.sort((a, b) => b.pos - a.pos))
+      text = text.slice(0, e.pos) + e.text + text.slice(e.end);
+  }
+  return text;
 }
 
 /**
