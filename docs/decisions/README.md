@@ -61,6 +61,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-CLI-NETWORK-MODES-001](DEC-CLI-NETWORK-MODES-001.md) | Three network modes: `global` sends and fetches, `local` sends nothing, `airgapped` also fetches nothing. One function decides. | Accepted 2026-12-05; built |
 | [DEC-FIELD-FEEDBACK-001](DEC-FIELD-FEEDBACK-001.md) | Clients report the reuse funnel as events from one registry; each north star is a ratio over them, the same in the lab and the field. Nothing a user wrote is sent. | Accepted; schema built, emitters to follow |
 | [DEC-BOOTSTRAP-SEED-ASSET-001](DEC-BOOTSTRAP-SEED-ASSET-001.md) | `yakcc init` seeds from a pinned release asset. | Accepted 2026-12-03 |
+| [DEC-VERIFY-CI-GATE-001](DEC-VERIFY-CI-GATE-001.md) | `bootstrap --verify` fails the nightly once its two shaves have agreed three nights running; until then it reports. Supersedes DEC-VERIFY-CI-ADVISORY-001. | Accepted 2026-12-23 |
 | [DEC-COMMONS-BREADTH-001](DEC-COMMONS-BREADTH-001.md) | The commons' next packages by a rule fixed before it ran: npm's most-depended-on packages in 16 utility categories, permissively licensed, with no native code, at most 1 MB with their dependencies; admitted in rank order if the shave refuses at most 20% of their functions. | Proposed; list committed |
 | [DEC-V3-DISCOVERY-D4-001](DEC-V3-DISCOVERY-D4-001.md) | How an agent routes, searches and decides to reuse. | Accepted |
 

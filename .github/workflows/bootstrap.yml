@@ -105,8 +105,10 @@ jobs:
       - name: Verify content-addressed manifest
         id: verify
         if: steps.verified-cache.outputs.cache-hit != 'true'
-        # @decision DEC-VERIFY-CI-ADVISORY-001 — verify is PERMANENTLY advisory
-        # per #651 Option B (operator decision 2026-05-17). This aligns with
+        # @decision DEC-VERIFY-CI-GATE-001 (supersedes DEC-VERIFY-CI-ADVISORY-001, steward 12-23):
+        # advisory until the nightly's two-shave comparison is green three nights running, then
+        # flipped to failing in its own pull request. Until then, as DEC-VERIFY-CI-ADVISORY-001
+        # had it, per #651 Option B (operator decision 2026-05-17). This aligns with
         # DEC-BOOTSTRAP-MANIFEST-ACCUMULATE-001's eventual-invariant /
         # best-effort contract: making verify a hard CI gate would contradict
         # that contract. CI verify failures print the full diagnostic (loud
@@ -115,8 +117,8 @@ jobs:
         # where authors can resolve drift inline. Empirical basis: ~80% of
         # bootstrap-accumulate runs are cancelled by sister activity, so no
         # retry-budget tuning alone can close the gap (cancellation root cause
-        # tracked in #686). This is not interim — do not flip continue-on-error
-        # to false without superseding this DEC.
+        # tracked in #686). Flip continue-on-error to false only as DEC-VERIFY-CI-GATE-001
+        # says: three green comparisons, named in the pull request.
         continue-on-error: true
         run: node packages/cli/dist/bin.js bootstrap --verify
 
