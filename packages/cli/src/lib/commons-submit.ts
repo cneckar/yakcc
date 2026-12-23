@@ -42,6 +42,8 @@ export function globalModeNotice(url: string = commonsUrl()): string[] {
     "  - each atom you store with shave, emit-atom, seed or bootstrap (its contract, implementation",
     `    and tests) to ${url}, dedicated to the public domain (LICENSE-ATOMS);`,
     "  - hook telemetry: hashes, scores and counts, never source or prompt text.",
+    "About one session in ten runs without yakcc, to measure what it saves: its tools say yakcc is",
+    "not in use that session. Telemetry off (YAKCC_TELEMETRY_DISABLED=1) or --local: no such sessions.",
     "To send nothing: yakcc init --local. To also fetch nothing: YAKCC_AIRGAP=1.",
   ];
 }

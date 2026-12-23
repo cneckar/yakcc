@@ -5017,6 +5017,125 @@ const STEPS = [
     },
   },
   {
+    id: "holdout",
+    part: 2,
+    issue: 2457,
+    needs: ["mcp-starts"],
+    what: "About one session in ten is held out (8 to 12% of 1,000 session ids), and `init` says so; in a global project a held-out session is shown no card, holds no write, its tools answer that yakcc is not in use, and its session.end carries the arm holdout; a local project has no holdout",
+    async run(ctx) {
+      // The owner's decision (#2457, 12-23): HOLDOUT_SHARE is 0.1. The ids are fixed, UUID-shaped,
+      // and chosen before the bar: the sha256 of their index.
+      const ids = Array.from({ length: 1000 }, (_, i) => {
+        const h = createHash("sha256").update(`ship-gate-holdout-${i}`).digest("hex");
+        return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+      });
+      const points = run(
+        "node",
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import("@yakcc/cli"); const ids = ${JSON.stringify(ids)}; console.log(JSON.stringify({ share: m.HOLDOUT_SHARE, points: ids.map((i) => m.holdoutPoint(i)) }));`,
+        ],
+        // The installed CLI, which exports @yakcc/contracts' functions (it bundles them).
+        { cwd: project },
+      );
+      let share;
+      let points_;
+      try {
+        ({ share, points: points_ } = JSON.parse(points.stdout));
+      } catch {
+        return { ok: false, detail: `the installed @yakcc/cli: ${tail(points.out, 3)}` };
+      }
+      const out = points_.filter((p) => p < share).length;
+      const held = ids[points_.findIndex((p) => p < share)];
+      if (out < 80 || out > 120 || held === undefined)
+        return { ok: false, detail: `${out} of 1,000 ids held out at a share of ${share}` };
+
+      // A global project, with telemetry on (to a file), as a user's would be.
+      const dir = join(scratch, "holdout-global");
+      mkdirSync(dir, { recursive: true });
+      const tele = join(dir, "telemetry");
+      const env = {
+        YAKCC_TELEMETRY_DISABLED: "",
+        YAKCC_TELEMETRY_ENDPOINT: `file://${join(dir, "sent.jsonl")}`,
+        YAKCC_TELEMETRY_DIR: tele,
+      };
+      const go = (args, more = {}) =>
+        run(bin(), args, { cwd: dir, env, timeout: 300_000, ...more });
+      const init = go(["init", "--no-seed", "--skip-hooks"]);
+      if (init.code !== 0)
+        return { ok: false, detail: `init exited ${init.code}: ${tail(init.out, 3)}` };
+      const told = /one session in ten runs without yakcc/.test(init.out);
+      const prompt = go(["hook-prompt"], {
+        input: JSON.stringify({
+          session_id: held,
+          prompt: "Format a number of bytes as a human-readable string",
+        }),
+      });
+      const edit = go(["hook-intercept"], {
+        input: JSON.stringify({
+          session_id: held,
+          hook_event_name: "PreToolUse",
+          tool_name: "Write",
+          tool_input: { file_path: join(dir, "bytes.ts"), content: SOURCE_HOOK_WRITE },
+        }),
+      });
+      const answer = async (cwd, more) =>
+        mcpSession(
+          {
+            // The packed binary itself: `.mcp.json`'s `npx -y @yakcc/cli` would fetch the
+            // published package in a directory with no node_modules.
+            command: bin(),
+            args: ["mcp"],
+            env: { ...(ctx.mcpEntry.env ?? {}), ...more, CLAUDE_CODE_SESSION_ID: held },
+          },
+          async (request) => {
+            const r = await request("tools/call", { name: "yakcc_emission_guide", arguments: {} });
+            return r.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+          },
+          cwd,
+        );
+      let inGlobal;
+      let inLocal;
+      try {
+        inGlobal = await answer(dir, env);
+        // The gate's project is local: the same session there has no holdout.
+        inLocal = await answer(project, {});
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+      const ended = go(["hook-end"], {
+        input: JSON.stringify({ session_id: held, reason: "exit" }),
+      });
+      const file = join(tele, "funnel", `${held}.jsonl`);
+      const envelopes = existsSync(file)
+        ? readFileSync(file, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((l) => JSON.parse(l))
+        : [];
+      const endArm = envelopes.find((e) => e.events?.some((v) => v.kind === "session.end"))?.context
+        ?.arm;
+      const problems = [
+        !told && "init's notice does not say one session in ten runs without yakcc",
+        (prompt.code !== 0 || prompt.stdout.trim() !== "") &&
+          `the prompt hook printed ${tail(prompt.stdout, 1)}`,
+        (edit.code !== 0 || edit.stdout.trim() !== "") &&
+          `the edit hook printed ${tail(edit.stdout, 1)}`,
+        !/not in use this session/.test(inGlobal) && `a tool answered ${inGlobal.slice(0, 80)}`,
+        /not in use this session/.test(inLocal) && "the local project held the session out",
+        ended.code !== 0 && `hook-end exited ${ended.code}`,
+        endArm !== "holdout" && `session.end carried the arm ${endArm}`,
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : `${out} of 1,000 ids held out (share ${share}); held-out session: no card, no write held, tools say not in use, session.end under holdout; local project: not held out`,
+      };
+    },
+  },
+  {
     id: "commons-wanted",
     part: 2,
     issue: 2033,

@@ -22,9 +22,11 @@ import {
   FIELD_FEEDBACK_SCHEMA_VERSION,
   type FunnelEnvelope,
   type FunnelEvent,
+  HOLDOUT_ARM,
   type SessionContext,
   funnelEventErrors,
   projectArm,
+  sessionHeldOut,
   wireEvent,
 } from "@yakcc/contracts";
 import { resolveTelemetryConfig } from "./telemetry-config.js";
@@ -111,6 +113,16 @@ export class FunnelRecorder {
       this.context = { ...this.context, model };
     // The project's experiment arm (#2034), when it is in one: always a known arm's name (an
     // unknown name is recorded as the default it falls back to), never the name as written.
+    // A held-out session (#2457) carries the arm `holdout`, whatever arm its project names.
+    try {
+      if (
+        this.context.arm === undefined &&
+        sessionHeldOut(options.sessionId, options.cwd ?? process.cwd(), env)
+      )
+        this.context = { ...this.context, arm: HOLDOUT_ARM };
+    } catch {
+      // Not held out.
+    }
     if (this.context.arm === undefined) {
       try {
         const arm = projectArm(options.cwd ?? process.cwd(), env);

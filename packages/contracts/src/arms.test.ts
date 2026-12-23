@@ -3,7 +3,18 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ARMS, ARM_SETTINGS, OFFERED_ARMS, assignArm, projectArm } from "./arms.js";
+import {
+  ARMS,
+  ARM_SETTINGS,
+  HOLDOUT_ARM,
+  HOLDOUT_SHARE,
+  OFFERED_ARMS,
+  assignArm,
+  clientSessionId,
+  holdoutPoint,
+  projectArm,
+  sessionHeldOut,
+} from "./arms.js";
 
 const dir = () => mkdtempSync(join(tmpdir(), "yakcc-arm-"));
 
@@ -61,5 +72,60 @@ describe("experiment arms (#2034)", () => {
     });
     writeFileSync(join(d, ".yakccrc.json"), "{not json");
     expect(projectArm(d, {})).toMatchObject({ arm: "default", from: "none" });
+  });
+});
+
+describe("the holdout (#2457)", () => {
+  const project = (mode?: string) => {
+    const d = dir();
+    if (mode !== undefined) writeFileSync(join(d, ".yakccrc.json"), JSON.stringify({ mode }));
+    return d;
+  };
+  // Ids in the order the hash places them: the first under the share, the first over it.
+  const ids = Array.from(
+    { length: 200 },
+    (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+  );
+  const held = ids.find((i) => holdoutPoint(i) < HOLDOUT_SHARE) as string;
+  const kept = ids.find((i) => holdoutPoint(i) >= HOLDOUT_SHARE) as string;
+  const env = {};
+
+  it("is the owner's one in ten, and not an arm a project can name", () => {
+    expect(HOLDOUT_SHARE).toBe(0.1);
+    expect(Object.hasOwn(ARMS, HOLDOUT_ARM)).toBe(false);
+    expect(projectArm(project(), { YAKCC_ARM: HOLDOUT_ARM }).arm).toBe("default");
+  });
+
+  it("holds out about one session in ten, the same session every time", () => {
+    const n = 10_000;
+    let out = 0;
+    for (let i = 0; i < n; i++) if (holdoutPoint(`session-${i}`) < HOLDOUT_SHARE) out++;
+    expect(out / n).toBeGreaterThan(0.09);
+    expect(out / n).toBeLessThan(0.11);
+    expect(holdoutPoint(held)).toBe(holdoutPoint(held));
+  });
+
+  it("holds a session out only in a global project with telemetry on", () => {
+    expect(sessionHeldOut(held, project(), env)).toBe(true);
+    expect(sessionHeldOut(held, project("global"), env)).toBe(true);
+    expect(sessionHeldOut(kept, project("global"), env)).toBe(false);
+    expect(sessionHeldOut(held, project("local"), env)).toBe(false);
+    expect(sessionHeldOut(held, project("airgapped"), env)).toBe(false);
+    expect(sessionHeldOut(held, project(), { YAKCC_AIRGAP: "1" })).toBe(false);
+    expect(sessionHeldOut(held, project(), { YAKCC_LOCAL: "1" })).toBe(false);
+    expect(sessionHeldOut(held, project(), { YAKCC_TELEMETRY_DISABLED: "1" })).toBe(false);
+    expect(sessionHeldOut(held, project(), { YAKCC_TELEMETRY_ENDPOINT: "off" })).toBe(false);
+    expect(sessionHeldOut(held, project(), env, 0)).toBe(false);
+  });
+
+  it("goes by the client's session id: the hook payload's, else the one Claude Code gives the server", () => {
+    expect(clientSessionId(held, { CLAUDE_CODE_SESSION_ID: kept })).toBe(held);
+    expect(clientSessionId(undefined, { CLAUDE_CODE_SESSION_ID: held })).toBe(held);
+    expect(clientSessionId(undefined, { CLAUDE_SESSION_ID: held })).toBe(held);
+    expect(sessionHeldOut(undefined, project(), { CLAUDE_CODE_SESSION_ID: held })).toBe(true);
+    // No id, or one that is not an id: never held out.
+    expect(sessionHeldOut(undefined, project(), env)).toBe(false);
+    expect(clientSessionId("../etc", env)).toBeUndefined();
+    expect(clientSessionId("..", env)).toBeUndefined();
   });
 });

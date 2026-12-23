@@ -10,6 +10,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { HOLDOUT_ANSWER, sessionHeldOut } from "@yakcc/contracts";
 import { FunnelRecorder, settleFetches } from "@yakcc/hooks-base";
 import { eventForCall } from "./funnel-events.js";
 import { createHttpClient } from "./http-client.js";
@@ -27,6 +28,8 @@ export interface StartMcpServerOptions {
   readonly name?: string;
   /** The version the server reports; the package's by default. */
   readonly version?: string;
+  /** Whether the session is held out (#2457); from the session id and project by default. */
+  readonly heldOut?: boolean;
   /** Where funnel events go (#2029); one made from the environment by default. */
   readonly funnel?: FunnelRecorder;
   /**
@@ -132,7 +135,17 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listedTools(tools) }));
 
+  // A held-out session (#2457, about one in ten): every tool answers that yakcc is not in use, and
+  // nothing is searched or fetched. The tools are still listed, so the session's setup is the same.
+  let heldOut = false;
+  try {
+    heldOut = options.heldOut ?? sessionHeldOut(undefined);
+  } catch {
+    heldOut = false;
+  }
+
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
+    if (heldOut) return { content: [{ type: "text", text: HOLDOUT_ANSWER }] };
     const tool = tools.find((t) => t.name === req.params.name);
     if (!tool) {
       return {

@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from "node:fs";
  * - **Every funnel envelope carries the arm** (`context.arm`), so the field reads per arm.
  */
 import { blake3 } from "@noble/hashes/blake3.js";
-import { findProjectRc } from "./network-mode.js";
+import { findProjectRc, networkMode } from "./network-mode.js";
 
 /** The interface settings an arm may set, and what each is when an arm does not set it. */
 export const ARM_SETTINGS = {
@@ -46,6 +46,76 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
 export const OFFERED_ARMS: readonly { readonly arm: string; readonly share: number }[] = [
   { arm: "default", share: 1 },
 ];
+
+/**
+ * The holdout (#2457, the owner's decision of 12-23): about one session in ten runs with yakcc
+ * silent, so the field can compare a session's spend with yakcc and without.
+ *
+ * - **Per session, not per project:** a hash of the session id decides, so every project
+ *   contributes to both sides and the two see the same mix of work. A session with no id from its
+ *   client (no hook payload id, no `CLAUDE_CODE_SESSION_ID`) is never held out.
+ * - **Only where it measures something:** a `global` project whose telemetry is on. A `local` or
+ *   `airgapped` project, `YAKCC_TELEMETRY_DISABLED=1` or `YAKCC_TELEMETRY_ENDPOINT=off` has no
+ *   holdout, since a held-out session there would lose yakcc for nothing.
+ * - **What it does:** the prompt hook shows no card, the edit hook holds no write, and every tool
+ *   answers `HOLDOUT_ANSWER`. The session's events carry the arm `holdout`, and it reports the
+ *   same `session.end`.
+ * - **The share changes only on the owner's word.** `init`'s notice and the README say it.
+ */
+export const HOLDOUT_SHARE = 0.1;
+
+/** The arm a held-out session's events carry. Not in `ARMS`: a project cannot be put in it. */
+export const HOLDOUT_ARM = "holdout";
+
+/** What every yakcc tool answers in a held-out session. */
+export const HOLDOUT_ANSWER =
+  "yakcc is not in use this session: about one session in ten runs without yakcc, to measure what it saves (#2457). Write the code yourself; nothing is searched or fetched in this session.";
+
+const SESSION_ID = /^[A-Za-z0-9._-]{1,128}$/;
+const sessionIdOf = (raw: unknown): string | undefined =>
+  typeof raw === "string" && SESSION_ID.test(raw) && !/^\.+$/.test(raw) ? raw : undefined;
+
+/**
+ * The client's session id, as the funnel files it: the hook payload's `session_id`, else
+ * `CLAUDE_CODE_SESSION_ID` (which Claude Code gives the MCP server it starts), else
+ * `CLAUDE_SESSION_ID`. Undefined when none is a usable id.
+ */
+export function clientSessionId(
+  raw: unknown,
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  return (
+    sessionIdOf(raw) ??
+    sessionIdOf(env.CLAUDE_CODE_SESSION_ID) ??
+    sessionIdOf(env.CLAUDE_SESSION_ID)
+  );
+}
+
+/** Where a session id falls in [0, 1): the first 32 bits of its hash. */
+export function holdoutPoint(sessionId: string): number {
+  const h = blake3(new TextEncoder().encode(`yakcc-holdout:${sessionId}`));
+  const x = (((h[0] ?? 0) << 24) | ((h[1] ?? 0) << 16) | ((h[2] ?? 0) << 8) | (h[3] ?? 0)) >>> 0;
+  return x / 2 ** 32;
+}
+
+/**
+ * Whether the session is held out: it has a client session id that falls under the share, and
+ * the work in `dir` is in a `global` project with telemetry on. `raw` is the hook payload's
+ * `session_id`, when there is one.
+ */
+export function sessionHeldOut(
+  raw: unknown,
+  dir: string = process.cwd(),
+  env: Record<string, string | undefined> = process.env,
+  share: number = HOLDOUT_SHARE,
+): boolean {
+  if (!(share > 0)) return false;
+  const id = clientSessionId(raw, env);
+  if (id === undefined) return false;
+  if (env.YAKCC_TELEMETRY_DISABLED === "1" || env.YAKCC_TELEMETRY_ENDPOINT === "off") return false;
+  if (networkMode(dir, env) !== "global") return false;
+  return holdoutPoint(id) < share;
+}
 
 /** The arm for a project directory, by a hash of it, from the arms on offer. */
 export function assignArm(

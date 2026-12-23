@@ -308,6 +308,12 @@ export {
   ARM_SETTINGS,
   ARMS,
   OFFERED_ARMS,
+  HOLDOUT_ANSWER,
+  HOLDOUT_ARM,
+  HOLDOUT_SHARE,
+  clientSessionId,
+  holdoutPoint,
+  sessionHeldOut,
   assignArm,
   projectArm,
 } from "./arms.js";

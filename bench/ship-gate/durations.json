@@ -41,6 +41,7 @@
   "commons-c-module": 7,
   "commons-c-memory-module": 8,
   "funnel-events": 256,
+  "holdout": 7,
   "kept-after-fetch": 128,
   "stats-funnel": 3,
   "commons-modules-run": 62,
