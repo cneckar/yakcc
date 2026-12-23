@@ -773,7 +773,7 @@ ts --strict`) and measures the text with TypeScript's parser.
 | Surface | the exported function (a declaration, or a top-level `const` of an arrow or function expression) has the declared signature that admitted it (`admitted.json`'s `surface`): its names, its types, its return; no `any` or `unknown` on it |
 | Names | `$`-prefixed parameters: none; `$`-prefixed locals: at most 10% of the file's locals |
 | Structure | empty blocks (not function bodies), `(0 as any, …)`, parenthesised bare literals, `new RegExp` of literal strings, `else { if … }` where the chain is `else if`: none of each |
-| Scaffolding | files with a module-replay wrapper (`module_<hash>`), issue numbers in comments outside the header: none |
+| Scaffolding | files with a module-replay wrapper (`module_<hash>`), issue numbers in comments outside the header, `require(` calls in a pure root's file (its header's `// pure:` line, the steward's 23:35 UTC 12-22): none |
 | Size | emitted code lines over the source lines of the same closure: median at most 1.5; the ten worst listed |
 
 The source side of size comes from the closure emit collects. For each module it keeps, it is the
