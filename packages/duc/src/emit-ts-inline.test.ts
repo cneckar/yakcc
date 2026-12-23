@@ -240,3 +240,52 @@ describe("single-use values written where they are used (#2348)", () => {
     ).toContain("(0, ");
   });
 });
+
+describe("a result chosen by an if with an empty arm, written as an early return (#2348)", () => {
+  it("writes `if (c) { return A; }` and the arm after it, and lifts to the same graph", () => {
+    const source =
+      "function f(s) { const v = s.trim(); const at = v.lastIndexOf('@'); if (at < 0) return null; const local = v.slice(0, at); return { local, domain: v.slice(at + 1) }; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\} else \{/);
+    expect(code).toMatch(/if \([^)]*\) \{\n\s*return null;\n\s*\}/);
+    for (const arg of ["a@b", "nope", " x@y.z "])
+      expect(run(code, [arg])).toEqual(runSource(source, [arg]));
+  });
+
+  it("writes a join inside the arm so too", () => {
+    const source = "function f(a, b) { if (a < 0) return -1; if (b < 0) return -2; return a + b; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\} else \{/);
+    for (const args of [
+      [-1, 1],
+      [1, -1],
+      [1, 2],
+    ])
+      expect(run(code, args)).toBe(runSource(source, args));
+  });
+
+  it("keeps the empty arm where the result is read again, or the default is a call", () => {
+    const again = inlined(
+      "function f(a) { let r = 0; if (a < 0) { } else { r = a * 2; } return r + r; }",
+    );
+    expect(again).toMatch(/\{\s*\} else \{/);
+    const call = "function f(a, g) { let r = g(); if (a < 0) { } else { r = a; } return r; }";
+    expect(inlined(call)).not.toContain("return g()");
+  });
+});
+
+describe("a function that ends with an if whose arm is empty, written with `return;` (#2348)", () => {
+  it("writes `if (c) { return; }` and the arm after it, and lifts to the same graph", () => {
+    const source =
+      "function f(box, out) { const write = () => { if (!box.v) return; out.push(box.v); box.v = ''; }; write(); box.v = 'x'; write(); return out; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\} else \{/);
+    expect(code).toContain("return;");
+    expect(run(code, [{ v: "a" }, []])).toEqual(runSource(source, [{ v: "a" }, []]));
+  });
+
+  it("keeps the empty arm where statements follow it", () => {
+    const code = inlined("function f(a, o) { if (a) { } else { o.x = 1; } o.y = 2; return o; }");
+    expect(code).toMatch(/\{\s*\} else \{/);
+  });
+});
