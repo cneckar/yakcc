@@ -98,6 +98,23 @@ committed in this file and in `draw-declared.mjs` before any run:
 The admission stages and their bars do not change. The result is reported as the funnel of
 declared functions, a miss as a miss.
 
+### The draw doubled for 200 (2026-12-23), stated before it was run
+
+The steward's ruling of 06:45 UTC 2026-12-23 (cneckar/yakcc#1667): the pack grows to 200 by more
+packages of the same committed draw, not looser stages. The rule was stated on cneckar/yakcc#2348
+before anything was drawn or shaved:
+
+- `draw-declared.mjs --take 16`: the same rule, ranks 9 to 16 of each topic. Each taken package
+  records its rank. Nothing is searched again.
+- The new packages are measured rank by rank: every topic's 9th, in `list.json`'s topic order, then
+  the 10ths, and so on. Each goes through the same stages. The measurement stops when the unit
+  reaches 200 admitted roots or every new package has been measured.
+- The bar is 200 admitted; a miss is reported with the funnel, and the number goes to the owner.
+
+The draw's record holds 114 more packages that qualify and publish declarations: 319 in all, not
+the 410 a full doubling would take. No package of the first 205 changed rank or declarations. By
+rank: 20 ninths, 18 tenths, 16, 15, 13, 12, 11 and 9 sixteenths.
+
 ## Results for the declared draw (2026-12-22, eight per topic)
 
 The draw for declared functions (above) took **205 packages**: 48 for validation and formats, 48
