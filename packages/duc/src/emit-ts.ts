@@ -152,6 +152,11 @@ export interface EmitSignature {
   readonly output?: string;
   /** The parameters' names, as the contract gives them (#2348). */
   readonly names?: readonly (string | undefined)[];
+  /**
+   * The source's names for values of the function and of the functions inside it (#2348, ruling 3
+   * of 12-23), keyed by the emitter's own names (`$n0_v2`), as the contract's `names` are.
+   */
+  readonly values?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -232,6 +237,8 @@ export function emitTypeScript(
   if (options.tryStatements === true) tryStatements.add(imports);
   if (options.requires !== undefined) requireCalls.set(imports, options.requires);
   if (signature?.names !== undefined) paramNames.set(imports, signature.names);
+  if (signature?.values !== undefined)
+    valueNames.set(imports, sourceValueNames(g, signature, takenNames.get(imports) ?? new Set()));
   const { params, body } = emitFunction(g, "", [], imports, asModule);
   const importLines = [...imports.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -336,6 +343,64 @@ function selfNamedArrows(g: DucGraph): Set<string> {
  * only when it is none of these, so the name shadows nothing it reads.
  */
 const takenNames = new WeakMap<Map<string, Set<string>>, Set<string>>();
+/** The source's names an emission writes for values, by the emitter's own names (#2348). */
+const valueNames = new WeakMap<Map<string, Set<string>>, ReadonlyMap<string, string>>();
+
+/** An emitter's name for a value (`$n3_n7_v2`): the prefix of the function it is in, and the value. */
+const VALUE_NAME = /^\$((?:n\d+_)*)v\d+$/;
+
+/**
+ * The source's names (#2348) a function's values are written by, by the emitter's names: each a
+ * plain identifier, not reserved, no name the function reads free or the file declares, no
+ * function's own name, and no other value's in a function inside or around the one it is in (a
+ * function sees the names of the functions around it). Where two values would share a name so,
+ * neither has it. The function's own parameters are named by the contract's `names` (below).
+ */
+function sourceValueNames(
+  g: DucGraph,
+  signature: EmitSignature,
+  taken: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  const own = new Set<string>();
+  const visit = (graph: DucGraph): void => {
+    for (const n of graph.nodes) {
+      if (n.name !== undefined) own.add(n.name);
+      if (n.closure !== undefined) visit(n.closure);
+    }
+  };
+  visit(g);
+  // The parameters' names hold the whole function.
+  const params = new Set(g.nodes.filter((n) => n.kind === "param-source").map((n) => n.outputs[0]));
+  const byName = new Map<string, { key: string; prefix: string }[]>();
+  for (const name of signature.names ?? [])
+    if (name !== undefined) byName.set(name, [{ key: "", prefix: "" }]);
+  for (const [key, name] of Object.entries(signature.values ?? {}).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  )) {
+    const m = VALUE_NAME.exec(key);
+    if (
+      m === null ||
+      (m[1] === "" && params.has(key.slice(1) as ValueId)) ||
+      !PLAIN_NAME.test(name) ||
+      RESERVED.has(name) ||
+      /_c\d+$/.test(name) ||
+      taken.has(name) ||
+      own.has(name)
+    )
+      continue;
+    byName.set(name, [...(byName.get(name) ?? []), { key, prefix: m[1] as string }]);
+  }
+  const names = new Map<string, string>();
+  for (const [name, at] of byName) {
+    const nested = at.some((a, i) =>
+      at.some(
+        (b, j) => i !== j && (a.prefix.startsWith(b.prefix) || b.prefix.startsWith(a.prefix)),
+      ),
+    );
+    if (!nested) for (const a of at) if (a.key !== "") names.set(a.key, name);
+  }
+  return names;
+}
 
 /** A name a parameter can be written by: an identifier, and none the emitter writes (`$`). */
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -611,7 +676,7 @@ function emitFunction(
     const p = producer.get(v);
     if (p?.kind === "param-source" && paramIndex(p.label) < bound.length)
       return bound[paramIndex(p.label)] as string;
-    const own = sourceNames.get(v);
+    const own = sourceNames.get(v) ?? valueNames.get(imports)?.get(`$${prefix}${v}`);
     if (own !== undefined) return own;
     if (p?.kind === "diamond-source" && p.diamond !== undefined) {
       if (p.diamond.reason === "unlinked-reference") {
