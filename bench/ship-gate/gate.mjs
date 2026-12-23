@@ -8757,7 +8757,7 @@ const STEPS = [
     part: 2,
     issue: 2346,
     needs: ["install"],
-    what: "Every `yakcc` command in a shell block of README, USING_YAKCC, INTEGRATION and TROUBLESHOOTING runs as written in a new project, and exits 0",
+    what: "Every `yakcc` command (or `npx @yakcc/cli` one) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING and FIRST-TEN-MINUTES runs as written in a new project, and exits 0",
     async run() {
       // Every command the docs show, run (the steward's 16:10 queue item 5, #1667 12-23). Read from
       // the documents, so a command added there is run here. In a project of the step's own: `init`
@@ -8769,6 +8769,9 @@ const STEPS = [
         "docs/USING_YAKCC.md",
         "docs/INTEGRATION.md",
         "docs/TROUBLESHOOTING.md",
+        // The page for an outside developer (#2432), whose commands are `npx @yakcc/cli …`: run as
+        // this build's `yakcc …`.
+        "docs/FIRST-TEN-MINUTES.md",
       ];
       const commands = [];
       for (const doc of docs) {
@@ -8781,7 +8784,7 @@ const STEPS = [
             inBlock = !inBlock;
             continue;
           }
-          const cmd = line.trim();
+          const cmd = line.trim().replace(/^npx @yakcc\/cli(@\S+)?( |$)/, "yakcc$2");
           if (inBlock && shell && /^yakcc( |$)/.test(cmd) && !commands.some((c) => c.cmd === cmd))
             commands.push({ doc, cmd });
         }

@@ -111,6 +111,7 @@ import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
 import { LAUNCHER_FILE } from "../lib/hook-launcher.js";
 import { type PreviousSeed, upgradeFromPreviousSeed } from "../lib/old-seed.js";
+import { selfCommand } from "../lib/self-command.js";
 import { type HookRunner, verifyHooks } from "../lib/verify-hooks.js";
 
 /**
@@ -1128,11 +1129,13 @@ export async function init(
   const telemetryDir = process.env.YAKCC_TELEMETRY_DIR ?? join(homedir(), ".yakcc", "telemetry");
   // As hooks-base's telemetry config reads it: "1" turns telemetry off.
   const telemetryOff = process.env.YAKCC_TELEMETRY_DISABLED === "1";
+  // How the user runs this CLI again: `yakcc` is not on the PATH after `npx @yakcc/cli init`.
+  const self = selfCommand(process.argv[1], targetDir);
   const agentLine =
     installedHooks.length > 0
       ? `Your coding agent (${installedHooks.join(", ")}) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.`
       : skipHooks
-        ? "No coding agent was set up (--skip-hooks): nothing changes in how it works until you run `yakcc init --ide <name>`."
+        ? `No coding agent was set up (--skip-hooks): nothing changes in how it works until you run \`${self} init --ide <name>\`.`
         : "No coding agent was found to set up: see the tip below.";
   logger.log("");
   // The resolved directory: `init` in the current directory printed "Installed in .." (#2346).
@@ -1184,13 +1187,15 @@ export async function init(
         : "This project was set up before; this run changed none of its files.",
     );
   logger.log(
-    `Commit ${[...wrote, existsSync(join(targetDir, LAUNCHER_FILE)) ? `.yakcc/ (with ${LAUNCHER_FILE}, which runs the hooks)` : ".yakcc/"].join(", ")} so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; \`yakcc build\` writes them into .yakcc/atoms/.`,
+    `Commit ${[...wrote, existsSync(join(targetDir, LAUNCHER_FILE)) ? `.yakcc/ (with ${LAUNCHER_FILE}, which runs the hooks)` : ".yakcc/"].join(", ")} so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; \`${self} build\` writes them into .yakcc/atoms/.`,
   );
   // `--roots`: the functions packages export, as the agent's lookup sees them. Without it the
   // search ranks every atom, and on the starter pack this question's answer is not on the first
   // page (12-23).
   if (seedCount > 0)
-    logger.log('Try it: yakcc query "format a number of bytes as a human-readable string" --roots');
+    logger.log(
+      `Try it: ${self} query "format a number of bytes as a human-readable string" --roots`,
+    );
 
   // @decision DEC-CLI-INIT-NO-IDE-HINT-001 (WI-687-S7 / #746 AC2)
   // title: When auto-detect finds nothing and --skip-hooks was not passed, surface a
@@ -1205,9 +1210,9 @@ export async function init(
   //   when a future S-slice adds a 7th adapter (Sacred Practice #12 / DEC-WI687-SLICING-001).
   if (!skipHooks && installedHooks.length === 0) {
     logger.log("  Tip: no IDE config dirs found in your home directory. Re-run with");
-    logger.log("       `yakcc init --ide <name>` to install for a specific IDE");
+    logger.log(`       \`${self} init --ide <name>\` to install for a specific IDE`);
     logger.log(`       (supported: ${KNOWN_IDE_NAMES.join(", ")}),`);
-    logger.log("       or `yakcc init --skip-hooks` to skip hook setup entirely.");
+    logger.log(`       or \`${self} init --skip-hooks\` to skip hook setup entirely.`);
   }
 
   // (No adapter hints: `yakcc shave` raises C, C++, Rust and Python itself, #1652, and refuses Go.
