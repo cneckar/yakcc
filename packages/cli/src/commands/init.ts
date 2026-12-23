@@ -1132,6 +1132,13 @@ export async function init(
   // What a team commits once, named from what this run wrote (#2346, steward 12-23 08:45): the
   // agent's configuration and .yakcc/, whose .gitignore keeps this machine's files out.
   const wrote = writtenSince(configBefore, configSnapshot(resolve(targetDir)));
+  // Run again over an earlier setup (an upgrade, #1667 12-23 16:10): say what this run changed.
+  if (yakccDirExists)
+    logger.log(
+      wrote.length > 0
+        ? `This project was set up before; this run changed: ${wrote.join(", ")}.`
+        : "This project was set up before; this run changed none of its files.",
+    );
   logger.log(
     `Commit ${[...wrote, ".yakcc/"].join(", ")} so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; \`yakcc build\` writes them into .yakcc/atoms/.`,
   );

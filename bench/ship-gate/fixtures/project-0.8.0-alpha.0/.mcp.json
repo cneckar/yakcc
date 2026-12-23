@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "yakcc": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@yakcc/cli",
+        "mcp"
+      ]
+    }
+  }
+}

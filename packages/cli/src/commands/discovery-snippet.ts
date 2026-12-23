@@ -151,7 +151,7 @@ export interface WriteDiscoveryResult {
  * site in init.ts can be unconditional.
  *
  * Idempotency: the `_marker` sentinel ensures re-running init does not
- * duplicate the snippet or overwrite user customisations on the key.
+ * duplicate the snippet; a snippet with an earlier prompt path or instruction is rewritten.
  *
  * @param ide       - IDE name from installHookForIde dispatch.
  * @param targetDir - Project root (same as the --target flag).
@@ -174,10 +174,15 @@ export function writeDiscoverySnippet(ide: string, targetDir: string): WriteDisc
 
   const settings = readSettings(settingsPath);
 
-  // An earlier init's snippet pointed at the repository's prompt path (#1653): rewrite it.
+  // An earlier init's snippet pointed at the repository's prompt path (#1653), or said an
+  // earlier version's instruction: rewrite it. 0.8.0-alpha.0's said to call yakcc_resolve, which
+  // the default surface no longer serves (#1667 12-23 16:10, upgrading). The key and its marker are
+  // yakcc's own.
+  const current = settings[DISCOVERY_MARKER_KEY] as DiscoverySnippet | undefined;
   if (
     isDiscoveryInstalled(settings) &&
-    (settings[DISCOVERY_MARKER_KEY] as DiscoverySnippet).promptRef === CANONICAL_PROMPT_REF
+    current?.promptRef === CANONICAL_PROMPT_REF &&
+    current?.instruction === DISCOVERY_INSTRUCTION
   ) {
     return { alreadyInstalled: true };
   }
