@@ -762,6 +762,15 @@ function unreadValues(file: SourceFile): TextEdit[] {
  * it (a `for`'s `let` is one binding each turn), the `let` stays before it: `for (; c; i++)`.
  */
 function forLoops(project: Project, code: string): string {
+  // A loop inside another is written in a later pass: two edits must not overlap.
+  for (let text = code; ; ) {
+    const next = forLoopsOnce(project, text);
+    if (next === text) return text;
+    text = next;
+  }
+}
+
+function forLoopsOnce(project: Project, code: string): string {
   const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
   const edits: TextEdit[] = [];
   for (const list of statementLists(file))
@@ -899,8 +908,12 @@ function forLoops(project: Project, code: string): string {
       edits.push({ pos: s0.getStart(), end, text: `${head}${block}` });
       i += 1;
     }
+  // The outermost of overlapping loops goes first; the others wait for the next pass.
+  const kept: TextEdit[] = [];
+  for (const e of edits.sort((a, c) => a.pos - c.pos || c.end - a.end))
+    if (kept.every((k) => e.pos >= k.end || e.end <= k.pos)) kept.push(e);
   let text = code;
-  for (const e of edits.sort((a, c) => c.pos - a.pos))
+  for (const e of kept.sort((a, c) => c.pos - a.pos))
     text = text.slice(0, e.pos) + e.text + text.slice(e.end);
   return text;
 }
