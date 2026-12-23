@@ -25,7 +25,7 @@
 //   which refuses what it cannot express. The text-based Python lowering (@yakcc/compile-python)
 //   and the go/rust "not wired" exits are gone.
 
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { type Artifact, assemble, withGraphSources } from "@yakcc/compile";
@@ -58,6 +58,36 @@ function isDirectory(p: string): boolean {
     return statSync(p).isDirectory();
   } catch {
     return false;
+  }
+}
+
+/**
+ * The root an entry names. A start of a root (8 to 63 hex characters) that is not a path becomes
+ * the one root beginning with it; none or several is an error with what was found. Anything else
+ * is returned as given.
+ */
+async function fullRoot(
+  entry: string,
+  registryPath: string,
+  logger: Logger,
+  opts: CompileOptions | undefined,
+): Promise<string | null> {
+  if (!/^[0-9a-f]{8,63}$/i.test(entry) || existsSync(entry)) return entry;
+  const prefix = entry.toLowerCase();
+  const registry = await openRegistry(registryPath, { embeddings: opts?.embeddings });
+  try {
+    // Roots in order, strictly after the prefix: every root beginning with it comes first.
+    const { blocks } = await registry.listCatalogPage(prefix as BlockMerkleRoot, 2);
+    const hits = blocks.filter((b) => b.startsWith(prefix));
+    if (hits.length === 1) return hits[0] as string;
+    logger.error(
+      hits.length === 0
+        ? `error: no atom's root begins with ${entry} in ${registryPath}`
+        : `error: more than one atom's root begins with ${entry}: ${hits.join(", ")}; give more of it`,
+    );
+    return null;
+  } finally {
+    await registry.close();
   }
 }
 
@@ -105,8 +135,8 @@ async function entryContract(
 /**
  * Handler for `yakcc compile <entry> [--registry <p>] [--out <dir>]`.
  *
- * <entry> is a BlockMerkleRoot (64-hex string), a path to a JSON SpecYak file,
- * or a directory path containing spec.yak.
+ * <entry> is a BlockMerkleRoot (64-hex string, or a start of one of 8 or more characters that
+ * names one block), a path to a JSON SpecYak file, or a directory path containing spec.yak.
  * Writes <out>/module.ts and <out>/manifest.json.
  *
  * @param argv - Remaining argv after `compile` has been consumed (includes the positional).
@@ -130,13 +160,22 @@ export async function compile(
     strict: true,
   });
 
-  const entryArg = positionals[0];
-  if (entryArg === undefined || entryArg === "") {
+  const given = positionals[0];
+  if (given === undefined || given === "") {
     logger.error(
       "error: compile requires an <entry> argument (BlockMerkleRoot, spec file, or directory)",
     );
     return 1;
   }
+  // `yakcc query` prints a block's root cut to 12 characters: take that, or any start of a root
+  // of 8 or more, when it names one block (#1667 12-23 16:10 item 5, the docs' by-hand loop).
+  const entryArg = await fullRoot(
+    given,
+    (values.registry as string | undefined) ?? DEFAULT_REGISTRY_PATH,
+    logger,
+    opts,
+  );
+  if (entryArg === null) return 1;
 
   // ---------------------------------------------------------------------------
   // --target defaults to "ts"; any other is yakcc emit's (DEC-CLI-COMPILE-TARGETS-001).

@@ -8668,6 +8668,109 @@ const STEPS = [
     },
   },
   {
+    id: "docs-commands",
+    part: 2,
+    issue: 2346,
+    needs: ["install"],
+    what: "Every `yakcc` command in a shell block of README, USING_YAKCC, INTEGRATION and TROUBLESHOOTING runs as written in a new project, and exits 0",
+    async run() {
+      // Every command the docs show, run (the steward's 16:10 queue item 5, #1667 12-23). Read from
+      // the documents, so a command added there is run here. In a project of the step's own: `init`
+      // first and `uninstall` last; the files a command names are written (`src/`) or copied from
+      // this repository (`examples/`, which the docs say is the repository's); a server runs in the
+      // background and the doc's teammate host is that server.
+      const docs = [
+        "README.md",
+        "docs/USING_YAKCC.md",
+        "docs/INTEGRATION.md",
+        "docs/TROUBLESHOOTING.md",
+      ];
+      const commands = [];
+      for (const doc of docs) {
+        let inBlock = false;
+        let shell = false;
+        for (const line of readFileSync(join(REPO, doc), "utf8").split("\n")) {
+          const fence = /^\s*```(\w*)\s*$/.exec(line);
+          if (fence) {
+            shell = !inBlock && ["bash", "sh", "shell", ""].includes(fence[1]);
+            inBlock = !inBlock;
+            continue;
+          }
+          const cmd = line.trim();
+          if (inBlock && shell && /^yakcc( |$)/.test(cmd) && !commands.some((c) => c.cmd === cmd))
+            commands.push({ doc, cmd });
+        }
+      }
+      const words = (cmd) =>
+        [...cmd.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1);
+      const first = commands.filter((c) => c.cmd === "yakcc init");
+      const last = commands.filter((c) => /^yakcc uninstall\b/.test(c.cmd));
+      const ordered = [
+        ...first,
+        ...commands.filter((c) => !first.includes(c) && !last.includes(c)),
+        ...last,
+      ];
+      if (first.length === 0) return { ok: false, detail: "no doc shows `yakcc init`" };
+      const dir = join(scratch, "docs-commands");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"docs-reader","version":"1.0.0"}');
+      run("git", ["init", "-q"], { cwd: dir });
+      for (const { cmd } of commands)
+        for (const w of words(cmd)) {
+          if (/^src\/[\w./-]+\.ts$/.test(w) && !existsSync(join(dir, w))) {
+            mkdirSync(dirname(join(dir, w)), { recursive: true });
+            writeFileSync(join(dir, w), /main\.ts$/.test(w) ? SOURCE_MAIN : SOURCE_TS);
+          } else if (/^examples\/[\w-]+$/.test(w) && existsSync(join(REPO, w, "spec.yak"))) {
+            mkdirSync(join(dir, w), { recursive: true });
+            copyFileSync(join(REPO, w, "spec.yak"), join(dir, w, "spec.yak"));
+          }
+        }
+      const failed = [];
+      let served;
+      let server;
+      try {
+        for (const { doc, cmd } of ordered) {
+          let args = words(cmd);
+          if (args[0] === "federation" && args[1] === "serve") {
+            const port = 20000 + Math.floor(Math.random() * 20000);
+            args = args.map((a, i) => (args[i - 1] === "--port" ? String(port) : a));
+            server = spawn(bin(), args, { cwd: dir, env: ENV, stdio: "ignore" });
+            served = `http://127.0.0.1:${port}`;
+            let up = false;
+            for (let i = 0; i < 150 && !up; i++) {
+              up = await fetch(`${served}/schema-version`).then(
+                (r) => r.ok,
+                () => false,
+              );
+              if (!up) await new Promise((r) => setTimeout(r, 200));
+            }
+            if (!up) failed.push(`${doc}: \`${cmd}\` did not answer`);
+            continue;
+          }
+          if (args[0] === "federation" && args.includes("--remote")) {
+            if (served === undefined) {
+              failed.push(`${doc}: \`${cmd}\` names a remote and no doc command serves one`);
+              continue;
+            }
+            args = args.map((a, i) => (args[i - 1] === "--remote" ? served : a));
+          }
+          // `yakcc mcp` serves on stdin: closed, it ends.
+          const r = run(bin(), args, { cwd: dir, timeout: 600_000, input: "" });
+          if (r.code !== 0) failed.push(`${doc}: \`${cmd}\` exited ${r.code}: ${tail(r.out, 2)}`);
+        }
+      } finally {
+        server?.kill();
+      }
+      return {
+        ok: failed.length === 0,
+        detail:
+          failed.length > 0
+            ? failed.join("; ")
+            : `${ordered.length} commands from ${docs.length} documents ran and exited 0`,
+      };
+    },
+  },
+  {
     id: "upgrade-from-0.8.0",
     part: 2,
     issue: 2346,
