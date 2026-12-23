@@ -2388,6 +2388,25 @@ function emitFunction(
       ),
     );
     const after = held.some(([name]) => readFree.has(name)) || selfNamedArrows(g).size > 0;
+    // A name declared with no value (`let a;`, its value the lifter's Uninitialized) is given none:
+    // its declaration is all of it (#2348).
+    const uninitialized = (k: number): boolean => {
+      const source = g.nodes.find((n) => n.outputs.includes(declares.inputs[k] as ValueId));
+      return source?.kind === "literal-source" && source.label === "Uninitialized";
+    };
+    const valueless = new Set(
+      g.nodes
+        .filter(
+          (n) =>
+            n.kind === "literal-source" &&
+            n.label === "Uninitialized" &&
+            !after &&
+            g.nodes.every((m) =>
+              m.inputs.every((v, k) => v !== n.outputs[0] || (m === declares && uninitialized(k))),
+            ),
+        )
+        .map((n) => `let ${nameOf(n.outputs[0] as ValueId)};`),
+    );
     const carrier = (name: string, k: number): string =>
       after ? `__yakccDeclared${k}` : local(name);
     return {
@@ -2397,9 +2416,11 @@ function emitFunction(
           ? [`let ${held.map(([name, k]) => carrier(name, k)).join(", ")};`]
           : []),
         "{",
-        ...body.map((l) => `  ${l}`),
-        ...held.map(
-          ([name, k]) => `  ${carrier(name, k)} = ${ref(declares.inputs[k] as ValueId)};`,
+        ...body.filter((l) => !valueless.has(l)).map((l) => `  ${l}`),
+        ...held.flatMap(([name, k]) =>
+          !after && uninitialized(k) && valueless.size > 0
+            ? []
+            : [`  ${carrier(name, k)} = ${ref(declares.inputs[k] as ValueId)};`],
         ),
         "}",
         ...(after ? held.map(([name, k]) => `let ${local(name)} = ${carrier(name, k)};`) : []),
