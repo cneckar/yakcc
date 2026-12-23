@@ -187,6 +187,8 @@ async function session({ seed, task, arm }) {
       fetchedTarget: fetchedTarget(task, s.fetched),
       funnel,
       solutionLines: code === null ? 0 : code.split("\n").length,
+      // Marker comments left in the final code (#2346 item 2): the no-marker arm's bar is 0.
+      markers: code === null ? 0 : (code.match(/yakcc:\s*NONE/g) ?? []).length,
       code,
     };
   } finally {

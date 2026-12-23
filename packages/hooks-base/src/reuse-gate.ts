@@ -27,6 +27,7 @@
  *   REUSE_GATE_MAX_DENIALS times per request. Each request is its own: a later request's
  *   candidates start a new gate.
  */
+import { projectArm } from "@yakcc/contracts";
 import { codeLines } from "./code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "./prompt-context.js";
 import { searchCall } from "./search-call.js";
@@ -75,6 +76,9 @@ export function isOwnFile(decided: string, filePath: string | undefined): boolea
   const file = filePath.replace(/\\/g, "/");
   return file === rel || file.endsWith(`/${rel}`);
 }
+
+/** The `no-marker` arm (#2346 item 2): no hold asks for a comment in the user's source. */
+const noMarker = (): boolean => projectArm(undefined, process.env).settings.noMarker;
 
 export function reuseGate(input: ReuseGateInput): string | undefined {
   if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
@@ -190,7 +194,9 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
     return [
       `${REUSE_GATE_MARKER}: ${DECIDED_DENIAL} ${decided}: it does what your examples and postconditions ask.`,
       `Fetch it with yakcc_get_module({ id: ${JSON.stringify(decided)}, into: "<this file>", append: "<your code that calls it>" }): it writes the module, then your code, and the file is complete.`,
-      `If you have found that it does not do what is asked, write the code with a first-line comment "// ${REUSE_GATE_NONE} <how the decided module fails>"; that write goes through.`,
+      noMarker()
+        ? `If you have found that it does not do what is asked, say so in your reply, "${REUSE_GATE_NONE} <how the decided module fails>", and write the code with no comment about yakcc in it; that write goes through.`
+        : `If you have found that it does not do what is asked, write the code with a first-line comment "// ${REUSE_GATE_NONE} <how the decided module fails>"; that write goes through.`,
     ].join(" ");
   if (specSearched) return undefined;
   // A NONE is not enough on its own (#1854, revision 6b): the shown modules were found from the
@@ -205,6 +211,8 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
     'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>", append: "<your code that calls it>" }) writes the whole module into the file, every file it needs included and no imports, then your code: the file is complete.',
     `If none of the shown modules does exactly what is asked, or you cannot tell, call ${searchCall()} once with example calls from the task: it runs the candidates and names the one to use.`,
-    `If it decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
+    noMarker()
+      ? "If it decides none does, write the code yourself, with no comment about yakcc in it."
+      : `If it decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
   ].join(" ");
 }

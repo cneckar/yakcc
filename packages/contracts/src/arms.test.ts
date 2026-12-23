@@ -57,10 +57,22 @@ describe("experiment arms (#2034)", () => {
     expect(projectArm(d, { YAKCC_ARM: "check-claims" }).settings).toEqual({
       asks: false,
       checkClaims: true,
+      noMarker: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("check-claims");
+  });
+
+  it("no-marker sets only noMarker, and is not offered (#2346 item 2)", () => {
+    const d = dir();
+    expect(projectArm(d, { YAKCC_ARM: "no-marker" }).settings).toEqual({
+      asks: false,
+      checkClaims: false,
+      noMarker: true,
+    });
+    expect(projectArm(d, {}).settings.noMarker).toBe(false);
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-marker");
   });
 
   it("an unknown arm is the default, and says so", () => {

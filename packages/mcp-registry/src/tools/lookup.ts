@@ -21,6 +21,7 @@
  *   A retrieval score never decides (B12 AUROC 0.64; the hook's 0.78).
  */
 
+import { projectArm } from "@yakcc/contracts";
 import { type ModuleEntry, hostLine } from "@yakcc/discovery-search";
 import type { HttpClient } from "../http-client.js";
 import {
@@ -47,6 +48,16 @@ const SAYS_CHARS = 140;
 type Mode = "run" | "fast";
 
 /** The arm from the environment: `fast` only when asked for (the steward, 12-21 18:30). */
+/**
+ * What a `none` tells the session to do. The `no-marker` arm (#2346 item 2) asks for no comment in
+ * the code: in cost run A, 14 of 21 excalidraw diffs kept the `// yakcc: NONE` marker.
+ */
+export function writeIt(env: NodeJS.ProcessEnv = process.env, reason = "<reason>"): string {
+  return projectArm(undefined, env).settings.noMarker
+    ? "Write it yourself, with no comment about yakcc in the code."
+    : `Write it yourself, starting with // yakcc: NONE ${reason}.`;
+}
+
 export function lookupMode(env: NodeJS.ProcessEnv = process.env): Mode {
   return env.YAKCC_LOOKUP_MODE === "fast" ? "fast" : "run";
 }
@@ -230,7 +241,7 @@ export function makeLookupTool(
       if (inner.error === "index_unavailable") {
         const why = typeof inner.message === "string" ? inner.message : "";
         return answer(
-          `Decision — none: this project's registry has no module index to search${why ? ` (${why})` : ""}. Write it yourself, starting with // yakcc: NONE no module index. Do not search again.`,
+          `Decision — none: this project's registry has no module index to search${why ? ` (${why})` : ""}. ${writeIt(env, "no module index")} Do not search again.`,
           { decision: "none", why: "index_unavailable", message: why },
         );
       }
@@ -269,7 +280,7 @@ export function makeLookupTool(
           const body = shown.map((f, i) => card(i + 1, f.c, byId.get(f.c.id), f.fits));
           const head =
             decision === "none"
-              ? `Decision — none: no candidate's declared parameters admit your examples' arguments. Write it yourself, starting with // yakcc: NONE <reason>. Nearest:`
+              ? `Decision — none: no candidate's declared parameters admit your examples' arguments. ${writeIt(env)} Nearest:`
               : `Decision — unread: ${fitting.length} candidate${fitting.length === 1 ? "" : "s"} fit your examples' types; nothing was run. Reuse one only if its card states your need.`;
           return answer([head, ...body, `(${Date.now() - started} ms)`].join("\n"), {
             ...inner,
@@ -287,7 +298,7 @@ export function makeLookupTool(
         word === "reuse"
           ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
           : word === "none"
-            ? `Decision — none: ${why}. ${nearMissLine(candidates[0]) || "W"}rite it yourself, starting with // yakcc: NONE <reason>. Do not search again with a broader need.`
+            ? `Decision — none: ${why}. ${nearMissLine(candidates[0]) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
             : word === "ambiguous"
               ? `Decision — ambiguous: ${why}`
               : examples.length === 0
