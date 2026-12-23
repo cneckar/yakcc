@@ -55,14 +55,14 @@ describe("recordRun", () => {
     process.env.YAKCC_TELEMETRY_DISABLED = saved ?? "";
   });
 
-  it("appends lines readRuns reads back in time order; writes nothing with telemetry off", () => {
+  it("appends lines readRuns reads back in time order, with telemetry off too (nothing is sent)", () => {
     const f = join(dir, "sub", "runs.log");
     recordRun(rec(5, "hook-prompt"), f);
     recordRun(rec(1, "mcp"), f);
     expect(readRuns(f).map((r) => r.t)).toEqual([1, 5]);
     process.env.YAKCC_TELEMETRY_DISABLED = "1";
     recordRun(rec(9, "mcp"), f);
-    expect(readFileSync(f, "utf8").trim().split("\n")).toHaveLength(2);
+    expect(readFileSync(f, "utf8").trim().split("\n")).toHaveLength(3);
   });
 
   it("keeps the newer half past 1 MB", () => {

@@ -11,8 +11,9 @@
  * run. A session in which nothing was asked of the agent counts the same; the count says so.
  *
  * The lines (time, what ran, the project's directory, and a failure's exit code) stay in this
- * file, `runs.log` beside the telemetry files; nothing is sent. `YAKCC_TELEMETRY_DISABLED=1`
- * writes none.
+ * file, `runs.log` beside the telemetry files, in every mode; nothing is sent. It is written with
+ * `YAKCC_TELEMETRY_DISABLED=1` too (the steward's ruling 3 of 12-23 20:40 on #1667): a user who
+ * turned sending off is still told when their hooks do not run.
  */
 import {
   appendFileSync,
@@ -42,7 +43,6 @@ const MAX_BYTES = 1024 * 1024;
 
 /** Appends one record; never throws (a hook must not fail for its own bookkeeping). */
 export function recordRun(rec: RunRecord, file = runsFile()): void {
-  if (process.env.YAKCC_TELEMETRY_DISABLED === "1") return;
   try {
     mkdirSync(join(file, ".."), { recursive: true });
     appendFileSync(file, `${JSON.stringify(rec)}\n`);
