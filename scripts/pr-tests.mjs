@@ -161,7 +161,7 @@ export const WATCHES = [
   // The local embedding model's hash, written in three places (#1667, 12-23).
   {
     files:
-      /^(\.github\/(embedding-model\/.*|actions\/embedding-model\/action\.yml)|scripts\/(warm-embedding-model|embedding-model\.test)\.mjs)$/,
+      /^(\.github\/(embedding-model\/.*|actions\/embedding-model\/action\.yml)|scripts\/(warm-embedding-model|embedding-model\.test)\.mjs|packages\/contracts\/src\/embedding-model-copy\.ts)$/,
     tests: ["scripts/embedding-model.test.mjs"],
   },
   // The nightly's two shaves compared (#1667 ruling b, 12-23).

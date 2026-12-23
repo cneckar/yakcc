@@ -38,3 +38,22 @@ test("SHA256SUMS lists the four files transformers.js loads, and NOTICE.txt name
   ]);
   assert.match(read(".github/embedding-model/NOTICE.txt"), /MIT licence/);
 });
+
+test("@yakcc/contracts' copy pins the same hashes as SHA256SUMS", () => {
+  const sums = new Map(
+    read(".github/embedding-model/SHA256SUMS")
+      .trim()
+      .split("\n")
+      .map((l) => l.split(/\s+/))
+      .map(([h, n]) => [n, h]),
+  );
+  const src = read("packages/contracts/src/embedding-model-copy.ts");
+  const pinned = [
+    ...src.matchAll(/asset: "([^"]+)",\s*path: "[^"]+",\s*sha256: "([0-9a-f]{64})"/g),
+  ];
+  assert.equal(pinned.length, 4);
+  for (const [, asset, hash] of pinned) assert.equal(hash, sums.get(asset), asset);
+  const tag = /releases\/download\/(embedding-model-[^"]+)"/.exec(src)?.[1];
+  const sha16 = sums.get("model_quantized.onnx")?.slice(0, 16);
+  assert.equal(tag, `embedding-model-bge-small-en-v1.5-${sha16}`);
+});

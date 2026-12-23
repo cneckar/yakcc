@@ -117,6 +117,7 @@
     "emit-module-names": "pass",
     "mirror": "pass",
     "init-mirror": "pass",
+    "model-host-unreachable": "pass",
     "init-commons-unreachable": "pass",
     "emit-from-mirror": "pass",
     "emit-found-c": "pass",

@@ -7239,6 +7239,47 @@ const STEPS = [
     },
   },
   {
+    id: "model-host-unreachable",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "With the embedding model's host unreachable and no model cached, a fresh `init` still ends with a working search: the model comes from yakcc's own copy on its release, checked by hash",
+    async run() {
+      // A fresh user on the day huggingface.co is down (12-23): a new HOME, an empty model cache,
+      // and the model's host a closed port. The seed and yakcc's copy come from GitHub as usual.
+      const dir = join(scratch, "model-host-unreachable");
+      const h = join(dir, "home");
+      const cache = join(dir, "model-cache");
+      mkdirSync(h, { recursive: true });
+      mkdirSync(cache, { recursive: true });
+      const env = {
+        ...ENV,
+        HOME: h,
+        USERPROFILE: h,
+        XDG_CACHE_HOME: join(h, ".cache"),
+        YAKCC_MODEL_CACHE: cache,
+        YAKCC_MODEL_HOST: "http://127.0.0.1:9",
+      };
+      const i = run(bin(), ["init", "--ide", "claude-code"], { cwd: dir, env, timeout: 600_000 });
+      const notYet = i.out.split("\n").find((l) => /Search will not work yet/.test(l));
+      const model = join(cache, "Xenova", "bge-small-en-v1.5", "onnx", "model_quantized.onnx");
+      const q = run(
+        bin(),
+        ["query", "format a number of bytes as a human-readable string", "--top", "3"],
+        { cwd: dir, env, timeout: 600_000 },
+      );
+      const first = q.out.split("\n").find((l) => /^1\. /.test(l));
+      return {
+        ok: i.code === 0 && notYet === undefined && existsSync(model) && q.code === 0 && !!first,
+        detail: [
+          `init: exit ${i.code}${notYet ? `, said: ${notYet.trim()}` : ""}`,
+          `model ${existsSync(model) ? "in the cache" : "not cached"}`,
+          `query: exit ${q.code}, ${first ? `first: ${first.trim().slice(0, 80)}` : `nothing returned (${tail(q.out, 2)})`}`,
+        ].join("; "),
+      };
+    },
+  },
+  {
     id: "init-commons-unreachable",
     part: 2,
     issue: 2346,
