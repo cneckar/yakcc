@@ -53,6 +53,30 @@ describe("EmbeddingProvider (local) — static metadata", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Local provider — YAKCC_MODEL_CACHE names the model's cache (no network I/O)
+// ---------------------------------------------------------------------------
+
+describe("EmbeddingProvider (local) — YAKCC_MODEL_CACHE", () => {
+  it("looks for the model in YAKCC_MODEL_CACHE, not in node_modules", async () => {
+    const dir = mkdtempSync(`${tmpdir()}/yakcc-model-cache-`);
+    const { env } = await import("@xenova/transformers");
+    const before = { cacheDir: env.cacheDir, allowRemoteModels: env.allowRemoteModels };
+    vi.stubEnv("YAKCC_MODEL_CACHE", dir);
+    try {
+      // Air-gapped, so nothing is fetched: an empty directory is a cache miss.
+      const provider = createLocalEmbeddingProvider(undefined, undefined, { airgapped: true });
+      await expect(provider.embed("hello")).rejects.toThrow("bge model not cached");
+      expect(env.cacheDir).toBe(dir);
+    } finally {
+      vi.unstubAllEnvs();
+      env.cacheDir = before.cacheDir;
+      env.allowRemoteModels = before.allowRemoteModels;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Local provider — network smoke (opt-in: YAKCC_NETWORK_TESTS=1)
 //
 // Loads the Xenova/bge-small-en-v1.5 ONNX model (~25 MB on cold cache).

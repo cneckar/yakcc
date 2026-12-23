@@ -8,10 +8,10 @@
 // Lazy singleton load: the model is not loaded at import time; it loads on the
 // first embed() call and is reused for all subsequent calls.
 
-import { modeFetches, networkMode } from "./network-mode.js";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { canonicalizeText } from "./canonicalize.js";
 import type { ContractSpec } from "./index.js";
+import { modeFetches, networkMode } from "./network-mode.js";
 
 // ---------------------------------------------------------------------------
 // Provider interface
@@ -119,12 +119,12 @@ const LOCAL_DIMENSION = 384;
  * license check + offline verification must pass first.
  */
 export const LOCAL_KNOWN_MODELS: ReadonlyMap<string, number> = new Map([
-  ["Xenova/bge-small-en-v1.5", 384],       // CURRENT DEFAULT (per DEC-EMBED-MODEL-DEFAULT-002); MIT; ~25MB; retrieval-tuned
-  ["Xenova/all-MiniLM-L6-v2", 384],        // prior default; MIT; ~25MB; below M2=70% target post-#322
-  ["Xenova/all-MiniLM-L12-v2", 384],       // 12-layer same-family; Apache 2.0; ~34MB; M2=72.5% but mis-calibrated (#326 reject)
+  ["Xenova/bge-small-en-v1.5", 384], // CURRENT DEFAULT (per DEC-EMBED-MODEL-DEFAULT-002); MIT; ~25MB; retrieval-tuned
+  ["Xenova/all-MiniLM-L6-v2", 384], // prior default; MIT; ~25MB; below M2=70% target post-#322
+  ["Xenova/all-MiniLM-L12-v2", 384], // 12-layer same-family; Apache 2.0; ~34MB; M2=72.5% but mis-calibrated (#326 reject)
   ["Xenova/paraphrase-MiniLM-L6-v2", 384], // paraphrase-tuned; Apache 2.0; ~25MB; not benchmarked
-  ["Xenova/e5-small-v2", 384],             // E5 retrieval model; MIT; ~25MB; M2=52.5% (#326 reject)
-  ["Xenova/all-mpnet-base-v2", 768],       // larger model; Apache 2.0; ~86MB; requires FLOAT[768] schema (deferred)
+  ["Xenova/e5-small-v2", 384], // E5 retrieval model; MIT; ~25MB; M2=52.5% (#326 reject)
+  ["Xenova/all-mpnet-base-v2", 768], // larger model; Apache 2.0; ~86MB; requires FLOAT[768] schema (deferred)
 ]);
 
 // @decision DEC-EMBED-SINGLETON-CLOSURE-001: Pipeline singleton via closure, not module-level let.
@@ -174,6 +174,11 @@ function makePipelineLoader(modelId: string, airgapped?: boolean): () => Promise
   return (): Promise<unknown> => {
     if (pipelinePromise === null) {
       pipelinePromise = import("@xenova/transformers").then((mod) => {
+        // YAKCC_MODEL_CACHE names the directory the model is cached in, in place of
+        // transformers.js' own `.cache` inside whichever node_modules loaded it: one directory
+        // that CI keeps between runs, so an outage at the model's host fails no job.
+        const cacheDir = process.env.YAKCC_MODEL_CACHE;
+        if (cacheDir !== undefined && cacheDir !== "") mod.env.cacheDir = cacheDir;
         // DEC-1123-CONDITIONAL-OFFLINE-PIN-001: apply offline pin only in air-gap mode.
         const useAirgap = airgapped ?? isAirgapMode();
         if (useAirgap) {
@@ -236,9 +241,9 @@ interface TransformerOutput {
  *   containing "bge model not cached; provision it for air-gap".
  */
 export function createLocalEmbeddingProvider(
-  modelId: string = (typeof process !== "undefined"
+  modelId: string = typeof process !== "undefined"
     ? (process.env.DISCOVERY_EMBED_MODEL ?? LOCAL_MODEL_ID)
-    : LOCAL_MODEL_ID),
+    : LOCAL_MODEL_ID,
   dimension: number = LOCAL_KNOWN_MODELS.get(
     typeof process !== "undefined"
       ? (process.env.DISCOVERY_EMBED_MODEL ?? LOCAL_MODEL_ID)
@@ -253,9 +258,7 @@ export function createLocalEmbeddingProvider(
   // Air-gap mode always gets a per-instance loader so the pin does not contaminate
   // the shared online singleton. Custom models also get per-instance loaders.
   const getLoader: () => Promise<unknown> =
-    !useAirgap && modelId === LOCAL_MODEL_ID
-      ? getPipeline
-      : makePipelineLoader(modelId, useAirgap);
+    !useAirgap && modelId === LOCAL_MODEL_ID ? getPipeline : makePipelineLoader(modelId, useAirgap);
 
   return {
     dimension,
@@ -444,8 +447,7 @@ async function fetchWithRetry(
 const _warnedProviderKinds = new Set<string>();
 
 function warnHostedProviderOnce(kind: string): void {
-  if (typeof process !== "undefined" && process.env.YAKCC_EMBEDDING_DISCLOSURE_ACK === "1")
-    return;
+  if (typeof process !== "undefined" && process.env.YAKCC_EMBEDDING_DISCLOSURE_ACK === "1") return;
   if (_warnedProviderKinds.has(kind)) return;
   _warnedProviderKinds.add(kind);
   // biome-ignore lint/suspicious/noConsole: intentional first-use disclosure
@@ -509,10 +511,7 @@ export interface OpenAIEmbeddingConfig {
  * @param config - API key, model, optional dimension override.
  */
 export function createOpenAIEmbeddingProvider(config: OpenAIEmbeddingConfig): EmbeddingProvider {
-  const dimension =
-    config.dimensions ??
-    OPENAI_KNOWN_DIMENSIONS.get(config.model) ??
-    1536;
+  const dimension = config.dimensions ?? OPENAI_KNOWN_DIMENSIONS.get(config.model) ?? 1536;
   const batchSize = config.batchSize ?? HOSTED_EMBED_BATCH_SIZE_DEFAULT;
   const fetchImpl = config._fetch ?? fetch;
   const retryBaseMs = config._retryBaseMs ?? HOSTED_RETRY_BASE_MS;
@@ -847,14 +846,12 @@ export function resolveEmbeddingProviderFromEnv(): EmbeddingProvider | null {
   if (providerKind === "openai") {
     const apiKey = process.env.OPENAI_API_KEY ?? "";
     if (!apiKey) {
-      throw new Error(
-        "YAKCC_EMBEDDING_PROVIDER=openai requires OPENAI_API_KEY to be set",
-      );
+      throw new Error("YAKCC_EMBEDDING_PROVIDER=openai requires OPENAI_API_KEY to be set");
     }
     const model = process.env.YAKCC_EMBEDDING_MODEL ?? "text-embedding-3-large";
     const dimsRaw = process.env.YAKCC_EMBEDDING_DIMENSIONS;
     if (dimsRaw !== undefined) {
-      const dimensions = parseInt(dimsRaw, 10);
+      const dimensions = Number.parseInt(dimsRaw, 10);
       return createOpenAIEmbeddingProvider({ model, apiKey, dimensions });
     }
     return createOpenAIEmbeddingProvider({ model, apiKey });
@@ -863,9 +860,7 @@ export function resolveEmbeddingProviderFromEnv(): EmbeddingProvider | null {
   if (providerKind === "voyage") {
     const apiKey = process.env.VOYAGE_API_KEY ?? "";
     if (!apiKey) {
-      throw new Error(
-        "YAKCC_EMBEDDING_PROVIDER=voyage requires VOYAGE_API_KEY to be set",
-      );
+      throw new Error("YAKCC_EMBEDDING_PROVIDER=voyage requires VOYAGE_API_KEY to be set");
     }
     const model = process.env.YAKCC_EMBEDDING_MODEL ?? "voyage-code-2";
     return createVoyageEmbeddingProvider({ model, apiKey });
@@ -890,11 +885,9 @@ export function resolveEmbeddingProviderFromEnv(): EmbeddingProvider | null {
         "YAKCC_EMBEDDING_PROVIDER=openai-compatible requires YAKCC_EMBEDDING_DIMENSION to be set",
       );
     }
-    const dimension = parseInt(dimRaw, 10);
+    const dimension = Number.parseInt(dimRaw, 10);
     if (Number.isNaN(dimension) || dimension <= 0) {
-      throw new Error(
-        `YAKCC_EMBEDDING_DIMENSION must be a positive integer, got: ${dimRaw}`,
-      );
+      throw new Error(`YAKCC_EMBEDDING_DIMENSION must be a positive integer, got: ${dimRaw}`);
     }
     const apiKey = process.env.YAKCC_EMBEDDING_API_KEY;
     if (apiKey !== undefined) {
