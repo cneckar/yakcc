@@ -5,6 +5,7 @@ import {
   REUSE_GATE_MARKER,
   REUSE_GATE_MAX_DENIALS,
   REUSE_GATE_NONE,
+  isOwnFile,
   reuseGate,
 } from "../src/reuse-gate.js";
 
@@ -154,6 +155,43 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
         looked("Decision — none: no candidate reproduces every example. Write it yourself…"),
       ]),
     ).toBeUndefined();
+  });
+
+  it("does not hold a write with the project's own code in the file it writes (#2346 item 5, session 12692)", () => {
+    const lookup = assistant({
+      type: "tool_use",
+      id: "l1",
+      name: "mcp__yakcc__yakcc_lookup",
+      input: {
+        need: "select the groups of the given elements",
+        examples: [{ args: [1], returns: 1 }],
+      },
+    });
+    const own = "excalidraw-monorepo/packages/element/src/groups.ts#selectGroupsFromGivenElements";
+    const looked = line({
+      type: "user",
+      message: {
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "l1",
+            content: `Decision — reuse ${own}: the only candidate that reproduces every example\nFetch it: …`,
+          },
+        ],
+      },
+    });
+    const file = "/work/excalidraw/packages/element/src/groups.ts";
+    // The fix to the decided function's own file goes through, with no marker.
+    expect(gate([shown, lookup, looked], file)).toBeUndefined();
+    // Another file of the project is still held until the decided module is fetched.
+    expect(
+      gate([shown, lookup, looked], "/work/excalidraw/packages/element/src/other.ts"),
+    ).toContain(own);
+    // A package's module is never the project's own, whatever the path.
+    expect(isOwnFile("bytes@3.1.2/index.js#format", "/p/index.js")).toBe(false);
+    expect(isOwnFile("@lukeed/ms@2.0.2/dist/index.js#format", "/p/dist/index.js")).toBe(false);
+    expect(isOwnFile("@acme/app/src/a.ts#f", "C:\\w\\src\\a.ts")).toBe(true);
+    expect(isOwnFile(own, undefined)).toBe(false);
   });
 
   it("holds a NONE said without a search by need-spec (#1854, revision 6b)", () => {

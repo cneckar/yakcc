@@ -56,6 +56,26 @@ export interface ReuseGateInput {
 export const REUSE_GATE_DECIDED_DENIAL = "your search by need-spec decided";
 const DECIDED_DENIAL = REUSE_GATE_DECIDED_DENIAL;
 
+/**
+ * Whether a decided module is the project's own code in the file being written (#2346 item 5,
+ * steward 12-23 08:45). In cost run A (excalidraw 12692) the lookup was given the fix's need and
+ * decided `excalidraw-monorepo/packages/element/src/groups.ts#selectGroupsFromGivenElements`: the
+ * unfixed function in the file being edited. The gate then held the fix. The project's own roots
+ * carry no version (`<project>/<path>#<name>`); a package's carry one (`bytes@3.1.2/index.js#…`).
+ */
+export function isOwnFile(decided: string, filePath: string | undefined): boolean {
+  if (filePath === undefined) return false;
+  const at = decided.lastIndexOf("#");
+  const parts = (at < 0 ? decided : decided.slice(0, at)).split("/");
+  const pkgParts = parts[0]?.startsWith("@") ? 2 : 1;
+  const pkg = parts.slice(0, pkgParts).join("/");
+  if (/@\d/.test(pkg)) return false;
+  const rel = parts.slice(pkgParts).join("/");
+  if (rel === "") return false;
+  const file = filePath.replace(/\\/g, "/");
+  return file === rel || file.endsWith(`/${rel}`);
+}
+
 export function reuseGate(input: ReuseGateInput): string | undefined {
   if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
   if (codeLines(input.code) === 0) return undefined;
@@ -159,6 +179,9 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
     }
   }
   if (denials >= REUSE_GATE_MAX_DENIALS) return undefined;
+  // The project's own code in the file being written cannot hold that write: it is the code the
+  // write changes (#2346 item 5).
+  if (decided !== undefined && isOwnFile(decided, input.filePath)) decided = undefined;
   // A spec search that decided a module is answered by fetching it (B18 S3: in 4 of the 8
   // sessions whose search decided one, the model wrote the code itself instead).
   // Held once: a model that has found the decided module wrong (B18 S3 r1854c: date-fns formatISO,
