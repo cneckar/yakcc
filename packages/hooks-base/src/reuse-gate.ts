@@ -91,6 +91,47 @@ export function isOwnFile(decided: string, filePath: string | undefined): boolea
   }
 }
 
+/**
+ * Whether a shown or decided id is the project's own package (#2346 ruling 1, steward 12-23 14:40):
+ * a versionless id (`excalidraw-monorepo/packages/…#f`), or a versioned one whose package name is
+ * the `name` in a package.json above the file being written (`calcom-monorepo@0.0.0/…`).
+ */
+export function isOwnPackage(id: string, filePath: string | undefined): boolean {
+  if (filePath === undefined) return false;
+  const at = id.lastIndexOf("#");
+  const parts = (at < 0 ? id : id.slice(0, at)).split("/");
+  const pkg = parts.slice(0, parts[0]?.startsWith("@") ? 2 : 1).join("/");
+  if (!/@\d/.test(pkg)) return true;
+  const name = pkg.slice(0, pkg.lastIndexOf("@"));
+  let dir = dirname(filePath.replace(/\\/g, "/"));
+  for (let i = 0; i < 64; i++) {
+    const manifest = join(dir, "package.json");
+    try {
+      if (
+        existsSync(manifest) &&
+        (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name === name
+      )
+        return true;
+    } catch {
+      // An unreadable manifest names nothing.
+    }
+    const up = dirname(dir);
+    if (up === dir) return false;
+    dir = up;
+  }
+  return false;
+}
+
+/** The ids of the cards the prompt hook showed, from its context line in the transcript. */
+export function shownIds(line: string): string[] {
+  return [...line.matchAll(/yakcc_get_module\(\{ id: \\?"([^"\\]+)\\?"/g)].map(
+    (m) => m[1] as string,
+  );
+}
+
+const ownCardsFree = (): boolean => projectArm(undefined, process.env).settings.ownCardsFree;
+const anyLookupLooks = (): boolean => projectArm(undefined, process.env).settings.anyLookupLooks;
+
 /** The `no-marker` arm (#2346 item 2): no hold asks for a comment in the user's source. */
 const noMarker = (): boolean => projectArm(undefined, process.env).settings.noMarker;
 
@@ -108,6 +149,11 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
       break;
     }
   if (start < 0) return undefined;
+  // Cards that are all the project's own code do not hold the write (gentle-gate, ruling 1).
+  if (ownCardsFree()) {
+    const ids = shownIds(lines[start] ?? "");
+    if (ids.length > 0 && ids.every((id) => isOwnPackage(id, input.filePath))) return undefined;
+  }
   let denials = 0;
   // Said in the code itself (#1828): a NONE in the same message as the write is not in the
   // transcript yet when the hook runs, so a comment in the written code counts too.
@@ -184,6 +230,15 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
         specSearched = true;
         specSearches.add(String(c.id));
       }
+      // Any yakcc_lookup counts as having looked (gentle-gate, ruling 2): one without examples
+      // answers "unread", and says there that examples would let yakcc decide.
+      if (
+        anyLookupLooks() &&
+        c.type === "tool_use" &&
+        typeof c.name === "string" &&
+        c.name.endsWith("yakcc_lookup")
+      )
+        specSearched = true;
       // yakcc_lookup with examples (#2347): the same search, its candidates run on them.
       if (
         c.type === "tool_use" &&

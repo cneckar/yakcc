@@ -9,7 +9,9 @@ import {
   REUSE_GATE_MAX_DENIALS,
   REUSE_GATE_NONE,
   isOwnFile,
+  isOwnPackage,
   reuseGate,
+  shownIds,
 } from "../src/reuse-gate.js";
 
 const line = (o: unknown) => JSON.stringify(o);
@@ -338,5 +340,68 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     }
     // The default arm still holds twice and wants a search before a NONE.
     expect(gate([shown, denied(`${REUSE_GATE_MARKER}: x`)])).toContain(REUSE_GATE_MARKER);
+  });
+});
+
+describe("gentle-gate: cards that are all the project's own code, and any lookup (#2346, steward 12-23 14:40)", () => {
+  const card = (id: string) =>
+    `fetch: yakcc_get_module({ id: ${JSON.stringify(id)}, into: "<your file>", append: "<your code>" })`;
+  const shownCards = (...ids: string[]) =>
+    line({
+      type: "attachment",
+      attachment: {
+        type: "hook_additional_context",
+        content: [`${PROMPT_CONTEXT_MARKER}; …\n${ids.map(card).join("\n")}`],
+      },
+    });
+  const withArm = <T>(arm: string | undefined, f: () => T): T => {
+    const was = process.env.YAKCC_ARM;
+    if (arm === undefined) Reflect.deleteProperty(process.env, "YAKCC_ARM");
+    else process.env.YAKCC_ARM = arm;
+    try {
+      return f();
+    } finally {
+      if (was === undefined) Reflect.deleteProperty(process.env, "YAKCC_ARM");
+      else process.env.YAKCC_ARM = was;
+    }
+  };
+  const root = mkdtempSync(join(tmpdir(), "gentle-"));
+  writeFileSync(
+    join(root, "package.json"),
+    JSON.stringify({ name: "calcom-monorepo", version: "0.0.0" }),
+  );
+  const file = join(root, "packages", "lib", "getIP.ts");
+
+  it("reads the shown cards' ids from the context line, escaped or not", () => {
+    expect(
+      shownIds(shownCards("calcom-monorepo@0.0.0/apps/a.ts#f", "bytes@3.1.2/index.js#format")),
+    ).toEqual(["calcom-monorepo@0.0.0/apps/a.ts#f", "bytes@3.1.2/index.js#format"]);
+  });
+
+  it("knows the project's own package by a missing version or by the package.json above the file", () => {
+    expect(isOwnPackage("excalidraw-monorepo/packages/a.ts#f", file)).toBe(true);
+    expect(isOwnPackage("calcom-monorepo@0.0.0/apps/web/x.tsx#BasePhoneInput", file)).toBe(true);
+    expect(isOwnPackage("bytes@3.1.2/index.js#format", file)).toBe(false);
+    expect(isOwnPackage("calcom-monorepo@0.0.0/a.ts#f", undefined)).toBe(false);
+  });
+
+  it("does not hold when every card is the project's own, only in the arm", () => {
+    const own = shownCards("calcom-monorepo@0.0.0/packages/lib/isIpInBanlist.ts#isIpInBanlist");
+    expect(withArm(undefined, () => gate([own], file))).toContain(REUSE_GATE_MARKER);
+    expect(withArm("gentle-gate", () => gate([own], file))).toBe(undefined);
+    const mixed = shownCards("calcom-monorepo@0.0.0/a.ts#f", "bytes@3.1.2/index.js#format");
+    expect(withArm("gentle-gate", () => gate([mixed], file))).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("counts a lookup without examples as having looked, only in the arm", () => {
+    const lookup = assistant({
+      type: "tool_use",
+      id: "l1",
+      name: "mcp__yakcc__yakcc_lookup",
+      input: { need: "x" },
+    });
+    expect(withArm(undefined, () => gate([shown, lookup]))).toContain(REUSE_GATE_MARKER);
+    expect(withArm("gentle-gate", () => gate([shown, lookup]))).toBe(undefined);
+    rmSync(root, { recursive: true, force: true });
   });
 });

@@ -62,6 +62,8 @@ describe("experiment arms (#2034)", () => {
       needEvidence: false,
       noRoute: false,
       showOutputs: false,
+      ownCardsFree: false,
+      anyLookupLooks: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -78,6 +80,8 @@ describe("experiment arms (#2034)", () => {
       needEvidence: false,
       noRoute: false,
       showOutputs: false,
+      ownCardsFree: false,
+      anyLookupLooks: false,
     });
     expect(projectArm(d, {}).settings.noMarker).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-marker");
@@ -93,6 +97,8 @@ describe("experiment arms (#2034)", () => {
       needEvidence: false,
       noRoute: false,
       showOutputs: false,
+      ownCardsFree: false,
+      anyLookupLooks: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
@@ -107,6 +113,8 @@ describe("experiment arms (#2034)", () => {
       needEvidence: true,
       noRoute: false,
       showOutputs: false,
+      ownCardsFree: false,
+      anyLookupLooks: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("evidence");
   });
@@ -121,6 +129,8 @@ describe("experiment arms (#2034)", () => {
       needEvidence: false,
       noRoute: true,
       showOutputs: false,
+      ownCardsFree: false,
+      anyLookupLooks: false,
     });
     expect(projectArm(d, {}).settings.noRoute).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-route");
@@ -134,6 +144,22 @@ describe("experiment arms (#2034)", () => {
     });
     expect(projectArm(d, {}).settings.showOutputs).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("show-outputs");
+  });
+
+  it("gentle-gate sets no-marker, hold-once and the two gate rulings, and is not offered (#2346)", () => {
+    const d = dir();
+    expect(projectArm(d, { YAKCC_ARM: "gentle-gate" }).settings).toEqual({
+      asks: false,
+      checkClaims: false,
+      noMarker: true,
+      holdOnce: true,
+      needEvidence: false,
+      noRoute: false,
+      showOutputs: false,
+      ownCardsFree: true,
+      anyLookupLooks: true,
+    });
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("gentle-gate");
   });
 
   it("an unknown arm is the default, and says so", () => {
