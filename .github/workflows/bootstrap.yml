@@ -66,7 +66,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: bootstrap/.verified-marker
-          key: bootstrap-verified-${{ steps.source-hash.outputs.hash }}
+          # v2 (#1667, 12-23): every marker cached before was written whether or not verify passed,
+          # and verify had failed on every run since at least 12-05. The new prefix discards them all.
+          key: bootstrap-verified-v2-${{ steps.source-hash.outputs.hash }}
 
       - name: Skip — already verified for this source state
         if: steps.verified-cache.outputs.cache-hit == 'true'
@@ -101,6 +103,7 @@ jobs:
         run: pnpm -r build
 
       - name: Verify content-addressed manifest
+        id: verify
         if: steps.verified-cache.outputs.cache-hit != 'true'
         # @decision DEC-VERIFY-CI-ADVISORY-001 — verify is PERMANENTLY advisory
         # per #651 Option B (operator decision 2026-05-17). This aligns with
@@ -118,7 +121,10 @@ jobs:
         run: node packages/cli/dist/bin.js bootstrap --verify
 
       - name: Write verified-marker
-        if: steps.verified-cache.outputs.cache-hit != 'true'
+        # Only when verify passed (the steward, #1667 12-23 03:40): the step is advisory
+        # (continue-on-error), so its job is green either way, and `outcome` is what it really did.
+        # A marker written after a failure was cached as "verified" and skipped the next run.
+        if: steps.verified-cache.outputs.cache-hit != 'true' && steps.verify.outcome == 'success'
         run: |
           mkdir -p bootstrap
           {
