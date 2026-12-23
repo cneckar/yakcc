@@ -1103,6 +1103,34 @@ size bars are still missed**: 98 files keep more than 10% of their locals as `$`
 median file is 2.17 times its source. The 29 wrappers are the next change (CommonJS exports written
 as bindings, DEC-EMIT-EXPORTS-AS-BINDINGS-001).
 
+**CommonJS exports written as bindings (#2348, DEC-EMIT-EXPORTS-AS-BINDINGS-001).** A module
+whose every use of `exports` (and of a requirer's binding to it) is a member read or write by a
+constant key is written flat: each key becomes a binding declared where the module starts, and
+TypeScript's `__esModule` header goes where nothing reads it. Anything else refuses with its
+reason and the module stays a block: a miss. The rewrite works on the graph and is checked by
+the round trip, part by part. Two smaller emitter changes go with it: a `for` steps by a compound
+assignment (`off += 64`) and its step may stand anywhere in the loop, and loops nested in each
+other are written as `for`s in turn.
+
+The 12 packages whose roots' bytes change were admitted again (`emit-check.mjs --only`), with
+every unit root among them; 24 of the 104 roots' bytes change, and their locks are re-recorded.
+`build-seed.mjs --check-locks` passes for all 104 on this tree. No root was added or dropped.
+Eight roots lose most of their `any`, among them `rfc6902`'s `escapeToken` and `unescapeToken`
+(8 to 0) and `isDestructive` (9 to 1), and `ip-address`'s `numberToPaddedHex` (12 to 4).
+
+| Bar | Inliner | Exports as bindings | Bar |
+|---|---:|---:|---:|
+| Files with a module-replay wrapper | 29 | 21 | 0 |
+| `$` locals | 6,500 of 8,577 | 6,356 of 8,387 | 10% per file |
+| Files over 10% `$` locals | 98 | 98 | 0 |
+| Size: emitted lines, median ratio | 18,743, 2.17 | 18,373, 2.10 | 1.5 |
+
+The other bars do not move. **The wrappers are still a miss: 21 left.** 18 of them are modules
+that read TypeScript's interop helpers (`__importDefault`, `__importStar`), which the strict rule
+refuses; the steward's 15:40 ruling admits them as named exceptions, and they are the next
+change. The other 3 stay wrapped by the rule: `magic-bytes.js` twice (a function reads itself
+through its key where it is made) and `@rotorsoft/act-patch` (reads `module`).
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
