@@ -145,6 +145,18 @@ describe("composition-edge resolution (WI-EXPLAIN-01, #1170)", () => {
     expect(atomDefinedNames("function outer() { function inner() {} return inner; }")).toEqual([
       "outer",
     ]);
+    // over several lines too: an indented declaration in a block is the block's (#2306)
+    expect(
+      atomDefinedNames(
+        "{\n        const segment = segmentObj.segment;\n        parts.push(segment);\n    }",
+      ),
+    ).toEqual([]);
+    expect(
+      atomDefinedNames(
+        "function segment(s) {\n  const parts = [];\n  return parts;\n}\nconst k = 1;",
+      ),
+    ).toEqual(["segment", "k"]);
+    expect(atomDefinedNames("/** doc */\nexport default async function* g() {}")).toEqual(["g"]);
   });
 
   it("collectInternalSymbols unions every atom's defined names across the forest", () => {
