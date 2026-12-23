@@ -30,6 +30,7 @@ import {
   writtenFreeNames,
 } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
+import { ExportsBindingsRefusal, exportsAsBindings } from "./exports-bindings.js";
 import { GO_PRELUDE } from "./go-prelude.js";
 import { declaredTypeScript } from "./infer-types.js";
 import { isLeafFunction } from "./leaves.js";
@@ -648,7 +649,16 @@ export const tsClosureBackend: GraphBackend = {
     const tag = options?.tagFunctions === true;
     // Flat where nothing can tell (#2348): each module's statements in the file's own scope, no
     // module object; else each module a block; else each in a loader.
+    // First with each module's export object as bindings (#2348, DEC-EMIT-EXPORTS-AS-BINDINGS-001),
+    // flat: R's graph, checked part by part; where R refuses, the closure as it is.
     if (hoistable(closure))
+      try {
+        const rewritten = exportsAsBindings(closure);
+        if (rewritten !== closure) contents = tsClosureText(rewritten, true, tag, true);
+      } catch (e) {
+        if (!(e instanceof ExportsBindingsRefusal || e instanceof ClosureEmitError)) throw e;
+      }
+    if (hoistable(closure) && contents === undefined)
       for (const flat of [true, false]) {
         try {
           contents = tsClosureText(closure, true, tag, flat);
@@ -1498,8 +1508,13 @@ function flatText(name: string, source: string, declared: readonly string[]): st
   const reserved = declared.find((n) => n.startsWith("__yk_"));
   if (reserved !== undefined)
     throw new ClosureEmitError("ts", `${name} declares ${reserved}, a name the loader reserves`);
-  const { text } = wrapperDeclared(name, source, declared);
-  const code = text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
+  // A module required only to run it (exports as bindings, #2348): `M;`, run where it is.
+  // A statement that only runs it is `M;` in the file's scope, its block gone, so the module's
+  // names, written where it runs, are the file's.
+  const text = wrapperDeclared(name, source, declared)
+    .text.replace(/^(\s*)(?:const [\w$]+ = )?(__yk_load_[\w$]+)\.exports;$/gm, "$1$2;")
+    .replace(/^\{\n\s*(__yk_load_[\w$]+);\n\}$/gm, "$1;");
+  const code = text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""').replace(/^\s*__yk_load_[\w$]+;$/gm, "");
   const wrapper = /(?<![.\w$])(module|exports|require|__yk_load_[\w$]+)\b/.exec(code)?.[1];
   if (wrapper !== undefined)
     throw new ClosureEmitError("ts", `${name} reads ${wrapper}, which a flat file does not have`);

@@ -1,0 +1,1035 @@
+/**
+ * Exports as bindings (#2348, DEC-EMIT-EXPORTS-AS-BINDINGS-001): an emit-time rewrite, graph to
+ * graph, of a closure whose CommonJS modules' export objects never escape. Each key such a module
+ * writes on `exports` becomes a binding of its own, declared where the module starts; each read of
+ * the key, in the module or through a requirer's binding to it (`const x_1 = require("./x")`), reads
+ * that binding. A flat file (emit-closure's) can then write the modules with no module object.
+ *
+ * The condition is exact and checked on the graph; anything else refuses with its reason, and the
+ * closure is emitted as it was (wrapped). R changes no stored graph and no identity: the emitted
+ * text is checked against R's graph, part by part, by lifting it (`roundTrip`).
+ *
+ * The condition, for every module of its own in the closure:
+ * - Every use of its `exports` is a read or a write of a constant key (`.k`, `.k=`), or TypeScript's
+ *   `Object.defineProperty(exports, "__esModule", { value: true })` header, which is dropped when
+ *   nothing reads `__esModule`. Nothing passes it, returns it, enumerates it, reads it whole,
+ *   captures it in a function or a loop, or reads `module` or the module's own `this`.
+ * - A member called as a method (`exports.f(x)`, `x_1.f(x)`) is one whose every written value is a
+ *   function that reads no `this`; calling it as a method or as a plain function is the same.
+ * - A requirer binds the module's object only as `const x = require("<it>")`, never writes `x`, and
+ *   uses it only for constant-key reads, under the same method rule; or does not bind it at all.
+ * - A key's binding is the key's name, which no other name of the closure is: no declared name, no
+ *   free name a graph reads (a global it would shadow), no other module's key, no reserved word.
+ * - The modules' requires form no cycle.
+ * A key no use reads is not bound: its writes go, their values still computed where they do
+ * something. A read of a key before its write reads `undefined`, as the member read did: each
+ * binding is declared, without a value, where its module starts.
+ */
+import { graphIdentity } from "./canonical.js";
+import type { ClosureAtom, GraphClosure, ModulePart } from "./emit-closure.js";
+import { emitTypeScript, freeNamesOf, writtenFreeNames } from "./emit-ts.js";
+import { liftAtom } from "./lift.js";
+import { type DucGraph, type DucNode, type ValueId, nodeId, valueId } from "./types.js";
+
+/** Why a closure keeps its module objects: the module and the use that stops R. */
+export class ExportsBindingsRefusal extends Error {
+  constructor(
+    readonly module: string,
+    readonly reason: string,
+  ) {
+    super(`${module}: ${reason}`);
+    this.name = "ExportsBindingsRefusal";
+  }
+}
+
+const RESERVED = new Set(
+  (
+    "break case catch class const continue debugger default delete do else enum export extends " +
+    "false finally for function if import in instanceof new null return super switch this throw " +
+    "true try typeof var void while with yield let static implements interface package private " +
+    "protected public await arguments eval undefined NaN Infinity async of get set module exports " +
+    "require __proto__"
+  ).split(" "),
+);
+
+const READ = /^\.([A-Za-z_$][\w$]*)$/;
+const WRITE = /^\.([A-Za-z_$][\w$]*)=$/;
+const DECLARES = "declares:";
+
+/** A use of a module object in one graph: what a node does with it. */
+type Use = { readonly graph: DucGraph } & (
+  | {
+      readonly kind: "read";
+      readonly key: string;
+      readonly node: DucNode;
+      readonly method: boolean;
+    }
+  | { readonly kind: "write"; readonly key: string; readonly node: DucNode }
+  | { readonly kind: "header"; readonly node: DucNode }
+);
+
+const isToken = (n: DucNode, i: number): boolean => n.order === 1 && i === n.inputs.length - 1;
+
+const producers = (g: DucGraph): Map<ValueId, DucNode> => {
+  const out = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) out.set(v, n);
+  return out;
+};
+
+const text = (n: DucNode): string => (n.origin?.text ? ` (\`${n.origin.text.slice(0, 60)}\`)` : "");
+
+/**
+ * A loop's invariants that hold one of `objects` (the value outside it), added to them: inside the
+ * loop the object is its invariant. Refuses an object a loop carries or iterates.
+ */
+function throughLoops(g: DucGraph, objects: Set<ValueId>, module: string): void {
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const n of g.nodes) {
+      if (n.loop === undefined) continue;
+      const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
+      n.inputs.forEach((v, i) => {
+        if (!objects.has(v)) return;
+        if (i < offset)
+          throw new ExportsBindingsRefusal(module, `carries or iterates it in a loop${text(n)}`);
+        const inner = n.loop?.invariant[i - offset] as ValueId;
+        if (!objects.has(inner)) {
+          objects.add(inner);
+          changed = true;
+        }
+      });
+    }
+  }
+}
+
+/**
+ * The uses of the values in `objects` in one graph, its loops' and its closures' included, each one
+ * R can write, or a refusal naming the use it cannot.
+ */
+function usesIn(g: DucGraph, from: ReadonlySet<ValueId>, module: string): Use[] {
+  const objects = new Set(from);
+  throughLoops(g, objects, module);
+  const out: Use[] = [];
+  const made = producers(g);
+  for (const n of g.nodes)
+    n.inputs.forEach((v, i) => {
+      if (!objects.has(v) || isToken(n, i)) return;
+      const label = n.label ?? "";
+      const read = READ.exec(label);
+      const write = WRITE.exec(label);
+      if (n.kind === "op" && read !== null && i === 0 && n.inputs.length <= 2) {
+        const value = n.outputs[0] as ValueId;
+        const method = g.nodes.some((m) => m.label === "CallExpression" && m.inputs[0] === value);
+        out.push({ graph: g, kind: "read", key: read[1] as string, node: n, method });
+        return;
+      }
+      if (n.kind === "op" && write !== null && i === 0 && n.inputs[1] !== v) {
+        out.push({ graph: g, kind: "write", key: write[1] as string, node: n });
+        return;
+      }
+      if (n.label === "CallExpression" && i === 1 && isEsModuleHeader(n, made)) {
+        out.push({ graph: g, kind: "header", node: n });
+        return;
+      }
+      if (n.closure !== undefined) {
+        const param = n.closure.nodes.find(
+          (m) => m.kind === "param-source" && /^\d+/.exec(m.label ?? "")?.[0] === String(i),
+        );
+        if (param !== undefined) {
+          out.push(...usesIn(n.closure, new Set(param.outputs), module));
+          return;
+        }
+      }
+      if (n.loop !== undefined) return;
+      throw new ExportsBindingsRefusal(
+        module,
+        `uses it in \`${label || n.kind}\` (input ${i})${text(n)}`,
+      );
+    });
+  return out;
+}
+
+/** `Object.defineProperty(<it>, "__esModule", { value: true })`, the call node. */
+function isEsModuleHeader(n: DucNode, made: ReadonlyMap<ValueId, DucNode>): boolean {
+  const args = n.inputs.slice(1, n.order === 1 ? -1 : undefined);
+  if (args.length !== 3) return false;
+  const callee = made.get(n.inputs[0] as ValueId);
+  const object = callee !== undefined ? made.get(callee.inputs[0] as ValueId) : undefined;
+  const key = made.get(args[1] as ValueId);
+  const descriptor = made.get(args[2] as ValueId);
+  const value = descriptor !== undefined ? made.get(descriptor.inputs[0] as ValueId) : undefined;
+  return (
+    callee?.label === ".defineProperty" &&
+    object?.diamond?.symbol === "Object" &&
+    key?.kind === "literal-source" &&
+    key.label === '"__esModule"' &&
+    descriptor?.label === 'object:["value"]' &&
+    descriptor.inputs.length === 1 &&
+    value?.kind === "literal-source" &&
+    value.label === "true"
+  );
+}
+
+/** The values a free name's diamond sources give in a graph (not its closures'). */
+const freeValues = (g: DucGraph, name: string): Set<ValueId> =>
+  new Set(
+    g.nodes
+      .filter((n) => n.kind === "diamond-source" && n.diamond?.symbol === name)
+      .flatMap((n) => n.outputs),
+  );
+
+/** Whether a graph or a closure inside it reads a free name: a refusal names where. */
+function readsFreeInside(g: DucGraph, name: string): boolean {
+  return g.nodes.some(
+    (n) =>
+      n.closure !== undefined &&
+      (freeNamesOf(n.closure).has(name) || readsFreeInside(n.closure, name)),
+  );
+}
+
+/** Whether a function's graph, or one inside it, reads `this`. */
+function readsThis(g: DucGraph): boolean {
+  return g.nodes.some(
+    (n) =>
+      n.label === "this" ||
+      (n.kind === "param-source" && n.origin?.kind === "Capture" && n.origin.text === "this") ||
+      (n.closure !== undefined && readsThis(n.closure)),
+  );
+}
+
+interface ModuleFacts {
+  readonly atom: ClosureAtom;
+  readonly parts: readonly ModulePart[];
+  /** Per part, the uses of its `exports`. */
+  readonly own: readonly Use[][];
+  /** Its requirers' bindings to it: the requirer, the part that binds it, the name. */
+  readonly bound: { requirer: string; part: number; name: string }[];
+  /** Per requirer and part, the uses of the requirer's binding to it. */
+  readonly through: { requirer: string; part: number; uses: Use[] }[];
+}
+
+/** The closure with its modules' export objects as bindings; throws ExportsBindingsRefusal. */
+export function exportsAsBindings(closure: GraphClosure): GraphClosure {
+  const modules = closure.atoms.filter((a) => a.module !== undefined);
+  if (modules.length === 0) return closure;
+  const byName = new Map(modules.map((a) => [a.name, a]));
+  for (const a of modules) {
+    if (a.parts === undefined) throw new ExportsBindingsRefusal(a.name, "is stored whole");
+    const m = a.module as NonNullable<ClosureAtom["module"]>;
+    if ((m.imports ?? []).length > 0 || (m.requests ?? []).length > 0 || m.exports !== undefined)
+      throw new ExportsBindingsRefusal(a.name, "is an ES module");
+  }
+  for (const a of closure.atoms)
+    if (a.reads !== undefined && Object.keys(a.reads).length > 0)
+      throw new ExportsBindingsRefusal(a.name, "reads a module's names from outside it");
+  noCycle(modules, byName);
+
+  // Each module's uses of its own `exports`.
+  const facts = new Map<string, ModuleFacts>();
+  for (const a of modules) {
+    const parts = a.parts as readonly ModulePart[];
+    const own = parts.map((p) => {
+      for (const name of ["module", "exports"])
+        if (readsFreeInside(p.graph, name))
+          throw new ExportsBindingsRefusal(a.name, `captures \`${name}\` in a function`);
+      if (freeValues(p.graph, "module").size > 0)
+        throw new ExportsBindingsRefusal(a.name, "reads `module`");
+      if (p.kind === "statement" && p.graph.nodes.some((n) => n.label === "this"))
+        throw new ExportsBindingsRefusal(a.name, "reads its top level's `this`, its exports");
+      if (writtenFreeNames(p.graph).includes("exports"))
+        throw new ExportsBindingsRefusal(a.name, "assigns `exports`");
+      return usesIn(p.graph, freeValues(p.graph, "exports"), a.name);
+    });
+    facts.set(a.name, { atom: a, parts, own, bound: [], through: [] });
+  }
+
+  // Each requirer's binding to each module it requires.
+  for (const r of modules) {
+    const parts = r.parts as readonly ModulePart[];
+    const requires = (r.module as NonNullable<ClosureAtom["module"]>).requires;
+    for (const [spec, target] of Object.entries(requires)) {
+      const t = facts.get(target);
+      if (t === undefined) throw new ExportsBindingsRefusal(r.name, `requires ${spec} outside`);
+      parts.forEach((p, i) => {
+        const made = producers(p.graph);
+        for (const n of p.graph.nodes) {
+          if (n.label !== "CallExpression") continue;
+          const callee = made.get(n.inputs[0] as ValueId);
+          const arg = made.get(n.inputs[1] as ValueId);
+          if (callee?.diamond?.symbol !== "require" || arg?.label !== JSON.stringify(spec))
+            continue;
+          const value = n.outputs[0] as ValueId;
+          const users = p.graph.nodes.filter((m) => m.inputs.includes(value));
+          if (users.length === 0) continue;
+          const decl = users[0] as DucNode;
+          const declared = p.graph.obs.includes(decl.outputs[0] as ValueId);
+          if (
+            users.length !== 1 ||
+            !declared ||
+            p.kind !== "statement" ||
+            p.declares.length !== 1 ||
+            decl.inputs.length !== 1
+          )
+            throw new ExportsBindingsRefusal(
+              r.name,
+              `uses require(${JSON.stringify(spec)}) other than as \`const x = require(..)\``,
+            );
+          t.bound.push({ requirer: r.name, part: i, name: p.declares[0] as string });
+        }
+      });
+    }
+  }
+  for (const t of facts.values())
+    for (const b of t.bound) {
+      const r = facts.get(b.requirer) as ModuleFacts;
+      if (closure.atoms.some((a) => a.binding?.module === b.requirer && a.binding.name === b.name))
+        throw new ExportsBindingsRefusal(b.requirer, `exports ${b.name}, a module's object`);
+      r.parts.forEach((p, i) => {
+        if (writtenFreeNames(p.graph).includes(b.name))
+          throw new ExportsBindingsRefusal(b.requirer, `assigns ${b.name}, a module's object`);
+        if (readsFreeInside(p.graph, b.name))
+          throw new ExportsBindingsRefusal(b.requirer, `captures ${b.name} in a function`);
+        if (i === b.part) return;
+        const uses = usesIn(p.graph, freeValues(p.graph, b.name), b.requirer);
+        for (const u of uses)
+          if (u.kind !== "read")
+            throw new ExportsBindingsRefusal(b.requirer, `writes ${b.name}, a module's object`);
+        t.through.push({ requirer: b.requirer, part: i, uses });
+      });
+    }
+
+  // The keys each module's uses read, and those only written.
+  const live = new Map<string, Set<string>>();
+  const writtenOnly = new Map<string, Set<string>>();
+  for (const [name, f] of facts) {
+    const keys = new Set<string>();
+    const uses = [...f.own.flat(), ...f.through.flatMap((t) => t.uses)];
+    for (const u of uses) if (u.kind === "read") keys.add(u.key);
+    if (keys.has("__esModule")) throw new ExportsBindingsRefusal(name, "reads `__esModule`");
+    live.set(name, keys);
+    writtenOnly.set(
+      name,
+      new Set(uses.flatMap((u) => (u.kind === "write" && !keys.has(u.key) ? [u.key] : []))),
+    );
+  }
+  // A member called as a method: each value written to it is a function that reads no `this`.
+  for (const [name, f] of facts) {
+    const called = new Set(
+      [...f.own.flat(), ...f.through.flatMap((t) => t.uses)]
+        .filter((u) => u.kind === "read" && u.method)
+        .map((u) => (u as { key: string }).key),
+    );
+    for (const key of called) noThis(f, key, name);
+  }
+  // Each binding's name is the key's, which nothing else in the closure is.
+  const taken = new Set<string>();
+  for (const a of closure.atoms) {
+    taken.add(a.name);
+    for (const p of a.parts ?? []) for (const n of p.declares) taken.add(n);
+    for (const g of a.parts?.map((p) => p.graph) ?? [a.graph])
+      for (const n of freeNamesOf(g)) taken.add(n);
+  }
+  // A key read takes its name; where the closure has that name, it is the module's own name the
+  // key is written from (`exports.parse = parse`, `aliasOf`), or it refuses. A key only written is
+  // bound where its name is free, and otherwise not: its writes go.
+  const binding = new Map<string, Map<string, string>>();
+  // Keys whose binding is a name the module already has (`aliasOf`).
+  const aliased = new Set<string>();
+  for (const name of facts.keys()) binding.set(name, new Map());
+  const owner = new Map<string, string>();
+  for (const [name, keys] of live)
+    for (const k of keys) {
+      const other = owner.get(k);
+      if (!RESERVED.has(k) && !taken.has(k) && other === undefined) {
+        owner.set(k, name);
+        (binding.get(name) as Map<string, string>).set(k, k);
+        continue;
+      }
+      const x = aliasOf(facts.get(name) as ModuleFacts, k);
+      if (x === undefined)
+        throw new ExportsBindingsRefusal(
+          name,
+          other !== undefined
+            ? `binds key ${k}, which ${other} binds too`
+            : `binds key ${k}, ${RESERVED.has(k) ? "a reserved name" : "a name the closure has"}, written other than from a name of its own`,
+        );
+      (binding.get(name) as Map<string, string>).set(k, x);
+      aliased.add(`${name}\u0000${k}`);
+    }
+  for (const [name, keys] of writtenOnly)
+    for (const k of keys)
+      if (!RESERVED.has(k) && !taken.has(k) && !owner.has(k)) {
+        owner.set(k, name);
+        (binding.get(name) as Map<string, string>).set(k, k);
+      }
+
+  // The rewrite.
+  const atoms = closure.atoms.map((a) => {
+    const f = facts.get(a.name);
+    if (f === undefined) return a;
+    const keys = binding.get(a.name) as Map<string, string>;
+    const unbound = new Set(
+      [...facts.values()].flatMap((t) =>
+        t.bound.filter((b) => b.requirer === a.name).map((b) => b.part),
+      ),
+    );
+    const parts: ModulePart[] = [];
+    // Its keys' own bindings, declared where it starts (one the module's own name is declared).
+    const names = [...keys].flatMap(([k, n]) => (aliased.has(`${a.name}\u0000${k}`) ? [] : [n]));
+    if (names.length > 0) {
+      parts.push({
+        kind: "statement",
+        declares: names,
+        graph: liftAtom(`let ${names.join(", ")};`),
+      });
+    }
+    f.parts.forEach((p, i) => {
+      // R on one graph of this part: the stored one, or the one its text lifts to.
+      const rewritePart = (g: DucGraph): DucGraph => {
+        const objects = new Map<ValueId, Resolver>();
+        // A key aliased to the module's own name is read as that name; its writes go.
+        const own: Resolver = (k, write) => {
+          const n = keys.get(k);
+          return write && aliased.has(`${a.name}\u0000${k}`) ? undefined : n;
+        };
+        for (const v of freeValues(g, "exports")) objects.set(v, own);
+        for (const t of facts.values())
+          for (const b of t.bound)
+            if (b.requirer === a.name && b.part !== i) {
+              const tk = binding.get(t.atom.name) as Map<string, string>;
+              for (const v of freeValues(g, b.name)) objects.set(v, (k) => tk.get(k));
+            }
+        const out = objects.size > 0 ? rewrite(g, objects, a.name).graph : g;
+        return unbound.has(i) ? unbind(out) : out;
+      };
+      const graph = rewritePart(p.graph);
+      if (graph === p.graph) {
+        parts.push(p);
+        return;
+      }
+      if (isEmpty(graph)) return;
+      const out: ModulePart = { ...p, declares: unbound.has(i) ? [] : p.declares, graph };
+      roundTrip(p, out, rewritePart, a.name);
+      parts.push(out);
+    });
+    const declared = parts.flatMap((p) => p.declares);
+    return { ...a, parts, graph: declaresGraph(declared) };
+  });
+  return { ...closure, atoms };
+}
+
+/** Refuses a requires cycle among the closure's modules. */
+function noCycle(modules: readonly ClosureAtom[], byName: ReadonlyMap<string, ClosureAtom>): void {
+  const state = new Map<string, 1 | 2>();
+  const visit = (a: ClosureAtom): void => {
+    const s = state.get(a.name);
+    if (s === 2) return;
+    if (s === 1) throw new ExportsBindingsRefusal(a.name, "is in a requires cycle");
+    state.set(a.name, 1);
+    for (const t of Object.values(a.module?.requires ?? {})) {
+      const b = byName.get(t);
+      if (b !== undefined) visit(b);
+    }
+    state.set(a.name, 2);
+  };
+  for (const a of modules) visit(a);
+}
+
+/** What a module's own name is bound to: a function part's graph, or a statement's value. */
+function declaredValue(
+  f: ModuleFacts,
+  name: string,
+): { readonly part: number; readonly node?: DucNode; readonly fn?: DucGraph } | undefined {
+  const part = f.parts.findIndex((q) => q.declares.includes(name));
+  const p = f.parts[part];
+  if (p === undefined) return undefined;
+  if (p.kind === "function") return { part, fn: p.graph };
+  const decl = p.graph.nodes.find((n) => p.graph.obs.includes(n.outputs[0] as ValueId));
+  const k = p.declares.indexOf(name);
+  const v = decl?.inputs[k];
+  const node = p.graph.nodes.find((n) => n.outputs.includes(v as ValueId));
+  return node !== undefined ? { part, node } : { part };
+}
+
+/**
+ * A key the closure has a name for, written only from the module's own name `x` (`exports.parse =
+ * parse`, after `exports.parse = void 0`): its binding is `x` itself, where nothing can read the key
+ * before it is written. That holds when `x` is never assigned again; the writes are at the top level
+ * of the module's statements; no statement up to the last of them reads the key; and none of those
+ * statements calls a function of the module or lets one go (passes it, stores it, returns it), so
+ * nothing it makes runs before the write. Otherwise undefined.
+ */
+function aliasOf(f: ModuleFacts, key: string): string | undefined {
+  let x: string | undefined;
+  let last = -1;
+  const voids: number[] = [];
+  const reads: number[] = [];
+  for (const [i, uses] of f.own.entries())
+    for (const u of uses) {
+      if (u.kind === "header" || u.key !== key) continue;
+      const p = f.parts[i] as ModulePart;
+      if (u.kind === "read") {
+        // Read as the module runs (not in a function it makes): after the write, or no alias.
+        if (p.kind === "statement" && u.graph === p.graph) reads.push(i);
+        continue;
+      }
+      if (u.graph !== p.graph || p.kind !== "statement") return undefined;
+      const made = producers(u.graph);
+      const value = made.get(u.node.inputs[1] as ValueId);
+      const name = value?.kind === "diamond-source" ? value.diamond?.symbol : undefined;
+      if (name !== undefined) {
+        if (x !== undefined && x !== name) return undefined;
+        x = name;
+        last = Math.max(last, i);
+        continue;
+      }
+      const operand = value?.label === "js.void" ? made.get(value.inputs[0] as ValueId) : undefined;
+      if (operand?.kind !== "literal-source") return undefined;
+      voids.push(i);
+    }
+  if (x === undefined || voids.some((i) => i > last) || reads.some((i) => i <= last))
+    return undefined;
+  const name = x;
+  const declared = declaredValue(f, name);
+  if (declared === undefined) return undefined;
+  // Read in the statement that makes `x` (a function reading itself through the key): there `x` is
+  // not yet bound, and the text would read it through a cell.
+  if (
+    (f.own[declared.part] as Use[]).some((u) => u.kind === "read" && u.key === key) &&
+    f.parts[declared.part]?.kind === "statement"
+  )
+    return undefined;
+  if (f.parts.some((q) => writtenFreeNames(q.graph).includes(name))) return undefined;
+  // The module's functions: its function parts' names, and its names bound to a closure.
+  const functions = new Set<string>();
+  for (const q of f.parts)
+    for (const n of q.declares) {
+      const d = declaredValue(f, n);
+      if (d?.fn !== undefined || d?.node?.closure !== undefined) functions.add(n);
+    }
+  for (let i = 0; i <= last; i++) {
+    const q = f.parts[i] as ModulePart;
+    if (q.kind !== "statement") continue;
+    const g = q.graph;
+    const decl = g.nodes.find((n) => g.obs.includes(n.outputs[0] as ValueId));
+    const exportsValues = freeValues(g, "exports");
+    for (const n of g.nodes) {
+      const fn =
+        n.closure !== undefined ||
+        (n.kind === "diamond-source" && n.diamond !== undefined && functions.has(n.diamond.symbol));
+      if (!fn) continue;
+      // Bound to its name, written to a key, or captured by a function made here: nothing runs it.
+      for (const m of g.nodes)
+        m.inputs.forEach((v, k) => {
+          if (v !== n.outputs[0]) return;
+          const exported =
+            WRITE.test(m.label ?? "") && k === 1 && exportsValues.has(m.inputs[0] as ValueId);
+          if (m !== decl && !exported && m.closure === undefined) x = undefined;
+        });
+    }
+  }
+  return x;
+}
+
+/** Refuses a key called as a method unless every value written to it is a function reading no `this`. */
+function noThis(f: ModuleFacts, key: string, module: string): void {
+  for (const u of f.own.flat()) {
+    if (u.kind !== "write" || u.key !== key) continue;
+    const made0 = producers(u.graph);
+    const value = made0.get(u.node.inputs[1] as ValueId);
+    // `void 0` (TypeScript's header): called, it throws a TypeError either way.
+    if (
+      value?.label === "js.void" &&
+      made0.get(value.inputs[0] as ValueId)?.kind === "literal-source"
+    )
+      continue;
+    // A function made here, or a name of the module's bound to one, which nothing assigns again.
+    const name = value?.kind === "diamond-source" ? value.diamond?.symbol : undefined;
+    const declared = name !== undefined ? declaredValue(f, name) : undefined;
+    const made = value?.closure !== undefined ? value : declared?.node;
+    const fn = made?.closure ?? declared?.fn;
+    // An arrow's `this` is where it is made, whoever calls it.
+    const arrow = made?.label === "closure" || made?.label === "async closure";
+    if (
+      fn === undefined ||
+      (!arrow && readsThis(fn)) ||
+      (name !== undefined && f.parts.some((q) => writtenFreeNames(q.graph).includes(name)))
+    )
+      throw new ExportsBindingsRefusal(
+        module,
+        `calls ${key} as a method, and a value written to it may read \`this\``,
+      );
+  }
+}
+
+/** A free name's diamond as the lifter gives it (a platform name's reason is its own). */
+const diamonds = new Map<string, NonNullable<DucNode["diamond"]>>();
+function diamondOf(name: string): NonNullable<DucNode["diamond"]> {
+  const have = diamonds.get(name);
+  if (have !== undefined) return have;
+  const d = liftAtom(`${name};`).nodes.find((n) => n.diamond?.symbol === name)?.diamond;
+  if (d === undefined) throw new Error(`${name} lifts to no free name`);
+  diamonds.set(name, d);
+  return d;
+}
+
+/** A node with its heap-order flag set, or without it. */
+function withOrder(n: DucNode, order: 1 | undefined): DucNode {
+  const { order: _, ...rest } = n;
+  return order === 1 ? { ...rest, order } : rest;
+}
+
+/** A module record's graph: only its declared names, as `graph` is for a module of its parts. */
+function declaresGraph(names: readonly string[]): DucGraph {
+  return {
+    nodes: [
+      {
+        id: nodeId("n0"),
+        kind: "op",
+        inputs: [],
+        outputs: [valueId("v0")],
+        label: `${DECLARES}${JSON.stringify(names)}`,
+      },
+    ],
+    values: [valueId("v0")],
+    obs: [valueId("v0")],
+  };
+}
+
+/** Whether a statement's graph declares nothing and does nothing. */
+const isEmpty = (g: DucGraph): boolean =>
+  g.nodes.length === 1 && (g.nodes[0] as DucNode).label === `${DECLARES}[]`;
+
+/** `const x = require(..)` as `require(..)`: the statement declares nothing, the call stays. */
+function unbind(g: DucGraph): DucGraph {
+  const decl = g.nodes.find((n) => g.obs.includes(n.outputs[0] as ValueId)) as DucNode;
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => (n === decl ? { ...n, inputs: [], label: `${DECLARES}[]` } : n)),
+  };
+}
+
+/** A key's binding, for a read or a write of it: undefined for a write that goes. */
+type Resolver = (key: string, write: boolean) => string | undefined;
+
+/**
+ * One graph with each use of a module object written to its binding: a read of a key to the
+ * binding (a `binding` read where the graph writes it, else the name itself), a write to a bound key
+ * to a `binding=`, a write to an unbound key gone (its value kept where it does something), and the
+ * `__esModule` header gone. The heap order skips what goes. A name the graph reads is its free
+ * name at the top level; in a closure, a capture (`captured`, for the closure node to give); in a
+ * loop, an invariant, as the lifter reads a name there.
+ */
+function rewrite(
+  g: DucGraph,
+  from: ReadonlyMap<ValueId, Resolver>,
+  module: string,
+  closure = false,
+): { graph: DucGraph; captured: string[] } {
+  const objects = new Map(from);
+  // Inside a loop an object is its invariant.
+  const held = new Set(objects.keys());
+  throughLoops(g, held, module);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const n of g.nodes) {
+      if (n.loop === undefined) continue;
+      const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
+      n.loop.invariant.forEach((inner, j) => {
+        const r = objects.get(n.inputs[offset + j] as ValueId);
+        if (r !== undefined && held.has(inner) && !objects.has(inner)) {
+          objects.set(inner, r);
+          changed = true;
+        }
+      });
+    }
+  }
+  let next = Math.max(0, ...g.values.map((v) => Number(/\d+$/.exec(v)?.[0] ?? 0))) + 1;
+  let nextNode = Math.max(0, ...g.nodes.map((n) => Number(/\d+$/.exec(n.id)?.[0] ?? 0))) + 1;
+  const fresh = (): ValueId => valueId(`v${next++}`);
+  const added: DucNode[] = [];
+  const captured: string[] = [];
+  const base = new Map<string, ValueId>();
+  if (!closure)
+    for (const n of g.nodes)
+      if (n.kind === "diamond-source" && n.diamond !== undefined)
+        base.set(n.diamond.symbol, n.outputs[0] as ValueId);
+  const baseSource = (name: string): ValueId => {
+    const have = base.get(name);
+    if (have !== undefined) return have;
+    const v = fresh();
+    if (closure) {
+      captured.push(name);
+      added.push({
+        id: nodeId(`n${nextNode++}`),
+        kind: "param-source",
+        inputs: [],
+        outputs: [v],
+        // Placed after the closure's captures by the caller (`capture`).
+        label: `capture:${captured.length - 1}`,
+        origin: { kind: "Capture", text: name },
+      });
+    } else
+      added.push({
+        id: nodeId(`n${nextNode++}`),
+        kind: "diamond-source",
+        inputs: [],
+        outputs: [v],
+        diamond: diamondOf(name),
+        origin: { kind: "DiamondSource", text: name },
+      });
+    base.set(name, v);
+    return v;
+  };
+  // Loops by id, their inputs and invariants as they grow.
+  const loops = new Map<string, { inputs: ValueId[]; invariant: ValueId[] }>();
+  for (const n of g.nodes)
+    if (n.loop !== undefined)
+      loops.set(n.loop.id, { inputs: [...n.inputs], invariant: [...n.loop.invariant] });
+  const bodyRegion = new Map<string, string>();
+  for (const n of g.nodes)
+    if (n.loop !== undefined)
+      bodyRegion.set(
+        n.loop.id,
+        n.region !== undefined ? `${n.region}/${n.loop.id}.b` : `${n.loop.id}.b`,
+      );
+  const loopOffset = new Map<string, number>();
+  for (const n of g.nodes)
+    if (n.loop !== undefined)
+      loopOffset.set(n.loop.id, n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0));
+  const enclosing = (region: string | undefined): string[] =>
+    (region ?? "")
+      .split("/")
+      .flatMap((seg) =>
+        seg.endsWith(".b") && loops.has(seg.slice(0, -2)) ? [seg.slice(0, -2)] : [],
+      );
+  const source = (name: string, region: string | undefined): ValueId => {
+    let v = baseSource(name);
+    for (const id of enclosing(region)) {
+      const l = loops.get(id) as { inputs: ValueId[]; invariant: ValueId[] };
+      const offset = loopOffset.get(id) as number;
+      const j = l.inputs.slice(offset).indexOf(v);
+      if (j >= 0) v = l.invariant[j] as ValueId;
+      else {
+        // The invariant's source, at the body's own level, as the lifter makes it.
+        const inner = fresh();
+        added.push({
+          id: nodeId(`n${nextNode++}`),
+          kind: "carry-source",
+          inputs: [],
+          outputs: [inner],
+          label: `invariant:${l.invariant.length}`,
+          region: bodyRegion.get(id) as string,
+          origin: { kind: "LoopInvariant", text: name },
+        });
+        l.inputs.push(v);
+        l.invariant.push(inner);
+        v = inner;
+      }
+    }
+    return v;
+  };
+  const resolverOf = (v: ValueId): Resolver => objects.get(v) as Resolver;
+  // This graph's own uses (its closures' are rewritten with them).
+  const uses = usesIn(g, new Set(objects.keys()), module).filter((u) => u.graph === g);
+  // The names this graph writes, once written: a read of one is then a `binding` read.
+  const written = new Set<string>();
+  for (const n of g.nodes)
+    if (n.label === "binding=") {
+      const s = g.nodes.find((m) => m.outputs.includes(n.inputs[0] as ValueId));
+      if (s?.diamond !== undefined) written.add(s.diamond.symbol);
+    }
+  for (const u of uses)
+    if (u.kind === "write") {
+      const name = resolverOf(u.node.inputs[0] as ValueId)(u.key, true);
+      if (name !== undefined) written.add(name);
+    }
+  const replaced = new Map<DucNode, DucNode | undefined>();
+  // Each value that goes, and what its uses read instead (a token's uses, the token before it).
+  const alias = new Map<ValueId, ValueId | undefined>();
+  const tokenAlias = new Map<ValueId, ValueId | undefined>();
+  const tokenOf = (n: DucNode): ValueId | undefined =>
+    n.order === 1 ? (n.inputs[n.inputs.length - 1] as ValueId) : undefined;
+  for (const u of uses) {
+    const n = u.node;
+    if (u.kind === "header") {
+      replaced.set(n, undefined);
+      tokenAlias.set(n.outputs[0] as ValueId, tokenOf(n));
+      continue;
+    }
+    const name = resolverOf(n.inputs[0] as ValueId)(u.key, u.kind === "write");
+    if (u.kind === "write") {
+      if (name === undefined) {
+        replaced.set(n, undefined);
+        alias.set(n.outputs[0] as ValueId, n.inputs[1] as ValueId);
+        tokenAlias.set(n.outputs[0] as ValueId, tokenOf(n));
+      } else
+        replaced.set(n, {
+          ...n,
+          label: "binding=",
+          inputs: [source(name, n.region), ...n.inputs.slice(1)],
+        });
+      continue;
+    }
+    if (name === undefined) throw new ExportsBindingsRefusal(module, `reads ${u.key}, unbound`);
+    if (written.has(name))
+      replaced.set(n, {
+        ...n,
+        label: "binding",
+        inputs: [source(name, n.region), ...n.inputs.slice(1)],
+      });
+    else {
+      replaced.set(n, undefined);
+      alias.set(n.outputs[0] as ValueId, source(name, n.region));
+      tokenAlias.set(n.outputs[0] as ValueId, tokenOf(n));
+    }
+  }
+  // TypeScript's `(0, exports.f)`, a read of a key made a plain value: once the key is a name, it is
+  // the name (`(0, f)` is `f`), as the emitter writes it.
+  const made = producers(g);
+  for (const n of g.nodes) {
+    if (n.label !== "," || n.inputs.length !== 2) continue;
+    const zero = made.get(n.inputs[0] as ValueId);
+    const operand = n.inputs[1] as ValueId;
+    const read = made.get(operand);
+    if (
+      zero?.kind === "literal-source" &&
+      zero.label === "0" &&
+      read !== undefined &&
+      replaced.has(read) &&
+      replaced.get(read) === undefined &&
+      alias.has(operand)
+    ) {
+      replaced.set(n, undefined);
+      alias.set(n.outputs[0] as ValueId, operand);
+    }
+  }
+  // Each closure given an object: its graph rewritten, its new captures given here, and a capture
+  // of an object nothing reads any more gone.
+  for (const n of g.nodes) {
+    if (n.closure === undefined) continue;
+    const inner = new Map<ValueId, Resolver>();
+    n.inputs.forEach((v, i) => {
+      const r = objects.get(v);
+      if (r === undefined) return;
+      const param = n.closure?.nodes.find(
+        (m) => m.kind === "param-source" && /^\d+/.exec(m.label ?? "")?.[0] === String(i),
+      );
+      if (param !== undefined) inner.set(param.outputs[0] as ValueId, r);
+    });
+    if (inner.size === 0) continue;
+    const r = rewrite(n.closure, inner, module, true);
+    let inputs = [...n.inputs];
+    let graph = r.graph;
+    // The new captures after the old ones, the closure's own parameters after them.
+    const captures = n.inputs.length;
+    graph = relabel(graph, (k) => (k >= captures ? k + r.captured.length : k));
+    graph = {
+      ...graph,
+      nodes: graph.nodes.map((m) => {
+        const c = m.kind === "param-source" ? /^capture:(\d+)$/.exec(m.label ?? "") : null;
+        return c === null ? m : { ...m, label: String(captures + Number(c[1])) };
+      }),
+    };
+    inputs = [...inputs, ...r.captured.map((name) => source(name, n.region))];
+    // A capture of an object the closure no longer reads goes, the later parameters moving down.
+    for (let i = captures - 1; i >= 0; i--) {
+      if (!objects.has(n.inputs[i] as ValueId)) continue;
+      const param = graph.nodes.find(
+        (m) => m.kind === "param-source" && /^\d+/.exec(m.label ?? "")?.[0] === String(i),
+      );
+      const v = param?.outputs[0];
+      if (param === undefined || graph.nodes.some((m) => m.inputs.includes(v as ValueId))) continue;
+      graph = relabel(
+        {
+          ...graph,
+          nodes: graph.nodes.filter((m) => m !== param),
+          values: graph.values.filter((x) => x !== v),
+        },
+        (k) => (k > i ? k - 1 : k),
+      );
+      inputs.splice(i, 1);
+    }
+    replaced.set(n, { ...(replaced.get(n) ?? n), inputs, closure: graph });
+  }
+  const resolveToken = (from: ValueId | undefined): ValueId | undefined => {
+    let v = from;
+    while (v !== undefined && tokenAlias.has(v)) v = tokenAlias.get(v);
+    return v;
+  };
+  const resolve = (v: ValueId): ValueId => {
+    let x: ValueId | undefined = v;
+    while (x !== undefined && alias.has(x)) x = alias.get(x);
+    return x as ValueId;
+  };
+  let out: DucNode[] = [];
+  for (const n0 of [...g.nodes, ...added]) {
+    const n = replaced.has(n0) ? replaced.get(n0) : n0;
+    if (n === undefined) continue;
+    const inputs: ValueId[] = [];
+    let order = n.order;
+    n.inputs.forEach((v, i) => {
+      if (isToken(n, i)) {
+        const t = tokenAlias.has(v) ? resolveToken(v) : v;
+        if (t === undefined) order = undefined;
+        else inputs.push(t);
+        return;
+      }
+      if (tokenAlias.has(v) && !alias.has(v))
+        throw new ExportsBindingsRefusal(module, `reads the order of a use it rewrites${text(n)}`);
+      inputs.push(resolve(v));
+    });
+    let copy = withOrder({ ...n, inputs }, order);
+    if (n.loop !== undefined) {
+      const l = loops.get(n.loop.id) as { inputs: ValueId[]; invariant: ValueId[] };
+      const extra = l.inputs.slice(n.inputs.length).map(resolve);
+      copy = {
+        ...copy,
+        inputs: [...copy.inputs, ...extra],
+        loop: { ...n.loop, invariant: l.invariant.map(resolve) },
+      };
+    }
+    // What the loop carries to its next pass and tests, through what R replaced.
+    if (copy.loop !== undefined)
+      copy = {
+        ...copy,
+        loop: {
+          ...copy.loop,
+          next: copy.loop.next.map(resolve),
+          ...(copy.loop.cond !== undefined ? { cond: resolve(copy.loop.cond) } : {}),
+        },
+      };
+    out.push(copy);
+  }
+  // What nothing reads any more and does nothing goes: the header's arguments, an unbound key's
+  // value that only computes, an object's source and its loops' invariants.
+  const obs = g.obs.map(resolve);
+  for (;;) {
+    const read = new Set(out.flatMap((n) => n.inputs));
+    for (const v of obs) read.add(v);
+    for (const n of out)
+      if (n.loop !== undefined) {
+        for (const v of [...n.loop.next, ...(n.loop.cond !== undefined ? [n.loop.cond] : [])])
+          read.add(v);
+      }
+    const dead = out.filter(
+      (n) =>
+        n.outputs.length > 0 &&
+        n.outputs.every((v) => !read.has(v)) &&
+        n.loop === undefined &&
+        n.region === undefined &&
+        (n.kind === "literal-source" ||
+          n.kind === "diamond-source" ||
+          n.label === "js.void" ||
+          n.label?.startsWith("object:") === true ||
+          (n.label === ".defineProperty" &&
+            out.find((m) => m.outputs.includes(n.inputs[0] as ValueId))?.diamond?.symbol ===
+              "Object")),
+    );
+    // A loop's invariant nothing in it reads any more: its input and its source go with it, and
+    // the later invariants' sources move down.
+    let loopsChanged = false;
+    const sourceLabel = new Map<ValueId, string | undefined>();
+    out = out.map((n) => {
+      if (n.loop === undefined) return n;
+      const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
+      const keep = n.loop.invariant.map((v) => read.has(v));
+      if (keep.every(Boolean)) return n;
+      loopsChanged = true;
+      const kept = n.loop.invariant.filter((_, j) => keep[j]);
+      n.loop.invariant.forEach((v, j) =>
+        sourceLabel.set(v, keep[j] ? `invariant:${kept.indexOf(v)}` : undefined),
+      );
+      return {
+        ...n,
+        inputs: n.inputs.filter((_, i) => i < offset || keep[i - offset]),
+        loop: { ...n.loop, invariant: kept },
+      };
+    });
+    if (sourceLabel.size > 0)
+      out = out.flatMap((n) => {
+        const v = n.outputs[0] as ValueId;
+        if (n.kind !== "carry-source" || !sourceLabel.has(v)) return [n];
+        const label = sourceLabel.get(v);
+        return label === undefined ? [] : [{ ...n, label }];
+      });
+    if (dead.length === 0 && !loopsChanged) break;
+    const gone = new Set(dead);
+    for (const d of dead) if (d.order === 1) tokenAlias.set(d.outputs[0] as ValueId, tokenOf(d));
+    out = out
+      .filter((n) => !gone.has(n))
+      .map((n) => {
+        if (n.order !== 1) return n;
+        const t = n.inputs[n.inputs.length - 1] as ValueId;
+        if (!tokenAlias.has(t)) return n;
+        const r = resolveToken(t);
+        return withOrder(
+          { ...n, inputs: r === undefined ? n.inputs.slice(0, -1) : [...n.inputs.slice(0, -1), r] },
+          r === undefined ? undefined : 1,
+        );
+      });
+  }
+  const values = [
+    ...out.flatMap((n) => n.outputs),
+    ...out.flatMap((n) => (n.loop !== undefined ? [...n.loop.carry, ...n.loop.invariant] : [])),
+    ...out.flatMap((n) => (n.loop?.iterate !== undefined ? [n.loop.iterate.element] : [])),
+  ];
+  return { graph: { ...g, nodes: out, values: [...new Set(values)], obs }, captured };
+}
+
+/**
+ * A graph with its top-level parameters' indices mapped (a closure's captures and parameters): a
+ * label is its index, then its marks (`=`, `...`, the primitive mark), which stay.
+ */
+function relabel(g: DucGraph, map: (index: number) => number): DucGraph {
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => {
+      const m = n.kind === "param-source" ? /^(\d+)(.*)$/.exec(n.label ?? "") : null;
+      return m === null ? n : { ...n, label: `${map(Number(m[1]))}${m[2]}` };
+    }),
+  };
+}
+
+/** A part's text as the emitter writes it, or a refusal. */
+function partText(p: ModulePart, module: string): string {
+  try {
+    return p.kind === "function"
+      ? emitTypeScript(p.graph, undefined, { name: p.declares[0] as string, tryStatements: true })
+      : emitTypeScript(p.graph, undefined, { tryStatements: true });
+  } catch (e) {
+    throw new ExportsBindingsRefusal(module, `a statement cannot be written: ${String(e)}`);
+  }
+}
+
+/** The identity of the graph a part's text lifts to, or a refusal. */
+function liftedIdentity(p: ModulePart, module: string): { id: string; graph: DucGraph } {
+  try {
+    const graph = liftAtom(partText(p, module));
+    return { id: graphIdentity(graph), graph };
+  } catch (e) {
+    if (e instanceof ExportsBindingsRefusal) throw e;
+    throw new ExportsBindingsRefusal(module, `a statement's text does not lift: ${String(e)}`);
+  }
+}
+
+/**
+ * The round trip (ruling 1 of 12-23 05:45): the rewritten part's text, as the emitter writes it,
+ * lifts to R's graph, or the closure is not rewritten. A part the shave stored typed (its own text
+ * lifts to the untyped graph, not to it) is checked on the graph its text lifts to: the rewritten
+ * text lifts to R of that graph.
+ */
+function roundTrip(
+  stored: ModulePart,
+  rewritten: ModulePart,
+  r: (g: DucGraph) => DucGraph,
+  module: string,
+): void {
+  const before = liftedIdentity(stored, module);
+  const expected = before.id === graphIdentity(stored.graph) ? rewritten.graph : r(before.graph);
+  if (liftedIdentity(rewritten, module).id !== graphIdentity(expected))
+    throw new ExportsBindingsRefusal(
+      module,
+      `a rewritten statement's text lifts to another graph (${rewritten.declares.join(", ") || "a statement"})`,
+    );
+}
