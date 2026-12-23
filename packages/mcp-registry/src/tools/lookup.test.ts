@@ -2,7 +2,7 @@
 import { parseModuleIndex } from "@yakcc/discovery-search";
 import { describe, expect, it } from "vitest";
 import type { HttpClient } from "../http-client.js";
-import { card, makeLookupTool, nearMissLine, reachLabel, testsLabel } from "./lookup.js";
+import { card, makeLookupTool, nearMissLine, reachLabel, testsLabel, writeIt } from "./lookup.js";
 import type { ModuleToolDeps } from "./modules.js";
 
 const http = {} as HttpClient;
@@ -206,10 +206,21 @@ describe("nearMissLine (#2347)", () => {
         examples: run(3, 4),
         got: [{ args: '["junk"]', expected: "null", throws: "TypeError: Invalid" }],
       }),
-    ).toContain('On ["junk"] you expected null; it throws TypeError: Invalid. If your expected value is the wrong one, fetch it.');
+    ).toContain(
+      'On ["junk"] you expected null; it throws TypeError: Invalid. If your expected value is the wrong one, fetch it.',
+    );
     expect(nearMissLine({ id: "a", examples: run(1, 2) })).toBe("");
     expect(nearMissLine({ id: "a", examples: run(2, 4) })).toBe("");
     expect(nearMissLine(undefined)).toBe("");
   });
 });
 
+describe("the no-marker arm's none (#2346 item 2)", () => {
+  it("asks for no comment in the code only in the no-marker arm", () => {
+    expect(writeIt({})).toBe("Write it yourself, starting with // yakcc: NONE <reason>.");
+    expect(writeIt({}, "no module index")).toContain("// yakcc: NONE no module index.");
+    expect(writeIt({ YAKCC_ARM: "no-marker" })).toBe(
+      "Write it yourself, with no comment about yakcc in the code.",
+    );
+  });
+});

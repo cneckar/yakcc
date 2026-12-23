@@ -29,6 +29,20 @@ export const ARM_SETTINGS = {
    * a candidate that fails an example shows what it returned beside what was expected.
    */
   checkClaims: false as boolean,
+  /**
+   * No marker in the user's source (#2346 item 2, steward 12-23 08:45): no prompt, tool answer or
+   * hold tells the session to write `// yakcc: NONE …` into the code. A decline of a decided module
+   * is said in the session's reply, and a `none` from the lookup needs nothing written at all.
+   */
+  noMarker: false as boolean,
+  /**
+   * The gate holds a request's writes once (#2346 item 1, steward 12-23 08:45): after one hold, a
+   * lookup, a decline said in the reply, or nothing at all lets every later write in that request
+   * through, and the hold names the two ways forward in one line. In cost run A the gate held the
+   * first edit in 21 of 22 excalidraw sessions, all with nothing to reuse, 9 of them two to four
+   * times.
+   */
+  holdOnce: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -38,6 +52,8 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   default: {},
   "asks-on": { asks: true },
   "check-claims": { checkClaims: true },
+  "no-marker": { noMarker: true },
+  "hold-once": { holdOnce: true },
 };
 
 /**
