@@ -1,0 +1,43 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "yakcc hook-intercept",
+            "_yakcc": "yakcc-hook-v1"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "yakcc hook-prompt",
+            "_yakcc": "yakcc-hook-v1"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "yakcc hook-end",
+            "_yakcc": "yakcc-hook-v1"
+          }
+        ]
+      }
+    ]
+  },
+  "yakcc-discovery": {
+    "_marker": "yakcc-discovery-v1",
+    "promptRef": ".yakcc/discovery-prompt.md",
+    "instruction": "Before emitting any code (Edit/Write/MultiEdit), call the yakcc_resolve MCP tool with an IntentCard describing your intent. Full guidance in promptRef."
+  }
+}

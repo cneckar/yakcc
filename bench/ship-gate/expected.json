@@ -148,6 +148,7 @@
     "build-native-shaved-stack": "pass",
     "build-native-shaved-libc": "pass",
     "uninstall-clean": "pass",
-    "leave-byte-identical": "pass"
+    "leave-byte-identical": "pass",
+    "upgrade-from-0.8.0": "pass"
   }
 }

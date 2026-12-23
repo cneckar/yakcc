@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "installedHooks": [
+    "claude-code"
+  ],
+  "mode": "global",
+  "registry": {
+    "path": ".yakcc/registry.sqlite"
+  },
+  "federation": {
+    "peers": [
+      "https://registry.yakcc.com"
+    ]
+  },
+  "arm": "default",
+  "notices": {
+    "global": true
+  }
+}

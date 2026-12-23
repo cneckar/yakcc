@@ -8668,6 +8668,58 @@ const STEPS = [
     },
   },
   {
+    id: "upgrade-from-0.8.0",
+    part: 2,
+    issue: 2346,
+    needs: ["install"],
+    what: "`init` run over a project set up with the published 0.8.0-alpha.0 ends with the agent's files a fresh install writes, and says which it changed",
+    async run() {
+      // Upgrading (the steward's 16:10 queue item 2, #1667 12-23). The fixture is what 0.8.0-alpha.0's
+      // `init --ide claude-code` wrote, without its 511 MB registry: its settings told the agent to
+      // call yakcc_resolve, which the default surface no longer serves, and a re-init kept that.
+      const dir = join(scratch, "upgrade-0.8.0");
+      const fresh = join(scratch, "upgrade-fresh");
+      const h = join(scratch, "upgrade-home");
+      mkdirSync(h, { recursive: true });
+      mkdirSync(fresh, { recursive: true });
+      cpSync(join(HERE, "fixtures", "project-0.8.0-alpha.0"), dir, { recursive: true });
+      const env = { ...ENV, HOME: h, USERPROFILE: h, XDG_CACHE_HOME: join(h, ".cache") };
+      for (const d of [dir, fresh])
+        writeFileSync(join(d, "package.json"), '{"name":"app","version":"1.0.0"}');
+      const up = run(bin(), ["init", "--ide", "claude-code"], { cwd: dir, env, timeout: 600_000 });
+      const fr = run(bin(), ["init", "--ide", "claude-code"], {
+        cwd: fresh,
+        env,
+        timeout: 600_000,
+      });
+      const files = [
+        ".claude/settings.json",
+        ".mcp.json",
+        "CLAUDE.md",
+        ".yakcc/discovery-prompt.md",
+        ".yakcc/.gitignore",
+      ];
+      const read = (d, f) => (existsSync(join(d, f)) ? readFileSync(join(d, f), "utf8") : "(none)");
+      const differ = files.filter((f) => read(dir, f) !== read(fresh, f));
+      const said = up.out.split("\n").find((l) => /This project was set up before/.test(l)) ?? "";
+      return {
+        ok:
+          up.code === 0 &&
+          fr.code === 0 &&
+          differ.length === 0 &&
+          said.includes(".claude/settings.json"),
+        detail:
+          up.code !== 0 || fr.code !== 0
+            ? `init: upgrade exit ${up.code}, fresh exit ${fr.code}: ${tail(up.code !== 0 ? up.out : fr.out)}`
+            : differ.length > 0
+              ? `not as a fresh install: ${differ.join(", ")}`
+              : said === ""
+                ? "init did not say what it changed"
+                : `as a fresh install (${files.length} files); said: ${said.trim()}`,
+      };
+    },
+  },
+  {
     id: "leave-byte-identical",
     part: 2,
     issue: 2346,
