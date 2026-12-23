@@ -142,6 +142,11 @@ export const WATCHES = [
       /^(\.github\/node-version|\.github\/workflows\/(nightly|pr-ci)\.yml|packages\/duc\/vendor\/node\/src\/node_version\.h|scripts\/node-pin\.test\.mjs)$/,
     tests: ["scripts/node-pin.test.mjs"],
   },
+  // The verified-marker is written only when bootstrap --verify passed (#1667, 12-23).
+  {
+    files: /^(\.github\/workflows\/(nightly|bootstrap)\.yml|scripts\/verified-marker\.test\.mjs)$/,
+    tests: ["scripts/verified-marker.test.mjs"],
+  },
 ];
 const isTest = (f) => /\.test\.(ts|mts|mjs|js)$/.test(f);
 /** The package a file is in (`packages/<name>`); `scripts` for the repository's own scripts. */
