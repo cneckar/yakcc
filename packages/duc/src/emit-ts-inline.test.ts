@@ -312,6 +312,12 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     const code = inlined("function f(o, xs) { for (const x of xs) { o.n = x; } return o.n; }");
     expect(code).toMatch(/let \$v\d+\$ = \$v8;/);
   });
+  it("keeps `super(..)`'s value a name, which TypeScript types `void`", () => {
+    const code = inlined(
+      "class E extends Error { constructor(m, p) { super(m); this.p = p; } }",
+    );
+    expect(code).not.toMatch(/super\([^)]*\)\./);
+  });
   it("keeps the copy where a function made earlier reads the name", () => {
     inlined("function f(o, v) { const g = () => o.p; o.p = v; return g(); }");
   });

@@ -357,6 +357,12 @@ function inlineRound(file: SourceFile): TextEdit[] {
       // Any other value made of literals alone stays a name: written in, the lifter folds it
       // (`false && x`).
       if (init === undefined || (!movable && constant(init))) continue;
+      // `super(..)`'s value is `this`, but TypeScript types the call `void`: it stays a name.
+      if (
+        Node.isCallExpression(init) &&
+        init.getExpression().getKind() === ts.SyntaxKind.SuperKeyword
+      )
+        continue;
       // Declarations that evaluate nothing may stand between the value and its use.
       let j = i + 1;
       while (j + 1 < list.length && evaluatesNothing(list[j] as Node)) j++;
