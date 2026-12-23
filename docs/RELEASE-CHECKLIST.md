@@ -1,0 +1,65 @@
+# Release checklist
+
+For the owner, before and after tagging a release of `@yakcc/cli`. How the release workflow works,
+and how to recover from a failed first publish, is [RELEASE.md](RELEASE.md). Each box below is
+something to see, not something to remember: it names where to look.
+
+## Before you tag
+
+- [ ] **No hold.** The steward's tracking issue (#1667) has no open hold on the release, and every
+      `needs owner` item that names it is answered.
+- [ ] **The version is the one you mean.** The Changesets version pull request is merged, and
+      `version` in `packages/cli/package.json` on `main` is the version you will tag.
+- [ ] **Main is green** on its head commit, in [Actions](https://github.com/cneckar/yakcc/actions):
+  - `pr-ci`;
+  - `ship-gate`: every step as `bench/ship-gate/expected.json` says, and no step still expected
+    to fail for a capability the release notes claim;
+  - `v0-release-smoke`, including `packed-install` on Linux, macOS and Windows;
+  - `published-seeds`: each published version's seed still downloads and matches its hash.
+- [ ] **Last night's `nightly` is green**, or each red job has a named cause on #1667 that does not
+      touch what is released.
+- [ ] **What the build downloads exists.** The starter pack release named in
+      `packages/cli/src/seed-asset.ts` and the embedding model release named in
+      `packages/contracts/src/embedding-model-copy.ts` are both listed under the repository's
+      [Releases](https://github.com/cneckar/yakcc/releases). The ship gate's `install` step
+      downloads both from an empty cache, so a green gate on the tagged commit means they work.
+- [ ] **The notes claim only what is measured.** The [numbers page](../website/src/pages/numbers.astro)
+      says which release criteria are met; the release notes don't call an unmet one met.
+
+- [ ] **The notes say what an upgrade changes**, for each item still true since the last
+      published version:
+  - 0.8.0-alpha.0 wrote the agent's hooks as a bare `yakcc …`, which runs only after a global
+    install: after an `npx` or project-local install they never ran. `init` from this version
+    rewrites them as `npx -y @yakcc/cli@<version> …`, runs each once, and says `Hooks verified`.
+  - A project 0.8.0-alpha.0 seeded: `init` moves its 25,033-atom registry aside to
+    `.yakcc/registry.sqlite.0.8.0-alpha.0`, keeps the user's own atoms, and seeds the starter pack.
+
+## Tagging
+
+Push the tag, then approve the `release` deployment, as in [RELEASE.md](RELEASE.md#2-cutting-a-release).
+The workflow runs the ship gate on the tagged commit first (about 20 minutes); if it fails, nothing
+is published.
+
+## After it is published
+
+- [ ] **npm serves it.** `npm view @yakcc/cli dist-tags` shows the new version under `latest` (the
+      `publishConfig.tag` in `packages/cli/package.json`) or the tag you meant; otherwise, see
+      [RELEASE.md §5](RELEASE.md#5-promoting-versions-between-dist-tags-manual-override).
+- [ ] **It installs for a stranger.** In an empty directory, with no global install:
+
+  ```bash
+  npx -y @yakcc/cli@<version> --version
+  ```
+
+  prints the version. In a scratch git project, `npx -y @yakcc/cli@<version> init` exits 0,
+  says `Hooks verified`, and ends with its summary, and `git status` shows only the files that
+  summary names.
+- [ ] **Its seed is watched.** Run `published-seeds` by hand (Run workflow) and see it check the new
+      version.
+- [ ] **A broken older version is marked**, if there is one:
+
+  ```bash
+  npm deprecate @yakcc/cli@<old-version> "<why, and which version to use>"
+  ```
+
+- [ ] **Say it on #1667**: the version, the tag's commit, and the run that published it.
