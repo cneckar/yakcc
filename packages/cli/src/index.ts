@@ -75,6 +75,7 @@ import { stats } from "./commands/stats.js";
 import { telemetry } from "./commands/telemetry.js";
 import { uninstall } from "./commands/uninstall.js";
 import { HOOK_CHECK_ENV } from "./lib/hook-command.js";
+import { recordRun } from "./lib/runs.js";
 
 export * from "@yakcc/contracts";
 // Names that @yakcc/registry exports again: named here, since a name two `export *` lines both
@@ -361,6 +362,36 @@ async function dispatch(
     process.env[HOOK_CHECK_ENV] === "1"
   )
     return 0;
+
+  // Each hook run, and each MCP server start (one per agent session), is recorded locally so
+  // `yakcc stats` can say in how many sessions no hook ran (lib/runs.ts).
+  if (command === "hook-intercept" || command === "hook-prompt" || command === "hook-end") {
+    const what = command;
+    let code: number;
+    try {
+      code = await dispatchCommand(argv, logger, opts);
+    } catch (err) {
+      recordRun({ t: Date.now(), what, project: process.cwd(), failed: String(err).slice(0, 300) });
+      throw err;
+    }
+    recordRun({
+      t: Date.now(),
+      what,
+      project: process.cwd(),
+      ...(code !== 0 ? { failed: `exited ${code}` } : {}),
+    });
+    return code;
+  }
+  if (command === "mcp") recordRun({ t: Date.now(), what: "mcp", project: process.cwd() });
+  return dispatchCommand(argv, logger, opts);
+}
+
+async function dispatchCommand(
+  argv: ReadonlyArray<string>,
+  logger: Logger,
+  opts: CliOptions | undefined,
+): Promise<number> {
+  const [command, subcommand, ...rest] = argv;
 
   switch (command) {
     case "init": {

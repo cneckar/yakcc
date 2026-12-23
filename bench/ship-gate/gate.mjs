@@ -8827,6 +8827,37 @@ const STEPS = [
     },
   },
   {
+    id: "stats-hooks-ran",
+    part: 2,
+    issue: 2346,
+    needs: ["install"],
+    what: "`yakcc stats` says in how many of the project's last sessions (counted by the MCP server's starts) no hook ran",
+    async run() {
+      // The steward's ruling 1 of 12-23 17:45 on #1667: a hook that cannot start must not be
+      // silent. Two sessions: in the first the prompt hook runs, in the second none does.
+      const dir = join(scratch, "stats-hooks");
+      mkdirSync(dir, { recursive: true });
+      const env = {
+        YAKCC_TELEMETRY_DISABLED: "",
+        YAKCC_TELEMETRY_ENDPOINT: "off",
+        YAKCC_TELEMETRY_DIR: join(scratch, "stats-hooks-telemetry"),
+      };
+      const steps = [
+        ["mcp", run(bin(), ["mcp"], { cwd: dir, env, input: "" })],
+        ["hook-prompt", run(bin(), ["hook-prompt"], { cwd: dir, env, input: '{"prompt":"hi"}' })],
+        ["mcp", run(bin(), ["mcp"], { cwd: dir, env, input: "" })],
+      ];
+      const bad = steps.find(([, r]) => r.code !== 0);
+      if (bad) return { ok: false, detail: `${bad[0]} exit ${bad[1].code}: ${tail(bad[1].out)}` };
+      const st = run(bin(), ["stats"], { cwd: dir, env });
+      const line = st.out.split("\n").find((l) => l.startsWith("Hooks:")) ?? "";
+      return {
+        ok: st.code === 0 && line.includes("did not run in 1 of your last 2 sessions"),
+        detail: line === "" ? `stats said: ${tail(st.out)}` : line,
+      };
+    },
+  },
+  {
     id: "upgrade-registry-0.8.0",
     part: 2,
     issue: 2346,
