@@ -315,7 +315,9 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     expect(code).not.toMatch(/let \$v\d+ = \$v0;/);
   });
   it("writes a counted loop as a for", () => {
-    const code = inlined("function f(W, n) { for (let k = 0; k < n; k++) { W[k] = k; } return W; }");
+    const code = inlined(
+      "function f(W, n) { for (let k = 0; k < n; k++) { W[k] = k; } return W; }",
+    );
     expect(code).toContain("for (let $v8 = 0; $v8 < $v1; $v8++) {");
     expect(code).toContain("$v0[$v8] = $v8;");
   });
@@ -326,14 +328,14 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     expect(code).not.toContain("for (let");
   });
   it("drops a value nothing reads, and writes an unread call as a statement", () => {
-    const code = inlined("function f(p, b) { p.set(b); for (let k = 0; k < b; k++) { p[k] = k; } return p; }");
+    const code = inlined(
+      "function f(p, b) { p.set(b); for (let k = 0; k < b; k++) { p[k] = k; } return p; }",
+    );
     expect(code).not.toMatch(/const \$v\d+ = \$v0\.set/);
     expect(code).toContain("$v0.set($v1);");
   });
   it("keeps `super(..)`'s value a name, which TypeScript types `void`", () => {
-    const code = inlined(
-      "class E extends Error { constructor(m, p) { super(m); this.p = p; } }",
-    );
+    const code = inlined("class E extends Error { constructor(m, p) { super(m); this.p = p; } }");
     expect(code).not.toMatch(/super\([^)]*\)\./);
   });
   it("keeps the copy where a function made earlier reads the name", () => {
