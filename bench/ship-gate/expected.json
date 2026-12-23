@@ -7,6 +7,7 @@
     "types": "pass",
     "usage-errors": "pass",
     "init": "pass",
+    "init-gitignore": "pass",
     "seed-present": "pass",
     "seed-has-graphs": "pass",
     "seed-has-catalog": "pass",
