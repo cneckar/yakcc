@@ -1691,6 +1691,48 @@ const STEPS = [
     },
   },
   {
+    id: "query-finds-roots",
+    part: 1,
+    issue: 2346,
+    needs: ["init"],
+    what: "On a fresh install, plain `yakcc query` with each of the README's three requests has the expected package function in its first three",
+    async run() {
+      // A stranger's first command (#2346, steward 12-23 07:40): roots by default, not atoms. The
+      // requests are read from the README, so the README and this step cannot drift apart.
+      const readme = readFileSync(join(REPO, "README.md"), "utf8");
+      const asked = [...readme.matchAll(/^yakcc query "([^"]+)"$/gm)].map((m) => m[1]);
+      const expected = [
+        [
+          /bytes/,
+          /root=(bytes@[^/]+\/index\.js#(format|bytes)|pretty-bytes@[^/]+\/index\.js#prettyBytes)\b/,
+        ],
+        [/cookie/, /root=\S*cookie\S*#parse\b/],
+        [/email/, /root=\S*email-validator\S*#(isEmail|validate)\b/],
+      ];
+      const misses = [];
+      for (const [topic, want] of expected) {
+        const request = asked.find((q) => topic.test(q));
+        if (request === undefined) {
+          misses.push(`README has no query about ${topic.source}`);
+          continue;
+        }
+        const q = yakcc(["query", request, "--top", "3"], { timeout: 300_000 });
+        const lines = q.out.split("\n").filter((l) => /^\d+\. /.test(l));
+        if (q.code !== 0 || !lines.some((l) => want.test(l))) {
+          const got = lines.map((l) => /root=(\S+)/.exec(l)?.[1] ?? l.slice(0, 40)).join(", ");
+          misses.push(`"${request}": ${got || tail(q.out, 1)}`);
+        }
+      }
+      return {
+        ok: misses.length === 0,
+        detail:
+          misses.length === 0
+            ? `${expected.length} of ${expected.length} requests find their root in the first three`
+            : misses.join("; "),
+      };
+    },
+  },
+  {
     id: "mcp-starts",
     part: 2,
     issue: 1653,
@@ -1908,7 +1950,7 @@ const STEPS = [
     needs: ["shave-ts"],
     what: "`yakcc query` finds the atom that was just shaved",
     async run() {
-      const r = yakcc(["query", "clamp a number into a closed range", "--top", "5"], {
+      const r = yakcc(["query", "--atoms", "clamp a number into a closed range", "--top", "5"], {
         timeout: 600_000,
       });
       const first = r.out.split("\n").find((l) => /^1\. /.test(l)) ?? "";
@@ -1930,7 +1972,7 @@ const STEPS = [
       if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
       // The verdict on the line of the atom itself: its contract is named after its summary.
       const verdictOf = (query, name) => {
-        const q = yakcc(["query", query, "--top", "5"], { timeout: 600_000 });
+        const q = yakcc(["query", "--atoms", query, "--top", "5"], { timeout: 600_000 });
         const line = q.out.split("\n").find((l) => l.includes(name)) ?? "";
         return /l2=([a-z-]+)/.exec(line)?.[1];
       };
@@ -6333,7 +6375,7 @@ const STEPS = [
       writeFileSync(join(project, "src", "adler.c"), SOURCE_C);
       const r = yakcc(["shave", "src/adler.c"], { timeout: 900_000 });
       if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
-      const q = yakcc(["query", "adler-32 checksum of a byte buffer", "--top", "5"], {
+      const q = yakcc(["query", "--atoms", "adler-32 checksum of a byte buffer", "--top", "5"], {
         timeout: 600_000,
       });
       return { ok: /adler/i.test(q.out), detail: tail(q.out, 3) };
@@ -6465,7 +6507,7 @@ const STEPS = [
       const line = r.out.split("\n").find((l) => /evidence:/.test(l)) ?? "";
       if (!/evidence: 1 reproduce/.test(line))
         return { ok: false, detail: line.trim() || tail(r.out, 3) };
-      const q = yakcc(["query", "fletcher-16 checksum of a byte buffer", "--top", "5"], {
+      const q = yakcc(["query", "--atoms", "fletcher-16 checksum of a byte buffer", "--top", "5"], {
         timeout: 600_000,
       });
       // (A result shows its behavior: the doc comment's words, `Fletcher-16 checksum…`, #1652.)
@@ -6484,7 +6526,7 @@ const STEPS = [
     what: "`yakcc query` finds a raised function by its source's doc comment, not its name",
     async run() {
       // (SOURCE_RUST's `///` line; the words are not in the function's name or signature.)
-      const r = yakcc(["query", "checksum of a byte buffer", "--top", "5"], { timeout: 600_000 });
+      const r = yakcc(["query", "--atoms", "checksum of a byte buffer", "--top", "5"], { timeout: 600_000 });
       const first = r.out.split("\n").find((l) => /^1\. /.test(l)) ?? "";
       return { ok: r.code === 0 && /fletcher-?16/i.test(first), detail: first || tail(r.out, 3) };
     },
@@ -7086,7 +7128,7 @@ const STEPS = [
       const found = (registry) =>
         / block=([0-9a-f]+)/.exec(
           yakcc(
-            ["query", "adler-32 checksum of a byte buffer", "--top", "1", "--registry", registry],
+            ["query", "--atoms", "adler-32 checksum of a byte buffer", "--top", "1", "--registry", registry],
             {
               timeout: 600_000,
             },
@@ -7241,7 +7283,7 @@ const STEPS = [
           if (name !== "refused" || r.code !== 0) continue;
           const log = join(scratch, "connects-airgapped.log");
           writeFileSync(log, "");
-          const q = run(bin(), ["query", "parse a JSON value", "--top", "3"], {
+          const q = run(bin(), ["query", "--atoms", "parse a JSON value", "--top", "3"], {
             cwd: r.dir,
             env: {
               ...r.env,
@@ -7631,7 +7673,7 @@ const STEPS = [
       });
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
       const q = yakcc(
-        ["query", "hand out the next ticket number from a running counter", "--top", "1"].concat([
+        ["query", "--atoms", "hand out the next ticket number from a running counter", "--top", "1"].concat([
           "--registry",
           registry,
         ]),
@@ -8157,7 +8199,7 @@ const STEPS = [
       if (broken.code !== 0 || id === undefined)
         return { ok: false, detail: `the broken shave filed no finding: ${tail(broken.out, 3)}` };
       const block = /block=([0-9a-f]{12})/.exec(
-        yakcc(["query", "Clamp a percentage", "--registry", registry]).out,
+        yakcc(["query", "--atoms", "Clamp a percentage", "--registry", registry]).out,
       )?.[1];
       if (block === undefined) return { ok: false, detail: "query found no block" };
       let referenced;
