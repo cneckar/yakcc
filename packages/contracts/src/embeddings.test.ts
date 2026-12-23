@@ -507,6 +507,7 @@ describe("createLocalEmbeddingProvider — conditional offline pin (DEC-1123-CON
 
   afterEach(async () => {
     // Restore @xenova/transformers env state modified by these tests.
+    vi.unstubAllEnvs();
     const mod = await import("@xenova/transformers");
     if (savedCacheDir !== undefined) {
       mod.env.cacheDir = savedCacheDir;
@@ -532,6 +533,8 @@ describe("createLocalEmbeddingProvider — conditional offline pin (DEC-1123-CON
       savedAllowRemoteModels = mod.env.allowRemoteModels as boolean | undefined;
       tempDir = mkdtempSync(`${tmpdir()}/yakcc-test-airgap-`);
       mod.env.cacheDir = tempDir;
+      // YAKCC_MODEL_CACHE, where set (CI sets it), names the cache the loader uses (#1667).
+      vi.stubEnv("YAKCC_MODEL_CACHE", tempDir);
 
       // Create a provider with explicit airgapped:true.
       // This uses a per-instance loader (NOT the module singleton) so the env pin
