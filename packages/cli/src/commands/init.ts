@@ -109,6 +109,7 @@ import { type Registry, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
+import { type HookRunner, verifyHooks } from "../lib/verify-hooks.js";
 
 /**
  * `.yakcc/.gitignore`, written by init when there is none: the files under .yakcc/ that are this
@@ -424,6 +425,11 @@ export interface InitOptions {
    */
   runFederation?: (argv: string[], logger: Logger) => Promise<number>;
   /**
+   * Runs a written hook command as the IDE will (default: through the platform's shell). Off when
+   * YAKCC_HOOK_VERIFY=off (the unit tests: no `npx` against the registry).
+   */
+  runHook?: HookRunner;
+  /**
    * Optional embedding provider to use when seeding the registry. When
    * omitted, openRegistry's default resolver is used (env var or local BGE).
    *
@@ -729,6 +735,13 @@ export async function init(
       }
     }
   }
+
+  // The hooks as written, run once as the IDE will (the steward's ruling of 12-23 17:45): a hook
+  // that cannot start must never again be silent.
+  const hookChecks =
+    installedHooks.length > 0 && process.env.YAKCC_HOOK_VERIFY !== "off"
+      ? verifyHooks(targetDir, opts?.runHook)
+      : [];
 
   // -------------------------------------------------------------------------
   // 7. Seed bootstrap corpus (unless --no-seed)
@@ -1114,6 +1127,15 @@ export async function init(
     }`,
   );
   logger.log(agentLine);
+  const failedHooks = hookChecks.filter((c) => !c.ok);
+  if (hookChecks.length > 0 && failedHooks.length === 0)
+    logger.log(
+      `Hooks verified: the ${new Set(hookChecks.map((c) => c.command)).size} commands in ${[...new Set(hookChecks.map((c) => c.file))].join(", ")} ran through the shell.`,
+    );
+  for (const c of failedHooks)
+    logger.error(
+      `warning: a hook in ${c.file} did not run: \`${c.command}\` ${c.why}. Your agent will run it the same way and go on without it, so yakcc will not see your requests or edits. Check that \`npx\` works in this project, then run \`yakcc init\` again.`,
+    );
   logger.log(
     telemetryOff
       ? "Telemetry: off (YAKCC_TELEMETRY_DISABLED=1)."

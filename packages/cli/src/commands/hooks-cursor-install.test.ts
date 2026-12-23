@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import pkg from "../../package.json" with { type: "json" };
 import { CollectingLogger } from "../index.js";
 import { readRc } from "../lib/yakccrc.js";
 import { hooksCursorInstall } from "./hooks-cursor-install.js";
@@ -74,7 +75,7 @@ describe("hooksCursorInstall -- install", () => {
     await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
     const marker = readCursorMarker(tmpDir);
     expect(marker).not.toBeNull();
-    expect(marker?.command).toBe("yakcc hook-intercept");
+    expect(marker?.command).toBe(`npx -y @yakcc/cli@${pkg.version} hook-intercept`);
     expect(marker?.sessionEnvVar).toBe("CURSOR_SESSION_ID");
   });
 

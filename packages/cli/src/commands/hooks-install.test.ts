@@ -33,6 +33,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import pkg from "../../package.json" with { type: "json" };
 import { CollectingLogger, runCli } from "../index.js";
 import { hooksClaudeCodeInstall } from "./hooks-install.js";
 
@@ -86,7 +87,7 @@ describe("install — fresh directory", () => {
       _yakcc: string;
     }>;
     expect(innerHooks[0]?.type).toBe("command");
-    expect(innerHooks[0]?.command).toBe("yakcc hook-intercept");
+    expect(innerHooks[0]?.command).toBe(`npx -y @yakcc/cli@${pkg.version} hook-intercept`);
     expect(innerHooks[0]?._yakcc).toBe("yakcc-hook-v1");
   });
 
@@ -104,8 +105,43 @@ describe("install — fresh directory", () => {
       ),
     ).toBe(true);
     expect(readFileSync(join(tmpDir, ".claude", "settings.json"), "utf-8")).toContain(
-      "yakcc hook-intercept",
+      `npx -y @yakcc/cli@${pkg.version} hook-intercept`,
     );
+  });
+
+  it("rewrites an earlier version's bare `yakcc` commands, which a shell finds only after a global install (#1667 12-23 16:10)", async () => {
+    const claudeDir = join(tmpDir, ".claude");
+    mkdirSync(claudeDir, { recursive: true });
+    const old = (command: string) => [
+      { hooks: [{ type: "command", command, _yakcc: "yakcc-hook-v1" }] },
+    ];
+    writeFileSync(
+      join(claudeDir, "settings.json"),
+      JSON.stringify({
+        permissions: { allow: ["Bash(npm test)"] },
+        hooks: {
+          PreToolUse: [
+            { matcher: "Edit|Write|MultiEdit", ...old("yakcc hook-intercept")[0] },
+            { matcher: "Bash", hooks: [{ type: "command", command: "./lint.sh" }] },
+          ],
+          UserPromptSubmit: old("yakcc hook-prompt"),
+          SessionEnd: old("yakcc hook-end"),
+        },
+      }),
+    );
+    expect(await hooksClaudeCodeInstall(["--target", tmpDir], new CollectingLogger())).toBe(0);
+    const s = JSON.parse(readFileSync(join(claudeDir, "settings.json"), "utf-8"));
+    const commands = (event: string) =>
+      s.hooks[event].flatMap((e: { hooks: { command: string }[] }) =>
+        e.hooks.map((h) => h.command),
+      );
+    expect(commands("PreToolUse")).toEqual([
+      `npx -y @yakcc/cli@${pkg.version} hook-intercept`,
+      "./lint.sh",
+    ]);
+    expect(commands("UserPromptSubmit")).toEqual([`npx -y @yakcc/cli@${pkg.version} hook-prompt`]);
+    expect(commands("SessionEnd")).toEqual([`npx -y @yakcc/cli@${pkg.version} hook-end`]);
+    expect(s.permissions).toEqual({ allow: ["Bash(npm test)"] });
   });
 });
 
@@ -467,7 +503,7 @@ describe("the SessionEnd hook is installed (#2029)", () => {
           (readSettings(dir) as { hooks?: Record<string, { hooks: { command: string }[] }[]> })
             .hooks?.SessionEnd ?? []
         ).flatMap((e) => e.hooks.map((h) => h.command));
-      expect(end()).toEqual(["yakcc hook-end"]);
+      expect(end()).toEqual([`npx -y @yakcc/cli@${pkg.version} hook-end`]);
       await hooksClaudeCodeInstall(["--target", dir, "--uninstall"], new CollectingLogger());
       expect(end()).toEqual([]);
     } finally {

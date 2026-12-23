@@ -20,6 +20,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Logger } from "../index.js";
+import { hookCommand } from "../lib/hook-command.js";
 import { RC_FILENAME, addInstalledHook, removeInstalledHook } from "../lib/yakccrc.js";
 
 // ---------------------------------------------------------------------------
@@ -34,7 +35,7 @@ const HOOK_MATCHER = "Edit|Write|MultiEdit";
 
 /** Subprocess command Claude Code spawns per intercepted tool call.
  *  Implementation provided by WI-HOOK-PHASE-1-MVP (#216). */
-const HOOK_COMMAND = "yakcc hook-intercept";
+const HOOK_COMMAND = hookCommand("hook-intercept");
 
 /** Marker placed on the inner hook object so the installer can find and remove it. */
 const YAKCC_MARKER = "yakcc-hook-v1";
@@ -44,14 +45,14 @@ const YAKCC_MARKER = "yakcc-hook-v1";
  * registry go to the model as context. UserPromptSubmit entries take no matcher.
  */
 const PROMPT_EVENT = "UserPromptSubmit";
-const PROMPT_COMMAND = "yakcc hook-prompt";
+const PROMPT_COMMAND = hookCommand("hook-prompt");
 
 /**
  * The end-of-session hook (#2029, DEC-FIELD-FEEDBACK-001): records the session's end for field
  * feedback. SessionEnd entries take no matcher.
  */
 const END_EVENT = "SessionEnd";
-const END_COMMAND = "yakcc hook-end";
+const END_COMMAND = hookCommand("hook-end");
 
 /** Each yakcc hook: its event, matcher (none for UserPromptSubmit or SessionEnd) and command. */
 const YAKCC_HOOKS: readonly { event: string; matcher?: string; command: string }[] = [
@@ -124,7 +125,27 @@ function applyInstall(settings: ClaudeSettings): {
   let added = false;
   for (const h of YAKCC_HOOKS) {
     const eventHooks = hooks[h.event] ?? [];
-    if (eventHooks.some(isYakccEntry)) continue;
+    if (eventHooks.some(isYakccEntry)) {
+      // An earlier version's command (a bare `yakcc ...`, which a shell finds only after a global
+      // install): today's, in place (#1667 12-23 16:10 item 3).
+      const stale = eventHooks.some((e) =>
+        e.hooks.some((x) => x._yakcc === YAKCC_MARKER && x.command !== h.command),
+      );
+      if (stale) {
+        hooks[h.event] = eventHooks.map((e) =>
+          isYakccEntry(e)
+            ? {
+                ...e,
+                hooks: e.hooks.map((x) =>
+                  x._yakcc === YAKCC_MARKER ? { ...x, command: h.command } : x,
+                ),
+              }
+            : e,
+        );
+        added = true;
+      }
+      continue;
+    }
     const entry: HookEntry = {
       ...(h.matcher !== undefined ? { matcher: h.matcher } : {}),
       hooks: [buildYakccHookObject(h.command)],

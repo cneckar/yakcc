@@ -22,6 +22,24 @@ yakcc hooks claude-code install
 Only Claude Code is fully wired today. For other tools, register the MCP server by hand; see
 [INTEGRATION.md](INTEGRATION.md#ide-support).
 
+## `init` says a hook did not run
+
+`init` runs each hook command it wrote once, through your shell, before it reports success, and
+says `Hooks verified` or names the command that failed and why. Your agent runs the hooks the same
+way: one that cannot start is skipped, and yakcc sees none of your requests or edits.
+
+**Check.** The hooks are written as `npx -y @yakcc/cli@<version> hook-…`. Run one by hand in the
+project:
+
+```bash
+npx -y @yakcc/cli --version
+```
+
+**Fix.** `npx` must work in the project, and reach the npm registry the first time a version is
+used, unless the package is installed in the project. Then run `yakcc init` again. A project set up
+with 0.8.0-alpha.0 or earlier has hooks written as a bare `yakcc …`, which run only after a global
+install; `init` from a later version rewrites them.
+
 ## The agent has no `yakcc_*` tools
 
 `init` registers the MCP server in `.mcp.json` as `npx -y @yakcc/cli mcp`.

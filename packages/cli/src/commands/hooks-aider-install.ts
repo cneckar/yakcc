@@ -38,6 +38,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Logger } from "../index.js";
+import { hookCommand } from "../lib/hook-command.js";
 import { RC_FILENAME, addInstalledHook, removeInstalledHook } from "../lib/yakccrc.js";
 
 // ---------------------------------------------------------------------------
@@ -51,7 +52,7 @@ const AIDER_HOOK_MARKER_FILENAME = "yakcc-aider-hook.json";
 const YAKCC_AIDER_MARKER = "yakcc-hook-v1-aider";
 
 /** Subprocess command to be invoked for Aider tool-call interception (future). */
-const HOOK_COMMAND = "yakcc hook-intercept";
+const HOOK_COMMAND = hookCommand("hook-intercept");
 
 // ---------------------------------------------------------------------------
 // Marker helpers

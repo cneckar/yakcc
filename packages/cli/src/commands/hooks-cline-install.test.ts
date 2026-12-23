@@ -16,6 +16,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import pkg from "../../package.json" with { type: "json" };
 import { CollectingLogger } from "../index.js";
 import { hooksClineInstall } from "./hooks-cline-install.js";
 
@@ -69,7 +70,7 @@ describe("hooksClineInstall — install", () => {
   it("marker file contains the hook command", async () => {
     await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
     const marker = readMarker(fakeClineDir);
-    expect(marker?.command).toBe("yakcc hook-intercept");
+    expect(marker?.command).toBe(`npx -y @yakcc/cli@${pkg.version} hook-intercept`);
   });
 
   it("marker file contains installedAt timestamp", async () => {

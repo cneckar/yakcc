@@ -1,14 +1,15 @@
-/**
- * `yakcc hook-prompt` (#1705, DEC-CLI-HOOK-PROMPT-001): the UserPromptSubmit hook prints the
- * module candidates for a request as additionalContext, starts the cache build when there is no
- * cache, and never fails a request.
- */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { FunnelRecorder } from "@yakcc/hooks-base";
 import { afterAll, describe, expect, it } from "vitest";
+/**
+ * `yakcc hook-prompt` (#1705, DEC-CLI-HOOK-PROMPT-001): the UserPromptSubmit hook prints the
+ * module candidates for a request as additionalContext, starts the cache build when there is no
+ * cache, and never fails a request.
+ */
+import pkg from "../../package.json" with { type: "json" };
 import { CollectingLogger } from "../index.js";
 import { hookPrompt, promptCacheFile } from "./hook-prompt.js";
 import { hooksClaudeCodeInstall } from "./hooks-install.js";
@@ -100,7 +101,15 @@ describe("yakcc hook-prompt (#1705)", () => {
     expect(await hooksClaudeCodeInstall(["--target", target], new CollectingLogger())).toBe(0);
     const settings = JSON.parse(readFileSync(join(target, ".claude", "settings.json"), "utf8"));
     expect(settings.hooks.UserPromptSubmit).toEqual([
-      { hooks: [{ type: "command", command: "yakcc hook-prompt", _yakcc: "yakcc-hook-v1" }] },
+      {
+        hooks: [
+          {
+            type: "command",
+            command: `npx -y @yakcc/cli@${pkg.version} hook-prompt`,
+            _yakcc: "yakcc-hook-v1",
+          },
+        ],
+      },
     ]);
     expect(settings.hooks.PreToolUse[0].matcher).toBe("Edit|Write|MultiEdit");
     expect(

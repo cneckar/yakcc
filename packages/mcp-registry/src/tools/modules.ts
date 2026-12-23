@@ -24,9 +24,11 @@
  *   Both tools follow DEC-MCP-ERROR-AS-CONTENT-004: errors come back as content, never thrown.
  */
 
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
+  basename as basenamePath,
   dirname as dirnamePath,
   join as joinPath,
   sep as pathSep,
@@ -72,6 +74,25 @@ import {
   bindingsFromSource,
 } from "./bindings.js";
 import type { MCPContent, ToolModule } from "./types.js";
+
+/**
+ * A path with its symbolic links resolved, for one that may not exist yet: its deepest existing
+ * ancestor resolved, the rest appended as given.
+ */
+export function realPathOf(path: string): string {
+  const rest: string[] = [];
+  let dir = path;
+  for (;;) {
+    try {
+      return joinPath(realpathSync(dir), ...rest);
+    } catch {
+      const up = dirnamePath(dir);
+      if (up === dir) return path;
+      rest.unshift(basenamePath(dir));
+      dir = up;
+    }
+  }
+}
 
 /**
  * An example call of the need: arguments, and the result or that it throws. With postconditions
@@ -2455,8 +2476,10 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
               `the registry stores no files for ${a.id}, so it cannot be written; use full: true`,
             );
           // Written by the tool, so the model does not pay to copy thousands of lines (#1822).
-          const root = (deps.projectRoot ?? (() => process.cwd()))();
-          const target = resolvePath(root, a.into);
+          // Compared as real paths: the working directory comes back resolved (on macOS
+          // /private/var/... for the /var/... a client names), and the file may not exist yet.
+          const root = realPathOf((deps.projectRoot ?? (() => process.cwd()))());
+          const target = realPathOf(resolvePath(root, a.into));
           if (target !== root && !target.startsWith(`${root}${pathSep}`))
             return error("invalid_input", "into must be inside the project");
           const { appendFile, mkdir } = await import("node:fs/promises");

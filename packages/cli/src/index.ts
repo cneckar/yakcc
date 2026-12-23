@@ -74,6 +74,7 @@ import { stale } from "./commands/stale.js";
 import { stats } from "./commands/stats.js";
 import { telemetry } from "./commands/telemetry.js";
 import { uninstall } from "./commands/uninstall.js";
+import { HOOK_CHECK_ENV } from "./lib/hook-command.js";
 
 export * from "@yakcc/contracts";
 // Names that @yakcc/registry exports again: named here, since a name two `export *` lines both
@@ -352,6 +353,14 @@ async function dispatch(
   opts: CliOptions | undefined,
 ): Promise<number> {
   const [command, subcommand, ...rest] = argv;
+
+  // `init` proving a hook command it wrote (HOOK_CHECK_ENV): the shell found and started this
+  // version. Nothing is read, recorded, searched or held.
+  if (
+    (command === "hook-intercept" || command === "hook-prompt" || command === "hook-end") &&
+    process.env[HOOK_CHECK_ENV] === "1"
+  )
+    return 0;
 
   switch (command) {
     case "init": {
