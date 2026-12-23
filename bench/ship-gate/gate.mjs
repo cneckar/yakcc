@@ -3340,6 +3340,60 @@ const STEPS = [
     },
   },
   {
+    id: "roots-function-members",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "`yakcc shave` of a Rollup-built CommonJS package that sets members on its exported function (`crc32.signed = function …`, exported through `getDefaultExportFromCjs`): the function and its members are exported roots, and the function emitted by its catalog id has the members the package gives it",
+    async run() {
+      const dir = join(project, "src-members-fn");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "crcpkg", version: "1.0.0", main: "index.cjs" }),
+      );
+      writeFileSync(
+        join(dir, "index.cjs"),
+        [
+          "'use strict';",
+          "function getDefaultExportFromCjs (x) {",
+          "  return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, 'default') ? x['default'] : x;",
+          "}",
+          "function _crc(n) { return n * 2; }",
+          "function crc() { return _crc.apply(null, arguments) + 1; }",
+          "crc.signed = function () { return _crc.apply(null, arguments); };",
+          "var lib = crc;",
+          "const index = /*@__PURE__*/getDefaultExportFromCjs(lib);",
+          "module.exports = index;",
+          "",
+        ].join("\n"),
+      );
+      const shaved = yakcc(["shave", "src-members-fn", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "crcpkg@1.0.0", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const exported = ["crc", "signed"].filter(
+        (n) => rows.find((r) => r.id === `index.cjs#${n}`)?.exported === true,
+      );
+      const out = join(project, "out-members-fn");
+      const emitted = yakcc(["emit", "crcpkg@1.0.0/index.cjs#crc", "--target", "ts", "-o", out]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.crc(5), m.crc.signed(5));`,
+      ]);
+      return {
+        ok: exported.length === 2 && ran.code === 0 && ran.stdout.trim() === "11 10",
+        detail: `exported roots: ${exported.join(", ") || "none"}; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "roots-source-names",
     part: 2,
     issue: 2348,

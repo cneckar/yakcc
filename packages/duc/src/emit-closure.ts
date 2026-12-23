@@ -840,9 +840,12 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
     }
     let text = body.join("\n").trim();
     if (!exported.has(a.name)) text = text.replace(/^export\s+/m, "");
+    else ownBound.add(a.name);
     bodies.push(text);
   }
-  // An export a module of its own declares (a module root's name): read from it.
+  // An export a module of its own declares (a module root's name): read from it, unless the
+  // closure has the function itself and it exports itself (buffer-crc32's `crc32`, a root that
+  // reads its module's names, which its module also declares).
   for (const n of closure.exports) {
     if (ownBound.has(n)) continue;
     // An ES module root's export (#1882): what its record says it reads, once it has run.
