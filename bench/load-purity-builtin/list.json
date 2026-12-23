@@ -1,0 +1,1087 @@
+{
+  "drawn": "2026-12-23",
+  "how": "npmTopDependents of npm-high-impact@1.14.0 in order; excluding every package in bench/B10-import-replacement/package-lock.json and bench/starter-pack/admitted.json; the latest version's built entry (exports['.'] require/node/default, else main, else index.js) has TypeScript's header Object.defineProperty(exports, \"__esModule\" and names neither _interopRequireDefault nor _interopRequireWildcard",
+  "packages": [
+    {
+      "name": "jest",
+      "version": "30.5.2",
+      "entry": "build/index.js",
+      "rank": 6
+    },
+    {
+      "name": "eslint-plugin-import",
+      "version": "2.32.0",
+      "entry": "lib/index.js",
+      "rank": 12
+    },
+    {
+      "name": "rimraf",
+      "version": "6.1.6",
+      "entry": "dist/commonjs/index.js",
+      "rank": 13
+    },
+    {
+      "name": "@typescript-eslint/parser",
+      "version": "8.77.0",
+      "entry": "dist/index.js",
+      "rank": 24
+    },
+    {
+      "name": "tslib",
+      "version": "2.9.1",
+      "entry": "tslib.js",
+      "rank": 25
+    },
+    {
+      "name": "ts-node",
+      "version": "10.9.2",
+      "entry": "dist/index.js",
+      "rank": 26
+    },
+    {
+      "name": "webpack-cli",
+      "version": "7.3.3",
+      "entry": "lib/index.js",
+      "rank": 28
+    },
+    {
+      "name": "ts-jest",
+      "version": "29.4.15",
+      "entry": "dist/index.js",
+      "rank": 30
+    },
+    {
+      "name": "tslint",
+      "version": "6.1.3",
+      "entry": "lib/index.js",
+      "rank": 44
+    },
+    {
+      "name": "@rollup/plugin-node-resolve",
+      "version": "16.1.0",
+      "entry": "dist/cjs/index.js",
+      "rank": 59
+    },
+    {
+      "name": "@rollup/plugin-commonjs",
+      "version": "29.1.2",
+      "entry": "dist/cjs/index.js",
+      "rank": 67
+    },
+    {
+      "name": "glob",
+      "version": "15.0.10",
+      "entry": "dist/commonjs/index.min.js",
+      "rank": 77
+    },
+    {
+      "name": "@babel/plugin-proposal-class-properties",
+      "version": "7.18.6",
+      "entry": "lib/index.js",
+      "rank": 79
+    },
+    {
+      "name": "@testing-library/react",
+      "version": "16.3.3",
+      "entry": "dist/index.js",
+      "rank": 92
+    },
+    {
+      "name": "rxjs",
+      "version": "7.8.2",
+      "entry": "dist/cjs/index.js",
+      "rank": 97
+    },
+    {
+      "name": "async",
+      "version": "3.2.6",
+      "entry": "dist/async.js",
+      "rank": 118
+    },
+    {
+      "name": "vue-loader",
+      "version": "17.4.2",
+      "entry": "dist/index.js",
+      "rank": 120
+    },
+    {
+      "name": "@testing-library/user-event",
+      "version": "14.6.15",
+      "entry": "dist/cjs/index.js",
+      "rank": 137
+    },
+    {
+      "name": "webpack-merge",
+      "version": "6.0.1",
+      "entry": "dist/index.js",
+      "rank": 138
+    },
+    {
+      "name": "@rollup/plugin-typescript",
+      "version": "12.4.0",
+      "entry": "dist/cjs/index.js",
+      "rank": 140
+    }
+  ],
+  "looked": [
+    {
+      "rank": 1,
+      "name": "typescript",
+      "version": "7.1.2",
+      "entry": "lib/version.cjs",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 2,
+      "name": "eslint",
+      "version": "10.17.0",
+      "entry": "lib/api.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 3,
+      "name": "react",
+      "version": "19.3.1",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 4,
+      "name": "mocha",
+      "version": "12.0.3",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 5,
+      "name": "@types/node",
+      "passed": "used by B10"
+    },
+    {
+      "rank": 6,
+      "name": "jest",
+      "version": "30.5.2",
+      "entry": "build/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 7,
+      "name": "prettier",
+      "version": "3.10.3",
+      "entry": "index.cjs",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 8,
+      "name": "webpack",
+      "version": "5.114.2",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 9,
+      "name": "react-dom",
+      "version": "19.3.1",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 10,
+      "name": "@babel/core",
+      "version": "8.1.9",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 11,
+      "name": "babel-loader",
+      "version": "10.1.1",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 12,
+      "name": "eslint-plugin-import",
+      "version": "2.32.0",
+      "entry": "lib/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 13,
+      "name": "rimraf",
+      "version": "6.1.6",
+      "entry": "dist/commonjs/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 14,
+      "name": "chai",
+      "version": "6.3.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 15,
+      "name": "@types/jest",
+      "version": "30.0.0",
+      "passed": "no built entry ()"
+    },
+    {
+      "rank": 16,
+      "name": "lodash",
+      "passed": "used by B10"
+    },
+    {
+      "rank": 17,
+      "name": "@babel/preset-env",
+      "version": "8.1.5",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 18,
+      "name": "babel-eslint",
+      "version": "10.1.0",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 19,
+      "name": "babel-core",
+      "version": "6.26.3",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 20,
+      "name": "husky",
+      "version": "9.1.7",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 21,
+      "name": "rollup",
+      "version": "5.2.1",
+      "entry": "dist/rollup.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 22,
+      "name": "chalk",
+      "version": "6.0.1",
+      "entry": "source/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 23,
+      "name": "@typescript-eslint/eslint-plugin",
+      "version": "8.77.0",
+      "entry": "dist/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 24,
+      "name": "@typescript-eslint/parser",
+      "version": "8.77.0",
+      "entry": "dist/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 25,
+      "name": "tslib",
+      "version": "2.9.1",
+      "entry": "tslib.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 26,
+      "name": "ts-node",
+      "version": "10.9.2",
+      "entry": "dist/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 27,
+      "name": "eslint-config-prettier",
+      "version": "10.2.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 28,
+      "name": "webpack-cli",
+      "version": "7.3.3",
+      "entry": "lib/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 29,
+      "name": "@types/react",
+      "version": "19.3.4",
+      "passed": "no built entry ()"
+    },
+    {
+      "rank": 30,
+      "name": "ts-jest",
+      "version": "29.4.15",
+      "entry": "dist/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 31,
+      "name": "css-loader",
+      "version": "7.1.5",
+      "entry": "dist/cjs.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 32,
+      "name": "eslint-plugin-react",
+      "version": "7.37.5",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 33,
+      "name": "eslint-plugin-prettier",
+      "version": "5.5.7",
+      "entry": "eslint-plugin-prettier.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 34,
+      "name": "cross-env",
+      "version": "10.1.0",
+      "entry": "dist/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 35,
+      "name": "babel-cli",
+      "version": "6.26.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 36,
+      "name": "axios",
+      "version": "1.23.0",
+      "entry": "dist/node/axios.cjs",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 37,
+      "name": "vue",
+      "version": "3.5.48",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 38,
+      "name": "express",
+      "version": "5.3.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 39,
+      "name": "babel-preset-es2015",
+      "version": "6.24.1",
+      "entry": "lib/index.js",
+      "passed": "entry names a Babel interop helper"
+    },
+    {
+      "rank": 40,
+      "name": "autoprefixer",
+      "version": "10.7.1",
+      "entry": "lib/autoprefixer.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 41,
+      "name": "webpack-dev-server",
+      "version": "6.4.1",
+      "entry": "dist/Server.js",
+      "passed": "entry names a Babel interop helper"
+    },
+    {
+      "rank": 42,
+      "name": "babel-preset-env",
+      "version": "1.7.0",
+      "entry": "lib/index.js",
+      "passed": "entry names a Babel interop helper"
+    },
+    {
+      "rank": 43,
+      "name": "style-loader",
+      "version": "4.0.0",
+      "entry": "dist/cjs.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 44,
+      "name": "tslint",
+      "version": "6.1.3",
+      "entry": "lib/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 45,
+      "name": "@babel/cli",
+      "version": "8.1.8",
+      "passed": "no built entry (index.js)"
+    },
+    {
+      "rank": 46,
+      "name": "lint-staged",
+      "version": "17.7.1",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 47,
+      "name": "gulp",
+      "version": "5.0.1",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 48,
+      "name": "sass-loader",
+      "version": "17.2.0",
+      "entry": "dist/cjs/index.js",
+      "passed": "entry names a Babel interop helper"
+    },
+    {
+      "rank": 49,
+      "name": "node-sass",
+      "version": "9.0.0",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 50,
+      "name": "commander",
+      "version": "15.1.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 51,
+      "name": "fs-extra",
+      "version": "11.4.1",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 52,
+      "name": "sinon",
+      "version": "22.1.0",
+      "entry": "lib/sinon.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 53,
+      "name": "vue-template-compiler",
+      "version": "2.7.16",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 54,
+      "name": "@types/react-dom",
+      "version": "19.3.0",
+      "passed": "no built entry ()"
+    },
+    {
+      "rank": 55,
+      "name": "core-js",
+      "version": "3.52.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 56,
+      "name": "babel-jest",
+      "version": "30.5.2",
+      "entry": "build/index.js",
+      "passed": "entry names a Babel interop helper"
+    },
+    {
+      "rank": 57,
+      "name": "@babel/preset-react",
+      "version": "8.1.5",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 58,
+      "name": "html-webpack-plugin",
+      "version": "5.6.8",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 59,
+      "name": "@rollup/plugin-node-resolve",
+      "version": "16.1.0",
+      "entry": "dist/cjs/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 60,
+      "name": "nyc",
+      "version": "18.0.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 61,
+      "name": "file-loader",
+      "version": "6.2.0",
+      "entry": "dist/cjs.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 62,
+      "name": "eslint-plugin-promise",
+      "version": "7.3.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 63,
+      "name": "prop-types",
+      "version": "15.8.1",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 64,
+      "name": "eslint-plugin-node",
+      "version": "11.1.0",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 65,
+      "name": "request",
+      "version": "2.88.2",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 66,
+      "name": "eslint-plugin-jsx-a11y",
+      "version": "6.10.2",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 67,
+      "name": "@rollup/plugin-commonjs",
+      "version": "29.1.2",
+      "entry": "dist/cjs/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 68,
+      "name": "moment",
+      "version": "2.31.0",
+      "entry": "moment.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 69,
+      "name": "coveralls",
+      "version": "3.1.1",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 70,
+      "name": "npm-run-all",
+      "version": "4.1.5",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 71,
+      "name": "karma",
+      "version": "6.4.4",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 72,
+      "name": "babel-preset-react",
+      "version": "6.24.1",
+      "entry": "lib/index.js",
+      "passed": "entry names a Babel interop helper"
+    },
+    {
+      "rank": 73,
+      "name": "@types/mocha",
+      "version": "10.0.10",
+      "passed": "no built entry ()"
+    },
+    {
+      "rank": 74,
+      "name": "eslint-config-standard",
+      "version": "17.1.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 75,
+      "name": "postcss-loader",
+      "version": "8.2.2",
+      "entry": "dist/cjs.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 76,
+      "name": "eslint-plugin-standard",
+      "version": "5.0.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 77,
+      "name": "glob",
+      "version": "15.0.10",
+      "entry": "dist/commonjs/index.min.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 78,
+      "name": "inquirer",
+      "version": "16.0.2",
+      "entry": "dist/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 79,
+      "name": "@babel/plugin-proposal-class-properties",
+      "version": "7.18.6",
+      "entry": "lib/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 80,
+      "name": "eslint-plugin-vue",
+      "version": "10.14.0",
+      "entry": "dist/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 81,
+      "name": "url-loader",
+      "version": "4.1.1",
+      "entry": "dist/cjs.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 82,
+      "name": "debug",
+      "version": "4.4.3",
+      "entry": "src/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 83,
+      "name": "@babel/runtime",
+      "version": "8.1.8",
+      "passed": "no built entry (index.js)"
+    },
+    {
+      "rank": 84,
+      "name": "ts-loader",
+      "version": "10.0.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 85,
+      "name": "react-scripts",
+      "version": "5.0.1",
+      "passed": "no built entry (index.js)"
+    },
+    {
+      "rank": 86,
+      "name": "rollup-plugin-node-resolve",
+      "version": "5.2.0",
+      "entry": "dist/rollup-plugin-node-resolve.cjs.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 87,
+      "name": "sass",
+      "version": "2.3.0",
+      "entry": "sass.node.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 88,
+      "name": "istanbul",
+      "version": "0.4.5",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 89,
+      "name": "rollup-plugin-terser",
+      "version": "7.0.2",
+      "entry": "rollup-plugin-terser.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 90,
+      "name": "eslint-config-airbnb",
+      "version": "19.0.4",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 91,
+      "name": "rollup-plugin-babel",
+      "version": "4.4.0",
+      "entry": "dist/rollup-plugin-babel.cjs.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 92,
+      "name": "@testing-library/react",
+      "version": "16.3.3",
+      "entry": "dist/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 93,
+      "name": "semver",
+      "passed": "used by B10"
+    },
+    {
+      "rank": 94,
+      "name": "yargs",
+      "version": "18.2.1",
+      "entry": "index.mjs",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 95,
+      "name": "dotenv",
+      "version": "18.0.10",
+      "entry": "dist/index.cjs",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 96,
+      "name": "@babel/plugin-transform-runtime",
+      "version": "8.1.6",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 97,
+      "name": "rxjs",
+      "version": "7.8.2",
+      "entry": "dist/cjs/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 98,
+      "name": "@vue/cli-service",
+      "version": "5.0.9",
+      "entry": "lib/Service.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 99,
+      "name": "uuid",
+      "passed": "used by B10"
+    },
+    {
+      "rank": 100,
+      "name": "eslint-plugin-react-hooks",
+      "version": "7.1.1",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 101,
+      "name": "rollup-plugin-commonjs",
+      "version": "10.1.0",
+      "entry": "dist/rollup-plugin-commonjs.cjs.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 102,
+      "name": "@storybook/react",
+      "version": "11.1.0",
+      "entry": "dist/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 103,
+      "name": "@babel/preset-typescript",
+      "version": "8.1.8",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 104,
+      "name": "karma-chrome-launcher",
+      "version": "3.2.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 105,
+      "name": "@vue/cli-plugin-babel",
+      "version": "5.0.9",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 106,
+      "name": "eslint-config-airbnb-base",
+      "version": "15.0.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 107,
+      "name": "@types/lodash",
+      "version": "4.17.28",
+      "passed": "no built entry ()"
+    },
+    {
+      "rank": 108,
+      "name": "grunt",
+      "version": "1.6.3",
+      "entry": "lib/grunt.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 109,
+      "name": "less",
+      "version": "4.9.1",
+      "entry": "dist/less-node.cjs",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 110,
+      "name": "postcss",
+      "version": "8.5.35",
+      "entry": "lib/postcss.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 111,
+      "name": "nodemon",
+      "version": "3.1.14",
+      "entry": "lib/nodemon.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 112,
+      "name": "rollup-plugin-typescript2",
+      "version": "0.37.0",
+      "entry": "dist/rollup-plugin-typescript2.cjs.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 113,
+      "name": "tape",
+      "version": "5.11.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 114,
+      "name": "@types/chai",
+      "version": "5.2.3",
+      "passed": "no built entry ()"
+    },
+    {
+      "rank": 115,
+      "name": "extract-text-webpack-plugin",
+      "version": "3.0.2",
+      "entry": "dist/cjs.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 116,
+      "name": "@testing-library/jest-dom",
+      "version": "8.0.0",
+      "entry": "dist/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 117,
+      "name": "@storybook/addon-links",
+      "version": "11.1.0",
+      "entry": "dist/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 118,
+      "name": "async",
+      "version": "3.2.6",
+      "entry": "dist/async.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 119,
+      "name": "antd",
+      "version": "6.7.4",
+      "entry": "lib/index.js",
+      "passed": "entry names a Babel interop helper"
+    },
+    {
+      "rank": 120,
+      "name": "vue-loader",
+      "version": "17.4.2",
+      "entry": "dist/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 121,
+      "name": "@vue/cli-plugin-eslint",
+      "version": "5.0.9",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 122,
+      "name": "babel-preset-stage-0",
+      "version": "6.24.1",
+      "entry": "lib/index.js",
+      "passed": "entry names a Babel interop helper"
+    },
+    {
+      "rank": 123,
+      "name": "typedoc",
+      "version": "0.28.20",
+      "entry": "dist/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 124,
+      "name": "semantic-release",
+      "version": "26.0.3",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 125,
+      "name": "babel-plugin-transform-runtime",
+      "version": "6.23.0",
+      "entry": "lib/index.js",
+      "passed": "entry names a Babel interop helper"
+    },
+    {
+      "rank": 126,
+      "name": "classnames",
+      "version": "2.5.1",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 127,
+      "name": "node-fetch",
+      "passed": "used by B10"
+    },
+    {
+      "rank": 128,
+      "name": "mkdirp",
+      "passed": "used by B10"
+    },
+    {
+      "rank": 129,
+      "name": "ava",
+      "version": "8.6.1",
+      "entry": "entrypoints/main.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 130,
+      "name": "ora",
+      "version": "10.0.0",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 131,
+      "name": "minimist",
+      "version": "1.2.8",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 132,
+      "name": "standard",
+      "version": "17.1.2",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 133,
+      "name": "react-test-renderer",
+      "version": "19.3.1",
+      "entry": "index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 134,
+      "name": "@commitlint/config-conventional",
+      "version": "21.3.0",
+      "entry": "lib/index.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 135,
+      "name": "shelljs",
+      "version": "0.10.0",
+      "entry": "shell.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 136,
+      "name": "vue-router",
+      "version": "5.7.6",
+      "entry": "index.cjs",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 137,
+      "name": "@testing-library/user-event",
+      "version": "14.6.15",
+      "entry": "dist/cjs/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 138,
+      "name": "webpack-merge",
+      "version": "6.0.1",
+      "entry": "dist/index.js",
+      "taken": "typescript header"
+    },
+    {
+      "rank": 139,
+      "name": "jsdom",
+      "version": "31.3.0",
+      "entry": "lib/api.js",
+      "passed": "entry has no TypeScript CommonJS header"
+    },
+    {
+      "rank": 140,
+      "name": "@rollup/plugin-typescript",
+      "version": "12.4.0",
+      "entry": "dist/cjs/index.js",
+      "taken": "typescript header"
+    }
+  ]
+}

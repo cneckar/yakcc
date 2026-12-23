@@ -9,7 +9,9 @@
 //   names        no `$`-prefixed parameter; `$`-prefixed locals at most 10% of the file's locals
 //   structure    no empty block, no `(0 as any, …)`, no parenthesised bare literal, no `new
 //                RegExp` of literal strings, no `else { if … }` where a chain is `else if`
-//   scaffolding  no module-replay wrapper (`module_<hash>`), no issue number in the text
+//   scaffolding  no module-replay wrapper (`module_<hash>`), no issue number in the text, and in a
+//                pure root's file (its header's `// pure:` line) no `require(` call (the steward's
+//                23:35 UTC 12-22 on #1667)
 //   size         emitted code lines at most 1.5× the source lines of the same closure, median over
 //                the pack; the ten worst listed
 //
@@ -44,6 +46,7 @@ export const BARS = {
   elseIf: 0,
   wrappers: 0, // files with a module-replay wrapper
   issueNumbers: 0,
+  requiresInPure: 0, // `require(` calls in the files of pure roots
   sizeMedian: 1.5,
 };
 
@@ -97,7 +100,7 @@ const norm = (s) => s.replace(/\s+/g, " ").trim();
 export function measure(ts, text, name, signature) {
   const sf = ts.createSourceFile("closure.ts", text, ts.ScriptTarget.ES2022, true);
   const m = {
-    surface: "not a function declaration",
+    surface: "not a function",
     params: 0,
     dollarParams: 0,
     locals: 0,
@@ -109,6 +112,8 @@ export function measure(ts, text, name, signature) {
     elseIf: 0,
     wrapper: false,
     issueNumbers: 0,
+    requires: 0,
+    pure: /^\/\/ pure: /m.test(text),
     lines: codeLines(text),
   };
   const isLiteral = (e) =>
@@ -158,8 +163,27 @@ export function measure(ts, text, name, signature) {
     ) {
       m.elseIf++;
     }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "require"
+    )
+      m.requires++;
     if (ts.isFunctionDeclaration(node) && node.name?.text === name && exported === undefined)
       exported = node;
+    // Or a const of a function (`const pad = (s: string, n: number): string => ..`), which the
+    // steward's 18:35 ruling allows where the graph is the same.
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === name &&
+      exported === undefined &&
+      ts.isVariableStatement(node.parent?.parent) &&
+      ts.isSourceFile(node.parent.parent.parent) &&
+      node.initializer !== undefined &&
+      (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
+    )
+      exported = node.initializer;
     ts.forEachChild(node, visit);
   };
   visit(sf);
@@ -197,15 +221,15 @@ export function measure(ts, text, name, signature) {
 /**
  * The source lines of a root's closure, from the closure emit collects: for each module it keeps,
  * the source declarations of the names its kept parts declare (the shallowest declaration of each
- * name in the module's file). Parts that declare nothing are module glue, not counted as source.
+ * name in the module's file). Parts that declare nothing are module glue, not counted as source. A
+ * function atom with no module (a root the shave stores as its function alone) is its declaration
+ * by name in the root's file, `rootModule`; where the file declares no such name, the closure's
+ * source is not known.
  */
-function sourceLines(ts, closure, fileOf) {
+function sourceLines(ts, closure, fileOf, rootModule) {
   let lines = 0;
   const parsed = new Map();
-  for (const atom of closure.atoms) {
-    if (atom.module === undefined || atom.parts === undefined) continue;
-    const path = fileOf(atom.module.id);
-    if (path === undefined) return undefined;
+  const fileText = (path) => {
     if (!parsed.has(path)) {
       const text = readFileSync(path, "utf8");
       const sf = ts.createSourceFile(path, text, ts.ScriptTarget.ES2022, true);
@@ -228,13 +252,29 @@ function sourceLines(ts, closure, fileOf) {
       walk(sf, 0);
       parsed.set(path, { text, sf, decl, counted: new Set() });
     }
-    const f = parsed.get(path);
+    return parsed.get(path);
+  };
+  const count = (f, d) => {
+    if (f.counted.has(d.st)) return;
+    f.counted.add(d.st);
+    lines += codeLines(f.text.slice(d.st.getStart(f.sf), d.st.getEnd()));
+  };
+  for (const atom of closure.atoms) {
+    if (atom.module === undefined) {
+      const path = fileOf(rootModule);
+      const d = path === undefined ? undefined : fileText(path).decl.get(atom.name);
+      if (d === undefined) return undefined;
+      count(fileText(path), d);
+      continue;
+    }
+    if (atom.parts === undefined) continue;
+    const path = fileOf(atom.module.id);
+    if (path === undefined) return undefined;
+    const f = fileText(path);
     for (const part of atom.parts)
       for (const name of part.declares ?? []) {
         const d = f.decl.get(name);
-        if (d === undefined || f.counted.has(d.st)) continue;
-        f.counted.add(d.st);
-        lines += codeLines(f.text.slice(d.st.getStart(f.sf), d.st.getEnd()));
+        if (d !== undefined) count(f, d);
       }
   }
   return lines;
@@ -274,6 +314,9 @@ export function summarize(rows) {
     elseIf: sum("elseIf"),
     wrappers: rows.filter((r) => r.wrapper).length,
     issueNumbers: sum("issueNumbers"),
+    requires: sum("requires"),
+    requiresInPure: rows.filter((r) => r.pure).reduce((n, r) => n + (r.requires ?? 0), 0),
+    filesWithRequire: rows.filter((r) => (r.requires ?? 0) > 0).length,
     lines: sum("lines"),
     sourceLines: sum("sourceLines"),
     sizeMedian: Number(median(ratios).toFixed(2)),
@@ -297,7 +340,10 @@ export function summarize(rows) {
       t.parenLiterals <= BARS.parenLiterals &&
       t.regexpCalls <= BARS.regexpCalls &&
       t.elseIf <= BARS.elseIf,
-    scaffolding: t.wrappers <= BARS.wrappers && t.issueNumbers <= BARS.issueNumbers,
+    scaffolding:
+      t.wrappers <= BARS.wrappers &&
+      t.issueNumbers <= BARS.issueNumbers &&
+      t.requiresInPure <= BARS.requiresInPure,
     size: t.sizeMedian <= BARS.sizeMedian,
   };
   return t;
@@ -375,6 +421,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         ts,
         await collectClosure(reg, [await resolveGraphRoot(reg, a.root)]),
         fileOf,
+        `${a.package}/${id.slice(0, id.lastIndexOf("#"))}`,
       );
     rows.push({ root: a.root, ...m, sourceLines: lines ?? null });
   }

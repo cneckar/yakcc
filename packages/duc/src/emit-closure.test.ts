@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { canRun, decode, encode, has } from "./__fixtures__/native-harness.js";
+import { graphIdentity } from "./canonical.js";
 import { linkReferences } from "./closure.js";
 import {
   CLOSURE_BACKENDS,
@@ -20,6 +21,7 @@ import {
   type GraphClosure,
   cValueLeavesFor,
   emitClosure,
+  inertModule,
   inlined,
 } from "./emit-closure.js";
 import { emitJvm, jdkAvailable, runJvm } from "./emit-jvm.js";
@@ -493,5 +495,119 @@ int main(void) {
         "ts",
       ).length,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe("emitClosure ts: a root its module declares takes its contract's names (#2348)", () => {
+  it("writes the function declaration with the root's parameter names, and lifts the same", async () => {
+    const fn =
+      "function strip(s) { const i = s.indexOf('+'); return i < 0 ? s : s.slice(0, i) + T; }";
+    const parts = [
+      { kind: "statement" as const, declares: ["T"], graph: liftAtom("const T = '!';") },
+      { kind: "function" as const, declares: ["strip"], graph: liftAtom(fn) },
+    ];
+    const closure: GraphClosure = {
+      atoms: [
+        {
+          name: "module_000000000001",
+          graph: parts[1].graph,
+          module: { id: "pkg@1.0.0/index.js", requires: {} },
+          parts,
+        },
+        {
+          name: "strip",
+          graph: liftAtom(fn),
+          signature: { inputs: ["unknown"], output: "unknown", names: ["local"] },
+          binding: { module: "module_000000000001", name: "strip" },
+        },
+      ],
+      exports: ["strip"],
+    };
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    expect(text).toMatch(/^function strip\(local: unknown\): unknown \{$/m);
+    const body = /^function strip\([\s\S]*?^}$/m.exec(text)?.[0] as string;
+    expect(graphIdentity(liftAtom(body))).toBe(graphIdentity(liftAtom(fn)));
+    const file = join(work, "bound-names.ts");
+    writeFileSync(file, text);
+    const m = (await import(pathToFileURL(file).href)) as { strip: (s: string) => string };
+    expect([m.strip("a+b"), m.strip("ab")]).toEqual(["a!", "ab"]);
+  });
+});
+
+describe("emitClosure ts: a statement binding a function is written as that binding (#2348)", () => {
+  it("writes `const pad = (..) => ..` with the root's names, not a key-named function, and lifts the same", async () => {
+    const statement = "void 0;\nconst pad = (s, n) => s.padStart(n, '.');\nexport { pad };";
+    const parts = [{ kind: "statement" as const, declares: ["pad"], graph: liftAtom(statement) }];
+    const closure: GraphClosure = {
+      atoms: [
+        {
+          name: "module_000000000002",
+          graph: parts[0].graph,
+          module: { id: "pkg@1.0.0/pad.js", requires: {} },
+          parts,
+        },
+        {
+          name: "pad",
+          graph: liftAtom("const pad = (s, n) => s.padStart(n, '.');"),
+          signature: {
+            inputs: ["unknown", "unknown"],
+            output: "unknown",
+            names: ["text", "width"],
+          },
+          binding: { module: "module_000000000002", name: "pad" },
+        },
+      ],
+      exports: ["pad"],
+    };
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    expect(text).not.toContain('["pad"]');
+    expect(text).toMatch(/^const pad = \(text: unknown, width: unknown\): unknown => \{$/m);
+    const own = /^void 0;\nconst pad = [\s\S]*?^};$/m.exec(text)?.[0] as string;
+    expect(graphIdentity(liftAtom(`${own}\nexport { pad };`)), text).toBe(
+      graphIdentity(parts[0].graph),
+    );
+    const file = join(work, "bound-statement.ts");
+    writeFileSync(file, text);
+    const m = (await import(pathToFileURL(file).href)) as {
+      pad: (s: string, n: number) => string;
+    };
+    expect(m.pad("ab", 4)).toBe("..ab");
+  });
+});
+
+describe("a module that only makes its own values runs as the file loads (#2348)", () => {
+  // pretty-bytes's constants, read only by its function: run where the file starts instead of at
+  // the function's first read, nothing can tell, so the file is written flat.
+  const mod = (...statements: [string, string][]) => ({
+    name: "m",
+    graph: liftAtom(""),
+    module: { id: "m", requires: {} },
+    parts: statements.map(([name, source]) => ({
+      kind: "statement" as const,
+      declares: [name],
+      graph: liftAtom(source),
+    })),
+  });
+  it("literals, arrays, objects, a negated literal, its own names and a regular expression", () => {
+    expect(
+      inertModule(
+        mod(
+          ["A", 'const A = ["B", "kB"];'],
+          ["B", 'const B = ["b", "kbit"];'],
+          ["S", "const S = [A, B];"],
+          ["O", "const O = { a: 1, s: S };"],
+          ["N", "const N = -1;"],
+          ["R", 'const R = new RegExp("^\\\\d+$", "i");'],
+        ),
+      ),
+    ).toBe(true);
+  });
+  it("not one that reads the clock, calls, writes a member, or makes a pattern that throws", () => {
+    expect(inertModule(mod(["T", "const T = Date.now();"]))).toBe(false);
+    expect(inertModule(mod(["L", "const L = [].concat([1]);"]))).toBe(false);
+    expect(inertModule(mod(["O", "const O = {};"], ["k", "O.k = 2;"]))).toBe(false);
+    expect(inertModule(mod(["R", 'const R = new RegExp("(");']))).toBe(false);
+    expect(inertModule(mod(["X", "const X = Y;"]))).toBe(false);
+    expect(inertModule(mod(["N", "const N = -x;"]))).toBe(false);
   });
 });

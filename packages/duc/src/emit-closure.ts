@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import { ECMASCRIPT, NODE, primitiveReport } from "./base-set.js";
+import { graphIdentity } from "./canonical.js";
 import { emitGo } from "./emit-go.js";
 import { emitJvm } from "./emit-jvm.js";
 import { type NativeModule, emitNativeModules } from "./emit-llvm-boxed.js";
@@ -30,6 +31,7 @@ import {
 } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
 import { GO_PRELUDE } from "./go-prelude.js";
+import { declaredTypeScript } from "./infer-types.js";
 import { isLeafFunction } from "./leaves.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
 import { needsLibcStartup, staticKeys, undefinedStatics, withStatics } from "./native-statics.js";
@@ -37,7 +39,7 @@ import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
 import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef, createCMemory } from "./raise-c.js";
 import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
-import type { DucGraph } from "./types.js";
+import type { DucGraph, ValueId } from "./types.js";
 
 /**
  * One atom of a closure: its graph, and the name the closure's atoms reference it by. An atom is a
@@ -50,6 +52,11 @@ export interface ClosureAtom {
   readonly graph: DucGraph;
   /** Its contract's types, when the closure knows them (the roots' boundary). */
   readonly signature?: EmitSignature;
+  /**
+   * The source's names for its values, its inner functions' included, by the emitter's own names:
+   * its contract's `names` (#2348, ruling 3 of 12-23). Names are not identity.
+   */
+  readonly names?: Readonly<Record<string, string>>;
   /** Where it came from, when it came from a registry. */
   readonly specHash?: string;
   readonly graphRoot?: string;
@@ -124,6 +131,17 @@ export interface ModulePart {
   readonly kind: "function" | "statement";
   readonly declares: readonly string[];
   readonly graph: DucGraph;
+  /** The source's names for its values, by the emitter's own: its contract's `names` (#2348). */
+  readonly names?: Readonly<Record<string, string>>;
+}
+
+/** A signature with the source's names for values added (#2348). */
+function withNames(
+  signature: EmitSignature | undefined,
+  names: Readonly<Record<string, string>> | undefined,
+): EmitSignature | undefined {
+  if (names === undefined) return signature;
+  return { ...(signature ?? { inputs: [] }), values: names };
 }
 
 /** An atom's graphs: its own, or its parts' (a module stored as its statements, #1958). */
@@ -725,8 +743,8 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
     const requires = hoist && a.module !== undefined ? requireText(a.module.requires) : undefined;
     const code = refusing("ts", a.name, () =>
       a.parts !== undefined
-        ? partsText(a.parts, requires, tag ? a.name : undefined)
-        : emitTypeScript(a.graph, a.signature, {
+        ? partsText(a.parts, requires, tag ? a.name : undefined, boundSignatures(closure, a.name))
+        : emitTypeScript(a.graph, withNames(a.signature, a.names), {
             name: a.name,
             tryStatements: true,
             ...(reads !== undefined ? { reads } : {}),
@@ -773,6 +791,7 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
           ].join("\n");
           blocks.set(a.name, {
             text,
+            inert: inertModule(a),
             free: new Set(
               graphsOf(a)
                 .flatMap((g) => [...freeNamesOf(g), ...writtenFreeNames(g)])
@@ -955,6 +974,8 @@ function partsText(
   requires?: (specifier: string, topLevel: boolean) => RequireWritten,
   /** A probe's emit: each part's functions tagged `<tag>#<part>:<path>`, a function part `<tag>#<part>:`. */
   tag?: string,
+  /** The contracts' signatures of the closure's definitions this module binds, by name. */
+  signatures?: ReadonlyMap<string, EmitSignature>,
 ): string {
   const bound = new Set<string>();
   const imports: string[] = [];
@@ -967,19 +988,30 @@ function partsText(
     const tagged = tag !== undefined ? { tag: `${tag}#${i}` } : {};
     const code =
       p.kind === "function"
-        ? emitTypeScript(p.graph, undefined, {
+        ? emitTypeScript(p.graph, withNames(signatures?.get(p.declares[0] as string), p.names), {
             name: p.declares[0] as string,
             tryStatements: true,
             ...(requires !== undefined ? { requires } : {}),
             ...tagged,
           })
-        : emitTypeScript(p.graph, undefined, {
+        : emitTypeScript(p.graph, withNames(undefined, p.names), {
             tryStatements: true,
             ...(requires !== undefined ? { requires } : {}),
             ...tagged,
           });
     const lines: string[] = [];
-    for (const line of code.split("\n"))
+    const written =
+      p.kind === "statement" && tag === undefined
+        ? boundFunctionStatement(
+            code,
+            p.graph,
+            parts.some(
+              (q) => q !== p && writtenFreeNames(q.graph).some((n) => p.declares.includes(n)),
+            ),
+            p.declares.length === 1 ? signatures?.get(p.declares[0] as string) : undefined,
+          )
+        : code;
+    for (const line of written.split("\n"))
       if (/^import\s/.test(line)) {
         if (!imports.includes(line)) imports.push(line);
       } else lines.push(line);
@@ -991,6 +1023,188 @@ function partsText(
       );
   }
   return [...imports, ...body].join("\n");
+}
+
+/**
+ * A statement that binds a name to a function, written as that binding (#2348): `let X; { const
+ * $v1 = void 0; X = ({ "X": (a) => .. })["X"]; }` is `void 0;` then `const X = (a) => ..;`, the
+ * function named by the binding as by the key. The block's other values, read nowhere, are written
+ * as expression statements; `let` where another of the module's statements writes the name. Kept
+ * only where the text lifts to the graph the statement as emitted does; otherwise as emitted.
+ */
+function boundFunctionStatement(
+  code: string,
+  graph: DucGraph,
+  reassigned: boolean,
+  signature?: EmitSignature,
+): string {
+  const sf = ts.createSourceFile("part.ts", code, ts.ScriptTarget.Latest, true);
+  const [decl, block, ...rest] = sf.statements;
+  if (
+    decl === undefined ||
+    !ts.isVariableStatement(decl) ||
+    decl.declarationList.declarations.length !== 1 ||
+    block === undefined ||
+    !ts.isBlock(block) ||
+    !rest.every((st) => ts.isExportDeclaration(st))
+  )
+    return code;
+  const [binding] = decl.declarationList.declarations;
+  if (binding === undefined || binding.initializer !== undefined || !ts.isIdentifier(binding.name))
+    return code;
+  const name = binding.name.text;
+  const body = [...block.statements];
+  const last = body.pop();
+  if (
+    last === undefined ||
+    !ts.isExpressionStatement(last) ||
+    !ts.isBinaryExpression(last.expression) ||
+    last.expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
+    !ts.isIdentifier(last.expression.left) ||
+    last.expression.left.text !== name
+  )
+    return code;
+  // The value: the key-named function itself, or a const of the block holding it.
+  const uses = (n: string): number =>
+    (code.match(new RegExp(`(?<![\\w$])${n.replace(/\$/g, "\\$")}(?![\\w$])`, "g")) ?? []).length;
+  let value: ts.Expression = last.expression.right;
+  // The value: the key-named function itself, or the one const of the block holding it.
+  let holder: ts.Statement | undefined;
+  if (ts.isIdentifier(value)) {
+    const held = value.text;
+    holder = body.find(
+      (st) =>
+        ts.isVariableStatement(st) &&
+        st.declarationList.declarations.length === 1 &&
+        ts.isIdentifier(st.declarationList.declarations[0]?.name as ts.Node) &&
+        (st.declarationList.declarations[0]?.name as ts.Identifier).text === held,
+    );
+    const init = (holder as ts.VariableStatement | undefined)?.declarationList.declarations[0]
+      ?.initializer;
+    if (init === undefined || uses(held) !== 2) return code;
+    value = init;
+  }
+  // `({ "X": <function> })["X"]`
+  if (!ts.isElementAccessExpression(value) || !ts.isParenthesizedExpression(value.expression))
+    return code;
+  const object = value.expression.expression;
+  const key = value.argumentExpression;
+  const [entry, ...more] = ts.isObjectLiteralExpression(object) ? object.properties : [];
+  if (
+    entry === undefined ||
+    more.length > 0 ||
+    !ts.isStringLiteral(key) ||
+    key.text !== name ||
+    !ts.isPropertyAssignment(entry) ||
+    !ts.isStringLiteral(entry.name) ||
+    entry.name.text !== name ||
+    !(ts.isArrowFunction(entry.initializer) || ts.isFunctionExpression(entry.initializer)) ||
+    (ts.isFunctionExpression(entry.initializer) && entry.initializer.name !== undefined)
+  )
+    return code;
+  const fn = signed(entry.initializer, sf, signature).replace(/\n {2}/g, "\n");
+  const own = `${reassigned ? "let" : "const"} ${name} = ${fn};`;
+  // The block's other values, read nowhere, are statements of their own, in the block's order.
+  const statements: string[] = [];
+  for (const st of body) {
+    if (st === holder) {
+      statements.push(own);
+      continue;
+    }
+    const d = ts.isVariableStatement(st) ? st.declarationList.declarations : undefined;
+    const only = d?.length === 1 ? d[0] : undefined;
+    if (
+      only === undefined ||
+      !ts.isIdentifier(only.name) ||
+      only.initializer === undefined ||
+      uses(only.name.text) !== 1
+    )
+      return code;
+    const text = only.initializer.getText(sf);
+    statements.push(
+      /^(?:\{|function\b|class\b|let\s*\[|async\s+function\b)/.test(text)
+        ? `(${text});`
+        : `${text};`,
+    );
+  }
+  if (holder === undefined) statements.push(own);
+  const candidate = [...statements, ...rest.map((st) => st.getText(sf))].join("\n");
+  // The same graph as the statement's, or as the text it replaces where that lifts to another (a
+  // graph the shave typed, which no untyped text lifts to).
+  try {
+    const id = graphIdentity(liftAtom(candidate));
+    return id === graphIdentity(graph) || id === graphIdentity(liftAtom(code))
+      ? `${candidate}\n`
+      : code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * A function's text with its contract's parameter names and types (#2348), where it has one, as a
+ * function declaration bound to the name is written: each parameter a plain name, the contract's a
+ * name the function does not already read. Otherwise its text as it is.
+ */
+function signed(
+  fn: ts.ArrowFunction | ts.FunctionExpression,
+  sf: ts.SourceFile,
+  signature: EmitSignature | undefined,
+): string {
+  const text = fn.getText(sf);
+  if (
+    signature === undefined ||
+    (fn.modifiers ?? []).length > 0 ||
+    (ts.isFunctionExpression(fn) && fn.asteriskToken !== undefined) ||
+    fn.parameters.length !== signature.inputs.length ||
+    fn.typeParameters !== undefined
+  )
+    return text;
+  const word = (n: string): RegExp =>
+    new RegExp(`(?<![\\w$])${n.replace(/\$/g, "\\$")}(?![\\w$])`, "g");
+  let body = fn.body.getText(sf);
+  const params: string[] = [];
+  for (const [i, p] of fn.parameters.entries()) {
+    if (!ts.isIdentifier(p.name) || p.initializer !== undefined || p.dotDotDotToken !== undefined)
+      return text;
+    const own = p.name.text;
+    const name = signature.names?.[i];
+    const renamed =
+      name !== undefined && name !== own && bindable(name) && !word(name).test(text) ? name : own;
+    if (renamed !== own) body = body.replace(word(own), renamed);
+    const t = signature.inputs[i] as string;
+    params.push(`${renamed}: ${declaredTypeScript(t)}`);
+  }
+  const result = signature.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
+  return ts.isArrowFunction(fn)
+    ? `(${params.join(", ")})${result} => ${body}`
+    : `function (${params.join(", ")})${result} ${body}`;
+}
+
+/** A name a parameter can be written with. */
+const bindable = (name: string): boolean =>
+  /^[A-Za-z_$][\w$]*$/.test(name) && !/^\$/.test(name) && !RESERVED_WORDS.has(name);
+
+const RESERVED_WORDS = new Set(
+  (
+    "break case catch class const continue debugger default delete do else enum export extends " +
+    "false finally for function if import in instanceof new null return super switch this throw " +
+    "true try typeof var void while with yield let static implements interface package private " +
+    "protected public await arguments eval undefined NaN Infinity"
+  ).split(" "),
+);
+
+/**
+ * The signatures of the closure's definitions a module binds (#2348), by the name it binds: its
+ * function declaration is written with its contract's parameter names and types, as the definition
+ * is where it is emitted on its own. Names do not feed the graph: the text lifts to the same one.
+ */
+function boundSignatures(closure: GraphClosure, module: string): Map<string, EmitSignature> {
+  const out = new Map<string, EmitSignature>();
+  for (const a of closure.atoms)
+    if (a.binding?.module === module && a.signature !== undefined)
+      out.set(a.binding.name, a.signature);
+  return out;
 }
 
 /**
@@ -1182,6 +1396,65 @@ const READ = "__yk_read_";
 interface HoistedModule {
   readonly text: string;
   readonly free: ReadonlySet<string>;
+  /** Running it does nothing but make its own values (`inert`): it may run as the file loads. */
+  readonly inert?: boolean;
+}
+
+/**
+ * Whether running a module stored as its statements does nothing a later run would not (#2348):
+ * each statement declares a function, or makes values of literals, array and object literals, a
+ * negated literal, the module's own names and `new RegExp` of literal strings that compile. Such a
+ * module run as the file loads, rather than where a function first reads it, cannot be told apart:
+ * it reads nothing that could change before, and nothing can throw.
+ */
+export function inertModule(a: ClosureAtom): boolean {
+  if (a.parts === undefined) return false;
+  const own = new Set(a.parts.flatMap((p) => p.declares));
+  return a.parts.every((p) => {
+    if (p.kind === "function") return true;
+    const at = new Map(p.graph.nodes.flatMap((n) => n.outputs.map((v) => [v, n] as const)));
+    const literal = (v: ValueId): string | undefined => {
+      const n = at.get(v);
+      if (n?.kind !== "literal-source" || n.label === undefined) return undefined;
+      try {
+        const x: unknown = JSON.parse(n.label);
+        return typeof x === "string" ? x : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    return p.graph.nodes.every((n) => {
+      if (n.kind === "literal-source") return true;
+      if (n.kind === "diamond-source") {
+        const symbol = n.diamond?.symbol;
+        if (symbol !== undefined && own.has(symbol)) return true;
+        // `RegExp`, only as the constructor of a regular expression of literals (below).
+        return (
+          symbol === "RegExp" &&
+          p.graph.nodes.every(
+            (m) => !m.inputs.includes(n.outputs[0] as ValueId) || m.label === "NewExpression",
+          )
+        );
+      }
+      if (n.kind !== "op" || n.label === undefined) return false;
+      if (n.label === "ArrayLiteral") return true;
+      if (n.label === "js.neg" || n.label === "f64.neg")
+        return at.get(n.inputs[0] as ValueId)?.kind === "literal-source";
+      if (n.label.startsWith("object:") || n.label.startsWith("declares:")) return true;
+      if (n.label !== "NewExpression") return false;
+      const [callee, ...args] = n.inputs;
+      if (at.get(callee as ValueId)?.diamond?.symbol !== "RegExp") return false;
+      const strings = args.map((v) => literal(v));
+      if (strings.length === 0 || strings.length > 2 || strings.some((x) => x === undefined))
+        return false;
+      try {
+        new RegExp(strings[0] as string, strings[1]);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  });
 }
 
 /**
@@ -1399,14 +1672,27 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, f
       return `__yk_run_${m}()`;
     });
   // Flat (#2348): a module a function reads is read by name only once it has run as the file loads.
+  // One that does nothing but make its own values (`inert`) runs as the file loads, first.
+  const atLoad: string[] = [];
   const flatReads = (text: string): string => {
-    for (const [, m] of text.matchAll(/__yk_read_([\w$]+)/g))
-      if (!placed.includes(m as string))
-        throw new ClosureEmitError("ts", `${m} runs where a function first reads it`);
+    for (const [, m] of text.matchAll(/__yk_read_([\w$]+)/g)) {
+      const name = m as string;
+      if (placed.includes(name)) continue;
+      const block = blocks.get(name);
+      // Its statements read only its own names and `RegExp` (`inert`); its functions read what
+      // they read when they are called, as they would have.
+      if (block?.inert !== true)
+        throw new ClosureEmitError("ts", `${name} runs where a function first reads it`);
+      placed.push(name);
+      owner.set(name, "");
+      declared.set(name, declaredIn(block.text));
+      atLoad.push(block.text);
+    }
     return byName(text, READ);
   };
   for (let i = 0; i < bodies.length; i++) bodies[i] = expand(bodies[i] as string, [], "");
   for (let i = 0; i < bodies.length; i++) bodies[i] = reads(bodies[i] as string, "");
+  if (atLoad.length > 0) bodies.unshift(...atLoad);
   if (flat) {
     if (lazy.length > 0)
       throw new ClosureEmitError("ts", `${lazy[0]} runs where a function first reads it`);

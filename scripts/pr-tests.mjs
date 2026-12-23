@@ -134,6 +134,11 @@ export const WATCHES = [
   },
   // The benchmarks' shared bootstrap generator (#2347, 12-23): its uniformity test.
   { files: /^scripts\/rng(\.test\.mjs|\.cjs)$/, tests: ["scripts/rng.test.mjs"] },
+  // The starter pack's differential stage and its test of the test (#2348, 12-23).
+  {
+    files: /^bench\/starter-pack\/(differential(\.test)?\.mjs|fixtures\/differential\/)/,
+    tests: ["bench/starter-pack/differential.test.mjs"],
+  },
   // This selection itself (#2131).
   { files: /^scripts\/pr-tests(\.test)?\.mjs$/, tests: ["scripts/pr-tests.test.mjs"] },
   // The CI Node pin and the vendored Node it must equal (#1667, 12-22).
@@ -149,9 +154,13 @@ export const WATCHES = [
   },
 ];
 const isTest = (f) => /\.test\.(ts|mts|mjs|js)$/.test(f);
-/** The package a file is in (`packages/<name>`); `scripts` for the repository's own scripts. */
+/**
+ * The package a file is in (`packages/<name>`); `scripts` for the repository's own scripts and the
+ * starter pack's, which are tested with node:test from the root.
+ */
 export const pkgOf = (f) =>
-  f.match(/^packages\/[^/]+/)?.[0] ?? (/^scripts\//.test(f) ? "scripts" : undefined);
+  f.match(/^packages\/[^/]+/)?.[0] ??
+  (/^(scripts|bench\/starter-pack)\//.test(f) ? "scripts" : undefined);
 
 /**
  * The tests that prove a change: by package, each test file with why it was selected. `changed`

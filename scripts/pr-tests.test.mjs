@@ -82,6 +82,16 @@ test("a change to the selection runs its own tests, with node:test", () => {
   assert.equal(pkgOf("scripts/pr-tests.test.mjs"), "scripts");
 });
 
+test("the starter pack's differential runs its test of the test (#2348)", () => {
+  const t = "bench/starter-pack/differential.test.mjs";
+  const { selected } = selectTests(new Set(["bench/starter-pack/differential.mjs"]), {
+    testsOf: () => [],
+    exists: (f) => f === t,
+  });
+  assert.deepEqual([...(selected.get("scripts") ?? [])], [t]);
+  assert.equal(pkgOf(t), "scripts");
+});
+
 test("by name: a source file's tests, and tests named in the PR", () => {
   assert.ok(
     select(["packages/duc/src/operations.ts"]).includes("packages/duc/src/operations.test.ts"),
