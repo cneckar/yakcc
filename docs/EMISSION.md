@@ -292,7 +292,7 @@ What works today:
   `_interopRequireDefault` on a module whose exports can have no accessor, `new Set` and
   `Object.keys` on literals, and `var o = exports.o = <pure>`, the four rules a held-out census
   kept. On 20 npm packages B10 does not use, they make 88 of 778 required modules droppable, against
-  53 without (`bench/load-purity-census`, #2128). The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
+  53 without (`bench/load-purity-census`, #2128). Two more units were tested the same way and not added: a class extending an error constructor, and `Object.prototype.<method>` read whole (`bench/load-purity-builtin`, 2026-12-23; the first fired in 2 of 20 packages, but neither package's emit check could run). The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
   writes them in its loader, a function statement as its declaration; native gives them to the
   module as a program's statements. A name a kept statement reads that no statement of the module
   binds is a hole, and two kept statements binding one name are refused. A root that a split module's statement binds (`let nanoid = (…) => …`) is read from its module, since its function may read and assign the other statements' bindings (nanoid's `fillPool` assigning `pool`, #2128). One statement can be several modules' (bcryptjs's `var bcrypt = {}` is in three of its files, one atom): an atom reading it reads the one in its own module by the root catalog (a specialized root's module is its general root's, #2022), else in a module the closure has, and an ambiguous one is refused. An atom outside the module reading a name a `require` binds there reads what the required module gives (its member keys, or all of it), as a statement of the module would. A root that is a module's anonymous export (`module.exports = function …`) is exported under the catalog's name as the module's exports, and a link to one reads them. Native as a module with its own
@@ -334,9 +334,12 @@ What works today:
   object, no `module` or `exports`, and a name it gives out read by that name; an ES module's
   imports are reads by name (`const t3 = triple;`). The blocks are kept, refused-not-guessed, when
   any module of the closure reads its CommonJS `module`, `exports` or `require` (TypeScript's
-  CommonJS output does), runs only when a function first reads it, holds a name in a cell (one a
+  CommonJS output does), runs only when a function first reads it (unless running it only makes
+  its own values: literals, array and object literals, a negated literal, its own names, functions
+  and `new RegExp` of literal strings that compile; such a module runs where the file starts, since
+  nothing can tell it ran earlier), holds a name in a cell (one a
   function writes after it is exported), or declares a name another module or atom of the file
-  declares or reads free. The flat text lifts to the same graph. A lifted `try` is written there as a `try`
+  declares or reads free. The flat text lifts to the same graph. A root its module declares is written with its contract's parameter names and types, as it is when emitted on its own (#2348); names do not feed the graph. The source's names for its other values, its inner functions' parameters and locals included, are written where the closure gives them (`names` on an atom or a module's statement, its contract's `names`, keyed by the emitter's own names): each only where it is a plain identifier, not reserved, no name the function reads free, the file declares or a function is named, and no other value's in a function inside or around the one it is in; elsewhere the emitter's `$` name is kept. A contract's type is written as its text writes it, with its optional members, `readonly` and literal types; a name the file does not declare, `{}`, `any` and a `typeof` or import type are written `unknown`, the contract's `integer` and `float` `number`, and a parameter with a default admits `undefined`. A statement that binds a name to a function (`let X; { X = ({ "X": (a) => … })["X"]; }`) is written as that binding, `const X = (a) => …;` (`let` where another statement writes it), with the root's names and types where it is one; the rewrite is kept only where it lifts to the graph the statement as emitted does. A lifted `try` is written there as a `try`
   statement, not as closures passed to `__yakccTry` (the default `emitTypeScript` keeps the
   round-trip form). A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript

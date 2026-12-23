@@ -1,5 +1,5 @@
 import { isHeapLabel } from "./heap-labels.js";
-import { parseType, typeToTypeScript } from "./infer-types.js";
+import { declaredTypeScript } from "./infer-types.js";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Lowering to TypeScript (#1275, decision 5A): a graph is emitted as a TypeScript function whose
@@ -152,6 +152,11 @@ export interface EmitSignature {
   readonly output?: string;
   /** The parameters' names, as the contract gives them (#2348). */
   readonly names?: readonly (string | undefined)[];
+  /**
+   * The source's names for values of the function and of the functions inside it (#2348, ruling 3
+   * of 12-23), keyed by the emitter's own names (`$n0_v2`), as the contract's `names` are.
+   */
+  readonly values?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -232,6 +237,8 @@ export function emitTypeScript(
   if (options.tryStatements === true) tryStatements.add(imports);
   if (options.requires !== undefined) requireCalls.set(imports, options.requires);
   if (signature?.names !== undefined) paramNames.set(imports, signature.names);
+  if (signature?.values !== undefined)
+    valueNames.set(imports, sourceValueNames(g, signature, takenNames.get(imports) ?? new Set()));
   const { params, body } = emitFunction(g, "", [], imports, asModule);
   const importLines = [...imports.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -251,10 +258,9 @@ export function emitTypeScript(
             PRIMITIVE_ANNOTATION,
             "",
           );
-          return `${head}: ${typeToTypeScript(parseType(t))}${defaulted ? DEFAULT_UNDEFINED : ""}`;
+          return `${head}: ${declaredTypeScript(t, defaulted)}${defaulted ? DEFAULT_UNDEFINED : ""}`;
         });
-  const result =
-    signature?.output !== undefined ? `: ${typeToTypeScript(parseType(signature.output))}` : "";
+  const result = signature?.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
   if (asModule) return [...importLines, ...body, ""].join("\n");
   return [
     ...importLines,
@@ -337,6 +343,64 @@ function selfNamedArrows(g: DucGraph): Set<string> {
  * only when it is none of these, so the name shadows nothing it reads.
  */
 const takenNames = new WeakMap<Map<string, Set<string>>, Set<string>>();
+/** The source's names an emission writes for values, by the emitter's own names (#2348). */
+const valueNames = new WeakMap<Map<string, Set<string>>, ReadonlyMap<string, string>>();
+
+/** An emitter's name for a value (`$n3_n7_v2`): the prefix of the function it is in, and the value. */
+const VALUE_NAME = /^\$((?:n\d+_)*)v\d+$/;
+
+/**
+ * The source's names (#2348) a function's values are written by, by the emitter's names: each a
+ * plain identifier, not reserved, no name the function reads free or the file declares, no
+ * function's own name, and no other value's in a function inside or around the one it is in (a
+ * function sees the names of the functions around it). Where two values would share a name so,
+ * neither has it. The function's own parameters are named by the contract's `names` (below).
+ */
+function sourceValueNames(
+  g: DucGraph,
+  signature: EmitSignature,
+  taken: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  const own = new Set<string>();
+  const visit = (graph: DucGraph): void => {
+    for (const n of graph.nodes) {
+      if (n.name !== undefined) own.add(n.name);
+      if (n.closure !== undefined) visit(n.closure);
+    }
+  };
+  visit(g);
+  // The parameters' names hold the whole function.
+  const params = new Set(g.nodes.filter((n) => n.kind === "param-source").map((n) => n.outputs[0]));
+  const byName = new Map<string, { key: string; prefix: string }[]>();
+  for (const name of signature.names ?? [])
+    if (name !== undefined) byName.set(name, [{ key: "", prefix: "" }]);
+  for (const [key, name] of Object.entries(signature.values ?? {}).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  )) {
+    const m = VALUE_NAME.exec(key);
+    if (
+      m === null ||
+      (m[1] === "" && params.has(key.slice(1) as ValueId)) ||
+      !PLAIN_NAME.test(name) ||
+      RESERVED.has(name) ||
+      /_c\d+$/.test(name) ||
+      taken.has(name) ||
+      own.has(name)
+    )
+      continue;
+    byName.set(name, [...(byName.get(name) ?? []), { key, prefix: m[1] as string }]);
+  }
+  const names = new Map<string, string>();
+  for (const [name, at] of byName) {
+    const nested = at.some((a, i) =>
+      at.some(
+        (b, j) => i !== j && (a.prefix.startsWith(b.prefix) || b.prefix.startsWith(a.prefix)),
+      ),
+    );
+    if (!nested) for (const a of at) if (a.key !== "") names.set(a.key, name);
+  }
+  return names;
+}
 
 /** A name a parameter can be written by: an identifier, and none the emitter writes (`$`). */
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -612,7 +676,7 @@ function emitFunction(
     const p = producer.get(v);
     if (p?.kind === "param-source" && paramIndex(p.label) < bound.length)
       return bound[paramIndex(p.label)] as string;
-    const own = sourceNames.get(v);
+    const own = sourceNames.get(v) ?? valueNames.get(imports)?.get(`$${prefix}${v}`);
     if (own !== undefined) return own;
     if (p?.kind === "diamond-source" && p.diamond !== undefined) {
       if (p.diamond.reason === "unlinked-reference") {
@@ -845,7 +909,13 @@ function emitFunction(
           label === "TypeOfExpression" ||
           // A call the source wrote in the arm runs there, lazily, as it does in the source
           // (`i < 0 ? s : s.slice(0, i)`), with no empty branch of an if.
-          (CALLS.has(label) && !callsRequire(p))
+          (CALLS.has(label) && !callsRequire(p)) ||
+          // So is an array or object literal of values, with no method or accessor of its own.
+          label === "ArrayLiteral" ||
+          (label.startsWith("object:") &&
+            objectSlots(JSON.parse(label.slice("object:".length))).every(
+              (slot) => slot.member === undefined,
+            ))
         )
       )
         return false;
@@ -888,9 +958,22 @@ function emitFunction(
     // A literal is written bare; the one place a number needs parentheses, a member read of it
     // (`(2).toFixed`), adds them there.
     if (p.kind === "literal-source") return expr;
+    // A regular expression written as its literal is a literal too.
+    if (label === "NewExpression" && regexLiteral(p) !== undefined) return expr;
     return label === "..." || label.startsWith("OmittedExpression#") || isMemberRead(label)
       ? expr
       : `(${expr})`;
+  };
+
+  /**
+   * A value where the grammar takes any expression but a sequence (an argument, an array element,
+   * an object entry's value, a template's part): written inline, it needs no parentheses of its
+   * own; a sequence writes its own.
+   */
+  const item = (v: ValueId): string => {
+    const p = producer.get(v);
+    if (keyNamed.has(v) || p === undefined || !inline.has(p.id) || p.kind !== "op") return ref(v);
+    return render(p);
   };
 
   /** The value outside the loops a value is an invariant of. */
@@ -919,6 +1002,38 @@ function emitFunction(
       JSON.parse(text) as string,
       asModule && prefix === "" && node.region === undefined,
     );
+  };
+
+  /**
+   * `new RegExp("<source>", "<flags>")` of the language's `RegExp` and literal strings, as the
+   * literal that makes it (`/<source>/<flags>`), which lifts to the same: where the pattern is its
+   * own `source` (no `/` or line break to escape) and the flags are valid.
+   */
+  const regexLiteral = (node: DucNode): string | undefined => {
+    const callee = producer.get(node.inputs[0] as ValueId);
+    if (
+      callee?.kind !== "diamond-source" ||
+      (callee.diamond?.reason !== "free-identifier" &&
+        callee.diamond?.reason !== "platform-primitive") ||
+      callee.diamond.symbol !== "RegExp" ||
+      node.inputs.length < 2 ||
+      node.inputs.length > 3
+    )
+      return undefined;
+    const strings = node.inputs.slice(1).map((v) => {
+      const p = producer.get(v);
+      if (p?.kind !== "literal-source" || !/^"/.test(p.label ?? "")) return undefined;
+      return JSON.parse(p.label as string) as string;
+    });
+    const [source, flags = ""] = strings;
+    if (source === undefined || strings.includes(undefined)) return undefined;
+    try {
+      if (new RegExp(source, flags).source !== source || !/^[dgimsuvy]*$/.test(flags))
+        return undefined;
+    } catch {
+      return undefined;
+    }
+    return `/${source}/${flags}`;
   };
 
   /** An operation, literal or select, as an expression. */
@@ -1008,12 +1123,12 @@ function emitFunction(
       const callee = arg(0);
       const args = ins
         .slice(1)
-        .map((v) => ref(v))
+        .map((v) => item(v))
         .join(", ");
-      if (label === "NewExpression") return `new ${callee}(${args})`;
+      if (label === "NewExpression") return regexLiteral(node) ?? `new ${callee}(${args})`;
       return label === "CallExpression?." ? `${callee}?.(${args})` : `${callee}(${args})`;
     }
-    if (label === "ArrayLiteral") return `[${ins.map((v) => ref(v)).join(", ")}]`;
+    if (label === "ArrayLiteral") return `[${ins.map((v) => item(v)).join(", ")}]`;
     if (label.startsWith("array-with-holes:")) {
       // The holes at their positions, the elements in the rest; a last hole needs its own comma.
       const holes = new Set(JSON.parse(label.slice("array-with-holes:".length)) as number[]);
@@ -1036,14 +1151,14 @@ function emitFunction(
     if (label.startsWith("object:")) {
       const entries = JSON.parse(label.slice("object:".length)) as unknown[];
       let at = 0;
-      const next = (): string => ref(ins[at++] as ValueId);
+      const next = (): string => item(ins[at++] as ValueId);
       const parts = entries.map((entry) => {
-        if (entry === null) return `...${next()}`;
+        if (entry === null) return `...${ref(ins[at++] as ValueId)}`;
         if (entry === 1) {
           const key = next();
           const v = ins[at++] as ValueId;
           const fn = keyNamed.get(v);
-          return `[${key}]: ${fn ?? ref(v)}`;
+          return `[${key}]: ${fn ?? item(v)}`;
         }
         if (typeof entry === "string") return `${JSON.stringify(entry)}: ${next()}`;
         throw new EmitError("an object method or accessor has no TypeScript form here");
@@ -1062,7 +1177,7 @@ function emitFunction(
       const exprs = tagged ? ins.slice(1) : ins;
       let text = `\`${parts[0] ?? ""}`;
       exprs.forEach((v, i) => {
-        text += `\${${ref(v)}}${parts[i + 1] ?? ""}`;
+        text += `\${${item(v)}}${parts[i + 1] ?? ""}`;
       });
       text += "`";
       return tagged ? `${arg(0)}${text}` : text;

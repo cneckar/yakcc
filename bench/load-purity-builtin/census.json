@@ -1,0 +1,332 @@
+{
+  "list": "list.json",
+  "rules": {
+    "class-extends-builtin": {
+      "packages": 2,
+      "statements": 2,
+      "in": [
+        "webpack-cli@7.3.3",
+        "@rollup/plugin-node-resolve@16.1.0"
+      ],
+      "decision": "added, if no check fails"
+    },
+    "builtin-method-read": {
+      "packages": 0,
+      "statements": 0,
+      "in": [],
+      "decision": "not added"
+    }
+  },
+  "overall": {
+    "packages": 20,
+    "modules": 535,
+    "modulesWhole": 1,
+    "statements": 6363,
+    "none": 5402,
+    "noneBaseline": 5400,
+    "droppable": 86,
+    "droppableBaseline": 86
+  },
+  "packages": [
+    {
+      "package": "jest@30.5.2",
+      "modules": 1,
+      "whole": 1,
+      "statements": 1,
+      "none": 0,
+      "noneBaseline": 0,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 0
+    },
+    {
+      "package": "eslint-plugin-import@2.32.0",
+      "modules": 77,
+      "whole": 0,
+      "statements": 914,
+      "none": 653,
+      "noneBaseline": 653,
+      "droppable": 16,
+      "droppableBaseline": 16,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 39
+    },
+    {
+      "package": "rimraf@6.1.6",
+      "modules": 17,
+      "whole": 0,
+      "statements": 230,
+      "none": 188,
+      "noneBaseline": 188,
+      "droppable": 6,
+      "droppableBaseline": 6,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 7
+    },
+    {
+      "package": "@typescript-eslint/parser@8.77.0",
+      "modules": 2,
+      "whole": 0,
+      "statements": 41,
+      "none": 29,
+      "noneBaseline": 29,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 1
+    },
+    {
+      "package": "tslib@2.9.1",
+      "modules": 1,
+      "whole": 0,
+      "statements": 34,
+      "none": 33,
+      "noneBaseline": 33,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 4
+    },
+    {
+      "package": "ts-node@10.9.2",
+      "modules": 25,
+      "whole": 0,
+      "statements": 380,
+      "none": 297,
+      "noneBaseline": 297,
+      "droppable": 6,
+      "droppableBaseline": 6,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 18
+    },
+    {
+      "package": "webpack-cli@7.3.3",
+      "modules": 3,
+      "whole": 0,
+      "statements": 42,
+      "none": 32,
+      "noneBaseline": 31,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 1,
+        "builtin-method-read": 0
+      },
+      "seconds": 9
+    },
+    {
+      "package": "ts-jest@29.4.15",
+      "modules": 28,
+      "whole": 0,
+      "statements": 310,
+      "none": 243,
+      "noneBaseline": 243,
+      "droppable": 6,
+      "droppableBaseline": 6,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 10
+    },
+    {
+      "package": "tslint@6.1.3",
+      "modules": 39,
+      "whole": 0,
+      "statements": 568,
+      "none": 511,
+      "noneBaseline": 511,
+      "droppable": 2,
+      "droppableBaseline": 2,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 21
+    },
+    {
+      "package": "@rollup/plugin-node-resolve@16.1.0",
+      "modules": 1,
+      "whole": 0,
+      "statements": 69,
+      "none": 56,
+      "noneBaseline": 55,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 1,
+        "builtin-method-read": 0
+      },
+      "seconds": 4
+    },
+    {
+      "package": "@rollup/plugin-commonjs@29.1.2",
+      "modules": 1,
+      "whole": 0,
+      "statements": 98,
+      "none": 97,
+      "noneBaseline": 97,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 11
+    },
+    {
+      "package": "glob@15.0.10",
+      "modules": 1,
+      "whole": 0,
+      "statements": 27,
+      "none": 6,
+      "noneBaseline": 6,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 22
+    },
+    {
+      "package": "@babel/plugin-proposal-class-properties@7.18.6",
+      "modules": 1,
+      "whole": 0,
+      "statements": 7,
+      "none": 6,
+      "noneBaseline": 6,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 0
+    },
+    {
+      "package": "@testing-library/react@16.3.3",
+      "modules": 5,
+      "whole": 0,
+      "statements": 83,
+      "none": 55,
+      "noneBaseline": 55,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 2
+    },
+    {
+      "package": "rxjs@7.8.2",
+      "modules": 223,
+      "whole": 0,
+      "statements": 2184,
+      "none": 2047,
+      "noneBaseline": 2047,
+      "droppable": 25,
+      "droppableBaseline": 25,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 63
+    },
+    {
+      "package": "async@3.2.6",
+      "modules": 1,
+      "whole": 0,
+      "statements": 280,
+      "none": 228,
+      "noneBaseline": 228,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 14
+    },
+    {
+      "package": "vue-loader@17.4.2",
+      "modules": 12,
+      "whole": 0,
+      "statements": 169,
+      "none": 126,
+      "noneBaseline": 126,
+      "droppable": 2,
+      "droppableBaseline": 2,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 7
+    },
+    {
+      "package": "@testing-library/user-event@14.6.15",
+      "modules": 90,
+      "whole": 0,
+      "statements": 785,
+      "none": 687,
+      "noneBaseline": 687,
+      "droppable": 23,
+      "droppableBaseline": 23,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 28
+    },
+    {
+      "package": "webpack-merge@6.0.1",
+      "modules": 6,
+      "whole": 0,
+      "statements": 72,
+      "none": 52,
+      "noneBaseline": 52,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 3
+    },
+    {
+      "package": "@rollup/plugin-typescript@12.4.0",
+      "modules": 1,
+      "whole": 0,
+      "statements": 69,
+      "none": 56,
+      "noneBaseline": 56,
+      "droppable": 0,
+      "droppableBaseline": 0,
+      "perRule": {
+        "class-extends-builtin": 0,
+        "builtin-method-read": 0
+      },
+      "seconds": 3
+    }
+  ]
+}

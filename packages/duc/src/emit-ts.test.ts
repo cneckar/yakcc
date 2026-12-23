@@ -7,6 +7,7 @@ import { EMIT_CASES as CASES } from "./__fixtures__/emit-cases.js";
 import { PRIVATE_FIELDS_STREAM } from "./__fixtures__/private-fields-stream.js";
 import { runnable } from "./__fixtures__/runnable.js";
 import { graphIdentity } from "./canonical.js";
+import { strictTypeScript } from "./emit-ts-strict.js";
 import { EmitError, emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 
@@ -207,6 +208,60 @@ describe("the npm closure's last round trips (#1368)", () => {
   });
 });
 
+describe("values by the source's names, inner functions' included (#2348, ruling 3 of 12-23)", () => {
+  const source =
+    "function f(items, step) { const scale = (x) => { const y = x * step; return y + 1; }; let total = 0; for (const it of items) { total = total + scale(it); } return total; }";
+  const signature = (values: Record<string, string>) => ({
+    inputs: ["unknown", "unknown"],
+    names: ["items", "step"],
+    values,
+  });
+
+  it("writes each value by the name its key gives, and lifts to the same graph", () => {
+    const g = liftAtom(source);
+    const code = emitTypeScript(
+      g,
+      signature({ $n4_v1: "x", $n4_v2: "y", $v9: "total", $v11: "it" }),
+    );
+    expect(code).toContain("const scale = (x) => {");
+    expect(code).toContain("const y = x * step;");
+    expect(code).toContain("let total = 0;");
+    expect(code).toContain("for (const it of items)");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(run(code.replace(/: unknown/g, ""), [[1, 2], 3])).toBe(runSource(source, [[1, 2], 3]));
+  });
+
+  it("keeps the emitter's name where the source's would hide or meet another", () => {
+    const g = liftAtom(source);
+    // `total` in the inner function and around it: neither has it.
+    const nested = emitTypeScript(g, signature({ $n4_v1: "total", $v9: "total" }));
+    expect(nested).not.toMatch(/\btotal\b/);
+    // A parameter's name, a function's own name, a free name, a reserved word: none is written.
+    const others = emitTypeScript(
+      g,
+      signature({ $n4_v2: "step", $v9: "scale", $v11: "Math", $v12: "class", $v10: "a b" }),
+    );
+    expect(others).toContain("const $n4_v2 = $n4_v1 * step;");
+    expect(others).toContain("let $v9 = 0;");
+    expect(others).toContain("const $v10 =");
+    expect(graphIdentity(liftAtom(others))).toBe(graphIdentity(g));
+    // A name used in two functions side by side, neither inside the other, is written in both.
+    const h = liftAtom(
+      "function f(a) { const p = (x) => x + 1; const q = (x) => x * 2; return p(a) + q(a); }",
+    );
+    const plain = emitTypeScript(h, { inputs: ["unknown"], names: ["a"] });
+    const keys = [...plain.matchAll(/\((\$n\d+_v\d+)\) =>/g)].map((m) => m[1] as string);
+    expect(keys).toHaveLength(2);
+    const both = emitTypeScript(h, {
+      inputs: ["unknown"],
+      names: ["a"],
+      values: Object.fromEntries(keys.map((k) => [k, "x"])),
+    });
+    expect(both.match(/\(x\) =>/g)).toHaveLength(2);
+    expect(graphIdentity(liftAtom(both))).toBe(graphIdentity(h));
+  });
+});
+
 describe("parameters by their contract's names (#2348)", () => {
   const signature = (...names: string[]) => ({ inputs: names.map(() => "unknown"), names });
 
@@ -228,5 +283,44 @@ describe("parameters by their contract's names (#2348)", () => {
     const free = liftAtom("function f(a, b) { return a + b + t; }");
     expect(emitTypeScript(free, signature("a", "t"))).not.toMatch(/\bt: unknown/);
     expect(emitTypeScript(g, signature("a", "t"))).toContain("a: unknown, t: unknown");
+  });
+  it("writes a declared type tsc --strict accepts: no interface it does not declare, undefined with a default", () => {
+    // uuid's stringify(arr, offset = 0), typed by its declaration (#2449); updateV7State's state
+    // is a V7State, an interface the emitted file does not hold.
+    const g = liftAtom(
+      "function f(arr: Uint8Array, offset: number = 0) { return arr[offset] + offset; }",
+    );
+    const code = emitTypeScript(g, {
+      inputs: ["Uint8Array", "number"],
+      output: "number",
+      names: ["arr", "offset"],
+    });
+    expect(code).toContain("f(arr: Uint8Array, offset: number | undefined = undefined): number");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(() => strictTypeScript(code)).not.toThrow();
+    const h = liftAtom("function f(state, now) { return state.msecs + now; }");
+    const named = emitTypeScript(h, {
+      inputs: ["V7State", "number"],
+      output: "V7State",
+      names: ["state", "now"],
+    });
+    expect(named).toContain("f(state: unknown, now: number): unknown");
+    expect(named).not.toContain("V7State");
+    // `{}` says nothing (a declaration's `string[]` the contract could not write): not known.
+    const empty = emitTypeScript(h, { inputs: ["{}", "number"], names: ["state", "now"] });
+    expect(empty).toContain("f(state: unknown, now: number)");
+    // The contract's text as declared: optional members, readonly and literal types (pretty-bytes'
+    // options, @justwant/cookie's `Pick<CookieOptions, "path" | "domain">`).
+    const o = liftAtom(
+      "function f(n: number, o: { readonly bits?: boolean; mode?: 'a' | 'b' }) { return o.bits ? n : -n; }",
+    );
+    const declared = emitTypeScript(o, {
+      inputs: ["number", '{ readonly bits?: boolean; mode?: "a" | "b"; }'],
+      output: "number",
+      names: ["n", "o"],
+    });
+    expect(declared).toContain('o: { readonly bits?: boolean; mode?: "a" | "b"; }');
+    expect(graphIdentity(liftAtom(declared))).toBe(graphIdentity(o));
+    expect(() => strictTypeScript(declared)).not.toThrow();
   });
 });

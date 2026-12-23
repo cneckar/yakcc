@@ -230,6 +230,7 @@ In the project, `init`:
 |---|---|
 | `.yakcc/registry.sqlite` | The project registry, seeded from the bootstrap corpus (skip with `--no-seed`) and mirrored from the commons unless `--local` or `--airgapped` |
 | `.yakcc/manifest.json` | An empty by-reference manifest |
+| `.yakcc/.gitignore` | What under `.yakcc/` is this machine's and stays out of git: the registry, its caches, `atoms/`, `shave-cache/`. `manifest.json` stays tracked. Not written when one is already there. |
 | `.yakccrc.json` | `{ version, mode, registry.path, federation.peers, installedHooks, embeddings? }` |
 | `.claude/settings.json` | The `PreToolUse` and `UserPromptSubmit` hook entries and a `yakcc-discovery` key |
 | `.mcp.json` | The `yakcc` MCP server entry |

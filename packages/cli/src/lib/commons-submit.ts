@@ -36,15 +36,30 @@ export function pushDeadline(start = Date.now()): number | undefined {
  * What a `global` project sends, where, and how to stop it (DEC-CLI-NETWORK-MODES-001). `init`
  * prints it once; a command that is about to send from a project that never saw it prints it too.
  */
-export function globalModeNotice(url: string = commonsUrl()): string[] {
-  return [
+export function globalModeNotice(
+  url: string = commonsUrl(),
+  opts: { telemetryOff?: boolean } = {},
+): string[] {
+  const atoms = [
     "This project is in global mode. yakcc will send:",
     "  - each atom you store with shave, emit-atom, seed or bootstrap (its contract, implementation",
     `    and tests) to ${url}, dedicated to the public domain (LICENSE-ATOMS);`,
+  ];
+  const end = "To send nothing: yakcc init --local. To also fetch nothing: YAKCC_AIRGAP=1.";
+  // With telemetry off, the notice does not say it will be sent (#2346: it did, after saying the
+  // path telemetry would be written to), and no session is held out (the holdout, #2463).
+  if (opts.telemetryOff === true)
+    return [
+      ...atoms,
+      "  - no hook telemetry (YAKCC_TELEMETRY_DISABLED=1), so no session is held out.",
+      end,
+    ];
+  return [
+    ...atoms,
     "  - hook telemetry: hashes, scores and counts, never source or prompt text.",
     "About one session in ten runs without yakcc, to measure what it saves: its tools say yakcc is",
     "not in use that session. Telemetry off (YAKCC_TELEMETRY_DISABLED=1) or --local: no such sessions.",
-    "To send nothing: yakcc init --local. To also fetch nothing: YAKCC_AIRGAP=1.",
+    end,
   ];
 }
 

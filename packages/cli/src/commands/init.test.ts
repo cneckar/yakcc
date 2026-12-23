@@ -1993,3 +1993,94 @@ describe("init — builds the search index the first lookup would build (#2346)"
     expect(logger.logLines.some((l) => l.startsWith("search index:"))).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// What a stranger met running init in three repositories of other people's (#2346, 12-23)
+// ---------------------------------------------------------------------------
+
+describe("init — the outside developer's path (#2346)", () => {
+  it("keeps this machine's files under .yakcc/ out of git, and manifest.json in it", async () => {
+    await init(
+      ["--target", tmpDir, "--no-seed", "--skip-hooks", "--local"],
+      new CollectingLogger(),
+      {
+        overrideHome: tmpDir,
+      },
+    );
+    const ignore = readFileSync(join(tmpDir, ".yakcc", ".gitignore"), "utf-8");
+    for (const line of ["registry.sqlite*", "*.cache.json", "atoms/", "shave-cache/"])
+      expect(ignore.split("\n")).toContain(line);
+    expect(ignore.split("\n").filter((l) => !l.startsWith("#"))).not.toContain("manifest.json");
+    expect(existsSync(join(tmpDir, ".yakcc", "manifest.json"))).toBe(true);
+  });
+
+  it("leaves a .gitignore the project already has under .yakcc/", async () => {
+    mkdirSync(join(tmpDir, ".yakcc"), { recursive: true });
+    writeFileSync(join(tmpDir, ".yakcc", ".gitignore"), "# the project's own\n");
+    await init(
+      ["--target", tmpDir, "--no-seed", "--skip-hooks", "--local"],
+      new CollectingLogger(),
+      {
+        overrideHome: tmpDir,
+      },
+    );
+    expect(readFileSync(join(tmpDir, ".yakcc", ".gitignore"), "utf-8")).toBe(
+      "# the project's own\n",
+    );
+  });
+
+  it("names the directory it installed in, not '.', when run in the current directory", async () => {
+    const logger = new CollectingLogger();
+    const cwd = process.cwd();
+    process.chdir(tmpDir);
+    try {
+      await init(["--target", ".", "--no-seed", "--skip-hooks", "--local"], logger, {
+        overrideHome: tmpDir,
+      });
+    } finally {
+      process.chdir(cwd);
+    }
+    const line = logger.logLines.find((l) => l.startsWith("Installed in "));
+    expect(line).toContain(`Installed in ${resolve(tmpDir)}.`);
+    expect(line).not.toContain("Installed in ..");
+  });
+
+  it("with telemetry off, says so, and does not say it will send telemetry or hold sessions out", async () => {
+    const saved = process.env.YAKCC_TELEMETRY_DISABLED;
+    process.env.YAKCC_TELEMETRY_DISABLED = "1";
+    const logger = new CollectingLogger();
+    try {
+      await init(["--target", tmpDir, "--no-seed", "--skip-hooks"], logger, {
+        overrideHome: tmpDir,
+        runFederation: noOpMirror,
+      });
+    } finally {
+      if (saved === undefined) {
+        // biome-ignore lint/performance/noDelete: process.env requires delete to truly unset
+        delete process.env.YAKCC_TELEMETRY_DISABLED;
+      } else process.env.YAKCC_TELEMETRY_DISABLED = saved;
+    }
+    const all = [...logger.logLines, ...logger.errLines].join("\n");
+    expect(logger.logLines).toContain("Telemetry: off (YAKCC_TELEMETRY_DISABLED=1).");
+    expect(all).toContain("global mode");
+    expect(all).not.toContain("hook telemetry: hashes");
+    expect(all).not.toContain("one session in ten");
+    expect(all).not.toContain("<session>.jsonl");
+  });
+
+  it("passes a mirror's failure on as a warning: init goes on and exits 0", async () => {
+    const logger = new CollectingLogger();
+    const code = await init(["--target", tmpDir, "--no-seed", "--skip-hooks"], logger, {
+      overrideHome: tmpDir,
+      runFederation: async (_argv: string[], log: Logger) => {
+        log.error("error: mirror failed: TypeError: fetch failed (ECONNREFUSED)");
+        return 1;
+      },
+    });
+    expect(code).toBe(0);
+    expect(logger.errLines).toContain(
+      "warning: mirror failed: TypeError: fetch failed (ECONNREFUSED)",
+    );
+    expect(logger.errLines.some((l) => l.startsWith("error:"))).toBe(false);
+  });
+});

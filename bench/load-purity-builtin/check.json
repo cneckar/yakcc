@@ -1,0 +1,85 @@
+[
+  {
+    "package": "jest@30.5.2",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "eslint-plugin-import@2.32.0",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "rimraf@6.1.6",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "@typescript-eslint/parser@8.77.0",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "tslib@2.9.1",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "ts-node@10.9.2",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "webpack-cli@7.3.3",
+    "dependencies": 13,
+    "verdict": "no root the package exposes in its entry"
+  },
+  {
+    "package": "ts-jest@29.4.15",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "tslint@6.1.3",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "@rollup/plugin-node-resolve@16.1.0",
+    "dependencies": 14,
+    "verdict": "emit refused",
+    "reason": "error: 18f64eed688b was shaved from sloppy-mode source (CommonJS with no \"use strict\"), and it writes a member (async.core) of a value that may be a primitive or frozen, which sloppy mode ignores and strict mode throws for; every emit is strict, so it is refused"
+  },
+  {
+    "package": "@rollup/plugin-commonjs@29.1.2",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "glob@15.0.10",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "@babel/plugin-proposal-class-properties@7.18.6",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "@testing-library/react@16.3.3",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "rxjs@7.8.2",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "async@3.2.6",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "vue-loader@17.4.2",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "@testing-library/user-event@14.6.15",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "webpack-merge@6.0.1",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  },
+  {
+    "package": "@rollup/plugin-typescript@12.4.0",
+    "verdict": "no rule fires: the same records, and emit, with the rules on and off"
+  }
+]

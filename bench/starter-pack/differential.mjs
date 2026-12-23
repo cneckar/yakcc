@@ -3,9 +3,12 @@
 // bench/starter-pack/differential.mjs
 //
 // The property a starter atom is admitted on (cneckar/yakcc#2348): its emitted TypeScript computes
-// what the package's own function computes. The package's function is the definition in its file,
-// taken by name from the module as Node runs it (with its own `require`); the atom is the emitted
-// closure's export. fast-check draws the arguments from the contract's input types, with a fixed
+// what the package's own function computes. The package's function is the one it publishes: the
+// root's file loaded as a user loads it (`require` or `import`) and its export by the root's name
+// (the steward's ruling of 01:05 UTC 12-23 on #1667). A file that exports no such function is not
+// loadable, and the root is not admitted. The definition in the file's source, run with its
+// module, is still compared as a weaker check (`sourceCheck`), which decides nothing. The atom is
+// the emitted closure's export. fast-check draws the arguments from the contract's input types, with a fixed
 // seed: both give the same value (deep equality, a function compared as a function), or both throw.
 //
 // The property must exercise the function (the steward's ruling of 21:30 UTC 12-21 on #2348): a
@@ -24,7 +27,9 @@
 // drawn from them in place of the contract's types)
 // (Node 22.18 or later, which runs the emitted TypeScript by stripping its types.)
 // Prints one JSON line: { ok, runs, seed, exercised, typed, seeded?, examples } or
-// { ok: false, why, counterexample, exercised? }.
+// { ok: false, why, counterexample, exercised? }, with `reference: "published"` and the weaker
+// check's verdict `sourceCheck` ("agrees", "differs", "does not run alone", "not a function"), or
+// { ok: false, loadable: false, why } when the file exports no function of the root's name.
 
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -175,7 +180,38 @@ function isModule(path, source) {
   return /^\s*(?:import\s*[\w{*"']|export\s)/m.test(source);
 }
 
-/** The package's definition of `name`, from its module as Node would run it. */
+/**
+ * The package's published function (the steward's ruling of 01:05 UTC 12-23 on #1667): the root's
+ * file loaded as a user loads it, `require` for CommonJS and `import` for an ES module, and the
+ * function it exports under the root's name, or the module itself where the module is that
+ * function (`module.exports = hash`, an ES module's default). Undefined where the file exports no
+ * such function: the root is not reachable as an export.
+ */
+async function published() {
+  const source = readFileSync(file, "utf8");
+  const path = resolve(file);
+  const m = isModule(path, source)
+    ? await import(pathToFileURL(path).href)
+    : createRequire(path)(path);
+  const named = (v) => typeof v === "function" && v.name === name;
+  if (typeof m?.[name] === "function") return m[name];
+  if (named(m)) return m;
+  if (typeof m?.default?.[name] === "function") return m.default[name];
+  if (named(m?.default)) return m.default;
+  // Exported under another name (`exports.parse = querystring`): the one exported function that is
+  // this declaration, by its own name.
+  const others = [m, m?.default]
+    .filter((o) => o !== null && (typeof o === "object" || typeof o === "function"))
+    .flatMap((o) => Object.values(o))
+    .filter(named);
+  return new Set(others).size === 1 ? others[0] : undefined;
+}
+
+/**
+ * The definition of `name` in the root's own source, run with its module (the reference before
+ * the ruling of 01:05 UTC 12-23): a weaker check, kept beside the published function's and
+ * reported apart. It does not decide admission.
+ */
 async function original() {
   const source = readFileSync(file, "utf8");
   if (isModule(file, source)) {
@@ -645,17 +681,21 @@ const outcome = async (f, args, rest, then) => {
   }
 };
 
-const result = await (async () => {
+/** The weaker check: the typed property against the root's own source, when it runs. */
+let sourceCheck = async () => "not run";
+const decided = await (async () => {
   let a;
   try {
-    a = await original();
+    a = await published();
   } catch (e) {
     return {
       ok: false,
-      why: `the package's module does not run alone: ${String(e?.message ?? e).slice(0, 160)}`,
+      loadable: false,
+      why: `the package's file does not load: ${String(e?.message ?? e).slice(0, 160)}`,
     };
   }
-  if (typeof a !== "function") return { ok: false, why: `the package's ${name} is not a function` };
+  if (typeof a !== "function")
+    return { ok: false, loadable: false, why: `the package's file exports no function ${name}` };
   const m = await import(pathToFileURL(closure).href);
   // The export by the root's name; or the closure's one export, when the registry already held
   // the same atom under another name (content addressing keeps the first).
@@ -682,12 +722,12 @@ const result = await (async () => {
       ? fc.constant(undefined)
       : fc.tuple(...returnedParams.map(parameter));
   /** One run of the property on `args`: whether the two agree, and how many calls exercise it. */
-  const property = async (args) => {
+  const property = async (args, reference = a) => {
     let counterexample;
     const results = [];
     const check = await fc.check(
       fc.asyncProperty(fc.tuple(args, thenArgs), async ([xs, then]) => {
-        const x = await outcome(a, xs, rest, then);
+        const x = await outcome(reference, xs, rest, then);
         const y = await outcome(b, xs, rest, then);
         const same =
           "threw" in x
@@ -718,6 +758,16 @@ const result = await (async () => {
               ]),
           ),
         );
+  sourceCheck = async () => {
+    let own;
+    try {
+      own = await original();
+    } catch {
+      return "does not run alone";
+    }
+    if (typeof own !== "function") return "not a function";
+    return (await property(typedArgs, own)).failed ? "differs" : "agrees";
+  };
   const typed = await property(typedArgs);
   if (typed.failed)
     return {
@@ -769,4 +819,9 @@ const result = await (async () => {
     examples: own.length,
   };
 })();
+const result = {
+  ...decided,
+  reference: "published",
+  ...(decided.loadable === false ? {} : { sourceCheck: await sourceCheck() }),
+};
 console.log(JSON.stringify(result));

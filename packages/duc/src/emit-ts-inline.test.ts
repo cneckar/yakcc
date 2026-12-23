@@ -41,6 +41,32 @@ describe("single-use values written where they are used (#2348)", () => {
     });
   }
 
+  it("writes a regular expression of literal strings as its literal, and a chain of ifs as else if", () => {
+    const source = [
+      "export function f(s, n) {",
+      "  const a = /\\B(?=(\\d{3})+(?!\\d))/g; const b = /a\\/b/i; const c = new RegExp('');",
+      "  const out = [];",
+      "  if (n === 1) { out.push(s.replace(a, ',')); } else if (n === 2) { out.push(b.test(s)); } else if (n === 3) { out.push(c.source); } else { out.push(/[/]/.test(s)); }",
+      "  return out;",
+      "}",
+    ].join("\n");
+    const g = liftAtom(source);
+    const code = inlined(source);
+    expect(code).toContain("/\\B(?=(\\d{3})+(?!\\d))/g");
+    expect(code).toContain("/a\\/b/i");
+    expect(code).toContain('new RegExp("")');
+    expect(code).not.toMatch(/else \{\s*if/);
+    expect(code.match(/\} else if \(/g)).toHaveLength(2);
+    expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+    for (const args of [
+      ["1234567", 1],
+      ["xA/By", 2],
+      ["z", 3],
+      ["/", 4],
+    ])
+      expect(run(code, args), code).toEqual(runSource(source, args));
+  });
+
   it("writes a conditional the source wrote with a call in an arm as one, the call still lazy", () => {
     // email-addresses' `stripPlusTag`: `i < 0 ? s : s.slice(0, i)`, once an if with an empty branch.
     const source =
@@ -66,6 +92,51 @@ describe("single-use values written where they are used (#2348)", () => {
       expect(run(code, ["ab", o(0)])).toEqual(["ab", 0]);
       expect(calls).toEqual(["g2", "h"]);
     }
+  });
+
+  it("writes a function used once where it is used, without `(0, ..)` where nothing names it", () => {
+    const source = [
+      "export function f(xs, o) {",
+      "  o.n = 1;",
+      "  const ys = xs.map(function (x) { return x + o.n; });",
+      "  o.cb = (y) => y * 2;",
+      "  return { ys, kept: (0, () => 3), list: [(z) => z] };",
+      "}",
+    ].join("\n");
+    const g = liftAtom(source);
+    const code = inlined(source);
+    // The argument, the member's value and the array's element are written bare; the object's
+    // entry would name it, so it keeps `(0, ..)`.
+    expect(code).toMatch(/\.map\(function \(/);
+    expect(code).toMatch(/\.cb = \(/);
+    expect(code).toMatch(/\[\([$\w]+\) => \{/);
+    expect(code.match(/\(0, /g)).toHaveLength(1);
+    expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+    const outcome = (call: (args: readonly unknown[]) => unknown): unknown => {
+      const o: { n?: number; cb?: (y: number) => number } = {};
+      const r = call([[1, 2], o]) as {
+        ys: number[];
+        kept: () => number;
+        list: ((z: number) => number)[];
+      };
+      return [r.ys, r.kept(), r.kept.name, r.list[0]?.(5), r.list[0]?.name, o.cb?.(4), o.cb?.name];
+    };
+    expect(
+      outcome((a) => run(code, a)),
+      code,
+    ).toEqual(outcome((a) => runSource(source, a)));
+  });
+
+  it("writes a conditional with an object or array literal in an arm as one, with no empty branch", () => {
+    // email-addresses' split: `i < 0 ? null : { local: s.slice(0, i), domain: s.slice(i + 1) }`.
+    const source =
+      "export function f(s) { const i = s.indexOf('@'); return i < 0 ? null : { local: s.slice(0, i), domain: s.slice(i + 1), at: [i] }; }";
+    const g = liftAtom(source);
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\}/);
+    expect(code).toMatch(/ \? null : \(?\{ "local": /);
+    expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+    for (const s of ["a@b.c", "ab"]) expect(run(code, [s]), code).toEqual(runSource(source, [s]));
   });
 
   it("writes a literal bare, but where a member of a number is read or a sign meets a sign", () => {

@@ -165,9 +165,9 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 |---|---|---|
 | `ship-gate.yml` | The ship gate | Push to main, nightly, and pull requests touching the CLI |
 | `pr-ci.yml` | Lint, typecheck, build, the changed tests, B6 | Every pull request |
-| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest | Nightly, and on a change under `bootstrap/` |
+| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest (advisory, DEC-VERIFY-CI-ADVISORY-001) | Nightly, and on a change under `bootstrap/` |
 | `duc-coq.yml` | The Rocq proofs of the graph layer | Changes under `packages/duc/coq` |
 | `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
 | `bench-b17-native.yml`, `bench-b7-commit.yml` | B17 on x86-64 in three builds, one job and one artifact each (C library and the runtime compiled; no C library, compiled; no C library, shaved), and AArch64 under QEMU; B7 | Weekly; B17 also by hand |
-| `nightly.yml` | The whole test suite (`node scripts/nightly-tests.mjs`): every package in turn, and `packages/duc` file by file in eight jobs, each with an outcome, a time and a kept log. The only run of it: a pull request runs its own tests. | Nightly |
+| `nightly.yml` | The whole test suite (`node scripts/nightly-tests.mjs`): every package in turn, and `packages/duc` file by file in eight jobs, each with an outcome, a time and a kept log. The only run of it: a pull request runs its own tests. Also main shaved twice from nothing, in two jobs with no cache: the two manifests must be byte-identical, verify is asked of them (advisory), and when the committed manifest lacks roots they hold, the merge is proposed as a pull request (`scripts/bootstrap-twins.mjs`). | Nightly |
 | `self-shave.yml` | Two-pass self-shave equivalence | Manual |

@@ -26,6 +26,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -1577,6 +1578,36 @@ const STEPS = [
     },
   },
   {
+    id: "init-gitignore",
+    part: 2,
+    issue: 2346,
+    needs: ["init"],
+    what: "After `init`, `git add -A` in the project would not commit the registry or its caches, and would commit `.yakcc/manifest.json`",
+    async run() {
+      // The outside developer's path (#2346, 12-23): in three repositories of other people's,
+      // `.yakcc/` was untracked and not ignored, registry and all. A copy of the project's
+      // .yakcc/ in a repository of its own, so the project itself is not made one.
+      const dir = join(scratch, "init-gitignore");
+      mkdirSync(dir, { recursive: true });
+      cpSync(join(project, ".yakcc"), join(dir, ".yakcc"), { recursive: true });
+      const git = (args) => run("git", args, { cwd: dir });
+      const made = git(["init", "-q"]);
+      if (made.code !== 0) return { ok: false, detail: `git init: ${tail(made.out, 2)}` };
+      const added = git(["add", "-A", "--dry-run"]);
+      if (added.code !== 0) return { ok: false, detail: `git add: ${tail(added.out, 2)}` };
+      const files = added.stdout
+        .split("\n")
+        .map((l) => /^add '(.*)'$/.exec(l.trim())?.[1])
+        .filter((f) => f !== undefined);
+      const local = files.filter((f) => /registry\.sqlite|\.cache\.json$/.test(f));
+      const kept = files.includes(".yakcc/manifest.json");
+      return {
+        ok: local.length === 0 && kept,
+        detail: `git would add: ${files.join(", ") || "nothing"}`,
+      };
+    },
+  },
+  {
     id: "seed-present",
     part: 1,
     issue: 1656,
@@ -2336,7 +2367,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "Every admitted starter-pack atom, emitted as a user gets it (`yakcc emit <root> --target ts --strict`), meets the readability bars (the steward, #2348 12-22 16:36; `bench/starter-pack/readable.mjs`): its exported function is the declared signature with no `any` or `unknown`, no `$`-prefixed parameter and at most 10% `$`-prefixed locals, no empty block, `(0 as any, …)`, parenthesised literal, `new RegExp` of literals or `else { if }`, no module-replay wrapper or issue number, and a median of at most 1.5 emitted lines per source line",
+    what: "Every admitted starter-pack atom, emitted as a user gets it (`yakcc emit <root> --target ts --strict`), meets the readability bars (the steward, #2348 12-22 16:36; `bench/starter-pack/readable.mjs`): its exported function is the declared signature with no `any` or `unknown`, no `$`-prefixed parameter and at most 10% `$`-prefixed locals, no empty block, `(0 as any, …)`, parenthesised literal, `new RegExp` of literals or `else { if }`, no module-replay wrapper or issue number, no `require(` in a pure root's file, and a median of at most 1.5 emitted lines per source line",
     async run() {
       let admitted;
       let sourceLines;
@@ -3777,11 +3808,19 @@ const STEPS = [
           "",
         ].join("\n"),
       );
-      const shaved = yakcc(["shave", "src-tshelper", "--offline"], { timeout: 900_000 });
+      // A registry of its own: `__clamp` stored in the project's would answer funnel-events' search
+      // for a clamp in place of the project's own function, in a run where this step comes first.
+      const registry = join(scratch, "tshelper.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shaved = yakcc(["shave", "src-tshelper", "--offline", "--registry", registry], {
+        timeout: 900_000,
+      });
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
       let rows;
       try {
-        rows = JSON.parse(yakcc(["roots", "tshelper@1.0.0", "--all", "--json"]).out);
+        rows = JSON.parse(
+          yakcc(["roots", "tshelper@1.0.0", "--all", "--json", "--registry", registry]).out,
+        );
       } catch {
         return { ok: false, detail: "yakcc roots --json is not JSON" };
       }
@@ -3793,7 +3832,7 @@ const STEPS = [
         const root = rows.find((r) => r.id === id)?.graphRoot;
         if (!root) return { ok: false, detail: `no root ${id}` };
         const out = join(project, `out-tshelper-${name}`);
-        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out]);
+        const emitted = yakcc(["emit", root, "--target", "ts", "-o", out, "--registry", registry]);
         if (emitted.code !== 0) return { ok: false, detail: `${id}: ${tail(emitted.out, 2)}` };
         const ran = run(process.execPath, [
           "--input-type=module",
@@ -7058,8 +7097,10 @@ const STEPS = [
             .find((l) => /Note: mirror|could not reach|unreachable/i.test(l));
           const pass = r.code === 0 && r.s <= 90 && blocks > 0 && said !== undefined;
           ok &&= pass;
+          // A failing case says what init printed last, so a failure on CI reads without a rerun
+          // (main 12-23 01:34: "silent: exit 1 in 121.1 s, 0 atoms", and nothing else to go on).
           report.push(
-            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s, ${blocks} atoms${said ? "" : ", nothing said about the commons"}`,
+            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s, ${blocks} atoms${said ? "" : ", nothing said about the commons"}${pass ? "" : `; init said: ${tail(r.out, 4)}`}`,
           );
           if (name !== "refused" || r.code !== 0) continue;
           const log = join(scratch, "connects-airgapped.log");
