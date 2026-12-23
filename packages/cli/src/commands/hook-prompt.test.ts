@@ -105,7 +105,7 @@ describe("yakcc hook-prompt (#1705)", () => {
         hooks: [
           {
             type: "command",
-            command: `npx -y @yakcc/cli@${pkg.version} hook-prompt`,
+            command: `node .yakcc/hook.mjs hook-prompt || npx -y @yakcc/cli@${pkg.version} hook-prompt`,
             _yakcc: "yakcc-hook-v1",
           },
         ],

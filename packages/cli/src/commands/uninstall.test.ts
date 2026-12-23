@@ -134,6 +134,17 @@ describe("uninstall — default, installedHooks-driven (EC-S2-T1)", () => {
     expect(existsSync(join(tmpDir, ".yakcc"))).toBe(true);
   });
 
+  it("removes the hook launcher with the last IDE's hooks, not before (steward 12-23 20:40)", async () => {
+    const fakeHome = join(tmpDir, "fakehome-launcher");
+    await initBothClaudeAndCursor(tmpDir, fakeHome);
+    const launcher = join(tmpDir, ".yakcc", "hook.mjs");
+    expect(existsSync(launcher)).toBe(true);
+    await uninstall(["--target", tmpDir, "--ide", "cursor"], new CollectingLogger());
+    expect(existsSync(launcher)).toBe(true);
+    await uninstall(["--target", tmpDir], new CollectingLogger());
+    expect(existsSync(launcher)).toBe(false);
+  });
+
   it("preserves other .yakccrc.json keys (version, mode, registry) verbatim (EC-S2-I3)", async () => {
     const fakeHome = join(tmpDir, "fakehome-i3");
     mkdirSync(join(fakeHome, ".claude"), { recursive: true });

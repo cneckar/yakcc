@@ -1482,7 +1482,8 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
       expect(code).toBe(0);
       expect(ran.sort()).toEqual(
         ["hook-end", "hook-intercept", "hook-prompt"].map(
-          (h) => `npx -y @yakcc/cli@${pkg.version} ${h}`,
+          // The launcher alone: it ran, so the npx fallback was not needed.
+          (h) => `node .yakcc/hook.mjs ${h}`,
         ),
       );
       expect(logger.logLines.join("\n")).toContain(
@@ -1505,10 +1506,40 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
       expect(code).toBe(0);
       const err = logger.errLines.join("\n");
       expect(err).toContain(
-        `warning: a hook in .claude/settings.json did not run: \`npx -y @yakcc/cli@${pkg.version} hook-prompt\` exited 127: sh: 1: npx: not found.`,
+        `warning: a hook in .claude/settings.json did not run: \`node .yakcc/hook.mjs hook-prompt || npx -y @yakcc/cli@${pkg.version} hook-prompt\` exited 127: sh: 1: npx: not found.`,
       );
       expect(logger.logLines.join("\n")).not.toContain("Hooks verified");
     });
+  });
+});
+
+describe("init says when a hook ran only through its npx fallback (steward 12-23 20:40, ruling 2)", () => {
+  it("names the launcher that did not run, and writes .yakcc/hook.mjs pinned to this version", async () => {
+    const saved = process.env.YAKCC_HOOK_VERIFY;
+    process.env.YAKCC_HOOK_VERIFY = "";
+    try {
+      const logger = new CollectingLogger();
+      const code = await init(["--target", tmpDir, "--ide", "claude-code", "--no-seed"], logger, {
+        overrideHome: tmpDir,
+        runFederation: noOpMirror,
+        // The launcher alone fails; the whole command (with npx after `||`) runs.
+        runHook: (command) =>
+          command.includes(" || ")
+            ? { code: 0, out: "", timedOut: false }
+            : { code: 1, out: "Error: Cannot find module", timedOut: false },
+      });
+      expect(code).toBe(0);
+      expect(logger.logLines.join("\n")).toContain("Hooks verified");
+      const err = logger.errLines.join("\n");
+      expect(err).toContain("warning: the launcher in .claude/settings.json did not run");
+      expect(err).toContain("falls back to npx");
+      expect(readFileSync(join(tmpDir, ".yakcc", "hook.mjs"), "utf8")).toContain(
+        `const PIN = "${pkg.version}";`,
+      );
+      expect(logger.logLines.join("\n")).toContain(".yakcc/hook.mjs, which runs the hooks");
+    } finally {
+      process.env.YAKCC_HOOK_VERIFY = saved ?? "off";
+    }
   });
 });
 
@@ -1885,7 +1916,7 @@ describe("init — .yakcc/manifest.json scaffold (DEC-COMPOSE-BY-REF-DEFAULT-001
     expect(code).toBe(0);
     const commit = logger.logLines.find((l) => l.startsWith("Commit "));
     expect(commit).toBe(
-      "Commit .claude/settings.json, .mcp.json, .yakccrc.json, CLAUDE.md, .yakcc/ so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; `yakcc build` writes them into .yakcc/atoms/.",
+      "Commit .claude/settings.json, .mcp.json, .yakccrc.json, CLAUDE.md, .yakcc/ (with .yakcc/hook.mjs, which runs the hooks) so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; `yakcc build` writes them into .yakcc/atoms/.",
     );
   });
 
@@ -1896,6 +1927,8 @@ describe("init — .yakcc/manifest.json scaffold (DEC-COMPOSE-BY-REF-DEFAULT-001
     for (const f of ["registry.sqlite", "registry.sqlite-shm", "registry.sqlite-wal"])
       expect(patterns.some((p) => glob(p).test(f))).toBe(true);
     expect(patterns.some((p) => glob(p).test("manifest.json"))).toBe(false);
+    // The hook launcher is the project's, committed (steward 12-23 20:40, ruling 2).
+    expect(patterns.some((p) => glob(p).test("hook.mjs"))).toBe(false);
   });
 
   // EC-CRD-T4: compound — manifest + .yakccrc.json + registry all in one init run

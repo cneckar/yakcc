@@ -30,7 +30,8 @@ something to see, not something to remember: it names where to look.
       published version:
   - 0.8.0-alpha.0 wrote the agent's hooks as a bare `yakcc …`, which runs only after a global
     install: after an `npx` or project-local install they never ran. `init` from this version
-    rewrites them as `npx -y @yakcc/cli@<version> …`, runs each once, and says `Hooks verified`.
+    rewrites them through the project's launcher, `.yakcc/hook.mjs`, pinned to its version (with
+    `npx -y @yakcc/cli@<version>` after it), runs each once, and says `Hooks verified`.
   - A project 0.8.0-alpha.0 seeded: `init` moves its 25,033-atom registry aside to
     `.yakcc/registry.sqlite.0.8.0-alpha.0`, keeps the user's own atoms, and seeds the starter pack.
 

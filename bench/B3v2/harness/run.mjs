@@ -431,9 +431,10 @@ function installYakcc(dir, task, { shaveOnce = false } = {}) {
     settingsFile,
     // The build under test, not a published one: init writes `npx -y @yakcc/cli@<v> <hook>` (a bare
     // `yakcc <hook>` before #1667 12-23 16:10 item 3), which npx would answer from the registry.
+    // Since #1667 12-23 20:40 ruling 2: `node .yakcc/hook.mjs <hook> || npx -y @yakcc/cli@<v> <hook>`.
     readFileSync(settingsFile, "utf8").replace(
-      /"command": "(?:npx -y @yakcc\/cli(?:@[^ "]+)?|yakcc) /g,
-      `"command": "${shim} `,
+      /"command": "(?:node \.yakcc\/hook\.mjs (hook-[a-z-]+) \|\| npx -y @yakcc\/cli@[^ "]+ \1|(?:yakcc|npx -y @yakcc\/cli(?:@[^ "]+)?) (hook-[a-z-]+))/g,
+      (_m, launched, bare) => `"command": "${shim} ${launched ?? bare}`,
     ),
   );
   const mcp = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8"));

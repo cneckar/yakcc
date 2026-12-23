@@ -15,7 +15,8 @@
  * Expects `packages/cli` built for publishing (tsup, copy-seed-blocks, sync-publish-assets).
  * Usage: node bench/v0-release-smoke/packed-install.mjs
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -27,6 +28,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -262,17 +264,104 @@ check(
   ended.code === 0 ? "" : why(ended),
 );
 
+// The launcher where the CLI is not installed (the steward's ruling 2 of 12-23 20:40): a teammate
+// who cloned the project and installed nothing. `.yakcc/hook.mjs` finds no @yakcc/cli and runs
+// `npx -y @yakcc/cli@<pin>`. So that npx answers with this build, not the registry's, npm is
+// pointed at a registry on this machine that serves the packed tarball as @yakcc/cli (and sends
+// npm to the public registry for its dependencies); with one that knows nothing it must fail,
+// which shows the launcher went through npx.
+const bare = join(work, "not-installed");
+mkdirSync(join(bare, ".yakcc"), { recursive: true });
+writeFileSync(
+  join(bare, ".yakcc", "hook.mjs"),
+  readFileSync(join(project, ".yakcc", "hook.mjs"), "utf8"),
+);
+const tgz = readFileSync(join(work, tarball));
+const manifest = JSON.parse(
+  readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
+);
+const registry = createServer((req, res) => {
+  const base = `http://127.0.0.1:${registry.address().port}`;
+  if (serveNothing) res.writeHead(404).end();
+  else if (req.url.endsWith(".tgz")) res.writeHead(200).end(tgz);
+  else if (/^\/@yakcc(%2f|\/)cli$/i.test(req.url)) {
+    const dist = {
+      tarball: `${base}/cli.tgz`,
+      integrity: `sha512-${createHash("sha512").update(tgz).digest("base64")}`,
+      shasum: createHash("sha1").update(tgz).digest("hex"),
+    };
+    res.writeHead(200, { "content-type": "application/json" }).end(
+      JSON.stringify({
+        name: "@yakcc/cli",
+        "dist-tags": { latest: manifest.version },
+        versions: { [manifest.version]: { ...manifest, dist } },
+      }),
+    );
+  } else res.writeHead(302, { location: `https://registry.npmjs.org${req.url}` }).end();
+});
+let serveNothing = false;
+await new Promise((ok) => registry.listen(0, "127.0.0.1", ok));
+// The first run uses the npm cache the install above filled (the CLI's dependencies are there, so
+// npx fetches only the packed @yakcc/cli from the registry here); the second, an empty one.
+const launcherAlone = (cache) =>
+  new Promise((done) => {
+    const child = spawn(`node ${join(".yakcc", "hook.mjs")} hook-end`, {
+      cwd: bare,
+      env: {
+        ...env,
+        npm_config_registry: `http://127.0.0.1:${registry.address().port}/`,
+        // A proxy in the environment would be asked for this machine's address.
+        npm_config_noproxy: "127.0.0.1",
+        NO_PROXY: "127.0.0.1",
+        no_proxy: "127.0.0.1",
+        ...(cache !== null ? { npm_config_cache: cache } : { npm_config_prefer_offline: "true" }),
+        YAKCC_HOOK_CHECK: "1",
+      },
+      shell: true,
+    });
+    let err = "";
+    child.stderr.on("data", (d) => {
+      err += d;
+    });
+    child.stdin.end("{}");
+    const timer = setTimeout(() => child.kill(), 600_000);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      done({ status: code, stderr: err });
+    });
+  });
+const viaNpx = await launcherAlone(null);
+serveNothing = true;
+const unserved = await launcherAlone(join(work, "npm-cache-empty"));
+registry.close();
+check(
+  "where the CLI is not installed, the hook launcher runs it through npx of the pinned version",
+  viaNpx.status === 0 && unserved.status !== 0,
+  `with the packed build served: exit ${viaNpx.status}; with nothing served: exit ${unserved.status}${
+    viaNpx.status === 0 ? "" : `: ${viaNpx.stderr.trim().slice(-300)}`
+  }`,
+);
+
 // How long a hook takes to start, as written and through a project-local launcher (the steward's
 // ruling 1 of 12-23 17:45 on #1667: "measure a project-local launcher against the pinned npx form,
 // time per call, cold and warm, three systems"). A measurement, not a check: printed, and added
 // to the job's summary. YAKCC_HOOK_CHECK=1 makes a hook exit 0 once started, so this is the
 // launch alone; the prompt hook's full run, with the search, is timed beside it.
 const launchers = [
-  ["as written: `npx -y @yakcc/cli@<version> hook-prompt`", commandOf("UserPromptSubmit")],
   [
-    "project-local: `node node_modules/@yakcc/cli/dist/bin.js hook-prompt`",
+    "as written: `node .yakcc/hook.mjs hook-prompt || npx … hook-prompt`",
+    commandOf("UserPromptSubmit"),
+  ],
+  [
+    "the pinned npx form alone: `npx -y @yakcc/cli@<version> hook-prompt`",
+    `npx -y @yakcc/cli@${packedVersion} hook-prompt`,
+  ],
+  [
+    "the installed bin: `node node_modules/@yakcc/cli/dist/bin.js hook-prompt`",
     `node ${join("node_modules", "@yakcc", "cli", "dist", "bin.js")} hook-prompt`,
   ],
+  // Node's own start on this system, for what the rows above add to it.
+  ["Node alone: `node -e 0`", "node -e 0"],
 ];
 const timeOnce = (command, extraEnv, prompt = "hi") => {
   const t0 = performance.now();

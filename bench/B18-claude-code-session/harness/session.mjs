@@ -178,8 +178,8 @@ export function hookTarball(env = process.env) {
 export function installedCommands(settingsText, mcpJson, shim, npxTarball) {
   const npx = npxTarball ? `npx -y file:${npxTarball}` : null;
   const settings = settingsText.replace(
-    /"command": "(?:yakcc|npx -y @yakcc\/cli(?:@[^ "]+)?) /g,
-    `"command": "${npx ?? shim} `,
+    /"command": "(?:node \.yakcc\/hook\.mjs (hook-[a-z-]+) \|\| npx -y @yakcc\/cli@[^ "]+ \1|(?:yakcc|npx -y @yakcc\/cli(?:@[^ "]+)?) (hook-[a-z-]+))/g,
+    (_m, launched, bare) => `"command": "${npx ?? shim} ${launched ?? bare}`,
   );
   const mcp = structuredClone(mcpJson);
   mcp.mcpServers.yakcc =
