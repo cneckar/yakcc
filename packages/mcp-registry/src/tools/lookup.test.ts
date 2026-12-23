@@ -2,7 +2,15 @@
 import { parseModuleIndex } from "@yakcc/discovery-search";
 import { describe, expect, it } from "vitest";
 import type { HttpClient } from "../http-client.js";
-import { card, makeLookupTool, nearMissLine, reachLabel, testsLabel } from "./lookup.js";
+import {
+  card,
+  lookupLead,
+  makeLookupTool,
+  nearMissLine,
+  reachLabel,
+  testsLabel,
+  writeIt,
+} from "./lookup.js";
 import type { ModuleToolDeps } from "./modules.js";
 
 const http = {} as HttpClient;
@@ -206,10 +214,36 @@ describe("nearMissLine (#2347)", () => {
         examples: run(3, 4),
         got: [{ args: '["junk"]', expected: "null", throws: "TypeError: Invalid" }],
       }),
-    ).toContain('On ["junk"] you expected null; it throws TypeError: Invalid. If your expected value is the wrong one, fetch it.');
+    ).toContain(
+      'On ["junk"] you expected null; it throws TypeError: Invalid. If your expected value is the wrong one, fetch it.',
+    );
     expect(nearMissLine({ id: "a", examples: run(1, 2) })).toBe("");
     expect(nearMissLine({ id: "a", examples: run(2, 4) })).toBe("");
     expect(nearMissLine(undefined)).toBe("");
   });
 });
 
+describe("the no-marker arm's none (#2346 item 2)", () => {
+  it("asks for no comment in the code only in the no-marker arm", () => {
+    expect(writeIt({})).toBe("Write it yourself, starting with // yakcc: NONE <reason>.");
+    expect(writeIt({}, "no module index")).toContain("// yakcc: NONE no module index.");
+    expect(writeIt({ YAKCC_ARM: "no-marker" })).toBe(
+      "Write it yourself, with no comment about yakcc in the code.",
+    );
+  });
+});
+
+describe("the no-route arm's description (#2347)", () => {
+  it("drops the size route only in the no-route arm", () => {
+    const off = makeLookupTool(deps(), {}).description;
+    const on = makeLookupTool(deps(), { YAKCC_ARM: "no-route" }).description;
+    expect(off).toMatch(/more than about 15 lines/);
+    expect(off).toMatch(/not for code you can write correctly in 15 lines/);
+    expect(on).not.toMatch(/15 lines/);
+    expect(on).toMatch(/whatever its size/);
+    expect(on).toMatch(/Not for this project's own logic\./);
+    // The rest of the description (how to call, what the answers mean) is the same in both.
+    expect(on.slice(on.indexOf(" Give the need"))).toBe(off.slice(off.indexOf(" Give the need")));
+    expect(lookupLead(false)).toBe(off.slice(0, off.indexOf(" Give the need")));
+  });
+});

@@ -27,6 +27,7 @@
  *   REUSE_GATE_MAX_DENIALS times per request. Each request is its own: a later request's
  *   candidates start a new gate.
  */
+import { projectArm } from "@yakcc/contracts";
 import { codeLines } from "./code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "./prompt-context.js";
 import { searchCall } from "./search-call.js";
@@ -55,6 +56,32 @@ export interface ReuseGateInput {
 /** The denial's text for the model, or undefined to let the write through. */
 export const REUSE_GATE_DECIDED_DENIAL = "your search by need-spec decided";
 const DECIDED_DENIAL = REUSE_GATE_DECIDED_DENIAL;
+
+/**
+ * Whether a decided module is the project's own code in the file being written (#2346 item 5,
+ * steward 12-23 08:45). In cost run A (excalidraw 12692) the lookup was given the fix's need and
+ * decided `excalidraw-monorepo/packages/element/src/groups.ts#selectGroupsFromGivenElements`: the
+ * unfixed function in the file being edited. The gate then held the fix. The project's own roots
+ * carry no version (`<project>/<path>#<name>`); a package's carry one (`bytes@3.1.2/index.js#…`).
+ */
+export function isOwnFile(decided: string, filePath: string | undefined): boolean {
+  if (filePath === undefined) return false;
+  const at = decided.lastIndexOf("#");
+  const parts = (at < 0 ? decided : decided.slice(0, at)).split("/");
+  const pkgParts = parts[0]?.startsWith("@") ? 2 : 1;
+  const pkg = parts.slice(0, pkgParts).join("/");
+  if (/@\d/.test(pkg)) return false;
+  const rel = parts.slice(pkgParts).join("/");
+  if (rel === "") return false;
+  const file = filePath.replace(/\\/g, "/");
+  return file === rel || file.endsWith(`/${rel}`);
+}
+
+/** The `no-marker` arm (#2346 item 2): no hold asks for a comment in the user's source. */
+const noMarker = (): boolean => projectArm(undefined, process.env).settings.noMarker;
+
+/** The `hold-once` arm (#2346 item 1): one hold per request, and a decline in the reply clears it. */
+const holdOnce = (): boolean => projectArm(undefined, process.env).settings.holdOnce;
 
 export function reuseGate(input: ReuseGateInput): string | undefined {
   if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
@@ -159,6 +186,14 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
     }
   }
   if (denials >= REUSE_GATE_MAX_DENIALS) return undefined;
+  // The project's own code in the file being written cannot hold that write: it is the code the
+  // write changes (#2346 item 5).
+  if (decided !== undefined && isOwnFile(decided, input.filePath)) decided = undefined;
+  if (holdOnce()) {
+    // Held once already, or declined out loud: every later write in this request goes through.
+    // A decided module is still named once, so a decline of it is made knowing what it is.
+    if (denials >= 1 || (saidNone && decided === undefined)) return undefined;
+  }
   // A spec search that decided a module is answered by fetching it (B18 S3: in 4 of the 8
   // sessions whose search decided one, the model wrote the code itself instead).
   // Held once: a model that has found the decided module wrong (B18 S3 r1854c: date-fns formatISO,
@@ -167,7 +202,9 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
     return [
       `${REUSE_GATE_MARKER}: ${DECIDED_DENIAL} ${decided}: it does what your examples and postconditions ask.`,
       `Fetch it with yakcc_get_module({ id: ${JSON.stringify(decided)}, into: "<this file>", append: "<your code that calls it>" }): it writes the module, then your code, and the file is complete.`,
-      `If you have found that it does not do what is asked, write the code with a first-line comment "// ${REUSE_GATE_NONE} <how the decided module fails>"; that write goes through.`,
+      noMarker()
+        ? `If you have found that it does not do what is asked, say so in your reply, "${REUSE_GATE_NONE} <how the decided module fails>", and write the code with no comment about yakcc in it; that write goes through.`
+        : `If you have found that it does not do what is asked, write the code with a first-line comment "// ${REUSE_GATE_NONE} <how the decided module fails>"; that write goes through.`,
     ].join(" ");
   if (specSearched) return undefined;
   // A NONE is not enough on its own (#1854, revision 6b): the shown modules were found from the
@@ -178,10 +215,14 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
       `${REUSE_GATE_MARKER}: a NONE needs a search by need-spec first. The shown modules were found from the words of the request, not its behavior.`,
       `Call ${searchCall()} with example calls of the part a module would do; it runs the library's candidates on them and names the one to use, or says none does. Then use that module, or write the code.`,
     ].join(" ");
+  if (holdOnce() && decided === undefined && !specSearched)
+    return `${REUSE_GATE_MARKER}: yakcc showed modules for this request. Either call ${searchCall()} once with two examples from the task, or say "${REUSE_GATE_NONE} <the reason>" in your reply; either way, this request's later writes go through.`;
   return [
     `${REUSE_GATE_MARKER}: yakcc showed modules for this request, and none has been looked at.`,
     'Use one when it does what is asked: yakcc_get_module({ id, into: "<this file>", append: "<your code that calls it>" }) writes the whole module into the file, every file it needs included and no imports, then your code: the file is complete.',
     `If none of the shown modules does exactly what is asked, or you cannot tell, call ${searchCall()} once with example calls from the task: it runs the candidates and names the one to use.`,
-    `If it decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
+    noMarker()
+      ? "If it decides none does, write the code yourself, with no comment about yakcc in it."
+      : `If it decides none does, write the code yourself with a first-line comment "// ${REUSE_GATE_NONE} <the reason>".`,
   ].join(" ");
 }

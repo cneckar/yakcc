@@ -9,6 +9,7 @@ import { ARM_SETTINGS } from "@yakcc/contracts";
 import { describe, expect, it } from "vitest";
 import {
   ASKS_PROMPT_EDITS,
+  NO_MARKER_PROMPT_EDITS,
   discoveryPromptText,
   promptForArm,
   promptForModel,
@@ -60,5 +61,14 @@ describe("the project's discovery prompt", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("the no-marker arm asks for no comment in the code on a none (#2346 item 2)", () => {
+    const full = discoveryPromptText();
+    for (const e of NO_MARKER_PROMPT_EDITS) expect(full.includes(e.from)).toBe(true);
+    const arm = promptForModel(promptForArm(full, { ...ARM_SETTINGS, noMarker: true }));
+    expect(arm).not.toMatch(/yakcc: NONE/);
+    expect(arm).toMatch(/`none` → write it, with no comment about yakcc/);
+    expect(promptForArm(full, ARM_SETTINGS)).toBe(full);
   });
 });

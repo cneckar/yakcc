@@ -66,7 +66,26 @@ export interface SessionSpend {
    * charge the tokens do not show is seen (#2457, steward 12-23 02:35).
    */
   readonly clientCost?: number;
+  /**
+   * Of each token total, the part from requests whose context (input, cache reads and cache
+   * writes) was over `LONG_CONTEXT_TOKENS`, which a model with a long-context rate bills at that
+   * rate (#2457, 12-23: 28 of 28 such sessions). Counted per message; absent when none was.
+   */
+  readonly longInputTokens?: number;
+  readonly longCacheReadTokens?: number;
+  readonly longCacheWriteTokens?: number;
+  readonly longCacheWrite1hTokens?: number;
+  readonly longOutputTokens?: number;
+  /**
+   * True when a long request came from a model with no observed long-context rate: it is priced at
+   * the normal rate, so the report can show how much spend is uncertain (steward 12-23 08:45).
+   * `clientCost` is the check.
+   */
+  readonly longContextUnpriced?: boolean;
 }
+
+/** A request whose context is over this many tokens is billed at its model's long-context rate. */
+export const LONG_CONTEXT_TOKENS = 100_000;
 
 interface Usage {
   input_tokens?: number;
@@ -148,6 +167,34 @@ export function transcriptSpend(transcript: string): SessionSpend {
       for (const x of texts) linesWritten += codeLines(x);
     }
   }
+  let longIn = 0;
+  let longRead = 0;
+  let longWrite = 0;
+  let longWrite1h = 0;
+  let longOut = 0;
+  let unpriced = false;
+  for (const { model, u } of usage.values()) {
+    const ctx =
+      num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens);
+    if (ctx <= LONG_CONTEXT_TOKENS) continue;
+    longIn += num(u.input_tokens);
+    longRead += num(u.cache_read_input_tokens);
+    longWrite += num(u.cache_creation_input_tokens);
+    longWrite1h += num(u.cache_creation?.ephemeral_1h_input_tokens);
+    longOut += num(u.output_tokens);
+    if (LONG_CONTEXT_RATES[model] === undefined) unpriced = true;
+  }
+  const long =
+    longIn + longRead + longWrite + longOut > 0
+      ? {
+          longInputTokens: longIn,
+          longCacheReadTokens: longRead,
+          longCacheWriteTokens: longWrite,
+          longCacheWrite1hTokens: longWrite1h,
+          longOutputTokens: longOut,
+          ...(unpriced ? { longContextUnpriced: true } : {}),
+        }
+      : {};
   const work = {
     requests: usage.size,
     toolCalls,
@@ -194,6 +241,7 @@ export function transcriptSpend(transcript: string): SessionSpend {
     outputTokens,
     ...(model !== undefined ? { model } : {}),
     models: outByModel.size,
+    ...long,
     ...work,
   };
 }
@@ -248,6 +296,19 @@ export const MODEL_PRICES: Readonly<
 
 export const CACHE_MULTIPLIERS = { read: 0.1, write5m: 1.25, write1h: 2 } as const;
 
+/**
+ * Models billed at a long-context rate, and its multipliers on input (cache reads and writes
+ * included) and output, for a request over `LONG_CONTEXT_TOKENS` of context. Fitted on 2,555
+ * surviving lab sessions with Claude Code's own total (#2457, 12-23): the small model's 28 sessions
+ * with such a request are reproduced to 0.1% at 5x and 5x, and no other threshold or multiplier
+ * fits all 28. Only the small model is observed; others are listed once they are measured.
+ */
+export const LONG_CONTEXT_RATES: Readonly<
+  Record<string, { readonly input: number; readonly output: number }>
+> = {
+  "claude-haiku-5-5": { input: 5, output: 5 },
+};
+
 /** A session's dollars at its model's price; undefined without usage or for an unpriced model. */
 export function sessionDollars(
   s: Pick<
@@ -259,23 +320,66 @@ export function sessionDollars(
     | "cacheWriteTokens"
     | "cacheWrite1hTokens"
     | "outputTokens"
+    | "longInputTokens"
+    | "longCacheReadTokens"
+    | "longCacheWriteTokens"
+    | "longCacheWrite1hTokens"
+    | "longOutputTokens"
   >,
   prices: Readonly<
     Record<string, { readonly input: number; readonly output: number }>
   > = MODEL_PRICES,
+  longRates: Readonly<
+    Record<string, { readonly input: number; readonly output: number }>
+  > = LONG_CONTEXT_RATES,
 ): number | undefined {
   if (!s.usageKnown || s.model === undefined) return undefined;
   const p = prices[s.model];
   if (p === undefined) return undefined;
-  const w1h = num(s.cacheWrite1hTokens);
-  const w5m = Math.max(0, num(s.cacheWriteTokens) - w1h);
+  const base = (
+    input: number,
+    read: number,
+    write: number,
+    write1h: number,
+    output: number,
+    ki = 1,
+    ko = 1,
+  ): number => {
+    const w1h = num(write1h);
+    const w5m = Math.max(0, num(write) - w1h);
+    return (
+      ki *
+        p.input *
+        (num(input) +
+          CACHE_MULTIPLIERS.read * num(read) +
+          CACHE_MULTIPLIERS.write5m * w5m +
+          CACHE_MULTIPLIERS.write1h * w1h) +
+      ko * p.output * num(output)
+    );
+  };
+  // The long-context requests are in the totals at the base rate; the rest of their rate on top.
+  const r = longRates[s.model];
+  const extra =
+    r === undefined
+      ? 0
+      : base(
+          num(s.longInputTokens),
+          num(s.longCacheReadTokens),
+          num(s.longCacheWriteTokens),
+          num(s.longCacheWrite1hTokens),
+          num(s.longOutputTokens),
+          r.input - 1,
+          r.output - 1,
+        );
   return (
-    (p.input *
-      (num(s.inputTokens) +
-        CACHE_MULTIPLIERS.read * num(s.cacheReadTokens) +
-        CACHE_MULTIPLIERS.write5m * w5m +
-        CACHE_MULTIPLIERS.write1h * w1h) +
-      p.output * num(s.outputTokens)) /
+    (base(
+      num(s.inputTokens),
+      num(s.cacheReadTokens),
+      num(s.cacheWriteTokens),
+      num(s.cacheWrite1hTokens),
+      num(s.outputTokens),
+    ) +
+      extra) /
     1e6
   );
 }
@@ -283,6 +387,8 @@ export function sessionDollars(
 /**
  * Dollars from Claude Code's per-model usage (its result event's `modelUsage`, which a benchmark row
  * keeps): each model priced by `sessionDollars`, summed. Undefined when any model has no price.
+ * A total holds no per-request context, so a request over `LONG_CONTEXT_TOKENS` is priced at the
+ * base rate here: use `transcriptSpend` and `sessionDollars` where the transcript is kept.
  */
 export function modelUsageDollars(
   modelUsage: unknown,

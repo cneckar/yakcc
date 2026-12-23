@@ -74,11 +74,19 @@ export const ASKS_PROMPT_EDITS: readonly { readonly from: string; readonly to: s
   },
 ];
 
+/** What the `no-marker` arm changes in the prompt (#2346 item 2): a `none` writes no marker. */
+export const NO_MARKER_PROMPT_EDITS: readonly { readonly from: string; readonly to: string }[] = [
+  {
+    from: "`none` → write it, starting with\n   `// yakcc: NONE <the reason>`.",
+    to: "`none` → write it, with no comment about yakcc\n   in the code.",
+  },
+];
+
 /** The prompt for a project's experiment arm (#2034): the default's, with the arm's edits. */
 export function promptForArm(text: string, settings: ArmSettings = ARM_SETTINGS): string {
-  if (!settings.asks) return text;
   let out = text;
-  for (const e of ASKS_PROMPT_EDITS) out = out.replace(e.from, e.to);
+  if (settings.asks) for (const e of ASKS_PROMPT_EDITS) out = out.replace(e.from, e.to);
+  if (settings.noMarker) for (const e of NO_MARKER_PROMPT_EDITS) out = out.replace(e.from, e.to);
   return out;
 }
 

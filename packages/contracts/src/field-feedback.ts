@@ -156,6 +156,14 @@ export const EVENT_KINDS = {
     partial: { type: "boolean" },
     /** The client's own total for the session, in its unit, when its record states one (#2457). */
     clientCost: { type: "number" },
+    /** Of each token total, the part from requests over 100k context (a long-context rate, #2457). */
+    longInputTokens: { type: "number" },
+    longCacheReadTokens: { type: "number" },
+    longCacheWriteTokens: { type: "number" },
+    longCacheWrite1hTokens: { type: "number" },
+    longOutputTokens: { type: "number" },
+    /** A long request from a model with no observed long-context rate: priced at the normal rate. */
+    longContextUnpriced: { type: "boolean" },
   },
 } as const satisfies Record<string, Record<string, FieldRule>>;
 

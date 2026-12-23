@@ -21,6 +21,7 @@ import {
   checkClaim,
   decideByExamples,
   entryPointsFirst,
+  evidenceShort,
   fetchServedBehavior,
   fitsExamples,
   indexFromRoots,
@@ -659,7 +660,10 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     expect(strict.got).toBeUndefined();
     // Two examples are too few to call a miss near: nothing is shown with the arm off.
     const two = await json(
-      off.handler({ need: "read a number from text", k: 2, examples: [examples[0], examples[2]] }, http),
+      off.handler(
+        { need: "read a number from text", k: 2, examples: [examples[0], examples[2]] },
+        http,
+      ),
     );
     for (const c of two.candidates) expect(c.got).toBeUndefined();
   });
@@ -1218,7 +1222,9 @@ describe("into with append writes the calling code in the same call (#1854 H4)",
       expect(r).toMatchObject({ wrote: "s.ts", defines: "parse", lines: 2 });
       expect(r.note).toMatch(/then your code\. The file is complete/);
       // B16 phase9f (#2347): sessions read the bundle's `require(...)` as imports and rewrote it.
-      expect(r.note).toMatch(/runs as it is .*`require` calls .* its own loader.*not imports.*or rewrite it/);
+      expect(r.note).toMatch(
+        /runs as it is .*`require` calls .* its own loader.*not imports.*or rewrite it/,
+      );
       await tool.handler(call, http);
       expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
         "const parse = () => 1;\nexport const solve = () => parse();\n",
@@ -1397,7 +1403,10 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
   });
 
   it("tries each adapter only until its second failing example, and reports the plain run in full (#2347)", () => {
-    const loaded = loadFunction("function never(s) { globalThis.__n = (globalThis.__n || 0) + 1; return -1; }", "never");
+    const loaded = loadFunction(
+      "function never(s) { globalThis.__n = (globalThis.__n || 0) + 1; return -1; }",
+      "never",
+    );
     const examples = [
       { args: ["a"], returns: 1 },
       { args: ["b"], returns: 2 },
@@ -2352,5 +2361,41 @@ describe("yakcc_find_modules decides when several pass and nothing tells them ap
     ];
     expect(byFixedRule(["a", "b", "c"], entries)).toBe("c");
     expect(byFixedRule(["a", "b"], entries)).toBe("a");
+  });
+});
+
+describe("the evidence arm: a reuse on yes/no results needs four examples with both outcomes (#2346 item 4)", () => {
+  const runs = new Map<string, ExampleRun>([["m", { executable: true, passed: 2, total: 2 }]]);
+  const yesNo = [{ returns: true }, { returns: false }];
+  const arm = { YAKCC_ARM: "evidence" };
+  it("counts how many more examples yes/no results need", () => {
+    expect(evidenceShort(yesNo)).toBe(2);
+    expect(
+      evidenceShort([{ returns: true }, { returns: true }, { returns: true }, { returns: true }]),
+    ).toBe(1);
+    expect(evidenceShort([...yesNo, ...yesNo])).toBe(0);
+    expect(evidenceShort([{ returns: 0 }, { returns: 1 }, { returns: -1 }])).toBe(1);
+    // Exact strings and objects cannot match by chance, and a throw is not a free match.
+    expect(evidenceShort([{ returns: "900150983cd24fb0d6963f7d28e17f72" }, { returns: "x" }])).toBe(
+      0,
+    );
+    expect(evidenceShort([{ returns: true }, { throws: true }])).toBe(0);
+    expect(evidenceShort([])).toBe(0);
+  });
+  it("turns a reuse on two booleans into cannot-tell, only in the arm", () => {
+    expect(decideByExamples(["m"], runs, 2, new Map(), new Set(), yesNo, {})).toMatchObject({
+      decision: "reuse",
+      id: "m",
+    });
+    const held = decideByExamples(["m"], runs, 2, new Map(), new Set(), yesNo, arm);
+    expect(held.decision).toBe("unverified");
+    expect(held.why).toMatch(
+      /^cannot tell yet: .* give 2 more, with both outcomes among them, and call again$/,
+    );
+    expect(held.why).not.toContain("\n");
+    const four = new Map<string, ExampleRun>([["m", { executable: true, passed: 4, total: 4 }]]);
+    expect(
+      decideByExamples(["m"], four, 4, new Map(), new Set(), [...yesNo, ...yesNo], arm),
+    ).toMatchObject({ decision: "reuse", id: "m" });
   });
 });

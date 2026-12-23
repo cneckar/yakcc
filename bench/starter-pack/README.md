@@ -98,6 +98,23 @@ committed in this file and in `draw-declared.mjs` before any run:
 The admission stages and their bars do not change. The result is reported as the funnel of
 declared functions, a miss as a miss.
 
+### The draw doubled for 200 (2026-12-23), stated before it was run
+
+The steward's ruling of 06:45 UTC 2026-12-23 (cneckar/yakcc#1667): the pack grows to 200 by more
+packages of the same committed draw, not looser stages. The rule was stated on cneckar/yakcc#2348
+before anything was drawn or shaved:
+
+- `draw-declared.mjs --take 16`: the same rule, ranks 9 to 16 of each topic. Each taken package
+  records its rank. Nothing is searched again.
+- The new packages are measured rank by rank: every topic's 9th, in `list.json`'s topic order, then
+  the 10ths, and so on. Each goes through the same stages. The measurement stops when the unit
+  reaches 200 admitted roots or every new package has been measured.
+- The bar is 200 admitted; a miss is reported with the funnel, and the number goes to the owner.
+
+The draw's record holds 114 more packages that qualify and publish declarations: 319 in all, not
+the 410 a full doubling would take. No package of the first 205 changed rank or declarations. By
+rank: 20 ninths, 18 tenths, 16, 15, 13, 12, 11 and 9 sixteenths.
+
 ## Results for the declared draw (2026-12-22, eight per topic)
 
 The draw for declared functions (above) took **205 packages**: 48 for validation and formats, 48
@@ -962,8 +979,82 @@ The ten worst by size, first measured:
 | `rfc6902/diff.js#isDestructive` | 35 | 4 | 8.75 |
 | `ip-address/dist/v6/regular-expressions.js#padGroup` | 255 | 30 | 8.5 |
 
+**Names (#2348, ruling 3; #1309).** The emitter writes the names the contract records: a
+parameter's from the declaration or the source, an inner function's, and a class member's. Four
+changes, with lane:core's, each lifting to the same graph:
+
+- the compile step carries each atom's and each statement's contract names to the emitter
+  (lane:core);
+- an overloaded declaration types its root as the implementation, and the contract records the
+  overloads in order (lane:core);
+- a captured value's name no longer refuses its variable's, and a parameter no signature names
+  takes its value's name;
+- a name used at two depths is written at both, unless the inner function reads the outer value;
+  and a parameter's default of literals is written as the parameter's own, `options = {}`.
+
+94 of the 104 roots' bytes change, in 40 of the 43 packages. All 43 were admitted again
+(`emit-check.mjs --only`), 142 roots of 554, and every unit root was among them. The 94 agree with
+the published function, and their locks are re-recorded. No root was added.
+
+The readability table, restated at this re-pin as the steward asked (12-23 06:45):
+
+| Bar | Tables | Names | Bar |
+|---|---:|---:|---:|
+| Surface: the declared signature written | 37 | 37 | 104 |
+| `$` parameters | 988 of 1,100 | 6 of 1,100 | the source's own (5) |
+| `$` locals | 9,911 of 10,584 | 8,530 of 10,607 | 10% per file |
+| Files over 10% `$` locals | 104 | 103 | 0 |
+| Empty blocks | 179 | 179 | 0 |
+| `(0 as any, …)` | 40 | 40 | 0 |
+| `new RegExp` of literals | 0 | 0 | 0 |
+| Files with a module-replay wrapper | 29 | 29 | 0 |
+| `require(` in a pure root's file | 0 | 0 | 0 |
+| Size: emitted lines, median ratio | 20,518, 2.40 | 20,541, 2.43 | 1.5 |
+
+**The `$` parameters bar is missed by one.** Five of the six are parameters the source destructures,
+which have no name to write. The sixth is `path-to-regexp`'s `compile(path)`: it returns a function
+written `const path = function …`, and the two names would clash. Writing that one as a named
+function expression is the fix. **Size went back by 23 lines**: longer names wrap 42 files' lines
+(the most is `iso8601-duration`'s `parse`, by 6).
+
 Every change toward these bars must lift back to the same graph: the round trip is the proof that
 nothing changed (the steward, 16:36).
+
+## Recall by a description (#1309)
+
+Whether a session that needs what a root does finds it by a description in its own words. The
+nearest thing to those words a package gives is its README. `recall.mjs` holds the rule, fixed
+before any result was seen:
+- the description is the first prose line of the package's README that names the root, else the
+  README's first prose line;
+- the query is `yakcc_find_modules { need, k: 5 }`;
+- a hit is the root among the five.
+
+The bar is all 104 (recall@5 = 1); recall@1 is reported beside it. `recall.json` holds the last run.
+
+The rendered name now reads the package's declaration where the source says less: the `.d.ts`
+JSDoc summary where the source has none, the declared parameter names where they correspond one to
+one, and the declared types where the source has none (`withDeclaration`, NAMES_VERSION 23). No
+contract or graph changes, and all 104 locks still match.
+
+| On the re-pinned pack | Names (main) | Declarations | Bar |
+|---|---:|---:|---:|
+| recall@5 | 71 | 75 | 104 |
+| recall@1 | 32 | 29 | |
+
+**Both are misses, and recall@1 went back by 3.**
+- **Found (10):** `@sindresorhus/fnv1a` (first), `base64-url`'s `escape` and `unescape`,
+  `@tkh44/bytes`' `parse`, `ip-address`'s `spanLeadingZeroes`, `@suchipi/femver`'s `isValid`,
+  `@orcish/dag`'s `reverse`, `react-native-uuid`'s `v6ToV1`, and `diff`'s `diffLines` and `diffChars`.
+- **Lost (6):** `pretty-bytes`' `prettyBytes`, whose README line is "The number to format.";
+  `ip-address`'s `numberToPaddedHex`, `cron-schedule`'s `getWeekday`, `@nodii/retry`'s
+  `remainingAttempts`, and `diff`'s `tokenize` and `diffArrays`. All were at ranks 3 to 5 before.
+- **No longer first (6):** a sibling now ranks above them, such as `compare-versions`' `validate`
+  under `validateStrict`, and `path-to-regexp`'s `parse`. The same declaration text makes siblings
+  read alike.
+
+Most of the 29 misses left are roots whose README never names them, or whose line describes
+something else. A rendered name cannot fix that.
 
 ## Running it
 

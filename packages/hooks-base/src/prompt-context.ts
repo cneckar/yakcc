@@ -17,6 +17,7 @@
  *   tokens per request and no model turn.
  */
 
+import { projectArm } from "@yakcc/contracts";
 import { searchCall } from "./search-call.js";
 
 /** A candidate as yakcc_find_modules returns it: its id and its card. */
@@ -62,7 +63,11 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
     // "These were found from the words…" and "do not write the code yet" (#2347, 12-22): #2356
     // cut both, and B18 sessions fetched a near card (semver's satisfies for a maxSatisfying task)
     // without the search that names the right module.
-    `These were found from your request's words. Use one that does exactly what is asked, at any size: its fetch line writes the whole module into your file, every file it needs and no imports, then your code (append). If none does, or you cannot tell, do not write the code yet: first call ${searchCall()} once; the edit hook holds a write made before it. If it decides none, start the code with "// yakcc: NONE <the reason>".`;
+    `These were found from your request's words. Use one that does exactly what is asked, at any size: its fetch line writes the whole module into your file, every file it needs and no imports, then your code (append). If none does, or you cannot tell, do not write the code yet: first call ${searchCall()} once; the edit hook holds a write made before it. ${
+      projectArm(undefined, process.env).settings.noMarker
+        ? "If it decides none, write the code."
+        : 'If it decides none, start the code with "// yakcc: NONE <the reason>".'
+    }`;
   // The cap (#2347): the whole context stays within PROMPT_CONTEXT_MAX_CHARS. A card keeps what
   // decides a pick, its name, its description and the cases it handles (isTaxID's "cases: bg-BG
   // cs-CZ de-DE …"), and drops its structure lines first; a candidate that no longer fits is left
@@ -80,7 +85,11 @@ export async function contextForPrompt(input: PromptContextInput): Promise<strin
     if (room - fixed < PROMPT_CARD_MIN_CHARS) break;
     const later = shown
       .slice(i + 1)
-      .reduce((n, d, j) => n + Math.min(need[i + 1 + j] ?? 0, PROMPT_CARD_MIN_CHARS * 2) + fetchOf(d.id).length + 6, 0);
+      .reduce(
+        (n, d, j) =>
+          n + Math.min(need[i + 1 + j] ?? 0, PROMPT_CARD_MIN_CHARS * 2) + fetchOf(d.id).length + 6,
+        0,
+      );
     const body = pickCard(c.module, Math.max(PROMPT_CARD_MIN_CHARS, room - fixed - later));
     const card = `${i + 1}. ${body}\n${fetch}`;
     room -= card.length + 2;
@@ -119,7 +128,10 @@ export function pickCard(text: string, max: number): string {
   let left = max - name.length - 1;
   const parts = [name];
   if (description) {
-    const d = cutCard(description, Math.min(description.length, Math.max(80, Math.floor(left / 3))));
+    const d = cutCard(
+      description,
+      Math.min(description.length, Math.max(80, Math.floor(left / 3))),
+    );
     parts.push(d);
     left -= d.length + 1;
   }

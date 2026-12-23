@@ -307,9 +307,12 @@ export {
   type ModuleSource,
 } from "./names/root-graphs.js";
 export {
+  declaredDocs,
   declaredSignatures,
   declarationOf,
   typedRootSource,
+  withDeclaration,
+  type DeclaredDoc,
   type DeclaredSignature,
 } from "./names/declared-types.js";
 export { runsStrict, sloppyContextOf, sloppyReason } from "./names/sloppy.js";

@@ -29,6 +29,35 @@ export const ARM_SETTINGS = {
    * a candidate that fails an example shows what it returned beside what was expected.
    */
   checkClaims: false as boolean,
+  /**
+   * No marker in the user's source (#2346 item 2, steward 12-23 08:45): no prompt, tool answer or
+   * hold tells the session to write `// yakcc: NONE …` into the code. A decline of a decided module
+   * is said in the session's reply, and a `none` from the lookup needs nothing written at all.
+   */
+  noMarker: false as boolean,
+  /**
+   * The gate holds a request's writes once (#2346 item 1, steward 12-23 08:45): after one hold, a
+   * lookup, a decline said in the reply, or nothing at all lets every later write in that request
+   * through, and the hold names the two ways forward in one line. In cost run A the gate held the
+   * first edit in 21 of 22 excalidraw sessions, all with nothing to reuse, 9 of them two to four
+   * times.
+   */
+  holdOnce: false as boolean,
+  /**
+   * A reuse decision on yes/no results needs evidence (#2346 item 4, steward 12-23 10:05): when every
+   * expected result is a boolean, null, 0, ±1 or an empty string, the lookup decides reuse only on
+   * at least `EVIDENCE_MIN_EXAMPLES` examples with both outcomes present; otherwise it says it cannot
+   * tell yet and asks for more. Two such results match a wrong module by chance one time in four
+   * (excalidraw 12920: a CSV formula escaper decided for a long-press rule).
+   */
+  needEvidence: false as boolean,
+  /**
+   * No size route (#2347, owner 12-22 23:50): `yakcc_lookup`'s description drops "more than about 15
+   * lines" and "not for code you can write correctly in 15 lines", so a session may look up at any
+   * size. The rules' half of the arm is a rules file (bench/B16-frontier-parity/arms/
+   * rules-rev10-noroute.md), installed by B18_RULES / B16_RULES in the runs.
+   */
+  noRoute: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -38,6 +67,10 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   default: {},
   "asks-on": { asks: true },
   "check-claims": { checkClaims: true },
+  "no-marker": { noMarker: true },
+  "hold-once": { holdOnce: true },
+  evidence: { needEvidence: true },
+  "no-route": { noRoute: true },
 };
 
 /**

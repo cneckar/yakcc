@@ -23,7 +23,12 @@
 // recorded integrity. list.json is written back with the new marks, and each qualifying package
 // looked at carries `declarations` ("bundled", "@types@<version>" or "none").
 //
-// Usage: node bench/starter-pack/draw-declared.mjs [--work <dir>]
+// The draw was doubled to N = 16 for the pack's growth to 200 (steward 12-23 06:45 on
+// cneckar/yakcc#1667), by the rule stated on cneckar/yakcc#2348 before it was run: the same rule,
+// ranks 9 to 16; each taken package records its rank, and the new packages are measured rank by
+// rank (every topic's 9th in topic order, then the 10ths, …) until the unit reaches 200.
+//
+// Usage: node bench/starter-pack/draw-declared.mjs [--work <dir>] [--take <N>]
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -34,8 +39,11 @@ import { parseArgs } from "node:util";
 import { definitelyTyped } from "./surface.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const N = 8;
-const { values } = parseArgs({ options: { work: { type: "string" } } });
+const { values } = parseArgs({
+  options: { work: { type: "string" }, take: { type: "string", default: "8" } },
+});
+const N = Number.parseInt(values.take, 10);
+if (!(N > 0)) throw new Error(`--take must be a positive number, not ${values.take}`);
 const work = resolve(values.work ?? join(HERE, "tmp"));
 mkdirSync(work, { recursive: true });
 
@@ -120,6 +128,7 @@ for (const topic of list.topics) {
     }
     n++;
     e.taken = true;
+    e.rank = n;
     e.why = `qualifies and publishes declarations, number ${n} by dependents of the topic`;
     taken.add(e.name);
   }
