@@ -9,7 +9,9 @@
 //   names        no `$`-prefixed parameter; `$`-prefixed locals at most 10% of the file's locals
 //   structure    no empty block, no `(0 as any, …)`, no parenthesised bare literal, no `new
 //                RegExp` of literal strings, no `else { if … }` where a chain is `else if`
-//   scaffolding  no module-replay wrapper (`module_<hash>`), no issue number in the text
+//   scaffolding  no module-replay wrapper (`module_<hash>`), no issue number in the text, and in a
+//                pure root's file (its header's `// pure:` line) no `require(` call (the steward's
+//                23:35 UTC 12-22 on #1667)
 //   size         emitted code lines at most 1.5× the source lines of the same closure, median over
 //                the pack; the ten worst listed
 //
@@ -44,6 +46,7 @@ export const BARS = {
   elseIf: 0,
   wrappers: 0, // files with a module-replay wrapper
   issueNumbers: 0,
+  requiresInPure: 0, // `require(` calls in the files of pure roots
   sizeMedian: 1.5,
 };
 
@@ -109,6 +112,8 @@ export function measure(ts, text, name, signature) {
     elseIf: 0,
     wrapper: false,
     issueNumbers: 0,
+    requires: 0,
+    pure: /^\/\/ pure: /m.test(text),
     lines: codeLines(text),
   };
   const isLiteral = (e) =>
@@ -158,6 +163,12 @@ export function measure(ts, text, name, signature) {
     ) {
       m.elseIf++;
     }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "require"
+    )
+      m.requires++;
     if (ts.isFunctionDeclaration(node) && node.name?.text === name && exported === undefined)
       exported = node;
     // Or a const of a function (`const pad = (s: string, n: number): string => ..`), which the
@@ -303,6 +314,9 @@ export function summarize(rows) {
     elseIf: sum("elseIf"),
     wrappers: rows.filter((r) => r.wrapper).length,
     issueNumbers: sum("issueNumbers"),
+    requires: sum("requires"),
+    requiresInPure: rows.filter((r) => r.pure).reduce((n, r) => n + (r.requires ?? 0), 0),
+    filesWithRequire: rows.filter((r) => (r.requires ?? 0) > 0).length,
     lines: sum("lines"),
     sourceLines: sum("sourceLines"),
     sizeMedian: Number(median(ratios).toFixed(2)),
@@ -326,7 +340,10 @@ export function summarize(rows) {
       t.parenLiterals <= BARS.parenLiterals &&
       t.regexpCalls <= BARS.regexpCalls &&
       t.elseIf <= BARS.elseIf,
-    scaffolding: t.wrappers <= BARS.wrappers && t.issueNumbers <= BARS.issueNumbers,
+    scaffolding:
+      t.wrappers <= BARS.wrappers &&
+      t.issueNumbers <= BARS.issueNumbers &&
+      t.requiresInPure <= BARS.requiresInPure,
     size: t.sizeMedian <= BARS.sizeMedian,
   };
   return t;

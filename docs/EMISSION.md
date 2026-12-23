@@ -334,7 +334,10 @@ What works today:
   object, no `module` or `exports`, and a name it gives out read by that name; an ES module's
   imports are reads by name (`const t3 = triple;`). The blocks are kept, refused-not-guessed, when
   any module of the closure reads its CommonJS `module`, `exports` or `require` (TypeScript's
-  CommonJS output does), runs only when a function first reads it, holds a name in a cell (one a
+  CommonJS output does), runs only when a function first reads it (unless running it only makes
+  its own values: literals, array and object literals, a negated literal, its own names, functions
+  and `new RegExp` of literal strings that compile; such a module runs where the file starts, since
+  nothing can tell it ran earlier), holds a name in a cell (one a
   function writes after it is exported), or declares a name another module or atom of the file
   declares or reads free. The flat text lifts to the same graph. A root its module declares is written with its contract's parameter names and types, as it is when emitted on its own (#2348); names do not feed the graph. A contract's type is written as its text writes it, with its optional members, `readonly` and literal types; a name the file does not declare, `{}`, `any` and a `typeof` or import type are written `unknown`, the contract's `integer` and `float` `number`, and a parameter with a default admits `undefined`. A statement that binds a name to a function (`let X; { X = ({ "X": (a) => … })["X"]; }`) is written as that binding, `const X = (a) => …;` (`let` where another statement writes it), with the root's names and types where it is one; the rewrite is kept only where it lifts to the graph the statement as emitted does. A lifted `try` is written there as a `try`
   statement, not as closures passed to `__yakccTry` (the default `emitTypeScript` keeps the

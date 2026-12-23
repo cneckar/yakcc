@@ -39,7 +39,7 @@ import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
 import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef, createCMemory } from "./raise-c.js";
 import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
-import type { DucGraph } from "./types.js";
+import type { DucGraph, ValueId } from "./types.js";
 
 /**
  * One atom of a closure: its graph, and the name the closure's atoms reference it by. An atom is a
@@ -775,6 +775,7 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
           ].join("\n");
           blocks.set(a.name, {
             text,
+            inert: inertModule(a),
             free: new Set(
               graphsOf(a)
                 .flatMap((g) => [...freeNamesOf(g), ...writtenFreeNames(g)])
@@ -1379,6 +1380,65 @@ const READ = "__yk_read_";
 interface HoistedModule {
   readonly text: string;
   readonly free: ReadonlySet<string>;
+  /** Running it does nothing but make its own values (`inert`): it may run as the file loads. */
+  readonly inert?: boolean;
+}
+
+/**
+ * Whether running a module stored as its statements does nothing a later run would not (#2348):
+ * each statement declares a function, or makes values of literals, array and object literals, a
+ * negated literal, the module's own names and `new RegExp` of literal strings that compile. Such a
+ * module run as the file loads, rather than where a function first reads it, cannot be told apart:
+ * it reads nothing that could change before, and nothing can throw.
+ */
+export function inertModule(a: ClosureAtom): boolean {
+  if (a.parts === undefined) return false;
+  const own = new Set(a.parts.flatMap((p) => p.declares));
+  return a.parts.every((p) => {
+    if (p.kind === "function") return true;
+    const at = new Map(p.graph.nodes.flatMap((n) => n.outputs.map((v) => [v, n] as const)));
+    const literal = (v: ValueId): string | undefined => {
+      const n = at.get(v);
+      if (n?.kind !== "literal-source" || n.label === undefined) return undefined;
+      try {
+        const x: unknown = JSON.parse(n.label);
+        return typeof x === "string" ? x : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    return p.graph.nodes.every((n) => {
+      if (n.kind === "literal-source") return true;
+      if (n.kind === "diamond-source") {
+        const symbol = n.diamond?.symbol;
+        if (symbol !== undefined && own.has(symbol)) return true;
+        // `RegExp`, only as the constructor of a regular expression of literals (below).
+        return (
+          symbol === "RegExp" &&
+          p.graph.nodes.every(
+            (m) => !m.inputs.includes(n.outputs[0] as ValueId) || m.label === "NewExpression",
+          )
+        );
+      }
+      if (n.kind !== "op" || n.label === undefined) return false;
+      if (n.label === "ArrayLiteral") return true;
+      if (n.label === "js.neg" || n.label === "f64.neg")
+        return at.get(n.inputs[0] as ValueId)?.kind === "literal-source";
+      if (n.label.startsWith("object:") || n.label.startsWith("declares:")) return true;
+      if (n.label !== "NewExpression") return false;
+      const [callee, ...args] = n.inputs;
+      if (at.get(callee as ValueId)?.diamond?.symbol !== "RegExp") return false;
+      const strings = args.map((v) => literal(v));
+      if (strings.length === 0 || strings.length > 2 || strings.some((x) => x === undefined))
+        return false;
+      try {
+        new RegExp(strings[0] as string, strings[1]);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  });
 }
 
 /**
@@ -1596,14 +1656,27 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, f
       return `__yk_run_${m}()`;
     });
   // Flat (#2348): a module a function reads is read by name only once it has run as the file loads.
+  // One that does nothing but make its own values (`inert`) runs as the file loads, first.
+  const atLoad: string[] = [];
   const flatReads = (text: string): string => {
-    for (const [, m] of text.matchAll(/__yk_read_([\w$]+)/g))
-      if (!placed.includes(m as string))
-        throw new ClosureEmitError("ts", `${m} runs where a function first reads it`);
+    for (const [, m] of text.matchAll(/__yk_read_([\w$]+)/g)) {
+      const name = m as string;
+      if (placed.includes(name)) continue;
+      const block = blocks.get(name);
+      // Its statements read only its own names and `RegExp` (`inert`); its functions read what
+      // they read when they are called, as they would have.
+      if (block?.inert !== true)
+        throw new ClosureEmitError("ts", `${name} runs where a function first reads it`);
+      placed.push(name);
+      owner.set(name, "");
+      declared.set(name, declaredIn(block.text));
+      atLoad.push(block.text);
+    }
     return byName(text, READ);
   };
   for (let i = 0; i < bodies.length; i++) bodies[i] = expand(bodies[i] as string, [], "");
   for (let i = 0; i < bodies.length; i++) bodies[i] = reads(bodies[i] as string, "");
+  if (atLoad.length > 0) bodies.unshift(...atLoad);
   if (flat) {
     if (lazy.length > 0)
       throw new ClosureEmitError("ts", `${lazy[0]} runs where a function first reads it`);

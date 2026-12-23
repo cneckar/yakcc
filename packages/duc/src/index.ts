@@ -247,6 +247,7 @@ export {
   closureModule,
   closureReaches,
   emitClosure,
+  inertModule,
   inlined,
   moduleDeclares,
   goClosureBackend,
