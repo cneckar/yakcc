@@ -27,6 +27,10 @@ npx @yakcc/cli init
    some, before it is offered, and the agent writes it into your file. What it writes that is new
    can go back as an atom.
 
+Trying it for the first time, with Claude Code? [The first ten minutes](docs/FIRST-TEN-MINUTES.md)
+walks you through it: install, what you will see, three requests to try, how to tell it is working,
+what is sent, and how to leave.
+
 By default, atoms your project stores are sent to the public commons, dedicated to the public
 domain, along with hook telemetry (hashes, scores and counts, never source or prompt text).
 About one session in ten runs without yakcc, to measure what it saves.

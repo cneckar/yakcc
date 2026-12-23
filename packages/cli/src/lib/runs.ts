@@ -107,13 +107,13 @@ export function hookHealth(runs: readonly RunRecord[], project: string, last = 2
 }
 
 /** The line `yakcc stats` prints, or null when no session was counted. */
-export function hookHealthLine(h: HookHealth): string | null {
+export function hookHealthLine(h: HookHealth, self = "yakcc"): string | null {
   if (h.sessions === 0) return null;
   const s = h.sessions === 1 ? "session" : "sessions";
   const head =
     h.withoutHooks === 0
-      ? `Hooks: they ran in each of your last ${h.sessions} ${s} in this project.`
-      : `Hooks: the hooks did not run in ${h.withoutHooks} of your last ${h.sessions} ${s} in this project (a session is counted when the MCP server starts; one in which nothing was asked counts too). Run \`yakcc init\` to check them.`;
+      ? `Hooks: they ran in ${h.sessions === 1 ? "your last session" : `each of your last ${h.sessions} sessions`} in this project.`
+      : `Hooks: the hooks did not run in ${h.withoutHooks} of your last ${h.sessions} ${s} in this project (a session is counted when the MCP server starts; one in which nothing was asked counts too). Run \`${self} init\` to check them.`;
   return h.failures === 0
     ? head
     : `${head} ${h.failures} hook run${h.failures === 1 ? "" : "s"} failed; the last: ${h.lastFailure}.`;

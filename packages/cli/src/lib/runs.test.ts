@@ -38,7 +38,7 @@ describe("hookHealth", () => {
     expect(hookHealth(many, "/p", 20).sessions).toBe(20);
     expect(hookHealthLine(hookHealth([], "/p"))).toBeNull();
     expect(hookHealthLine(hookHealth([rec(0, "mcp"), rec(1, "hook-prompt")], "/p"))).toBe(
-      "Hooks: they ran in each of your last 1 session in this project.",
+      "Hooks: they ran in your last session in this project.",
     );
   });
 });

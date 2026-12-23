@@ -3,7 +3,8 @@
 A walkthrough for using yakcc in your own project: install it, set a project up, search and reuse
 atoms, shave your own code, share a registry with a team, and build a program. For the ideas
 behind it, start at [ARCHITECTURE.md](ARCHITECTURE.md). For every flag and variable, see
-[INTERFACES.md](INTERFACES.md).
+[INTERFACES.md](INTERFACES.md). For a first try with Claude Code, [FIRST-TEN-MINUTES.md](FIRST-TEN-MINUTES.md) is
+shorter.
 
 ## 1. Install
 

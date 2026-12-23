@@ -59,6 +59,7 @@ import {
 import { projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { type HookHealth, hookHealth, hookHealthLine, readRuns } from "../lib/runs.js";
+import { selfCommand } from "../lib/self-command.js";
 import { type AtomStats, collectAtomReuse } from "./stats-atoms.js";
 import { parseSegment, statsFunnel } from "./stats-funnel.js";
 
@@ -356,7 +357,7 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   logger.log("ATOM REUSE");
   if (atomStats.degraded) {
     logger.log(`  (registry unavailable: ${atomStats.degradedReason ?? "unknown"})`);
-    logger.log("  Run `yakcc init` to set up the local registry.");
+    logger.log(`  Run \`${selfCommand()} init\` to set up the local registry.`);
   } else if (atomStats.top.length === 0) {
     logger.log("  (no atom-reuse data yet)");
     logger.log("  Atom-reuse metrics appear once Phase-2 registry-hit events are recorded.");
@@ -623,7 +624,9 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
   }
 
   // Human output. Whether the hooks ran comes first: when they never did there is no telemetry.
-  const hooksLine = hookHealthLine(hooks);
+  // How the user runs this CLI again: `yakcc` is not on the PATH after `npx @yakcc/cli init`.
+  const self = selfCommand();
+  const hooksLine = hookHealthLine(hooks, self);
   if (hooksLine !== null) {
     logger.log(hooksLine);
     logger.log("");
@@ -633,22 +636,24 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
       logger.log("No telemetry data yet.");
       logger.log("");
       logger.log(
-        "Run Claude Code with the yakcc hook installed for a while, then run `yakcc stats` again.",
+        `Run Claude Code with the yakcc hook installed for a while, then run \`${self} stats\` again.`,
       );
-      logger.log("To check the hook is wired: yakcc hooks claude-code install --target <project>");
-      logger.log("To inspect raw telemetry: yakcc telemetry");
+      logger.log(
+        `To check the hook is wired: ${self} hooks claude-code install --target <project>`,
+      );
+      logger.log(`To inspect raw telemetry: ${self} telemetry`);
     } else if (sinceMs !== null) {
       logger.log(`No events found after ${new Date(sinceMs).toISOString()}.`);
       logger.log(
-        "Try a wider window or run `yakcc stats` (no --since) for the full lifetime view.",
+        `Try a wider window or run \`${self} stats\` (no --since) for the full lifetime view.`,
       );
     } else {
       logger.log("No telemetry events found in any session file.");
       logger.log("");
       logger.log(
-        "Run Claude Code with the yakcc hook installed for a while, then run `yakcc stats` again.",
+        `Run Claude Code with the yakcc hook installed for a while, then run \`${self} stats\` again.`,
       );
-      logger.log("To inspect raw telemetry: yakcc telemetry");
+      logger.log(`To inspect raw telemetry: ${self} telemetry`);
     }
     return 0;
   }
