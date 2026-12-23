@@ -321,6 +321,13 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     expect(code).toContain("for (let $v8 = 0; $v8 < $v1; $v8++) {");
     expect(code).toContain("$v0[$v8] = $v8;");
   });
+  it("writes a loop that steps by a compound assignment, the step anywhere in it, as a for", () => {
+    const code = inlined(
+      "function f(p, g) { for (let off = 0; off < p.length; off += 64) { g(off); g(off + 1); } return 0; }",
+    );
+    expect(code).toContain("for (let $v");
+    expect(code).toMatch(/\$v\d+ \+= 64\) \{/);
+  });
   it("keeps a counted loop with a continue a while", () => {
     const code = inlined(
       "function f(W, n) { for (let k = 0; k < n; k++) { if (W[k]) continue; W[k] = 1; } return W; }",
