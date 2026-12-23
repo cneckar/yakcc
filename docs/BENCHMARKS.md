@@ -125,6 +125,12 @@ with a field metric's id computes it with that code, over the events its session
 the field, `yakcc stats --funnel` reports the same ids for this machine, and the weekly report
 compares them per model, client, prompt revision and arm ([FIELD-REPORT.md](FIELD-REPORT.md)).
 
+The project's own code is in no reuse rate, in the lab or the field (the steward's ruling 3, #1667
+12-23 14:40): a root shaved from the project, or of a package one of the project's `package.json`
+files names (calcom's `calcom-monorepo@0.0.0/…`), is sent as `own`, without its id. Its searches,
+fetches and kept modules are reported beside the rates (`own` in the report, `ownKept` in a row),
+not in them. A self-fetch is not reuse.
+
 | Suite | Lab figure | Field metric | Computed by the shared code in the lab |
 |---|---|---|---|
 | `v0-release-smoke` | Setup steps passing | `adopt.error-sessions` | No: the smoke test records no funnel events |

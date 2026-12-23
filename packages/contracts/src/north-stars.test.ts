@@ -131,6 +131,41 @@ describe("north stars over funnel events (#2032)", () => {
     expect(withKept.metrics["attack-surface.effects-over-allowed"]?.value).toBeNull();
   });
 
+  it("the project's own roots are in no reuse rate, and are reported beside (#1667 14:40 ruling 3)", () => {
+    const r = funnelReport(
+      sessionsFromEnvelopes([
+        envelope("a", [
+          search(1, "reuse", { request: "r1", root: "bytes@3.1.2/index.js#format" }),
+          { t: 2, kind: "fetch", request: "r1", tool: "yakcc_get_module", ok: true, ms: 1 },
+          {
+            t: 3,
+            kind: "kept",
+            verdict: "unchanged",
+            called: true,
+            root: "bytes@3.1.2/index.js#format",
+          },
+          search(4, "reuse", { request: "r2", own: true }),
+          {
+            t: 5,
+            kind: "fetch",
+            request: "r2",
+            tool: "yakcc_get_module",
+            ok: true,
+            ms: 1,
+            own: true,
+          },
+          { t: 6, kind: "kept", verdict: "unchanged", called: true, own: true },
+        ]),
+      ]),
+    );
+    expect(r.metrics["cheaper.kept-per-fetch"]).toEqual({ num: 1, den: 1, value: 1 });
+    expect(r.metrics["reuse.kept-per-session"]).toEqual({ num: 1, den: 1, value: 1 });
+    expect(r.metrics["reuse.fetched-per-session"]).toEqual({ num: 1, den: 1, value: 1 });
+    expect(r.metrics["reuse.decided-per-search"]).toEqual({ num: 1, den: 2, value: 0.5 });
+    expect(r.metrics["cheaper.fetched-per-request"]).toEqual({ num: 1, den: 2, value: 0.5 });
+    expect(r.own).toEqual({ decided: 1, fetched: 1, kept: 1 });
+  });
+
   it("counts kept per settled fetch, also when the hook records it under its own session", () => {
     const fetch = (t: number) => ({ t, kind: "fetch", tool: "yakcc_get_module", ok: true, ms: 1 });
     const r = funnelReport(
@@ -145,7 +180,14 @@ describe("north stars over funnel events (#2032)", () => {
         ]),
         // The SessionEnd hook's, with an id of its own: what became of each fetch.
         envelope("hook", [
-          { t: 9, kind: "kept", own: true, verdict: "unchanged", called: true },
+          // A public root: the project's own are in no reuse rate since 12-23 (ruling 3, #1667).
+          {
+            t: 9,
+            kind: "kept",
+            root: "bytes@3.1.2/index.js#format",
+            verdict: "unchanged",
+            called: true,
+          },
           { t: 9, kind: "kept", root: "ms@2.1.3/index.js#parse", verdict: "gone", called: false },
           { t: 9, kind: "session.end", writes: 2 },
         ]),

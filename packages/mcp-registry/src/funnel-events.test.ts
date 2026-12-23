@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The event each tool call makes (DEC-FIELD-FEEDBACK-001, #2029).
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { funnelEventErrors, wireEvent } from "@yakcc/contracts";
 import { describe, expect, it } from "vitest";
 import { eventForCall, rootFields, unmetFields, whyCode } from "./funnel-events.js";
@@ -58,6 +61,34 @@ describe("funnel events from tool calls (#2029)", () => {
     );
     expect(funnelEventErrors(ev)).toEqual([]);
     expect(JSON.stringify(wireEvent(ev))).not.toContain("parse a version");
+  });
+
+  it("a versioned root of a package the project names is own, with no id (#1667 14:40 ruling 3)", () => {
+    // calcom: the monorepo root shaved as `calcom-monorepo@0.0.0/…`, a workspace as `@calcom/lib@…`.
+    const project = mkdtempSync(join(tmpdir(), "yakcc-own-"));
+    try {
+      writeFileSync(join(project, "package.json"), JSON.stringify({ name: "calcom-monorepo" }));
+      mkdirSync(join(project, "packages", "lib"), { recursive: true });
+      writeFileSync(
+        join(project, "packages", "lib", "package.json"),
+        JSON.stringify({ name: "@calcom/lib" }),
+      );
+      // A dependency's manifest names its package too, and is not the project's.
+      mkdirSync(join(project, "node_modules", "bytes"), { recursive: true });
+      writeFileSync(
+        join(project, "node_modules", "bytes", "package.json"),
+        JSON.stringify({ name: "bytes" }),
+      );
+      expect(rootFields("calcom-monorepo@0.0.0/packages/lib/a.ts#f", project)).toEqual({
+        own: true,
+      });
+      expect(rootFields("@calcom/lib@1.0.0/date.ts#g", project)).toEqual({ own: true });
+      expect(rootFields("bytes@3.1.2/index.js#format", project)).toEqual({
+        root: "bytes@3.1.2/index.js#format",
+      });
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 
   it("a root shaved from the user's own code is own, with no id", () => {

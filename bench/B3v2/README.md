@@ -86,7 +86,7 @@ Run 2 used the fixed product (#2200, #2201) and the fixed scoring. Each reposito
   | reactive-resume #4033 | FAIL | 2 | 2 | 5, 5 | 2, 2 | 0, 0 | unverified (too few examples), then none (none-passes) |
   | next-ai #1081 | FAIL | 1 | 1 | 5 | 5 | 0 | none (none-passes) |
 
-  The #2200 fix did its job: candidates ran. None passed the task’s examples, so nothing was fetched, settled or kept. Across all 68 yakcc sessions, 59 called yakcc; the only fetches were 4, in cal.diy none tasks, and none was kept.
+  The #2200 fix did its job: candidates ran. None passed the task’s examples, so nothing was fetched, settled or kept. Across all 68 yakcc sessions, 59 called yakcc; the only fetches were 4, in cal.diy none tasks, and none was kept. All 4 were cal.diy's own functions (`calcom-monorepo@0.0.0/packages/…`), so as reuse nothing was fetched: since 12-23 a root of a package the project names is `own`, counted as `ownFetched`/`ownKept` and in no reuse rate (the steward's ruling 3, #1667 14:40). Kept was 0 before and after; the cost run's 3 fetches are the same case.
 - **Pass flips:**
   - Plain passed and yakcc failed: excalidraw #13020 and #12692, cal.diy #30328, reactive-resume #4020.
   - yakcc passed and plain failed: cal.diy #29857, reactive-resume #4018.

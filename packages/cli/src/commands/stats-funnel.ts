@@ -99,6 +99,12 @@ function printReport(report: FunnelReport, logger: Logger): void {
   codes("said", report.codes.said);
   codes("gate held", report.codes.gateHeld);
   codes("tool errors", report.codes.toolErrors);
+  // The project's own roots, in no rate above (#1667 12-23 14:40 ruling 3).
+  const own = report.own;
+  if (own.decided + own.fetched + own.kept > 0)
+    logger.log(
+      `  the project's own code, in no reuse rate: decided ${own.decided}, fetched ${own.fetched}, ownKept ${own.kept}`,
+    );
 }
 
 export function statsFunnel(options: FunnelOptions, logger: Logger): number {
