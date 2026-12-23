@@ -297,9 +297,24 @@ describe("values by the source's names, inner functions' included (#2348, ruling
 
   it("keeps the emitter's name where the source's would hide or meet another", () => {
     const g = liftAtom(source);
-    // `total` in the inner function and around it: neither has it.
+    // `total` in the inner function and around it, where the inner one does not read the outer:
+    // both have it, each its own binding.
     const nested = emitTypeScript(g, signature({ $n4_v1: "total", $v9: "total" }));
-    expect(nested).not.toMatch(/\btotal\b/);
+    expect(nested).toContain("const scale = (total) => {");
+    expect(nested).toContain("let total = 0;");
+    expect(graphIdentity(liftAtom(nested))).toBe(graphIdentity(g));
+    expect(run(nested.replace(/: unknown/g, ""), [[1, 2], 3])).toBe(runSource(source, [[1, 2], 3]));
+    // Where the inner one reads the outer value (its capture of `base`), neither has the name.
+    const reads = liftAtom(
+      "function f(items, step) { const base = step * 2; const scale = (x) => { const y = x * base; return y + 1; }; return scale(items) + base; }",
+    );
+    const unnamed = emitTypeScript(reads, signature({}));
+    const base = /const (\$v\d+) = step \* 2;/.exec(unnamed)?.[1] as string;
+    const inner = /const (\$n\d+_v\d+) = \$n\d+_v\d+ \* /.exec(unnamed)?.[1] as string;
+    expect(base).toBeDefined();
+    expect(inner).toBeDefined();
+    const hidden = emitTypeScript(reads, signature({ [inner]: "base", [base]: "base" }));
+    expect(hidden).not.toMatch(/\bbase\b/);
     // A parameter's name, a function's own name, a free name, a reserved word: none is written.
     const others = emitTypeScript(
       g,
@@ -323,6 +338,72 @@ describe("values by the source's names, inner functions' included (#2348, ruling
     });
     expect(both.match(/\(x\) =>/g)).toHaveLength(2);
     expect(graphIdentity(liftAtom(both))).toBe(graphIdentity(h));
+  });
+});
+
+describe("values by the contract's names where they were refused before (#2348, ruling 3)", () => {
+  it("names a callback's parameter that a callback inside it captures: the capture is that variable", () => {
+    const g = liftAtom("function f(xs) { return xs.flatMap((p) => p.ds.map((d) => [d, p])); }");
+    const plain = emitTypeScript(g, { inputs: ["unknown"], names: ["xs"] });
+    const keys = [...plain.matchAll(/\((\$[n\d_]*v\d+)\) =>/g)].map((m) => m[1] as string);
+    expect(keys).toHaveLength(2);
+    const [outer, inner] = keys as [string, string];
+    // The contract names the capture too, as the shaver records it: `$<outer>_n.._v0`.
+    const capture = `${inner.replace(/v\d+$/, "")}v0`;
+    const code = emitTypeScript(g, {
+      inputs: ["unknown"],
+      names: ["xs"],
+      values: { [outer]: "p", [inner]: "d", [capture]: "p" },
+    });
+    expect(code).toContain("(p) =>");
+    expect(code).toContain("(d) =>");
+    expect(code).toMatch(/\[d, p\]/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(run(code.replace(/: unknown/g, ""), [[{ ds: [1] }]])).toEqual(
+      runSource("function f(xs) { return xs.flatMap((p) => p.ds.map((d) => [d, p])); }", [
+        [{ ds: [1] }],
+      ]),
+    );
+  });
+
+  it("names a parameter the signature does not, by its value's name, unless the body reads that name", () => {
+    const g = liftAtom("function f(w) { return Math.abs(w) + 1; }");
+    const named = emitTypeScript(g, { inputs: [], values: { $v0: "width" } });
+    expect(named).toContain("f(width");
+    expect(graphIdentity(liftAtom(named))).toBe(graphIdentity(g));
+    const free = emitTypeScript(g, { inputs: [], values: { $v0: "Math" } });
+    expect(free).toContain("f($v0");
+  });
+});
+
+describe("a parameter's default written as the parameter's own (#2348)", () => {
+  it("writes `= {}`, a literal and an array of literals as the default, and lifts to the same graph", () => {
+    for (const [source, args] of [
+      ["function f(value, options = {}) { const x = options.k ?? 1; return value + x; }", [1]],
+      ["function f(a, b = 2, c = [1, 'x']) { return a + b + c.length; }", [1]],
+      ["function f(a, b = 'x') { return a + b; }", [1, undefined]],
+    ] as const) {
+      const g = liftAtom(source);
+      const code = emitTypeScript(g);
+      expect(code).not.toContain("undefined ===");
+      expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+      const out = (x: unknown) => (typeof x === "function" ? (x as () => unknown)() : x);
+      expect(out(run(code, [...args]))).toEqual(out(runSource(source, [...args])));
+    }
+    expect(emitTypeScript(liftAtom("function f(v, o = {}) { return o.k; }"))).toMatch(
+      /\(\$v0, \$v1 = \{\}\)/,
+    );
+  });
+
+  it("keeps a default that must be evaluated only when the argument is undefined, or that is read twice", () => {
+    const call = liftAtom("function f(a, d = h()) { return a + d; }");
+    const code = emitTypeScript(call);
+    expect(code).toContain("= undefined)");
+    expect(code).toContain("undefined ===");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(call));
+    // The argument itself read as well (`arguments`-free: the parameter read before the default).
+    const raw = liftAtom("function f(a, o = {}) { const s = o; return [s, a]; }");
+    expect(graphIdentity(liftAtom(emitTypeScript(raw)))).toBe(graphIdentity(raw));
   });
 });
 
@@ -359,7 +440,7 @@ describe("parameters by their contract's names (#2348)", () => {
       output: "number",
       names: ["arr", "offset"],
     });
-    expect(code).toContain("f(arr: Uint8Array, offset: number | undefined = undefined): number");
+    expect(code).toContain("f(arr: Uint8Array, offset: number | undefined = 0): number");
     expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
     expect(() => strictTypeScript(code)).not.toThrow();
     const h = liftAtom("function f(state, now) { return state.msecs + now; }");

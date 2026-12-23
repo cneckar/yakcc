@@ -49,6 +49,8 @@ export interface DeclaredParameter {
 export interface DeclaredSignature {
   readonly params: readonly DeclaredParameter[];
   readonly returns: string | undefined;
+  /** An overloaded declaration's overloads, in order, when each is typed throughout (#2348). */
+  readonly overloads?: readonly DeclaredSignature[];
 }
 
 const OPTIONS: ts.CompilerOptions = {
@@ -367,6 +369,83 @@ const declarationProject = (): Project => {
 };
 
 /** A declaration file's exported call signatures, by export name (`=` for `export =`). */
+/**
+ * The members of a type's text at its top level: `A | (B | C) | D<E | F>` gives `A`, `(B | C)` and
+ * `D<E | F>`. Brackets, parentheses, braces, angle brackets (not the `>` of `=>`) and string
+ * literals nest.
+ */
+function unionMembers(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote: string | undefined;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
+    if (quote !== undefined) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = undefined;
+    } else if (c === '"' || c === "'" || c === "`") quote = c;
+    else if (c === "(" || c === "[" || c === "{" || c === "<") depth++;
+    else if (c === ")" || c === "]" || c === "}" || (c === ">" && text[i - 1] !== "=")) depth--;
+    else if (c === "|" && depth === 0) {
+      out.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  out.push(text.slice(start).trim());
+  return out.filter((m) => m !== "");
+}
+
+/** Texts joined as one union, each member once, in first-seen order; a function type is wrapped. */
+function unionText(texts: readonly string[]): string {
+  const members: string[] = [];
+  for (const t of texts)
+    for (const m of unionMembers(t)) {
+      const w = /=>|\?/.test(m) && !/^\(.*\)$/.test(m) ? `(${m})` : m;
+      if (!members.includes(w)) members.push(w);
+    }
+  return members.join(" | ");
+}
+
+/**
+ * An overloaded function's implementation signature, from its overloads: TypeScript requires an
+ * implementation to accept what each overload accepts and to return what each returns, so each
+ * parameter is the union of the overloads' at its position, optional where an overload is without
+ * it or has it optional, and the return is the union of theirs (DEC-SHAVE-DECLARED-TYPES-001). A
+ * position some overload leaves untyped stays untyped; overloads that differ in a rest parameter,
+ * or any overload that cannot be read, give none.
+ */
+export function overloadUnion(
+  overloads: readonly (DeclaredSignature | null)[],
+): DeclaredSignature | null {
+  if (overloads.some((o) => o === null)) return null;
+  const sigs = overloads as readonly DeclaredSignature[];
+  const width = Math.max(...sigs.map((o) => o.params.length));
+  const params: DeclaredParameter[] = [];
+  for (let i = 0; i < width; i++) {
+    const at = sigs.map((o) => o.params[i]);
+    const present = at.filter((p): p is DeclaredParameter => p !== undefined);
+    const rest = present.some((p) => p.rest);
+    if (rest && (present.length !== sigs.length || present.some((p) => !p.rest))) return null;
+    const types = present.map((p) => p.type);
+    params.push({
+      type: types.every((t): t is string => t !== undefined) ? unionText(types) : undefined,
+      optional: present.length < sigs.length || present.some((p) => p.optional),
+      rest,
+    });
+  }
+  const returns = sigs.map((o) => o.returns);
+  // The overloads themselves, for the contract and the emit to state, when every type is known.
+  const typed = sigs.every(
+    (o) => o.returns !== undefined && o.params.every((p) => p.type !== undefined),
+  );
+  return {
+    params,
+    returns: returns.every((t): t is string => t !== undefined) ? unionText(returns) : undefined,
+    ...(typed ? { overloads: sigs } : {}),
+  };
+}
+
 function exportedSignatures(dts: string): Map<string, DeclaredSignature | null> {
   const out = new Map<string, DeclaredSignature | null>();
   // Through ts-morph's project, which holds TypeScript's own library declarations: a program made
@@ -388,9 +467,15 @@ function exportedSignatures(dts: string): Map<string, DeclaredSignature | null> 
     const decl = symbol.valueDeclaration ?? symbol.declarations?.[0];
     if (decl === undefined) return null;
     const sigs = checker.getTypeOfSymbolAtLocation(symbol, decl).getCallSignatures();
-    // One call signature with no type parameters: overloads and generics are not one surface.
-    const sig = sigs.length === 1 ? sigs[0] : undefined;
-    if (sig === undefined || (sig.getTypeParameters()?.length ?? 0) > 0) return null;
+    // Call signatures with no type parameters: a generic is not one surface. Overloads are typed as
+    // their implementation is: each parameter the union of what the overloads take there, and the
+    // return the union of theirs (overloadUnion).
+    if (sigs.length === 0 || sigs.some((g) => (g.getTypeParameters()?.length ?? 0) > 0))
+      return null;
+    const each = sigs.map((g) => one(g, decl));
+    return each.length === 1 ? (each[0] ?? null) : overloadUnion(each);
+  };
+  const one = (sig: ts.Signature, decl: ts.Declaration): DeclaredSignature | null => {
     const plain = (t: ts.Type): string | undefined =>
       t.flags & ts.TypeFlags.Any
         ? undefined

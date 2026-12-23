@@ -253,12 +253,10 @@ export function emitTypeScript(
           const t = signature.inputs[i];
           if (t === undefined) return p;
           // The contract's type replaces the primitive mark's, before a default.
-          const defaulted = p.endsWith(DEFAULT_UNDEFINED);
-          const head = (defaulted ? p.slice(0, -DEFAULT_UNDEFINED.length) : p).replace(
-            PRIMITIVE_ANNOTATION,
-            "",
-          );
-          return `${head}: ${declaredTypeScript(t, defaulted)}${defaulted ? DEFAULT_UNDEFINED : ""}`;
+          const at = p.indexOf(DEFAULT_MARK);
+          const defaulted = at >= 0;
+          const head = (defaulted ? p.slice(0, at) : p).replace(PRIMITIVE_ANNOTATION, "");
+          return `${head}: ${declaredTypeScript(t, defaulted)}${defaulted ? p.slice(at) : ""}`;
         });
   const result = signature?.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
   if (asModule) return [...importLines, ...body, ""].join("\n");
@@ -276,7 +274,8 @@ export function emitTypeScript(
  * same. The mark is a comment (a Flow comment type), so the lowering stays JavaScript that runs.
  */
 const PRIMITIVE_ANNOTATION = ` ${PRIMITIVE_COMMENT}`;
-const DEFAULT_UNDEFINED = " = undefined";
+/** Where a parameter's default starts: a name holds no space. */
+const DEFAULT_MARK = " = ";
 
 /**
  * Where each entry of an object literal's label takes its inputs: a computed key's input, then the
@@ -362,18 +361,66 @@ function sourceValueNames(
   taken: ReadonlySet<string>,
 ): ReadonlyMap<string, string> {
   const own = new Set<string>();
-  const visit = (graph: DucGraph): void => {
+  // A closure's captures are its first parameters, written by the enclosing function's names
+  // (emitFunction's `bound`): the same variable as the value captured, never a name of its own, so
+  // a contract's name for one neither names it nor stands for a binding that hides another (#2348).
+  const captures = new Set<string>();
+  // Each capture's and each loop invariant's value around it, by key: what it is written as.
+  const outerOf = new Map<string, string>();
+  // The closures by prefix, each with the keys of its captures.
+  const capturesAt = new Map<string, string[]>();
+  const visit = (graph: DucGraph, prefix: string): void => {
     for (const n of graph.nodes) {
       if (n.name !== undefined) own.add(n.name);
-      if (n.closure !== undefined) visit(n.closure);
+      if (n.loop !== undefined) {
+        const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
+        n.loop.invariant.forEach((v, j) =>
+          outerOf.set(`$${prefix}${v}`, `$${prefix}${n.inputs[offset + j]}`),
+        );
+      }
+      if (n.closure === undefined) continue;
+      const inner = `${prefix}${n.id}_`;
+      const at: string[] = [];
+      for (const c of n.closure.nodes)
+        if (c.kind === "param-source" && paramIndex(c.label) < n.inputs.length) {
+          const key = `$${inner}${c.outputs[0]}`;
+          captures.add(key);
+          at.push(key);
+          outerOf.set(key, `$${prefix}${n.inputs[paramIndex(c.label)]}`);
+        }
+      capturesAt.set(inner, at);
+      visit(n.closure, inner);
     }
   };
-  visit(g);
-  // The parameters' names hold the whole function.
-  const params = new Set(g.nodes.filter((n) => n.kind === "param-source").map((n) => n.outputs[0]));
-  const byName = new Map<string, { key: string; prefix: string }[]>();
-  for (const name of signature.names ?? [])
-    if (name !== undefined) byName.set(name, [{ key: "", prefix: "" }]);
+  visit(g, "");
+  const origin = (key: string): string => {
+    const outer = outerOf.get(key);
+    return outer === undefined ? key : origin(outer);
+  };
+  // The parameters' names hold the whole function. One the signature names is written by that name
+  // (emitFunction's `contractNames`); one it does not (a module's statement whose declaration has no
+  // signature of its own, #2348) by the contract's name for its value, where no name the function
+  // reads is that name.
+  const free = freeNamesOf(g);
+  const params = new Set(
+    g.nodes
+      .filter(
+        (n) =>
+          n.kind === "param-source" &&
+          (signature.names?.[paramIndex(n.label)] !== undefined ||
+            free.has(signature.values?.[`$${n.outputs[0]}`] ?? "")),
+      )
+      .map((n) => n.outputs[0]),
+  );
+  const byName = new Map<string, { key: string; prefix: string; value: string }[]>();
+  const paramValue = new Map(
+    g.nodes
+      .filter((n) => n.kind === "param-source")
+      .map((n) => [paramIndex(n.label), n.outputs[0]]),
+  );
+  for (const [i, name] of (signature.names ?? []).entries())
+    if (name !== undefined)
+      byName.set(name, [{ key: "", prefix: "", value: `$${paramValue.get(i) ?? ""}` }]);
   for (const [key, name] of Object.entries(signature.values ?? {}).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
   )) {
@@ -381,6 +428,7 @@ function sourceValueNames(
     if (
       m === null ||
       (m[1] === "" && params.has(key.slice(1) as ValueId)) ||
+      captures.has(key) ||
       !PLAIN_NAME.test(name) ||
       RESERVED.has(name) ||
       /_c\d+$/.test(name) ||
@@ -388,13 +436,24 @@ function sourceValueNames(
       own.has(name)
     )
       continue;
-    byName.set(name, [...(byName.get(name) ?? []), { key, prefix: m[1] as string }]);
+    byName.set(name, [...(byName.get(name) ?? []), { key, prefix: m[1] as string, value: key }]);
   }
+  // A name at two depths hides the outer binding from the inner function only where that function,
+  // or one inside it, reads the outer value: by a capture, the only way a function reads another's
+  // value. Two in one function always meet (#2348).
+  const readsWithin = (prefix: string, value: string): boolean => {
+    for (const [at, keys] of capturesAt)
+      if (at.startsWith(prefix) && keys.some((k) => origin(k) === value)) return true;
+    return false;
+  };
   const names = new Map<string, string>();
   for (const [name, at] of byName) {
     const nested = at.some((a, i) =>
       at.some(
-        (b, j) => i !== j && (a.prefix.startsWith(b.prefix) || b.prefix.startsWith(a.prefix)),
+        (b, j) =>
+          i !== j &&
+          b.prefix.startsWith(a.prefix) &&
+          (a.prefix === b.prefix || readsWithin(b.prefix, a.value)),
       ),
     );
     if (!nested) for (const a of at) if (a.key !== "") names.set(a.key, name);
@@ -670,7 +729,61 @@ function emitFunction(
     }
   }
 
+  // A parameter's default (`options = {}`) lifts to the parameter as passed and a select of the
+  // default where it is undefined, `undefined === p ? d : p` (#2348). Where nothing else reads the
+  // parameter or the test, and the default is a value evaluating it at the parameter cannot change
+  // (a literal, `{}`, an array of literals, read by nothing else), the default is written as the
+  // parameter's own, and the select as the parameter: the text lifts to the same graph.
+  const defaults = new Map<ValueId, { param: ValueId; text: string }>();
+  const defaultNodes = new Set<string>();
+  for (const n of g.nodes) {
+    if (n.kind !== "param-source" || !isDefaultedParam(n.label) || n.region !== undefined) continue;
+    const p = n.outputs[0] as ValueId;
+    const uses = consumers.get(p) ?? [];
+    const eq = uses.find(
+      (u) => u.kind === "op" && (u.label === "===" || u.label === "js.strict_eq"),
+    );
+    const sel = uses.find((u) => u.kind === "sel");
+    if (eq === undefined || sel === undefined || uses.some((u) => u !== eq && u !== sel)) continue;
+    const undef = eq.inputs.find((v) => v !== p);
+    const u = undef === undefined ? undefined : producer.get(undef);
+    if (u?.kind !== "literal-source" || u.label !== "undefined" || eq.inputs.length !== 2) continue;
+    const [c, d, b] = sel.inputs as [ValueId, ValueId, ValueId];
+    const testOut = eq.outputs[0] as ValueId;
+    if (c !== testOut || b !== p || sel.label !== undefined || sel.region !== undefined) continue;
+    if ((consumers.get(testOut) ?? []).some((x) => x !== sel) || g.obs.includes(testOut)) continue;
+    if (branches.some((br) => br.cond === testOut)) continue;
+    const dn = producer.get(d);
+    if (dn === undefined || dn.region !== undefined) continue;
+    const literal = (v: ValueId): string | undefined => {
+      const x = producer.get(v);
+      return x?.kind === "literal-source" && x.label !== "Uninitialized" ? x.label : undefined;
+    };
+    let text: string | undefined;
+    if (dn.kind === "literal-source") text = literal(d);
+    else if (
+      dn.kind === "op" &&
+      (consumers.get(d) ?? []).every((x) => x === sel) &&
+      !g.obs.includes(d) &&
+      dn.outputs.length === 1
+    ) {
+      if (dn.label === "object:[]" && dn.inputs.length === 0) text = "{}";
+      else if (dn.label === "ArrayLiteral") {
+        const items = dn.inputs.map(literal);
+        if (items.every((t) => t !== undefined)) text = `[${items.join(", ")}]`;
+      }
+      if (text !== undefined) defaultNodes.add(dn.id);
+    }
+    if (text === undefined) continue;
+    defaults.set(sel.outputs[0] as ValueId, { param: p, text });
+    defaultNodes.add(eq.id);
+    defaultNodes.add(sel.id);
+  }
+  const defaultOf = new Map([...defaults.values()].map((d) => [d.param, d.text]));
+
   const nameOf = (v: ValueId): string => {
+    const selected = defaults.get(v);
+    if (selected !== undefined) return nameOf(selected.param);
     const outer = invariantOuter.get(v);
     if (outer !== undefined) return nameOf(outer);
     const p = producer.get(v);
@@ -952,7 +1065,7 @@ function emitFunction(
     if (keyNamed.has(v))
       throw new EmitError(`a function its object entry's key names is read elsewhere (${v})`);
     const p = producer.get(v);
-    if (p === undefined || !inline.has(p.id)) return nameOf(v);
+    if (p === undefined || !inline.has(p.id) || defaults.has(v)) return nameOf(v);
     const label = p.label ?? "";
     const expr = render(p);
     // A literal is written bare; the one place a number needs parentheses, a member read of it
@@ -1269,6 +1382,8 @@ function emitFunction(
 
   /** The statements of one node. */
   const statementsOf = (node: DucNode): string[] => {
+    // A parameter's default, its test and its select are written in the parameter.
+    if (defaultNodes.has(node.id)) return [];
     const out = node.outputs[0];
     const label = node.label ?? "";
     if (node.kind === "literal-source") {
@@ -2186,7 +2301,7 @@ function emitFunction(
     .sort((a, b) => paramIndex(a.label) - paramIndex(b.label))
     .map(
       (n) =>
-        `${isRestParam(n.label) ? "..." : ""}${nameOf(n.outputs[0] as ValueId)}${isPrimitiveParam(n.label) ? PRIMITIVE_ANNOTATION : ""}${isDefaultedParam(n.label) ? DEFAULT_UNDEFINED : ""}`,
+        `${isRestParam(n.label) ? "..." : ""}${nameOf(n.outputs[0] as ValueId)}${isPrimitiveParam(n.label) ? PRIMITIVE_ANNOTATION : ""}${isDefaultedParam(n.label) ? ` = ${defaultOf.get(n.outputs[0] as ValueId) ?? "undefined"}` : ""}`,
     );
   const body = [...unread, ...flatten(emitScope(undefined))];
   if (asModule) {

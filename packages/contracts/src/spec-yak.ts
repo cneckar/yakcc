@@ -173,6 +173,14 @@ export interface SpecYak {
    * the graph's identity. Absent: the emitter's names.
    */
   readonly names?: Readonly<Record<string, string>> | undefined;
+  /**
+   * The overloads its package declares, in order (DEC-SHAVE-DECLARED-TYPES-001, #2348): each a
+   * parameter list and a return type. `inputs` and `outputs` are then the implementation's, each
+   * parameter the union of the overloads' and the return the union of theirs, as TypeScript requires
+   * of an implementation; the emit writes the overloads above it. Covered by the spec hash, never the
+   * graph's identity. Absent: one signature, `inputs` and `outputs`.
+   */
+  readonly overloads?: ReadonlyArray<SpecYakOverload> | undefined;
   /** Property test cases (v0 ContractSpec.propertyTests). */
   readonly propertyTests?:
     | ReadonlyArray<{
@@ -181,6 +189,16 @@ export interface SpecYak {
         readonly arbitraries?: readonly string[] | undefined;
       }>
     | undefined;
+}
+
+/** One declared overload of a root: its parameters' types and its return type. */
+export interface SpecYakOverload {
+  readonly inputs: ReadonlyArray<{
+    readonly type: string;
+    readonly optional?: true | undefined;
+    readonly rest?: true | undefined;
+  }>;
+  readonly output: string;
 }
 
 /** A named, typed parameter in a SpecYak input or output schema. */
@@ -279,6 +297,28 @@ export function validateSpecYak(value: unknown): SpecYak {
         throw new TypeError(
           `validateSpecYak: "names" value for ${key} is not a plain identifier: ${JSON.stringify(name)}`,
         );
+    }
+  }
+
+  // Overloads (#2348): each a list of typed parameters and a return type, at least two.
+  if (obj.overloads !== undefined) {
+    const overloads = obj.overloads;
+    if (!Array.isArray(overloads) || overloads.length < 2)
+      throw new TypeError(`validateSpecYak: field "overloads" must be an array of two or more`);
+    for (const o of overloads as unknown[]) {
+      const r = o as Record<string, unknown> | null;
+      if (r === null || typeof r !== "object" || !Array.isArray(r.inputs))
+        throw new TypeError(`validateSpecYak: an overload must have an "inputs" array`);
+      if (typeof r.output !== "string" || r.output.length === 0)
+        throw new TypeError(`validateSpecYak: an overload must have an "output" type`);
+      for (const i of r.inputs as unknown[]) {
+        const q = i as Record<string, unknown> | null;
+        if (q === null || typeof q !== "object" || typeof q.type !== "string" || q.type === "")
+          throw new TypeError(`validateSpecYak: an overload's input must have a "type"`);
+        for (const flag of ["optional", "rest"] as const)
+          if (q[flag] !== undefined && q[flag] !== true)
+            throw new TypeError(`validateSpecYak: an overload input's "${flag}" must be true`);
+      }
     }
   }
 
