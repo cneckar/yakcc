@@ -57,6 +57,21 @@ describe("the funnel recorder (#2029)", () => {
     expect(r.sends).toBe(false);
   });
 
+  it("groups sessions by project with a salted hash, and never sends the directory (#2457)", () => {
+    const dir = scratch();
+    const project = mkdtempSync(join(tmpdir(), "yakcc-project-"));
+    const make = (sessionId: string) =>
+      new FunnelRecorder({ sessionId, dir, cwd: project, env: { YAKCC_LOCAL: "1" } });
+    make("p1").record("session.start");
+    make("p2").record("session.start");
+    const a = lines(join(dir, "funnel", "p1.jsonl"))[0];
+    const b = lines(join(dir, "funnel", "p2.jsonl"))[0];
+    expect(a.context.project).toMatch(/^[0-9a-f]{16}$/);
+    expect(b.context.project).toBe(a.context.project);
+    expect(readFileSync(join(dir, "project-salt"), "utf8").trim()).toMatch(/^[0-9a-f]{32}$/);
+    expect(JSON.stringify(a)).not.toContain(project);
+  });
+
   it("does not record an event the registry refuses", () => {
     const dir = scratch();
     const r = new FunnelRecorder({ sessionId: "s2", dir, env: { YAKCC_LOCAL: "1" } });
