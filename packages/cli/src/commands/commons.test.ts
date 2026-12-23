@@ -195,6 +195,21 @@ describe("yakcc commons flush --sent-from (#1886)", () => {
     await fresh.close();
   });
 
+  it("status says how many graphs the commons refused, which are not offered again (#2306)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-refused-"));
+    const path = join(dir, "registry.sqlite");
+    const reg = await openRegistry(path, { embeddings: EMBEDDINGS, commonsSubmit: () => {} });
+    for (const n of [1, 2, 3]) await reg.storeDucImplementation(graph(n));
+    await reg.markDucImplementationSubmitted?.("spec-1", "root-1", -1);
+    await reg.markDucImplementationSubmitted?.("spec-2", "root-2", -1);
+    await reg.close();
+    const logger = new CollectingLogger();
+    expect(await commons(["status", "--registry", path], logger, { projectDir: dir })).toBe(0);
+    const out = logger.logLines.join("\n");
+    expect(out).toContain("Refused by the commons, not offered again: 2 graph implementations");
+    expect(out).toContain("1 graph implementations");
+  });
+
   it("an earlier registry that cannot be opened marks nothing and says why", async () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-sent-from-"));
     const fresh = await openRegistry(join(dir, "now.sqlite"), { embeddings: EMBEDDINGS });
