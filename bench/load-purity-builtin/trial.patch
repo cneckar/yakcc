@@ -1,0 +1,206 @@
+diff --git a/packages/shave/src/names/load-purity.test.ts b/packages/shave/src/names/load-purity.test.ts
+index a784e1f2..c9138f9b 100644
+--- a/packages/shave/src/names/load-purity.test.ts
++++ b/packages/shave/src/names/load-purity.test.ts
+@@ -277,3 +277,116 @@ describe("each purity rule can be turned off by name, for the held-out census (#
+     expect(effectOf(PURITY_RULES.join(","), "clean.js", "table")).toBe("some");
+   });
+ });
++
++describe("two units under a held-out test, off unless named (#1667, bench/load-purity-builtin)", () => {
++  const TRIAL_FILES: Record<string, string> = {
++    // ip-address's address-error.js, as TypeScript compiles it.
++    "error.js": [
++      '"use strict";',
++      'Object.defineProperty(exports, "__esModule", { value: true });',
++      "exports.AddressError = void 0;",
++      "class AddressError extends Error {",
++      "    constructor(message, parseMessage) {",
++      "        super(message);",
++      "        this.name = 'AddressError';",
++      "        this.parseMessage = parseMessage;",
++      "    }",
++      "}",
++      "exports.AddressError = AddressError;",
++      "class WithStatic extends TypeError {",
++      "    static { globalThis.seen = true; }",
++      "}",
++      "class OwnBase extends Base {}",
++      "",
++    ].join("\n"),
++    // A module that binds the constructor's name: its heritage is its own binding, not the global.
++    "shadow.js": [
++      '"use strict";',
++      "const Error = globalThis.Custom;",
++      "class Shadowed extends Error {}",
++      "module.exports = { Shadowed };",
++      "",
++    ].join("\n"),
++    // rfc6902's util.js header.
++    "util.js": [
++      '"use strict";',
++      'Object.defineProperty(exports, "__esModule", { value: true });',
++      "exports.hasOwnProperty = void 0;",
++      "exports.hasOwnProperty = Object.prototype.hasOwnProperty;",
++      "const slice = Array.prototype.slice;",
++      "const both = [Object.prototype.toString];",
++      "const deeper = Object.prototype.hasOwnProperty.call;",
++      "exports.slice = slice;",
++      "",
++    ].join("\n"),
++  };
++  const dir = mkdtempSync(join(tmpdir(), "yakcc-load-purity-trial-"));
++  for (const [f, s] of Object.entries(TRIAL_FILES)) writeFileSync(join(dir, f), s);
++  const sources = Object.entries(TRIAL_FILES).map(([file, source]) => ({
++    file,
++    path: join(dir, file),
++    source,
++  }));
++  /** The effect recorded for the statement of `file` that declares `at`, or is at position `at`. */
++  const effectOf = (trial: string, file: string, at: string | number): string | undefined => {
++    const before = process.env.YAKCC_PURITY_TRIAL;
++    process.env.YAKCC_PURITY_TRIAL = trial;
++    try {
++      const m = moduleImplementations("pkg@1.0.0", sources, dir, { split: true }).find(
++        (x) => x.file === file,
++      );
++      const r = JSON.parse(m?.record.record ?? "{}") as {
++        statements: { declares: string[]; effect: string }[];
++      };
++      return (
++        typeof at === "number"
++          ? r.statements[at]
++          : r.statements.find((s) => s.declares.includes(at))
++      )?.effect;
++    } finally {
++      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_PURITY_TRIAL");
++      else process.env.YAKCC_PURITY_TRIAL = before;
++    }
++  };
++  const BOTH = "class-extends-builtin,builtin-method-read";
++
++  it("neither changes the shave until it is named", () => {
++    expect(effectOf("", "error.js", "AddressError")).toBe("some");
++    expect(effectOf("", "util.js", 3)).toBe("some");
++    expect(effectOf("", "util.js", "slice")).toBe("some");
++  });
++
++  it("class-extends-builtin: a class on a standard error constructor runs nothing of the program's", () => {
++    expect(effectOf("class-extends-builtin", "error.js", "AddressError")).toBe("none");
++    expect(effectOf("class-extends-builtin", "util.js", "slice")).toBe("some");
++  });
++
++  it("class-extends-builtin refuses a static block, and adds nothing where the module binds the name", () => {
++    expect(effectOf(BOTH, "error.js", "WithStatic")).toBe("some");
++    // A module that binds `Error` itself reads its own binding: the pure-class rule's case
++    // already, the same with the unit off as on.
++    expect(effectOf(BOTH, "shadow.js", "Shadowed")).toBe(effectOf("", "shadow.js", "Shadowed"));
++  });
++
++  it("builtin-method-read: Object.prototype.<m> or Array.prototype.<m> as the whole right-hand side", () => {
++    expect(effectOf("builtin-method-read", "util.js", 3)).toBe("none");
++    expect(effectOf("builtin-method-read", "util.js", "slice")).toBe("none");
++    expect(effectOf("builtin-method-read", "error.js", "AddressError")).toBe("some");
++  });
++
++  it("builtin-method-read takes no part of an expression and no deeper read", () => {
++    expect(effectOf(BOTH, "util.js", "both")).toBe("some");
++    expect(effectOf(BOTH, "util.js", "deeper")).toBe("some");
++  });
++
++  it("YAKCC_PURITY_OFF turns a named unit off again", () => {
++    const before = process.env.YAKCC_PURITY_OFF;
++    process.env.YAKCC_PURITY_OFF = "class-extends-builtin";
++    try {
++      expect(effectOf(BOTH, "error.js", "AddressError")).toBe("some");
++    } finally {
++      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_PURITY_OFF");
++      else process.env.YAKCC_PURITY_OFF = before;
++    }
++  });
++});
+diff --git a/packages/shave/src/names/root-graphs.ts b/packages/shave/src/names/root-graphs.ts
+index 3f11f251..8966024f 100644
+--- a/packages/shave/src/names/root-graphs.ts
++++ b/packages/shave/src/names/root-graphs.ts
+@@ -149,6 +149,42 @@ export interface RootImplementation {
+ export const PURITY_RULES = ["interop-default", "new-set", "object-keys", "exports-chain"] as const;
+ let offText: string | undefined;
+ let offSet = new Set<string>();
++/**
++ * Units under a held-out test, off unless `YAKCC_PURITY_TRIAL` (comma-separated) names them: the two
++ * narrow parts of the removed `ecma-global` unit that the steward ruled be tested on TypeScript's
++ * CommonJS (#1667 12-23 04:40, bench/load-purity-builtin). Neither changes the shave until that test
++ * keeps it.
++ */
++export const PURITY_TRIAL = ["class-extends-builtin", "builtin-method-read"] as const;
++/** Whether a unit under test is on (named in `YAKCC_PURITY_TRIAL`, and not in `YAKCC_PURITY_OFF`). */
++function trialOn(unit: (typeof PURITY_TRIAL)[number]): boolean {
++  const on = (process.env.YAKCC_PURITY_TRIAL ?? "").split(",");
++  const off = (process.env.YAKCC_PURITY_OFF ?? "").split(",");
++  return on.includes(unit) && !off.includes(unit);
++}
++/** The standard error constructors a class's heritage may name under `class-extends-builtin`. */
++const ERROR_CONSTRUCTORS = new Set([
++  "Error",
++  "TypeError",
++  "RangeError",
++  "SyntaxError",
++  "ReferenceError",
++  "EvalError",
++  "URIError",
++]);
++/**
++ * `builtin-method-read`: `Object.prototype.<name>` or `Array.prototype.<name>`, with `Object` and
++ * `Array` unshadowed, as a statement's whole right-hand side. Called only there, never on a part.
++ */
++function builtinMethodRead(e: Node, names: Names): boolean {
++  if (!trialOn("builtin-method-read")) return false;
++  while (Node.isParenthesizedExpression(e)) e = e.getExpression();
++  if (!Node.isPropertyAccessExpression(e)) return false;
++  const proto = e.getExpression();
++  if (!Node.isPropertyAccessExpression(proto) || proto.getName() !== "prototype") return false;
++  const ctor = proto.getExpression();
++  return isGlobal(ctor, "Object", names) || isGlobal(ctor, "Array", names);
++}
+ /** Whether a purity rule is on (not named in `YAKCC_PURITY_OFF`). */
+ function ruleOn(rule: (typeof PURITY_RULES)[number]): boolean {
+   const text = process.env.YAKCC_PURITY_OFF ?? "";
+@@ -636,7 +672,12 @@ function effectOf(
+         runs.push(...through);
+         continue;
+       }
+-      if (init === undefined || pureExpression(init, moduleNames)) continue;
++      if (
++        init === undefined ||
++        pureExpression(init, moduleNames) ||
++        builtinMethodRead(init, moduleNames)
++      )
++        continue;
+       // `var alpha = exports.alpha = { … }`: the exports given a pure value (Babel, #2128).
+       if (
+         ruleOn("exports-chain") &&
+@@ -776,7 +817,8 @@ function effectOf(
+     // The module's own exports read into its exports (`module.exports = exports.default`): no code
+     // runs while neither can have an accessor yet. The slicer keeps what set them when it keeps this.
+     const exportsRead = readOfExports(e, clean);
+-    if (!exportsRead && !pureExpression(e, moduleNames)) return undefined;
++    if (!exportsRead && !pureExpression(e, moduleNames) && !builtinMethodRead(e, moduleNames))
++      return undefined;
+     if (writes.has("module.exports") && replaced !== undefined) {
+       let v = replaced;
+       while (
+@@ -1288,7 +1330,12 @@ function pureClass(c: Node, moduleNames: Names): boolean {
+   for (const h of c.getHeritageClauses())
+     for (const t of h.getTypeNodes()) {
+       const e = t.getExpression();
+-      if (!Node.isIdentifier(e) || !moduleNames.has(e.getText())) return false;
++      if (!Node.isIdentifier(e)) return false;
++      const builtin =
++        trialOn("class-extends-builtin") &&
++        ERROR_CONSTRUCTORS.has(e.getText()) &&
++        !moduleNames.has(e.getText());
++      if (!builtin && !moduleNames.has(e.getText())) return false;
+     }
+   for (const m of c.getMembers()) {
+     if (Node.isClassStaticBlockDeclaration(m)) return false;
