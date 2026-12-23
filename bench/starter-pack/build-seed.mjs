@@ -182,6 +182,14 @@ store.exec(
 );
 for (const s of specs) store.prepare("INSERT OR IGNORE INTO keep_spec VALUES (?)").run(s);
 for (const b of blocksRead) store.prepare("INSERT OR IGNORE INTO keep_block VALUES (?)").run(b);
+// And what those link to, to the end: a receiver closes a graph by its links (#2306), not by what an
+// emit reads, so a contract a kept graph links to keeps its implementations. An operation's link
+// names an atom of the library every yakcc carries (DEC-DUC-OPERATIONS-AS-ATOMS-001), no contract.
+const linked = store.prepare(`INSERT OR IGNORE INTO keep_spec
+  SELECT DISTINCT l.target_spec FROM duc_links l JOIN duc_implementations i ON i.graph_root = l.graph_root
+  WHERE i.spec_hash IN (SELECT s FROM keep_spec) AND l.target_spec IS NOT NULL AND l.reason != 'operation'
+    AND EXISTS (SELECT 1 FROM duc_implementations t WHERE t.spec_hash = l.target_spec)`);
+while (linked.run().changes > 0);
 store.exec(`
   DELETE FROM duc_implementations WHERE spec_hash NOT IN (SELECT s FROM keep_spec);
   DELETE FROM duc_annotations WHERE NOT EXISTS (SELECT 1 FROM duc_implementations i
@@ -211,7 +219,7 @@ for (const { spec_hash } of store.prepare("SELECT spec_hash FROM contract_embedd
 const dangling = store
   .prepare(
     `SELECT DISTINCT l.graph_root g, l.symbol s, l.target_spec t FROM duc_links l
-      WHERE l.target_spec IS NOT NULL
+      WHERE l.target_spec IS NOT NULL AND l.reason != 'operation'
         AND NOT EXISTS (SELECT 1 FROM duc_implementations i WHERE i.spec_hash = l.target_spec)`,
   )
   .all();

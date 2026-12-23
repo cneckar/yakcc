@@ -1650,19 +1650,21 @@ const STEPS = [
     part: 1,
     issue: 2306,
     needs: ["init"],
-    what: "Every link of every graph in the installed seed names a contract the seed implements: a receiver closes a graph by its links, so a link to a contract nothing implements is a graph the commons refuses and an emit cannot follow (the steward, #1667 12-23 12:45)",
+    what: "Every link of every graph in the installed seed names a contract the seed implements (an operation's link names an atom of the library every yakcc carries): a receiver closes a graph by its links, so a link to a contract nothing implements is a graph the commons refuses and an emit cannot follow (the steward, #1667 12-23 12:45)",
     async run() {
       const require = createRequire(join(project, "package.json"));
       const Database = require("better-sqlite3");
       const db = new Database(join(project, ".yakcc", "registry.sqlite"), { readonly: true });
       try {
         const links = db
-          .prepare("select count(*) n from duc_links where target_spec is not null")
+          .prepare(
+            "select count(*) n from duc_links where target_spec is not null and reason != 'operation'",
+          )
           .get().n;
         const dangling = db
           .prepare(
             `select distinct l.symbol s, l.target_spec t from duc_links l where l.target_spec is not null
-              and not exists (select 1 from duc_implementations i where i.spec_hash = l.target_spec)`,
+              and l.reason != 'operation' and not exists (select 1 from duc_implementations i where i.spec_hash = l.target_spec)`,
           )
           .all();
         const shown = dangling.slice(0, 5).map((d) => `${d.s} -> ${d.t.slice(0, 12)}`);
