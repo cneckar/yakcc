@@ -14,7 +14,13 @@
 // library's vendored sources are shaved as one unit, with the licence the list gives, since a C
 // library has no package.json to declare it.
 //
-//   node scripts/commons-shave.mjs --into <seed|commons> --registry <path> [--summary <file>]
+//   node scripts/commons-shave.mjs --into <seed|commons> --registry <path> [--c-registry <path>]
+//                                  [--summary <file>]
+//
+// With --c-registry, the C libraries are shaved into that registry instead, so they can be fed to
+// the commons after every TypeScript package (the steward, #2306 12-23 10:40: C shaving is deferred
+// by the plan; what is already shaved goes when there is time left, not before, and does not set
+// the pace of the push).
 //
 // A package whose shave fails is reported and the rest go on; the exit code is 1 only when nothing
 // was to be shaved or none is stored.
@@ -89,6 +95,17 @@ export function packagesOf(lock, admitted) {
   }));
 }
 
+/**
+ * Each shave's registry, in order: every npm package into `registry`, then each C library into
+ * `cRegistry` (the same registry when none is given), after all of them.
+ */
+export function shavePlan(npmPackages, cLibraries, registry, cRegistry = registry) {
+  return [
+    ...npmPackages.map((p) => ({ kind: "npm", item: p, into: registry })),
+    ...cLibraries.map((c) => ({ kind: "c", item: c, into: cRegistry })),
+  ];
+}
+
 function main() {
   const registry = arg("--registry");
   const into = arg("--into");
@@ -116,9 +133,9 @@ function main() {
       : [];
   const rows = [];
   const t0 = Date.now();
-  const shaveOne = (name, version, path, extra = []) => {
+  const shaveOne = (name, version, path, extra = [], into = registry) => {
     const t = Date.now();
-    const r = spawnSync(process.execPath, [cli, "shave", path, "--registry", registry, ...extra], {
+    const r = spawnSync(process.execPath, [cli, "shave", path, "--registry", into, ...extra], {
       encoding: "utf8",
       maxBuffer: 1 << 26,
     });
@@ -133,10 +150,21 @@ function main() {
       `${name}@${version}: exit ${r.status}, ${rows.at(-1).stored}, ${rows.at(-1).seconds} s`,
     );
   };
-  for (const p of npmPackages)
-    shaveOne(p.path.replace(/^node_modules\//, ""), p.version, join(install, p.path));
-  for (const c of cLibraries)
-    shaveOne(c.name, c.version, cUnitOf(c, repo), ["--licence", c.licence]);
+  for (const { kind, item, into } of shavePlan(
+    npmPackages,
+    cLibraries,
+    registry,
+    arg("--c-registry"),
+  ))
+    if (kind === "npm")
+      shaveOne(
+        item.path.replace(/^node_modules\//, ""),
+        item.version,
+        join(install, item.path),
+        [],
+        into,
+      );
+    else shaveOne(item.name, item.version, cUnitOf(item, repo), ["--licence", item.licence], into);
   const stored = rows.filter((r) => r.ok).length;
   const summary = arg("--summary");
   if (summary !== undefined)

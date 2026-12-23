@@ -152,6 +152,12 @@ export const WATCHES = [
     files: /^(\.github\/workflows\/(nightly|bootstrap)\.yml|scripts\/verified-marker\.test\.mjs)$/,
     tests: ["scripts/verified-marker.test.mjs"],
   },
+  // Where the commons' packages and C libraries are shaved, and the order they are fed (#2306).
+  {
+    files:
+      /^(\.github\/workflows\/bootstrap-accumulate\.yml|scripts\/commons-shave(\.test)?\.mjs)$/,
+    tests: ["scripts/commons-shave.test.mjs"],
+  },
   // The nightly's two shaves compared (#1667 ruling b, 12-23).
   {
     files: /^scripts\/bootstrap-twins(\.test)?\.mjs$/,

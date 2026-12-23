@@ -14,7 +14,7 @@ import {
 import { type Registry, openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DucClientError, createDucClient } from "./duc-client.js";
-import { pushDuc } from "./duc-push.js";
+import { pushDuc, smallestFirst } from "./duc-push.js";
 import { ducRowOf, moduleRootOf, receiveDucSubmission } from "./duc-receive.js";
 import {
   type ModuleRecord,
@@ -443,6 +443,125 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     } finally {
       await project.close();
     }
+  });
+
+  // #2306, the steward 12-23 10:40: a large graph that times out costs only itself, at the end.
+  it("what is free to go is sent smallest first, each still after what it links to", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      const big = implementation(
+        contract("big"),
+        liftAtom(
+          `export function big(x: number): number { ${Array.from({ length: 40 }, (_, n) => `if (x === ${n + 1000}) return ${n};`).join(" ")} return x + 2; }`,
+        ),
+      );
+      const small = [1, 2, 3].map((n) =>
+        implementation(
+          contract(`plusTwo${n}`),
+          liftAtom(`export function plusTwo${n}(x: number): number { return x + 2; }`),
+        ),
+      );
+      // Stored big first, so link order alone would send it first.
+      for (const i of [big, inc, twice, ...small])
+        await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      const sent: string[] = [];
+      const record: typeof fetch = (input, init) => {
+        if (init?.method === "POST")
+          sent.push(
+            ...(
+              JSON.parse(String(init.body)) as { implementations: { spec: { name: string } }[] }
+            ).implementations.map((i) => i.spec.name),
+          );
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: record,
+        maxImplementations: 1,
+      });
+      expect(report).toMatchObject({ accepted: 6, refused: [], failedBatches: 0 });
+      expect(sent.at(-1)).toBe("big");
+      expect(sent.indexOf("inc")).toBeLessThan(sent.indexOf("twice"));
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("smallestFirst: the fewest bytes among those free to go, never before what it links to", () => {
+    const item = (key: string, bytes: number, links: string[] = []) => ({ key, bytes, links });
+    // c links to a (by a's contract "A"); a is large, b and c are small.
+    const order = [[item("a", 100)], [item("b", 10)], [item("c", 5, ["A"])]];
+    const bySpec = new Map([["A", ["a"]]]);
+    expect(smallestFirst(order, bySpec).map((c) => c.map((i) => i.key).join())).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
+    // A cycle stays one component; ties keep link order.
+    const tie = [[item("x", 7)], [item("y", 7)], [item("p", 3), item("q", 3, ["P"])]];
+    expect(
+      smallestFirst(tie, new Map([["P", ["p"]]])).map((c) => c.map((i) => i.key).join()),
+    ).toEqual(["p,q", "x", "y"]);
+  });
+
+  // #2306, the steward 12-23 10:40: one early timeout must not hold every later batch small.
+  const capRun = async (answerMs: number) => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      // Names of one width, so every graph is the same size and the byte cap cuts as the count does.
+      const many = Array.from({ length: 96 }, (_, n) => {
+        const name = `plusTwo${String(n).padStart(2, "0")}`;
+        return implementation(
+          contract(name),
+          liftAtom(`export function ${name}(x: number): number { return x + 2; }`),
+        );
+      });
+      for (const i of many) await project.storeDucImplementation(ducRowOf(i, "conforming"));
+      let clock = 0;
+      const sizes: number[] = [];
+      const receiver: typeof fetch = async (input, init) => {
+        if (init?.method !== "POST") return fetch(input, init);
+        const n = (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations
+          .length;
+        sizes.push(n);
+        // The first submission only is given up by the proxy; every later one is answered.
+        if (sizes.length === 1) {
+          clock += 100_000;
+          return new Response("<html><title>504</title></html>", { status: 504 });
+        }
+        clock += answerMs;
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, {
+        fetchImpl: receiver,
+        maxImplementations: 16,
+        wait: async () => {},
+        now: () => clock,
+      });
+      return { report, sizes };
+    } finally {
+      await project.close();
+    }
+  };
+
+  it("after eight fast answers the cap doubles, up to one below the size that timed out", async () => {
+    const { report, sizes } = await capRun(1_000);
+    expect(report).toMatchObject({ accepted: 96, refused: [], failedBatches: 0, timeouts: 1 });
+    // 16 timed out: eight batches of 8 answered fast, then batches of 15 (one below 16).
+    expect(sizes.slice(0, 9)).toEqual([16, 8, 8, 8, 8, 8, 8, 8, 8]);
+    expect(sizes.slice(9)).toContain(15);
+    expect(Math.max(...sizes.slice(1))).toBe(15);
+    expect(report.answered).toMatchObject({
+      graphs: 96,
+      bySize: {
+        "5-16": { batches: sizes.length - 1 - sizes.slice(1).filter((n) => n < 5).length },
+      },
+    });
+  });
+
+  it("answers that are not fast leave the cap where the timeout set it", async () => {
+    const { report, sizes } = await capRun(12_000);
+    expect(report).toMatchObject({ accepted: 96, refused: [], failedBatches: 0, timeouts: 1 });
+    expect(Math.max(...sizes.slice(1))).toBe(8);
   });
 
   it("a batch too large for the commons is split; one graph too large alone is refused once (#2306)", async () => {

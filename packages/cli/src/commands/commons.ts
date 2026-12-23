@@ -216,6 +216,21 @@ export async function commons(
   }
 }
 
+/**
+ * Graphs per answered batch, seconds per graph, and the answer time by batch size (#2306, the
+ * steward 12-23 10:40): whether a slow night is the push's batching or the receiver's machine.
+ */
+function answeredDetail(a: NonNullable<DucPushReport["answered"]>): string {
+  if (a.graphs === undefined || a.graphs === 0) return "";
+  const sizes = ["1", "2-4", "5-16", "17+"]
+    .filter((k) => (a.bySize?.[k]?.batches ?? 0) > 0)
+    .map((k) => {
+      const b = a.bySize?.[k] as { batches: number; ms: number };
+      return `${k}: ${b.batches} × ${(b.ms / b.batches / 1000).toFixed(1)} s`;
+    });
+  return ` (${(a.graphs / a.batches).toFixed(1)} graphs per batch, ${(a.ms / a.graphs / 1000).toFixed(1)} s per graph${sizes.length > 0 ? `; answer time by graphs in the batch, ${sizes.join(", ")}` : ""})`;
+}
+
 /** One line for what a feed of graphs sent (DEC-COMMONS-FEED-GRAPHS-001). */
 export function feedLine(r: DucPushReport, url: string): string {
   const failed =
@@ -232,7 +247,7 @@ export function feedLine(r: DucPushReport, url: string): string {
       : "";
   const rate =
     r.answered !== undefined
-      ? `; ${r.answered.batches} batches answered, ${(r.answered.ms / r.answered.batches / 1000).toFixed(1)} s each on average`
+      ? `; ${r.answered.batches} batches answered, ${(r.answered.ms / r.answered.batches / 1000).toFixed(1)} s each on average${answeredDetail(r.answered)}`
       : "";
   const lost =
     (r.waitedMs ?? 0) > 0

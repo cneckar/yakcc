@@ -242,7 +242,8 @@ A project's mode is set at `yakcc init` and stored in `.yakccrc.json`
 implementation and evidence. Its graph implementations and module records follow, when the command
 closes the registry, to `/v1/duc/submit`, the commons' receiver checks
 (DEC-COMMONS-FEED-GRAPHS-001). They go in the order of their links, so what an implementation links
-to arrives with it or before it, at most 64 to a request (the hosted commons takes 512 and checks
+to arrives with it or before it, and among those free to go the smallest first, so a large graph
+that times out costs only itself, at the end (#2306); at most 64 to a request (the hosted commons takes 512 and checks
 about four a second). What the commons lists as held already (`GET /v1/duc/impls`) is not sent
 again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
 request its proxy gives up waiting for (504, 524), or not answered in 150 s, is not sent again whole:
@@ -251,7 +252,11 @@ stays queued with what links to it while the rest is sent. Later requests are th
 size that timed out, in implementations and bytes, before they are sent, so the rest of a push
 against a slow commons does not time out batch after batch. Each request answered is timed: one that
 took over 30 s cuts the next to what the commons would check in 30 s at that rate, and a faster one
-lets the next grow to twice its size, never past a size that timed out (#2306). Sixteen timeouts in a
+lets the next grow to twice its size, never past a size that timed out (#2306). After eight requests
+in a row each answered in under 10 s, the cut a timeout set doubles, up to one below the size that
+last timed out, so one slow function early in a push does not hold the rest to one graph a request.
+The command's line says how many graphs went per request answered, the seconds per graph, and the
+answer time by how many graphs a request held. Sixteen timeouts in a
 row with nothing answered stop the push with the rest queued. A request the commons or its proxy
 refuses as too large (413) is split the same way; one function or cycle that is still too large alone
 is recorded refused (check `size`) and not offered again. An atom of a shave its links do not close (a fragment of a function
