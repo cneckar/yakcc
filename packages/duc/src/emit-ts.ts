@@ -361,6 +361,7 @@ function sourceValueNames(
   taken: ReadonlySet<string>,
 ): ReadonlyMap<string, string> {
   const own = new Set<string>();
+  const ownValue = new Map<string, string>();
   // A closure's captures are its first parameters, written by the enclosing function's names
   // (emitFunction's `bound`): the same variable as the value captured, never a name of its own, so
   // a contract's name for one neither names it nor stands for a binding that hides another (#2348).
@@ -379,6 +380,8 @@ function sourceValueNames(
         n.label !== "async closure" &&
         !n.closure.nodes.some((x) => x.label === "function-self");
       if (n.name !== undefined && !selfNaming) own.add(n.name);
+      // Its own value is the binding it is named by, never a value beside it.
+      if (n.name !== undefined && selfNaming) ownValue.set(`$${prefix}${n.outputs[0]}`, n.name);
       if (n.loop !== undefined) {
         const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
         n.loop.invariant.forEach((v, j) =>
@@ -436,6 +439,7 @@ function sourceValueNames(
       m === null ||
       (m[1] === "" && params.has(key.slice(1) as ValueId)) ||
       captures.has(key) ||
+      ownValue.get(key) === name ||
       !PLAIN_NAME.test(name) ||
       RESERVED.has(name) ||
       /_c\d+$/.test(name) ||
@@ -1664,7 +1668,11 @@ function emitFunction(
           "};",
           `const ${name} = ${self};`,
         ]);
-      const held = new Set(valueNames.get(imports)?.values() ?? []);
+      // The names values and parameters hold.
+      const held = new Set<string | undefined>([
+        ...(valueNames.get(imports)?.values() ?? []),
+        ...(paramNames.get(imports) ?? []),
+      ]);
       const own =
         recursive || (node.name !== undefined && held.has(node.name))
           ? undefined
@@ -1686,13 +1694,15 @@ function emitFunction(
           ...inner.body.map((l) => `  ${l}`),
           "});",
         ]);
-      // A function (not an arrow) whose name a binding here already holds names itself, `function
-      // path(..)`, where nothing it reads is that name: the name binds only inside it. It lifts to
-      // the same graph as the function made in a const of that name.
+      // A function (not an arrow) whose name a value here holds names itself, `function path(..)`,
+      // where nothing it reads is that name: the name binds only inside it. It lifts to the same
+      // graph as the function made in a const of that name. (A name the file declares is given by a
+      // key, below, which a module's statement is then written from.)
       if (
         !recursive &&
         !arrow &&
         node.name !== undefined &&
+        held.has(node.name) &&
         bindable(node.name) &&
         !freeNamesOf(node.closure, new Set<string>()).has(node.name)
       ) {

@@ -86,6 +86,8 @@ export function sourceNamesOf(graph: DucGraph): Record<string, string> {
         v !== undefined &&
         name !== undefined &&
         isSourceName(name) &&
+        // A function's own value is the binding it is named by, not a value beside it.
+        !(n.closure !== undefined && n.name === name) &&
         !used.has(name) &&
         !free.has(name) &&
         !declared.has(name)
