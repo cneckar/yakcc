@@ -7,6 +7,7 @@ import { Project, ts } from "ts-morph";
  */
 import { describe, expect, it } from "vitest";
 import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
+import { byMeaning } from "./by-meaning.js";
 import { emitTypeScript } from "./emit-ts.js";
 import {
   type DucType,
@@ -476,6 +477,59 @@ describe("the contract's result type, checked only where a mismatch is proved", 
         "Map<string, number>",
       ),
     ).toHaveLength(1);
+  });
+});
+
+describe("array destructuring agrees with the index read (the steward, #1667 12-23 12:45, item 3)", () => {
+  const check = (body: string, input: string, output: string) =>
+    inferTypes(liftAtom(`export function f(s) { ${body} }`), {
+      inputs: [parseType(input)],
+      output: parseType(output),
+    }).mismatches;
+
+  it("an element taken by destructuring is held to the contract as `xs[i]` is", () => {
+    const cases: [string, string, string, string][] = [
+      ["const [a] = s; return a;", "return s[0];", "string[]", "string"],
+      ["const [a] = s; return a;", "return s[0];", "number[]", "string"],
+      ["const [, b] = s; return b;", "return s[1];", "string[]", "boolean"],
+      ["const [a] = s; return a;", "return s[0];", "[number, string]", "number | string"],
+      ['const [a] = s.split("."); return a;', 'return s.split(".")[0];', "string", "string"],
+      ["const [a] = s; return a;", "return s[0];", "unknown", "string"],
+      ["const [a, ...rest] = s; return a;", "return s[0];", "string[]", "string"],
+    ];
+    for (const [destructured, indexed, input, output] of cases)
+      expect(check(destructured, input, output), destructured).toEqual(
+        check(indexed, input, output),
+      );
+    // Where it fits, both pass; where it does not, the element's own type is named.
+    expect(check("const [a] = s; return a;", "number[]", "string")).toEqual([
+      "the result is number, and the contract says string",
+    ]);
+  });
+
+  it("@suchipi/femver's `parse`, which the commons refused at `types`, fits its contract", () => {
+    const parse =
+      'const [major, minor, patch] = s.split(".").map((part) => parseInt(part, 10)); return { major, minor, patch };';
+    expect(check(parse, "string", "{ major: number; minor: number; patch: number }")).toEqual([]);
+  });
+
+  it("nothing else loses its `undefined`", () => {
+    expect(check("return s.find((x) => x > 1);", "number[]", "number")).toEqual([
+      "the result is number | undefined, and the contract says number",
+    ]);
+    expect(check("let v; if (s.length > 0) v = s[0]; return v;", "number[]", "number")).toEqual([
+      "the result is number | undefined, and the contract says number",
+    ]);
+  });
+
+  it("chooses no operation anew: a destructured element is still ECMAScript's, as in format 7", () => {
+    const chosen = (body: string) =>
+      byMeaning(liftAtom(`export function f(s) { ${body} }`), {
+        inputs: [parseType("number[]")],
+        output: parseType("number"),
+      }).nodes.map((n) => n.label);
+    expect(chosen("const [a, b] = s; return a + b;")).not.toContain("f64.add");
+    expect(chosen("return s[0] + s[1];")).toContain("f64.add");
   });
 });
 
