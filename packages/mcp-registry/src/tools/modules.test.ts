@@ -1,4 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
@@ -32,6 +40,7 @@ import {
   makeFindModulesTool,
   makeGetModuleTool,
   outsideEffects,
+  realPathOf,
   rootSignature,
   runLoadedExamples,
   runWithAdapters,
@@ -1213,6 +1222,32 @@ describe("a module bundled from its stored files (#1822)", () => {
       ).toBe("no_bundle");
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("into names the project through a symbolic link (#1667 12-23, the macOS smoke)", () => {
+  it("an absolute path through a link to the project is inside it; one out of it is not", async () => {
+    // macOS: the working directory comes back as /private/var/..., a client names /var/....
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "yakcc-into-link-")));
+    const root = join(base, "real");
+    const link = join(base, "link");
+    mkdirSync(root);
+    symlinkSync(root, link);
+    try {
+      const tool = makeGetModuleTool(
+        deps({ loadBundle: async () => "const parse = () => 1;", projectRoot: () => root }),
+      );
+      const r = await json(
+        tool.handler({ id: "csv/parse", into: join(link, "src", "a.ts") }, http),
+      );
+      expect(r).toMatchObject({ defines: "parse" });
+      expect(readFileSync(join(root, "src", "a.ts"), "utf8")).toBe("const parse = () => 1;\n");
+      const out = await json(tool.handler({ id: "csv/parse", into: join(base, "x.ts") }, http));
+      expect(out.error).toBe("invalid_input");
+      expect(realPathOf(join(link, "no", "such.ts"))).toBe(join(root, "no", "such.ts"));
+    } finally {
+      rmSync(base, { recursive: true, force: true });
     }
   });
 });
