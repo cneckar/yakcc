@@ -17,6 +17,7 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -260,6 +261,54 @@ check(
   ended.code === 0,
   ended.code === 0 ? "" : why(ended),
 );
+
+// How long a hook takes to start, as written and through a project-local launcher (the steward's
+// ruling 1 of 12-23 17:45 on #1667: "measure a project-local launcher against the pinned npx form,
+// time per call, cold and warm, three systems"). A measurement, not a check: printed, and added
+// to the job's summary. YAKCC_HOOK_CHECK=1 makes a hook exit 0 once started, so this is the
+// launch alone; the prompt hook's full run, with the search, is timed beside it.
+const launchers = [
+  ["as written: `npx -y @yakcc/cli@<version> hook-prompt`", commandOf("UserPromptSubmit")],
+  [
+    "project-local: `node node_modules/@yakcc/cli/dist/bin.js hook-prompt`",
+    `node ${join("node_modules", "@yakcc", "cli", "dist", "bin.js")} hook-prompt`,
+  ],
+];
+const timeOnce = (command, extraEnv, prompt = "hi") => {
+  const t0 = performance.now();
+  const r = spawnSync(command, {
+    cwd: project,
+    env: { ...env, ...extraEnv },
+    shell: true,
+    encoding: "utf8",
+    input: JSON.stringify({ session_id: `timing-${process.pid}`, cwd: project, prompt }),
+    timeout: 300_000,
+  });
+  return r.status === 0 ? performance.now() - t0 : Number.NaN;
+};
+const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+const sec = (ms) => (Number.isNaN(ms) ? "failed" : `${(ms / 1000).toFixed(2)} s`);
+const rows = [];
+for (const [name, command] of launchers) {
+  if (command === undefined) continue;
+  const launch = [0, 1, 2, 3, 4, 5].map(() => timeOnce(command, { YAKCC_HOOK_CHECK: "1" }));
+  const full = [0, 1, 2].map(() =>
+    timeOnce(command, {}, "Format a number of bytes as a human-readable string like 1.34 kB."),
+  );
+  rows.push(
+    `| ${name} | ${sec(launch[0])} | ${sec(median(launch.slice(1)))} | ${sec(median(full))} |`,
+  );
+}
+const table = [
+  `Hook start-up on ${process.platform}-${process.arch}, node ${process.version}:`,
+  "",
+  "| Launcher | Launch, first call | Launch, warm (median of 5) | Prompt hook, full run (median of 3) |",
+  "|---|---:|---:|---:|",
+  ...rows,
+  "",
+].join("\n");
+console.log(table);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n`);
 
 // Parity (#2346): the version is the build's; roots and emit run on what this install shaves.
 const packed = JSON.parse(
