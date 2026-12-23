@@ -70,6 +70,63 @@ describe("the SessionEnd hook (#2029)", () => {
     expect(text).not.toContain("a.ts");
   });
 
+  it("records what the session spent and did, numbers only (#2457)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hook-end-"));
+    const transcript = join(dir, "t.jsonl");
+    const usage = {
+      input_tokens: 3,
+      cache_read_input_tokens: 1000,
+      cache_creation_input_tokens: 200,
+      cache_creation: { ephemeral_1h_input_tokens: 200 },
+      output_tokens: 40,
+    };
+    const said = (id: string, content: unknown[]) =>
+      JSON.stringify({
+        type: "assistant",
+        timestamp: id === "m1" ? "2026-12-23T01:00:00Z" : "2026-12-23T01:01:00Z",
+        message: { id, model: "claude-haiku-5-5", usage, content },
+      });
+    writeFileSync(
+      transcript,
+      [
+        JSON.stringify({ type: "user", message: { content: "write me a secret parser" } }),
+        said("m1", [
+          {
+            type: "tool_use",
+            id: "t1",
+            name: "Write",
+            input: { file_path: "a.ts", content: "x;\ny;\n" },
+          },
+        ]),
+        said("m2", [{ type: "tool_use", id: "t2", name: "Bash", input: { command: "ls" } }]),
+      ].join("\n"),
+    );
+    const funnel = new FunnelRecorder({ sessionId: "e4", dir, env: { YAKCC_LOCAL: "1" } });
+    await hookEnd({
+      stdin: Readable.from([JSON.stringify({ transcript_path: transcript })]),
+      funnel,
+    });
+    const text = readFileSync(join(dir, "funnel", "e4.jsonl"), "utf8");
+    expect(JSON.parse(text.trim()).events[0]).toMatchObject({
+      kind: "session.end",
+      usageKnown: true,
+      inputTokens: 6,
+      cacheReadTokens: 2000,
+      cacheWriteTokens: 400,
+      cacheWrite1hTokens: 400,
+      outputTokens: 80,
+      model: "claude-haiku-5-5",
+      requests: 2,
+      toolCalls: 2,
+      seconds: 60,
+      linesWritten: 2,
+      filesTouched: 1,
+    });
+    expect(text).not.toContain("partial");
+    expect(text).not.toContain("secret parser");
+    expect(text).not.toContain("a.ts");
+  });
+
   it("a held-out session reports the same session.end, under the arm holdout (#2457)", async () => {
     const held = Array.from({ length: 200 }, (_, i) => `held-${i}`).find(
       (i) => holdoutPoint(i) < HOLDOUT_SHARE,

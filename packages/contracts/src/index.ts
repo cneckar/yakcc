@@ -303,6 +303,19 @@ export type {
   Segment,
 } from "./north-stars.js";
 
+// Spend per session and the ratio of totals (#2457): one code path for session.end, the collector and the lab.
+export {
+  CACHE_MULTIPLIERS,
+  MODEL_PRICES,
+  codeLines,
+  modelUsageDollars,
+  sessionDollars,
+  spendRatio,
+  transcriptSpend,
+  usageSpend,
+} from "./session-spend.js";
+export type { SessionSpend, SpendPoint, SpendRatio } from "./session-spend.js";
+
 // Experiment arms (DEC-FIELD-FEEDBACK-001 point 6, #2034): interface settings tried on a share of projects.
 export {
   ARM_SETTINGS,
