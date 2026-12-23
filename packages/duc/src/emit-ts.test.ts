@@ -10,6 +10,7 @@ import { graphIdentity } from "./canonical.js";
 import { strictTypeScript } from "./emit-ts-strict.js";
 import { EmitError, emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
+import { sourceNamesOf } from "./source-names.js";
 
 /** Runs emitted code: it is untyped, so it is valid JavaScript once the export is dropped. */
 function run(code: string, args: readonly unknown[]): unknown {
@@ -467,5 +468,33 @@ describe("parameters by their contract's names (#2348)", () => {
     expect(declared).toContain('o: { readonly bits?: boolean; mode?: "a" | "b"; }');
     expect(graphIdentity(liftAtom(declared))).toBe(graphIdentity(o));
     expect(() => strictTypeScript(declared)).not.toThrow();
+  });
+});
+
+describe("a function named as a parameter is (#2348)", () => {
+  it("names itself, and the parameter keeps its name (path-to-regexp's compile)", () => {
+    const g = liftAtom(
+      "function f(path, options) { const fn = mk(path, options); return function path(params) { return fn(params); }; }",
+    );
+    const code = emitTypeScript(g, { inputs: ["any", "any"], names: ["path", "options"] });
+    expect(code).toContain("f(path: unknown, options: unknown)");
+    expect(code).toMatch(/= function path\(/);
+    expect(code).not.toMatch(/const path\b/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+
+  it("is named by the source's names, which keep the parameter's (the name is the function's own too)", () => {
+    const g = liftAtom(
+      "function f(path, options) { const fn = mk(path, options); return function path(params) { return fn(params); }; }",
+    );
+    const values = sourceNamesOf(g);
+    expect(Object.values(values)).toContain("path");
+    const code = emitTypeScript(g, { inputs: ["any", "any"], values });
+    expect(code).toContain("f(path: unknown, options: unknown)");
+    expect(code).toMatch(/= function path\(/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    // An arrow is named only by the const it is made in, so its name still keeps it from a value.
+    const a = liftAtom("function f(go) { const go2 = go; const run = () => go2(); return run; }");
+    expect(Object.values(sourceNamesOf(a))).not.toContain("run");
   });
 });
