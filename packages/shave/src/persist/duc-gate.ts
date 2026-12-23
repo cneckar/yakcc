@@ -90,6 +90,7 @@ import {
   type SourceFile,
   SyntaxKind,
   VariableDeclarationKind,
+  ts,
 } from "ts-morph";
 import { moduleBindingsOf, mutableOuterOf } from "./module-bindings.js";
 
@@ -411,11 +412,14 @@ export function enforceDucGate(
 // Internal-symbol collection (composition-edge resolution)
 // ---------------------------------------------------------------------------
 
-// Top-level declaration names an atom fragment defines. Line-anchored so it only
-// matches module-scope declarations, not nested ones — within one source module
-// top-level names are unique by JS scoping, so cross-atom collisions cannot occur.
+// The declaration a top-level statement of an atom fragment opens with, read from the statement's
+// own text. Only the fragment's top-level statements are read: a declaration nested in a block or a
+// function is not a binding another atom can reach. A line-anchored match over every line also took
+// an indented nested one: a loop body `{ const segment = … }` declared `segment`, took the name from
+// the file's `function segment`, and every call of `segment` linked to the loop body's contract
+// (#2306: diff's leadingAndTrailingWs).
 const TOP_LEVEL_DECL_RE =
-  /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/;
+  /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/;
 
 /**
  * The top-level binding names a single atom fragment declares (functions, consts,
@@ -423,9 +427,16 @@ const TOP_LEVEL_DECL_RE =
  * calls into this one — i.e. the composition-edge targets this atom provides.
  */
 export function atomDefinedNames(source: string): string[] {
+  const sf = ts.createSourceFile(
+    "atom.ts",
+    source,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.TS,
+  );
   const names: string[] = [];
-  for (const line of source.split("\n")) {
-    const match = TOP_LEVEL_DECL_RE.exec(line);
+  for (const statement of sf.statements) {
+    const match = TOP_LEVEL_DECL_RE.exec(statement.getText(sf));
     if (match?.[1] !== undefined) names.push(match[1]);
   }
   return names;
