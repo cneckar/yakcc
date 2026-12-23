@@ -80,9 +80,11 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * functions set on it (`crc32.signed = function …`) are exported too. 21 (#2348): an assignment
  * makes an ES module's binding live only when the name it assigns is the module's own top-level
  * binding, so a minified bundle's function that assigns its own local of the same spelling no longer
- * turns the module's import of that name into a hole (confbox's `detect-indent`).
+ * turns the module's import of that name into a hole (confbox's `detect-indent`). 22 (#2348): a root whose package
+ * declares it with overloads is shaved with its implementation's signature, each parameter the union
+ * of the overloads' and the return the union of theirs (`overloadUnion` in declared-types.ts).
  */
-export const NAMES_VERSION = 21;
+export const NAMES_VERSION = 22;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,

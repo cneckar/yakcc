@@ -4,7 +4,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type DeclaredSignature, declaredSignatures, typedRootSource } from "./declared-types.js";
+import {
+  type DeclaredSignature,
+  declaredSignatures,
+  overloadUnion,
+  typedRootSource,
+} from "./declared-types.js";
 import { rootImplementations } from "./root-graphs.js";
 import { namePackage } from "./root-names.js";
 
@@ -163,7 +168,7 @@ describe("declaredSignatures", () => {
     );
   });
 
-  it("leaves overloads, generics and undeclared files alone", () => {
+  it("types overloads as their implementation, and leaves generics and undeclared files alone", () => {
     const dir = pkg({
       "index.js": "export function o(a) { return a; }\nexport function g(a) { return a; }\n",
       "index.d.ts":
@@ -171,7 +176,46 @@ describe("declaredSignatures", () => {
       "lib/other.js": "export function z(a) { return a; }\n",
     });
     const names = namePackage(dir, [join(dir, "index.js"), join(dir, "lib/other.js")], "p@1.0.0");
-    expect([...declaredSignatures(dir, names).keys()]).toEqual([]);
+    const sigs = declaredSignatures(dir, names);
+    expect([...sigs.keys()]).toEqual(["index.js#o"]);
+    expect(sigs.get("index.js#o")).toEqual(sig([["string | number"]], "string | number"));
+  });
+});
+
+describe("overloadUnion", () => {
+  it("takes each position's union, optional where an overload lacks it, and the returns' union", () => {
+    // react-native-uuid's v6ToV1, and the shape of diff's diffChars.
+    expect(
+      overloadUnion([sig([["string"]], "string"), sig([["ArrayLike<number>"]], "Uint8Array")]),
+    ).toEqual(sig([["string | ArrayLike<number>"]], "string | Uint8Array"));
+    expect(
+      overloadUnion([
+        sig([["string"], ["string"], ["Callback"]], "undefined"),
+        sig([["string"], ["string"], ["Options", true]], "Change[]"),
+        sig([["string"]], "Change[] | undefined"),
+      ]),
+    ).toEqual(
+      sig([["string"], ["string", true], ["Callback | Options", true]], "undefined | Change[]"),
+    );
+  });
+
+  it("splits unions at the top level only, wraps a function type, and keeps an untyped position untyped", () => {
+    expect(
+      overloadUnion([
+        sig([["Map<string, number | string>"], ["(e: Error) => void"]], '"a|b" | null'),
+        sig([["number[]"], [undefined]], "null | { x?: number; }"),
+      ]),
+    ).toEqual(
+      sig(
+        [["Map<string, number | string> | number[]"], [undefined]],
+        '"a|b" | null | ({ x?: number; })',
+      ),
+    );
+  });
+
+  it("gives none where the overloads differ in a rest parameter or one cannot be read", () => {
+    expect(overloadUnion([sig([["string"]]), sig([["string[]", false, true]])])).toBeNull();
+    expect(overloadUnion([sig([["string"]]), null])).toBeNull();
   });
 });
 
