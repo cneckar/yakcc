@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PROMPT_CONTEXT_MARKER } from "../src/prompt-context.js";
 import {
@@ -192,6 +195,24 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     expect(isOwnFile("@lukeed/ms@2.0.2/dist/index.js#format", "/p/dist/index.js")).toBe(false);
     expect(isOwnFile("@acme/app/src/a.ts#f", "C:\\w\\src\\a.ts")).toBe(true);
     expect(isOwnFile(own, undefined)).toBe(false);
+  });
+
+  it("knows a versioned id of the project's own package by its package.json (calcom 29857)", () => {
+    const root = mkdtempSync(join(tmpdir(), "own-"));
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ name: "calcom-monorepo", version: "0.0.0" }),
+    );
+    const file = join(root, "packages", "lib", "getIP.ts");
+    expect(isOwnFile("calcom-monorepo@0.0.0/packages/lib/getIP.ts#parseIpFromHeaders", file)).toBe(
+      true,
+    );
+    // Another package's module at the same path, or another file, is not the project's own.
+    expect(isOwnFile("other@1.0.0/packages/lib/getIP.ts#parseIpFromHeaders", file)).toBe(false);
+    expect(isOwnFile("calcom-monorepo@0.0.0/packages/lib/other.ts#f", file)).toBe(false);
+    // With no package.json at that root, a versioned id is a package's.
+    expect(isOwnFile("bytes@3.1.2/packages/lib/getIP.ts#f", file)).toBe(false);
+    rmSync(root, { recursive: true, force: true });
   });
 
   it("holds a NONE said without a search by need-spec (#1854, revision 6b)", () => {
