@@ -260,12 +260,20 @@ ${parses.map(parse).join("\n")}
     const buf = L.__ykAlloc(512, 16);
     const out: string[] = [];
     for (const [f, a] of prints) {
-      const va = L.__ykAlloc(8, 8);
+      // A variadic function's `__va` is the address of x86-64's own `va_list` (#2225): its
+      // register areas used up (gp_offset 48, fp_offset 176), the one argument the overflow
+      // area's first 8-byte slot, as an internal call packs it (raise-c's packVariadic).
+      const va = L.__ykAlloc(32, 8);
+      L.__ykStore32(va, 48);
+      L.__ykStore32(va + 4, 176);
+      L.__ykStore64(va + 8, BigInt(va + 24));
+      L.__ykStore64(va + 16, 0n);
+      const arg = va + 24;
       if (a !== null) {
-        if ("i" in a) L.__ykStore64(va, BigInt(a.i));
-        else if ("l" in a) L.__ykStore64(va, a.l);
-        else if ("d" in a) L.__ykStoreF64(va, a.d);
-        else L.__ykStore64(va, BigInt(cstr(a.s)));
+        if ("i" in a) L.__ykStore64(arg, BigInt(a.i));
+        else if ("l" in a) L.__ykStore64(arg, a.l);
+        else if ("d" in a) L.__ykStoreF64(arg, a.d);
+        else L.__ykStore64(arg, BigInt(cstr(a.s)));
       }
       const n = env.snprintf?.(buf, 512n, cstr(f), va) as number;
       const len = n < 0 ? 0 : Math.min(n, 511);
