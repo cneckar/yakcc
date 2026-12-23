@@ -98,6 +98,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: The local embedding model, from the Actions cache (#1667)
+        uses: ./.github/actions/embedding-model
+
       - name: Build workspace (pnpm -r build)
         # @decision DEC-V0-RELEASE-SMOKE-BUILD-RECURSIVE-001 / WI-391 (#391)
         # Mirror of `bootstrap.yml` line 96 and `bootstrap-accumulate.yml` line 68.
@@ -163,6 +166,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: The local embedding model, from the Actions cache (#1667)
+        uses: ./.github/actions/embedding-model
+
       - name: Build workspace (pnpm -r build)
         run: pnpm -r build
 
@@ -216,6 +222,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: The local embedding model, from the Actions cache (#1667)
+        uses: ./.github/actions/embedding-model
 
       - name: Build workspace (pnpm -r build)
         # @decision DEC-V0-RELEASE-SMOKE-BUILD-RECURSIVE-001 / WI-391 (#391)

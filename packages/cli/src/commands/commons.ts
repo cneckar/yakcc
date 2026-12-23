@@ -189,15 +189,7 @@ export async function commons(
       ...(deadline !== undefined ? { deadline } : {}),
     });
     logger.log(feedLine(pushed, url));
-    for (const r of pushed.refused.slice(0, 20))
-      logger.log(
-        `  refused ${r.specHash.slice(0, 12)}/${r.root.slice(0, 12)} at ${r.check}: ${r.reason}`,
-      );
-    if (pushed.refused.length > 20)
-      logger.log(`  … and ${pushed.refused.length - 20} more refused`);
-    for (const w of pushed.waiting.slice(0, 5))
-      logger.log(`  waiting ${w.specHash.slice(0, 12)}/${w.root.slice(0, 12)}: ${w.reason}`);
-    if (pushed.waiting.length > 5) logger.log(`  … and ${pushed.waiting.length - 5} more waiting`);
+    for (const line of refusalLines(pushed)) logger.log(line);
     // Then the catalogs, which name the graphs just sent (DEC-COMMONS-FEED-CATALOGS-001).
     const catalogs = await pushRoots(
       registry,
@@ -229,6 +221,41 @@ function answeredDetail(a: NonNullable<DucPushReport["answered"]>): string {
       return `${k}: ${b.batches} × ${(b.ms / b.batches / 1000).toFixed(1)} s`;
     });
   return ` (${(a.graphs / a.batches).toFixed(1)} graphs per batch, ${(a.ms / a.graphs / 1000).toFixed(1)} s per graph${sizes.length > 0 ? `; answer time by graphs in the batch, ${sizes.join(", ")}` : ""})`;
+}
+
+/**
+ * Every graph the commons refused and every one left waiting, one line each (the steward, #2306
+ * 12-23 11:40: not the first 20), then the contracts the waiting ones need, each with how many
+ * wait on it, so the night's log names what to send first.
+ */
+export function refusalLines(r: Pick<DucPushReport, "refused" | "waiting">): string[] {
+  const lines = r.refused.map(
+    (x) => `  refused ${x.specHash.slice(0, 12)}/${x.root.slice(0, 12)} at ${x.check}: ${x.reason}`,
+  );
+  lines.push(
+    ...r.waiting.map(
+      (w) => `  waiting ${w.specHash.slice(0, 12)}/${w.root.slice(0, 12)}: ${w.reason}`,
+    ),
+  );
+  const needed = new Map<string, number>();
+  for (const w of r.waiting)
+    for (const h of w.reason.match(/\b[0-9a-f]{64}\b/g) ?? [])
+      needed.set(h, (needed.get(h) ?? 0) + 1);
+  if (needed.size > 0) {
+    const refusedSpecs = new Set(r.refused.map((x) => x.specHash));
+    lines.push(
+      `  the waiting need ${needed.size} contract${needed.size === 1 ? "" : "s"}: ${[
+        ...needed.entries(),
+      ]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(
+          ([h, n]) =>
+            `${h.slice(0, 12)} (${n}${refusedSpecs.has(h) ? ", its graph refused here" : ""})`,
+        )
+        .join(", ")}`,
+    );
+  }
+  return lines;
 }
 
 /** One line for what a feed of graphs sent (DEC-COMMONS-FEED-GRAPHS-001). */

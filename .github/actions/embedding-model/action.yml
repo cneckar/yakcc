@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# The local embedding model (Xenova/bge-small-en-v1.5) for a job that shaves, searches or embeds,
+# from the Actions cache, so an outage at huggingface.co fails no job (#1667, steward 12-23 12:45).
+#
+# Sets YAKCC_MODEL_CACHE for the job's later steps: @yakcc/contracts loads the model from there,
+# and every yakcc a job runs (a packed install in a temporary project included) inherits it.
+# On a miss the model is fetched, with retries, checked against its sha256, and saved at once,
+# not at the job's end, so a job that fails later still leaves it for the next run. Run it after
+# `pnpm install`: scripts/warm-embedding-model.mjs loads @xenova/transformers from the workspace.
+name: The local embedding model
+description: Restore the embedding model from the Actions cache, or fetch it and save it there.
+runs:
+  using: composite
+  steps:
+    - name: Point yakcc at the model's cache
+      shell: bash
+      run: echo "YAKCC_MODEL_CACHE=${{ runner.temp }}/yakcc-model" >> "$GITHUB_ENV"
+
+    - name: Restore the model
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/yakcc-model
+        # The first 16 characters of the model file's sha256, MODEL_SHA256 in
+        # scripts/warm-embedding-model.mjs; change both together.
+        key: yakcc-model-bge-small-en-v1.5-6c9c6101a956d62d
+
+    - name: Fetch the model (a miss) or check it (a hit)
+      shell: bash
+      run: node scripts/warm-embedding-model.mjs --tries 5
+
+    - name: Save the model
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/yakcc-model
+        key: yakcc-model-bge-small-en-v1.5-6c9c6101a956d62d
