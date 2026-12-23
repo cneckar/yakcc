@@ -723,12 +723,54 @@ export function outsideEffects(
     .filter((u) => u.length > 0 && !allowed.has(u.replace(/^node:/, "")));
 }
 
+/** Examples a reuse on yes/no results needs in the `evidence` arm (#2346 item 4, steward 12-23). */
+export const EVIDENCE_MIN_EXAMPLES = 4;
+
+/** Results that two examples can match by chance: a boolean, null, 0, ±1 or an empty string. */
+const YES_NO = new Set<unknown>([true, false, null, 0, 1, -1, ""]);
+
+/**
+ * How many more examples a reuse on these expected results needs in the `evidence` arm, or 0 when
+ * they are enough: every result yes/no-like, and fewer than EVIDENCE_MIN_EXAMPLES or only one
+ * outcome among them. A thrown error is an outcome no chance match gives for free, so it is not.
+ */
+export function evidenceShort(
+  expected: readonly { readonly returns?: unknown; readonly throws?: boolean }[],
+): number {
+  if (expected.length === 0) return 0;
+  if (!expected.every((e) => e.throws !== true && YES_NO.has(e.returns ?? null))) return 0;
+  const outcomes = new Set(expected.map((e) => e.returns ?? null)).size;
+  if (expected.length >= EVIDENCE_MIN_EXAMPLES && outcomes >= 2) return 0;
+  return Math.max(EVIDENCE_MIN_EXAMPLES - expected.length, outcomes >= 2 ? 0 : 1);
+}
+
 /**
  * The decision the examples support (DEC-V3-DISCOVERY-D4-001, revision 2): reuse a candidate only
  * when it is the one candidate that reproduces every example, and there are at least
- * MIN_EXAMPLES of them. A retrieval score is not a decision (B12: AUROC 0.64).
+ * MIN_EXAMPLES of them. A retrieval score is not a decision (B12: AUROC 0.64). In the `evidence`
+ * arm, a reuse on yes/no results also needs EVIDENCE_MIN_EXAMPLES with both outcomes.
  */
 export function decideByExamples(
+  ids: readonly string[],
+  runs: ReadonlyMap<string, ExampleRun>,
+  exampleCount: number,
+  closures: ReadonlyMap<string, readonly string[]> = new Map(),
+  named: ReadonlySet<string> = new Set(),
+  expected?: readonly { readonly returns?: unknown; readonly throws?: boolean }[],
+  env: Record<string, string | undefined> = process.env,
+): ReturnType<typeof decideUnchecked> {
+  const d = decideUnchecked(ids, runs, exampleCount, closures, named);
+  if (d.decision !== "reuse" || expected === undefined) return d;
+  if (!projectArm(undefined, env).settings.needEvidence) return d;
+  const more = evidenceShort(expected);
+  if (more === 0) return d;
+  return {
+    decision: "unverified",
+    why: `cannot tell yet: your examples' results are all yes/no (true/false, 0, ±1, null or empty), which a wrong module matches by chance; give ${more} more, with both outcomes among them, and call again`,
+  };
+}
+
+function decideUnchecked(
   ids: readonly string[],
   runs: ReadonlyMap<string, ExampleRun>,
   exampleCount: number,
@@ -2023,6 +2065,7 @@ export function makeFindModulesTool(
                 a.need as string,
               ).map((i) => hits[i]?.entry.id as string),
             ),
+            examples,
           );
           const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
           // Several pass and none calls the others (#2023): run them on generated inputs and ask

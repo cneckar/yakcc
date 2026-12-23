@@ -43,6 +43,14 @@ export const ARM_SETTINGS = {
    * times.
    */
   holdOnce: false as boolean,
+  /**
+   * A reuse decision on yes/no results needs evidence (#2346 item 4, steward 12-23 10:05): when every
+   * expected result is a boolean, null, 0, ±1 or an empty string, the lookup decides reuse only on
+   * at least `EVIDENCE_MIN_EXAMPLES` examples with both outcomes present; otherwise it says it cannot
+   * tell yet and asks for more. Two such results match a wrong module by chance one time in four
+   * (excalidraw 12920: a CSV formula escaper decided for a long-press rule).
+   */
+  needEvidence: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -54,6 +62,7 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "check-claims": { checkClaims: true },
   "no-marker": { noMarker: true },
   "hold-once": { holdOnce: true },
+  evidence: { needEvidence: true },
 };
 
 /**
