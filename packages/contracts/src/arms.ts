@@ -64,6 +64,17 @@ export const ARM_SETTINGS = {
    * expected. It never says which is right: the session decides. The decision stays `none`.
    */
   showOutputs: false as boolean,
+  /**
+   * Cards that are all the project's own code do not hold a write (#2346, steward 12-23 14:40,
+   * ruling 1): the gate holds only when at least one card shown is not the project's own package.
+   * In cost run A's calcom tasks two sessions fetched the function they were fixing to get past it.
+   */
+  ownCardsFree: false as boolean,
+  /**
+   * Any `yakcc_lookup` in the request counts as having looked, with or without examples (ruling 2).
+   * A lookup without examples answers "unread" and says that examples would let yakcc decide.
+   */
+  anyLookupLooks: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -78,6 +89,8 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   evidence: { needEvidence: true },
   "no-route": { noRoute: true },
   "show-outputs": { showOutputs: true },
+  /** The four gate changes tested as one (steward 12-23 14:40): ship together if it passes. */
+  "gentle-gate": { noMarker: true, holdOnce: true, ownCardsFree: true, anyLookupLooks: true },
 };
 
 /**
