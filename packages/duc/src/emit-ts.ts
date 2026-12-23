@@ -1010,16 +1010,20 @@ function emitFunction(
    * own `source` (no `/` or line break to escape) and the flags are valid.
    */
   const regexLiteral = (node: DucNode): string | undefined => {
-    const callee = producer.get(node.inputs[0] as ValueId);
-    if (
-      callee?.kind !== "diamond-source" ||
-      (callee.diamond?.reason !== "free-identifier" &&
-        callee.diamond?.reason !== "platform-primitive") ||
-      callee.diamond.symbol !== "RegExp" ||
-      node.inputs.length < 2 ||
-      node.inputs.length > 3
-    )
-      return undefined;
+    let at = node.inputs[0] as ValueId;
+    for (let o = invariantOuter.get(at); o !== undefined; o = invariantOuter.get(at)) at = o;
+    const callee = producer.get(at);
+    // The platform's `RegExp`, read here, by a loop from outside it, or captured from the function
+    // around (a callback reads it as its capture, written by the outer name, #2348).
+    const platform =
+      (callee?.kind === "diamond-source" &&
+        (callee.diamond?.reason === "free-identifier" ||
+          callee.diamond?.reason === "platform-primitive") &&
+        callee.diamond.symbol === "RegExp") ||
+      (callee?.kind === "param-source" &&
+        paramIndex(callee.label) < bound.length &&
+        bound[paramIndex(callee.label)] === "RegExp");
+    if (!platform || node.inputs.length < 2 || node.inputs.length > 3) return undefined;
     const strings = node.inputs.slice(1).map((v) => {
       const p = producer.get(v);
       if (p?.kind !== "literal-source" || !/^"/.test(p.label ?? "")) return undefined;

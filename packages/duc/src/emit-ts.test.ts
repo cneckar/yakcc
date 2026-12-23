@@ -208,6 +208,36 @@ describe("the npm closure's last round trips (#1368)", () => {
   });
 });
 
+describe("`new RegExp` of literal strings read by a loop or a callback (#2348)", () => {
+  it("is written as a regular expression literal, and lifts to the same graph", () => {
+    for (const [source, args] of [
+      [
+        'function f(a) { let n = 0; while (n < a.length && new RegExp("\\\\s").test(a.charAt(n))) n++; return n; }',
+        ["  x"],
+      ],
+      [
+        'function f(a) { let n = 0; for (const c of a) { if (new RegExp("^x", "i").test(c)) n++; } return n; }',
+        [["X", "y", "xz"]],
+      ],
+    ] as const) {
+      const g = liftAtom(source);
+      const code = emitTypeScript(g);
+      expect(code).not.toContain("new RegExp");
+      expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+      expect(run(code, args)).toBe(runSource(source, args));
+    }
+  });
+
+  it("keeps `new` where `RegExp` is a binding of the source's own", () => {
+    const g = liftAtom(
+      'function f(a) { const RegExp = (x) => ({ test: () => x }); return a.map((s) => new RegExp("q").test(s)); }',
+    );
+    const code = emitTypeScript(g);
+    expect(code).toMatch(/new \$v\d+\("q"\)/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+});
+
 describe("a call with no `this` through a const of its own (#2348)", () => {
   it("writes `m.f` where `(0, m.f)` is bound to a const and called once through it", () => {
     for (const source of [
