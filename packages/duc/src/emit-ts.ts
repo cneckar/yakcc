@@ -362,15 +362,37 @@ function sourceValueNames(
   taken: ReadonlySet<string>,
 ): ReadonlyMap<string, string> {
   const own = new Set<string>();
-  const visit = (graph: DucGraph): void => {
+  // A closure's captures are its first parameters, written by the enclosing function's names
+  // (emitFunction's `bound`): the same variable as the value captured, never a name of its own, so
+  // a contract's name for one neither names it nor stands for a binding that hides another (#2348).
+  const captures = new Set<string>();
+  const visit = (graph: DucGraph, prefix: string): void => {
     for (const n of graph.nodes) {
       if (n.name !== undefined) own.add(n.name);
-      if (n.closure !== undefined) visit(n.closure);
+      if (n.closure === undefined) continue;
+      const inner = `${prefix}${n.id}_`;
+      for (const c of n.closure.nodes)
+        if (c.kind === "param-source" && paramIndex(c.label) < n.inputs.length)
+          captures.add(`$${inner}${c.outputs[0]}`);
+      visit(n.closure, inner);
     }
   };
-  visit(g);
-  // The parameters' names hold the whole function.
-  const params = new Set(g.nodes.filter((n) => n.kind === "param-source").map((n) => n.outputs[0]));
+  visit(g, "");
+  // The parameters' names hold the whole function. One the signature names is written by that name
+  // (emitFunction's `contractNames`); one it does not (a module's statement whose declaration has no
+  // signature of its own, #2348) by the contract's name for its value, where no name the function
+  // reads is that name.
+  const free = freeNamesOf(g);
+  const params = new Set(
+    g.nodes
+      .filter(
+        (n) =>
+          n.kind === "param-source" &&
+          (signature.names?.[paramIndex(n.label)] !== undefined ||
+            free.has(signature.values?.[`$${n.outputs[0]}`] ?? "")),
+      )
+      .map((n) => n.outputs[0]),
+  );
   const byName = new Map<string, { key: string; prefix: string }[]>();
   for (const name of signature.names ?? [])
     if (name !== undefined) byName.set(name, [{ key: "", prefix: "" }]);
@@ -381,6 +403,7 @@ function sourceValueNames(
     if (
       m === null ||
       (m[1] === "" && params.has(key.slice(1) as ValueId)) ||
+      captures.has(key) ||
       !PLAIN_NAME.test(name) ||
       RESERVED.has(name) ||
       /_c\d+$/.test(name) ||

@@ -326,6 +326,41 @@ describe("values by the source's names, inner functions' included (#2348, ruling
   });
 });
 
+describe("values by the contract's names where they were refused before (#2348, ruling 3)", () => {
+  it("names a callback's parameter that a callback inside it captures: the capture is that variable", () => {
+    const g = liftAtom("function f(xs) { return xs.flatMap((p) => p.ds.map((d) => [d, p])); }");
+    const plain = emitTypeScript(g, { inputs: ["unknown"], names: ["xs"] });
+    const keys = [...plain.matchAll(/\((\$[n\d_]*v\d+)\) =>/g)].map((m) => m[1] as string);
+    expect(keys).toHaveLength(2);
+    const [outer, inner] = keys as [string, string];
+    // The contract names the capture too, as the shaver records it: `$<outer>_n.._v0`.
+    const capture = `${inner.replace(/v\d+$/, "")}v0`;
+    const code = emitTypeScript(g, {
+      inputs: ["unknown"],
+      names: ["xs"],
+      values: { [outer]: "p", [inner]: "d", [capture]: "p" },
+    });
+    expect(code).toContain("(p) =>");
+    expect(code).toContain("(d) =>");
+    expect(code).toMatch(/\[d, p\]/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(run(code.replace(/: unknown/g, ""), [[{ ds: [1] }]])).toEqual(
+      runSource("function f(xs) { return xs.flatMap((p) => p.ds.map((d) => [d, p])); }", [
+        [{ ds: [1] }],
+      ]),
+    );
+  });
+
+  it("names a parameter the signature does not, by its value's name, unless the body reads that name", () => {
+    const g = liftAtom("function f(w) { return Math.abs(w) + 1; }");
+    const named = emitTypeScript(g, { inputs: [], values: { $v0: "width" } });
+    expect(named).toContain("f(width");
+    expect(graphIdentity(liftAtom(named))).toBe(graphIdentity(g));
+    const free = emitTypeScript(g, { inputs: [], values: { $v0: "Math" } });
+    expect(free).toContain("f($v0");
+  });
+});
+
 describe("parameters by their contract's names (#2348)", () => {
   const signature = (...names: string[]) => ({ inputs: names.map(() => "unknown"), names });
 
