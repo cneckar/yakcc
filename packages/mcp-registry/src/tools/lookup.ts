@@ -142,6 +142,32 @@ export function nearMissLine(
   return `The closest, ${c.id}, reproduces ${r.passed} of ${total}.${miss} If the one it misses is a case your code can handle around it (an invalid input, a format), fetch it and do that. Otherwise w`;
 }
 
+/**
+ * P3 (#2347, the show-outputs arm): for a none, what the recalled candidates that match the need
+ * return on the examples they fail, at most three in all, beside what was expected. It states what
+ * the module returns and never which is right; the session decides (steward, 12-23 03:40).
+ */
+export function outputsLine(
+  candidates: readonly {
+    id: string;
+    examples?: Run;
+    got?: readonly { args: string; expected: string; returns?: string; throws?: string }[];
+  }[],
+): string {
+  const shown: string[] = [];
+  for (const c of candidates) {
+    if (c.examples?.executable !== true || c.got === undefined) continue;
+    for (const g of c.got) {
+      if (shown.length >= 3) break;
+      const it = g.throws !== undefined ? `throws ${g.throws}` : `returns ${g.returns}`;
+      shown.push(`${c.id} on ${g.args} ${it} (your example: ${g.expected})`);
+    }
+    if (shown.length >= 3) break;
+  }
+  if (shown.length === 0) return "";
+  return `Where a matching candidate differs from your examples: ${shown.join("; ")}. Check those examples against the need; fetch one if what it returns is what your code needs. Otherwise w`;
+}
+
 /** One candidate's card: three or four short lines. */
 export function card(
   n: number,
@@ -190,7 +216,8 @@ export function makeLookupTool(
   deps: ModuleToolDeps = defaultModuleDeps,
   env: NodeJS.ProcessEnv = process.env,
 ): ToolModule {
-  const find = makeFindModulesTool(deps);
+  const showOutputs = projectArm(undefined, env).settings.showOutputs;
+  const find = makeFindModulesTool(deps, { showOutputs });
   return {
     name: "yakcc_lookup",
     description: `${lookupLead(projectArm(undefined, env).settings.noRoute)} Give the need in a sentence and two or more example calls taken from the task; each candidate is run on them. The answer says reuse (fetch it with yakcc_get_module), none (write it yourself and do not search again), ambiguous (add an example that tells them apart), or unread (decide from the cards).`,
@@ -307,7 +334,7 @@ export function makeLookupTool(
         word === "reuse"
           ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
           : word === "none"
-            ? `Decision — none: ${why}. ${nearMissLine(candidates[0]) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
+            ? `Decision — none: ${why}. ${(showOutputs ? outputsLine(candidates) : "") || nearMissLine(candidates[0]) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
             : word === "ambiguous"
               ? `Decision — ambiguous: ${why}`
               : examples.length === 0

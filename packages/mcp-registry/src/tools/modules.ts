@@ -562,6 +562,39 @@ export function failuresShown(
  * with what the module returned even when claims are not checked: the example a session wrote may
  * be the wrong one, and only the module's own answer shows that.
  */
+const NEED_STOP = new Set(
+  "a an and any as at be by each either for from given in into is it its of on or that the then this to when with without your".split(
+    " ",
+  ),
+);
+
+/** The words of a text, camelCase and digits split: `v6ToV1` gives v, 6, to, v, 1. */
+function needWords(text: string): Set<string> {
+  const out = new Set<string>();
+  const spaced = text
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/([A-Za-z])(\d)/g, "$1 $2")
+    .replace(/(\d)([A-Za-z])/g, "$1 $2")
+    .toLowerCase();
+  for (const w of spaced.split(/[^a-z0-9]+/)) if (w !== "" && !NEED_STOP.has(w)) out.add(w);
+  return out;
+}
+
+/**
+ * Whether a candidate matches the need by name or summary (P3, #2347): its package, name and the
+ * first line of its text share at least two words with the need.
+ */
+export function matchesNeed(
+  need: string,
+  entry: { pkg?: string; name: string; text: string },
+): boolean {
+  const n = needWords(need);
+  const c = needWords(`${entry.pkg ?? ""} ${entry.name} ${entry.text.split("\n")[0] ?? ""}`);
+  let shared = 0;
+  for (const w of c) if (n.has(w)) shared++;
+  return shared >= 2;
+}
+
 export function nearMiss(run: ExampleRun | undefined): boolean {
   if (run === undefined || run.executable !== true) return false;
   const total = run.total ?? 0;
@@ -1699,10 +1732,15 @@ export type SpecializedRoot =
 
 export function makeFindModulesTool(
   deps: ModuleToolDeps = defaultModuleDeps,
-  opts: { readonly asks?: boolean; readonly checkClaims?: boolean } = {},
+  opts: {
+    readonly asks?: boolean;
+    readonly checkClaims?: boolean;
+    readonly showOutputs?: boolean;
+  } = {},
 ): ToolModule {
   const asks = opts.asks ?? projectArm().settings.asks;
   const checkClaims = opts.checkClaims ?? projectArm().settings.checkClaims;
+  const showOutputs = opts.showOutputs ?? projectArm().settings.showOutputs;
   const tool: ToolModule = {
     name: "yakcc_find_modules",
     description:
@@ -2226,7 +2264,9 @@ export function makeFindModulesTool(
               ...otherBuildsShown(h),
               ...equivalentsShown(h),
               examples: runs.get(h.entry.id),
-              ...(checkClaims || nearMiss(runs.get(h.entry.id))
+              ...(checkClaims ||
+              nearMiss(runs.get(h.entry.id)) ||
+              (showOutputs && matchesNeed(String(a.need ?? ""), h.entry))
                 ? ((got) => (got.length > 0 ? { got } : {}))(
                     ((loaded) =>
                       loaded === undefined

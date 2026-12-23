@@ -58,6 +58,12 @@ export const ARM_SETTINGS = {
    * rules-rev10-noroute.md), installed by B18_RULES / B16_RULES in the runs.
    */
   noRoute: false as boolean,
+  /**
+   * P3 (#2347): a `none` from `yakcc_lookup` shows what each recalled candidate that matches the
+   * need by name or summary returns on the examples it fails (at most three), beside what was
+   * expected. It never says which is right: the session decides. The decision stays `none`.
+   */
+  showOutputs: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -71,6 +77,7 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "hold-once": { holdOnce: true },
   evidence: { needEvidence: true },
   "no-route": { noRoute: true },
+  "show-outputs": { showOutputs: true },
 };
 
 /**
