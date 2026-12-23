@@ -69,7 +69,9 @@ describe("hooksAiderInstall -- install", () => {
   it("marker file contains the hook command", async () => {
     await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
     const marker = readMarker(fakeAiderDir);
-    expect(marker?.command).toBe(`node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`);
+    expect(marker?.command).toBe(
+      `node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`,
+    );
   });
 
   it("marker file contains installedAt timestamp", async () => {

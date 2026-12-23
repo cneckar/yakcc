@@ -75,7 +75,9 @@ describe("hooksWindsurfInstall -- install", () => {
     await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
     const marker = readWindsurfMarker(tmpDir);
     expect(marker).not.toBeNull();
-    expect(marker?.command).toBe(`node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`);
+    expect(marker?.command).toBe(
+      `node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`,
+    );
     expect(marker?.sessionEnvVar).toBe("WINDSURF_SESSION_ID");
   });
 
