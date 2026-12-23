@@ -27,6 +27,8 @@
  *   REUSE_GATE_MAX_DENIALS times per request. Each request is its own: a later request's
  *   candidates start a new gate.
  */
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { projectArm } from "@yakcc/contracts";
 import { codeLines } from "./code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "./prompt-context.js";
@@ -70,11 +72,23 @@ export function isOwnFile(decided: string, filePath: string | undefined): boolea
   const parts = (at < 0 ? decided : decided.slice(0, at)).split("/");
   const pkgParts = parts[0]?.startsWith("@") ? 2 : 1;
   const pkg = parts.slice(0, pkgParts).join("/");
-  if (/@\d/.test(pkg)) return false;
   const rel = parts.slice(pkgParts).join("/");
   if (rel === "") return false;
   const file = filePath.replace(/\\/g, "/");
-  return file === rel || file.endsWith(`/${rel}`);
+  if (!/@\d/.test(pkg)) return file === rel || file.endsWith(`/${rel}`);
+  // A versioned id is the project's own when the project's package.json names it (calcom 29857:
+  // a monorepo root is shaved as `calcom-monorepo@0.0.0/…`): the file at `rel` under the directory
+  // whose package.json has that name is the file being written. A dependency's module never is.
+  if (!file.endsWith(`/${rel}`)) return false;
+  const dir = file.slice(0, file.length - rel.length - 1);
+  const name = pkg.slice(0, pkg.lastIndexOf("@"));
+  try {
+    const manifest = join(dir, "package.json");
+    if (!existsSync(manifest)) return false;
+    return (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name === name;
+  } catch {
+    return false;
+  }
 }
 
 /** The `no-marker` arm (#2346 item 2): no hold asks for a comment in the user's source. */

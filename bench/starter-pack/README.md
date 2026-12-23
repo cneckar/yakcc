@@ -1133,12 +1133,18 @@ publishes it:
    - It shaves the package with `YAKCC_SPLIT_MODULES=1` into one local registry, and nothing is
      sent anywhere.
    - It then prunes the root catalog to the admitted roots, and drops everything outside their
-     closures: blocks, graphs, contracts and embeddings nothing admitted reads. Each root is
+     closures: blocks, graphs, contracts and embeddings nothing admitted reads or links to. What a
+     kept graph links to is kept, to the end, since a receiver closes a graph by its links, not by
+     what an emit reads (cneckar/yakcc#2306). Each root is
      emitted before and after, and the prune must change no byte (on the 20 of 12-22: 33.1 MB and
      2,796 atoms became 9.2 MB and 123; on the 105 of the declared draw, the seed is 17.8 MB and
      523 atoms).
    - It writes no seed if an admitted root is missing, comes out on another graph than its
-     `lock` entry records, or emits other bytes than its lock's sha256. So `admitted.json` and the
+     `lock` entry records, or emits other bytes than its lock's sha256, or if any graph left links
+     to a contract the seed does not implement (an operation's link names an atom of the library
+     every yakcc carries, not a contract). The bar is none. On 12-23 lane:c counted 52 such graphs in
+     the pack's commons registry; after the fixes to the shave and the prune there are none, with no lock moved and the seed 0.5 MB larger (18.2 MB).
+     The ship gate's `seed-links-close` checks the same on the installed seed. So `admitted.json` and the
      seed are built on the same lifter and emitter.
 2. `check-seed.mjs <registry.sqlite> [--max-mb <n>]` must pass before anything is published.
    It checks three things:

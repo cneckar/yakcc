@@ -19,13 +19,17 @@
  *   The checks close an implementation's links over the commons and the same submission, so a
  *   batch carries what it links to or comes after it: the queued implementations are sent in the
  *   order of their links (what is linked to first), each cycle of links in one batch, and batches
- *   are cut below the commons' request limit. A module record goes with the batch holding its
- *   statements; one whose statements were sent before goes alone.
+ *   are cut below the commons' request limit. A module record goes with every batch holding one of
+ *   its statements, since the commons provides a statement's `require`, `exports` and `module`
+ *   from the record checked with it (#2306); one whose statements were sent before goes alone.
  *
  *   A refusal for what the commons lacks, not for the graph (a contract it links to that the
  *   commons holds no implementation of, or its base set: `refusedForWhatTheStoreLacks`), is not
  *   recorded: the graph stays queued and is offered again by the next push, by when its dependency
- *   may have been accepted. What links to it is held back for the rest of this push.
+ *   may have been accepted. What links to it is held back for the rest of this push. One refused at
+ *   closure only for the names its module record provides (`require`, `exports`, `module`:
+ *   `refusedForItsModuleNames`) is offered once more by the next push, since the record not being
+ *   checked with it is the sender's to mend (#2306); refused again, it is refused for good.
  */
 import type { SpecYak } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
@@ -35,6 +39,7 @@ import {
   type ModuleRecord,
   type SharedImplementation,
   type SubmissionVerdict,
+  refusedForItsModuleNames,
   refusedForWhatTheStoreLacks,
 } from "./duc-submission.js";
 import { serializeDucImplementation } from "./duc-wire.js";
@@ -176,6 +181,13 @@ export async function pushDuc(
     registry.markDucModuleSubmitted === undefined
   )
     return empty;
+  // A graph refused at closure only for its module's own names is offered once more (#2306): back
+  // in the queue, and refused for good if the commons refuses it again.
+  const retrying = new Set<string>();
+  for (const r of await registry.listUnsubmittedDucImplementations(PUSH_LIMIT, "retry")) {
+    await registry.markDucImplementationSubmitted(r.specHash, r.graphRoot, 0);
+    retrying.add(`${r.specHash}|${r.graphRoot}`);
+  }
   const queued = await registry.listUnsubmittedDucImplementations(PUSH_LIMIT, "queued");
   const queuedModules = await registry.listUnsubmittedDucModules(PUSH_LIMIT, "queued");
   if (queued.length === 0 && queuedModules.length === 0) return empty;
@@ -267,7 +279,7 @@ export async function pushDuc(
   for (const b of batches) {
     const keys = keysOf(b.parts);
     for (const m of modules)
-      if (!placed.has(m.root) && m.keys.some((k) => keys.has(k))) {
+      if (m.keys.some((k) => keys.has(k))) {
         b.modules.push(m);
         placed.add(m.root);
       }
@@ -277,7 +289,7 @@ export async function pushDuc(
 
   const client = createDucClient(url, { ...clientOptions, submitTimeoutMs: SUBMIT_TIMEOUT_MS });
   let accepted = 0;
-  let sentModules = 0;
+  const sentModules = new Set<string>();
   let failedBatches = 0;
   let error: string | undefined;
   const refused: DucPushReport["refused"][number][] = [];
@@ -306,16 +318,25 @@ export async function pushDuc(
   // Bytes the next batch is cut to, from how long the last answered one took (see above).
   let byteAim = Number.POSITIVE_INFINITY;
   const bytesOf = (items: readonly Item[]) => items.reduce((n, i) => n + i.bytes, 0);
-  // Two halves of a batch, between components, each with the module records of its statements.
-  const halves = (parts: Item[][], mods: Batch["modules"]): Batch[] => {
-    const first = parts.slice(0, Math.ceil(parts.length / 2));
+  // A batch split in two at component `k`, each part with the module records of its statements: a
+  // record with statements in both goes with both, as the commons provides a statement's
+  // `require`, `exports` and `module` only from the record checked with it (#2306); one with
+  // statements in neither goes with the first.
+  const splitAt = (parts: Item[][], mods: Batch["modules"], k: number): Batch[] => {
+    const first = parts.slice(0, k);
+    const second = parts.slice(k);
     const firstKeys = keysOf(first);
-    const withFirst = mods.filter((m) => m.keys.some((k) => firstKeys.has(k)));
+    const secondKeys = keysOf(second);
+    const inSecond = (m: Batch["modules"][number]) => m.keys.some((key) => secondKeys.has(key));
+    const withFirst = mods.filter((m) => m.keys.some((key) => firstKeys.has(key)) || !inSecond(m));
     return [
       { parts: first, modules: withFirst },
-      { parts: parts.slice(first.length), modules: mods.filter((m) => !withFirst.includes(m)) },
+      { parts: second, modules: mods.filter(inSecond) },
     ];
   };
+  // Two halves of a batch, between components.
+  const halves = (parts: Item[][], mods: Batch["modules"]): Batch[] =>
+    splitAt(parts, mods, Math.ceil(parts.length / 2));
   // The first components up to a size (at least one), and the rest, each with its module records.
   const cut = (
     parts: Item[][],
@@ -334,13 +355,7 @@ export async function pushDuc(
       size += b;
     }
     if (k >= parts.length) return halves(parts, mods);
-    const first = parts.slice(0, k);
-    const firstKeys = keysOf(first);
-    const withFirst = mods.filter((m) => m.keys.some((key) => firstKeys.has(key)));
-    return [
-      { parts: first, modules: withFirst },
-      { parts: parts.slice(k), modules: mods.filter((m) => !withFirst.includes(m)) },
-    ];
+    return splitAt(parts, mods, k);
   };
   for (let whole = pending.shift(); whole !== undefined; whole = pending.shift()) {
     if (options.deadline !== undefined && clock() >= options.deadline) {
@@ -492,7 +507,14 @@ export async function pushDuc(
           reason: v.refused.reason,
         });
       } else if (v.refused !== undefined) {
-        await registry.markDucImplementationSubmitted(item.impl.specHash, item.impl.root, -1);
+        const again =
+          refusedForItsModuleNames(v.refused) &&
+          !retrying.has(`${item.impl.specHash}|${item.impl.root}`);
+        await registry.markDucImplementationSubmitted(
+          item.impl.specHash,
+          item.impl.root,
+          again ? -2 : -1,
+        );
         refused.push({
           specHash: item.impl.specHash,
           root: item.impl.root,
@@ -504,15 +526,18 @@ export async function pushDuc(
         accepted++;
       }
     }
-    for (const m of b.modules) await registry.markDucModuleSubmitted(m.root, now);
-    sentModules += b.modules.length;
+    for (const m of b.modules) {
+      if (sentModules.has(m.root)) continue;
+      await registry.markDucModuleSubmitted(m.root, now);
+      sentModules.add(m.root);
+    }
   }
   return {
     queued: queued.length,
     accepted,
     refused,
     waiting,
-    modules: sentModules,
+    modules: sentModules.size,
     notOffered,
     held,
     failedBatches,

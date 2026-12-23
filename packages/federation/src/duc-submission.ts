@@ -82,6 +82,23 @@ export function refusedForWhatTheStoreLacks(refusal: {
   return r.startsWith(`${NOT_CLOSED} (${ABSENT_CONTRACTS}: `) && !r.includes(HOLES);
 }
 
+/** The names a module provides each of its statements, whatever it declares (#1290). */
+const MODULE_OWN = new Set(["require", "exports", "module"]);
+
+/**
+ * Whether a refusal is at closure only for names a statement's module record provides (`require`,
+ * `exports`, `module`): the record was not checked with the graph (#2306), which a sender can
+ * mend by sending them together. A sender offers such a graph once more, not for good.
+ */
+export function refusedForItsModuleNames(refusal: {
+  readonly check: string;
+  readonly reason: string;
+}): boolean {
+  if (refusal.check !== "closure") return false;
+  const m = new RegExp(`^${NOT_CLOSED} \\(${HOLES}: ([^;)]*)\\)$`).exec(refusal.reason);
+  return m !== null && (m[1] as string).split(", ").every((h) => MODULE_OWN.has(h));
+}
+
 export interface ConformanceVector {
   readonly inputs: readonly unknown[];
   readonly output: unknown;
