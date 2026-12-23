@@ -250,7 +250,9 @@ function replacement(ref: Node, e: Node): string | undefined {
     Node.isNullLiteral(e) ||
     Node.isThisExpression(e) ||
     Node.isParenthesizedExpression(e) ||
-    (asArgument &&
+    ((asArgument ||
+      Node.isArrayLiteralExpression(parent) ||
+      (Node.isPropertyAssignment(parent) && parent.getInitializer() === ref)) &&
       !(
         Node.isBinaryExpression(e) && e.getOperatorToken().getKind() === ts.SyntaxKind.CommaToken
       )) ||
@@ -344,13 +346,23 @@ function inlineRound(file: SourceFile): TextEdit[] {
       )
         continue;
       const init = d.getInitializer();
-      // A value made of literals alone stays a name: written in, the lifter folds it (`false && x`).
-      if (init === undefined || (anonymousFunction(init) === undefined && constant(init))) continue;
+      // An object or array of literals alone (a table) is made where it is used (#2348): making it
+      // evaluates nothing, and nothing else holds it, so it may move past any statement, as a
+      // function may.
+      const table =
+        init !== undefined &&
+        (Node.isObjectLiteralExpression(init) || Node.isArrayLiteralExpression(init)) &&
+        constant(init);
+      const movable = table || (init !== undefined && anonymousFunction(init) !== undefined);
+      // Any other value made of literals alone stays a name: written in, the lifter folds it
+      // (`false && x`).
+      if (init === undefined || (!movable && constant(init))) continue;
       // Declarations that evaluate nothing may stand between the value and its use.
       let j = i + 1;
       while (j + 1 < list.length && evaluatesNothing(list[j] as Node)) j++;
-      // A function made where it is used may move past any statement: making it observes nothing.
-      if (anonymousFunction(init) !== undefined) {
+      // A function or a table made where it is used may move past any statement: making it
+      // observes nothing.
+      if (movable) {
         const at = (uses.get(name.getText()) ?? []).find((n) => n.getStart() >= decl.getEnd());
         const k =
           at === undefined
@@ -372,7 +384,7 @@ function inlineRound(file: SourceFile): TextEdit[] {
       // A function made where it is used reads nothing as it is made (it holds its names, not their
       // values), so what is read before its use may be read before it is made.
       if (!evaluatedOnce(ref, stmt)) continue;
-      if (anonymousFunction(init) === undefined && !inertBefore(ref, stmt, assigned)) continue;
+      if (!movable && !inertBefore(ref, stmt, assigned)) continue;
       const written = replacement(ref, init);
       if (written === undefined) continue;
       // A write inside another this round (a closure's value written in while its body is) waits

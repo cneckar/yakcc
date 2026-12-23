@@ -933,6 +933,20 @@ Of the 40 `(0 as any, …)` left, 5 are a function assigned to a name in each ar
 comma keeps the name from naming it, and 35 are read more than once. All 179 empty blocks are
 `if (c) {} else { … }`: `if (!c) { … }` lifts to another graph, so the emitter keeps the empty arm.
 
+**Tables (#2348).** A const whose value is an object or array of literals (a lookup table, a list of
+names) is written where it is used, when it is used once, outside any loop or function it is not
+already in. It used to be written at the top of its function, ahead of the code between. It lifts to
+the same graph. 52 roots' bytes change, in 24 packages. Those packages were admitted again, and
+all 71 of their unit roots were admitted. The 52 agree with the published function, and their locks
+are re-recorded. No root was added.
+
+| Bar | Structure | Tables | Bar |
+|---|---:|---:|---:|
+| Size: emitted lines, median ratio | 21,290, 2.43 | 20,518, 2.40 | 1.5 |
+
+`@sizucen/slugify`'s `slugify` goes from 178 lines to 90, its character table now written inside
+the call that reads it.
+
 The ten worst by size, first measured:
 
 | Root | Emitted | Source | Ratio |
