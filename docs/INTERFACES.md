@@ -239,6 +239,7 @@ The modes are in [REGISTRY.md](REGISTRY.md#the-commons). For a fully offline ins
 | `YAKCC_EMBEDDING_PROVIDER` | `openai`, `voyage` or `openai-compatible`. Unset means the local model. |
 | `YAKCC_EMBEDDING_MODEL`, `YAKCC_EMBEDDING_BASE_URL`, `YAKCC_EMBEDDING_DIMENSION` | Provider settings. |
 | `YAKCC_EMBEDDING_DISCLOSURE_ACK=1` | Acknowledges that a remote provider receives contract text. |
+| `YAKCC_MODEL_CACHE` | The directory the local model (Xenova/bge-small-en-v1.5) is cached in, in place of transformers.js' own `.cache` inside the `node_modules` that loaded it. CI sets it to a directory it keeps between runs (`.github/actions/embedding-model`). |
 | `YAKCC_LOOKUP_BUDGET_MS` | How long `yakcc_lookup` spends running candidates on the examples, in milliseconds. Default 3500; candidates it does not reach are shown as not run. |
 | `YAKCC_LOOKUP_MODE=fast` | `yakcc_lookup` runs nothing: it checks each candidate's declared parameters against the examples, and answers `none` or `unread`, never a reuse. |
 | `YAKCC_MODULE_INDEX`, `YAKCC_BEHAVIOR_INDEX` | Index files that override the registry's root catalog and behavior fingerprints, for experiments. |

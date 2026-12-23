@@ -68,6 +68,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: The local embedding model, from the Actions cache (#1667)
+        uses: ./.github/actions/embedding-model
+
       - name: Build workspace
         run: pnpm -r --filter '!website' build
 

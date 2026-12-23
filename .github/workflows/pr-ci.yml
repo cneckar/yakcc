@@ -173,10 +173,10 @@ jobs:
       - name: Build full workspace (tests resolve workspace packages from their builds)
         run: pnpm -r build
 
-      - name: Fetch the local embedding model
-        # Tests that embed offline (resolve.retrieval-quality.test.ts) load it from the
-        # transformers cache with remote models disabled; a fresh runner has none.
-        run: node scripts/warm-embedding-model.mjs
+      - name: The local embedding model, from the Actions cache (#1667)
+        # Tests that embed offline (resolve.retrieval-quality.test.ts) load it with remote models
+        # disabled; a fresh runner has none, and huggingface.co is not always up.
+        uses: ./.github/actions/embedding-model
 
       - name: Run this PR's tests
         env:
@@ -302,6 +302,9 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      - name: The local embedding model, from the Actions cache (#1667)
+        uses: ./.github/actions/embedding-model
 
       - name: Build all packages (required before bench)
         run: pnpm build

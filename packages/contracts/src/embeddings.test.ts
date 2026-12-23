@@ -53,6 +53,30 @@ describe("EmbeddingProvider (local) — static metadata", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Local provider — YAKCC_MODEL_CACHE names the model's cache (no network I/O)
+// ---------------------------------------------------------------------------
+
+describe("EmbeddingProvider (local) — YAKCC_MODEL_CACHE", () => {
+  it("looks for the model in YAKCC_MODEL_CACHE, not in node_modules", async () => {
+    const dir = mkdtempSync(`${tmpdir()}/yakcc-model-cache-`);
+    const { env } = await import("@xenova/transformers");
+    const before = { cacheDir: env.cacheDir, allowRemoteModels: env.allowRemoteModels };
+    vi.stubEnv("YAKCC_MODEL_CACHE", dir);
+    try {
+      // Air-gapped, so nothing is fetched: an empty directory is a cache miss.
+      const provider = createLocalEmbeddingProvider(undefined, undefined, { airgapped: true });
+      await expect(provider.embed("hello")).rejects.toThrow("bge model not cached");
+      expect(env.cacheDir).toBe(dir);
+    } finally {
+      vi.unstubAllEnvs();
+      env.cacheDir = before.cacheDir;
+      env.allowRemoteModels = before.allowRemoteModels;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Local provider — network smoke (opt-in: YAKCC_NETWORK_TESTS=1)
 //
 // Loads the Xenova/bge-small-en-v1.5 ONNX model (~25 MB on cold cache).
@@ -483,6 +507,7 @@ describe("createLocalEmbeddingProvider — conditional offline pin (DEC-1123-CON
 
   afterEach(async () => {
     // Restore @xenova/transformers env state modified by these tests.
+    vi.unstubAllEnvs();
     const mod = await import("@xenova/transformers");
     if (savedCacheDir !== undefined) {
       mod.env.cacheDir = savedCacheDir;
@@ -508,6 +533,8 @@ describe("createLocalEmbeddingProvider — conditional offline pin (DEC-1123-CON
       savedAllowRemoteModels = mod.env.allowRemoteModels as boolean | undefined;
       tempDir = mkdtempSync(`${tmpdir()}/yakcc-test-airgap-`);
       mod.env.cacheDir = tempDir;
+      // YAKCC_MODEL_CACHE, where set (CI sets it), names the cache the loader uses (#1667).
+      vi.stubEnv("YAKCC_MODEL_CACHE", tempDir);
 
       // Create a provider with explicit airgapped:true.
       // This uses a per-instance loader (NOT the module singleton) so the env pin
