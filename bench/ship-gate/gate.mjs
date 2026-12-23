@@ -6195,7 +6195,7 @@ const STEPS = [
     needs: ["funnel-events", "kept-after-fetch"],
     what: "`yakcc stats --funnel` reads the funnel events the scripted session recorded on this machine and reports its north stars, the same computation the lab benchmarks report",
     async run() {
-      // The session funnel-events recorded in the project's own (local) mode: one search, one fetch.
+      // The session funnel-events recorded in the project's local mode: one search, one fetch.
       const env = { YAKCC_TELEMETRY_DIR: join(scratch, "funnel-local") };
       const r = yakcc(["stats", "--funnel", "--json"], { env });
       if (r.code !== 0) return { ok: false, detail: tail(r.out) };
@@ -6211,25 +6211,35 @@ const STEPS = [
       const fetched = m["cheaper.fetched-per-request"];
       if (report === undefined || report.sessions < 1 || searched?.den < 1)
         return { ok: false, detail: `report: ${JSON.stringify(report ?? j).slice(0, 300)}` };
-      // The search decided (reuse or ambiguous), and its request ended in a fetch.
-      if (fetched?.num !== fetched?.den || fetched?.den < 1)
+      // The search decided (reuse or ambiguous), and its request ended in a fetch. Every clamp it
+      // can fetch was shaved from this project's own src/clamp.ts, so the fetch is a self-fetch: in
+      // no reuse rate and reported beside it (the steward's ruling 3, #1667 12-23 14:40).
+      if (fetched?.num !== 0 || fetched?.den < 1)
         return { ok: false, detail: `fetched per request: ${JSON.stringify(fetched)}` };
+      if (!(report.own?.fetched >= 1))
+        return { ok: false, detail: `own: ${JSON.stringify(report.own)}` };
       // kept-after-fetch's sessions: two modules fetched into files, one kept and called, one
       // discarded by the end, as the SessionEnd hook settles them.
       const k = yakcc(["stats", "--funnel", "--json"], {
         env: { YAKCC_TELEMETRY_DIR: join(scratch, "kept", "telemetry") },
       });
       if (k.code !== 0) return { ok: false, detail: tail(k.out) };
-      const km = JSON.parse(k.stdout).groups?.[0]?.report?.metrics ?? {};
-      const keptFetch = km["cheaper.kept-per-fetch"];
-      if (keptFetch?.num !== 1 || keptFetch?.den !== 2)
-        return { ok: false, detail: `kept per fetch: ${JSON.stringify(keptFetch)}` };
+      const kr = JSON.parse(k.stdout).groups?.[0]?.report;
+      const keptFetch = kr?.metrics?.["cheaper.kept-per-fetch"];
+      // Both modules are this gate project's own shaved clamps (ids with no version), so both
+      // settle beside the rate, not in it (ruling 3, #1667 12-23 14:40): three get_module calls (into
+      // kept.ts, its append, into dropped.ts), one module kept, and kept per fetch has nothing to count.
+      if (kr?.own?.fetched !== 3 || kr?.own?.kept !== 1 || keptFetch?.den !== 0)
+        return {
+          ok: false,
+          detail: `own ${JSON.stringify(kr?.own)}; kept per fetch ${JSON.stringify(keptFetch)}`,
+        };
       const human = yakcc(["stats", "--funnel", "--by", "client"], { env });
       if (human.code !== 0 || !human.stdout.includes("client: yakcc-ship-gate"))
         return { ok: false, detail: tail(human.out) };
       return {
         ok: true,
-        detail: `sessions ${report.sessions}; decided ${searched.num}/${searched.den}; fetched per request ${fetched.num}/${fetched.den}; kept per fetch ${keptFetch.num}/${keptFetch.den}`,
+        detail: `sessions ${report.sessions}; decided ${searched.num}/${searched.den}; fetched per request ${fetched.num}/${fetched.den} (own fetched ${report.own.fetched}); own kept ${kr.own.kept} of ${kr.own.fetched}`,
       };
     },
   },
