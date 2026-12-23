@@ -38,14 +38,15 @@ export interface CompactGraph {
 
 /**
  * `[kind, inputs, outputs, origin, diamond, label, region]`. `origin` is `[kindIndex, textIndex]` (textIndex
- * is -1 when absent), or null. `diamond` is `[reasonIndex, symbolIndex, moduleIndex]` (moduleIndex
+ * is -1 when absent), with a third element `nameIndex` when the origin carries the source's name for
+ * the value (DEC-CONTRACT-SOURCE-NAMES-001), or null. `diamond` is `[reasonIndex, symbolIndex, moduleIndex]` (moduleIndex
  * is -1 when absent), or null. `label` is the structural label's string index, or -1 when absent.
  */
 export type CompactNode = readonly [
   number,
   readonly number[],
   readonly number[],
-  readonly [number, number] | null,
+  readonly [number, number] | readonly [number, number, number] | null,
   readonly [number, number, number] | null,
   number,
   number,
@@ -99,9 +100,14 @@ export function encodeGraph(g: DucGraph): CompactGraph {
         `encodeGraph: node ${node.id} at position ${i} is not in canonical numbering`,
       );
     }
-    const origin: [number, number] | null = node.origin
-      ? [intern(node.origin.kind), node.origin.text === undefined ? -1 : intern(node.origin.text)]
-      : null;
+    let origin: [number, number] | [number, number, number] | null = null;
+    if (node.origin !== undefined) {
+      const kind = intern(node.origin.kind);
+      const text = node.origin.text === undefined ? -1 : intern(node.origin.text);
+      // The source's name, only when there is one: an origin without it encodes as before.
+      origin =
+        node.origin.name === undefined ? [kind, text] : [kind, text, intern(node.origin.name)];
+    }
     const diamond: [number, number, number] | null = node.diamond
       ? [
           intern(node.diamond.reason),
@@ -190,6 +196,7 @@ export function decodeGraph(c: CompactGraph): DucGraph {
         node.origin = {
           kind: str(origin[0]),
           ...(origin[1] !== -1 ? { text: str(origin[1]) } : {}),
+          ...(origin[2] !== undefined ? { name: str(origin[2]) } : {}),
         };
       }
       if (label !== -1) node.label = str(label);
