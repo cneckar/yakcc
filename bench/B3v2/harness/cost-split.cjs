@@ -10,6 +10,7 @@
 // dearer turns (yakcc's turns at the difference in dollars per turn).
 const fs = require("node:fs");
 const path = require("node:path");
+const { mulberry32 } = require("../../../scripts/rng.cjs");
 
 const dir = path.resolve(__dirname, "..");
 const file = process.argv[2] ?? path.join(dir, "results", "run2", "claude-haiku-5-5.jsonl");
@@ -120,11 +121,7 @@ function split(label, keep) {
   const top = (k) => deltas.slice(0, k).reduce((s, d) => s + d, 0);
   out.push("");
   // A paired bootstrap of the ratio of sums (seeded, 10 000 draws), and the per-task ratio's median.
-  let seed = 2089;
-  const rand = () => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
-    return seed / 2147483648;
-  };
+  const rand = mulberry32(2089);
   const pairs = tasks.map((t) => [
     P.find((r) => r.task === t).dollars,
     Y.find((r) => r.task === t).dollars,

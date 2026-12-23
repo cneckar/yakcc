@@ -14,6 +14,7 @@
 // ≤ 1.05 passes; the interval is the result.
 const fs = require("node:fs");
 const path = require("node:path");
+const { mulberry32 } = require("../../../scripts/rng.cjs");
 
 const argv = process.argv.slice(2);
 const arg = (k, d) => {
@@ -58,14 +59,7 @@ for (const task of sample.tasks) {
 }
 
 // mulberry32, seeded from sample.json's seed: the interval is reproducible.
-let s = sample.seed >>> 0;
-const rnd = () => {
-  s = (s + 0x6d2b79f5) >>> 0;
-  let t = s;
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
+const rnd = mulberry32(sample.seed);
 
 const geo = (xs) => Math.exp(xs.reduce((a, r) => a + Math.log(r.yakcc / r.plain), 0) / xs.length);
 const sums = (xs) => xs.reduce((a, r) => a + r.yakcc, 0) / xs.reduce((a, r) => a + r.plain, 0);
@@ -91,9 +85,14 @@ const ri = boot(sums);
 const f = (x) => x.toFixed(3);
 console.log(`tasks scored: ${per.length} of ${sample.tasks.length} (k=${K} per arm)`);
 if (short.length) console.log(`left out, short of k: ${JSON.stringify(short)}`);
-const verdict = (p, i) => `bar ≤ 1.05: point ${p <= 1.05 ? "meets" : "misses"}; interval ${i[1] <= 1.05 ? "wholly at or under" : i[0] > 1.05 ? "wholly over" : "spans"} 1.05`;
-console.log(`HEADLINE Σ median yakcc ÷ Σ median plain: ${f(r)} [${f(ri[0])}, ${f(ri[1])}]  (${verdict(r, ri)})`);
-console.log(`beside it, geometric mean of per-task median ratios: ${f(g)} [${f(gi[0])}, ${f(gi[1])}]  (${verdict(g, gi)})`);
+const verdict = (p, i) =>
+  `bar ≤ 1.05: point ${p <= 1.05 ? "meets" : "misses"}; interval ${i[1] <= 1.05 ? "wholly at or under" : i[0] > 1.05 ? "wholly over" : "spans"} 1.05`;
+console.log(
+  `HEADLINE Σ median yakcc ÷ Σ median plain: ${f(r)} [${f(ri[0])}, ${f(ri[1])}]  (${verdict(r, ri)})`,
+);
+console.log(
+  `beside it, geometric mean of per-task median ratios: ${f(g)} [${f(gi[0])}, ${f(gi[1])}]  (${verdict(g, gi)})`,
+);
 // Pass rate, the other half of revision 9's no-harm bar (within ±0.05 of plain), over the tasks
 // whose check fails on the unchanged parent only, every session counted.
 const scored = new Set(per.map((x) => x.task));

@@ -1,6 +1,7 @@
 // #2347 B18 paired analysis: node b18pair2.mjs <armA prefix> <armB prefix> (r2347<p>{a,b,c}); defaults "" and "ctl".
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { mulberry32 } from "../../../scripts/rng.cjs";
 const dir = "/tmp/yk-c2/bench/B18-claude-code-session";
 const runs = (p) => ["a", "b", "c"].map((x) => `${dir}/results/claude-haiku-5-5.r2347${p}${x}.jsonl`);
 const job = (f) => JSON.parse(execFileSync("node", ["harness/job.mjs", f], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }));
@@ -16,7 +17,7 @@ for (const [k, files] of Object.entries(arms)) {
   const rs = files.flatMap((f, i) => rows(f).map((r) => ({ ...r, run: i })));
   out[k] = { perRun: js.map((j) => j.jobLargeMedium), pooled: js.reduce((s, j) => s + j.jobLargeMedium, 0) / js.length, per, rows: rs };
 }
-let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const rnd = mulberry32(7);
 const q = (a, p) => [...a].sort((x, y) => x - y)[Math.floor(p * (a.length - 1))];
 const small = new Set(out.change.rows.filter((r) => r.size === "small").map((r) => r.task));
 // S3: per task, job share change - control; bootstrap over the 10 large/medium tasks.
