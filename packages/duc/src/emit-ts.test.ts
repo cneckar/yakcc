@@ -376,6 +376,37 @@ describe("values by the contract's names where they were refused before (#2348, 
   });
 });
 
+describe("a parameter's default written as the parameter's own (#2348)", () => {
+  it("writes `= {}`, a literal and an array of literals as the default, and lifts to the same graph", () => {
+    for (const [source, args] of [
+      ["function f(value, options = {}) { const x = options.k ?? 1; return value + x; }", [1]],
+      ["function f(a, b = 2, c = [1, 'x']) { return a + b + c.length; }", [1]],
+      ["function f(a, b = 'x') { return a + b; }", [1, undefined]],
+    ] as const) {
+      const g = liftAtom(source);
+      const code = emitTypeScript(g);
+      expect(code).not.toContain("undefined ===");
+      expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+      const out = (x: unknown) => (typeof x === "function" ? (x as () => unknown)() : x);
+      expect(out(run(code, [...args]))).toEqual(out(runSource(source, [...args])));
+    }
+    expect(emitTypeScript(liftAtom("function f(v, o = {}) { return o.k; }"))).toMatch(
+      /\(\$v0, \$v1 = \{\}\)/,
+    );
+  });
+
+  it("keeps a default that must be evaluated only when the argument is undefined, or that is read twice", () => {
+    const call = liftAtom("function f(a, d = h()) { return a + d; }");
+    const code = emitTypeScript(call);
+    expect(code).toContain("= undefined)");
+    expect(code).toContain("undefined ===");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(call));
+    // The argument itself read as well (`arguments`-free: the parameter read before the default).
+    const raw = liftAtom("function f(a, o = {}) { const s = o; return [s, a]; }");
+    expect(graphIdentity(liftAtom(emitTypeScript(raw)))).toBe(graphIdentity(raw));
+  });
+});
+
 describe("parameters by their contract's names (#2348)", () => {
   const signature = (...names: string[]) => ({ inputs: names.map(() => "unknown"), names });
 
@@ -409,7 +440,7 @@ describe("parameters by their contract's names (#2348)", () => {
       output: "number",
       names: ["arr", "offset"],
     });
-    expect(code).toContain("f(arr: Uint8Array, offset: number | undefined = undefined): number");
+    expect(code).toContain("f(arr: Uint8Array, offset: number | undefined = 0): number");
     expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
     expect(() => strictTypeScript(code)).not.toThrow();
     const h = liftAtom("function f(state, now) { return state.msecs + now; }");
