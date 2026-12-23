@@ -6526,7 +6526,9 @@ const STEPS = [
     what: "`yakcc query` finds a raised function by its source's doc comment, not its name",
     async run() {
       // (SOURCE_RUST's `///` line; the words are not in the function's name or signature.)
-      const r = yakcc(["query", "--atoms", "checksum of a byte buffer", "--top", "5"], { timeout: 600_000 });
+      const r = yakcc(["query", "--atoms", "checksum of a byte buffer", "--top", "5"], {
+        timeout: 600_000,
+      });
       const first = r.out.split("\n").find((l) => /^1\. /.test(l)) ?? "";
       return { ok: r.code === 0 && /fletcher-?16/i.test(first), detail: first || tail(r.out, 3) };
     },
@@ -7128,7 +7130,15 @@ const STEPS = [
       const found = (registry) =>
         / block=([0-9a-f]+)/.exec(
           yakcc(
-            ["query", "--atoms", "adler-32 checksum of a byte buffer", "--top", "1", "--registry", registry],
+            [
+              "query",
+              "--atoms",
+              "adler-32 checksum of a byte buffer",
+              "--top",
+              "1",
+              "--registry",
+              registry,
+            ],
             {
               timeout: 600_000,
             },
@@ -7193,6 +7203,47 @@ const STEPS = [
         ]
           .filter(Boolean)
           .join("; "),
+      };
+    },
+  },
+  {
+    id: "model-host-unreachable",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "With the embedding model's host unreachable and no model cached, a fresh `init` still ends with a working search: the model comes from yakcc's own copy on its release, checked by hash",
+    async run() {
+      // A fresh user on the day huggingface.co is down (12-23): a new HOME, an empty model cache,
+      // and the model's host a closed port. The seed and yakcc's copy come from GitHub as usual.
+      const dir = join(scratch, "model-host-unreachable");
+      const h = join(dir, "home");
+      const cache = join(dir, "model-cache");
+      mkdirSync(h, { recursive: true });
+      mkdirSync(cache, { recursive: true });
+      const env = {
+        ...ENV,
+        HOME: h,
+        USERPROFILE: h,
+        XDG_CACHE_HOME: join(h, ".cache"),
+        YAKCC_MODEL_CACHE: cache,
+        YAKCC_MODEL_HOST: "http://127.0.0.1:9",
+      };
+      const i = run(bin(), ["init", "--ide", "claude-code"], { cwd: dir, env, timeout: 600_000 });
+      const notYet = i.out.split("\n").find((l) => /Search will not work yet/.test(l));
+      const model = join(cache, "Xenova", "bge-small-en-v1.5", "onnx", "model_quantized.onnx");
+      const q = run(
+        bin(),
+        ["query", "format a number of bytes as a human-readable string", "--top", "3"],
+        { cwd: dir, env, timeout: 600_000 },
+      );
+      const first = q.out.split("\n").find((l) => /^1\. /.test(l));
+      return {
+        ok: i.code === 0 && notYet === undefined && existsSync(model) && q.code === 0 && !!first,
+        detail: [
+          `init: exit ${i.code}${notYet ? `, said: ${notYet.trim()}` : ""}`,
+          `model ${existsSync(model) ? "in the cache" : "not cached"}`,
+          `query: exit ${q.code}, ${first ? `first: ${first.trim().slice(0, 80)}` : `nothing returned (${tail(q.out, 2)})`}`,
+        ].join("; "),
       };
     },
   },
@@ -7673,10 +7724,13 @@ const STEPS = [
       });
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
       const q = yakcc(
-        ["query", "--atoms", "hand out the next ticket number from a running counter", "--top", "1"].concat([
-          "--registry",
-          registry,
-        ]),
+        [
+          "query",
+          "--atoms",
+          "hand out the next ticket number from a running counter",
+          "--top",
+          "1",
+        ].concat(["--registry", registry]),
         { timeout: 600_000 },
       );
       const block = / block=([0-9a-f]+)/.exec(q.out)?.[1];

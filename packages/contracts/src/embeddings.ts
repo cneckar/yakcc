@@ -189,6 +189,11 @@ function makePipelineLoader(modelId: string, airgapped?: boolean): () => Promise
         // that CI keeps between runs, so an outage at the model's host fails no job.
         const cacheDir = process.env.YAKCC_MODEL_CACHE;
         if (cacheDir !== undefined && cacheDir !== "") mod.env.cacheDir = cacheDir;
+        // YAKCC_MODEL_HOST: where the model is downloaded from, in place of huggingface.co (a
+        // mirror; the ship gate names a closed port to show yakcc's copy is used, #1667).
+        const host = process.env.YAKCC_MODEL_HOST;
+        if (host !== undefined && host !== "")
+          mod.env.remoteHost = host.endsWith("/") ? host : `${host}/`;
         // DEC-1123-CONDITIONAL-OFFLINE-PIN-001: apply offline pin only in air-gap mode.
         const useAirgap = airgapped ?? isAirgapMode();
         if (useAirgap) {
@@ -196,7 +201,7 @@ function makePipelineLoader(modelId: string, airgapped?: boolean): () => Promise
           mod.env.allowRemoteModels = false;
           mod.env.allowLocalModels = true;
         }
-        return mod.pipeline("feature-extraction", modelId).catch((err: unknown) => {
+        return mod.pipeline("feature-extraction", modelId).catch(async (err: unknown) => {
           const msg = err instanceof Error ? err.message : String(err);
           if (useAirgap) {
             throw new EmbeddingModelUnavailableError(
@@ -204,10 +209,25 @@ function makePipelineLoader(modelId: string, airgapped?: boolean): () => Promise
               { cause: err },
             );
           }
-          throw new EmbeddingModelUnavailableError(
-            `the embedding model ${modelId} could not be downloaded: ${msg}`,
-            { cause: err },
-          );
+          // yakcc's own copy, on its release (#1667): fetched into the cache, checked by hash,
+          // and the model loaded from there. Only for the default model, which it is a copy of.
+          const { MODEL_COPY_ID, fetchModelCopy } = await import("./embedding-model-copy.js");
+          const cache = mod.env.cacheDir;
+          if (modelId !== MODEL_COPY_ID || typeof cache !== "string" || cache === "")
+            throw new EmbeddingModelUnavailableError(
+              `the embedding model ${modelId} could not be downloaded: ${msg}`,
+              { cause: err },
+            );
+          try {
+            await fetchModelCopy(cache);
+            return await mod.pipeline("feature-extraction", modelId);
+          } catch (copyErr) {
+            const why = copyErr instanceof Error ? copyErr.message : String(copyErr);
+            throw new EmbeddingModelUnavailableError(
+              `the embedding model ${modelId} could not be downloaded from huggingface.co (${msg}) nor from yakcc's copy (${why})`,
+              { cause: err },
+            );
+          }
         });
       });
       // A failed load is not kept (#1667, 12-23): a long-lived MCP server that met an outage at
