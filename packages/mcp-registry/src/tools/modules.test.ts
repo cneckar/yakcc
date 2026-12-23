@@ -15,6 +15,7 @@ import {
 } from "../behavior.js";
 import { type HttpClient, HttpError } from "../http-client.js";
 import {
+  EXAMPLES_JSON,
   type ExampleRun,
   type ModuleToolDeps,
   byFixedRule,
@@ -32,6 +33,7 @@ import {
   makeGetModuleTool,
   outsideEffects,
   rootSignature,
+  runLoadedExamples,
   runWithAdapters,
   servedCRoot,
   suspectChecks,
@@ -1400,6 +1402,36 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
       postconditions: ["(out) => out.missing.deeper === 1"],
     });
     expect(r.decision).toBe("none");
+  });
+
+  it("an example writes what JSON cannot say as a tagged value, and the tools say how (#1667 14:40 ruling 5)", () => {
+    // cal.diy 30111 lost calls to `"args": [undefined]`, 30461 to a line break in a string: the
+    // client's JSON parse fails before the server sees them. The tagged form runs as the value.
+    const isEmpty = loadFunction(
+      "function isEmpty(c) { return c === undefined || c === null || c === ''; }",
+      "isEmpty",
+    );
+    expect(
+      runLoadedExamples(isEmpty, [
+        { args: [{ $type: "undefined" }], returns: true },
+        { args: [0], returns: false },
+        { args: ["a\nb"], returns: false },
+      ]),
+    ).toMatchObject({ passed: 3, total: 3 });
+    const nothing = loadFunction("function nothing() { return undefined; }", "nothing");
+    expect(
+      runLoadedExamples(nothing, [{ args: [], returns: { $type: "undefined" } }]),
+    ).toMatchObject({ passed: 1, total: 1 });
+    const big = loadFunction("function twice(n) { return n * 2n; }", "twice");
+    expect(
+      runLoadedExamples(big, [{ args: [{ $bigint: "21" }], returns: { $bigint: "42" } }]),
+    ).toMatchObject({ passed: 1, total: 1 });
+    expect(EXAMPLES_JSON).toMatch(/\\n/);
+    expect(EXAMPLES_JSON).toContain('{ "$type": "undefined" }');
+    const schema = makeFindModulesTool().inputSchema as unknown as {
+      properties: { examples: { description: string } };
+    };
+    expect(schema.properties.examples.description).toContain(EXAMPLES_JSON);
   });
 
   it("runs a module behind a boundary adapter when its shape, not its behavior, differs", () => {
