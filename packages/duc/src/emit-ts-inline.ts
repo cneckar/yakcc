@@ -312,8 +312,22 @@ function constant(e: Node): boolean {
 }
 
 /** A `let` or `var` declaring names with no value, `undefined` or a literal (`null`, `true` and `false` included). */
-function evaluatesNothing(stmt: Node): boolean {
-  if (!Node.isVariableStatement(stmt) || stmt.getDeclarationKind() === "const") return false;
+function evaluatesNothing(stmt: Node, assigned?: Set<string>): boolean {
+  if (!Node.isVariableStatement(stmt)) return false;
+  // A const holding a name nothing assigns, an alias: reading it evaluates nothing (#2348).
+  if (stmt.getDeclarationKind() === "const")
+    return (
+      assigned !== undefined &&
+      stmt.getDeclarations().every((d) => {
+        const init = d.getInitializer();
+        return (
+          Node.isIdentifier(d.getNameNode()) &&
+          init !== undefined &&
+          Node.isIdentifier(init) &&
+          !assigned.has(init.getText())
+        );
+      })
+    );
   return stmt.getDeclarations().every((d) => {
     const init = d.getInitializer();
     return (
@@ -387,7 +401,7 @@ function inlineRound(file: SourceFile): TextEdit[] {
         continue;
       // Declarations that evaluate nothing may stand between the value and its use.
       let j = i + 1;
-      while (j + 1 < list.length && evaluatesNothing(list[j] as Node)) j++;
+      while (j + 1 < list.length && evaluatesNothing(list[j] as Node, assigned)) j++;
       // A function or a table made where it is used may move past any statement: making it
       // observes nothing.
       if (movable) {
@@ -450,7 +464,9 @@ export function inlineSingleUse(code: string): string {
     let text = from;
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
-      const edits = inlineRound(file).sort((a, b) => b.pos - a.pos);
+      let edits = inlineRound(file);
+      if (edits.length === 0) edits = unreadValues(file);
+      edits.sort((a, b) => b.pos - a.pos);
       if (edits.length === 0) break;
       for (const e of edits) text = text.slice(0, e.pos) + e.text + text.slice(e.end);
     }
@@ -458,7 +474,10 @@ export function inlineSingleUse(code: string): string {
   };
   // An early return moves a branch's values to the function's own statements, where their uses
   // may be next to them: the rounds run again on what it writes.
-  const once = earlyReturns(project, elseIfChains(project, rounds(writesThrough(project, code))));
+  const once = earlyReturns(
+    project,
+    elseIfChains(project, rounds(carriedWrites(project, rounds(writesThrough(project, code))))),
+  );
   return rounds(once);
 }
 
@@ -614,6 +633,121 @@ function writesThrough(project: Project, code: string): string {
       text = text.slice(0, e.pos) + e.text + text.slice(e.end);
   }
   return text;
+}
+
+/**
+ * A member write through a copy of a name a loop carries, written to the name (#2348):
+ * `let t$ = W; t$[k] = v; W = t$;` is `W[k] = v;`. The copy is the name's own value, and assigning
+ * it back binds what was bound: the text lifts to the same graph, where the copy is read only in
+ * the three statements.
+ */
+function carriedWrites(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const edits: TextEdit[] = [];
+  for (const list of statementLists(file))
+    for (let i = 0; i + 2 < list.length; i++) {
+      const [s0, s1, s2] = [list[i], list[i + 1], list[i + 2]] as [Node, Node, Node];
+      if (!Node.isVariableStatement(s0) || s0.getDeclarationKind() !== "let") continue;
+      const [d0, ...more] = s0.getDeclarations();
+      if (d0 === undefined || more.length > 0 || d0.getTypeNode() !== undefined) continue;
+      const base = d0.getInitializer();
+      const temp = d0.getNameNode();
+      if (base === undefined || !Node.isIdentifier(base) || !Node.isIdentifier(temp)) continue;
+      if (!Node.isExpressionStatement(s1) || !Node.isExpressionStatement(s2)) continue;
+      const write = s1.getExpression();
+      const back = s2.getExpression();
+      if (!Node.isBinaryExpression(write) || !Node.isBinaryExpression(back)) continue;
+      const op = write.getOperatorToken().getKind();
+      if (op < ts.SyntaxKind.FirstAssignment || op > ts.SyntaxKind.LastAssignment) continue;
+      const target = write.getLeft();
+      if (!(Node.isPropertyAccessExpression(target) || Node.isElementAccessExpression(target)))
+        continue;
+      if (target.getExpression().getText() !== temp.getText()) continue;
+      if (
+        back.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+        back.getLeft().getText() !== base.getText() ||
+        back.getRight().getText() !== temp.getText()
+      )
+        continue;
+      const fn = enclosingFunction(s0);
+      const reads = fn
+        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+        .filter((x) => x.getText() === temp.getText());
+      if (reads.length !== 3) continue;
+      edits.push({
+        pos: s0.getStart(),
+        end: s2.getEnd(),
+        text: `${base.getText()}${s1.getText().slice(temp.getText().length)}`,
+      });
+      i += 2;
+    }
+  let text = code;
+  for (const e of edits.sort((a, c) => c.pos - a.pos))
+    text = text.slice(0, e.pos) + e.text + text.slice(e.end);
+  return text;
+}
+
+/**
+ * A value nothing reads (#2348): an alias of a name or a literal goes, and a call or `new` is
+ * written as a statement. Neither binding is an operation, so the text lifts to the same graph.
+ */
+function unreadValues(file: SourceFile): TextEdit[] {
+  const edits: TextEdit[] = [];
+  const text = file.getFullText();
+  for (const st of file.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
+    if (st.getDeclarationKind() !== "const") continue;
+    const decls = st.getDeclarations();
+    if (decls.length !== 1) continue;
+    const d = decls[0] as import("ts-morph").VariableDeclaration;
+    const name = d.getNameNode();
+    const init = d.getInitializer();
+    if (!Node.isIdentifier(name) || !EMITTER_NAME.test(name.getText()) || init === undefined)
+      continue;
+    const parent = st.getParent();
+    if (
+      !(
+        Node.isBlock(parent) ||
+        Node.isSourceFile(parent) ||
+        Node.isCaseClause(parent) ||
+        Node.isDefaultClause(parent)
+      )
+    )
+      continue;
+    const scope = enclosingFunction(st);
+    const reads = scope
+      .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+      .filter((x) => x.getText() === name.getText());
+    if (reads.length !== 1) continue;
+    // One edit a round where they would overlap (a value inside a call written as a statement).
+    if (edits.some((e) => st.getStart() < e.end && e.pos < st.getEnd())) continue;
+    let pos = st.getStart();
+    let end = st.getEnd();
+    if (
+      Node.isIdentifier(init) ||
+      Node.isLiteralExpression(init) ||
+      Node.isNullLiteral(init) ||
+      Node.isTrueLiteral(init) ||
+      Node.isFalseLiteral(init)
+    ) {
+      const lineStart = text.lastIndexOf("\n", pos - 1) + 1;
+      const lineEnd = text.indexOf("\n", end);
+      if (
+        text.slice(lineStart, pos).trim() === "" &&
+        lineEnd >= 0 &&
+        text.slice(end, lineEnd).trim() === ""
+      ) {
+        pos = lineStart;
+        end = lineEnd + 1;
+      }
+      edits.push({ pos, end, text: "" });
+    } else if (
+      (Node.isCallExpression(init) &&
+        init.getExpression().getKind() !== ts.SyntaxKind.SuperKeyword) ||
+      Node.isNewExpression(init)
+    )
+      edits.push({ pos, end, text: `${init.getText()};` });
+  }
+  return edits;
 }
 
 /** The `const X = this` a name is, if it is one. */

@@ -308,9 +308,15 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     expect(code).toContain("this.q = 2;");
     expect(code).not.toContain("= this;");
   });
-  it("keeps the copy in a loop, where the name is carried", () => {
+  it("writes a write in a loop to the name the loop carries", () => {
     const code = inlined("function f(o, xs) { for (const x of xs) { o.n = x; } return o.n; }");
-    expect(code).toMatch(/let \$v\d+\$ = \$v8;/);
+    expect(code).not.toMatch(/let \$v\d+\$ = \$v8;/);
+    expect(code).toMatch(/\$v8\.n = \$v\d+;/);
+  });
+  it("drops a value nothing reads, and writes an unread call as a statement", () => {
+    const code = inlined("function f(p, b) { p.set(b); for (let k = 0; k < b; k++) { p[k] = k; } return p; }");
+    expect(code).not.toMatch(/const \$v\d+ = \$v0\.set/);
+    expect(code).toContain("$v0.set($v1);");
   });
   it("keeps `super(..)`'s value a name, which TypeScript types `void`", () => {
     const code = inlined(
