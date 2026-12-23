@@ -887,6 +887,26 @@ as its function alone, with no module, `readable.mjs` counts the source as that 
 declaration in the root's file. Two roots, `@justwant/cookie`'s `setCookie` and `deleteCookie`,
 reach functions of another file, so their source is not counted.
 
+**Modules of constants run as the file loads (#2348).** A module that only a function reads, and
+whose statements only make its own values, is written flat. Its values are literals, array and
+object literals, a negated literal, its own names, functions, and `new RegExp` of literal strings
+that compile. It runs where the file starts, not at the function's first read, and nothing can
+tell the difference. Seven roots' bytes change: `pretty-bytes`'s `prettyBytes`,
+`@tinyhttp/cookie`'s `parse` and `serialize`, `@nodii/retry`'s three, and
+`@pnpm/deps.graph-sequencer`'s `computeStronglyConnectedComponents`. Their four packages were
+admitted again (`emit-check.mjs --only`). The seven agree with the published function and their
+locks are re-recorded, and no root was added. `readable.mjs` now also counts `require(` calls:
+there are none in any of the 104 files.
+
+| Bar | Re-pinned (104) | Constants at load | Bar |
+|---|---:|---:|---:|
+| Files with a module-replay wrapper | 36 | 29 | 0 |
+| `require(` in a pure root's file | not counted | 0 | 0 |
+| Size: emitted lines, median ratio | 22,338, 2.49 | 22,240, 2.45 | 1.5 |
+
+The 29 left: 15 keep a module whose statements read `exports`, 13 one whose `require` is loaded
+lazily, and 1 one that reads `module`.
+
 The ten worst by size, first measured:
 
 | Root | Emitted | Source | Ratio |
