@@ -1062,7 +1062,22 @@ function emitFunction(
         return `${arg(1)} ${label} ${arg(0)}`;
       return `${arg(0)} ${label} ${arg(1)}`;
     }
-    if (label === "," && ins.length === 2) return `(${arg(0)}, ${arg(1)})`;
+    if (label === "," && ins.length === 2) {
+      // `(0, m.f)` only differs from `m.f` as the callee it is written as (#2348): a value bound to
+      // a const of its own and called once through it has no `this` either, and lifts to the same
+      // graph (the lift marks such a call so). Used any other way, it is written as it is.
+      const uses = consumers.get(node.outputs[0] as ValueId) ?? [];
+      if (
+        !inline.has(node.id) &&
+        producer.get(ins[0] as ValueId)?.kind === "literal-source" &&
+        uses.length === 1 &&
+        uses[0]?.label?.startsWith("CallExpression") === true &&
+        uses[0].inputs[0] === node.outputs[0] &&
+        uses[0].inputs.indexOf(node.outputs[0] as ValueId, 1) === -1
+      )
+        return arg(1);
+      return `(${arg(0)}, ${arg(1)})`;
+    }
     if (PREFIX.has(label) && ins.length === 1) {
       // `- -1` is not `--1`.
       const operand = arg(0);
