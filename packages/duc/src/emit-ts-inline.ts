@@ -137,6 +137,19 @@ function inertBefore(ref: Node, stmt: Node, assigned: Set<string>): boolean {
         p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken
       )
         return;
+      // A method's callee or a member write's target on a name: the lift reads it as part of the
+      // call or the write, after the arguments (`o.m(x)`, `o[k](x)`, `o.p = x`), so it is inert.
+      if (
+        (Node.isPropertyAccessExpression(n) || Node.isElementAccessExpression(n)) &&
+        inert(n.getExpression(), assigned) &&
+        (Node.isPropertyAccessExpression(n) || inert(n.getArgumentExpressionOrThrow(), assigned)) &&
+        ((Node.isCallExpression(p) && p.getExpression() === n) ||
+          (Node.isBinaryExpression(p) &&
+            p.getLeft() === n &&
+            p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken)) &&
+        !n.hasQuestionDotToken()
+      )
+        return;
       // Wholly before the use: every evaluating node in it must be inert.
       if (!inert(n, assigned)) ok = false;
       return;
@@ -263,6 +276,12 @@ function replacement(ref: Node, e: Node): string | undefined {
       !ts.isOptionalChain(e.compilerNode)) ||
     ((Node.isVariableDeclaration(parent) || Node.isReturnStatement(parent)) &&
       !Node.isObjectLiteralExpression(e)) ||
+    // A condition is written in its own parentheses.
+    ((Node.isIfStatement(parent) ||
+      Node.isWhileStatement(parent) ||
+      Node.isDoStatement(parent) ||
+      Node.isSwitchStatement(parent)) &&
+      parent.getExpression() === ref) ||
     (Node.isBinaryExpression(parent) &&
       parent.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
       parent.getRight() === ref);
@@ -292,7 +311,7 @@ function constant(e: Node): boolean {
   });
 }
 
-/** A `let` or `var` declaring names with no value, `undefined` or a literal. */
+/** A `let` or `var` declaring names with no value, `undefined` or a literal (`null`, `true` and `false` included). */
 function evaluatesNothing(stmt: Node): boolean {
   if (!Node.isVariableStatement(stmt) || stmt.getDeclarationKind() === "const") return false;
   return stmt.getDeclarations().every((d) => {
@@ -301,7 +320,10 @@ function evaluatesNothing(stmt: Node): boolean {
       Node.isIdentifier(d.getNameNode()) &&
       (init === undefined ||
         (Node.isIdentifier(init) && init.getText() === "undefined") ||
-        Node.isLiteralExpression(init))
+        Node.isLiteralExpression(init) ||
+        Node.isNullLiteral(init) ||
+        Node.isTrueLiteral(init) ||
+        Node.isFalseLiteral(init))
     );
   });
 }
@@ -424,14 +446,20 @@ function inlineRound(file: SourceFile): TextEdit[] {
 /** The emitted text with each single-use `$vN` written into its one use where that is exact. */
 export function inlineSingleUse(code: string): string {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
-  let text = writesThrough(project, code);
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
-    const edits = inlineRound(file).sort((a, b) => b.pos - a.pos);
-    if (edits.length === 0) break;
-    for (const e of edits) text = text.slice(0, e.pos) + e.text + text.slice(e.end);
-  }
-  return earlyReturns(project, elseIfChains(project, text));
+  const rounds = (from: string): string => {
+    let text = from;
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+      const edits = inlineRound(file).sort((a, b) => b.pos - a.pos);
+      if (edits.length === 0) break;
+      for (const e of edits) text = text.slice(0, e.pos) + e.text + text.slice(e.end);
+    }
+    return text;
+  };
+  // An early return moves a branch's values to the function's own statements, where their uses
+  // may be next to them: the rounds run again on what it writes.
+  const once = earlyReturns(project, elseIfChains(project, rounds(writesThrough(project, code))));
+  return rounds(once);
 }
 
 /** The function (or the file) a node is in, and whether an arrow is the nearest one. */
