@@ -210,7 +210,11 @@
       "differential": {
         "runs": 200,
         "seed": 2348,
-        "exercised": 136,
+        "exercised": 69,
+        "overloads": [
+          69,
+          164
+        ],
         "seededFromExamples": 0,
         "reference": "published",
         "sourceCheck": "agrees"
@@ -219,7 +223,7 @@
         "source": "bundled",
         "signature": "(uuid: string) => string & (uuid: ArrayLike<number>) => Uint8Array<ArrayBufferLike>"
       },
-      "bodyAny": 40
+      "bodyAny": 39
     },
     {
       "root": "react-native-uuid/dist/cjs/stringify.js#unsafeStringify",
@@ -303,7 +307,11 @@
       "differential": {
         "runs": 200,
         "seed": 2348,
-        "exercised": 136,
+        "exercised": 69,
+        "overloads": [
+          69,
+          164
+        ],
         "seededFromExamples": 0,
         "reference": "published",
         "sourceCheck": "agrees"
@@ -1654,7 +1662,11 @@
       "differential": {
         "runs": 200,
         "seed": 2348,
-        "exercised": 122,
+        "exercised": 76,
+        "overloads": [
+          138,
+          76
+        ],
         "seededFromExamples": 0,
         "reference": "published",
         "sourceCheck": "agrees"
@@ -1668,7 +1680,7 @@
         },
         "signature": "(value: number, options: BytesOptions | undefined) => string | null & (value: string) => number | null"
       },
-      "bodyAny": 10
+      "bodyAny": 9
     },
     {
       "root": "bytes/index.js#format",
@@ -2610,7 +2622,7 @@
       "differential": {
         "runs": 200,
         "seed": 2348,
-        "exercised": 174,
+        "exercised": 180,
         "seededFromExamples": 0,
         "reference": "published",
         "sourceCheck": "agrees"
@@ -2892,7 +2904,7 @@
       "differential": {
         "runs": 200,
         "seed": 2348,
-        "exercised": 70,
+        "exercised": 80,
         "seededFromExamples": 0,
         "reference": "published",
         "sourceCheck": "agrees"

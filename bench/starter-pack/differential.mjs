@@ -47,12 +47,18 @@ const declared = Array.isArray(declaredGiven?.params) ? declaredGiven.params : d
 /** The declared return type, when there is one signature. */
 const declaredReturns =
   typeof declaredGiven?.returns === "string" ? declaredGiven.returns : undefined;
+/** Each overload's declared return type, in order, when the declaration is overloaded. */
+const overloadReturns = Array.isArray(declaredGiven?.overloadReturns)
+  ? declaredGiven.overloadReturns
+  : undefined;
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const fromCli = createRequire(join(REPO, "packages", "cli", "package.json"));
 const RUNS = 200;
 const SEED = 2348;
 /** The exercising calls admission needs, of RUNS. */
 const EXERCISED = 50;
+/** The event loop's turns a call that answers through a callback is waited for (overloads only). */
+const SETTLE = 20;
 
 // fast-check is the CLI's own dependency (docs/ATOMS.md: property tests are fast-check tests).
 const fc = (await import(pathToFileURL(fromCli.resolve("fast-check")).href)).default;
@@ -637,6 +643,80 @@ function keyed(args, ps) {
   });
 }
 
+/**
+ * Whether a value is of a type as the surface stage writes it, at run time (the steward's ruling of
+ * 20:40 UTC 12-23 on #1667): by `typeof`, by constructor, and through unions, arrays, tuples and
+ * object literals. `true`, `false`, or `undefined` where no such check decides it (a name the
+ * check does not know).
+ */
+function conforms(value, type) {
+  const t = String(type ?? "unknown").trim();
+  if (t === "unknown" || t === "any") return true;
+  if (functionType(t) !== undefined) return typeof value === "function";
+  const every = (each) =>
+    each.includes(false) ? false : each.includes(undefined) ? undefined : true;
+  const union = topLevel(t, "|");
+  if (union.length > 1) {
+    const each = union.map((u) => conforms(value, u));
+    return each.includes(true) ? true : each.includes(undefined) ? undefined : false;
+  }
+  const both = topLevel(t, "&");
+  if (both.length > 1) return every(both.map((u) => conforms(value, u)));
+  if (/^\(.*\)$/.test(t) && !t.includes("=>")) return conforms(value, t.slice(1, -1));
+  // The call's value is awaited before it is compared.
+  const promise = /^Promise<(.*)>$/.exec(t);
+  if (promise !== null) return conforms(value, promise[1]);
+  const all = (xs, of) => every(xs.map((x) => conforms(x, of)));
+  if (t.endsWith("[]")) return Array.isArray(value) ? all(value, t.slice(0, -2)) : false;
+  const generic = /^(?:readonly\s+)?(?:Array|ReadonlyArray)<(.*)>$/.exec(t);
+  if (generic !== null) return Array.isArray(value) ? all(value, generic[1]) : false;
+  if (t.startsWith("[") && t.endsWith("]")) {
+    const items = topLevel(t.slice(1, -1), ",");
+    if (items.some((x) => x.startsWith("...") || x.endsWith("?"))) return undefined;
+    if (!Array.isArray(value) || value.length !== items.length) return false;
+    return every(items.map((x, i) => conforms(value[i], x.replace(/^[\w$]+\s*:\s*/, ""))));
+  }
+  if (/^"(?:[^"\\]|\\.)*"$/.test(t)) return value === JSON.parse(t);
+  if (/^-?\d+(\.\d+)?$/.test(t)) return value === Number(t);
+  if (t === "true" || t === "false") return value === (t === "true");
+  if (t === "string") return typeof value === "string";
+  if (t === "number") return typeof value === "number";
+  if (t === "bigint") return typeof value === "bigint";
+  if (t === "boolean") return typeof value === "boolean";
+  if (t === "symbol") return typeof value === "symbol";
+  if (t === "integer" || t === "int") return Number.isInteger(value);
+  if (t === "null") return value === null;
+  if (t === "undefined" || t === "void") return value === undefined;
+  if (t === "never") return false;
+  if (t === "object" || t === "Object" || t === "{}")
+    return (typeof value === "object" && value !== null) || typeof value === "function";
+  if (t === "PropertyKey") return ["string", "number", "symbol"].includes(typeof value);
+  if (t.startsWith("{") && t.endsWith("}")) {
+    if (typeof value !== "object" || value === null) return false;
+    const each = [];
+    for (const part of topLevel(t.slice(1, -1), ";")) {
+      const m = /^("(?:[^"\\]|\\.)*"|[\w$]+)(\??):\s*([\s\S]*)$/.exec(part);
+      if (m === null) return undefined;
+      const k = m[1].startsWith('"') ? JSON.parse(m[1]) : m[1];
+      if (!(k in value)) each.push(m[2] === "?");
+      else each.push(m[2] === "?" && value[k] === undefined ? true : conforms(value[k], m[3]));
+    }
+    return every(each);
+  }
+  const record = /^Record<string,\s*(.*)>$/.exec(t);
+  if (record !== null)
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+      ? all(Object.values(value), record[1])
+      : false;
+  // A class of the language's library by its constructor: `Uint8Array<ArrayBufferLike>`, `Map<K, V>`.
+  const named = /^([A-Z]\w*)(?:<.*>)?$/.exec(t);
+  if (named !== null && !["String", "Number", "Boolean"].includes(named[1])) {
+    const C = globalThis[named[1]];
+    if (typeof C === "function" && typeof C.prototype === "object") return value instanceof C;
+  }
+  return undefined;
+}
+
 /** The parameters of a function type `(a0: T, a1?: U) => R`, as `[{ type, optional, rest }]`. */
 function functionParams(t) {
   if (functionType(t) === undefined) return undefined;
@@ -665,17 +745,25 @@ function functionParams(t) {
  * says how to call it, what that function gives on `then`.
  */
 let thenRest = false;
-const outcome = async (f, args, rest, then) => {
+const outcome = async (f, args, rest, then, settle = false) => {
   const calls = [];
   try {
     const xs = copied(args, calls);
     let value = f(...(rest ? [...xs.slice(0, -1), ...xs.at(-1)] : xs));
     if (value instanceof Promise) value = await value;
+    // `settle`: a call that gives nothing and has made no call of the functions it was given may
+    // answer through them later (diff's callback form answers from a timer); its result is what
+    // they are given, so it is waited for, a few turns of the event loop at most.
+    for (let turn = 0; settle && value === undefined && calls.length === 0 && turn < SETTLE; turn++)
+      await new Promise((r) => setTimeout(r, 0));
     if (typeof value === "function" && then !== undefined) {
       const next = await outcome(value, then, thenRest, undefined);
-      return { value: { returned: next, calls } };
+      return { value: { returned: next, calls }, raw: value };
     }
-    return { value: calls.length === 0 ? comparable(value) : { value: comparable(value), calls } };
+    return {
+      value: calls.length === 0 ? comparable(value) : { value: comparable(value), calls },
+      raw: value,
+    };
   } catch (e) {
     return { threw: e?.constructor?.name ?? typeof e, ...(calls.length > 0 ? { calls } : {}) };
   }
@@ -721,20 +809,37 @@ const decided = await (async () => {
     returnedParams === undefined
       ? fc.constant(undefined)
       : fc.tuple(...returnedParams.map(parameter));
-  /** One run of the property on `args`: whether the two agree, and how many calls exercise it. */
-  const property = async (args, reference = a) => {
+  /**
+   * One run of the property on `args`: whether the two agree, and how many calls exercise it.
+   * With `returns` (an overload's declared return type), every value the call gives must be of
+   * that type at run time too; `untyped` says when no run-time check decides it. `settle` waits
+   * for a call that answers through a callback.
+   */
+  const property = async (args, reference = a, returns = undefined, settle = false) => {
     let counterexample;
+    let wrongType;
     const results = [];
+    // The value itself (`raw`) is for the type check, not for the report.
+    const shown = ({ raw: _, ...o }) => o;
     const check = await fc.check(
       fc.asyncProperty(fc.tuple(args, thenArgs), async ([xs, then]) => {
-        const x = await outcome(reference, xs, rest, then);
-        const y = await outcome(b, xs, rest, then);
+        const x = await outcome(reference, xs, rest, then, settle);
+        const y = await outcome(b, xs, rest, then, settle);
         const same =
           "threw" in x
             ? "threw" in y && x.threw === y.threw && isDeepStrictEqual(x.calls, y.calls)
             : "value" in y && isDeepStrictEqual(x.value, y.value);
-        if (!same) counterexample = { args: xs, package: x, emitted: y };
-        else if (!("threw" in x)) results.push(key(x.value));
+        if (!same) counterexample = { args: xs, package: shown(x), emitted: shown(y) };
+        else if (!("threw" in x)) {
+          if (returns !== undefined) {
+            const of = conforms(y.raw, returns);
+            if (of !== true) {
+              wrongType = { untyped: of === undefined, args: xs, emitted: y.value };
+              return false;
+            }
+          }
+          results.push(key(x.value));
+        }
         return same;
       }),
       { numRuns: RUNS, seed: SEED },
@@ -743,7 +848,7 @@ const decided = await (async () => {
     const counts = new Map();
     for (const k of results) counts.set(k, (counts.get(k) ?? 0) + 1);
     const mode = Math.max(0, ...counts.values());
-    return { failed: check.failed, counterexample, exercised: results.length - mode };
+    return { failed: check.failed, counterexample, wrongType, exercised: results.length - mode };
   };
   const typedArgs =
     overloads === undefined
@@ -768,6 +873,10 @@ const decided = await (async () => {
     if (typeof own !== "function") return "not a function";
     return (await property(typedArgs, own)).failed ? "differs" : "agrees";
   };
+  // An overloaded declaration (the steward's ruling of 20:40 UTC 12-23 on #1667): the property
+  // runs on each overload's own calls; each call's value is of that overload's declared return
+  // type at run time as well as the published function's, and each overload is exercised.
+  if (overloads !== undefined) return overloaded(overloads, property, params);
   const typed = await property(typedArgs);
   if (typed.failed)
     return {
@@ -819,6 +928,98 @@ const decided = await (async () => {
     examples: own.length,
   };
 })();
+/**
+ * The property for each overload: drawn from its own parameters (then from the package's examples
+ * whose arguments are of its types, when those exercise it too little), every value of its own
+ * return type, and at least EXERCISED exercising calls each. The result's `exercised` and `typed`
+ * are the least of any overload's; `overloads` has each.
+ */
+async function overloaded(overloads, property, params) {
+  const pad = (xs) => [...xs, ...Array(Math.max(0, params.length - xs.length)).fill(undefined)];
+  const all = examples();
+  const each = [];
+  for (let k = 0; k < overloads.length; k++) {
+    const o = overloads[k];
+    const returns = overloadReturns?.[k];
+    const at = `overload ${k + 1} of ${overloads.length}`;
+    if (returns === undefined)
+      return { ok: false, why: `${at}: the declaration gives no return type to check` };
+    const failure = (r, on) =>
+      r.wrongType !== undefined
+        ? {
+            ok: false,
+            why: r.wrongType.untyped
+              ? `${at}: its return type ${returns} has no run-time check`
+              : `${at}: returns a value not of its declared type ${returns}${on}`,
+            counterexample: JSON.stringify(r.wrongType).slice(0, 300),
+          }
+        : {
+            ok: false,
+            why: `${at}: computes otherwise${on}`,
+            counterexample: JSON.stringify(r.counterexample).slice(0, 300),
+          };
+    const typedArgs = fc.tuple(...o.map(parameter)).map(pad);
+    const typed = await property(typedArgs, undefined, returns, true);
+    if (typed.failed) return failure(typed, "");
+    if (typed.exercised >= EXERCISED) {
+      each.push({ exercised: typed.exercised, typed: typed.exercised });
+      continue;
+    }
+    // The package's examples whose every argument may be of this overload's type.
+    const own = all
+      .filter(
+        (xs) => xs.length <= o.length && xs.every((x, i) => conforms(x, o[i]?.type) !== false),
+      )
+      .map(pad);
+    if (own.length === 0)
+      return {
+        ok: false,
+        why: `${at}: exercised by ${typed.exercised} of ${RUNS} calls (at least ${EXERCISED}), and the package has no examples of its types to seed from`,
+        exercised: typed.exercised,
+        typed: typed.exercised,
+        examples: 0,
+      };
+    const seeded = await property(
+      fc.oneof(
+        { weight: 2, arbitrary: fc.constantFrom(...own) },
+        {
+          weight: 3,
+          arbitrary: fc.constantFrom(...own).chain((xs) => fc.tuple(...xs.map(mutated))),
+        },
+        { weight: 1, arbitrary: typedArgs },
+      ),
+      undefined,
+      returns,
+      true,
+    );
+    if (seeded.failed) return failure(seeded, " (on the package's examples)");
+    if (seeded.exercised < EXERCISED)
+      return {
+        ok: false,
+        why: `${at}: exercised by ${seeded.exercised} of ${RUNS} calls seeded from ${own.length} examples (typed: ${typed.exercised}; at least ${EXERCISED})`,
+        exercised: seeded.exercised,
+        typed: typed.exercised,
+        examples: own.length,
+      };
+    each.push({
+      exercised: seeded.exercised,
+      typed: typed.exercised,
+      seeded: true,
+      examples: own.length,
+    });
+  }
+  return {
+    ok: true,
+    runs: RUNS,
+    seed: SEED,
+    exercised: Math.min(...each.map((e) => e.exercised)),
+    typed: Math.min(...each.map((e) => e.typed)),
+    ...(each.some((e) => e.seeded) ? { seeded: true } : {}),
+    examples: Math.max(0, ...each.map((e) => e.examples ?? 0)),
+    overloads: each,
+  };
+}
+
 const result = {
   ...decided,
   reference: "published",

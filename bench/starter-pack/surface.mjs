@@ -188,7 +188,18 @@ function shapeOf(checker, t, at, depth) {
     if (library.endsWith("Map") && args.length === 2) return `Map<${args[0]}, ${args[1]}>`;
     if (library.endsWith("Set") && args.length === 1) return `Set<${args[0]}>`;
   }
-  if (!(t.flags & ts.TypeFlags.Object) || checker.isTupleType(t)) return write(t);
+  // An intersection of object types (`Options & CallbackOption`) is one object of all their
+  // properties, written out as one, so the generator draws values of it.
+  const merged =
+    t.isIntersection() &&
+    t.types.every(
+      (x) =>
+        x.flags & ts.TypeFlags.Object &&
+        !checker.isArrayType(x) &&
+        !checker.isTupleType(x) &&
+        x.getCallSignatures().length === 0,
+    );
+  if (!(t.flags & ts.TypeFlags.Object || merged) || checker.isTupleType(t)) return write(t);
   const calls = t.getCallSignatures();
   if (calls.length === 1 && t.getProperties().length === 0) {
     const sig = calls[0];
@@ -359,25 +370,25 @@ const specifier = (dts) =>
  * `checkFile`. Returns { widened } (the local `let`s widened `any`) when it checks, else { error }.
  */
 export function checkAgainstDeclaration(strictText, name, signature, checkFile) {
-  // An overloaded declaration: the body checks against each overload, the k-th of n taken from
-  // the declaration's type by matching its n call signatures; `widened` is the most any one needs.
+  // An overloaded declaration: the body checks against the overloads' union, as TypeScript checks
+  // the body of an overloaded function against its implementation signature (the steward's ruling
+  // of 20:40 UTC 12-23 on #1667). Each parameter is the union of the overloads' parameters there,
+  // the return the union of their returns; that each overload is kept is the differential's.
   if (signature.overloads !== undefined) {
-    let widened = 0;
-    for (let k = 0; k < signature.overloads.length; k++) {
-      const checked = checkOne(strictText, name, signature, checkFile, k);
-      if (checked.error !== undefined)
-        return { error: `overload ${k + 1} of ${signature.overloads.length}: ${checked.error}` };
-      widened = Math.max(widened, checked.widened);
-    }
-    return { widened };
+    const checked = checkOne(strictText, name, signature, checkFile, true);
+    return checked.error === undefined
+      ? checked
+      : { error: `the union of its ${signature.overloads.length} overloads: ${checked.error}` };
   }
-  return checkOne(strictText, name, signature, checkFile, undefined);
+  return checkOne(strictText, name, signature, checkFile, false);
 }
 
-/** The check against the declaration's one signature, or (`k`) its k-th overload. */
-function checkOne(strictText, name, signature, checkFile, k) {
-  const params = k === undefined ? signature.params : signature.overloads[k].params;
-  if (params.some((p) => p.rest))
+/** The check against the declaration's one signature, or (`union`) its overloads' union. */
+function checkOne(strictText, name, signature, checkFile, union) {
+  const params = union
+    ? signature.overloads.reduce((m, o) => (o.params.length > m.length ? o.params : m), [])
+    : signature.params;
+  if ((union ? signature.overloads.flatMap((o) => o.params) : params).some((p) => p.rest))
     return { error: "a rest parameter, which the check does not place" };
   const sf = ts.createSourceFile("closure.ts", strictText, ts.ScriptTarget.Latest, true);
   // The function the root's name binds: declared by it, or the function or arrow a variable or a
@@ -399,7 +410,7 @@ function checkOne(strictText, name, signature, checkFile, k) {
     return { error: `no function declaration ${name} in the emitted text` };
   const edits = [];
   fn.parameters.forEach((p, i) => {
-    // A parameter past the declaration's (or the overload's) arity: a call passes nothing for it.
+    // A parameter past the declaration's (or the longest overload's) arity: a call passes nothing.
     const text = i < params.length ? `: Parameters<__Declared>[${i}]` : ": undefined";
     if (p.type !== undefined)
       edits.push({ pos: p.type.getFullStart() - 1, end: p.type.getEnd(), text });
@@ -417,7 +428,7 @@ function checkOne(strictText, name, signature, checkFile, k) {
   // `export =`: the module is the function.
   const declared =
     signature.exportName === "=" ? module : `${module}[${JSON.stringify(signature.exportName)}]`;
-  if (k === undefined) text = `type __Declared = ${declared};\n${text}`;
+  if (!union) text = `type __Declared = ${declared};\n${text}`;
   else {
     // `T extends { (...a: infer A0): infer R0; …; (...a: infer An): infer Rn }` infers each of the
     // n overloads in order, when T has exactly n.
@@ -426,8 +437,8 @@ function checkOne(strictText, name, signature, checkFile, k) {
     const pairs = Array.from({ length: n }, (_, i) => `[A${i}, R${i}]`).join(", ");
     text = [
       `type __Overloads<T> = T extends { ${sigs} } ? [${pairs}] : never;`,
-      `type __Overload = __Overloads<${declared}>[${k}];`,
-      "type __Declared = (...a: __Overload[0]) => __Overload[1];",
+      `type __Union = __Overloads<${declared}>[number];`,
+      "type __Declared = (...a: __Union[0]) => __Union[1];",
       text,
     ].join("\n");
   }

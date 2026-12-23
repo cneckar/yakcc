@@ -144,6 +144,11 @@ export const WATCHES = [
     files: /^bench\/starter-pack\/(ambient(\.test)?\.mjs|fixtures\/ambient\/)/,
     tests: ["bench/starter-pack/ambient.test.mjs"],
   },
+  // Its surface stage on an overloaded declaration (#2348, #1667 ruling of 12-23 20:40).
+  {
+    files: /^bench\/starter-pack\/(surface(\.test)?\.mjs|fixtures\/surface\/)/,
+    tests: ["bench/starter-pack/surface.test.mjs"],
+  },
   // This selection itself (#2131).
   { files: /^scripts\/pr-tests(\.test)?\.mjs$/, tests: ["scripts/pr-tests.test.mjs"] },
   // The CI Node pin and the vendored Node it must equal (#1667, 12-22).

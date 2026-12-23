@@ -412,10 +412,35 @@ how a stage measures, not what it requires:
   `func`, the same function on both sides). A number is drawn small (−2 to 16) as often as wide:
   an index, a count or a length is most often small. Before, a name the generator did not know
   was `undefined` or any value, and a function reading it threw on almost every call.
-- **Overloads.** A declaration with overloads is no longer refused. The body must check against
-  **each** overload, the k-th of n taken from the declared type by matching its n call signatures.
-  The generator draws each call from one overload. A parameter past the declaration's arity (or
-  the overload's) is checked as `undefined`, which is what a call by it passes.
+- **Overloads.** A declaration with overloads is no longer refused. It is now checked as the
+  steward ruled at 20:40 UTC 12-23 on #1667.
+  - **The body against the implementation signature.** TypeScript checks the body of an
+    overloaded function only against its implementation signature, so the stage checks it against
+    the overloads' union. Each parameter is the union of what the overloads take at its position,
+    and the return the union of their returns. Before, the stage checked the body against each
+    overload in turn. That is not TypeScript's rule, and it refused react-native-uuid's
+    `v6ToV1`/`v1ToV6`, whose one body returns a string for a string and bytes for bytes.
+  - **The differential, per overload.** It runs the property on each overload's own calls, drawn
+    from that overload's parameters. Every value a call gives must be of that overload's declared
+    return type at run time (by `typeof`, by constructor, through unions, arrays and object
+    literals), as well as equal to the published function's: a string in, a string out.
+  - **Each overload exercised.** Each overload needs at least 50 exercising calls. Where the
+    typed calls fall short, the package's examples whose arguments are of the overload's types
+    seed it.
+  - **On the card.** An overloaded root's `differential.overloads` in `admitted.json` is each
+    overload's count of exercising calls, and `exercised` the least of them. Re-admitted so, the
+    five unit packages with overloads keep their 32 roots with no lock moved:
+    react-native-uuid's `v6ToV1` and `v1ToV6` count 69 (string) and 164 (bytes), where one count
+    over both was 136; bytes' `bytes` counts 138 (number) and 76 (string), where it was 122.
+  - **No check is a refusal.** A return type no run-time check decides is refused, not passed.
+  - **Callbacks.** A call that gives `undefined` and answers through a callback it was given
+    (diff's callback overloads answer from a timer) is waited for, 20 turns of the event loop at
+    most, and its result is what the callback was given.
+  - **Intersections.** An intersection of object types
+    (`DiffLinesOptions & CallbackOptionAbortable<string>`) is written as one object of all their
+    properties, so the generator draws values of it.
+  - **Arity.** A parameter past the overload's arity is passed as `undefined`, which is what a
+    call by it passes.
 - **Reach on the card.** Groups (i) and (ii) of what an impure function reaches are admitted,
   with their reach on the card, not called pure (`ambient.mjs`, `usesOf`):
   - (i) a deterministic standard global (`TextEncoder`, `TextDecoder`, `URL`, `URLSearchParams`,
