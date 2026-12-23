@@ -23,7 +23,7 @@ import {
 import { type Registry, openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDucClient, mirrorDuc } from "./duc-client.js";
-import { moduleRootOf, receiveDucSubmission } from "./duc-receive.js";
+import { ducRowOf, moduleRootOf, receiveDucSubmission } from "./duc-receive.js";
 import type { ConformanceVector, ModuleRecord, SharedImplementation } from "./duc-submission.js";
 import { type ServeHandle, serveRegistry } from "./serve.js";
 
@@ -192,6 +192,75 @@ describe("DUC implementations over the wire (#1291)", () => {
     } finally {
       await bare.close();
     }
+  });
+
+  it("a shaving peer names its definitions' module, and offers a block its module closes, so a mirror takes them (#2306)", async () => {
+    // A registry that shaved these holds no claims: `federation serve` names the module as the push
+    // does, from the catalog's file, or from the statement whose graph a definition is.
+    const fn = liftAtom("export function f(x: number): number { return exports.k + x; }");
+    const statement = implementation(contract("f#statement", ["number"], "number"), fn, []);
+    const fileFn = implementation(contract("f", ["number"], "number"), fn, []);
+    const block = implementation(contract("f#block", ["number"], "number"), fn, []);
+    const fragment = implementation(
+      contract("loop body", [], "number"),
+      liftAtom("export function h(): number { return parts.length; }"),
+      [],
+    );
+    const root = implementation(
+      contract("one", ["number"], "number"),
+      liftAtom("export function one(x: number): number { return exports.k * x; }"),
+      [],
+    );
+    expect(root.identity).not.toBe(statement.identity);
+    const record = {
+      id: "pkg@1.0.0/lib/m.js",
+      statements: [
+        {
+          specHash: statement.specHash,
+          identity: statement.identity,
+          kind: "function" as const,
+          declares: ["f"],
+        },
+      ],
+    } as ModuleRecord;
+    await source.storeDucModule({
+      moduleRoot: moduleRootOf(record),
+      record: JSON.stringify(record),
+    });
+    for (const impl of [statement, fileFn, root])
+      await source.storeDucImplementation(ducRowOf(impl, "claimed"));
+    for (const impl of [block, fragment])
+      await source.storeDucImplementation({
+        ...ducRowOf(impl, "claimed"),
+        blockRoot: `${impl.root.slice(0, 60)}b0`,
+        blockMerkleRoot: `${impl.root.slice(0, 60)}b1`,
+      });
+    await source.replaceRootNames("pkg@1.0.0", [
+      {
+        pkg: "pkg@1.0.0",
+        id: "lib/m.js#one",
+        name: "one",
+        file: "lib/m.js",
+        exported: true,
+        graphRoot: root.root,
+        closureSize: 1,
+        closureChars: 1,
+        version: 1,
+        record: "{}",
+        rendered: "one",
+        source: "",
+      },
+    ]);
+    const report = await mirrorDuc(createDucClient(served.url), target);
+    expect(report.refused).toEqual([]);
+    expect(report.fetched).toBe(4);
+    for (const impl of [fileFn, block, root])
+      expect((await target.getDucImplementation(impl.specHash, impl.root))?.module).toBe(record.id);
+    // The statement needs no claim; the fragment is not offered.
+    expect((await target.getDucImplementation(statement.specHash, statement.root))?.module).toBe(
+      undefined,
+    );
+    expect(await target.listDucImplementations(fragment.specHash)).toEqual([]);
   });
 
   it("listed in pages and mirrored from the listing, not contract by contract (#1862)", async () => {

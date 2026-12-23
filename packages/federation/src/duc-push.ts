@@ -32,15 +32,19 @@
  *   checked with it is the sender's to mend (#2306); refused again, it is refused for good.
  */
 import type { SpecYak } from "@yakcc/contracts";
-import { BASE_SETS, closureOf, unpackGraph } from "@yakcc/duc";
 import type { DucImplementationRow, Registry } from "@yakcc/registry";
+import {
+  type DefinitionModules,
+  definitionModule,
+  moduleClosedBlock,
+  readDefinitionModules,
+} from "./definition-modules.js";
 import { DucClientError, createDucClient, peerCatalog } from "./duc-client.js";
 import { sharedImplementationOf } from "./duc-receive.js";
 import {
   type ModuleRecord,
   type SharedImplementation,
   type SubmissionVerdict,
-  moduleProvides,
   refusedForItsModuleNames,
   refusedForWhatTheStoreLacks,
 } from "./duc-submission.js";
@@ -147,50 +151,22 @@ interface Item {
 }
 
 /**
- * A root's or a callee's own graph, which no module record lists as a statement (it is lifted from
- * its typed source, so it is not its statement's graph), names the module it is a top-level
- * definition of, read from the catalog's file for its graph root; a file function, which has no
- * catalog row, names the module whose statement has its graph. That record goes with it:
- * otherwise the commons checks its `exports`, `module`, `require` and imported names as holes
- * (#2306). Each named record is added to `modules` with the definition's key, so it travels in the
- * same batch, and a record sent before goes again only with it.
+ * A root's or a callee's own graph, a file function, or a block that is its module's statement
+ * under another contract, names the module whose names it reads (`definitionModule`, #2306). That
+ * record goes with it: otherwise the commons checks its `exports`, `module`, `require` and imported
+ * names as holes. Each named record is added to `modules` with the definition's key, so it travels
+ * in the same batch, and a record sent before goes again only with it.
  */
-async function nameDefinitionModules(
-  registry: Registry,
+function nameDefinitionModules(
+  dm: DefinitionModules,
   items: Map<string, Item>,
   modules: { root: string; record: ModuleRecord; keys: string[]; sent?: true }[],
-): Promise<void> {
-  if (items.size === 0) return;
-  const records = new Map<string, { root: string; record: ModuleRecord }>();
-  const statements = new Set<string>();
-  // A statement's graph, by identity, to its module: a file function (DEC-SHAVE-FILE-FUNCTIONS-001)
-  // is its statement's graph under another contract, and has no catalog row.
-  const moduleOfIdentity = new Map<string, string>();
-  for (const row of await registry.listDucModules()) {
-    const record = JSON.parse(row.record) as ModuleRecord;
-    for (const st of record.statements) statements.add(`${st.specHash}|${st.identity}`);
-    // A raised unit's record is not a JavaScript module (DEC-DUC-C-UNIT-RECORD-001).
-    if (record.kind === "c-unit") continue;
-    records.set(record.id, { root: row.moduleRoot, record });
-    for (const st of record.statements)
-      if (!moduleOfIdentity.has(st.identity)) moduleOfIdentity.set(st.identity, record.id);
-  }
-  const filesOf = new Map<string, string[]>();
-  for (const n of await registry.listRootNames())
-    if (n.graphRoot !== null)
-      filesOf.set(n.graphRoot, [...(filesOf.get(n.graphRoot) ?? []), `${n.pkg}/${n.file}`]);
+): void {
   const byRoot = new Map(modules.map((m) => [m.root, m]));
   for (const [key, item] of items) {
-    const own = `${item.impl.specHash}|${item.impl.identity}`;
-    if (statements.has(own)) continue;
-    const id =
-      (filesOf.get(item.impl.root) ?? []).find((f) => records.has(f)) ??
-      moduleOfIdentity.get(item.impl.identity) ??
-      (item.impl.module !== undefined && records.has(item.impl.module)
-        ? item.impl.module
-        : undefined);
+    const id = definitionModule(dm, item.impl);
     if (id === undefined) continue;
-    const { root, record } = records.get(id) as { root: string; record: ModuleRecord };
+    const { root, record } = dm.records.get(id) as { root: string; record: ModuleRecord };
     items.set(key, { ...item, impl: { ...item.impl, module: id } });
     let m = byRoot.get(root);
     if (m === undefined) {
@@ -198,57 +174,8 @@ async function nameDefinitionModules(
       modules.push(m);
       byRoot.set(root, m);
     }
-    m.keys.push(own);
+    m.keys.push(`${item.impl.specHash}|${item.impl.identity}`);
   }
-}
-
-/**
- * A block of a shave that its links do not close (DEC-SERVE-SHAREABLE-001) is still not a fragment
- * when its graph is one of a module's statements, found by identity only, and every name it leaves
- * unlinked is one that module provides: it is that statement's graph under the block's contract,
- * as a file function is (#2306: diff's `diffWordsWithSpace`, `return exports.wordsWithSpaceDiff…`).
- * It is shared naming that module, so the receiver checks it in the module's context. A real
- * fragment (a loop body reading its function's locals) is no module's statement and stays back.
- */
-function moduleClosedBlock(
-  records: ReadonlyMap<string, ModuleRecord>,
-  row: DucImplementationRow,
-  spec: SpecYak,
-): SharedImplementation | undefined {
-  const record = records.get(row.graphIdentity);
-  if (record === undefined) return undefined;
-  const impl = sharedImplementationOf(row, spec);
-  let unlinked: readonly string[];
-  try {
-    const graph = unpackGraph({
-      formatVersion: row.formatVersion,
-      structure: row.structure,
-      links: row.links as unknown as Parameters<typeof unpackGraph>[0]["links"],
-    });
-    unlinked = closureOf(graph, { linked: new Set(row.links.map((l) => l.symbol)) }).unlinked;
-    const base = BASE_SETS.find(
-      (b) => b.target === impl.baseSet.target && b.version === impl.baseSet.version,
-    );
-    if (base === undefined) return undefined;
-    const provided = moduleProvides(record, graph, base);
-    if (!unlinked.every((n) => provided.has(n))) return undefined;
-  } catch {
-    return undefined;
-  }
-  return { ...impl, module: record.id };
-}
-
-/** The JavaScript module records by the identity of each of their statements' graphs. */
-async function statementRecords(registry: Registry): Promise<Map<string, ModuleRecord>> {
-  const byIdentity = new Map<string, ModuleRecord>();
-  for (const row of await registry.listDucModules()) {
-    const record = JSON.parse(row.record) as ModuleRecord;
-    // A raised unit's record is not a JavaScript module (DEC-DUC-C-UNIT-RECORD-001).
-    if (record.kind === "c-unit") continue;
-    for (const st of record.statements)
-      if (!byIdentity.has(st.identity)) byIdentity.set(st.identity, record);
-  }
-  return byIdentity;
 }
 
 /** Send what the registry queued for the commons at `url`. */
@@ -345,10 +272,11 @@ export async function pushDuc(
   // only names that module provides, is not a fragment: it goes, naming the module (#2306). It goes
   // only while every contract it links to is one this push sends or the commons can have: a block
   // linking to a real fragment would wait at the commons for a contract that never comes.
-  const records = heldBack.length > 0 ? await statementRecords(registry) : new Map();
+  const dm =
+    queued.length > 0 || heldBack.length > 0 ? await readDefinitionModules(registry) : undefined;
   let closed: { row: DucImplementationRow; impl: SharedImplementation }[] = [];
   for (const { row, spec } of heldBack) {
-    const impl = moduleClosedBlock(records, row, spec);
+    const impl = dm !== undefined ? moduleClosedBlock(dm, row, spec) : undefined;
     if (impl === undefined) {
       await registry.markDucImplementationSubmitted(row.specHash, row.graphRoot, null);
       notOffered++;
@@ -414,7 +342,7 @@ export async function pushDuc(
       keys: record.statements.map((s) => `${s.specHash}|${s.identity}`),
     });
   }
-  await nameDefinitionModules(registry, items, modules);
+  if (dm !== undefined && items.size > 0) nameDefinitionModules(dm, items, modules);
 
   // What is linked to first, each cycle of links together (Tarjan's strongly connected components,
   // which come out in that order); among those free to go, the smallest first (#2306, the steward

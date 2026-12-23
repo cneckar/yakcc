@@ -61,6 +61,12 @@ import type { BlockMerkleRoot, SpecHash, SpecYak } from "@yakcc/contracts";
 import { closureOf, unpackGraph } from "@yakcc/duc";
 import type { DucImplementationRow, Registry, RootNameRow } from "@yakcc/registry";
 import { SCHEMA_VERSION, rootCatalogEntry } from "@yakcc/registry";
+import {
+  type DefinitionModules,
+  definitionModule,
+  moduleClosedBlock,
+  readDefinitionModules,
+} from "./definition-modules.js";
 import { receiveDucSubmission, sharedImplementationOf } from "./duc-receive.js";
 import { deserializeDucSubmission, serializeDucImplementation } from "./duc-wire.js";
 import { deserializeWireBlockTriplet, serializeWireBlockTriplet } from "./wire.js";
@@ -496,18 +502,71 @@ export function isOffered(row: DucImplementationRow, hasBlock: boolean): boolean
   }
 }
 
+/**
+ * The registry's module records as definitions name them (#2306), read at most once a minute: a
+ * mirror's listing and fetches are hundreds of requests, and a stale read only names a module the
+ * receiver then checks (a wrong claim is refused, never stored).
+ */
+const definitionModulesCache = new WeakMap<
+  Registry,
+  { readonly at: number; readonly read: Promise<DefinitionModules> }
+>();
+function definitionModulesOf(local: Registry): Promise<DefinitionModules> {
+  const cached = definitionModulesCache.get(local);
+  if (cached !== undefined && Date.now() - cached.at < 60_000) return cached.read;
+  const read = readDefinitionModules(local);
+  definitionModulesCache.set(local, { at: Date.now(), read });
+  return read;
+}
+
+/**
+ * Whether a stored implementation is offered on its own: closed by its links, or a block that is
+ * its module's statement under another contract and reads only names that module provides (#2306).
+ */
+async function offeredAlone(
+  local: Registry,
+  row: DucImplementationRow,
+): Promise<"closed" | "module" | false> {
+  const hasBlock = row.blockMerkleRoot !== undefined && row.blockMerkleRoot !== null;
+  if (isOffered(row, hasBlock)) return "closed";
+  const contract = await local.getDucContract(row.specHash);
+  if (contract === null) return false;
+  const spec = JSON.parse(new TextDecoder().decode(contract)) as SpecYak;
+  return moduleClosedBlock(await definitionModulesOf(local), row, spec) !== undefined
+    ? "module"
+    : false;
+}
+
 /** The roots of a contract's implementations that are offered (DEC-SERVE-SHAREABLE-001). */
 async function offeredRoots(local: Registry, specHash: string): Promise<string[]> {
   // An atom of a shave that its links do not close is not offered: no receiver can close it, and
-  // the function or module it came from travels whole (DEC-SERVE-SHAREABLE-001, #1652).
+  // the function or module it came from travels whole (DEC-SERVE-SHAREABLE-001, #1652). A block
+  // its module closes is offered when every contract it links to has an implementation offered on
+  // its own here, as the push requires of what it sends (#2306).
   const graphRoots: string[] = [];
   for (const root of await local.listDucImplementations(specHash)) {
     const row = await local.getDucImplementation(specHash, root);
     if (row === null) continue;
-    const hasBlock = row.blockMerkleRoot !== undefined && row.blockMerkleRoot !== null;
-    if (isOffered(row, hasBlock)) graphRoots.push(root);
+    const alone = await offeredAlone(local, row);
+    if (alone === "closed") graphRoots.push(root);
+    else if (alone === "module" && (await linksOffered(local, row))) graphRoots.push(root);
   }
   return graphRoots;
+}
+
+async function linksOffered(local: Registry, row: DucImplementationRow): Promise<boolean> {
+  for (const spec of new Set(row.links.map((l) => l.spec))) {
+    let any = false;
+    for (const root of await local.listDucImplementations(spec)) {
+      const target = await local.getDucImplementation(spec, root);
+      if (target !== null && (await offeredAlone(local, target)) !== false) {
+        any = true;
+        break;
+      }
+    }
+    if (!any) return false;
+  }
+  return true;
 }
 
 /**
@@ -581,7 +640,16 @@ async function handleGetDuc(res: ServerResponse, local: Registry, path: string):
       return true;
     }
     const specYak = JSON.parse(new TextDecoder().decode(contract)) as SpecYak;
-    sendJson(res, 200, serializeDucImplementation(sharedImplementationOf(row, specYak)));
+    const shared = sharedImplementationOf(row, specYak);
+    // A definition that is no record's statement names the module whose names it reads, as the
+    // push names it for the commons, so a mirror checks it in that module's context (#2306). A
+    // claim a receiver stored is served as it was accepted.
+    const module = shared.module ?? definitionModule(await definitionModulesOf(local), shared);
+    sendJson(
+      res,
+      200,
+      serializeDucImplementation(module !== undefined ? { ...shared, module } : shared),
+    );
     return true;
   }
   if (path === "/v1/duc/modules") {

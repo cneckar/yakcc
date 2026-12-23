@@ -118,7 +118,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/block/<root>/l2` | The L2 verdicts kept for the atom, oldest first: `{ verdicts: [{ verdict, record, recordHash, at }] }`; empty when its contract states no condition (#1421) |
 | `GET /v1/blocks?limit&after` | Atom roots, paginated |
 | `POST /v1/blocks/submit` | Contribute an atom |
-| `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`) |
+| `GET /v1/duc/impls?limit&after` | Graph implementations offered, `{ specHash, root }` by contract then root, paginated (`after` is `spec:root`). Offered as the push offers them: a shave's block when its links close it, or when it is its module's statement, reads only that module's names and links only to contracts offered here (#2306) |
 | `GET /v1/duc/…`, `POST /v1/duc/submit` | Graph implementations |
 | `GET /v1/roots[?pkg=]` | The root catalog: named roots with their rendered names, closures, sources, trust levels and, where recorded, their package's `licence` |
 | `GET /v1/roots/packages` | `{ packages }`: the packages the root catalog holds, so a mirror reads it one package at a time with `?pkg=` (`federation mirror` does; a peer without this route is read whole) |
