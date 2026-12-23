@@ -178,6 +178,71 @@ export function typeToTypeScript(t: DucType): string {
   }
 }
 
+/**
+ * The type a contract names, written where nothing else is declared (#2348): the contract's own
+ * text, so an optional member, `readonly` and a literal type stay as the declaration wrote them,
+ * except where the emitted file could not resolve it. A name the package's declaration gives
+ * (`V7State`, an interface) is not in the emitted text, so it is written `unknown`, as is `{}`,
+ * which says nothing; the language's own types are written as they are. Where the parameter has a
+ * default of `undefined` (an optional parameter, which keeps the function's arity), `undefined`
+ * joins the type, as `tsc --strict` needs.
+ */
+export function declaredTypeScript(text: string, defaulted = false): string {
+  // A type predicate is a return type only, read as the type model reads it.
+  if (/^\s*(asserts\s+)?(this|[A-Za-z_$][\w$]*)\s+is\s+\S/.test(text) || /^\s*asserts\s/.test(text))
+    return typeToTypeScript(parseType(text));
+  const sf = ts.createSourceFile("t.ts", `type T = ${text};`, ts.ScriptTarget.Latest, true);
+  const alias = sf.statements[0];
+  if (alias === undefined || !ts.isTypeAliasDeclaration(alias) || sf.statements.length !== 1)
+    return "unknown";
+  const unknownType = (): ts.TypeNode =>
+    ts.factory.createKeywordTypeNode(ts.SyntaxKind.UnknownKeyword);
+  const visit = (node: ts.Node): ts.Node => {
+    if (ts.isTypeReferenceNode(node)) {
+      const name = node.typeName;
+      // The contract language's numbers are TypeScript's one number.
+      if (ts.isIdentifier(name) && (name.text === "integer" || name.text === "float"))
+        return ts.factory.createKeywordTypeNode(ts.SyntaxKind.NumberKeyword);
+      if (!ts.isIdentifier(name) || !LANGUAGE_TYPES.has(name.text)) return unknownType();
+    }
+    if (ts.isTypeLiteralNode(node) && node.members.length === 0) return unknownType();
+    if (ts.isTypeQueryNode(node) || ts.isImportTypeNode(node)) return unknownType();
+    if (node.kind === ts.SyntaxKind.AnyKeyword) return unknownType();
+    return ts.visitEachChild(node, visit, undefined);
+  };
+  const type = visit(alias.type) as ts.TypeNode;
+  const printed = ts
+    .createPrinter({ removeComments: true })
+    .printNode(ts.EmitHint.Unspecified, type, sf)
+    .replace(/\s+/g, " ");
+  const admitsUndefined =
+    type.kind === ts.SyntaxKind.UnknownKeyword ||
+    type.kind === ts.SyntaxKind.UndefinedKeyword ||
+    type.kind === ts.SyntaxKind.VoidKeyword ||
+    (ts.isUnionTypeNode(type) &&
+      type.types.some(
+        (u) => u.kind === ts.SyntaxKind.UndefinedKeyword || u.kind === ts.SyntaxKind.UnknownKeyword,
+      ));
+  if (!defaulted || admitsUndefined) return printed;
+  const wrap =
+    ts.isFunctionTypeNode(type) || ts.isConstructorTypeNode(type) || ts.isConditionalTypeNode(type);
+  return `${wrap ? `(${printed})` : printed} | undefined`;
+}
+
+/** The names of types TypeScript's own library declares, which an emitted file can write. */
+const LANGUAGE_TYPES = new Set(
+  (
+    "any never object symbol unknown Array ReadonlyArray ArrayLike Iterable Iterator " +
+    "IterableIterator AsyncIterable Generator Promise PromiseLike Record Partial Readonly " +
+    "Required Pick Omit Exclude Extract NonNullable ReturnType Parameters Function Object String " +
+    "Number Boolean Symbol BigInt Date RegExp RegExpMatchArray RegExpExecArray Error TypeError " +
+    "RangeError SyntaxError Map ReadonlyMap Set ReadonlySet WeakMap WeakSet ArrayBuffer " +
+    "SharedArrayBuffer ArrayBufferLike DataView Int8Array Uint8Array Uint8ClampedArray Int16Array " +
+    "Uint16Array Int32Array Uint32Array Float32Array Float64Array BigInt64Array BigUint64Array " +
+    "PropertyKey JSON Math"
+  ).split(" "),
+);
+
 const wrap = (t: DucType): string =>
   t.k === "union" || t.k === "fn" ? `(${typeToTypeScript(t)})` : typeToTypeScript(t);
 

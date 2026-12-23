@@ -7,6 +7,7 @@ import { EMIT_CASES as CASES } from "./__fixtures__/emit-cases.js";
 import { PRIVATE_FIELDS_STREAM } from "./__fixtures__/private-fields-stream.js";
 import { runnable } from "./__fixtures__/runnable.js";
 import { graphIdentity } from "./canonical.js";
+import { strictTypeScript } from "./emit-ts-strict.js";
 import { EmitError, emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 
@@ -228,5 +229,44 @@ describe("parameters by their contract's names (#2348)", () => {
     const free = liftAtom("function f(a, b) { return a + b + t; }");
     expect(emitTypeScript(free, signature("a", "t"))).not.toMatch(/\bt: unknown/);
     expect(emitTypeScript(g, signature("a", "t"))).toContain("a: unknown, t: unknown");
+  });
+  it("writes a declared type tsc --strict accepts: no interface it does not declare, undefined with a default", () => {
+    // uuid's stringify(arr, offset = 0), typed by its declaration (#2449); updateV7State's state
+    // is a V7State, an interface the emitted file does not hold.
+    const g = liftAtom(
+      "function f(arr: Uint8Array, offset: number = 0) { return arr[offset] + offset; }",
+    );
+    const code = emitTypeScript(g, {
+      inputs: ["Uint8Array", "number"],
+      output: "number",
+      names: ["arr", "offset"],
+    });
+    expect(code).toContain("f(arr: Uint8Array, offset: number | undefined = undefined): number");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(() => strictTypeScript(code)).not.toThrow();
+    const h = liftAtom("function f(state, now) { return state.msecs + now; }");
+    const named = emitTypeScript(h, {
+      inputs: ["V7State", "number"],
+      output: "V7State",
+      names: ["state", "now"],
+    });
+    expect(named).toContain("f(state: unknown, now: number): unknown");
+    expect(named).not.toContain("V7State");
+    // `{}` says nothing (a declaration's `string[]` the contract could not write): not known.
+    const empty = emitTypeScript(h, { inputs: ["{}", "number"], names: ["state", "now"] });
+    expect(empty).toContain("f(state: unknown, now: number)");
+    // The contract's text as declared: optional members, readonly and literal types (pretty-bytes'
+    // options, @justwant/cookie's `Pick<CookieOptions, "path" | "domain">`).
+    const o = liftAtom(
+      "function f(n: number, o: { readonly bits?: boolean; mode?: 'a' | 'b' }) { return o.bits ? n : -n; }",
+    );
+    const declared = emitTypeScript(o, {
+      inputs: ["number", '{ readonly bits?: boolean; mode?: "a" | "b"; }'],
+      output: "number",
+      names: ["n", "o"],
+    });
+    expect(declared).toContain('o: { readonly bits?: boolean; mode?: "a" | "b"; }');
+    expect(graphIdentity(liftAtom(declared))).toBe(graphIdentity(o));
+    expect(() => strictTypeScript(declared)).not.toThrow();
   });
 });
