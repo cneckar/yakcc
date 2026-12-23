@@ -58,6 +58,7 @@ import {
 } from "@yakcc/hooks-base/telemetry.js";
 import { projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
+import { type HookHealth, hookHealth, hookHealthLine, readRuns } from "../lib/runs.js";
 import { type AtomStats, collectAtomReuse } from "./stats-atoms.js";
 import { parseSegment, statsFunnel } from "./stats-funnel.js";
 
@@ -389,6 +390,7 @@ function printJsonOutput(
   atomStats: AtomStats,
   windowSinceMs: number | null,
   logger: Logger,
+  hooks: HookHealth,
 ): void {
   const {
     totalEvents,
@@ -407,6 +409,8 @@ function printJsonOutput(
   const output = {
     version: JSON_SCHEMA_VERSION,
     generatedAt: Date.now(),
+    // This project's last sessions, counted by the MCP server's starts, and in how many no hook ran.
+    hooks,
     window: windowSinceMs !== null ? { sinceMs: windowSinceMs } : { sinceMs: null },
     summary: {
       totalEvents,
@@ -604,20 +608,26 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
   // Registry path: the environment, then .yakccrc.json, then .yakcc/ (DEC-REGISTRY-PROJECT-PATH-001).
   const registryPath = projectRegistryPath();
   const atomStats = await collectAtomReuse(totalEvents, { registryPath });
+  const hooks = hookHealth(readRuns(), process.cwd());
 
   if (useJson) {
     if (noData) {
       // Zero-state --json: well-formed object with all-zero counts.
       const zeroStats = aggregate([], sessions.length, totalSkippedLines);
-      printJsonOutput(zeroStats, atomStats, sinceMs, logger);
+      printJsonOutput(zeroStats, atomStats, sinceMs, logger, hooks);
       return 0;
     }
     const aggStats = aggregate(totalEvents, sessions.length, totalSkippedLines);
-    printJsonOutput(aggStats, atomStats, sinceMs, logger);
+    printJsonOutput(aggStats, atomStats, sinceMs, logger, hooks);
     return 0;
   }
 
-  // Human output
+  // Human output. Whether the hooks ran comes first: when they never did there is no telemetry.
+  const hooksLine = hookHealthLine(hooks);
+  if (hooksLine !== null) {
+    logger.log(hooksLine);
+    logger.log("");
+  }
   if (noData) {
     if (sessions.length === 0) {
       logger.log("No telemetry data yet.");
