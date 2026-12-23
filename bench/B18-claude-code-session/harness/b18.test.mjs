@@ -11,6 +11,7 @@ import {
   claudeArgs,
   fetchedTarget,
   harness,
+  hookTarball,
   installedCommands,
   readStream,
   scoreSession,
@@ -243,6 +244,12 @@ describe("B18", () => {
       args: ["-y", "file:/p/yakcc-cli.tgz", "mcp"],
     });
     assert.deepEqual(mcp.mcpServers.yakcc.args, ["-y", "@yakcc/cli", "mcp"]);
+  });
+
+  it("installs hooks as shipped unless B18_HOOKS=shim, and takes a named tarball (#1667)", () => {
+    assert.equal(hookTarball({ B18_HOOKS: "shim", B18_HOOKS_NPX: "/p/x.tgz" }), undefined);
+    const env = { B18_HOOKS_NPX: "/p/x.tgz" };
+    assert.equal(hookTarball(env), "/p/x.tgz");
   });
 
   it("summarizes dollars per passing session", () => {

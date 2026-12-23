@@ -1,6 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 // SPDX-License-Identifier: Apache-2.0
 // B18 session core: a project per run (plain, or with `yakcc init` over the bench registry), the
 // task prompt both arms get, the Claude Code command line, and the reading of its stream-json
@@ -121,6 +130,44 @@ export function writeYakccShim(binDir, cliBin) {
   return shim;
 }
 
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+/**
+ * How a session's hooks and MCP server run (#1667, steward 12-23 17:45: "from now the benchmarks
+ * install hooks the way init does"). By default, as `init` ships them: through `npx -y`, from this
+ * build packed as ship gate's pack() packs it (build:publish, pnpm pack), once per commit, cached in
+ * the B18 cache (B18_HOOKS_NPX names a tarball to use instead). B18_HOOKS=shim: by absolute path to
+ * the workspace build, as every run before 12-23 did; the named control for the hooks' own cost.
+ */
+export function hookTarball(env = process.env) {
+  if (env.B18_HOOKS === "shim") return undefined;
+  if (env.B18_HOOKS_NPX) return env.B18_HOOKS_NPX;
+  const head = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { cwd: REPO })
+    .toString()
+    .trim();
+  const dirty =
+    execFileSync("git", ["status", "--porcelain", "packages"], { cwd: REPO }).toString().trim() !==
+    "";
+  const dir = join(REPO, "bench", "B18-claude-code-session", ".cache", "pack");
+  const tgz = join(dir, `yakcc-cli-${head}${dirty ? "-dirty" : ""}.tgz`);
+  if (dirty || !existsSync(tgz)) {
+    const cli = join(REPO, "packages", "cli");
+    const tmp = join(dir, "tmp");
+    mkdirSync(tmp, { recursive: true });
+    execFileSync("pnpm", ["run", "build:publish"], {
+      cwd: cli,
+      stdio: "ignore",
+      timeout: 1_800_000,
+    });
+    execFileSync("pnpm", ["pack", "--pack-destination", tmp], { cwd: cli, stdio: "ignore" });
+    const packed = readdirSync(tmp).find((f) => f.endsWith(".tgz"));
+    if (packed === undefined) throw new Error("pnpm pack produced no tarball");
+    renameSync(join(tmp, packed), tgz);
+  }
+  env.B18_HOOKS_NPX = tgz;
+  return tgz;
+}
+
 /**
  * The commands `init` installed, pointed at this build. By default `yakcc` (or the pinned
  * `npx -y @yakcc/cli@<v>` form) becomes `shim`, an absolute path. With `npxTarball` (B18_HOOKS_NPX,
@@ -145,8 +192,8 @@ export function installedCommands(settingsText, mcpJson, shim, npxTarball) {
 /**
  * Make the project for one run. `plain`: an empty git repository. `yakcc`: the same, then
  * `yakcc init` (Claude Code only, air-gapped, no seed), with the bench registry and its cached
- * module index copied in. The installed commands are pointed at `shim`, the workspace build,
- * where a user's would find the published `yakcc` on PATH.
+ * module index copied in. The installed commands run as `init` ships them (hookTarball), or with
+ * B18_HOOKS=shim at `shim`, the workspace build.
  */
 export function setupProject({ dir, arm, shim, registry, moduleIndexCache }) {
   mkdirSync(dir, { recursive: true });
@@ -180,7 +227,7 @@ export function setupProject({ dir, arm, shim, registry, moduleIndexCache }) {
     readFileSync(settingsFile, "utf8"),
     JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")),
     shim,
-    process.env.B18_HOOKS_NPX,
+    hookTarball(),
   );
   writeFileSync(settingsFile, cmds.settings);
   const mcp = cmds.mcp;
