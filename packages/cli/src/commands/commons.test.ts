@@ -17,7 +17,7 @@ import {
 import { type BlockTripletRow, openRegistry } from "@yakcc/registry";
 import { describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
-import { commons, feedLine } from "./commons.js";
+import { commons, feedLine, refusalLines } from "./commons.js";
 
 const EMBEDDINGS = {
   dimension: 384,
@@ -201,6 +201,46 @@ describe("yakcc commons flush --sent-from (#1886)", () => {
     const { markAnsweredFrom } = await import("./commons.js");
     expect(await markAnsweredFrom(fresh, join(dir, "missing.sqlite"))).toMatch(/cannot open/);
     await fresh.close();
+  });
+});
+
+describe("refusalLines (#2306, 12-23 11:40)", () => {
+  const h = (c: string) => c.repeat(64);
+  it("prints every refusal and every waiting graph, then the contracts they wait on", () => {
+    const refused = Array.from({ length: 31 }, (_, n) => ({
+      specHash: n === 0 ? h("a") : `${String(n).padStart(2, "0")}${h("e").slice(2)}`,
+      root: h("f"),
+      check: "closure",
+      reason: "the graph is not closed (unlinked or not on the target: require)",
+    }));
+    const waiting = [
+      {
+        specHash: h("1"),
+        root: h("2"),
+        reason: `the graph is not closed (links to contracts absent: ${h("a")})`,
+      },
+      {
+        specHash: h("3"),
+        root: h("4"),
+        reason: `the graph is not closed (links to contracts absent: ${h("a")})`,
+      },
+      {
+        specHash: h("5"),
+        root: h("6"),
+        reason: `the graph is not closed (links to contracts absent: ${h("b")})`,
+      },
+    ];
+    const lines = refusalLines({ refused, waiting });
+    expect(lines.filter((l) => l.startsWith("  refused "))).toHaveLength(31);
+    expect(lines.filter((l) => l.startsWith("  waiting "))).toHaveLength(3);
+    expect(lines.some((l) => l.includes("more refused") || l.includes("more waiting"))).toBe(false);
+    expect(lines.at(-1)).toBe(
+      `  the waiting need 2 contracts: ${h("a").slice(0, 12)} (2, its graph refused here), ${h("b").slice(0, 12)} (1)`,
+    );
+  });
+
+  it("prints nothing when nothing was refused or left waiting", () => {
+    expect(refusalLines({ refused: [], waiting: [] })).toEqual([]);
   });
 });
 
