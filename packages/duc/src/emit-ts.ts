@@ -361,6 +361,7 @@ function sourceValueNames(
   taken: ReadonlySet<string>,
 ): ReadonlyMap<string, string> {
   const own = new Set<string>();
+  const ownValue = new Map<string, string>();
   // A closure's captures are its first parameters, written by the enclosing function's names
   // (emitFunction's `bound`): the same variable as the value captured, never a name of its own, so
   // a contract's name for one neither names it nor stands for a binding that hides another (#2348).
@@ -371,7 +372,16 @@ function sourceValueNames(
   const capturesAt = new Map<string, string[]>();
   const visit = (graph: DucGraph, prefix: string): void => {
     for (const n of graph.nodes) {
-      if (n.name !== undefined) own.add(n.name);
+      // A function (not an arrow) that does not read itself can name itself, `function path(..)`,
+      // where a value holds its name: its name does not keep the name from a value.
+      const selfNaming =
+        n.closure !== undefined &&
+        n.label !== "closure" &&
+        n.label !== "async closure" &&
+        !n.closure.nodes.some((x) => x.label === "function-self");
+      if (n.name !== undefined && !selfNaming) own.add(n.name);
+      // Its own value is the binding it is named by, never a value beside it.
+      if (n.name !== undefined && selfNaming) ownValue.set(`$${prefix}${n.outputs[0]}`, n.name);
       if (n.loop !== undefined) {
         const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
         n.loop.invariant.forEach((v, j) =>
@@ -429,6 +439,7 @@ function sourceValueNames(
       m === null ||
       (m[1] === "" && params.has(key.slice(1) as ValueId)) ||
       captures.has(key) ||
+      ownValue.get(key) === name ||
       !PLAIN_NAME.test(name) ||
       RESERVED.has(name) ||
       /_c\d+$/.test(name) ||
@@ -725,6 +736,9 @@ function emitFunction(
       if (name === undefined || !PLAIN_NAME.test(name) || RESERVED.has(name) || taken.has(name))
         continue;
       taken.add(name);
+      // The binding is the parameter's: a function made in the body is not then named by a const
+      // of the same name, which would declare it again.
+      takenNames.get(imports)?.add(name);
       sourceNames.set(n.outputs[0] as ValueId, name);
     }
   }
@@ -1654,7 +1668,15 @@ function emitFunction(
           "};",
           `const ${name} = ${self};`,
         ]);
-      const own = recursive ? undefined : closureName(node, taken);
+      // The names values and parameters hold.
+      const held = new Set<string | undefined>([
+        ...(valueNames.get(imports)?.values() ?? []),
+        ...(paramNames.get(imports) ?? []),
+      ]);
+      const own =
+        recursive || (node.name !== undefined && held.has(node.name))
+          ? undefined
+          : closureName(node, taken);
       if (own !== undefined)
         return tagged([
           ...snapshots,
@@ -1672,6 +1694,26 @@ function emitFunction(
           ...inner.body.map((l) => `  ${l}`),
           "});",
         ]);
+      // A function (not an arrow) whose name a value here holds names itself, `function path(..)`,
+      // where nothing it reads is that name: the name binds only inside it. It lifts to the same
+      // graph as the function made in a const of that name. (A name the file declares is given by a
+      // key, below, which a module's statement is then written from.)
+      if (
+        !recursive &&
+        !arrow &&
+        node.name !== undefined &&
+        held.has(node.name) &&
+        bindable(node.name) &&
+        !freeNamesOf(node.closure, new Set<string>()).has(node.name)
+      ) {
+        const named = head.replace(/^(.*function\*?) \(/, `$1 ${node.name}(`);
+        return tagged([
+          ...snapshots,
+          `const ${name} = ${named}`,
+          ...inner.body.map((l) => `  ${l}`),
+          "};",
+        ]);
+      }
       // A name no binding here can give it is given by a key (#1825).
       if (!recursive && node.name !== undefined) {
         const byKey = namedByKey(node.name);

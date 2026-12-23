@@ -30,7 +30,9 @@ the root).
    Within each function (the atom, each closure), a name goes to the first value in canonical
    order that has it. Literals take no name, since the emitter writes a literal where it is used.
    No name goes to anything the graph reads free, declares as a function or class, or the emitter
-   reserves.
+   reserves. A function that is not an arrow and does not read itself is the exception: the emitter
+   writes it naming itself (`function path(..)`), so its name does not keep the name from a value
+   (#2348, path-to-regexp's `compile(path)`).
 3. **Only the source's own names, never an invented one.** Where the source had none (a temporary
    the lift made), the emitter's name stays, or the value is written in place. **A minified source
    keeps its one-letter names**, because that is what it says; `readable.mjs` reports those roots
@@ -63,9 +65,10 @@ statement of a module stored as its statements its own contract's (`ModulePart.n
 function in it, inner functions and class members included, keyed as the emitter names the values
 (`$n4_v0` for a method's parameter). A pair that is not an emitter value name and a source name is
 dropped. Writing them is the emitter's (docs/EMISSION.md): on the starter pack's 104 roots it writes
-1,094 of 1,100 parameters by the source's names; of the 6 left, 5 are destructured in the source
-(`{ op }`, `[a]`), and 1 (path-to-regexp's `compile(path, …)`) shares its name with the function
-it returns, which the emitter writes as a const beside it. The bytes stay a function of the root: each part's contract
+1,157 of 1,162 parameters by the source's names; the 5 left are destructured in the source
+(`{ op }`, `[a]`). path-to-regexp's `compile(path, …)` returns a function of the same name, which
+the emitter writes as a function that names itself, `function path(..)`, so the parameter keeps
+`path` (#2348). The bytes stay a function of the root: each part's contract
 hash is in its module's record, which is content-addressed, and the root reaches it by links to
 contract hashes, which cover `names` (lane:core, #1667 12-23 06:20, in place of widening the root's
 contract). Measured on `diff@9.0.0`'s `diffWordsWithSpace` closure (3 modules, 50 statements): the

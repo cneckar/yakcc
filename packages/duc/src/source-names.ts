@@ -54,8 +54,8 @@ function nameOf(node: DucNode): string | undefined {
  * The source's names for a canonical graph's values, keyed by the emitter's name for each (`$v12`,
  * `$n15_v1`), in the graph's canonical order. Only a name the source gave: never one made up. In
  * each function (the atom, each closure) a name goes to the first value in canonical order that has
- * it, and none is a name the graph reads free, declares as a function or class, or the emitter
- * reserves; the emitter may still write its own where a name cannot be used, and the text it writes
+ * it, and none is a name the graph reads free, declares as a function or class (but a function
+ * that can name itself), or the emitter reserves; the emitter may still write its own where a name cannot be used, and the text it writes
  * lifts back to the same graph either way.
  */
 export function sourceNamesOf(graph: DucGraph): Record<string, string> {
@@ -64,7 +64,15 @@ export function sourceNamesOf(graph: DucGraph): Record<string, string> {
   const declared = new Set<string>();
   const declaredIn = (g: DucGraph): void => {
     for (const n of g.nodes) {
-      if (n.name !== undefined) declared.add(n.name);
+      // A function (not an arrow) that does not read itself is written naming itself,
+      // `function path(..)`, where a value holds its name, so it does not keep the name from one
+      // (path-to-regexp's `compile(path)` returns `function path(..)`, #2348).
+      const selfNaming =
+        n.closure !== undefined &&
+        n.label !== "closure" &&
+        n.label !== "async closure" &&
+        !n.closure.nodes.some((x) => x.label === "function-self");
+      if (n.name !== undefined && !selfNaming) declared.add(n.name);
       if (n.closure !== undefined) declaredIn(n.closure);
     }
   };
@@ -78,6 +86,8 @@ export function sourceNamesOf(graph: DucGraph): Record<string, string> {
         v !== undefined &&
         name !== undefined &&
         isSourceName(name) &&
+        // A function's own value is the binding it is named by, not a value beside it.
+        !(n.closure !== undefined && n.name === name) &&
         !used.has(name) &&
         !free.has(name) &&
         !declared.has(name)
