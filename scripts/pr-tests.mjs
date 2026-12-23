@@ -132,6 +132,8 @@ export const WATCHES = [
       "packages/cli/src/commands/package-catalog.test.ts",
     ],
   },
+  // The benchmarks' shared bootstrap generator (#2347, 12-23): its uniformity test.
+  { files: /^scripts\/rng(\.test\.mjs|\.cjs)$/, tests: ["scripts/rng.test.mjs"] },
   // This selection itself (#2131).
   { files: /^scripts\/pr-tests(\.test)?\.mjs$/, tests: ["scripts/pr-tests.test.mjs"] },
   // The CI Node pin and the vendored Node it must equal (#1667, 12-22).

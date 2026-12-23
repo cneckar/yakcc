@@ -1,17 +1,14 @@
 // Half-width of the 95% interval for 94 tasks, k sessions per arm, true ratio 1.
 // Task-level plain costs from run 2's plain rows (log scale); within-task SD of log$ 0.36 (run 2, 65 df).
 const fs = require("node:fs");
+const { mulberry32 } = require("../../../scripts/rng.cjs");
 const rows = fs
   .readFileSync("results/run2/claude-haiku-5-5.jsonl", "utf8")
   .trim()
   .split("\n")
   .map(JSON.parse);
 const base = rows.filter((r) => r.arm === "plain" && r.dollars > 0).map((r) => Math.log(r.dollars));
-let s = 1;
-const rnd = () => {
-  s = (s * 1103515245 + 12345) % 2147483648;
-  return s / 2147483648;
-};
+const rnd = mulberry32(1);
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
 const med = (a) => {
   const b = [...a].sort((x, y) => x - y);

@@ -568,6 +568,43 @@ describe("collectClosure (#1651)", () => {
     expect(new out.C().twice()).toBe(8);
   });
 
+  it("a function root its module also declares, read by graph root alone, is exported once (#2348)", async () => {
+    // buffer-crc32's `crc32` emitted by its graph root: a root of its own (no catalog record names
+    // its module) that calls `h`, which reads `k` from the module; the module declares `cc` too.
+    const M = contract("ccmod", [], "unknown");
+    const H = contract("h", [], "number");
+    const C = contract("cc", [], "number");
+    const m = specHash(M);
+    specs.k = m;
+    specs.h = specHash(H);
+    const mod = await store(
+      registry,
+      M,
+      "var k = 3; function h() { return k; } function cc() { return h() + 1; } module.exports = cc;",
+    );
+    await store(registry, H, "export function h(): number { return k; }");
+    const cc = await store(registry, C, "export function cc(): number { return h() + 1; }");
+    for (const n of ["k", "h"]) delete specs[n];
+    const identity = (await registry.getDucImplementation(m, mod))?.graphIdentity as string;
+    await registry.storeDucModule({
+      moduleRoot: "cc/m.js",
+      record: JSON.stringify({
+        id: "cc/m.js",
+        statements: [{ specHash: m, identity, kind: "statement" }],
+        requires: {},
+      }),
+    });
+    const closure = await collectClosure(registry, [{ specHash: specHash(C), graphRoot: cc }]);
+    expect(closure.exports).toEqual(["cc"]);
+    expect(closure.atoms.find((x) => x.name === "cc")?.binding).toBeUndefined();
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    expect(text.match(/export (function cc\b|\{ cc \})/g), text).toHaveLength(1);
+    const file = join(work, "cc.ts");
+    writeFileSync(file, text);
+    const out = (await import(pathToFileURL(file).href)) as { cc: () => number };
+    expect(out.cc()).toBe(4);
+  });
+
   it("a module's anonymous export is a module of its own: a root exports it, a link reads it (#1832)", async () => {
     // jsonwebtoken's `decode.js`: `module.exports = function (jwt, options) { … }`, stored with no
     // record, and `verify` linking `decode` to it.

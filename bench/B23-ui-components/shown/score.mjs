@@ -5,6 +5,7 @@
 // The interval is a bootstrap over tasks (10,000 resamples, seeded) of the median ratio.
 //   node shown/score.mjs [--model claude-haiku-5-5]
 import { readFileSync } from "node:fs";
+import { mulberry32 } from "../../../scripts/rng.cjs";
 
 const BENCH = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 const model = process.argv.includes("--model")
@@ -55,11 +56,7 @@ const per = tasks.map((t) => {
 });
 for (const x of per) x.ratio = x.dollars[1] / x.dollars[0];
 
-let seed = 2284;
-const rnd = () => {
-  seed = (seed * 1103515245 + 12345) % 2 ** 31;
-  return seed / 2 ** 31;
-};
+const rnd = mulberry32(2284);
 const ratios = per.map((x) => x.ratio);
 const boots = [];
 for (let i = 0; i < 10000; i++)

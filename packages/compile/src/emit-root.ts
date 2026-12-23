@@ -265,7 +265,8 @@ type Node = DucGraph["nodes"][number];
 /**
  * Whether a module atom's statements set a member of the function it declares as `name` where the
  * module runs (#2396: deepmerge-json's `merge.clone = function …`): a write of a member other than
- * the binding's own `.value` to a value read from the binding's cell.
+ * the binding's own `.value` to a value read from the binding's cell, or, for a binding never
+ * rebound, its declared value the result of a member write.
  */
 function setsMembersOf(g: DucGraph, name: string): boolean {
   const declares = g.nodes.find((n) => n.kind === "op" && n.label?.startsWith("declares:"));
@@ -281,6 +282,10 @@ function setsMembersOf(g: DucGraph, name: string): boolean {
     at < 0
       ? undefined
       : g.nodes.find((n) => n.outputs.includes(declares.inputs[at] as Node["outputs"][number]));
+  // A function never rebound is declared as the value its members were last set on (buffer-crc32's
+  // `crc32.signed = function …`): the declared value is a member write's result.
+  if (read?.kind === "op" && read.label !== ".value=" && /^\.[^=]+=$/.test(read.label ?? ""))
+    return true;
   // The binding's cell: what its declared value is read from (`.value` of the cell).
   if (read?.kind !== "op" || read.label !== ".value") return false;
   const cell = read.inputs[0];
