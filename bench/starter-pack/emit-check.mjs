@@ -8,7 +8,7 @@
 // emit gives the same bytes. A root is a pure statement that declares a function by name
 // (`<pkg>/<file>#<name>`); a pure function a statement makes without a name (`exports.f =
 // function`) has no root to emit by and is counted apart. A root that emits cleanly then has to
-// pass the differential property (differential.mjs) against the package's own function; the roots
+// pass the differential property (differential.mjs) against the package's published function (its export, loaded as a user loads it); the roots
 // that pass are the admitted ones (`--admitted admitted.json`), with licence, tarball integrity and
 // the emit's lock entry.
 //
@@ -309,6 +309,7 @@ for (const y of yields.packages) {
           exercised: agrees.exercised,
           typedExercised: agrees.typed,
           examples: agrees.examples ?? 0,
+          sourceCheck: agrees.sourceCheck,
         };
         row.measured.push(measured);
         if (surface.source === "none") {
@@ -325,6 +326,12 @@ for (const y of yields.packages) {
             stage: "untyped surface",
             why: `the body does not check against its ${surface.source} declaration: ${against}`,
           });
+          continue;
+        }
+        if (agrees.loadable === false) {
+          // Not reachable as the package's export (the steward's ruling of 01:05 UTC 12-23): not
+          // in the unit and not in the pack.
+          row.failures.push({ root: rootId, stage: "not loadable", why: agrees.why });
           continue;
         }
         if (!agrees.ok) {
@@ -359,6 +366,8 @@ for (const y of yields.packages) {
             seed: agrees.seed,
             exercised: agrees.exercised,
             seededFromExamples: agrees.seeded === true ? agrees.examples : 0,
+            reference: agrees.reference,
+            sourceCheck: agrees.sourceCheck,
           },
           surface: {
             source: surface.source,

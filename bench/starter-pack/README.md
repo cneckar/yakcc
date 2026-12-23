@@ -353,10 +353,20 @@ logic. Each root goes through six stages in order and stops at the first it fail
    the function's length, `params = {}` in the source) of a function the body makes and names; an
    error that traces to the root's parameters or its return refuses the root. A
    root no source types is refused.
-5. **differential**: the emitted function against the package's own: 200 runs of fast-check
-   (seed 2348) on arguments drawn from the declared types (else the contract's). Both get the same
-   cloned arguments, and their results, or the fact that both throw, must agree, as must the calls
-   each makes of a function it is given. A call that does not return within two minutes fails.
+5. **differential**: the emitted function against the package's published one: 200 runs of
+   fast-check (seed 2348) on arguments drawn from the declared types (else the contract's). Both get
+   the same cloned arguments, and their results, or the fact that both throw, must agree, as must
+   the calls each makes of a function it is given. A call that does not return within two minutes
+   fails. The published function is the root's file loaded as a user loads it (`require`, or
+   `import` for an ES module) and the function it exports by the root's name, or under another name
+   by the function's own name, or the module itself where the module is the function (the
+   steward's ruling of 01:05 UTC 12-23 on #1667). A file that exports no such function is **not
+   loadable**, and the root is not admitted. Before that ruling the reference was the root's
+   definition in its source, run with its module: an emit that dropped a member the module sets on
+   the function agreed with it (`fnv1a`'s `hash`, #2460). That comparison is still made as a
+   weaker check, recorded as `sourceCheck` (`agrees`, `differs`, `does not run alone`), and decides
+   nothing. `differential.test.mjs` is the test of the test: a fixture whose emit drops such a
+   member fails the stage.
 6. **exercise** (the steward's ruling of 21:30 UTC 12-21): at least 50 of the 200 calls reach a
    result that is not an error and not the run's most frequent result. Where the typed arguments
    reach fewer, the run is repeated with arguments seeded from the package's own examples in the
@@ -603,7 +613,7 @@ By package (roots that pass strict are the ones measured for surface, exercise a
 
 ```
 { root, package, licence, integrity, lock,
-  differential: { runs, seed, exercised, seededFromExamples },
+  differential: { runs, seed, exercised, seededFromExamples, reference: "published", sourceCheck },
   surface: { source: "bundled" | "@types@<version>" | "contract", types?: { name, version, integrity }, signature },
   bodyAny }
 ```
