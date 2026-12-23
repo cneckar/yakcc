@@ -3272,7 +3272,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "`yakcc shave` of a JavaScript package with its own `.d.ts`: an exported root's contract states the declared types, which the emitted file's contract line writes, and the emitted root returns what the package's does",
+    what: "`yakcc shave` of a JavaScript package with its own `.d.ts`: an exported root's contract states the declared types, an interface the package declares written as its structure, which the emitted file's contract line writes, and the emitted root returns what the package's does",
     async run() {
       const dir = join(project, "src-declared");
       mkdirSync(dir, { recursive: true });
@@ -3287,11 +3287,11 @@ const STEPS = [
       );
       writeFileSync(
         join(dir, "index.js"),
-        '"use strict";\nexports.pad = function pad(s, n) {\n  while (s.length < n) s = "0" + s;\n  return s;\n};\n',
+        '"use strict";\nexports.pad = function pad(s, n) {\n  while (s.length < n) s = "0" + s;\n  return s;\n};\nexports.width = function width(span) {\n  return span.to - span.from;\n};\n',
       );
       writeFileSync(
         join(dir, "index.d.ts"),
-        "export declare function pad(s: string, n: number): string;\n",
+        "export declare function pad(s: string, n: number): string;\ninterface Span { from: number; to: number }\nexport declare function width(span: Span): number;\n",
       );
       const shaved = yakcc(["shave", "src-declared", "--offline"], { timeout: 900_000 });
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
@@ -3313,9 +3313,29 @@ const STEPS = [
         "-e",
         `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(m.pad("7", 3));`,
       ]);
+      // The interface `Span` is in the package's declarations only: the contract writes its
+      // structure, so the emitted file needs nothing beside it.
+      const width = rows.find((r) => r.id === "index.js#width");
+      if (!width?.graphRoot) return { ok: false, detail: "no root index.js#width" };
+      const outW = join(project, "out-declared-width");
+      const emittedW = yakcc(["emit", width.graphRoot, "--target", "ts", "-o", outW]);
+      if (emittedW.code !== 0) return { ok: false, detail: tail(emittedW.out, 2) };
+      const textW = readFileSync(join(outW, "closure.ts"), "utf8");
+      const structural = /width\(span: \{ from: number; to: number; \}\): number/.test(textW);
+      const ranW = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(outW, "closure.ts")}`)}); console.log(m.width({ from: 2, to: 9 }));`,
+      ]);
       return {
-        ok: typed && ran.code === 0 && ran.stdout.trim() === "007",
-        detail: `contract line typed: ${typed}; ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+        ok:
+          typed &&
+          ran.code === 0 &&
+          ran.stdout.trim() === "007" &&
+          structural &&
+          ranW.code === 0 &&
+          ranW.stdout.trim() === "7",
+        detail: `contract line typed: ${typed}; ran: ${ran.stdout.trim() || tail(ran.out, 2)}; interface as its structure: ${structural}; ran: ${ranW.stdout.trim() || tail(ranW.out, 2)}`,
       };
     },
   },
