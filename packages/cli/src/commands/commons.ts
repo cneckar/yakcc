@@ -134,6 +134,14 @@ export async function commons(
       logger.log(
         `Queued, not confirmed sent: ${graphs.length} graph implementations, ${records.length} module records, ${catalogs.length} package catalogs.`,
       );
+      // What will never be taken, said once (#2306): refused by the commons' checks or for its
+      // size; the reason for each was printed by the flush that was refused.
+      const refused =
+        (await registry.listUnsubmittedDucImplementations?.(QUEUE_LIMIT, "refused")) ?? [];
+      if (refused.length > 0)
+        logger.log(
+          `Refused by the commons, not offered again: ${refused.length === QUEUE_LIMIT ? `${QUEUE_LIMIT} or more` : refused.length} graph implementations (each one's reason is in the flush that sent it).`,
+        );
       if (
         (queued.length > 0 || graphs.length > 0 || records.length > 0 || catalogs.length > 0) &&
         modeSends(mode)
