@@ -122,6 +122,27 @@ export function writeYakccShim(binDir, cliBin) {
 }
 
 /**
+ * The commands `init` installed, pointed at this build. By default `yakcc` (or the pinned
+ * `npx -y @yakcc/cli@<v>` form) becomes `shim`, an absolute path. With `npxTarball` (B18_HOOKS_NPX,
+ * #1667 steward 12-23 17:45) they run as `init` ships them, through `npx -y`, with the packed build
+ * in place of the published version: `npx -y file:<tarball>` resolves and caches it as
+ * `npx -y @yakcc/cli@<v>` does, so a session pays what a user's does.
+ */
+export function installedCommands(settingsText, mcpJson, shim, npxTarball) {
+  const npx = npxTarball ? `npx -y file:${npxTarball}` : null;
+  const settings = settingsText.replace(
+    /"command": "(?:yakcc|npx -y @yakcc\/cli(?:@[^ "]+)?) /g,
+    `"command": "${npx ?? shim} `,
+  );
+  const mcp = structuredClone(mcpJson);
+  mcp.mcpServers.yakcc =
+    npx === null
+      ? { command: shim, args: ["mcp"] }
+      : { command: "npx", args: ["-y", `file:${npxTarball}`, "mcp"] };
+  return { settings, mcp };
+}
+
+/**
  * Make the project for one run. `plain`: an empty git repository. `yakcc`: the same, then
  * `yakcc init` (Claude Code only, air-gapped, no seed), with the bench registry and its cached
  * module index copied in. The installed commands are pointed at `shim`, the workspace build,
@@ -154,15 +175,15 @@ export function setupProject({ dir, arm, shim, registry, moduleIndexCache }) {
     );
   if (moduleIndexCache && existsSync(moduleIndexCache))
     copyFileSync(moduleIndexCache, join(dir, ".yakcc", "module-index.cache.json"));
-  // The installed commands, as init wrote them, with `yakcc` resolved to the shim.
   const settingsFile = join(dir, ".claude", "settings.json");
-  const settings = readFileSync(settingsFile, "utf8").replace(
-    /"command": "yakcc /g,
-    `"command": "${shim} `,
+  const cmds = installedCommands(
+    readFileSync(settingsFile, "utf8"),
+    JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")),
+    shim,
+    process.env.B18_HOOKS_NPX,
   );
-  writeFileSync(settingsFile, settings);
-  const mcp = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8"));
-  mcp.mcpServers.yakcc = { command: shim, args: ["mcp"] };
+  writeFileSync(settingsFile, cmds.settings);
+  const mcp = cmds.mcp;
   writeFileSync(mcpConfig, JSON.stringify(mcp));
   return { mcpConfig };
 }

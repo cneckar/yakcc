@@ -11,6 +11,7 @@ import {
   claudeArgs,
   fetchedTarget,
   harness,
+  installedCommands,
   readStream,
   scoreSession,
   summarize,
@@ -206,11 +207,42 @@ describe("B18", () => {
     assert.deepEqual(s.decisions, [{ decision: "reuse", id: "v@1/a.js#a" }, { decision: "none" }]);
     // Each lookup's input and answer, for a later offline reading (steward 12-23 03:40).
     assert.deepEqual(s.lookups, [
-      { input: { need: "x" }, answer: "Decision — reuse v@1/a.js#a: it passes 2 of 2.\nFetch it: …" },
+      {
+        input: { need: "x" },
+        answer: "Decision — reuse v@1/a.js#a: it passes 2 of 2.\nFetch it: …",
+      },
       { input: { need: "y" }, answer: "Decision — none: nothing fits." },
     ]);
     assert.equal(s.searched, true);
     assert.equal(s.skipped, 1);
+  });
+
+  it("points init's commands at the build, by absolute path or as shipped through npx (#1667)", () => {
+    const written = JSON.stringify(
+      {
+        hooks: {
+          PreToolUse: [{ hooks: [{ type: "command", command: "yakcc hook-intercept" }] }],
+          UserPromptSubmit: [
+            { hooks: [{ type: "command", command: "npx -y @yakcc/cli@0.9.0 hook-prompt" }] },
+          ],
+        },
+      },
+      null,
+      2,
+    );
+    const mcp = { mcpServers: { yakcc: { command: "npx", args: ["-y", "@yakcc/cli", "mcp"] } } };
+    const byPath = installedCommands(written, mcp, "/c/bin/yakcc", undefined);
+    assert.match(byPath.settings, /"command": "\/c\/bin\/yakcc hook-intercept"/);
+    assert.match(byPath.settings, /"command": "\/c\/bin\/yakcc hook-prompt"/);
+    assert.deepEqual(byPath.mcp.mcpServers.yakcc, { command: "/c/bin/yakcc", args: ["mcp"] });
+    const shipped = installedCommands(written, mcp, "/c/bin/yakcc", "/p/yakcc-cli.tgz");
+    assert.match(shipped.settings, /"command": "npx -y file:\/p\/yakcc-cli.tgz hook-intercept"/);
+    assert.match(shipped.settings, /"command": "npx -y file:\/p\/yakcc-cli.tgz hook-prompt"/);
+    assert.deepEqual(shipped.mcp.mcpServers.yakcc, {
+      command: "npx",
+      args: ["-y", "file:/p/yakcc-cli.tgz", "mcp"],
+    });
+    assert.deepEqual(mcp.mcpServers.yakcc.args, ["-y", "@yakcc/cli", "mcp"]);
   });
 
   it("summarizes dollars per passing session", () => {
