@@ -251,7 +251,11 @@ describe("B18", () => {
     const shipped = installedCommands(written, mcp, "/c/bin/yakcc", "/p/yakcc-cli.tgz");
     assert.match(shipped.settings, /"command": "npx -y file:\/p\/yakcc-cli.tgz hook-intercept"/);
     assert.match(shipped.settings, /"command": "npx -y file:\/p\/yakcc-cli.tgz hook-prompt"/);
-    assert.match(shipped.settings, /"command": "npx -y file:\/p\/yakcc-cli.tgz hook-end"/);
+    // Shipped, the launcher stays as init wrote it: it runs the installed build (#2346 22:05).
+    assert.match(
+      shipped.settings,
+      /"command": "node \.yakcc\/hook\.mjs hook-end \|\| npx -y @yakcc\/cli@0\.9\.0 hook-end"/,
+    );
     assert.deepEqual(shipped.mcp.mcpServers.yakcc, {
       command: "npx",
       args: ["-y", "file:/p/yakcc-cli.tgz", "mcp"],
