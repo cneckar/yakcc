@@ -19,6 +19,7 @@ import { ducRowOf, moduleRootOf, receiveDucSubmission } from "./duc-receive.js";
 import {
   type ModuleRecord,
   type SharedImplementation,
+  refusedForItsModuleNames,
   refusedForWhatTheStoreLacks,
 } from "./duc-submission.js";
 import { type ServeHandle, serveRegistry } from "./serve.js";
@@ -116,6 +117,79 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
       // Nothing is left queued, and a second push sends nothing.
       expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
       expect(await pushDuc(project, served.url)).toMatchObject({ queued: 0, accepted: 0 });
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a module's record goes with every batch that holds one of its statements (#2306)", async () => {
+    // Two statements of one CommonJS module, each reading the module's `exports`: the receiver
+    // provides `exports` only from the statement's record, so a statement sent in a batch without
+    // it is refused at closure ("unlinked or not on the target: exports").
+    const ONE = contract("one");
+    const TWO = contract("two");
+    const one = {
+      ...implementation(
+        ONE,
+        liftAtom("export function one(x: number): number { return exports.k + x; }"),
+      ),
+      evidence: [],
+    };
+    const two = {
+      ...implementation(
+        TWO,
+        liftAtom("export function two(x: number): number { return exports.k * x; }"),
+      ),
+      evidence: [],
+    };
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(one, "claimed"));
+      await project.storeDucImplementation(ducRowOf(two, "claimed"));
+      const record: ModuleRecord = {
+        id: "pkg/m.js",
+        statements: [
+          { specHash: one.specHash, identity: one.identity, kind: "function", declares: ["one"] },
+          { specHash: two.specHash, identity: two.identity, kind: "function", declares: ["two"] },
+        ],
+      } as ModuleRecord;
+      await project.storeDucModule({
+        moduleRoot: moduleRootOf(record),
+        record: JSON.stringify(record),
+      });
+      const report = await pushDuc(project, served.url, { maxImplementations: 1 });
+      expect(report.refused).toEqual([]);
+      expect(report).toMatchObject({ queued: 2, accepted: 2, modules: 1 });
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a graph refused at closure only for its module's names is offered once more, then refused for good (#2306)", async () => {
+    // No record lists this statement, so the commons cannot provide its `exports`.
+    const LONE = contract("lone");
+    const lone = {
+      ...implementation(
+        LONE,
+        liftAtom("export function lone(x: number): number { return exports.k + x; }"),
+      ),
+      evidence: [],
+    };
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(lone, "claimed"));
+      const first = await pushDuc(project, served.url);
+      expect(first).toMatchObject({ queued: 1, accepted: 0 });
+      expect(first.refused.map((r) => r.reason)).toEqual([
+        "the graph is not closed (unlinked or not on the target: exports)",
+      ]);
+      expect(await project.listUnsubmittedDucImplementations?.(10, "retry")).toHaveLength(1);
+      // The next push offers it again; refused again, it is not offered a third time.
+      const second = await pushDuc(project, served.url);
+      expect(second).toMatchObject({ queued: 1, accepted: 0 });
+      expect(second.refused).toHaveLength(1);
+      expect(await project.listUnsubmittedDucImplementations?.(10, "retry")).toEqual([]);
+      expect(await pushDuc(project, served.url)).toMatchObject({ queued: 0 });
     } finally {
       await project.close();
     }
@@ -729,6 +803,31 @@ describe("refusedForWhatTheStoreLacks", () => {
       refusedForWhatTheStoreLacks({
         check: "types",
         reason: "the graph is not closed (links to contracts absent: ab12)",
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("refusedForItsModuleNames (#2306)", () => {
+  const closure = (reason: string) => refusedForItsModuleNames({ check: "closure", reason });
+  it("is true only when every hole is a name the module record provides", () => {
+    expect(closure("the graph is not closed (unlinked or not on the target: require)")).toBe(true);
+    expect(
+      closure("the graph is not closed (unlinked or not on the target: exports, module, require)"),
+    ).toBe(true);
+    expect(closure("the graph is not closed (unlinked or not on the target: exports, Node)")).toBe(
+      false,
+    );
+    expect(
+      closure(
+        "the graph is not closed (unlinked or not on the target: require; links to contracts absent: ab12)",
+      ),
+    ).toBe(false);
+    expect(closure("the graph is not closed (links to contracts absent: ab12)")).toBe(false);
+    expect(
+      refusedForItsModuleNames({
+        check: "types",
+        reason: "the graph is not closed (unlinked or not on the target: require)",
       }),
     ).toBe(false);
   });
