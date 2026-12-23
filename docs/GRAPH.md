@@ -125,7 +125,10 @@ only where the flag is true. So the result is what the loop returned, not that o
 that runs until it returns (`for (;;)`) has always returned when it ends. A path that has not
 returned and reaches a `throw` (a branch that throws, or the throw that ends the function) is not a
 result either: `if (x >= 0) return x * 2; throw …` returns `x * 2`, and so does a switch whose
-cases return, followed by a throw. This reading applies to the
+cases return, followed by a throw. A value the inference only names (a free identifier's, an
+unknown method's result) proves no mismatch, and nor does a union with such a member, as
+TypeScript's `any | undefined` is `any`: a destructured element (`const [a] = s.split(".")`) is the
+iterator's `.value`, or `undefined` where the iterator is done (#2306). This reading applies to the
 result only. The per-value types that choose operations are unchanged, so no identity changes.
 
 ## Identity and root

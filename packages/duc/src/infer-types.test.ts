@@ -210,6 +210,30 @@ describe("integer and float (#1277)", () => {
     });
     expect(r.mismatches.length).toBe(1);
   });
+
+  it("a destructured element is not known, and its `undefined` does not prove a mismatch (#2306)", () => {
+    const report = (body: string, output: string) =>
+      inferTypes(liftAtom(`export function f(s) { ${body} }`), {
+        inputs: [parseType("string")],
+        output: parseType(output),
+      }).mismatches;
+    // @suchipi/femver's `parse`, which the commons refused at `types`.
+    const femver =
+      'const [major, minor, patch] = s.split(".").map((part) => parseInt(part, 10)); return { major, minor, patch };';
+    expect(report(femver, "{ major: number; minor: number; patch: number }")).toEqual([]);
+    expect(report('const [a] = s.split("."); return a;', "string")).toEqual([]);
+    // A union of known members is still held to each: `find` may give undefined.
+    expect(
+      inferTypes(liftAtom("export function f(xs) { return xs.find((x) => x > 1); }"), {
+        inputs: [parseType("number[]")],
+        output: parseType("number"),
+      }).mismatches.join(),
+    ).toMatch(/undefined/);
+    // And a known result that is not the contract's is still a mismatch beside a destructuring.
+    expect(
+      report('const [a] = s.split("."); return a.length > 0 ? "x" : 1;', "boolean"),
+    ).toHaveLength(1);
+  });
 });
 
 describe("the emitter annotates from the contract (#1277)", () => {

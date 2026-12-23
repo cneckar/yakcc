@@ -500,6 +500,11 @@ export function assignable(a: DucType, b: DucType): boolean {
   // type parameter: `OK<T>`, `$ZodConfig`, `T`) is not resolved: neither proves a mismatch.
   if (opaqueNamed(a)) return true;
   if (b.k === "named" && !MODELED_NAMES.has(b.name)) return true;
+  // Nor does a union with such a member, as TypeScript's `any | undefined` is `any` (#2306): a
+  // destructured element (`const [a] = s.split(".").map(…)`) is the iterator's `.value`, an unknown
+  // method's result, or `undefined` where the iterator is done, and its type is no better known for
+  // the `undefined` beside it. A union of known members is still held to every member.
+  if (a.k === "union" && a.of.some(opaqueNamed)) return true;
   if (a.k === "union") return a.of.every((x) => assignable(x, b));
   if (b.k === "union") return b.of.some((x) => assignable(a, x));
   if (a.k === "num" && b.k === "num") return b.n === "number" || a.n === b.n || a.n === "number";
