@@ -191,14 +191,14 @@ COMMANDS
        [--no-seed]                     Skip bootstrap corpus seed
        [--seed-file <file>]            Seed from this registry file (offline installs)
   uninstall [--target <dir>]          Remove yakcc IDE hooks (preserves data)
-  commons status [--registry <p>]     The mode, and atoms queued for the commons
-  commons flush [--registry <p>]      Send the queued atoms (global mode only)
-  commons wanted [--json]             Needs no module met on this machine, by shape: what to shave next
             [--purge]                 Also remove .yakcc/ and .yakccrc.json
             [--ide <claude-code|      Target specific IDEs only (default: all installed)
                   cursor|cline|
                   continue|windsurf|
                   aider,...>]
+  commons status [--registry <p>]     The mode, and atoms queued for the commons
+  commons flush [--registry <p>]      Send the queued atoms (global mode only)
+  commons wanted [--json]             Needs no module met on this machine, by shape: what to shave next
   registry init [--path <p>]          Initialize a registry (default: .yakcc/registry.sqlite)
   registry rebuild [--path <p>]       Re-embed all blocks after an embedding model swap
   registry export --to <p>            Export registry as canonical SQLite (VACUUM INTO)

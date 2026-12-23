@@ -118,8 +118,10 @@ yakcc shave src/my-module.ts
 yakcc query "parse a bracketed list of integers"
 ```
 
-Assemble a module from registry atoms, or build a program to a native executable (needs LLVM's
-`llc` and `clang`):
+Assemble a module from registry atoms, from a directory holding a contract (`spec.yak`; this
+repository's `examples/parse-int-list` is one, copy it to try), or build a program to a native
+executable (needs LLVM's `llc` and `clang`; the first build on a machine also builds the runtime,
+about four minutes):
 
 ```sh
 yakcc compile examples/parse-int-list

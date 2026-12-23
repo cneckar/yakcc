@@ -112,21 +112,23 @@ By hand:
 1. Find an atom:
 
    ```bash
-   yakcc query "validate an IBAN checksum" --atoms
+   yakcc query "validate a UUID string" --atoms
    ```
 
 2. Read its score against the [bands](REGISTRY.md#score-bands). At 0.85 or above it is a strong
    match; below 0.50, split your need into smaller ones and search again.
 
 3. Get it as source. An agent does this with the `yakcc_compile` tool. From a shell, assemble a
-   module from a contract file or contract id:
+   module from the `block=` the query printed (its first 12 characters are enough), a contract file,
+   or a directory holding one:
 
    ```bash
-   yakcc compile my-contract.json --out src/vendor
+   yakcc compile 8ffb4a2fdd25 --out src/vendor
    ```
 
-A current limit: the IDE hook records what the agent does but does not yet stop it or substitute
-an atom. Reuse depends on the agent following the prompt.
+With Claude Code, the edit hook holds a code write until the agent has looked: fetched a module
+it was shown, or searched by need (DEC-HOOK-REUSE-GATE-001). It never rewrites the write; what
+the agent then writes is its choice.
 
 ## 5. Shave your own code
 
@@ -175,7 +177,8 @@ file and mirror between them.
 
 ## 7. Build a program
 
-To a native executable (needs LLVM's `llc` and `clang`):
+To a native executable (needs LLVM's `llc` and `clang`). The first build on a machine also builds
+the runtime, about four minutes (218 s measured on 12-23); later builds reuse it:
 
 ```bash
 yakcc build --native src/main.ts -o main
@@ -184,7 +187,9 @@ yakcc build --native src/main.ts -o main
 Cross-compile with `--target`, for example `--target aarch64-linux`. Targets and their state are in
 [EMISSION.md](EMISSION.md).
 
-To a TypeScript module assembled from registry atoms, with a manifest naming every atom used:
+To a TypeScript module assembled from registry atoms, with a manifest naming every atom used, from a
+directory holding a contract (`spec.yak`). `examples/parse-int-list` is in this repository; copy its
+`spec.yak` into your project to try it:
 
 ```bash
 yakcc compile examples/parse-int-list

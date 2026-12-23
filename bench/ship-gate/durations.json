@@ -146,5 +146,6 @@
   "build-native-shaved-libc": 2,
   "uninstall-clean": 1,
   "leave-byte-identical": 60,
-  "upgrade-from-0.8.0": 60
+  "upgrade-from-0.8.0": 60,
+  "docs-commands": 300
 }
