@@ -171,6 +171,19 @@ like links, and holds:
 How the receiver uses it:
 - **Check 5.** A name the module declares, its `exports` and `module`, and a `require` of a
   module in the submission or of one the platform provides, are not holes.
+- **A definition that names its module (#2306).** A root's or a callee's own graph is lifted from
+  its typed source, so it is not its statement's graph and no record lists it. An implementation
+  may carry `module`, the id of the record it is a top-level definition of (the sender reads it
+  from the catalog's file for the graph root). With that record in the submission, the graph is
+  checked as the module's statements are, for check 5 and check 8: it reads only the names the
+  module provides, and its evidence runs in the module's context. Without the record, a named
+  module provides nothing. Measured on the starter pack's commons registry (`build-seed.mjs
+  --commons`), flushed into a local receiver: before, 584 of 609 graphs were accepted and 92 of
+  the 104 admitted roots, with 17 refused for a free `exports` (12 catalog roots, 5 callees) and 7
+  waiting on them; after, 601 of 609 and 104 of 104. Still out: a statement calling `Function`
+  (refused at check 4, rightly); three file functions (DEC-SHAVE-FILE-FUNCTIONS-001), which have
+  no catalog row and so no module named, and two graphs waiting on them; and two graphs waiting
+  on a fragment the push does not offer.
 - **Platform modules.** The base set lists the platform's modules with their labels (`NODE`
   version 2: `fs` grants `io`, `crypto` is nondeterministic, …). Check 6 holds those labels
   against the contract's effects.

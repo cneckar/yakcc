@@ -31,6 +31,8 @@ export interface WireDucImplementation {
   readonly baseSet: { readonly target: string; readonly version: number };
   /** Why it differs by mode, shaved from sloppy-mode source (#2348). */
   readonly sloppy?: string;
+  /** The id of the module record it is a top-level definition of (#2306). */
+  readonly module?: string;
 }
 
 /** A submission: implementations, and the module records their statements belong to. */
@@ -57,6 +59,7 @@ export function serializeDucImplementation(impl: SharedImplementation): WireDucI
     evidence: impl.evidence,
     baseSet: impl.baseSet,
     ...(impl.sloppy !== undefined ? { sloppy: impl.sloppy } : {}),
+    ...(impl.module !== undefined ? { module: impl.module } : {}),
   };
 }
 
@@ -141,6 +144,9 @@ export function deserializeDucImplementation(value: unknown): SharedImplementati
   const sloppy = o.sloppy;
   if (sloppy !== undefined && (typeof sloppy !== "string" || sloppy.length > 1000))
     fail("implementation.sloppy is not a string of at most 1000 characters");
+  const module = o.module;
+  if (module !== undefined && (typeof module !== "string" || module.length > 1000))
+    fail("implementation.module is not a string of at most 1000 characters");
   return {
     spec,
     specHash: hex(o, "specHash", "implementation"),
@@ -156,6 +162,7 @@ export function deserializeDucImplementation(value: unknown): SharedImplementati
       version: integer(base, "version", "implementation.baseSet"),
     },
     ...(sloppy !== undefined ? { sloppy } : {}),
+    ...(module !== undefined ? { module } : {}),
   };
 }
 

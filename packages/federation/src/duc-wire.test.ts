@@ -73,3 +73,20 @@ describe("duc-wire: the sloppy-mode mark (#2348)", () => {
     );
   });
 });
+
+describe("duc-wire: the module a definition names (#2306)", () => {
+  it("carries the module's id, and none where there is none; refuses one that is not a short string", () => {
+    const named = roundTrip({
+      ...base,
+      evidence: [],
+      module: "diff@9.0.0/libcjs/diff/character.js",
+    } as SharedImplementation);
+    expect(named.module).toBe("diff@9.0.0/libcjs/diff/character.js");
+    expect(roundTrip({ ...base, evidence: [] } as SharedImplementation).module).toBeUndefined();
+    const wire = serializeDucImplementation({ ...base, evidence: [] } as SharedImplementation);
+    expect(() => deserializeDucImplementation({ ...wire, module: 1 })).toThrow(/module/);
+    expect(() => deserializeDucImplementation({ ...wire, module: "x".repeat(1001) })).toThrow(
+      /module/,
+    );
+  });
+});

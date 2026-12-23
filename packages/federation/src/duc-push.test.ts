@@ -165,6 +165,79 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     }
   });
 
+  it("a root's own graph names its module from the catalog, and the record goes with it (#2306)", async () => {
+    // The statement declaring `one` is in the record; the root's graph for `one`, lifted from its
+    // typed source, is another graph, which no record lists. Its `exports` closes only with the
+    // record, named from the catalog's file, even when the record was sent in an earlier push.
+    const ONE = contract("one");
+    const ROOT = contract("oneRoot");
+    const one = {
+      ...implementation(
+        ONE,
+        liftAtom("export function one(x: number): number { return exports.k + x; }"),
+      ),
+      evidence: [],
+    };
+    const root = {
+      ...implementation(
+        ROOT,
+        liftAtom("export function one(x: number): number { return exports.k + x + 0; }"),
+      ),
+      evidence: [],
+    };
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(one, "claimed"));
+      const record: ModuleRecord = {
+        id: "pkg@1.0.0/lib/m.js",
+        statements: [
+          { specHash: one.specHash, identity: one.identity, kind: "function", declares: ["one"] },
+        ],
+      } as ModuleRecord;
+      await project.storeDucModule({
+        moduleRoot: moduleRootOf(record),
+        record: JSON.stringify(record),
+      });
+      // Without the catalog's row, the root's graph is refused for its `exports`.
+      const bare = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+      try {
+        await bare.storeDucImplementation(ducRowOf(root, "claimed"));
+        await bare.storeDucModule({
+          moduleRoot: moduleRootOf(record),
+          record: JSON.stringify(record),
+        });
+        const refused = await pushDuc(bare, served.url);
+        expect(refused.refused.map((r) => r.reason).join(" ")).toContain("exports");
+      } finally {
+        await bare.close();
+      }
+      expect(await pushDuc(project, served.url)).toMatchObject({ accepted: 1, modules: 1 });
+      // Later, the root's graph and its catalog row; the record is not queued any more.
+      await project.storeDucImplementation(ducRowOf(root, "claimed"));
+      const row = {
+        pkg: "pkg@1.0.0",
+        id: "lib/m.js#one",
+        name: "one",
+        file: "lib/m.js",
+        exported: true,
+        graphRoot: root.root,
+        closureSize: 1,
+        closureChars: 1,
+        version: 1,
+        record: "{}",
+        rendered: "one",
+        source: "",
+      };
+      await project.replaceRootNames("pkg@1.0.0", [row]);
+      const report = await pushDuc(project, served.url);
+      expect(report.refused).toEqual([]);
+      // Sent again with the root, the record is not counted again.
+      expect(report).toMatchObject({ queued: 1, accepted: 1, modules: 0 });
+    } finally {
+      await project.close();
+    }
+  });
+
   it("a graph refused at closure only for its module's names is offered once more, then refused for good (#2306)", async () => {
     // No record lists this statement, so the commons cannot provide its `exports`.
     const LONE = contract("lone");
