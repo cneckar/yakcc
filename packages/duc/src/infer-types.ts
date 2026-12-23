@@ -406,7 +406,7 @@ export function inferTypes(input: DucGraph, sig: Signature): TypeReport {
   const mismatches: string[] = [];
   const declared = sig.output;
   if (declared !== undefined) {
-    const got = results[0] ?? UNDEFINED;
+    const got = seeElements(results[0] ?? UNDEFINED);
     // A function that never returns (no result on any path, and a throw that no branch or loop
     // guards: C's `exit(code);` at the end of a function declared to return a value) has no
     // result to hold against its contract. One that falls off its end does: undefined.
@@ -703,6 +703,23 @@ function inferGraph(
     return i >= 0 && onlyWhileNot(lp.loop.cond);
   };
 
+  // A destructuring step's value: a step's `value`, or a selection of one and `let v;`'s unassigned
+  // value (see the `sel` case below).
+  const unassigned = (v: ValueId): boolean => {
+    const p = producer.get(v);
+    return p?.kind === "literal-source" && p.label === "Uninitialized";
+  };
+  const isStep = (v: ValueId): boolean => {
+    const p = producer.get(v);
+    if (p?.kind === "op" && p.label === ".value") {
+      const of = typeOf(p.inputs[0] as ValueId);
+      return of.k === "named" && of.name === ITERATOR_STEP;
+    }
+    return (
+      p?.kind === "sel" && isStep(p.inputs[1] as ValueId) && unassigned(p.inputs[2] as ValueId)
+    );
+  };
+
   let widening = false;
   const compute = (n: DucNode): DucType[] => {
     const at = (i: number): DucType => typeOf(n.inputs[i] as ValueId);
@@ -714,6 +731,10 @@ function inferGraph(
       case "diamond-source":
         return [n.diamond?.symbol !== undefined ? ambientType(n.diamond.symbol) : UNKNOWN];
       case "sel":
+        // A destructured element past the end of what is destructured: `let v;` left unassigned
+        // where the iterator was done. `xs[i]` past the end is typed as the element, not as
+        // `| undefined` (TypeScript's convention for both), so the step is typed so too.
+        if (isStep(n.inputs[1] as ValueId) && unassigned(n.inputs[2] as ValueId)) return [at(1)];
         return [union([at(1), at(2)])];
       case "carry-source": {
         const info = loopOf.get(n.outputs[0] as ValueId);
@@ -855,6 +876,8 @@ function inferGraph(
     const p = producer.get(v);
     if (ends && p?.kind === "literal-source" && p.label === "undefined") return [];
     if (p?.kind !== "sel" || p.label === "heap") return guarded(v) ?? [typeOf(v)];
+    // (A destructured element is one value, typed as its index read: not its two sides.)
+    if (isStep(v)) return [typeOf(v)];
     const [c, a, b] = p.inputs as [ValueId, ValueId, ValueId];
     const br = branchOf.get(c);
     const thenEnds = ends || (br != null && throwsIn.has(`${br.region}.t`));
@@ -963,6 +986,57 @@ function elementOf(t: DucType): DucType {
   if (t.k === "named" && (t.name === "Map" || t.name === "ReadonlyMap") && t.args.length === 2)
     return { k: "tuple", items: t.args };
   return UNKNOWN;
+}
+
+/**
+ * The iterator protocol as array destructuring is lifted (`lift.ts`, `openIterator`): the method
+ * `xs[Symbol.iterator]`, the iterator it gives, and a step `next()` gives. Each carries what `xs[i]`
+ * reads, and a step's `value` is that. The names start with `@`, so a value of one that reaches the
+ * result check is one the inference only names, as it was before they were typed.
+ */
+const ITERATOR_METHOD = "@@iterator";
+const ITERATOR = "@@Iterator";
+const ITERATOR_STEP = "@@IteratorResult";
+/**
+ * A destructured element, of the type it carries. Only the result check sees through it
+ * (`seeElements`). To everything else, byMeaning's choice of operations and the emitters, it is a
+ * value the inference only names, as the element was in graph format 7. Typed there, it would
+ * choose other operations for 122 of the starter pack's 6,558 graphs and so move their identities,
+ * a format change (DEC-DUC-FORMAT-001).
+ */
+const ELEMENT = "@@element";
+
+/** A type with each destructured element as the type it carries: what the result check reads. */
+function seeElements(t: DucType): DucType {
+  switch (t.k) {
+    case "named":
+      return t.name === ELEMENT ? seeElements(t.args[0] ?? UNKNOWN) : t;
+    case "union":
+      return union(t.of.map(seeElements));
+    case "array":
+      return t.of === undefined ? t : { k: "array", of: seeElements(t.of) };
+    case "tuple":
+      return { k: "tuple", items: t.items.map(seeElements) };
+    case "object":
+      return {
+        k: "object",
+        fields: Object.fromEntries(Object.entries(t.fields).map(([k, f]) => [k, seeElements(f)])),
+      };
+    default:
+      return t;
+  }
+}
+
+/** `Symbol.iterator`, read from the platform's `Symbol`. */
+const isSymbolIterator = (t: DucType): boolean =>
+  t.k === "named" &&
+  t.name === "method:iterator" &&
+  t.args[0]?.k === "named" &&
+  t.args[0].name === "@Symbol";
+
+/** What an index read `xs[i]` of a value is typed as, for iterating it: unknown but for an array. */
+function indexRead(t: DucType): DucType {
+  return t.k === "array" || t.k === "string" || t.k === "tuple" ? elementOf(t) : UNKNOWN;
 }
 
 function arith(a: DucType, b: DucType, op: string): DucType {
@@ -1119,6 +1193,10 @@ function opType(
   if (label === "[]=") return at(0);
   if (label === "ElementAccess" || label === "ElementAccess?.") {
     const base = at(0);
+    // `xs[Symbol.iterator]`, as array destructuring reads it: an iterator whose steps are what
+    // `xs[i]` is, so `const [a] = xs` agrees with `xs[0]` (the steward, #1667 12-23 12:45, item 3).
+    if (isSymbolIterator(at(1)))
+      return { k: "named", name: ITERATOR_METHOD, args: [indexRead(base)] };
     if (base.k === "array" || base.k === "string" || base.k === "tuple") return elementOf(base);
     if (base.k === "object") return union(Object.values(base.fields));
     return UNKNOWN;
@@ -1135,6 +1213,10 @@ function opType(
 function memberType(base: DucType, name: string): DucType {
   if (name === "length" && (base.k === "string" || base.k === "array" || base.k === "tuple"))
     return NUM("integer");
+  // (A step's `done` stays a value the inference only names, as in graph format 7: typed boolean,
+  // byMeaning would choose `!done`'s operation anew.)
+  if (base.k === "named" && base.name === ITERATOR_STEP && name === "value")
+    return { k: "named", name: ELEMENT, args: [base.args[0] ?? UNKNOWN] };
   if (base.k === "object") return base.fields[name] ?? UNDEFINED;
   if (base.k === "union") return union(base.of.map((t) => memberType(t, name)));
   // A method: a function whose result the call works out from its receiver and name.
@@ -1168,6 +1250,18 @@ function callType(
     }
     return callee.result;
   }
+  // The iterator protocol over what `xs[i]` reads (see ITERATOR_METHOD): `xs[Symbol.iterator]()`
+  // gives the iterator, and its `next`, called directly or by `.call`, gives a step.
+  if (callee.k === "named" && callee.name === ITERATOR_METHOD)
+    return { k: "named", name: ITERATOR, args: callee.args };
+  const next = callee.k === "named" && callee.name === "method:call" ? callee.args[0] : callee;
+  if (
+    next?.k === "named" &&
+    next.name === "method:next" &&
+    next.args[0]?.k === "named" &&
+    next.args[0].name === ITERATOR
+  )
+    return { k: "named", name: ITERATOR_STEP, args: next.args[0].args };
   if (callee.k === "named" && callee.name.startsWith("@")) {
     // A platform constructor or function called directly.
     const sym = callee.name.slice(1);
