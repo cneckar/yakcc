@@ -1877,6 +1877,8 @@ export function makeFindModulesTool(
         heldOut?: unknown;
         /** The running budget, from yakcc_lookup only (#2347). */
         budgetMs?: unknown;
+        /** When the call's budget ends, epoch ms, from yakcc_lookup only (#2346 19:15). */
+        deadline?: unknown;
       };
       if (!asks) {
         // The arm without asks (#2034): the arguments of an answer are not this tool's.
@@ -2079,12 +2081,30 @@ export function makeFindModulesTool(
           };
           // A time budget (#2347, yakcc_lookup only): candidates in rank order until it runs out;
           // the rest are listed as not run. find_modules passes none and runs every candidate.
+          // yakcc_lookup passes the end of its whole call (#2346, steward 12-23 19:15: answers came
+          // at 5.2-5.9 s on a 3.5 s budget, the search and the first load outside it); a candidate
+          // still running when it ends is listed as not run, so one slow load does not overrun it.
           const deadline =
-            typeof a.budgetMs === "number" && a.budgetMs > 0
-              ? Date.now() + a.budgetMs
-              : Number.POSITIVE_INFINITY;
+            typeof a.deadline === "number"
+              ? a.deadline
+              : typeof a.budgetMs === "number" && a.budgetMs > 0
+                ? Date.now() + a.budgetMs
+                : Number.POSITIVE_INFINITY;
           const left = () => deadline - Date.now();
-          for (const h of hits) runs.set(h.entry.id, left() > 0 ? await runOne(h.entry) : NOT_RUN);
+          const inTime = async (entry: ModuleEntry): Promise<ExampleRun> => {
+            if (left() <= 0) return NOT_RUN;
+            if (deadline === Number.POSITIVE_INFINITY) return runOne(entry);
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const late = new Promise<ExampleRun>((res) => {
+              timer = setTimeout(() => res(NOT_RUN), Math.max(0, left()));
+            });
+            try {
+              return await Promise.race([runOne(entry), late]);
+            } finally {
+              clearTimeout(timer);
+            }
+          };
+          for (const h of hits) runs.set(h.entry.id, await inTime(h.entry));
           // Recall by fit (#2024): past the prose, every root whose parameters fit the examples'
           // arguments, the smallest closures first, for FIT_RECALL_MS. What reproduces the examples
           // joins the candidates whatever its card says; what does not is not shown.
@@ -2092,7 +2112,7 @@ export function makeFindModulesTool(
             index,
             hits,
             examples,
-            runOne,
+            inTime,
             Math.max(0, Math.min(deps.fitBudgetMs ?? FIT_RECALL_MS, left())),
             new Map(
               searchModules(index, q.vector, a.need as string, {
@@ -2282,10 +2302,17 @@ export function makeFindModulesTool(
           const notRun = [...runs.values()].filter(
             (r) => r.executable === false && r.notRun,
           ).length;
+          const ranAny = [...runs.values()].some((r) => r.executable === true);
           if (decided.decision === "none" && notRun > 0)
             decided = {
               decision: "unverified",
               why: `none of the candidates that ran reproduces every example; ${notRun} were not run within the time budget. Decide by reading, or write it yourself`,
+            } as typeof decided;
+          // The budget ran out before any candidate ran: say so, not that none could be run.
+          else if (decided.decision === "unverified" && !ranAny && notRun > 0)
+            decided = {
+              decision: "unverified",
+              why: `none of the candidates was run: the time budget ran out first (${notRun} not run). Decide by reading, or write it yourself`,
             } as typeof decided;
           const askParts =
             !answering && decided.decision !== "reuse" ? partsAsk(a.need as string) : undefined;
