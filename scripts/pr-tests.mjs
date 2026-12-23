@@ -158,6 +158,12 @@ export const WATCHES = [
       /^(\.github\/workflows\/bootstrap-accumulate\.yml|scripts\/commons-shave(\.test)?\.mjs)$/,
     tests: ["scripts/commons-shave.test.mjs"],
   },
+  // The local embedding model's hash, written in three places (#1667, 12-23).
+  {
+    files:
+      /^(\.github\/(embedding-model\/.*|actions\/embedding-model\/action\.yml)|scripts\/(warm-embedding-model|embedding-model\.test)\.mjs)$/,
+    tests: ["scripts/embedding-model.test.mjs"],
+  },
   // The nightly's two shaves compared (#1667 ruling b, 12-23).
   {
     files: /^scripts\/bootstrap-twins(\.test)?\.mjs$/,

@@ -173,6 +173,23 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     expect(r.text).not.toMatch(/"error"/);
     expect(r.funnel?.decision).toBe("none");
   });
+
+  it("a search that could not load the model is an error, never Decision — none (#1667)", async () => {
+    const tool = makeLookupTool(
+      deps({
+        loadIndex: async () => {
+          throw Object.assign(new Error("the embedding model could not be downloaded: 504"), {
+            name: "EmbeddingModelUnavailableError",
+          });
+        },
+      }),
+      {},
+    );
+    const r = await ask(tool, { need: "format a byte count", examples });
+    expect(r.text).not.toMatch(/Decision/);
+    expect(r.text).toMatch(/"error":\s*"embedder_unavailable"/);
+    expect(r.text).toMatch(/cannot search/);
+  });
 });
 
 describe("cards", () => {

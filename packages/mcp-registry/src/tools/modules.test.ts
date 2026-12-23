@@ -197,6 +197,27 @@ describe("yakcc_find_modules (DEC-MCP-MODULES-001)", () => {
     });
   });
 
+  it("a model that cannot be loaded is embedder_unavailable, not a missing index (#1667)", async () => {
+    const outage = Object.assign(
+      new Error(
+        "the embedding model Xenova/bge-small-en-v1.5 could not be downloaded: Gateway timeout",
+      ),
+      { name: "EmbeddingModelUnavailableError" },
+    );
+    // Building the index embeds every root; the query embeds the need. Either can meet it, the
+    // first wrapped by whatever loaded the index.
+    const building = makeFindModulesTool(
+      deps({ loadIndex: async () => Promise.reject(new Error("index", { cause: outage })) }),
+    );
+    const querying = makeFindModulesTool(deps({ embed: async () => Promise.reject(outage) }));
+    for (const tool of [building, querying]) {
+      const r = await json(tool.handler({ need: "parse csv" }, http));
+      expect(r.error).toBe("embedder_unavailable");
+      expect(r.message).toMatch(/^cannot search: the embedding model .* could not be downloaded/);
+      expect(r.message).toMatch(/Nothing was searched/);
+    }
+  });
+
   it("refuses a query embedded with a different model than the index", async () => {
     const tool = makeFindModulesTool(
       deps({ embed: async () => ({ vector: Float32Array.from([1, 0]), model: "other" }) }),

@@ -168,6 +168,7 @@ export {
   type OpenAICompatibleEmbeddingConfig,
   createLocalEmbeddingProvider,
   createOfflineEmbeddingProvider,
+  EmbeddingModelUnavailableError,
   createOpenAIEmbeddingProvider,
   createVoyageEmbeddingProvider,
   createOpenAICompatibleEmbeddingProvider,

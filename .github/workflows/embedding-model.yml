@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: Apache-2.0
+# A copy of the local embedding model on our own release, so a user's first search does not depend
+# on huggingface.co answering at that moment (#1667, steward 12-23 12:45). The files are fetched
+# at the pinned revision, checked against .github/embedding-model/SHA256SUMS, and published under
+# an immutable tag named by the model file's hash, with NOTICE.txt (the licence: the model's, MIT).
+# A tag that exists is left as it is: the release is made once, and changing the model is a new
+# revision, new hashes, and so a new tag.
+name: embedding-model
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/embedding-model/**
+      - .github/workflows/embedding-model.yml
+
+concurrency:
+  group: embedding-model
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: the embedding model on our release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      REVISION: ea104dacec62c0de699686887e3f920caeb4f3e3
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag, from the model file's hash
+        id: tag
+        run: |
+          sha=$(awk '$2 == "model_quantized.onnx" { print substr($1, 1, 16) }' .github/embedding-model/SHA256SUMS)
+          echo "tag=embedding-model-bge-small-en-v1.5-$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Is it released already?
+        id: have
+        run: |
+          if gh release view "${{ steps.tag.outputs.tag }}" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            echo "${{ steps.tag.outputs.tag }} is released already; nothing to do."
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fetch the files at the pinned revision, and check them
+        if: steps.have.outputs.released != 'true'
+        run: |
+          mkdir -p dist-model && cd dist-model
+          base="https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/$REVISION"
+          for f in config.json tokenizer.json tokenizer_config.json; do
+            curl -fsSL --retry 5 --retry-delay 30 --retry-all-errors -o "$f" "$base/$f"
+          done
+          curl -fsSL --retry 5 --retry-delay 30 --retry-all-errors -o model_quantized.onnx "$base/onnx/model_quantized.onnx"
+          sha256sum -c ../.github/embedding-model/SHA256SUMS
+          cp ../.github/embedding-model/SHA256SUMS ../.github/embedding-model/NOTICE.txt .
+
+      - name: Release them
+        if: steps.have.outputs.released != 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          gh release create "$TAG" dist-model/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes "The local embedding model, Xenova/bge-small-en-v1.5 at revision $REVISION, its files unchanged, so a first search does not depend on huggingface.co (#1667). Licence: the model's, MIT (NOTICE.txt). Hashes: SHA256SUMS." \
+            --latest=false

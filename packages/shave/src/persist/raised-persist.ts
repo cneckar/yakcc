@@ -156,11 +156,21 @@ export async function persistRaisedUnit(
       if (root !== undefined) stored.push({ name: atom.name, merkleRoot: root });
       else unstored.add(atom.name);
     } catch (err) {
+      // A model that cannot be loaded refuses no atom: it stops the shave, said as what it is
+      // (#1667, 12-23: an outage at huggingface.co read as "958 refused").
+      if (modelUnavailable(err)) throw err;
       unstored.add(atom.name);
       refused.push({ name: atom.name, reason: firstLine(err) });
     }
   }
   return { stored, refused };
+}
+
+/** Whether `err`, or an error it was caused by, is @yakcc/contracts' EmbeddingModelUnavailableError. */
+function modelUnavailable(err: unknown): boolean {
+  for (let e: unknown = err; e instanceof Error; e = e.cause)
+    if (e.name === "EmbeddingModelUnavailableError") return true;
+  return false;
 }
 
 /** How many atoms are prepared beyond the one being stored: the thread pool's four compress their graphs. */

@@ -1101,6 +1101,22 @@ export interface ModuleToolDeps {
 const text = (v: unknown): MCPContent[] => [{ type: "text", text: JSON.stringify(v) }];
 const error = (code: string, message: string): MCPContent[] => text({ error: code, message });
 
+/**
+ * A search that could not load the embedding model searched nothing (#1667, steward 12-23 12:45):
+ * it is said as an error, `embedder_unavailable`, with what to do, never as an index that is
+ * missing (which a lookup decides as none) or as no match. Any other failure keeps `code`.
+ */
+export function searchFailure(code: string, err: unknown): MCPContent[] {
+  for (let e: unknown = err; e instanceof Error; e = e.cause) {
+    if (e.name === "EmbeddingModelUnavailableError")
+      return error(
+        "embedder_unavailable",
+        `cannot search: ${e.message}. Nothing was searched, so this says nothing about whether a module fits. The model is fetched once and kept: search again in a few minutes. Air-gapped, put the model in its cache first (YAKCC_MODEL_CACHE names the directory).`,
+      );
+  }
+  return error(code, err instanceof Error ? err.message : String(err));
+}
+
 let cachedIndex: Promise<ModuleIndex> | undefined;
 let cachedEmbedder:
   | Promise<{ embed(t: string): Promise<Float32Array>; modelId: string }>
@@ -1952,7 +1968,7 @@ export function makeFindModulesTool(
       try {
         index = await deps.loadIndex(http);
       } catch (err) {
-        return error("index_unavailable", err instanceof Error ? err.message : String(err));
+        return searchFailure("index_unavailable", err);
       }
       try {
         const q = await deps.embed(a.need);
@@ -2360,7 +2376,7 @@ export function makeFindModulesTool(
           note: "Reuse a candidate only if its description matches the need; otherwise write it. Pass examples to decide by running them. Fetch the code with yakcc_get_module.",
         });
       } catch (err) {
-        return error("search_failed", err instanceof Error ? err.message : String(err));
+        return searchFailure("search_failed", err);
       }
     },
   };
@@ -2409,7 +2425,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
       try {
         index = await deps.loadIndex(http);
       } catch (err) {
-        return error("index_unavailable", err instanceof Error ? err.message : String(err));
+        return searchFailure("index_unavailable", err);
       }
       const parts = moduleSource(index, a.id);
       if (parts === null) return error("not_found", `no module ${a.id} in the index`);

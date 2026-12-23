@@ -67,7 +67,7 @@ import { FOREIGN_POLICY_DEFAULT } from "@yakcc/shave";
 import Database from "better-sqlite3";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
-import { shave, withLicence } from "./shave.js";
+import { shave, shaveEmbeddings, withLicence } from "./shave.js";
 
 // ---------------------------------------------------------------------------
 // Fixture directory — real on-disk .ts files (L5-I1)
@@ -1145,4 +1145,35 @@ describe("shave keeps the L2 verdict (#1421)", () => {
       db.close();
     }
   }, 300_000);
+});
+
+describe("shaveEmbeddings: --offline fetches nothing (#1667)", () => {
+  it("offline, the local model from its cache only: a model not cached is the error, not a download", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-model-cache-"));
+    const { env } = await import("@xenova/transformers");
+    const before = { cacheDir: env.cacheDir, allowRemoteModels: env.allowRemoteModels };
+    const saved = process.env.YAKCC_MODEL_CACHE;
+    process.env.YAKCC_MODEL_CACHE = dir;
+    try {
+      const chosen = shaveEmbeddings(true, undefined, {});
+      if (!("embeddings" in chosen) || chosen.embeddings === undefined)
+        throw new Error("expected an embedder");
+      await expect(chosen.embeddings.embed("x")).rejects.toThrow("bge model not cached");
+    } finally {
+      if (saved === undefined) Reflect.deleteProperty(process.env, "YAKCC_MODEL_CACHE");
+      else process.env.YAKCC_MODEL_CACHE = saved;
+      env.cacheDir = before.cacheDir;
+      env.allowRemoteModels = before.allowRemoteModels;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a hosted provider offline, and leaves the registry's choice online", () => {
+    const refused = shaveEmbeddings(true, undefined, { YAKCC_EMBEDDING_PROVIDER: "openai" });
+    expect(refused).toEqual({
+      refused:
+        "--offline fetches nothing, and YAKCC_EMBEDDING_PROVIDER=openai embeds over the network: unset it, or shave without --offline",
+    });
+    expect(shaveEmbeddings(false, undefined, { YAKCC_EMBEDDING_PROVIDER: "openai" })).toEqual({});
+  });
 });

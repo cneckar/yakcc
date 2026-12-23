@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  EmbeddingModelUnavailableError,
   createLocalEmbeddingProvider,
   createOfflineEmbeddingProvider,
   createOpenAICompatibleEmbeddingProvider,
@@ -72,6 +73,30 @@ describe("EmbeddingProvider (local) — YAKCC_MODEL_CACHE", () => {
       env.cacheDir = before.cacheDir;
       env.allowRemoteModels = before.allowRemoteModels;
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a model that cannot be loaded is an EmbeddingModelUnavailableError, and the next call tries again", async () => {
+    const first = mkdtempSync(`${tmpdir()}/yakcc-model-cache-`);
+    const second = mkdtempSync(`${tmpdir()}/yakcc-model-cache-`);
+    const { env } = await import("@xenova/transformers");
+    const before = { cacheDir: env.cacheDir, allowRemoteModels: env.allowRemoteModels };
+    try {
+      const provider = createLocalEmbeddingProvider(undefined, undefined, { airgapped: true });
+      vi.stubEnv("YAKCC_MODEL_CACHE", first);
+      const err = await provider.embed("hello").catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(EmbeddingModelUnavailableError);
+      expect((err as Error).name).toBe("EmbeddingModelUnavailableError");
+      // A failure kept would answer the second call without loading: the cache stays `first`.
+      vi.stubEnv("YAKCC_MODEL_CACHE", second);
+      await expect(provider.embed("hello")).rejects.toThrow(EmbeddingModelUnavailableError);
+      expect(env.cacheDir).toBe(second);
+    } finally {
+      vi.unstubAllEnvs();
+      env.cacheDir = before.cacheDir;
+      env.allowRemoteModels = before.allowRemoteModels;
+      rmSync(first, { recursive: true, force: true });
+      rmSync(second, { recursive: true, force: true });
     }
   });
 });

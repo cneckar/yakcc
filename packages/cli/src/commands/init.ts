@@ -431,7 +431,19 @@ export interface InitOptions {
    * so the user's actual provider configuration applies.
    */
   embeddings?: import("@yakcc/contracts").EmbeddingProvider;
+  /** Between tries of loading the embedding model (default 10 s; tests pass 0). */
+  modelRetryMs?: number;
 }
+
+/** Whether `err`, or an error it was caused by, is @yakcc/contracts' EmbeddingModelUnavailableError. */
+function modelUnavailable(err: unknown): boolean {
+  for (let e: unknown = err; e instanceof Error; e = e.cause)
+    if (e.name === "EmbeddingModelUnavailableError") return true;
+  return false;
+}
+
+/** Tries of loading the embedding model before init says search will not work yet (#1667). */
+const MODEL_TRIES = 3;
 
 // ---------------------------------------------------------------------------
 // Command handler
@@ -914,29 +926,56 @@ export async function init(
       })();
       const { buildPromptIndex } = await import("@yakcc/mcp-registry/prompt-search");
       const { promptCacheFile } = await import("./hook-prompt.js");
-      let shown = 0;
-      const n = await buildPromptIndex({
-        registryPath,
-        cacheFile: promptCacheFile(registryPath),
-        embed,
-        onProgress: (done, total) => {
-          if (done === 1) logger.log(`search index: embedding ${total} roots...`);
-          const quarter = Math.floor((done * 4) / total);
-          if (quarter > shown && done < total) {
-            shown = quarter;
-            logger.log(`search index: ${done} of ${total}`);
-          }
-        },
-      });
+      const build = (): Promise<number> => {
+        let shown = 0;
+        return buildPromptIndex({
+          registryPath,
+          cacheFile: promptCacheFile(registryPath),
+          embed,
+          onProgress: (done, total) => {
+            if (done === 1) logger.log(`search index: embedding ${total} roots...`);
+            const quarter = Math.floor((done * 4) / total);
+            if (quarter > shown && done < total) {
+              shown = quarter;
+              logger.log(`search index: ${done} of ${total}`);
+            }
+          },
+        });
+      };
+      // A model that did not download is tried again (#1667, steward 12-23 12:45): during an
+      // outage at its host a fresh user's search would otherwise find nothing. Airgapped, the
+      // cache is read once; trying again would read the same cache.
+      let n = 0;
+      for (let i = 1; ; i++) {
+        try {
+          n = await build();
+          break;
+        } catch (err) {
+          if (!modelUnavailable(err) || isAirgapped || i >= MODEL_TRIES) throw err;
+          const wait = opts?.modelRetryMs ?? 10_000;
+          logger.log(
+            `search index: the embedding model did not load (try ${i} of ${MODEL_TRIES}); again in ${wait / 1000} s`,
+          );
+          await new Promise((r) => setTimeout(r, wait));
+        }
+      }
       if (n > 0)
         logger.log(
           `search index: ${n} roots in ${((Date.now() - started) / 1000).toFixed(0)} s, so the first lookup does not build it`,
         );
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      logger.error(
-        `Note: the search index was not built (${detail.split("\n")[0]}); the first lookup builds it.`,
-      );
+      const detail = (err instanceof Error ? err.message : String(err)).split("\n")[0];
+      // A model that did not load is no note: nothing can be searched until it does (#1667).
+      if (modelUnavailable(err))
+        logger.error(
+          isAirgapped
+            ? `Search will not work yet: the embedding model is not in its cache (${detail}). Put it there first (YAKCC_MODEL_CACHE names the directory), then run \`yakcc init\` again.`
+            : `Search will not work yet: the embedding model could not be downloaded (${detail}). Run \`yakcc init\` again in a few minutes; the model is fetched once and kept.`,
+        );
+      else
+        logger.error(
+          `Note: the search index was not built (${detail}); the first lookup builds it.`,
+        );
     }
   }
 
