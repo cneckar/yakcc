@@ -26,6 +26,7 @@ import { type ModuleEntry, hostLine } from "@yakcc/discovery-search";
 import type { HttpClient } from "../http-client.js";
 import {
   EXAMPLES_JSON,
+  MIN_EXAMPLES,
   type ModuleExample,
   type ModuleToolDeps,
   defaultModuleDeps,
@@ -36,7 +37,9 @@ import {
 import type { MCPContent, ToolModule } from "./types.js";
 
 /**
- * The running budget, in milliseconds, unless YAKCC_LOOKUP_BUDGET_MS says otherwise. 3.5 s, not
+ * The call's budget, in milliseconds, unless YAKCC_LOOKUP_BUDGET_MS says otherwise: from the call to
+ * the answer, the search and the first loads included (#2346, steward 12-23 19:15); a candidate
+ * still running at its end is listed as not run. 3.5 s, not
  * 4, so the 5 s bar has headroom: main's p95 sat at 4.6-4.9 s on CI with 4 s (the steward, #1667
  * 12-22 03:30; measured on #2346: on the 25k seed 0.5 s more ran about one more candidate a call
  * and decided none).
@@ -257,14 +260,18 @@ export function makeLookupTool(
       const posts = Array.isArray(a.postconditions) ? (a.postconditions as string[]) : [];
       const k = typeof a.k === "number" ? a.k : undefined;
       const mode = lookupMode(env);
-      const running = mode === "run" && examples.length > 0;
+      // Fewer than MIN_EXAMPLES decides nothing whatever runs (decideByExamples), so it runs
+      // nothing: it answers in the time of a search (#2346, steward 12-23 19:15: 1-example lookups
+      // in cost run A took 5.3-5.5 s to say "give at least 2").
+      const running = mode === "run" && examples.length >= MIN_EXAMPLES;
       const started = Date.now();
       const innerArgs: Record<string, unknown> = running
         ? {
             ...(posts.length > 0
               ? { spec: { need, examples, postconditions: posts } }
               : { need, examples }),
-            budgetMs: budgetFrom(env),
+            // The budget covers the whole call, the search and the first loads included.
+            deadline: started + budgetFrom(env),
           }
         : { need };
       if (k !== undefined) innerArgs.k = k;
@@ -298,7 +305,7 @@ export function makeLookupTool(
       try {
         const index = await deps.loadIndex(http);
         byId = new Map(index.entries.map((e) => [e.id, e]));
-        if (!running && examples.length > 0) {
+        if (mode !== "run" && examples.length > 0) {
           // The fast arm's static fit: declared parameter kinds against the examples' arguments.
           const fitted: { c: (typeof candidates)[number]; fits: boolean }[] = [];
           for (const c of candidates) {
@@ -344,7 +351,9 @@ export function makeLookupTool(
               ? `Decision — ambiguous: ${why}`
               : examples.length === 0
                 ? "Decision — unread: no examples, so nothing was run. Reuse a candidate only if its card states your need; or call again with two example calls."
-                : `Decision — unread: ${why}`;
+                : examples.length < MIN_EXAMPLES && mode === "run"
+                  ? `Decision — unread: ${examples.length} example, so nothing was run; one example is matched by too much to decide. Reuse a candidate only if its card states your need; or call again with at least ${MIN_EXAMPLES} example calls.`
+                  : `Decision — unread: ${why}`;
       const shownCards = (word === "reuse" ? candidates.slice(0, 3) : candidates).map((c, i) =>
         card(i + 1, c, byId.get(c.id)),
       );
