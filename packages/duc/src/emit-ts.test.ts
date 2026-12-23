@@ -208,6 +208,70 @@ describe("the npm closure's last round trips (#1368)", () => {
   });
 });
 
+describe("`new RegExp` of literal strings read by a loop or a callback (#2348)", () => {
+  it("is written as a regular expression literal, and lifts to the same graph", () => {
+    for (const [source, args] of [
+      [
+        'function f(a) { let n = 0; while (n < a.length && new RegExp("\\\\s").test(a.charAt(n))) n++; return n; }',
+        ["  x"],
+      ],
+      [
+        'function f(a) { let n = 0; for (const c of a) { if (new RegExp("^x", "i").test(c)) n++; } return n; }',
+        [["X", "y", "xz"]],
+      ],
+    ] as const) {
+      const g = liftAtom(source);
+      const code = emitTypeScript(g);
+      expect(code).not.toContain("new RegExp");
+      expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+      expect(run(code, args)).toBe(runSource(source, args));
+    }
+  });
+
+  it("keeps `new` where `RegExp` is a binding of the source's own", () => {
+    const g = liftAtom(
+      'function f(a) { const RegExp = (x) => ({ test: () => x }); return a.map((s) => new RegExp("q").test(s)); }',
+    );
+    const code = emitTypeScript(g);
+    expect(code).toMatch(/new \$v\d+\("q"\)/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+});
+
+describe("a call with no `this` through a const of its own (#2348)", () => {
+  it("writes `m.f` where `(0, m.f)` is bound to a const and called once through it", () => {
+    for (const source of [
+      "function f(b) { return (0, b.f)(1); }",
+      "function f(b) { return (0, b.f)((0, b.g)(2)); }",
+      "function f(b) { return (0, b.f)?.(1); }",
+    ]) {
+      const g = liftAtom(source);
+      const code = emitTypeScript(g);
+      expect(code).not.toContain("(0, ");
+      expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+      const b = { f: (x: unknown) => [x], g: (x: unknown) => x };
+      expect(run(code, [b])).toEqual(runSource(source, [b]));
+    }
+  });
+
+  it("keeps `(0, …)` where the value is called twice, read as a value, or its left side runs", () => {
+    for (const source of [
+      "function f(b) { const a = (0, b.f); return a(1) + a(2); }",
+      "function f(b) { const a = (0, b.f); return [a]; }",
+      "function f(b, x) { return (0, b.f)(x, (0, b.f)); }",
+    ]) {
+      const g = liftAtom(source);
+      const code = emitTypeScript(g);
+      expect(code).toContain("(0, ");
+      expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    }
+    const effect = liftAtom("function f(b) { return (b.g(), b.f)(1); }");
+    const code = emitTypeScript(effect);
+    expect(code).toMatch(/\(\$v\d+, \$v\d+\)/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(effect));
+  });
+});
+
 describe("values by the source's names, inner functions' included (#2348, ruling 3 of 12-23)", () => {
   const source =
     "function f(items, step) { const scale = (x) => { const y = x * step; return y + 1; }; let total = 0; for (const it of items) { total = total + scale(it); } return total; }";
