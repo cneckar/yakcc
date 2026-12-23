@@ -3,12 +3,14 @@
  * `yakcc hook-end`: the SessionEnd hook (#2029, DEC-FIELD-FEEDBACK-001). When a session ends, it
  * records `session.end` with the session's counts, read from the transcript: how many writes,
  * how many of them and how many lines were written under a NONE, how many assistant turns, how
- * many yakcc calls handed a module or an atom over. Before it, one `kept` for each module fetched (#2031): unchanged,
+ * many yakcc calls handed a module or an atom over; and what the session spent and did (#2457): its
+ * tokens by kind, model, requests, tool calls, seconds, lines written and files touched. Before it, one `kept` for each module fetched (#2031): unchanged,
  * changed or gone, and whether it is called, from the project's fetch ledger (settleFetches).
  * Nothing the user or the model wrote is recorded, and no path. It always exits 0 and prints nothing. (Claude Code's Stop event comes
  * after every reply, so it is not the end of a session.)
  */
 import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { transcriptSpend } from "@yakcc/contracts";
 import {
   type FunnelRecorder,
   REUSE_GATE_NONE,
@@ -19,15 +21,18 @@ import {
 } from "@yakcc/hooks-base";
 import { FUNNEL_FLUSH_MS } from "./hook-prompt.js";
 
-/** At most this much of the transcript's end is read. */
-const TRANSCRIPT_TAIL_BYTES = 4 * 1024 * 1024;
+/**
+ * At most this much of the transcript's end is read. A longer one is counted from its end and the
+ * event says `partial`: spend is summed over the whole record wherever it fits (#2457).
+ */
+const TRANSCRIPT_TAIL_BYTES = 64 * 1024 * 1024;
 
 export interface HookEndOptions {
   readonly stdin?: NodeJS.ReadableStream;
   readonly funnel?: FunnelRecorder;
 }
 
-function tail(path: string): string {
+function tail(path: string): { text: string; partial: boolean } {
   let fd: number | undefined;
   try {
     const size = statSync(path).size;
@@ -35,9 +40,9 @@ function tail(path: string): string {
     const buf = Buffer.alloc(n);
     fd = openSync(path, "r");
     readSync(fd, buf, 0, n, size - n);
-    return buf.toString("utf-8");
+    return { text: buf.toString("utf-8"), partial: n < size };
   } catch {
-    return "";
+    return { text: "", partial: false };
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
@@ -113,16 +118,21 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
       cwd?: unknown;
       session_id?: unknown;
     };
-    const read =
-      typeof payload.transcript_path === "string"
-        ? sessionRead(tail(payload.transcript_path))
-        : undefined;
+    const record =
+      typeof payload.transcript_path === "string" ? tail(payload.transcript_path) : undefined;
+    const read = record !== undefined ? sessionRead(record.text) : undefined;
+    // Spend and work (#2457): the same function the collector's and the lab's analyses use.
+    const spend = record !== undefined ? transcriptSpend(record.text) : undefined;
     const projectRoot = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
     const kept = settleFetches(projectRoot, read ? { written: read.written } : {});
     const recorder =
       options?.funnel ?? funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
     for (const k of kept) recorder.record("kept", { ...k });
-    recorder.record("session.end", read?.counts ?? {});
+    recorder.record("session.end", {
+      ...(read?.counts ?? {}),
+      ...(spend ?? {}),
+      ...(record?.partial ? { partial: true } : {}),
+    });
     await recorder.flush(FUNNEL_FLUSH_MS);
   } catch {
     // Never in the way of the session ending.
