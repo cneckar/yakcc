@@ -368,6 +368,15 @@ const declarationProject = (): Project => {
   return sharedProject;
 };
 
+/**
+ * What a root's declaration says of it for a reader (#1309): its parameters' names and its JSDoc
+ * summary. Names and documentation feed no identity: the root's name record shows them.
+ */
+export interface DeclaredDoc {
+  readonly params: readonly string[];
+  readonly doc: string | undefined;
+}
+
 /** A declaration file's exported call signatures, by export name (`=` for `export =`). */
 /**
  * The members of a type's text at its top level: `A | (B | C) | D<E | F>` gives `A`, `(B | C)` and
@@ -446,7 +455,10 @@ export function overloadUnion(
   };
 }
 
-function exportedSignatures(dts: string): Map<string, DeclaredSignature | null> {
+function exportedSignatures(
+  dts: string,
+  docs: Map<string, DeclaredDoc | null> = new Map(),
+): Map<string, DeclaredSignature | null> {
   const out = new Map<string, DeclaredSignature | null>();
   // Through ts-morph's project, which holds TypeScript's own library declarations: a program made
   // with ts.createProgram here finds none on disk, and then `string[]` reads as `{}`. One project
@@ -513,10 +525,27 @@ function exportedSignatures(dts: string): Map<string, DeclaredSignature | null> 
     });
     return { params, returns: text(sig.getReturnType()) };
   };
+  const docOf = (symbol: ts.Symbol): DeclaredDoc | null => {
+    const decl = symbol.valueDeclaration ?? symbol.declarations?.[0];
+    if (decl === undefined) return null;
+    const sigs = checker.getTypeOfSymbolAtLocation(symbol, decl).getCallSignatures();
+    const sig = sigs.length === 1 ? sigs[0] : undefined;
+    if (sig === undefined) return null;
+    // The summary: the comment's text before its tags, on one line.
+    const summary = ts
+      .displayPartsToString(sig.getDocumentationComment(checker))
+      .replace(/\s+/g, " ")
+      .trim();
+    return {
+      params: sig.getParameters().map((p) => p.name),
+      doc: summary === "" ? undefined : summary,
+    };
+  };
   for (const e of checker.getExportsOfModule(module)) {
     const target = resolved(e);
     const sig = signatureOf(target);
     out.set(e.name, sig);
+    docs.set(e.name, docOf(target));
     // `export default function prettyBytes(…)`: also by the function's own name, which the root
     // beside it has.
     const own = target.valueDeclaration;
@@ -526,8 +555,10 @@ function exportedSignatures(dts: string): Map<string, DeclaredSignature | null> 
       own.name !== undefined &&
       own.name.text !== e.name &&
       !out.has(own.name.text)
-    )
+    ) {
       out.set(own.name.text, sig);
+      docs.set(own.name.text, docOf(target));
+    }
   }
   // `export = f`: the module is the function, which a CommonJS require returns.
   const assigned = module.exports?.get("export=" as ts.__String);
@@ -535,6 +566,7 @@ function exportedSignatures(dts: string): Map<string, DeclaredSignature | null> 
     const target = resolved(assigned);
     const sig = signatureOf(target);
     out.set("=", sig);
+    docs.set("=", docOf(target));
     // `declare function bytes(…); export = bytes;`: also by the function's own name, which the
     // root of `module.exports = bytes` has.
     const own = target.valueDeclaration;
@@ -543,8 +575,10 @@ function exportedSignatures(dts: string): Map<string, DeclaredSignature | null> 
       ts.isFunctionDeclaration(own) &&
       own.name !== undefined &&
       !out.has(own.name.text)
-    )
+    ) {
       out.set(own.name.text, sig);
+      docs.set(own.name.text, docOf(target));
+    }
   }
   return out;
 }
@@ -582,6 +616,43 @@ export function declaredSignatures(
     // The names must agree: one signature, however many names reach it.
     const texts = new Set(found.map((s) => JSON.stringify(s)));
     if (texts.size === 1) out.set(n.id, found[0] as DeclaredSignature);
+  }
+  return out;
+}
+
+/**
+ * Each exported root of a package's JavaScript files with a declaration, by id: the declaration's
+ * parameter names and JSDoc summary (#1309), matched as declaredSignatures matches. For the root's
+ * name record, which a session searches; nothing here feeds a contract or a graph.
+ */
+export function declaredDocs(
+  pkgRoot: string,
+  names: readonly RootName[],
+): Map<string, DeclaredDoc> {
+  const out = new Map<string, DeclaredDoc>();
+  const byDts = new Map<string, Map<string, DeclaredDoc | null>>();
+  for (const n of names) {
+    if (!n.exported || !/\.(c|m)?js$/.test(n.file)) continue;
+    const dts = declarationOf(pkgRoot, n.file);
+    if (dts === undefined) continue;
+    let docs = byDts.get(dts);
+    if (docs === undefined) {
+      docs = new Map();
+      try {
+        exportedSignatures(dts, docs);
+      } catch {
+        docs = new Map();
+      }
+      byDts.set(dts, docs);
+    }
+    const keys = [n.name, ...(n.exportedAs ?? [])].flatMap((k) =>
+      k === "default" || k === "=" ? ["default", "="] : [k],
+    );
+    const found = [...new Set(keys)]
+      .map((k) => docs.get(k))
+      .filter((d): d is DeclaredDoc => d !== undefined && d !== null);
+    const texts = new Set(found.map((d) => JSON.stringify(d)));
+    if (texts.size === 1) out.set(n.id, found[0] as DeclaredDoc);
   }
   return out;
 }
@@ -679,4 +750,25 @@ export function typedRootSource(
   const diagnostics = (check as unknown as { parseDiagnostics?: readonly unknown[] })
     .parseDiagnostics;
   return diagnostics === undefined || diagnostics.length === 0 ? out : undefined;
+}
+
+/**
+ * A root's name record as its declaration describes it (#1309): where its source has no JSDoc, the
+ * declaration's summary; its parameters by the declaration's names where they correspond one to
+ * one (a minified file's `e, t` are `bytes, long` there); and, where its source has no types, the
+ * declared ones. What a session searches by; the contract and the graph are made elsewhere.
+ */
+export function withDeclaration(
+  n: RootName,
+  sig: DeclaredSignature | undefined,
+  doc: DeclaredDoc | undefined,
+): RootName {
+  if (sig === undefined && doc === undefined) return n;
+  const params =
+    doc !== undefined && doc.params.length === n.params.length ? [...doc.params] : n.params;
+  const types =
+    n.types === null && sig !== undefined && sig.params.length === n.params.length
+      ? { params: sig.params.map((p) => p.type ?? null), returns: sig.returns ?? null }
+      : n.types;
+  return { ...n, params, types, doc: n.doc ?? doc?.doc ?? null };
 }
