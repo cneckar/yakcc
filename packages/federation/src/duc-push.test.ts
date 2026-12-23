@@ -238,6 +238,42 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     }
   });
 
+  it("a file function names the module whose statement has its graph (#2306)", async () => {
+    // DEC-SHAVE-FILE-FUNCTIONS-001: a top-level function stored whole under its own contract is its
+    // statement's graph, with no catalog row; its module is the one whose statement has that graph.
+    const STATEMENT = contract("formatPatch#statement");
+    const FILE_FN = contract("formatPatch");
+    const graph = liftAtom("export function f(x: number): number { return exports.k + x; }");
+    const statement = { ...implementation(STATEMENT, graph), evidence: [] };
+    const fileFn = { ...implementation(FILE_FN, graph), evidence: [] };
+    expect(fileFn.identity).toBe(statement.identity);
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(statement, "claimed"));
+      await project.storeDucImplementation(ducRowOf(fileFn, "claimed"));
+      const record: ModuleRecord = {
+        id: "diff@9.0.0/libcjs/patch/create.js",
+        statements: [
+          {
+            specHash: statement.specHash,
+            identity: statement.identity,
+            kind: "function",
+            declares: ["f"],
+          },
+        ],
+      } as ModuleRecord;
+      await project.storeDucModule({
+        moduleRoot: moduleRootOf(record),
+        record: JSON.stringify(record),
+      });
+      const report = await pushDuc(project, served.url, { maxImplementations: 1 });
+      expect(report.refused).toEqual([]);
+      expect(report).toMatchObject({ queued: 2, accepted: 2, modules: 1 });
+    } finally {
+      await project.close();
+    }
+  });
+
   it("a graph refused at closure only for its module's names is offered once more, then refused for good (#2306)", async () => {
     // No record lists this statement, so the commons cannot provide its `exports`.
     const LONE = contract("lone");

@@ -147,7 +147,8 @@ interface Item {
 /**
  * A root's or a callee's own graph, which no module record lists as a statement (it is lifted from
  * its typed source, so it is not its statement's graph), names the module it is a top-level
- * definition of, read from the catalog's file for its graph root, and that record goes with it:
+ * definition of, read from the catalog's file for its graph root; a file function, which has no
+ * catalog row, names the module whose statement has its graph. That record goes with it:
  * otherwise the commons checks its `exports`, `module`, `require` and imported names as holes
  * (#2306). Each named record is added to `modules` with the definition's key, so it travels in the
  * same batch, and a record sent before goes again only with it.
@@ -160,11 +161,17 @@ async function nameDefinitionModules(
   if (items.size === 0) return;
   const records = new Map<string, { root: string; record: ModuleRecord }>();
   const statements = new Set<string>();
+  // A statement's graph, by identity, to its module: a file function (DEC-SHAVE-FILE-FUNCTIONS-001)
+  // is its statement's graph under another contract, and has no catalog row.
+  const moduleOfIdentity = new Map<string, string>();
   for (const row of await registry.listDucModules()) {
     const record = JSON.parse(row.record) as ModuleRecord;
     for (const st of record.statements) statements.add(`${st.specHash}|${st.identity}`);
     // A raised unit's record is not a JavaScript module (DEC-DUC-C-UNIT-RECORD-001).
-    if (record.kind !== "c-unit") records.set(record.id, { root: row.moduleRoot, record });
+    if (record.kind === "c-unit") continue;
+    records.set(record.id, { root: row.moduleRoot, record });
+    for (const st of record.statements)
+      if (!moduleOfIdentity.has(st.identity)) moduleOfIdentity.set(st.identity, record.id);
   }
   const filesOf = new Map<string, string[]>();
   for (const n of await registry.listRootNames())
@@ -174,7 +181,9 @@ async function nameDefinitionModules(
   for (const [key, item] of items) {
     const own = `${item.impl.specHash}|${item.impl.identity}`;
     if (statements.has(own)) continue;
-    const id = (filesOf.get(item.impl.root) ?? []).find((f) => records.has(f));
+    const id =
+      (filesOf.get(item.impl.root) ?? []).find((f) => records.has(f)) ??
+      moduleOfIdentity.get(item.impl.identity);
     if (id === undefined) continue;
     const { root, record } = records.get(id) as { root: string; record: ModuleRecord };
     items.set(key, { ...item, impl: { ...item.impl, module: id } });

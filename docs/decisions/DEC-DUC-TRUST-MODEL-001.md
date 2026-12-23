@@ -180,10 +180,11 @@ How the receiver uses it:
   module provides nothing. Measured on the starter pack's commons registry (`build-seed.mjs
   --commons`), flushed into a local receiver: before, 584 of 609 graphs were accepted and 92 of
   the 104 admitted roots, with 17 refused for a free `exports` (12 catalog roots, 5 callees) and 7
-  waiting on them; after, 601 of 609 and 104 of 104. Still out: a statement calling `Function`
-  (refused at check 4, rightly); three file functions (DEC-SHAVE-FILE-FUNCTIONS-001), which have
-  no catalog row and so no module named, and two graphs waiting on them; and two graphs waiting
-  on a fragment the push does not offer.
+  waiting on them; after, 605 of 609 and 104 of 104. A file function (DEC-SHAVE-FILE-FUNCTIONS-001)
+  has no catalog row, but it is its statement's graph under another contract, so it names the
+  module whose statement has its identity. Still out: a statement calling `Function` (refused at
+  check 4, rightly), and three graphs linking to two shaved atoms the push does not offer
+  (DEC-SERVE-SHAREABLE-001), which wait.
 - **Platform modules.** The base set lists the platform's modules with their labels (`NODE`
   version 2: `fs` grants `io`, `crypto` is nondeterministic, …). Check 6 holds those labels
   against the contract's effects.
