@@ -9,10 +9,17 @@ on:
       - 'README.md'
       - 'website/**'
       - 'packages/cli/package.json'
+  # The page of current numbers (numbers.astro) is read from the latest runs on main of the jobs
+  # that measure each claim (#2346), so it is rebuilt when the ship gate finishes on main.
+  workflow_run:
+    workflows: [ship-gate]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read     # the ship gate's joined report and the workflows' conclusions, for the numbers page
   pages: write
   id-token: write
 
@@ -33,6 +40,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Build website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBERS_REQUIRE_CI: "1"   # a page of numbers that could not read CI's results is not deployed
         run: pnpm --filter @yakcc/website build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
