@@ -359,7 +359,11 @@ async function runFederationMirror(
     if (err instanceof SchemaVersionMismatchError) {
       logger.error(`error: schema version mismatch: ${err.message}`);
     } else {
-      logger.error(`error: mirror failed: ${String(err)}`);
+      // `fetch failed` alone names no cause; undici puts it in `cause` (ECONNREFUSED, a timeout).
+      const cause = err instanceof Error && err.cause instanceof Error ? err.cause : undefined;
+      const why =
+        cause === undefined ? "" : ` (${(cause as NodeJS.ErrnoException).code ?? cause.message})`;
+      logger.error(`error: mirror failed: ${String(err)}${why}`);
     }
     return 1;
   } finally {

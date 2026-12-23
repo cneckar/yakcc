@@ -26,6 +26,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -1573,6 +1574,36 @@ const STEPS = [
             : made.length
               ? `missing: ${made.join(", ")}`
               : "project files written",
+      };
+    },
+  },
+  {
+    id: "init-gitignore",
+    part: 2,
+    issue: 2346,
+    needs: ["init"],
+    what: "After `init`, `git add -A` in the project would not commit the registry or its caches, and would commit `.yakcc/manifest.json`",
+    async run() {
+      // The outside developer's path (#2346, 12-23): in three repositories of other people's,
+      // `.yakcc/` was untracked and not ignored, registry and all. A copy of the project's
+      // .yakcc/ in a repository of its own, so the project itself is not made one.
+      const dir = join(scratch, "init-gitignore");
+      mkdirSync(dir, { recursive: true });
+      cpSync(join(project, ".yakcc"), join(dir, ".yakcc"), { recursive: true });
+      const git = (args) => run("git", args, { cwd: dir });
+      const made = git(["init", "-q"]);
+      if (made.code !== 0) return { ok: false, detail: `git init: ${tail(made.out, 2)}` };
+      const added = git(["add", "-A", "--dry-run"]);
+      if (added.code !== 0) return { ok: false, detail: `git add: ${tail(added.out, 2)}` };
+      const files = added.stdout
+        .split("\n")
+        .map((l) => /^add '(.*)'$/.exec(l.trim())?.[1])
+        .filter((f) => f !== undefined);
+      const local = files.filter((f) => /registry\.sqlite|\.cache\.json$/.test(f));
+      const kept = files.includes(".yakcc/manifest.json");
+      return {
+        ok: local.length === 0 && kept,
+        detail: `git would add: ${files.join(", ") || "nothing"}`,
       };
     },
   },

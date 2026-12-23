@@ -109,6 +109,20 @@ import { type Registry, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
+
+/**
+ * `.yakcc/.gitignore`, written by init when there is none: the files under .yakcc/ that are this
+ * machine's (the registry, its caches, what `yakcc build` materializes). `manifest.json` is not
+ * listed: it is the project's.
+ */
+export const YAKCC_GITIGNORE = [
+  "# Written by `yakcc init`: what here is this machine's. manifest.json is the project's; keep it.",
+  "registry.sqlite*",
+  "*.cache.json",
+  "atoms/",
+  "shave-cache/",
+  "",
+].join("\n");
 import { writeProjectPrompt } from "../lib/discovery-prompt.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
 import { YAKCC_MCP_ENTRY, writeMcpJsonEntry } from "../lib/mcp-config.js";
@@ -545,6 +559,19 @@ export async function init(
     logger.log("  .yakcc/  created");
   }
 
+  // What under .yakcc/ is this machine's, kept out of the project's git (#2346, the outside
+  // developer's path, 12-23): in three repositories of other people's, `git add -A` after init
+  // would have committed the registry. manifest.json is the project's (the atoms it uses by
+  // reference) and stays tracked. A .gitignore already there is the project's own: left alone.
+  const yakccIgnore = join(yakccDir, ".gitignore");
+  if (!existsSync(yakccIgnore)) {
+    try {
+      writeFileSync(yakccIgnore, YAKCC_GITIGNORE);
+    } catch (err) {
+      logger.error(`warning: cannot write ${yakccIgnore}: ${String(err)}`);
+    }
+  }
+
   // -------------------------------------------------------------------------
   // 4b. Scaffold .yakcc/manifest.json for compose-by-reference (idempotent)
   //
@@ -773,7 +800,12 @@ export async function init(
     let mirrorException: unknown = null;
     try {
       mirrorCode = await Promise.race([
-        federationRunner(mirrorArgs, logger),
+        // A mirror that fails is a note here, not an error: init goes on and exits 0, and says
+        // so below. The mirror's own `error:` line is passed on as a warning.
+        federationRunner(mirrorArgs, {
+          log: (m: string) => logger.log(m),
+          error: (m: string) => logger.error(m.replace(/^error: /, "warning: ")),
+        }),
         new Promise<number>((resolve) =>
           setTimeout(() => resolve(MIRROR_FAIL_TIMEOUT), MIRROR_TIMEOUT_MS + MIRROR_GRACE_MS),
         ),
@@ -977,12 +1009,19 @@ export async function init(
         : "Hooks: no IDEs detected.";
 
   const telemetryDir = process.env.YAKCC_TELEMETRY_DIR ?? join(homedir(), ".yakcc", "telemetry");
+  // As hooks-base's telemetry config reads it: "1" turns telemetry off.
+  const telemetryOff = process.env.YAKCC_TELEMETRY_DISABLED === "1";
   logger.log("");
-  logger.log(`Installed in ${targetDir}. ${hookedLine} Registry: ${seedCount} atoms.`);
-  logger.log(`Telemetry: ${telemetryDir}/<session>.jsonl (written on next Edit/Write tool call)`);
+  // The resolved directory: `init` in the current directory printed "Installed in .." (#2346).
+  logger.log(`Installed in ${resolve(targetDir)}. ${hookedLine} Registry: ${seedCount} atoms.`);
+  logger.log(
+    telemetryOff
+      ? "Telemetry: off (YAKCC_TELEMETRY_DISABLED=1)."
+      : `Telemetry: ${telemetryDir}/<session>.jsonl (written on next Edit/Write tool call)`,
+  );
   if (tellGlobal) {
     // On stderr: a notice about the project, not part of the command's result.
-    for (const line of globalModeNotice()) logger.error(line);
+    for (const line of globalModeNotice(commonsUrl(), { telemetryOff })) logger.error(line);
   } else if (mode !== "global") {
     logger.log(
       mode === "local"
