@@ -183,6 +183,13 @@ export interface SessionContext {
   readonly catalog?: { readonly roots: number; readonly format?: number };
   /** The experiment arm, when the project is in one. */
   readonly arm?: string;
+  /**
+   * Groups one install's sessions by project, so a field interval can be taken over projects as a
+   * lab one is over tasks (#2457): 16 hex digits of a hash of the project's directory and a random
+   * salt kept on this machine only. The same project gives the same value on one install and an
+   * unrelated one anywhere else; the directory cannot be read back from it.
+   */
+  readonly project?: string;
 }
 
 export interface FunnelEnvelope {

@@ -329,5 +329,6 @@ export {
   sessionHeldOut,
   assignArm,
   projectArm,
+  projectKey,
 } from "./arms.js";
 export type { ArmSettings, ProjectArm } from "./arms.js";

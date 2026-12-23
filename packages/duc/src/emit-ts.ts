@@ -1010,16 +1010,20 @@ function emitFunction(
    * own `source` (no `/` or line break to escape) and the flags are valid.
    */
   const regexLiteral = (node: DucNode): string | undefined => {
-    const callee = producer.get(node.inputs[0] as ValueId);
-    if (
-      callee?.kind !== "diamond-source" ||
-      (callee.diamond?.reason !== "free-identifier" &&
-        callee.diamond?.reason !== "platform-primitive") ||
-      callee.diamond.symbol !== "RegExp" ||
-      node.inputs.length < 2 ||
-      node.inputs.length > 3
-    )
-      return undefined;
+    let at = node.inputs[0] as ValueId;
+    for (let o = invariantOuter.get(at); o !== undefined; o = invariantOuter.get(at)) at = o;
+    const callee = producer.get(at);
+    // The platform's `RegExp`, read here, by a loop from outside it, or captured from the function
+    // around (a callback reads it as its capture, written by the outer name, #2348).
+    const platform =
+      (callee?.kind === "diamond-source" &&
+        (callee.diamond?.reason === "free-identifier" ||
+          callee.diamond?.reason === "platform-primitive") &&
+        callee.diamond.symbol === "RegExp") ||
+      (callee?.kind === "param-source" &&
+        paramIndex(callee.label) < bound.length &&
+        bound[paramIndex(callee.label)] === "RegExp");
+    if (!platform || node.inputs.length < 2 || node.inputs.length > 3) return undefined;
     const strings = node.inputs.slice(1).map((v) => {
       const p = producer.get(v);
       if (p?.kind !== "literal-source" || !/^"/.test(p.label ?? "")) return undefined;
@@ -1062,7 +1066,22 @@ function emitFunction(
         return `${arg(1)} ${label} ${arg(0)}`;
       return `${arg(0)} ${label} ${arg(1)}`;
     }
-    if (label === "," && ins.length === 2) return `(${arg(0)}, ${arg(1)})`;
+    if (label === "," && ins.length === 2) {
+      // `(0, m.f)` only differs from `m.f` as the callee it is written as (#2348): a value bound to
+      // a const of its own and called once through it has no `this` either, and lifts to the same
+      // graph (the lift marks such a call so). Used any other way, it is written as it is.
+      const uses = consumers.get(node.outputs[0] as ValueId) ?? [];
+      if (
+        !inline.has(node.id) &&
+        producer.get(ins[0] as ValueId)?.kind === "literal-source" &&
+        uses.length === 1 &&
+        uses[0]?.label?.startsWith("CallExpression") === true &&
+        uses[0].inputs[0] === node.outputs[0] &&
+        uses[0].inputs.indexOf(node.outputs[0] as ValueId, 1) === -1
+      )
+        return arg(1);
+      return `(${arg(0)}, ${arg(1)})`;
+    }
     if (PREFIX.has(label) && ins.length === 1) {
       // `- -1` is not `--1`.
       const operand = arg(0);

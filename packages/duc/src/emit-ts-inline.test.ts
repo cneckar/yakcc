@@ -202,4 +202,24 @@ describe("single-use values written where they are used (#2348)", () => {
     expect(code).toContain(".map(");
     expect(run(code, [[1, 2]])).toEqual([2, 3]);
   });
+
+  it("writes a function called where it is made as the callee, `(() => ..)()` (#2348)", () => {
+    for (const [source, args] of [
+      ["export function f(b) { return (() => { return b + 1; })(); }", [2]],
+      ["export function f(b) { return (function () { return typeof this; })(); }", [2]],
+    ] as const) {
+      const code = inlined(source);
+      expect(code).not.toContain("(0, ");
+      expect(run(code, args)).toEqual(runSource(source, args));
+    }
+  });
+
+  it("keeps `(0, ..)` for a function called and read, or assigned to a name", () => {
+    expect(inlined("function f(b) { const a = (0, () => 1); return [a(), a]; }")).toContain("(0, ");
+    expect(
+      inlined(
+        "function f(b) { let g; if (b) { g = (0, () => 1); } else { g = (0, () => 2); } return g; }",
+      ),
+    ).toContain("(0, ");
+  });
 });

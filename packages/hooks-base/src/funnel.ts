@@ -14,8 +14,15 @@
  * wire envelopes in a file instead. Nothing here throws to its caller.
  */
 
-import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -26,6 +33,7 @@ import {
   type SessionContext,
   funnelEventErrors,
   projectArm,
+  projectKey,
   sessionHeldOut,
   wireEvent,
 } from "@yakcc/contracts";
@@ -84,6 +92,26 @@ export function modelFromEnv(
   return m !== undefined && m !== "" && m.length <= 200 ? m : undefined;
 }
 
+/**
+ * This install's salt for `context.project` (#2457): 32 random hex digits in the telemetry
+ * directory, written on first use and never sent. Undefined when it can be neither read nor written.
+ */
+export function installSalt(dir: string): string | undefined {
+  const file = join(dir, "project-salt");
+  try {
+    if (existsSync(file)) {
+      const s = readFileSync(file, "utf8").trim();
+      if (/^[0-9a-f]{32}$/.test(s)) return s;
+    }
+    mkdirSync(dir, { recursive: true });
+    const s = randomBytes(16).toString("hex");
+    writeFileSync(file, `${s}\n`, { flag: "w" });
+    return s;
+  } catch {
+    return undefined;
+  }
+}
+
 export class FunnelRecorder {
   readonly sessionId: string;
   readonly file: string;
@@ -94,6 +122,9 @@ export class FunnelRecorder {
   private readonly inFlight = new Set<Promise<void>>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private warned = false;
+  private readonly telemetryDir: string;
+  private readonly projectDir: string;
+  private projectTried = false;
 
   constructor(options: FunnelRecorderOptions = {}) {
     const env = options.env ?? process.env;
@@ -123,6 +154,8 @@ export class FunnelRecorder {
     } catch {
       // Not held out.
     }
+    this.telemetryDir = dir;
+    this.projectDir = options.cwd ?? process.cwd();
     if (this.context.arm === undefined) {
       try {
         const arm = projectArm(options.cwd ?? process.cwd(), env);
@@ -164,7 +197,24 @@ export class FunnelRecorder {
     return this.context;
   }
 
+  /**
+   * The project, as a salted hash (#2457): sessions grouped by project, the directory never sent.
+   * Read when the first event is written, so a recorder that records nothing writes nothing.
+   */
+  private withProject(): void {
+    if (this.projectTried || this.context.project !== undefined) return;
+    this.projectTried = true;
+    const salt = installSalt(this.telemetryDir);
+    if (salt === undefined) return;
+    try {
+      this.context = { ...this.context, project: projectKey(this.projectDir, salt) };
+    } catch {
+      // No project is read: the events carry none.
+    }
+  }
+
   private envelope(events: readonly FunnelEvent[]): FunnelEnvelope {
+    this.withProject();
     return {
       schemaVersion: FIELD_FEEDBACK_SCHEMA_VERSION,
       sessionId: this.sessionId,

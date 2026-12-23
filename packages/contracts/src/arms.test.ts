@@ -13,6 +13,7 @@ import {
   clientSessionId,
   holdoutPoint,
   projectArm,
+  projectKey,
   sessionHeldOut,
 } from "./arms.js";
 
@@ -127,5 +128,23 @@ describe("the holdout (#2457)", () => {
     expect(sessionHeldOut(undefined, project(), env)).toBe(false);
     expect(clientSessionId("../etc", env)).toBeUndefined();
     expect(clientSessionId("..", env)).toBeUndefined();
+  });
+});
+
+describe("the project key (#2457)", () => {
+  it("is 16 hex digits, the same for one project and salt, different across salts", () => {
+    const d = dir();
+    const k = projectKey(d, "a".repeat(32));
+    expect(k).toMatch(/^[0-9a-f]{16}$/);
+    expect(projectKey(d, "a".repeat(32))).toBe(k);
+    expect(projectKey(d, "b".repeat(32))).not.toBe(k);
+    expect(projectKey(dir(), "a".repeat(32))).not.toBe(k);
+  });
+
+  it("names the project by its .yakccrc.json, from any directory under it", () => {
+    const d = dir();
+    writeFileSync(join(d, ".yakccrc.json"), "{}");
+    mkdirSync(join(d, "src", "deep"), { recursive: true });
+    expect(projectKey(join(d, "src", "deep"), "s")).toBe(projectKey(d, "s"));
   });
 });
