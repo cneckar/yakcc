@@ -75,6 +75,12 @@ is accepted only if every implementation in it passes every check.
    must fit the contract's output type with no mismatches. Ambiguities are recorded, because they
    matter only to the targets that refuse them. *Covers:* a structure that cannot return what the
    contract promises.
+   - An element taken by array destructuring is held to the contract as the index read `xs[i]` is
+     (TypeScript's convention for both): an array's, tuple's or string's element, with no
+     `| undefined` for a step past the end, and unknown for anything else, as `xs[i]` of it is
+     (the steward, cneckar/yakcc#1667 12-23 12:45, item 3). Only this check sees the element's
+     type. To byMeaning's choice of operations it stays a value the inference only names, as in
+     graph format 7, so no graph's identity moves.
 8. **Conformance.** The receiver runs the evidence vectors itself, on at least one lowering it
    trusts: TypeScript (`emitTypeScript`), and Python (`emitPython`) where the graph lowers. Each
    output must equal the expected output. A vector whose expected output contradicts the contract's
