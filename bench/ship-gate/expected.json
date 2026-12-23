@@ -147,6 +147,7 @@
     "build-native-shaved": "pass",
     "build-native-shaved-stack": "pass",
     "build-native-shaved-libc": "pass",
-    "uninstall-clean": "pass"
+    "uninstall-clean": "pass",
+    "leave-byte-identical": "pass"
   }
 }

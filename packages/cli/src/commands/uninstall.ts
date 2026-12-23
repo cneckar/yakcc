@@ -39,6 +39,7 @@ import type { Logger } from "../index.js";
 import { removeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
 import { removeMcpJsonEntry } from "../lib/mcp-config.js";
+import { restoreOriginals } from "../lib/originals.js";
 import { RC_FILENAME, readRc } from "../lib/yakccrc.js";
 import { removeDiscoverySnippet } from "./discovery-snippet.js";
 import { hooksAiderInstall } from "./hooks-aider-install.js";
@@ -307,6 +308,11 @@ export async function uninstall(
   // absent files/dirs are silently ignored (idempotent). Cross-platform paths
   // via join() (C4).
   // -------------------------------------------------------------------------
+
+  // The project's own files back byte for byte where what is left means what they did before
+  // init (#1667 16:10 item 1), read before --purge removes the record.
+  const restored = restoreOriginals(targetDir, join(targetDir, YAKCC_DIR));
+  if (restored.length > 0) logger.log(`Restored as before init: ${restored.join(", ")}.`);
 
   if (doPurge) {
     try {

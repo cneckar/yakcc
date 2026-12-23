@@ -165,11 +165,13 @@ export const YAKCC_GITIGNORE = [
   "*.cache.json",
   "atoms/",
   "shave-cache/",
+  "originals.json",
   "",
 ].join("\n");
 import { writeProjectPrompt } from "../lib/discovery-prompt.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
 import { YAKCC_MCP_ENTRY, writeMcpJsonEntry } from "../lib/mcp-config.js";
+import { recordOriginals } from "../lib/originals.js";
 import {
   RC_FILENAME,
   type YakccEmbeddingConfig,
@@ -616,6 +618,10 @@ export async function init(
   } else {
     logger.log("  .yakcc/  created");
   }
+
+  // The project's own files as they are before init changes any (#1667 16:10 item 1): uninstall
+  // writes them back byte for byte. Recorded once; a second init keeps the first record.
+  recordOriginals(targetDir, yakccDir);
 
   // What under .yakcc/ is this machine's, kept out of the project's git (#2346, the outside
   // developer's path, 12-23): in three repositories of other people's, `git add -A` after init
