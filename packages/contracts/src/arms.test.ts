@@ -60,6 +60,7 @@ describe("experiment arms (#2034)", () => {
       noMarker: false,
       holdOnce: false,
       needEvidence: false,
+      noRoute: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -74,6 +75,7 @@ describe("experiment arms (#2034)", () => {
       noMarker: true,
       holdOnce: false,
       needEvidence: false,
+      noRoute: false,
     });
     expect(projectArm(d, {}).settings.noMarker).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-marker");
@@ -87,6 +89,7 @@ describe("experiment arms (#2034)", () => {
       noMarker: false,
       holdOnce: true,
       needEvidence: false,
+      noRoute: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
@@ -99,8 +102,23 @@ describe("experiment arms (#2034)", () => {
       noMarker: false,
       holdOnce: false,
       needEvidence: true,
+      noRoute: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("evidence");
+  });
+
+  it("no-route sets only noRoute, and is not offered (#2347)", () => {
+    const d = dir();
+    expect(projectArm(d, { YAKCC_ARM: "no-route" }).settings).toEqual({
+      asks: false,
+      checkClaims: false,
+      noMarker: false,
+      holdOnce: false,
+      needEvidence: false,
+      noRoute: true,
+    });
+    expect(projectArm(d, {}).settings.noRoute).toBe(false);
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-route");
   });
 
   it("an unknown arm is the default, and says so", () => {

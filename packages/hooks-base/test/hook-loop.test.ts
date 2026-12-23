@@ -59,6 +59,17 @@ describe("adviseForEmission (#1654)", () => {
     expect(asked).toBe(false);
   });
 
+  it("the no-route arm's routeLines 0 shows candidates on small code too (#2347)", async () => {
+    const advice = await adviseForEmission({
+      code: big("parseCommaSeparatedIntegers", 5),
+      lookup: async () => candidates,
+      searched: false,
+      advisedUnsearched: false,
+      routeLines: 0,
+    });
+    expect(advice?.kind).toBe("candidates");
+  });
+
   it("hands candidates over by the code's description, for a PICK or NONE", async () => {
     let query = "";
     const advice = await adviseForEmission({

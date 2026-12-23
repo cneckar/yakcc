@@ -51,6 +51,13 @@ export const ARM_SETTINGS = {
    * (excalidraw 12920: a CSV formula escaper decided for a long-press rule).
    */
   needEvidence: false as boolean,
+  /**
+   * No size route (#2347, owner 12-22 23:50): `yakcc_lookup`'s description drops "more than about 15
+   * lines" and "not for code you can write correctly in 15 lines", so a session may look up at any
+   * size. The rules' half of the arm is a rules file (bench/B16-frontier-parity/arms/
+   * rules-rev10-noroute.md), installed by B18_RULES / B16_RULES in the runs.
+   */
+  noRoute: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -63,6 +70,7 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "no-marker": { noMarker: true },
   "hold-once": { holdOnce: true },
   evidence: { needEvidence: true },
+  "no-route": { noRoute: true },
 };
 
 /**
