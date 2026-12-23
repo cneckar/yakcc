@@ -38,7 +38,7 @@ afterEach(async () => {
 
 describe("DUC implementations (#1291)", () => {
   it("is at schema 23", () => {
-    expect(SCHEMA_VERSION).toBe(35);
+    expect(SCHEMA_VERSION).toBe(36);
   });
 
   it("stores and loads an implementation by its contract and root", async () => {
@@ -173,7 +173,7 @@ describe("migration 19 (#1291)", () => {
     expect(columns).toContain("graph_root");
     expect(columns).toContain("trust_level");
     expect(db.prepare("SELECT count(*) AS n FROM duc_implementations").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 35 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 36 });
     // Graphs and module records carry their commons state (DEC-COMMONS-FEED-GRAPHS-001).
     expect(columns).toContain("submitted_at");
     db.close();
@@ -290,7 +290,7 @@ describe("source identity, supersession and trust (#1570)", () => {
     expect(db.prepare("SELECT pkg, licence FROM shaved_sources").all()).toEqual([
       { pkg: "p", licence: null },
     ]);
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 35 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 36 });
     // Run again: a column already there is kept.
     db.prepare("UPDATE schema_version SET version = ?").run(33);
     expect(() => applyMigrations(db)).not.toThrow();

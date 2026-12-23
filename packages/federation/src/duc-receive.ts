@@ -99,6 +99,9 @@ export function ducRowOf(
     signature: retrievalSignature(graph),
     // A sender's sloppy-mode mark, kept: it only ever adds a refusal (#2348).
     ...(impl.sloppy !== undefined ? { sloppy: impl.sloppy } : {}),
+    // The module record it was checked under (#2306): kept and served with it, so a mirror runs
+    // check 5 on the same claim.
+    ...(impl.module !== undefined ? { module: impl.module } : {}),
   };
 }
 
@@ -174,5 +177,6 @@ export function sharedImplementationOf(
         : [],
     baseSet: base,
     ...(row.sloppy !== undefined && row.sloppy !== null ? { sloppy: row.sloppy } : {}),
+    ...(row.module !== undefined && row.module !== null ? { module: row.module } : {}),
   };
 }

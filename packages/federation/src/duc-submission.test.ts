@@ -289,6 +289,60 @@ describe("the receiver's checks, in order (#1287)", () => {
     expect(r?.refused?.reason).toContain("module");
   });
 
+  it("5 closure: a definition naming its module reads the names the module provides, and runs in it (#2306)", async () => {
+    // A root's own graph, lifted from its typed source, is not its statement's graph, so no record
+    // lists it: `function diffChars(…) { return exports.characterDiff.diff(…) }` in diff's CommonJS.
+    const write = liftAtom("exports.k = 41;");
+    const writeSpec = { ...contract("k", [], "unknown"), inputs: [], outputs: [] } as SpecYak;
+    const statement = implementation(writeSpec, write);
+    const fn = liftAtom("export function f(x: number): number { return exports.k + x; }");
+    const fnSpec = contract("f", ["number"], "number");
+    const record = {
+      id: "pkg@1.0.0/lib/m.js",
+      statements: [
+        {
+          specHash: statement.specHash,
+          identity: statement.identity,
+          kind: "statement" as const,
+          declares: [],
+          effect: "some" as const,
+        },
+      ],
+    };
+    const evidence = [{ inputs: [1], output: 42 }];
+    // Alone, or naming no module: its `exports` is a hole.
+    const alone = await checkSharedSubmission(
+      [statement, implementation(fnSpec, fn, evidence)],
+      emptyStore,
+      { modules: [record] },
+    );
+    expect(alone.implementations[1]?.refused?.check).toBe("closure");
+    expect(alone.implementations[1]?.refused?.reason).toContain("exports");
+    // Naming its module, with the record: closed, and its evidence runs where `exports.k` is 41.
+    const named = await checkSharedSubmission(
+      [statement, implementation(fnSpec, fn, evidence, { module: record.id })],
+      emptyStore,
+      { modules: [record] },
+    );
+    expect(named.implementations[1]?.refused).toBeUndefined();
+    expect(named.implementations[1]?.level).toBe("conforming");
+    // A module named without its record in the submission provides nothing.
+    const absent = await checkSharedSubmission(
+      [statement, implementation(fnSpec, fn, evidence, { module: "pkg@1.0.0/lib/other.js" })],
+      emptyStore,
+      { modules: [record] },
+    );
+    expect(absent.implementations[1]?.refused?.check).toBe("closure");
+    // Nor does a module provide a name it does not have.
+    const other = liftAtom("export function g(x: number): number { return elsewhere + x; }");
+    const unprovided = await checkSharedSubmission(
+      [statement, implementation(fnSpec, other, [], { module: record.id })],
+      emptyStore,
+      { modules: [record] },
+    );
+    expect(unprovided.implementations[1]?.refused?.reason).toContain("elsewhere");
+  });
+
   it("5 closure: a leaf function (`__yk*`, leaves.ts) is not a hole (#1652)", async () => {
     // A raised C atom calls the runtime's leaves by their reserved names; every target has them.
     const leaf = liftAtom(

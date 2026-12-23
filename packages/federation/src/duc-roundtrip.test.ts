@@ -145,6 +145,55 @@ describe("DUC implementations over the wire (#1291)", () => {
     ).toBeUndefined();
   });
 
+  it("a definition's module claim is kept, served and mirrored, and the mirror closes it the same way (#2306)", async () => {
+    // The steward's ruling 3 (#1667, 17:45 UTC 12-23): the claim travels with the graph, so a
+    // receiver that pulls it recomputes check 5 on the same record.
+    const write = implementation(
+      { ...contract("k", [], "unknown"), inputs: [], outputs: [] } as SpecYak,
+      liftAtom("exports.k = 41;"),
+      [],
+    );
+    const record = {
+      id: "pkg@1.0.0/lib/m.js",
+      statements: [
+        {
+          specHash: write.specHash,
+          identity: write.identity,
+          kind: "statement" as const,
+          declares: [],
+          effect: "some" as const,
+        },
+      ],
+    } as ModuleRecord;
+    const fnSpec = contract("f", ["number"], "number");
+    const fn = liftAtom("export function f(x: number): number { return exports.k + x; }");
+    const claimed = implementation(fnSpec, fn, [{ inputs: [1], output: 42 }], {
+      module: record.id,
+    });
+    const verdict = await receiveDucSubmission(source, [write, claimed], [record]);
+    expect(verdict.implementations.map((v) => v.refused)).toEqual([undefined, undefined]);
+    expect((await source.getDucImplementation(specHash(fnSpec), claimed.root))?.module).toBe(
+      record.id,
+    );
+    const report = await mirrorDuc(createDucClient(served.url), target);
+    expect(report.refused).toEqual([]);
+    expect((await target.getDucImplementation(specHash(fnSpec), claimed.root))?.module).toBe(
+      record.id,
+    );
+    // Without the claim the same graph does not close: the claim, not the record alone, closes it.
+    const bare = await openRegistry(":memory:", { embeddings });
+    try {
+      const v = await receiveDucSubmission(
+        bare,
+        [write, { ...claimed, module: undefined }],
+        [record],
+      );
+      expect(v.implementations[1]?.refused?.check).toBe("closure");
+    } finally {
+      await bare.close();
+    }
+  });
+
   it("listed in pages and mirrored from the listing, not contract by contract (#1862)", async () => {
     await receiveDucSubmission(source, [inc, twice]);
     // The listing: by contract then root, a page at a time, the cursor the last one's spec:root.

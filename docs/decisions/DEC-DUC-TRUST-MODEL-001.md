@@ -171,6 +171,29 @@ like links, and holds:
 How the receiver uses it:
 - **Check 5.** A name the module declares, its `exports` and `module`, and a `require` of a
   module in the submission or of one the platform provides, are not holes.
+- **A definition that names its module (#2306).** A root's or a callee's own graph is lifted from
+  its typed source, so it is not its statement's graph and no record lists it. An implementation
+  may carry `module`, the id of the record it is a top-level definition of (the sender reads it
+  from the catalog's file for the graph root). With that record in the submission, the graph is
+  checked as the module's statements are, for check 5 and check 8: it reads only the names the
+  module provides, and its evidence runs in the module's context. Without the record, a named
+  module provides nothing.
+  - **What the claim asserts:** the names the graph reads free resolve in this record, so it is
+    closed and runs as the module's statements run. **What it does not assert:** that the graph is
+    one of that module's statements, or that the module is where the graph came from. A record
+    lists its statements; it says nothing of a graph that names it.
+  - **The claim travels with the graph** (the steward's ruling 3, #1667, 17:45 UTC 12-23): a
+    receiver that accepts a graph under a claim keeps it (`duc_module_claims`, schema 36) and serves
+    it with the implementation, so a mirror that pulls the graph runs check 5 on the same claim. A
+    graph held with a free `exports` and no recorded provider would be accepted at one receiver and
+    unclosable at every other, which breaks "a receiver recomputes". Measured on the starter pack's commons registry (`build-seed.mjs
+  --commons`), flushed into a local receiver: before, 584 of 609 graphs were accepted and 92 of
+  the 104 admitted roots, with 17 refused for a free `exports` (12 catalog roots, 5 callees) and 7
+  waiting on them; after, 605 of 609 and 104 of 104. A file function (DEC-SHAVE-FILE-FUNCTIONS-001)
+  has no catalog row, but it is its statement's graph under another contract, so it names the
+  module whose statement has its identity. Still out: a statement calling `Function` (refused at
+  check 4, rightly), and three graphs linking to two shaved atoms the push does not offer
+  (DEC-SERVE-SHAREABLE-001), which wait.
 - **Platform modules.** The base set lists the platform's modules with their labels (`NODE`
   version 2: `fs` grants `io`, `crypto` is nondeterministic, …). Check 6 holds those labels
   against the contract's effects.

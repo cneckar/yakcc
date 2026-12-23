@@ -141,6 +141,15 @@ export interface SharedImplementation {
    * adds a refusal, so it is taken from any sender.
    */
   readonly sloppy?: string;
+  /**
+   * The id of the module record this graph is a top-level definition of, when no record lists it as
+   * a statement: a root's or a callee's own graph, lifted from its typed source, is not its
+   * statement's graph (#2306). With that record in the submission, the graph is checked and run as
+   * the module's statements are: it reads the names the module provides (its `exports`, `module`,
+   * declared and imported names, and `require` where the record resolves every specifier), and
+   * nothing else.
+   */
+  readonly module?: string;
 }
 
 /** What the receiving store already holds. */
@@ -930,8 +939,18 @@ export async function checkSharedSubmission(
   // A raised unit's record is not a JavaScript module: its statics serve the `c` replay
   // (DEC-DUC-C-UNIT-RECORD-001), and the module checks do not apply to it.
   const unitOf = new Map<string, ModuleRecord>();
-  for (const m of options.modules ?? [])
+  // A JavaScript module's record by its id, for a graph that names the module it is a definition
+  // of (#2306).
+  const moduleById = new Map<string, ModuleRecord>();
+  for (const m of options.modules ?? []) {
     for (const st of m.statements) (m.kind === "c-unit" ? unitOf : moduleOf).set(keyOf(st), m);
+    if (m.kind !== "c-unit") moduleById.set(m.id, m);
+  }
+  // The record whose names an implementation reads: the one listing it as a statement, else the one
+  // it names as its module.
+  const recordOf = (impl: SharedImplementation): ModuleRecord | undefined =>
+    moduleOf.get(keyOf(impl)) ??
+    (impl.module !== undefined ? moduleById.get(impl.module) : undefined);
   const admitted = [...graphs.keys()];
   const baseOf = (i: number): BaseSet | undefined => {
     const want = batch[i]?.baseSet;
@@ -955,8 +974,9 @@ export async function checkSharedSubmission(
       base,
     );
     const own = report.atoms.find((a) => a.identity === impl.identity && a.spec === impl.specHash);
-    // A name the implementation's module provides is not a hole (#1290).
-    const record = moduleOf.get(keyOf(impl));
+    // A name the implementation's module provides is not a hole (#1290), whether it is one of the
+    // module's statements or a definition that names the module (#2306).
+    const record = recordOf(impl);
     const graph = graphs.get(i) as DucGraph;
     // A module statement's `module` and `exports` are its own, as the emitter reads them
     // (emit-root's MODULE_OWN, #1290), whether or not a record lists the statement: a package's
@@ -1014,8 +1034,8 @@ export async function checkSharedSubmission(
       continue;
     }
     // Check 8: the submitter's evidence, run on the receiver's own lowering. A module's statement
-    // runs in its module's context.
-    const record = moduleOf.get(keyOf(impl));
+    // runs in its module's context, and so does a definition that names its module (#2306).
+    const record = recordOf(impl);
     const moduleState = record !== undefined ? runModule(record.id) : undefined;
     if (moduleState !== undefined && "unrunnable" in moduleState && impl.evidence.length > 0) {
       verdicts.push({

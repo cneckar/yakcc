@@ -289,3 +289,56 @@ describe("a function that ends with an if whose arm is empty, written with `retu
     expect(code).toMatch(/\{\s*\} else \{/);
   });
 });
+
+describe("a write through a copy of a name, written to the name (#2348)", () => {
+  it("writes `o.p = v;` where nothing reads `o` after the write", () => {
+    const code = inlined("function f(o, v) { o.p = v; o.q += 1; return 0; }");
+    expect(code).not.toMatch(/\$\s*=\s*\$v0;/);
+    expect(code).toContain("$v0.p = $v1;");
+    expect(code).toContain("$v0.q = ");
+  });
+  it("reads the name for the copy after it", () => {
+    const code = inlined("function f(o, v) { o.p = v; return o; }");
+    expect(code).toContain("$v0.p = $v1;");
+    expect(code).not.toMatch(/\$\s*=\s*\$v0;/);
+  });
+  it("writes `this.p = v;` in a method, and drops the copy of `this` nothing reads", () => {
+    const code = inlined("class C { m(v) { this.p = v; this.q = 2; return 1; } }");
+    expect(code).toContain("this.p = $n1_v0;");
+    expect(code).toContain("this.q = 2;");
+    expect(code).not.toContain("= this;");
+  });
+  it("writes a write in a loop to the name the loop carries", () => {
+    const code = inlined("function f(o, xs) { for (const x of xs) { o.n = x; } return o.n; }");
+    expect(code).not.toMatch(/let \$v\d+\$ = \$v8;/);
+    expect(code).toMatch(/\$v0\.n = \$v\d+;/);
+    expect(code).not.toMatch(/let \$v\d+ = \$v0;/);
+  });
+  it("writes a counted loop as a for", () => {
+    const code = inlined(
+      "function f(W, n) { for (let k = 0; k < n; k++) { W[k] = k; } return W; }",
+    );
+    expect(code).toContain("for (let $v8 = 0; $v8 < $v1; $v8++) {");
+    expect(code).toContain("$v0[$v8] = $v8;");
+  });
+  it("keeps a counted loop with a continue a while", () => {
+    const code = inlined(
+      "function f(W, n) { for (let k = 0; k < n; k++) { if (W[k]) continue; W[k] = 1; } return W; }",
+    );
+    expect(code).not.toContain("for (let");
+  });
+  it("drops a value nothing reads, and writes an unread call as a statement", () => {
+    const code = inlined(
+      "function f(p, b) { p.set(b); for (let k = 0; k < b; k++) { p[k] = k; } return p; }",
+    );
+    expect(code).not.toMatch(/const \$v\d+ = \$v0\.set/);
+    expect(code).toContain("$v0.set($v1);");
+  });
+  it("keeps `super(..)`'s value a name, which TypeScript types `void`", () => {
+    const code = inlined("class E extends Error { constructor(m, p) { super(m); this.p = p; } }");
+    expect(code).not.toMatch(/super\([^)]*\)\./);
+  });
+  it("keeps the copy where a function made earlier reads the name", () => {
+    inlined("function f(o, v) { const g = () => o.p; o.p = v; return g(); }");
+  });
+});
