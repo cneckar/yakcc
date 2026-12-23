@@ -418,7 +418,7 @@ function inlineRound(file: SourceFile): TextEdit[] {
 /** The emitted text with each single-use `$vN` written into its one use where that is exact. */
 export function inlineSingleUse(code: string): string {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
-  let text = code;
+  let text = writesThrough(project, code);
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
     const edits = inlineRound(file).sort((a, b) => b.pos - a.pos);
@@ -426,6 +426,171 @@ export function inlineSingleUse(code: string): string {
     for (const e of edits) text = text.slice(0, e.pos) + e.text + text.slice(e.end);
   }
   return earlyReturns(project, elseIfChains(project, text));
+}
+
+/** The function (or the file) a node is in, and whether an arrow is the nearest one. */
+function enclosingFunction(n: Node): Node {
+  for (let p = n.getParent(); p !== undefined; p = p.getParent())
+    if (isFunctionNode(p) || Node.isSourceFile(p)) return p;
+  return n.getSourceFile();
+}
+
+/** The `this` a node reads: that of the nearest function that is not an arrow (or the file). */
+function thisScope(n: Node): Node {
+  for (let p = n.getParent(); p !== undefined; p = p.getParent())
+    if (
+      (isFunctionNode(p) && !Node.isArrowFunction(p)) ||
+      Node.isClassDeclaration(p) ||
+      Node.isClassExpression(p) ||
+      Node.isSourceFile(p)
+    )
+      return p;
+  return n.getSourceFile();
+}
+
+/**
+ * A write through a reassignable copy of a name, written to the name (#2348):
+ * `let t$ = o; t$.p = v; const t = t$;` is `o.p = v;`, and `t` after it is `o`. The emitter writes
+ * a member write so, as it writes every write; the lift gives `o` after the write the written
+ * object either way, so the text lifts to the same graph where nothing reads `o` after the write
+ * but by `t`, the copy is read only there, the write is in no loop (where `o` would be carried),
+ * and nothing in the function declares another `o` (or, for `this`, no function between makes
+ * another `this`).
+ */
+function writesThrough(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const edits: TextEdit[] = [];
+    const done = new Set<Node>();
+    for (const list of statementLists(file))
+      for (let i = 0; i + 2 < list.length; i++) {
+        const [s0, s1, s2] = [list[i], list[i + 1], list[i + 2]] as [Node, Node, Node];
+        if (!Node.isVariableStatement(s0) || !Node.isVariableStatement(s2)) continue;
+        if (s0.getDeclarationKind() !== "let" || s2.getDeclarationKind() !== "const") continue;
+        const [d0, ...m0] = s0.getDeclarations();
+        const [d2, ...m2] = s2.getDeclarations();
+        if (d0 === undefined || d2 === undefined || m0.length > 0 || m2.length > 0) continue;
+        if (d0.getTypeNode() !== undefined || d2.getTypeNode() !== undefined) continue;
+        const base = d0.getInitializer();
+        const temp = d0.getNameNode();
+        const after = d2.getNameNode();
+        if (base === undefined || !Node.isIdentifier(temp) || !Node.isIdentifier(after)) continue;
+        if (!(Node.isIdentifier(base) || base.getKind() === ts.SyntaxKind.ThisKeyword)) continue;
+        if (d2.getInitializer()?.getText() !== temp.getText()) continue;
+        if (!Node.isExpressionStatement(s1)) continue;
+        const write = s1.getExpression();
+        if (!Node.isBinaryExpression(write)) continue;
+        const op = write.getOperatorToken().getKind();
+        if (op < ts.SyntaxKind.FirstAssignment || op > ts.SyntaxKind.LastAssignment) continue;
+        const target = write.getLeft();
+        if (!(Node.isPropertyAccessExpression(target) || Node.isElementAccessExpression(target)))
+          continue;
+        if (target.getExpression().getText() !== temp.getText()) continue;
+        const fn = enclosingFunction(s0);
+        if (done.has(fn)) continue;
+        // In no loop between the write and its function.
+        let looped = false;
+        for (
+          let p: Node | undefined = s0.getParent();
+          p !== undefined && p !== fn;
+          p = p.getParent()
+        )
+          if (
+            Node.isForStatement(p) ||
+            Node.isForOfStatement(p) ||
+            Node.isForInStatement(p) ||
+            Node.isWhileStatement(p) ||
+            Node.isDoStatement(p)
+          )
+            looped = true;
+        if (looped) continue;
+        const ids = fn.getDescendantsOfKind(ts.SyntaxKind.Identifier);
+        const named = (name: string) => ids.filter((x) => x.getText() === name);
+        // The copy is read only in the three statements.
+        if (named(temp.getText()).length !== 3) continue;
+        const end = s2.getEnd();
+        const afterUses = named(after.getText()).filter((x) => x !== after);
+        let ok: boolean;
+        let written = base.getText();
+        // A copy of a const that holds `this`, read nowhere after: the write is to `this`, which a
+        // write does not rebind, as it does not rebind the const's value the copy was made from.
+        const alias = Node.isIdentifier(base) ? thisAlias(base) : undefined;
+        if (alias !== undefined && afterUses.length === 0 && thisScope(alias) === thisScope(s0)) {
+          ok = true;
+          written = "this";
+        } else if (Node.isIdentifier(base)) {
+          const b = base.getText();
+          const own = new Set(base.getSymbol()?.getDeclarations() ?? []);
+          // Nothing reads the name after the write, and nothing in the function declares it again.
+          ok =
+            !named(b).some((x) => x.getStart() > s0.getStart() && x !== base) &&
+            !fn
+              .getDescendants()
+              .some(
+                (x) =>
+                  (Node.isVariableDeclaration(x) ||
+                    Node.isParameterDeclaration(x) ||
+                    Node.isFunctionDeclaration(x) ||
+                    Node.isClassDeclaration(x) ||
+                    Node.isBindingElement(x)) &&
+                  x.getNameNode()?.getText() === b &&
+                  !own.has(x),
+              ) &&
+            !named(after.getText()).some((x) => x.getStart() < s2.getStart());
+        } else {
+          const own = thisScope(s0);
+          ok =
+            !fn
+              .getDescendantsOfKind(ts.SyntaxKind.ThisKeyword)
+              .some((x) => x !== base && x.getStart() > s0.getStart() && thisScope(x) === own) &&
+            afterUses.every((x) => thisScope(x) === own);
+        }
+        if (!ok) continue;
+        done.add(fn);
+        const b = written;
+        edits.push({
+          pos: s0.getStart(),
+          end,
+          text: `${b}${s1.getText().slice(temp.getText().length)}`,
+        });
+        for (const x of afterUses)
+          if (x.getStart() > end) edits.push({ pos: x.getStart(), end: x.getEnd(), text: b });
+      }
+    // A `const X = this` nothing reads any longer.
+    if (edits.length === 0)
+      for (const d of file.getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration)) {
+        const st = d.getVariableStatement();
+        if (
+          st === undefined ||
+          st.getDeclarations().length !== 1 ||
+          thisAlias(d.getNameNode()) !== d
+        )
+          continue;
+        const name = d.getName();
+        const scope = enclosingFunction(st);
+        if (
+          scope.getDescendantsOfKind(ts.SyntaxKind.Identifier).filter((x) => x.getText() === name)
+            .length === 1
+        )
+          edits.push({ pos: st.getStartLinePos(), end: st.getEnd() + 1, text: "" });
+      }
+    if (edits.length === 0) break;
+    for (const e of edits.sort((a, c) => c.pos - a.pos))
+      text = text.slice(0, e.pos) + e.text + text.slice(e.end);
+  }
+  return text;
+}
+
+/** The `const X = this` a name is, if it is one. */
+function thisAlias(name: Node): Node | undefined {
+  const decls = name.getSymbol()?.getDeclarations() ?? [];
+  const [d, ...more] = decls;
+  if (d === undefined || more.length > 0 || !Node.isVariableDeclaration(d)) return undefined;
+  const list = d.getParent();
+  if (!Node.isVariableDeclarationList(list) || list.getDeclarationKind() !== "const")
+    return undefined;
+  return d.getInitializer()?.getKind() === ts.SyntaxKind.ThisKeyword ? d : undefined;
 }
 
 /** The names a block's own statements declare, or undefined for one that declares a pattern. */

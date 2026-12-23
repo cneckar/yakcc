@@ -289,3 +289,30 @@ describe("a function that ends with an if whose arm is empty, written with `retu
     expect(code).toMatch(/\{\s*\} else \{/);
   });
 });
+
+describe("a write through a copy of a name, written to the name (#2348)", () => {
+  it("writes `o.p = v;` where nothing reads `o` after the write", () => {
+    const code = inlined("function f(o, v) { o.p = v; o.q += 1; return 0; }");
+    expect(code).not.toMatch(/\$\s*=\s*\$v0;/);
+    expect(code).toContain("$v0.p = $v1;");
+    expect(code).toContain("$v0.q = ");
+  });
+  it("reads the name for the copy after it", () => {
+    const code = inlined("function f(o, v) { o.p = v; return o; }");
+    expect(code).toContain("$v0.p = $v1;");
+    expect(code).not.toMatch(/\$\s*=\s*\$v0;/);
+  });
+  it("writes `this.p = v;` in a method, and drops the copy of `this` nothing reads", () => {
+    const code = inlined("class C { m(v) { this.p = v; this.q = 2; return 1; } }");
+    expect(code).toContain("this.p = $n1_v0;");
+    expect(code).toContain("this.q = 2;");
+    expect(code).not.toContain("= this;");
+  });
+  it("keeps the copy in a loop, where the name is carried", () => {
+    const code = inlined("function f(o, xs) { for (const x of xs) { o.n = x; } return o.n; }");
+    expect(code).toMatch(/let \$v\d+\$ = \$v8;/);
+  });
+  it("keeps the copy where a function made earlier reads the name", () => {
+    inlined("function f(o, v) { const g = () => o.p; o.p = v; return g(); }");
+  });
+});
