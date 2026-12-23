@@ -28,6 +28,18 @@ describe("the stored form of a graph (#1279)", () => {
     expect(Buffer.from(packPlain(g)).equals(Buffer.from(packed.structure))).toBe(true);
   });
 
+  it("a value's source name comes back in its origin, and the structure stays without it (#2471)", () => {
+    const g = liftAtom("export function f(secretName: number): number { return secretName + 1; }");
+    const named = g.nodes.find((n) => n.kind === "param-source")?.origin?.name;
+    expect(named).toBe("secretName");
+    const packed = packGraph(g);
+    expect(unpackGraph(packed).nodes.find((n) => n.kind === "param-source")?.origin?.name).toBe(
+      "secretName",
+    );
+    const bare = unpackGraph({ ...packed, annotations: undefined });
+    expect(JSON.stringify(bare)).not.toContain("secretName");
+  });
+
   it("links and annotations come back when given", () => {
     const g = liftAtom("export function f(secretName: number) { return helper(secretName); }");
     const linked = linkReferences(g, (d) => (d.symbol === "helper" ? "spec-of-helper" : undefined));
