@@ -1064,6 +1064,45 @@ a value the `else` does not assign, and 1 a function's last statement with an `e
 after the empty arm. `?:` for an if that assigns is a different graph where its operands are
 operations (the lift hoists them out of the branch), as reported on #2348.
 
+**Values written where they are used (#2348).** Five changes to the inliner, each lifting to the
+same graph:
+
+- a value moves past a `let` of a literal (`null` and booleans included) or of an alias nothing
+  assigns, and before a method's callee or a member write's target on a name (`o.m(x)`, `o.p = x`),
+  which the lift reads as part of the call or the write; a condition is written bare
+  (`if (x < 0)`);
+- a member write through a copy of a name is written to the name (`o.p = v`), and in a loop that
+  carries the name, `W[k] = v`;
+- a value nothing reads goes where it is an alias or a literal and is written as a statement where
+  it is a call or `new`; a name that only holds another nothing assigns is written as that name;
+- a counted loop is written as a `for`, `for (let i = A; c; i++) { … }`, where nothing in it
+  continues the loop;
+- `super(..)`'s value stays a name, which TypeScript types `void`.
+
+All 43 packages were admitted again (`emit-check.mjs --only`, on the inliner as frozen): 142 roots
+of 554, as before, and every unit root among them. 87 of the 104 roots' bytes change, and their
+locks are re-recorded; `build-seed.mjs --check-locks` on today's main with this change passes for
+all 104. No root was added or dropped. Three roots' `any` count in the body falls: `pretty-ms`'s
+`prettyMilliseconds` (26 to 25) and `path-to-regexp`'s `parse` (34 to 32) and `compile` (58 to
+56).
+
+| Bar | Early returns | Inliner | Bar |
+|---|---:|---:|---:|
+| Surface: the declared signature written | 37 | 37 | 104 |
+| `$` parameters | 5 of 1,162 | 5 of 1,162 | the source's own (5) |
+| `$` locals | 8,465 of 10,542 | 6,500 of 8,577 | 10% per file |
+| Files over 10% `$` locals | 103 | 98 | 0 |
+| Empty blocks | 109 | 109 | 0 |
+| `(0 as any, …)` | 40 | 40 | 0 |
+| Files with a module-replay wrapper | 29 | 29 | 0 |
+| `require(` in a pure root's file | 0 | 0 | 0 |
+| Size: emitted lines, median ratio | 20,412, 2.42 | 18,743, 2.17 | 1.5 |
+
+1,965 fewer `$` locals, all of them values now written where they are read. **The `$`-locals and
+size bars are still missed**: 98 files keep more than 10% of their locals as `$` names, and the
+median file is 2.17 times its source. The 29 wrappers are the next change (CommonJS exports written
+as bindings, DEC-EMIT-EXPORTS-AS-BINDINGS-001).
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
