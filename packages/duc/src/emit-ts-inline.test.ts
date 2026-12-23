@@ -214,6 +214,23 @@ describe("single-use values written where they are used (#2348)", () => {
     }
   });
 
+  it("writes a table, an object or array of literals, where it is used, past other statements", () => {
+    const source =
+      'export function f(b) { var m = [{ base: "A", letters: "xy" }, { base: "B", letters: "z" }]; b.push(1); var d = {}; for (var i = 0; i < m.length; i++) { d[m[i].letters] = m[i].base; } return d; }';
+    const code = inlined(source);
+    expect(code).toContain('[{ "base": "A", "letters": "xy" }, { "base": "B", "letters": "z" }]');
+    expect(run(code, [[]])).toEqual(runSource(source, [[]]));
+  });
+
+  it("does not write a table into a loop, which would make it each pass, nor where it is read twice", () => {
+    expect(inlined("function f(b) { const x = { a: 1 }; for (const y of b) y.push(x); }")).toMatch(
+      /const \$v\d+ = \{ "a": 1 \};/,
+    );
+    expect(inlined("function f(b) { const x = { a: 1 }; b.push(x); return x; }")).toMatch(
+      /const \$v\d+ = \{ "a": 1 \};/,
+    );
+  });
+
   it("keeps `(0, ..)` for a function called and read, or assigned to a name", () => {
     expect(inlined("function f(b) { const a = (0, () => 1); return [a(), a]; }")).toContain("(0, ");
     expect(
