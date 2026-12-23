@@ -21,7 +21,6 @@ const load = (): TsMorph => {
 
 /** Stands for ts-morph's export `key`: reads, calls and `new` go to the real one. */
 function lazy<K extends keyof TsMorph>(key: K): TsMorph[K] {
-  const target = load as unknown as object;
   const it = (): object => load()[key] as unknown as object;
   return new Proxy(function stand() {}, {
     get: (_t, p) => Reflect.get(it(), p),
@@ -35,7 +34,6 @@ function lazy<K extends keyof TsMorph>(key: K): TsMorph[K] {
     apply: (_t, self, args) => Reflect.apply(it() as (...a: unknown[]) => unknown, self, args),
     construct: (_t, args) => Reflect.construct(it() as new (...a: unknown[]) => object, args),
   }) as unknown as TsMorph[K];
-  void target;
 }
 
 export const Node = lazy("Node");
