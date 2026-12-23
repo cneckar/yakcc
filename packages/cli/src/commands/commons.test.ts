@@ -234,6 +234,25 @@ describe("feedLine (#2306)", () => {
     expect(line).toContain("; 300 s spent on submissions not answered");
   });
 
+  it("says graphs per batch, seconds per graph and the answer time by batch size (12-23 10:40)", () => {
+    const line = feedLine(
+      {
+        ...base,
+        failedBatches: 0,
+        answered: {
+          batches: 12,
+          ms: 120_000,
+          graphs: 60,
+          bySize: { "1": { batches: 4, ms: 8_000 }, "5-16": { batches: 8, ms: 112_000 } },
+        },
+      },
+      "https://commons.example",
+    );
+    expect(line).toContain(
+      "; 12 batches answered, 10.0 s each on average (5.0 graphs per batch, 2.0 s per graph; answer time by graphs in the batch, 1: 4 × 2.0 s, 5-16: 8 × 14.0 s)",
+    );
+  });
+
   it("names none of them when nothing was left", () => {
     const line = feedLine({ ...base, failedBatches: 0 }, "https://commons.example");
     expect(line).not.toMatch(/not answered|not started|answered,|spent on/);

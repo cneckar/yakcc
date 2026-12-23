@@ -187,13 +187,27 @@ jobs:
         env:
           NODE_OPTIONS: "--max-old-space-size=12288"
           YAKCC_COMMONS_PUSH_MINUTES: "0"
+        # The C libraries (zlib, llhttp) are shaved into a registry of their own and flushed after
+        # every TypeScript package, with what is left of the 40 minutes (the steward, #2306 12-23
+        # 10:40): C shaving is deferred by the plan, and on 12-23 their large graphs' timeouts held
+        # the TypeScript packages' batches to one graph each.
         run: |
-          rm -f bootstrap/commons.registry.sqlite bootstrap/commons.registry.sqlite-wal bootstrap/commons.registry.sqlite-shm
-          node scripts/commons-shave.mjs --into commons --registry bootstrap/commons.registry.sqlite --summary "$GITHUB_STEP_SUMMARY"
+          rm -f bootstrap/commons.registry.sqlite* bootstrap/commons-c.registry.sqlite*
+          node scripts/commons-shave.mjs --into commons --registry bootstrap/commons.registry.sqlite \
+            --c-registry bootstrap/commons-c.registry.sqlite --summary "$GITHUB_STEP_SUMMARY"
           node packages/cli/dist/bin.js commons status --registry bootstrap/commons.registry.sqlite
+          start=$(date +%s)
           YAKCC_COMMONS_PUSH_MINUTES=40 node packages/cli/dist/bin.js commons flush --registry bootstrap/commons.registry.sqlite \
             || echo "::warning::the commons registry's flush did not finish; see this step's log"
-          rm -f bootstrap/commons.registry.sqlite bootstrap/commons.registry.sqlite-wal bootstrap/commons.registry.sqlite-shm
+          left=$(( 40 - ($(date +%s) - start) / 60 ))
+          if [ -f bootstrap/commons-c.registry.sqlite ] && [ "$left" -ge 1 ]; then
+            echo "The C libraries, in the ${left} minutes left:"
+            YAKCC_COMMONS_PUSH_MINUTES=$left node packages/cli/dist/bin.js commons flush --registry bootstrap/commons-c.registry.sqlite \
+              || echo "::warning::the C libraries' flush did not finish; see this step's log"
+          else
+            echo "The C libraries: no time left in the 40 minutes; they stay unsent tonight."
+          fi
+          rm -f bootstrap/commons.registry.sqlite* bootstrap/commons-c.registry.sqlite*
 
       # yakcc's own seed registry is not flushed to the commons (the steward, #2306 12-22 09:55):
       # 18,452 of the 22,900 graphs queued on 12-22 were yakcc's own shaved source, 118 of that

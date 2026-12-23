@@ -76,6 +76,14 @@ const TIMEOUTS_IN_A_ROW = 16;
  * before its proxy gives up on one. The proxy waits about 100 s.
  */
 const BATCH_TARGET_MS = 30_000;
+/**
+ * The cap a timeout set comes back (the steward, #2306 12-23 10:40): after this many batches in a
+ * row each answered in under `FAST_MS`, it doubles, up to one below the size that last timed out
+ * (or was too large). (2026-12-23: four timeouts early in the commons' packages' push held every
+ * later batch to one graph, 150 graphs in 150 batches of 13.6 s, for the rest of its 40 minutes.)
+ */
+const FAST_IN_A_ROW = 8;
+const FAST_MS = 10_000;
 /** The client gives up on a submission not answered in this long, as on a proxy's timeout. */
 const SUBMIT_TIMEOUT_MS = 150_000;
 /** At most this many are sent in one command. */
@@ -108,8 +116,17 @@ export interface DucPushReport {
    * 2026-12-22's "290 batches not answered (504)" was six timeouts and an hour run out).
    */
   readonly notStarted?: number;
-  /** Batches the commons answered, and the milliseconds they took altogether: its rate. */
-  readonly answered?: { readonly batches: number; readonly ms: number };
+  /**
+   * Batches the commons answered, and the milliseconds they took altogether: its rate. `graphs` is
+   * the implementations in them, and `bySize` the same by how many each held (1, 2-4, 5-16, 17+):
+   * the receiver's answer time by batch size (#2306, the steward 12-23 10:40).
+   */
+  readonly answered?: {
+    readonly batches: number;
+    readonly ms: number;
+    readonly graphs?: number;
+    readonly bySize?: Readonly<Record<string, { readonly batches: number; readonly ms: number }>>;
+  };
   /** Milliseconds spent on submissions not answered: timeouts, and waits before asking again. */
   readonly waitedMs?: number;
   readonly error?: string;
@@ -220,8 +237,9 @@ export async function pushDuc(
   }
 
   // What is linked to first, each cycle of links together (Tarjan's strongly connected components,
-  // which come out in that order).
-  const order = linkOrder(items, bySpec);
+  // which come out in that order); among those free to go, the smallest first (#2306, the steward
+  // 12-23 10:40), so a large graph that times out costs only itself, at the end.
+  const order = smallestFirst(linkOrder(items, bySpec), bySpec);
   // Each batch keeps its components apart, so one the commons cannot take in time can be split.
   type Batch = { parts: Item[][]; modules: typeof modules };
   const batches: Batch[] = [];
@@ -274,6 +292,11 @@ export async function pushDuc(
   let notStarted = 0;
   let answeredBatches = 0;
   let answeredMs = 0;
+  let answeredGraphs = 0;
+  const bySize: Record<string, { batches: number; ms: number }> = {};
+  // Fast answers in a row, and the size of the batch that last timed out (see FAST_IN_A_ROW).
+  let fastInARow = 0;
+  let lastTimedOut = { items: Number.POSITIVE_INFINITY, bytes: Number.POSITIVE_INFINITY };
   let waitedMs = 0;
   const pending = [...batches];
   const clock = options.now ?? Date.now;
@@ -293,6 +316,32 @@ export async function pushDuc(
       { parts: parts.slice(first.length), modules: mods.filter((m) => !withFirst.includes(m)) },
     ];
   };
+  // The first components up to a size (at least one), and the rest, each with its module records.
+  const cut = (
+    parts: Item[][],
+    mods: Batch["modules"],
+    most: number,
+    mostBytes: number,
+  ): Batch[] => {
+    let n = 0;
+    let k = 0;
+    let size = 0;
+    for (; k < parts.length; k++) {
+      const c = parts[k] as Item[];
+      const b = bytesOf(c);
+      if (k > 0 && (n + c.length > most || size + b > mostBytes)) break;
+      n += c.length;
+      size += b;
+    }
+    if (k >= parts.length) return halves(parts, mods);
+    const first = parts.slice(0, k);
+    const firstKeys = keysOf(first);
+    const withFirst = mods.filter((m) => m.keys.some((key) => firstKeys.has(key)));
+    return [
+      { parts: first, modules: withFirst },
+      { parts: parts.slice(k), modules: mods.filter((m) => !withFirst.includes(m)) },
+    ];
+  };
   for (let whole = pending.shift(); whole !== undefined; whole = pending.shift()) {
     if (options.deadline !== undefined && clock() >= options.deadline) {
       notStarted = pending.length + 1;
@@ -306,7 +355,8 @@ export async function pushDuc(
     if (items.length === 0 && whole.modules.length === 0) continue;
     const bytes = bytesOf(items);
     if ((items.length > cap || bytes > Math.min(byteCap, byteAim)) && parts.length > 1) {
-      pending.unshift(...halves(parts, whole.modules));
+      // Cut to the size, not in half, so a cap that came back is sent at (#2306, 12-23).
+      pending.unshift(...cut(parts, whole.modules, cap, Math.min(byteCap, byteAim)));
       continue;
     }
     const b = { items, modules: whole.modules };
@@ -340,7 +390,9 @@ export async function pushDuc(
     // component alone that is still too large is recorded refused for its size, and not offered
     // again (#2306: offered every night, and three in a row stopped the push as a commons not there).
     if (verdict === undefined && tooLarge) {
+      fastInARow = 0;
       if (parts.length > 1) {
+        lastTimedOut = { items: items.length, bytes };
         cap = Math.min(cap, Math.max(1, Math.floor(items.length / 2)));
         byteCap = Math.min(byteCap, Math.max(1, Math.floor(bytes / 2)));
         pending.unshift(...halves(parts, b.modules));
@@ -370,7 +422,9 @@ export async function pushDuc(
         failedBatches += pending.length + 1;
         break;
       }
+      fastInARow = 0;
       if (parts.length > 1) {
+        lastTimedOut = { items: items.length, bytes };
         cap = Math.min(cap, Math.max(1, Math.floor(items.length / 2)));
         byteCap = Math.min(byteCap, Math.max(1, Math.floor(bytes / 2)));
         pending.unshift(...halves(parts, b.modules));
@@ -403,6 +457,22 @@ export async function pushDuc(
     const took = clock() - started;
     answeredBatches++;
     answeredMs += took;
+    answeredGraphs += items.length;
+    const bucket = sizeBucket(items.length);
+    bySize[bucket] = {
+      batches: (bySize[bucket]?.batches ?? 0) + 1,
+      ms: (bySize[bucket]?.ms ?? 0) + took,
+    };
+    // The cap comes back after a run of fast answers, never to the size that last timed out.
+    fastInARow = took < FAST_MS ? fastInARow + 1 : 0;
+    if (
+      fastInARow >= FAST_IN_A_ROW &&
+      (cap !== Number.POSITIVE_INFINITY || byteCap !== Number.POSITIVE_INFINITY)
+    ) {
+      cap = Math.max(1, Math.min(cap * 2, lastTimedOut.items - 1));
+      byteCap = Math.max(1, Math.min(byteCap * 2, lastTimedOut.bytes - 1));
+      fastInARow = 0;
+    }
     // Slower than the aim: the next is cut to what would have taken the aim. Faster: it may be up to
     // twice this one (a small batch's time is mostly the round trip, not the commons' checks).
     if (items.length > 0)
@@ -448,10 +518,101 @@ export async function pushDuc(
     failedBatches,
     ...(timeouts > 0 ? { timeouts } : {}),
     ...(notStarted > 0 ? { notStarted } : {}),
-    ...(answeredBatches > 0 ? { answered: { batches: answeredBatches, ms: answeredMs } } : {}),
+    ...(answeredBatches > 0
+      ? { answered: { batches: answeredBatches, ms: answeredMs, graphs: answeredGraphs, bySize } }
+      : {}),
     ...(waitedMs > 0 ? { waitedMs } : {}),
     ...(error !== undefined ? { error } : {}),
   };
+}
+
+/** What ordering a component needs of an item: its key, its size, and the contracts it links to. */
+export interface ComponentItem {
+  readonly key: string;
+  readonly bytes: number;
+  readonly links: readonly string[];
+}
+
+/** The bucket of a batch of `n` implementations, for the answer time by batch size. */
+export function sizeBucket(n: number): string {
+  return n <= 1 ? "1" : n <= 4 ? "2-4" : n <= 16 ? "5-16" : "17+";
+}
+
+/**
+ * Components in an order that still sends each after what it links to, taking among those free to
+ * go the one with the fewest bytes (ties in link order). Kahn's algorithm over the components.
+ */
+export function smallestFirst<T extends ComponentItem>(
+  order: readonly (readonly T[])[],
+  bySpec: ReadonlyMap<string, readonly string[]>,
+): T[][] {
+  const componentOf = new Map<string, number>();
+  order.forEach((c, n) => {
+    for (const i of c) componentOf.set(i.key, n);
+  });
+  const bytes = order.map((c) => c.reduce((n, i) => n + i.bytes, 0));
+  const needs = order.map(() => 0);
+  const neededBy: number[][] = order.map(() => []);
+  order.forEach((c, n) => {
+    const on = new Set<number>();
+    for (const i of c)
+      for (const spec of i.links)
+        for (const key of bySpec.get(spec) ?? []) {
+          const m = componentOf.get(key);
+          if (m !== undefined && m !== n) on.add(m);
+        }
+    needs[n] = on.size;
+    for (const m of on) (neededBy[m] as number[]).push(n);
+  });
+  // A binary heap of the components free to go, by bytes, then by link order.
+  const heap: number[] = [];
+  const less = (a: number, b: number) =>
+    (bytes[a] as number) < (bytes[b] as number) || (bytes[a] === bytes[b] && a < b);
+  const swap = (i: number, j: number) => {
+    const t = heap[i] as number;
+    heap[i] = heap[j] as number;
+    heap[j] = t;
+  };
+  const push = (n: number) => {
+    heap.push(n);
+    for (let i = heap.length - 1; i > 0; ) {
+      const up = (i - 1) >> 1;
+      if (!less(heap[i] as number, heap[up] as number)) break;
+      swap(i, up);
+      i = up;
+    }
+  };
+  const pop = (): number => {
+    const top = heap[0] as number;
+    const last = heap.pop() as number;
+    if (heap.length > 0) {
+      heap[0] = last;
+      for (let i = 0; ; ) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < heap.length && less(heap[l] as number, heap[m] as number)) m = l;
+        if (r < heap.length && less(heap[r] as number, heap[m] as number)) m = r;
+        if (m === i) break;
+        swap(i, m);
+        i = m;
+      }
+    }
+    return top;
+  };
+  needs.forEach((k, n) => {
+    if (k === 0) push(n);
+  });
+  const out: T[][] = [];
+  while (heap.length > 0) {
+    const n = pop();
+    out.push([...(order[n] as readonly T[])]);
+    for (const m of neededBy[n] as number[]) {
+      needs[m] = (needs[m] as number) - 1;
+      if (needs[m] === 0) push(m);
+    }
+  }
+  return out;
 }
 
 /** The items in link order: each strongly connected component after the ones it links to. */
