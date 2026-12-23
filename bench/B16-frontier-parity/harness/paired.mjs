@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // node harness/paired.mjs results/<runA> results/<runB>: B16 pass, A − B paired by task#seed, bootstrap over tasks; per task; national IDs; fetches (#2347).
 import { readFileSync } from "node:fs";
+import { mulberry32 } from "../../../scripts/rng.cjs";
 const load = (d) => readFileSync(`${d}/rows.jsonl`, "utf8").trim().split("\n").map(JSON.parse);
 const [A, B] = process.argv.slice(2).map(load);
 const key = (x) => `${x.task}#${x.seed}`;
@@ -13,7 +14,7 @@ const per = Object.fromEntries(tasks.map((t) => {
     fetchA: p.filter(([a]) => a.fetched?.length).length, fetchB: p.filter(([, b]) => b.fetched?.length).length }];
 }));
 const diff = (ts) => { let s = 0, n = 0; for (const t of ts) { s += per[t].a - per[t].b; n += per[t].n; } return s / n; };
-let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+const rnd = mulberry32(7);
 const bs = []; for (let i = 0; i < 10000; i++) bs.push(diff(tasks.map(() => tasks[Math.floor(rnd() * tasks.length)])));
 bs.sort((x, y) => x - y);
 const ids = ["bulgarian-egn-valid", "czech-birth-number-valid-brief"];

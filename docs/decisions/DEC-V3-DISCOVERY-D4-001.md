@@ -406,9 +406,12 @@ Against revision 9 without the glue lines, on the same build (main with the card
 | | revision 10 − without the glue lines | interval |
 |---|---|---|
 | B18 S3, 3 runs each, paired by task | +0.078 (0.68 against 0.60) | [+0.02, +0.13] |
-| B18 small-task cost, paired by task, seed and run | 0.90× | [0.82, 1.01] |
+| B18 small-task cost, paired by task, seed and run | 0.90× | [0.82, 1.00] |
 | B16 pass, 10 hard tasks × 15 seeds, paired by task and seed | −0.020 (135 against 138 of 150) | [−0.067, +0.013] |
 | B16 national IDs (bulgarian-egn, czech-birth-number) | 21 against 20 of 30 | |
+
+(Intervals recomputed on 12-23 with the benchmarks' shared generator, `scripts/rng.cjs`: the
+scripts' earlier generator was not uniform. Only the small-task cost's upper end moved, from 1.01.)
 
 It passes both by the paired rule (the steward's 14:35 test), so it is revision 10. It is the first
 rules change on #2347 whose S3 gain is outside the noise, from separating what a line asked for rather
