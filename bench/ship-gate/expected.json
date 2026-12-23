@@ -52,6 +52,7 @@
     "roots-member-export": "pass",
     "emit-literal-member": "pass",
     "roots-declared-types": "pass",
+    "roots-source-names": "pass",
     "roots-comma-exports": "pass",
     "emit-iife-params": "pass",
     "emit-umd-rollup": "pass",

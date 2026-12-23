@@ -30,6 +30,7 @@ Defined in `packages/contracts/src/spec-yak.ts`.
 | `preconditions`, `postconditions`, `invariants` | Statements about behavior. |
 | `effects` | What the atom may do beyond computing its result (for example `network:api.example.com`, `nondeterministic`). An empty list means pure. `yakcc shave` derives them from the graph: the capabilities its platform names grant on the smallest base set it closes on, and `nondeterministic` when a result may depend on a nondeterministic one (#1770). |
 | `level` | `L0` to `L3`, the verification level claimed. See [VERIFICATION.md](VERIFICATION.md). |
+| `names` (optional) | The source's names for the implementation's values, from the emitter's name for each (`$v12`, `$n15_v1` inside closure `n15`) to the source's (`total`). `yakcc shave` fills it for a package's roots, and the TypeScript emit writes the names. It is covered by the spec hash and is never part of the graph's identity. Each name must be a plain ASCII identifier, or the contract is refused ([DEC-CONTRACT-SOURCE-NAMES-001](decisions/DEC-CONTRACT-SOURCE-NAMES-001.md)). |
 | optional | `behavior`, `guarantees`, `errorConditions`, `nonFunctional { purity, threadSafety, time, space }`, `propertyTests`, `theory`, `bounds`, `totality_witness`, `proof_kind`, `constant_time`. |
 
 ### The evidence (`ProofManifest`)

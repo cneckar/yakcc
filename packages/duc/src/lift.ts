@@ -103,7 +103,7 @@ interface MutableNode {
   closure?: DucGraph;
   readonly kind: DucNode["kind"];
   readonly diamond?: DucNode["diamond"];
-  readonly origin?: DucNode["origin"];
+  origin?: DucNode["origin"];
   readonly label?: string;
   readonly region?: string;
   readonly name?: string;
@@ -2155,6 +2155,17 @@ class Lifter {
     for (const v of outputs) this.producers.set(v, node);
     if (heap && outputs[0] !== undefined) this.env.set(HEAP, outputs[0]);
     return outputs;
+  }
+
+  /**
+   * The source's name for a value it declares (DEC-CONTRACT-SOURCE-NAMES-001): written on its
+   * producer's origin, a reader annotation outside identity, where that has none yet. The first
+   * declaration of a value names it (`const b = a;` leaves `a`'s value named `a`).
+   */
+  private nameValue(v: ValueId, name: string): void {
+    const p = this.producers.get(v);
+    if (p === undefined || p.origin?.name !== undefined) return;
+    p.origin = { ...(p.origin ?? { kind: "Declaration" }), name };
   }
 
   /** A literal's label, when `v` is a literal. */
@@ -5322,6 +5333,7 @@ class Lifter {
         this.env.set(name, cell as ValueId);
         return;
       }
+      this.nameValue(value, name);
       this.env.set(name, value);
       return;
     }

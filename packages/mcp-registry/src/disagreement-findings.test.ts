@@ -111,6 +111,15 @@ describe("findings from a near link's disagreements (#1693)", () => {
       const audit = await auditRoot(registry, { specHash: spec, graphRoot: root });
       expect(audit.hits.map((h) => h.finding.id)).toContain(filed[1]?.id);
     }
+    // The same graph stored under another contract too (a seed's, a shave's own): the audit of the
+    // root named by that contract still reports the finding against the first.
+    const other = await store(HALF, "clampAgain");
+    expect(other).toBe(half);
+    const again = await auditRoot(registry, {
+      specHash: specHash(contract("clampAgain")),
+      graphRoot: half,
+    });
+    expect(again.hits.map((h) => h.finding.id)).toContain(filed[1]?.id);
   });
 
   it("a disagreement no contract decides, or that is not an argument list, files nothing", async () => {

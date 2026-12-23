@@ -86,7 +86,7 @@ describe("declaredSignatures", () => {
     const names = namePackage(dir, [join(dir, "index.js")], "p@1.0.0");
     const sigs = declaredSignatures(dir, names);
     expect(sigs.get("index.js#prettyBytes")).toEqual(
-      sig([["number"], ["Options", true]], "string"),
+      sig([["number"], ["{ space?: boolean; }", true]], "string"),
     );
     expect(sigs.get("index.js#two")).toEqual(sig([["string"]], "string"));
   });
@@ -119,6 +119,50 @@ describe("declaredSignatures", () => {
     );
   });
 
+  it("writes a type the package declares as its structure, and TypeScript's own by name", () => {
+    const dir = pkg({
+      "index.js": [
+        "export function wall(t, tz, xs, by, cb) { return t; }",
+        "export function names(list) { return list; }",
+        "export function kept(a, b, c) { return a; }",
+        "",
+      ].join("\n"),
+      "index.d.ts": [
+        "interface IWallTime { year: number; readonly month: number; label?: string }",
+        "interface ITimeZone { getOffset(instant: number): number }",
+        "type Jitter = 'none' | 'full' | { kind: 'pct'; pct: number };",
+        "export declare function wall(t: IWallTime, tz: ITimeZone, xs: IWallTime[], by: Record<string, Jitter>, cb?: (d: Date) => void): IWallTime & { weekday: number };",
+        "export declare function names(list: readonly string[]): string[] | null;",
+        "declare class Token { value: string }",
+        "interface Tree { child?: Tree }",
+        "declare enum Mode { A, B }",
+        "export declare function kept(a: Token, b: Tree, c: Mode): Uint8Array;",
+        "",
+      ].join("\n"),
+    });
+    const names = namePackage(dir, [join(dir, "index.js")], "p@1.0.0");
+    const sigs = declaredSignatures(dir, names);
+    const wall = "{ year: number; readonly month: number; label?: string; }";
+    expect(sigs.get("index.js#wall")).toEqual(
+      sig(
+        [
+          [wall],
+          ["{ getOffset: (instant: number) => number; }"],
+          [`${wall}[]`],
+          ['Record<string, "none" | "full" | { kind: "pct"; pct: number; }>'],
+          ["(d: Date) => void", true],
+        ],
+        `${wall} & { weekday: number; }`,
+      ),
+    );
+    // TypeScript's own library is read: an array is an array, not `{}`.
+    expect(sigs.get("index.js#names")).toEqual(sig([["readonly string[]"]], "string[] | null"));
+    // A class or an enum (nominal) and a type that refers to itself keep their names.
+    expect(sigs.get("index.js#kept")).toEqual(
+      sig([["Token"], ["Tree"], ["Mode"]], "Uint8Array<ArrayBufferLike>"),
+    );
+  });
+
   it("leaves overloads, generics and undeclared files alone", () => {
     const dir = pkg({
       "index.js": "export function o(a) { return a; }\nexport function g(a) { return a; }\n",
@@ -146,5 +190,25 @@ describe("a declared root's contract and graph", () => {
     expect(spec.inputs.map((p: { type: string }) => p.type)).toEqual(["string", "number"]);
     // `s + n` of declared primitives converts no object: another graph than the untyped one.
     expect(typed?.row.graphRoot).not.toBe(plain?.row.graphRoot);
+  });
+
+  it("states a declared interface as its structure", () => {
+    const dir = pkg({
+      "index.js": "export function total(w) { return w.year * 12 + w.month; }\n",
+      "index.d.ts":
+        "interface IWallTime { year: number; month: number }\nexport declare function total(w: IWallTime): number;\n",
+    });
+    const names = namePackage(dir, [join(dir, "index.js")], "p@1.0.0");
+    const defs = names.map((n) => ({
+      name: n,
+      source: "function total(w) { return w.year * 12 + w.month; }",
+    }));
+    const sigs = declaredSignatures(dir, names);
+    const [typed] = rootImplementations(defs, [], undefined, (id) => sigs.get(id));
+    const spec = JSON.parse(new TextDecoder().decode(typed?.row.specCanonicalBytes));
+    expect(spec.inputs.map((p: { type: string }) => p.type)).toEqual([
+      "{ year: number; month: number; }",
+    ]);
+    expect(spec.outputs.map((p: { type: string }) => p.type)).toEqual(["number"]);
   });
 });

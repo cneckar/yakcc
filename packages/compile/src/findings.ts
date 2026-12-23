@@ -819,8 +819,15 @@ export async function auditRoot(
     root.graphRoot,
     ...closure.atoms.flatMap((a) => (a.graphRoot !== undefined ? [a.graphRoot] : [])),
   ];
-  const specs = [
+  // Every contract the root's graph implements is the root's (its own, its stated one, another
+  // atom's for the same graph): a finding against any of them is a finding against the root, which
+  // of them the root was named by notwithstanding.
+  const rootSpecs = new Set([
     root.specHash,
+    ...(await registry.findDucImplementationsByRoot(root.graphRoot)).map((r) => r.specHash),
+  ]);
+  const specs = [
+    ...rootSpecs,
     ...closure.atoms.flatMap((a) => (a.specHash !== undefined ? [a.specHash] : [])),
   ];
   // An implementation's findings by its root; a contract's in any implementation of it.
@@ -844,7 +851,8 @@ export async function auditRoot(
     const subject = record.subject;
     const target =
       "contract" in subject
-        ? closure.atoms.find((a) => a.specHash === subject.contract)
+        ? (closure.atoms.find((a) => a.specHash === subject.contract) ??
+          (rootSpecs.has(subject.contract) ? top : undefined))
         : closure.atoms.find((a) => a.graphRoot === subject.implementation.graphRoot);
     if (target === undefined) {
       // The root itself, held in its closure by its module's atom: the subject is the root, and
@@ -852,7 +860,7 @@ export async function auditRoot(
       const isRoot =
         top === undefined &&
         ("contract" in subject
-          ? subject.contract === root.specHash
+          ? rootSpecs.has(subject.contract)
           : subject.implementation.graphRoot === root.graphRoot);
       if (!isRoot) continue;
       const name = await rootName();
