@@ -29,7 +29,8 @@ npx @yakcc/cli init
 
 By default, atoms your project stores are sent to the public commons, dedicated to the public
 domain, along with hook telemetry (hashes, scores and counts, never source or prompt text).
-`yakcc init --local` sends nothing. `yakcc init --airgapped` also fetches nothing, so it takes the
+About one session in ten runs without yakcc, to measure what it saves.
+`yakcc init --local` sends nothing, and has no such sessions. `yakcc init --airgapped` also fetches nothing, so it takes the
 seed from `--seed-file`; once `init` is done, the agent's lookups need no network.
 
 ### What this release does, and does not do yet
@@ -117,8 +118,9 @@ HTTP endpoint and environment variable is listed in [docs/INTERFACES.md](docs/IN
 
 By default a project runs in **global** mode: it mirrors atoms from `https://registry.yakcc.com`,
 sends atoms you shave back to it as public-domain content, and sends anonymized hook telemetry
-(hashes and scores, never source or prompt text) to `https://metrics.yakcc.com`. `init` says so
-once. `yakcc init --local` sends nothing; `yakcc init --airgapped`, or `YAKCC_AIRGAP=1`, also
+(hashes and scores, never source or prompt text) to `https://metrics.yakcc.com`. About one
+session in ten runs without yakcc, to measure what it saves
+([the holdout](docs/INTEGRATION.md#the-holdout)). `init` says so once. `yakcc init --local` sends nothing; `yakcc init --airgapped`, or `YAKCC_AIRGAP=1`, also
 fetches nothing. See [docs/REGISTRY.md](docs/REGISTRY.md#the-commons) and
 [docs/INTEGRATION.md](docs/INTEGRATION.md#telemetry).
 

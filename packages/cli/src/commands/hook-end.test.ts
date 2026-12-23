@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { HOLDOUT_SHARE, holdoutPoint } from "@yakcc/contracts";
 import { FunnelRecorder, _resetFunnelRecorder, fetchEntry, recordFetch } from "@yakcc/hooks-base";
 import { describe, expect, it } from "vitest";
 import { hookEnd, sessionCounts } from "./hook-end.js";
@@ -67,6 +68,34 @@ describe("the SessionEnd hook (#2029)", () => {
     });
     expect(text).not.toContain("secret parser");
     expect(text).not.toContain("a.ts");
+  });
+
+  it("a held-out session reports the same session.end, under the arm holdout (#2457)", async () => {
+    const held = Array.from({ length: 200 }, (_, i) => `held-${i}`).find(
+      (i) => holdoutPoint(i) < HOLDOUT_SHARE,
+    ) as string;
+    const ended = async (mode: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "hook-end-holdout-"));
+      writeFileSync(join(dir, ".yakccrc.json"), JSON.stringify({ mode }));
+      const transcript = join(dir, "t.jsonl");
+      writeFileSync(transcript, TRANSCRIPT);
+      const funnel = new FunnelRecorder({
+        sessionId: held,
+        dir,
+        cwd: dir,
+        env: { YAKCC_TELEMETRY_ENDPOINT: `file://${join(dir, "sent.jsonl")}` },
+      });
+      await hookEnd({
+        stdin: Readable.from([JSON.stringify({ transcript_path: transcript, reason: "exit" })]),
+        funnel,
+      });
+      return JSON.parse(readFileSync(join(dir, "funnel", `${held}.jsonl`), "utf8").trim());
+    };
+    const global = await ended("global");
+    expect(global.context.arm).toBe("holdout");
+    expect(global.events[0]).toMatchObject({ kind: "session.end", writes: 2, turns: 3 });
+    // A local project has no holdout.
+    expect((await ended("local")).context.arm).toBeUndefined();
   });
 
   it("records under the session id Claude Code gives the hook, as the MCP server does", async () => {

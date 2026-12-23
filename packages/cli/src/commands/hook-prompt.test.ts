@@ -25,6 +25,7 @@ async function run(
   payload: unknown,
   search: (need: string, k: number) => Promise<{ id: string; module: string }[] | null>,
   capMs?: number,
+  heldOut = false,
 ) {
   const out: string[] = [];
   const builds: string[] = [];
@@ -35,6 +36,7 @@ async function run(
     startBuild: (p) => builds.push(p),
     search,
     funnel,
+    heldOut,
     ...(capMs !== undefined ? { capMs } : {}),
   });
   return { code, out, builds };
@@ -106,5 +108,22 @@ describe("yakcc hook-prompt (#1705)", () => {
     ).toBe(0);
     const after = JSON.parse(readFileSync(join(target, ".claude", "settings.json"), "utf8"));
     expect(after.hooks).toBeUndefined();
+  });
+
+  it("shows a held-out session no card and starts no build (#2457)", async () => {
+    let searched = 0;
+    const r = await run(
+      { prompt: PROMPT, session_id: "s" },
+      async () => {
+        searched++;
+        return [{ id: "m1", module: "pkg@1.0.0/index.js#f" }];
+      },
+      undefined,
+      true,
+    );
+    expect(r.code).toBe(0);
+    expect(r.out).toEqual([]);
+    expect(r.builds).toEqual([]);
+    expect(searched).toBe(0);
   });
 });

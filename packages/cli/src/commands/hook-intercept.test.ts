@@ -195,6 +195,7 @@ describe("hookIntercept -- Phase-2 happy path (Edit tool)", () => {
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath,
       executeSubstrateFn: makePassthroughSubstrate(),
     });
@@ -238,6 +239,7 @@ describe("hookIntercept -- Phase-2 happy path (Write tool, content field)", () =
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath,
       executeSubstrateFn: makePassthroughSubstrate(),
     });
@@ -247,6 +249,34 @@ describe("hookIntercept -- Phase-2 happy path (Write tool, content field)", () =
     expect(event).not.toBeNull();
     expect(event?.toolName).toBe("Write");
     expect(event?.intentHash).toBe(hashIntent("some file content"));
+  });
+});
+
+describe("hookIntercept -- a held-out session (#2457)", () => {
+  it("holds no write, prints nothing and records nothing", async () => {
+    const logger = new CollectingLogger();
+    const registryPath = touchRegistryFile(tmpDir);
+    const out: string[] = [];
+    let substrate = 0;
+    const code = await hookIntercept([], logger, {
+      stdin: makeStdin({
+        tool_name: "Write",
+        tool_input: { file_path: "/tmp/y", content: "some file content" },
+        session_id: "test-session-held-out",
+      }),
+      telemetryDir: tmpDir,
+      heldOut: true,
+      registryPath,
+      writeOut: (t) => out.push(t),
+      executeSubstrateFn: async (...a) => {
+        substrate++;
+        return makePassthroughSubstrate()(...a);
+      },
+    });
+    expect(code).toBe(0);
+    expect(out).toEqual([]);
+    expect(substrate).toBe(0);
+    expect(readJsonlLine(tmpDir, "test-session-held-out")).toBeNull();
   });
 });
 
@@ -266,6 +296,7 @@ describe("hookIntercept -- Phase-2 happy path (MultiEdit tool)", () => {
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath,
       executeSubstrateFn: makePassthroughSubstrate(),
     });
@@ -287,6 +318,7 @@ describe("hookIntercept -- failure modes (DEC-CLI-HOOK-INTERCEPT-FAIL-SILENT-001
     const code = await hookIntercept([], logger, {
       stdin: makeRawStdin("not valid json {{{"),
       telemetryDir: tmpDir,
+      heldOut: false,
     });
 
     expect(code).toBe(0);
@@ -301,6 +333,7 @@ describe("hookIntercept -- failure modes (DEC-CLI-HOOK-INTERCEPT-FAIL-SILENT-001
     const code = await hookIntercept([], logger, {
       stdin: Readable.from([]),
       telemetryDir: tmpDir,
+      heldOut: false,
     });
 
     expect(code).toBe(0);
@@ -318,6 +351,7 @@ describe("hookIntercept -- failure modes (DEC-CLI-HOOK-INTERCEPT-FAIL-SILENT-001
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
     });
 
     expect(code).toBe(0);
@@ -341,6 +375,7 @@ describe("hookIntercept -- failure modes (DEC-CLI-HOOK-INTERCEPT-FAIL-SILENT-001
       const code = await hookIntercept([], logger, {
         stdin: makeStdin(payload),
         telemetryDir: tmpDir,
+        heldOut: false,
         registryPath,
         executeSubstrateFn: makePassthroughSubstrate(),
       });
@@ -374,6 +409,7 @@ describe("hookIntercept -- failure modes (DEC-CLI-HOOK-INTERCEPT-FAIL-SILENT-001
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath,
       executeSubstrateFn: throwingSubstrate,
     });
@@ -467,6 +503,7 @@ describe("hookIntercept -- Phase-2: registry-hit substrate stub (DEC-WI831-001)"
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath,
       executeSubstrateFn: makeRegistryHitSubstrate(fakeAtomHash, 3, 0.15),
     });
@@ -506,6 +543,7 @@ describe("hookIntercept -- Phase-2: synthesis-required substrate stub (DEC-WI831
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath,
       executeSubstrateFn: makeSynthesisRequiredSubstrate(),
     });
@@ -535,6 +573,7 @@ describe("hookIntercept -- Phase-2: missing registry (DEC-WI831-003)", () => {
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath: nonExistentRegistry,
     });
 
@@ -568,6 +607,7 @@ describe("hookIntercept -- Phase-2: 500ms hard cap enforcement (DEC-WI831-002)",
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath,
       executeSubstrateFn: neverResolvingSubstrate,
       schedulerFn: fastScheduler,
@@ -620,6 +660,7 @@ describe("hookIntercept -- Phase-2: no-double-write invariant (Sacred Practice #
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath,
       executeSubstrateFn: countingSubstrate,
     });
@@ -649,6 +690,7 @@ describe("hookIntercept -- Phase-2: DEC-WI831-006 telemetry-only delivery (no st
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath,
       executeSubstrateFn: makeRegistryHitSubstrate(fakeAtomHash, 1, 0.1),
     });
@@ -694,6 +736,7 @@ describe("hookIntercept -- Phase-2: substrate receives correct session_id and te
     const code = await hookIntercept([], logger, {
       stdin: makeStdin(payload),
       telemetryDir: tmpDir,
+      heldOut: false,
       registryPath,
       executeSubstrateFn: capturingSubstrate,
     });

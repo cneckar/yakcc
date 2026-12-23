@@ -190,6 +190,24 @@ export YAKCC_TELEMETRY_DISABLED=1
 or point `YAKCC_TELEMETRY_ENDPOINT` at `off`, a `file://` path, or your own collector (`https://`,
 or `http://` on this machine only).
 
+#### The holdout
+
+**About one session in ten runs without yakcc, to measure what it saves** (#2457, the owner's
+decision of 12-23). Spend with yakcc is compared with spend without it, from the field, and that
+needs sessions without it.
+
+- **Which sessions:** a hash of the client's session id decides (`HOLDOUT_SHARE`, 0.1, in
+  `@yakcc/contracts`), so every project has sessions on both sides. Only a `global` project with
+  telemetry on has a holdout. `yakcc init --local`, `--airgapped`, `YAKCC_TELEMETRY_DISABLED=1`
+  or `YAKCC_TELEMETRY_ENDPOINT=off` means no session is held out.
+- **What a held-out session does:**
+  - the prompt hook shows no card;
+  - the edit hook holds no write;
+  - every yakcc tool answers that yakcc is not in use this session.
+- **What it reports:** the same `session.end` as any session, with the arm `holdout` in its
+  context. The arm can't be chosen in `.yakccrc.json`, and the share changes only on the owner's
+  word.
+
 Read what was recorded:
 
 ```bash

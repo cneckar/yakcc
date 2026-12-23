@@ -79,6 +79,7 @@
     "shave-l2": "pass",
     "mcp-resolve": "pass",
     "funnel-events": "pass",
+    "holdout": "pass",
     "commons-wanted": "pass",
     "module-licence": "pass",
     "find-c-module": "pass",

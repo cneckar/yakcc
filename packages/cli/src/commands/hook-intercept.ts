@@ -41,7 +41,7 @@
 
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
-import { REASON_CODES } from "@yakcc/contracts";
+import { REASON_CODES, sessionHeldOut } from "@yakcc/contracts";
 import {
   DEFAULT_REGISTRY_HIT_THRESHOLD,
   HOOK_LATENCY_BUDGET_MS,
@@ -152,6 +152,8 @@ const DEFAULT_SCHEDULER: SchedulerFn = (ms: number) =>
  * @decision DEC-WI831-003 (telemetryDir / registryPath injection for missing-registry tests)
  */
 export interface HookInterceptOptions {
+  /** Whether the session is held out (#2457); from its id and project by default. */
+  readonly heldOut?: boolean;
   /**
    * Readable stream to read stdin from.
    * Defaults to process.stdin. Tests inject Readable.from([Buffer]).
@@ -341,6 +343,9 @@ export async function hookIntercept(
       // tool_name missing, wrong type, or not Edit/Write/MultiEdit -> drop silently.
       return 0;
     }
+
+    // A held-out session (#2457): the edit hook holds no write and advises nothing.
+    if (options?.heldOut ?? sessionHeldOut(payload.session_id)) return 0;
 
     // toolName is narrowed to "Edit" | "Write" | "MultiEdit" by the Set check above.
     const validToolName = toolName as "Edit" | "Write" | "MultiEdit";

@@ -18,6 +18,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { sessionHeldOut } from "@yakcc/contracts";
 import {
   type FunnelRecorder,
   contextForPrompt,
@@ -35,6 +36,8 @@ export const promptCacheFile = (registryPath: string): string =>
   join(dirname(registryPath), "module-index.cache.json");
 
 export interface HookPromptOptions {
+  /** Whether the session is held out (#2457); from its id and project by default. */
+  readonly heldOut?: boolean;
   readonly stdin?: NodeJS.ReadableStream;
   readonly registryPath?: string;
   readonly writeOut?: (text: string) => void;
@@ -93,6 +96,8 @@ export async function hookPrompt(
       session_id?: unknown;
     };
     if (typeof payload.prompt !== "string") return 0;
+    // A held-out session (#2457) is shown no card and starts no build.
+    if (options?.heldOut ?? sessionHeldOut(payload.session_id)) return 0;
     if (options?.search === undefined && !existsSync(registryPath)) return 0;
     let missing = false;
     const search =

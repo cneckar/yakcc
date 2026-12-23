@@ -182,6 +182,18 @@ in a `global` project with no arm writes one, picked by a hash of the directory 
 `airgapped` project is given none. An arm already in the file stays. Every funnel envelope carries
 the arm as `context.arm`, always a known arm's name. No arm sends a field the default does not.
 
+**The holdout** (#2457): about one session in ten (`HOLDOUT_SHARE`, 0.1) runs with yakcc silent,
+to measure what it saves. A hash of the client's session id decides: the hook payload's
+`session_id`, else `CLAUDE_CODE_SESSION_ID`, else `CLAUDE_SESSION_ID`. A session with none of
+these is never held out. Only a `global` project with telemetry on has a holdout; local,
+airgapped, `YAKCC_TELEMETRY_DISABLED=1` or `YAKCC_TELEMETRY_ENDPOINT=off` means none. A held-out
+session works like this:
+- `hook-prompt` prints nothing;
+- `hook-intercept` holds no write and records nothing;
+- every MCP tool answers "yakcc is not in use this session…", though the tools are still listed;
+- its events carry `context.arm: "holdout"`, whatever arm the project names, and it reports the
+  same `session.end`.
+
 ## Files
 
 | File | Written by | Contents |
