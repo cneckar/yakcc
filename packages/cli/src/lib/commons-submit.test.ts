@@ -16,7 +16,12 @@ import type { CanonicalAstHash, SpecHash } from "@yakcc/contracts";
 import { openRegistry } from "@yakcc/registry";
 import type { BlockTripletRow, Registry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_COMMONS_URL, makeCommonsBinding, settleCommonsSends } from "./commons-submit.js";
+import {
+  DEFAULT_COMMONS_URL,
+  NOT_SENT_LINE,
+  makeCommonsBinding,
+  settleCommonsSends,
+} from "./commons-submit.js";
 
 /** A project directory whose `.yakccrc.json` is `rc` (none when omitted). */
 function projectDir(rc?: Record<string, unknown>): string {
@@ -246,6 +251,29 @@ describe("makeCommonsBinding (#794 slice 4)", () => {
     await registry.close();
   });
 
+  it("a store where no one ran init sends nothing, queues nothing, and says so once (steward 12-24 00:40)", async () => {
+    const lines: string[] = [];
+    let fetched = 0;
+    const b = makeCommonsBinding({
+      registryPath: "/tmp/r.sqlite",
+      projectDir: projectDir(),
+      fetchImpl: async () => {
+        fetched++;
+        return new Response("{}", { status: 200 });
+      },
+      warn: (line) => lines.push(line),
+    });
+    expect(b.commonsSubmit).toBeUndefined();
+    const registry: Registry = await openRegistry(":memory:", { embeddings: ZERO_EMBEDDINGS });
+    b.bind(registry);
+    const row = makeRow("no-init");
+    await registry.storeBlock(row);
+    expect(await registry.listUnsubmittedBlocks(10, "queued")).toEqual([]);
+    await registry.close();
+    expect(fetched).toBe(0);
+    expect(lines).toEqual([NOT_SENT_LINE]);
+  });
+
   it("returns commonsSubmit=undefined when YAKCC_AIRGAP=1", () => {
     process.env.YAKCC_AIRGAP = "1";
     const b = makeCommonsBinding({ registryPath: "/tmp/r.sqlite" });
@@ -255,6 +283,7 @@ describe("makeCommonsBinding (#794 slice 4)", () => {
   it("returns a working commonsSubmit otherwise", () => {
     const b = makeCommonsBinding({
       registryPath: "/tmp/r.sqlite",
+      projectDir: projectDir({ version: 1 }),
       fetchImpl: async () => new Response("{}", { status: 200 }),
     });
     expect(b.commonsSubmit).toBeDefined();
@@ -267,7 +296,12 @@ describe("makeCommonsBinding (#794 slice 4)", () => {
       urls.push(String(input));
       return new Response("{}", { status: 200 });
     };
-    const b = makeCommonsBinding({ registryPath: "/tmp/r.sqlite", fetchImpl: fakeFetch, ...QUIET });
+    const b = makeCommonsBinding({
+      registryPath: "/tmp/r.sqlite",
+      projectDir: projectDir({ version: 1 }),
+      fetchImpl: fakeFetch,
+      ...QUIET,
+    });
     const row = makeRow("default-url");
     b.commonsSubmit?.(row);
     await new Promise((r) => setTimeout(r, 20));
@@ -281,7 +315,12 @@ describe("makeCommonsBinding (#794 slice 4)", () => {
       urls.push(String(input));
       return new Response("{}", { status: 200 });
     };
-    const b = makeCommonsBinding({ registryPath: "/tmp/r.sqlite", fetchImpl: fakeFetch, ...QUIET });
+    const b = makeCommonsBinding({
+      registryPath: "/tmp/r.sqlite",
+      projectDir: projectDir({ version: 1 }),
+      fetchImpl: fakeFetch,
+      ...QUIET,
+    });
     b.commonsSubmit?.(makeRow("env-url"));
     await new Promise((r) => setTimeout(r, 20));
     expect(urls[0]).toBe("https://custom.example.com/v1/blocks/submit");
@@ -296,6 +335,7 @@ describe("makeCommonsBinding (#794 slice 4)", () => {
     };
     const b = makeCommonsBinding({
       registryPath: "/tmp/r.sqlite",
+      projectDir: projectDir({ version: 1 }),
       commonsUrl: "https://policy.example.com",
       fetchImpl: fakeFetch,
       ...QUIET,
@@ -311,6 +351,7 @@ describe("makeCommonsBinding (#794 slice 4)", () => {
     const fakeFetch: typeof fetch = async () => new Response("{}", { status: 200 });
     const b = makeCommonsBinding({
       registryPath: "/tmp/r.sqlite",
+      projectDir: projectDir({ version: 1 }),
       fetchImpl: fakeFetch,
       ...QUIET,
     });

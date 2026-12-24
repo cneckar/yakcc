@@ -7777,6 +7777,54 @@ const STEPS = [
     },
   },
   {
+    id: "shave-no-init-sends-nothing",
+    part: 2,
+    issue: 1667,
+    needs: ["shave-ts"],
+    what: "A shave where no one ran `init` stores its atoms, sends nothing to the commons, and says so",
+    async run() {
+      // The owner's decision (12-21): a fresh install is global and says so on init's first screen.
+      // A directory with no .yakccrc.json never showed that, so nothing leaves it (steward 12-24
+      // 00:40, item 2). mode-global, beside this, is the same shave after `init`, which sends.
+      const dir = join(scratch, "no-init");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src", "clamp.ts"), SOURCE_TS);
+      return withListener("no-init", async ({ url, seen }) => {
+        // No `.yakcc/` here either, so the registry is named.
+        const shave = run(
+          bin(),
+          ["shave", "src", "--offline", "--registry", join(dir, "registry.sqlite")],
+          {
+            cwd: dir,
+            env: {
+              YAKCC_COMMONS_URL: url,
+              YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+              YAKCC_TELEMETRY_DISABLED: "",
+            },
+            timeout: 900_000,
+          },
+        );
+        // A send that was started may outlive the command.
+        await new Promise((r) => setTimeout(r, 4_000));
+        const stored = Number(/stored: (\d+) new/.exec(shave.out)?.[1] ?? 0);
+        const requests = seen();
+        const said =
+          /nothing was sent to the commons/.test(shave.out) && /yakcc init/.test(shave.out);
+        return {
+          ok: shave.code === 0 && stored > 0 && requests.length === 0 && said,
+          detail:
+            shave.code !== 0
+              ? `shave exited ${shave.code}: ${tail(shave.out, 3)}`
+              : requests.length > 0
+                ? `${requests.length} requests reached the commons: ${requests.slice(0, 3).join(", ")}`
+                : !said
+                  ? "the shave did not say that nothing was sent"
+                  : `${stored} atoms stored, 0 requests, and the line printed`,
+        };
+      });
+    },
+  },
+  {
     id: "arms",
     part: 2,
     issue: 2034,
