@@ -1,0 +1,84 @@
+// Emitted by yakcc from content-addressed atoms. Regenerate:
+//   yakcc emit iso8601-duration/lib/index.js#parse --target ts
+// uses: Date
+// root iso8601-duration/lib/index.js#parse
+//   contract fde9d6252f70f47c27223651b9d643a94d3975c92bc4315c1bb61f2995b06750
+//   graph    02247b566f039e61e017b6b3a2aa2b078463c7da6aeb02462a290e346c330fe5
+//   parse(durationString: string): { years?: number; months?: number; weeks?: number; days?: number; hours?: number; minutes?: number; seconds?: number; }; effects none; level L0
+
+let pattern = void 0;
+let numbers = "\\d+";
+let fractionalNumbers = "".concat(numbers, "(?:[\\.,]").concat(numbers, ")?");
+let datePattern = "(".concat(numbers, "Y)?(").concat(numbers, "M)?(").concat(numbers, "W)?(").concat(numbers, "D)?");
+let timePattern = "T(".concat(fractionalNumbers, "H)?(").concat(fractionalNumbers, "M)?(").concat(fractionalNumbers, "S)?");
+let iso8601 = "P(?:".concat(datePattern, "(?:").concat(timePattern, ")?)");
+let objMap;
+objMap = ["years", "months", "weeks", "days", "hours", "minutes", "seconds"];
+let defaultDuration = Object.freeze({ "years": 0, "months": 0, "weeks": 0, "days": 0, "hours": 0, "minutes": 0, "seconds": 0 });
+{
+  pattern = new RegExp(iso8601);
+}
+let parse = ({ "parse": function (durationString) {
+    const matches = durationString.replace(/,/g, ".").match(pattern);
+    if (!matches) {
+      throw (new RangeError("invalid duration: ".concat(durationString)));
+    }
+    const slicedMatches = matches.slice(1);
+    if (slicedMatches.filter(function (v) {
+      return v != null;
+    }).length === 0) {
+      throw (new RangeError("invalid duration: ".concat(durationString)));
+    }
+    const fractionalIdx = slicedMatches.findIndex(function (v) {
+      return /\./.test(v || "");
+    });
+    if (fractionalIdx !== (-1)) {
+      const lastPresentIdx = slicedMatches.reduce(function (acc, v, idx) {
+        return (v != null) ? idx : acc;
+      }, -1);
+      if (fractionalIdx !== lastPresentIdx) {
+        throw (new RangeError("only the smallest unit can be fractional"));
+      }
+    }
+    return slicedMatches.reduce(function (prev, next, idx) {
+        prev[objMap[idx]] = parseFloat(next || "0") || 0;
+        return prev;
+      }, {  });
+  }})["parse"];
+void 0;
+const end = function (durationInput, startDate) {
+  let $n3_v8$ = startDate;
+  if ((void 0) === startDate) {
+    $n3_v8$ = new Date();
+  }
+  const duration = Object.assign({  }, defaultDuration, durationInput);
+  const timestamp = $n3_v8$.getTime();
+  const then = new Date(timestamp);
+  const dayOfMonth = then.getDate();
+  then.setDate(1);
+  then.setFullYear(then.getFullYear() + duration.years);
+  then.setMonth(then.getMonth() + duration.months);
+  const daysInMonth = (new Date(then.getFullYear(), then.getMonth() + 1, 0)).getDate();
+  then.setDate(Math.min(dayOfMonth, daysInMonth) + duration.days);
+  const hoursInMs = (duration.hours * 3600) * 1000;
+  const minutesInMs = (duration.minutes * 60) * 1000;
+  then.setMilliseconds(((then.getMilliseconds() + (duration.seconds * 1000)) + hoursInMs) + minutesInMs);
+  then.setDate(then.getDate() + (duration.weeks * 7));
+  return then;
+};
+let toSeconds = ({ "toSeconds": function (durationInput, startDate) {
+    let $n4_v9$ = startDate;
+    if (startDate === (void 0)) {
+      $n4_v9$ = new Date();
+    }
+    const duration = Object.assign({  }, defaultDuration, durationInput);
+    const timestamp = $n4_v9$.getTime();
+    const now = new Date(timestamp);
+    const then = end(duration, now);
+    const tzStart = $n4_v9$.getTimezoneOffset();
+    const tzEnd = then.getTimezoneOffset();
+    const tzOffsetSeconds = (tzStart - tzEnd) * 60;
+    const seconds = (then.getTime() - now.getTime()) / 1000;
+    return seconds + tzOffsetSeconds;
+  }})["toSeconds"];
+export { parse };

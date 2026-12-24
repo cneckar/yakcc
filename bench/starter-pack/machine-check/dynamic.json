@@ -1,0 +1,677 @@
+[
+  {
+    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#stripPlusTag",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#canonicalEmailKey",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 66,
+    "diffs": {}
+  },
+  {
+    "root": "@ubuligan/email-validator/dist/index.js#isEmail",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 52,
+    "diffs": {}
+  },
+  {
+    "root": "uuid/dist-node/v35.js#stringToBytes",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/utils.js#stringToBytes",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/stringify.js#unsafeStringify",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 89,
+    "diffs": {}
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/v6ToV1.js#v6ToV1",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 69,
+    "diffs": {}
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6Bytes",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 164,
+    "diffs": {}
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 69,
+    "diffs": {}
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/sha1.js#sha1",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 175,
+    "diffs": {}
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/md5.js#md5",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 175,
+    "diffs": {}
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/unparse.js#unparse",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 89,
+    "diffs": {}
+  },
+  {
+    "root": "ip-address/dist/v6/helpers.js#escapeHtml",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "ip-address/dist/v6/helpers.js#spanAllZeroes",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "ip-address/dist/v6/helpers.js#spanAll",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "ip-address/dist/v6/helpers.js#spanLeadingZeroes",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "ip-address/dist/common.js#numberToPaddedHex",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 191,
+    "diffs": {}
+  },
+  {
+    "root": "ip-address/dist/v6/helpers.js#simpleGroup",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 198,
+    "diffs": {}
+  },
+  {
+    "root": "ip-address/dist/v6/regular-expressions.js#groupPossibilities",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 170,
+    "diffs": {}
+  },
+  {
+    "root": "ip-address/dist/v6/regular-expressions.js#padGroup",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "ip-address/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 175,
+    "diffs": {}
+  },
+  {
+    "root": "compare-versions/lib/umd/index.js#validate",
+    "ok": true,
+    "calls": 600,
+    "admittedExercised": 91,
+    "diffs": {}
+  },
+  {
+    "root": "compare-versions/lib/umd/index.js#validateStrict",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 52,
+    "diffs": {}
+  },
+  {
+    "root": "@suchipi/femver/index.js#isValid",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 52,
+    "diffs": {}
+  },
+  {
+    "root": "@suchipi/femver/index.js#parse",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 147,
+    "diffs": {}
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getUtcTime",
+    "ok": false,
+    "why": "exercised by 0 of 200 calls (at least 50), and the package has no examples to seed from",
+    "calls": 400,
+    "admittedExercised": 55,
+    "diffs": {}
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getWallTimeAtOffset",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 141,
+    "diffs": {}
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getWallTime",
+    "ok": false,
+    "why": "exercised by 0 of 200 calls (at least 50), and the package has no examples to seed from",
+    "calls": 400,
+    "admittedExercised": 194,
+    "diffs": {}
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getDaysInMonth",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 109,
+    "diffs": {}
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getWeekday",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 93,
+    "diffs": {}
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getDaysBetweenWeekdays",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 193,
+    "diffs": {}
+  },
+  {
+    "root": "@hiseven/demo/lib/index.js#slugify",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 162,
+    "diffs": {}
+  },
+  {
+    "root": "@sizucen/slugify/dist/slugify.js#slugify",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 163,
+    "diffs": {}
+  },
+  {
+    "root": "@hiseven/demo/lib/index.js#truncate",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 110,
+    "diffs": {}
+  },
+  {
+    "root": "@hiseven/demo/lib/index.js#wordCount",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 145,
+    "diffs": {}
+  },
+  {
+    "root": "@fast-csv/parse/build/src/parsePreview.js#formatParsePreview",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "@justrelate/slugify/dist/index.cjs#slugify",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 189,
+    "diffs": {}
+  },
+  {
+    "root": "@fast-csv/format/build/src/formatter/escapeFormulas.js#prefixFieldIfFormulaInjectionRisk",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "ini-simple-parser/dist/utils.js#stripComments",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 156,
+    "diffs": {}
+  },
+  {
+    "root": "js-ini-parser/dist/index.cjs#addSection",
+    "ok": false,
+    "why": "exercised by 25 of 200 calls (at least 50), and the package has no examples to seed from",
+    "calls": 400,
+    "admittedExercised": 183,
+    "diffs": {}
+  },
+  {
+    "root": "@tinyhttp/cookie/dist/index.js#parse",
+    "ok": true,
+    "calls": 600,
+    "admittedExercised": 122,
+    "diffs": {}
+  },
+  {
+    "root": "@justwant/cookie/dist/primitive.js#serializeCookie",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 182,
+    "diffs": {}
+  },
+  {
+    "root": "@tinyhttp/cookie/dist/index.js#serialize",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 128,
+    "diffs": {}
+  },
+  {
+    "root": "@justwant/cookie/dist/typed.js#defineCookie",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 183,
+    "diffs": {}
+  },
+  {
+    "root": "@justwant/cookie/dist/typed.js#setCookie",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 182,
+    "diffs": {}
+  },
+  {
+    "root": "@justwant/cookie/dist/typed.js#deleteCookie",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "cookie-es/dist/index.mjs#parseSetCookie",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 196,
+    "diffs": {}
+  },
+  {
+    "root": "cookie-es/dist/index.mjs#splitSetCookieString",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 184,
+    "diffs": {}
+  },
+  {
+    "root": "@lukeed/ms/dist/index.js#format",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 184,
+    "diffs": {}
+  },
+  {
+    "root": "pretty-ms/index.js#prettyMilliseconds",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 188,
+    "diffs": {}
+  },
+  {
+    "root": "iso8601-duration/lib/index.js#parse",
+    "ok": true,
+    "calls": 600,
+    "admittedExercised": 91,
+    "diffs": {}
+  },
+  {
+    "root": "bytes/index.js#bytes",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 76,
+    "diffs": {}
+  },
+  {
+    "root": "bytes/index.js#format",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 138,
+    "diffs": {}
+  },
+  {
+    "root": "bytes/index.js#parse",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 184,
+    "diffs": {}
+  },
+  {
+    "root": "pretty-bytes/index.js#prettyBytes",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 127,
+    "diffs": {}
+  },
+  {
+    "root": "magic-bytes.js/dist/model/toHex.js#toHex",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 191,
+    "diffs": {}
+  },
+  {
+    "root": "magic-bytes.js/dist/model/tree.js#createNode",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 198,
+    "diffs": {}
+  },
+  {
+    "root": "magic-bytes.js/dist/index.js#filetypename",
+    "ok": true,
+    "calls": 600,
+    "admittedExercised": 71,
+    "diffs": {}
+  },
+  {
+    "root": "@tkh44/bytes/dist/index.js#format",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 185,
+    "diffs": {}
+  },
+  {
+    "root": "magic-bytes.js/dist/model/tree.js#createComplexNode",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 198,
+    "diffs": {}
+  },
+  {
+    "root": "@tkh44/bytes/dist/index.js#parse",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 149,
+    "diffs": {}
+  },
+  {
+    "root": "@allex/crc32/lib/crc32.js#hex",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 151,
+    "diffs": {}
+  },
+  {
+    "root": "@allex/crc32/lib/crc32.js#crc32",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 118,
+    "diffs": {}
+  },
+  {
+    "root": "fnv1a-64/dist/index.mjs#fnv1a64",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "fnv1a-64/dist/index.mjs#fnv1a64BigInt",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "fnv1a-64/dist/index.mjs#fnv1a64Hex",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "fnv1a-64/dist/index.mjs#fnv1a64Base36",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "fnv1a/index.js#hash",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 190,
+    "diffs": {}
+  },
+  {
+    "root": "@sindresorhus/fnv1a/index.js#fnv1a",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "base64-url/dist/index.cjs#unescape",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "base64-url/dist/index.cjs#escape",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 179,
+    "diffs": {}
+  },
+  {
+    "root": "b2a/lib/index.js#btoau",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "@nodii/retry/dist/policy.js#baseDelayForAttempt",
+    "ok": false,
+    "why": "exercised by 0 of 200 calls (at least 50), and the package has no examples to seed from",
+    "calls": 400,
+    "admittedExercised": 88,
+    "diffs": {}
+  },
+  {
+    "root": "@nodii/retry/dist/jitter.js#applyJitter",
+    "ok": false,
+    "why": "exercised by 0 of 200 calls (at least 50), and the package has no examples to seed from",
+    "calls": 400,
+    "admittedExercised": 191,
+    "diffs": {}
+  },
+  {
+    "root": "@nodii/retry/dist/attempts.js#isFinalAttempt",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 91,
+    "diffs": {}
+  },
+  {
+    "root": "@nodii/retry/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 86,
+    "diffs": {}
+  },
+  {
+    "root": "@nodii/retry/dist/attempts.js#remainingAttempts",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 91,
+    "diffs": {}
+  },
+  {
+    "root": "@pnpm/deps.graph-sequencer/lib/index.js#computeStronglyConnectedComponents",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 175,
+    "diffs": {}
+  },
+  {
+    "root": "@orcish/dag/dist/index.mjs#reverse",
+    "ok": false,
+    "why": "exercised by 0 of 200 calls (at least 50), and the package has no examples to seed from",
+    "calls": 400,
+    "admittedExercised": 198,
+    "diffs": {}
+  },
+  {
+    "root": "diff/libcjs/convert/xml.js#convertChangesToXML",
+    "ok": false,
+    "why": "exercised by 0 of 200 calls (at least 50), and the package has no examples to seed from",
+    "calls": 400,
+    "admittedExercised": 172,
+    "diffs": {}
+  },
+  {
+    "root": "rfc6902/diff.js#isDestructive",
+    "ok": false,
+    "why": "exercised by 0 of 200 calls (at least 50), and the package has no examples to seed from",
+    "calls": 400,
+    "admittedExercised": 64,
+    "diffs": {}
+  },
+  {
+    "root": "diff/libcjs/diff/line.js#tokenize",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "rfc6902/diff.js#subtract",
+    "ok": false,
+    "why": "exercised by 0 of 200 calls (at least 50), and the package has no examples to seed from",
+    "calls": 400,
+    "admittedExercised": 161,
+    "diffs": {}
+  },
+  {
+    "root": "rfc6902/pointer.js#unescapeToken",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "rfc6902/pointer.js#escapeToken",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 180,
+    "diffs": {}
+  },
+  {
+    "root": "@rotorsoft/act-patch/dist/index.cjs#patch",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 75,
+    "diffs": {}
+  },
+  {
+    "root": "lru.min/lib/index.js#createLRU",
+    "ok": true,
+    "calls": 600,
+    "admittedExercised": 72,
+    "diffs": {}
+  },
+  {
+    "root": "@humanwhocodes/gitignore-to-minimatch/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 197,
+    "diffs": {}
+  },
+  {
+    "root": "glob-to-regex.js/lib/index.js#expandBraces",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 197,
+    "diffs": {}
+  },
+  {
+    "root": "path-to-regexp/dist/index.js#parse",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 152,
+    "diffs": {}
+  },
+  {
+    "root": "@textlint/regexp-string-matcher/lib/regexp-parse.js#parseRegExpString",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 148,
+    "diffs": {}
+  },
+  {
+    "root": "node-match-path/lib/cjs.js#match",
+    "ok": true,
+    "calls": 600,
+    "admittedExercised": 74,
+    "diffs": {}
+  },
+  {
+    "root": "path-to-regexp/dist/index.js#compile",
+    "ok": false,
+    "why": "exercised by 15 of 200 calls seeded from 3 examples (typed: 6; at least 50)",
+    "calls": 600,
+    "admittedExercised": 80,
+    "diffs": {}
+  },
+  {
+    "root": "@textlint/regexp-string-matcher/lib/regexp-parse.js#isRegExpString",
+    "ok": true,
+    "calls": 400,
+    "admittedExercised": 52,
+    "diffs": {}
+  }
+]

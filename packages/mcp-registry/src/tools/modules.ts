@@ -751,9 +751,127 @@ function inLocale<T>(loaded: Loaded, locale: string, run: () => T): T {
 }
 
 /**
+ * The top-level statements of `source` that `root` reaches (#2346, steward 22:15 12-24): its own
+ * declaration, every top-level declaration a reached statement names, and every statement that
+ * declares nothing but names something reached (`Foo.prototype.x = …`), to a fixed point. The
+ * code emitted beside a root and never called by it is left out. Where `root` declares nothing at
+ * top level, or the source does not parse, the whole source.
+ */
+export async function reachedSource(source: string, root: string): Promise<string> {
+  const { ts } = await import("ts-morph");
+  const file = ts.createSourceFile("closure.ts", source, ts.ScriptTarget.Latest, true);
+  if ((file as unknown as { parseDiagnostics?: unknown[] }).parseDiagnostics?.length) return source;
+  type Node = import("ts-morph").ts.Node;
+  const statements = [...file.statements];
+  const declares = new Map<Node, Set<string>>();
+  const byName = new Map<string, Node[]>();
+  const bind = (name: import("ts-morph").ts.BindingName, into: Set<string>): void => {
+    if (ts.isIdentifier(name)) into.add(name.text);
+    else for (const el of name.elements) if (!ts.isOmittedExpression(el)) bind(el.name, into);
+  };
+  for (const st of statements) {
+    const names = new Set<string>();
+    if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name !== undefined)
+      names.add(st.name.text);
+    if (ts.isVariableStatement(st))
+      for (const d of st.declarationList.declarations) bind(d.name, names);
+    declares.set(st, names);
+    for (const n of names) byName.set(n, [...(byName.get(n) ?? []), st]);
+  }
+  const start = byName.get(root);
+  if (start === undefined) return source;
+  const named = new Map<Node, Set<string>>();
+  for (const st of statements) {
+    const ids = new Set<string>();
+    const visit = (n: Node): void => {
+      if (ts.isIdentifier(n)) ids.add(n.text);
+      n.forEachChild(visit);
+    };
+    visit(st);
+    named.set(st, ids);
+  }
+  const reached = new Set<Node>(start);
+  const names = new Set<string>([root]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const st of statements) {
+      if (reached.has(st)) continue;
+      const own = declares.get(st) as Set<string>;
+      const ids = named.get(st) as Set<string>;
+      const needed =
+        own.size > 0 ? [...own].some((n) => names.has(n)) : [...ids].some((n) => names.has(n));
+      if (!needed) continue;
+      reached.add(st);
+      grew = true;
+    }
+    for (const st of reached)
+      for (const id of named.get(st) as Set<string>)
+        if (byName.has(id) && !names.has(id)) {
+          names.add(id);
+          grew = true;
+        }
+  }
+  return statements
+    .filter((st) => reached.has(st))
+    .map((st) => st.getText(file))
+    .join("\n");
+}
+
+/** The top-level arguments of the call whose `(` is at `open`, as text; undefined if unclosed. */
+function callArguments(source: string, open: number): string[] | undefined {
+  const args: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let from = open + 1;
+  for (let k = open; k < source.length; k++) {
+    const c = source[k] as string;
+    if (quote !== null) {
+      if (c === "\\") k++;
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") quote = c;
+    else if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") {
+      depth--;
+      if (depth === 0) {
+        args.push(source.slice(from, k));
+        return args.map((a) => a.trim()).filter((a, n) => a !== "" || n > 0);
+      }
+    } else if (c === "," && depth === 1) {
+      args.push(source.slice(from, k));
+      from = k + 1;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Whether the code reads the host's default locale: a `toLocale*` call, `localeCompare` or an
+ * `Intl.*` constructor with no locale named, or with one taken from a variable, which may be
+ * `undefined` or `true` (steward 22:15 12-24). A string literal or an array of them names it.
+ */
+function readsDefaultLocale(source: string): boolean {
+  const named = (a: string | undefined): boolean =>
+    a !== undefined && /^(?:["'`]|\[\s*["'`])/.test(a);
+  for (const m of source.matchAll(/\.(toLocale\w*|localeCompare)\s*\(|\bIntl\.\w+(\s*\()?/g)) {
+    const open = m.index + m[0].length - 1;
+    if (m[0].startsWith("Intl") && m[2] === undefined) return true;
+    const args = callArguments(source, open);
+    if (args === undefined) return true;
+    const locale = m[1] === "localeCompare" ? args[1] : args[0];
+    if (!named(locale)) return true;
+  }
+  return false;
+}
+
+/**
  * What a candidate's code reads of the machine it runs on (#2346, steward 12-24 19:40), from its
  * source: marked in the answer whether or not the examples differed on another machine. Read from
- * the text, so a name in a string or a call with an explicit locale can only over-mark.
+ * the text, so a name in a string can only over-mark. A locale call that names its locale
+ * (`Intl.Collator("de")`, `n.toLocaleString("en-US")`, `a.localeCompare(b, "de")`) reads no
+ * default (steward 22:15 12-24); one with no locale, or a locale from a variable, does. Pass the
+ * source `reachedSource` gives for the root, so code emitted beside it is not counted.
  */
 export function machineReads(source: string): string[] {
   const out: string[] = [];
@@ -769,12 +887,7 @@ export function machineReads(source: string): string[] {
     )
   )
     out.push("local time");
-  if (
-    /\.(?:toLocaleString|toLocaleDateString|toLocaleTimeString|toLocaleUpperCase|toLocaleLowerCase|localeCompare)\s*\(|\bIntl\.\w+/.test(
-      source,
-    )
-  )
-    out.push("the locale");
+  if (readsDefaultLocale(source)) out.push("the locale");
   if (
     /\bprocess\.(?:env|platform|arch|cwd)\b|\bnavigator\.\w+|\bos\.(?:platform|homedir|hostname)\s*\(/.test(
       source,
@@ -2212,7 +2325,9 @@ export function makeFindModulesTool(
             // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
             // cannot run.
             // What its code reads of the machine, marked whatever the runs show (#2346 12-24 19:40).
-            const reads = machineCheckOn() ? machineReads(source) : [];
+            const reads = machineCheckOn()
+              ? machineReads(await reachedSource(source, entry.name).catch(() => source))
+              : [];
             const marked = (r: ExampleRun): ExampleRun =>
               r.executable && reads.length > 0 ? { ...r, reads } : r;
             const stored = await deps.loadRunnable?.(entry, http).catch(() => null);

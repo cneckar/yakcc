@@ -1,0 +1,477 @@
+[
+  {
+    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#stripPlusTag",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#canonicalEmailKey",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@ubuligan/email-validator/dist/index.js#isEmail",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "uuid/dist-node/v35.js#stringToBytes",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/utils.js#stringToBytes",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/v6ToV1.js#v6ToV1",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/stringify.js#unsafeStringify",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6Bytes",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/sha1.js#sha1",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/md5.js#md5",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "react-native-uuid/dist/cjs/unparse.js#unparse",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "ip-address/dist/v6/helpers.js#escapeHtml",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "ip-address/dist/v6/helpers.js#spanAllZeroes",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "ip-address/dist/v6/helpers.js#spanAll",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "ip-address/dist/v6/helpers.js#spanLeadingZeroes",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "ip-address/dist/v6/helpers.js#simpleGroup",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "ip-address/dist/common.js#numberToPaddedHex",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "ip-address/dist/v6/regular-expressions.js#groupPossibilities",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "ip-address/dist/v6/regular-expressions.js#padGroup",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "ip-address/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "compare-versions/lib/umd/index.js#validate",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "compare-versions/lib/umd/index.js#validateStrict",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@suchipi/femver/index.js#isValid",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@suchipi/femver/index.js#parse",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getUtcTime",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getWallTimeAtOffset",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getWallTime",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getDaysInMonth",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getWeekday",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "cron-schedule/dist/utils.js#getDaysBetweenWeekdays",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@sizucen/slugify/dist/slugify.js#slugify",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@hiseven/demo/lib/index.js#slugify",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@hiseven/demo/lib/index.js#wordCount",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@hiseven/demo/lib/index.js#truncate",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@justrelate/slugify/dist/index.cjs#slugify",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@fast-csv/parse/build/src/parsePreview.js#formatParsePreview",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@fast-csv/format/build/src/formatter/escapeFormulas.js#prefixFieldIfFormulaInjectionRisk",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "ini-simple-parser/dist/utils.js#stripComments",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "js-ini-parser/dist/index.cjs#addSection",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@tinyhttp/cookie/dist/index.js#parse",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@tinyhttp/cookie/dist/index.js#serialize",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@justwant/cookie/dist/primitive.js#serializeCookie",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@justwant/cookie/dist/typed.js#defineCookie",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@justwant/cookie/dist/typed.js#setCookie",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@justwant/cookie/dist/typed.js#deleteCookie",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "cookie-es/dist/index.mjs#parseSetCookie",
+    "whole": ["the clock"],
+    "reached": ["the clock"]
+  },
+  {
+    "root": "cookie-es/dist/index.mjs#splitSetCookieString",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "pretty-ms/index.js#prettyMilliseconds",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@lukeed/ms/dist/index.js#format",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "iso8601-duration/lib/index.js#parse",
+    "whole": ["the clock", "local time"],
+    "reached": []
+  },
+  {
+    "root": "bytes/index.js#bytes",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "bytes/index.js#format",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "bytes/index.js#parse",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "pretty-bytes/index.js#prettyBytes",
+    "whole": ["the locale"],
+    "reached": ["the locale"]
+  },
+  {
+    "root": "magic-bytes.js/dist/index.js#filetypename",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "magic-bytes.js/dist/model/toHex.js#toHex",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "magic-bytes.js/dist/model/tree.js#createNode",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "magic-bytes.js/dist/model/tree.js#createComplexNode",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@tkh44/bytes/dist/index.js#parse",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@tkh44/bytes/dist/index.js#format",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@allex/crc32/lib/crc32.js#hex",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@allex/crc32/lib/crc32.js#crc32",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "fnv1a-64/dist/index.mjs#fnv1a64",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "fnv1a-64/dist/index.mjs#fnv1a64BigInt",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "fnv1a-64/dist/index.mjs#fnv1a64Hex",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "fnv1a-64/dist/index.mjs#fnv1a64Base36",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@sindresorhus/fnv1a/index.js#fnv1a",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "fnv1a/index.js#hash",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "base64-url/dist/index.cjs#unescape",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "base64-url/dist/index.cjs#escape",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "b2a/lib/index.js#btoau",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@nodii/retry/dist/policy.js#baseDelayForAttempt",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@nodii/retry/dist/jitter.js#applyJitter",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@nodii/retry/dist/attempts.js#isFinalAttempt",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@nodii/retry/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@nodii/retry/dist/attempts.js#remainingAttempts",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@pnpm/deps.graph-sequencer/lib/index.js#computeStronglyConnectedComponents",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@orcish/dag/dist/index.mjs#reverse",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "lru.min/lib/index.js#createLRU",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "diff/libcjs/convert/xml.js#convertChangesToXML",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "diff/libcjs/diff/line.js#tokenize",
+    "whole": ["the clock"],
+    "reached": []
+  },
+  {
+    "root": "rfc6902/diff.js#isDestructive",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "rfc6902/diff.js#subtract",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "rfc6902/pointer.js#unescapeToken",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "rfc6902/pointer.js#escapeToken",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@rotorsoft/act-patch/dist/index.cjs#patch",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "glob-to-regex.js/lib/index.js#expandBraces",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@humanwhocodes/gitignore-to-minimatch/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "path-to-regexp/dist/index.js#parse",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "path-to-regexp/dist/index.js#compile",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "node-match-path/lib/cjs.js#match",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@textlint/regexp-string-matcher/lib/regexp-parse.js#parseRegExpString",
+    "whole": [],
+    "reached": []
+  },
+  {
+    "root": "@textlint/regexp-string-matcher/lib/regexp-parse.js#isRegExpString",
+    "whole": [],
+    "reached": []
+  }
+]

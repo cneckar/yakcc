@@ -620,6 +620,20 @@ three processes.
 
 Scripts and rows: `bench/B3v2/results/machine-check-replay`.
 
+**The mark follows reach, and a named locale is not a read (steward, 22:15 UTC 12-24).**
+- **Reach:** the static mark reads only the top-level statements the root reaches: its own
+  declaration, what that names, and statements that name something reached
+  (`Foo.prototype.x = …`). Code emitted beside a root and never called by it is not counted.
+- **Named locales:** a locale call that names its locale (`Intl.Collator("de")`,
+  `n.toLocaleString("en-US")`, `a.localeCompare(b, "de")`) reads no default. A call with no
+  locale, or with one taken from a variable (which may be `undefined` or `true`), does.
+- **On the starter pack's 95 roots,** the whole-file mark named 5 roots and the reached mark
+  names 2: `cookie-es`'s `parseSetCookie` (the clock) and `pretty-bytes`' `prettyBytes` (the
+  locale). Both left the pack. The 3 dropped were `iso8601-duration`'s `parse` and `diff`'s
+  `tokenize` (reads emitted beside them but not reached) and `@justrelate/slugify` (a named
+  locale).
+- Record: `bench/starter-pack/machine-check`.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates

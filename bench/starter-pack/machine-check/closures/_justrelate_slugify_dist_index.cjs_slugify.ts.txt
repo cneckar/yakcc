@@ -1,0 +1,70 @@
+// Emitted by yakcc from content-addressed atoms. Regenerate:
+//   yakcc emit @justrelate/slugify/dist/index.cjs#slugify --target ts
+// pure: reads nothing beyond the language
+// root @justrelate/slugify/dist/index.cjs#slugify
+//   contract c3d28d96c53757b48efc0b040f3cf7bbd870b8232505c9e730117b2d433a414f
+//   graph    a898d4e303f483e8af259da1ac1c5e5d41958828e2209fb84acf03af55a85146
+//   slugify(input: string): string; effects none; level L0
+
+function slugify(input: string): string {
+  if (!mapping.length) {
+    lazyInitializeMapping();
+  }
+  return input.normalize("NFKC").replace(/\W/g, transformChar).replace(/\W+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+}
+function transformChar(inputChar) {
+  let high = mapping.length;
+  let $v36 = 0;
+  let $v21 = false;
+  let $v18 = undefined;
+  while (((!$v21) && ($v36 < high))) {
+    const midIndex = ($v36 + high) >> 1;
+    const $v40 = mapping[midIndex][0];
+    const comparison = compare(inputChar, $v40);
+    const $v39 = 0 === comparison;
+    let $v20$ = $v18;
+    let $v26$ = $v36;
+    let $v28$ = high;
+    if ($v39) {
+      $v20$ = mapping[midIndex][1];
+    } else {
+      const $v3 = comparison < 0;
+      let low$ = $v36;
+      if (!$v3) {
+        low$ = 1 + midIndex;
+      }
+      const low = low$;
+      $v26$ = low;
+      $v28$ = $v3 ? midIndex : high;
+    }
+    high = $v28$;
+    $v36 = $v26$;
+    $v21 = $v39 ? true : $v21;
+    $v18 = $v20$;
+  }
+  return $v21 ? $v18 : "-";
+}
+let compare;
+compare = Intl.Collator("de", { "collation": "phonebk", "sensitivity": "base" }).compare;
+let mapping;
+mapping = [];
+function lazyInitializeMapping() {
+  const transforms = [[214, "Oe.....Ue.ThSs....Ae"], [305, "i"], [401, "f"], [913, "avgdeziThiklmnxopr.styfChPso"], [1072, "abvgdeZhzijklmnoprstufhcChShSHh_y_eYuYa..Dj.ezi.jlnc...Dj"], [1329, "abgdYezeytZhilKhTskhDzGhChmynShVoChpjRrsvtrTswpkof"], [1569, "_aawayabttThjhKhdDhrzsShsdtz_Gh....._fqklmnhwyy"], [4304, "abgdevztiklmnopZhrstupkGhqShChTsDzTsChKhjheywhof"], [9312, "===================="], [9424, "==========================="]];
+  transforms.forEach(($n10_v1) => {
+    const [charCode, targets] = $n10_v1;
+    return targets.match(/[A-Z]*./g).forEach((target, i) => {
+      if ("." === target) {
+        return;
+      }
+      const $n10_n65_v4 = ("_" === target) ? "" : target;
+      const source = String.fromCharCode(charCode + i).normalize("NFKC");
+      mapping.push([source, ("=" === target) ? source : $n10_n65_v4]);
+    });
+  });
+  mapping.sort(($n23_v1, $n23_v2) => {
+    const [a] = $n23_v1;
+    const [b] = $n23_v2;
+    return compare(a, b);
+  });
+}
+export { slugify };
