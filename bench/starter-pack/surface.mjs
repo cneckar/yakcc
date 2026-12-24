@@ -311,6 +311,25 @@ function signatureOf(checker, sig, decl) {
 }
 
 /**
+ * The declared parameters the differential's generator draws from (its fourth argument, as JSON):
+ * of the one signature, or of each overload; and the declared return, so a function it returns is
+ * called too. Undefined where the surface has no signature.
+ */
+export function differentialParams(signature) {
+  if (signature === undefined) return undefined;
+  const paramsOf = (ps) =>
+    ps.map((q) => ({ type: q.shape ?? q.type, optional: q.optional, rest: q.rest }));
+  return JSON.stringify(
+    signature.overloads === undefined
+      ? { params: paramsOf(signature.params), returns: signature.returnsShape ?? signature.returns }
+      : {
+          overloads: signature.overloads.map((o) => paramsOf(o.params)),
+          overloadReturns: signature.overloads.map((o) => o.returnsShape ?? o.returns),
+        },
+  );
+}
+
+/**
  * Where the surface of `<file>#<name>` in a package can be typed from: { source, signature, ... }
  * with source "bundled", "@types@<version>", "contract" or "none".
  */

@@ -805,8 +805,41 @@ A read of any of these refuses the function, whatever the differential's calls s
   from a sum with the result of `timeZone.getOffset(…)`, a method of an argument, so `instant` is
   not a number on every path.
 
-The fifth setup the ruling adds, the stage's own calls rerun under another time zone and another
-locale call by call, comes from lane:reuse's harness (cneckar/yakcc#2601) once it is on main.
+### The machine stage (12-24): the differential's calls under other time zones and locales
+
+The ruling adds a fifth setup. Once a root agrees with its package, the differential runs its
+calls again with its log on (`YAKCC_DIFFERENTIAL_LOG=1`), five times (`machine.mjs`). The log
+holds each call's arguments and the emitted atom's outcome, in order. The five setups are:
+
+- UTC with en-US: the base run;
+- America/St_Johns, a half-hour offset, with en-US;
+- Pacific/Chatham, a quarter-hour offset across the date line, with en-US;
+- UTC with tr-TR: a decimal comma and a dotted capital I;
+- UTC with en-US again, after the others, so that a read of the clock shows.
+
+Each run is compared with the base run call by call. One difference refuses the root at the stage
+`machine`, naming the call and the setup. So does a run that agrees with the package under one
+setup and not under another. This is lane:reuse's harness from #2346 (cneckar/yakcc#2601),
+brought into the stage. The log is three lines in `differential.mjs`, not a copy of it.
+
+What the reruns can show is bounded by the calls. lane:reuse's run over the 95 found no
+difference: the generator never reached cookie-es's or pretty-bytes's failing paths. The static
+mark above is what refuses them. The reruns are also bounded by Node's own build: it maps case by
+the root locale whatever `LC_ALL` says (`"i".toLocaleUpperCase()` is `"I"` under tr-TR). So a
+`toLocaleUpperCase()` passes the reruns, and only the static mark refuses it.
+`machine.test.mjs` covers each case:
+
+- one atom passes every setup;
+- one reading the time zone, one reading the locale and one reading the clock are refused;
+- the case-mapping read passes the reruns, as described above.
+
+**Rerun over the fill's rows so far** (`machine-rerun.mjs`, the same calls from each row's work
+directory, in `machine-rerun.json`): of the 130 admitted roots, **none leave**. Each root's file is
+the one emit-check compared it against: a root named by its source file is found among the
+package's build files, as the first whose export agrees with the closure under the base setup.
+All 130 were found. The one fill root that leaves the pack, cron-schedule's
+`getInstantsForWallTime`, leaves by the static mark above; its calls do not differ. emit-check
+records the file in each row's `differential.file` from now on.
 
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 

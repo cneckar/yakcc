@@ -80,6 +80,7 @@ const ORDER = [
   "surface: other",
   "differential",
   "exercise",
+  "machine",
   "admitted",
 ];
 

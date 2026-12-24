@@ -52,6 +52,11 @@ const overloadReturns = Array.isArray(declaredGiven?.overloadReturns)
   ? declaredGiven.overloadReturns
   : undefined;
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/**
+ * Each call's arguments and the emitted atom's outcome, in order, when YAKCC_DIFFERENTIAL_LOG=1:
+ * the machine stage (`machine.mjs`) compares them across time zones and locales.
+ */
+const LOG = process.env.YAKCC_DIFFERENTIAL_LOG === "1" ? [] : undefined;
 const fromCli = createRequire(join(REPO, "packages", "cli", "package.json"));
 const RUNS = 200;
 const SEED = 2348;
@@ -825,6 +830,7 @@ const decided = await (async () => {
       fc.asyncProperty(fc.tuple(args, thenArgs), async ([xs, then]) => {
         const x = await outcome(reference, xs, rest, then, settle);
         const y = await outcome(b, xs, rest, then, settle);
+        LOG?.push([key(xs), "threw" in y ? `threw ${y.threw}` : key(y.value)]);
         const same =
           "threw" in x
             ? "threw" in y && x.threw === y.threw && isDeepStrictEqual(x.calls, y.calls)
@@ -1020,9 +1026,12 @@ async function overloaded(overloads, property, params) {
   };
 }
 
+const logged = LOG?.length;
 const result = {
   ...decided,
   reference: "published",
   ...(decided.loadable === false ? {} : { sourceCheck: await sourceCheck() }),
 };
+// The log is of the property's calls only, not the weaker check's, which runs after them.
+if (LOG !== undefined) result.log = LOG.slice(0, logged);
 console.log(JSON.stringify(result));

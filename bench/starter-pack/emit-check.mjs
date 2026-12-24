@@ -8,7 +8,8 @@
 // emit gives the same bytes. A root is a pure statement that declares a function by name
 // (`<pkg>/<file>#<name>`); a pure function a statement makes without a name (`exports.f =
 // function`) has no root to emit by and is counted apart. A root that emits cleanly then has to
-// pass the differential property (differential.mjs) against the package's published function (its export, loaded as a user loads it); the roots
+// pass the differential property (differential.mjs) against the package's published function (its export, loaded as a user loads it), and
+// give the same calls under other time zones and locales (machine.mjs); the roots
 // that pass are the admitted ones (`--admitted admitted.json`), with licence, tarball integrity and
 // the emit's lock entry.
 //
@@ -31,7 +32,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { catalogName, catalogOf } from "./catalog-names.mjs";
-import { checkAgainstDeclaration, surfaceSource } from "./surface.mjs";
+import { machineCheck } from "./machine.mjs";
+import { checkAgainstDeclaration, differentialParams, surfaceSource } from "./surface.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The standard globals an admitted function may read, with its reach on its card. */
@@ -81,12 +83,16 @@ for (const t of JSON.parse(readFileSync(join(HERE, "list.json"), "utf8")).topics
 const admitted = [];
 
 /** The differential property, in its own process: a call that never returns fails by time. */
-function differential(file, name, closure, params) {
+function differential(file, name, closure, params, env) {
   const args = [join(HERE, "differential.mjs"), file, name, closure];
   if (params !== undefined) args.push(params);
   const run = spawnSync(process.execPath, args, {
     encoding: "utf8",
     timeout: 120_000,
+    // A logged run prints every call: more than the default megabyte.
+    maxBuffer: 1 << 28,
+    // Under one of the machine stage's setups, with each call logged.
+    ...(env === undefined ? {} : { env: { ...process.env, ...env, YAKCC_DIFFERENTIAL_LOG: "1" } }),
   });
   if (run.error !== undefined) return { ok: false, why: `did not finish: ${run.error.code}` };
   // Killed from outside, as the kernel does a process that runs out of memory: say so, rather
@@ -326,26 +332,7 @@ for (const y of yields.packages) {
             widened = checked.widened ?? 0;
           }
           const bodyAny = anyInBody(typed) + widened;
-          // The declared parameters, for the generator: of the one signature, or of each overload;
-          // and the declared return, so a function it returns is called too.
-          const paramsOf = (ps) =>
-            ps.map((q) => ({ type: q.shape ?? q.type, optional: q.optional, rest: q.rest }));
-          const params =
-            surface.signature === undefined
-              ? undefined
-              : JSON.stringify(
-                  surface.signature.overloads === undefined
-                    ? {
-                        params: paramsOf(surface.signature.params),
-                        returns: surface.signature.returnsShape ?? surface.signature.returns,
-                      }
-                    : {
-                        overloads: surface.signature.overloads.map((o) => paramsOf(o.params)),
-                        overloadReturns: surface.signature.overloads.map(
-                          (o) => o.returnsShape ?? o.returns,
-                        ),
-                      },
-                );
+          const params = differentialParams(surface.signature);
           const agrees = differential(file, declared, join(out, "a", "closure.ts"), params);
           return { file, surface, against, bodyAny, params, agrees };
         };
@@ -408,6 +395,15 @@ for (const y of yields.packages) {
           });
           continue;
         }
+        // The same calls under other time zones and locales (`machine.mjs`): one difference
+        // refuses the root.
+        const machine = machineCheck((env) =>
+          differential(file, declared, join(out, "a", "closure.ts"), params, env),
+        );
+        if (!machine.ok) {
+          row.failures.push({ root: rootId, stage: "machine", why: machine.why.slice(0, 300) });
+          continue;
+        }
         row.admitted++;
         const lock = JSON.parse(readFileSync(join(out, "a", "yakcc.lock.json"), "utf8"));
         // Not pure but admitted with its reach (the steward's ruling of 07:35 UTC 12-22): the
@@ -427,6 +423,9 @@ for (const y of yields.packages) {
           integrity: source?.integrity,
           lock: lock.files["closure.ts"],
           differential: {
+            // The package file it was compared against (a root the catalog names by its source
+            // file is compared against a build file), for the machine stage's reruns.
+            file: relative(root, file),
             runs: agrees.runs,
             seed: agrees.seed,
             exercised: agrees.exercised,
