@@ -5,6 +5,7 @@ import { ts } from "ts-morph";
 import { describe, expect, it } from "vitest";
 import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
 import { runnable } from "./__fixtures__/runnable.js";
+import { undoNegatedBranches } from "./branch-negation.js";
 import { graphIdentity } from "./canonical.js";
 import { inlineSingleUse } from "./emit-ts-inline.js";
 import { emitTypeScript } from "./emit-ts.js";
@@ -22,11 +23,15 @@ function runSource(source: string, args: readonly unknown[]): unknown {
   return run(js, args);
 }
 
-/** The emitted text of `source`, inlined; checked to lift to the same graph as the source. */
+/**
+ * The emitted text of `source`, inlined; checked to lift to the same graph as the source once
+ * rewrite N (a branch with an empty arm written on `!c`) is undone in both.
+ */
 function inlined(source: string): string {
   const g = liftAtom(source);
   const code = inlineSingleUse(emitTypeScript(g));
-  expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+  const back = (x: string) => graphIdentity(undoNegatedBranches(liftAtom(x)).graph);
+  expect(back(code), code).toBe(graphIdentity(undoNegatedBranches(g).graph));
   return code;
 }
 
@@ -282,7 +287,9 @@ describe("a result chosen by an if with an empty arm, written as an early return
     const again = inlined(
       "function f(a) { let r = 0; if (a < 0) { } else { r = a * 2; } return r + r; }",
     );
-    expect(again).toMatch(/\{\s*\} else \{/);
+    // No early return; the empty arm is written on `!c` (N).
+    expect(again.match(/return /g)).toHaveLength(1);
+    expect(again).toMatch(/if \(!/);
     const call = "function f(a, g) { let r = g(); if (a < 0) { } else { r = a; } return r; }";
     expect(inlined(call)).not.toContain("return g()");
   });
@@ -361,7 +368,8 @@ describe("a function that ends with an if whose arm is empty, written with `retu
 
   it("keeps the empty arm where statements follow it", () => {
     const code = inlined("function f(a, o) { if (a) { } else { o.x = 1; } o.y = 2; return o; }");
-    expect(code).toMatch(/\{\s*\} else \{/);
+    expect(code).not.toMatch(/return;/);
+    expect(code).toMatch(/if \(!\$v0\) \{\n\s*\$v1\.x = 1;/);
   });
 });
 
