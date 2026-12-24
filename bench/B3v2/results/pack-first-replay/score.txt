@@ -1,0 +1,96 @@
+{
+ "per": {
+  "calcom/cal.diy": {
+   "default": {
+    "calls": 23,
+    "reuse": 0,
+    "none": 1,
+    "unread": 21,
+    "unreadForTime": 11,
+    "ambiguous": 0,
+    "other": 1,
+    "msTotal": 132260
+   },
+   "pack-first": {
+    "calls": 23,
+    "reuse": 0,
+    "none": 1,
+    "unread": 21,
+    "unreadForTime": 11,
+    "ambiguous": 0,
+    "other": 1,
+    "msTotal": 47922
+   }
+  },
+  "excalidraw/excalidraw": {
+   "default": {
+    "calls": 23,
+    "reuse": 1,
+    "none": 6,
+    "unread": 14,
+    "unreadForTime": 11,
+    "ambiguous": 1,
+    "other": 1,
+    "msTotal": 101702
+   },
+   "pack-first": {
+    "calls": 23,
+    "reuse": 1,
+    "none": 8,
+    "unread": 12,
+    "unreadForTime": 9,
+    "ambiguous": 1,
+    "other": 1,
+    "msTotal": 71407
+   }
+  },
+  "reactive-resume/reactive-resume": {
+   "default": {
+    "calls": 21,
+    "reuse": 2,
+    "none": 1,
+    "unread": 17,
+    "unreadForTime": 8,
+    "ambiguous": 0,
+    "other": 1,
+    "msTotal": 108915
+   },
+   "pack-first": {
+    "calls": 21,
+    "reuse": 2,
+    "none": 3,
+    "unread": 15,
+    "unreadForTime": 6,
+    "ambiguous": 0,
+    "other": 1,
+    "msTotal": 43697
+   }
+  }
+ },
+ "recordedInCostRunA": {
+  "calcom/cal.diy": {
+   "calls": 23,
+   "unreadForTime": 10
+  },
+  "excalidraw/excalidraw": {
+   "calls": 23,
+   "unreadForTime": 9
+  },
+  "reactive-resume/reactive-resume": {
+   "calls": 21,
+   "unreadForTime": 6
+  }
+ }
+}
+DIFF excalidraw/excalidraw#12949/0 n=2
+  default:    Decision — unread: none of the candidates was run: the time budget ran out first (50 not run). Decide by reading, or write it yourself
+  pack-first: Decision — none: no candidate reproduces every example: write it yourself. Write it yourself, with no comment about yakcc in the code. Do not search again with a broader need.
+DIFF excalidraw/excalidraw#13008/1 n=2
+  default:    Decision — unread: none of the candidates that ran reproduces every example; 1 were not run within the time budget. Decide by reading, or write it yourself
+  pack-first: Decision — none: no candidate reproduces every example: write it yourself. Write it yourself, with no comment about yakcc in the code. Do not search again with a broader need.
+DIFF reactive-resume/reactive-resume#3963/0 n=3
+  default:    Decision — unread: none of the candidates that ran reproduces every example; 9 were not run within the time budget. Decide by reading, or write it yourself
+  pack-first: Decision — none: no candidate reproduces every example: write it yourself. Write it yourself, with no comment about yakcc in the code. Do not search again with a broader need.
+DIFF reactive-resume/reactive-resume#4009/0 n=3
+  default:    Decision — unread: none of the candidates that ran reproduces every example; 10 were not run within the time budget. Decide by reading, or write it yourself
+  pack-first: Decision — none: no candidate reproduces every example: write it yourself. Write it yourself, with no comment about yakcc in the code. Do not search again with a broader need.

@@ -128,7 +128,7 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     expect(r.text).toMatch(/not run \(time budget\)/);
   });
 
-  it("pack-first runs a pack's candidate before the project's own, whatever their rank (#2346 19:15)", async () => {
+  it("pack-first (the default since 12-24) runs a pack's candidate before the project's own, whatever their rank", async () => {
     const mixed = parseModuleIndex({
       version: 1,
       model: "test-model",
@@ -165,8 +165,10 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
       await ask(tool, { need: "read a number from text", examples, k: 2 });
       return loaded;
     };
-    expect((await order("default"))[0]).toBe("lib#parseLoose");
+    // The default since 12-24; own-first is the old order, its control.
+    expect((await order("default"))[0]).toBe("num@1.0.0#parseStrict");
     expect((await order("pack-first"))[0]).toBe("num@1.0.0#parseStrict");
+    expect((await order("own-first"))[0]).toBe("lib#parseLoose");
   });
 
   it("recall by fit counts the roots its budget left unchecked, and pack-first walks own roots last", async () => {
