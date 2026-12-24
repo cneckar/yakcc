@@ -44,6 +44,13 @@ something to see, not something to remember: it names where to look.
     from outside your project to show.
   - In a large project, a lookup now tries modules from packages and the commons before your
     project's own functions, so fewer lookups end without an answer because time ran out.
+  - A lookup no longer answers "reuse" with a module whose output depends on the machine it runs
+    on. A candidate that reproduces every example is run once more in another time zone and
+    locale; if its output changes, the answer names it and the reason, and the agent decides.
+    When a module's code reads the clock, randomness, local time, the locale or the environment,
+    the answer says so.
+  - Reuse is offered at every size. On small tasks, sessions already take a module where one
+    fits; forcing a lookup for everything did not add reuse, and reduced it on larger tasks.
   - 0.8.0-alpha.0 made a `local` or `airgapped` project `global` when `init` ran again with no
     flag (the upgrade path), so the next `shave` sent its atoms to the commons. To check a project,
     look at `mode` in its `.yakccrc.json`. From this version the file's mode stands unless a flag

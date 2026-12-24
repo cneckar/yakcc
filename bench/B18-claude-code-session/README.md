@@ -19,6 +19,7 @@ Each task and seed runs two sessions with the same model and the same request:
 - **The request** is the task text, followed by: "Write it to `solution.ts` in this directory. The file must be self-contained: it may not import anything, so any code it uses must be in the file." Both arms get the same words. The rule is what the grader needs; it does not say where the code comes from. A module the yakcc arm fetches has to be written into the file, as the verbatim path does.
 - **The score** is B14's held-out cases, run against `solution.ts` (`scoreSolution`). The model never sees them.
 - **Dollars** are Claude Code's own `total_cost_usd` for the session.
+- **`iso-utc-string` is a task whose listed target is not a correct reuse** (#2346, 12-24). Its target, date-fns `formatISO`, formats in the machine's local time: it gives `2024-01-02T03:04:05Z` in UTC, `…-05:00` in New York and `…+09:00` in Tokyo. It matches the cases only because the sandbox runs in UTC. The task stays in the set with this note (`targetNote` in B14's tasks), and S3 (the target fetched) on it reads 0 by rights. Since the machine-dependence check, a lookup never answers "reuse" for it.
 
 ## Session settings, the same for both arms
 

@@ -47,6 +47,12 @@ const isHeavy = (f) => HEAVY.some((r) => r.test(f));
  * Each was missed by every PR that changed its files and failed the nightly instead.
  */
 export const WATCHES = [
+  // The machine-dependence check's fixture (#2346, steward 12-24 19:40): a lookup never answers
+  // "reuse" for a module whose output depends on the machine's time zone or locale.
+  {
+    files: /^packages\/mcp-registry\/src\/(behavior|tools\/(modules|lookup))\.ts$/,
+    tests: ["packages/mcp-registry/src/tools/machine-dependence.test.ts"],
+  },
   // The committed inventory of the native runtime is regenerated from runtime/* (#1924).
   { files: /^packages\/duc\/runtime\//, tests: ["packages/duc/src/runtime-inventory.test.ts"] },
   // The committed table of the math atoms' roots is keyed by the lifter and graph format versions
