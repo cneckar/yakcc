@@ -8,8 +8,12 @@
 // assignment to an undeclared name makes a global, and a function declared in a block is hoisted.
 // An atom whose source runs sloppy and does any of these is marked with the reason
 // (DucImplementationRow.sloppy), and the emit refuses it (refuse, do not guess). The member-write
-// test is narrowed: a write to an object the code itself made (a literal, `new`, a function it
-// declares, the module's `exports`) cannot hit a primitive or a frozen object.
+// test is narrowed: a write to an object the code itself made (a literal, `new` of a built-in, a
+// class, a function it declares, the module's `exports`) cannot hit a primitive or a frozen object.
+// It can still hit a member with a getter and no setter, or a read-only one (a literal's or a
+// class's getter, `Map`'s `size`, a typed array's `length`, a class's `prototype`), which sloppy
+// mode ignores too: each made object carries the members a write must keep clear of (Shape), and a
+// computed key must be shown to be a number where one could name them.
 
 import { ts } from "ts-morph";
 
@@ -51,19 +55,141 @@ const isFunctionWithBody = (
 const READ_ONLY_FUNCTION_MEMBERS = new Set(["name", "length"]);
 
 /**
- * Whether an expression's value is an object it makes, extensible and with no read-only member: a
- * literal, `new`, a class, `Object.create(…)`, `Array(…)` or `RegExp(…)`, or an assignment whose
- * value is one of these (`var set = out[i] = {}`).
+ * What a write may meet on an object the code makes: the member names that may be read-only or
+ * have a getter and no setter on it or its prototypes, where sloppy mode ignores a write and strict
+ * mode throws (#2348). `computed` says which computed keys a write may use: any, only one whose value
+ * is a number (it cannot name one of those members), or none.
  */
-function makesObject(e: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(e)) return makesObject(e.expression);
-  if (
-    ts.isObjectLiteralExpression(e) ||
-    ts.isArrayLiteralExpression(e) ||
-    ts.isNewExpression(e) ||
-    ts.isClassExpression(e)
-  )
-    return true;
+interface Shape {
+  readonly closed: ReadonlySet<string>;
+  readonly computed: "any" | "numeric" | "none";
+  /** An array or typed array: `fill(…)` returns it. */
+  readonly fills?: boolean;
+}
+
+const OPEN: Shape = { closed: new Set(), computed: "any" };
+const ARRAY: Shape = { closed: new Set(), computed: "any", fills: true };
+const TYPED_ARRAYS = new Set([
+  "Int8Array",
+  "Uint8Array",
+  "Uint8ClampedArray",
+  "Int16Array",
+  "Uint16Array",
+  "Int32Array",
+  "Uint32Array",
+  "Float32Array",
+  "Float64Array",
+  "BigInt64Array",
+  "BigUint64Array",
+]);
+/** A typed array's getters with no setter, and its read-only `BYTES_PER_ELEMENT`. */
+const TYPED_ARRAY: Shape = {
+  closed: new Set(["length", "byteLength", "byteOffset", "buffer", "BYTES_PER_ELEMENT"]),
+  computed: "numeric",
+  fills: true,
+};
+const REGEXP: Shape = {
+  closed: new Set([
+    "source",
+    "flags",
+    "global",
+    "ignoreCase",
+    "multiline",
+    "sticky",
+    "unicode",
+    "unicodeSets",
+    "dotAll",
+    "hasIndices",
+  ]),
+  computed: "numeric",
+};
+/** Built-ins whose instances have a getter with no setter, or none, by constructor. */
+const BUILT_INS = new Map<string, Shape>([
+  ["Array", ARRAY],
+  ["Object", OPEN],
+  ["Date", OPEN],
+  ["Error", OPEN],
+  ["TypeError", OPEN],
+  ["RangeError", OPEN],
+  ["SyntaxError", OPEN],
+  ["ReferenceError", OPEN],
+  ["EvalError", OPEN],
+  ["URIError", OPEN],
+  ["Map", { closed: new Set(["size"]), computed: "numeric" }],
+  ["Set", { closed: new Set(["size"]), computed: "numeric" }],
+  ["WeakMap", OPEN],
+  ["WeakSet", OPEN],
+  ["RegExp", REGEXP],
+  ...[...TYPED_ARRAYS].map((t): [string, Shape] => [t, TYPED_ARRAY]),
+]);
+
+/** The two shapes a value may have: what a write may meet on either. */
+function joinShapes(a: Shape, b: Shape): Shape {
+  const order = { any: 0, numeric: 1, none: 2 } as const;
+  return {
+    closed: new Set([...a.closed, ...b.closed]),
+    computed: order[a.computed] >= order[b.computed] ? a.computed : b.computed,
+    ...(a.fills === true && b.fills === true ? { fills: true } : {}),
+  };
+}
+
+/** An object literal's shape: its getters with no setter are closed; a set prototype is unknown. */
+function literalShape(e: ts.ObjectLiteralExpression): Shape | undefined {
+  const getters = new Set<string>();
+  const setters = new Set<string>();
+  for (const p of e.properties) {
+    const name =
+      p.name !== undefined && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))
+        ? p.name.text
+        : undefined;
+    // `__proto__: x` sets the prototype: what x's members are is not known here.
+    if (ts.isPropertyAssignment(p) && name === "__proto__") return undefined;
+    if (ts.isGetAccessorDeclaration(p)) {
+      if (name === undefined) return undefined;
+      getters.add(name);
+    }
+    if (ts.isSetAccessorDeclaration(p)) {
+      if (name === undefined) return undefined;
+      setters.add(name);
+    }
+  }
+  const closed = new Set([...getters].filter((g) => !setters.has(g)));
+  return closed.size === 0 ? OPEN : { closed, computed: "none" };
+}
+
+/** A class's shape as a value: `name`, `length` and `prototype` are read-only, and its static getters. */
+function classShape(e: ts.ClassLikeDeclaration): Shape {
+  const closed = new Set(["name", "length", "prototype"]);
+  const setters = new Set(
+    e.members.flatMap((m) =>
+      ts.isSetAccessorDeclaration(m) && ts.isIdentifier(m.name) ? [m.name.text] : [],
+    ),
+  );
+  for (const m of e.members)
+    if (
+      ts.isGetAccessorDeclaration(m) &&
+      (ts.getModifiers(m) ?? []).some((x) => x.kind === ts.SyntaxKind.StaticKeyword)
+    ) {
+      if (!ts.isIdentifier(m.name)) return { closed, computed: "none" };
+      if (!setters.has(m.name.text)) closed.add(m.name.text);
+    }
+  return { closed, computed: "none" };
+}
+
+/**
+ * The shape of an object an expression makes, extensible and never frozen there, or undefined when
+ * it does not certainly make one: a literal, `new` of a built-in, a class, `Object.create(null)` (or
+ * of a literal), `Array(…)` or `RegExp(…)`, an array's `fill(…)`, either branch of a `?:` that makes
+ * one, or an assignment whose value is one of these (`var set = out[i] = {}`). `new` of anything
+ * else may make an object with a getter and no setter, so it is not one.
+ */
+function madeOf(e: ts.Expression): Shape | undefined {
+  if (ts.isParenthesizedExpression(e)) return madeOf(e.expression);
+  if (ts.isObjectLiteralExpression(e)) return literalShape(e);
+  if (ts.isArrayLiteralExpression(e)) return ARRAY;
+  if (ts.isClassExpression(e)) return classShape(e);
+  if (ts.isNewExpression(e))
+    return ts.isIdentifier(e.expression) ? BUILT_INS.get(e.expression.text) : undefined;
   if (ts.isCallExpression(e)) {
     const callee = e.expression;
     if (
@@ -71,16 +197,80 @@ function makesObject(e: ts.Expression): boolean {
       ts.isIdentifier(callee.expression) &&
       callee.expression.text === "Object" &&
       callee.name.text === "create"
-    )
-      return true;
-    if (ts.isIdentifier(callee) && (callee.text === "Array" || callee.text === "RegExp"))
-      return true;
+    ) {
+      const proto = e.arguments[0];
+      if (proto === undefined || e.arguments.length !== 1) return undefined;
+      if (proto.kind === ts.SyntaxKind.NullKeyword) return OPEN;
+      // A literal prototype's getters with no setter are its object's too.
+      return ts.isObjectLiteralExpression(proto) ? literalShape(proto) : undefined;
+    }
+    if (ts.isIdentifier(callee) && callee.text === "Array") return ARRAY;
+    if (ts.isIdentifier(callee) && callee.text === "RegExp") return REGEXP;
+    // `fill` returns the array it fills.
+    if (ts.isPropertyAccessExpression(callee) && callee.name.text === "fill") {
+      const into = madeOf(callee.expression);
+      return into?.fills === true ? into : undefined;
+    }
   }
+  if (ts.isConditionalExpression(e)) {
+    const a = madeOf(e.whenTrue);
+    const b = madeOf(e.whenFalse);
+    return a !== undefined && b !== undefined ? joinShapes(a, b) : undefined;
+  }
+  if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken)
+    return madeOf(e.right);
+  return undefined;
+}
+
+/**
+ * Whether a key's value is certainly a number (or a BigInt), so cannot name a member such as
+ * `length`: a numeric literal, a name in `numbers`, `++`/`--`, a unary `-`, `+` or `~`, an
+ * arithmetic or bitwise operator other than `+`, or `+` of two such.
+ */
+function numericKey(e: ts.Expression, numbers: ReadonlySet<string> = new Set()): boolean {
+  if (ts.isParenthesizedExpression(e)) return numericKey(e.expression, numbers);
+  if (ts.isNumericLiteral(e)) return true;
+  if (ts.isIdentifier(e)) return numbers.has(e.text);
+  if (ts.isPrefixUnaryExpression(e))
+    return (
+      e.operator === ts.SyntaxKind.MinusToken ||
+      e.operator === ts.SyntaxKind.PlusToken ||
+      e.operator === ts.SyntaxKind.TildeToken ||
+      e.operator === ts.SyntaxKind.PlusPlusToken ||
+      e.operator === ts.SyntaxKind.MinusMinusToken
+    );
+  if (ts.isPostfixUnaryExpression(e)) return true;
+  if (!ts.isBinaryExpression(e)) return false;
+  const op = e.operatorToken.kind;
+  if (op === ts.SyntaxKind.PlusToken)
+    return numericKey(e.left, numbers) && numericKey(e.right, numbers);
   return (
-    ts.isBinaryExpression(e) &&
-    e.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-    makesObject(e.right)
+    op === ts.SyntaxKind.MinusToken ||
+    op === ts.SyntaxKind.AsteriskToken ||
+    op === ts.SyntaxKind.AsteriskAsteriskToken ||
+    op === ts.SyntaxKind.SlashToken ||
+    op === ts.SyntaxKind.PercentToken ||
+    op === ts.SyntaxKind.AmpersandToken ||
+    op === ts.SyntaxKind.BarToken ||
+    op === ts.SyntaxKind.CaretToken ||
+    op === ts.SyntaxKind.LessThanLessThanToken ||
+    op === ts.SyntaxKind.GreaterThanGreaterThanToken ||
+    op === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken
   );
+}
+
+/** Whether a write to `target`'s member keeps clear of what a shape closes. */
+function fitsShape(
+  shape: Shape,
+  target: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+  numbers: ReadonlySet<string> = new Set(),
+): boolean {
+  if (ts.isPropertyAccessExpression(target)) return !shape.closed.has(target.name.text);
+  const key = target.argumentExpression;
+  if (ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key))
+    return !shape.closed.has(key.text);
+  if (shape.computed === "any") return true;
+  return shape.computed === "numeric" && numericKey(key, numbers);
 }
 
 type Kind = "made" | "fn" | "other";
@@ -93,6 +283,13 @@ type Kind = "made" | "fn" | "other";
  */
 interface Scope {
   readonly declared: ReadonlyMap<string, ReadonlySet<Kind>>;
+  /** A made name's shape: what a write may meet on it, over all its declarations. */
+  readonly shapes: ReadonlyMap<string, Shape>;
+  /**
+   * Names that always hold a number (#2348): every declaration starts them as one, and every write
+   * anywhere inside, nested functions included, keeps them one. A loop's counter, typically.
+   */
+  readonly numbers: ReadonlySet<string>;
   readonly assigned: ReadonlySet<string>;
   /**
    * Names whose value leaves the code's own member reads and writes (#2348): passed to a function,
@@ -107,43 +304,112 @@ const isScope = (n: ts.Node): boolean =>
 
 function scopeOf(node: ts.Node): Scope {
   const declared = new Map<string, Set<Kind>>();
+  const shapes = new Map<string, Shape>();
+  // Each declaration's start, for `numbers`: a name declared with none is not one.
+  const starts = new Map<string, (ts.Expression | undefined)[]>();
+  const start = (name: string, init: ts.Expression | undefined): void => {
+    starts.set(name, [...(starts.get(name) ?? []), init]);
+  };
   const assigned = new Set<string>();
-  const declare = (name: string, k: Kind): void => {
+  const declare = (name: string, k: Kind, shape?: Shape): void => {
     const set = declared.get(name) ?? new Set<Kind>();
     set.add(k);
     declared.set(name, set);
+    if (shape !== undefined) {
+      const was = shapes.get(name);
+      shapes.set(name, was === undefined ? shape : joinShapes(was, shape));
+    }
   };
   if (!ts.isSourceFile(node)) {
     const fn = node as ts.FunctionLikeDeclaration;
-    for (const p of fn.parameters) if (ts.isIdentifier(p.name)) declare(p.name.text, "other");
-    if (ts.isFunctionExpression(fn) && fn.name) declare(fn.name.text, "fn");
+    for (const p of fn.parameters)
+      if (ts.isIdentifier(p.name)) {
+        declare(p.name.text, "other");
+        start(p.name.text, undefined);
+      }
+    if (ts.isFunctionExpression(fn) && fn.name) {
+      declare(fn.name.text, "fn");
+      start(fn.name.text, undefined);
+    }
   }
   const own = (n: ts.Node): void => {
     if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) {
       const init = n.initializer;
+      start(n.name.text, init);
+      const shape = init !== undefined ? madeOf(init) : undefined;
       declare(
         n.name.text,
-        init !== undefined && makesObject(init)
+        shape !== undefined
           ? "made"
           : init !== undefined && (ts.isFunctionExpression(init) || ts.isArrowFunction(init))
             ? "fn"
             : "other",
+        shape,
       );
-    } else if (ts.isBindingElement(n) && ts.isIdentifier(n.name)) declare(n.name.text, "other");
-    else if (ts.isFunctionDeclaration(n) && n.name) declare(n.name.text, "fn");
-    else if (ts.isClassDeclaration(n) && n.name) declare(n.name.text, "made");
-    else if (
+    } else if (ts.isBindingElement(n) && ts.isIdentifier(n.name)) {
+      declare(n.name.text, "other");
+      start(n.name.text, undefined);
+    } else if (ts.isFunctionDeclaration(n) && n.name) {
+      declare(n.name.text, "fn");
+      start(n.name.text, undefined);
+    } else if (ts.isClassDeclaration(n) && n.name) {
+      declare(n.name.text, "made", classShape(n));
+      start(n.name.text, undefined);
+    } else if (
       ts.isCatchClause(n) &&
       n.variableDeclaration &&
       ts.isIdentifier(n.variableDeclaration.name)
-    )
+    ) {
       declare(n.variableDeclaration.name.text, "other");
+      start(n.variableDeclaration.name.text, undefined);
+    }
     // A nested function's declarations are its own; its name, if declared, is ours (above).
     if (n !== node && isScope(n)) return;
     ts.forEachChild(n, own);
   };
   ts.forEachChild(node, own);
+  // Each write's value, for `numbers`: undefined where it is not an expression (`for (k in o)`, a
+  // destructuring), which is not a number.
+  const written = new Map<string, (ts.Expression | undefined)[]>();
+  const wrote = (name: string, value: ts.Expression | undefined): void => {
+    written.set(name, [...(written.get(name) ?? []), value]);
+  };
+  const namesIn = (n: ts.Node): void => {
+    if (ts.isIdentifier(n)) wrote(n.text, undefined);
+    ts.forEachChild(n, namesIn);
+  };
   const writes = (n: ts.Node): void => {
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    ) {
+      if (ts.isIdentifier(n.left)) {
+        const op = n.operatorToken.kind;
+        // `x op= y` is `x = x op y`: a number for every operator but `+=` (and the logical ones,
+        // which may keep `y`), whatever `y` is.
+        wrote(
+          n.left.text,
+          op === ts.SyntaxKind.EqualsToken ||
+            op === ts.SyntaxKind.PlusEqualsToken ||
+            op === ts.SyntaxKind.BarBarEqualsToken ||
+            op === ts.SyntaxKind.AmpersandAmpersandEqualsToken ||
+            op === ts.SyntaxKind.QuestionQuestionEqualsToken
+            ? op === ts.SyntaxKind.PlusEqualsToken
+              ? ts.factory.createBinaryExpression(n.left, ts.SyntaxKind.PlusToken, n.right)
+              : op === ts.SyntaxKind.EqualsToken
+                ? n.right
+                : undefined
+            : ts.factory.createNumericLiteral(0),
+        );
+      } else if (ts.isArrayLiteralExpression(n.left) || ts.isObjectLiteralExpression(n.left))
+        namesIn(n.left);
+    }
+    if (
+      (ts.isForInStatement(n) || ts.isForOfStatement(n)) &&
+      !ts.isVariableDeclarationList(n.initializer)
+    )
+      namesIn(n.initializer);
     if (
       ts.isBinaryExpression(n) &&
       n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
@@ -173,7 +439,26 @@ function scopeOf(node: ts.Node): Scope {
   };
   uses(node, false);
   for (const name of returned) if (inner.has(name)) escaped.add(name);
-  return { declared, assigned, escaped };
+  // The names that always hold a number: start from those every declaration starts as one, and drop
+  // any a write may make something else, until none drops (each value comes from a start or a write).
+  // A start or write may read another such name; one read before any start is `undefined`, which
+  // names no member either.
+  const numbers = new Set(
+    [...starts].flatMap(([name, inits]) => (inits.every((i) => i !== undefined) ? [name] : [])),
+  );
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const name of [...numbers])
+      if (
+        ![...(starts.get(name) ?? []), ...(written.get(name) ?? [])].every(
+          (v) => v !== undefined && numericKey(v, numbers),
+        )
+      ) {
+        numbers.delete(name);
+        changed = true;
+      }
+  }
+  return { declared, shapes, numbers, assigned, escaped };
 }
 
 /**
@@ -265,6 +550,8 @@ export interface SloppyContext {
   readonly names: ReadonlySet<string>;
   /** Its top-level names bound to an object it makes, never rebound. */
   readonly made: ReadonlySet<string>;
+  /** What a write may meet on each of `made` (#2348); a made name with none is open. */
+  readonly shapes?: ReadonlyMap<string, Shape>;
   /** Its top-level names bound to a function, never rebound. */
   readonly functions: ReadonlySet<string>;
   /** Whether the module's text can freeze an object (#2348). */
@@ -307,13 +594,17 @@ export function sloppyContextOf(moduleText: string): SloppyContext {
   const top = scopeOf(sf);
   const freezes = canFreeze(moduleText);
   const made = new Set<string>();
+  const shapes = new Map<string, Shape>();
   const functions = new Set<string>();
   for (const name of top.declared.keys()) {
     const k = kindIn(top, name, freezes);
-    if (k === "made") made.add(name);
+    if (k === "made") {
+      made.add(name);
+      shapes.set(name, top.shapes.get(name) ?? OPEN);
+    }
     if (k === "fn") functions.add(name);
   }
-  return { names: allDeclared(sf), made, functions, freezes };
+  return { names: allDeclared(sf), made, shapes, functions, freezes };
 }
 
 /**
@@ -409,6 +700,29 @@ export function sloppyReason(
     if (ctx.functions.has(name)) return "fn";
     return undefined;
   };
+  /** The names that always hold a number where `at` is: each scope's own, nearest first. */
+  const numbersAt = (at: ts.Node): ReadonlySet<string> => {
+    const out = new Set<string>();
+    const hidden = new Set<string>();
+    for (let a: ts.Node | undefined = at; a !== undefined; a = a.parent)
+      if (isScope(a)) {
+        const s = scope(a);
+        for (const name of s.declared.keys()) {
+          if (!hidden.has(name) && s.numbers.has(name)) out.add(name);
+          hidden.add(name);
+        }
+      }
+    return out;
+  };
+  /** A made name's shape where `at` reads it, from the scope that declares it. */
+  const shapeAt = (name: string, at: ts.Node): Shape => {
+    for (let a: ts.Node | undefined = at; a !== undefined; a = a.parent)
+      if (isScope(a)) {
+        const s = scope(a);
+        if (s.declared.has(name)) return s.shapes.get(name) ?? OPEN;
+      }
+    return ctx.shapes?.get(name) ?? OPEN;
+  };
 
   const bare = (e: ts.Expression): ts.Expression =>
     ts.isParenthesizedExpression(e) ? bare(e.expression) : e;
@@ -418,10 +732,13 @@ export function sloppyReason(
   ): boolean => {
     const object = bare(target.expression);
     const key = ts.isPropertyAccessExpression(target) ? target.name.text : undefined;
-    if (ts.isObjectLiteralExpression(object) || ts.isArrayLiteralExpression(object)) return true;
+    if (ts.isObjectLiteralExpression(object) || ts.isArrayLiteralExpression(object)) {
+      const shape = madeOf(object);
+      return shape !== undefined && fitsShape(shape, target);
+    }
     if (ts.isIdentifier(object)) {
       const k = kindAt(object.text, target);
-      if (k === "made") return true;
+      if (k === "made") return fitsShape(shapeAt(object.text, target), target, numbersAt(target));
       // A function's own members, but `name` and `length`.
       if (k === "fn") return key !== undefined && !READ_ONLY_FUNCTION_MEMBERS.has(key);
       // The global object's members, but the read-only ones.
