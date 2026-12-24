@@ -90,6 +90,26 @@ Run the B16 analysis from `bench/B16-frontier-parity/harness/`; its `PROTOCOL.md
 protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 `results/phase2/report.md` its results.
 
+### Measured: on tasks the small model gets wrong, the session that reuses the checked function gets them right
+
+B16 phase 14 (12-24, #2346). Haiku Claude Code sessions ran with yakcc installed as `init` installs it, on the 10 hard tasks, 15 seeds each, with five gate variants. Sessions are split by whether they fetched a module; the counts are passes over sessions:
+
+| tasks | fetched a module: passed | did not fetch: passed |
+|---|---|---|
+| the two national-ID checks (`bulgarian-egn-valid`, `czech-birth-number-valid-brief`) | **83 of 93** | **20 of 57** |
+| the Czech check alone | 53 of 58 | 0 of 17 |
+| the other 8 hard tasks | 543 of 547 | 39 of 53 |
+
+On the ID checks, what a session fetched was validator's per-country function (`bgBgCheck`, `csCzCheck`). A gate variant that made sessions fetch less, `evidence` on the Bulgarian check and `gentle-gate` on the Czech, lost correct answers in the same proportion. That's why `evidence` was not adopted.
+
+**Limits:**
+- **Size:** two tasks carry the effect, with 15 seeds per arm per task. It's a signal.
+- **Not randomized:** whether a session fetches is the session's own choice, not assigned. Sessions that fetch may differ in other ways. The arms that changed how often sessions fetched are the closest thing to an experiment here, and they point the same way.
+- **Cache:** every session started with the embedding model already cached.
+- **B18:** its tasks are easy enough that every session passed either way. There the split shows nothing, and is reported anyway.
+
+Every B16 and B18 report carries this split from now on. Both paired scorers print it as `passByFetch`: `bench/B16-frontier-parity/harness/paired.mjs` and `bench/B18-claude-code-session/harness/paired-2347.mjs`.
+
 ## Goal 3: less code
 
 | Suite | Measures | Bar | Result | Run |
