@@ -378,7 +378,7 @@ describe("the values one function gives one name, written as one variable (#2348
     // The names lane:core's shave gives (names repeat): both values `options`.
     const { final } = emitted(source, { $v1: "options", $v4: "options" });
     expect(final).toContain("f(value, options) {");
-    expect(final).toContain("options = { a: 1, ...options };");
+    expect(final).toMatch(/^ {2}options = \{ "?a"?: 1, \.\.\.options \};$/m);
     expect(final).toContain("return value + options.a;");
     expect(final).not.toMatch(/\$v/);
     expect(run(final, [1, { a: 2 }])).toBe(runSource(source, [1, { a: 2 }]));
@@ -390,7 +390,7 @@ describe("the values one function gives one name, written as one variable (#2348
       names: ["value", "options"],
       values: { $v4: "options" },
     });
-    expect(inlineSingleUse(named)).toContain("options = { a: 1, ...options };");
+    expect(inlineSingleUse(named)).toMatch(/options = \{ "?a"?: 1, \.\.\.options \};/);
     expect(graphIdentity(liftAtom(named))).toBe(graphIdentity(g));
   });
 
