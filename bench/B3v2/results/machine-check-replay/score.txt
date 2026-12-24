@@ -1,0 +1,45 @@
+pairs 1160 (B18 287, B16 873)
+same 1126; machine 31; timing 2; other 1
+reuse answers: off 735, on 704
+p50 off 3356 on 3304; p95 off 7765 on 7786 (0.3%)
+caveats naming reads (on): 175
+
+## machine
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+B18:iso-utc-string: reuse date-fns@4.1.0/formatISO.cjs#formatISO -> unread  | Decision — unread: date-fns@4.1.0/formatISO.cjs#formatISO reproduces every example on this machine, but its results depend on the machine's time zone: in Americ
+
+## timing
+B16:czech-birth-number-valid-brief: unread  -> none  | Decision — none: no candidate reproduces every example: write it yourself. The closest, lodash@4.17.21/isArrayLike.js#isArrayLike, reproduces 3 of 4. On ["71031
+B16:czech-birth-number-valid-brief: reuse validator@13.15.35/lib/isTaxID.js#csCzCheck -> unread  | Decision — unread: none of the candidates that ran reproduces every example; 10 were not run within the time budget. Decide by reading, or write it yourself
+
+## other
+B18:spell-suggest: ambiguous  -> reuse fastest-levenshtein@1.0.16/esm/mod.js#distance | Decision — reuse fastest-levenshtein@1.0.16/esm/mod.js#distance: the only candidate that reproduces every example
