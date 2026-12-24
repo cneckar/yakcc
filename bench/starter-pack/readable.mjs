@@ -388,7 +388,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const slash = id.indexOf("/", at);
     const dir = join(resolve(values.pkgs), id.slice(0, slash).replace("/", "__"));
     if (!existsSync(dir)) return undefined;
-    const top = readdirSync(dir).filter((f) => f !== "package.tgz" && f !== "x");
+    const top = readdirSync(dir).filter(
+      (f) => f !== "package.tgz" && f !== "x" && f !== "node_modules",
+    );
     const path = join(dir, top.length === 1 ? top[0] : "package", id.slice(slash + 1));
     return existsSync(path) ? path : undefined;
   };

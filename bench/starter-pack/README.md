@@ -1302,6 +1302,10 @@ publishes it:
 1. `build-seed.mjs <out.sqlite>`, the recipe, builds the registry from `admitted.json`:
    - For each package, in order, it fetches the tarball at its pinned version and refuses it
      unless its sha512 is the recorded integrity.
+   - Where the package's roots were typed from DefinitelyTyped (`surface.types`: name, version,
+     integrity), it fetches that `@types` tarball too, refuses it on the same check, and puts it
+     in `node_modules/@types/<name>` beside the package, where the shave reads a declaration as
+     it would in a project that installs it (cneckar/yakcc#1667 cause B1, #2348).
    - It shaves the package with `YAKCC_SPLIT_MODULES=1` into one local registry, and nothing is
      sent anywhere.
    - It then prunes the root catalog to the admitted roots, and drops everything outside their
