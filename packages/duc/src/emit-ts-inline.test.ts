@@ -438,6 +438,25 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     expect(code).not.toMatch(/const \$[a-z0-9_]+ = \$[a-z0-9_]+\$;/);
     expect(run(code, [[1, 2, 3], 2])).toEqual(runSource(source, [[1, 2, 3], 2]));
   });
+  it("writes a value no statement of its block reads where another block binds its name", () => {
+    const code = inlineSingleUse(
+      "{\n  const $v8 = add(1);\n}\n{\n  const $v8 = add(2);\n  use($v8);\n}\n{\n  const $v3 = x;\n}\n",
+    );
+    expect(code).toBe("{\n  add(1);\n}\n{\n  use(add(2));\n}\n{\n}\n");
+  });
+  it("writes a value read once where it is read, past statements its lift is not ordered against", () => {
+    const source =
+      "function f(arr, offset /*: primitive */) { return hex[arr[offset + 0]] + hex[arr[offset + 1]] + '-' + hex[arr[offset + 2]]; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/const \$v\d+ = offset \+/);
+  });
+  it("keeps a value a name, where its lift alone is the same but where it stands it is not", () => {
+    // `p` is assigned after `g` is made, so `g` reads it as a cell, a read ordered against the call.
+    const source =
+      "let p = null;\nconst g = (s) => { const a = p !== null; const n = s.map((e) => e); if (a) { p.push(n); } return n; };\np = [];\nvoid 0;";
+    const code = inlined(source);
+    expect(code).toMatch(/const \$[a-z0-9_]+ = \$v\d+\.value !== null;\n\s*const \$[a-z0-9_]+ = \$[a-z0-9_]+\.map\(/);
+  });
   it("keeps a join's copy where a function made after reads it", () => {
     const source =
       "function f(a) { let r = 0; if (a > 1) { r = a; } const g = () => r; r = 5; return g(); }";
