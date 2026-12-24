@@ -435,7 +435,7 @@ function installYakcc(dir, task, { shaveOnce = false } = {}) {
     // `yakcc <hook>` before #1667 12-23 16:10 item 3), which npx would answer from the registry.
     // Since #1667 12-23 20:40 ruling 2: `node .yakcc/hook.mjs <hook> || npx -y @yakcc/cli@<v> <hook>`.
     readFileSync(settingsFile, "utf8").replace(
-      /"command": "(?:node \.yakcc\/hook\.mjs (hook-[a-z-]+) \|\| npx -y @yakcc\/cli@[^ "]+ \1|(?:yakcc|npx -y @yakcc\/cli(?:@[^ "]+)?) (hook-[a-z-]+))/g,
+      /"command": "(?:node \.yakcc\/hook\.mjs (hook-[a-z-]+) \|\| npx -y (?:--prefer-offline )?@yakcc\/cli@[^ "]+ \1|(?:yakcc|npx -y (?:--prefer-offline )?@yakcc\/cli(?:@[^ "]+)?) (hook-[a-z-]+))/g,
       (_m, launched, bare) => `"command": "${shim} ${launched ?? bare}`,
     ),
   );

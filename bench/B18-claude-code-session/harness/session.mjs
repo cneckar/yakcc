@@ -208,7 +208,7 @@ export function installedCommands(settingsText, mcpJson, shim, npxTarball) {
   // With the build installed (npxTarball), the launcher form stays as `init` wrote it: it runs the
   // installed build. The control (shim) replaces every form, the launcher's fallback included.
   const settings = settingsText.replace(
-    /"command": "(?:node \.yakcc\/hook\.mjs (hook-[a-z-]+) \|\| npx -y @yakcc\/cli@[^ "]+ \1|(?:yakcc|npx -y @yakcc\/cli(?:@[^ "]+)?) (hook-[a-z-]+))/g,
+    /"command": "(?:node \.yakcc\/hook\.mjs (hook-[a-z-]+) \|\| npx -y (?:--prefer-offline )?@yakcc\/cli@[^ "]+ \1|(?:yakcc|npx -y (?:--prefer-offline )?@yakcc\/cli(?:@[^ "]+)?) (hook-[a-z-]+))/g,
     (m, launched, bare) =>
       launched !== undefined && npx !== null ? m : `"command": "${npx ?? shim} ${launched ?? bare}`,
   );

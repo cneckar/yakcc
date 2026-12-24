@@ -31,7 +31,7 @@ something to see, not something to remember: it names where to look.
   - 0.8.0-alpha.0 wrote the agent's hooks as a bare `yakcc …`, which runs only after a global
     install: after an `npx` or project-local install they never ran. `init` from this version
     rewrites them through the project's launcher, `.yakcc/hook.mjs`, pinned to its version (with
-    `npx -y @yakcc/cli@<version>` after it), runs each once, and says `Hooks verified`.
+    `npx -y --prefer-offline @yakcc/cli@<version>` after it), runs each once, and says `Hooks verified`.
   - 0.8.0-alpha.0 sent new atoms to the commons from `shave` (and `emit-atom`, `seed`, `propose`
     and any command that stores) in a directory where no one ran `init`, so the notice that a fresh
     install is global was never shown there. From this version a store in such a directory sends

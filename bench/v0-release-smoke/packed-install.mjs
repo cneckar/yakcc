@@ -106,8 +106,9 @@ const packedVersion = JSON.parse(
   readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
 ).version;
 check(
-  "init writes the MCP entry `npx -y @yakcc/cli@<its version> mcp`",
-  JSON.stringify(mcp?.args) === JSON.stringify(["-y", `@yakcc/cli@${packedVersion}`, "mcp"]),
+  "init writes the MCP entry `npx -y --prefer-offline @yakcc/cli@<its version> mcp`",
+  JSON.stringify(mcp?.args) ===
+    JSON.stringify(["-y", "--prefer-offline", `@yakcc/cli@${packedVersion}`, "mcp"]),
   JSON.stringify(mcp?.args),
 );
 // init ran each hook command it wrote, through this system's shell, before it said it was done.
@@ -266,7 +267,7 @@ check(
 
 // The launcher where the CLI is not installed (the steward's ruling 2 of 12-23 20:40): a teammate
 // who cloned the project and installed nothing. `.yakcc/hook.mjs` finds no @yakcc/cli and runs
-// `npx -y @yakcc/cli@<pin>`. So that npx answers with this build, not the registry's, npm is
+// `npx -y --prefer-offline @yakcc/cli@<pin>`. So that npx answers with this build, not the registry's, npm is
 // pointed at a registry on this machine that serves the packed tarball as @yakcc/cli (and sends
 // npm to the public registry for its dependencies); with one that knows nothing it must fail,
 // which shows the launcher went through npx.
@@ -355,8 +356,8 @@ const launchers = [
     commandOf("UserPromptSubmit"),
   ],
   [
-    "the pinned npx form alone: `npx -y @yakcc/cli@<version> hook-prompt`",
-    `npx -y @yakcc/cli@${packedVersion} hook-prompt`,
+    "the pinned npx form alone: `npx -y --prefer-offline @yakcc/cli@<version> hook-prompt`",
+    `npx -y --prefer-offline @yakcc/cli@${packedVersion} hook-prompt`,
   ],
   [
     "the hook entry alone: `node node_modules/@yakcc/cli/dist/hook.js hook-prompt`",

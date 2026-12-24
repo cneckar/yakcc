@@ -112,7 +112,12 @@ import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
 import { LAUNCHER_FILE } from "../lib/hook-launcher.js";
 import { type PreviousSeed, upgradeFromPreviousSeed } from "../lib/old-seed.js";
 import { selfCommand } from "../lib/self-command.js";
-import { type HookRunner, verifyHooks, verifyMcpEntry } from "../lib/verify-hooks.js";
+import {
+  type HookRunner,
+  refreshNpxPin,
+  verifyHooks,
+  verifyMcpEntry,
+} from "../lib/verify-hooks.js";
 
 /**
  * `.yakcc/.gitignore`, written by init when there is none: the files under .yakcc/ that are this
@@ -764,10 +769,11 @@ export async function init(
 
   // The hooks as written, run once as the IDE will (the steward's ruling of 12-23 17:45): a hook
   // that cannot start must never again be silent.
-  const hookChecks =
-    installedHooks.length > 0 && process.env.YAKCC_HOOK_VERIFY !== "off"
-      ? verifyHooks(targetDir, opts?.runHook)
-      : [];
+  const verify = installedHooks.length > 0 && process.env.YAKCC_HOOK_VERIFY !== "off";
+  // First, while online, npm's cache learns the pinned version, which the written commands ask it
+  // for before the registry (refreshNpxPin, #1667 12-24 17:40). An airgapped init asks nothing.
+  if (verify && !isAirgapped) refreshNpxPin(targetDir, opts?.runHook);
+  const hookChecks = verify ? verifyHooks(targetDir, opts?.runHook) : [];
 
   // -------------------------------------------------------------------------
   // 7. Seed bootstrap corpus (unless --no-seed)

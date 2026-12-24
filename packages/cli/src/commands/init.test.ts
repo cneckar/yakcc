@@ -1543,8 +1543,16 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
         },
       });
       expect(code).toBe(0);
+      // First, npm's cache learns the pin (refreshNpxPin: no install of it here, and init is not
+      // airgapped), with plain npx, which asks the registry.
+      expect(ran[0]).toBe(`npx -y @yakcc/cli@${pkg.version} --version`);
       // The hooks; the MCP entry runs once more as `registry check` (tested below).
-      expect(ran.filter((c) => !c.endsWith(" registry check")).sort()).toEqual(
+      expect(
+        ran
+          .slice(1)
+          .filter((c) => !c.endsWith(" registry check"))
+          .sort(),
+      ).toEqual(
         ["hook-end", "hook-intercept", "hook-prompt"].map(
           // The launcher alone: it ran, so the npx fallback was not needed.
           (h) => `node .yakcc/hook.mjs ${h}`,
@@ -1553,6 +1561,33 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
       expect(logger.logLines.join("\n")).toContain(
         "Hooks verified: the 3 commands in .claude/settings.json ran through the shell.",
       );
+    });
+  });
+
+  it("an airgapped init asks the registry for nothing; a project with the pin installed is not refreshed (#1667 12-24 17:40)", async () => {
+    await withVerify(async () => {
+      const ran: string[] = [];
+      const runHook = (command: string) => {
+        ran.push(command);
+        return { code: 0, out: "", timedOut: false };
+      };
+      const opts = { overrideHome: tmpDir, runFederation: noOpMirror, runHook };
+      const args = ["--target", tmpDir, "--ide", "claude-code", "--no-seed"];
+      await init([...args, "--airgapped"], new CollectingLogger(), opts);
+      expect(ran.filter((c) => c.endsWith(" --version"))).toEqual([]);
+      expect(ran.length).toBeGreaterThan(0);
+      // This version installed in the project: the launcher runs it, so npm's cache is not asked.
+      const cli = join(tmpDir, "node_modules", "@yakcc", "cli");
+      mkdirSync(join(cli, "dist"), { recursive: true });
+      writeFileSync(
+        join(cli, "package.json"),
+        JSON.stringify({ name: "@yakcc/cli", version: pkg.version, main: "dist/index.js" }),
+      );
+      writeFileSync(join(cli, "dist", "index.js"), "");
+      ran.length = 0;
+      await init([...args, "--local"], new CollectingLogger(), opts);
+      expect(ran.length).toBeGreaterThan(0);
+      expect(ran.filter((c) => c.endsWith(" --version"))).toEqual([]);
     });
   });
 
@@ -1570,7 +1605,7 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
       expect(code).toBe(0);
       const err = logger.errLines.join("\n");
       expect(err).toContain(
-        `warning: a hook in .claude/settings.json did not run: \`node .yakcc/hook.mjs hook-prompt || npx -y @yakcc/cli@${pkg.version} hook-prompt\` exited 127: sh: 1: npx: not found.`,
+        `warning: a hook in .claude/settings.json did not run: \`node .yakcc/hook.mjs hook-prompt || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-prompt\` exited 127: sh: 1: npx: not found.`,
       );
       expect(logger.logLines.join("\n")).not.toContain("Hooks verified");
     });
@@ -1606,9 +1641,9 @@ describe("init runs the MCP entry it wrote as `registry check` (#2346, steward 1
       out: "registry opened: 0 roots at /x/.yakcc/registry.sqlite\n",
     }));
     expect(code).toBe(0);
-    expect(ran).toContain(`npx -y @yakcc/cli@${pkg.version} registry check`);
+    expect(ran).toContain(`npx -y --prefer-offline @yakcc/cli@${pkg.version} registry check`);
     expect(logger.logLines.join("\n")).toContain(
-      `MCP server verified: \`npx -y @yakcc/cli@${pkg.version} registry check\` opened the registry (0 roots at /x/.yakcc/registry.sqlite).`,
+      `MCP server verified: \`npx -y --prefer-offline @yakcc/cli@${pkg.version} registry check\` opened the registry (0 roots at /x/.yakcc/registry.sqlite).`,
     );
   });
 
@@ -1675,7 +1710,7 @@ describe("init — .mcp.json MCP server registration (#1005)", () => {
     expect(yakcc?.command).toBe("npx");
     expect(Array.isArray(yakcc?.args)).toBe(true);
     // `yakcc mcp`, which @yakcc/cli carries; yakcc-mcp-registry was never published (#1653).
-    expect(yakcc?.args).toEqual(["-y", `@yakcc/cli@${pkg.version}`, "mcp"]);
+    expect(yakcc?.args).toEqual(["-y", "--prefer-offline", `@yakcc/cli@${pkg.version}`, "mcp"]);
     // A package npx may fetch and run is always one of this project's own scope.
     for (const arg of (yakcc?.args as string[]).filter((a) => !a.startsWith("-") && a !== "mcp")) {
       expect(arg.startsWith("@yakcc/")).toBe(true);

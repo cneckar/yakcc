@@ -88,9 +88,13 @@ describe("the hook launcher", () => {
   it("falls back to npx of the pinned version when another version, or none, is installed", () => {
     writeLauncher(dir);
     const path = fakeNpx();
-    expect(launch(path).stdout.trim()).toBe(`npx -y @yakcc/cli@${pkg.version} hook-prompt`);
+    expect(launch(path).stdout.trim()).toBe(
+      `npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-prompt`,
+    );
     install("0.0.1");
-    expect(launch(path).stdout.trim()).toBe(`npx -y @yakcc/cli@${pkg.version} hook-prompt`);
+    expect(launch(path).stdout.trim()).toBe(
+      `npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-prompt`,
+    );
   });
 
   it("is written once, rewritten for another pin, and removed when no IDE uses it", () => {
@@ -104,7 +108,7 @@ describe("the hook launcher", () => {
     expect(existsSync(join(dir, LAUNCHER_FILE))).toBe(false);
     expect(existsSync(join(dir, COMPILE_CACHE_DIR))).toBe(false);
     expect(launchedCommand("hook-end", "9.9.9")).toBe(
-      "node .yakcc/hook.mjs hook-end || npx -y @yakcc/cli@9.9.9 hook-end",
+      "node .yakcc/hook.mjs hook-end || npx -y --prefer-offline @yakcc/cli@9.9.9 hook-end",
     );
   });
 });

@@ -3,7 +3,7 @@
  * `yakcc registry check [--path <p>]`: opens the project's registry as the MCP server does, and
  * says how many roots it holds, or why it could not be opened (#2346, steward 12-24 10:10).
  *
- * `init` runs it through the `.mcp.json` entry it wrote (`npx -y @yakcc/cli@<v> registry check` in
+ * `init` runs it through the `.mcp.json` entry it wrote (`npx -y --prefer-offline @yakcc/cli@<v> registry check` in
  * place of `… mcp`), so a native module that did not install, which leaves the server unable to
  * search, is said at setup instead of being found by a session.
  */

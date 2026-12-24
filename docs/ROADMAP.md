@@ -64,7 +64,7 @@ goal's preregistered bars pass by a margin of about one session.
 | Discovery system prompt | **Works** | Ship-gate step `prompt-in-project`. |
 | Claude Code hook: observe and record | **Works** | Ship-gate steps `hook-entry-identical`, `funnel-events`, `kept-after-fetch`. |
 | Claude Code hook: atomize locally | **Tested** | Unit tests (`hooks-base/test/atomize.test.ts`). |
-| One-command project setup | **Works** | Claude Code: `init` writes an MCP entry (`npx -y @yakcc/cli@<version> mcp`), runs it once to show it opens the registry, and writes the prompt and the hooks (`.yakcc/hook.mjs`) into the project; `uninstall --purge` undoes it (#1653; ship-gate steps `init`, `mcp-starts`, `uninstall-clean`). |
+| One-command project setup | **Works** | Claude Code: `init` writes an MCP entry (`npx -y --prefer-offline @yakcc/cli@<version> mcp`), runs it once to show it opens the registry, and writes the prompt and the hooks (`.yakcc/hook.mjs`) into the project; `uninstall --purge` undoes it (#1653; ship-gate steps `init`, `mcp-starts`, `uninstall-clean`). |
 | Hook that acts on what it finds | **Works** (Claude Code) | Shows candidates with the prompt; holds a code write until a shown module is fetched or a spec search is run, and after a search that decided a module until it is fetched; never rewrites an edit (DEC-HOOK-REUSE-GATE-001; ship-gate step `hook-entry-identical`). |
 | Cursor, Windsurf | **Partial** | Config is written; behavior depends on the IDE. |
 | Cline, Continue, Aider, Codex | **Open** | Marker files only. Use the MCP server. |
