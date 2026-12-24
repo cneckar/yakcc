@@ -543,10 +543,15 @@ export async function init(
   const peerUrl = parsed.values.peer;
   // YAKCC_AIRGAP=1 (alias YAKCC_AIRGAPPED) is --airgapped for everything, init included
   // (DEC-CLI-NETWORK-MODES-001).
+  // A project whose file already says `local` or `airgapped` keeps it when init runs again with
+  // no flag: running init never widens what a project sends. Only `--peer` makes it global.
+  const modeBefore = peerUrl === undefined ? readRc(targetDir)?.mode : undefined;
   const isAirgapped =
     parsed.values.airgapped === true ||
     process.env.YAKCC_AIRGAP === "1" ||
-    process.env.YAKCC_AIRGAPPED === "1";
+    process.env.YAKCC_AIRGAPPED === "1" ||
+    (modeBefore === "airgapped" && parsed.values.local !== true);
+  const isLocal = parsed.values.local === true || (modeBefore === "local" && !isAirgapped);
   const skipHooks = parsed.values["skip-hooks"] === true;
   const noSeed = parsed.values["no-seed"] === true;
   const seedFile = parsed.values["seed-file"];
@@ -563,7 +568,7 @@ export async function init(
     mode = "airgapped";
   } else if (peerUrl !== undefined) {
     mode = "global";
-  } else if (parsed.values.local === true) {
+  } else if (isLocal) {
     mode = "local";
   }
 
@@ -863,7 +868,7 @@ export async function init(
   const effectivePeerUrl =
     peerUrl !== undefined
       ? peerUrl
-      : !isAirgapped && parsed.values.local !== true
+      : !isAirgapped && !isLocal
         ? DEFAULT_REGISTRY_PEER_URL()
         : undefined;
 

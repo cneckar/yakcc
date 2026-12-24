@@ -124,6 +124,7 @@
     "emit-found-c": "pass",
     "roots-raised": "pass",
     "mode-local": "pass",
+    "mode-local-kept": "pass",
     "mode-airgapped": "pass",
     "mode-global": "pass",
     "shave-no-init-sends-nothing": "pass",

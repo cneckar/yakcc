@@ -7867,6 +7867,31 @@ const STEPS = [
     },
   },
   {
+    id: "mode-local-kept",
+    part: 2,
+    issue: 1661,
+    needs: ["shave-ts"],
+    what: "A project whose `.yakccrc.json` says `local` stays local when `init` runs again with no flag, and sends nothing",
+    async run() {
+      // Running init never widens what a project sends: only `--peer` makes a local project global.
+      const dir = join(scratch, "mode-local-kept");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, ".yakccrc.json"), '{ "mode": "local" }\n');
+      const r = await modeRun("local-kept", ["--no-seed"]);
+      if (r.failed) return { ok: false, detail: r.failed };
+      const rc = JSON.parse(readFileSync(join(dir, ".yakccrc.json"), "utf8"));
+      return {
+        ok: rc.mode === "local" && r.stored > 0 && r.requests.length === 0,
+        detail:
+          rc.mode !== "local"
+            ? `init wrote mode ${rc.mode}`
+            : r.requests.length > 0
+              ? `sent: ${r.requests.slice(0, 4).join(", ")}`
+              : `mode local, ${r.stored} atoms stored, 0 requests`,
+      };
+    },
+  },
+  {
     id: "mode-airgapped",
     part: 2,
     issue: 1661,
