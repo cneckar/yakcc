@@ -1547,6 +1547,13 @@ function emitFunction(
         );
         const body = inner.body.map((l) => `    ${l}`);
         if (kind === "field") {
+          // A field with no initializer (`value;`) has a closure with no statements: it is written
+          // as it was, not as a call of an empty arrow, which TypeScript types `void` (and then
+          // refuses every assignment to the field).
+          if (inner.body.every((l) => l.trim() === "")) {
+            lines.push(`  ${isStatic === true ? "static " : ""}${key};`);
+            continue;
+          }
           // An initializer that is one expression is written as it (#2128): it runs with the
           // instance (or the class) as `this` and `super`, as the arrow would. Not one that makes a
           // function or class, whose name would then be the field's, where the arrow's is not.

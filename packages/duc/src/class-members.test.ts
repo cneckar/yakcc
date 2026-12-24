@@ -146,6 +146,19 @@ describe("class fields, static blocks and computed names (#1330)", () => {
     expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
   });
 
+  it("a field with no initializer is written bare, not as a call of an empty arrow (#2348)", () => {
+    // TypeScript types `value = (() => {})()` as `void` and refuses `this.value = 1n` after it.
+    const source =
+      "export function f() { class U { value; static s; constructor(v) { this.value = BigInt(v) & 255n; } } const u = new U(300); return [Object.keys(u), String(u.value), 's' in U, U.s]; }";
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    expect(code, code).not.toMatch(/\(\(\) => \{\s*\}\)\(\)/);
+    expect(code).toMatch(/^\s+value;$/m);
+    expect(code).toMatch(/^\s+static s;$/m);
+    expect(run(code)).toEqual(run(source.replace(/^export /, "")));
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+
   it("o.x++ and o[k]-- write the member, as += does (#1330)", () => {
     for (const source of [
       "export function f() { const o = { x: 1 }; o.x++; o.x += 2; return o.x; }",
