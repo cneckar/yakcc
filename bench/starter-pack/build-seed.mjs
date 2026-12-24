@@ -8,7 +8,12 @@
 // The recipe is lane:native's (#2348, 21:18). For each package `admitted.json` names, in its order:
 //   1. fetch the tarball at the pinned version from the npm registry, and refuse it unless its
 //      sha512 matches the recorded integrity;
-//   2. `YAKCC_SPLIT_MODULES=1 yakcc shave <package root>` into one registry, in a project whose
+//   2. where its roots' surface stage typed the package from DefinitelyTyped
+//      (`surface.types`: name, version, integrity), fetch that `@types` tarball too, refuse
+//      it unless its sha512 matches, and unpack it to `node_modules/@types/<name>` beside the
+//      package root, where `yakcc shave` reads it (DEC-SHAVE-DECLARED-TYPES-001), as it would in a
+//      project that installs it (#1667 cause B1, lane:native's 06:44 on #2348);
+//   3. `YAKCC_SPLIT_MODULES=1 yakcc shave <package root>` into one registry, in a project whose
 //      `.yakccrc.json` is `{"mode":"local"}` (nothing is sent anywhere).
 // Then the root catalog is pruned to the admitted roots. Each admitted root must be in it, with the
 // contract and graph its `lock` entry recorded: a root whose shave gives another graph is an error,
@@ -31,7 +36,15 @@
 // by the same lock check.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -64,6 +77,27 @@ if (!out && !checkLocks) {
 
 const { roots } = JSON.parse(readFileSync(values.admitted, "utf8"));
 const packages = [...new Map(roots.map((r) => [r.package, r.integrity])).entries()];
+// Each package's `@types` tarball, where its roots' surface stage read one: the same for every root.
+const typesOf = new Map();
+for (const r of roots) {
+  const t = r.surface?.types;
+  if (t === undefined) continue;
+  const had = typesOf.get(r.package);
+  if (had !== undefined && JSON.stringify(had) !== JSON.stringify(t))
+    throw new Error(`${r.package}: its roots name two @types tarballs`);
+  typesOf.set(r.package, t);
+}
+
+/** The tarball at `url`, refused unless its sha512 is `integrity`. */
+async function pinned(what, url, integrity) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${what}: ${url} answered ${res.status}`);
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const got = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+  if (got !== integrity)
+    throw new Error(`${what}: integrity ${got} is not the pinned ${integrity}`);
+  return bytes;
+}
 const work = resolve(values.work);
 rmSync(work, { recursive: true, force: true });
 const project = join(work, "project");
@@ -95,11 +129,7 @@ for (const [pkg, integrity] of packages) {
   const name = pkg.slice(0, at);
   const version = pkg.slice(at + 1);
   const url = `https://registry.npmjs.org/${name}/-/${name.split("/").pop()}-${version}.tgz`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${pkg}: ${url} answered ${res.status}`);
-  const bytes = Buffer.from(await res.arrayBuffer());
-  const got = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
-  if (got !== integrity) throw new Error(`${pkg}: integrity ${got} is not the pinned ${integrity}`);
+  const bytes = await pinned(pkg, url, integrity);
   const dir = join(work, "pkgs", pkg.replace("/", "__"));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "package.tgz"), bytes);
@@ -107,6 +137,24 @@ for (const [pkg, integrity] of packages) {
   if (tar.status !== 0) throw new Error(`${pkg}: tar: ${tar.stderr}`);
   const top = readdirSync(dir).filter((f) => f !== "package.tgz");
   const root = join(dir, top.length === 1 ? top[0] : "package");
+  const types = typesOf.get(pkg);
+  if (types !== undefined) {
+    // `@types/<name>` beside the package root: `node_modules` in its parent, where a project's
+    // resolution (and the shave's) looks.
+    const what = `${pkg}: ${types.name}@${types.version}`;
+    const turl = `https://registry.npmjs.org/${types.name}/-/${types.name.split("/").pop()}-${types.version}.tgz`;
+    const tbytes = await pinned(what, turl, types.integrity);
+    const unpack = join(work, "types-unpack", pkg.replace("/", "__"));
+    mkdirSync(unpack, { recursive: true });
+    writeFileSync(join(unpack, "types.tgz"), tbytes);
+    const t = spawnSync("tar", ["-xzf", "types.tgz"], { cwd: unpack, encoding: "utf8" });
+    if (t.status !== 0) throw new Error(`${what}: tar: ${t.stderr}`);
+    const [only, ...more] = readdirSync(unpack).filter((f) => f !== "types.tgz");
+    if (only === undefined || more.length > 0) throw new Error(`${what}: not one top directory`);
+    const at = join(dir, "node_modules", ...types.name.split("/"));
+    mkdirSync(dirname(at), { recursive: true });
+    renameSync(join(unpack, only), at);
+  }
   const t0 = Date.now();
   must(yakcc(["shave", root]), `${pkg}: shave`);
   console.log(`${pkg}: shaved in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

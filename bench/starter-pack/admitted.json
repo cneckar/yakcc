@@ -1648,13 +1648,13 @@
       "licence": "MIT",
       "integrity": "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==",
       "lock": {
-        "sha256": "610243fe10a5cad7810b0231c62645726bf8ddc253094934918574897fc8da28",
+        "sha256": "abc3c38a7beff17b95986c6bce09dada318861dd6f88a1ced355ee9e88fe6d4e",
         "roots": [
           {
             "root": "bytes/index.js#bytes",
-            "specHash": "07c23ce4013aeb75de479cf8dea9b9ac9ad9af8c3cb5dacaf25a0f7d9ff2f0cf",
-            "graphRoot": "35e9e0fb6d1de15afdb838afa8c8009a2760415c99630b185a66597d9a816250",
-            "contract": "bytes(value: unknown, options: unknown): unknown; effects none; level L0",
+            "specHash": "2c6ff6ad19205fa439ebb3ef283314dce5a1ee5d51fca31045b186557a59a1a9",
+            "graphRoot": "028786ca1b77f9d2ef17db75e02cc521feb7ca49e71decb96496b38979d227d2",
+            "contract": "bytes(value: number | string, options: ({ decimalPlaces?: number; fixedDecimals?: boolean; thousandsSeparator?: string; unit?: \"b\" | \"B\" | \"kb\" | \"kB\" | \"Kb\" | \"KB\" | \"mb\" | \"mB\" | \"Mb\" | \"MB\" | \"gb\" | \"gB\" | \"Gb\" | \"GB\" | \"tb\" | \"tB\" | \"Tb\" | \"TB\" | \"pb\" | \"pB\" | \"Pb\" | \"PB\"; unitSeparator?: string; })): string | null | number; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -1688,13 +1688,13 @@
       "licence": "MIT",
       "integrity": "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==",
       "lock": {
-        "sha256": "63c1d98b502587a413637e137ec06c315755411cf9581ad4546ecddebbcd880f",
+        "sha256": "8f39aedbd827a731b36bcdc03a9f57a0093caf0fa8458f24218ba098460368df",
         "roots": [
           {
             "root": "bytes/index.js#format",
-            "specHash": "f478f78a1941f77a8d758b38fc11d9618e1c8a5a4472d8e1c2d5757bf6464149",
-            "graphRoot": "012fee9bdaf18266f7aec4ee7d8d74a8c04b2d8896cc572423fbeb9f4df4891a",
-            "contract": "format(value: unknown, options: unknown): unknown; effects none; level L0",
+            "specHash": "04e2b7a2a8f1fcc457030960092294e16b283e6881aa20ef51ffad8122e8abe8",
+            "graphRoot": "ba53f194a6616e3a84675d65fc3cc122a1204484f348e7745d6bffb153f6c694",
+            "contract": "format(value: number, options: { decimalPlaces?: number; fixedDecimals?: boolean; thousandsSeparator?: string; unit?: \"b\" | \"B\" | \"kb\" | \"kB\" | \"Kb\" | \"KB\" | \"mb\" | \"mB\" | \"Mb\" | \"MB\" | \"gb\" | \"gB\" | \"Gb\" | \"GB\" | \"tb\" | \"tB\" | \"Tb\" | \"TB\" | \"pb\" | \"pB\" | \"Pb\" | \"PB\"; unitSeparator?: string; }): string | null; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -1724,13 +1724,13 @@
       "licence": "MIT",
       "integrity": "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==",
       "lock": {
-        "sha256": "16d7d52bd6c534be33e05181fa68a920ac01edd495b9e7a32e17a016486a8395",
+        "sha256": "cb5e17d98b43bed4fb58923bcb28e4646c7a7bdeca3c8cf2580419f6abd71b51",
         "roots": [
           {
             "root": "bytes/index.js#parse",
-            "specHash": "af3545ead0282ff1d0d2337bf2efc3aefab4329110b675c9ca7b14aeb50b7346",
-            "graphRoot": "7c8293b9a782ae286d0a60e6d22a81b5bdaed444ff9d00f071af3c730f9671ab",
-            "contract": "parse(val: unknown): unknown; effects none; level L0",
+            "specHash": "1822545d9eb34d54b6f628b92fb97515303c72f080180539c070b8b5143b3016",
+            "graphRoot": "94def97dd6f5471c83747aacbdb3354db32732ba0b66e54e8975f40d9738c743",
+            "contract": "parse(val: string | number): number | null; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -2290,13 +2290,13 @@
       "licence": "MIT",
       "integrity": "sha512-Ee7SUAyWeIx4ICRygOi7dVlGpHRxynsaLIZwOtHtGKls3LhLchTRk5KrI0O8ioWqy94ikkE8Z2Li3LWNd027/A==",
       "lock": {
-        "sha256": "0026a18ccf83d6f42d12537a0511bb03331669630926dd1c1d47a3f10b1c7af6",
+        "sha256": "d32eba244d6c2ef848fbcdd0c45353ba8ba323ce85c65fd8733b91c15499d522",
         "roots": [
           {
             "root": "b2a/lib/index.js#btoau",
-            "specHash": "bc711dfef645bab63e784f55acf12f13851115afda80f32af2c10568a0060fcf",
-            "graphRoot": "82edacbbab95f7b3429179a04450689420e1c70f5f5270bbe7e46fdfcddcade6",
-            "contract": "btoau(input: unknown): unknown; effects none; level L0",
+            "specHash": "d0682a3e74f2c24323b14e3e9898b013b61a635a2d7561707e0724c92d5a8526",
+            "graphRoot": "f710df13b3c7ebd4285d5c17b94c1c5cc143fa10b2739dc14113f66fedb44a03",
+            "contract": "btoau(input: string): string; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
