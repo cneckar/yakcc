@@ -1142,7 +1142,7 @@ function partsText(
 
 /**
  * A statement that binds a name to a function, written as that binding (#2348): `let X; { const
- * $v1 = void 0; X = ({ "X": (a) => .. })["X"]; }` is `void 0;` then `const X = (a) => ..;`, the
+ * $v1 = void 0; X = ({ X: (a) => .. })["X"]; }` is `void 0;` then `const X = (a) => ..;`, the
  * function named by the binding as by the key. The block's other values, read nowhere, are written
  * as expression statements; `let` where another of the module's statements writes the name. Kept
  * only where the text lifts to the graph the statement as emitted does; otherwise as emitted.
@@ -1199,7 +1199,7 @@ function boundFunctionStatement(
     if (init === undefined || uses(held) !== 2) return code;
     value = init;
   }
-  // `({ "X": <function> })["X"]`
+  // `({ X: <function> })["X"]`
   if (!ts.isElementAccessExpression(value) || !ts.isParenthesizedExpression(value.expression))
     return code;
   const object = value.expression.expression;
@@ -1211,7 +1211,8 @@ function boundFunctionStatement(
     !ts.isStringLiteral(key) ||
     key.text !== name ||
     !ts.isPropertyAssignment(entry) ||
-    !ts.isStringLiteral(entry.name) ||
+    // The key as a string or, written bare (#2348, item 8), as an identifier.
+    !(ts.isStringLiteral(entry.name) || ts.isIdentifier(entry.name)) ||
     entry.name.text !== name ||
     !(ts.isArrowFunction(entry.initializer) || ts.isFunctionExpression(entry.initializer)) ||
     (ts.isFunctionExpression(entry.initializer) && entry.initializer.name !== undefined)

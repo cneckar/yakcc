@@ -244,6 +244,29 @@ describe("single-use values written where they are used (#2348)", () => {
     expect(inlineSingleUse(code)).toContain('P = [{ k: "z" }, { k: "x", n: 1 }, { k: "y" }];');
   });
 
+  it("writes a function named by its key only to bind that name as the function bound (item 8)", () => {
+    const code = [
+      'const validate = ({ "validate": (uuid) => {',
+      '    return "string" === typeof uuid;',
+      '  }})["validate"];',
+      "let parse;",
+      'parse = ({ "parse": function (s) {',
+      "    return validate(s) ? s : null;",
+      '  }})["parse"];',
+      'const other = ({ named: (x) => x })["named"];',
+      "export function f(s) {",
+      "  return [parse(s), other(s)];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).toContain("const validate = (uuid) => {");
+    expect(out).toContain("parse = function (s) {");
+    // Bound to another name, the key is what names it: kept.
+    expect(out).toContain('({ named: (x) => x })["named"]');
+    expect(run(out, ["a"])).toEqual(run(code, ["a"]));
+  });
+
   it("does not write a table into a loop, which would make it each pass, nor where it is read twice", () => {
     expect(inlined("function f(b) { const x = { a: 1 }; for (const y of b) y.push(x); }")).toMatch(
       /const \$v\d+ = \{ a: 1 \};/,
