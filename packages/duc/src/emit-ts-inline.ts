@@ -517,13 +517,15 @@ function inlineRound(file: SourceFile): TextEdit[] {
 /** The emitted text with each single-use `$vN` written into its one use where that is exact. */
 export function inlineSingleUse(code: string): string {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
-  const rounds = (from: string): string => {
+  // Copies of a name given its last value (`const t = t$;`) go only in the last rounds: the passes
+  // before them read a counted loop's step and a loop's joins in that form.
+  const rounds = (from: string, copies = false): string => {
     let text = from;
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
       let edits = inlineRound(file);
       if (edits.length === 0) edits = unreadValues(file);
-      if (edits.length === 0) edits = aliases(file);
+      if (edits.length === 0) edits = aliases(file, copies);
       edits.sort((a, b) => b.pos - a.pos);
       if (edits.length === 0) break;
       for (const e of edits) text = text.slice(0, e.pos) + e.text + text.slice(e.end);
@@ -542,7 +544,7 @@ export function inlineSingleUse(code: string): string {
       ),
     ),
   );
-  return rounds(once);
+  return rounds(rounds(once), true);
 }
 
 /** The function (or the file) a node is in, and whether an arrow is the nearest one. */
@@ -966,7 +968,7 @@ function forLoopsOnce(project: Project, code: string): string {
  * Not where another binding of the held name stands in the function, or a read is a shorthand
  * property, or the binding is typed.
  */
-function aliases(file: SourceFile): TextEdit[] {
+function aliases(file: SourceFile, copies: boolean): TextEdit[] {
   const assigned = assignedNames(file);
   const edits: TextEdit[] = [];
   const text = file.getFullText();
@@ -981,8 +983,7 @@ function aliases(file: SourceFile): TextEdit[] {
     if (init === undefined || !Node.isIdentifier(init) || d.getTypeNode() !== undefined) continue;
     const x = name.getText();
     const y = init.getText();
-    if (y === "undefined" || assigned.has(x) || assigned.has(y) || used.has(x) || used.has(y))
-      continue;
+    if (y === "undefined" || assigned.has(x) || used.has(x) || used.has(y)) continue;
     const parent = st.getParent();
     if (
       !(
@@ -1005,6 +1006,10 @@ function aliases(file: SourceFile): TextEdit[] {
     if (identifiersNamed(fn, x).length === 0 || !declares(x)) continue;
     if (declarationsNamed(fn, x).filter((z) => Node.isVariableDeclaration(z)).length !== 1)
       continue;
+    // A held name assigned is held only where it is given its last value before the alias, in
+    // this function, and the alias is read here, not in a function made here that could read the
+    // name after (`const $v15 = $v15$;` after `$v15$++;`).
+    if (assigned.has(y) && !(copies && lastWrittenBefore(fn, y, st, reads))) continue;
     used.add(x);
     used.add(y);
     let pos = st.getStart();
@@ -1023,6 +1028,54 @@ function aliases(file: SourceFile): TextEdit[] {
     for (const r of reads) edits.push({ pos: r.getStart(), end: r.getEnd(), text: y });
   }
   return edits;
+}
+
+/**
+ * Whether `y`, a `let` of `fn`'s own, is written only by plain writes in `fn` itself that all come
+ * before `st`, and each of `reads` is in `fn` itself.
+ */
+function lastWrittenBefore(fn: Node, y: string, st: Node, reads: Node[]): boolean {
+  const decls = declarationsNamed(fn, y);
+  if (decls.length !== 1) return false;
+  const decl = decls[0] as Node;
+  if (!Node.isVariableDeclaration(decl) || enclosingFunction(decl) !== fn) return false;
+  if (reads.some((r) => enclosingFunction(r) !== fn)) return false;
+  for (const id of identifiersNamed(fn, y)) {
+    if (id === decl.getNameNode()) continue;
+    let e: Node = id;
+    while (Node.isParenthesizedExpression(e.getParent())) e = e.getParent() as Node;
+    const p = e.getParent();
+    const write =
+      (Node.isBinaryExpression(p) &&
+        p.getLeft() === e &&
+        p.getOperatorToken().getKind() >= ts.SyntaxKind.FirstAssignment &&
+        p.getOperatorToken().getKind() <= ts.SyntaxKind.LastAssignment) ||
+      ((Node.isPrefixUnaryExpression(p) || Node.isPostfixUnaryExpression(p)) &&
+        (p.getOperatorToken() === ts.SyntaxKind.PlusPlusToken ||
+          p.getOperatorToken() === ts.SyntaxKind.MinusMinusToken));
+    if (write) {
+      if (enclosingFunction(id) !== fn || id.getEnd() > st.getStart()) return false;
+      // A try's value, `let t$; try { t$ = [1, v]; } catch { … } const t = t$;`, is the try as the
+      // lifter reads it, the copy included.
+      if (id.getFirstAncestor((a) => Node.isTryStatement(a) || a === fn) !== fn) return false;
+      continue;
+    }
+    // Written as part of a pattern, or by a loop's head: not a plain write.
+    if (
+      Node.isArrayLiteralExpression(p) ||
+      Node.isObjectLiteralExpression(p) ||
+      Node.isShorthandPropertyAssignment(p) ||
+      Node.isSpreadElement(p) ||
+      Node.isSpreadAssignment(p) ||
+      ((Node.isForInStatement(p) || Node.isForOfStatement(p)) && p.getInitializer() === e)
+    )
+      return false;
+    if (Node.isPropertyAssignment(p) && p.getInitializer() === e) {
+      // `{ k: y }` is a read unless the object is a pattern; take no chance.
+      return false;
+    }
+  }
+  return true;
 }
 
 /** The `const X = this` a name is, if it is one. */
