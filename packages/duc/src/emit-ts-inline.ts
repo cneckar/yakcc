@@ -384,6 +384,13 @@ function constant(e: Node): boolean {
     return false;
   if (Node.isFunctionLikeDeclaration(e) || Node.isArrowFunction(e) || Node.isClassExpression(e))
     return false;
+  // `{ k: v }`: a key written bare is a key, not a name read (#2348, item 8).
+  if (Node.isPropertyAssignment(e)) {
+    const key = e.getNameNode();
+    const value = e.getInitializer();
+    const keyConstant = Node.isComputedPropertyName(key) ? constant(key.getExpression()) : true;
+    return keyConstant && value !== undefined && constant(value);
+  }
   return e.getChildren().every((c) => {
     const k = c.getKind();
     if (k >= ts.SyntaxKind.FirstPunctuation && k <= ts.SyntaxKind.LastPunctuation) return true;

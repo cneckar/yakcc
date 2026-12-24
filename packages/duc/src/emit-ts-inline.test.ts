@@ -227,6 +227,23 @@ describe("single-use values written where they are used (#2348)", () => {
     expect(run(code, [[]])).toEqual(runSource(source, [[]]));
   });
 
+  it("writes a table whose keys are written bare where it is used, inside another table too", () => {
+    const code = [
+      "let P;",
+      "{",
+      '  const $v1 = { k: "x", n: 1 };',
+      '  const $v3 = { k: "z" };',
+      '  const $v2 = [$v3, $v1, { k: "y" }];',
+      "  P = $v2;",
+      "}",
+      "export function f() {",
+      "  return P;",
+      "}",
+      "",
+    ].join("\n");
+    expect(inlineSingleUse(code)).toContain('P = [{ k: "z" }, { k: "x", n: 1 }, { k: "y" }];');
+  });
+
   it("does not write a table into a loop, which would make it each pass, nor where it is read twice", () => {
     expect(inlined("function f(b) { const x = { a: 1 }; for (const y of b) y.push(x); }")).toMatch(
       /const \$v\d+ = \{ a: 1 \};/,
