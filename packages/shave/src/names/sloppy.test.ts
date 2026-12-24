@@ -40,6 +40,62 @@ describe("what sloppy mode runs otherwise (#2348)", () => {
     ["arguments.callee", "function f() { return typeof arguments.callee; }", "f()"],
     ["a member deleted", "function f(o) { return delete o.length; }", "f([])"],
     ["a function's name written", "function f() { f.name = 'g'; return f.name; }", "f()"],
+    // An object the code made can still have a member with a getter and no setter (#2348).
+    [
+      "a class instance's getter written",
+      "class A { get v() { return 1; } } function f() { var a = new A(); a.v = 2; return a.v; }",
+      "f()",
+    ],
+    [
+      "a literal's getter written",
+      "function f() { var o = { get x() { return 1; } }; o.x = 2; return o.x; }",
+      "f()",
+    ],
+    [
+      "a Map's size written",
+      "function f() { var m = new Map(); m.size = 3; return m.size; }",
+      "f()",
+    ],
+    [
+      "a typed array's length written",
+      "function f() { var u = new Uint8Array(2); u.length = 5; return u.length; }",
+      "f()",
+    ],
+    [
+      "a typed array's member by a key that may name its length",
+      "function f(k) { var u = new Uint8Array(2); u[k] = 5; return u.length; }",
+      "f('length')",
+    ],
+    [
+      "a RegExp's source written",
+      "function f() { var r = new RegExp('a'); r.source = 'b'; return r.source; }",
+      "f()",
+    ],
+    [
+      "a getter inherited through Object.create",
+      "function f() { var o = Object.create({ get k() { return 1; } }); o.k = 2; return o.k; }",
+      "f()",
+    ],
+    [
+      "a getter a constructor's prototype defines",
+      "function F() {} Object.defineProperty(F.prototype, 'k', { get: function () { return 1; } }); function f() { var o = new F(); o.k = 2; return o.k; }",
+      "f()",
+    ],
+    [
+      "a class's prototype written",
+      "class C {} function f() { C.prototype = {}; return 1; }",
+      "f()",
+    ],
+    [
+      "a typed array's member by a counter that a write makes a string",
+      "function f(k) { var u = new Uint8Array(2); for (var i = 0; i < 1; i++) { i = k; u[i] = 5; } return u.length; }",
+      "f('length')",
+    ],
+    [
+      "a typed array's member by a name a destructuring writes",
+      "function f(k) { var u = new Uint8Array(2); var i = 0; [i] = [k]; u[i] = 5; return u.length; }",
+      "f('length')",
+    ],
   ];
   for (const [name, body, call] of MARKED)
     it(`marks ${name}`, () => {
@@ -69,6 +125,31 @@ describe("what sloppy mode runs otherwise (#2348)", () => {
       "f()",
     ],
     ["an arrow's `this` at the top", "var g = () => typeof this;", "1"],
+    [
+      "a write to an array `fill` returns",
+      "function f(n) { var a = new Array(n).fill(0); a[0] = 7; return a.join(); }",
+      "f(3)",
+    ],
+    [
+      "a write by a numeric key to a typed array or an array, either made",
+      "function f(s) { var e = typeof Uint8Array > 'u' ? [] : new Uint8Array(4); for (var t = 0; t < 4; t++) e[t + 1 - 1] = s.charCodeAt(t); return e[2]; }",
+      "f('abcd')",
+    ],
+    [
+      "a write to a typed array by its loop's counter",
+      "function f() { var t = new Int32Array(4); for (var n = 0; n < 4; n++) { var c = n; c -= 1; t[n] = c * 2; t[c + 1] = n; } return t.join(); }",
+      "f()",
+    ],
+    [
+      "a class's static member written, as TypeScript emits one",
+      "class C {} C.instance = 1; function f() { return C.instance; }",
+      "f()",
+    ],
+    [
+      "a literal's member that has a setter",
+      "function f() { var v = 0; var o = { get x() { return v; }, set x(y) { v = y; } }; o.x = 2; return o.x; }",
+      "f()",
+    ],
   ];
   for (const [name, body, call] of SAME)
     it(`leaves ${name}`, () => {
