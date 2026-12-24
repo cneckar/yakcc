@@ -2,7 +2,7 @@
 // that nothing in the closure reads are left out, and nothing with an effect goes with them.
 import { liftAtom } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
-import { sliceExportWrites } from "./emit-root.js";
+import { sliceExportWrites, writesOnlyOwnExports } from "./emit-root.js";
 
 const writes = (g: ReturnType<typeof liftAtom>): string[] =>
   g.nodes.flatMap((n) =>
@@ -33,5 +33,31 @@ describe("sliceExportWrites", () => {
     expect(call === undefined || writes(call).includes(".a=")).toBe(true);
     // `exports` read another way: not this form.
     expect(sliceExportWrites(liftAtom("exports.a = 1; g(exports);"), new Set())).toBeUndefined();
+  });
+});
+
+describe("writesOnlyOwnExports", () => {
+  it("is true for writes of literals, objects, regular expressions and functions to the exports", () => {
+    for (const t of [
+      'Object.defineProperty(exports, "__esModule", { value: true });',
+      "exports.A = exports.B = void 0;",
+      "exports.BITS = 128;",
+      'exports.SCOPES = { 0: "Reserved", 1: "Interface local" };',
+      "exports.RE = /([^0-9a-f:/%])/gi;",
+      'exports.LIST = [["::1/128", "Loopback", false]];',
+    ])
+      expect(writesOnlyOwnExports(liftAtom(t)), t).toBe(true);
+  });
+
+  it("is false where the statement may do anything else", () => {
+    for (const t of [
+      "exports.A = f();",
+      "exports.A = other.b;",
+      "g(exports);",
+      "module.exports = 1;",
+      'Object.defineProperty(other, "x", { value: 1 });',
+      "if (c) exports.A = 1;",
+    ])
+      expect(writesOnlyOwnExports(liftAtom(t)), t).toBe(false);
   });
 });
