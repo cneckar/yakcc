@@ -7,10 +7,12 @@ import { EMIT_CASES as CASES } from "./__fixtures__/emit-cases.js";
 import { PRIVATE_FIELDS_STREAM } from "./__fixtures__/private-fields-stream.js";
 import { runnable } from "./__fixtures__/runnable.js";
 import { graphIdentity } from "./canonical.js";
+import { inlineSingleUse } from "./emit-ts-inline.js";
 import { strictTypeScript } from "./emit-ts-strict.js";
 import { EmitError, emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 import { sourceNamesOf } from "./source-names.js";
+import type { DucGraph } from "./types.js";
 
 /** Runs emitted code: it is untyped, so it is valid JavaScript once the export is dropped. */
 function run(code: string, args: readonly unknown[]): unknown {
@@ -339,6 +341,88 @@ describe("values by the source's names, inner functions' included (#2348, ruling
     });
     expect(both.match(/\(x\) =>/g)).toHaveLength(2);
     expect(graphIdentity(liftAtom(both))).toBe(graphIdentity(h));
+  });
+});
+
+describe("the values one function gives one name, written as one variable (#2348)", () => {
+  // Every value the lift gives a name, as lane:core's shave will name them (a name may repeat).
+  const NAMED = new Set(["Parameter", "Capture", "LoopCarry", "LoopElement", "IfJoin"]);
+  const everyName = (graph: DucGraph): Record<string, string> => {
+    const out: Record<string, string> = {};
+    const walk = (g: DucGraph, prefix: string): void => {
+      for (const n of g.nodes) {
+        const o = n.origin;
+        const name =
+          o === undefined || n.kind === "literal-source"
+            ? undefined
+            : (o.name ?? (NAMED.has(o.kind) ? o.text : undefined));
+        const v = n.outputs[0];
+        if (name !== undefined && v !== undefined && !(n.closure !== undefined && n.name === name))
+          out[`$${prefix}${v}`] = name;
+        if (n.closure !== undefined) walk(n.closure, `${prefix}${n.id}_`);
+      }
+    };
+    walk(graph, "");
+    return out;
+  };
+  const emitted = (source: string, extra: Record<string, string> = {}) => {
+    const g = liftAtom(source);
+    const code = emitTypeScript(g, { inputs: [], values: { ...everyName(g), ...extra } });
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    return { g, code, final: inlineSingleUse(code) };
+  };
+
+  it("writes a loop's carry, the join it is assigned in and its value after the loop as one let", () => {
+    const source =
+      'function f(s) { let total = 0; for (const c of s) { if (c === "a") { total = total + 1; } } return total; }';
+    const { code, final } = emitted(source);
+    expect(code).toContain("let total = 0;");
+    expect(code).toMatch(/^ {6}total = \$v\d+;$/m);
+    expect(code).not.toMatch(/\$v\d+\$|total = total;/);
+    expect(final).toContain("total = total + 1;");
+    expect(final).toContain("return total;");
+    expect(run(final, ["banana"])).toBe(runSource(source, ["banana"]));
+  });
+
+  it("writes a join and the value its arm makes for it, both named, as one let with no copy", () => {
+    const source =
+      'function f(xs, sep) { let separator = ""; if (sep) { separator = sep + "!"; } return xs.join(separator); }';
+    const g = liftAtom(source);
+    // The arm's `sep + "!"`, as the shave names a reassigned value.
+    const arm = /const (\$v\d+) = \S+ \+ "!";/.exec(emitTypeScript(g))?.[1];
+    expect(arm).toBeDefined();
+    const { code, final } = emitted(source, { [arm as string]: "separator" });
+    expect(code).toContain('let separator = "";');
+    expect(code).not.toMatch(/separator\$|const separator/);
+    expect(final).toContain('separator = sep + "!";');
+    expect(final).toContain("return xs.join(separator);");
+    expect(run(final, [["a", "b"], "-"])).toBe(runSource(source, [["a", "b"], "-"]));
+    expect(run(final, [["a", "b"], ""])).toBe(runSource(source, [["a", "b"], ""]));
+  });
+
+  it("writes an else-if chain's joins as the one variable each arm assigns", () => {
+    const source =
+      'function f(mag, map) { let unit = "B"; if (mag >= map.pb) { unit = "PB"; } else if (mag >= map.tb) { unit = "TB"; } else if (mag >= map.gb) { unit = "GB"; } return unit + "/" + mag; }';
+    const { code, final } = emitted(source);
+    expect(code.match(/\blet /g)).toHaveLength(1);
+    expect(code).toMatch(/let unit = /);
+    expect(final).not.toMatch(/\$/);
+    const map = { pb: 1000, tb: 100, gb: 10 };
+    for (const mag of [5000, 500, 50, 5])
+      expect(run(final, [mag, map])).toBe(runSource(source, [mag, map]));
+  });
+
+  it("keeps the emitter's names where the values are two variables, or a function reads one", () => {
+    // Two loops, each its own `i`: two lets of one name.
+    const twice = emitted(
+      "function f(a) { let s = 0; for (let i = 0; i < a; i++) { s = s + i; } for (let i = 0; i < a; i++) { s = s * i; } return s; }",
+    );
+    expect(twice.code).not.toMatch(/\blet i\b/);
+    // A function made in the loop reads the carried value.
+    const read = emitted(
+      "function f(xs) { let t = 0; const fs = []; for (const x of xs) { fs.push(() => t); if (x) { t = t + x; } } return fs; }",
+    );
+    expect(read.code).not.toMatch(/\blet t\b/);
   });
 });
 
