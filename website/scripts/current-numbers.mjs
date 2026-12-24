@@ -349,6 +349,26 @@ row({
   });
 }
 
+// Starting with no network (#1667 12-24): the gate runs only on Linux, so that is all it measures.
+{
+  const base = {
+    criterion: "",
+    claim: "Start with no network",
+    bar: "With nothing reachable, the MCP entry and the prompt hook, run as `init` wrote them, answer within 30 s each from npm's cache and one copy of the model.",
+  };
+  if (!gate) row({ ...base, ...notRead });
+  else {
+    const s = stepRow(gate, "model-one-cache");
+    row({
+      ...base,
+      state: s.pass ? "met" : "not met",
+      result: `Linux: ${s.text}. macOS and Windows: not measured; the ship gate runs only on Linux.`,
+      date: day(gate.run.created_at),
+      source: gateSource,
+    });
+  }
+}
+
 const version = readJson("packages/cli/package.json").version;
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(
