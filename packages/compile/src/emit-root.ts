@@ -471,6 +471,81 @@ export function sliceExportWrites(g: DucGraph, read: ReadonlySet<string>): DucGr
 }
 
 /**
+ * Whether a statement does nothing but write its module's own exports by constant keys, with values
+ * made of literals, object and array literals, regular expressions of literals and functions
+ * (#2348): `exports.BITS = 128;`, `exports.RE = /…/i;`, `Object.defineProperty(exports,
+ * "__esModule", { value: true });`. Running such a module does nothing a module that does not read
+ * its exports can see.
+ */
+export function writesOnlyOwnExports(g: DucGraph): boolean {
+  if (g.branches !== undefined && g.branches.length > 0) return false;
+  type V = Node["outputs"][number];
+  const madeBy = new Map<string, Node>(
+    g.nodes.flatMap((n) => n.outputs.map((o) => [o as string, n] as const)),
+  );
+  const source = (v: V | undefined, symbol: string): boolean => {
+    const n = v === undefined ? undefined : madeBy.get(v);
+    return (
+      n?.kind === "diamond-source" && n.diamond?.symbol === symbol && n.diamond.spec === undefined
+    );
+  };
+  const literal = (v: V | undefined): string | undefined => {
+    const n = v === undefined ? undefined : madeBy.get(v);
+    return n?.kind === "literal-source" ? n.label : undefined;
+  };
+  const exportsAt = new Set(
+    g.nodes.flatMap((n) => (source(n.outputs[0], "exports") ? [n.outputs[0] as string] : [])),
+  );
+  return g.nodes.every((n) => {
+    if (n.region !== undefined) return false;
+    if (n.kind === "literal-source") return true;
+    if (n.kind === "diamond-source")
+      return (
+        n.diamond?.spec === undefined &&
+        ["exports", "Object", "RegExp"].includes(n.diamond?.symbol ?? "")
+      );
+    if (n.kind !== "op") return false;
+    const label = n.label ?? "";
+    const [first, second, third] = n.inputs;
+    if (label.startsWith("declares:")) return n.inputs.length === 0;
+    if (label === "closure") return n.inputs.length === 0;
+    if (label === "js.void") return literal(first) !== undefined;
+    if (label === "ArrayLiteral" || label.startsWith("object:")) return n.order === undefined;
+    // A write of a constant key to the exports, in the heap order.
+    if (/^\.[A-Za-z_$][\w$]*=$/.test(label)) return exportsAt.has(first as string);
+    // `Object.defineProperty`, read to be called just below.
+    if (label === ".defineProperty") return source(first, "Object");
+    if (label === "CallExpression") {
+      const callee = madeBy.get(first as string);
+      const key = literal(third);
+      return (
+        callee?.label === ".defineProperty" &&
+        exportsAt.has(second as string) &&
+        key !== undefined &&
+        key.startsWith('"') &&
+        madeBy.get(n.inputs[3] as string)?.label?.startsWith("object:") === true
+      );
+    }
+    // A regular expression of literals that compiles.
+    if (label === "NewExpression" && source(first, "RegExp")) {
+      const args = n.inputs.slice(1, n.order === 1 ? -1 : undefined).map((v) => literal(v));
+      if (args.length === 0 || args.length > 2 || args.some((a) => !a?.startsWith('"')))
+        return false;
+      try {
+        new RegExp(
+          JSON.parse(args[0] as string),
+          args[1] === undefined ? undefined : JSON.parse(args[1]),
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  });
+}
+
+/**
  * A statement `var o = { k: v, … }` that has no effect (the shave showed every value pure), with
  * only the properties whose key is read (#2128: validator's exports' object, read off the module's
  * exports by key). Its values are left out whole: a member read is of an object with no accessor,
@@ -1527,7 +1602,8 @@ export async function collectClosure(
               n.kind === "literal-source" ||
               (n.kind === "op" && n.inputs.length === 0 && n.label?.startsWith("declares:")),
           ) === true;
-        if (!onlyLiterals) return true;
+        // A write to its own exports alone (#2348): seen only by a reader of them, who keeps it.
+        if (!onlyLiterals && !(impl !== undefined && writesOnlyOwnExports(impl.graph))) return true;
       }
     }
     return false;
