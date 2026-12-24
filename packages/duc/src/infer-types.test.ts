@@ -507,6 +507,53 @@ describe("the contract's result type, checked only where a mismatch is proved", 
     ).toHaveLength(1);
   });
 
+  it("a typeof test narrows what its branch returns (#2306: bytes' parse)", () => {
+    // bytes' `parse(val: number | string): number | null`, cut to its branches.
+    const parse =
+      "export function f(val) { if (typeof val === 'number' && !isNaN(val)) { return val; } if (typeof val !== 'string') { return null; } return parseInt(val, 10); }";
+    expect(mismatches(parse, ["number | string"], "number | null")).toEqual([]);
+    // Through `!` and `||`: neither test holds, so `val` is neither a string nor a boolean.
+    expect(
+      mismatches(
+        "export function f(val) { if (!(typeof val === 'string' || typeof val === 'boolean')) { return val; } return 0; }",
+        ["number | string | boolean"],
+        "number",
+      ),
+    ).toEqual([]);
+    // A test of another value narrows nothing.
+    expect(
+      mismatches(
+        "export function f(val, other) { if (typeof other === 'number') { return val; } return 0; }",
+        ["number | string", "unknown"],
+        "number",
+      ),
+    ).toEqual(["the result is number | string, and the contract says number"]);
+    // The branch that the test rules out still returns a string, which the contract does not say.
+    expect(
+      mismatches(
+        "export function f(val) { if (typeof val === 'number') { return 0; } return val; }",
+        ["number | string"],
+        "number",
+      ),
+    ).toEqual(["the result is number | string, and the contract says number"]);
+    // `a && b` failing says nothing of either.
+    expect(
+      mismatches(
+        "export function f(val, ok) { if (typeof val === 'number' && ok) { return 0; } return val; }",
+        ["number | string", "boolean"],
+        "number",
+      ),
+    ).toEqual(["the result is number | string, and the contract says number"]);
+    // An object's structure may be a function: a `typeof` test does not rule it out.
+    expect(
+      mismatches(
+        "export function f(val) { if (typeof val === 'function') { return 0; } return val; }",
+        ["{ length: number } | number"],
+        "number",
+      ),
+    ).toEqual(["the result is number | { length: number }, and the contract says number"]);
+  });
+
   it("an instance of a class it does not model proves nothing against an object (#2306: fs.scandir)", () => {
     // @nodelib/fs.scandir's `createDirentFromStats`, declared to return its `Dirent` interface.
     const make = "export function f(name, stats) { return new DirentFromStats(name, stats); }";
