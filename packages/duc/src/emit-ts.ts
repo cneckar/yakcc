@@ -239,8 +239,11 @@ export function emitTypeScript(
   if (options.tryStatements === true) tryStatements.add(imports);
   if (options.requires !== undefined) requireCalls.set(imports, options.requires);
   if (signature?.names !== undefined) paramNames.set(imports, signature.names);
-  if (signature?.values !== undefined)
+  if (signature?.values !== undefined) {
     valueNames.set(imports, sourceValueNames(g, signature, takenNames.get(imports) ?? new Set()));
+    const repeated = repeatedValueNames.get(signature);
+    if (repeated !== undefined && repeated.size > 0) repeatedNames.set(imports, repeated);
+  }
   const { params, body } = emitFunction(g, "", [], imports, asModule);
   const importLines = [...imports.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -348,6 +351,8 @@ function selfNamedArrows(g: DucGraph): Set<string> {
 const takenNames = new WeakMap<Map<string, Set<string>>, Set<string>>();
 /** The source's names an emission writes for values, by the emitter's own names (#2348). */
 const valueNames = new WeakMap<Map<string, Set<string>>, ReadonlyMap<string, string>>();
+/** The names one function gives more than one value, by the emission's imports (#2348). */
+const repeatedNames = new WeakMap<Map<string, Set<string>>, ReadonlyMap<string, string>>();
 
 /** An emitter's name for a value (`$n3_n7_v2`): the prefix of the function it is in, and the value. */
 const VALUE_NAME = /^\$((?:n\d+_)*)v\d+$/;
@@ -462,19 +467,35 @@ function sourceValueNames(
     return false;
   };
   const names = new Map<string, string>();
+  const repeated = new Map<string, string>();
   for (const [name, at] of byName) {
-    const nested = at.some((a, i) =>
-      at.some(
+    // The values one function gives one name (#2348) are one variable where the emitter can write
+    // them as one (emitFunction's `variables`): here they stand as one value, the first.
+    const first = at.filter((a, i) => at.findIndex((b) => b.prefix === a.prefix) === i);
+    const nested = first.some((a, i) =>
+      first.some(
         (b, j) =>
           i !== j &&
           b.prefix.startsWith(a.prefix) &&
           (a.prefix === b.prefix || readsWithin(b.prefix, a.value)),
       ),
     );
-    if (!nested) for (const a of at) if (a.key !== "") names.set(a.key, name);
+    if (nested) continue;
+    for (const a of at) {
+      if (a.key === "") continue;
+      if (at.some((b) => b !== a && b.prefix === a.prefix)) repeated.set(a.key, name);
+      else names.set(a.key, name);
+    }
   }
+  repeatedValueNames.set(signature, repeated);
   return names;
 }
+
+/**
+ * The names one function gives more than one of its values (#2348), by the emitter's names, kept
+ * from `sourceValueNames` (by the signature) for emitFunction to write as one variable or not at all.
+ */
+const repeatedValueNames = new WeakMap<EmitSignature, ReadonlyMap<string, string>>();
 
 /** A name a parameter can be written by: an identifier, and none the emitter writes (`$`). */
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -799,6 +820,17 @@ function emitFunction(
   }
   const defaultOf = new Map([...defaults.values()].map((d) => [d.param, d.text]));
 
+  // The values written as one variable (#2348), filled below once the branches written as
+  // expressions are known.
+  const variables = new Map<ValueId, string>();
+  /** Joins written onto their start's variable, and those that open the variable (`let name`). */
+  const joinOnto = new Set<ValueId>();
+  const joinOpens = new Set<ValueId>();
+  /** Joins made in an arm of another of the variable's, read only by it: they assign it. */
+  const joinInto = new Set<ValueId>();
+  /** Loops' values after the loop that are their carry's variable. */
+  const carriedOut = new Set<ValueId>();
+
   const nameOf = (v: ValueId): string => {
     const selected = defaults.get(v);
     if (selected !== undefined) return nameOf(selected.param);
@@ -807,7 +839,8 @@ function emitFunction(
     const p = producer.get(v);
     if (p?.kind === "param-source" && paramIndex(p.label) < bound.length)
       return bound[paramIndex(p.label)] as string;
-    const own = sourceNames.get(v) ?? valueNames.get(imports)?.get(`$${prefix}${v}`);
+    const own =
+      variables.get(v) ?? sourceNames.get(v) ?? valueNames.get(imports)?.get(`$${prefix}${v}`);
     if (own !== undefined) return own;
     if (p?.kind === "diamond-source" && p.diamond !== undefined) {
       if (p.diamond.reason === "unlinked-reference") {
@@ -1060,6 +1093,138 @@ function emitFunction(
     if (nodesWithin(tSide, eSide).some((n) => !armIds.has(n.id) && !inline.has(n.id))) continue;
     for (const n of arms) inline.add(n.id);
     expressionBranches.add(b.id);
+  }
+
+  // The values the source gave one name in this function, written as one variable (#2348): a join
+  // whose start has the name assigns the start's variable, a value its arm makes only to be the
+  // join's is written into it, and a loop's carry, its next value and its value after the loop are
+  // the carry's `let`. Where nothing reads a start after the join that replaces it and no function
+  // or class captures any of them, the text lifts to the same graph; otherwise each is written as
+  // before, under the emitter's name.
+  const repeated = repeatedNames.get(imports);
+  if (repeated !== undefined) {
+    const groups = new Map<string, ValueId[]>();
+    for (const n of g.nodes)
+      for (const v of n.outputs) {
+        const name = repeated.get(`$${prefix}${v}`);
+        if (name !== undefined) groups.set(name, [...(groups.get(name) ?? []), v]);
+      }
+    const joinAt = new Map<ValueId, { node: DucNode; branch: DucBranch }>();
+    for (const b of branches) {
+      if (expressionBranches.has(b.id) || lazyBranches.has(b.id)) continue;
+      for (const j of joinsOf.get(b.id) ?? [])
+        joinAt.set(j.outputs[0] as ValueId, { node: j, branch: b });
+    }
+    const carryAt = new Map<ValueId, { loop: DucNode; i: number }>();
+    for (const loop of loops)
+      (loop.loop as DucLoop).carry.forEach((c, i) => carryAt.set(c, { loop, i }));
+    const captured = (v: ValueId): boolean =>
+      (consumers.get(v) ?? []).some(
+        (u) => u.closure !== undefined || (u.label ?? "").startsWith("class:"),
+      );
+    for (const [name, members] of groups) {
+      const of = new Set(members);
+      const parent = new Map(members.map((v) => [v, v]));
+      const find = (v: ValueId): ValueId => {
+        const p = parent.get(v) as ValueId;
+        return p === v ? v : find(p);
+      };
+      const unite = (a: ValueId, b: ValueId): void => {
+        parent.set(find(a), find(b));
+      };
+      const onto = new Set<ValueId>();
+      const opens = new Set<ValueId>();
+      const into = new Set<ValueId>();
+      // (Written under the emitter's name, and assigned to the variable where it is made.)
+      const taken = new Set<ValueId>();
+      const out = new Set<ValueId>();
+      let ok = !members.some(captured);
+      // A value only its one reader takes, made where that reader writes it.
+      const absorbed = (v: ValueId, reader: DucNode, within?: string): boolean =>
+        of.has(v) &&
+        !joinAt.has(v) &&
+        !carryAt.has(v) &&
+        (consumers.get(v) ?? []).every((u) => u === reader) &&
+        !g.obs.includes(v) &&
+        (within === undefined || isPrefix(within, producer.get(v)?.region));
+      for (const v of members) {
+        const at = joinAt.get(v);
+        if (at === undefined) continue;
+        const [, t, e] = at.node.inputs as [ValueId, ValueId, ValueId];
+        const tSide = sidePath(at.branch, "t");
+        const eSide = sidePath(at.branch, "e");
+        const inArms = (r: string | undefined): boolean => isPrefix(tSide, r) || isPrefix(eSide, r);
+        const outside = (x: ValueId): boolean => {
+          const p = producer.get(x);
+          if (inArms(p?.region)) return false;
+          return !(
+            p?.kind === "diamond-source" &&
+            (p.diamond?.reason === "free-identifier" || p.diamond?.reason === "platform-primitive")
+          );
+        };
+        const start = outside(e) ? e : outside(t) ? t : undefined;
+        // A join only another of the variable's reads, made in that one's arm, is the variable
+        // there.
+        const outer = (consumers.get(v) ?? [])[0];
+        const outerAt = outer === undefined ? undefined : joinAt.get(outer.outputs[0] as ValueId);
+        const inner =
+          outerAt !== undefined &&
+          of.has(outer?.outputs[0] as ValueId) &&
+          (consumers.get(v) ?? []).length === 1 &&
+          !g.obs.includes(v) &&
+          (isPrefix(sidePath(outerAt.branch, "t"), at.node.region) ||
+            isPrefix(sidePath(outerAt.branch, "e"), at.node.region));
+        if (inner && !(start !== undefined && of.has(start))) {
+          unite(v, outer?.outputs[0] as ValueId);
+          into.add(v);
+        } else if (start !== undefined && of.has(start)) {
+          // Nothing reads the start after the join but inside its arms.
+          const read = (consumers.get(start) ?? []).some((u) => u !== at.node && !inArms(u.region));
+          if (read || g.obs.includes(start) || branches.some((b) => b.cond === start)) ok = false;
+          unite(v, start);
+          onto.add(v);
+        } else opens.add(v);
+        for (const [x, side] of [
+          [t, tSide],
+          [e, eSide],
+        ] as const)
+          if (x !== start && absorbed(x, at.node, side)) {
+            unite(v, x);
+            taken.add(x);
+          }
+      }
+      for (const v of members) {
+        const at = carryAt.get(v);
+        if (at === undefined) continue;
+        const rec = at.loop.loop as DucLoop;
+        const init = at.loop.inputs[at.i] as ValueId;
+        const next = rec.next[at.i] as ValueId;
+        if (absorbed(init, at.loop)) {
+          unite(v, init);
+          taken.add(init);
+        }
+        if (of.has(next) && onto.has(next)) unite(v, next);
+        else if (absorbed(next, at.loop, bodyPathOf(at.loop))) {
+          unite(v, next);
+          taken.add(next);
+        }
+        const after = at.loop.outputs[at.i] as ValueId;
+        if (of.has(after)) {
+          unite(v, after);
+          out.add(after);
+        }
+      }
+      // One variable: every value of the name in it, made by one `let` (one carry, or one join
+      // that opens it).
+      const root = find(members[0] as ValueId);
+      const lets = members.filter((v) => carryAt.has(v) || opens.has(v));
+      if (!ok || lets.length !== 1 || members.some((v) => find(v) !== root)) continue;
+      for (const v of members) if (!taken.has(v)) variables.set(v, name);
+      for (const v of onto) joinOnto.add(v);
+      for (const v of opens) joinOpens.add(v);
+      for (const v of into) joinInto.add(v);
+      for (const v of out) carriedOut.add(v);
+    }
   }
 
   /** The nodes written inline in a value's expression, the value's own producer included. */
@@ -2068,12 +2233,19 @@ function emitFunction(
         );
       };
       const start = outside(e) ? e : outside(t) ? t : undefined;
-      const name = nameOf(j.outputs[0] as ValueId);
-      const temp = `${name}$`;
-      before.push(start !== undefined ? `let ${temp} = ${ref(start)};` : `let ${temp};`);
-      if (t !== start) thenAssign.push(`${temp} = ${ref(t)};`);
-      if (e !== start) elseAssign.push(`${temp} = ${ref(e)};`);
-      after.push(`const ${name} = ${temp};`);
+      const out = j.outputs[0] as ValueId;
+      const name = nameOf(out);
+      // One of a variable's values (#2348): assigned to the variable, which it opens or continues.
+      const variable = joinOnto.has(out) || joinOpens.has(out) || joinInto.has(out);
+      const temp = variable ? name : `${name}$`;
+      if (joinInto.has(out)) {
+        if (start !== undefined) before.push(`${temp} = ${ref(start)};`);
+      } else if (!joinOnto.has(out))
+        before.push(start !== undefined ? `let ${temp} = ${ref(start)};` : `let ${temp};`);
+      // (An arm whose value is the variable already holds it.)
+      if (t !== start && !(variable && ref(t) === temp)) thenAssign.push(`${temp} = ${ref(t)};`);
+      if (e !== start && !(variable && ref(e) === temp)) elseAssign.push(`${temp} = ${ref(e)};`);
+      if (!variable) after.push(`const ${name} = ${temp};`);
     }
     const thenLines = [...emitScope(thenPath), ...thenAssign];
     const elseLines = [...emitScope(elsePath), ...elseAssign];
@@ -2141,8 +2313,11 @@ function emitFunction(
     body.unshift(...rec.next.flatMap((v, i) => (early[i] ? [`${carried[i]} = ${ref(v)};`] : [])));
     // The carries take their next values together: a next value that is another carry's current
     // value is read into a temporary first, before any carry is assigned (#1292).
+    // A next value that is the carry's own variable (#2348) is already in it.
     const late = rec.next.flatMap((v, i) =>
-      early[i] ? [] : [[carried[i] as string, ref(v)] as const],
+      early[i] || (variables.has(v) && ref(v) === carried[i])
+        ? []
+        : [[carried[i] as string, ref(v)] as const],
     );
     const lateNames = new Set(late.map(([name]) => name));
     const held = late.filter(([, value]) => lateNames.has(value));
@@ -2157,7 +2332,9 @@ function emitFunction(
     // alone can be tested there.
     const names = guard.length > 0 ? (guard[0]?.match(/\$[\w$]+/g) ?? []) : [];
     const retest = guard.length > 0 && names.every((name) => carried.includes(name)) ? guard : [];
-    const after = loop.outputs.map((v, i) => `const ${nameOf(v)} = ${carried[i]};`);
+    const after = loop.outputs.flatMap((v, i) =>
+      carriedOut.has(v) ? [] : [`const ${nameOf(v)} = ${carried[i]};`],
+    );
     return [...before, header, ...indent([...guard, ...body, ...next, ...retest]), "}", ...after];
   };
 
