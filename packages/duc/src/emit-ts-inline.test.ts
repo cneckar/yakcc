@@ -431,4 +431,17 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
   it("keeps the copy where a function made earlier reads the name", () => {
     inlined("function f(o, v) { const g = () => o.p; o.p = v; return g(); }");
   });
+  it("writes a join given its last value where its copy is read", () => {
+    const source =
+      "function f(s, n) { let c = 0; for (const x of s) { let k = n; while (k--) c = c * 31 + x; } return c; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/const \$[a-z0-9_]+ = \$[a-z0-9_]+\$;/);
+    expect(run(code, [[1, 2, 3], 2])).toEqual(runSource(source, [[1, 2, 3], 2]));
+  });
+  it("keeps a join's copy where a function made after reads it", () => {
+    const source =
+      "function f(a) { let r = 0; if (a > 1) { r = a; } const g = () => r; r = 5; return g(); }";
+    const code = inlined(source);
+    expect(run(code, [3])).toEqual(runSource(source, [3]));
+  });
 });

@@ -1278,6 +1278,18 @@ after the if that does something on the skipped path). 23 are in two files: glob
 `expandBraces` (13) and cookie-es' `parseSetCookie` (10), whose `switch` in a loop is lowered to
 break flags over a chain of ifs.
 
+**A join's copy written as the join (12-24).** The lifter's join is a `let` given its value in
+each arm, `let j$ = a; if (c) { …; j$ = b; }`, and the emitter wrote a copy of it after the last
+write, `const j = j$;`, for the code after to read. The copy is now written as the join where no
+write follows it in the function, no function made there reads it, and the join is no `try`'s
+value. 38 locks move, re-recorded in the same change; each changed function in those files (82)
+gives the same graph lifted before and after. No root was added or dropped.
+
+| Bar | Jumps | Copies | Bar |
+|---|---:|---:|---:|
+| `$` locals | 3,799 of 5,065 | 3,292 of 4,558 | 10% per file |
+| Size: emitted lines, median ratio | 11,058, 2.19 | 10,551, 2.00 | 1.5 |
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
