@@ -98,6 +98,10 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   /** The four gate changes tested as one (steward 12-23 14:40): ship together if it passes. */
   "gentle-gate": { noMarker: true, holdOnce: true, ownCardsFree: true, anyLookupLooks: true },
   "pack-first": { packFirst: true },
+  /** gentle-gate split (steward 12-24 04:10): B, cards that are all the project's own hold no write. */
+  "own-cards-free": { ownCardsFree: true },
+  /** gentle-gate split (steward 12-24 04:10): C, one hold per request, and any lookup counts as looking. */
+  "hold-once-lookup": { holdOnce: true, anyLookupLooks: true },
 };
 
 /**
