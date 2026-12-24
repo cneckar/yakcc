@@ -744,6 +744,25 @@ describe("init — experiment arms (#2034)", () => {
       "yakcc_lookup",
     );
   });
+
+  it("YAKCC_ARM shapes what init writes, as it shapes the tools, and is not written to the file (#2346)", async () => {
+    const before = process.env.YAKCC_ARM;
+    process.env.YAKCC_ARM = "no-marker";
+    try {
+      await init(
+        ["--target", tmpDir, "--no-seed", "--airgapped", "--ide", "claude-code"],
+        new CollectingLogger(),
+        { overrideHome: tmpDir },
+      );
+    } finally {
+      if (before === undefined) delete process.env.YAKCC_ARM;
+      else process.env.YAKCC_ARM = before;
+    }
+    const prompt = readFileSync(join(tmpDir, ".yakcc", "discovery-prompt.md"), "utf-8");
+    expect(prompt).not.toContain("yakcc: NONE");
+    expect(prompt).toContain("with no comment about yakcc");
+    expect(readRc(tmpDir)?.arm).toBeUndefined();
+  });
 });
 
 describe("init — what each mode tells the user (#1661)", () => {
