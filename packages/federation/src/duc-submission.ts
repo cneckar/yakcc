@@ -281,6 +281,15 @@ export interface ModuleRecord {
    */
   readonly requests?: readonly string[];
   /**
+   * A TypeScript module's imports its compiler drops (#2348), which are in neither `imports` nor
+   * `requests`: each module and the names, and whether the package's `tsconfig`, its compiled file
+   * or the compiler's default (`assumed`) decided it. Informational: nothing here is read.
+   */
+  readonly importElision?: {
+    readonly basis: "tsconfig" | "compiled" | "assumed";
+    readonly dropped: readonly { readonly module: string; readonly names: readonly string[] }[];
+  };
+  /**
    * Evidence for the module as a whole: each vector calls an exported member (`module.exports`
    * itself when `member` is absent) once the module's statements have run.
    */
