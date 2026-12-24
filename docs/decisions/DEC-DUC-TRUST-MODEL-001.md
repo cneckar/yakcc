@@ -81,6 +81,14 @@ is accepted only if every implementation in it passes every check.
      (the steward, cneckar/yakcc#1667 12-23 12:45, item 3). Only this check sees the element's
      type. To byMeaning's choice of operations it stays a value the inference only names, as in
      graph format 7, so no graph's identity moves.
+   - The check refuses only a mismatch the inference proves (cneckar/yakcc#2306, 12-24). The
+     inference gives an array literal no length, so an array against a tuple is held to the tuple
+     only in its elements (diff's `leadingAndTrailingWs`). An instance of a class it does not model
+     (`new DirentFromStats(…)`) has members it does not know, so against an object or a function
+     it proves nothing; against a primitive it still does. A result read from a variable the
+     function's closures share (a cell `{ value }` the graph also writes with `.value=`, diff's
+     `parsePatch`) is not known from where the cell is made, and is not held to the contract.
+     None of these changes a type byMeaning reads, so no graph's identity moves.
 8. **Conformance.** The receiver runs the evidence vectors itself, on at least one lowering it
    trusts: TypeScript (`emitTypeScript`), and Python (`emitPython`) where the graph lowers. Each
    output must equal the expected output. A vector whose expected output contradicts the contract's

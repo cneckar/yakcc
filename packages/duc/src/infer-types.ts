@@ -406,7 +406,7 @@ export function inferTypes(input: DucGraph, sig: Signature): TypeReport {
   const mismatches: string[] = [];
   const declared = sig.output;
   if (declared !== undefined) {
-    const got = seeElements(results[0] ?? UNDEFINED);
+    const got = readsAWrittenCell(input) ? UNKNOWN : seeElements(results[0] ?? UNDEFINED);
     // A function that never returns (no result on any path, and a throw that no branch or loop
     // guards: C's `exit(code);` at the end of a function declared to return a value) has no
     // result to hold against its contract. One that falls off its end does: undefined.
@@ -419,6 +419,24 @@ export function inferTypes(input: DucGraph, sig: Signature): TypeReport {
       );
   }
   return { types, results, ambiguities, mismatches };
+}
+
+/**
+ * Whether the graph's result is a field read of an object the graph also writes that field of. A
+ * variable a closure shares is a cell (`{ value: undefined }`) the lifter writes with `.value=`
+ * (diff's `parsePatch`: `const list = []`, pushed to by its inner functions, then `return list`).
+ * The inference types an object from where it is made and does not follow the writes, so the read
+ * is `undefined` there, which proves nothing about what it holds when read (#2306). Only the result
+ * check reads this; the types byMeaning chooses operations by are unchanged.
+ */
+function readsAWrittenCell(g: DucGraph): boolean {
+  const result = g.obs[0];
+  if (result === undefined) return false;
+  const read = g.nodes.find((n) => n.outputs.includes(result));
+  const field = read?.kind === "op" ? (read.label ?? "") : "";
+  if (read === undefined || !/^\.[\w$]+$/.test(field)) return false;
+  const cell = read.inputs[0];
+  return g.nodes.some((n) => n.kind === "op" && n.label === `${field}=` && n.inputs[0] === cell);
 }
 
 /**
@@ -514,6 +532,16 @@ export function assignable(a: DucType, b: DucType): boolean {
       a.items.length === b.items.length &&
       a.items.every((x, i) => assignable(x, b.items[i] as DucType))
     );
+  // The inference gives an array literal an array type, with no length (byMeaning reads it so, and
+  // a tuple there would choose other operations: DEC-DUC-FORMAT-001), so against a tuple it proves
+  // a mismatch only in its elements: diff's `leadingAndTrailingWs`, `[string, string]` (#2306).
+  if (a.k === "array" && b.k === "tuple")
+    return a.of === undefined || b.items.every((x) => assignable(a.of as DucType, x));
+  // An instance of a class the inference does not model (`new DirentFromStats(…)`) has members it
+  // does not know, so against an object's or a function's type it proves nothing (#2306). It is an
+  // object, so against a primitive it still does.
+  if (a.k === "named" && !MODELED_NAMES.has(a.name) && (b.k === "object" || b.k === "fn"))
+    return true;
   if (a.k === "object" && b.k === "object")
     return Object.entries(b.fields).every(([k, t]) =>
       a.fields[k] !== undefined ? assignable(a.fields[k], t) : assignable(UNDEFINED, t),

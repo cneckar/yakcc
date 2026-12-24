@@ -466,6 +466,52 @@ describe("the contract's result type, checked only where a mismatch is proved", 
     ).toEqual([]);
   });
 
+  it("an array literal against a tuple proves a mismatch only in its elements (#2306: diff)", () => {
+    // diff's `leadingAndTrailingWs`, declared `[string, string]`, which the commons refused.
+    expect(
+      mismatches(
+        "export function f(s, seg) { if (!seg) return [lead(s), trail(s)]; return [s.trim(), s.trim()]; }",
+        ["string", "unknown"],
+        "[string, string]",
+      ),
+    ).toEqual([]);
+    expect(
+      mismatches(
+        "export function f(s) { return [s.length, s.length]; }",
+        ["string"],
+        "[string, string]",
+      ),
+    ).toEqual(["the result is integer[], and the contract says [string, string]"]);
+  });
+
+  it("an instance of a class it does not model proves nothing against an object (#2306: fs.scandir)", () => {
+    // @nodelib/fs.scandir's `createDirentFromStats`, declared to return its `Dirent` interface.
+    const make = "export function f(name, stats) { return new DirentFromStats(name, stats); }";
+    expect(
+      mismatches(make, ["string", "unknown"], "{ name: string; isFile: () => boolean }"),
+    ).toEqual([]);
+    expect(mismatches(make, ["string", "unknown"], "string")).toEqual([
+      "the result is DirentFromStats, and the contract says string",
+    ]);
+  });
+
+  it("a variable its closures share is not known from where it is made (#2306: diff's parsePatch)", () => {
+    const shared =
+      "export function f(s) { const list = []; function add(x) { list.push({ text: x }); } add(s); return list; }";
+    const lifted = liftAtom(shared);
+    // The lifter gives the shared variable a cell, written with `.value=` and read at the result.
+    expect(lifted.nodes.some((n) => n.kind === "op" && n.label === ".value=")).toBe(true);
+    expect(mismatches(shared, ["string"], "{ text: string }[]")).toEqual([]);
+    // A result computed from it is still held to the contract.
+    expect(
+      mismatches(
+        "export function f(s) { let n = 0; const inc = () => { n++; }; inc(); return n > 0; }",
+        ["string"],
+        "string",
+      ),
+    ).toEqual(["the result is boolean, and the contract says string"]);
+  });
+
   it("a mismatch the inference proves is still one", () => {
     expect(
       mismatches("export function f(a: number) { return a > 1; }", ["number"], "string"),
