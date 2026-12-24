@@ -543,10 +543,16 @@ export async function init(
   const peerUrl = parsed.values.peer;
   // YAKCC_AIRGAP=1 (alias YAKCC_AIRGAPPED) is --airgapped for everything, init included
   // (DEC-CLI-NETWORK-MODES-001).
+  // A project whose file already says `local` or `airgapped` keeps it when init runs again with
+  // no flag: running init never widens what a project sends. Only `--peer` makes it global.
+  const fileMode = readRc(targetDir)?.mode;
+  const modeBefore = peerUrl === undefined ? fileMode : undefined;
   const isAirgapped =
     parsed.values.airgapped === true ||
     process.env.YAKCC_AIRGAP === "1" ||
-    process.env.YAKCC_AIRGAPPED === "1";
+    process.env.YAKCC_AIRGAPPED === "1" ||
+    (modeBefore === "airgapped" && parsed.values.local !== true);
+  const isLocal = parsed.values.local === true || (modeBefore === "local" && !isAirgapped);
   const skipHooks = parsed.values["skip-hooks"] === true;
   const noSeed = parsed.values["no-seed"] === true;
   const seedFile = parsed.values["seed-file"];
@@ -563,7 +569,7 @@ export async function init(
     mode = "airgapped";
   } else if (peerUrl !== undefined) {
     mode = "global";
-  } else if (parsed.values.local === true) {
+  } else if (isLocal) {
     mode = "local";
   }
 
@@ -863,7 +869,7 @@ export async function init(
   const effectivePeerUrl =
     peerUrl !== undefined
       ? peerUrl
-      : !isAirgapped && parsed.values.local !== true
+      : !isAirgapped && !isLocal
         ? DEFAULT_REGISTRY_PEER_URL()
         : undefined;
 
@@ -1193,6 +1199,28 @@ export async function init(
         ? "Mode: local. Nothing is sent from this project."
         : "Mode: airgapped. Nothing is sent from this project and nothing is fetched.",
     );
+  }
+  // A flag that changed the project's mode is said in one line, with what the project now sends
+  // (the steward, #1667 12-24 16:10): a project's mode changes only when a flag asks.
+  if (
+    (fileMode === "local" || fileMode === "airgapped" || fileMode === "global") &&
+    fileMode !== mode
+  ) {
+    const why =
+      peerUrl !== undefined
+        ? "--peer"
+        : parsed.values.airgapped === true
+          ? "--airgapped"
+          : parsed.values.local === true
+            ? "--local"
+            : "YAKCC_AIRGAP=1";
+    const sends =
+      mode === "global"
+        ? `each atom it stores is sent to ${commonsUrl()}`
+        : mode === "local"
+          ? "it sends nothing"
+          : "it sends nothing and fetches nothing";
+    logger.log(`Mode changed by ${why}: this project was ${fileMode}, now ${mode}; ${sends}.`);
   }
   // What a team commits once, named from what this run wrote (#2346, steward 12-23 08:45): the
   // agent's configuration and .yakcc/, whose .gitignore keeps this machine's files out.

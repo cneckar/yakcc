@@ -1290,6 +1290,62 @@ gives the same graph lifted before and after. No root was added or dropped.
 | `$` locals | 3,799 of 5,065 | 3,292 of 4,558 | 10% per file |
 | Size: emitted lines, median ratio | 11,058, 2.19 | 10,551, 2.00 | 1.5 |
 
+**A value read once, or by nothing in its block (12-24).** Two changes to where a value is
+written (docs/EMISSION.md):
+
+- A `const` nothing reads was written as a statement (a call) or dropped (an alias) only where its
+  name was read nowhere else in the function, or the file for a module's statements. A module's
+  statements are each a block, and many bind the same `$v8`, so magic-bytes' 66
+  `const $v8 = exports.add(…);` kept their names. The count is now the block's.
+- A value read once is written where it is read, past the statements between, where the
+  function, lifted again, and the whole emitted file, lifted again, give the same graph; a set of
+  moves that does not is tried in halves. Whether the lifter orders a value against what it moves
+  past depends on what it knows of the values: react-native-uuid's `offset + 6`, on a parameter
+  typed a primitive, moves past everything, while magic-bytes' `pending !== null` stays ahead of
+  `signature.map(…)`, because `pending` is a module `let` assigned after `add` is made. The
+  function's own lift sees that only with the binding given to it, and the file's lift catches what
+  the function's does not (path-to-regexp's `tokenToFunction`, refused).
+
+67 locks move, re-recorded in the same change. Every changed file (66) lifts whole to the same
+graph before and after, as does each of its changed functions (174) and module blocks (34). No root
+was added or dropped.
+
+| Bar | Copies | This change | Bar |
+|---|---:|---:|---:|
+| `$` locals | 3,292 of 4,558 | 2,239 of 3,505 | 10% per file |
+| Files over 10% `$` locals | 87 | 81 | 0 |
+| Size: emitted lines, median ratio | 10,551, 2.00 | 9,711, 1.86 | 1.5 |
+
+Of the 1,215 `$` consts left, 851 are read once: their move changed the graph, their read is in
+an arm or a loop, or they hold a function.
+
+**A literal read once, written where it is read (12-24).** The single-use moves (cneckar/yakcc#2574)
+skipped a value of literals alone (`const $v35 = -1;`, a regular expression), a rule copied from
+the rounds that write without lifting. The moves check each one by lift, which refuses a literal
+the lifter folds (`false && x`). 37 locks move, re-recorded; each of those files lifts whole to the
+same graph. No root was added or dropped.
+
+| Bar | N | Literals | Bar |
+|---|---:|---:|---:|
+| `$` locals (of all locals) | 2,239 of 3,505 | 2,027 of 3,293 | 0 |
+| Files with over 10% `$` locals | 81 | 68 | 0 |
+| Size: emitted lines, median ratio | 9,652, 1.84 | 9,440, 1.80 | 1.5 |
+
+**A branch whose then-arm is empty, written on `!c` (12-24).** Rewrite N
+([DEC-EMIT-NEGATED-BRANCH-001](../../docs/decisions/DEC-EMIT-NEGATED-BRANCH-001.md), ruled at 12:45
+UTC): `if (c) {} else { … }` is written `if (!c) { … }`, kept only where the function and the whole
+emitted file, lifted again with N undone, give the graph with one negation undone per branch
+written. 23 locks move, re-recorded; each of those files lifts whole to the same graph with N
+undone. No root was added or dropped.
+
+| Bar | Moves | N | Bar |
+|---|---:|---:|---:|
+| Empty blocks | 60 | 1 | 0 |
+| Size: emitted lines, median ratio | 9,711, 1.86 | 9,652, 1.84 | 1.5 |
+
+**Empty blocks still miss by one:** @pnpm/deps.graph-sequencer's `if (walk.removed[to]) {} else
+if (…)`, an `else if`, which N does not take (it would nest one more level).
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

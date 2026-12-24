@@ -5,6 +5,7 @@ import { ts } from "ts-morph";
 import { describe, expect, it } from "vitest";
 import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
 import { runnable } from "./__fixtures__/runnable.js";
+import { undoNegatedBranches } from "./branch-negation.js";
 import { graphIdentity } from "./canonical.js";
 import { inlineSingleUse } from "./emit-ts-inline.js";
 import { emitTypeScript } from "./emit-ts.js";
@@ -22,11 +23,15 @@ function runSource(source: string, args: readonly unknown[]): unknown {
   return run(js, args);
 }
 
-/** The emitted text of `source`, inlined; checked to lift to the same graph as the source. */
+/**
+ * The emitted text of `source`, inlined; checked to lift to the same graph as the source once
+ * rewrite N (a branch with an empty arm written on `!c`) is undone in both.
+ */
 function inlined(source: string): string {
   const g = liftAtom(source);
   const code = inlineSingleUse(emitTypeScript(g));
-  expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+  const back = (x: string) => graphIdentity(undoNegatedBranches(liftAtom(x)).graph);
+  expect(back(code), code).toBe(graphIdentity(undoNegatedBranches(g).graph));
   return code;
 }
 
@@ -282,7 +287,9 @@ describe("a result chosen by an if with an empty arm, written as an early return
     const again = inlined(
       "function f(a) { let r = 0; if (a < 0) { } else { r = a * 2; } return r + r; }",
     );
-    expect(again).toMatch(/\{\s*\} else \{/);
+    // No early return; the empty arm is written on `!c` (N).
+    expect(again.match(/return /g)).toHaveLength(1);
+    expect(again).toMatch(/if \(!/);
     const call = "function f(a, g) { let r = g(); if (a < 0) { } else { r = a; } return r; }";
     expect(inlined(call)).not.toContain("return g()");
   });
@@ -361,7 +368,8 @@ describe("a function that ends with an if whose arm is empty, written with `retu
 
   it("keeps the empty arm where statements follow it", () => {
     const code = inlined("function f(a, o) { if (a) { } else { o.x = 1; } o.y = 2; return o; }");
-    expect(code).toMatch(/\{\s*\} else \{/);
+    expect(code).not.toMatch(/return;/);
+    expect(code).toMatch(/if \(!\$v0\) \{\n\s*\$v1\.x = 1;/);
   });
 });
 
@@ -437,6 +445,40 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     const code = inlined(source);
     expect(code).not.toMatch(/const \$[a-z0-9_]+ = \$[a-z0-9_]+\$;/);
     expect(run(code, [[1, 2, 3], 2])).toEqual(runSource(source, [[1, 2, 3], 2]));
+  });
+  it("writes a value no statement of its block reads where another block binds its name", () => {
+    const code = inlineSingleUse(
+      "{\n  const $v8 = add(1);\n}\n{\n  const $v8 = add(2);\n  use($v8);\n}\n{\n  const $v3 = x;\n}\n",
+    );
+    expect(code).toBe("{\n  add(1);\n}\n{\n  use(add(2));\n}\n{\n}\n");
+  });
+  it("writes a value read once where it is read, past statements its lift is not ordered against", () => {
+    const source =
+      "function f(arr, offset /*: primitive */) { return hex[arr[offset + 0]] + hex[arr[offset + 1]] + '-' + hex[arr[offset + 2]]; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/const \$v\d+ = offset \+/);
+  });
+  it("keeps a value a name, where its lift alone is the same but where it stands it is not", () => {
+    // `p` is assigned after `g` is made, so `g` reads it as a cell, a read ordered against the call.
+    const source =
+      "let p = null;\nconst g = (s) => { const a = p !== null; const n = s.map((e) => e); if (a) { p.push(n); } return n; };\np = [];\nvoid 0;";
+    const code = inlined(source);
+    expect(code).toMatch(
+      /const \$[a-z0-9_]+ = \$v\d+\.value !== null;\n\s*const \$[a-z0-9_]+ = \$[a-z0-9_]+\.map\(/,
+    );
+  });
+  it("writes a literal read once where it is read, where the lift says it may (@allex/crc32, slugify)", () => {
+    const source =
+      "function f(t, a) { const s = t.replace(/\\r\\n/g, 'n'); if (a < 0) return 0; return [s, (a ^ -1) >>> 0]; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/const \$v\d+ = (\/|-1;)/);
+    expect(code).toContain(".replace(/\\r\\n/g, ");
+    for (const args of [
+      ["a\r\nb", 5],
+      ["x", -1],
+      ["", Number.NaN],
+    ] as const)
+      expect(run(code, args)).toEqual(runSource(source, args));
   });
   it("keeps a join's copy where a function made after reads it", () => {
     const source =

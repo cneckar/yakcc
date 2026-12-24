@@ -1,6 +1,6 @@
 # DEC-V3-DISCOVERY-D4-001: how an agent discovers code before writing it
 
-**Status:** Accepted, revision 3 (2026-12-03, #1569). Revision 2 was the same day's first cut; revision 1 was the prompt's rule set from #578 onward.
+**Status:** Accepted, revision 11 (2026-12-24, #2346). Each revision is recorded below.
 **Governs:** `docs/system-prompts/yakcc-discovery.md` (the prompt every IDE integration installs), the
 `yakcc_find_modules` tool's `examples` and `decision`, and the hook hand-over (#1654).
 

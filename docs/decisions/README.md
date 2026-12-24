@@ -10,11 +10,11 @@ where the note says so, built, without a formal sign-off.
 
 | Record | Decision | Status |
 |---|---|---|
-| [DEC-DUC-FORMAT-001](DEC-DUC-FORMAT-001.md) | The graph format: node kinds, label families, canonical form, identity, encoding. | Accepted; locked at version 3 |
-| [DEC-DUC-GRAPH-ROOT-001](DEC-DUC-GRAPH-ROOT-001.md) | A root commits to a graph's identity, its links and the format version. | Decided; registry migration pending |
+| [DEC-DUC-FORMAT-001](DEC-DUC-FORMAT-001.md) | The graph format: node kinds, label families, canonical form, identity, encoding. | Accepted; format version 7. A change is a new version with a migration. |
+| [DEC-DUC-GRAPH-ROOT-001](DEC-DUC-GRAPH-ROOT-001.md) | A root commits to a graph's identity, its links and the format version. | Decided; built |
 | [DEC-DUC-REGISTRY-001](DEC-DUC-REGISTRY-001.md) | The registry tables and wire format for graphs. | Decided |
 | [DEC-DUC-FRAGMENT-COMPLETION-001](DEC-DUC-FRAGMENT-COMPLETION-001.md) | How a fragment that returns records its result. | Decided |
-| [DEC-CONTRACT-SOURCE-NAMES-001](DEC-CONTRACT-SOURCE-NAMES-001.md) | A root's contract carries the source's names for its values, keyed by the emitter's value names; covered by the spec hash, never identity. | Accepted 2026-12-22; shave half built |
+| [DEC-CONTRACT-SOURCE-NAMES-001](DEC-CONTRACT-SOURCE-NAMES-001.md) | A root's contract carries the source's names for its values, keyed by the emitter's value names; covered by the spec hash, never identity. | Accepted 2026-12-22; built: the shave fills `names`, the TypeScript emit writes them |
 
 ## Leaves and operations
 
@@ -23,7 +23,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-DUC-OPERATIONS-AS-ATOMS-001](DEC-DUC-OPERATIONS-AS-ATOMS-001.md) | A small set of leaves; every other operation is a shaved atom referenced by root. | Decided |
 | [DEC-DUC-CROSS-LANGUAGE-OPS-001](DEC-DUC-CROSS-LANGUAGE-OPS-001.md) | Operations are named by meaning, generic where languages agree. | Decided |
 | [DEC-DUC-NODE-BASE-SET-001](DEC-DUC-NODE-BASE-SET-001.md) | Node's bindings classified; the layer-0 base set is system calls. | Decided |
-| [DEC-DUC-MATH-APPROXIMATED-001](DEC-DUC-MATH-APPROXIMATED-001.md) | An implementation-approximated `Math` function means its correctly rounded result. | Accepted 2026-12-02; the 21 atoms are CORE-MATH's since 2026-12-03, `pow` through QuickJS's `js_pow` (#1332) |
+| [DEC-DUC-MATH-APPROXIMATED-001](DEC-DUC-MATH-APPROXIMATED-001.md) | An implementation-approximated `Math` function means its correctly rounded result. | Accepted 2026-12-02; the 21 atoms are CORE-MATH's, `pow` QuickJS's `js_pow` (#1332) |
 
 ## Trust
 
@@ -46,6 +46,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-DUC-V8-NATIVE-CONTEXT-001](DEC-DUC-V8-NATIVE-CONTEXT-001.md) | The native context made by V8's own Genesis once and carried by a snapshot; each built-in's `Code` object points at its atom, or refuses by name. | Proposed |
 | [DEC-DUC-WASM-MEMORY-001](DEC-DUC-WASM-MEMORY-001.md) | WasmGC with runtime atoms; linear memory is transitional. | Decided |
 | [DEC-DUC-BYTECODE-TARGETS-001](DEC-DUC-BYTECODE-TARGETS-001.md) | The bytecode targets are WasmGC and the JVM. | Decided |
+| [DEC-EMIT-EXPORTS-AS-BINDINGS-001](DEC-EMIT-EXPORTS-AS-BINDINGS-001.md) | The TypeScript emit writes a CommonJS module's exports as bindings where an exact condition on the graph holds, TypeScript's module helpers included. | Accepted 2026-12-23; built |
 
 ## Front ends
 
@@ -59,11 +60,13 @@ where the note says so, built, without a formal sign-off.
 | Record | Decision | Status |
 |---|---|---|
 | [DEC-CLI-NETWORK-MODES-001](DEC-CLI-NETWORK-MODES-001.md) | Three network modes: `global` sends and fetches, `local` sends nothing, `airgapped` also fetches nothing. One function decides. | Accepted 2026-12-05; built |
-| [DEC-FIELD-FEEDBACK-001](DEC-FIELD-FEEDBACK-001.md) | Clients report the reuse funnel as events from one registry; each north star is a ratio over them, the same in the lab and the field. Nothing a user wrote is sent. | Accepted; schema built, emitters to follow |
+| [DEC-FIELD-FEEDBACK-001](DEC-FIELD-FEEDBACK-001.md) | Clients report the reuse funnel as events from one registry; each north star is a ratio over them, the same in the lab and the field. Nothing a user wrote is sent. | Accepted; schema and emitters built (the hooks, the MCP server); the collector does not serve the commons' view yet |
 | [DEC-BOOTSTRAP-SEED-ASSET-001](DEC-BOOTSTRAP-SEED-ASSET-001.md) | `yakcc init` seeds from a pinned release asset. | Accepted 2026-12-03 |
 | [DEC-VERIFY-CI-GATE-001](DEC-VERIFY-CI-GATE-001.md) | `bootstrap --verify` fails the nightly once its two shaves have agreed three nights running; until then it reports. Supersedes DEC-VERIFY-CI-ADVISORY-001. | Accepted 2026-12-23 |
-| [DEC-COMMONS-BREADTH-001](DEC-COMMONS-BREADTH-001.md) | The commons' next packages by a rule fixed before it ran: npm's most-depended-on packages in 16 utility categories, permissively licensed, with no native code, at most 1 MB with their dependencies; admitted in rank order if the shave refuses at most 20% of their functions. | Proposed; list committed |
-| [DEC-V3-DISCOVERY-D4-001](DEC-V3-DISCOVERY-D4-001.md) | How an agent routes, searches and decides to reuse. | Accepted |
+| [DEC-COMMONS-BREADTH-001](DEC-COMMONS-BREADTH-001.md) | The commons' next packages by a rule fixed before it ran: npm's most-depended-on packages in 16 utility categories, permissively licensed, with no native code, at most 1 MB with their dependencies; admitted in rank order if the shave refuses at most 20% of their functions. | Accepted; list committed |
+| [DEC-NEED-SPEC-001](DEC-NEED-SPEC-001.md) | Search is decided by an executable need-spec (`yakcc_find_modules({ spec })`); prose only recalls. | Accepted 2026-12-06 |
+| [DEC-SPECIALIZE-001](DEC-SPECIALIZE-001.md) | A specialized root is a stored root with parameters bound to literals and reduced, which a receiver re-derives. | Accepted 2026-12-13; derivation, search and the emit of a specialized root built |
+| [DEC-V3-DISCOVERY-D4-001](DEC-V3-DISCOVERY-D4-001.md) | How an agent routes, searches and decides to reuse. | Accepted; revision 11 |
 
 ## Benchmarks
 
