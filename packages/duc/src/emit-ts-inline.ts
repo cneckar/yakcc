@@ -581,11 +581,20 @@ export function inlineSingleUse(code: string): string {
   return rounds(
     negatedBranches(
       project,
-      onceBindings(
+      elseIfChains(
         project,
-        moduleBindings(
+        armStarts(
           project,
-          liftedMoves(project, rounds(destructurings(project, rounds(rounds(once), true)), true)),
+          onceBindings(
+            project,
+            moduleBindings(
+              project,
+              liftedMoves(
+                project,
+                rounds(destructurings(project, rounds(rounds(once), true)), true),
+              ),
+            ),
+          ),
         ),
       ),
     ),
@@ -1851,6 +1860,154 @@ function onceBindings(project: Project, code: string): string {
   }
   if (items.length === 0) return code;
   return edited(code, 0, keptByLift(code, file, new Map([[file, items]]), new Set(), ITSELF, 0));
+}
+
+/**
+ * A join's start written in the arm that keeps it (#2348, item 5 of the 17:29 read: bytes'
+ * `format`, `if (mag >= map.pb) { unit = 'PB'; } else if …`): `let J = L; if (c) {} else { …; J = X; }`
+ * with `L` a literal is `let J; if (c) { J = L; } else { …; J = X; }`, and an arm's last
+ * `J = c ? A : B;` is `if (c) { J = A; } else { J = B; }`, so that a chain of them is written as
+ * `else if`s (`elseIfChains`). Each is kept where the function lifts to the same graph.
+ */
+function armStarts(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  const add = (at: Node, item: Checked): void => {
+    const fn = enclosingFunction(at);
+    if (fn === file || functionAtom(fn, "") === undefined) return;
+    byFn.set(fn, [...(byFn.get(fn) ?? []), item]);
+  };
+  const indentOf = (n: Node): string => {
+    const lineStart = code.lastIndexOf("\n", n.getStart() - 1) + 1;
+    return code.slice(lineStart, n.getStart());
+  };
+  const isLiteral = (e: Node): boolean =>
+    Node.isLiteralExpression(e) ||
+    Node.isNoSubstitutionTemplateLiteral(e) ||
+    Node.isTrueLiteral(e) ||
+    Node.isFalseLiteral(e) ||
+    Node.isNullLiteral(e);
+  // `J = c ? A : B;`, the conditional's assignment an arm ends with.
+  const selectOf = (st: Node | undefined): string | undefined => {
+    if (!Node.isExpressionStatement(st)) return undefined;
+    const set = st.getExpression();
+    if (
+      !Node.isBinaryExpression(set) ||
+      set.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+      !Node.isIdentifier(set.getLeft())
+    )
+      return undefined;
+    let right = set.getRight();
+    while (Node.isParenthesizedExpression(right)) right = right.getExpression();
+    return Node.isConditionalExpression(right) ? set.getLeft().getText() : undefined;
+  };
+  // `J = L;`, a literal assigned.
+  const startOf = (st: Node | undefined): string | undefined => {
+    if (!Node.isExpressionStatement(st)) return undefined;
+    const set = st.getExpression();
+    return Node.isBinaryExpression(set) &&
+      set.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+      Node.isIdentifier(set.getLeft()) &&
+      isLiteral(set.getRight())
+      ? set.getLeft().getText()
+      : undefined;
+  };
+  // The other arm of a chain on `name`: one `if`, the conditional's assignment, or `J = L;` and an
+  // `if`, each what one `else if` is written from.
+  const chainArm = (other: Node, name: string): boolean => {
+    if (!Node.isBlock(other)) return false;
+    const list = other.getStatements();
+    if (list.length === 1) return Node.isIfStatement(list[0]) || selectOf(list[0]) === name;
+    return list.length === 2 && startOf(list[0]) === name && Node.isIfStatement(list[1]);
+  };
+  const moveInto = (st: Node, next: Node, name: string, value: Node, drop: TextEdit[]): void => {
+    if (!Node.isIfStatement(next)) return;
+    const then = next.getThenStatement();
+    const other = next.getElseStatement();
+    if (!Node.isBlock(then) || then.getStatements().length > 0 || other === undefined) return;
+    if (!chainArm(other, name)) return;
+    if (code.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
+    const inner = indentOf(next);
+    add(st, {
+      key: `start:${st.getStart()}`,
+      edits: [
+        ...drop,
+        {
+          pos: then.getStart(),
+          end: then.getEnd(),
+          text: `{\n${inner}  ${name} = ${value.getText()};\n${inner}}`,
+        },
+      ],
+    });
+  };
+  for (const list of statementLists(file)) {
+    for (const [i, st] of list.entries()) {
+      const next = list[i + 1];
+      // `J = L;` before the if: the statement goes into the arm.
+      if (Node.isExpressionStatement(st) && next !== undefined) {
+        const name = startOf(st);
+        const set = st.getExpression();
+        if (name !== undefined && Node.isBinaryExpression(set))
+          moveInto(st, next, name, set.getRight(), [removal(code, st)]);
+        continue;
+      }
+      if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") continue;
+      if (next === undefined || !Node.isIfStatement(next)) continue;
+      const [d, ...more] = st.getDeclarations();
+      const init = d?.getInitializer();
+      if (d === undefined || more.length > 0 || init === undefined || !isLiteral(init)) continue;
+      if (!Node.isIdentifier(d.getNameNode()) || d.getTypeNode() !== undefined) continue;
+      moveInto(st, next, d.getName(), init, [
+        { pos: init.getFullStart() - 2, end: init.getEnd(), text: "" },
+      ]);
+    }
+  }
+  // An arm's last statement `J = c ? A : B;` written as an if.
+  for (const st of file.getDescendantsOfKind(ts.SyntaxKind.ExpressionStatement)) {
+    const set = st.getExpression();
+    const block = st.getParent();
+    if (!Node.isBlock(block) || !Node.isIfStatement(block.getParent())) continue;
+    const stmts = block.getStatements();
+    const owner = block.getParent();
+    if (stmts.length !== 1 || !Node.isIfStatement(owner) || owner.getElseStatement() !== block)
+      continue;
+    const before = owner.getPreviousSibling();
+    if (startOf(before) !== selectOf(st)) continue;
+    if (
+      !Node.isBinaryExpression(set) ||
+      set.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+      !Node.isIdentifier(set.getLeft())
+    )
+      continue;
+    let right = set.getRight();
+    while (Node.isParenthesizedExpression(right)) right = right.getExpression();
+    if (!Node.isConditionalExpression(right)) continue;
+    const name = set.getLeft().getText();
+    const ind = indentOf(st);
+    const strip = (e: Node): string => {
+      let x = e;
+      while (Node.isParenthesizedExpression(x)) x = x.getExpression();
+      return x.getText();
+    };
+    add(st, {
+      key: `select:${st.getStart()}`,
+      edits: [
+        {
+          pos: st.getStart(),
+          end: st.getEnd(),
+          text: [
+            `if (${strip(right.getCondition())}) {`,
+            `${ind}  ${name} = ${right.getWhenTrue().getText()};`,
+            `${ind}} else {`,
+            `${ind}  ${name} = ${right.getWhenFalse().getText()};`,
+            `${ind}}`,
+          ].join("\n"),
+        },
+      ],
+    });
+  }
+  if (byFn.size === 0) return code;
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
 }
 
 function destructurings(project: Project, code: string): string {
