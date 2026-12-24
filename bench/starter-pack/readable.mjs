@@ -45,11 +45,18 @@ export const BARS = {
   regexpCalls: 0,
   elseIf: 0,
   invisibleChars: 0, // characters one cannot see written raw in a string (#2348, 17:29 item 1)
+  unreadBindings: 0, // top-level bindings nothing reads (#2348, 17:29 item 2)
+  globalNames: 0, // top-level bindings named as a standard global (`URL`), same item
   wrappers: 0, // files with a module-replay wrapper
   issueNumbers: 0,
   requiresInPure: 0, // `require(` calls in the files of pure roots
   sizeMedian: 1.5,
 };
+
+/** The language's and the host's global names (`URL`, `Map`, `Buffer`), as Node has them. */
+const STANDARD_GLOBALS = new Set(
+  Object.getOwnPropertyNames(globalThis).filter((n) => /^[A-Za-z_$][\w$]*$/.test(n)),
+);
 
 /** What a reader cannot see: as the emitter's `visibleText` escapes it. */
 const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}|\p{Cs}/gu;
@@ -115,6 +122,8 @@ export function measure(ts, text, name, signature) {
     regexpCalls: 0,
     elseIf: 0,
     invisibleChars: 0,
+    unreadBindings: 0,
+    globalNames: 0,
     wrapper: false,
     issueNumbers: 0,
     requires: 0,
@@ -204,6 +213,38 @@ export function measure(ts, text, name, signature) {
     ts.forEachChild(node, visit);
   };
   visit(sf);
+  // Top-level bindings: each read somewhere (an identifier of its name that is neither the
+  // declaration, the target of a plain assignment, nor a member or key name), and none named as a
+  // standard global.
+  const top = sf.statements.flatMap((st) =>
+    ts.isVariableStatement(st)
+      ? st.declarationList.declarations.flatMap((d) => (ts.isIdentifier(d.name) ? [d.name] : []))
+      : (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name !== undefined
+        ? [st.name]
+        : [],
+  );
+  const reads = new Map();
+  const count = (node) => {
+    if (ts.isIdentifier(node)) {
+      const p = node.parent;
+      const named =
+        (ts.isPropertyAccessExpression(p) && p.name === node) ||
+        (ts.isPropertyAssignment(p) && p.name === node) ||
+        (ts.isVariableDeclaration(p) && p.name === node) ||
+        ((ts.isFunctionDeclaration(p) || ts.isClassDeclaration(p)) && p.name === node) ||
+        (ts.isBinaryExpression(p) &&
+          p.left === node &&
+          p.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          ts.isExpressionStatement(p.parent));
+      if (!named) reads.set(node.text, (reads.get(node.text) ?? 0) + 1);
+    }
+    ts.forEachChild(node, count);
+  };
+  count(sf);
+  for (const id of top) {
+    if (id.text !== name && (reads.get(id.text) ?? 0) === 0) m.unreadBindings++;
+    if (STANDARD_GLOBALS.has(id.text)) m.globalNames++;
+  }
   // Issue numbers in comments, outside the provenance header (the file's first comment block).
   const body = text.replace(/^(?:\/\/[^\n]*\n)+/, "");
   for (const c of body.match(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g) ?? [])
@@ -330,6 +371,8 @@ export function summarize(rows) {
     regexpCalls: sum("regexpCalls"),
     elseIf: sum("elseIf"),
     invisibleChars: sum("invisibleChars"),
+    unreadBindings: sum("unreadBindings"),
+    globalNames: sum("globalNames"),
     wrappers: rows.filter((r) => r.wrapper).length,
     issueNumbers: sum("issueNumbers"),
     requires: sum("requires"),
@@ -358,7 +401,9 @@ export function summarize(rows) {
       t.parenLiterals <= BARS.parenLiterals &&
       t.regexpCalls <= BARS.regexpCalls &&
       t.elseIf <= BARS.elseIf &&
-      t.invisibleChars <= BARS.invisibleChars,
+      t.invisibleChars <= BARS.invisibleChars &&
+      t.unreadBindings <= BARS.unreadBindings &&
+      t.globalNames <= BARS.globalNames,
     scaffolding:
       t.wrappers <= BARS.wrappers &&
       t.issueNumbers <= BARS.issueNumbers &&

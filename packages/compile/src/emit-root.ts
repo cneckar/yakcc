@@ -373,6 +373,104 @@ export function sliceExportObject(g: DucGraph, read: ReadonlySet<string>): DucGr
 }
 
 /**
+ * A statement that writes its module's exports by constant keys and does nothing else
+ * (`exports.byteToHex = exports.URL = … = void 0;`, TypeScript's CommonJS preamble), with only the
+ * writes of keys `read` (#2348, item 2 of the 17:29 read: a binding nothing reads is not written).
+ * A write left out takes nothing with it that has an effect: its value is a literal, a name, a
+ * function expression or `void` of a literal, or a value a kept write also writes. What it ordered
+ * after it is ordered after what it was ordered after. Undefined when the statement is not of that
+ * form or nothing is left out.
+ */
+export function sliceExportWrites(g: DucGraph, read: ReadonlySet<string>): DucGraph | undefined {
+  if (g.branches !== undefined && g.branches.length > 0) return undefined;
+  type V = Node["outputs"][number];
+  const madeBy = (v: V) => g.nodes.find((n) => n.outputs.includes(v));
+  const exports = g.nodes.filter(
+    (n) =>
+      n.kind === "diamond-source" &&
+      n.diamond?.symbol === "exports" &&
+      n.diamond.spec === undefined,
+  );
+  if (exports.length !== 1) return undefined;
+  const ex = (exports[0] as Node).outputs[0] as V;
+  const users = g.nodes.filter((n) => n.inputs.includes(ex));
+  const keyOf = (n: Node): string | undefined =>
+    n.kind === "op" &&
+    n.region === undefined &&
+    n.outputs.length === 1 &&
+    n.inputs[0] === ex &&
+    n.inputs.indexOf(ex, 1) < 0 &&
+    n.inputs.length === (n.order === 1 ? 3 : 2)
+      ? /^\.([A-Za-z_$][\w$]*)=$/.exec(n.label ?? "")?.[1]
+      : undefined;
+  if (users.some((n) => keyOf(n) === undefined)) return undefined;
+  const observed = new Set<string>(g.obs);
+  const usesOf = (v: V, nodes: readonly Node[]) =>
+    nodes.flatMap((n) => n.inputs.flatMap((x, i) => (x === v ? [[n, i] as const] : [])));
+  const inert = (v: V): boolean => {
+    const m = madeBy(v);
+    if (m === undefined || m.region !== undefined) return false;
+    if (m.kind === "literal-source" || m.kind === "diamond-source") return m.inputs.length === 0;
+    if (m.kind === "op" && m.label === "closure") return m.inputs.length === 0;
+    return (
+      m.kind === "op" &&
+      m.label === "js.void" &&
+      m.inputs.length === 1 &&
+      madeBy(m.inputs[0] as V)?.kind === "literal-source"
+    );
+  };
+  const kept = users.filter((n) => read.has(keyOf(n) as string));
+  let nodes: Node[] = [...g.nodes];
+  let dropped = 0;
+  for (const w of users) {
+    if (read.has(keyOf(w) as string)) continue;
+    const out = w.outputs[0] as V;
+    const value = w.inputs[1] as V;
+    const now = nodes.find((n) => n.id === w.id) as Node;
+    // Its output only the heap token of what follows it.
+    const tokens = usesOf(out, nodes);
+    if (
+      observed.has(out) ||
+      !tokens.every(([n, at]) => n.order === 1 && at === n.inputs.length - 1) ||
+      !(inert(value) || kept.some((k) => k.inputs[1] === value))
+    )
+      continue;
+    dropped++;
+    const before = now.order === 1 ? now.inputs[now.inputs.length - 1] : undefined;
+    nodes = nodes
+      .filter((n) => n.id !== w.id)
+      .map((n) => {
+        if (!tokens.some(([t]) => t === n)) return n;
+        if (before !== undefined)
+          return { ...n, inputs: [...n.inputs.slice(0, -1), before] } as Node;
+        const { order: _order, ...rest } = n;
+        return { ...rest, inputs: n.inputs.slice(0, -1) } as Node;
+      });
+  }
+  if (dropped === 0) return undefined;
+  // What only the writes left out used: `void 0` and its literal, the `exports` source.
+  for (;;) {
+    const used = new Set<string>([
+      ...g.obs,
+      ...nodes.flatMap((n) => n.inputs as readonly string[]),
+    ]);
+    const dead = nodes.filter(
+      (n) =>
+        n.region === undefined &&
+        n.outputs.length > 0 &&
+        n.outputs.every((o) => !used.has(o)) &&
+        (n.kind === "literal-source" ||
+          n.kind === "diamond-source" ||
+          (n.kind === "op" && (n.label === "js.void" || n.label === "closure"))),
+    );
+    if (dead.length === 0) break;
+    nodes = nodes.filter((n) => !dead.includes(n));
+  }
+  const values = new Set<string>(nodes.flatMap((n) => n.outputs as readonly string[]));
+  return { ...g, nodes, values: g.values.filter((v) => values.has(v)) };
+}
+
+/**
  * A statement `var o = { k: v, … }` that has no effect (the shave showed every value pure), with
  * only the properties whose key is read (#2128: validator's exports' object, read off the module's
  * exports by key). Its values are left out whole: a member read is of an object with no accessor,
@@ -2085,7 +2183,8 @@ export async function collectClosure(
       ? undefined
       : alias
         ? sliceDeclaredObject(impl.graph, state.exportKeys)
-        : sliceExportObject(impl.graph, state.exportKeys);
+        : (sliceExportObject(impl.graph, state.exportKeys) ??
+          sliceExportWrites(impl.graph, new Set([...state.exportKeys, ...state.ownKeys])));
     if (sliced !== undefined) {
       state.sliced.add(i);
       impl = { row: impl.row, graph: sliced };
@@ -2145,6 +2244,8 @@ export async function collectClosure(
     const readsModule = diamondsOf(impl.graph).some(
       (d) => d.spec === undefined && d.symbol === "module",
     );
+    const wasRead = state.exportsRead;
+    const ownWere = state.ownKeys.size;
     if (
       readsExports &&
       !(st.effect === "none" && st.writes.includes("module.exports")) &&
@@ -2155,6 +2256,13 @@ export async function collectClosure(
     // What it reads of the module's own exports by key (`module.exports = exports.default`): the
     // statements that write those keys are kept, as for a reader of the exports (#2128).
     if (ownKeys !== undefined) for (const k of ownKeys) state.ownKeys.add(k);
+    // A statement kept sliced to fewer keys is kept again, for what is read now.
+    if ((state.exportsRead && !wasRead) || state.ownKeys.size > ownWere)
+      for (const j of [...state.sliced])
+        if (j !== i) {
+          state.kept.delete(j);
+          await keepStatement(id, j, from);
+        }
     await keepWrites(id, from);
   };
   /** The modules each graph root's definitions are in, by the root catalog (`<pkg>/<file>`). */
