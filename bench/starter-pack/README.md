@@ -1205,6 +1205,37 @@ refuses; the steward's 15:40 ruling admits them as named exceptions, and they ar
 change. The other 3 stay wrapped by the rule: `magic-bytes.js` twice (a function reads itself
 through its key where it is made) and `@rotorsoft/act-patch` (reads `module`).
 
+### TypeScript's module helpers (12-23)
+
+The steward's 15:40 ruling, as decision 7 of DEC-EMIT-EXPORTS-AS-BINDINGS-001: `__importDefault`
+and `__importStar` are named exceptions, recognised by graph identity. After #2538 the pack held
+12 wrapped roots; 9 of them read the helpers: five of `react-native-uuid`'s (`__importDefault`),
+three of `ip-address`'s (`__importStar`) and `diff`'s `tokenize` (a class default extended through
+`__importDefault`). All 9 are now written flat. Their locks are re-recorded after admitting the
+three packages again (`emit-check.mjs --only`); no other root's bytes change, and no root was added
+or dropped.
+
+| Bar | Exports as bindings | Helpers | Bar |
+|---|---:|---:|---:|
+| Files with a module-replay wrapper | 12 | 3 | 0 |
+| `$` locals | 3,996 of 5,344 | 3,811 of 5,082 | 10% per file |
+| Files over 10% `$` locals | 89 | 89 | 0 |
+| `0 as any` | 30 | 24 | 0 |
+| Empty blocks | 76 | 70 | 0 |
+| Size: emitted lines, median ratio | 11,813, 2.2 | 11,168, 2.1 | 1.5 |
+
+(The 95 roots of the unit as it stands after the overload gate, so the first column differs from
+the table above.) The other bars do not move. **The wrappers are still a miss: 3 left**, the three
+the rule keeps wrapped (`magic-bytes.js` twice and `@rotorsoft/act-patch`, above).
+
+Four faults in R came out of making these closures flat, and are fixed with the helpers
+(DEC-EMIT-EXPORTS-AS-BINDINGS-001): a class definition was read as running its methods, a heap
+merge took a value where it takes a token, the round trip compared a rewritten closure out of
+canonical form, and a part the shave stored typed is now rewritten from the graph its text lifts
+to, written with the source's names so that its values keep them. The
+strict pass also learned TS2774 (a function tested as a condition: `Object.create ? f : g`), which
+`ip-address`'s helper needs.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

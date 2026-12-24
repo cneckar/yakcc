@@ -160,6 +160,21 @@ describe("strictTypeScript (#2348)", () => {
     expect(strictTypeScript(text)).toBe(text);
   });
 
+  it("reads a test of a function the library types as always defined as any", () => {
+    // TypeScript's `__setModuleDefault`, written as its value (#2348): `Object.create ? f : g`.
+    const text = [
+      "export function pick(f: () => number, g: () => number) {",
+      "  return Object.create ? f : g;",
+      "}",
+      "",
+    ].join("\n");
+    expect(errors(text)).toContain("TS2774");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toContain("(Object.create as any) ? f : g");
+    expect(packGraph(liftAtom(out)).identity).toBe(packGraph(liftAtom(text)).identity);
+  });
+
   it("refuses an error no untyped declaration explains", () => {
     expect(() => strictTypeScript('export const n: number = "s";\n')).toThrow(
       StrictTypeScriptError,

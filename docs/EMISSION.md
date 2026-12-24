@@ -337,8 +337,14 @@ What works today:
   so): each key read becomes a binding, its own name or the module's name it is written from,
   declared without a value where the module starts; TypeScript's `__esModule` header goes where
   nothing reads it; a member called as a method must be a function reading no `this`; a requires
-  cycle refuses. Each rewritten part's text lifts to R's graph, or R refuses and the closure is
-  written as before. Where it can, a module is written flat
+  cycle refuses. TypeScript's module helpers are exceptions recognised by graph identity, never by
+  name (`packages/duc/src/typescript-helpers.ts`, the steward's ruling of 15:40 UTC 12-23): a
+  helper's statement may read `this.<helper>` as TypeScript writes it, where nothing writes that
+  key, and is written as its value alone; `const x = __importDefault(require(..))` and
+  `__importStar(..)` become `const x = require(..)` only where the required module, in the closure,
+  sets `__esModule` by its header before its other statements and nothing else writes it;
+  `__importDefault`'s statement then goes, and `__importStar`'s stays. Each rewritten part's text
+  lifts to R's graph, or R refuses and the closure is written as before. Where it can, a module is written flat
   (#2348): its statements are the file's own, where its block would have run, with no module
   object, no `module` or `exports`, and a name it gives out read by that name; an ES module's
   imports are reads by name (`const t3 = triple;`). The blocks are kept, refused-not-guessed, when
