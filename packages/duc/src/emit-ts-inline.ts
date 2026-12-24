@@ -584,11 +584,14 @@ export function inlineSingleUse(code: string): string {
           project,
           onceBindings(
             project,
-            moduleBindings(
+            keyNamedFunctions(
               project,
-              liftedMoves(
+              moduleBindings(
                 project,
-                rounds(destructurings(project, rounds(rounds(once), true)), true),
+                liftedMoves(
+                  project,
+                  rounds(destructurings(project, rounds(rounds(once), true)), true),
+                ),
               ),
             ),
           ),
@@ -1831,6 +1834,61 @@ function onceBindings(project: Project, code: string): string {
 }
 
 /**
+ * A function named by an object key only to be bound by that name (#2348, item 8):
+ * `const parse = ({ "parse": (uuid) => { … } })["parse"];` is `const parse = (uuid) => { … };`, and
+ * so is an assignment `parse = …`. ECMAScript names an anonymous function or arrow bound to a name,
+ * or assigned to one, by that name, as it names one by its key. Kept where the lift gives the same
+ * graph (the file's, for a statement of the file; the function's, for one in a function).
+ */
+function keyNamedFunctions(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const access of file.getDescendantsOfKind(ts.SyntaxKind.ElementAccessExpression)) {
+    const key = access.getArgumentExpression();
+    if (key === undefined || !Node.isStringLiteral(key)) continue;
+    const name = key.getLiteralValue();
+    let target: Node = access.getExpression();
+    while (Node.isParenthesizedExpression(target)) target = target.getExpression();
+    if (!Node.isObjectLiteralExpression(target)) continue;
+    const [entry, ...more] = target.getProperties();
+    if (entry === undefined || more.length > 0 || !Node.isPropertyAssignment(entry)) continue;
+    const entryKey = entry.getNameNode();
+    const keyName = Node.isStringLiteral(entryKey)
+      ? entryKey.getLiteralValue()
+      : Node.isIdentifier(entryKey)
+        ? entryKey.getText()
+        : undefined;
+    if (keyName !== name) continue;
+    const fn = entry.getInitializer();
+    const anonymous =
+      Node.isArrowFunction(fn) || (Node.isFunctionExpression(fn) && fn.getName() === undefined);
+    if (fn === undefined || !anonymous) continue;
+    // Bound to the name, or assigned to it: where ECMAScript gives the function that name.
+    const parent = access.getParent();
+    const bound =
+      (Node.isVariableDeclaration(parent) &&
+        parent.getInitializer() === access &&
+        Node.isIdentifier(parent.getNameNode()) &&
+        parent.getName() === name) ||
+      (Node.isBinaryExpression(parent) &&
+        parent.getRight() === access &&
+        parent.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+        Node.isIdentifier(parent.getLeft()) &&
+        parent.getLeft().getText() === name);
+    if (!bound) continue;
+    const owner = enclosingFunction(access);
+    if (owner !== file && functionAtom(owner, "") === undefined) continue;
+    const item: Checked = {
+      key: `named:${access.getStart()}`,
+      edits: [{ pos: access.getStart(), end: access.getEnd(), text: fn.getText() }],
+    };
+    byFn.set(owner, [...(byFn.get(owner) ?? []), item]);
+  }
+  if (byFn.size === 0) return code;
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
+/**
  * A join's start written in the arm that keeps it (#2348, item 5 of the 17:29 read: bytes'
  * `format`, `if (mag >= map.pb) { unit = 'PB'; } else if …`): `let J = L; if (c) {} else { …; J = X; }`
  * with `L` a literal is `let J; if (c) { J = L; } else { …; J = X; }`, and an arm's last
@@ -1888,12 +1946,22 @@ function armStarts(project: Project, code: string): string {
     if (list.length === 1) return Node.isIfStatement(list[0]) || selectOf(list[0]) === name;
     return list.length === 2 && startOf(list[0]) === name && Node.isIfStatement(list[1]);
   };
-  const moveInto = (st: Node, next: Node, name: string, value: Node, drop: TextEdit[]): void => {
+  const moveInto = (
+    st: Node,
+    next: Node,
+    name: string,
+    value: Node,
+    drop: TextEdit[],
+    link = false,
+  ): void => {
     if (!Node.isIfStatement(next)) return;
     const then = next.getThenStatement();
     const other = next.getElseStatement();
     if (!Node.isBlock(then) || then.getStatements().length > 0 || other === undefined) return;
     if (!chainArm(other, name)) return;
+    // A chain's head (`let J = L;`) moves only where the next arm continues it, `J = L2;` and an
+    // `if`: a lone conditional after it stays the conditional.
+    if (link && !(Node.isBlock(other) && other.getStatements().length === 2)) return;
     if (code.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
     const inner = indentOf(next);
     add(st, {
@@ -1925,9 +1993,14 @@ function armStarts(project: Project, code: string): string {
       const init = d?.getInitializer();
       if (d === undefined || more.length > 0 || init === undefined || !isLiteral(init)) continue;
       if (!Node.isIdentifier(d.getNameNode()) || d.getTypeNode() !== undefined) continue;
-      moveInto(st, next, d.getName(), init, [
-        { pos: init.getFullStart() - 2, end: init.getEnd(), text: "" },
-      ]);
+      moveInto(
+        st,
+        next,
+        d.getName(),
+        init,
+        [{ pos: init.getFullStart() - 2, end: init.getEnd(), text: "" }],
+        true,
+      );
     }
   }
   // An arm's last statement `J = c ? A : B;` written as an if.

@@ -344,6 +344,20 @@ describe("values by the source's names, inner functions' included (#2348, ruling
   });
 });
 
+describe("a free name read through another name, written bare (#2348, item 8)", () => {
+  it("writes a name bare and any other expression in parentheses", () => {
+    const g = liftAtom("function f(w) { if (w !== NONE) { discoverNode(w); } return RE.test(w); }");
+    const code = emitTypeScript(g, undefined, {
+      reads: { NONE: "NONE", discoverNode: "discoverNode", RE: "mod.RE" },
+    });
+    const out = inlineSingleUse(code);
+    expect(out).toContain("!== NONE");
+    expect(out).toContain("discoverNode($v0);");
+    expect(out).toContain("(mod.RE).test($v0)");
+    expect(out).not.toContain("(NONE)");
+  });
+});
+
 describe("a contract's overloads written above the implementation (#2348)", () => {
   it("writes each overload as a declaration, the parameters named as the implementation's", () => {
     const g = liftAtom(

@@ -687,7 +687,8 @@ function namedByKey(name: string): { open: string; close: string } {
   if (name === "__proto__")
     throw new EmitError('a function named "__proto__" here cannot be written with its name');
   const key = JSON.stringify(name);
-  return { open: `({ ${key}: `, close: `})[${key}]` };
+  // The entry's key bare where it is an identifier (#2348, item 8); the read keeps the string.
+  return { open: `({ ${keyText(name)}: `, close: `})[${key}]` };
 }
 
 const RESERVED = new Set(
@@ -931,8 +932,11 @@ function emitFunction(
         p.diamond.reason === "free-identifier" &&
         reads !== undefined &&
         Object.hasOwn(reads, p.diamond.symbol)
-      )
-        return `(${reads[p.diamond.symbol]})`;
+      ) {
+        const read = reads[p.diamond.symbol] as string;
+        // A name bare (#2348, item 8); any other expression in parentheses.
+        return /^[A-Za-z_$][\w$]*$/.test(read) ? read : `(${read})`;
+      }
       return p.diamond.symbol;
     }
     return `$${prefix}${v}`;
