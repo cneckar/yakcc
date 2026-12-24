@@ -205,7 +205,7 @@ function assembleModule(resolution: ResolutionResult): string {
   parts.push(
     [
       "// Assembled by @yakcc/compile — do not edit by hand.",
-      "// Every block is reproduced verbatim from the registry; no code was generated.",
+      "// Each block is its registry entry: the source it stores, or the code its stored graph is written as.",
     ].join("\n"),
   );
 

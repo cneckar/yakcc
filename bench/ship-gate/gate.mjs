@@ -533,6 +533,32 @@ export function otherKeys(o: { id: number; [k: string]: unknown }): string {
 
 // A CommonJS module whose function reads module bindings and a caught value: what `tsc --strict`
 // cannot type without help (#2348).
+// A function to compile on its own (the steward's 15:40 step: `yakcc compile`'s provenance).
+const SOURCE_COMPILE = `"use strict";
+/** Convert a number of whole weeks to days. */
+function weeksToDays(weeks) {
+  return weeks * 7;
+}
+module.exports = { weeksToDays };
+`;
+
+// A library of four exports, one with a helper, for a multi-root emit: two roots chosen.
+const SOURCE_LIBRARY = `"use strict";
+function cents(x) {
+  return Math.round(x * 100);
+}
+function addPrices(a, b) {
+  return (cents(a) + cents(b)) / 100;
+}
+function shout(s) {
+  return String(s).toUpperCase() + "!";
+}
+function whisper(s) {
+  return String(s).toLowerCase() + "...";
+}
+module.exports = { addPrices, shout, whisper, cents };
+`;
+
 const SOURCE_STRICT = `var second = 1000;
 var minute = second * 60;
 function toMillis(text) {
@@ -2483,6 +2509,193 @@ const STEPS = [
       return {
         ok: ran.code === 0 && ran.stdout.trim() === "120000 3000",
         detail: `ran: ${ran.stdout.trim() || tail(ran.out, 2)}`,
+      };
+    },
+  },
+  {
+    id: "compile-provenance",
+    part: 3,
+    issue: 1667,
+    needs: ["init"],
+    what: "`yakcc compile` of a shaved block (by the start of its root, as `yakcc query --atoms` shows it) writes a module whose header names each block's root above its code and a manifest whose entries are the registry's (root, spec hash, the shaved graph's block) with the code written and a verification status; a second compile gives the same bytes",
+    async run() {
+      const dir = join(project, "src-compile");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "weeks.js"), SOURCE_COMPILE);
+      const shaved = yakcc(["shave", "src-compile", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-compile", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const graphRoot = rows.find((r) => r.name === "weeksToDays")?.graphRoot;
+      if (!graphRoot) return { ok: false, detail: "weeksToDays has no root" };
+      const q = yakcc([
+        "query",
+        "convert a number of whole weeks to days",
+        "--atoms",
+        "--top",
+        "50",
+      ]);
+      const line = q.out.split("\n").find((l) => l.includes(`root=${graphRoot.slice(0, 12)}`));
+      const prefix = /block=([0-9a-f]{8,})/.exec(line ?? "")?.[1];
+      if (!prefix)
+        return { ok: false, detail: `the query lists no block of ${graphRoot.slice(0, 12)}` };
+      const files = [];
+      for (const out of ["out-compile-a", "out-compile-b"]) {
+        const c = yakcc(["compile", prefix, "-o", join(project, out)]);
+        if (c.code !== 0) return { ok: false, detail: tail(c.out, 2) };
+        files.push([
+          readFileSync(join(project, out, "module.ts"), "utf8"),
+          readFileSync(join(project, out, "manifest.json"), "utf8"),
+        ]);
+      }
+      if (files[0][0] !== files[1][0] || files[0][1] !== files[1][1])
+        return { ok: false, detail: "a second compile differs" };
+      const [text, manifestText] = files[0];
+      let manifest;
+      try {
+        manifest = JSON.parse(manifestText);
+      } catch {
+        return { ok: false, detail: "manifest.json is not JSON" };
+      }
+      if (!manifest.entry?.startsWith(prefix) || !Array.isArray(manifest.entries))
+        return { ok: false, detail: `the manifest's entry is ${manifest.entry}` };
+      const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+      const db = new Database(join(project, ".yakcc", "registry.sqlite"), { readonly: true });
+      try {
+        for (const e of manifest.entries) {
+          const row = db
+            .prepare("SELECT spec_hash, graph_root FROM blocks WHERE block_merkle_root = ?")
+            .get(e.blockMerkleRoot);
+          if (!row) return { ok: false, detail: `${e.blockMerkleRoot} is not in the registry` };
+          if (row.spec_hash !== e.specHash)
+            return { ok: false, detail: `${e.blockMerkleRoot}'s spec hash is not the registry's` };
+          if (typeof e.verificationStatus !== "string")
+            return { ok: false, detail: `${e.blockMerkleRoot} has no verification status` };
+          const header = `// --- block: ${e.blockMerkleRoot} ---\n`;
+          const at = text.indexOf(header);
+          if (at < 0 || !text.slice(at + header.length).startsWith(e.source))
+            return {
+              ok: false,
+              detail: `the module lacks ${e.blockMerkleRoot}'s header above its code`,
+            };
+        }
+        const entryRow = db
+          .prepare("SELECT graph_root FROM blocks WHERE block_merkle_root = ?")
+          .get(manifest.entry);
+        if (entryRow?.graph_root !== graphRoot)
+          return { ok: false, detail: "the entry block is not the shaved root's" };
+      } finally {
+        db.close();
+      }
+      if (!text.startsWith("// Assembled by @yakcc/compile"))
+        return { ok: false, detail: "the module has no header" };
+      return {
+        ok: true,
+        detail: `${manifest.entries.length} block(s) from ${prefix}, each the registry's, the same bytes twice`,
+      };
+    },
+  },
+  {
+    id: "emit-multi-root",
+    part: 3,
+    issue: 1667,
+    needs: ["init"],
+    what: "`yakcc emit <root> <root>` writes exactly those roots' union as one library: both exported, the helper one of them calls kept and not exported, the package's other exports left out, and it runs",
+    async run() {
+      const dir = join(project, "src-library");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "prices.js"), SOURCE_LIBRARY);
+      const shaved = yakcc(["shave", "src-library", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-library", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = (name) => rows.find((r) => r.name === name)?.graphRoot;
+      if (!root("addPrices") || !root("shout"))
+        return { ok: false, detail: "addPrices or shout has no root" };
+      const out = join(project, "out-multi-root");
+      const emitted = yakcc([
+        "emit",
+        root("addPrices"),
+        root("shout"),
+        "--target",
+        "ts",
+        "-o",
+        out,
+      ]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      if (/whisper/.test(text)) return { ok: false, detail: "the library carries whisper" };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(Object.keys(m).sort().join(","), m.addPrices(0.1, 0.2), m.shout("hi"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "addPrices,shout 0.3 HI!",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
+    id: "registry-rebuild",
+    part: 1,
+    issue: 1667,
+    // init provisions the embedding model the offline shave reads.
+    needs: ["init"],
+    what: "A registry embedded with another model is refused by a search that names its provider, with `yakcc registry rebuild` named as the fix; the rebuild re-embeds every block, and the search then answers as it did before",
+    async run() {
+      const dir = join(scratch, "rebuild");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src", "units.js"), SOURCE_COMPILE);
+      // A provider named, as a user who changed models names one; the shave stays offline.
+      const named = { YAKCC_EMBEDDING_PROVIDER: "local" };
+      const go = (args, env = named) => run(bin(), args, { cwd: dir, env, timeout: 900_000 });
+      const init = go(["init", "--local", "--no-seed", "--skip-hooks"], {});
+      if (init.code !== 0) return { ok: false, detail: `init: ${tail(init.out, 2)}` };
+      const shaved = go(["shave", "src", "--offline"], {});
+      if (shaved.code !== 0) return { ok: false, detail: `shave: ${tail(shaved.out, 2)}` };
+      const original = join(dir, ".yakcc", "registry.sqlite");
+      const ask = (registry) =>
+        go(["query", "convert a number of whole weeks to days", "--atoms", "--registry", registry]);
+      const before = ask(original);
+      if (before.code !== 0) return { ok: false, detail: `query: ${tail(before.out, 2)}` };
+      // The same registry as if it had been embedded with another model.
+      const other = join(dir, "other-model.sqlite");
+      copyFileSync(original, other);
+      const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+      const db = new Database(other);
+      db.prepare("UPDATE registry_meta SET value = ? WHERE key = ?").run(
+        "other/model",
+        "embedding_model_id",
+      );
+      const blocks = db.prepare("SELECT COUNT(*) AS n FROM blocks").get().n;
+      db.close();
+      const refused = ask(other);
+      if (refused.code === 0) return { ok: false, detail: "the search did not refuse" };
+      if (!/yakcc registry rebuild/.test(refused.out))
+        return { ok: false, detail: `the refusal names no fix: ${tail(refused.out, 1)}` };
+      const rebuilt = go(["registry", "rebuild", "--path", other]);
+      const n = Number(/(\d+) blocks re-embedded with model/.exec(rebuilt.out)?.[1] ?? -1);
+      if (rebuilt.code !== 0 || n !== blocks)
+        return { ok: false, detail: `rebuild: ${tail(rebuilt.out, 1)} (${blocks} blocks)` };
+      const after = ask(other);
+      return {
+        ok:
+          after.code === 0 &&
+          after.stdout === before.stdout &&
+          /block=[0-9a-f]{12}/.test(after.stdout),
+        detail:
+          after.stdout === before.stdout
+            ? `refused, ${n} blocks re-embedded, the same answer after`
+            : `after: ${tail(after.out, 2)}`,
       };
     },
   },

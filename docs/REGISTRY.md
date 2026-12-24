@@ -74,8 +74,9 @@ Each contract gets **one vector**, the embedding of its full canonical JSON, key
 | OpenAI-compatible | `YAKCC_EMBEDDING_PROVIDER=openai-compatible` | You supply base URL, model, dimension | Same. |
 | Offline | tests | A BLAKE3-derived vector | Deterministic; not for real search. |
 
-`registry_meta` records which model built a file, and opening it with a different one is an
-error. After changing models, re-embed every contract:
+`registry_meta` records which model built a file, and opening it with a different provider named
+(`YAKCC_EMBEDDING_PROVIDER`) is an error that names the fix. After changing models, re-embed every
+contract (ship-gate step `registry-rebuild`):
 
 ```bash
 yakcc registry rebuild
