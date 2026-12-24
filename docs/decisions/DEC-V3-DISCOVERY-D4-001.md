@@ -500,6 +500,11 @@ text, against the repository's shave. Each repository was shaved again at cost r
 the session changed, with the `package.json` files at the task's parent commit. The holds are cost run
 A's own `gate.held` events.
 
+**The limit.** A hold cannot be tied to its write: the rows record each hold, not the file it held, so
+own-ness is judged against the session's changed files. It does not change the result here: in all
+four repositories the cards' package is named as the root `package.json` is, so they are own from
+every file in the repository.
+
 | repository | sessions | held (default) | holds | holds on own-only cards | under `own-cards-free` | cards' count matched |
 |---|---|---|---|---|---|---|
 | excalidraw | 24 | 23 | 37 | 37 | 0 | 24 of 24 |
