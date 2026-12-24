@@ -247,6 +247,10 @@ threw = false; try { fn(["x"], [["x", "z"]]); } catch (e) { threw = true; } if (
     id: "iso-utc-string",
     size: "small",
     lib: { file: "date-fns-4.1.0/formatISO.cjs", name: "formatISO" },
+    // A task whose listed target is not a correct reuse (#2346, steward 12-24 19:40): formatISO
+    // formats in the machine's local time ("2024-02-29T05:00:00-05:00" in New York), so it matches
+    // the cases only on a UTC machine. The task stays in the set; S3 on it reads 0 by rights.
+    targetNote: "the listed target is not a correct reuse: formatISO formats in local time, and matches only on a UTC machine",
     spec: "Write `export function solve(epochMs: number): string` that formats the instant as an ISO 8601 date-time in UTC without fractional seconds, like `2024-02-29T10:00:00Z`.",
     referenceGlue:
       "export function solve(epochMs: number) { return lib.formatISO(new Date(epochMs)); }",

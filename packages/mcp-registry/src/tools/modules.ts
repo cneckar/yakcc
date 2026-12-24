@@ -35,6 +35,7 @@ import {
   relative as relativePath,
   resolve as resolvePath,
 } from "node:path";
+import * as vm from "node:vm";
 import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
 import {
   type ModuleEntry,
@@ -118,8 +119,13 @@ export type ExampleRun =
       readonly total: number;
       /** Passed only behind this boundary adapter (#1854); the caller writes it. */
       readonly adapter?: string;
-      /** Passed in UTC and not in another zone (B18 S3): its results depend on the machine's zone. */
+      /**
+       * Passed here and not on another machine (B18 S3; #2346 12-24 19:40): its results depend on
+       * the machine's time zone or locale. The reason, as the answer says it.
+       */
       readonly zone?: string;
+      /** What its code reads of the machine (machineReads), whether or not the examples differed. */
+      readonly reads?: readonly string[];
       /** The checks it fails: "examples[i]", "postconditions[j] on examples[i]". */
       readonly failed?: readonly string[];
     };
@@ -696,7 +702,92 @@ export async function checkClaim(
  */
 export const EXAMPLE_ZONES = ["UTC", "America/St_Johns"] as const;
 
-/** Run a candidate on the examples in UTC and, when it passes there, in the other zone. */
+/**
+ * The locale a candidate that passes is run again in (#2346, steward 12-24 19:40): Turkish, whose
+ * numbers group with "." and decimal with ",", whose dates differ from English, and whose
+ * `toLocaleUpperCase("i")` is "İ". The sandbox's locale-dependent defaults (`toLocaleString`,
+ * `localeCompare`, `toLocaleUpperCase`, `Intl`'s constructors) are given it when called with none.
+ */
+export const OTHER_LOCALE = "tr-TR";
+
+/**
+ * Whether a candidate whose results depend on the machine can be decided "reuse" (#2346, 12-24
+ * 19:40: never). `YAKCC_MACHINE_CHECK=off` keeps the old behavior (a caveat, and no locale run), for
+ * replaying recorded lookups under both.
+ */
+export const machineCheckOn = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.YAKCC_MACHINE_CHECK !== "off";
+
+const LOCALE_PATCH = `(function (L) {
+  const save = [];
+  const wrap = (o, k, mk) => { if (o && typeof o[k] === "function") { save.push([o, k, o[k]]); o[k] = mk(o[k]); } };
+  const first = (f) => function (l, ...rest) { return f.call(this, l === undefined ? L : l, ...rest); };
+  for (const k of ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"]) wrap(Date.prototype, k, first);
+  wrap(Number.prototype, "toLocaleString", first);
+  wrap(Array.prototype, "toLocaleString", first);
+  for (const k of ["toLocaleUpperCase", "toLocaleLowerCase"]) wrap(String.prototype, k, first);
+  wrap(String.prototype, "localeCompare", (f) => function (t, l, o) { return f.call(this, t, l === undefined ? L : l, o); });
+  for (const k of ["DateTimeFormat", "NumberFormat", "Collator", "PluralRules", "RelativeTimeFormat", "ListFormat", "Segmenter"])
+    wrap(typeof Intl === "object" ? Intl : undefined, k, (C) => {
+      const W = function (l, o) { return new C(l === undefined ? L : l, o); };
+      W.prototype = C.prototype;
+      W.supportedLocalesOf = C.supportedLocalesOf;
+      return W;
+    });
+  globalThis.__ykLocaleRestore = () => { for (const [o, k, f] of save.reverse()) o[k] = f; };
+})`;
+
+/** Run `run` with the sandbox's locale defaults set to `locale`, then restore them. */
+function inLocale<T>(loaded: Loaded, locale: string, run: () => T): T {
+  vm.runInContext(`${LOCALE_PATCH}(${JSON.stringify(locale)})`, loaded.context);
+  try {
+    return run();
+  } finally {
+    vm.runInContext(
+      "globalThis.__ykLocaleRestore?.(); delete globalThis.__ykLocaleRestore;",
+      loaded.context,
+    );
+  }
+}
+
+/**
+ * What a candidate's code reads of the machine it runs on (#2346, steward 12-24 19:40), from its
+ * source: marked in the answer whether or not the examples differed on another machine. Read from
+ * the text, so a name in a string or a call with an explicit locale can only over-mark.
+ */
+export function machineReads(source: string): string[] {
+  const out: string[] = [];
+  if (/\bDate\.now\s*\(|\bnew\s+Date\s*\(\s*\)|\bperformance\.now\s*\(/.test(source))
+    out.push("the clock");
+  if (
+    /\bMath\.random\s*\(|\bgetRandomValues\s*\(|\brandomUUID\s*\(|\brandomBytes\s*\(/.test(source)
+  )
+    out.push("randomness");
+  if (
+    /\.(?:getHours|getMinutes|getSeconds|getDate|getDay|getMonth|getFullYear|getYear|getTimezoneOffset|setHours|setMinutes|setSeconds|setDate|setMonth|setFullYear|toDateString|toTimeString)\s*\(/.test(
+      source,
+    )
+  )
+    out.push("local time");
+  if (
+    /\.(?:toLocaleString|toLocaleDateString|toLocaleTimeString|toLocaleUpperCase|toLocaleLowerCase|localeCompare)\s*\(|\bIntl\.\w+/.test(
+      source,
+    )
+  )
+    out.push("the locale");
+  if (
+    /\bprocess\.(?:env|platform|arch|cwd)\b|\bnavigator\.\w+|\bos\.(?:platform|homedir|hostname)\s*\(/.test(
+      source,
+    )
+  )
+    out.push("the environment");
+  return out;
+}
+
+/**
+ * Run a candidate on the examples in UTC and, when it passes there, in the other zone, then (unless
+ * YAKCC_MACHINE_CHECK=off) in the other locale.
+ */
 export function runInZones(
   loaded: Loaded,
   examples: readonly ModuleExample[],
@@ -711,10 +802,25 @@ export function runInZones(
     if (!utc.executable || utc.passed < utc.total) return utc;
     process.env.TZ = EXAMPLE_ZONES[1];
     const other = runLoadedExamples(loaded, examples, postconditions);
-    if (other.executable && other.passed === other.total) return utc;
+    if (!(other.executable && other.passed === other.total))
+      return {
+        ...utc,
+        zone: `its results depend on the machine's time zone: in ${EXAMPLE_ZONES[1]} it reproduces ${other.executable ? other.passed : 0} of ${utc.total} checks`,
+      };
+    if (!machineCheckOn()) return utc;
+    process.env.TZ = EXAMPLE_ZONES[0];
+    let local: ExampleRun;
+    try {
+      local = inLocale(loaded, OTHER_LOCALE, () =>
+        runLoadedExamples(loaded, examples, postconditions),
+      );
+    } catch {
+      return utc;
+    }
+    if (local.executable && local.passed === local.total) return utc;
     return {
       ...utc,
-      zone: `its results depend on the machine's time zone: in ${EXAMPLE_ZONES[1]} it reproduces ${other.executable ? other.passed : 0} of ${utc.total} checks`,
+      zone: `its results depend on the machine's locale: with ${OTHER_LOCALE} it reproduces ${local.executable ? local.passed : 0} of ${utc.total} checks`,
     };
   } finally {
     // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
@@ -823,14 +929,32 @@ function decideUnchecked(
   const passing = all.filter((id) => cost(id) === least);
   const caveatOf = (id: string): { caveat?: string } => {
     const r = runs.get(id);
-    return r?.executable === true && r.zone !== undefined
-      ? { caveat: `${r.zone}. Use it only if that does not matter to your need.` }
+    if (r?.executable !== true) return {};
+    const notes = [
+      ...(r.zone !== undefined ? [r.zone] : []),
+      ...(r.reads !== undefined && r.reads.length > 0
+        ? [`its code reads ${r.reads.join(", ")}`]
+        : []),
+    ];
+    return notes.length > 0
+      ? { caveat: `${notes.join("; ")}. Use it only if that does not matter to your need.` }
       : {};
   };
   if (exampleCount < MIN_EXAMPLES)
     return {
       decision: "unverified",
       why: `${exampleCount} example(s): give at least ${MIN_EXAMPLES} to decide by running`,
+    };
+  // Those that pass only here are never decided (#2346, steward 12-24 19:40): a module whose answer
+  // depends on the machine it runs on is not a reuse on the strength of examples run on ours.
+  const zoneOf = (id: string): string | undefined => {
+    const r = runs.get(id);
+    return r?.executable === true ? r.zone : undefined;
+  };
+  if (machineCheckOn() && passing.length > 0 && passing.every((id) => zoneOf(id) !== undefined))
+    return {
+      decision: "unverified",
+      why: `${passing.length === 1 ? `${passing[0]} reproduces` : `${passing.length} candidates reproduce`} every example on this machine, but ${zoneOf(passing[0] as string)}. Decide by reading it, or write it yourself`,
     };
   if (passing.length === 1)
     return {
@@ -2087,10 +2211,14 @@ export function makeFindModulesTool(
             // The stored module first (#1705): a closure holds definitions, not the module-level
             // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
             // cannot run.
+            // What its code reads of the machine, marked whatever the runs show (#2346 12-24 19:40).
+            const reads = machineCheckOn() ? machineReads(source) : [];
+            const marked = (r: ExampleRun): ExampleRun =>
+              r.executable && reads.length > 0 ? { ...r, reads } : r;
             const stored = await deps.loadRunnable?.(entry, http).catch(() => null);
             if (stored) {
               loadedById.set(entry.id, stored);
-              return runWithAdapters(stored, examples, posts);
+              return marked(runWithAdapters(stored, examples, posts));
             }
             // A closure that reads a name it does not define cannot be judged by running it.
             const missing = await undefinedNames(source).catch(() => [] as string[]);
@@ -2110,7 +2238,7 @@ export function makeFindModulesTool(
                     };
                   }
                   loadedById.set(entry.id, loaded);
-                  return runWithAdapters(loaded, examples, posts);
+                  return marked(runWithAdapters(loaded, examples, posts));
                 })();
           };
           // A time budget (#2347, yakcc_lookup only): candidates in rank order until it runs out;

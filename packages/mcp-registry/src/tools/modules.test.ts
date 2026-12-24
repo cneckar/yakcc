@@ -37,6 +37,7 @@ import {
   isCRoot,
   kindsAdmit,
   localRoots,
+  machineReads,
   makeFindModulesTool,
   makeGetModuleTool,
   outsideEffects,
@@ -1706,7 +1707,8 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect(u).toMatchObject({ passed: 2, total: 2 });
     expect((u as { zone?: string }).zone).toBeUndefined();
     expect(process.env.TZ).toBe(before);
-    // The zone-free one is preferred; decided alone, the zone-bound one carries a caveat.
+    // The zone-free one is decided. Alone, the zone-bound one is never decided (#2346, steward
+    // 12-24 19:40): the answer names it and the reason, and the session decides.
     const runs = new Map<string, ExampleRun>([
       ["local", l],
       ["utc", u],
@@ -1717,10 +1719,23 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     });
     expect(decideByExamples(["local", "utc"], runs, 2).caveat).toBeUndefined();
     expect(decideByExamples(["local"], runs, 2)).toMatchObject({
-      decision: "reuse",
-      id: "local",
-      caveat: expect.stringMatching(/only if that does not matter/),
+      decision: "unverified",
+      why: expect.stringMatching(
+        /^local reproduces every example on this machine, but its results depend on the machine's time zone/,
+      ),
     });
+    // YAKCC_MACHINE_CHECK=off, for the replay: the old answer, a reuse with a caveat.
+    process.env.YAKCC_MACHINE_CHECK = "off";
+    try {
+      expect(decideByExamples(["local"], runs, 2)).toMatchObject({
+        decision: "reuse",
+        id: "local",
+        caveat: expect.stringMatching(/only if that does not matter/),
+      });
+    } finally {
+      // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
+      delete process.env.YAKCC_MACHINE_CHECK;
+    }
   });
 
   it("swaps the first two of three arguments, and runs a per-item module over a list (B18 S3)", () => {

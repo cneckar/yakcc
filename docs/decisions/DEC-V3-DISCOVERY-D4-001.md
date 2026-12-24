@@ -560,6 +560,66 @@ Every other decision was the same. The four that changed went from unread to non
 only given when every candidate ran (a none with candidates left unrun is answered unread), so each
 is a lookup that was finished, not cut shorter. Scripts and rows: `bench/B3v2/results/pack-first-replay`.
 
+## A module whose output depends on the machine is not a reuse (#2346, 12-24)
+
+**What changed.** A candidate that reproduces every example was already run again in a second time
+zone (America/St_Johns, −03:30). One whose results changed was marked and preferred less, but was
+still decided when it was the only one. From 12-24 (the steward's ruling at 19:40) it is never
+decided:
+
+- **Dynamic check:** a candidate that passes in both zones is also run in UTC with the sandbox's
+  locale defaults set to `tr-TR`. That covers `toLocale*String`, `toLocaleUpperCase`/`LowerCase`,
+  `localeCompare` and the `Intl` constructors called with no locale, restored afterwards. If the
+  outputs change in either run, and no candidate free of that passes, the answer is unread. It names
+  the candidate and the reason ("…reproduces every example on this machine, but its results depend
+  on the machine's time zone/locale…"), and the session decides.
+- **Static mark:** what the candidate's source reads of the machine (the clock, randomness,
+  local-time `Date` members, the default locale, the environment) is named in a reuse's caveat,
+  whether or not the examples differed (`machineReads`).
+
+`YAKCC_MACHINE_CHECK=off` keeps the old behaviour, for replays; there is no arm. The fixture is
+`packages/mcp-registry/src/tools/machine-dependence.test.ts`: formatISO's logic on B18
+`iso-utc-string`'s examples, and a locale case. `scripts/pr-tests.mjs` selects it whenever the
+lookup's decision code changes. B18's `iso-utc-string` is noted as a task whose listed target is not
+a correct reuse (`targetNote` in B14's tasks), and S3 on it reads 0 by rights.
+
+**The bars** (the steward's, 12-24 19:40):
+- false reuses from machine dependence: 0;
+- no true reuse lost: every other decision unchanged, on the lookups B18 and B16 recorded;
+- lookup p95 no worse than +10%.
+
+**The replay.** Every distinct `yakcc_lookup` input B18 recorded (the `nr*`/`abc2*` rows'
+`lookups`) and every input B16's sessions sent on 12-24 (from their transcripts) was run against
+B18's registry with the switch off and on, alternately. One build, the sessions' own 3.5 s budget,
+three processes.
+
+| | lookups | same decision | changed by the check | changed by timing | reuses, off → on | p95, off → on |
+|---|---|---|---|---|---|---|
+| B18 | 290 | 258 | 31 | 1 | 143 → 113 | 9.9 s → 9.6 s |
+| B16 | 873 | 871 | 0 | 2 | 594 → 593 | 5.8 s → 5.8 s |
+| **all** | **1163** | **1129** | **31** | **3** | **737 → 706** | **7.77 s → 7.79 s (+0.3%)** |
+
+- **The 31 changed by the check** are every B18 `iso-utc-string` lookup. Each was a reuse of date-fns
+  `formatISO` and is now unread with the time-zone reason. That is the false reuse the bar names,
+  so false reuses from machine dependence are 0.
+- **The 3 changed by timing:**
+  - `spell-suggest`: ambiguous off, reuse on;
+  - `czech-birth-number-valid-brief`: reuse off, unread on, "10 were not run within the time budget";
+  - another Czech lookup: unread off, none on.
+
+  Each was run again under both switches and decided the same way every time. The spell-suggest
+  lookup ran 4 times without the budget (`fastest-levenshtein`'s `distance`). The two Czech
+  lookups ran 6 times at the budget and once without it (`validator`'s `csCzCheck`; none). No
+  true reuse is lost.
+- **Caveats:** 175 answers gained one naming what the code reads. Every one is `validator`'s
+  `bgBgCheck` or `csCzCheck` (Bulgarian EGN, Czech birth number), "the clock, local time". Both
+  reach `isDate`, which reads `new Date().getFullYear()` to place a two-digit year. The decisions
+  are unchanged.
+- **Indices 0–2** were run as a pair after the rest (the replay resumed past them) and decided the
+  same under both switches.
+
+Scripts and rows: `bench/B3v2/results/machine-check-replay`.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
