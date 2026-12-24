@@ -6428,7 +6428,12 @@ class Lifter {
     if (Node.isIdentifier(lhs)) {
       if (this.cells.has(lhs.getText()) && this.env.has(lhs.getText()))
         this.writeCell(lhs.getText(), value);
-      else this.env.set(lhs.getText(), value);
+      else {
+        // The value a variable or parameter is reassigned takes its name (`options = {...}`;
+        // #2348 12-24 19:10), as a declared one does: a reader annotation, outside identity.
+        this.nameValue(value, lhs.getText());
+        this.env.set(lhs.getText(), value);
+      }
       return;
     }
     if (Node.isPropertyAccessExpression(lhs) || Node.isElementAccessExpression(lhs)) {

@@ -24,11 +24,18 @@ the root).
    statements, from the lift's origins (`sourceNamesOf` in `@yakcc/duc`). A function statement and
    its root then stay one implementation of one contract, as before:
    - parameters, closure captures, loop carries and loop elements, the variables an `if` joins;
-   - values a `const`, `let` or `var` declares. The lift now writes such a name on the value's
-     origin as `name`, a reader annotation only.
+   - values a `const`, `let` or `var` declares, and the value a variable or parameter is
+     reassigned (`options = {...}`). The lift writes such a name on the value's origin as `name`, a
+     reader annotation only; a value already named keeps its first name (`b = a` leaves `a`'s value
+     named `a`).
 
-   Within each function (the atom, each closure), a name goes to the first value in canonical
-   order that has it. Literals take no name, since the emitter writes a literal where it is used.
+   Every value the lift gives a variable's name has it, so a variable the source reassigns names
+   each value it takes (its joins, its loop carries, the reassigned value), and a name may repeat
+   within a function; keys stay unique (revision of 12-24, steward ruling on #2348 at 19:10, which
+   replaced "a name goes to the first value in canonical order that has it"). The emitter writes
+   values of one name as one `let` where they never hold different values at the same point and
+   the file lifts to the same graph, and its own names otherwise. Literals take no name, since the
+   emitter writes a literal where it is used.
    No name goes to anything the graph reads free, declares as a function or class, or the emitter
    reserves. A function that is not an arrow and does not read itself is the exception: the emitter
    writes it naming itself (`function path(..)`), so its name does not keep the name from a value

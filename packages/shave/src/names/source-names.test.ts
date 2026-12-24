@@ -49,10 +49,13 @@ describe("source names in a root's contract", () => {
     for (const n of ["text", "limit", "total", "ch", "scaled", "q"]) expect(names).toContain(n);
     // A function's own name is the graph's already (#1825): not a value's here.
     expect(names).not.toContain("capped");
-    // Never a name the source did not give, and none twice in one function.
+    // Never a name the source did not give. A variable the source reassigns names each value it
+    // takes (#2348 12-24 19:10): `total`'s declaration, its loop carry and `total + 1`.
     expect(names.every((n) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(n))).toBe(true);
     const own = Object.entries(spec.names ?? {}).filter(([k]) => /^\$v\d+$/.test(k));
-    expect(new Set(own.map(([, n]) => n)).size).toBe(own.length);
+    expect(own.filter(([, n]) => n === "total").length).toBeGreaterThanOrEqual(3);
+    for (const n of ["text", "limit", "scaled"])
+      expect(own.filter(([, m]) => m === n).length).toBe(1);
     // The keys are the emitter's names in the graph stored: read off it, the map is the same.
     const stored = unpackGraph({
       formatVersion: root?.row.formatVersion as number,

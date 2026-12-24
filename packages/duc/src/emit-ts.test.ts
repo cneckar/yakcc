@@ -655,6 +655,30 @@ describe("parameters by their contract's names (#2348)", () => {
   });
 });
 
+describe("a variable the source reassigns names each value it takes (#2348 12-24 19:10)", () => {
+  it("a reassigned parameter, an if's joins and a loop's carry", () => {
+    const names = (src: string, name: string) =>
+      Object.entries(sourceNamesOf(liftAtom(src)))
+        .filter(([, n]) => n === name)
+        .map(([k]) => k);
+    // The parameter and the value it is reassigned.
+    expect(
+      names("function g(options) { options = { a: 1, ...options }; return options.a; }", "options"),
+    ).toHaveLength(2);
+    // Each join of `unit` in an else-if chain.
+    expect(
+      names(
+        "function u(mag) { let unit = ''; if (mag >= 5) { unit = 'PB'; } else if (mag >= 4) { unit = 'TB'; } else if (mag >= 3) { unit = 'GB'; } return unit; }",
+        "unit",
+      ).length,
+    ).toBeGreaterThanOrEqual(3);
+    // `const b = a` leaves `a`'s value named `a`; an assignment of a named value does the same.
+    const kept = sourceNamesOf(liftAtom("function h(a) { let b = 0; b = a; return b + 1; }"));
+    expect(Object.values(kept)).toContain("a");
+    expect(Object.values(kept).filter((n) => n === "b")).toHaveLength(0);
+  });
+});
+
 describe("a function named as a parameter is (#2348)", () => {
   it("names itself, and the parameter keeps its name (path-to-regexp's compile)", () => {
     const g = liftAtom(
