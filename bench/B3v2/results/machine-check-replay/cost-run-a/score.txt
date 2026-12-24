@@ -1,0 +1,12 @@
+| repository | lookups | same | reuses off → on | caveated | median ms off → on | p95 ms off → on |
+|---|---:|---:|---|---:|---|---|
+| excalidraw/excalidraw | 23 | 23 | 1 → 1 | 0 | 3578 → 3581 | 3817 → 3788 |
+| all | 87 | 86 | 4 → 4 | 1 | 3458 → 3144 | 3817 → 3788 |
+| DayuanJiang/next-ai-draw-io | 20 | 20 | 1 → 1 | 0 | 2686 → 2582 | 3458 → 3144 |
+| reactive-resume/reactive-resume | 21 | 21 | 2 → 2 | 1 | 3645 → 3643 | 3760 → 3782 |
+| calcom/cal.diy | 23 | 22 | 0 → 0 | 0 | 3668 → 3609 | 3822 → 3806 |
+
+changed: 
+calcom/cal.diy#29984|0: none  -> unread  
+caveats: 
+reactive-resume/reactive-resume#4018|0: reactive-resume@6.0.10/apps/mobile/src/features/applications-board/calendar.ts#dayKeyOf reads the locale
