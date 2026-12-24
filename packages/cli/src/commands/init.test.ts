@@ -720,20 +720,29 @@ describe("init — --local flag", () => {
   it("a project whose file says airgapped stays airgapped; --local makes it local; --peer makes it global", async () => {
     writeFileSync(join(tmpDir, ".yakccrc.json"), JSON.stringify({ version: 1, mode: "airgapped" }));
     const opts = { overrideHome: tmpDir, runFederation: noOpMirror };
-    await init(["--target", tmpDir, "--no-seed", "--skip-hooks"], new CollectingLogger(), opts);
+    const changed = (l: CollectingLogger) => l.logLines.filter((x) => x.startsWith("Mode changed"));
+    const kept = new CollectingLogger();
+    await init(["--target", tmpDir, "--no-seed", "--skip-hooks"], kept, opts);
     expect(readRc(tmpDir)?.mode).toBe("airgapped");
-    await init(
-      ["--target", tmpDir, "--no-seed", "--skip-hooks", "--local"],
-      new CollectingLogger(),
-      opts,
-    );
+    expect(changed(kept)).toEqual([]);
+    const toLocal = new CollectingLogger();
+    await init(["--target", tmpDir, "--no-seed", "--skip-hooks", "--local"], toLocal, opts);
     expect(readRc(tmpDir)?.mode).toBe("local");
+    // A flag that changes the mode says so, with what the project now sends (#1667 12-24 16:10).
+    expect(changed(toLocal)).toEqual([
+      "Mode changed by --local: this project was airgapped, now local; it sends nothing.",
+    ]);
+    const toGlobal = new CollectingLogger();
     await init(
       ["--target", tmpDir, "--no-seed", "--skip-hooks", "--peer", "https://peer.example"],
-      new CollectingLogger(),
+      toGlobal,
       opts,
     );
     expect(readRc(tmpDir)?.mode).toBe("global");
+    expect(changed(toGlobal)).toHaveLength(1);
+    expect(changed(toGlobal)[0]).toMatch(
+      /^Mode changed by --peer: this project was local, now global; each atom it stores is sent to /,
+    );
   });
 });
 
