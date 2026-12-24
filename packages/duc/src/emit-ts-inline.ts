@@ -562,9 +562,12 @@ export function inlineSingleUse(code: string): string {
   return rounds(
     negatedBranches(
       project,
-      moduleBindings(
+      onceBindings(
         project,
-        liftedMoves(project, rounds(destructurings(project, rounds(rounds(once), true)), true)),
+        moduleBindings(
+          project,
+          liftedMoves(project, rounds(destructurings(project, rounds(rounds(once), true)), true)),
+        ),
       ),
     ),
     true,
@@ -1769,6 +1772,37 @@ function moduleBindings(project: Project, code: string, split = false): string {
   // in the file reads the value), the cell set after it.
   // What one kept may make another's lift agree: the split form is tried until none is kept.
   return split && kept.length === 0 ? next : moduleBindings(project, next, true);
+}
+
+/**
+ * A binding of the file given its value once, written `const` (#2348, item 6 of the 17:29 read): a
+ * top-level `let X = E;` that nothing assigns again, in any scope (`assignedNames`), is
+ * `const X = E;`, with its type where it has one. Kept where the whole file lifts to the same graph.
+ */
+function onceBindings(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const assigned = assignedNames(file);
+  const items: Checked[] = [];
+  for (const st of file.getStatements()) {
+    if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") continue;
+    const decls = st.getDeclarations();
+    if (
+      decls.length === 0 ||
+      !decls.every(
+        (d) =>
+          Node.isIdentifier(d.getNameNode()) &&
+          d.getInitializer() !== undefined &&
+          !assigned.has(d.getName()),
+      )
+    )
+      continue;
+    const list = st.getDeclarationList();
+    const at = list.getStart();
+    if (code.slice(at, at + 3) !== "let") continue;
+    items.push({ key: `once:${at}`, edits: [{ pos: at, end: at + 3, text: "const" }] });
+  }
+  if (items.length === 0) return code;
+  return edited(code, 0, keptByLift(code, file, new Map([[file, items]]), new Set(), ITSELF, 0));
 }
 
 function destructurings(project: Project, code: string): string {

@@ -576,3 +576,21 @@ describe("YAKCC_LIFT_CACHE (#2348)", () => {
     }
   });
 });
+
+describe("a binding of the file given its value once, written `const` (#2348, item 6)", () => {
+  const flat = (t: string): string => graphIdentity(liftAtom(`${t}\nvoid 0;`));
+  it("writes `let X = E` that nothing assigns again as `const`; one assigned stays `let`", () => {
+    const text = [
+      'let chars = "ABC";',
+      "let n = 0;",
+      "let f = function (i) { n = n + i; return chars.charAt(i); };",
+      "export { f };",
+    ].join("\n");
+    const out = inlineSingleUse(text);
+    expect(out).toContain('const chars = "ABC";');
+    expect(out).toContain("let n = 0;");
+    expect(flat(out.replace(/^export \{[^}]*\};?$/gm, ""))).toBe(
+      flat(text.replace(/^export \{[^}]*\};?$/gm, "")),
+    );
+  });
+});
