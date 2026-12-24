@@ -974,7 +974,8 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
       } else body.push(line);
     }
     let text = body.join("\n").trim();
-    if (!exported.has(a.name)) text = text.replace(/^export\s+/m, "");
+    // The function and its overload declarations, each a line of its own (#2348).
+    if (!exported.has(a.name)) text = text.replace(/^export\s+/gm, "");
     else ownBound.add(a.name);
     bodies.push(text);
   }
@@ -1130,7 +1131,7 @@ function partsText(
         if (!imports.includes(line)) imports.push(line);
       } else lines.push(line);
     const text = moduleText(lines.join("\n")).text;
-    body.push(p.kind === "function" ? text.replace(/^export\s+/, "") : text);
+    body.push(p.kind === "function" ? text.replace(/^export\s+/gm, "") : text);
     if (tag !== undefined && p.kind === "function")
       body.push(
         `Object.defineProperty(${p.declares[0] as string}, "__yakccNode", { value: ${JSON.stringify(`${tag}#${i}:`)} });`,
@@ -2306,7 +2307,7 @@ export function inlined(
   const inner = closure.atoms
     .filter((a) => reach.has(a))
     .map((a) => {
-      if (moduleDeclares(a) === undefined) return typescript(a).replace(/^export\s+/, "");
+      if (moduleDeclares(a) === undefined) return typescript(a).replace(/^export\s+/gm, "");
       const m = moduleText(typescript(a));
       readsModule ||= m.readsModule;
       return m.text;

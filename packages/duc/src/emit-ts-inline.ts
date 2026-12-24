@@ -3494,7 +3494,10 @@ function declaredFunction(file: SourceFile, name: string): Node | undefined {
  */
 function declaredFunctions(file: SourceFile, name: string): Node[] {
   const bound = (st: Node): Node | undefined => {
-    if (Node.isFunctionDeclaration(st) && st.getName() === name) return st;
+    // An overload's signature (`function f(a: string): number;`) is a declaration with no body:
+    // the function is the one that has one.
+    if (Node.isFunctionDeclaration(st) && st.getName() === name && st.getBody() !== undefined)
+      return st;
     if (Node.isVariableStatement(st))
       for (const d of st.getDeclarations()) {
         const init = d.getInitializer();
