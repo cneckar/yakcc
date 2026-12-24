@@ -408,6 +408,26 @@ describe("a parameter's default written as the parameter's own (#2348)", () => {
   });
 });
 
+describe("a parameter the contract has optional is written optional (#1667)", () => {
+  it("writes `long?: boolean`, not with a default, and lifts to the same graph", () => {
+    // @lukeed/ms's format(ms, long?), typed by its declaration: a `?` changes no graph.
+    const g = liftAtom(
+      "function f(ms: number, long?: boolean, at: number = 0) { return long ? ms + at + ' ms' : ms + 'ms'; }",
+    );
+    const code = emitTypeScript(g, {
+      inputs: ["number", "boolean", "number"],
+      output: "string",
+      optional: [false, true, true],
+    });
+    expect(code).toContain("f($v0: number, $v1?: boolean, $v2: number | undefined = 0): string");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    // Without the flag, as before.
+    expect(emitTypeScript(g, { inputs: ["number", "boolean", "number"] })).toContain(
+      "$v1: boolean,",
+    );
+  });
+});
+
 describe("parameters by their contract's names (#2348)", () => {
   const signature = (...names: string[]) => ({ inputs: names.map(() => "unknown"), names });
 

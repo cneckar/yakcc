@@ -32,7 +32,7 @@ const INTENT_CARD_ALLOWED_KEYS = new Set<string>([
   "extractedAt",
 ]);
 
-const INTENT_PARAM_ALLOWED_KEYS = new Set<string>(["name", "typeHint", "description"]);
+const INTENT_PARAM_ALLOWED_KEYS = new Set<string>(["name", "typeHint", "description", "optional"]);
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -82,8 +82,10 @@ function validateIntentParam(value: unknown, fieldPath: string): IntentParam {
   const name = requireString(obj.name, `${fieldPath}.name`);
   const typeHint = requireString(obj.typeHint, `${fieldPath}.typeHint`);
   const description = requireString(obj.description, `${fieldPath}.description`);
+  if (obj.optional !== undefined && obj.optional !== true)
+    fail(`field "${fieldPath}.optional" must be true when present`);
 
-  return { name, typeHint, description };
+  return { name, typeHint, description, ...(obj.optional === true ? { optional: true } : {}) };
 }
 
 function validateIntentParamArray(value: unknown, fieldPath: string): IntentParam[] {
