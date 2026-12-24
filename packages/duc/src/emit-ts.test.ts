@@ -372,6 +372,52 @@ describe("the values one function gives one name, written as one variable (#2348
     return { g, code, final: inlineSingleUse(code) };
   };
 
+  it("writes a parameter and its reassignment as the parameter, assigned (item 4)", () => {
+    const source =
+      "function f(value, options) { options = { a: 1, ...options }; return value + options.a; }";
+    // The names lane:core's shave gives (names repeat): both values `options`.
+    const { final } = emitted(source, { $v1: "options", $v4: "options" });
+    expect(final).toContain("f(value, options) {");
+    expect(final).toContain("options = { a: 1, ...options };");
+    expect(final).toContain("return value + options.a;");
+    expect(final).not.toMatch(/\$v/);
+    expect(run(final, [1, { a: 2 }])).toBe(runSource(source, [1, { a: 2 }]));
+    expect(run(final, [1, undefined])).toBe(runSource(source, [1, undefined]));
+    // The contract's name for the parameter, as a root's signature gives it, reassigned the same.
+    const g = liftAtom(source);
+    const named = emitTypeScript(g, {
+      inputs: [],
+      names: ["value", "options"],
+      values: { $v4: "options" },
+    });
+    expect(inlineSingleUse(named)).toContain("options = { a: 1, ...options };");
+    expect(graphIdentity(liftAtom(named))).toBe(graphIdentity(g));
+  });
+
+  it("keeps the parameter's name where the reassigned value is read beside the parameter", () => {
+    const source =
+      "function f(value, options) { const o = options; options = { a: 1, ...options }; return [o, options.a]; }";
+    const { final } = emitted(source, { $v1: "options", $v4: "options" });
+    expect(final).toContain("f(value, options) {");
+    expect(final).not.toMatch(/^\s*options = /m);
+    expect(run(final, [1, { a: 2 }])).toEqual(runSource(source, [1, { a: 2 }]));
+  });
+
+  it("writes a join onto a start the lift makes a select as the start's let", () => {
+    const source =
+      "function f(value, s) { let separator = ''; if (s) { separator = ' '; } if (value > 1) { separator = separator + '-'; } return value + separator; }";
+    const { final } = emitted(source);
+    expect(final).toContain('let separator = s ? " " : "";');
+    expect(final).toContain('separator = separator + "-";');
+    expect(final).toContain("return value + separator;");
+    for (const args of [
+      [2, true],
+      [0, false],
+      [3, false],
+    ])
+      expect(run(final, args)).toBe(runSource(source, args));
+  });
+
   it("writes a loop's carry, the join it is assigned in and its value after the loop as one let", () => {
     const source =
       'function f(s) { let total = 0; for (const c of s) { if (c === "a") { total = total + 1; } } return total; }';
