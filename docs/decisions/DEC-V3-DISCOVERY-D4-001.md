@@ -531,6 +531,35 @@ files under both settings and checks that the decisions match and include both h
 +0.022 [−0.044, +0.089], pass 117 against 117, small-task cost 0.933× [0.836, 1.044]. B16's hard
 tasks never show the project's own code, so the setting does not arise there.
 
+## Pack candidates run first (#2346, 12-24)
+
+**What changed.** A lookup runs its candidates on the examples within a time budget. In a large project
+the project's own roots filled that budget, and lookups ended "unread" because candidates were not run
+in time. From 12-24 the lookup runs pack and commons candidates before the project's own, and recall by
+fit walks own roots last (`packFirst`, `packages/contracts/src/arms.ts`; the order in
+`packages/mcp-registry/src/tools/modules.ts`). What counts as own is the gate's rule (a package with no
+version, or the name in a `package.json` above the file). `own-first` restores the old order as a
+control.
+
+**The bars** (the steward's, 12-24 07:10): the share of lookups ending unread for lack of time falls;
+no true reuse is lost. B18 passed and B16 −0.013 [−0.05, 0.03] (passes), as ruled then.
+
+**The replay.** Each `yakcc_lookup` cost run A's sessions made in calcom, excalidraw and
+reactive-resume (the rows' `yakccTrace`, 67 calls) was run again under both orders, on one build,
+against the repository's registry shaved at cost run A's build (2c253abe). Each repository ran in a
+process of its own, since the module index is cached per process.
+
+| repository | lookups | unread for lack of time, old order | pack first | reuses, both orders |
+|---|---|---|---|---|
+| cal.diy | 23 | 11 | 11 | 0 |
+| excalidraw | 23 | 11 | 9 | 1 (`@fast-csv/format`'s `prefixFieldIfFormulaInjectionRisk`) |
+| reactive-resume | 21 | 8 | 6 | 2, the project's own: `dayKeyOf`, and `hasValue` on yes/no examples (the false reuse noted 12-23) |
+| **all** | **67** | **30** | **26** | **3, the same** |
+
+Every other decision was the same. The four that changed went from unread to none, and a none is
+only given when every candidate ran (a none with candidates left unrun is answered unread), so each
+is a lookup that was finished, not cut shorter. Scripts and rows: `bench/B3v2/results/pack-first-replay`.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates

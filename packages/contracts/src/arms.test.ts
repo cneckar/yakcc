@@ -63,7 +63,7 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: false,
-      packFirst: false,
+      packFirst: true,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -81,7 +81,7 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: false,
-      packFirst: false,
+      packFirst: true,
     });
     // The default since 12-24 (steward 10:40, #2346): the arm now sets what the default does.
     expect(projectArm(d, {}).settings.noMarker).toBe(true);
@@ -99,7 +99,7 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: false,
-      packFirst: false,
+      packFirst: true,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
@@ -122,7 +122,7 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: false,
-      packFirst: false,
+      packFirst: true,
     });
     expect(projectArm(d, {}).settings.noRoute).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-route");
@@ -149,20 +149,23 @@ describe("experiment arms (#2034)", () => {
       showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: true,
-      packFirst: false,
+      packFirst: true,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("gentle-gate");
   });
 
-  it("pack-first sets packFirst alone, and is not offered (#2346 19:15)", () => {
+  it("pack-first is the default since 12-24; own-first is its control, and neither is offered", () => {
     const d = dir();
-    const s = projectArm(d, { YAKCC_ARM: "pack-first" }).settings;
-    expect(s.packFirst).toBe(true);
-    // What it changes from the default.
-    expect(
-      Object.entries(s).filter(([k, v]) => v !== ARM_SETTINGS[k as keyof typeof ARM_SETTINGS]),
-    ).toEqual([["packFirst", true]]);
+    const diff = (arm: string) =>
+      Object.entries(projectArm(d, { YAKCC_ARM: arm }).settings).filter(
+        ([k, v]) => v !== ARM_SETTINGS[k as keyof typeof ARM_SETTINGS],
+      );
+    expect(ARM_SETTINGS.packFirst).toBe(true);
+    expect(projectArm(d, { YAKCC_ARM: "pack-first" }).settings.packFirst).toBe(true);
+    expect(diff("pack-first")).toEqual([]);
+    expect(diff("own-first")).toEqual([["packFirst", false]]);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("pack-first");
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("own-first");
   });
 
   it("gentle-gate's parts B and C are arms of their own, not offered (steward 12-24 04:10)", () => {

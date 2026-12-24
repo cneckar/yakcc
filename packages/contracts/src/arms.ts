@@ -74,9 +74,13 @@ export const ARM_SETTINGS = {
   /**
    * Pack and commons candidates run before the project's own (#2346, steward 12-23 19:15): in cost
    * run A's large projects the project's own roots filled the running budget (25 of 29 listed on
-   * the budget-cut lookups were own) and lookups ended "unread" for lack of time.
+   * the budget-cut lookups were own) and lookups ended "unread" for lack of time. The default since
+   * 12-24 (steward 07:10, #2346: adopted when its replay bar is met): replaying cost run A's 67
+   * lookups on calcom, excalidraw and reactive-resume, those ending unread for lack of time fell
+   * from 30 to 26 and every reuse stayed. `pack-first` keeps its name and now sets what the default
+   * does; `own-first` is the control.
    */
-  packFirst: false as boolean,
+  packFirst: true as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -96,6 +100,8 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   /** The four gate changes tested as one (steward 12-23 14:40): ship together if it passes. */
   "gentle-gate": { noMarker: true, holdOnce: true, ownCardsFree: true, anyLookupLooks: true },
   "pack-first": { packFirst: true },
+  /** pack-first's control (12-24): the project's own candidates run in rank order with the rest, as before. */
+  "own-first": { packFirst: false },
   /** gentle-gate split (steward 12-24 04:10): B, cards that are all the project's own hold no write. */
   "own-cards-free": { ownCardsFree: true },
   /**
