@@ -20,6 +20,10 @@ import { noticeShown, recordNotice } from "./yakccrc.js";
 /** Default commons URL when YAKCC_COMMONS_URL is not set. */
 export const DEFAULT_COMMONS_URL = "https://registry.yakcc.com";
 
+/** What a store outside an `init`ed project prints, once, instead of sending. */
+export const NOT_SENT_LINE =
+  "yakcc: nothing was sent to the commons: no one ran `yakcc init` here. `yakcc init` is how to share.";
+
 /** The commons this process sends to and mirrors from. */
 export const commonsUrl = (): string => process.env.YAKCC_COMMONS_URL ?? DEFAULT_COMMONS_URL;
 
@@ -117,6 +121,14 @@ export function makeCommonsBinding(policy: CommonsBindingPolicy): CommonsBinding
   const projectDir = policy.projectDir ?? process.cwd();
   if (policy.registryPath === ":memory:" || !modeSends(networkMode(projectDir))) {
     return { commonsSubmit: undefined, bind: () => {} };
+  }
+  // A directory where no one ran `init` never showed the notice that a fresh install is global, so
+  // a store there sends nothing (steward 12-24 00:40, item 2): one line says so, once per command.
+  // `commons flush` and `commons status` are asked for by name and are not stores.
+  // Nothing is queued either, so a later `commons flush` there has nothing of it to send.
+  if (findProjectRc(projectDir) === undefined) {
+    const warn = policy.warn ?? ((line: string) => process.stderr.write(`${line}\n`));
+    return { commonsSubmit: undefined, bind: () => warn(NOT_SENT_LINE) };
   }
 
   const url = policy.commonsUrl ?? commonsUrl();
