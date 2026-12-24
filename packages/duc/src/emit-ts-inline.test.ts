@@ -455,7 +455,9 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     const source =
       "let p = null;\nconst g = (s) => { const a = p !== null; const n = s.map((e) => e); if (a) { p.push(n); } return n; };\np = [];\nvoid 0;";
     const code = inlined(source);
-    expect(code).toMatch(/const \$[a-z0-9_]+ = \$v\d+\.value !== null;\n\s*const \$[a-z0-9_]+ = \$[a-z0-9_]+\.map\(/);
+    expect(code).toMatch(
+      /const \$[a-z0-9_]+ = \$v\d+\.value !== null;\n\s*const \$[a-z0-9_]+ = \$[a-z0-9_]+\.map\(/,
+    );
   });
   it("keeps a join's copy where a function made after reads it", () => {
     const source =
