@@ -92,6 +92,12 @@ is accepted only if every implementation in it passes every check.
      it proves nothing; against a primitive it still does. A result read from a variable the
      function's closures share (a cell `{ value }` the graph also writes with `.value=`, diff's
      `parsePatch`) is not known from where the cell is made, and is not held to the contract.
+     A branch chosen by a `typeof` test returns what the test allows: the check reads each arm
+     above the result with what its conditions (through `&&`, `||` and `!`) say of a value's
+     `typeof`, and drops a member of that value's type only where its `typeof` is certain and the
+     branch rules it out (bytes' `parse` returns `val` only where `typeof val === 'number'`). This
+     reading only ever accepts: the check refuses only when the result fails the contract read
+     both ways, and its message names the plain result.
      None of these changes a type byMeaning reads, so no graph's identity moves.
 8. **Conformance.** The receiver runs the evidence vectors itself, on at least one lowering it
    trusts: TypeScript (`emitTypeScript`), and Python (`emitPython`) where the graph lowers. Each

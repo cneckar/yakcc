@@ -434,12 +434,131 @@ export function inferTypes(input: DucGraph, sig: Signature): TypeReport {
     const never =
       results.length === 0 &&
       input.nodes.some((n) => n.kind === "op" && n.label === "throw" && n.region === undefined);
-    if (!never && !assignable(got, declared))
+    if (!never && !assignable(got, declared) && !narrowedFits(g, types, declared))
       mismatches.push(
         `the result is ${typeToText(got)}, and the contract says ${typeToText(declared)}`,
       );
   }
   return { types, results, ambiguities, mismatches };
+}
+
+/**
+ * Whether the result fits the contract once each branch above it is read with the `typeof` tests
+ * that choose it (#2306: bytes' `parse` returns `val` only where `typeof val === 'number'`). From
+ * the result down through the selections, each arm keeps what its conditions say of a value's
+ * `typeof` (through `&&`, `||` and `!`), and a value with such a fact keeps only the members of
+ * its type that can have it. Every arm is kept, so this only ever accepts: a member is dropped
+ * only where its `typeof` is certain and the branch rules it out. Past a budget it accepts nothing.
+ */
+function narrowedFits(
+  g: DucGraph,
+  types: ReadonlyMap<ValueId, DucType>,
+  declared: DucType,
+): boolean {
+  const result = g.obs[0];
+  if (result === undefined) return false;
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  interface Fact {
+    readonly v: ValueId;
+    readonly tag: string;
+    readonly is: boolean;
+  }
+  let budget = 4096;
+  const test = (c: ValueId): { v: ValueId; tag: string; eq: boolean } | undefined => {
+    const n = producer.get(c);
+    const op = n?.kind === "op" ? (n.label ?? "") : "";
+    if (!["===", "==", "!==", "!="].includes(op) || n?.inputs.length !== 2) return undefined;
+    const [x, y] = n.inputs as [ValueId, ValueId];
+    for (const [t, l] of [
+      [x, y],
+      [y, x],
+    ] as const) {
+      const of = producer.get(t);
+      const lit = producer.get(l);
+      const label = lit?.kind === "literal-source" ? (lit.label ?? "") : "";
+      if (of?.kind === "op" && of.label === "TypeOfExpression" && /^"[a-z]+"$/.test(label))
+        return { v: of.inputs[0] as ValueId, tag: label.slice(1, -1), eq: op.startsWith("=") };
+    }
+    return undefined;
+  };
+  const facts = (c: ValueId, holds: boolean, out: Fact[]): void => {
+    if (--budget < 0) return;
+    const t = test(c);
+    if (t !== undefined) {
+      out.push({ v: t.v, tag: t.tag, is: t.eq === holds });
+      return;
+    }
+    const n = producer.get(c);
+    if (n?.kind === "op" && n.label === "!" && n.inputs.length === 1)
+      facts(n.inputs[0] as ValueId, !holds, out);
+    else if (n?.kind === "op" && n.inputs.length === 2 && n.label === (holds ? "&&" : "||")) {
+      // The lift writes `a && b` and `a || b` of pure operands as one operation.
+      facts(n.inputs[0] as ValueId, holds, out);
+      facts(n.inputs[1] as ValueId, holds, out);
+    } else if (n?.kind === "sel" && n.label === undefined && n.inputs.length === 3) {
+      const [a, b, e] = n.inputs as [ValueId, ValueId, ValueId];
+      if (e === a && holds) {
+        facts(a, true, out); // `a && b` holds: both do
+        facts(b, true, out);
+      } else if (b === a && !holds) {
+        facts(a, false, out); // `a || b` fails: both do
+        facts(e, false, out);
+      }
+    }
+  };
+  const arms = (v: ValueId, known: readonly Fact[], out: DucType[]): void => {
+    if (--budget < 0) return;
+    const n = producer.get(v);
+    if (n?.kind === "sel" && n.label === undefined && n.inputs.length === 3) {
+      const [c, a, b] = n.inputs as [ValueId, ValueId, ValueId];
+      const yes = [...known];
+      facts(c, true, yes);
+      const no = [...known];
+      facts(c, false, no);
+      arms(a, yes, out);
+      arms(b, no, out);
+      return;
+    }
+    const t = types.get(v) ?? UNKNOWN;
+    const mine = known.filter((f) => f.v === v);
+    const members = t.k === "union" ? t.of : [t];
+    const kept = members.filter((m) => {
+      const tag = typeofTag(m);
+      return tag === undefined || mine.every((f) => (tag === f.tag) === f.is);
+    });
+    if (kept.length > 0) out.push(kept.length === members.length ? t : union(kept));
+  };
+  const out: DucType[] = [];
+  arms(result, [], out);
+  if (budget < 0) return false;
+  return assignable(seeElements(out.length === 0 ? UNDEFINED : union(out)), declared);
+}
+
+/** What `typeof` gives for every value of a type, where that is certain. */
+function typeofTag(t: DucType): string | undefined {
+  switch (t.k) {
+    case "num":
+      return "number";
+    case "string":
+      return "string";
+    case "boolean":
+      return "boolean";
+    case "bigint":
+      return "bigint";
+    case "undefined":
+    case "void":
+      return "undefined";
+    case "null":
+    case "array":
+    case "tuple":
+      return "object";
+    case "fn":
+      return "function";
+    default:
+      // An object's structure, a named type or an unknown can be a function or an object.
+      return undefined;
+  }
 }
 
 /**
