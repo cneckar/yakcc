@@ -1,0 +1,3484 @@
+{
+ "per": {
+  "excalidraw/excalidraw": {
+   "sessions": 24,
+   "held": 37,
+   "heldSessions": 23,
+   "ownOnlyHeld": 37,
+   "ownOnlyHeldSessions": 23,
+   "nonOwnHeld": 0,
+   "nonOwnHeldSessions": 0,
+   "otherHeld": 0,
+   "countMismatch": 0
+  },
+  "calcom/cal.diy": {
+   "sessions": 25,
+   "held": 41,
+   "heldSessions": 22,
+   "ownOnlyHeld": 41,
+   "ownOnlyHeldSessions": 22,
+   "nonOwnHeld": 0,
+   "nonOwnHeldSessions": 0,
+   "otherHeld": 0,
+   "countMismatch": 0
+  },
+  "reactive-resume/reactive-resume": {
+   "sessions": 24,
+   "held": 34,
+   "heldSessions": 20,
+   "ownOnlyHeld": 34,
+   "ownOnlyHeldSessions": 20,
+   "nonOwnHeld": 0,
+   "nonOwnHeldSessions": 0,
+   "otherHeld": 0,
+   "countMismatch": 0
+  },
+  "DayuanJiang/next-ai-draw-io": {
+   "sessions": 21,
+   "held": 37,
+   "heldSessions": 21,
+   "ownOnlyHeld": 37,
+   "ownOnlyHeldSessions": 21,
+   "nonOwnHeld": 0,
+   "nonOwnHeldSessions": 0,
+   "otherHeld": 0,
+   "countMismatch": 0
+  }
+ },
+ "out": [
+  {
+   "task": "excalidraw/excalidraw#12949",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/scripts/woff2/woff2-esbuild-plugins.js#woff2ServerPlugin",
+    "excalidraw-monorepo/packages/excalidraw/data/index.ts#exportCanvas",
+    "excalidraw-monorepo/packages/excalidraw/scene/export.ts#getExportConfigFromAppState"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "scripts/ensure-pnpm-publish.js",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "scripts/ensure-utils-fonts.js",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "scripts/finalizeUtilsTypes.js",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#13020",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/App.selection.ts#AppSelection",
+    "excalidraw-monorepo/packages/excalidraw/components/App.selection.ts#getSelectionStateForElements",
+    "excalidraw-monorepo/packages/excalidraw/components/App.selection.ts#getSelectionStateAddingElements"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/components/Stats/index.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/Stats/utils.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12882",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/CursorHint.tsx#CURSOR_HINT_COOLDOWN",
+    "excalidraw-monorepo/packages/element/src/listMarker.ts#advanceDuplicatedListMarkers",
+    "excalidraw-monorepo/packages/excalidraw/components/shapeActionPredicates.ts#getShapeActionPredicates"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/components/CommandPalette/CommandPalette.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/commandPalette.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12957",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/element/src/bounds.ts#elementsOverlappingBBox",
+    "excalidraw-monorepo/packages/element/src/textElement.ts#getTextElementWithAccuratePosition",
+    "excalidraw-monorepo/packages/excalidraw/components/App.arrowText.ts#AppArrowText"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/element/src/collision.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/element/src/distance.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/element/src/linearElementEditor.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/App.arrowText.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/App.text.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/App.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12742",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/data/EditorLocalStorage.ts#EditorLocalStorage",
+    "excalidraw-monorepo/packages/excalidraw/components/App.clipboard.ts#AppClipboard",
+    "excalidraw-monorepo/packages/excalidraw/appState.ts#clearAppStateForLocalStorage"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/common/src/constants.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/appState.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/App.clipboard.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/data/EditorLocalStorage.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/clipboard.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/types.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12868",
+   "kind": "own-only",
+   "held": 4,
+   "why": [
+    "not-searched",
+    "not-searched",
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/excalidraw-app/data/cacheMermaidChunks.ts#cacheMermaidChunks",
+    "excalidraw-monorepo/packages/excalidraw/components/TTDDialog/utils/mermaidError.ts#isModuleLoadError",
+    "excalidraw-monorepo/packages/excalidraw/components/TTDDialog/MermaidToExcalidraw.tsx#MermaidToExcalidraw"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/components/TTDDialog/MermaidToExcalidraw.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/TTDDialog/TTDDialog.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/TTDDialog/common.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/MermaidToExcalidraw.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12893",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/tests/test-utils.ts#GlobalTestState",
+    "excalidraw-monorepo/packages/element/src/stickyNote.ts#getStickyNoteDateLabel",
+    "excalidraw-monorepo/scripts/stats/bundle-stats-plugin.mts#bundleStatsPlugin"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/components/regions/RegionItems.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "vitest.config.mts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12712",
+   "kind": "own-only",
+   "held": 0,
+   "why": [],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/App.clipboard.ts#AppClipboard",
+    "excalidraw-monorepo/packages/excalidraw/components/App.selection.ts#getSelectionStateForElements",
+    "excalidraw-monorepo/packages/excalidraw/components/App.selection.ts#getSelectionStateAddingElements"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/components/App.clipboard.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/LayerUI.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/Toast.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/clipboard.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/types.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#13009",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/ShareableLinkDialog.tsx#ShareableLinkDialog",
+    "excalidraw-monorepo/packages/excalidraw/components/App.textTool.ts#AppTextTool",
+    "excalidraw-monorepo/packages/excalidraw/components/App.host.ts#AppHost"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "excalidraw-app/share/ShareDialog.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/ShareableLinkDialog.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/TextField.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/textField.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12735",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/excalidraw-app/components/ExcalidrawPlusPromoBanner.tsx#ExcalidrawPlusPromoBanner",
+    "excalidraw-monorepo/packages/excalidraw/components/TTDDialog/utils/chat.ts#updateAssistantContent",
+    "excalidraw-monorepo/packages/element/src/stickyNote.ts#relayoutStickyNotes"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "excalidraw-app/components/ExcalidrawPlusPromoBanner.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12700",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/ColorPicker/colorTopPicksDnD.ts#useColorTopPicksDnD",
+    "excalidraw-monorepo/packages/excalidraw/components/ColorPicker/colorPickerUtils.ts#getColorNameAndShadeFromColor",
+    "excalidraw-monorepo/packages/excalidraw/actions/colorTargets.ts#resolveColorTarget"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/components/PropertiesPopover.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/crossDocument.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12562",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/element/src/elbowArrow.ts#updateElbowArrowRoute",
+    "excalidraw-monorepo/packages/element/src/binding.ts#moveFrameArrows",
+    "excalidraw-monorepo/packages/element/src/binding.ts#updateBoundArrow"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/element/src/resizeElements.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/element/resize.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12948",
+   "kind": "own-only",
+   "held": 3,
+   "why": [
+    "not-searched",
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/App.textTool.ts#AppTextTool",
+    "excalidraw-monorepo/packages/excalidraw/components/App.toolDrag.ts#AppToolDrag",
+    "excalidraw-monorepo/packages/excalidraw/components/Toolbar.tsx#Toolbar"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/components/App.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/interactivity.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12755",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/scripts/woff2/woff2-esbuild-plugins.js#woff2ServerPlugin",
+    "excalidraw-monorepo/scripts/woff2/woff2-vite-plugins.js#woff2BrowserPlugin",
+    "excalidraw-monorepo/packages/excalidraw/subset/woff2/woff2-bindings.ts#Module"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/subset/woff2/woff2-loader.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12837",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/Actions.tsx#SelectedShapeActions",
+    "excalidraw-monorepo/packages/excalidraw/components/shapeActionPredicates.ts#getShapeActionPredicates"
+   ],
+   "shownCountRow": [
+    2,
+    3,
+    3,
+    3
+   ],
+   "shownCountReplay": 2,
+   "files": [],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#13013",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/Tools.tsx#TOOLS",
+    "excalidraw-monorepo/packages/excalidraw/components/Tools.tsx#FreedrawToolPopover",
+    "excalidraw-monorepo/packages/excalidraw/components/shapeActionPredicates.ts#getShapeActionPredicates"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/components/Toolbar.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/hooks/useToolbarFolding.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/hooks/useToolbarFolding.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/toolbarFolding.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12692",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/element/src/frame.ts#omitGroupsContainingFrameLikes",
+    "excalidraw-monorepo/packages/excalidraw/components/App.selection.ts#getSelectionStateForElements",
+    "excalidraw-monorepo/packages/excalidraw/components/App.selection.ts#getSelectionStateAddingElements"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/element/src/frame.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/actions/actionFrame.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/wrap.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12836",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/main-menu/DefaultItems.tsx#Preferences",
+    "excalidraw-monorepo/packages/excalidraw/components/main-menu/DefaultItems.tsx#PreferencesToggleViewModeItem",
+    "excalidraw-monorepo/packages/excalidraw/actions/shortcuts.ts#getShortcutFromShortcutName"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/components/CommandPalette/CommandPalette.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/CommandPalette/types.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12920",
+   "kind": "own-only",
+   "held": 3,
+   "why": [
+    "not-searched",
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/App.selectionTool.ts#AppSelectionTool",
+    "excalidraw-monorepo/packages/excalidraw/components/App.textTool.ts#AppTextTool",
+    "excalidraw-monorepo/packages/excalidraw/components/TopPicksDnD/TopPicksContextMenu.tsx#TopPicksContextMenu"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/components/App.contextMenu.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/App.selectionTool.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/contextmenu.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12852",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/renderer/helpers.ts#snapScrollToDevicePixels",
+    "excalidraw-monorepo/packages/excalidraw/scene/export.ts#getExportConfigFromAppState",
+    "excalidraw-monorepo/packages/element/src/shape.ts#getFreedrawMaxStrokeRadius"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/excalidraw/appState.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/ImageExportDialog.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/Tooltip.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/scene/export.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/scene/export.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12718",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/App.selection.ts#getSelectionStateAddingElements",
+    "excalidraw-monorepo/packages/excalidraw/components/App.selection.ts#getSelectionStateForElements",
+    "excalidraw-monorepo/packages/element/src/duplicate.ts#duplicateElement"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/element/tests/frame.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/App.selectionTool.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#13008",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/excalidraw/components/App.selectionTool.ts#AppSelectionTool",
+    "excalidraw-monorepo/packages/excalidraw/components/App.textTool.ts#AppTextTool",
+    "excalidraw-monorepo/packages/excalidraw/components/App.toolDrag.ts#AppToolDrag"
+   ],
+   "shownCountRow": [
+    3,
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "excalidraw-app/data/index.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/clients.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/collabSelection.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/App.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/SVGLayer.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/lasso/index.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/pointerBatcher.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/remoteCursors.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/remoteLassoTrails.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/pointerBatcher.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/remoteCursors.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/remoteSelection.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/types.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12737",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/element/src/stickyNote.ts#relayoutStickyNotes",
+    "excalidraw-monorepo/packages/element/src/textWrapping.ts#parseTokens",
+    "excalidraw-monorepo/packages/excalidraw/components/App.clipboard.ts#AppClipboard"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/common/src/constants.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/components/App.clipboard.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/data/EditorLocalStorage.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/excalidraw/tests/clipboard.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "excalidraw/excalidraw#12652",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "excalidraw-monorepo/packages/element/src/binding.ts#getBoundEndExtension",
+    "excalidraw-monorepo/packages/element/src/arrowEndpointText.ts#getTextBindingForArrowEndpoint",
+    "excalidraw-monorepo/packages/element/src/binding.ts#updateBoundArrow"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/element/src/arrows/helpers.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/element/src/binding.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/element/src/elbowArrow.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/element/src/linearElementEditor.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/element/tests/elbowArrowInsideBinding.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30171",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/apps/web/modules/event-types/components/tabs/advanced/FormBuilder.tsx#FormBuilder",
+    "calcom-monorepo@0.0.0/packages/ui/components/errorBoundary/ErrorBoundary.tsx#ErrorBoundary",
+    "calcom-monorepo@0.0.0/packages/features/flags/context/provider.ts#FeatureProvider"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/web/app/providers.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/pages/_app.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30084",
+   "kind": "non-own-shown",
+   "held": 0,
+   "why": [],
+   "shown": [
+    "rfc6902@6.0.0/pointer.js#escapeToken",
+    "calcom-monorepo@0.0.0/packages/app-store/_components/OmniInstallAppButton.tsx#OmniInstallAppButton"
+   ],
+   "shownCountRow": [
+    2
+   ],
+   "shownCountReplay": 2,
+   "files": [
+    {
+     "f": "packages/ui/components/TokenHandler/TokenHandler.tsx",
+     "ownOnly": false,
+     "nonOwn": [
+      "rfc6902@6.0.0/pointer.js#escapeToken"
+     ]
+    },
+    {
+     "f": "packages/ui/components/TokenHandler/token-handler.test.tsx",
+     "ownOnly": false,
+     "nonOwn": [
+      "rfc6902@6.0.0/pointer.js#escapeToken"
+     ]
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30088",
+   "kind": "own-only",
+   "held": 4,
+   "why": [
+    "not-searched",
+    "not-searched",
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/platform/types/event-types/event-types_2024_06_14/inputs/create-event-type.input.ts#CalVideoSettings",
+    "calcom-monorepo@0.0.0/apps/web/modules/videos/cal-video-premium-features.tsx#CalVideoPremiumFeatures",
+    "calcom-monorepo@0.0.0/packages/platform/types/event-types/event-types_2024_06_14/outputs/event-type.output.ts#EventTypeOutput_2024_06_14"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/platform/types/event-types/event-types_2024_06_14/inputs/create-event-type.input.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#29940",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/lib/getReplyToHeader.ts#getReplyToHeader",
+    "calcom-monorepo@0.0.0/packages/lib/getReplyToEmail.ts#getReplyToEmail",
+    "calcom-monorepo@0.0.0/packages/emails/email-manager.ts#sendRequestRescheduleEmailAndSMS"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/lib/getReplyToHeader.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/lib/getReplyToHeader.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30385",
+   "kind": "own-only",
+   "held": 0,
+   "why": [],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/app-store-cli/src/validateCreateAppFlags.ts#validateCreateAppFlags",
+    "calcom-monorepo@0.0.0/packages/embeds/embed-core/src/embed-iframe.ts#connect",
+    "calcom-monorepo@0.0.0/apps/api/v2/src/platform/event-types-private-links/event-types-private-links.module.ts#EventTypesPrivateLinksModule"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/lib/constants.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30111",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/ui/components/tooltip/Tooltip.tsx#Tooltip",
+    "calcom-monorepo@0.0.0/packages/emails/src/components/V2BaseEmailHtml.tsx#V2BaseEmailHtml",
+    "calcom-monorepo@0.0.0/packages/emails/src/components/BaseEmailHtml.tsx#BaseEmailHtml"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/ui/components/tooltip/Tooltip.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/ui/components/tooltip/Tooltip.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#29857",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/lib/getIP.ts#isIpInBanlist",
+    "calcom-monorepo@0.0.0/packages/lib/getIP.ts#getIP",
+    "calcom-monorepo@0.0.0/packages/lib/getIP.ts#parseIpFromHeaders"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/lib/getIP.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/lib/getIP.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": [
+    "calcom-monorepo@0.0.0/packages/lib/getIP.ts#parseIpFromHeaders"
+   ]
+  },
+  {
+   "task": "calcom/cal.diy#30096",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/features/users/repositories/UserRepository.ts#UserRepository",
+    "calcom-monorepo@0.0.0/packages/features/credits/repositories/CreditsRepository.ts#CreditsRepository",
+    "calcom-monorepo@0.0.0/packages/features/profile/repositories/ProfileRepository.ts#ProfileRepository"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/trpc/server/routers/viewer/users/_router.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#29984",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/app-store/paypal/lib/PaymentService.ts#BuildPaymentService",
+    "calcom-monorepo@0.0.0/packages/lib/currencyConversions.ts#convertFromSmallestToPresentableCurrencyUnit"
+   ],
+   "shownCountRow": [
+    2
+   ],
+   "shownCountReplay": 2,
+   "files": [
+    {
+     "f": "packages/app-store/paypal/lib/Paypal.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/app-store/paypal/lib/Paypal.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#29901",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/lib/OgImages.tsx#tw",
+    "calcom-monorepo@0.0.0/apps/web/components/auth/TwoFactor.tsx#TwoFactor",
+    "calcom-monorepo@0.0.0/apps/web/modules/auth/verify-email-change-view.tsx#VerifyEmailChange"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/web/modules/settings/my-account/general-view.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30461",
+   "kind": "own-only",
+   "held": 3,
+   "why": [
+    "not-searched",
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/features/bookings/lib/handleNewBooking/checkIfBookerEmailIsBlocked.ts#checkIfBookerEmailIsBlocked",
+    "calcom-monorepo@0.0.0/packages/features/watchlist/lib/utils/normalization.ts#normalizeEmail"
+   ],
+   "shownCountRow": [
+    2
+   ],
+   "shownCountReplay": 2,
+   "files": [
+    {
+     "f": "packages/features/bookings/lib/handleNewBooking/checkIfBookerEmailIsBlocked.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/bookings/lib/handleNewBooking/test/booking-validations.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/bookings/lib/service/RegularBookingService.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/lib/getBlacklistedGuestEmails.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/lib/getBlacklistedGuestEmails.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/trpc/server/routers/publicViewer/checkIfUserEmailVerificationRequired.handler.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30190",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/scripts/seed-huge-event-types.ts#main",
+    "calcom-monorepo@0.0.0/apps/api/v2/src/modules/slots/slots-2024-04-15/services/slots.service.ts#SlotsService_2024_04_15"
+   ],
+   "shownCountRow": [
+    2
+   ],
+   "shownCountReplay": 2,
+   "files": [
+    {
+     "f": "packages/features/bookings/lib/EventManager.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/platform/types/slots/slots-2024-09-04/inputs/get-slots.input.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30442",
+   "kind": "own-only",
+   "held": 0,
+   "why": [],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/lib/getTldPlus1.ts#getTldPlus1",
+    "calcom-monorepo@0.0.0/apps/web/app/(use-page-wrapper)/settings/(admin-layout)/admin/lockedSMS/page.tsx#Page",
+    "calcom-monorepo@0.0.0/packages/lib/OgImages.tsx#tw"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/docs/content/apps/_meta.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/lib/constants.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/platform/libraries/vite.config.js",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#29865",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/features/bookings/Booker/hooks/useInitialFormValues.ts#useInitialFormValues",
+    "calcom-monorepo@0.0.0/apps/web/modules/event-types/components/tabs/advanced/FormBuilder.tsx#FormBuilder",
+    "calcom-monorepo@0.0.0/packages/features/flags/context/provider.ts#FeatureProvider"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30409",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/app-store/shimmervideo/lib/VideoApiAdapter.ts#ShimmerDailyVideoApiAdapter",
+    "calcom-monorepo@0.0.0/apps/web/modules/bookings/hooks/useSwitchToCorrectStatusTab.ts#usePreSelectedBooking",
+    "calcom-monorepo@0.0.0/packages/app-store/video.adapters.generated.ts#VideoApiAdapterMap"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/app-store/dailyvideo/lib/VideoApiAdapter.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/app-store/shimmervideo/lib/VideoApiAdapter.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30546",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/features/eventtypes/lib/eventNaming.ts#getEventName",
+    "calcom-monorepo@0.0.0/packages/features/bookings/lib/getBookingFields.ts#getBookingFieldsWithSystemFields",
+    "calcom-monorepo@0.0.0/packages/features/eventtypes/lib/eventNaming.ts#validateCustomEventName"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/features/eventtypes/lib/eventNaming.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/eventtypes/lib/eventNaming.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30135",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/embeds/embed-core/src/embed-iframe/lib/utils.ts#keepParentInformedAboutDimensionChanges",
+    "calcom-monorepo@0.0.0/packages/embeds/embed-core/src/embed-iframe.ts#connect",
+    "calcom-monorepo@0.0.0/packages/embeds/embed-core/src/embed-iframe/lib/utils.ts#isLinkReady"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/embeds/embed-core/src/embed.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30434",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/features/bookings/lib/handleSeats/lib/lastAttendeeDeleteBooking.ts#lastAttendeeDeleteBooking",
+    "calcom-monorepo@0.0.0/packages/features/bookings/lib/BookingEmailSmsHandler.ts#BookingEmailSmsHandler",
+    "calcom-monorepo@0.0.0/packages/features/handleMarkNoShow.ts#handleMarkNoShow"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/features/bookings/lib/handleConfirmation.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/bookings/lib/handleNewBooking/test/fresh-booking.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/bookings/lib/service/RegularBookingService.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30448",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/lib/timeZones.ts#IntlSupportedTimeZones",
+    "calcom-monorepo@0.0.0/packages/lib/timezone.ts#addTimezonesToDropdown",
+    "calcom-monorepo@0.0.0/apps/web/modules/data-table/hooks/useChangeTimeZoneWithPreservedLocalTime.ts#useChangeTimeZoneWithPreservedLocalTime"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/lib/timeZones.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/lib/timeZones.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30140",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/ui/components/errorBoundary/ErrorBoundary.tsx#ErrorBoundary",
+    "calcom-monorepo@0.0.0/apps/web/components/error/BookingPageErrorBoundary.tsx#BookingPageErrorBoundary",
+    "calcom-monorepo@0.0.0/packages/embeds/embed-snippet/src/index.ts#EmbedSnippet"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#29740",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/apps/web/components/phone-input/phone-masks.ts#CUSTOM_PHONE_MASKS",
+    "calcom-monorepo@0.0.0/apps/web/components/phone-input/PhoneInput.tsx#BasePhoneInput",
+    "calcom-monorepo@0.0.0/apps/web/modules/event-types/components/tabs/advanced/FormBuilder.tsx#FormBuilder"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/web/components/phone-input/PhoneInput.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": [
+    "calcom-monorepo@0.0.0/apps/web/components/phone-input/PhoneInput.tsx#BasePhoneInput"
+   ]
+  },
+  {
+   "task": "calcom/cal.diy#30354",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/apps/web/modules/schedules/hooks/useEvent.ts#useScheduleForEvent",
+    "calcom-monorepo@0.0.0/apps/web/modules/bookings/hooks/useOverlayCalendar.ts#useOverlayCalendar",
+    "calcom-monorepo@0.0.0/packages/app-store/office365calendar/lib/CalendarService.ts#BuildCalendarService"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/web/modules/bookings/components/AvailableTimes.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/modules/bookings/components/LargeCalendar.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/modules/bookings/components/OverlayCalendar/OverlayCalendarContinueModal.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/modules/bookings/components/OverlayCalendar/OverlayCalendarContinueModal.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/modules/bookings/hooks/useOverlayCalendar.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/modules/bookings/hooks/useOverlayCalendar.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/modules/bookings/types.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/modules/calendars/weeklyview/components/event/EventList.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/app-store/googlecalendar/lib/CalendarService.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/app-store/googlecalendar/lib/__mocks__/googleapis.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/app-store/googlecalendar/lib/__tests__/CalendarService.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/app-store/office365calendar/lib/CalendarService.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/bookings/Booker/components/OverlayCalendar/store.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/bookings/lib/useCheckOverlapWithOverlay.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/bookings/lib/useCheckOverlapWithOverlay.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/calendars/lib/getCalendarsEvents.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/calendars/lib/getCalendarsEvents.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/calendars/weeklyview/utils/clipEventToDay.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/calendars/weeklyview/utils/clipEventToDay.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/trpc/server/routers/viewer/availability/user.handler.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/trpc/server/routers/viewer/availability/user.handler.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/types/Calendar.d.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30328",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/features/bookings/Booker/utils/isTimeslotAvailable.ts#isTimeSlotAvailable",
+    "calcom-monorepo@0.0.0/packages/features/availability/lib/getAggregatedAvailability/getAggregatedAvailability.ts#getAggregatedAvailability",
+    "calcom-monorepo@0.0.0/packages/trpc/server/routers/viewer/slots/isAvailable.handler.ts#isAvailableHandler"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/features/availability/lib/getAggregatedAvailability/getAggregatedAvailability.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/availability/lib/getAggregatedAvailability/getAggregatedAvailability.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30039",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/app-store/hitpay/lib/PaymentService.ts#BuildPaymentService",
+    "calcom-monorepo@0.0.0/packages/lib/currencyConversions.ts#convertToSmallestCurrencyUnit",
+    "calcom-monorepo@0.0.0/packages/lib/currencyConversions.ts#convertFromSmallestToPresentableCurrencyUnit"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/app-store/hitpay/lib/PaymentService.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/app-store/hitpay/lib/PaymentService.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "calcom/cal.diy#30124",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "calcom-monorepo@0.0.0/packages/features/bookings/lib/handleNewBooking/getLocationValuesForDb.ts#_getLocationValuesForDb",
+    "calcom-monorepo@0.0.0/packages/features/bookings/lib/handleNewBooking/loadUsers.ts#loadUsers",
+    "calcom-monorepo@0.0.0/apps/web/modules/schedules/hooks/useEvent.ts#useEvent"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/features/eventtypes/lib/getPublicEvent.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/features/eventtypes/lib/getPublicEvent.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3932",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/packages/ai/src/types.ts#supportsNativeWebSearch",
+    "reactive-resume@6.0.10/packages/ai/src/defaults.ts#getAIProviderSetupProblem",
+    "reactive-resume@6.0.10/packages/api/src/features/ai-providers/identity.ts#recipientVersion"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/api/src/features/agent/service.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/api/src/features/agent/service.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#4020",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/web/src/features/career/shared.tsx#Working",
+    "reactive-resume@6.0.10/packages/resume/src/ats-pdf/extract.ts#columnSegments",
+    "reactive-resume@6.0.10/apps/web/src/features/resume/editor/design/fit.ts#runFit"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/pdf/src/forme/primitives.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/pdf/src/forme/render.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/pdf/src/forme/to-forme.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/pdf/src/templates/shared/inline-skills-alignment.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/pdf/src/templates/shared/sections.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3940",
+   "kind": "own-only",
+   "held": 3,
+   "why": [
+    "not-searched",
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/web/src/features/homepage/page.tsx#Homepage",
+    "reactive-resume@6.0.10/apps/web/src/features/homepage/scroll.ts#useScrollScenes",
+    "reactive-resume@6.0.10/apps/web/src/features/homepage/background.tsx#LandingBackground"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/web/src/features/homepage/header.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/homepage/scroll.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/homepage/scroll.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3944",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/web/src/features/homepage/scroll.ts#useScrollScenes",
+    "reactive-resume@6.0.10/apps/web/src/libs/motion.ts#switchModeInstantly",
+    "reactive-resume@6.0.10/apps/web/src/features/homepage/scroll.ts#goToScene"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/web/src/features/homepage/scroll.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3963",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/packages/api/src/features/agent/runs.ts#reapStaleAgentRunsAtBoot",
+    "reactive-resume@6.0.10/packages/api/src/features/agent/runs.ts#STALE_AGENT_RUN_TTL_MS",
+    "reactive-resume@6.0.10/packages/api/src/features/agent/cancellation.ts#monitorRunCancellation"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/api/src/features/agent/runs.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/api/src/features/agent/service.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/api/src/features/agent/timeouts.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/api/src/features/agent/timeouts.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/env/src/server.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/env/src/server.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3956",
+   "kind": "own-only",
+   "held": 0,
+   "why": [],
+   "shown": [
+    "reactive-resume@6.0.10/apps/mobile/scripts/parity/development.tsx#DevelopmentTools",
+    "reactive-resume@6.0.10/apps/mobile/src/features/ats-checker/messages.ts#getPdfFindingMessage",
+    "reactive-resume@6.0.10/packages/pdf/src/forme/fonts.ts#loadFonts"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/pdf/src/hyphenation-long-token.integration.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3943",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/web/src/features/documents/document-actions.tsx#TagsDialog",
+    "reactive-resume@6.0.10/apps/mobile/src/features/documents/tag-suggestions.ts#useExistingTags",
+    "reactive-resume@6.0.10/packages/api/src/features/documents/listing.ts#listDocumentPage"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/mobile/src/ui/fields.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/components/input/chip-input.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/components/input/chip-input.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/documents/document-card.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/documents/document-card.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3934",
+   "kind": "own-only",
+   "held": 0,
+   "why": [],
+   "shown": [
+    "reactive-resume@6.0.10/packages/api/src/features/agent/proposal-applications.ts#saveProposalApplications",
+    "reactive-resume@6.0.10/packages/api/src/features/agent/proposal-applications.ts#acceptedEditAllowed",
+    "reactive-resume@6.0.10/packages/api/src/features/agent/proposal-applications.ts#assertCurrentClientWrite"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/mobile/src/features/assistant/chat-view.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/assistant/conversation.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/assistant/conversation.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#4018",
+   "kind": "own-only",
+   "held": 3,
+   "why": [
+    "not-searched",
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/packages/utils/src/timezone.ts#formatDateOnly",
+    "reactive-resume@6.0.10/apps/mobile/src/features/applications-board/calendar.ts#dayKeyOf",
+    "reactive-resume@6.0.10/apps/mobile/src/features/reminders/schedule.ts#zonedParts"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/web/src/features/applications/components/application-form-sheet.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/applications/components/application-form-sheet.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3960",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/packages/schema/src/resume/dates.ts#formatResumeDates",
+    "reactive-resume@6.0.10/packages/schema/src/resume/dates.ts#formatYearMonth",
+    "reactive-resume@6.0.10/packages/schema/src/resume/dates.ts#inferDateFormat"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/schema/src/resume/dates.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/schema/src/resume/dates.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3939",
+   "kind": "own-only",
+   "held": 0,
+   "why": [],
+   "shown": [
+    "reactive-resume@6.0.10/apps/mobile/src/features/settings/account-locale.ts#useAccountLocale",
+    "reactive-resume@6.0.10/apps/web/src/features/ats-checker/checker.tsx#AtsChecker",
+    "reactive-resume@6.0.10/apps/mobile/src/features/documents/import-file.ts#importDocument"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#4011",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/packages/docx/src/builder.ts#buildDocument",
+    "reactive-resume@6.0.10/packages/pdf/src/templates/shared/rich-text-renderers.ts#renderWithBoundedIndent",
+    "reactive-resume@6.0.10/packages/resume/src/ats-pdf/extract.ts#columnSegments"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/pdf/src/templates/shared/inline-skills-alignment.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/pdf/src/templates/shared/sections.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#4003",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/mobile/src/features/write/model.ts#resolveDrop",
+    "reactive-resume@6.0.10/apps/web/src/features/resume/editor/write/outline.tsx#Outline",
+    "reactive-resume@6.0.10/apps/web/src/features/resume/editor/write/model.ts#moveSection"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3941",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/mobile/app/(auth)/auth/native-callback.tsx#NativeCallback",
+    "reactive-resume@6.0.10/apps/mobile/src/auth/session-gate.tsx#SessionGate",
+    "reactive-resume@6.0.10/apps/mobile/src/auth/session.ts#subscribeIdentity"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/mobile/app/(tabs)/settings/account.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/mobile/scripts/account-settings-url.test.mjs",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/mobile/src/features/settings/account-settings-url.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/mobile/src/features/settings/api-keys.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/mobile/src/features/settings/browser.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3937",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/packages/schema/src/career-offer.ts#offerHintFromSalary",
+    "reactive-resume@6.0.10/packages/utils/src/account-zip.ts#buildAccountZip",
+    "reactive-resume@6.0.10/packages/schema/src/career.ts#careerProfileUpdateSchema"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#4002",
+   "kind": "own-only",
+   "held": 0,
+   "why": [],
+   "shown": [
+    "reactive-resume@6.0.10/apps/web/src/features/resume/share/download-tab.tsx#DownloadTab",
+    "reactive-resume@6.0.10/apps/mobile/src/features/share/files.ts#shareDocumentPdf",
+    "reactive-resume@6.0.10/packages/utils/src/file.ts#getDefaultFileName"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/mobile/src/data/draft/adapters.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/mobile/src/features/builder/download/download-screen.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/resume/builder/draft.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/resume/builder/draft.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/resume/export/use-resume-export.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/resume/share/download-menu.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/resume/share/download-tab.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/resume/share/download-tab.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/resume/share/use-export-file-name.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/routes/builder/letter/-components/download-sheet.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/api/src/features/documents/exports.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/api/src/features/resume/export.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/api/src/features/resume/public-pdf.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/api/src/features/resume/service.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/api/src/features/resume/service.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/schema/src/resume/data.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/utils/src/file.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/utils/src/file.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3935",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/server/src/openapi/handler.ts#handleOpenApiDocument",
+    "reactive-resume@6.0.10/apps/server/src/openapi/generator.ts#generateOpenApiSpec",
+    "reactive-resume@6.0.10/packages/mcp/src/mcp-server-card.ts#buildMcpServerCard"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/api/src/features/ai/router.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/api/src/features/applications/ai.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp/src/parity.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp/src/parity.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3933",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/mobile/src/features/workspace/hooks.ts#useAutosave",
+    "reactive-resume@6.0.10/apps/mobile/src/features/workspace/state.ts#createAutosave",
+    "reactive-resume@6.0.10/packages/api/src/features/agent/proposal-applications.ts#acceptedEditAllowed"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/mobile/src/features/applications/stages.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/applications/components/add-application-dialog.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/applications/stages.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#4000",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/web/src/features/resume/editor/write/rich-text-editor-field.tsx#RichTextEditor",
+    "reactive-resume@6.0.10/apps/mobile/src/features/write/rich-text-field.tsx#RichTextField"
+   ],
+   "shownCountRow": [
+    2
+   ],
+   "shownCountReplay": 2,
+   "files": [
+    {
+     "f": "apps/web/src/features/resume/editor/write/rich-text-editor-field.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/resume/editor/write/rich-text-editor.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "apps/web/src/features/resume/editor/write/rich-text-editor.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#4004",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/web/src/features/career/coach-thread.tsx#copyToClipboard",
+    "reactive-resume@6.0.10/apps/web/src/features/resume/stylesheet/editor-extensions.ts#copySourceToClipboard",
+    "reactive-resume@6.0.10/apps/web/src/features/resume/share/copy-text.tsx#CopyText"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#4013",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/web/src/libs/motion.ts#switchModeInstantly",
+    "reactive-resume@6.0.10/packages/ui/src/components/menu-styles.tsx#menuPopupClassName",
+    "reactive-resume@6.0.10/packages/ui/src/components/hold-button.tsx#HoldButton"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "apps/web/src/components/input/chip-input.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#4001",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/web/src/routes/builder/$resumeId/-components/editor-shell.tsx#EditorShell",
+    "reactive-resume@6.0.10/apps/mobile/app/builder/[id]/_layout.tsx#BuilderLayout",
+    "reactive-resume@6.0.10/packages/ui/src/hooks/use-keyboard-inset.tsx#useKeyboardInset"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#3942",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/apps/web/src/features/resume/share/download-tab.tsx#DownloadActions",
+    "reactive-resume@6.0.10/apps/web/src/components/ui/donation-toast.tsx#DonationToast",
+    "reactive-resume@6.0.10/packages/api/src/features/documents/ownership.ts#isRetriedCreate"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [],
+   "fetched": []
+  },
+  {
+   "task": "reactive-resume/reactive-resume#4009",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "reactive-resume@6.0.10/packages/resume/src/ats-pdf/pdf-ops.ts#PDF_OPS",
+    "reactive-resume@6.0.10/apps/web/src/features/ats-checker/checker.tsx#AtsChecker",
+    "reactive-resume@6.0.10/apps/web/src/features/ats-checker/run-ats-check.ts#runAtsCheck"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/resume/src/ats-pdf/harvest.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/resume/src/ats-pdf/harvest.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1026",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "decided-not-fetched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/output-token-limit.ts#readCeiling",
+    "next-ai-draw-io@0.5.0/lib/ai-providers.ts#supportsPromptCaching",
+    "next-ai-draw-io@0.5.0/lib/provider-models.ts#listProviderModels"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "lib/model-catalog.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/provider-models.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/providers.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "scripts/update-model-catalog.mjs",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/model-catalog.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/provider-models.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1083",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/pdf-utils.ts#extractPdfText",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/edit-gate.ts#markPageSeen",
+    "next-ai-draw-io@0.5.0/lib/drawio/editor-bridge.ts#watchForEditorUi"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "lib/pdf-utils.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/pdf-old-browser.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1100",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/http-server.ts#keepInHistory",
+    "next-ai-draw-io@0.5.0/lib/chat-helpers.ts#diagramContextText",
+    "next-ai-draw-io@0.5.0/electron/main/port-manager.ts#rememberChatPort"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "components/chat/chat-engine.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "components/chat/session-menu.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/e2e/sessions.spec.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/session-menu.test.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1047",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/app/[lang]/mcp/install-tabs.tsx#InstallTabs",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/http-server.ts#activePreviewUi",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/http-server.ts#isSameOriginDrawio"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/mcp-server/src/http-server.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp-server/tests/http-server.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1106",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/diagram-diff.ts#isSameDocument",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/selection.ts#describeSelection",
+    "next-ai-draw-io@0.5.0/lib/drawio/editor-bridge.ts#hasLoadOnlySettings"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "lib/drawio/editor-bridge.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/editor-bridge-page-names.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1037",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/diagram-diff.ts#isSameDocument",
+    "next-ai-draw-io@0.5.0/lib/drawio/editor-bridge.ts#readSelectionDetails",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/shell/use-mcp-sync.ts#useMcpSync"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/mcp-server/src/compact-cells.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/compact-cells.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1061",
+   "kind": "own-only",
+   "held": 3,
+   "why": [
+    "not-searched",
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/packages/mcp-server/shell/node-versions-source.ts#useNodeVersions",
+    "next-ai-draw-io@0.5.0/lib/diagram-diff.ts#isSameDocument",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/shell/use-mcp-sync.ts#useMcpSync"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "app/[lang]/mcp/texts.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/docs.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1092",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/output-token-limit.ts#withOutputTokenLimitFallback",
+    "next-ai-draw-io@0.5.0/lib/output-token-limit.ts#readCeiling",
+    "next-ai-draw-io@0.5.0/lib/provider-models.ts#listProviderModels"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "lib/ai-providers.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/providers.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/minimax-models.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1038",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/components/canvas/canvas-stage.tsx#CanvasStage",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/http-server.ts#requestExport",
+    "next-ai-draw-io@0.5.0/lib/drawio/editor-bridge.ts#canReplaceDiagram"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "electron/electron.d.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "electron/main/index.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "electron/main/ipc-handlers.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "electron/main/pdf-export.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "electron/preload/index.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/drawio/editor-bridge.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/editor-bridge-pdf.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1049",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/diagram-diff.ts#isSameDocument",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/shell/node-versions-source.ts#useNodeVersions",
+    "next-ai-draw-io@0.5.0/lib/drawio/editor-bridge.ts#hasLoadOnlySettings"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/mcp-server/src/edit-gate.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp-server/tests/e2e/shell.spec.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp-server/tests/edit-gate.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp-server/tests/history.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1102",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/template-storage.ts#searchTemplates",
+    "next-ai-draw-io@0.5.0/lib/types/model-config.ts#normalizeBaseUrl",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/xml-syntax.ts#getXmlSyntaxError"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "lib/template-storage.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/template-storage.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": [
+    "next-ai-draw-io@0.5.0/lib/template-storage.ts#searchTemplates"
+   ]
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1031",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/seo.ts#localeAlternates",
+    "next-ai-draw-io@0.5.0/lib/drawio/drawio-config.ts#webDrawioSource",
+    "next-ai-draw-io@0.5.0/lib/seo.ts#localeUrls"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "components/site/gallery.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "proxy.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/locale-redirect.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1062",
+   "kind": "own-only",
+   "held": 4,
+   "why": [
+    "not-searched",
+    "not-searched",
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/packages/mcp-server/shell/node-versions-source.ts#useNodeVersions",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/http-server.ts#activePreviewUi",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/http-server.ts#requestExport"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/mcp-server/src/index.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp-server/tests/server-wiring.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1082",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/diagram-diff.ts#isSameDocument",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/shell/node-versions-source.ts#useNodeVersions",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/http-server.ts#shellConfig"
+   ],
+   "shownCountRow": [
+    3,
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "app/[lang]/mcp/page.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "app/[lang]/mcp/texts.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1048",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/http-server.ts#activePreviewUi",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/shell/canvas-shell.tsx#CanvasShell",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/http-server.ts#restoreSavedSession"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "packages/mcp-server/src/http-server.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp-server/tests/http-server.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1036",
+   "kind": "own-only",
+   "held": 5,
+   "why": [
+    "not-searched",
+    "not-searched",
+    "not-searched",
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/electron/main/port-manager.ts#rememberChatPort",
+    "next-ai-draw-io@0.5.0/components/canvas/selection-ask.tsx#SelectionAsk",
+    "next-ai-draw-io@0.5.0/lib/stream-heartbeat.ts#withHeartbeat"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "components/chat/TemplatePanel.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "components/chat/chat-engine.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "components/chat/composer.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/e2e/workspace.spec.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1089",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/packages/mcp-server/shell/use-mcp-sync.ts#useMcpSync",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/shell/node-versions-source.ts#useNodeVersions",
+    "next-ai-draw-io@0.5.0/packages/mcp-server/src/edit-gate.ts#describeChanges"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "lib/chat-tools.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/system-prompts.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp-server/src/diagram-types/index.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp-server/src/diagram-types/mermaid.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp-server/tests/diagram-types.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "packages/mcp-server/tests/server-wiring.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1095",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/langfuse.ts#scoreLatestTrace",
+    "next-ai-draw-io@0.5.0/electron/main/port-manager.ts#rememberChatPort",
+    "next-ai-draw-io@0.5.0/electron/main/port-manager.ts#noteNoChats"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "app/api/log-client-error/route.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "components/chat/chat-engine.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/chat-request-diagnostics.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/client-error-report.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/e2e/chat-errors.spec.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/chat-request-diagnostics.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/log-client-error-route.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1044",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/components/site/not-found-page.tsx#NotFoundPage",
+    "next-ai-draw-io@0.5.0/lib/diagram-diff.ts#isSameDocument",
+    "next-ai-draw-io@0.5.0/components/site/site-header.tsx#SiteHeader"
+   ],
+   "shownCountRow": [
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "scripts/indexnow.mjs",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1039",
+   "kind": "own-only",
+   "held": 1,
+   "why": [
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/components/canvas/selection-ask.tsx#SelectionAsk",
+    "next-ai-draw-io@0.5.0/components/canvas/canvas-stage.tsx#CanvasStage",
+    "next-ai-draw-io@0.5.0/components/canvas/outline-offer.tsx#OutlineOffer"
+   ],
+   "shownCountRow": [
+    3,
+    3
+   ],
+   "shownCountReplay": 3,
+   "files": [
+    {
+     "f": "components/canvas/selection-ask.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "components/workspace/workspace.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/drawio/editor-bridge.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "stores/canvas-store.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/e2e/workspace.spec.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": [
+    "next-ai-draw-io@0.5.0/components/canvas/selection-ask.tsx#SelectionAsk"
+   ]
+  },
+  {
+   "task": "DayuanJiang/next-ai-draw-io#1066",
+   "kind": "own-only",
+   "held": 2,
+   "why": [
+    "not-searched",
+    "not-searched"
+   ],
+   "shown": [
+    "next-ai-draw-io@0.5.0/lib/ai-providers.ts#getAIModel",
+    "next-ai-draw-io@0.5.0/lib/provider-models.ts#listProviderModels"
+   ],
+   "shownCountRow": [
+    2
+   ],
+   "shownCountReplay": 2,
+   "files": [
+    {
+     "f": "app/api/chat/route.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "components/chat/attachments.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "components/chat/chat-engine.tsx",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/ai-providers.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/chat-helpers.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/chat-request.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "lib/llm-errors.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "next.config.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/ai-providers-credentials.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/ai-providers-openai.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/attachments.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/chat-helpers.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/chat-request.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/chat-route-anthropic-thinking.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    },
+    {
+     "f": "tests/unit/llm-errors.test.ts",
+     "ownOnly": true,
+     "nonOwn": []
+    }
+   ],
+   "fetched": []
+  }
+ ]
+}

@@ -40,6 +40,10 @@ something to see, not something to remember: it names where to look.
     agent to start code it wrote itself with `// yakcc: NONE <the reason>`; from this version they
     ask for nothing in the code, and a decline of a decided module is said in the agent's reply.
     Run `yakcc init` again to install the new prompt.
+  - yakcc no longer holds a write when every module it showed is your project's own code. In a
+    project whose registry is its own shave, the edit hook asked for a search before writing even
+    when the only modules on offer were the project's own functions; it now asks only when a module
+    from a package or the commons was shown.
   - A project 0.8.0-alpha.0 seeded: `init` moves its 25,033-atom registry aside to
     `.yakcc/registry.sqlite.0.8.0-alpha.0`, keeps the user's own atoms, and seeds the starter pack.
 

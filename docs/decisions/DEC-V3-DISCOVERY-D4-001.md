@@ -475,6 +475,57 @@ a difference that size is within what two runs of one setting give there. A firs
 (build caeb81dc) applied only its tool half: `init` did not read `YAKCC_ARM` (fixed in
 cneckar/yakcc#2559) and 19 sessions kept the marker; it is not counted.
 
+## The gate and the project's own code (#2346, 12-24)
+
+**What changed.** The edit hook's reuse gate held a write when the prompt hook had shown cards and
+the session had not searched, whatever the cards were. In a project whose registry is its own shave,
+the cards are the project's own functions, and in cost run A a session sometimes fetched the very
+function it was editing to get past the hold (two cal.diy sessions, two next-ai-draw-io sessions).
+From 12-24 the gate does not hold when every card shown is the project's own code: an id whose
+package has no version, or whose package name is the name in a `package.json` above the file being
+written (`isOwnPackage`, `packages/hooks-base/src/reuse-gate.ts`). When any card shown is not the
+project's own, the gate decides every write as before. It is the `own-cards-free` arm
+(`ownCardsFree`, `packages/contracts/src/arms.ts`), now the default; `own-cards-hold` restores the
+old behaviour as a control.
+
+**The bars** (the steward's, 12-24 14:45): holds on own-only cards go to 0; holds where a card that
+is not the project's own was shown are identical, hold for hold; the sessions that fetched the
+function they were editing had their holds on own-only cards.
+
+**The replay.** Cost run A's transcripts were not kept, so the hook inputs were replayed in the part
+that decides B exactly: a B3 v2 session gets one prompt, so the prompt hook ran once, on the request
+text, against the repository's shave. Each repository was shaved again at cost run A's build
+(2c253abe) and `hook-prompt` run on all 94 requests; the cards' count matched the session's recorded
+`prompt.cards` in every session. Each card was judged own or not by `isOwnPackage` against the files
+the session changed, with the `package.json` files at the task's parent commit. The holds are cost run
+A's own `gate.held` events.
+
+| repository | sessions | held (default) | holds | holds on own-only cards | under `own-cards-free` | cards' count matched |
+|---|---|---|---|---|---|---|
+| excalidraw | 24 | 23 | 37 | 37 | 0 | 24 of 24 |
+| cal.diy | 25 | 22 | 41 | 41 | 0 | 25 of 25 |
+| reactive-resume | 24 | 20 | 34 | 34 | 0 | 24 of 24 |
+| next-ai-draw-io | 21 | 21 | 37 | 37 | 0 | 21 of 21 |
+| **all** | **94** | **86** | **149** | **149** | **0** | **94 of 94** |
+
+Every card shown in a held session was the project's own: in all four repositories the shave's
+package is named as the root `package.json` is, so the gate meets that name from any file. One
+session (cal.diy #30084) was shown a card that is not the project's own (`rfc6902@6.0.0`, a shaved
+dependency); it had no hold under the default, and none under the change. The four sessions that
+fetched the function they were editing (cal.diy #29857 and #29740, next-ai-draw-io #1102 and #1039)
+were shown only their own project's code, and each fetched one of the cards it was shown: the cause
+is removed.
+
+**Identical when a card is not the project's own.** `reuseGate` returns early only when every shown
+id is own; otherwise it runs the same code. The test "with a card that is not the project's own,
+decides every write as own-cards-hold does, hold for hold" runs six sessions of writes (before a
+search, after one and two holds, after a search, after a NONE, after a hold and a search) on three
+files under both settings and checks that the decisions match and include both holds and passes.
+
+**Sessions.** B18, 117 sessions per arm (where sessions can fetch from packs): S3 paired by task
++0.022 [−0.044, +0.089], pass 117 against 117, small-task cost 0.933× [0.836, 1.044]. B16's hard
+tasks never show the project's own code, so the setting does not arise there.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates
