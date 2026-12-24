@@ -15,19 +15,19 @@
  },
  "summary": {
   "roots": 95,
-  "surfaceDeclared": 38,
+  "surfaceDeclared": 45,
   "surfaceBy": {
-   "any or unknown": 17,
-   "declared": 38,
-   "not a function": 18,
-   "other types": 16,
+   "any or unknown": 16,
+   "declared": 45,
+   "other types": 21,
+   "not a function": 7,
    "other names": 6
   },
   "dollarParams": 5,
   "params": 604,
-  "filesOverDollarLocalShare": 89,
-  "dollarLocals": 3811,
-  "locals": 5082,
+  "filesOverDollarLocalShare": 88,
+  "dollarLocals": 3843,
+  "locals": 5115,
   "emptyBlocks": 70,
   "zeroAsAny": 24,
   "parenLiterals": 0,
@@ -38,27 +38,15 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 11168,
+  "lines": 11177,
   "sourceLines": 9426,
-  "sizeMedian": 2.1,
+  "sizeMedian": 2.19,
   "worst": [
    {
     "root": "@suchipi/femver/index.js#parse",
     "lines": 98,
     "sourceLines": 12,
     "ratio": 8.17
-   },
-   {
-    "root": "magic-bytes.js/dist/model/toHex.js#toHex",
-    "lines": 14,
-    "sourceLines": 2,
-    "ratio": 7
-   },
-   {
-    "root": "compare-versions/lib/umd/index.js#validate",
-    "lines": 13,
-    "sourceLines": 2,
-    "ratio": 6.5
    },
    {
     "root": "@sizucen/slugify/dist/slugify.js#slugify",
@@ -79,6 +67,18 @@
     "ratio": 5.15
    },
    {
+    "root": "compare-versions/lib/umd/index.js#validate",
+    "lines": 10,
+    "sourceLines": 2,
+    "ratio": 5
+   },
+   {
+    "root": "magic-bytes.js/dist/model/toHex.js#toHex",
+    "lines": 10,
+    "sourceLines": 2,
+    "ratio": 5
+   },
+   {
     "root": "ip-address/dist/v6/regular-expressions.js#padGroup",
     "lines": 144,
     "sourceLines": 30,
@@ -91,16 +91,16 @@
     "ratio": 4.45
    },
    {
-    "root": "compare-versions/lib/umd/index.js#validateStrict",
-    "lines": 8,
-    "sourceLines": 2,
-    "ratio": 4
-   },
-   {
     "root": "cookie-es/dist/index.mjs#parseSetCookie",
     "lines": 470,
     "sourceLines": 121,
     "ratio": 3.88
+   },
+   {
+    "root": "glob-to-regex.js/lib/index.js#expandBraces",
+    "lines": 1625,
+    "sourceLines": 423,
+    "ratio": 3.84
    }
   ],
   "bars": {
@@ -210,11 +210,11 @@
   },
   {
    "root": "react-native-uuid/dist/cjs/utils.js#stringToBytes",
-   "surface": "not a function",
+   "surface": "declared",
    "params": 1,
    "dollarParams": 0,
-   "locals": 21,
-   "dollarLocals": 14,
+   "locals": 19,
+   "dollarLocals": 12,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -224,7 +224,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 49,
+   "lines": 45,
    "sourceLines": 16
   },
   {
@@ -232,8 +232,8 @@
    "surface": "other types",
    "params": 11,
    "dollarParams": 0,
-   "locals": 93,
-   "dollarLocals": 71,
+   "locals": 108,
+   "dollarLocals": 86,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -243,7 +243,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 159,
+   "lines": 174,
    "sourceLines": 76
   },
   {
@@ -251,8 +251,8 @@
    "surface": "not a function",
    "params": 2,
    "dollarParams": 0,
-   "locals": 56,
-   "dollarLocals": 41,
+   "locals": 71,
+   "dollarLocals": 56,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -262,7 +262,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 82,
+   "lines": 97,
    "sourceLines": 30
   },
   {
@@ -289,8 +289,8 @@
    "surface": "other types",
    "params": 11,
    "dollarParams": 0,
-   "locals": 94,
-   "dollarLocals": 72,
+   "locals": 109,
+   "dollarLocals": 87,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -300,7 +300,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 160,
+   "lines": 175,
    "sourceLines": 76
   },
   {
@@ -346,8 +346,8 @@
    "surface": "not a function",
    "params": 4,
    "dollarParams": 0,
-   "locals": 63,
-   "dollarLocals": 46,
+   "locals": 78,
+   "dollarLocals": 61,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -357,7 +357,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 97,
+   "lines": 112,
    "sourceLines": 32
   },
   {
@@ -533,29 +533,10 @@
   },
   {
    "root": "compare-versions/lib/umd/index.js#validate",
-   "surface": "not a function",
+   "surface": "declared",
    "params": 1,
    "dollarParams": 0,
-   "locals": 4,
-   "dollarLocals": 2,
-   "emptyBlocks": 0,
-   "zeroAsAny": 0,
-   "parenLiterals": 0,
-   "regexpCalls": 0,
-   "elseIf": 0,
-   "wrapper": false,
-   "issueNumbers": 0,
-   "requires": 0,
-   "pure": true,
-   "lines": 13,
-   "sourceLines": 2
-  },
-  {
-   "root": "compare-versions/lib/umd/index.js#validateStrict",
-   "surface": "not a function",
-   "params": 1,
-   "dollarParams": 0,
-   "locals": 2,
+   "locals": 3,
    "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
@@ -566,7 +547,26 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 8,
+   "lines": 10,
+   "sourceLines": 2
+  },
+  {
+   "root": "compare-versions/lib/umd/index.js#validateStrict",
+   "surface": "declared",
+   "params": 1,
+   "dollarParams": 0,
+   "locals": 1,
+   "dollarLocals": 0,
+   "emptyBlocks": 0,
+   "zeroAsAny": 0,
+   "parenLiterals": 0,
+   "regexpCalls": 0,
+   "elseIf": 0,
+   "wrapper": false,
+   "issueNumbers": 0,
+   "requires": 0,
+   "pure": true,
+   "lines": 5,
    "sourceLines": 2
   },
   {
@@ -840,8 +840,8 @@
    "surface": "any or unknown",
    "params": 3,
    "dollarParams": 0,
-   "locals": 20,
-   "dollarLocals": 19,
+   "locals": 16,
+   "dollarLocals": 15,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -851,16 +851,16 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 30,
+   "lines": 26,
    "sourceLines": 20
   },
   {
    "root": "ini-simple-parser/dist/utils.js#stripComments",
-   "surface": "not a function",
+   "surface": "other types",
    "params": 2,
    "dollarParams": 0,
-   "locals": 9,
-   "dollarLocals": 3,
+   "locals": 7,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -870,7 +870,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 27,
+   "lines": 23,
    "sourceLines": 14
   },
   {
@@ -1198,11 +1198,11 @@
   },
   {
    "root": "magic-bytes.js/dist/model/toHex.js#toHex",
-   "surface": "not a function",
+   "surface": "declared",
    "params": 2,
    "dollarParams": 0,
-   "locals": 5,
-   "dollarLocals": 3,
+   "locals": 3,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1212,16 +1212,16 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 14,
+   "lines": 10,
    "sourceLines": 2
   },
   {
    "root": "magic-bytes.js/dist/model/tree.js#createNode",
-   "surface": "not a function",
+   "surface": "other types",
    "params": 3,
    "dollarParams": 0,
-   "locals": 5,
-   "dollarLocals": 4,
+   "locals": 3,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1231,7 +1231,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 11,
+   "lines": 7,
    "sourceLines": 3
   },
   {
@@ -1239,8 +1239,8 @@
    "surface": "not a function",
    "params": 11,
    "dollarParams": 0,
-   "locals": 101,
-   "dollarLocals": 66,
+   "locals": 99,
+   "dollarLocals": 64,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1250,7 +1250,7 @@
    "issueNumbers": 1,
    "requires": 0,
    "pure": true,
-   "lines": 205,
+   "lines": 201,
    "sourceLines": 53
   },
   {
@@ -1293,11 +1293,11 @@
   },
   {
    "root": "@allex/crc32/lib/crc32.js#hex",
-   "surface": "not a function",
+   "surface": "declared",
    "params": 3,
    "dollarParams": 0,
-   "locals": 53,
-   "dollarLocals": 41,
+   "locals": 51,
+   "dollarLocals": 39,
    "emptyBlocks": 2,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1307,16 +1307,16 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 107,
+   "lines": 103,
    "sourceLines": 30
   },
   {
    "root": "@allex/crc32/lib/crc32.js#crc32",
-   "surface": "not a function",
+   "surface": "other types",
    "params": 5,
    "dollarParams": 0,
-   "locals": 56,
-   "dollarLocals": 42,
+   "locals": 54,
+   "dollarLocals": 40,
    "emptyBlocks": 2,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1326,7 +1326,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 116,
+   "lines": 112,
    "sourceLines": 37
   },
   {
@@ -1787,11 +1787,11 @@
   },
   {
    "root": "glob-to-regex.js/lib/index.js#expandBraces",
-   "surface": "any or unknown",
+   "surface": "other types",
    "params": 46,
    "dollarParams": 0,
-   "locals": 826,
-   "dollarLocals": 678,
+   "locals": 823,
+   "dollarLocals": 674,
    "emptyBlocks": 15,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -1801,7 +1801,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1628,
+   "lines": 1625,
    "sourceLines": 423
   },
   {
@@ -1863,7 +1863,7 @@
   },
   {
    "root": "node-match-path/lib/cjs.js#match",
-   "surface": "not a function",
+   "surface": "other types",
    "params": 5,
    "dollarParams": 0,
    "locals": 21,
@@ -1877,34 +1877,15 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 37,
+   "lines": 35,
    "sourceLines": 20
   },
   {
    "root": "@textlint/regexp-string-matcher/lib/regexp-parse.js#parseRegExpString",
-   "surface": "not a function",
+   "surface": "declared",
    "params": 1,
    "dollarParams": 0,
-   "locals": 8,
-   "dollarLocals": 5,
-   "emptyBlocks": 0,
-   "zeroAsAny": 0,
-   "parenLiterals": 0,
-   "regexpCalls": 0,
-   "elseIf": 0,
-   "wrapper": false,
-   "issueNumbers": 0,
-   "requires": 0,
-   "pure": true,
-   "lines": 20,
-   "sourceLines": 11
-  },
-  {
-   "root": "@textlint/regexp-string-matcher/lib/regexp-parse.js#isRegExpString",
-   "surface": "not a function",
-   "params": 1,
-   "dollarParams": 0,
-   "locals": 5,
+   "locals": 6,
    "dollarLocals": 3,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
@@ -1915,7 +1896,26 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 14,
+   "lines": 16,
+   "sourceLines": 11
+  },
+  {
+   "root": "@textlint/regexp-string-matcher/lib/regexp-parse.js#isRegExpString",
+   "surface": "declared",
+   "params": 1,
+   "dollarParams": 0,
+   "locals": 3,
+   "dollarLocals": 1,
+   "emptyBlocks": 0,
+   "zeroAsAny": 0,
+   "parenLiterals": 0,
+   "regexpCalls": 0,
+   "elseIf": 0,
+   "wrapper": false,
+   "issueNumbers": 0,
+   "requires": 0,
+   "pure": true,
+   "lines": 10,
    "sourceLines": 4
   }
  ]

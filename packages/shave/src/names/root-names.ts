@@ -86,9 +86,11 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * contract records the overloads (`overloads`). 23 (#1309): an exported root's rendered name reads
  * its package's declaration where its source says less: the declaration's JSDoc summary where the
  * source has none, its parameter names, and its types where the source has none
- * (declared-types.ts, withDeclaration).
+ * (declared-types.ts, withDeclaration). 24 (#1667): the module statement that binds a declared
+ * root to a function (`const toHex = (num) => …`) is lifted with the declared types too, so a root
+ * emitted from its module writes its declared surface (root-graphs.ts, splitStatements).
  */
-export const NAMES_VERSION = 23;
+export const NAMES_VERSION = 24;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,

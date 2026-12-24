@@ -14,7 +14,10 @@
  *   would need. That is meaning, so it stays in identity; the declaration is instead applied when
  *   the root is shaved. Its source is given the declared types (`function f(local: string): string`),
  *   from which the contract takes its types and the lifter its graph, and the emit writes the
- *   contract's types, which lift back to the same graph.
+ *   contract's types, which lift back to the same graph. The module statement that binds the root to a
+ *   function (`const toHex = (num) => …`, `exports.parse = function (…)`) is given the same types
+ *   when its module is split (#1667): an emit that reads the root from its module (#2128) writes
+ *   that statement, so it must be typed too.
  *
  *   Where the declaration is read, as the starter pack's surface stage reads it: a `.d.ts` beside
  *   the root's file, one the package's `exports` map or `main`/`types` pair with it, else the
