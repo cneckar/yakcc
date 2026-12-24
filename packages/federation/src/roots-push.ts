@@ -86,13 +86,23 @@ async function postSplitting<P>(
   throw new Error(`${res.status} ${text.slice(0, 200)}`);
 }
 
+/**
+ * The client gives up on a submission not answered in this long, as duc-push does. Without it, one
+ * send the commons never answered held a shave's close for 25 minutes (12-23 23:17, B18's registry
+ * build): the catalog stays queued for `yakcc commons flush` instead.
+ */
+export const ROOTS_SUBMIT_TIMEOUT_MS = 150_000;
+
 /** Send the root catalogs the registry queued for the commons at `url`. */
 export async function pushRoots(
   registry: Registry,
   url: string,
-  options: { readonly fetchImpl?: typeof fetch } = {},
+  options: { readonly fetchImpl?: typeof fetch; readonly timeoutMs?: number } = {},
 ): Promise<RootsPushReport> {
-  const doFetch = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? ROOTS_SUBMIT_TIMEOUT_MS;
+  const doFetch = (to: string, init: RequestInit): Promise<Response> =>
+    fetchImpl(to, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   const endpoint = `${url.replace(/\/+$/, "")}/v1/roots/submit`;
   const queued = (await registry.listUnsubmittedRootCatalogs?.()) ?? [];
   let sent = 0;

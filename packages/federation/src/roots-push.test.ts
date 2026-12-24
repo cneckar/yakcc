@@ -135,6 +135,24 @@ describe("pushRoots (DEC-COMMONS-FEED-CATALOGS-001)", () => {
     }
   });
 
+  it("a commons that never answers is given up on, and the catalog stays queued", async () => {
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.replaceRootNames("demo", [entry("index.js#inc", inc.root)]);
+      const silent: typeof fetch = (_to, init) =>
+        new Promise((_ok, fail) => {
+          init?.signal?.addEventListener("abort", () => fail(init.signal?.reason));
+        });
+      const started = Date.now();
+      const report = await pushRoots(project, served.url, { fetchImpl: silent, timeoutMs: 50 });
+      expect(Date.now() - started).toBeLessThan(5_000);
+      expect(report).toMatchObject({ packages: 1, sent: 0, failed: 1 });
+      expect(await project.listUnsubmittedRootCatalogs?.()).toEqual(["demo"]);
+    } finally {
+      await project.close();
+    }
+  });
+
   it("a malformed submission is a 400 with the reason, and stores nothing", async () => {
     const post = (body: unknown) =>
       fetch(`${served.url}/v1/roots/submit`, { method: "POST", body: JSON.stringify(body) });
