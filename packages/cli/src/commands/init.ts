@@ -1007,7 +1007,7 @@ export async function init(
       if (modelUnavailable(err))
         logger.error(
           isAirgapped
-            ? `Search will not work yet: the embedding model is not in its cache (${detail}). Put it there first (YAKCC_MODEL_CACHE names the directory), then run \`yakcc init\` again.`
+            ? `Search will not work yet: the embedding model is not in its cache (${detail}). Put it in ~/.yakcc/models first (or the directory YAKCC_MODEL_CACHE names), then run \`yakcc init\` again.`
             : `Search will not work yet: the embedding model could not be downloaded (${detail}). Run \`yakcc init\` again in a few minutes; the model is fetched once and kept.`,
         );
       else

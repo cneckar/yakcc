@@ -3,8 +3,8 @@
 /**
  * Fetch the local embedding model (Xenova/bge-small-en-v1.5) into the cache offline code and tests
  * load it from with remote models disabled: `YAKCC_MODEL_CACHE` when it is set (CI keeps that
- * directory between runs; .github/actions/embedding-model), otherwise @xenova/transformers' own
- * cache. A fresh CI runner has no model; a test that embeds offline
+ * directory between runs; .github/actions/embedding-model), otherwise the user's `~/.yakcc/models`,
+ * where @yakcc/contracts looks when none is named (#1667, 12-24). A fresh CI runner has no model; a test that embeds offline
  * (resolve.retrieval-quality.test.ts) fails loudly without it, by design. Idempotent: a cached
  * model is not fetched again.
  *
@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -36,7 +37,8 @@ const entry = require.resolve("@xenova/transformers");
 const { env, pipeline } = await import(pathToFileURL(entry).href);
 env.allowRemoteModels = true;
 const cacheDir = process.env.YAKCC_MODEL_CACHE;
-if (cacheDir !== undefined && cacheDir !== "") env.cacheDir = cacheDir;
+env.cacheDir =
+  cacheDir !== undefined && cacheDir !== "" ? cacheDir : join(homedir(), ".yakcc", "models");
 
 let extractor;
 for (let i = 1; extractor === undefined; i++) {
