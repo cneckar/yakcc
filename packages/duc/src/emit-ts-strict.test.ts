@@ -83,6 +83,16 @@ describe("strictTypeScript (#2348)", () => {
     expect(out).toMatch(/^\s+static s: any;$/m);
   });
 
+  it("types an array pattern any where a name it binds is read as what its union is not", () => {
+    // @justrelate/slugify's `transforms.forEach(([charCode, targets]) => targets.match(..))`.
+    const text =
+      "export function f(xs: (string | number)[][]): number { let n = 0; xs.forEach((x) => { const [c, t] = x; n += c + t.match(/a/g).length; }); return n; }";
+    expect(errors(text)).toContain("TS2339");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toContain("const [c, t]: any = x;");
+  });
+
   it("reads a member of a value the library types as possibly undefined as any", () => {
     // safe-stable-stringify: `Object.getOwnPropertyDescriptor(p, k).get`, no declaration to type.
     const text = [

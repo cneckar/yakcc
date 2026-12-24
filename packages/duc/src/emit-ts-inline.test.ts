@@ -480,6 +480,45 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     ] as const)
       expect(run(code, args)).toEqual(runSource(source, args));
   });
+  it("writes an array destructuring the lifter read as the iteration protocol as itself (@suchipi/femver)", () => {
+    const source = 'function f(s) { const [a, b, c] = s.split("."); return a + c + b; }';
+    const code = inlined(source);
+    expect(code).toMatch(/const \[\$v\d+\$?, \$v\d+\$?, \$v\d+\$?\] = \$v0\.split\("\."\);/);
+    expect(code).not.toContain("Symbol.iterator");
+    for (const args of [["1.2.3"], ["1.2"], [""]] as const)
+      expect(run(code, args)).toEqual(runSource(source, args));
+  });
+  it("writes a destructuring with holes as itself (glob-to-regex.js)", () => {
+    for (const source of [
+      "function f(m) { const [, a, b] = m; return [a, b]; }",
+      "function f(m) { const [a, ,] = m; return a; }",
+    ]) {
+      const code = inlined(source);
+      expect(code).not.toContain("Symbol.iterator");
+      for (const args of [[["x", "y", "z"]], [[1]], ["ab"]] as const)
+        expect(run(code, args)).toEqual(runSource(source, args));
+    }
+  });
+  it("writes destructured parameters as destructurings, sharing the lifter's undefined (@justrelate/slugify)", () => {
+    const source = "function f(xs) { return xs.sort(([a], [b]) => a - b); }";
+    const code = inlined(source);
+    expect(code).not.toContain("Symbol.iterator");
+    expect(run(code, [[[3], [1], [2]]])).toEqual(runSource(source, [[[3], [1], [2]]]));
+  });
+  it("writes a destructuring with a rest element as itself (magic-bytes.js)", () => {
+    const source = "function f(xs) { const [a, ...r] = xs; return [a, r.length, r]; }";
+    const code = inlined(source);
+    expect(code).toMatch(/const \[\$v\d+\$?, \.\.\.\$v\d+\] = \$v0;/);
+    expect(code).not.toContain("Symbol.iterator");
+    for (const args of [[[1, 2, 3]], [[]], ["ab"]] as const)
+      expect(run(code, args)).toEqual(runSource(source, args));
+  });
+  it("keeps the iteration protocol where the destructuring has a default the lift reads apart", () => {
+    const source = 'function f(s) { const [a, b = "0"] = s.split("e", 2); return a + b; }';
+    const code = inlined(source);
+    for (const args of [["1e5"], ["1"]] as const)
+      expect(run(code, args)).toEqual(runSource(source, args));
+  });
   it("keeps a join's copy where a function made after reads it", () => {
     const source =
       "function f(a) { let r = 0; if (a > 1) { r = a; } const g = () => r; r = 5; return g(); }";

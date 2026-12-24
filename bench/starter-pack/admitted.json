@@ -328,7 +328,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "9da691339b2b148d01e71e9a367aeac528693a80ec02441e68c48a8ef419100e",
+        "sha256": "4e5816a0229dc9156ff65e25764cd0f38690050695b75196e679f70532b27d1d",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/sha1.js#sha1",
@@ -793,7 +793,7 @@
       "licence": "MIT",
       "integrity": "sha512-bprE8+K5V+DPX7q2e2K57ImqNBdfGHDIWaGI5xHxZoxbKOuQZn4wzPiUxOAHnsUr3w3xHrWXwN7gnG/iIuEMIg==",
       "lock": {
-        "sha256": "4ca407ebf5d144bcc59a8a4fe144a150489362351db78277a8fd05ecf853b598",
+        "sha256": "89a2120331b8dc7eece4f3d2c2ed741934715e742ff5c7eb6d28d4fc1c108782",
         "roots": [
           {
             "root": "@suchipi/femver/index.js#parse",
@@ -1149,7 +1149,7 @@
       "licence": "MIT",
       "integrity": "sha512-dDumFGut2mqxI/A50cpoDQ509HEETF+Zj6l4LqJHNiUYsiT6mZeXsZlOFvh9m5gk29QfvO0YSpqUYhaBzSiGcw==",
       "lock": {
-        "sha256": "f55fb8285ba5a4f364c9d0fe04a4589b0b5a66e23b1ec59f09cd4c219e6eee41",
+        "sha256": "9f2fa64b0682fbbb73801af05039884f0d5312ff24b8c2a3e1007ec48e45bbaf",
         "roots": [
           {
             "root": "@justrelate/slugify/dist/index.cjs#slugify",
@@ -1760,7 +1760,7 @@
       "licence": "MIT",
       "integrity": "sha512-T2kroepGB5DRVbkN/nOpW03+VRWqdtJhZNuCW3wYk3chdPjgi4GcTBOaxWfHq1MIM0ypidxsSWbQaAiRpxnXmg==",
       "lock": {
-        "sha256": "af3e256247203ca9b1a136e8ffe1125cbece29b3ae2a21cdd906c6015291d9bb",
+        "sha256": "49d50fd3f48ce2488994e2a7e1e517b9c24377a3c7b7cf53372f372cc5d9c662",
         "roots": [
           {
             "root": "pretty-bytes/index.js#prettyBytes",
@@ -1791,7 +1791,7 @@
       "licence": "MIT",
       "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
       "lock": {
-        "sha256": "2bd64211c8a6149d16013b91e70f1a14fb75617295a6857a5ef0e0050f21cd13",
+        "sha256": "e45a5437996cdfe01455453a2df5ab3a9a205a7cc7f1e7b08e4207ea8878dbe6",
         "roots": [
           {
             "root": "magic-bytes.js/dist/index.js#filetypename",
@@ -2670,7 +2670,7 @@
       "licence": "MIT",
       "integrity": "sha512-OAEYKmqw0JQrleoXjptGAIsix15QskX5mrP+Fnhx2/Gnr3nR/U84n55TWT806qAVZr5lfP9qsT/YaKdO4ReCXQ==",
       "lock": {
-        "sha256": "37ae62b5896a11fae7d09e2ef1e719a731ffaed7d74c06eac2f43be9ef91c620",
+        "sha256": "c8fca0d8db8f1805c9e9ca4ed023fe4066c61eb25a2f29ce2fe47fadb3027550",
         "roots": [
           {
             "root": "rfc6902/diff.js#subtract",
@@ -2797,7 +2797,7 @@
       "licence": "Apache-2.0",
       "integrity": "sha512-zhWhMRsgnOym+1txhUmYJGD6eUsbUdrZv55gCYKuJX8t2p3+M8My23PD09bEIsreGUs5pnSa/idmcfp2/IlqGg==",
       "lock": {
-        "sha256": "e5c8518eb2c24e283a76cc0f726b12accdecc954cf83aa6c0d90183d966493b9",
+        "sha256": "6181077f1599f8b10360a9c2d481007435e84279159a04cb79c3c141bb31d7fa",
         "roots": [
           {
             "root": "glob-to-regex.js/lib/index.js#expandBraces",
