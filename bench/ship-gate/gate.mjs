@@ -8256,6 +8256,240 @@ const STEPS = [
     },
   },
   {
+    id: "hook-contribute",
+    part: 2,
+    issue: 1654,
+    needs: ["init"],
+    what: 'The edit hook in a default (global) project: with `hook.contribute` off, as `init` leaves it, it stores the code it atomizes locally and sends none of it; with `"hook": { "contribute": true }`, it sends each atom it stored, as `POST /v1/blocks/submit`, and nothing else of the code',
+    async run() {
+      // INTEGRATION.md's edit hook, step 3, and REGISTRY.md (#1654; the steward's 17:40 item 3 on
+      // #1667). The commons and the telemetry endpoint are a listener; telemetry is on, so its
+      // posts are read too. The hook atomizes in a detached process, so the step waits for the
+      // atom in the project's registry, then for what that process sends.
+      const lines = SOURCE_HOOK_WRITE.split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l.length > 3);
+      const once = (name, contribute) =>
+        withListener(`hook-${name}`, async ({ url, seen, bodies }) => {
+          const dir = join(scratch, `hook-contribute-${name}`);
+          mkdirSync(join(dir, "src"), { recursive: true });
+          writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+          const env = {
+            YAKCC_COMMONS_URL: url,
+            YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+            YAKCC_TELEMETRY_DISABLED: "",
+          };
+          const i = run(bin(), ["init", "--no-seed", "--skip-hooks"], { cwd: dir, env });
+          if (i.code !== 0) return { failed: `init exited ${i.code}: ${tail(i.out, 2)}` };
+          if (contribute) {
+            const rc = JSON.parse(readFileSync(join(dir, ".yakccrc.json"), "utf8"));
+            writeFileSync(
+              join(dir, ".yakccrc.json"),
+              JSON.stringify({ ...rc, hook: { contribute: true } }, null, 2),
+            );
+          }
+          // One session in ten is held out when telemetry is on in a global project (#2457): the
+          // hook does nothing in it, and writes no session file. Such a session is counted, and
+          // the write is made again in the next session.
+          let h;
+          let sid;
+          let heldOut = 0;
+          for (let n = 0; n < 8; n++) {
+            sid = `ship-gate-hook-${name}-${n}`;
+            h = run(bin(), ["hook-intercept"], {
+              cwd: dir,
+              env,
+              input: JSON.stringify({
+                session_id: sid,
+                hook_event_name: "PreToolUse",
+                tool_name: "Write",
+                tool_input: {
+                  file_path: join(dir, "src", "squares.ts"),
+                  content: SOURCE_HOOK_WRITE,
+                },
+              }),
+            });
+            if (h.code !== 0)
+              return { failed: `hook-intercept exited ${h.code}: ${tail(h.out, 2)}` };
+            if (existsSync(join(home, ".yakcc", "sessions", `${sid}.json`))) break;
+            heldOut++;
+          }
+          const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+          const stored = () => {
+            const path = join(dir, ".yakcc", "registry.sqlite");
+            if (!existsSync(path)) return [];
+            const db = new Database(path, { readonly: true });
+            try {
+              return db
+                .prepare("SELECT block_merkle_root AS r FROM blocks")
+                .all()
+                .map((x) => x.r);
+            } catch {
+              return [];
+            } finally {
+              db.close();
+            }
+          };
+          for (const until = Date.now() + 60_000; stored().length === 0 && Date.now() < until; )
+            await new Promise((r) => setTimeout(r, 1_000));
+          // The background process's sends, after its atom is stored.
+          await new Promise((r) => setTimeout(r, 6_000));
+          const posts = seen().filter((q) => q.startsWith("POST "));
+          const sent = bodies();
+          return {
+            heldOut,
+            hookSaid: `exit ${h.code}, ${h.out.trim().slice(0, 300) || "nothing on its output"}, ${heldOut} sessions held out`,
+            stored: stored(),
+            posts,
+            submits: posts.filter((q) => q === "POST /v1/blocks/submit").length,
+            submitted: sent
+              .map((b) => /"blockMerkleRoot":"([0-9a-f]{64})"/.exec(b)?.[1])
+              .filter(Boolean),
+            // Bodies that carry the code: its function's name or one of its lines.
+            withCode: sent.filter(
+              (b) => b.includes("sumOfSquares") || lines.some((l) => b.includes(l)),
+            ),
+            telemetryWithCode: sent.filter(
+              (b) =>
+                b.includes('"events"') &&
+                (b.includes("sumOfSquares") || lines.some((l) => b.includes(l))),
+            ),
+          };
+        });
+      const off = await once("off", false);
+      const on = await once("on", true);
+      const sameSet = (a, b) =>
+        a.length === b.length && [...a].sort().join() === [...b].sort().join();
+      const otherPosts = (r) =>
+        r.posts.filter((q) => q !== "POST /v1/blocks/submit" && q !== "POST /v1/telemetry/ingest");
+      const problems = [
+        off.failed && `off: ${off.failed}`,
+        on.failed && `on: ${on.failed}`,
+        !off.failed &&
+          off.stored.length === 0 &&
+          `off: the hook stored no atom, so its silence shows nothing (${off.hookSaid})`,
+        !off.failed &&
+          off.withCode.length > 0 &&
+          `off: ${off.withCode.length} posts carried the code`,
+        !off.failed && off.submits > 0 && `off: ${off.submits} atom submissions`,
+        !off.failed && otherPosts(off).length > 0 && `off: sent ${otherPosts(off).join(", ")}`,
+        !on.failed && on.stored.length === 0 && `on: the hook stored no atom (${on.hookSaid})`,
+        !on.failed &&
+          !sameSet(on.submitted, on.stored) &&
+          `on: submitted ${on.submitted.length} atoms (${on.submitted.map((r) => r.slice(0, 8)).join(", ")}), stored ${on.stored.length} (${on.stored.map((r) => r.slice(0, 8)).join(", ")})`,
+        !on.failed && otherPosts(on).length > 0 && `on: also sent ${otherPosts(on).join(", ")}`,
+        !on.failed && on.telemetryWithCode.length > 0 && "on: telemetry carried the code",
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : `off: ${off.stored.length} atom stored locally, 0 of the code sent (${off.posts.length} telemetry posts, none with code); on: the ${on.stored.length} stored atom sent as ${on.submits} \`POST /v1/blocks/submit\`, nothing else of the code${off.heldOut + on.heldOut > 0 ? `; ${off.heldOut + on.heldOut} held-out sessions, which did nothing` : ""}`,
+      };
+    },
+  },
+  {
+    id: "commons-flush",
+    part: 2,
+    issue: 2306,
+    needs: ["init"],
+    what: "What a default project could not send stays queued: `commons status` counts it, `commons flush` sends it to a receiver (a local `federation serve`), the receiver holds every atom and graph accepted, and `commons status` then counts nothing queued",
+    async run() {
+      // REGISTRY.md's queue and INTERFACES' `commons status` and `commons flush` rows (#2306; the
+      // steward's 17:40 item 3 on #1667). The shave runs with the commons unreachable, so its
+      // sends are queued; the flush goes to an empty registry served on this machine.
+      const dir = join(scratch, "commons-flush");
+      const receiver = join(scratch, "commons-flush-receiver");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      mkdirSync(receiver, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      writeFileSync(join(dir, "src", "clamp.ts"), SOURCE_TS);
+      writeFileSync(join(receiver, "package.json"), '{"name":"receiver","version":"1.0.0"}');
+      const dead = { YAKCC_COMMONS_URL: "http://127.0.0.1:9" };
+      const go = (args, env = dead, cwd = dir) => run(bin(), args, { cwd, env, timeout: 900_000 });
+      const r0 = go(["init", "--local", "--no-seed", "--skip-hooks"], {}, receiver);
+      const i = go(["init", "--no-seed", "--skip-hooks"]);
+      const shave = go(["shave", "src", "--offline"]);
+      const failed = [
+        ["receiver init", r0],
+        ["init", i],
+        ["shave", shave],
+      ].find(([, r]) => r.code !== 0);
+      if (failed)
+        return {
+          ok: false,
+          detail: `${failed[0]} exited ${failed[1].code}: ${tail(failed[1].out, 3)}`,
+        };
+      const queued = (out) => ({
+        atoms: Number(/Queued, not confirmed sent: (\d+) atoms/.exec(out)?.[1] ?? -1),
+        graphs: Number(
+          /Queued, not confirmed sent: (\d+) graph implementations/.exec(out)?.[1] ?? -1,
+        ),
+        catalogs: Number(/(\d+) package catalogs/.exec(out)?.[1] ?? -1),
+      });
+      const before = go(["commons", "status"]);
+      const q0 = queued(before.out);
+      const receiverDb = join(receiver, ".yakcc", "registry.sqlite");
+      const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+      const rows = (path, sql) => {
+        const db = new Database(path, { readonly: true });
+        try {
+          return db.prepare(sql).all();
+        } finally {
+          db.close();
+        }
+      };
+      const flushed = await whileServing(receiverDb, async (url) => {
+        const flush = go(["commons", "flush"], { YAKCC_COMMONS_URL: url });
+        const after = go(["commons", "status"], { YAKCC_COMMONS_URL: url });
+        return { flush, after };
+      }).catch((e) => ({ error: e.message }));
+      if (flushed.error) return { ok: false, detail: flushed.error };
+      const q1 = queued(flushed.after.out);
+      const sentAtoms = Number(/Sent (\d+) atoms/.exec(flushed.flush.out)?.[1] ?? -1);
+      const sentGraphs = Number(
+        /Sent (\d+) of \d+ graph implementations/.exec(flushed.flush.out)?.[1] ?? -1,
+      );
+      const projectDb = join(dir, ".yakcc", "registry.sqlite");
+      const mine = rows(projectDb, "SELECT block_merkle_root AS r FROM blocks").map((x) => x.r);
+      const held = new Set(
+        rows(receiverDb, "SELECT block_merkle_root AS r FROM blocks").map((x) => x.r),
+      );
+      const myGraphs = rows(
+        projectDb,
+        "SELECT spec_hash AS s, graph_root AS g FROM duc_implementations WHERE submitted_at > 0",
+      );
+      const theirs = new Set(
+        rows(receiverDb, "SELECT spec_hash AS s, graph_root AS g FROM duc_implementations").map(
+          (x) => `${x.s}|${x.g}`,
+        ),
+      );
+      const missingAtoms = mine.filter((r) => !held.has(r));
+      const missingGraphs = myGraphs.filter((x) => !theirs.has(`${x.s}|${x.g}`));
+      const problems = [
+        !(q0.atoms > 0 && q0.graphs > 0) &&
+          `before the flush, \`commons status\` counted ${q0.atoms} atoms and ${q0.graphs} graph implementations queued: ${tail(before.out, 3)}`,
+        flushed.flush.code !== 0 &&
+          `\`commons flush\` exited ${flushed.flush.code}: ${tail(flushed.flush.out, 3)}`,
+        sentAtoms !== q0.atoms && `the flush sent ${sentAtoms} of ${q0.atoms} queued atoms`,
+        !(sentGraphs > 0) &&
+          `the flush sent ${sentGraphs} graph implementations: ${tail(flushed.flush.out, 3)}`,
+        !(q1.atoms === 0 && q1.graphs === 0 && q1.catalogs === 0) &&
+          `after the flush, \`commons status\` counted ${q1.atoms} atoms, ${q1.graphs} graph implementations and ${q1.catalogs} catalogs queued`,
+        missingAtoms.length > 0 &&
+          `${missingAtoms.length} of the project's ${mine.length} atoms are not in the receiver`,
+        missingGraphs.length > 0 &&
+          `${missingGraphs.length} graphs marked sent are not in the receiver`,
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : `queued ${q0.atoms} atoms, ${q0.graphs} graph implementations and ${q0.catalogs} catalogs with the commons unreachable; \`commons flush\` sent ${sentAtoms} atoms and ${sentGraphs} graphs to a local receiver, which holds all ${mine.length} atoms and ${myGraphs.length} graphs; \`commons status\` then counted 0 queued`,
+      };
+    },
+  },
+  {
     id: "shave-no-init-sends-nothing",
     part: 2,
     issue: 1667,
@@ -9415,7 +9649,7 @@ const STEPS = [
     part: 2,
     issue: 2346,
     needs: ["install"],
-    what: "Every `yakcc` command (or `npx @yakcc/cli` one) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING and FIRST-TEN-MINUTES runs as written in a new project, and exits 0",
+    what: "Every `yakcc` command (or `npx @yakcc/cli` one, with any `VAR=value` before it) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING, FIRST-TEN-MINUTES and SHAVING runs as written in a new project, and exits 0; the one the docs say runs in this repository is named as not run here",
     async run() {
       // Every command the docs show, run (the steward's 16:10 queue item 5, #1667 12-23). Read from
       // the documents, so a command added there is run here. In a project of the step's own: `init`
@@ -9430,7 +9664,14 @@ const STEPS = [
         // The page for an outside developer (#2432), whose commands are `npx @yakcc/cli …`: run as
         // this build's `yakcc …`.
         "docs/FIRST-TEN-MINUTES.md",
+        // The shave's page (the steward's 17:40 item 3, #1667 12-24).
+        "docs/SHAVING.md",
       ];
+      // What a doc says runs in this repository, not in a project: named in the detail, not run.
+      // `bootstrap --verify` shaves all of yakcc's source; the nightly runs it, twice.
+      const elsewhere = new Map([
+        ["yakcc bootstrap --verify", "shaves this repository; the nightly runs it"],
+      ]);
       const commands = [];
       for (const doc of docs) {
         let inBlock = false;
@@ -9442,18 +9683,31 @@ const STEPS = [
             inBlock = !inBlock;
             continue;
           }
-          const cmd = line.trim().replace(/^npx @yakcc\/cli(@\S+)?( |$)/, "yakcc$2");
-          if (inBlock && shell && /^yakcc( |$)/.test(cmd) && !commands.some((c) => c.cmd === cmd))
-            commands.push({ doc, cmd });
+          // `VAR=value …` before the command is its environment, as a shell reads it.
+          const [, assigns = "", rest = ""] =
+            /^((?:[A-Z_][A-Z0-9_]*=\S*\s+)*)(.*)$/.exec(line.trim()) ?? [];
+          const env = Object.fromEntries(
+            [...assigns.matchAll(/([A-Z_][A-Z0-9_]*)=(\S*)/g)].map((m) => [m[1], m[2]]),
+          );
+          const cmd = rest.replace(/^npx @yakcc\/cli(@\S+)?( |$)/, "yakcc$2");
+          const shown = `${assigns}${cmd}`;
+          if (
+            inBlock &&
+            shell &&
+            /^yakcc( |$)/.test(cmd) &&
+            !commands.some((c) => c.shown === shown)
+          )
+            commands.push({ doc, cmd, env, shown });
         }
       }
       const words = (cmd) =>
         [...cmd.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1);
       const first = commands.filter((c) => c.cmd === "yakcc init");
       const last = commands.filter((c) => /^yakcc uninstall\b/.test(c.cmd));
+      const notRun = commands.filter((c) => elsewhere.has(c.shown));
       const ordered = [
         ...first,
-        ...commands.filter((c) => !first.includes(c) && !last.includes(c)),
+        ...commands.filter((c) => !first.includes(c) && !last.includes(c) && !notRun.includes(c)),
         ...last,
       ];
       if (first.length === 0) return { ok: false, detail: "no doc shows `yakcc init`" };
@@ -9475,7 +9729,7 @@ const STEPS = [
       let served;
       let server;
       try {
-        for (const { doc, cmd } of ordered) {
+        for (const { doc, cmd, env, shown } of ordered) {
           let args = words(cmd);
           if (args[0] === "federation" && args[1] === "serve") {
             const port = 20000 + Math.floor(Math.random() * 20000);
@@ -9501,8 +9755,8 @@ const STEPS = [
             args = args.map((a, i) => (args[i - 1] === "--remote" ? served : a));
           }
           // `yakcc mcp` serves on stdin: closed, it ends.
-          const r = run(bin(), args, { cwd: dir, timeout: 600_000, input: "" });
-          if (r.code !== 0) failed.push(`${doc}: \`${cmd}\` exited ${r.code}: ${tail(r.out, 2)}`);
+          const r = run(bin(), args, { cwd: dir, timeout: 600_000, input: "", env });
+          if (r.code !== 0) failed.push(`${doc}: \`${shown}\` exited ${r.code}: ${tail(r.out, 2)}`);
         }
       } finally {
         server?.kill();
@@ -9512,7 +9766,11 @@ const STEPS = [
         detail:
           failed.length > 0
             ? failed.join("; ")
-            : `${ordered.length} commands from ${docs.length} documents ran and exited 0`,
+            : `${ordered.length} commands from ${docs.length} documents ran and exited 0${
+                notRun.length > 0
+                  ? `; not run here: ${notRun.map((c) => `\`${c.shown}\` (${c.doc}: ${elsewhere.get(c.shown)})`).join(", ")}`
+                  : ""
+              }`,
       };
     },
   },
