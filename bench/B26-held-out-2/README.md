@@ -1,0 +1,44 @@
+# B26: held-out set 2 (#2347; steward's rulings of 12-22 19:20 and 12-24 23:40)
+
+Held-out set 1 (B25) was read once and is spent. Set 2 judges how a session behaves on the shipped stack, on tasks nothing was tuned on. It runs **once**, on harness 2.
+
+## Status: not written
+
+`tasks.mjs` is empty on purpose. The freeze is named only after three things are on main (steward, 23:40 UTC 12-24 on #2346):
+1. lane:core's PR taking `parseSetCookie` and `prettyBytes` out of the pack;
+2. the repeated-names pair (cneckar/yakcc#2599 with lane:core's shave half);
+3. cneckar/yakcc#2604 (the machine reruns in admission).
+
+Then lane:core posts "frozen at <commit>, pin <tag>, N roots" on #2346. Only after that are the tasks written, against that pin's roots and before any session runs. `run.sh` and `score.mjs` refuse to start while `tasks.mjs` names no freeze.
+
+## Design (fixed before any task exists)
+
+- **Arms:** `plain`, `default` (the shipped yakcc defaults), `near-module` and `show-outputs`. The last two are `YAKCC_ARM`, off by default.
+- **Seeds:** 30 per task and arm. The model is Haiku. Harness 2 (`B18_HARNESS=2`): a session may run its own code in its working directory.
+- **Tasks:** B25's shape. Each task's class is set from the pin's `bench/starter-pack/admitted.json` when the task is written, and never changed:
+  - `fit`: an admitted root does the core, named by `lib`, with `referenceGlue`;
+  - `none`: no admitted root does.
+- **Registry:** a fresh `yakcc init` from the pinned pack, then `hook-prompt --build`. The same two files serve every session.
+
+## Measures (`score.mjs`, as the steward listed them)
+
+- **Job rate over fit tasks, per yakcc arm, against 0.85.** A session does the job if it fetched a module that, as served, passes the task's cases with the reference glue. This is B25's `harness/job.mjs`, run on this set's registry. Each rate comes with its 95% interval over tasks.
+- **Each arm against default, by the paired rule over tasks:** per task, the mean over seeds of the arm minus default; then the mean and a 95% bootstrap interval over tasks (seed 2347). Reported for the job rate on fit tasks and for pass on all tasks.
+- **Total spend over plain,** as a ratio of totals, with its 95% interval from resampling tasks. Also given split by class.
+- **The fetched / not-fetched split** per arm: sessions, pass rate and mean dollars.
+- **`yakcc: NONE` markers left in the final code.** The bar is 0.
+
+Nothing is tuned on the set after it is read. The fill's re-pin lands afterwards as a pack change, and the release notes say set 2 ran on the N-root pack.
+
+## Running it (once, after the tasks are written)
+
+```
+node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <pinned pack .br> --out bench/B26-held-out-2/.cache
+bash bench/B26-held-out-2/run.sh plain
+bash bench/B26-held-out-2/run.sh default
+bash bench/B26-held-out-2/run.sh near-module
+bash bench/B26-held-out-2/run.sh show-outputs
+node bench/B26-held-out-2/score.mjs
+```
+
+**Scorer dry run (12-24, before any task exists):** on B25's own rows, standing in for the arms, `score.mjs` gives B25's published job rate (0.567). An arm made worse on purpose comes out below default, with its interval below 0. An identical arm gives a difference of 0.
