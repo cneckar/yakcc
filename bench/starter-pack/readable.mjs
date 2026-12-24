@@ -47,6 +47,9 @@ export const BARS = {
   invisibleChars: 0, // characters one cannot see written raw in a string (#2348, 17:29 item 1)
   unreadBindings: 0, // top-level bindings nothing reads (#2348, 17:29 item 2)
   globalNames: 0, // top-level bindings named as a standard global (`URL`), same item
+  onceLets: 0, // top-level `let X = E` nothing assigns again (#2348, 17:29 item 6)
+  parenOperands: 0, // `(x)`, `(f(x))`, `(new X(a))`, `(typeof x)` where none is needed (item 8)
+  quotedKeys: 0, // `{ "name": v }` where the key is an identifier (item 8)
   wrappers: 0, // files with a module-replay wrapper
   issueNumbers: 0,
   requiresInPure: 0, // `require(` calls in the files of pure roots
@@ -124,6 +127,9 @@ export function measure(ts, text, name, signature) {
     invisibleChars: 0,
     unreadBindings: 0,
     globalNames: 0,
+    onceLets: 0,
+    parenOperands: 0,
+    quotedKeys: 0,
     wrapper: false,
     issueNumbers: 0,
     requires: 0,
@@ -165,6 +171,23 @@ export function measure(ts, text, name, signature) {
     } else if (ts.isParenthesizedExpression(node)) {
       const e = node.expression;
       if (isLiteral(e)) m.parenLiterals++;
+      // A name, a call, a `new` with its arguments or a `typeof`: bare wherever it is written,
+      // but the callee of a `new`, the left of `**`, or a call's optional chain.
+      const p = node.parent;
+      const newCallee = ts.isNewExpression(p) && p.expression === node;
+      const powLeft =
+        ts.isBinaryExpression(p) &&
+        p.left === node &&
+        p.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken;
+      const typeofOperand = ts.isTypeOfExpression(e) && ts.isBinaryExpression(p) && !powLeft;
+      if (
+        !newCallee &&
+        (ts.isIdentifier(e) ||
+          typeofOperand ||
+          (ts.isCallExpression(e) && !ts.isOptionalChain(e)) ||
+          (ts.isNewExpression(e) && e.arguments !== undefined))
+      )
+        m.parenOperands++;
       if (
         ts.isBinaryExpression(e) &&
         e.operatorToken.kind === ts.SyntaxKind.CommaToken &&
@@ -195,6 +218,12 @@ export function measure(ts, text, name, signature) {
       node.expression.text === "require"
     )
       m.requires++;
+    if (
+      ts.isPropertyAssignment(node) &&
+      ts.isStringLiteral(node.name) &&
+      /^[A-Za-z_$][\w$]*$/.test(node.name.text)
+    )
+      m.quotedKeys++;
     if (ts.isFunctionDeclaration(node) && node.name?.text === name && exported === undefined)
       exported = node;
     // Or a const of a function (`const pad = (s: string, n: number): string => ..`), which the
@@ -245,6 +274,35 @@ export function measure(ts, text, name, signature) {
     if (id.text !== name && (reads.get(id.text) ?? 0) === 0) m.unreadBindings++;
     if (STANDARD_GLOBALS.has(id.text)) m.globalNames++;
   }
+  // A top-level `let` given its value where it is declared that nothing assigns again.
+  const assigned = new Set();
+  const assigns = (node) => {
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      ts.isIdentifier(node.left)
+    )
+      assigned.add(node.left.text);
+    if (
+      (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+      (node.operator === ts.SyntaxKind.PlusPlusToken ||
+        node.operator === ts.SyntaxKind.MinusMinusToken) &&
+      ts.isIdentifier(node.operand)
+    )
+      assigned.add(node.operand.text);
+    ts.forEachChild(node, assigns);
+  };
+  assigns(sf);
+  for (const st of sf.statements)
+    if (
+      ts.isVariableStatement(st) &&
+      (st.declarationList.flags & ts.NodeFlags.Let) !== 0 &&
+      st.declarationList.declarations.every(
+        (d) => ts.isIdentifier(d.name) && d.initializer !== undefined && !assigned.has(d.name.text),
+      )
+    )
+      m.onceLets += st.declarationList.declarations.length;
   // Issue numbers in comments, outside the provenance header (the file's first comment block).
   const body = text.replace(/^(?:\/\/[^\n]*\n)+/, "");
   for (const c of body.match(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g) ?? [])
@@ -373,6 +431,9 @@ export function summarize(rows) {
     invisibleChars: sum("invisibleChars"),
     unreadBindings: sum("unreadBindings"),
     globalNames: sum("globalNames"),
+    onceLets: sum("onceLets"),
+    parenOperands: sum("parenOperands"),
+    quotedKeys: sum("quotedKeys"),
     wrappers: rows.filter((r) => r.wrapper).length,
     issueNumbers: sum("issueNumbers"),
     requires: sum("requires"),
@@ -403,7 +464,10 @@ export function summarize(rows) {
       t.elseIf <= BARS.elseIf &&
       t.invisibleChars <= BARS.invisibleChars &&
       t.unreadBindings <= BARS.unreadBindings &&
-      t.globalNames <= BARS.globalNames,
+      t.globalNames <= BARS.globalNames &&
+      t.onceLets <= BARS.onceLets &&
+      t.parenOperands <= BARS.parenOperands &&
+      t.quotedKeys <= BARS.quotedKeys,
     scaffolding:
       t.wrappers <= BARS.wrappers &&
       t.issueNumbers <= BARS.issueNumbers &&
