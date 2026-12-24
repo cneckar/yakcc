@@ -23,6 +23,8 @@ import { liftAtom } from "./lift.js";
 
 const EMITTER_NAME = /^\$(?:n\d+_)*v\d+$/;
 const MAX_ROUNDS = 256;
+/** Rounds of `liftedMoves`: each moves a value into one that moves in the next. */
+const MAX_MOVE_ROUNDS = 32;
 
 // What a function (or the file) holds, read once a parse: every pass reads the same function's
 // identifiers for each of its statements, which is quadratic in a long closure. Keyed by the
@@ -544,7 +546,7 @@ export function inlineSingleUse(code: string): string {
       ),
     ),
   );
-  return rounds(rounds(once), true);
+  return rounds(liftedMoves(project, rounds(rounds(once), true)), true);
 }
 
 /** The function (or the file) a node is in, and whether an arrow is the nearest one. */
@@ -764,7 +766,9 @@ function unreadValues(file: SourceFile): TextEdit[] {
       )
     )
       continue;
-    const scope = enclosingFunction(st);
+    // A `const` is its block's: in a block, a name read outside it is another binding (a module's
+    // statements are each a block, and many bind `$v8`).
+    const scope = Node.isBlock(parent) ? parent : enclosingFunction(st);
     const reads = identifiersNamed(scope, name.getText());
     if (reads.length !== 1) continue;
     // One edit a round where they would overlap (a value inside a call written as a statement).
@@ -1297,6 +1301,203 @@ function sameGraph(fn: Node, before: string, after: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * A function's text lifted as one atom: its graph's identity, or undefined where it does not lift.
+ * A name it reads that is bound outside it and that the file assigns is a binding the lifter reads
+ * as a cell where it is assigned after the function is made, ordered against what may assign it (a
+ * call); alone, the name would be free, read as a constant. So each such name is bound before the
+ * function and assigned after it, the order at least as strict as where the function stands.
+ */
+function liftedIdentity(fn: Node, text: string, cells: readonly string[]): string | undefined {
+  const atom = functionAtom(fn, text);
+  if (atom === undefined) return undefined;
+  const lifted =
+    cells.length === 0
+      ? atom
+      : `let ${cells.join(", ")};\n${atom.replace(/\nvoid 0;$/, "")}\n${cells.map((c) => `${c} = 0;`).join("\n")}\nvoid 0;`;
+  try {
+    return graphIdentity(liftAtom(lifted));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The names `fn` reads that are bound outside it and that the file assigns. */
+function outerCells(fn: Node, assigned: ReadonlySet<string>): string[] {
+  const file = fn.getSourceFile();
+  const out: string[] = [];
+  for (const [name] of identifiersOf(fn).byName) {
+    if (!assigned.has(name)) continue;
+    const outside = declarationsNamed(file, name).some(
+      (z) => !(fn.getStart() <= z.getStart() && z.getEnd() <= fn.getEnd()),
+    );
+    if (outside) out.push(name);
+  }
+  return out.sort();
+}
+
+/** A value read once that `liftedMoves` may write where it is read. */
+interface Move {
+  /** The value's name and text, by which a move refused once is not tried again. */
+  readonly key: string;
+  readonly st: Node;
+  readonly use: Node;
+  readonly text: string;
+}
+
+/**
+ * A value read once written where it is read, past the statements between (#2348). Whether the
+ * lifter orders the value's operations against theirs depends on what it knows of the values
+ * (arithmetic on a parameter typed a primitive is ordered against nothing; a member read is ordered
+ * against a call), so no rule on the text alone is exact: each function is lifted again with its
+ * moves, and they are kept only where the graph is the same, a set that is not tried in halves.
+ * Only a value read in its own block, by a statement that evaluates the read once (not in a loop,
+ * a function, an arm, or the right of `&&`), and whose value holds no function, is tried.
+ */
+function liftedMoves(project: Project, code: string): string {
+  let text = code;
+  const refused = new Set<string>();
+  for (let round = 0; round < MAX_MOVE_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Move[]>();
+    for (const st of file.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
+      if (st.getDeclarationKind() !== "const") continue;
+      const decls = st.getDeclarations();
+      if (decls.length !== 1) continue;
+      const d = decls[0] as import("ts-morph").VariableDeclaration;
+      const name = d.getNameNode();
+      const init = d.getInitializer();
+      if (!Node.isIdentifier(name) || !EMITTER_NAME.test(name.getText())) continue;
+      if (init === undefined || d.getTypeNode() !== undefined || constant(init)) continue;
+      if (isFunctionValue(init) || init.getFirstDescendant((n) => isFunctionNode(n)) !== undefined)
+        continue;
+      if (
+        Node.isCallExpression(init) &&
+        init.getExpression().getKind() === ts.SyntaxKind.SuperKeyword
+      )
+        continue;
+      const parent = st.getParent();
+      if (!Node.isBlock(parent)) continue;
+      const fn = enclosingFunction(st);
+      if (functionAtom(fn, "") === undefined) continue;
+      const ids = identifiersNamed(parent, name.getText());
+      if (ids.length !== 2 || ids[0] !== name) continue;
+      const use = ids[1] as Node;
+      const list = parent.getStatements();
+      const at = list.find((x) => x.getStart() <= use.getStart() && use.getEnd() <= x.getEnd());
+      if (at === undefined || at === st || at.getStart() < st.getEnd()) continue;
+      if (!evaluatedOnce(use, at)) continue;
+      const rep = replacement(use, init);
+      const key = `${name.getText()}\u0000${init.getText()}`;
+      if (rep === undefined || refused.has(key)) continue;
+      const moves = byFn.get(fn);
+      if (moves === undefined) byFn.set(fn, [{ key, st, use, text: rep }]);
+      else moves.push({ key, st, use, text: rep });
+    }
+    const groups: { keys: string[]; edits: TextEdit[] }[] = [];
+    const assigned = assignedNames(file);
+    for (const [fn, all] of byFn) {
+      const cells = outerCells(fn, assigned);
+      // Moves that do not touch each other's text.
+      const inside = (n: Node, m: Move) =>
+        m.st.getStart() <= n.getStart() && n.getEnd() <= m.st.getEnd();
+      const free: Move[] = [];
+      for (const m of all)
+        if (!free.some((f) => inside(m.use, f) || inside(f.use, m))) free.push(m);
+      const start = fn.getStart();
+      const before = text.slice(start, fn.getEnd());
+      const was = liftedIdentity(fn, before, cells);
+      if (was === undefined) continue;
+      const editsOf = (ms: Move[]): TextEdit[] =>
+        ms.flatMap((m) => [
+          removal(text, m.st),
+          { pos: m.use.getStart(), end: m.use.getEnd(), text: m.text },
+        ]);
+      const written = (ms: Move[]): string => {
+        let t = before;
+        for (const e of editsOf(ms).sort((a, b) => b.pos - a.pos))
+          t = t.slice(0, e.pos - start) + e.text + t.slice(e.end - start);
+        return t;
+      };
+      const kept: Move[] = [];
+      const tryMoves = (ms: Move[]): void => {
+        if (ms.length === 0) return;
+        if (liftedIdentity(fn, written([...kept, ...ms]), cells) === was) {
+          kept.push(...ms);
+          return;
+        }
+        if (ms.length === 1) {
+          refused.add((ms[0] as Move).key);
+          return;
+        }
+        const half = Math.ceil(ms.length / 2);
+        tryMoves(ms.slice(0, half));
+        tryMoves(ms.slice(half));
+      };
+      tryMoves(free);
+      for (const m of kept) groups.push({ keys: [m.key], edits: editsOf([m]) });
+    }
+    // Where a function stands also says what it reads (a function the file declares, a binding it
+    // assigns), so the moves a function's own lift keeps are kept only where the whole text lifts
+    // to the same graph too, a set that does not tried in halves.
+    const apply = (es: TextEdit[]): string => {
+      let t = text;
+      for (const e of [...es].sort((a, b) => b.pos - a.pos))
+        t = t.slice(0, e.pos) + e.text + t.slice(e.end);
+      return t;
+    };
+    const whole = textIdentity(text);
+    if (whole === undefined) break;
+    const kept: TextEdit[] = [];
+    const tryGroups = (gs: { keys: string[]; edits: TextEdit[] }[]): void => {
+      if (gs.length === 0) return;
+      const es = gs.flatMap((g) => g.edits);
+      if (textIdentity(apply([...kept, ...es])) === whole) {
+        kept.push(...es);
+        return;
+      }
+      if (gs.length === 1) {
+        for (const k of (gs[0] as { keys: string[] }).keys) refused.add(k);
+        return;
+      }
+      const half = Math.ceil(gs.length / 2);
+      tryGroups(gs.slice(0, half));
+      tryGroups(gs.slice(half));
+    };
+    tryGroups(groups);
+    if (kept.length === 0) break;
+    text = apply(kept);
+  }
+  return text;
+}
+
+/** The emitted text lifted whole, its exports written as declarations: the graph's identity. */
+function textIdentity(text: string): string | undefined {
+  const flat = text.replace(/^export \{[^}]*\};?$/gm, "").replace(/^export (default )?/gm, "");
+  try {
+    return graphIdentity(liftAtom(`${flat}\nvoid 0;`));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The edit that removes a statement, with its line where the line holds nothing else. */
+function removal(text: string, st: Node): TextEdit {
+  let pos = st.getStart();
+  let end = st.getEnd();
+  const lineStart = text.lastIndexOf("\n", pos - 1) + 1;
+  const lineEnd = text.indexOf("\n", end);
+  if (
+    text.slice(lineStart, pos).trim() === "" &&
+    lineEnd >= 0 &&
+    text.slice(end, lineEnd).trim() === ""
+  ) {
+    pos = lineStart;
+    end = lineEnd + 1;
+  }
+  return { pos, end, text: "" };
 }
 
 /**
