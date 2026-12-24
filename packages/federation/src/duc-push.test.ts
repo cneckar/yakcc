@@ -474,7 +474,43 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
       };
       const report = await pushDuc(project, served.url, { fetchImpl: counting });
       expect(report).toMatchObject({ queued: 2, held: 1, accepted: 1, failedBatches: 0 });
+      expect(report.heldFrom).toEqual({ path: "listing" });
       expect(submitted).toEqual([1]);
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a commons without the listing is asked contract by contract what it holds (#1667 12-24)", async () => {
+    await receiveDucSubmission(commons, [inc]);
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      const submitted: number[] = [];
+      const asked: string[] = [];
+      // As the hosted commons: no `GET /v1/duc/impls`, but `/v1/duc/specs` and `/v1/duc/spec/<h>`.
+      const noListing: typeof fetch = (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (init?.method === "POST")
+          submitted.push(
+            (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations
+              .length,
+          );
+        else asked.push(path);
+        if (path === "/v1/duc/impls")
+          return Promise.resolve(new Response('{"error":"not_found"}', { status: 404 }));
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, { fetchImpl: noListing });
+      expect(report).toMatchObject({ queued: 2, held: 1, accepted: 1, failedBatches: 0 });
+      expect(report.heldFrom).toEqual({ path: "contracts", contracts: 1 });
+      expect(submitted).toEqual([1]);
+      // Only the contracts queued here that the commons lists are walked: `inc`'s.
+      expect(asked.filter((p) => p.startsWith("/v1/duc/spec/"))).toEqual([
+        `/v1/duc/spec/${inc.specHash}`,
+      ]);
       expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
     } finally {
       await project.close();
