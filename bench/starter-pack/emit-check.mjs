@@ -30,6 +30,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { catalogName, catalogOf } from "./catalog-names.mjs";
 import { checkAgainstDeclaration, surfaceSource } from "./surface.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -88,6 +89,9 @@ function differential(file, name, closure, params) {
     timeout: 120_000,
   });
   if (run.error !== undefined) return { ok: false, why: `did not finish: ${run.error.code}` };
+  // Killed from outside, as the kernel does a process that runs out of memory: say so, rather
+  // than an empty reason.
+  if (run.signal !== null) return { ok: false, why: `did not finish: killed by ${run.signal}` };
   try {
     return JSON.parse(run.stdout.trim().split("\n").at(-1));
   } catch {
@@ -193,6 +197,38 @@ for (const y of yields.packages) {
     source: readFileSync(path, "utf8"),
   }));
   const { byId, why } = ambientOf(moduleImplementations(name, sources, root, { split: true }));
+  // The shave's root catalog for the package: where it read the package's own TypeScript, a root
+  // the build defines is named by its source file there (catalog-names.mjs).
+  const listed = yakcc(["roots", y.package, "--json", "--all"]);
+  let catalog = catalogOf([]);
+  try {
+    catalog = catalogOf(JSON.parse(listed.stdout));
+  } catch {
+    // No catalog for the package: every root keeps the build's name.
+  }
+  // Roots given the catalog's name, once each: the same source built into several files (an ESM
+  // and a CommonJS build, a bundle) is one root. Its build files, in order, are where the surface
+  // and the differential read it: the first one the package exports it from.
+  const renamed = new Set();
+  const buildFiles = new Map();
+  for (const [id, mod] of byId)
+    for (const st of mod.statements ?? []) {
+      if (functionsOf(st, st.graph) === 0 || why.has(st)) continue;
+      for (const declared of st.declares) {
+        if (catalog.ids.has(`${id.slice(name.length + 1)}#${declared}`)) continue;
+        const named = catalogName({
+          ts,
+          catalog,
+          pkgRoot: root,
+          file: id.slice(name.length + 1),
+          name: declared,
+        });
+        if (named === undefined) continue;
+        const files = buildFiles.get(`${name}/${named}`) ?? [];
+        files.push(join(root, id.slice(name.length + 1)));
+        buildFiles.set(`${name}/${named}`, files);
+      }
+    }
   // What each statement reaches, for the card of one admitted with its reach.
   const reach = reachOf(byId);
   for (const [id, mod] of byId) {
@@ -204,8 +240,22 @@ for (const y of yields.packages) {
         continue;
       }
       for (const declared of st.declares) {
+        let rootId = `${id}#${declared}`;
+        if (!catalog.ids.has(rootId.slice(name.length + 1))) {
+          const named = catalogName({
+            ts,
+            catalog,
+            pkgRoot: root,
+            file: id.slice(name.length + 1),
+            name: declared,
+          });
+          if (named !== undefined) {
+            rootId = `${name}/${named}`;
+            if (renamed.has(rootId)) continue;
+            renamed.add(rootId);
+          }
+        }
         row.roots++;
-        const rootId = `${id}#${declared}`;
         const out = join(work, "emit", rootId.replace(/[^\w.-]+/g, "_"));
         const emit = (dir) => yakcc(["emit", rootId, "--target", "ts", "-o", dir]);
         rmSync(out, { recursive: true, force: true });
@@ -251,51 +301,60 @@ for (const y of yields.packages) {
         // contract; the body must type-check against a declared signature; a root none of the
         // three types is refused. `any` in the body is counted.
         const contract = untypedSurface(text);
-        // The module's file in the package: the record's id less the package's name.
-        const file = join(root, id.slice(name.length + 1));
-        const surface = surfaceSource({
-          pkgRoot: root,
-          pkgName: name,
-          version,
-          file,
-          name: declared,
-          contractTyped: contract.untyped === 0,
-          work,
-        });
-        let widened = 0;
-        let against;
-        if (surface.signature !== undefined) {
-          const checked = checkAgainstDeclaration(
-            typed,
-            declared,
-            surface.signature,
-            join(out, "declared.ts"),
-          );
-          against = checked.error;
-          widened = checked.widened ?? 0;
+        // The module's file in the package: the record's id less the package's name; for a root
+        // given the catalog's name, each build file it is in, until one exports it.
+        const measureAt = (file) => {
+          const surface = surfaceSource({
+            pkgRoot: root,
+            pkgName: name,
+            version,
+            file,
+            name: declared,
+            contractTyped: contract.untyped === 0,
+            work,
+          });
+          let widened = 0;
+          let against;
+          if (surface.signature !== undefined) {
+            const checked = checkAgainstDeclaration(
+              typed,
+              declared,
+              surface.signature,
+              join(out, "declared.ts"),
+            );
+            against = checked.error;
+            widened = checked.widened ?? 0;
+          }
+          const bodyAny = anyInBody(typed) + widened;
+          // The declared parameters, for the generator: of the one signature, or of each overload;
+          // and the declared return, so a function it returns is called too.
+          const paramsOf = (ps) =>
+            ps.map((q) => ({ type: q.shape ?? q.type, optional: q.optional, rest: q.rest }));
+          const params =
+            surface.signature === undefined
+              ? undefined
+              : JSON.stringify(
+                  surface.signature.overloads === undefined
+                    ? {
+                        params: paramsOf(surface.signature.params),
+                        returns: surface.signature.returnsShape ?? surface.signature.returns,
+                      }
+                    : {
+                        overloads: surface.signature.overloads.map((o) => paramsOf(o.params)),
+                        overloadReturns: surface.signature.overloads.map(
+                          (o) => o.returnsShape ?? o.returns,
+                        ),
+                      },
+                );
+          const agrees = differential(file, declared, join(out, "a", "closure.ts"), params);
+          return { file, surface, against, bodyAny, params, agrees };
+        };
+        let at;
+        for (const f of buildFiles.get(rootId) ?? [join(root, id.slice(name.length + 1))]) {
+          at = measureAt(f);
+          if (at.agrees.loadable !== false) break;
         }
-        const bodyAny = anyInBody(typed) + widened;
-        // The declared parameters, for the generator: of the one signature, or of each overload;
-        // and the declared return, so a function it returns is called too.
-        const paramsOf = (ps) =>
-          ps.map((q) => ({ type: q.shape ?? q.type, optional: q.optional, rest: q.rest }));
-        const params =
-          surface.signature === undefined
-            ? undefined
-            : JSON.stringify(
-                surface.signature.overloads === undefined
-                  ? {
-                      params: paramsOf(surface.signature.params),
-                      returns: surface.signature.returnsShape ?? surface.signature.returns,
-                    }
-                  : {
-                      overloads: surface.signature.overloads.map((o) => paramsOf(o.params)),
-                      overloadReturns: surface.signature.overloads.map(
-                        (o) => o.returnsShape ?? o.returns,
-                      ),
-                    },
-              );
-        const agrees = differential(file, declared, join(out, "a", "closure.ts"), params);
+        const { file, surface, against, bodyAny, params, agrees } = at;
         const measured = {
           root: rootId,
           source: surface.source,
