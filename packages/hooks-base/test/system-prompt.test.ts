@@ -82,7 +82,9 @@ describe("D4 revision 9: the rules cut to routing (#2347)", () => {
     expect(live).toMatch(/call\s+`yakcc_lookup` once/);
     expect(live).toMatch(/two example calls taken from the task/);
     expect(live).toMatch(/`reuse` → fetch it/);
-    expect(live).toMatch(/`none` → write it,\s+starting with\s+`\/\/ yakcc: NONE <the reason>`/);
+    // Revision 11 (#2346): a none writes no comment into the code.
+    expect(live).toMatch(/`none` → write it, with no comment about yakcc\s+in the code\./);
+    expect(live).not.toMatch(/yakcc: NONE/);
     expect(live).toMatch(/Do not search again with a broader query/);
   });
 
@@ -227,9 +229,10 @@ describe("compose-by-reference reference-emit path (WI-1048)", () => {
 // ---------------------------------------------------------------------------
 
 describe("structural invariants", () => {
-  it("begins with the D4 authority comment and names revisions 10 back to 3", () => {
+  it("begins with the D4 authority comment and names revisions 11 back to 3", () => {
     expect(promptText.startsWith("<!--\n# Authority: DEC-V3-DISCOVERY-D4-001")).toBe(true);
-    expect(promptText).toMatch(/^# Revision: 10 \(#2347, steward 12-22 14:35 and 15:35\)/m);
+    expect(promptText).toMatch(/^# Revision: 11 \(#2346, steward 12-24 10:40\)/m);
+    expect(promptText).toMatch(/Revision 10 \(#2347, steward 12-22 14:35 and 15:35\)/);
     expect(promptText).toMatch(/Revision 9 \(#2347\)/);
     for (const r of [
       /Revision 8 \(#1854 H4\)/,

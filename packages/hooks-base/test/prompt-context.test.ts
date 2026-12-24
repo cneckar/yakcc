@@ -34,7 +34,9 @@ describe("contextForPrompt (#1705)", () => {
     expect(text).toContain(
       'fetch: yakcc_get_module({ id: "pkg/m.js#f1@1", into: "<your file>", append: "<your code>" })',
     );
-    expect(text).toContain("// yakcc: NONE <the reason>");
+    // Revision 11 (#2346, steward 12-24 10:40): a none writes no comment into the code.
+    expect(text).toContain("If it decides none, write the code.");
+    expect(text).not.toContain("yakcc: NONE");
     expect(text).not.toContain("yakcc: skip");
     expect(text).not.toContain("f4");
     expect(text).toMatch(/its fetch line writes the whole module into your file/);
