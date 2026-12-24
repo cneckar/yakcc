@@ -176,6 +176,20 @@ describe("experiment arms (#2034)", () => {
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("pack-first");
   });
 
+  it("gentle-gate's parts B and C are arms of their own, not offered (steward 12-24 04:10)", () => {
+    const d = dir();
+    const on = (arm: string) =>
+      Object.entries(projectArm(d, { YAKCC_ARM: arm }).settings)
+        .filter(([, v]) => v === true)
+        .map(([k]) => k)
+        .sort();
+    expect(on("no-marker")).toEqual(["noMarker"]);
+    expect(on("own-cards-free")).toEqual(["ownCardsFree"]);
+    expect(on("hold-once-lookup")).toEqual(["anyLookupLooks", "holdOnce"]);
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("own-cards-free");
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once-lookup");
+  });
+
   it("an unknown arm is the default, and says so", () => {
     const d = dir();
     writeFileSync(join(d, ".yakccrc.json"), JSON.stringify({ arm: "no-such-arm" }));
