@@ -1,7 +1,7 @@
 # DEC-CONTRACT-SOURCE-NAMES-001: the source's names for a root's values are in its contract
 
-Status: **accepted** by the steward, 2026-12-22 (#2348, 20:35 UTC). The shave half is built: the
-field, its checks, and the shave that fills it. Writing the names at emit is lane:native's.
+Status: **accepted** by the steward, 2026-12-22 (#2348, 20:35 UTC). Built: the field, its checks,
+the shave that fills it, and the TypeScript emit that writes the names.
 
 ## The case
 

@@ -1,6 +1,6 @@
 # DEC-DUC-FORMAT-001: the DUC graph format, as locked
 
-**Status:** Accepted. Locked at format version 3 on 2026-11-27. Reopened for version 4 on 2026-12-05 (#1760) and version 5 on 2026-12-11 (#1953), both below. It can be reopened again if a serious lack is found; reopening is a new format version with a migration, as below.
+**Status:** Accepted. The format is version 7; each version from 4 on is a section below. It can be reopened again if a serious lack is found; reopening is a new format version with a migration, as below.
 **Date:** 2026-11-24 (proposed), 2026-11-27 (locked), 2026-12-05 (version 4), 2026-12-11 (version 5)
 **Issue:** https://github.com/cneckar/yakcc/issues/1292 (the lock); unblocks #1291
 **Parent:** #1275

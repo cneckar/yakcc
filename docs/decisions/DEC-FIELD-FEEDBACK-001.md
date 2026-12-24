@@ -1,6 +1,6 @@
 # DEC-FIELD-FEEDBACK-001: clients report the reuse funnel, in the benchmarks' terms
 
-**Status:** Accepted (the owner's direction of 2026-12-13, #2027). Schema built in #2028; emitters follow.
+**Status:** Accepted (the owner's direction of 2026-12-13, #2027). The schema (#2028) and its emitters (the hooks and the MCP server) are built; the collector does not serve the commons' view yet (#2035).
 **Issues:** #2027 (plan), #2028 to #2035
 **Code:** `packages/contracts/src/field-feedback.ts` (the one registry), its conformance fixture `packages/contracts/src/__fixtures__/field-feedback-conformance.json`
 **Beside:** DEC-TELEMETRY-EXPORT-ENVELOPE-003 (the edit hook's envelope, version 2, still read), DEC-CLI-NETWORK-MODES-001 (what may be sent)
