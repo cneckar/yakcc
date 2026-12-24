@@ -1097,6 +1097,11 @@ const error = (code: string, message: string): MCPContent[] => text({ error: cod
  */
 export function searchFailure(code: string, err: unknown): MCPContent[] {
   for (let e: unknown = err; e instanceof Error; e = e.cause) {
+    if (e.name === "RegistryUnopenableError")
+      return error(
+        "registry_unopenable",
+        `cannot search: the project's registry could not be opened (${e.message}). Nothing was searched, so this says nothing about whether a module fits. Run \`yakcc init\` again: it says what failed.`,
+      );
     if (e.name === "EmbeddingModelUnavailableError")
       return error(
         "embedder_unavailable",
@@ -1199,7 +1204,15 @@ export async function localRoots(): Promise<readonly ServedRoot[]> {
     const { openRegistry, projectRegistryPath, rootCatalogEntry } = await import("@yakcc/registry");
     const path = projectRegistryPath();
     if (!existsSync(path)) return [];
-    const registry = await openRegistry(path);
+    let registry: Awaited<ReturnType<typeof openRegistry>>;
+    try {
+      registry = await openRegistry(path);
+    } catch (err) {
+      // A registry that is there but cannot be opened (a native module that did not install, a
+      // damaged file) is not an empty one (#2346 12-24, steward 10:10): said as an empty catalog,
+      // the session was told there was nothing to look up and wrote the code.
+      throw new RegistryUnopenableError(path, err);
+    }
     try {
       const rows = await registry.listRootNames();
       const licences = await packageLicences(registry);
@@ -1242,8 +1255,23 @@ export async function localRoots(): Promise<readonly ServedRoot[]> {
     } finally {
       await registry.close();
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof RegistryUnopenableError) throw err;
     return [];
+  }
+}
+
+/** The project's registry exists but could not be opened; `message` says why. */
+export class RegistryUnopenableError extends Error {
+  constructor(
+    readonly path: string,
+    cause: unknown,
+  ) {
+    super(
+      ((cause instanceof Error ? cause.message : String(cause)).split("\n")[0] ?? "").slice(0, 300),
+      { cause },
+    );
+    this.name = "RegistryUnopenableError";
   }
 }
 
