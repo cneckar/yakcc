@@ -1499,7 +1499,8 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
         },
       });
       expect(code).toBe(0);
-      expect(ran.sort()).toEqual(
+      // The hooks; the MCP entry runs once more as `registry check` (tested below).
+      expect(ran.filter((c) => !c.endsWith(" registry check")).sort()).toEqual(
         ["hook-end", "hook-intercept", "hook-prompt"].map(
           // The launcher alone: it ran, so the npx fallback was not needed.
           (h) => `node .yakcc/hook.mjs ${h}`,
@@ -1529,6 +1530,54 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
       );
       expect(logger.logLines.join("\n")).not.toContain("Hooks verified");
     });
+  });
+});
+
+describe("init runs the MCP entry it wrote as `registry check` (#2346, steward 12-24 10:10)", () => {
+  const run = async (mcp: (command: string) => { code: number; out: string }) => {
+    const saved = process.env.YAKCC_HOOK_VERIFY;
+    process.env.YAKCC_HOOK_VERIFY = "";
+    try {
+      const ran: string[] = [];
+      const logger = new CollectingLogger();
+      const code = await init(["--target", tmpDir, "--ide", "claude-code", "--no-seed"], logger, {
+        overrideHome: tmpDir,
+        runFederation: noOpMirror,
+        runHook: (command) => {
+          ran.push(command);
+          return command.endsWith(" registry check")
+            ? { ...mcp(command), timedOut: false }
+            : { code: 0, out: "", timedOut: false };
+        },
+      });
+      return { code, ran, logger };
+    } finally {
+      process.env.YAKCC_HOOK_VERIFY = saved ?? "off";
+    }
+  };
+
+  it("says the server opened the registry", async () => {
+    const { code, ran, logger } = await run(() => ({
+      code: 0,
+      out: "registry opened: 0 roots at /x/.yakcc/registry.sqlite\n",
+    }));
+    expect(code).toBe(0);
+    expect(ran).toContain(`npx -y @yakcc/cli@${pkg.version} registry check`);
+    expect(logger.logLines.join("\n")).toContain(
+      `MCP server verified: \`npx -y @yakcc/cli@${pkg.version} registry check\` opened the registry (0 roots at /x/.yakcc/registry.sqlite).`,
+    );
+  });
+
+  it("says what failed when it could not, and init still succeeds", async () => {
+    const { code, logger } = await run(() => ({
+      code: 1,
+      out: "the registry at /x/.yakcc/registry.sqlite could not be opened (Cannot find module 'better-sqlite3')",
+    }));
+    expect(code).toBe(0);
+    const err = logger.errLines.join("\n");
+    expect(err).toContain("warning: the MCP server in .mcp.json could not open the registry:");
+    expect(err).toContain("Cannot find module 'better-sqlite3'");
+    expect(logger.logLines.join("\n")).not.toContain("MCP server verified");
   });
 });
 
