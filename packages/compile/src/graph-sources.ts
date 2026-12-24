@@ -41,12 +41,17 @@ function importDeclarations(source: string): string[] {
 function signatureOf(row: BlockTripletRow): EmitSignature | undefined {
   try {
     const spec = JSON.parse(new TextDecoder().decode(row.specCanonicalBytes)) as {
-      inputs?: { type?: string }[];
+      inputs?: { type?: string; optional?: boolean }[];
       outputs?: { type?: string }[];
     };
     const inputs = (spec.inputs ?? []).map((i) => i.type ?? "unknown");
+    const optional = (spec.inputs ?? []).map((i) => i.optional === true);
     const output = spec.outputs?.[0]?.type;
-    return output !== undefined ? { inputs, output } : { inputs };
+    return {
+      inputs,
+      ...(output !== undefined ? { output } : {}),
+      ...(optional.some((o) => o) ? { optional } : {}),
+    };
   } catch {
     return undefined;
   }

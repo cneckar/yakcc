@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { staticExtract } from "../intent/static-extract.js";
 import type { IntentCard } from "../intent/types.js";
 import { specFromIntent } from "./spec-from-intent.js";
 
@@ -94,5 +95,35 @@ describe("specFromIntent()", () => {
     const card = makeIntentCard();
     // Should not throw.
     expect(() => specFromIntent(card, FAKE_HASH)).not.toThrow();
+  });
+});
+
+describe("specFromIntent(): an input written optional (#1667)", () => {
+  it("records `optional` for `x?: T` only, not for a default or a required one", () => {
+    const source =
+      "export function format(ms: number, long?: boolean, at = 0): string { return long ? `${ms + at} ms` : `${ms}ms`; }";
+    const card = staticExtract(source, {
+      sourceHash: "0".repeat(64),
+      modelVersion: "static",
+      promptVersion: "static",
+      extractedAt: "1970-01-01T00:00:00.000Z",
+    });
+    const spec = specFromIntent(card, "0".repeat(64), source);
+    expect(spec.inputs.map((i) => i.optional)).toEqual([undefined, true, undefined]);
+  });
+});
+
+describe("specFromIntent(): a function bound in parentheses (#1667)", () => {
+  it("takes `var f = (function (input) {…})` as the function, with its parameter", () => {
+    // b2a's `var btoau = (function (input) {…})`, whose contract was `btoau(): void`.
+    const source = "var btoau = (function (input) { return input + '='; });";
+    const card = staticExtract(source, {
+      sourceHash: "0".repeat(64),
+      modelVersion: "static",
+      promptVersion: "static",
+      extractedAt: "1970-01-01T00:00:00.000Z",
+    });
+    const spec = specFromIntent(card, "0".repeat(64), source);
+    expect(spec.inputs.map((i) => i.name)).toEqual(["input"]);
   });
 });

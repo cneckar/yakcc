@@ -803,10 +803,12 @@ function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
   if (bytes === null) return undefined;
   try {
     const spec = JSON.parse(new TextDecoder().decode(bytes)) as {
-      inputs?: { name?: string; type?: string }[];
+      inputs?: { name?: string; type?: string; optional?: boolean }[];
       outputs?: { type?: string }[];
     };
     const inputs = (spec.inputs ?? []).map((i) => i.type ?? "unknown");
+    // The parameters the contract has optional, which the emitter writes `x?: T` (#1667).
+    const optional = (spec.inputs ?? []).map((i) => i.optional === true);
     // The parameters' names, which the TypeScript emitter writes them by (#2348).
     const names = (spec.inputs ?? []).map((i) => i.name);
     const output = spec.outputs?.[0]?.type;
@@ -814,6 +816,7 @@ function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
       inputs,
       ...(output !== undefined ? { output } : {}),
       ...(names.some((n) => n !== undefined) ? { names } : {}),
+      ...(optional.some((o) => o) ? { optional } : {}),
     };
   } catch {
     return undefined;

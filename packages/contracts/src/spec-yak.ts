@@ -206,6 +206,11 @@ export interface SpecYakParameter {
   readonly name: string;
   readonly type: string;
   readonly description?: string | undefined;
+  /**
+   * An input written optional (`x?: T`, #1667): the emit writes it so. Covered by the spec hash,
+   * never the graph's identity, which a `?` does not change.
+   */
+  readonly optional?: true | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -275,6 +280,13 @@ export function validateSpecYak(value: unknown): SpecYak {
     if (!Array.isArray(obj[arrayField])) {
       throw new TypeError(`validateSpecYak: field "${arrayField}" must be an array`);
     }
+  }
+
+  // An input's `optional` (#1667) is written into emitted code as `?`: true or absent.
+  for (const i of obj.inputs as unknown[]) {
+    const q = i as Record<string, unknown> | null;
+    if (q !== null && typeof q === "object" && q.optional !== undefined && q.optional !== true)
+      throw new TypeError(`validateSpecYak: an input's "optional" must be true`);
   }
 
   // Validate name is a non-empty string.

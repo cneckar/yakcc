@@ -157,7 +157,10 @@ function isExported(node: FunctionDeclaration | VariableStatement): boolean {
 function getFirstInitializer(stmt: VariableStatement): Node | undefined {
   const declarations = stmt.getDeclarationList().getDeclarations();
   if (declarations.length === 0) return undefined;
-  return declarations[0]?.getInitializer();
+  // Without parentheses: b2a's `var btoau = (function (input) {…})` binds the function (#1667).
+  let init = declarations[0]?.getInitializer();
+  while (init !== undefined && Node.isParenthesizedExpression(init)) init = init.getExpression();
+  return init;
 }
 
 function getEnclosingVariableStatement(node: Node): VariableStatement | undefined {

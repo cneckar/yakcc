@@ -14,6 +14,8 @@ export interface IntentParam {
   readonly name: string;
   readonly typeHint: string;
   readonly description: string;
+  /** Present when the parameter is written optional (`x?: T`) (#1667). */
+  readonly optional?: true;
 }
 
 /**

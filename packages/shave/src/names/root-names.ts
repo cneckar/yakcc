@@ -88,9 +88,11 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * source has none, its parameter names, and its types where the source has none
  * (declared-types.ts, withDeclaration). 24 (#1667): the module statement that binds a declared
  * root to a function (`const toHex = (num) => …`) is lifted with the declared types too, so a root
- * emitted from its module writes its declared surface (root-graphs.ts, splitStatements).
+ * emitted from its module writes its declared surface (root-graphs.ts, splitStatements). 25 (#1667):
+ * an input written optional (`long?: boolean`, as a declaration types it) is `optional` in the
+ * contract, so the emit writes `long?: boolean`, not a required `long: false | true`.
  */
-export const NAMES_VERSION = 24;
+export const NAMES_VERSION = 25;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
