@@ -1143,6 +1143,7 @@ function emitFunction(
       const param = all.find((v) => producer.get(v)?.kind === "param-source");
       // A parameter with a default is not one of the variable's (the default is its own).
       const members = all.filter((v) => v !== param);
+      if (members.length === 0) continue;
       if (param !== undefined && !defaults.has(param) && !defaultOf.has(param)) {
         const chain: ValueId[] = [];
         let at = param;
@@ -1298,8 +1299,12 @@ function emitFunction(
         );
       });
       const lets = members.filter((v) => carryAt.has(v) || opens.has(v));
-      if (!ok || lets.length + starts.length !== 1 || members.some((v) => find(v) !== root))
+      if (!ok || lets.length + starts.length !== 1 || members.some((v) => find(v) !== root)) {
+        // Not one variable: the first value keeps the name and the rest take the emitter's, as
+        // where the source gives a name once, so a name that repeats never reads worse (#2348).
+        variables.set(members[0] as ValueId, name);
         continue;
+      }
       for (const v of starts) declaredAs.set(v, "let");
       for (const v of members) if (!taken.has(v)) variables.set(v, name);
       for (const v of onto) joinOnto.add(v);

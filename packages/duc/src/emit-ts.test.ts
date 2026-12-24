@@ -403,6 +403,20 @@ describe("the values one function gives one name, written as one variable (#2348
     expect(run(final, [1, { a: 2 }])).toEqual(runSource(source, [1, { a: 2 }]));
   });
 
+  it("gives a parameter its name where a closure reads it before it is reassigned", () => {
+    const source =
+      "function f(data, n) { const g = () => data; data = data + n; return [data, g()]; }";
+    const g = liftAtom(source);
+    const names = everyName(g);
+    const reassigned = Object.entries(names).find(([k, v]) => v === "data" && k !== "$v0");
+    const { final } = emitted(source, {
+      ...(reassigned === undefined ? {} : { [reassigned[0]]: "data" }),
+      $v0: "data",
+    });
+    expect(final).toMatch(/f\(data, /);
+    expect(run(final, [1, 2])).toEqual(runSource(source, [1, 2]));
+  });
+
   it("writes a join onto a start the lift makes a select as the start's let", () => {
     const source =
       "function f(value, s) { let separator = ''; if (s) { separator = ' '; } if (value > 1) { separator = separator + '-'; } return value + separator; }";
@@ -458,12 +472,18 @@ describe("the values one function gives one name, written as one variable (#2348
       expect(run(final, [mag, map])).toBe(runSource(source, [mag, map]));
   });
 
-  it("keeps the emitter's names where the values are two variables, or a function reads one", () => {
-    // Two loops, each its own `i`: two lets of one name.
+  it("keeps the name for the first value only where the values are two variables, or a function reads one", () => {
+    // Two loops, each its own `i`: two lets of one name. The first keeps it (the floor).
     const twice = emitted(
       "function f(a) { let s = 0; for (let i = 0; i < a; i++) { s = s + i; } for (let i = 0; i < a; i++) { s = s * i; } return s; }",
     );
-    expect(twice.code).not.toMatch(/\blet i\b/);
+    expect(twice.code.match(/\blet i\b/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(run(twice.final, [4])).toBe(
+      runSource(
+        "function f(a) { let s = 0; for (let i = 0; i < a; i++) { s = s + i; } for (let i = 0; i < a; i++) { s = s * i; } return s; }",
+        [4],
+      ),
+    );
     // A function made in the loop reads the carried value.
     const read = emitted(
       "function f(xs) { let t = 0; const fs = []; for (const x of xs) { fs.push(() => t); if (x) { t = t + x; } } return fs; }",
