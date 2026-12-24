@@ -967,9 +967,7 @@ function withoutRuntimeImports(imports: readonly string[], bodies: string[]): st
     return f.toString();
   });
   if (defined.length > 0)
-    bodies.unshift(
-      ["// The DUC runtime's primitives this closure uses (#1276).", ...defined].join("\n\n"),
-    );
+    bodies.unshift(["// The DUC runtime's primitives this closure uses.", ...defined].join("\n\n"));
   return kept;
 }
 
@@ -1763,7 +1761,7 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, f
   if (placed.length > 0)
     bodies.unshift(
       [
-        "// The modules of their own, each run as a block where it first runs (#2124).",
+        "// The modules of their own, each run as a block where it first runs.",
         ...placed.map((m) => `const ${m}: { exports: any; b: any } = { exports: {}, b: {} };`),
         ...runners,
       ].join("\n"),

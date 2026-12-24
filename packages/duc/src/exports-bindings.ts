@@ -13,7 +13,10 @@
  * - Every use of its `exports` is a read or a write of a constant key (`.k`, `.k=`), or TypeScript's
  *   `Object.defineProperty(exports, "__esModule", { value: true })` header, which is dropped when
  *   nothing reads `__esModule`. Nothing passes it, returns it, enumerates it, reads it whole,
- *   captures it in a function or a loop, or reads `module` or the module's own `this`.
+ *   captures it in a function or a loop, or reads `module` or the module's own `this`, but for
+ *   `module.exports = v` (an esbuild bundle's `module.exports = __toCommonJS(..)`) in a module no
+ *   module of the closure requires: the closure reads a module's names through its bindings, never
+ *   its object, so only a requirer would get `v`. There the write goes and `v` is still made.
  * - A member called as a method (`exports.f(x)`, `x_1.f(x)`) is one whose every written value is a
  *   function that reads no `this`; calling it as a method or as a plain function is the same.
  * - A requirer binds the module's object only as `const x = require("<it>")`, never writes `x`, and
@@ -308,6 +311,8 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
 
   // Each module's uses of its own `exports`.
   const facts = new Map<string, ModuleFacts>();
+  // The modules that replace `module.exports`: the write goes where no module requires them.
+  const replaces = new Set<string>();
   for (const a of modules) {
     const parts = a.parts as readonly ModulePart[];
     const helpers = new Map<string, number>();
@@ -315,8 +320,15 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
       for (const name of ["module", "exports"])
         if (readsFreeInside(p.graph, name))
           throw new ExportsBindingsRefusal(a.name, `captures \`${name}\` in a function`);
-      if (freeValues(p.graph, "module").size > 0)
-        throw new ExportsBindingsRefusal(a.name, "reads `module`");
+      // `module.exports = v` (an esbuild bundle's `module.exports = __toCommonJS(..)`): replaces
+      // the object a requirer gets, and nothing else; anything else it does with `module` refuses.
+      const moduleValues = freeValues(p.graph, "module");
+      if (moduleValues.size > 0) {
+        const uses = usesIn(p.graph, moduleValues, a.name);
+        if (uses.some((u) => u.kind !== "write" || u.key !== "exports"))
+          throw new ExportsBindingsRefusal(a.name, "reads `module`");
+        replaces.add(a.name);
+      }
       if (p.kind === "statement" && p.graph.nodes.some((n) => n.label === "this")) {
         // TypeScript's helper, by its graph: it reads `this.<helper>` as TypeScript writes it.
         const helper = helperOf(p, a.name);
@@ -413,6 +425,16 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
         t.through.push({ requirer: b.requirer, part: i, uses });
       });
     }
+
+  // A module that replaces `module.exports` is required by none: only a requirer would get the
+  // object it writes (the closure reads a module's names through its bindings, never its object).
+  for (const name of replaces)
+    for (const r of modules)
+      if (Object.values((r.module as NonNullable<ClosureAtom["module"]>).requires).includes(name))
+        throw new ExportsBindingsRefusal(
+          name,
+          `replaces \`module.exports\`, which ${r.name} requires`,
+        );
 
   // A helper that returns a module's object is read only as `<helper>(require(..))`, bound.
   for (const [name, f] of facts) {
@@ -537,6 +559,9 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
           return write && aliased.has(`${a.name}\u0000${k}`) ? undefined : n;
         };
         for (const v of freeValues(g, "exports")) objects.set(v, own);
+        // `module.exports = v` in a module nothing requires: the write goes, `v` is still made.
+        if (replaces.has(a.name))
+          for (const v of freeValues(g, "module")) objects.set(v, () => undefined);
         for (const t of facts.values())
           for (const b of t.bound)
             if (b.requirer === a.name && b.part !== i) {

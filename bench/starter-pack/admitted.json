@@ -1791,7 +1791,7 @@
       "licence": "MIT",
       "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
       "lock": {
-        "sha256": "90171e69df861fa0fe5c8a1ba8a88919719be0f18ed4ed9798e160375aca6796",
+        "sha256": "925c04c15e19730f815c912a7bb606a3d340747de7cffec1ea7b2922dfd456ee",
         "roots": [
           {
             "root": "magic-bytes.js/dist/index.js#filetypename",
@@ -1884,7 +1884,7 @@
       "licence": "MIT",
       "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
       "lock": {
-        "sha256": "c7d0d1495b389b1ce03ba67a7c07910e8f3c6b682554cbd4df7609ca12f856a0",
+        "sha256": "0341a5e46da0fdfa2bd0dfd817ab52cfc1cdd3c08ed2e1ece4e8350caf7d0b05",
         "roots": [
           {
             "root": "magic-bytes.js/dist/model/tree.js#createComplexNode",
@@ -2766,7 +2766,7 @@
       "licence": "MIT",
       "integrity": "sha512-IHYzKceMJ4JFiLS/inmU6G1H7vok2Cf2kEOY+xzt17m2iVQu9yDn4kp+4JSIKJniXsEOW+rzVoLfDMFMMuluWg==",
       "lock": {
-        "sha256": "455f2cac34f839905dcb4794f088d90b86dd77de5d4e278ce2e3b2bcb2502505",
+        "sha256": "4923c93a798381aa5d6eaa6c82d8c0fcc4760a19054cc6a71a26744f2a1ab35a",
         "roots": [
           {
             "root": "@rotorsoft/act-patch/dist/index.cjs#patch",

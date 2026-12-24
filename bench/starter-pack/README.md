@@ -1236,6 +1236,25 @@ to, written with the source's names so that its values keep them. The
 strict pass also learned TS2774 (a function tested as a condition: `Object.create ? f : g`), which
 `ip-address`'s helper needs.
 
+**`module.exports = v` and the comments' issue numbers (12-24).** R now lets a module write
+`module.exports = v` when no module of the closure requires it: the write goes and `v` is still
+computed (DEC-EMIT-EXPORTS-AS-BINDINGS-001). `@rotorsoft/act-patch`'s esbuild bundle ends that way,
+so its `patch` is flat. The emitter's two section comments no longer carry issue numbers. Three
+locks move (act-patch's, and `magic-bytes.js`' two for the comment), re-recorded in the same change;
+no root was added or dropped.
+
+| Bar | Helpers | `module.exports` | Bar |
+|---|---:|---:|---:|
+| Files with a module-replay wrapper | 3 | 2 | 0 |
+| Issue numbers in comments | 3 | 0 | 0 |
+| `$` locals | 3,844 of 5,116 | 3,842 of 5,110 | 10% per file |
+| Size: emitted lines, median ratio | 11,176, 2.19 | 11,166, 2.19 | 1.5 |
+
+**The wrappers are still a miss: 2 left**, `magic-bytes.js`' `filetypename` and
+`createComplexNode`. Its `merge` reads `exports.merge` inside the arrow it is; letting that read
+through gives text that lifts to another graph, and the round trip refuses it. Every other bar is
+where it was.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
