@@ -1466,7 +1466,9 @@ function liftedMoves(project: Project, code: string): string {
       const name = d.getNameNode();
       const init = d.getInitializer();
       if (!Node.isIdentifier(name) || !EMITTER_NAME.test(name.getText())) continue;
-      if (init === undefined || d.getTypeNode() !== undefined || constant(init)) continue;
+      // A value of literals alone moves too: where the lifter folds it (`false && x`), the lift
+      // check refuses the move.
+      if (init === undefined || d.getTypeNode() !== undefined) continue;
       if (isFunctionValue(init) || init.getFirstDescendant((n) => isFunctionNode(n)) !== undefined)
         continue;
       if (

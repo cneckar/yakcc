@@ -467,6 +467,19 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
       /const \$[a-z0-9_]+ = \$v\d+\.value !== null;\n\s*const \$[a-z0-9_]+ = \$[a-z0-9_]+\.map\(/,
     );
   });
+  it("writes a literal read once where it is read, where the lift says it may (@allex/crc32, slugify)", () => {
+    const source =
+      "function f(t, a) { const s = t.replace(/\\r\\n/g, 'n'); if (a < 0) return 0; return [s, (a ^ -1) >>> 0]; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/const \$v\d+ = (\/|-1;)/);
+    expect(code).toContain(".replace(/\\r\\n/g, ");
+    for (const args of [
+      ["a\r\nb", 5],
+      ["x", -1],
+      ["", Number.NaN],
+    ] as const)
+      expect(run(code, args)).toEqual(runSource(source, args));
+  });
   it("keeps a join's copy where a function made after reads it", () => {
     const source =
       "function f(a) { let r = 0; if (a > 1) { r = a; } const g = () => r; r = 5; return g(); }";
