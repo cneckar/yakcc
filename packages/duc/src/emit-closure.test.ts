@@ -575,6 +575,47 @@ describe("emitClosure ts: a statement binding a function is written as that bind
   });
 });
 
+describe("emitClosure ts: a bound function's parameter with a default keeps it, typed (#1667)", () => {
+  // The shave lifts the statement with the package's declared types (DEC-SHAVE-DECLARED-TYPES-001):
+  // `(s: string, n: number = 4)`, which the emit writes back with the contract's types.
+  it("writes `n: number = 4` and lifts to the statement's graph", async () => {
+    const typed = "void 0;\nconst pad = (s: string, n: number = 4): string => s.padStart(n, '.');";
+    const parts = [
+      {
+        kind: "statement" as const,
+        declares: ["pad"],
+        graph: liftAtom(`${typed}\nexport { pad };`),
+      },
+    ];
+    const closure: GraphClosure = {
+      atoms: [
+        {
+          name: "module_000000000003",
+          graph: parts[0].graph,
+          module: { id: "pkg@1.0.0/pad.js", requires: {} },
+          parts,
+        },
+        {
+          name: "pad",
+          graph: liftAtom("const pad = (s: string, n: number = 4): string => s.padStart(n, '.');"),
+          signature: { inputs: ["string", "number"], output: "string", names: ["text", "width"] },
+          binding: { module: "module_000000000003", name: "pad" },
+        },
+      ],
+      exports: ["pad"],
+    };
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    expect(text).not.toContain('["pad"]');
+    expect(text).toMatch(/^const pad = \(text: string, width: number = 4\): string => \{$/m);
+    const file = join(work, "bound-default.ts");
+    writeFileSync(file, text);
+    const m = (await import(pathToFileURL(file).href)) as {
+      pad: (s: string, n?: number) => string;
+    };
+    expect([m.pad("ab"), m.pad("ab", 3)]).toEqual(["..ab", ".ab"]);
+  });
+});
+
 describe("a module that only makes its own values runs as the file loads (#2348)", () => {
   // pretty-bytes's constants, read only by its function: run where the file starts instead of at
   // the function's first read, nothing can tell, so the file is written flat.

@@ -1175,15 +1175,20 @@ function signed(
   let body = fn.body.getText(sf);
   const params: string[] = [];
   for (const [i, p] of fn.parameters.entries()) {
-    if (!ts.isIdentifier(p.name) || p.initializer !== undefined || p.dotDotDotToken !== undefined)
-      return text;
+    if (!ts.isIdentifier(p.name) || p.dotDotDotToken !== undefined) return text;
     const own = p.name.text;
     const name = signature.names?.[i];
     const renamed =
       name !== undefined && name !== own && bindable(name) && !word(name).test(text) ? name : own;
     if (renamed !== own) body = body.replace(word(own), renamed);
     const t = signature.inputs[i] as string;
-    params.push(`${renamed}: ${declaredTypeScript(t)}`);
+    // A parameter with a default keeps it, typed as declared (`offset: number = 0`), as the shave
+    // gave the source its declared types (#1667). The default reads no other parameter: a renamed
+    // one would not be renamed in it.
+    const given = p.initializer?.getText(sf);
+    if (given !== undefined && fn.parameters.some((q) => word(q.name.getText(sf)).test(given)))
+      return text;
+    params.push(`${renamed}: ${declaredTypeScript(t)}${given !== undefined ? ` = ${given}` : ""}`);
   }
   const result = signature.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
   return ts.isArrowFunction(fn)
