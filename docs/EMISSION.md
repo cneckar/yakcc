@@ -18,7 +18,8 @@ A backend (a **lowering**) takes an atom's graph and writes it in the target's t
 - A closure is its own nested graph and becomes its own function.
 - Order of effects is already in the graph (the heap token), so the backend does not decide it.
 
-Because of the second rule, results agree across targets bit for bit, not just approximately.
+Because of the second rule, results agree bit for bit across the TypeScript, native, WasmGC and
+JVM targets, not just approximately.
 
 ## Targets
 
@@ -33,7 +34,7 @@ All in `@yakcc/duc`.
 | **Native executable** | `buildProgram(entry, out, { target, noLibc })` | Executable | Runs directly | Programs match Node's output; see below. |
 | **WasmGC** | `emitWasmGc`, `instantiateWasmGc` | `.wasm` using the GC proposal | V8 (Node), any WasmGC engine | The chosen WebAssembly path. Compared exactly with the TypeScript reference. |
 | **Wasm, typed** | `emitWasm`, `instantiateWasm` | `.wasm` | Any engine | Numbers only; the binary is written directly. |
-| **Wasm, linear memory** | `emitWasmBoxed` | `.wasm` (wasm32-wasi) | `clang`, `wasm-ld`, a WASI sysroot | Transitional; to be removed once WasmGC passes the same tests. |
+| **Wasm, linear memory** | `emitWasmBoxed` | `.wasm` (wasm32-wasi) | `clang`, `wasm-ld`, a WASI sysroot | Transitional; WasmGC is the chosen path ([DEC-DUC-WASM-MEMORY-001](decisions/DEC-DUC-WASM-MEMORY-001.md)). |
 | **JVM** | `emitJvm`, `runJvm` | `.class` files (version 49) | Any JVM | Class files written directly. Compared exactly with the reference. |
 | **Python** | `emitPython` | Source | CPython | Prototype. |
 | **Go** | `emitGo` | Source | `go` | Prototype. |
@@ -44,9 +45,8 @@ Decided against: CIL and Python bytecode
 target.
 
 The Python, Go and Rust lowerings keep JavaScript's semantics for dynamic values through small
-preludes. On a pinned corpus sample they currently give 145 identical results, 49 that disagree
-and 25 refused; `emitJvm`, `emitPython`, `emitGo` and `emitRust` are not yet exported from the
-package index.
+preludes; they do not all agree with the reference yet. `emitJvm`, `emitPython`, `emitGo` and
+`emitRust` are exported from the package index; `runJvm` and `emitWasmBoxed` are not.
 
 ### Native targets
 
@@ -80,30 +80,30 @@ arguments and `process.exitCode` the exit status (1 for an uncaught exception).
 |---|---|
 | `--target <name\|triple>` | Cross-compile. Cross targets link with `lld`, statically. |
 | `-o <path>` | Output path (default: the entry's base name) |
-| `--libc` | Link the C library and clang's compile of `runtime/yk.c` (the default before #2153, and the only build on macOS and Windows) |
+| `--libc` | Link the C library. On x86-64, AArch64 and RISC-V Linux the runtime is its stored atoms raised with glibc's headers; on ARMv7, clang's compile of `runtime/yk.c` |
 | `--no-libc` | Linux targets: link no C library; the runtime uses system calls alone, and is shaved (below). The default on Linux |
 | `--root <dir>` | The directory module ids are relative to (default: current directory) |
 
-Needs `llc` and `clang` on the `PATH`; `opt` is used when present. LLVM's optimizations are run
+Executables are built for the four Linux targets; a macOS or Windows target is refused. Needs
+`llc`, `clang`, `llvm-link`, `llvm-as` and `ld.lld` on the `PATH`; `opt` is used when present. LLVM's optimizations are run
 without fast-math flags, so they change no result.
 
 ### The runtime
 
-A native program today links `packages/duc/runtime/yk.c`: value representation, a conservative
-non-moving mark-sweep collector, strings, objects, regular expressions
+A native program links a runtime: value representation, a conservative non-moving mark-sweep
+collector, strings, objects, regular expressions
 ([DEC-DUC-NATIVE-RUNTIME-001](decisions/DEC-DUC-NATIVE-RUNTIME-001.md),
 [DEC-DUC-NATIVE-GC-001](decisions/DEC-DUC-NATIVE-GC-001.md)).
 
-This hand-written runtime is the main exception to "everything above the leaves is an atom", and
-it is being removed. Its functions are being replaced by atoms shaved from V8, musl and Node's own
-sources (`native-leaves.ts`, `native-system.ts`, `native-statics.ts`, `native-runtime-atoms.ts`),
+Its source, `packages/duc/runtime/yk.c`, is the main exception to "everything above the leaves is
+an atom". It is frozen: its line count is a ceiling that only falls (`runtime-inventory.test.ts`),
+and its functions are replaced by atoms shaved from V8, musl and Node's own sources (`native-leaves.ts`, `native-system.ts`, `native-statics.ts`, `native-runtime-atoms.ts`),
 with [`duc/runtime-inventory-1516.md`](duc/runtime-inventory-1516.md) tracking what remains. With
 `--no-libc`, `yk.c` itself is not compiled by clang, nor read: the build links its stored atoms
 (`yk.c` raised by yakcc's C front end for each Linux target, committed as `atoms/runtime*.ts`),
 which the freestanding lowering compiles (#2153), so no compiler but LLVM's back end is involved;
 `YAKCC_SHAVED_RUNTIME=0` uses clang's compile of `runtime/yk.c` instead. That build is the
-default on every Linux target (#2153 Step B: no test or gate step a user reaches differs without
-the C library; name resolution and locale are measured identical, #2315). With `--libc` on x86-64,
+default on every Linux target (ship-gate steps `build-native`, `build-native-shaved`). With `--libc` on x86-64,
 aarch64 and riscv64 Linux the build links the stored atoms raised with glibc's headers the same
 way, its calls of the C library's variadic functions lowered as their `va_list` forms (#2153). The
 end state is a native program that is atoms over the [system leaves](LEAVES.md#system-3), with
@@ -124,7 +124,7 @@ stays the definition.
 | Lift, emit TypeScript, lift again gives the same identity | The conservation gate, on every atom shaved |
 | Native programs equal Node's output | `emit-llvm-program.test.ts`, `emit-llvm-node.test.ts` |
 | Shaved `Math` equals Node's bit for bit | `emit-llvm-shaved.test.ts`, `operations.test.ts` |
-| WasmGC and JVM equal the TypeScript reference | `bytecode-cases.ts` |
+| WasmGC and JVM equal the TypeScript reference | `emit-wasm-gc.test.ts`, `emit-jvm.test.ts` (cases in `__fixtures__/bytecode-cases.ts`) |
 
 Sources of nondeterminism in the program itself (`Math.random`, `Date.now`) are labeled in the
 [base set](LEAVES.md#the-platform-base-set) and reported by `nondeterministicObservations`.
@@ -134,8 +134,6 @@ The largest end-to-end checks: `typescript.js` built natively produces output by
 SQLite.
 
 ## Emitting from a root
-
-What works today:
 
 - **One atom.** Every emitter takes one graph and emits it alone. Operation references are pulled
   in on demand (`atomFunction` in the native backend, `StackProgram.atom()` in the WasmGC and JVM
@@ -149,7 +147,7 @@ What works today:
 - **A registry root and its closure, to any backend.** `yakcc emit <root>… --target <t>` (#1651):
 
   ```
-  yakcc emit <root> --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--emit obj] [--improved] [--slice-members] [--strict]
+  yakcc emit <root>… --target ts|llvm|native|wasm-gc|jvm|python|go|rust [-o <dir>] [--registry <p>] [--emit obj] [--native-target <t>] [--export <name>]… [--signature <name>=<in>,<in>:<out>]… [--improved] [--slice-members] [--strict]
   ```
 
   With `--slice-members`, a class keeps only the members whose names the closure's reached code reads
@@ -194,7 +192,7 @@ What works today:
   `require` binds) link to its own module's atom (DEC-SHAVE-MODULE-ATOMS-001), and so do the file's
   atoms' (#1657). A UMD build (one call of a wrapper that, under CommonJS, sets
   `module.exports = factory()`, rollup's that calls `factory(exports)`, or babel's that calls
-  `factory(exports, module)`) is stored, and since `NAMES_VERSION` 10 its roots named, as the
+  `factory(exports, module)`) is stored, and its roots named, as the
   module CommonJS runs: the factory's statements, a final `return x` as `module.exports = x`, and
   the factory's parameters bound to `exports` and `module`, the wrapper blanked
   so each offset is the file's. The factory is the wrapper's one function argument (the others the
@@ -294,7 +292,7 @@ What works today:
   `_interopRequireDefault` on a module whose exports can have no accessor, `new Set` and
   `Object.keys` on literals, and `var o = exports.o = <pure>`, the four rules a held-out census
   kept. On 20 npm packages B10 does not use, they make 88 of 778 required modules droppable, against
-  53 without (`bench/load-purity-census`, #2128). Two more units were tested the same way and not added: a class extending an error constructor, and `Object.prototype.<method>` read whole (`bench/load-purity-builtin`, 2026-12-23; the first fired in 2 of 20 packages, but neither package's emit check could run). The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
+  53 without (`bench/load-purity-census`, #2128). The module is one atom of the statements it keeps, in its order (`parts`): TypeScript
   writes them in its loader, a function statement as its declaration; native gives them to the
   module as a program's statements. A name a kept statement reads that no statement of the module
   binds is a hole, and two kept statements binding one name are refused. A root that a split module's statement binds (`let nanoid = (…) => …`) is read from its module, since its function may read and assign the other statements' bindings (nanoid's `fillPool` assigning `pool`, #2128). One statement can be several modules' (bcryptjs's `var bcrypt = {}` is in three of its files, one atom): an atom reading it reads the one in its own module by the root catalog (a specialized root's module is its general root's, #2022), else in a module the closure has, and an ambiguous one is refused. An atom outside the module reading a name a `require` binds there reads what the required module gives (its member keys, or all of it), as a statement of the module would. A root that is a module's anonymous export (`module.exports = function …`) is exported under the catalog's name as the module's exports, and a link to one reads them. Native as a module with its own
@@ -321,7 +319,8 @@ What works today:
   record says. An import is read once its module has run, which is exact because the shave leaves an
   import of a binding that changes after that out. The record's `requests` lists every module the
   module requests, side-effect imports (`import "./x.js"`) and re-exports included, in the order
-  they run. Refused, not guessed: an import cycle; in a record without `requests` (one the shave
+  they run. A TypeScript module's import that its compiler drops (`import type`, or one no value
+  reads) is in neither, and does not run; the record's `importElision` says which and on what basis. Refused, not guessed: an import cycle; in a record without `requests` (one the shave
   could not resolve every request of, or made before it listed them), a module that imports and
   re-exports from different modules, or re-exports by name and by `export *` from different modules
   (such a record does not keep how those interleave); a named import two `export *` modules give
@@ -337,7 +336,8 @@ What works today:
   so): each key read becomes a binding, its own name or the module's name it is written from,
   declared without a value where the module starts; TypeScript's `__esModule` header goes where
   nothing reads it; a member called as a method must be a function reading no `this`; a requires
-  cycle refuses. TypeScript's module helpers are exceptions recognised by graph identity, never by
+  cycle refuses. A module that no module of the closure requires may write `module.exports = v` (an esbuild
+  bundle's `__toCommonJS`): the write goes and `v` is still made; any other use of `module` refuses. TypeScript's module helpers are exceptions recognised by graph identity, never by
   name (`packages/duc/src/typescript-helpers.ts`, the steward's ruling of 15:40 UTC 12-23): a
   helper's statement may read `this.<helper>` as TypeScript writes it, where nothing writes that
   key, and is written as its value alone; `const x = __importDefault(require(..))` and
@@ -354,7 +354,7 @@ What works today:
   and `new RegExp` of literal strings that compile; such a module runs where the file starts, since
   nothing can tell it ran earlier), holds a name in a cell (one a
   function writes after it is exported), or declares a name another module or atom of the file
-  declares or reads free. The flat text lifts to the same graph. A root its module declares is written with its contract's parameter names and types, as it is when emitted on its own (#2348); names do not feed the graph. The source's names for its other values, its inner functions' parameters and locals included, are written where the closure gives them (`names` on an atom or a module's statement, its contract's `names`, keyed by the emitter's own names): each only where it is a plain identifier, not reserved, no name the function reads free, the file declares or a function is named, not another value's in the same function, and not another value's in a function around it that the inner function (or one inside that) reads, since a function reads another's value only by a capture, which is written by the enclosing variable's name; elsewhere the emitter's `$` name is kept. A capture's own name in the contract is the variable's and names nothing of its own; a parameter the signature does not name (a module statement's function, which has no signature of its own) is written by its value's name (#2348). A parameter's default that is a literal, `{}` or an array of literals, and that nothing but the parameter's own select reads, is written as the parameter's (`options = {}`), and the select as the parameter; a default that must run only when the argument is undefined (a call) is written as the select, `= undefined` on the parameter (#2348). A function (not an arrow) that does not read itself, whose name another value or a parameter there holds, names itself, `const $v3 = function path(..)`, and the contract's names do not keep its name from that value (its own value is the binding it names, and a name the file declares is still written by the declaration): path-to-regexp's `compile(path)` returns `function path(..)`, and its parameter keeps `path` (#2348). A function that ends `let r = A; if (c) {} else { …; r = B; } return r;`, with `A` a literal or a name nothing assigns, is written `if (c) { return A; } …; return B;`, and one that returns no value and ends `if (c) {} else { … }` is written `if (c) { return; } …`: the `if (!c)` an empty arm stands for is another graph, an early return is the same one (#2348). Any other branch whose then-arm is empty, `if (c) {} else { … }`, is written on `!c` with the arms swapped, `if (!c) { … }` (`!(c)` for an expression that is not a name, member, call or negation), never as the inverse comparison: rewrite N ([DEC-EMIT-NEGATED-BRANCH-001](decisions/DEC-EMIT-NEGATED-BRANCH-001.md)), whose round trip is lift(emitted) with N undone (`undoNegatedBranches`) = the stored graph, checked for each function and the whole text; a branch where it does not hold is written the old way. So is an arm that throws: `let r = A; if (c) { …; throw e; } else { …; r = B; } return r;` is written `if (c) { …; throw e; } …; return B;`. A loop body that ends with an if whose arm is empty is written with a jump: `if (c) continue;` where each name the pass carries keeps its value on that path (a join that starts from it, set last in the other arm, or a value from before the if, written ahead of the jump), and `if (c) break;` where the lifter carried the break as a flag (`while (!d)`, `const d2 = c ? true : d;`, `d = d2;`), the header then `for (;;)`, or `while (x)` for `while (!d && x)`. A statement after the if that reads nothing the arm makes is written ahead of the jump only where the function lifts again to the same graph: whether the lifter orders it against the arm's operations depends on what it knows of their types (#2348). A contract's type is written as its text writes it, with its optional members, `readonly` and literal types; a name the file does not declare, `{}`, `any` and a `typeof` or import type are written `unknown`, the contract's `integer` and `float` `number`, and a parameter with a default admits `undefined`. A statement that binds a name to a function (`let X; { X = ({ "X": (a) => … })["X"]; }`) is written as that binding, `const X = (a) => …;` (`let` where another statement writes it), with the root's names and types where it is one; the rewrite is kept only where it lifts to the graph the statement as emitted does. `new RegExp` of literal strings that compile to the same source is written as a regular expression literal, also where a loop or a function inside reads `RegExp` from the function around it (#2348). A call with no `this`, `(0, m.f)(x)`, is written `m.f` bound to a const and called through it where the const is called once and nothing else reads it (the lift marks such a call so, and the text lifts to the same graph); read any other way, it keeps `(0, …)` (#2348). A lifted `try` is written there as a `try`
+  declares or reads free. The flat text lifts to the same graph. A root its module declares is written with its contract's parameter names and types, as it is when emitted on its own (#2348), a parameter the contract has optional and with no default as `x?: T`; names do not feed the graph. The source's names for its other values, its inner functions' parameters and locals included, are written where the closure gives them (`names` on an atom or a module's statement, its contract's `names`, keyed by the emitter's own names): each only where it is a plain identifier, not reserved, no name the function reads free, the file declares or a function is named, not another value's in the same function, and not another value's in a function around it that the inner function (or one inside that) reads, since a function reads another's value only by a capture, which is written by the enclosing variable's name; elsewhere the emitter's `$` name is kept. A capture's own name in the contract is the variable's and names nothing of its own; a parameter the signature does not name (a module statement's function, which has no signature of its own) is written by its value's name (#2348). A parameter's default that is a literal, `{}` or an array of literals, and that nothing but the parameter's own select reads, is written as the parameter's (`options = {}`), and the select as the parameter; a default that must run only when the argument is undefined (a call) is written as the select, `= undefined` on the parameter (#2348). A function (not an arrow) that does not read itself, whose name another value or a parameter there holds, names itself, `const $v3 = function path(..)`, and the contract's names do not keep its name from that value (its own value is the binding it names, and a name the file declares is still written by the declaration): path-to-regexp's `compile(path)` returns `function path(..)`, and its parameter keeps `path` (#2348). A function that ends `let r = A; if (c) {} else { …; r = B; } return r;`, with `A` a literal or a name nothing assigns, is written `if (c) { return A; } …; return B;`, and one that returns no value and ends `if (c) {} else { … }` is written `if (c) { return; } …`: the `if (!c)` an empty arm stands for is another graph, an early return is the same one (#2348). Any other branch whose then-arm is empty, `if (c) {} else { … }`, is written on `!c` with the arms swapped, `if (!c) { … }` (`!(c)` for an expression that is not a name, member, call or negation), never as the inverse comparison: rewrite N ([DEC-EMIT-NEGATED-BRANCH-001](decisions/DEC-EMIT-NEGATED-BRANCH-001.md)), whose round trip is lift(emitted) with N undone (`undoNegatedBranches`) = the stored graph, checked for each function and the whole text; a branch where it does not hold is written the old way. So is an arm that throws: `let r = A; if (c) { …; throw e; } else { …; r = B; } return r;` is written `if (c) { …; throw e; } …; return B;`. A loop body that ends with an if whose arm is empty is written with a jump: `if (c) continue;` where each name the pass carries keeps its value on that path (a join that starts from it, set last in the other arm, or a value from before the if, written ahead of the jump), and `if (c) break;` where the lifter carried the break as a flag (`while (!d)`, `const d2 = c ? true : d;`, `d = d2;`), the header then `for (;;)`, or `while (x)` for `while (!d && x)`. A statement after the if that reads nothing the arm makes is written ahead of the jump only where the function lifts again to the same graph: whether the lifter orders it against the arm's operations depends on what it knows of their types (#2348). A contract's type is written as its text writes it, with its optional members, `readonly` and literal types; a name the file does not declare, `{}`, `any` and a `typeof` or import type are written `unknown`, the contract's `integer` and `float` `number`, and a parameter with a default admits `undefined`. A statement that binds a name to a function (`let X; { X = ({ "X": (a) => … })["X"]; }`) is written as that binding, `const X = (a) => …;` (`let` where another statement writes it), with the root's names and types where it is one; the rewrite is kept only where it lifts to the graph the statement as emitted does. `new RegExp` of literal strings that compile to the same source is written as a regular expression literal, also where a loop or a function inside reads `RegExp` from the function around it (#2348). A call with no `this`, `(0, m.f)(x)`, is written `m.f` bound to a const and called through it where the const is called once and nothing else reads it (the lift marks such a call so, and the text lifts to the same graph); read any other way, it keeps `(0, …)` (#2348). A lifted `try` is written there as a `try`
   statement, not as closures passed to `__yakccTry` (the default `emitTypeScript` keeps the
   round-trip form). A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
@@ -380,22 +380,18 @@ What works today:
   |---|---|
   | `ts` | One module: each atom a function under its name, the roots exported. |
   | `llvm` | The closure as one module's LLVM text, and the symbol that initializes it and returns its exports. |
-  | `native` | One relocatable object: the closure compiled by `llc` and the runtime by clang, linked by `ld -r`. With `--emit obj`, the two objects, for the caller to link. A C caller gets the exports from the symbol and calls them (`yk_call_method`). |
+  | `native` | One relocatable object: the closure compiled by `llc` and the runtime (on x86-64, AArch64 and RISC-V Linux its stored atoms, lowered by LLVM; elsewhere clang's compile of `yk.c`), linked by `ld -r`. With `--emit obj`, the two objects, for the caller to link. A C caller gets the exports from the symbol and calls them (`yk_call_method`). |
   | `python`, `go`, `rust` | The prelude, then each atom under its name (`Atom_<name>` in Go and Rust, with each reference's `Ref_<name>` bound to it). A module's statements are refused for now (#1313). |
   | `wasm-gc`, `jvm` | Each root as one function exporting `f` (`<root>.wasm`, `<root>/*.class`), typed by its contract, with the atoms it reaches declared inside it (as their TypeScript, lifted again: the round trip is exact). A construct outside their base set is refused by name: semver's regular expressions are (#1312). |
 
   A backend is a pure function of its closure: the same roots and target give the same bytes.
 
-## The older compile path
+## The compile path
 
-Before the graph backends, emission worked on implementation text:
-
-| Package | Does | State |
-|---|---|---|
-| `@yakcc/compile` | Assembles TypeScript from the registry (`assemble`), with provenance. Has bridges to the graph layer (`withGraphSources`, `analyzeProgramInfluence`). | In use: `yakcc compile`, `yakcc build`, MCP `yakcc_compile`. |
-
-New emission work goes into the graph backends. The older packages stay until the CLI is moved
-over.
+`@yakcc/compile` assembles a TypeScript module from the registry (`assemble`), with provenance,
+writing each atom from its stored graph where it has one (`withGraphSources`). `yakcc compile`,
+`yakcc build` and MCP `yakcc_compile` use it; `yakcc compile --target` with any target but `ts`
+runs `yakcc emit`.
 
 ## Interfaces
 
@@ -410,4 +406,4 @@ over.
 | Source program to executable | `buildProgram`, `programRecord` | `@yakcc/duc` |
 | Graph to WebAssembly | `emitWasmGc`, `instantiateWasmGc`, `emitWasm`, `instantiateWasm` | `@yakcc/duc` |
 | Registry to TypeScript module | `assemble`, `resolveComposition`, `buildManifest` | `@yakcc/compile` |
-| Command line | `yakcc build --native`, `yakcc compile`, `yakcc build` | `@yakcc/cli` |
+| Command line | `yakcc emit`, `yakcc build --native`, `yakcc compile`, `yakcc build` | `@yakcc/cli` |
