@@ -1184,11 +1184,10 @@ function emitFunction(
           // The rest of the name's values, if any, keep the emitter's names: a `let` of the
           // parameter's name would declare it again.
           continue;
-        } else {
-          // Not one variable: the parameter keeps the name, the others the emitter's.
-          variables.set(param, name);
-          continue;
         }
+        // Not one variable: the parameter keeps the name, the others the emitter's.
+        variables.set(param, name);
+        continue;
       }
       const of = new Set(members);
       const parent = new Map(members.map((v) => [v, v]));
