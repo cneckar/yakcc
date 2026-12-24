@@ -32,7 +32,13 @@
  *   checked with it is the sender's to mend (#2306); refused again, it is refused for good.
  */
 import type { SpecYak } from "@yakcc/contracts";
-import type { Registry } from "@yakcc/registry";
+import type { DucImplementationRow, Registry } from "@yakcc/registry";
+import {
+  type DefinitionModules,
+  definitionModule,
+  moduleClosedBlock,
+  readDefinitionModules,
+} from "./definition-modules.js";
 import { DucClientError, createDucClient, peerCatalog } from "./duc-client.js";
 import { sharedImplementationOf } from "./duc-receive.js";
 import {
@@ -145,50 +151,22 @@ interface Item {
 }
 
 /**
- * A root's or a callee's own graph, which no module record lists as a statement (it is lifted from
- * its typed source, so it is not its statement's graph), names the module it is a top-level
- * definition of, read from the catalog's file for its graph root; a file function, which has no
- * catalog row, names the module whose statement has its graph. That record goes with it:
- * otherwise the commons checks its `exports`, `module`, `require` and imported names as holes
- * (#2306). Each named record is added to `modules` with the definition's key, so it travels in the
- * same batch, and a record sent before goes again only with it.
+ * A root's or a callee's own graph, a file function, or a block that is its module's statement
+ * under another contract, names the module whose names it reads (`definitionModule`, #2306). That
+ * record goes with it: otherwise the commons checks its `exports`, `module`, `require` and imported
+ * names as holes. Each named record is added to `modules` with the definition's key, so it travels
+ * in the same batch, and a record sent before goes again only with it.
  */
-async function nameDefinitionModules(
-  registry: Registry,
+function nameDefinitionModules(
+  dm: DefinitionModules,
   items: Map<string, Item>,
   modules: { root: string; record: ModuleRecord; keys: string[]; sent?: true }[],
-): Promise<void> {
-  if (items.size === 0) return;
-  const records = new Map<string, { root: string; record: ModuleRecord }>();
-  const statements = new Set<string>();
-  // A statement's graph, by identity, to its module: a file function (DEC-SHAVE-FILE-FUNCTIONS-001)
-  // is its statement's graph under another contract, and has no catalog row.
-  const moduleOfIdentity = new Map<string, string>();
-  for (const row of await registry.listDucModules()) {
-    const record = JSON.parse(row.record) as ModuleRecord;
-    for (const st of record.statements) statements.add(`${st.specHash}|${st.identity}`);
-    // A raised unit's record is not a JavaScript module (DEC-DUC-C-UNIT-RECORD-001).
-    if (record.kind === "c-unit") continue;
-    records.set(record.id, { root: row.moduleRoot, record });
-    for (const st of record.statements)
-      if (!moduleOfIdentity.has(st.identity)) moduleOfIdentity.set(st.identity, record.id);
-  }
-  const filesOf = new Map<string, string[]>();
-  for (const n of await registry.listRootNames())
-    if (n.graphRoot !== null)
-      filesOf.set(n.graphRoot, [...(filesOf.get(n.graphRoot) ?? []), `${n.pkg}/${n.file}`]);
+): void {
   const byRoot = new Map(modules.map((m) => [m.root, m]));
   for (const [key, item] of items) {
-    const own = `${item.impl.specHash}|${item.impl.identity}`;
-    if (statements.has(own)) continue;
-    const id =
-      (filesOf.get(item.impl.root) ?? []).find((f) => records.has(f)) ??
-      moduleOfIdentity.get(item.impl.identity) ??
-      (item.impl.module !== undefined && records.has(item.impl.module)
-        ? item.impl.module
-        : undefined);
+    const id = definitionModule(dm, item.impl);
     if (id === undefined) continue;
-    const { root, record } = records.get(id) as { root: string; record: ModuleRecord };
+    const { root, record } = dm.records.get(id) as { root: string; record: ModuleRecord };
     items.set(key, { ...item, impl: { ...item.impl, module: id } });
     let m = byRoot.get(root);
     if (m === undefined) {
@@ -196,7 +174,7 @@ async function nameDefinitionModules(
       modules.push(m);
       byRoot.set(root, m);
     }
-    m.keys.push(own);
+    m.keys.push(`${item.impl.specHash}|${item.impl.identity}`);
   }
 }
 
@@ -252,6 +230,8 @@ export async function pushDuc(
   const items = new Map<string, Item>();
   const bySpec = new Map<string, string[]>();
   let notOffered = 0;
+  // Blocks its links do not close, held back as fragments until the module records are read.
+  const heldBack: { row: DucImplementationRow; spec: SpecYak }[] = [];
   // What the commons holds already, when it lists its implementations (#1862): a nightly shave
   // stores every graph anew, and each one sent costs the commons its checks (about 0.2 s).
   const clientOptions = options.fetchImpl !== undefined ? { fetch: options.fetchImpl } : {};
@@ -272,15 +252,12 @@ export async function pushDuc(
     if (row === null || contract === null) continue;
     // What `federation serve` would not offer is not sent: an atom of a shave its links do not
     // close (a fragment of a function body), whose function travels whole (DEC-SERVE-SHAREABLE-001).
+    const spec = JSON.parse(new TextDecoder().decode(contract)) as SpecYak;
     if (!isOffered(row, row.blockMerkleRoot !== undefined && row.blockMerkleRoot !== null)) {
-      await registry.markDucImplementationSubmitted(q.specHash, q.graphRoot, null);
-      notOffered++;
+      heldBack.push({ row, spec });
       continue;
     }
-    const impl = sharedImplementationOf(
-      row,
-      JSON.parse(new TextDecoder().decode(contract)) as SpecYak,
-    );
+    const impl = sharedImplementationOf(row, spec);
     // By contract and root: one graph can be stored twice under a contract with different links.
     const key = `${q.specHash}|${impl.root}`;
     items.set(key, {
@@ -290,6 +267,67 @@ export async function pushDuc(
       links: row.links.map((l) => l.spec),
     });
     bySpec.set(q.specHash, [...(bySpec.get(q.specHash) ?? []), key]);
+  }
+  // A held-back block that is one of its module's statements under another contract, and reads
+  // only names that module provides, is not a fragment: it goes, naming the module (#2306). It goes
+  // only while every contract it links to is one this push sends or the commons can have: a block
+  // linking to a real fragment would wait at the commons for a contract that never comes.
+  const dm =
+    queued.length > 0 || heldBack.length > 0 ? await readDefinitionModules(registry) : undefined;
+  let closed: { row: DucImplementationRow; impl: SharedImplementation }[] = [];
+  for (const { row, spec } of heldBack) {
+    const impl = dm !== undefined ? moduleClosedBlock(dm, row, spec) : undefined;
+    if (impl === undefined) {
+      await registry.markDucImplementationSubmitted(row.specHash, row.graphRoot, null);
+      notOffered++;
+    } else closed.push({ row, impl });
+  }
+  if (closed.length > 0) {
+    const never = new Set(
+      (await registry.listUnsubmittedDucImplementations(PUSH_LIMIT, "never-offered")).map(
+        (r) => `${r.specHash}|${r.graphRoot}`,
+      ),
+    );
+    const heldSpecs = new Set([...commonsHolds].map((k) => k.slice(0, k.indexOf("|"))));
+    const offeredSpecs = (): Set<string> =>
+      new Set([...bySpec.keys(), ...closed.map((c) => c.row.specHash)]);
+    const available = async (specHash: string, offered: Set<string>): Promise<boolean> =>
+      offered.has(specHash) ||
+      heldSpecs.has(specHash) ||
+      (await registry.listDucImplementations(specHash)).some(
+        (root) => !never.has(`${specHash}|${root}`),
+      );
+    for (let changed = true; changed; ) {
+      changed = false;
+      const offered = offeredSpecs();
+      const keep: typeof closed = [];
+      for (const c of closed) {
+        let ok = true;
+        for (const l of c.row.links)
+          if (!(await available(l.spec, offered))) {
+            ok = false;
+            break;
+          }
+        if (ok) keep.push(c);
+        else {
+          await registry.markDucImplementationSubmitted(c.row.specHash, c.row.graphRoot, null);
+          never.add(`${c.row.specHash}|${c.row.graphRoot}`);
+          notOffered++;
+          changed = true;
+        }
+      }
+      closed = keep;
+    }
+  }
+  for (const { row, impl } of closed) {
+    const key = `${row.specHash}|${impl.root}`;
+    items.set(key, {
+      key,
+      impl,
+      bytes: JSON.stringify(serializeDucImplementation(impl)).length,
+      links: row.links.map((l) => l.spec),
+    });
+    bySpec.set(row.specHash, [...(bySpec.get(row.specHash) ?? []), key]);
   }
   // The module records, keyed by the statements they hold. `sent`: a record the commons was sent
   // before, which goes again only with a definition that names it.
@@ -304,7 +342,7 @@ export async function pushDuc(
       keys: record.statements.map((s) => `${s.specHash}|${s.identity}`),
     });
   }
-  await nameDefinitionModules(registry, items, modules);
+  if (dm !== undefined && items.size > 0) nameDefinitionModules(dm, items, modules);
 
   // What is linked to first, each cycle of links together (Tarjan's strongly connected components,
   // which come out in that order); among those free to go, the smallest first (#2306, the steward

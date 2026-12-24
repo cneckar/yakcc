@@ -675,6 +675,22 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
           continue;
         }
       }
+      // A test of a function the library types as always defined (`Object.create ? f : g`,
+      // TS2774), where no declaration is there to type: JavaScript tests the value as it is at run
+      // time, so it is read `as any`.
+      if (d.getCode() === 2774 && node !== undefined) {
+        const parent = node.getParent();
+        const tested =
+          Node.isPropertyAccessExpression(parent) && parent.getNameNode() === node ? parent : node;
+        if (!/ as any\)$/.test(tested.getText())) {
+          edits.push({
+            pos: tested.getStart(),
+            end: tested.getEnd(),
+            text: `(${tested.getText()} as any)`,
+          });
+          continue;
+        }
+      }
       unfixed ??= `TS${d.getCode()} at ${start ?? "?"}: ${ts.flattenDiagnosticMessageText(
         d.getMessageText() as string | ts.DiagnosticMessageChain,
         " ",

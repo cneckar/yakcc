@@ -250,7 +250,7 @@ What works today:
   declares its name. A root that is the same definition in several modules stored as their statements (a package's
   CommonJS and ES builds) is read from the module the root catalog names it in, so what is emitted
   does not depend on what else the catalog holds (#2348). An atom shaved from sloppy-mode source (CommonJS with no `"use strict"`, read as CommonJS runs it, a wrapper unwrapped) that does something whose meaning differs by mode is refused, naming why, since every emit is strict (#2348, the steward's (a) on #1667, ship gate `emit-sloppy-refused`). Mode-sensitive means it does one of these:
-  - writes or deletes a member of a value that may be a primitive or frozen. An object the code itself made does not count: a literal, `new`, a class, `Object.create(…)`, the module's `exports`, a function's own members but `name` and `length`, or the global object's but `undefined`, `NaN` and `Infinity`. A binding to such an object counts only where it is never rebound and never frozen by the module: where the module's source names `freeze`, `seal` or `preventExtensions`, it counts only if its value never leaves the code's own member reads and writes (passed to a function, aliased, stored, thrown or spread, it may be frozen, and the write is refused; returned, alone or inside what is returned, it leaves after the call's own writes, unless a function inside keeps it) (#2348, the steward's 13:45 ruling);
+  - writes or deletes a member of a value that may be a primitive or frozen. An object the code itself made does not count: a literal, `new` of a built-in, a class, `Object.create(null)` or of a literal, `Array(…)`, an array's `fill(…)`, either arm of a `?:` that makes one, the module's `exports`, a function's own members but `name` and `length`, or the global object's but `undefined`, `NaN` and `Infinity`. Except where the member may have a getter and no setter, or be read-only, which sloppy mode ignores as well: a literal's or a class's getter with no setter, a class's `name`, `length` and `prototype`, `Map`'s and `Set`'s `size`, a typed array's `length`, `byteLength`, `byteOffset`, `buffer` and `BYTES_PER_ELEMENT`, a RegExp's flags and `source`. Where such members exist, a computed key counts only when its value is certainly a number (a numeric literal, arithmetic, or a name every start and write of which is one, such as a loop's counter). `new` of anything else may make such a member, so it counts as not made (#2348). A binding to such an object counts only where it is never rebound and never frozen by the module: where the module's source names `freeze`, `seal` or `preventExtensions`, it counts only if its value never leaves the code's own member reads and writes (passed to a function, aliased, stored, thrown or spread, it may be frozen, and the write is refused; returned, alone or inside what is returned, it leaves after the call's own writes, unless a function inside keeps it) (#2348, the steward's 13:45 ruling);
   - reads `this` in a non-arrow function;
   - reads `arguments` and writes a parameter;
   - reads `arguments.callee` or `.caller`;
@@ -337,8 +337,14 @@ What works today:
   so): each key read becomes a binding, its own name or the module's name it is written from,
   declared without a value where the module starts; TypeScript's `__esModule` header goes where
   nothing reads it; a member called as a method must be a function reading no `this`; a requires
-  cycle refuses. Each rewritten part's text lifts to R's graph, or R refuses and the closure is
-  written as before. Where it can, a module is written flat
+  cycle refuses. TypeScript's module helpers are exceptions recognised by graph identity, never by
+  name (`packages/duc/src/typescript-helpers.ts`, the steward's ruling of 15:40 UTC 12-23): a
+  helper's statement may read `this.<helper>` as TypeScript writes it, where nothing writes that
+  key, and is written as its value alone; `const x = __importDefault(require(..))` and
+  `__importStar(..)` become `const x = require(..)` only where the required module, in the closure,
+  sets `__esModule` by its header before its other statements and nothing else writes it;
+  `__importDefault`'s statement then goes, and `__importStar`'s stays. Each rewritten part's text
+  lifts to R's graph, or R refuses and the closure is written as before. Where it can, a module is written flat
   (#2348): its statements are the file's own, where its block would have run, with no module
   object, no `module` or `exports`, and a name it gives out read by that name; an ES module's
   imports are reads by name (`const t3 = triple;`). The blocks are kept, refused-not-guessed, when

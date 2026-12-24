@@ -14,6 +14,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { type ClosureAtom, type GraphClosure, emitClosure } from "./emit-closure.js";
 import { ExportsBindingsRefusal, exportsAsBindings } from "./exports-bindings.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
+import { TYPESCRIPT_HELPERS } from "./typescript-helpers.js";
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-exports-bindings-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -333,5 +334,249 @@ describe("exports as bindings: each condition refuses, with its reason", () => {
     };
     const text = String(emitClosure(closureOf([lib, main], "f"), "ts")[0]?.contents);
     expect(text).toMatch(/\bexports\b/);
+  });
+});
+
+/** TypeScript's helper statement, as it emits it: one of TYPESCRIPT_HELPERS, by name and length. */
+const helper = (name: string, length?: number): Statement => {
+  const h = TYPESCRIPT_HELPERS.find(
+    (x) => x.name === name && (length === undefined || x.text.length === length),
+  );
+  if (h === undefined) throw new Error(`no helper ${name} ${length ?? ""}`);
+  return [[name], h.text];
+};
+
+/** A module TypeScript emits with `export default`, its header first. */
+const DEFAULT_LIB: Module = {
+  name: "module_0000000000d1",
+  statements: [
+    [[], '"use strict";'],
+    [[], HEADER],
+    [["twice"], "function twice(x) { return [x, x]; }", true],
+    [[], "exports.default = twice;"],
+  ],
+};
+
+/** A requirer binding `lib` through TypeScript's `__importDefault`. */
+const viaDefault = (lib: Module, use = "(0, lib_1.default)(x)", extra: Statement[] = []) => ({
+  name: "module_0000000000d2",
+  requires: { "./lib": lib.name },
+  statements: [
+    [[], '"use strict";'],
+    helper("__importDefault"),
+    [[], HEADER],
+    ...extra,
+    [["lib_1"], 'const lib_1 = __importDefault(require("./lib"));'],
+    [["f"], `function f(x) { return ${use}; }`, true],
+  ] as Statement[],
+});
+
+describe("exports as bindings: TypeScript's module helpers (the steward's ruling of 15:40 UTC 12-23)", () => {
+  it("are recognised by the graph identity of each known emit", () => {
+    for (const h of TYPESCRIPT_HELPERS)
+      expect(() =>
+        exportsAsBindings(
+          closureOf(
+            [
+              {
+                name: "module_0000000000e0",
+                statements: [
+                  [[], HEADER],
+                  [[h.name], h.text],
+                  [["f"], "function f(x) { return x; }", true],
+                ],
+              },
+            ],
+            "f",
+          ),
+        ),
+      ).not.toThrow();
+  });
+
+  it("`__importDefault(require(..))` of a module with the header: the module's object", async () => {
+    const modules = [DEFAULT_LIB, viaDefault(DEFAULT_LIB)];
+    const { text, run } = await bindingForm(closureOf(modules, "f"), "f", "import-default");
+    expect(text).not.toMatch(/\bexports\b|\brequire\(|__importDefault|\bthis\b|__yk_load_/);
+    const member = memberForm(modules, "f");
+    for (const x of [0, "a", null]) expect(run(x)).toEqual(member(x));
+  });
+
+  it("a class its module exports as default, extended by its requirer", async () => {
+    const lib: Module = {
+      name: "module_0000000000d3",
+      statements: [
+        [[], HEADER],
+        [
+          ["Base"],
+          "class Base { size(s) { return this.parts(s).length; } parts(s) { return s.split(''); } }",
+        ],
+        [[], "exports.default = Base;"],
+      ],
+    };
+    const main = viaDefault(lib, "new Words().size(x)", [
+      [["Words"], "class Words extends lib_1.default { parts(s) { return s.split(' '); } }"],
+    ]);
+    // The class is declared after the binding it extends.
+    const statements = [...main.statements];
+    const words = statements.splice(3, 1)[0] as Statement;
+    statements.splice(4, 0, words);
+    const modules = [lib, { ...main, statements }];
+    const { text, run } = await bindingForm(closureOf(modules, "f"), "f", "import-class");
+    expect(text).not.toMatch(/\bexports\b|\brequire\(|__importDefault/);
+    const member = memberForm(modules, "f");
+    for (const x of ["a b c", "one", ""]) expect(run(x)).toEqual(member(x));
+  });
+
+  it("`__importStar(require(..))`: the module's object, the helpers kept as statements (ruling item 4)", async () => {
+    for (const [star, binding] of [
+      [331, 476],
+      [663, 476],
+      [331, 308],
+    ] as const) {
+      const lib: Module = {
+        name: "module_0000000000d4",
+        statements: [
+          [[], HEADER],
+          [[], "exports.BITS = exports.GROUPS = void 0;"],
+          [[], "exports.BITS = 128;"],
+          [[], "exports.GROUPS = 8;"],
+        ],
+      };
+      const main: Module = {
+        name: "module_0000000000d5",
+        requires: { "./constants": lib.name },
+        statements: [
+          helper("__createBinding", binding),
+          helper("__setModuleDefault"),
+          helper("__importStar", star),
+          [[], HEADER],
+          [["v6"], 'const v6 = __importStar(require("./constants"));'],
+          [["f"], "function f(x) { return x * v6.BITS / v6.GROUPS; }", true],
+        ],
+      };
+      const modules = [lib, main];
+      const { text, run } = await bindingForm(
+        closureOf(modules, "f"),
+        "f",
+        `import-star-${star}-${binding}`,
+      );
+      expect(text).not.toMatch(/\bexports\b|\brequire\(|\bthis\b/);
+      expect(text).toMatch(/let __importStar;/);
+      // The old form's function stays anonymous, as an operand of `||` is.
+      if (star === 331) expect(text).toMatch(/\(0, function/);
+      const member = memberForm(modules, "f");
+      for (const x of [0, 1, 3]) expect(run(x)).toEqual(member(x));
+    }
+  });
+});
+
+describe("exports as bindings: each condition on TypeScript's helpers refuses, with its reason", () => {
+  const refusal = (modules: readonly Module[], reason: RegExp) => {
+    let caught: unknown;
+    try {
+      exportsAsBindings(closureOf(modules, "f"));
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught, "R refuses").toBeInstanceOf(ExportsBindingsRefusal);
+    expect((caught as ExportsBindingsRefusal).reason).toMatch(reason);
+  };
+  const lib = (statements: Statement[]): Module => ({ name: "module_0000000000f1", statements });
+
+  it("a helper's text other than TypeScript's, reading `this`", () => {
+    const main = viaDefault(DEFAULT_LIB);
+    const statements = main.statements.map(
+      (s): Statement =>
+        s[0][0] === "__importDefault"
+          ? [
+              s[0],
+              "var __importDefault = (this && this.__importDefault) || function (mod) { return mod; };",
+            ]
+          : s,
+    );
+    refusal([DEFAULT_LIB, { ...main, statements }], /top level's `this`/);
+  });
+  it("its module writes the helper's key", () =>
+    refusal(
+      [
+        DEFAULT_LIB,
+        viaDefault(DEFAULT_LIB, "(0, lib_1.default)(x)", [[[], "exports.__importDefault = 1;"]]),
+      ],
+      /writes __importDefault on its exports/,
+    ));
+  it("a required module without the header (the helper returns `{ default: mod }`)", () =>
+    refusal(
+      [
+        lib([
+          [["twice"], "function twice(x) { return [x, x]; }", true],
+          [[], "exports.default = twice;"],
+        ]),
+        viaDefault(lib([])),
+      ].map((m, i, all) => (i === 1 ? viaDefault(all[0] as Module) : m)),
+      /does not set `__esModule` before its other statements/,
+    ));
+  it("a plain `module.exports = fn` required through the helper", () => {
+    const plain = lib([
+      [["twice"], "function twice(x) { return [x, x]; }", true],
+      [[], "module.exports = twice;"],
+    ]);
+    refusal([plain, viaDefault(plain, "lib_1.default(x)")], /module/);
+  });
+  it("a required module whose header is not its first statement", () => {
+    const late = lib([
+      [[], "exports.k = 1;"],
+      [[], HEADER],
+      [[], "exports.default = 2;"],
+    ]);
+    refusal([late, viaDefault(late, "lib_1.default + x")], /does not set `__esModule` before/);
+  });
+  it("a required module that writes `__esModule` again", () => {
+    const again = lib([
+      [[], HEADER],
+      [[], "exports.default = 2;"],
+      [[], "exports.__esModule = false;"],
+    ]);
+    refusal([again, viaDefault(again, "lib_1.default + x")], /does not set `__esModule` before/);
+  });
+  it("a required module not in the closure (a built-in, a package not shaved)", () => {
+    const main = viaDefault(DEFAULT_LIB);
+    refusal([{ ...main, requires: { "./lib": "module_0000000000ff" } }], /outside/);
+  });
+  it("a helper read other than as `helper(require(..))`", () =>
+    refusal(
+      [DEFAULT_LIB, viaDefault(DEFAULT_LIB, "__importDefault(x).default")],
+      /reads __importDefault other than as __importDefault\(require\(\.\.\)\)/,
+    ));
+  it("the root is the helper itself", () => {
+    const main = viaDefault(DEFAULT_LIB);
+    let caught: unknown;
+    try {
+      exportsAsBindings(closureOf([DEFAULT_LIB, main], "__importDefault"));
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught, "R refuses").toBeInstanceOf(ExportsBindingsRefusal);
+    expect((caught as ExportsBindingsRefusal).reason).toMatch(/binds __importDefault as a root/);
+  });
+  it("a requirer writes through its binding to the helper's module", () => {
+    const middle: Module = { ...viaDefault(DEFAULT_LIB), name: "module_0000000000f2" };
+    const top: Module = {
+      name: "module_0000000000f3",
+      requires: { "./middle": middle.name },
+      statements: [
+        [["m_1"], 'const m_1 = require("./middle");'],
+        [[], "m_1.__importDefault = null;"],
+        [["f"], "function f(x) { return m_1.f(x); }", true],
+      ],
+    };
+    const mid = {
+      ...middle,
+      statements: [
+        ...middle.statements.slice(0, -1),
+        [["f"], "function f(x) { return (0, lib_1.default)(x); }", true] as Statement,
+        [[], "exports.f = f;"] as Statement,
+      ],
+    };
+    refusal([DEFAULT_LIB, mid, top], /writes m_1, a module's object/);
   });
 });

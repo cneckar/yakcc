@@ -259,7 +259,7 @@ jobs:
           retention-days: 7
 
   # The starter pack's locks (the steward, #1667 12-22 21:35): a change to the lifter, the emitter
-  # or the shave's contract code that moves an admitted root re-records bench/starter-pack/admitted.json
+  # or the shave's contract code (exports as bindings, R, included) that moves an admitted root re-records bench/starter-pack/admitted.json
   # in the same pull request. `build-seed.mjs --check-locks` runs the seed's recipe as far as the
   # locks and publishes nothing; it fails with every root whose graph, contract or emitted bytes
   # moved. Without it a moved lock is found only by starter-seed after the merge (#2443).
@@ -275,7 +275,7 @@ jobs:
       - name: Does this PR change what the pack's roots shave or emit?
         id: changes
         run: |
-          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(packages/duc/src/(emit-ts|emit-closure|lift)[^/]*\.ts|packages/compile/src/emit-root[^/]*\.ts|packages/shave/src/(names/|index\.ts)|packages/cli/src/commands/(package-catalog|emit-provenance|emit|shave)\.ts|bench/starter-pack/)'; then
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(packages/duc/src/(emit-ts|emit-closure|lift|exports-bindings|typescript-helpers)[^/]*\.ts|packages/compile/src/emit-root[^/]*\.ts|packages/shave/src/(names/|index\.ts)|packages/cli/src/commands/(package-catalog|emit-provenance|emit|shave)\.ts|bench/starter-pack/)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"

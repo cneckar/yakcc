@@ -21,15 +21,30 @@
  * - A key's binding is the key's name, which no other name of the closure is: no declared name, no
  *   free name a graph reads (a global it would shadow), no other module's key, no reserved word.
  * - The modules' requires form no cycle.
+ * TypeScript's module helpers (TYPESCRIPT_HELPERS: `__importDefault`, `__importStar` and the two
+ * `__importStar` calls) are named exceptions, recognised by graph identity, never by name (the
+ * steward's ruling of 15:40 UTC 12-23 on #1667):
+ * - A helper's statement reads its top level's `this` only as TypeScript writes it, and only where
+ *   nothing writes the helper's key on the module's exports. There `this.<helper>` is `undefined`,
+ *   and the statement is written as its value alone.
+ * - `const x = <helper>(require("<it>"))` is `const x = require("<it>")` where the required module
+ *   sets `__esModule` to `true` by its header before any other statement of its own, and nothing
+ *   else writes `__esModule`: there the helper returns the module's object. A required module
+ *   without that header refuses (the helper would return another object), as does one not in the
+ *   closure. A helper that returns a module's object is read only so.
+ * - `__importDefault`'s statement, a function read by nothing then, goes. `__importStar`'s and the
+ *   helpers it calls stay, as statements: nothing here shows that making their values has no effect.
  * A key no use reads is not bound: its writes go, their values still computed where they do
  * something. A read of a key before its write reads `undefined`, as the member read did: each
  * binding is declared, without a value, where its module starts.
  */
-import { graphIdentity } from "./canonical.js";
+import { canonicalGraph, graphIdentity } from "./canonical.js";
 import type { ClosureAtom, GraphClosure, ModulePart } from "./emit-closure.js";
 import { emitTypeScript, freeNamesOf, writtenFreeNames } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
+import { sourceNamesOf } from "./source-names.js";
 import { type DucGraph, type DucNode, type ValueId, nodeId, valueId } from "./types.js";
+import { TYPESCRIPT_HELPERS, type TypeScriptHelper } from "./typescript-helpers.js";
 
 /** Why a closure keeps its module objects: the module and the use that stops R. */
 export class ExportsBindingsRefusal extends Error {
@@ -197,13 +212,80 @@ function readsThis(g: DucGraph): boolean {
   );
 }
 
+/** The helpers that return a module's object: `<helper>(require(..))`. */
+const IMPORTERS = new Set(["__importDefault", "__importStar"]);
+
+let helperIds: Map<string, TypeScriptHelper> | undefined;
+
+/**
+ * The TypeScript helper a module's part is, by graph identity: its graph's, or that of the graph its
+ * own text lifts to (a part the shave stored in another form, as the round trip reads one).
+ */
+function helperOf(p: ModulePart, module: string): TypeScriptHelper | undefined {
+  if (p.kind !== "statement" || p.declares.length !== 1) return undefined;
+  helperIds ??= new Map(TYPESCRIPT_HELPERS.map((h) => [graphIdentity(liftAtom(h.text)), h]));
+  const h = helperIds.get(graphIdentity(p.graph)) ?? helperIds.get(liftedIdentity(p, module).id);
+  return h?.name === p.declares[0] ? h : undefined;
+}
+
+/**
+ * A helper's statement without its `(this && this.<helper>) ||`: `var <helper> = <value>;`. A value
+ * that is a function expression is written `(0, function ..)`: an operand of `||`, it is not named
+ * by the declaration, and `var <helper> = function ..` would name it.
+ */
+function helperValueText(h: TypeScriptHelper): string {
+  const head = `var ${h.name} = (this && this.${h.name}) || `;
+  if (!h.text.startsWith(head) || !h.text.endsWith(";"))
+    throw new Error(`${h.name}: not TypeScript's helper form`);
+  const value = h.text.slice(head.length, -1);
+  return `var ${h.name} = ${value.startsWith("function") ? `(0, ${value})` : value};`;
+}
+
+/** The helper a call `<helper>(<value>)` is, of the module's helpers that return an object. */
+function importerCall(
+  call: DucNode,
+  value: ValueId,
+  made: ReadonlyMap<ValueId, DucNode>,
+  f: ModuleFacts,
+): string | undefined {
+  if (call.label !== "CallExpression" || call.inputs[0] === value) return undefined;
+  const args = call.inputs.slice(1, call.order === 1 ? -1 : undefined);
+  const name = made.get(call.inputs[0] as ValueId)?.diamond?.symbol;
+  return args.length === 1 && args[0] === value && name !== undefined && IMPORTERS.has(name)
+    ? f.helpers.has(name)
+      ? name
+      : undefined
+    : undefined;
+}
+
+/**
+ * Whether a module sets `__esModule` to `true` by TypeScript's header before any other statement of
+ * its own (an empty part, a directive, aside), and nothing else writes `__esModule`.
+ */
+function headerFirst(t: ModuleFacts): boolean {
+  const first = t.parts.findIndex((p) => !isEmpty(p.graph));
+  const uses = t.own.flat();
+  return (
+    first >= 0 &&
+    (t.own[first] as Use[]).length === 1 &&
+    (t.own[first] as Use[])[0]?.kind === "header" &&
+    uses.filter((u) => u.kind === "header").length === 1 &&
+    !uses.some((u) => u.kind === "write" && u.key === "__esModule")
+  );
+}
+
 interface ModuleFacts {
   readonly atom: ClosureAtom;
   readonly parts: readonly ModulePart[];
   /** Per part, the uses of its `exports`. */
   readonly own: readonly Use[][];
-  /** Its requirers' bindings to it: the requirer, the part that binds it, the name. */
-  readonly bound: { requirer: string; part: number; name: string }[];
+  /** Its TypeScript helpers' statements, by helper name: the part. */
+  readonly helpers: Map<string, number>;
+  /**
+   * Its requirers' bindings to it: the requirer, the part that binds it, the name, and the helper it
+   * is bound through (`x = __importDefault(require(..))`), if one.
+   */
+  readonly bound: { requirer: string; part: number; name: string; via?: string }[];
   /** Per requirer and part, the uses of the requirer's binding to it. */
   readonly through: { requirer: string; part: number; uses: Use[] }[];
 }
@@ -228,19 +310,32 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
   const facts = new Map<string, ModuleFacts>();
   for (const a of modules) {
     const parts = a.parts as readonly ModulePart[];
-    const own = parts.map((p) => {
+    const helpers = new Map<string, number>();
+    const own = parts.map((p, i) => {
       for (const name of ["module", "exports"])
         if (readsFreeInside(p.graph, name))
           throw new ExportsBindingsRefusal(a.name, `captures \`${name}\` in a function`);
       if (freeValues(p.graph, "module").size > 0)
         throw new ExportsBindingsRefusal(a.name, "reads `module`");
-      if (p.kind === "statement" && p.graph.nodes.some((n) => n.label === "this"))
-        throw new ExportsBindingsRefusal(a.name, "reads its top level's `this`, its exports");
+      if (p.kind === "statement" && p.graph.nodes.some((n) => n.label === "this")) {
+        // TypeScript's helper, by its graph: it reads `this.<helper>` as TypeScript writes it.
+        const helper = helperOf(p, a.name);
+        if (helper === undefined || helpers.has(helper.name))
+          throw new ExportsBindingsRefusal(a.name, "reads its top level's `this`, its exports");
+        helpers.set(helper.name, i);
+      }
       if (writtenFreeNames(p.graph).includes("exports"))
         throw new ExportsBindingsRefusal(a.name, "assigns `exports`");
       return usesIn(p.graph, freeValues(p.graph, "exports"), a.name);
     });
-    facts.set(a.name, { atom: a, parts, own, bound: [], through: [] });
+    // A helper reads `this.<helper>`, its module's exports: only where nothing writes that key.
+    for (const u of own.flat())
+      if (u.kind === "write" && helpers.has(u.key))
+        throw new ExportsBindingsRefusal(
+          a.name,
+          `writes ${u.key} on its exports, which TypeScript's ${u.key} reads through \`this\``,
+        );
+    facts.set(a.name, { atom: a, parts, own, helpers, bound: [], through: [] });
   }
 
   // Each requirer's binding to each module it requires.
@@ -250,6 +345,7 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
     for (const [spec, target] of Object.entries(requires)) {
       const t = facts.get(target);
       if (t === undefined) throw new ExportsBindingsRefusal(r.name, `requires ${spec} outside`);
+      const rf = facts.get(r.name) as ModuleFacts;
       parts.forEach((p, i) => {
         const made = producers(p.graph);
         for (const n of p.graph.nodes) {
@@ -258,9 +354,24 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
           const arg = made.get(n.inputs[1] as ValueId);
           if (callee?.diamond?.symbol !== "require" || arg?.label !== JSON.stringify(spec))
             continue;
-          const value = n.outputs[0] as ValueId;
-          const users = p.graph.nodes.filter((m) => m.inputs.includes(value));
+          let value = n.outputs[0] as ValueId;
+          let users = p.graph.nodes.filter((m) => m.inputs.includes(value));
           if (users.length === 0) continue;
+          // `<helper>(require(..))`: the helper returns the module's object where the module sets
+          // `__esModule` first and nothing else writes it.
+          const via =
+            users.length === 1 ? importerCall(users[0] as DucNode, value, made, rf) : undefined;
+          if (via !== undefined) {
+            if (!headerFirst(t))
+              throw new ExportsBindingsRefusal(
+                r.name,
+                `requires ${spec} through ${via}, and ${target} does not set \`__esModule\` before its other statements`,
+              );
+            value = (users[0] as DucNode).outputs[0] as ValueId;
+            users = p.graph.nodes.filter((m) => m.inputs.includes(value));
+            if (users.length === 0)
+              throw new ExportsBindingsRefusal(r.name, `calls ${via} on require(..), unbound`);
+          }
           const decl = users[0] as DucNode;
           const declared = p.graph.obs.includes(decl.outputs[0] as ValueId);
           if (
@@ -274,7 +385,12 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
               r.name,
               `uses require(${JSON.stringify(spec)}) other than as \`const x = require(..)\``,
             );
-          t.bound.push({ requirer: r.name, part: i, name: p.declares[0] as string });
+          t.bound.push({
+            requirer: r.name,
+            part: i,
+            name: p.declares[0] as string,
+            ...(via !== undefined ? { via } : {}),
+          });
         }
       });
     }
@@ -297,6 +413,27 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
         t.through.push({ requirer: b.requirer, part: i, uses });
       });
     }
+
+  // A helper that returns a module's object is read only as `<helper>(require(..))`, bound.
+  for (const [name, f] of facts) {
+    const helperParts = new Set(f.helpers.values());
+    for (const h of f.helpers.keys()) {
+      if (!IMPORTERS.has(h)) continue;
+      const calls = new Set(
+        [...facts.values()].flatMap((t) =>
+          t.bound.filter((b) => b.requirer === name && b.via === h).map((b) => b.part),
+        ),
+      );
+      f.parts.forEach((p, i) => {
+        if (helperParts.has(i) || calls.has(i)) return;
+        if (freeNamesOf(p.graph).has(h) || readsFreeInside(p.graph, h))
+          throw new ExportsBindingsRefusal(name, `reads ${h} other than as ${h}(require(..))`);
+      });
+      // The closure's root, or another atom, bound to the helper itself.
+      if (closure.atoms.some((x) => x.binding?.module === name && x.binding.name === h))
+        throw new ExportsBindingsRefusal(name, `binds ${h} as a root`);
+    }
+  }
 
   // The keys each module's uses read, and those only written.
   const live = new Map<string, Set<string>>();
@@ -383,9 +520,16 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
         graph: liftAtom(`let ${names.join(", ")};`),
       });
     }
+    const helperAt = new Map([...f.helpers].map(([h, at]) => [at, h]));
     f.parts.forEach((p, i) => {
+      // A helper's statement: `__importDefault`'s goes, read by nothing now; another is written as
+      // its value alone, `this.<helper>` being `undefined` where nothing writes that key.
+      const helper = helperAt.get(i);
+      if (helper === "__importDefault") return;
       // R on one graph of this part: the stored one, or the one its text lifts to.
       const rewritePart = (g: DucGraph): DucGraph => {
+        if (helper !== undefined)
+          return liftAtom(helperValueText(helperOf(p, a.name) as TypeScriptHelper));
         const objects = new Map<ValueId, Resolver>();
         // A key aliased to the module's own name is read as that name; its writes go.
         const own: Resolver = (k, write) => {
@@ -408,9 +552,34 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
         return;
       }
       if (isEmpty(graph)) return;
-      const out: ModulePart = { ...p, declares: unbound.has(i) ? [] : p.declares, graph };
-      roundTrip(p, out, rewritePart, a.name);
-      parts.push(out);
+      // A helper's graph is lifted from its text, so its values are named from that graph's own
+      // origins: the stored part's names are keyed by the stored graph's values.
+      const out: ModulePart =
+        helper !== undefined
+          ? { ...p, declares: p.declares, graph, names: sourceNamesOf(graph) }
+          : { ...p, declares: unbound.has(i) ? [] : p.declares, graph };
+      try {
+        roundTrip(p, out, rewritePart, a.name);
+        parts.push(out);
+      } catch (e) {
+        // A part the shave stored typed: its typed graph may leave an operation unordered that its
+        // text, lifted, orders, so R of it can be written in an order R of the lifted graph is not.
+        // Then R starts from the graph its text lifts to, the graph the round trip holds it to.
+        const before = liftedIdentity(p, a.name);
+        if (!(e instanceof ExportsBindingsRefusal) || before.id === graphIdentity(p.graph)) throw e;
+        // Written with the source's names, the text lifts to the same graph (names are not
+        // identity) with those names in its origins, so R's graph can be named from them.
+        const named = namedLift(p);
+        const start =
+          named !== undefined && graphIdentity(named) === before.id ? named : before.graph;
+        const lifted = rewritePart(start);
+        if (isEmpty(lifted)) return;
+        // Its values are the lifted graph's, not the stored graph's, so they are named from the
+        // lifted graph's own origins: the stored names would name other values.
+        const again: ModulePart = { ...out, graph: lifted, names: sourceNamesOf(lifted) };
+        roundTrip({ ...p, graph: start }, again, rewritePart, a.name);
+        parts.push(again);
+      }
     });
     const declared = parts.flatMap((p) => p.declares);
     return { ...a, parts, graph: declaresGraph(declared) };
@@ -507,9 +676,11 @@ function aliasOf(f: ModuleFacts, key: string): string | undefined {
       const d = declaredValue(f, n);
       if (d?.fn !== undefined || d?.node?.closure !== undefined) functions.add(n);
     }
+  const helperParts = new Set(f.helpers.values());
   for (let i = 0; i <= last; i++) {
     const q = f.parts[i] as ModulePart;
-    if (q.kind !== "statement") continue;
+    // A TypeScript helper's statement makes a function it runs nowhere (it is rewritten or goes).
+    if (q.kind !== "statement" || helperParts.has(i)) continue;
     const g = q.graph;
     const decl = g.nodes.find((n) => g.obs.includes(n.outputs[0] as ValueId));
     const exportsValues = freeValues(g, "exports");
@@ -524,11 +695,21 @@ function aliasOf(f: ModuleFacts, key: string): string | undefined {
           if (v !== n.outputs[0]) return;
           const exported =
             WRITE.test(m.label ?? "") && k === 1 && exportsValues.has(m.inputs[0] as ValueId);
-          if (m !== decl && !exported && m.closure === undefined) x = undefined;
+          if (m !== decl && !exported && m.closure === undefined && !definesOnly(m)) x = undefined;
         });
     }
   }
   return x;
+}
+
+/**
+ * A class made with no static field or block (`class:` with the lifter's member entries): making it
+ * runs none of the functions it is made from, its constructor and methods.
+ */
+function definesOnly(m: DucNode): boolean {
+  if (!m.label?.startsWith("class:")) return false;
+  const entries = JSON.parse(m.label.slice("class:".length)) as unknown[][];
+  return !entries.some((e) => e[0] === "block" || (e[0] === "field" && e[2] === true));
 }
 
 /** Refuses a key called as a method unless every value written to it is a function reading no `this`. */
@@ -600,13 +781,42 @@ function declaresGraph(names: readonly string[]): DucGraph {
 const isEmpty = (g: DucGraph): boolean =>
   g.nodes.length === 1 && (g.nodes[0] as DucNode).label === `${DECLARES}[]`;
 
-/** `const x = require(..)` as `require(..)`: the statement declares nothing, the call stays. */
+/**
+ * `const x = require(..)` as `require(..)`: the statement declares nothing, the call stays. Bound
+ * through a helper (`const x = __importDefault(require(..))`), the helper's call goes too: on that
+ * module it returns its argument, and it does nothing else.
+ */
 function unbind(g: DucGraph): DucGraph {
   const decl = g.nodes.find((n) => g.obs.includes(n.outputs[0] as ValueId)) as DucNode;
-  return {
-    ...g,
-    nodes: g.nodes.map((n) => (n === decl ? { ...n, inputs: [], label: `${DECLARES}[]` } : n)),
-  };
+  const made = producers(g);
+  const call = made.get(decl.inputs[0] as ValueId);
+  const callee = call?.label === "CallExpression" ? made.get(call.inputs[0] as ValueId) : undefined;
+  const helper =
+    callee?.kind === "diamond-source" && IMPORTERS.has(callee.diamond?.symbol ?? "")
+      ? call
+      : undefined;
+  const gone = new Set<DucNode>();
+  if (helper !== undefined && callee !== undefined) {
+    gone.add(helper);
+    if (g.nodes.filter((n) => n.inputs.includes(callee.outputs[0] as ValueId)).length === 1)
+      gone.add(callee);
+  }
+  const out = helper?.outputs[0];
+  const before = helper?.order === 1 ? helper.inputs[helper.inputs.length - 1] : undefined;
+  const nodes = g.nodes.flatMap((n) => {
+    if (gone.has(n)) return [];
+    if (n === decl) return [{ ...n, inputs: [], label: `${DECLARES}[]` }];
+    // A later node ordered after the helper's call is ordered after what came before it.
+    const t = n.order === 1 ? n.inputs.length - 1 : -1;
+    if (out === undefined || n.inputs[t] !== out) return [n];
+    return [
+      before !== undefined
+        ? { ...n, inputs: [...n.inputs.slice(0, -1), before] }
+        : withOrder({ ...n, inputs: n.inputs.slice(0, -1) }, undefined),
+    ];
+  });
+  const values = new Set(nodes.flatMap((n) => n.outputs));
+  return { ...g, nodes, values: g.values.filter((v) => values.has(v)) };
 }
 
 /** A key's binding, for a read or a write of it: undefined for a write that goes. */
@@ -862,6 +1072,25 @@ function rewrite(
     while (x !== undefined && alias.has(x)) x = alias.get(x);
     return x as ValueId;
   };
+  // No token yet, at a region's level: the literal `undefined`.
+  const noTokens = new Map<string, ValueId>();
+  const late: DucNode[] = [];
+  const noToken = (region: string | undefined): ValueId => {
+    const have = noTokens.get(region ?? "");
+    if (have !== undefined) return have;
+    const v = fresh();
+    late.push({
+      id: nodeId(`n${nextNode++}`),
+      kind: "literal-source",
+      inputs: [],
+      outputs: [v],
+      label: "undefined",
+      ...(region !== undefined ? { region } : {}),
+      origin: { kind: "Uninitialized" },
+    });
+    noTokens.set(region ?? "", v);
+    return v;
+  };
   let out: DucNode[] = [];
   for (const n0 of [...g.nodes, ...added]) {
     const n = replaced.has(n0) ? replaced.get(n0) : n0;
@@ -873,6 +1102,11 @@ function rewrite(
         const t = tokenAlias.has(v) ? resolveToken(v) : v;
         if (t === undefined) order = undefined;
         else inputs.push(t);
+        return;
+      }
+      // A heap merge's branches are tokens: none before is `undefined`, as the lifter writes it.
+      if (n.kind === "sel" && n.label === "heap" && i > 0 && tokenAlias.has(v)) {
+        inputs.push(resolveToken(v) ?? noToken(n.region));
         return;
       }
       if (tokenAlias.has(v) && !alias.has(v))
@@ -901,6 +1135,7 @@ function rewrite(
       };
     out.push(copy);
   }
+  out.push(...late);
   // What nothing reads any more and does nothing goes: the header's arguments, an unbound key's
   // value that only computes, an object's source and its loops' invariants.
   const obs = g.obs.map(resolve);
@@ -992,6 +1227,21 @@ function relabel(g: DucGraph, map: (index: number) => number): DucGraph {
 }
 
 /** A part's text as the emitter writes it, or a refusal. */
+/** The graph a part's text written with the source's names lifts to, if it can be written. */
+function namedLift(p: ModulePart): DucGraph | undefined {
+  if (p.names === undefined) return undefined;
+  const signature = { inputs: [], values: p.names };
+  try {
+    return liftAtom(
+      p.kind === "function"
+        ? emitTypeScript(p.graph, signature, { name: p.declares[0] as string, tryStatements: true })
+        : emitTypeScript(p.graph, signature, { tryStatements: true }),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 function partText(p: ModulePart, module: string): string {
   try {
     return p.kind === "function"
@@ -1000,6 +1250,24 @@ function partText(p: ModulePart, module: string): string {
   } catch (e) {
     throw new ExportsBindingsRefusal(module, `a statement cannot be written: ${String(e)}`);
   }
+}
+
+/**
+ * A graph's identity with each closure in it canonical first. `graphIdentity` reads a graph's
+ * closures as they are, as the lifter leaves them canonical; R rewrites a closure in place, keeping
+ * its values' ids, which the source's names are keyed by, so only this copy is made canonical.
+ */
+function structuralIdentity(g: DucGraph): string {
+  const deep = (x: DucGraph): DucGraph => {
+    if (!x.nodes.some((n) => n.closure !== undefined)) return x;
+    return {
+      ...x,
+      nodes: x.nodes.map((n) =>
+        n.closure === undefined ? n : { ...n, closure: canonicalGraph(deep(n.closure)) },
+      ),
+    };
+  };
+  return graphIdentity(deep(g));
 }
 
 /** The identity of the graph a part's text lifts to, or a refusal. */
@@ -1027,7 +1295,7 @@ function roundTrip(
 ): void {
   const before = liftedIdentity(stored, module);
   const expected = before.id === graphIdentity(stored.graph) ? rewritten.graph : r(before.graph);
-  if (liftedIdentity(rewritten, module).id !== graphIdentity(expected))
+  if (liftedIdentity(rewritten, module).id !== structuralIdentity(expected))
     throw new ExportsBindingsRefusal(
       module,
       `a rewritten statement's text lifts to another graph (${rewritten.declares.join(", ") || "a statement"})`,

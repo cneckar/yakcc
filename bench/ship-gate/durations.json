@@ -129,6 +129,7 @@
   "mode-local": 9,
   "mode-airgapped": 12,
   "mode-global": 9,
+  "shave-no-init-sends-nothing": 8,
   "arms": 3,
   "arms-compare": 2,
   "emit-c-statics": 9,

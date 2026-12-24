@@ -357,7 +357,12 @@ function linksOf(g: DucGraph, into = new Map<string, string>()): Map<string, str
  * `module`, and `require` when every specifier the graph requires is a module of the submission or
  * one the target's platform provides.
  */
-function moduleProvides(record: ModuleRecord, graph: DucGraph, base: BaseSet): Set<string> {
+/**
+ * The names a module record provides a graph checked in its context (#1290, #2306): `exports` and
+ * `module`, the names its statements declare and its imports bind, and `require` when every
+ * specifier the graph calls it with resolves.
+ */
+export function moduleProvides(record: ModuleRecord, graph: DucGraph, base: BaseSet): Set<string> {
   const names = new Set<string>(["exports", "module"]);
   for (const st of record.statements) for (const d of st.declares) names.add(d);
   for (const i of record.imports ?? []) names.add(i.local);

@@ -32,6 +32,10 @@ something to see, not something to remember: it names where to look.
     install: after an `npx` or project-local install they never ran. `init` from this version
     rewrites them through the project's launcher, `.yakcc/hook.mjs`, pinned to its version (with
     `npx -y @yakcc/cli@<version>` after it), runs each once, and says `Hooks verified`.
+  - 0.8.0-alpha.0 sent new atoms to the commons from `shave` (and `emit-atom`, `seed`, `propose`
+    and any command that stores) in a directory where no one ran `init`, so the notice that a fresh
+    install is global was never shown there. From this version a store in such a directory sends
+    nothing, queues nothing, and prints one line saying so and that `yakcc init` is how to share.
   - A project 0.8.0-alpha.0 seeded: `init` moves its 25,033-atom registry aside to
     `.yakcc/registry.sqlite.0.8.0-alpha.0`, keeps the user's own atoms, and seeds the starter pack.
 

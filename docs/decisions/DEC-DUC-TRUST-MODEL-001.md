@@ -191,9 +191,14 @@ How the receiver uses it:
   the 104 admitted roots, with 17 refused for a free `exports` (12 catalog roots, 5 callees) and 7
   waiting on them; after, 605 of 609 and 104 of 104. A file function (DEC-SHAVE-FILE-FUNCTIONS-001)
   has no catalog row, but it is its statement's graph under another contract, so it names the
-  module whose statement has its identity. Still out: a statement calling `Function` (refused at
-  check 4, rightly), and three graphs linking to two shaved atoms the push does not offer
-  (DEC-SERVE-SHAREABLE-001), which wait.
+  module whose statement has its identity. A shaved block its links do not close is held back as a
+  fragment (DEC-SERVE-SHAREABLE-001), unless its graph is one of a module's statements, found by
+  identity, every name it leaves unlinked is one that module provides, and every contract it links
+  to can be sent: then it is that statement's graph under the block's contract, and goes naming the
+  module (#2306: diff's `diffWordsWithSpace`, `return exports.wordsWithSpaceDiff…`). With that, and
+  the shave's linker no longer taking a nested `const` for a top-level name (#2522), the pack's
+  commons registry sends 937 of 939 graphs and all 104 roots; out are the statement calling
+  `Function` (refused at check 4, rightly) and the one block that links to it.
 - **Platform modules.** The base set lists the platform's modules with their labels (`NODE`
   version 2: `fs` grants `io`, `crypto` is nondeterministic, …). Check 6 holds those labels
   against the contract's effects.

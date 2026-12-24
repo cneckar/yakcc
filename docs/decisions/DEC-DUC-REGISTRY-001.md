@@ -53,8 +53,8 @@ What is not refused is stored with the trust level it reached, its evidence, bas
 | Route | Returns |
 |---|---|
 | `GET /v1/duc/specs` | the contracts with DUC implementations |
-| `GET /v1/duc/spec/<specHash>` | that contract's graph roots that are offered for sharing: an atom of a shave only when its links close its graph (DEC-SERVE-SHAREABLE-001, #1652) |
-| `GET /v1/duc/impl/<specHash>/<root>` | one implementation, in wire form |
+| `GET /v1/duc/spec/<specHash>` | that contract's graph roots that are offered for sharing: an atom of a shave only when its links close its graph (DEC-SERVE-SHAREABLE-001, #1652), or when it is one of a module's statements by identity, reads only names that module provides, and every contract it links to has an implementation offered here (#2306) |
+| `GET /v1/duc/impl/<specHash>/<root>` | one implementation, in wire form, with the `module` it was accepted under; a definition that is no record's statement and carries no claim names the module of its catalog file, or the module whose statement has its graph, as the push to the commons does (#2306) |
 | `GET /v1/duc/modules` | the roots of the module records it holds (#1652) |
 | `GET /v1/duc/module/<root>` | one module record |
 | `POST /v1/duc/submit` | the verdict: which check refused what, and why |
