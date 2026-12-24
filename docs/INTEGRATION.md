@@ -179,9 +179,11 @@ the same payload, where the embedding model has time to load:
    session in `~/.yakcc/sessions/<id>.json` (DEC-HOOK-SESSION-STATE-001), so they see the
    session's earlier calls.
 3. If nothing matched, atomizes exported functions of three or more statements into the **local**
-   registry. With `"hook": { "contribute": true }` in `.yakccrc.json`, and not airgapped, novel
-   atoms are also submitted to the commons, as `yakcc shave` does. This is off by default: an
-   agent's code goes public only by the user's choice.
+   registry. With `"hook": { "contribute": true }` in `.yakccrc.json`, in global mode, each atom
+   it stored is also submitted to the commons (`POST /v1/blocks/submit`), as `yakcc shave` submits
+   atoms; the hook sends no graph and no catalog. This is off by default: an agent's code goes
+   public only by the user's choice, and with it off the hook sends none of the code (telemetry,
+   when on, carries hashes and counts, not code). Gate step `hook-contribute`.
 4. Appends one telemetry record.
 
 ### Enforcement layers

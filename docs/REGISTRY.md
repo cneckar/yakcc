@@ -251,8 +251,9 @@ that times out costs only itself, at the end (#2306); at most 64 to a request (t
 about four a second). A module record goes with every request that holds one of its statements,
 since the commons provides a statement's `require`, `exports` and `module` only from the record
 checked with it; a graph refused only for those names is offered once more by the next push, and
-refused again, for good (#2306). What the commons lists as held already (`GET /v1/duc/impls`) is not sent
-again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
+refused again, for good (#2306). What the commons lists as held already (`GET /v1/duc/impls`, or, from a
+commons without that listing such as the hosted one, `GET /v1/duc/spec/<hash>` for each queued contract
+it lists in `GET /v1/duc/specs`, eight at a time) is not sent again (#1667 12-24); a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
 request its proxy gives up waiting for (504, 524), or not answered in 150 s, is not sent again whole:
 it is split in two, between cycles of links, until what times out is one function or cycle, which
 stays queued with what links to it while the rest is sent. Later requests are then cut to half the
@@ -278,7 +279,8 @@ down to one entry or file; one still too large alone is left out and counted, no
 (#2306). A catalog or behavior send not answered in 150 seconds leaves the package queued for
 `yakcc commons flush`. `init` says so once, and the first send from a project prints one
 line naming the commons. Code atomized by the IDE hook stays local unless `.yakccrc.json` sets
-`"hook": { "contribute": true }`. The MCP server asks the commons a question (the text of the
+`"hook": { "contribute": true }`; then each atom the hook stored is submitted, and nothing else of
+the code (gate step `hook-contribute`). The MCP server asks the commons a question (the text of the
 need) only in `global` mode too.
 
 **The queue.** A command waits up to 15 seconds for its sends to be answered before it exits. A

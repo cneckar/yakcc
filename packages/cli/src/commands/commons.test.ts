@@ -308,6 +308,20 @@ describe("feedLine (#2306)", () => {
     );
   });
 
+  it("says how it learned what the commons holds (#1667 12-24)", () => {
+    const at = "https://commons.example";
+    const by = (heldFrom: Parameters<typeof feedLine>[0]["heldFrom"]) =>
+      feedLine({ ...base, held: 7, failedBatches: 0, ...(heldFrom ? { heldFrom } : {}) }, at);
+    expect(by({ path: "listing" })).toContain("; 7 it held already (by its listing);");
+    expect(by({ path: "contracts", contracts: 726 })).toContain(
+      "; 7 it held already (asked contract by contract, 726 contracts: it has no listing);",
+    );
+    expect(by({ path: "unread" })).toContain(
+      "(not known: its listing could not be read, so all were offered)",
+    );
+    expect(by(undefined)).toContain("; 7 it held already;");
+  });
+
   it("names none of them when nothing was left", () => {
     const line = feedLine({ ...base, failedBatches: 0 }, "https://commons.example");
     expect(line).not.toMatch(/not answered|not started|answered,|spent on/);
