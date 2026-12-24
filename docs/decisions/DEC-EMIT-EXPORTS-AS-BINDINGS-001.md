@@ -1,9 +1,9 @@
 # DEC-EMIT-EXPORTS-AS-BINDINGS-001: a CommonJS module's exports written as bindings (R)
 
 Status: **accepted** by the steward, 2026-12-23 (#1667 and #2348, ruling 1 of 05:45 UTC; the
-TypeScript helpers' exceptions at 15:40 UTC). Written by lane:native, read by lane:core. This
-decision covers the strict R. The helpers (`__importDefault`, `__importStar`) come as a second
-change under the same record.
+TypeScript helpers' exceptions at 15:40 UTC). Written by lane:native, read by lane:core. The
+strict R came first; TypeScript's module helpers (`__importDefault`, `__importStar`), decision 7,
+came as a second change under the same record.
 
 ## The case
 
@@ -25,7 +25,8 @@ wrapped (`module_…: { exports, b }`, `let exports: any = …`). Of those, 16 w
    - The one named exception is TypeScript's header,
      `Object.defineProperty(exports, "__esModule", { value: true })`. It is dropped only when
      nothing reads `__esModule`; a read of `__esModule` refuses.
-   - Nothing reads `module`, or the module's own top-level `this` (its exports).
+   - Nothing reads `module`, or the module's own top-level `this` (its exports), except
+     TypeScript's helpers as decision 7 allows.
    - A requirer binds the object only as `const x = require("<spec>")`, never assigns `x`, and uses
      `x` only for constant-key reads.
    - A member called as a method (`exports.f(x)`, `x.f(x)`) is one whose every written value is a
@@ -61,13 +62,85 @@ wrapped (`module_…: { exports, b }`, `let exports: any = …`). Of those, 16 w
    case two ways, the CommonJS source (member form) and the emitted file (binding form), with the
    same results. They also keep a fixture per condition that must refuse, with its reason.
 
+7. **TypeScript's module helpers are named exceptions**, recognised by graph identity, never by
+   name (the steward's ruling of 15:40 UTC 12-23). The known emits are in
+   `packages/duc/src/typescript-helpers.ts`, each the statement exactly as TypeScript writes it,
+   with the packages it was found in and the TypeScript each declares (the table below). A part is
+   one when its stored graph, or the graph its own text lifts to, has that statement's identity,
+   and it declares that helper's name.
+   - **The header reads `this` whole**, `(this && this.<helper>) || <value>`. It is allowed only
+     as that exact expression, and only when no statement writes the key `<helper>` on the
+     module's exports, from the module or through a requirer's binding (a requirer writing
+     through its binding refuses for any key). There `this.<helper>` is `undefined`, and the
+     statement is written as its value alone, `var <helper> = <value>;`. A value that is a function
+     expression is written `(0, function ..)`, so the function stays anonymous as an operand of
+     `||` is.
+   - **`const x = <helper>(require("<it>"))` becomes `const x = require("<it>")`** only when the
+     required module sets `__esModule` to `true` by its header before any other statement of its
+     own (an empty part, such as a `"use strict"` directive, aside), and nothing else writes
+     `__esModule`. There `__importDefault` and `__importStar` return their argument. A required
+     module without that header refuses: there the helper returns `{ default: mod }`, another
+     object. So does a required module not in the closure (a Node built-in, a package not shaved).
+     A helper that returns a module's object is read only so; any other read refuses.
+   - **`__importDefault`'s statement goes**, since nothing reads it then. **`__importStar`'s
+     stays**, with `__createBinding` and `__setModuleDefault` that it calls, each written as its
+     value alone: nothing here shows that making their values has no effect.
+   - A class made with no static field or block runs none of its methods when it is made, so a
+     module's `exports.default = Base` after `class Base` is written from the name `Base`.
+
+| Helper | Length | Graph identity | Found in (TypeScript declared) |
+|---|---:|---|---|
+| `__importDefault` | 138 | `0747b04dde538d6b…` | diff 9.0.0 (^6.0.2), react-native-uuid 3.0.0 (~5.9) |
+| `__importStar` (`for … in`) | 331 | `0cf37d19558bdb86…` | ip-address 10.7.7 (<5.6.0), magic-bytes.js 1.14.2 (^4.3.5) |
+| `__importStar` (`ownKeys`) | 663 | `4cca40780c5b13b1…` | @fast-csv/format 6.2.3, @fast-csv/parse 6.2.3 (neither declares one) |
+| `__createBinding` | 308 | `cc1f14c86d0a5cb6…` | magic-bytes.js 1.14.2 (^4.3.5) |
+| `__createBinding` (`getOwnPropertyDescriptor`) | 476 | `975c6a52c468304b…` | @fast-csv/format, @fast-csv/parse, ip-address 10.7.7 (<5.6.0), react-native-uuid 3.0.0 (~5.9) |
+| `__setModuleDefault` | 217 | `63f58cbd6ef70f8e…` | @fast-csv/format, @fast-csv/parse, ip-address 10.7.7 (<5.6.0), magic-bytes.js 1.14.2 (^4.3.5) |
+
+The identity is `graphIdentity(liftAtom(text))` at format 6. ip-address's stored `__importStar` is
+typed (its stored graph's identity differs); it is recognised by the graph its own text lifts to.
+
+### Found while making the helpers' closures flat
+
+Four faults in the strict R showed only once these closures got past the `this` refusal. Each is
+fixed in the same change:
+- **A class definition was read as running its methods.** A class op takes its methods' closures
+  as inputs, so R took diff's `tokenize` module, whose class is the default its requirer extends,
+  as binding the key `default` where it reads it. A class with no static field or block runs
+  none of its methods when it is made: R takes only what it defines.
+- **The round trip compared a rewritten closure as it was.** `graphIdentity` reads a graph's
+  closures as they are, since the lifter leaves each canonical, and R rewrites a closure in place.
+  The round trip now compares R's graph with each closure made canonical, on a copy. The graph R
+  emits keeps its values' ids, because the source's names (DEC-CONTRACT-SOURCE-NAMES-001) are keyed
+  by them: canonicalising it named other values (iso8601-duration's `Object.assign` was written
+  `tzEnd.assign`, which the strict pass caught).
+- **A heap merge's branches are tokens.** A replaced read whose one output was both a value and
+  the token after it gave its value to a heap `sel`'s branch. Now that branch takes the token
+  before it, or `undefined` where there is none, as the lifter writes it.
+- **A part stored typed can leave an operation unordered** that its text, lifted, orders: a `+`
+  on a string. R of the typed graph can then be written in an order that R of the lifted graph is
+  not. Where such a part fails the round trip, R starts from the graph its text lifts to, which
+  the round trip (decision 4) holds it to. That graph's values are not the stored graph's, so the
+  text is lifted as written with the source's names (names are not identity: the identity is
+  checked to be the same), and the part is named from that graph's own origins.
+
+A helper's statement is written from the helper's own text, lifted, so it too is named from that
+graph's origins, not from the stored part's names, which are keyed by other values.
+
 ## Measured (seed8, the 29 wrapped roots, 2026-12-23)
 
 | | Roots |
 |---|---:|
 | Flat under strict R | 8 (rfc6902 ×4, ip-address `numberToPaddedHex`, @fast-csv/parse, iso8601-duration, glob-to-regex.js) |
 | Refused: a function reads itself through its key where it is made | 2 (magic-bytes.js) |
-| Refused: TypeScript's `__importDefault` / `__importStar` read the top level's `this` | 15 + 3 (diff ×10, react-native-uuid ×5; ip-address ×3; the second change) |
+| Refused: TypeScript's `__importDefault` / `__importStar` read the top level's `this` | 15 + 3 (diff ×10, react-native-uuid ×5; ip-address ×3; the second change, below) |
 | Refused: reads `module` | 1 (@rotorsoft/act-patch) |
 
 The 21 refused roots stay wrapped and are reported as misses.
+
+**With the helpers (decision 7), on the 95 roots admitted after #2538.** Nine roots that were
+wrapped are flat: react-native-uuid's `v6ToV1`, `unsafeStringify`, `v1ToV6Bytes`, `v1ToV6` and
+`unparse`; ip-address's `groupPossibilities`, `padGroup` and `simpleRegularExpression`; diff's
+`tokenize`. (diff's other nine, measured above, left the pack in #2538: they read the clock.) Three
+stay wrapped: magic-bytes.js's `filetypename` and `createComplexNode` (a function reads itself
+through its key) and @rotorsoft/act-patch's `patch` (reads `module`).
