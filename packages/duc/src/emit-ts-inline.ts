@@ -369,8 +369,30 @@ function replacement(ref: Node, e: Node): string | undefined {
       parent.getExpression() === ref) ||
     (Node.isBinaryExpression(parent) &&
       parent.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
-      parent.getRight() === ref);
+      parent.getRight() === ref) ||
+    // An element's key is written in its own brackets (#2348, item 8).
+    (Node.isElementAccessExpression(parent) && parent.getArgumentExpression() === ref) ||
+    // The left of an operator of its own level that groups to the left (`a + b + c`).
+    (Node.isBinaryExpression(parent) &&
+      Node.isBinaryExpression(e) &&
+      parent.getLeft() === ref &&
+      sameLevel(parent.getOperatorToken().getKind(), e.getOperatorToken().getKind()));
   return bare ? text : `(${text})`;
+}
+
+/** Operators that group to the left, by level. */
+const LEFT_LEVELS: readonly (readonly ts.SyntaxKind[])[] = [
+  [ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken],
+  [ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken, ts.SyntaxKind.PercentToken],
+  [ts.SyntaxKind.AmpersandAmpersandToken],
+  [ts.SyntaxKind.BarBarToken],
+  [ts.SyntaxKind.AmpersandToken],
+  [ts.SyntaxKind.BarToken],
+  [ts.SyntaxKind.CaretToken],
+];
+/** Whether `(a x b) y c` is `a x b y c`: `x` and `y` of one level that groups to the left. */
+function sameLevel(outer: ts.SyntaxKind, inner: ts.SyntaxKind): boolean {
+  return LEFT_LEVELS.some((level) => level.includes(outer) && level.includes(inner));
 }
 
 /** An expression of literals and operators only, which the lifter may fold where it is written. */
