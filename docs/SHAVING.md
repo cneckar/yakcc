@@ -122,6 +122,100 @@ does not return (`abort()`, `exit`, `__builtin_unreachable()`) ends its path, an
 with a `default` whose cases all end so and that no `break` leaves. A C function
 that can fall off its end has no trap: C allows that when the caller does not read the result.
 
+### What the C and C++ front end raises
+
+The front end for C, C++ and Rust is `raise()` in `@yakcc/duc`: a directory, a `compile_commands.json`, LLVM IR, a `.rs`
+file or a Cargo crate in, atoms, refusals and coverage out, with the C signature of each
+function, of each external it calls and of each call through a function pointer (`calls`,
+`externalSignatures`, #2153), which of its 64-bit conversions to a number are of pointers
+(`pointerConversions`, #2153: a `long` converted to `double` raises to the same text), its
+declarations' inline request (`inline`: `noinline`, `always_inline` or the `inline` keyword), and what
+a C unit is beyond its functions: its file-scope asm
+(`moduleAsm`), the globals it declares weak and does not define (`weak`), and, asked for
+(`interface`, a runtime linked in place of its object), every variable it defines with external
+linkage, read by its own functions or not. A C unit raises for its
+target: LP64 (x86-64, aarch64, riscv64) or ILP32 (32-bit arm: a pointer and a long are 4 bytes,
+an address in a static 4 bytes, `StaticItem.width`), and each target's `va_list` as the target
+lays it out and reads it, register save areas included (`VaModel`, #2225), so a body reads a C
+caller's list.
+`differentialVectors()` gives each function of
+scalars and pointers (each pointer a seeded buffer between inaccessible pages, so a call that
+reaches outside its buffers crashes and is not a vector), a file's static one too, a C++
+method too (its object a buffer), vectors from the original compiled natively; `yakcc shave`
+vectors every function it stores. A call clang's sanitizers find undefined (an index past an
+array, `__builtin_clz(0)`, a bool that is not 0 or 1) is not a vector, nor one that differs
+only through a pointer read from random bytes that no number holds. What a function calls
+from the C library is linked from musl's atoms (`C_LIBRARY`, `atoms/libc.ts`: string.h, the
+allocator, abort and assert, qsort, ctype, strtol). A record passed or returned by value is
+made from a seed in a buffer of its own (each pointer in it a buffer after it) and passed as
+the SysV ABI passes it: in registers by its eightbytes' classes, on the stack, or by reference
+to the caller's copy; a record returned is compared by its scalars. The original emits every
+function the unit defines (an inline one too, and one its source forces inline); a C++ function
+clang emits no body for even so (a defaulted member, a template instance only constant
+evaluation used, a constructor forced inline) gets one from a unit that includes the file and
+takes its address, or calls it, a constructor or destructor, not inlined (not a member
+of a class libstdc++ declares `extern template`, which stays the library's); a C++
+complete-object constructor or destructor
+is called as the base-object one clang emits, a class's static member function by its symbol,
+and an extern template's member is libstdc++'s.
+A destructor whose class has members or bases to destroy is not compared: its atom is its body,
+and its caller destroys the rest. A method is called on random bytes and again on an object its
+class's default constructor made in the buffer. The original runs each call twice, its stack
+and heap filled with two different bytes and its buffers mapped in two orders: a result that
+differs read memory nothing wrote (a temporary's padding) or depends on where two buffers are
+(`std::distance` of pointers into different ones), and is not a vector. A record a pointer
+reaches has each bool 0 or 1. A record's union of numbers alone and its integer
+bit-fields are its random bytes, a reference member or a lambda's capture by reference a
+buffer, and a lambda's closure is passed as its captures. A function that takes a record with a
+union that can hold a pointer or a bool, or a stream (`FILE *`, whose bytes are its C library's
+own), has none yet. One that reaches code not raised with it (a function its program
+provides, a refused one) has the vectors whose calls do not get there: a call that does is
+outside the model and is not one, nor is a call the model does not finish within its budget.
+What the original prints is not taken for its result, and a call that ends the process is not
+a vector. Two pointers to elements of one size, one
+after the other, are also called as a range, the second whole elements past the first. A call
+that writes past what it allocates crashes, as one past its buffers does, and is not a vector.
+A member of a class template that libstdc++ compiles once
+(`basic_string<char>::_M_replace_cold`, which every unit's headers declare `extern`) is raised from an explicit instance of that class, which the shave writes
+and does not keep; the streams stay the shared library's. `yakcc shave <path>` stores each raised function as an atom with its
+calls linked, its calls into the C library to musl's atoms, which are stored with it
+(DEC-CLI-SHAVE-RAISED-LIBC-001). A function that reproduces its vectors is stored at trust level `conforming`;
+one that differs, or that calls a function not stored, is refused with the reason.
+Shaving `packages/duc/vendor/zlib` stores all 101 of zlib's functions (44 with evidence;
+the rest return on none of the seeded buffers), `vendor/ada` all 1600 of ada's (867 with
+evidence), and QuickJS's `quickjs.c` (through a `compile_commands.json`) all 1457 of its
+functions, with no evidence because the rest of QuickJS is not vendored; the ship gate shaves
+a C file, C calling the C library, and a Cargo crate.
+C++ exceptions (#1364) are raised in a unit whose source has a handler (`catch (`), and in
+every unit of a C++ project (`shaveCFiles`) any of whose files has one: a throw, a statement
+or inside an expression, makes its object; a try's handlers catch by class (a reference, found
+among the thrown class's bases, or by value: the handler's own copy, made by the class's copy
+constructor and destroyed when the handler is left), by a pointer to a class (a derived
+class's pointer adjusted to the base, null kept null, `const` added but never removed), by
+scalar or pointer type, and by `...`; `throw;` rethrows; and a block an exception leaves
+destroys the objects it made, in the handler's unit or another. A thrown class whose
+destructor is not virtual is destroyed by a function the throw records (its destructor, then
+its members' and bases'). A function that throws nothing (`noexcept`, `throw()`, a destructor)
+that an exception leaves ends the program, as std::terminate does. All equal native C++
+(`raise-cpp-exceptions.test.ts`). In a program with no handler, or built with
+`-fno-exceptions`, a throw ends the program, as an uncaught one does, and the raised code is
+as before. A frame an exception leaves is freed, and so is a handler's exception when another
+exception leaves the handler.
+A C++ temporary whose class has a destructor is destroyed at the end of its full expression,
+an argument passed by value after the call, and one a local reference extends when the
+reference's block is left (#1564, `raise-cpp-temporaries.test.ts`). One only one arm of a
+`?:`, `&&` or `||` makes is destroyed if that arm ran, at the end of its full expression or,
+when a reference extends it through the arm, when the reference's block is left; an
+initializer list's array that a declaration extends (`for (auto& s : {..})`) is destroyed
+element by element when the block is left.
+A `thread_local` (or `_Thread_local`, `__thread`) variable refuses the atom that uses it: the
+raised code would have one copy where a program of several threads has one per thread. A shave
+told the program is single-threaded (`shaveCFiles`' and `shaveCUnit`'s `singleThreaded`, which
+the V8 and Node shaves set) makes each one static (`raise-cpp-thread-local.test.ts`). The
+`yakcc shave` command does not set it.
+An object deleted by its virtual destructor is freed by its class's own `operator delete` (a
+base's, ICU's `UMemory`), as its `operator new` made it (#1897, `raise-cpp-class-delete.test.ts`).
+
 A front end only raises; decomposition happens once, in shave
 ([DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](decisions/DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md)).
 
