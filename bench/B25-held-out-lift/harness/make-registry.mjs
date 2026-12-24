@@ -37,7 +37,9 @@ try {
   });
   const index = join(dir, ".yakcc", "module-index.cache.json");
   if (!existsSync(index)) throw new Error("hook-prompt --build wrote no module-index.cache.json");
-  const out = join(bench, ".cache");
+  // --out <dir>: where to write the two files (held-out set 2 reuses this script). Default: B25's .cache.
+  const o = process.argv.indexOf("--out");
+  const out = o >= 0 && process.argv[o + 1] ? resolve(process.argv[o + 1]) : join(bench, ".cache");
   mkdirSync(out, { recursive: true });
   copyFileSync(registry, join(out, "registry.sqlite"));
   copyFileSync(index, join(out, "module-index.cache.json"));
