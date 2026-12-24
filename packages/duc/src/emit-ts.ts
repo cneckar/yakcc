@@ -1416,25 +1416,40 @@ function emitFunction(
    * defines them is, `{ [k]: () => .. }`, for ECMAScript to name them by the key.
    */
   const keyNamed = new Map<ValueId, string>();
-  /** A value as an expression: its name, or its inline expression. */
-  const ref = (v: ValueId): string => {
+  /** A test negated: `!x` for a name, `!(..)` for any other expression (#2348, item 8). */
+  const negated = (test: string): string =>
+    /^[A-Za-z_$][\w$]*$/.test(test) ? `!${test}` : `!(${test})`;
+  /**
+   * A value as an expression, and whether it is written in parentheses where it is read: a value
+   * read where its place gives them (a loop's test) is written without (#2348, item 8).
+   */
+  const refParts = (v: ValueId): { expr: string; wrap: boolean } => {
     if (keyNamed.has(v))
       throw new EmitError(`a function its object entry's key names is read elsewhere (${v})`);
     const p = producer.get(v);
-    if (p === undefined || !inline.has(p.id) || defaults.has(v)) return nameOf(v);
+    if (p === undefined || !inline.has(p.id) || defaults.has(v))
+      return { expr: nameOf(v), wrap: false };
     const label = p.label ?? "";
     const expr = render(p);
     // A literal is written bare; the one place a number needs parentheses, a member read of it
     // (`(2).toFixed`), adds them there.
-    if (p.kind === "literal-source") return expr;
+    if (p.kind === "literal-source") return { expr, wrap: false };
     // A regular expression written as its literal is a literal too.
-    if (label === "NewExpression" && regexLiteral(p) !== undefined) return expr;
+    if (label === "NewExpression" && regexLiteral(p) !== undefined) return { expr, wrap: false };
     // A call and a `new` with its arguments bind as tightly as a member read: no place they are
     // written needs parentheses but the callee of a `new` (#2348, item 8), which adds them there.
-    if (label === "CallExpression" || label === "NewExpression") return expr;
-    return label === "..." || label.startsWith("OmittedExpression#") || isMemberRead(label)
-      ? expr
-      : `(${expr})`;
+    if (label === "CallExpression" || label === "NewExpression") return { expr, wrap: false };
+    // A name (a read the emit writes as one) needs none anywhere (#2348, item 8).
+    if (/^[A-Za-z_$][\w$]*$/.test(expr)) return { expr, wrap: false };
+    return {
+      expr,
+      wrap: !(label === "..." || label.startsWith("OmittedExpression#") || isMemberRead(label)),
+    };
+  };
+  /** A value as an expression: its name, or its inline expression. */
+  const ref = (v: ValueId): string => {
+    const { expr, wrap } = refParts(v);
+    return wrap ? `(${expr})` : expr;
   };
 
   /** A binary operator's operand: a `typeof` bare, but on the left of `**` (#2348, item 8). */
@@ -2483,17 +2498,20 @@ function emitFunction(
         ? `for ${rec.iterate.of === "async values" ? "await " : ""}(const ${nameOf(rec.iterate.element)} ${rec.iterate.of === "keys" ? "in" : "of"} ${ref(loop.inputs[count] as ValueId)}) {`
         : guarded
           ? "while (true) {"
-          : `while (${ref(rec.cond as ValueId)}) {`;
+          : `while (${refParts(rec.cond as ValueId).expr}) {`;
     // An iterating loop's condition stops it before an element's body (#1276).
     const guard =
       rec.iterate !== undefined && rec.cond !== undefined
-        ? [`if (!(${ref(rec.cond)})) break;`]
+        ? [`if (${negated(refParts(rec.cond).expr)}) break;`]
         : [];
     // A condition written in the body: what it needs, then the test, then the rest (#1276).
     const body = emitScope(
       bodyPathOf(loop),
       guarded
-        ? { cond: rec.cond as ValueId, line: `if (!(${ref(rec.cond as ValueId)})) break;` }
+        ? {
+            cond: rec.cond as ValueId,
+            line: `if (${negated(refParts(rec.cond as ValueId).expr)}) break;`,
+          }
         : undefined,
     );
     // An invariant the body never uses (the condition of a branch left empty, `if (x) {}`) is still

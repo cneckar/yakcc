@@ -356,6 +356,17 @@ describe("a free name read through another name, written bare (#2348, item 8)", 
     expect(out).toContain("(mod.RE).test($v0)");
     expect(out).not.toContain("(NONE)");
   });
+
+  it("writes a loop's test on a name as `!name`, in the loop's own parentheses", () => {
+    const source =
+      "function f(s) { let n = 0; let i = 0; let c; for (; (c = s.charAt(i++)); ) { c = c.length; n = n + c; } return n; }";
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    expect(code).toMatch(/while \(!\$v\d+\) \{/);
+    expect(code).not.toMatch(/!\(\$v\d+\)|\(\(/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(run(code, ["abc"])).toBe(3);
+  });
 });
 
 describe("a contract's overloads written above the implementation (#2348)", () => {
