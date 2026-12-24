@@ -4,12 +4,9 @@ Every atom's implementation lifts to a **graph**. The graph, not the source text
 analyzes, compares, verifies, shares and lowers to other languages. This document describes the
 graph, how it is named, how graphs link into programs, and what can be proved from a graph alone.
 
-The graph layer is the package `@yakcc/duc` (def-use calculus). The format is locked at version 7
-([DEC-DUC-FORMAT-001](decisions/DEC-DUC-FORMAT-001.md)). Version 4 (#1760) changed only how operations
-are chosen on an operand that may be a BigInt; version 5 (#1953) keeps an array's length and element
-reads in the heap's order; version 6 (#1825) puts a function's and a class's name in the graph;
-version 7 (#2006) lifts the code after an early-returning `if` once, not on each side.
-Graphs stored at versions 3 to 6 are still read.
+The graph layer is the package `@yakcc/duc` (def-use calculus). The format is version 7
+([DEC-DUC-FORMAT-001](decisions/DEC-DUC-FORMAT-001.md)). A graph stored at versions 1 to 6 is still
+read, under the root it was stored with.
 
 Related: [ATOMS.md](ATOMS.md) for the triplet around the graph, [LEAVES.md](LEAVES.md) for the
 operations at the bottom of it, [EMISSION.md](EMISSION.md) for lowering.
@@ -49,8 +46,8 @@ and an edge is a value appearing as one node's output and another's input.
 
 | Kind | What it is | Label |
 |---|---|---|
-| `param-source` | A parameter of the atom. | Its index; `...` for a rest parameter, `=` for one with a default. |
-| `literal-source` | A literal. | Its normal form: canonical JSON for numbers and strings, cooked template parts, sorted regex flags. A regex literal makes a new object each time it is evaluated, so since lifter 86 it lifts as `new RegExp(pattern, flags)` of the platform's `RegExp`, made where it stands, not as a literal (#2367); since lifter 87, also where the program binds a `RegExp` of its own, which the literal does not read (#2398); graphs from earlier lifters still hold it as one. |
+| `param-source` | A parameter of the atom. | Its index; then `:prim` when it is declared a primitive, `...` for a rest parameter, `=` for one with a default. |
+| `literal-source` | A literal. | Its normal form: canonical JSON for numbers and strings, cooked template parts. A regex literal makes a new object each time it is evaluated, so it lifts as `new RegExp(pattern, flags)` of the platform's `RegExp` (even where the program binds a `RegExp` of its own, which the literal does not read), with its flags sorted, made where it stands (#2367, #2398; ship-gate step `emit-regex-per-evaluation`). |
 | `diamond-source` | A reference the atom does not own (written ♦). See below. | Reason, symbol, module. |
 | `op` | An operation. | Its name: see [labels](#labels). |
 | `sel` | A join. Its condition is an ordinary input, so control is data. | |
@@ -70,7 +67,7 @@ When a use has no definition inside the atom, the lifter adds a `diamond-source`
 |---|---|---|
 | `platform-primitive` | A name the target provides (`JSON`, `process`). | Checked against the target's [base set](LEAVES.md#the-platform-base-set). |
 | `free-identifier` | A free name with no binding in the atom. | Linked to a sibling atom, or it is a [leaf function](LEAVES.md#leaf-functions). |
-| `unlinked-reference` | An import from outside the project. | Linked once that dependency is shaved. |
+| `unlinked-reference` | A name a static import binds, relative imports included. | Its module. Linked to the atom that declares the name when that atom is shaved. |
 | `unresolved-module` | A cross-module edge the resolver could not follow. | Same. |
 
 `spec` is filled in when the reference is linked to an atom. A ♦-source that is neither linked, a
@@ -125,8 +122,13 @@ only where the flag is true. So the result is what the loop returned, not that o
 that runs until it returns (`for (;;)`) has always returned when it ends. A path that has not
 returned and reaches a `throw` (a branch that throws, or the throw that ends the function) is not a
 result either: `if (x >= 0) return x * 2; throw …` returns `x * 2`, and so does a switch whose
-cases return, followed by a throw. This reading applies to the
-result only. The per-value types that choose operations are unchanged, so no identity changes.
+cases return, followed by a throw. The check refuses only a
+mismatch it can prove: an array literal the function only returns is held to a tuple by its length;
+an instance of a class the inference does not model, and a value read from a variable the
+function's closures share, prove nothing; and a branch chosen by a `typeof` test returns only what
+the test allows ([DEC-DUC-TRUST-MODEL-001](decisions/DEC-DUC-TRUST-MODEL-001.md), check 7). This
+reading applies to the result only. The per-value types that choose operations are unchanged, so no
+identity changes.
 
 ## Identity and root
 
@@ -150,18 +152,20 @@ block_root = BLAKE3(spec_hash ‖ graph_root ‖ proof_root)
 Functions: `graphIdentity`, `graphRoot`, `ducBlockRoot`, `rootedGraph` in `@yakcc/duc`
 ([DEC-DUC-GRAPH-ROOT-001](decisions/DEC-DUC-GRAPH-ROOT-001.md)).
 
-Reader annotations (`origin`: source kind and excerpt) are never part of identity.
+Reader annotations (`origin`: source kind, excerpt and the name the source declares) are never part of identity.
 
 ## Links: how atoms form programs
 
 A **link** binds one reference in a graph to the atom that satisfies it:
-`{ reason, symbol, module, target_spec }`. Links live beside the graph, outside its identity and
+`{ reason, symbol, module, spec }` (`target_spec` in the registry). Links live beside the graph, outside its identity and
 inside its root.
 
 There are two sources of links:
 
-- **Composition.** A free identifier or import resolved to another atom in the corpus. Written by
-  `linkPlanAtoms` after a file or package is shaved.
+- **Composition.** A free identifier or import that another atom of the shave declares, linked to
+  that atom's contract as each atom is stored (`linkedGraphOf`, `packages/shave/src/persist/atom-persist.ts`).
+  A name that a module stored as its statements imports, and none of its statements declares,
+  links to nothing: the module's record provides it (ship-gate steps `seed-links-close`, `emit-split-modules`).
 - **Operations.** A non-leaf operation label such as `Math.sin` is itself a reference, linked with
   reason `operation` to the root of the atom that implements it. See
   [LEAVES.md](LEAVES.md#everything-else-is-an-atom).
@@ -173,7 +177,10 @@ program is the closure of its entry point; a library is the closure of each of i
 needs to explain: its exported functions and entry points.
 
 In the registry, links are the `duc_links` table and whole shaved modules are `duc_modules`
-(see [REGISTRY.md](REGISTRY.md#schema)).
+(see [REGISTRY.md](REGISTRY.md#schema)). On the wire an implementation may name the module record it
+is a top-level definition of; a receiver then counts the names that module provides as closed, and
+keeps the claim (`duc_module_claims`). An implementation lifted from sloppy-mode source that does
+something whose meaning differs by mode carries a mark (`duc_sloppy`), which the emit refuses.
 
 ## What can be proved from the graph alone
 
