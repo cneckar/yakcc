@@ -343,9 +343,18 @@ function replacement(ref: Node, e: Node): string | undefined {
       )) ||
     ((Node.isCallExpression(e) ||
       Node.isPropertyAccessExpression(e) ||
-      Node.isElementAccessExpression(e)) &&
+      Node.isElementAccessExpression(e) ||
+      // A `new` with its arguments binds as a call does (#2348, item 8).
+      (Node.isNewExpression(e) && e.compilerNode.arguments !== undefined)) &&
       !(Node.isNewExpression(parent) && parent.getExpression() === ref) &&
       !ts.isOptionalChain(e.compilerNode)) ||
+    // A `typeof` is an operand of any binary operator but the left of `**` (#2348, item 8).
+    (Node.isTypeOfExpression(e) &&
+      Node.isBinaryExpression(parent) &&
+      !(
+        parent.getOperatorToken().getKind() === ts.SyntaxKind.AsteriskAsteriskToken &&
+        parent.getLeft() === ref
+      )) ||
     ((Node.isVariableDeclaration(parent) || Node.isReturnStatement(parent)) &&
       !Node.isObjectLiteralExpression(e)) ||
     // A condition is written in its own parentheses.

@@ -536,6 +536,31 @@ describe("a character one cannot see is written as its escape (#2348, item 1 of 
   });
 });
 
+describe("no parentheses the grammar does not need; identifier keys bare (#2348, item 8)", () => {
+  it("writes a call, a `new` and a `typeof` operand bare; a `new` of a call keeps its own", () => {
+    const source =
+      'function f(o, g) { const a = [g(o).x, new Error("m").message, typeof o === "object", (typeof o.k) ** 0, new (g(o))(1)]; return a; }';
+    const g = liftAtom(source);
+    const code = inlineSingleUse(emitTypeScript(g));
+    expect(code).not.toMatch(/\((?:new [A-Za-z]+\([^()]*\)|typeof [\w$.]+)\)(?! \*\*)/);
+    expect(code).toContain("new ($v1($v0))(1)");
+    expect(code).toContain("(typeof $v0.k) ** 0");
+    expect(code).toContain('"object" === typeof $v0');
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+
+  it("writes an object's identifier keys bare and others quoted", () => {
+    const source = 'function f(x) { return { a: x, "b-c": 1, 2: 3, $d: 4 }; }';
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    expect(code).toMatch(/\{ a: \$v0, /);
+    expect(code).toContain('"b-c": 1');
+    expect(code).toContain("$d: 4");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(run(code, [5])).toEqual(runSource(source, [5]));
+  });
+});
+
 describe("values by the contract's names where they were refused before (#2348, ruling 3)", () => {
   it("names a callback's parameter that a callback inside it captures: the capture is that variable", () => {
     const g = liftAtom("function f(xs) { return xs.flatMap((p) => p.ds.map((d) => [d, p])); }");
