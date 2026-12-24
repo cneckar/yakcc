@@ -38,7 +38,7 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 11177,
+  "lines": 11174,
   "sourceLines": 9426,
   "sizeMedian": 2.19,
   "worst": [
@@ -1630,7 +1630,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 59,
+   "lines": 58,
    "sourceLines": 34
   },
   {
@@ -1839,7 +1839,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 236,
+   "lines": 235,
    "sourceLines": 101
   },
   {
@@ -1858,7 +1858,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 372,
+   "lines": 371,
    "sourceLines": 177
   },
   {

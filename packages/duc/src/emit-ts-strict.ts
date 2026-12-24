@@ -143,6 +143,14 @@ function untypedDeclaration(node: Node): Node | undefined {
     return untypedDeclaration(root.getLeft()) ?? untypedDeclaration(root.getRight());
   // A declaration's own name: the diagnostic is on it (TS7006, TS7034).
   const parent = root.getParent();
+  // A class field with neither type nor initializer (`value;`, TS7008), as a `let x;` is.
+  if (
+    (Node.isIdentifier(root) || Node.isPrivateIdentifier(root)) &&
+    Node.isPropertyDeclaration(parent) &&
+    parent.getNameNode() === root &&
+    parent.getInitializer() === undefined
+  )
+    return untyped(parent) ? parent : undefined;
   if (
     Node.isIdentifier(root) &&
     parent !== undefined &&
