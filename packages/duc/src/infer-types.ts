@@ -465,24 +465,31 @@ function onlyReturned(g: DucGraph): Set<ValueId> {
       if (loop.iterate !== undefined) use(loop.iterate.element, undefined, -1);
     }
   }
+  // From the result back through the selections, once each: a value is only returned when every
+  // one of its uses is a selection's value whose own value is (linear in the graph: llhttp's
+  // functions have tens of thousands of nodes, and a shave infers each).
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
   const out = new Set<ValueId>();
-  for (const v of g.obs) if ((uses.get(v) ?? []).length === 0) out.add(v);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const n of g.nodes)
-      for (const v of n.outputs) {
-        if (out.has(v)) continue;
-        const list = uses.get(v) ?? [];
-        if (
-          list.length > 0 &&
-          list.every(
-            (u) => u.node?.kind === "sel" && u.at > 0 && out.has(u.node.outputs[0] as ValueId),
-          )
-        ) {
-          out.add(v);
-          grew = true;
-        }
+  const counted = new Map<ValueId, number>();
+  const work: ValueId[] = [];
+  for (const v of g.obs)
+    if ((uses.get(v) ?? []).length === 0 && !out.has(v)) {
+      out.add(v);
+      work.push(v);
+    }
+  for (let v = work.pop(); v !== undefined; v = work.pop()) {
+    const sel = producer.get(v);
+    if (sel?.kind !== "sel") continue;
+    sel.inputs.forEach((x, i) => {
+      if (i === 0 || out.has(x)) return;
+      const c = (counted.get(x) ?? 0) + 1;
+      counted.set(x, c);
+      if (c === (uses.get(x) ?? []).length) {
+        out.add(x);
+        work.push(x);
       }
+    });
   }
   return out;
 }
@@ -653,7 +660,11 @@ function inferGraph(
   const g = loweringView(source).graph;
   const producer = new Map<ValueId, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
-  const returnedOnly = depth === 0 ? onlyReturned(g) : new Set<ValueId>();
+  // Only a graph with an array literal has one to keep the length of (none of a C function's).
+  const returnedOnly =
+    depth === 0 && g.nodes.some((n) => n.label === "ArrayLiteral")
+      ? onlyReturned(g)
+      : new Set<ValueId>();
   const typeOf = (v: ValueId): DucType => types.get(v) ?? UNKNOWN;
   const loopOf = new Map<
     ValueId,
