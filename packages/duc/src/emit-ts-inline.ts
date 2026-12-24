@@ -17,7 +17,14 @@
  * Written so, the text lifts to the same graph: the value is the same expression at the same
  * point of evaluation. Names the emitter chose for the remaining values are left as they are.
  */
-import { Node, Project, type SourceFile, ts } from "ts-morph";
+import {
+  Node,
+  Project,
+  type SourceFile,
+  type VariableDeclaration,
+  type VariableStatement,
+  ts,
+} from "ts-morph";
 import { undoNegatedBranches } from "./branch-negation.js";
 import { graphIdentity } from "./canonical.js";
 import { liftAtom } from "./lift.js";
@@ -551,7 +558,10 @@ export function inlineSingleUse(code: string): string {
   return rounds(
     negatedBranches(
       project,
-      liftedMoves(project, rounds(destructurings(project, rounds(rounds(once), true)), true)),
+      moduleBindings(
+        project,
+        liftedMoves(project, rounds(destructurings(project, rounds(rounds(once), true)), true)),
+      ),
     ),
     true,
   );
@@ -1417,6 +1427,11 @@ function keptByLift(
   };
   const passed: Checked[] = [];
   for (const [fn, items] of byFn) {
+    // A statement of the file's own: the whole file is its lift.
+    if (fn === file) {
+      passed.push(...items);
+      continue;
+    }
     const cells = outerCells(fn, assigned);
     const start = fn.getStart();
     const before = text.slice(start, fn.getEnd());
@@ -1581,6 +1596,126 @@ function written(n: Node): boolean {
     return op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken;
   }
   return false;
+}
+
+/**
+ * A binding of the file written with its value (#2348): the lifter writes a statement that binds a
+ * module's name as `let X; { const $v1 = E; X = $v1; }`, and a statement it reads as running
+ * nothing (`void 0;`) where the module's text had one. `const X = E;` (`let` where something else
+ * writes X) is written for the first, or else `let X; X = E;` (the lift reads a declaration's value
+ * apart from a cell set after it), and the second is not written, each only where the whole file
+ * lifts to the same graph.
+ */
+function moduleBindings(project: Project, code: string, split = false): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const assigned = assignedNames(file);
+  const items: Checked[] = [];
+  const statements = file.getStatements();
+  const reads = (name: string): number =>
+    file.getDescendantsOfKind(ts.SyntaxKind.Identifier).filter((x) => x.getText() === name).length;
+  for (const [i, st] of statements.entries()) {
+    if (
+      Node.isExpressionStatement(st) &&
+      Node.isVoidExpression(st.getExpression()) &&
+      st.getExpression().getText() === "void 0"
+    ) {
+      items.push({
+        key: `void:${st.getStart()}`,
+        edits: [{ pos: st.getFullStart(), end: st.getEnd(), text: "" }],
+      });
+      continue;
+    }
+    const block = statements[i + 1];
+    if (!Node.isVariableStatement(st) || block === undefined || !Node.isBlock(block)) continue;
+    const [decl, ...more] = st.getDeclarations();
+    if (
+      decl === undefined ||
+      more.length > 0 ||
+      st.getDeclarationKind() !== "let" ||
+      decl.getInitializer() !== undefined ||
+      !Node.isIdentifier(decl.getNameNode())
+    )
+      continue;
+    const name = decl.getName();
+    const body = block.getStatements();
+    const last = body[body.length - 1];
+    if (last === undefined || !Node.isExpressionStatement(last)) continue;
+    const set = last.getExpression();
+    if (
+      !Node.isBinaryExpression(set) ||
+      set.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+      set.getLeft().getText() !== name
+    )
+      continue;
+    // The value: the right side, or the one const of the block it names.
+    let value = set.getRight();
+    const consts = body.slice(0, -1);
+    if (
+      !consts.every(
+        (c) =>
+          Node.isVariableStatement(c) &&
+          c.getDeclarationKind() === "const" &&
+          c.getDeclarations().length === 1 &&
+          Node.isIdentifier(c.getDeclarations()[0]?.getNameNode() as Node),
+      )
+    )
+      continue;
+    const declOf = (c: Node): VariableDeclaration =>
+      (c as VariableStatement).getDeclarations()[0] as VariableDeclaration;
+    let holder: Node | undefined;
+    if (Node.isIdentifier(value)) {
+      const held = value.getText();
+      holder = consts.find((c) => declOf(c).getName() === held);
+      const init = holder === undefined ? undefined : declOf(holder).getInitializer();
+      if (holder !== undefined) {
+        if (init === undefined || reads(held) !== 2) continue;
+        value = init;
+      }
+    }
+    // The block's other values, read nowhere, are statements of their own; one that evaluates
+    // nothing is not written.
+    const others: string[] = [];
+    let plain = true;
+    for (const c of consts) {
+      if (c === holder) continue;
+      const d = declOf(c);
+      const init = d.getInitializer();
+      if (init === undefined || reads(d.getName()) !== 1) {
+        plain = false;
+        break;
+      }
+      const text = init.getText();
+      if (/^(?:void 0|undefined|null|true|false|-?\d[\d.e+]*|"[^"\\]*")$/.test(text)) continue;
+      others.push(
+        /^(?:\{|function\b|class\b|let\s*\[|async\s+function\b)/.test(text)
+          ? `(${text});`
+          : `${text};`,
+      );
+    }
+    if (!plain) continue;
+    items.push({
+      key: `bind:${name}`,
+      edits: [
+        {
+          pos: st.getStart(),
+          end: block.getEnd(),
+          text: [
+            ...others,
+            ...(split
+              ? [`let ${name};`, `${name} = ${value.getText()};`]
+              : [`${assigned.has(name) ? "let" : "const"} ${name} = ${value.getText()};`]),
+          ].join("\n"),
+        },
+      ],
+    });
+  }
+  if (items.length === 0) return code;
+  const kept = keptByLift(code, file, new Map([[file, items]]), new Set(), ITSELF, 0);
+  const next = edited(code, 0, kept);
+  // Where the lift reads the declaration apart from the cell the block set (a function declared
+  // in the file reads the value), the cell set after it.
+  // What one kept may make another's lift agree: the split form is tried until none is kept.
+  return split && kept.length === 0 ? next : moduleBindings(project, next, true);
 }
 
 function destructurings(project: Project, code: string): string {

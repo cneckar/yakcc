@@ -1319,6 +1319,19 @@ was added or dropped.
 Of the 1,215 `$` consts left, 851 are read once: their move changed the graph, their read is in
 an arm or a loop, or they hold a function.
 
+**A module's binding written with its value (12-24).** The lifter writes a statement that binds
+a module's name as `let X; { const $v1 = E; X = $v1; }`, five lines for `const X = E;`. It is
+written as `const X = E;` (`let` where something else writes X) or, where the lift reads that
+declaration apart from the cell the block set (a function in the file reads the value),
+`let X; X = E;`, each only where the whole file, lifted again, gives the same graph. 24 blocks are
+left of 143. 54 locks move, re-recorded; each of those files lifts whole to the same graph. No
+root was added or dropped. **The size bar is met** (a median of 1.50).
+
+| Bar | Destructuring | Module bindings | Bar |
+|---|---:|---:|---:|
+| `$` locals (of all locals) | 1,876 of 3,022 | 1,817 of 2,963 | 0 |
+| Size: emitted lines, median ratio | 8,887, 1.57 | 8,385, 1.50 | 1.5 |
+
 **An array destructuring, written as itself (12-24).** The lifter reads `const [a, b] = E;` as the
 iteration protocol, about 25 lines for each element (@suchipi/femver's `parse` was 85 lines from
 12). It is written back as `const [a, b] = E;` (with holes, `[, a, b]`, and a rest element where
