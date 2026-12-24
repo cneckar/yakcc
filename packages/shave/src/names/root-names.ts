@@ -90,9 +90,11 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * root to a function (`const toHex = (num) => …`) is lifted with the declared types too, so a root
  * emitted from its module writes its declared surface (root-graphs.ts, splitStatements). 25 (#1667):
  * an input written optional (`long?: boolean`, as a declaration types it) is `optional` in the
- * contract, so the emit writes `long?: boolean`, not a required `long: false | true`.
+ * contract, so the emit writes `long?: boolean`, not a required `long: false | true`. 26 (#1667): a
+ * function a bundler put in a chunk is declared by the declared entry that re-exports it by name
+ * (declared-types.ts, reexportsOf).
  */
-export const NAMES_VERSION = 25;
+export const NAMES_VERSION = 26;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,

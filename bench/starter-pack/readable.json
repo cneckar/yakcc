@@ -15,13 +15,13 @@
  },
  "summary": {
   "roots": 95,
-  "surfaceDeclared": 45,
+  "surfaceDeclared": 48,
   "surfaceBy": {
-   "any or unknown": 16,
-   "declared": 45,
+   "declared": 48,
    "other types": 21,
    "not a function": 7,
-   "other names": 6
+   "other names": 6,
+   "any or unknown": 13
   },
   "dollarParams": 5,
   "params": 604,
@@ -115,7 +115,7 @@
  "rows": [
   {
    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#stripPlusTag",
-   "surface": "any or unknown",
+   "surface": "declared",
    "params": 6,
    "dollarParams": 0,
    "locals": 8,
@@ -134,7 +134,7 @@
   },
   {
    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#canonicalEmailKey",
-   "surface": "any or unknown",
+   "surface": "declared",
    "params": 9,
    "dollarParams": 0,
    "locals": 34,
@@ -153,7 +153,7 @@
   },
   {
    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain",
-   "surface": "any or unknown",
+   "surface": "declared",
    "params": 6,
    "dollarParams": 0,
    "locals": 13,
