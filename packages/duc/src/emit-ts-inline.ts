@@ -22,6 +22,61 @@ import { Node, Project, type SourceFile, ts } from "ts-morph";
 const EMITTER_NAME = /^\$(?:n\d+_)*v\d+$/;
 const MAX_ROUNDS = 256;
 
+// What a function (or the file) holds, read once a parse: every pass reads the same function's
+// identifiers for each of its statements, which is quadratic in a long closure. Keyed by the
+// compiler's node, which a new parse of the text replaces, so nothing outlives the text it read.
+const identifierCache = new WeakMap<ts.Node, { all: Node[]; byName: Map<string, Node[]> }>();
+const declarationCache = new WeakMap<ts.Node, Map<string, Node[]>>();
+
+/** The identifiers in a node, in the text's order, and by name. */
+function identifiersOf(n: Node): { all: Node[]; byName: Map<string, Node[]> } {
+  let got = identifierCache.get(n.compilerNode);
+  if (got === undefined) {
+    const all: Node[] = n.getDescendantsOfKind(ts.SyntaxKind.Identifier);
+    const byName = new Map<string, Node[]>();
+    for (const id of all) {
+      const t = id.getText();
+      const list = byName.get(t);
+      if (list === undefined) byName.set(t, [id]);
+      else list.push(id);
+    }
+    got = { all, byName };
+    identifierCache.set(n.compilerNode, got);
+  }
+  return got;
+}
+
+/** The identifiers in a node with one name, in the text's order. */
+const identifiersNamed = (n: Node, name: string): Node[] => identifiersOf(n).byName.get(name) ?? [];
+
+/** A declaring node: a variable, parameter, function, class or binding element, which a name binds. */
+const isDeclaring = (z: Node): boolean =>
+  Node.isVariableDeclaration(z) ||
+  Node.isParameterDeclaration(z) ||
+  Node.isFunctionDeclaration(z) ||
+  Node.isClassDeclaration(z) ||
+  Node.isBindingElement(z) ||
+  Node.isFunctionExpression(z) ||
+  Node.isClassExpression(z);
+
+/** The declaring nodes in a node whose name's text is `name`, in the text's order. */
+function declarationsNamed(n: Node, name: string): Node[] {
+  let byName = declarationCache.get(n.compilerNode);
+  if (byName === undefined) {
+    byName = new Map();
+    for (const z of n.getDescendants()) {
+      if (!isDeclaring(z)) continue;
+      const t = (z as unknown as { getNameNode(): Node | undefined }).getNameNode()?.getText();
+      if (t === undefined) continue;
+      const list = byName.get(t);
+      if (list === undefined) byName.set(t, [z]);
+      else list.push(z);
+    }
+    declarationCache.set(n.compilerNode, byName);
+  }
+  return byName.get(name) ?? [];
+}
+
 /** Names the text assigns anywhere after their declaration (a `let` given a value, a param set). */
 function assignedNames(file: SourceFile): Set<string> {
   const out = new Set<string>();
@@ -562,8 +617,7 @@ function writesThrough(project: Project, code: string): string {
           )
             looped = true;
         if (looped) continue;
-        const ids = fn.getDescendantsOfKind(ts.SyntaxKind.Identifier);
-        const named = (name: string) => ids.filter((x) => x.getText() === name);
+        const named = (name: string) => identifiersNamed(fn, name);
         // The copy is read only in the three statements.
         if (named(temp.getText()).length !== 3) continue;
         const end = s2.getEnd();
@@ -582,18 +636,9 @@ function writesThrough(project: Project, code: string): string {
           // Nothing reads the name after the write, and nothing in the function declares it again.
           ok =
             !named(b).some((x) => x.getStart() > s0.getStart() && x !== base) &&
-            !fn
-              .getDescendants()
-              .some(
-                (x) =>
-                  (Node.isVariableDeclaration(x) ||
-                    Node.isParameterDeclaration(x) ||
-                    Node.isFunctionDeclaration(x) ||
-                    Node.isClassDeclaration(x) ||
-                    Node.isBindingElement(x)) &&
-                  x.getNameNode()?.getText() === b &&
-                  !own.has(x),
-              ) &&
+            !declarationsNamed(fn, b).some(
+              (x) => !Node.isFunctionExpression(x) && !Node.isClassExpression(x) && !own.has(x),
+            ) &&
             !named(after.getText()).some((x) => x.getStart() < s2.getStart());
         } else {
           const own = thisScope(s0);
@@ -626,10 +671,7 @@ function writesThrough(project: Project, code: string): string {
           continue;
         const name = d.getName();
         const scope = enclosingFunction(st);
-        if (
-          scope.getDescendantsOfKind(ts.SyntaxKind.Identifier).filter((x) => x.getText() === name)
-            .length === 1
-        )
+        if (identifiersNamed(scope, name).length === 1)
           edits.push({ pos: st.getStartLinePos(), end: st.getEnd() + 1, text: "" });
       }
     if (edits.length === 0) break;
@@ -674,9 +716,7 @@ function carriedWrites(project: Project, code: string): string {
       )
         continue;
       const fn = enclosingFunction(s0);
-      const reads = fn
-        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
-        .filter((x) => x.getText() === temp.getText());
+      const reads = identifiersNamed(fn, temp.getText());
       if (reads.length !== 3) continue;
       edits.push({
         pos: s0.getStart(),
@@ -718,9 +758,7 @@ function unreadValues(file: SourceFile): TextEdit[] {
     )
       continue;
     const scope = enclosingFunction(st);
-    const reads = scope
-      .getDescendantsOfKind(ts.SyntaxKind.Identifier)
-      .filter((x) => x.getText() === name.getText());
+    const reads = identifiersNamed(scope, name.getText());
     if (reads.length !== 1) continue;
     // One edit a round where they would overlap (a value inside a call written as a statement).
     if (edits.some((e) => st.getStart() < e.end && e.pos < st.getEnd())) continue;
@@ -845,8 +883,7 @@ function forLoopsOnce(project: Project, code: string): string {
       )
         continue;
       const fn = enclosingFunction(s0);
-      const ids = fn.getDescendantsOfKind(ts.SyntaxKind.Identifier);
-      const named = (n: string) => ids.filter((x) => x.getText() === n);
+      const named = (n: string) => identifiersNamed(fn, n);
       if (named(tmp.getText()).length !== 3 || named(after.getText()).length !== 2) continue;
       // Nothing in the body continues this loop, and nothing else in it assigns `i`.
       const inner = [...st.slice(0, at), ...st.slice(at + 3, -1)];
@@ -952,51 +989,16 @@ function aliases(file: SourceFile): TextEdit[] {
     )
       continue;
     const fn = enclosingFunction(st);
-    const ids = fn.getDescendantsOfKind(ts.SyntaxKind.Identifier);
-    const reads = ids.filter((i) => i.getText() === x && i !== name);
+    const reads = identifiersNamed(fn, x).filter((i) => i !== name);
     if (reads.some((r) => Node.isShorthandPropertyAssignment(r.getParent()))) continue;
     // Reads outside the statement's block would be of another binding.
     if (reads.some((r) => r.getStart() < st.getEnd() || r.getEnd() > parent.getEnd())) continue;
-    const declares = (n: string) =>
-      fn
-        .getDescendants()
-        .some(
-          (z) =>
-            (Node.isVariableDeclaration(z) ||
-              Node.isParameterDeclaration(z) ||
-              Node.isFunctionDeclaration(z) ||
-              Node.isClassDeclaration(z) ||
-              Node.isBindingElement(z) ||
-              Node.isFunctionExpression(z) ||
-              Node.isClassExpression(z)) &&
-            z.getNameNode()?.getText() === n,
-        );
+    const declares = (n: string) => declarationsNamed(fn, n).length > 0;
     // Within the function, the held name is not bound again (nor the alias's twice).
     const own = new Set(init.getSymbol()?.getDeclarations() ?? []);
-    if (
-      fn
-        .getDescendants()
-        .some(
-          (z) =>
-            (Node.isVariableDeclaration(z) ||
-              Node.isParameterDeclaration(z) ||
-              Node.isFunctionDeclaration(z) ||
-              Node.isClassDeclaration(z) ||
-              Node.isBindingElement(z) ||
-              Node.isFunctionExpression(z) ||
-              Node.isClassExpression(z)) &&
-            z.getNameNode()?.getText() === y &&
-            !own.has(z),
-        )
-    )
-      continue;
-    if (ids.filter((i) => i.getText() === x && declares(x)).length === 0) continue;
-    if (
-      fn
-        .getDescendants()
-        .filter((z) => Node.isVariableDeclaration(z) && z.getNameNode().getText() === x).length !==
-      1
-    )
+    if (declarationsNamed(fn, y).some((z) => !own.has(z))) continue;
+    if (identifiersNamed(fn, x).length === 0 || !declares(x)) continue;
+    if (declarationsNamed(fn, x).filter((z) => Node.isVariableDeclaration(z)).length !== 1)
       continue;
     used.add(x);
     used.add(y);
@@ -1172,9 +1174,7 @@ function earlyReturns(project: Project, code: string): string {
       const cond = branch.getExpression();
       if (!inert(init, assigned) && !constant(init)) return;
       // `r` is read and written nowhere else in the function.
-      const uses = fn
-        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
-        .filter((i) => i.getText() === name);
+      const uses = identifiersNamed(fn, name);
       if (uses.length !== 3) return;
       // The arm's own names are no other name of the function.
       const own = ownNames(arm);
