@@ -1319,6 +1319,21 @@ was added or dropped.
 Of the 1,215 `$` consts left, 851 are read once: their move changed the graph, their read is in
 an arm or a loop, or they hold a function.
 
+**A branch whose then-arm is empty, written on `!c` (12-24).** Rewrite N
+([DEC-EMIT-NEGATED-BRANCH-001](../../docs/decisions/DEC-EMIT-NEGATED-BRANCH-001.md), ruled at 12:45
+UTC): `if (c) {} else { … }` is written `if (!c) { … }`, kept only where the function and the whole
+emitted file, lifted again with N undone, give the graph with one negation undone per branch
+written. 23 locks move, re-recorded; each of those files lifts whole to the same graph with N
+undone. No root was added or dropped.
+
+| Bar | Moves | N | Bar |
+|---|---:|---:|---:|
+| Empty blocks | 60 | 1 | 0 |
+| Size: emitted lines, median ratio | 9,711, 1.86 | 9,652, 1.84 | 1.5 |
+
+**Empty blocks still miss by one:** @pnpm/deps.graph-sequencer's `if (walk.removed[to]) {} else
+if (…)`, an `else if`, which N does not take (it would nest one more level).
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

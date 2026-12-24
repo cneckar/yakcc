@@ -18,8 +18,10 @@
  * point of evaluation. Names the emitter chose for the remaining values are left as they are.
  */
 import { Node, Project, type SourceFile, ts } from "ts-morph";
+import { undoNegatedBranches } from "./branch-negation.js";
 import { graphIdentity } from "./canonical.js";
 import { liftAtom } from "./lift.js";
+import type { DucGraph } from "./types.js";
 
 const EMITTER_NAME = /^\$(?:n\d+_)*v\d+$/;
 const MAX_ROUNDS = 256;
@@ -546,7 +548,7 @@ export function inlineSingleUse(code: string): string {
       ),
     ),
   );
-  return rounds(liftedMoves(project, rounds(rounds(once), true)), true);
+  return rounds(negatedBranches(project, liftedMoves(project, rounds(rounds(once), true))), true);
 }
 
 /** The function (or the file) a node is in, and whether an arrow is the nearest one. */
@@ -1304,24 +1306,16 @@ function sameGraph(fn: Node, before: string, after: string): boolean {
 }
 
 /**
- * A function's text lifted as one atom: its graph's identity, or undefined where it does not lift.
- * A name it reads that is bound outside it and that the file assigns is a binding the lifter reads
- * as a cell where it is assigned after the function is made, ordered against what may assign it (a
- * call); alone, the name would be free, read as a constant. So each such name is bound before the
- * function and assigned after it, the order at least as strict as where the function stands.
+ * A function's text as one atom to lift. A name it reads that is bound outside it and that the file
+ * assigns is a binding the lifter reads as a cell where it is assigned after the function is made,
+ * ordered against what may assign it (a call); alone, the name would be free, read as a constant.
+ * So each such name is bound before the function and assigned after it, the order at least as
+ * strict as where the function stands.
  */
-function liftedIdentity(fn: Node, text: string, cells: readonly string[]): string | undefined {
+function functionAtomIn(fn: Node, text: string, cells: readonly string[]): string | undefined {
   const atom = functionAtom(fn, text);
-  if (atom === undefined) return undefined;
-  const lifted =
-    cells.length === 0
-      ? atom
-      : `let ${cells.join(", ")};\n${atom.replace(/\nvoid 0;$/, "")}\n${cells.map((c) => `${c} = 0;`).join("\n")}\nvoid 0;`;
-  try {
-    return graphIdentity(liftAtom(lifted));
-  } catch {
-    return undefined;
-  }
+  if (atom === undefined || cells.length === 0) return atom;
+  return `let ${cells.join(", ")};\n${atom.replace(/\nvoid 0;$/, "")}\n${cells.map((c) => `${c} = 0;`).join("\n")}\nvoid 0;`;
 }
 
 /** The names `fn` reads that are bound outside it and that the file assigns. */
@@ -1338,30 +1332,132 @@ function outerCells(fn: Node, assigned: ReadonlySet<string>): string[] {
   return out.sort();
 }
 
-/** A value read once that `liftedMoves` may write where it is read. */
-interface Move {
-  /** The value's name and text, by which a move refused once is not tried again. */
+/** A rewrite the lift decides: its key, by which one refused is not tried again, and its edits. */
+interface Checked {
   readonly key: string;
-  readonly st: Node;
-  readonly use: Node;
-  readonly text: string;
+  readonly edits: readonly TextEdit[];
+}
+
+/** What a pass undoes on a lifted graph before it is compared, and how many it undid. */
+type Undo = (g: DucGraph) => { graph: DucGraph; undone: number };
+
+/** No rewrite to undo: the text must lift to the graph itself. */
+const ITSELF: Undo = (g) => ({ graph: g, undone: 0 });
+
+/** A text lifted, with the pass's rewrites undone: the graph's identity and how many were undone. */
+function liftedAs(atom: string, undo: Undo): { id: string; undone: number } | undefined {
+  try {
+    const u = undo(liftAtom(atom));
+    return { id: graphIdentity(u.graph), undone: u.undone };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The emitted text as one atom, its exports written as declarations. */
+const flatAtom = (text: string): string =>
+  `${text.replace(/^export \{[^}]*\};?$/gm, "").replace(/^export (default )?/gm, "")}\nvoid 0;`;
+
+/** `text` with edits made, its positions starting at `offset` in the edits' text. */
+function edited(text: string, offset: number, edits: readonly TextEdit[]): string {
+  let t = text;
+  for (const e of [...edits].sort((a, b) => b.pos - a.pos))
+    t = t.slice(0, e.pos - offset) + e.text + t.slice(e.end - offset);
+  return t;
+}
+
+/**
+ * The edits of the rewrites the lift keeps (#2348). Each function is lifted with its rewrites, each
+ * of which undoes `per` times under `undo` (a move none, a written negation once); they are kept
+ * where, undone, the graph is the function's and `per` were undone for each. Where a function
+ * stands also says what it reads (a function the file declares, a binding it assigns), so the
+ * rewrites the functions keep are kept only where the whole text lifts the same way too. A set that
+ * does not is tried in halves, down to one rewrite, which is then refused.
+ */
+function keptByLift(
+  text: string,
+  file: SourceFile,
+  byFn: ReadonlyMap<Node, readonly Checked[]>,
+  refused: Set<string>,
+  undo: Undo,
+  per: number,
+): TextEdit[] {
+  const assigned = assignedNames(file);
+  const decide = (
+    items: readonly Checked[],
+    lifts: (cs: readonly Checked[]) => { id: string; undone: number } | undefined,
+  ): Checked[] => {
+    const was = lifts([]);
+    if (was === undefined) return [];
+    const kept: Checked[] = [];
+    const tryItems = (cs: readonly Checked[]): void => {
+      if (cs.length === 0) return;
+      const all = [...kept, ...cs];
+      const now = lifts(all);
+      if (now !== undefined && now.id === was.id && now.undone === was.undone + per * all.length) {
+        kept.push(...cs);
+        return;
+      }
+      if (cs.length === 1) {
+        refused.add((cs[0] as Checked).key);
+        return;
+      }
+      const half = Math.ceil(cs.length / 2);
+      tryItems(cs.slice(0, half));
+      tryItems(cs.slice(half));
+    };
+    tryItems(items);
+    return kept;
+  };
+  const passed: Checked[] = [];
+  for (const [fn, items] of byFn) {
+    const cells = outerCells(fn, assigned);
+    const start = fn.getStart();
+    const before = text.slice(start, fn.getEnd());
+    passed.push(
+      ...decide(items, (cs) => {
+        const atom = functionAtomIn(
+          fn,
+          edited(
+            before,
+            start,
+            cs.flatMap((c) => c.edits),
+          ),
+          cells,
+        );
+        return atom === undefined ? undefined : liftedAs(atom, undo);
+      }),
+    );
+  }
+  return decide(passed, (cs) =>
+    liftedAs(
+      flatAtom(
+        edited(
+          text,
+          0,
+          cs.flatMap((c) => c.edits),
+        ),
+      ),
+      undo,
+    ),
+  ).flatMap((c) => c.edits);
 }
 
 /**
  * A value read once written where it is read, past the statements between (#2348). Whether the
  * lifter orders the value's operations against theirs depends on what it knows of the values
  * (arithmetic on a parameter typed a primitive is ordered against nothing; a member read is ordered
- * against a call), so no rule on the text alone is exact: each function is lifted again with its
- * moves, and they are kept only where the graph is the same, a set that is not tried in halves.
- * Only a value read in its own block, by a statement that evaluates the read once (not in a loop,
- * a function, an arm, or the right of `&&`), and whose value holds no function, is tried.
+ * against a call), so no rule on the text alone is exact: the moves are kept where the lift keeps
+ * the graph (`keptByLift`). Only a value read in its own block, by a statement that evaluates the
+ * read once (not in a loop, a function, an arm, or the right of `&&`), and whose value holds no
+ * function, is tried.
  */
 function liftedMoves(project: Project, code: string): string {
   let text = code;
   const refused = new Set<string>();
   for (let round = 0; round < MAX_MOVE_ROUNDS; round++) {
     const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
-    const byFn = new Map<Node, Move[]>();
+    const byFn = new Map<Node, { st: Node; use: Node; item: Checked }[]>();
     for (const st of file.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
       if (st.getDeclarationKind() !== "const") continue;
       const decls = st.getDeclarations();
@@ -1392,95 +1488,64 @@ function liftedMoves(project: Project, code: string): string {
       const rep = replacement(use, init);
       const key = `${name.getText()}\u0000${init.getText()}`;
       if (rep === undefined || refused.has(key)) continue;
-      const moves = byFn.get(fn);
-      if (moves === undefined) byFn.set(fn, [{ key, st, use, text: rep }]);
-      else moves.push({ key, st, use, text: rep });
-    }
-    const groups: { keys: string[]; edits: TextEdit[] }[] = [];
-    const assigned = assignedNames(file);
-    for (const [fn, all] of byFn) {
-      const cells = outerCells(fn, assigned);
       // Moves that do not touch each other's text.
-      const inside = (n: Node, m: Move) =>
+      const moves = byFn.get(fn) ?? [];
+      const inside = (n: Node, m: { st: Node }) =>
         m.st.getStart() <= n.getStart() && n.getEnd() <= m.st.getEnd();
-      const free: Move[] = [];
-      for (const m of all)
-        if (!free.some((f) => inside(m.use, f) || inside(f.use, m))) free.push(m);
-      const start = fn.getStart();
-      const before = text.slice(start, fn.getEnd());
-      const was = liftedIdentity(fn, before, cells);
-      if (was === undefined) continue;
-      const editsOf = (ms: Move[]): TextEdit[] =>
-        ms.flatMap((m) => [
-          removal(text, m.st),
-          { pos: m.use.getStart(), end: m.use.getEnd(), text: m.text },
-        ]);
-      const written = (ms: Move[]): string => {
-        let t = before;
-        for (const e of editsOf(ms).sort((a, b) => b.pos - a.pos))
-          t = t.slice(0, e.pos - start) + e.text + t.slice(e.end - start);
-        return t;
-      };
-      const kept: Move[] = [];
-      const tryMoves = (ms: Move[]): void => {
-        if (ms.length === 0) return;
-        if (liftedIdentity(fn, written([...kept, ...ms]), cells) === was) {
-          kept.push(...ms);
-          return;
-        }
-        if (ms.length === 1) {
-          refused.add((ms[0] as Move).key);
-          return;
-        }
-        const half = Math.ceil(ms.length / 2);
-        tryMoves(ms.slice(0, half));
-        tryMoves(ms.slice(half));
-      };
-      tryMoves(free);
-      for (const m of kept) groups.push({ keys: [m.key], edits: editsOf([m]) });
+      if (moves.some((m) => inside(use, m) || inside(m.use, { st }))) continue;
+      const edits = [removal(text, st), { pos: use.getStart(), end: use.getEnd(), text: rep }];
+      moves.push({ st, use, item: { key, edits } });
+      byFn.set(fn, moves);
     }
-    // Where a function stands also says what it reads (a function the file declares, a binding it
-    // assigns), so the moves a function's own lift keeps are kept only where the whole text lifts
-    // to the same graph too, a set that does not tried in halves.
-    const apply = (es: TextEdit[]): string => {
-      let t = text;
-      for (const e of [...es].sort((a, b) => b.pos - a.pos))
-        t = t.slice(0, e.pos) + e.text + t.slice(e.end);
-      return t;
-    };
-    const whole = textIdentity(text);
-    if (whole === undefined) break;
-    const kept: TextEdit[] = [];
-    const tryGroups = (gs: { keys: string[]; edits: TextEdit[] }[]): void => {
-      if (gs.length === 0) return;
-      const es = gs.flatMap((g) => g.edits);
-      if (textIdentity(apply([...kept, ...es])) === whole) {
-        kept.push(...es);
-        return;
-      }
-      if (gs.length === 1) {
-        for (const k of (gs[0] as { keys: string[] }).keys) refused.add(k);
-        return;
-      }
-      const half = Math.ceil(gs.length / 2);
-      tryGroups(gs.slice(0, half));
-      tryGroups(gs.slice(half));
-    };
-    tryGroups(groups);
+    const kept = keptByLift(
+      text,
+      file,
+      new Map([...byFn].map(([fn, ms]) => [fn, ms.map((m) => m.item)])),
+      refused,
+      ITSELF,
+      0,
+    );
     if (kept.length === 0) break;
-    text = apply(kept);
+    text = edited(text, 0, kept);
   }
   return text;
 }
 
-/** The emitted text lifted whole, its exports written as declarations: the graph's identity. */
-function textIdentity(text: string): string | undefined {
-  const flat = text.replace(/^export \{[^}]*\};?$/gm, "").replace(/^export (default )?/gm, "");
-  try {
-    return graphIdentity(liftAtom(`${flat}\nvoid 0;`));
-  } catch {
-    return undefined;
+/**
+ * Rewrite N (DEC-EMIT-NEGATED-BRANCH-001): a branch on `c` whose then-arm is empty, `if (c) {}
+ * else { … }`, written as a branch on `!c` with the arms swapped, `if (!c) { … }`. `!` converts
+ * `c` to a boolean as the branch does, once, and does nothing else, so it is exact whatever `c` is;
+ * but the negation is an operation of its own, so the text lifts to another graph: a branch is
+ * written so where its function and the whole text, lifted again with N undone
+ * (`undoNegatedBranches`), give the graph, with one negation undone for each branch written.
+ */
+function negatedBranches(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const s of file.getDescendantsOfKind(ts.SyntaxKind.IfStatement)) {
+    const then = s.getThenStatement();
+    const other = s.getElseStatement();
+    if (!Node.isBlock(then) || !Node.isBlock(other)) continue;
+    if (code.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") continue;
+    const fn = enclosingFunction(s);
+    if (functionAtom(fn, "") === undefined) continue;
+    const c = s.getExpression();
+    const bare =
+      Node.isIdentifier(c) ||
+      Node.isPropertyAccessExpression(c) ||
+      Node.isElementAccessExpression(c) ||
+      Node.isCallExpression(c) ||
+      Node.isParenthesizedExpression(c) ||
+      (Node.isPrefixUnaryExpression(c) && c.getOperatorToken() === ts.SyntaxKind.ExclamationToken);
+    const negation = bare ? `!${c.getText()}` : `!(${c.getText()})`;
+    const item: Checked = {
+      key: String(s.getStart()),
+      edits: [{ pos: s.getStart(), end: other.getStart(), text: `if (${negation}) ` }],
+    };
+    byFn.set(fn, [...(byFn.get(fn) ?? []), item]);
   }
+  const kept = keptByLift(code, file, byFn, new Set(), undoNegatedBranches, 1);
+  return edited(code, 0, kept);
 }
 
 /** The edit that removes a statement, with its line where the line holds nothing else. */
