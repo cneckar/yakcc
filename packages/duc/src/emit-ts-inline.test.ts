@@ -139,7 +139,7 @@ describe("single-use values written where they are used (#2348)", () => {
     const g = liftAtom(source);
     const code = inlined(source);
     expect(code).not.toMatch(/\{\s*\}/);
-    expect(code).toMatch(/ \? null : \(?\{ "local": /);
+    expect(code).toMatch(/ \? null : \(?\{ local: /);
     expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
     for (const s of ["a@b.c", "ab"]) expect(run(code, [s]), code).toEqual(runSource(source, [s]));
   });
@@ -223,16 +223,16 @@ describe("single-use values written where they are used (#2348)", () => {
     const source =
       'export function f(b) { var m = [{ base: "A", letters: "xy" }, { base: "B", letters: "z" }]; b.push(1); var d = {}; for (var i = 0; i < m.length; i++) { d[m[i].letters] = m[i].base; } return d; }';
     const code = inlined(source);
-    expect(code).toContain('[{ "base": "A", "letters": "xy" }, { "base": "B", "letters": "z" }]');
+    expect(code).toContain('[{ base: "A", letters: "xy" }, { base: "B", letters: "z" }]');
     expect(run(code, [[]])).toEqual(runSource(source, [[]]));
   });
 
   it("does not write a table into a loop, which would make it each pass, nor where it is read twice", () => {
     expect(inlined("function f(b) { const x = { a: 1 }; for (const y of b) y.push(x); }")).toMatch(
-      /const \$v\d+ = \{ "a": 1 \};/,
+      /const \$v\d+ = \{ a: 1 \};/,
     );
     expect(inlined("function f(b) { const x = { a: 1 }; b.push(x); return x; }")).toMatch(
-      /const \$v\d+ = \{ "a": 1 \};/,
+      /const \$v\d+ = \{ a: 1 \};/,
     );
   });
 

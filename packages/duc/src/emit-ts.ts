@@ -158,6 +158,10 @@ export function visibleText(text: string): string {
 /** A JSON string literal, with what a reader cannot see escaped. */
 const stringLiteral = (value: string): string => visibleText(JSON.stringify(value));
 
+/** An object literal's key: an identifier bare, anything else as its string (#2348, item 8). */
+const keyText = (key: string): string =>
+  /^[A-Za-z_$][\w$]*$/.test(key) ? key : stringLiteral(key);
+
 const isMemberRead = (label: string): boolean =>
   (label !== "..." && (label.startsWith(".") || label.startsWith("?.")) && !label.endsWith("=")) ||
   label.startsWith("super.") ||
@@ -1381,9 +1385,19 @@ function emitFunction(
     if (p.kind === "literal-source") return expr;
     // A regular expression written as its literal is a literal too.
     if (label === "NewExpression" && regexLiteral(p) !== undefined) return expr;
+    // A call and a `new` with its arguments bind as tightly as a member read: no place they are
+    // written needs parentheses but the callee of a `new` (#2348, item 8), which adds them there.
+    if (label === "CallExpression" || label === "NewExpression") return expr;
     return label === "..." || label.startsWith("OmittedExpression#") || isMemberRead(label)
       ? expr
       : `(${expr})`;
+  };
+
+  /** A binary operator's operand: a `typeof` bare, but on the left of `**` (#2348, item 8). */
+  const operand = (v: ValueId, op: string): string => {
+    const p = producer.get(v);
+    if (p?.label === "TypeOfExpression" && inline.has(p.id) && op !== "**") return render(p);
+    return ref(v);
   };
 
   /**
@@ -1484,9 +1498,10 @@ function emitFunction(
       // `===` and `!==` have their operands in canonical order, not in the order they are read: an
       // operand written inline whose heap operation comes after one in the other operand is
       // written second, so the reads run in their order (#1292).
-      if ((label === "===" || label === "!==") && orderedAfter(ins[0], ins[1]))
-        return `${arg(1)} ${label} ${arg(0)}`;
-      return `${arg(0)} ${label} ${arg(1)}`;
+      const [a, b] = ins as [ValueId, ValueId];
+      if ((label === "===" || label === "!==") && orderedAfter(a, b))
+        return `${operand(b, label)} ${label} ${operand(a, label)}`;
+      return `${operand(a, label)} ${label} ${operand(b, label)}`;
     }
     if (label === "," && ins.length === 2) {
       // `(0, m.f)` only differs from `m.f` as the callee it is written as (#2348): a value bound to
@@ -1561,7 +1576,15 @@ function emitFunction(
         throw new EmitError(
           `require of ${module.missing}, a module there is not, in an expression`,
         );
-      const callee = arg(0);
+      // The callee of a `new` that is a call is in parentheses: `new f()()` is not `new (f())()`.
+      const made = producer.get(ins[0] as ValueId);
+      const callee =
+        label === "NewExpression" &&
+        made !== undefined &&
+        inline.has(made.id) &&
+        CALLS.has(made.label ?? "")
+          ? `(${arg(0)})`
+          : arg(0);
       const args = ins
         .slice(1)
         .map((v) => item(v))
@@ -1601,7 +1624,7 @@ function emitFunction(
           const fn = keyNamed.get(v);
           return `[${key}]: ${fn ?? item(v)}`;
         }
-        if (typeof entry === "string") return `${stringLiteral(entry)}: ${next()}`;
+        if (typeof entry === "string") return `${keyText(entry)}: ${next()}`;
         throw new EmitError("an object method or accessor has no TypeScript form here");
       });
       return `{ ${parts.join(", ")} }`;
@@ -1754,7 +1777,7 @@ function emitFunction(
         const key =
           slot.key !== undefined
             ? `[${ref(node.inputs[slot.key] as ValueId)}]`
-            : stringLiteral(slot.name as string);
+            : keyText(slot.name as string);
         if (slot.member === undefined) {
           lines.push(slot.spread ? `  ...${ref(value)},` : `  ${key}: ${ref(value)},`);
           continue;
