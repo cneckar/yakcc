@@ -431,6 +431,50 @@ is outside the noise. The rows are `bench/B16-frontier-parity/results/phase10{a-
 (`harness/paired.mjs`); three sessions of phase10c were killed by the operator and run again, the
 first rows kept as `rows.before-rerun.jsonl`.
 
+## Revision 11: no marker in the code (#2346, 12-24)
+
+**What changed.** Revision 10's rule 2 said a `none` is written "starting with `// yakcc: NONE <the
+reason>`", and the edit hook's holds asked for the same first-line comment. Users kept it: in cost
+run A, 14 of 21 excalidraw diffs carried the marker into the code they kept. Revision 11 writes no
+comment about yakcc into the code: rule 2 reads "`none` → write it, with no comment about yakcc in
+the code", a hold over a decided module asks for the decline in the session's reply, and
+`yakcc_lookup`'s `none` says to write the code with no comment. It is the `no-marker` arm
+(`noMarker`, `packages/contracts/src/arms.ts`), now the default; the gate still reads a
+`yakcc: NONE` said in the reply or written in the code.
+
+**The bars** (the steward's, set before the runs): B18 S3's interval includes 0 with the point at
+least −0.03; pass no worse; small-task cost's interval includes 1; no marker in any session's final
+code; and on B16, the paired rule (interval includes 0, point at least −0.03).
+
+B18, 13 tasks × 3 seeds × 3 runs, 117 sessions per arm, build 03632b2f, against the default of the
+same day (`bench/B18-claude-code-session/harness/paired-2347.mjs`, files `abc2ctl*` and
+`abc2no-marker*`):
+
+| | no marker − revision 10 | interval |
+|---|---|---|
+| S3, paired by task | +0.022 (0.644 against 0.622) | [−0.067, +0.111] |
+| pass | 117 against 117 of 117 | |
+| small-task cost, 27 pairs | 1.020× | [0.946, 1.102] |
+| sessions whose final code has the marker | 0 against 35 of 117 | |
+| sessions that fetched | 82 against 82 | |
+
+B16, 10 hard tasks × 15 seeds, harness 2, same build, after the default's run and not beside it
+(`bench/B16-frontier-parity/harness/paired.mjs`, `results/phase15-nomarker` against
+`results/phase15-ctl`):
+
+| | no marker − revision 10 | interval |
+|---|---|---|
+| pass, paired by task and seed | 0.000 (135 against 135 of 150) | [−0.093, +0.073] |
+| national IDs (bulgarian-egn, czech-birth-number) | 21 against 23 of 30 | |
+| sessions that fetched | 125 against 131 | |
+| sessions writing the marker | 0 of 146 against 23 of 147 (transcripts kept) | |
+
+It passes both, so it is revision 11. The fetch counts differ by 6 of 150; the `own-cards-free` arm,
+whose setting cannot act on B16's fresh projects, fetched in 125 of the same 150 on the same day, so
+a difference that size is within what two runs of one setting give there. A first B18 run of this arm
+(build caeb81dc) applied only its tool half: `init` did not read `YAKCC_ARM` (fixed in
+cneckar/yakcc#2559) and 19 sessions kept the marker; it is not counted.
+
 ## Changing this
 
 A change to the prompt's rules is a revision of this record, with the measurement that motivates

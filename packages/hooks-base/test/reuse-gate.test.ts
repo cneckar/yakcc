@@ -37,7 +37,9 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     const why = gate([user("write solve"), shown, toolUse("Read")]);
     expect(why).toContain(REUSE_GATE_MARKER);
     expect(why).toContain("yakcc_get_module");
-    expect(why).toContain(REUSE_GATE_NONE);
+    // Revision 11 (#2346, steward 12-24 10:40): the hold asks for no comment in the code.
+    expect(why).toContain("write the code yourself, with no comment about yakcc in it");
+    expect(why).not.toContain(REUSE_GATE_NONE);
     expect(why).toMatch(/call yakcc_lookup\(\{ need, examples \}\) once/);
     expect(why).not.toContain("yakcc: skip");
   });

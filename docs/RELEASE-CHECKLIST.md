@@ -36,6 +36,10 @@ something to see, not something to remember: it names where to look.
     and any command that stores) in a directory where no one ran `init`, so the notice that a fresh
     install is global was never shown there. From this version a store in such a directory sends
     nothing, queues nothing, and prints one line saying so and that `yakcc init` is how to share.
+  - No yakcc comment is written into your code. 0.8.0-alpha.0's prompt and edit hook asked the
+    agent to start code it wrote itself with `// yakcc: NONE <the reason>`; from this version they
+    ask for nothing in the code, and a decline of a decided module is said in the agent's reply.
+    Run `yakcc init` again to install the new prompt.
   - A project 0.8.0-alpha.0 seeded: `init` moves its 25,033-atom registry aside to
     `.yakcc/registry.sqlite.0.8.0-alpha.0`, keeps the user's own atoms, and seeds the starter pack.
 

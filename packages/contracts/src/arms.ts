@@ -33,8 +33,10 @@ export const ARM_SETTINGS = {
    * No marker in the user's source (#2346 item 2, steward 12-23 08:45): no prompt, tool answer or
    * hold tells the session to write `// yakcc: NONE …` into the code. A decline of a decided module
    * is said in the session's reply, and a `none` from the lookup needs nothing written at all.
+   * The default since 12-24 (steward 10:40, #2346): it met its bars on B18 and on B16. The `no-marker`
+   * arm keeps its name and now sets what the default does.
    */
-  noMarker: false as boolean,
+  noMarker: true as boolean,
   /**
    * The gate holds a request's writes once (#2346 item 1, steward 12-23 08:45): after one hold, a
    * lookup, a decline said in the reply, or nothing at all lets every later write in that request

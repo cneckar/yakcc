@@ -57,7 +57,7 @@ describe("experiment arms (#2034)", () => {
     expect(projectArm(d, { YAKCC_ARM: "check-claims" }).settings).toEqual({
       asks: false,
       checkClaims: true,
-      noMarker: false,
+      noMarker: true,
       holdOnce: false,
       noRoute: false,
       showOutputs: false,
@@ -83,7 +83,8 @@ describe("experiment arms (#2034)", () => {
       anyLookupLooks: false,
       packFirst: false,
     });
-    expect(projectArm(d, {}).settings.noMarker).toBe(false);
+    // The default since 12-24 (steward 10:40, #2346): the arm now sets what the default does.
+    expect(projectArm(d, {}).settings.noMarker).toBe(true);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-marker");
   });
 
@@ -92,7 +93,7 @@ describe("experiment arms (#2034)", () => {
     expect(projectArm(d, { YAKCC_ARM: "hold-once" }).settings).toEqual({
       asks: false,
       checkClaims: false,
-      noMarker: false,
+      noMarker: true,
       holdOnce: true,
       noRoute: false,
       showOutputs: false,
@@ -115,7 +116,7 @@ describe("experiment arms (#2034)", () => {
     expect(projectArm(d, { YAKCC_ARM: "no-route" }).settings).toEqual({
       asks: false,
       checkClaims: false,
-      noMarker: false,
+      noMarker: true,
       holdOnce: false,
       noRoute: true,
       showOutputs: false,
@@ -157,7 +158,10 @@ describe("experiment arms (#2034)", () => {
     const d = dir();
     const s = projectArm(d, { YAKCC_ARM: "pack-first" }).settings;
     expect(s.packFirst).toBe(true);
-    expect(Object.entries(s).filter(([, v]) => v === true)).toEqual([["packFirst", true]]);
+    // What it changes from the default.
+    expect(
+      Object.entries(s).filter(([k, v]) => v !== ARM_SETTINGS[k as keyof typeof ARM_SETTINGS]),
+    ).toEqual([["packFirst", true]]);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("pack-first");
   });
 
@@ -165,10 +169,12 @@ describe("experiment arms (#2034)", () => {
     const d = dir();
     const on = (arm: string) =>
       Object.entries(projectArm(d, { YAKCC_ARM: arm }).settings)
-        .filter(([, v]) => v === true)
+        // What each changes from the default.
+        .filter(([k, v]) => v !== ARM_SETTINGS[k as keyof typeof ARM_SETTINGS])
         .map(([k]) => k)
         .sort();
-    expect(on("no-marker")).toEqual(["noMarker"]);
+    // no-marker is the default since 12-24 (steward 10:40, #2346): it changes nothing.
+    expect(on("no-marker")).toEqual([]);
     expect(on("own-cards-free")).toEqual(["ownCardsFree"]);
     expect(on("hold-once-lookup")).toEqual(["anyLookupLooks", "holdOnce"]);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("own-cards-free");

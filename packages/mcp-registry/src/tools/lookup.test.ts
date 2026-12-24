@@ -195,7 +195,7 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
       ],
       k: 2,
     });
-    expect(r.text).toMatch(/^Decision — none: .*Write it yourself, starting with \/\/ yakcc: NONE/);
+    expect(r.text).toMatch(/^Decision — none: .*Write it yourself, with no comment about yakcc/);
   });
 
   describe("the fast arm (YAKCC_LOOKUP_MODE=fast)", () => {
@@ -267,7 +267,8 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     );
     const r = await ask(tool, { need: "format a byte count", examples });
     expect(r.text).toMatch(/^Decision — none: this project's registry has no module index/);
-    expect(r.text).toMatch(/\/\/ yakcc: NONE no module index/);
+    expect(r.text).toMatch(/Write it yourself, with no comment about yakcc in the code\./);
+    expect(r.text).not.toMatch(/yakcc: NONE/);
     expect(r.text).not.toMatch(/"error"/);
     expect(r.funnel?.decision).toBe("none");
   });
@@ -340,10 +341,10 @@ describe("nearMissLine (#2347)", () => {
   });
 });
 
-describe("the no-marker arm's none (#2346 item 2)", () => {
-  it("asks for no comment in the code only in the no-marker arm", () => {
-    expect(writeIt({})).toBe("Write it yourself, starting with // yakcc: NONE <reason>.");
-    expect(writeIt({}, "no module index")).toContain("// yakcc: NONE no module index.");
+describe("a none asks for no comment in the code (#2346 item 2; the default since 12-24)", () => {
+  it("in the default and in the no-marker arm alike", () => {
+    expect(writeIt({})).toBe("Write it yourself, with no comment about yakcc in the code.");
+    expect(writeIt({}, "no module index")).not.toContain("yakcc: NONE");
     expect(writeIt({ YAKCC_ARM: "no-marker" })).toBe(
       "Write it yourself, with no comment about yakcc in the code.",
     );

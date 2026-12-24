@@ -582,12 +582,7 @@ export async function init(
   // projectArm reads it: YAKCC_ARM when set, else the project's. YAKCC_ARM is not written to the
   // file (#2346 12-24: a run under YAKCC_ARM=no-marker got the default prompt, which still told
   // the session to write the marker its tools said not to).
-  const envArm = process.env.YAKCC_ARM;
-  const inForce = envArm !== undefined && envArm !== "" ? envArm : arm;
-  const armSettings: ArmSettings = {
-    ...ARM_SETTINGS,
-    ...(inForce !== undefined && Object.hasOwn(ARMS, inForce) ? ARMS[inForce] : {}),
-  };
+  const armSettings = armSettingsInForce(arm, process.env);
 
   // -------------------------------------------------------------------------
   // 2. Validate peer URL (fail fast before touching the filesystem)
@@ -1242,4 +1237,20 @@ export async function init(
   // `--skip-polyglot-hints` and YAKCC_POLYGLOT_HINTS are still accepted, and do nothing.)
 
   return 0;
+}
+
+/**
+ * The settings of the arm in force for what `init` writes, as projectArm reads it: YAKCC_ARM when
+ * set and not empty, else the project's arm (#2346 12-24, cneckar/yakcc#2559).
+ */
+export function armSettingsInForce(
+  projectArm: string | undefined,
+  env: NodeJS.ProcessEnv,
+): ArmSettings {
+  const envArm = env.YAKCC_ARM;
+  const inForce = envArm !== undefined && envArm !== "" ? envArm : projectArm;
+  return {
+    ...ARM_SETTINGS,
+    ...(inForce !== undefined && Object.hasOwn(ARMS, inForce) ? ARMS[inForce] : {}),
+  };
 }

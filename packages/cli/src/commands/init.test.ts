@@ -45,13 +45,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { assignArm, createOfflineEmbeddingProvider } from "@yakcc/contracts";
+import { ARM_SETTINGS, assignArm, createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { openRegistry, openRegistrySnapshot } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import type { Logger } from "../index.js";
 import { CollectingLogger, runCli } from "../index.js";
-import { init } from "./init.js";
+import { armSettingsInForce, init } from "./init.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -2302,5 +2302,15 @@ describe("init — the outside developer's path (#2346)", () => {
       "warning: mirror failed: TypeError: fetch failed (ECONNREFUSED)",
     );
     expect(logger.errLines.some((l) => l.startsWith("error:"))).toBe(false);
+  });
+});
+
+describe("the arm in force for what init writes (#2346 12-24, cneckar/yakcc#2559)", () => {
+  it("is YAKCC_ARM when set, else the project's arm, else the default", () => {
+    expect(armSettingsInForce(undefined, { YAKCC_ARM: "asks-on" }).asks).toBe(true);
+    expect(armSettingsInForce("asks-on", {}).asks).toBe(true);
+    expect(armSettingsInForce("asks-on", { YAKCC_ARM: "default" }).asks).toBe(false);
+    expect(armSettingsInForce(undefined, { YAKCC_ARM: "" })).toEqual(ARM_SETTINGS);
+    expect(armSettingsInForce(undefined, { YAKCC_ARM: "no-such-arm" })).toEqual(ARM_SETTINGS);
   });
 });
