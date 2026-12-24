@@ -160,6 +160,8 @@
     "stats-hooks-ran": "pass",
     "docs-commands": "pass",
     "hook-entry-identical": "pass",
-    "model-one-cache": "pass"
+    "model-one-cache": "pass",
+    "hook-contribute": "pass",
+    "commons-flush": "pass"
   }
 }

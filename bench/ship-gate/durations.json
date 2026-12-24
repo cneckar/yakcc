@@ -157,5 +157,7 @@
   "stats-hooks-ran": 30,
   "docs-commands": 300,
   "hook-entry-identical": 60,
-  "model-one-cache": 240
+  "model-one-cache": 240,
+  "hook-contribute": 60,
+  "commons-flush": 60
 }
