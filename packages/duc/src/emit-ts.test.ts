@@ -486,6 +486,21 @@ describe("the values one function gives one name, written as one variable (#2348
       expect(run(final, [mag, map])).toBe(runSource(source, [mag, map]));
   });
 
+  it("writes an else-if chain as the source wrote it, each start in its own arm (item 5)", () => {
+    const source =
+      'function f(mag, map) { let unit; if (mag >= map.pb) { unit = "PB"; } else if (mag >= map.tb) { unit = "TB"; } else if (mag >= map.gb) { unit = "GB"; } else { unit = "B"; } return unit; }';
+    const { final } = emitted(source);
+    expect(final).toContain(
+      'if (mag >= map.pb) {\n    unit = "PB";\n  } else if (mag >= map.tb) {',
+    );
+    expect(final).toContain('} else {\n    unit = "B";\n  }');
+    expect(final).not.toMatch(/\$|\?/);
+    expect(graphIdentity(liftAtom(final))).toBe(graphIdentity(liftAtom(source)));
+    const map = { pb: 1000, tb: 100, gb: 10 };
+    for (const mag of [5000, 500, 50, 5])
+      expect(run(final, [mag, map])).toBe(runSource(source, [mag, map]));
+  });
+
   it("keeps the name for the first value only where the values are two variables, or a function reads one", () => {
     // Two loops, each its own `i`: two lets of one name. The first keeps it (the floor).
     const twice = emitted(
