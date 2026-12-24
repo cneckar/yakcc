@@ -344,6 +344,56 @@ describe("values by the source's names, inner functions' included (#2348, ruling
   });
 });
 
+describe("a contract's overloads written above the implementation (#2348)", () => {
+  it("writes each overload as a declaration, the parameters named as the implementation's", () => {
+    const g = liftAtom(
+      "function f(uuid) { return typeof uuid === 'string' ? uuid.length : [uuid[0]]; }",
+    );
+    const code = emitTypeScript(g, {
+      inputs: ["string | ArrayLike<number>"],
+      output: "number | number[]",
+      names: ["uuid"],
+      overloads: [
+        { inputs: ["string"], output: "number" },
+        { inputs: ["ArrayLike<number>"], optional: [false], rest: [false], output: "number[]" },
+      ],
+    });
+    expect(code).toContain(
+      [
+        "export function f(uuid: string): number;",
+        "export function f(uuid: ArrayLike<number>): number[];",
+        "export function f(uuid: string | ArrayLike<number>): number | number[] {",
+      ].join("\n"),
+    );
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(() => strictTypeScript(code)).not.toThrow();
+    expect(inlineSingleUse(code)).toContain("export function f(uuid: string): number;");
+  });
+
+  it("writes an optional and a rest parameter as the overload has them", () => {
+    const g = liftAtom("function f(a, ...b) { return b.length + (a === undefined ? 0 : 1); }");
+    const code = emitTypeScript(g, {
+      inputs: ["number | undefined", "string[]"],
+      output: "number",
+      names: ["a", "b"],
+      overloads: [
+        { inputs: ["number"], optional: [true], output: "number" },
+        { inputs: ["number", "string[]"], rest: [false, true], output: "number" },
+      ],
+    });
+    expect(code).toContain("export function f(a?: number): number;");
+    expect(code).toContain("export function f(a: number, ...b: string[]): number;");
+    // The declarations are types alone: the text lifts as the one without them.
+    const without = emitTypeScript(g, {
+      inputs: ["number | undefined", "string[]"],
+      output: "number",
+      names: ["a", "b"],
+    });
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(liftAtom(without)));
+    expect(() => strictTypeScript(code)).not.toThrow();
+  });
+});
+
 describe("the values one function gives one name, written as one variable (#2348)", () => {
   // Every value the lift gives a name, as lane:core's shave will name them (a name may repeat).
   const NAMED = new Set(["Parameter", "Capture", "LoopCarry", "LoopElement", "IfJoin"]);

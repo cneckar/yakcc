@@ -182,6 +182,43 @@ export interface EmitSignature {
    * of 12-23), keyed by the emitter's own names (`$n0_v2`), as the contract's `names` are.
    */
   readonly values?: Readonly<Record<string, string>>;
+  /**
+   * The overloads the contract declares, in order (DEC-SHAVE-DECLARED-TYPES-001), written above the
+   * implementation as declarations (#2348): `inputs` and `output` are then the implementation's.
+   */
+  readonly overloads?: readonly EmitOverload[];
+}
+
+/** One declared overload: its parameters' types, which are optional or rest, and its return. */
+export interface EmitOverload {
+  readonly inputs: readonly string[];
+  readonly optional?: readonly boolean[];
+  readonly rest?: readonly boolean[];
+  readonly output: string;
+}
+
+/**
+ * The overload declarations written above a function (#2348): one line for each, the parameters
+ * named as the implementation names them. Type-only, so the text lifts as the implementation alone.
+ */
+function overloadLines(
+  head: string,
+  name: string,
+  params: readonly string[],
+  overloads: readonly EmitOverload[] | undefined,
+): string[] {
+  if (overloads === undefined) return [];
+  // A parameter's name: what its declaration starts with, less `...`, a default and a type.
+  const names = params.map((p) => p.replace(/^\.\.\./, "").match(/^[A-Za-z_$][\w$]*/)?.[0]);
+  if (names.some((n) => n === undefined)) return [];
+  return overloads.map((o) => {
+    const ps = o.inputs.map((t, i) => {
+      const n = names[i] ?? `arg${i}`;
+      if (o.rest?.[i] === true) return `...${n}: ${declaredTypeScript(t)}`;
+      return `${n}${o.optional?.[i] === true ? "?" : ""}: ${declaredTypeScript(t)}`;
+    });
+    return `${head}${name}(${ps.join(", ")}): ${declaredTypeScript(o.output)};`;
+  });
 }
 
 /**
@@ -290,9 +327,12 @@ export function emitTypeScript(
         });
   const result = signature?.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
   if (asModule) return [...importLines, ...body, ""].join("\n");
+  const head = `export ${modeHead(g.mode)}`;
+  const name = options.name ?? "f";
   return [
     ...importLines,
-    `export ${modeHead(g.mode)}${options.name ?? "f"}(${typed.join(", ")})${result} {`,
+    ...overloadLines(head, name, params, signature?.overloads),
+    `${head}${name}(${typed.join(", ")})${result} {`,
     ...body.map((l) => `  ${l}`),
     "}",
     "",

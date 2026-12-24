@@ -978,6 +978,10 @@ function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
     const spec = JSON.parse(new TextDecoder().decode(bytes)) as {
       inputs?: { name?: string; type?: string; optional?: boolean }[];
       outputs?: { type?: string }[];
+      overloads?: {
+        inputs?: { type?: string; optional?: boolean; rest?: boolean }[];
+        output?: string;
+      }[];
     };
     const inputs = (spec.inputs ?? []).map((i) => i.type ?? "unknown");
     // The parameters the contract has optional, which the emitter writes `x?: T` (#1667).
@@ -985,9 +989,20 @@ function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
     // The parameters' names, which the TypeScript emitter writes them by (#2348).
     const names = (spec.inputs ?? []).map((i) => i.name);
     const output = spec.outputs?.[0]?.type;
+    // The declared overloads, written above the implementation (#2348): each typed throughout.
+    const overloads = (spec.overloads ?? []).map((o) => ({
+      inputs: (o.inputs ?? []).map((i) => i.type ?? ""),
+      optional: (o.inputs ?? []).map((i) => i.optional === true),
+      rest: (o.inputs ?? []).map((i) => i.rest === true),
+      output: o.output ?? "",
+    }));
+    const typedOverloads =
+      overloads.length > 1 &&
+      overloads.every((o) => o.output !== "" && o.inputs.every((t) => t !== ""));
     return {
       inputs,
       ...(output !== undefined ? { output } : {}),
+      ...(typedOverloads ? { overloads } : {}),
       ...(names.some((n) => n !== undefined) ? { names } : {}),
       ...(optional.some((o) => o) ? { optional } : {}),
     };
