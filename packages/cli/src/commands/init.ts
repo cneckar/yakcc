@@ -578,9 +578,15 @@ export async function init(
       : mode === "global"
         ? assignArm(resolve(targetDir))
         : undefined;
+  // What init writes (the project's prompt, the hooks' settings) follows the arm in force, as
+  // projectArm reads it: YAKCC_ARM when set, else the project's. YAKCC_ARM is not written to the
+  // file (#2346 12-24: a run under YAKCC_ARM=no-marker got the default prompt, which still told
+  // the session to write the marker its tools said not to).
+  const envArm = process.env.YAKCC_ARM;
+  const inForce = envArm !== undefined && envArm !== "" ? envArm : arm;
   const armSettings: ArmSettings = {
     ...ARM_SETTINGS,
-    ...(arm !== undefined && Object.hasOwn(ARMS, arm) ? ARMS[arm] : {}),
+    ...(inForce !== undefined && Object.hasOwn(ARMS, inForce) ? ARMS[inForce] : {}),
   };
 
   // -------------------------------------------------------------------------
