@@ -150,6 +150,8 @@ const isMemberRead = (label: string): boolean =>
 export interface EmitSignature {
   readonly inputs: readonly string[];
   readonly output?: string;
+  /** Which parameters the contract has optional (`x?: T`, #1667), by position. */
+  readonly optional?: readonly boolean[];
   /** The parameters' names, as the contract gives them (#2348). */
   readonly names?: readonly (string | undefined)[];
   /**
@@ -256,7 +258,9 @@ export function emitTypeScript(
           const at = p.indexOf(DEFAULT_MARK);
           const defaulted = at >= 0;
           const head = (defaulted ? p.slice(0, at) : p).replace(PRIMITIVE_ANNOTATION, "");
-          return `${head}: ${declaredTypeScript(t, defaulted)}${defaulted ? p.slice(at) : ""}`;
+          // Optional as the contract has it, where no default already makes it so (#1667).
+          const q = !defaulted && !head.startsWith("...") && signature.optional?.[i] === true;
+          return `${head}${q ? "?" : ""}: ${declaredTypeScript(t, defaulted)}${defaulted ? p.slice(at) : ""}`;
         });
   const result = signature?.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
   if (asModule) return [...importLines, ...body, ""].join("\n");

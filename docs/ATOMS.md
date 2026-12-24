@@ -26,7 +26,7 @@ Defined in `packages/contracts/src/spec-yak.ts`.
 | Field | Meaning |
 |---|---|
 | `name` | Short human name. Not an identifier; two atoms may share it. |
-| `inputs`, `outputs` | `{ name, type, description? }` each. Types are TypeScript type text. |
+| `inputs`, `outputs` | `{ name, type, description? }` each. Types are TypeScript type text. An input written optional (`x?: T`) has `optional: true`, and the TypeScript emit writes it `x?: T`; a parameter with a default does not (#1667). |
 | `preconditions`, `postconditions`, `invariants` | Statements about behavior. |
 | `effects` | What the atom may do beyond computing its result (for example `network:api.example.com`, `nondeterministic`). An empty list means pure. `yakcc shave` derives them from the graph: the capabilities its platform names grant on the smallest base set it closes on, and `nondeterministic` when a result may depend on a nondeterministic one (#1770). |
 | `level` | `L0` to `L3`, the verification level claimed. See [VERIFICATION.md](VERIFICATION.md). |

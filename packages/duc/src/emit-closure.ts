@@ -1188,7 +1188,10 @@ function signed(
     const given = p.initializer?.getText(sf);
     if (given !== undefined && fn.parameters.some((q) => word(q.name.getText(sf)).test(given)))
       return text;
-    params.push(`${renamed}: ${declaredTypeScript(t)}${given !== undefined ? ` = ${given}` : ""}`);
+    const q = given === undefined && signature.optional?.[i] === true ? "?" : "";
+    params.push(
+      `${renamed}${q}: ${declaredTypeScript(t)}${given !== undefined ? ` = ${given}` : ""}`,
+    );
   }
   const result = signature.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
   return ts.isArrowFunction(fn)

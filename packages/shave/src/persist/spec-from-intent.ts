@@ -91,6 +91,7 @@ function mapParam(param: IntentParam): SpecYakParameter {
     name: param.name,
     type: param.typeHint,
     description: param.description,
+    ...(param.optional === true ? { optional: true as const } : {}),
   };
 }
 

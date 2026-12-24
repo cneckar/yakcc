@@ -163,6 +163,7 @@ export function staticExtract(unitSource: string, envelope: StaticExtractEnvelop
     name: p.name,
     typeHint: p.typeAnnotation,
     description: jsdoc.params.get(p.name) ?? "",
+    ...(p.optional === true ? { optional: true as const } : {}),
   }));
 
   // Outputs: always exactly one entry (matches LLM prompt convention, prompt.ts:33).

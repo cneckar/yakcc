@@ -51,6 +51,8 @@ export interface ExtractedParam {
    * (DEC-INTENT-STATIC-003)
    */
   readonly typeAnnotation: string;
+  /** Present when the parameter is written optional (`x?: T`), with no default (#1667, cause G). */
+  readonly optional?: true;
 }
 
 /**
@@ -298,13 +300,23 @@ function resolveFunctionNode(node: Node): Node | undefined {
   if (Node.isVariableStatement(node)) {
     const decls = node.getDeclarationList().getDeclarations();
     if (decls.length === 0) return undefined;
-    const init = decls[0]?.getInitializer();
+    const init = unparenthesized(decls[0]?.getInitializer());
     if (init !== undefined && (Node.isArrowFunction(init) || Node.isFunctionExpression(init))) {
       return init;
     }
   }
 
   return undefined;
+}
+
+/**
+ * An initializer without the parentheses around it: b2a's `var btoau = (function (input) {…})` is
+ * the function, not a value with no parameters (#1667).
+ */
+function unparenthesized(init: Node | undefined): Node | undefined {
+  let n = init;
+  while (n !== undefined && Node.isParenthesizedExpression(n)) n = n.getExpression();
+  return n;
 }
 
 /** Extract params from a function/arrow node. */
@@ -322,6 +334,7 @@ function extractParams(node: Node): ExtractedParam[] {
     name: getParamName(p),
     // DEC-INTENT-STATIC-003: source-text only.
     typeAnnotation: getParamTypeAnnotation(p),
+    ...(writtenOptional(p) ? { optional: true as const } : {}),
   }));
 }
 
@@ -357,6 +370,11 @@ function getParamTypeAnnotation(param: Node): string {
   return "unknown";
 }
 
+/** Whether a parameter is written optional (`x?: T`): a question token, and so no default. */
+function writtenOptional(param: Node): boolean {
+  return Node.isParameterDeclaration(param) && param.hasQuestionToken();
+}
+
 /** Extract return-type annotation from a function-like node. */
 function extractReturnType(node: Node): string {
   if (
@@ -384,6 +402,7 @@ function extractSignatureFromMethod(method: Node): ExtractedSignature {
       params.push({
         name: getParamName(p),
         typeAnnotation: getParamTypeAnnotation(p),
+        ...(writtenOptional(p) ? { optional: true as const } : {}),
       });
     }
   }
@@ -425,7 +444,7 @@ function buildSignatureString(
     const decls = node.getDeclarationList().getDeclarations();
     const firstDecl = decls[0];
     const varName = firstDecl?.getName() ?? "anonymous";
-    const init = firstDecl?.getInitializer();
+    const init = unparenthesized(firstDecl?.getInitializer());
     const isAsync =
       init !== undefined &&
       "isAsync" in init &&
