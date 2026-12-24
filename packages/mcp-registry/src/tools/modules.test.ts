@@ -26,6 +26,7 @@ import {
   EXAMPLES_JSON,
   type ExampleRun,
   type ModuleToolDeps,
+  RegistryUnopenableError,
   byFixedRule,
   checkClaim,
   decideByExamples,
@@ -43,6 +44,7 @@ import {
   rootSignature,
   runLoadedExamples,
   runWithAdapters,
+  searchFailure,
   servedCRoot,
   suspectChecks,
   undefinedNames,
@@ -2448,5 +2450,38 @@ describe("yakcc_find_modules decides when several pass and nothing tells them ap
     ];
     expect(byFixedRule(["a", "b", "c"], entries)).toBe("c");
     expect(byFixedRule(["a", "b"], entries)).toBe("a");
+  });
+});
+
+describe("a project registry that cannot be opened is not an empty one (#2346, steward 12-24 10:10)", () => {
+  const withRegistry = async <T>(path: string, f: () => Promise<T>): Promise<T> => {
+    const before = process.env.YAKCC_REGISTRY_PATH;
+    process.env.YAKCC_REGISTRY_PATH = path;
+    try {
+      return await f();
+    } finally {
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_REGISTRY_PATH");
+      else process.env.YAKCC_REGISTRY_PATH = before;
+    }
+  };
+  it("an absent registry is still an empty catalog", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "yakcc-noreg-")), "registry.sqlite");
+    expect(await withRegistry(path, () => localRoots())).toEqual([]);
+  });
+  it("one that is there but does not open throws, and a search says it could not run", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "yakcc-badreg-")), "registry.sqlite");
+    writeFileSync(path, "this is not a SQLite database, and it is long enough to be read as one");
+    const err = await withRegistry(path, () => localRoots()).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(RegistryUnopenableError);
+    const text = (searchFailure("index_unavailable", err)[0] as { text: string }).text;
+    const out = JSON.parse(text) as { error: string; message: string };
+    expect(out.error).toBe("registry_unopenable");
+    expect(out.message).toMatch(
+      /^cannot search: the project's registry could not be opened \(.+\)\./,
+    );
+    expect(out.message).not.toMatch(/module index/);
   });
 });
