@@ -88,7 +88,7 @@ describe("install — fresh directory", () => {
     }>;
     expect(innerHooks[0]?.type).toBe("command");
     expect(innerHooks[0]?.command).toBe(
-      `node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`,
+      `node .yakcc/hook.mjs hook-intercept || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-intercept`,
     );
     expect(innerHooks[0]?._yakcc).toBe("yakcc-hook-v1");
   });
@@ -107,7 +107,7 @@ describe("install — fresh directory", () => {
       ),
     ).toBe(true);
     expect(readFileSync(join(tmpDir, ".claude", "settings.json"), "utf-8")).toContain(
-      `node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`,
+      `node .yakcc/hook.mjs hook-intercept || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-intercept`,
     );
   });
 
@@ -138,14 +138,14 @@ describe("install — fresh directory", () => {
         e.hooks.map((h) => h.command),
       );
     expect(commands("PreToolUse")).toEqual([
-      `node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`,
+      `node .yakcc/hook.mjs hook-intercept || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-intercept`,
       "./lint.sh",
     ]);
     expect(commands("UserPromptSubmit")).toEqual([
-      `node .yakcc/hook.mjs hook-prompt || npx -y @yakcc/cli@${pkg.version} hook-prompt`,
+      `node .yakcc/hook.mjs hook-prompt || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-prompt`,
     ]);
     expect(commands("SessionEnd")).toEqual([
-      `node .yakcc/hook.mjs hook-end || npx -y @yakcc/cli@${pkg.version} hook-end`,
+      `node .yakcc/hook.mjs hook-end || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-end`,
     ]);
     expect(s.permissions).toEqual({ allow: ["Bash(npm test)"] });
   });
@@ -510,7 +510,7 @@ describe("the SessionEnd hook is installed (#2029)", () => {
             .hooks?.SessionEnd ?? []
         ).flatMap((e) => e.hooks.map((h) => h.command));
       expect(end()).toEqual([
-        `node .yakcc/hook.mjs hook-end || npx -y @yakcc/cli@${pkg.version} hook-end`,
+        `node .yakcc/hook.mjs hook-end || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-end`,
       ]);
       await hooksClaudeCodeInstall(["--target", dir, "--uninstall"], new CollectingLogger());
       expect(end()).toEqual([]);

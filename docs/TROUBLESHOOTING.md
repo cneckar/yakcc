@@ -28,8 +28,8 @@ Only Claude Code is fully wired today. For other tools, register the MCP server 
 says `Hooks verified` or names the command that failed and why. Your agent runs the hooks the same
 way: one that cannot start is skipped, and yakcc sees none of your requests or edits.
 
-**Check.** The hooks are written as `node .yakcc/hook.mjs hook-… || npx -y @yakcc/cli@<version>
-hook-…`. Run the launcher by hand in the project's root:
+**Check.** The hooks are written as `node .yakcc/hook.mjs hook-… || npx -y --prefer-offline
+@yakcc/cli@<version> hook-…`. Run the launcher by hand in the project's root:
 
 ```bash
 node .yakcc/hook.mjs --version
@@ -46,7 +46,7 @@ root; run `yakcc init` again in the root and commit `.yakcc/hook.mjs`.
 
 ## The agent has no `yakcc_*` tools
 
-`init` registers the MCP server in `.mcp.json` as `npx -y @yakcc/cli mcp`.
+`init` registers the MCP server in `.mcp.json` as `npx -y --prefer-offline @yakcc/cli@<version> mcp`.
 
 **Check.** Run the server by hand; it should print `[mcp-registry] ready` and wait:
 

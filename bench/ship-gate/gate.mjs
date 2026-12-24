@@ -134,6 +134,37 @@ const server = createServer((req, res) => {
 server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 `;
 
+/**
+ * A registry for one package, in its own process: the packed tarball (argv[1]) under the name and
+ * version of its manifest (argv[2]), with INTEGRITY and SHASUM as its dist. npm asks it for the
+ * @yakcc scope only (`npm_config_@yakcc:registry`); every other package comes from the real one.
+ */
+const REGISTRY = `
+const { createServer } = require("node:http");
+const { readFileSync } = require("node:fs");
+const [tgz, manifestJson] = process.argv.slice(1);
+const m = JSON.parse(manifestJson);
+const server = createServer((req, res) => {
+  const base = "http://127.0.0.1:" + server.address().port;
+  if (req.url.endsWith(".tgz")) {
+    res.writeHead(200, { "content-type": "application/octet-stream" });
+    return res.end(readFileSync(tgz));
+  }
+  if (decodeURIComponent(req.url).replace(/^\\//, "") === m.name) {
+    const dist = { tarball: base + "/cli.tgz", integrity: process.env.INTEGRITY, shasum: process.env.SHASUM };
+    res.writeHead(200, { "content-type": "application/json" });
+    return res.end(JSON.stringify({
+      name: m.name,
+      "dist-tags": { latest: m.version },
+      versions: { [m.version]: { ...m, _id: m.name + "@" + m.version, dist } },
+    }));
+  }
+  res.writeHead(404, { "content-type": "application/json" });
+  res.end('{"error":"not_found"}');
+});
+server.listen(0, "127.0.0.1", () => console.log(server.address().port));
+`;
+
 async function withListener(name, body) {
   const log = join(scratch, `requests-${name}.log`);
   writeFileSync(log, "");
@@ -7723,45 +7754,86 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
-    what: "One embedding model per user, whichever install runs: after `init` through one install of the CLI, a second install (as the MCP entry's and the hooks' pinned npx is) searches and shows a card with nothing off the machine reachable, in a default and an `--airgapped` project, and the model is on disk once, in `~/.yakcc/models`",
+    what: "On a fresh machine, through the commands `init` writes, as written: after `init`, the embedding model is on disk once, in `~/.yakcc/models`; then with nothing off the machine reachable (the registry, the model's host, yakcc's copy), the MCP entry in `.mcp.json` (`npx` of the pinned CLI) answers within 30 s and decides a lookup, and the prompt hook in `.claude/settings.json` shows a card within 30 s, in a default and an `--airgapped` project",
     async run(ctx) {
-      // The steward's ruling of 12-24 02:40 on #1667. `npx @yakcc/cli init` runs one install and
-      // the MCP server and the hooks another (`npx -y @yakcc/cli@<pin>`); each kept the model in
-      // its own node_modules, so the second downloaded it again at the first lookup, and offline
-      // could not search with the model on the disk. Here the gate's install plays init's and a
-      // second install of the same tarball plays the pinned one, in a new home with no model
-      // cache named.
+      // The steward's rulings of 12-24 02:40 and 17:40 on #1667. After `npx @yakcc/cli init` the
+      // MCP server and the hooks run `npx -y --prefer-offline @yakcc/cli@<pin>`: npm installs the
+      // pinned version into its own cache, apart from the one that ran init. Here npm gets the
+      // packed tarball from a registry on this machine for the @yakcc scope (the real one for
+      // everything else), as it would get the published version, so the commands run as written;
+      // npm's logs under the step's home show each npx call's registry and cache.
+      // Plain `npx -y` with no network retried the registry for about 70 s before using its cache.
       const dir = join(scratch, "model-one-cache");
       const h = join(dir, "home");
-      const second = join(dir, "second-install");
       mkdirSync(h, { recursive: true });
-      mkdirSync(second, { recursive: true });
-      writeFileSync(join(second, "package.json"), '{"name":"second-install","private":true}\n');
-      const inst = run("npm", ["install", "--no-audit", "--no-fund", ctx.tarball], {
-        cwd: second,
-        timeout: 600_000,
+      const tgz = ctx.tarball;
+      const manifest = JSON.parse(
+        run("tar", ["-xzOf", tgz, "package/package.json"], { cwd: dir }).stdout,
+      );
+      const bytes = readFileSync(tgz);
+      const reg = spawn(process.execPath, ["-e", REGISTRY, tgz, JSON.stringify(manifest)], {
+        stdio: ["ignore", "pipe", "inherit"],
+        env: {
+          ...ENV,
+          INTEGRITY: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+          SHASUM: createHash("sha1").update(bytes).digest("hex"),
+        },
       });
-      if (inst.code !== 0)
-        return { ok: false, detail: `the second install failed: ${tail(inst.out, 3)}` };
-      const secondBin = join(second, "node_modules", "@yakcc", "cli", "dist", "bin.js");
+      let regUrl;
+      try {
+        regUrl = await new Promise((res, rej) => {
+          reg.stdout.once("data", (d) => res(`http://127.0.0.1:${String(d).trim()}/`));
+          reg.once("error", rej);
+          setTimeout(() => rej(new Error("the registry did not start")), 10_000);
+        });
+      } catch (e) {
+        reg.kill();
+        return { ok: false, detail: e.message };
+      }
+      // In an .npmrc, not `npm_config_@yakcc:registry`: init's checks and the hooks run through a
+      // shell, and /bin/sh drops a variable whose name is not an identifier.
+      const npmrc = join(h, ".npmrc");
+      writeFileSync(npmrc, `@yakcc:registry=${regUrl}\n`);
       const online = {
         HOME: h,
         USERPROFILE: h,
         XDG_CACHE_HOME: join(h, ".cache"),
         YAKCC_MODEL_CACHE: "",
+        NPM_CONFIG_USERCONFIG: npmrc,
+        npm_config_userconfig: npmrc,
       };
+      const dead = "http://127.0.0.1:9";
       const offline = {
         ...online,
-        YAKCC_MODEL_HOST: "http://127.0.0.1:9",
+        YAKCC_MODEL_HOST: dead,
         NODE_OPTIONS: `--require ${join(HERE, "fixtures", "offline.cjs")}`,
+        // A proxy on this machine would carry npm out; offline.cjs only refuses other hosts.
+        npm_config_proxy: dead,
+        npm_config_https_proxy: dead,
+        HTTPS_PROXY: dead,
+        https_proxy: dead,
+        HTTP_PROXY: dead,
+        http_proxy: dead,
       };
       const global = join(dir, "global");
       mkdirSync(global, { recursive: true });
+      // init through one install (the gate's, as `npx @yakcc/cli init` is one); what it writes,
+      // and the checks it runs, use the pinned npx.
       const i = run(bin(), ["init", "--ide", "claude-code"], {
         cwd: global,
         env: online,
-        timeout: 600_000,
+        timeout: 900_000,
       });
+      const pin = `@yakcc/cli@${manifest.version}`;
+      const npx = (args, cwd, env, timeout = 600_000) =>
+        run("npx", ["-y", "--prefer-offline", pin, ...args], { cwd, env, timeout });
+      // An airgapped project, set up while the registry still answers (the user's npx is cached
+      // by then either way), seeded from the file the first init downloaded.
+      const seedDir = join(h, ".cache", "yakcc", "seed");
+      const seed = existsSync(seedDir)
+        ? readdirSync(seedDir).find((f) => f.endsWith(".sqlite"))
+        : undefined;
+      reg.kill();
       if (i.code !== 0) return { ok: false, detail: `init failed: ${tail(i.out, 3)}` };
       const copies = [];
       const find = (d) => {
@@ -7771,40 +7843,34 @@ const STEPS = [
           else if (name.endsWith(".onnx") && /bge-small/i.test(p)) copies.push(relative(dir, p));
         }
       };
-      // Every place a copy could be: this step's directory and the gate's install.
+      // Every place a copy could be: this step's directory (npm's cache and its npx installs are
+      // under its home) and the gate's install.
       find(dir);
       find(join(project, "node_modules"));
       const expected = join("home", ".yakcc", "models", "Xenova", "bge-small-en-v1.5", "onnx");
-      // An airgapped project, seeded from the file the first init downloaded: it fetches nothing.
-      const seedDir = join(h, ".cache", "yakcc", "seed");
-      const seed = existsSync(seedDir)
-        ? readdirSync(seedDir).find((f) => f.endsWith(".sqlite"))
-        : undefined;
       const airgapped = join(dir, "airgapped");
       mkdirSync(airgapped, { recursive: true });
+      // With nothing reachable from here on.
       const a =
         seed === undefined
           ? { code: -1, out: "no seed file in the first init's cache" }
-          : run(
-              process.execPath,
-              [
-                secondBin,
-                "init",
-                "--airgapped",
-                "--ide",
-                "claude-code",
-                "--seed-file",
-                join(seedDir, seed),
-              ],
-              { cwd: airgapped, env: offline, timeout: 600_000 },
+          : npx(
+              ["init", "--airgapped", "--ide", "claude-code", "--seed-file", join(seedDir, seed)],
+              airgapped,
+              offline,
             );
-      // In each project, from the second install with nothing reachable: a lookup through MCP,
-      // and the prompt hook's card.
       const need = "Format a number of bytes as a human-readable string like 1.34 kB.";
+      const LIMIT = 30_000;
       const searched = async (cwd) => {
+        const entry = JSON.parse(readFileSync(join(cwd, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+        const settings = JSON.parse(readFileSync(join(cwd, ".claude", "settings.json"), "utf8"));
+        const hookCommand = settings.hooks?.UserPromptSubmit?.[0]?.hooks?.[0]?.command;
+        const started = Date.now();
+        let startup = -1;
         const text = await mcpSession(
-          { command: process.execPath, args: [secondBin, "mcp"], env: offline },
+          { command: entry.command, args: entry.args, env: offline },
           async (request) => {
+            startup = Date.now() - started;
             const r = await request(
               "tools/call",
               {
@@ -7823,9 +7889,13 @@ const STEPS = [
           },
           cwd,
         ).catch((e) => `failed: ${e.message}`);
-        const hook = run(process.execPath, [secondBin, "hook-prompt"], {
+        const t0 = Date.now();
+        const hook = spawnSync(hookCommand, {
           cwd,
-          env: offline,
+          shell: true,
+          env: { ...ENV, ...offline },
+          encoding: "utf8",
+          timeout: 180_000,
           input: JSON.stringify({
             session_id: "model-one-cache",
             cwd,
@@ -7833,27 +7903,49 @@ const STEPS = [
             prompt: need,
           }),
         });
+        const hookMs = Date.now() - t0;
         let card = "";
         try {
           card = JSON.parse(hook.stdout).hookSpecificOutput?.additionalContext ?? "";
         } catch {}
         return {
+          startup,
+          hookMs,
           lookup: /^Decision — reuse pretty-bytes@/m.test(text),
           said: (/^Decision — .*$/m.exec(text)?.[0] ?? text.split("\n")[0]).slice(0, 120),
           card: /prettyBytes/.test(card),
+          entry: [entry.command, ...entry.args].join(" "),
+          hookCommand,
         };
       };
       const g = await searched(global);
       const ag =
         a.code === 0
           ? await searched(airgapped)
-          : { lookup: false, card: false, said: tail(a.out, 2) };
+          : { lookup: false, card: false, said: tail(a.out, 2), startup: -1, hookMs: -1 };
+      const timely = (r, name) => [
+        !(r.startup >= 0 && r.startup <= LIMIT) &&
+          `offline, the ${name} project's MCP entry (${r.entry}) answered in ${r.startup} ms, over ${LIMIT} ms`,
+        !(r.hookMs <= LIMIT) &&
+          `offline, the ${name} project's prompt hook took ${r.hookMs} ms, over ${LIMIT} ms`,
+      ];
+      // Each npx call took @yakcc/cli from this step's registry or npm's cache of it: the packed
+      // package, never the published one of the same version.
+      const logs = join(h, ".npm", "_logs");
+      const npxRuns = existsSync(logs)
+        ? readdirSync(logs).map((f) => readFileSync(join(logs, f), "utf8"))
+        : [];
+      const published = npxRuns.filter((l) => /registry\.npmjs\.org\/@yakcc/.test(l)).length;
       const problems = [
+        npxRuns.length === 0 && "npm logged no npx call under the step's home",
+        published > 0 && `${published} npx calls took @yakcc/cli from the public registry`,
         !(copies.length === 1 && copies[0].startsWith(expected)) &&
           `the model is on disk ${copies.length} times: ${copies.join(", ") || "nowhere"}`,
+        ...timely(g, "default"),
         !g.lookup && `offline, the default project's lookup did not decide: ${g.said}`,
-        !g.card && "offline, the default project's prompt hook showed no card",
+        !g.card && `offline, the default project's prompt hook (${g.hookCommand}) showed no card`,
         a.code !== 0 && `the airgapped init failed: ${tail(a.out, 2)}`,
+        ...(a.code === 0 ? timely(ag, "airgapped") : []),
         a.code === 0 &&
           !ag.lookup &&
           `offline, the airgapped project's lookup did not decide: ${ag.said}`,
@@ -7863,7 +7955,7 @@ const STEPS = [
         ok: problems.length === 0,
         detail: problems.length
           ? problems.join("; ")
-          : "one copy, in ~/.yakcc/models; with nothing reachable the second install decided reuse of prettyBytes and showed its card in the default and the airgapped project",
+          : `one copy, in ~/.yakcc/models; ${npxRuns.length} npx calls, each from this registry or its cache; with nothing reachable, \`${g.entry}\` answered in ${g.startup} ms (airgapped ${ag.startup} ms) and decided reuse of prettyBytes, and the prompt hook showed its card in ${g.hookMs} ms (airgapped ${ag.hookMs} ms)`,
       };
     },
   },

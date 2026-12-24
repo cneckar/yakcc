@@ -28,6 +28,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLI_PACKAGE } from "./hook-command.js";
+import { NPX_FLAGS } from "./hook-launcher.js";
 
 /** Filename consumed by Claude Code for project-level MCP server registration. */
 export const MCP_JSON_FILENAME = ".mcp.json";
@@ -150,6 +151,7 @@ export function removeMcpJsonEntry(targetDir: string, name: string): boolean {
  */
 export const YAKCC_MCP_ENTRY: McpServerEntry = {
   command: "npx",
-  // This version, pinned, as the hooks are (CLI_PACKAGE; the steward's ruling of 12-23 17:45).
-  args: ["-y", CLI_PACKAGE, "mcp"],
+  // This version, pinned, as the hooks are (CLI_PACKAGE; the steward's ruling of 12-23 17:45), and
+  // from npx's cache first, so the server starts with no network (NPX_FLAGS, #1667 12-24 17:40).
+  args: [...NPX_FLAGS, CLI_PACKAGE, "mcp"],
 };
