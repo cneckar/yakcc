@@ -505,6 +505,28 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     expect(code).not.toContain("Symbol.iterator");
     expect(run(code, [[[3], [1], [2]]])).toEqual(runSource(source, [[[3], [1], [2]]]));
   });
+  it("writes a module's binding with its value, without the lifter's block (pretty-ms)", () => {
+    const text = [
+      "let SEC;",
+      "{",
+      "  const $v1 = 1000;",
+      "  SEC = $v1;",
+      "}",
+      "let MIN;",
+      "{",
+      "  MIN = SEC * 60;",
+      "}",
+      "function f(x) {",
+      "  return x * MIN;",
+      "}",
+    ].join("\n");
+    const code = inlineSingleUse(text);
+    expect(code).not.toMatch(/^\{$/m);
+    expect(code).not.toContain("$v1");
+    const id = (x: string) => graphIdentity(liftAtom(`${x}\nvoid 0;`));
+    expect(id(code), code).toBe(id(text));
+    expect(run(code, [2])).toBe(run(text, [2]));
+  });
   it("writes a destructuring with a rest element as itself (magic-bytes.js)", () => {
     const source = "function f(xs) { const [a, ...r] = xs; return [a, r.length, r]; }";
     const code = inlined(source);
