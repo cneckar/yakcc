@@ -38,7 +38,7 @@
 //   The diff for this WI shows the existing TS code untouched below the sniff line.
 //   Cross-reference: PLAN.md §4 / #877
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { fileL2Findings, verifyRootL2 } from "@yakcc/compile";
@@ -236,6 +236,11 @@ export async function shave(
   }
 
   const registryPath = parsed.values.registry ?? ".yakcc/registry.sqlite";
+  // The default registry's directory is made when it is missing: a shave where no one ran `init`
+  // failed at once on its write lock (ENOENT .yakcc/.write.lock, 12-24). A --registry that names
+  // a missing directory is still an error.
+  if (parsed.values.registry === undefined)
+    mkdirSync(dirname(resolve(registryPath)), { recursive: true });
   const offline = parsed.values.offline === true;
   const licence = parsed.values.licence as string | undefined;
 
