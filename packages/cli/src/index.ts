@@ -242,7 +242,7 @@ COMMANDS
   query <text> [--registry <p>]       Vector-search registry by semantic intent
         [--top <k>] [--rerank]        Max results (default: 10); --rerank adds structural score
         [--card-file <f>]             JSON IntentCard/IntentQuery file (alternative to free text)
-        [--roots]                     Search the root catalog of shaved packages instead
+        [--atoms]                     Rank atoms (block roots) instead of the root catalog
   roots [<package>] [--registry <p>]  List shaved packages' named roots (--all, --full)
   search <query> [--registry <p>]     Search registry by spec file or free text (structural)
          [--top <k>]                  Max results (default: 10)

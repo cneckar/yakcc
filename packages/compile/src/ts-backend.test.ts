@@ -334,7 +334,7 @@ export function anyFn(): void { return; }
     const output = assembleModule(resolution);
 
     expect(output).toContain("Assembled by @yakcc/compile");
-    expect(output).toContain("no code was generated");
+    expect(output).toContain("Each block is its registry entry");
   });
 
   it("emits block separator comment with BlockMerkleRoot", () => {
