@@ -214,6 +214,18 @@ export function moduleLinkOf(
   return m.declaredBy !== undefined ? m.declaredBy.get(name) : m.row.specHash;
 }
 
+/** A declared signature's overloads as a contract records them (#2348). */
+function overloadsOfSignature(sig: DeclaredSignature): SpecYakOverload[] {
+  return (sig.overloads ?? []).map((o) => ({
+    inputs: o.params.map((p) => ({
+      type: p.type as string,
+      ...(p.optional ? { optional: true as const } : {}),
+      ...(p.rest ? { rest: true as const } : {}),
+    })),
+    output: o.returns as string,
+  }));
+}
+
 /** One top-level statement of a split module (#1958), as the record lists it. */
 interface SplitStatement {
   readonly row: DucImplementationRow;
@@ -246,6 +258,11 @@ function splitStatements(
   pure?: PureNames,
   /** Whether a `require` specifier names a module of the package whose exports have no accessor. */
   cleanRequire?: (spec: string) => boolean,
+  /**
+   * A name's signature as the package declares it (DEC-SHAVE-DECLARED-TYPES-001): the statement
+   * that defines a declared root is lifted with those types, as the root is.
+   */
+  declaredOf?: (name: string) => DeclaredSignature | undefined,
 ): SplitStatement[] | undefined {
   const sf = new Project({ useInMemoryFileSystem: true }).createSourceFile("m.ts", source, {
     scriptKind: ScriptKind.TS,
@@ -281,14 +298,61 @@ function splitStatements(
     texts.push(st.getText());
   }
   // Each part parsed on its own: what it declares, reads and does is its own text's.
-  const parts: { node: Node; text: string }[] = [];
-  for (const text of texts) {
+  const parseOne = (text: string): Node | undefined => {
     const [node, ...rest] = new Project({ useInMemoryFileSystem: true })
       .createSourceFile("part.ts", text, { scriptKind: ScriptKind.TS })
       .getStatements();
-    if (node === undefined || rest.length > 0) return undefined;
+    return node === undefined || rest.length > 0 ? undefined : node;
+  };
+  const parts: { node: Node; text: string; overloads?: SpecYakOverload[] }[] = [];
+  for (const text of texts) {
+    const node = parseOne(text);
+    if (node === undefined) return undefined;
     parts.push({ node, text });
   }
+  // The statement that binds a root its package declares to a function (`const toHex = (num) =>
+  // …`, `exports.parse = function (…) {…}` under `toHex(num: number): string`) is lifted with the
+  // declared types, as the root's own source is (DEC-SHAVE-DECLARED-TYPES-001): an emit that reads
+  // the root from its module (#2128) writes that statement, and wrote `(num: any)` for 17 of the
+  // pack's roots (#1667). A function declaration is not: typed, it is its root's graph, which the
+  // emit then writes as the module's statement, without the contract's signature; untyped, the
+  // root is written as itself, with it. Where the typed text does not lift, the statement keeps its
+  // untyped text, as a root does.
+  const exportsKey = (n: Node): string | undefined => {
+    if (!Node.isExpressionStatement(n)) return undefined;
+    const e = n.getExpression();
+    if (!Node.isBinaryExpression(e) || e.getOperatorToken().getKind() !== SyntaxKind.EqualsToken)
+      return undefined;
+    const left = e.getLeft();
+    let right: Node = e.getRight();
+    while (Node.isParenthesizedExpression(right)) right = right.getExpression();
+    if (!Node.isArrowFunction(right) && !Node.isFunctionExpression(right)) return undefined;
+    const m = /^(?:module\.)?exports\.([A-Za-z_$][\w$]*)$/.exec(left.getText());
+    return m?.[1];
+  };
+  if (declaredOf !== undefined)
+    for (const p of parts) {
+      const decls = Node.isVariableStatement(p.node) ? p.node.getDeclarations() : [];
+      const name =
+        decls.length === 1 && Node.isIdentifier(decls[0]?.getNameNode())
+          ? decls[0]?.getName()
+          : exportsKey(p.node);
+      const sig = name !== undefined ? declaredOf(name) : undefined;
+      const typed =
+        sig !== undefined && name !== undefined ? typedRootSource(p.text, name, sig) : undefined;
+      if (typed === undefined || sig === undefined) continue;
+      try {
+        liftAtom(typed);
+        contractOf(typed);
+      } catch {
+        continue;
+      }
+      const node = parseOne(typed);
+      if (node === undefined) continue;
+      p.node = node;
+      p.text = typed;
+      if (sig.overloads !== undefined) p.overloads = overloadsOfSignature(sig);
+    }
   // A `var` a statement declares in a block or a loop's header (babel-traverse's `for (var _iterator
   // = …, _isArray = …; ;)`, read by `var _loop2 = function () { … _isArray … }`, #2128) binds a name
   // of the module, which the statement's lifted graph does not declare: split, another statement
@@ -371,6 +435,7 @@ function splitStatements(
     } catch {
       return undefined;
     }
+    if (part.overloads !== undefined) spec = { ...spec, overloads: part.overloads };
     const fn = Node.isFunctionDeclaration(part.node);
     let declares: string[];
     if (fn) {
@@ -1734,7 +1799,14 @@ export function moduleImplementations(
    * Store each module's top-level statements as atoms of their own (#1958), for emit to keep only
    * what a root reaches. Off by default until emit reads multi-statement records.
    */
-  options: { readonly split?: boolean } = {},
+  options: {
+    readonly split?: boolean;
+    /**
+     * A root's signature as its package declares it, by root id (`<file>#<name>`): the statement
+     * that defines it is lifted with those types (DEC-SHAVE-DECLARED-TYPES-001).
+     */
+    readonly declaredOf?: (id: string) => DeclaredSignature | undefined;
+  } = {},
 ): ModuleImplementation[] {
   const modules = root !== undefined ? [...sources, ...requiredJson(sources, root)] : sources;
   const byPath = new Map(modules.map((m) => [m.path, m]));
@@ -1869,6 +1941,9 @@ export function moduleImplementations(
               const target = resolveIn(m.path, spec, byPath);
               return target !== undefined && exportsHaveNoAccessor(target.source);
             },
+            options.declaredOf !== undefined
+              ? (name) => options.declaredOf?.(`${m.file}#${name}`)
+              : undefined,
           )
         : undefined;
     const alias = split !== undefined ? exportsAliasOf(m.source) : undefined;
@@ -2149,17 +2224,7 @@ export function rootImplementations(
       const sig = declaredOf?.(d.name.id);
       const typed = sig !== undefined ? typedRootSource(own, d.name.name, sig) : undefined;
       if (typed !== undefined && sig?.overloads !== undefined)
-        overloadsOf.set(
-          d.name.id,
-          sig.overloads.map((o) => ({
-            inputs: o.params.map((p) => ({
-              type: p.type as string,
-              ...(p.optional ? { optional: true as const } : {}),
-              ...(p.rest ? { rest: true as const } : {}),
-            })),
-            output: o.returns as string,
-          })),
-        );
+        overloadsOf.set(d.name.id, overloadsOfSignature(sig));
       return [d.name.id, typed ?? own];
     }),
   );

@@ -37,12 +37,17 @@ export interface PackagePlan {
   readonly pkg: string;
   readonly names: readonly RootName[];
   readonly modules: ReturnType<typeof moduleImplementations>;
+  /** Each exported root's signature as its package declares it (DEC-SHAVE-DECLARED-TYPES-001). */
+  readonly declared: ReturnType<typeof declaredSignatures>;
 }
 
 /** The package at `root`, its TypeScript/JavaScript `files` (absolute paths): names and modules. */
 export function planPackageCatalog(root: string, files: readonly string[]): PackagePlan {
   const pkg = packageName(root);
   const names = namePackage(root, files, pkg);
+  // What the package declares of its roots: their own sources and the module statements that
+  // define them are both lifted with it (DEC-SHAVE-DECLARED-TYPES-001).
+  const declared = declaredSignatures(root, names);
   // Each module whole, an atom of its statements with its module record (DEC-SHAVE-MODULE-ATOMS-001).
   const modules = moduleImplementations(
     pkg,
@@ -53,9 +58,9 @@ export function planPackageCatalog(root: string, files: readonly string[]): Pack
     })),
     root,
     // Each top-level statement its own atom (#1958), when asked: off until emit reads such records.
-    { split: process.env.YAKCC_SPLIT_MODULES === "1" },
+    { split: process.env.YAKCC_SPLIT_MODULES === "1", declaredOf: (id) => declared.get(id) },
   );
-  return { root, pkg, names, modules };
+  return { root, pkg, names, modules, declared };
 }
 
 /** Each name to what its module links it to; a name linked to nothing is left out (#2306). */
@@ -158,7 +163,7 @@ export async function storePackageCatalog(
   // roots it calls. A definition that does not lift whole keeps its covering atom's graph.
   const rootGraphs = new Map<string, string>();
   const rootRows = new Map<string, DucImplementationRow>();
-  const declared = declaredSignatures(root, names);
+  const declared = plan.declared;
   // What each exported root's declaration says of it for a reader (#1309): its rendered name, which
   // a session searches, reads it where the source says less.
   const docs = declaredDocs(root, names);

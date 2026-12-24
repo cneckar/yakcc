@@ -803,6 +803,69 @@ describe("a module split into its statements (#1958)", () => {
   });
 });
 
+describe("a statement that binds a declared root is lifted with the declared types (DEC-SHAVE-DECLARED-TYPES-001, #1667)", () => {
+  // magic-bytes.js's model/toHex.js, with an export assigned a function expression (iso8601-
+  // duration's `exports.parse = function (…)`) and a function declaration, each declared by the
+  // package. Emit reads such a root from its module (#2128), so the statement must carry the types.
+  const untyped = [
+    '"use strict";',
+    "const hex = (num) => new Number(num).toString(16).toLowerCase();",
+    'const toHex = (num) => `0x${hex(num).length === 1 ? "0" + hex(num) : hex(num)}`;',
+    "exports.toHex = toHex;",
+    "exports.half = function (n) { return n / 2; };",
+    "function pad(s, n) { return s.length >= n ? s : pad(`0${s}`, n); }",
+    "exports.pad = pad;",
+    "",
+  ].join("\n");
+  // The same module written with the declared types: what its statements must lift as.
+  const typed = untyped
+    .replace("const toHex = (num) =>", "const toHex = (num: number): string =>")
+    .replace("exports.half = function (n)", "exports.half = function (n: number): number");
+  const one = (type: string) => ({ type, optional: false, rest: false });
+  const declared = new Map([
+    ["toHex.js#toHex", { params: [one("number")], returns: "string" }],
+    ["toHex.js#half", { params: [one("number")], returns: "number" }],
+    ["toHex.js#pad", { params: [one("string"), one("number")], returns: "string" }],
+  ]);
+  type Sig = typeof declared extends Map<string, infer V> ? V : never;
+  const statementsOf = (source: string, declaredOf?: (id: string) => Sig | undefined) => {
+    const [m] = moduleImplementations(
+      "pkg@1.0.0",
+      [{ file: "toHex.js", path: "/nowhere/toHex.js", source }],
+      undefined,
+      { split: true, ...(declaredOf !== undefined ? { declaredOf } : {}) },
+    );
+    const record = JSON.parse(m?.record.record ?? "{}") as {
+      statements: { identity: string; declares: string[] }[];
+    };
+    return record.statements.map((st) => st.identity);
+  };
+  // The record's statements, in order: "use strict", hex, toHex, exports.toHex, exports.half, pad,
+  // exports.pad.
+  const TO_HEX = 2;
+  const HALF = 4;
+  const PAD = 5;
+
+  it("takes the identity of the statement written with those types", () => {
+    const want = statementsOf(typed);
+    const got = statementsOf(untyped, (id) => declared.get(id));
+    expect(got[TO_HEX]).toBe(want[TO_HEX]);
+    expect(got[HALF]).toBe(want[HALF]);
+    // An undeclared statement is lifted as written; so is a function declaration, whose root is
+    // written as itself, with its contract's signature.
+    const plain = statementsOf(untyped);
+    expect(got[1]).toBe(plain[1]);
+    expect(got[PAD]).toBe(plain[PAD]);
+  });
+
+  it("without the declaration, the statement is the untyped one", () => {
+    const plain = statementsOf(untyped);
+    const want = statementsOf(typed);
+    expect(plain[TO_HEX]).not.toBe(want[TO_HEX]);
+    expect(plain[HALF]).not.toBe(want[HALF]);
+  });
+});
+
 describe("what an ES module's statement does with its imports (DEC-SHAVE-ES-PURITY-001, #2128)", () => {
   const dir = mkdtempSync(join(tmpdir(), "yakcc-es-purity-"));
   const files: Record<string, string> = {
