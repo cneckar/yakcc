@@ -7,13 +7,13 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "edbe4602640cc9109477e641a4660990f8b8360158caa70a7f5d2121cafa8a82",
+        "sha256": "f06221221e5016a16972fde377e93fd78b675cdfe8bd60528a776f6ab29d778c",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#stripPlusTag",
-            "specHash": "c292fe8ab335848fc5f498350b867f68178084f90d358c74ae86c7a950f2c9ee",
-            "graphRoot": "bab77da19ee324d12a16eb53732d1e59775e87cfe520aa6209b4f578bd64c319",
-            "contract": "stripPlusTag(local: unknown): unknown; effects none; level L0",
+            "specHash": "c009fb4bc0ecebaa4dbbdc20f9e9b8f59e48862c244056ceff6f7364bdefd1d1",
+            "graphRoot": "b85017ba4ea747acd4b3fbc23c2b30361120bfdc337aa9f8b771d25eefe5e9c2",
+            "contract": "stripPlusTag(local: string): string; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -38,13 +38,13 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "5b16e96e1b05fa2dfe0f936a7ff579d95e3526657bb531b44bc4f98c516ec7b3",
+        "sha256": "0ef401cac867b6acfe4ebebcd805d7471b39e08e45c93cf259b358c1071cb4db",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#canonicalEmailKey",
-            "specHash": "8f6775cab79cf4af259f252bc69c37f34eeb3a64853341194f3c3e32c115aef5",
-            "graphRoot": "a20271c2b9c8d76bfc38e0c308799decff495d7c0cc07f96c624a6d38285eb5c",
-            "contract": "canonicalEmailKey(email: unknown): unknown; effects none; level L0",
+            "specHash": "f840695b9096a225ae5c7a5dd4f3c49dcab7381cbb1223cf8cd823c411804549",
+            "graphRoot": "8df0d04eaee446f239fe18e96fdfe505309ef5c1fd1ada26229736bb6678b77d",
+            "contract": "canonicalEmailKey(email: string): string; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -69,13 +69,13 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "a2a533b31e89bcef76e7517ceb54110fac3d96bbc5ed0ee0c2f7e0f759c968d9",
+        "sha256": "86faa4a93fdd3c9591f8ab63d97ad3a37f446d427d9d2d2e6ff02a16da5a6155",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain",
-            "specHash": "4705b683ace1890d9e34eb3c87a0c4288fd4da30850bf0784aba677edee8b31f",
-            "graphRoot": "d46d730a5a121a4046998dc04bb27a17a50bd88d958fdbf0627f3c8967557006",
-            "contract": "toAsciiDomain(domain: unknown): unknown; effects none; level L0",
+            "specHash": "c3712e3a7bc63180bc195ee799bf2035439a4f7450fca859dc4c375310e52f82",
+            "graphRoot": "985aa6ccf9cc9acdaf782a4884519953e8742cdbbd863fa78d9a4ef2b42c178a",
+            "contract": "toAsciiDomain(domain: string): string | null; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
