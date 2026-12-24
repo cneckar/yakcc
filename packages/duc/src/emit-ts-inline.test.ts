@@ -244,6 +244,19 @@ describe("single-use values written where they are used (#2348)", () => {
     expect(inlineSingleUse(code)).toContain('P = [{ k: "z" }, { k: "x", n: 1 }, { k: "y" }];');
   });
 
+  it("writes an element's key and the left of its own level's operator without parentheses (item 8)", () => {
+    const source =
+      'function f(arr, offset, t) { return arr[offset + 0] + arr[offset + 1] + "-" + (t - 1 - 2) * 2 * 3; }';
+    const g = liftAtom(source);
+    const out = inlineSingleUse(emitTypeScript(g));
+    expect(out).toContain("$v0[$v1 + 0]");
+    expect(out).toContain('$v0[$v1 + 0] + $v0[$v1 + 1] + "-"');
+    expect(out).toContain("($v2 - 1 - 2) * 2 * 3");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(g));
+    const args = [[5, 6, 7], 1, 10];
+    expect(run(out, args)).toBe(runSource(source, args));
+  });
+
   it("writes a function named by its key only to bind that name as the function bound (item 8)", () => {
     const code = [
       'const validate = ({ "validate": (uuid) => {',
