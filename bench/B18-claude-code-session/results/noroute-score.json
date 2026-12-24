@@ -1,0 +1,65 @@
+{
+ "runs": "abc",
+ "smallTasks": [
+  "build-order",
+  "base64-decode",
+  "iso-utc-string"
+ ],
+ "jobRateSmall": {
+  "ctl": 0.6666666666666666,
+  "noRoute": 0.6666666666666666,
+  "diff": 0,
+  "ci95": [
+   0,
+   0
+  ],
+  "cells": 9,
+  "perTask": {
+   "build-order": {
+    "ctl": 1,
+    "noRoute": 1
+   },
+   "base64-decode": {
+    "ctl": 1,
+    "noRoute": 1
+   },
+   "iso-utc-string": {
+    "ctl": 0,
+    "noRoute": 0
+   }
+  }
+ },
+ "jobRateLargeMedium": {
+  "ctl": 0.7222222222222222,
+  "noRoute": 0.6444444444444445
+ },
+ "spendOverPlain": {
+  "ctl": {
+   "pairs": 117,
+   "yakcc": 1.2,
+   "plain": 1.86,
+   "ratio": 0.6433688648644762,
+   "ci95": [
+    0.4806100061330608,
+    0.8664258006921821
+   ]
+  },
+  "noRoute": {
+   "pairs": 117,
+   "yakcc": 1.22,
+   "plain": 1.86,
+   "ratio": 0.6552097369440092,
+   "ci95": [
+    0.4827407498007215,
+    0.9013759927060448
+   ]
+  }
+ },
+ "pass": {
+  "ctl": "117/117",
+  "noRoute": "117/117",
+  "plain": "117/117",
+  "smallCtl": "27/27",
+  "smallNoRoute": "27/27"
+ }
+}
