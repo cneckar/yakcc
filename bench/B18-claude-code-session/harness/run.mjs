@@ -26,7 +26,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -143,21 +142,11 @@ let spent = [...done.values()].reduce((s, r) => s + (r.dollars ?? 0), 0);
 const todo = plan.filter((p) => !done.has(`${p.task.id}|${p.seed}|${p.arm}`));
 console.log(`${todo.length} of ${plan.length} sessions to run; $${spent.toFixed(3)} spent so far`);
 
-// The embedding model's cache, the same directory for every arm. Bench projects are airgapped
-// (`init --airgapped`), so the model must be in the cache, and a server installed through npx (the
-// arms run as `init` ships them, #2540) looks in the npx cache's own node_modules, where nothing
-// put it: 4 arms of the #2346 paired run searched nothing (12-24). The build's copy is used.
-const modelCache =
-  process.env.YAKCC_MODEL_CACHE ||
-  join(
-    dirname(
-      createRequire(join(here, "..", "..", "..", "packages", "contracts", "package.json")).resolve(
-        "@xenova/transformers",
-      ),
-    ),
-    "..",
-    ".cache",
-  );
+// The embedding model's cache: the one per-user cache every arm's server reads, `~/.yakcc/models`
+// (#2555), or YAKCC_MODEL_CACHE if set. Bench projects are airgapped (`init --airgapped`), so the
+// model must already be there (a `yakcc init` without --airgapped puts it there). Before #2555 a
+// server installed through npx looked in the npx cache's own node_modules and this harness pointed
+// it at the build's copy (4 arms of the #2346 paired run searched nothing, 12-24).
 
 async function session({ seed, task, arm }) {
   const dir = mkdtempSync(join(tmpdir(), `b18-${task.id}-${arm}-`));
@@ -170,7 +159,7 @@ async function session({ seed, task, arm }) {
       claudeArgs({ prompt: taskPrompt(task), model, mcpConfig, persist: true }),
       {
         cwd: dir,
-        env: { ...process.env, YAKCC_TELEMETRY_DIR: telemetry, YAKCC_MODEL_CACHE: modelCache },
+        env: { ...process.env, YAKCC_TELEMETRY_DIR: telemetry },
       },
     );
     const funnel = readFunnelEnvelopes(telemetry).envelopes;
