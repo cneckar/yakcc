@@ -62,8 +62,10 @@ export const ARM_SETTINGS = {
    * Cards that are all the project's own code do not hold a write (#2346, steward 12-23 14:40,
    * ruling 1): the gate holds only when at least one card shown is not the project's own package.
    * In cost run A's calcom tasks two sessions fetched the function they were fixing to get past it.
+   * The default since 12-24 (steward 14:45, #2346): it met its bars on B18 and on cost run A's hook
+   * inputs replayed. The `own-cards-free` arm keeps its name and now sets what the default does.
    */
-  ownCardsFree: false as boolean,
+  ownCardsFree: true as boolean,
   /**
    * Any `yakcc_lookup` in the request counts as having looked, with or without examples (ruling 2).
    * A lookup without examples answers "unread" and says that examples would let yakcc decide.
@@ -96,6 +98,11 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "pack-first": { packFirst: true },
   /** gentle-gate split (steward 12-24 04:10): B, cards that are all the project's own hold no write. */
   "own-cards-free": { ownCardsFree: true },
+  /**
+   * B's control since it became the default (steward 12-24 14:45): cards that are all the project's
+   * own code hold the write again, as before 12-24.
+   */
+  "own-cards-hold": { ownCardsFree: false },
   /** gentle-gate split (steward 12-24 04:10): C, one hold per request, and any lookup counts as looking. */
   "hold-once-lookup": { holdOnce: true, anyLookupLooks: true },
 };

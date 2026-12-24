@@ -40,6 +40,8 @@ something to see, not something to remember: it names where to look.
     agent to start code it wrote itself with `// yakcc: NONE <the reason>`; from this version they
     ask for nothing in the code, and a decline of a decided module is said in the agent's reply.
     Run `yakcc init` again to install the new prompt.
+  - On work in your own code, yakcc no longer holds an edit; it holds only when it has a module
+    from outside your project to show.
   - 0.8.0-alpha.0 made a `local` or `airgapped` project `global` when `init` ran again with no
     flag (the upgrade path), so the next `shave` sent its atoms to the commons. To check a project,
     look at `mode` in its `.yakccrc.json`. From this version the file's mode stands unless a flag

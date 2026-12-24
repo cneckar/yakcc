@@ -61,7 +61,7 @@ describe("experiment arms (#2034)", () => {
       holdOnce: false,
       noRoute: false,
       showOutputs: false,
-      ownCardsFree: false,
+      ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: false,
     });
@@ -79,7 +79,7 @@ describe("experiment arms (#2034)", () => {
       holdOnce: false,
       noRoute: false,
       showOutputs: false,
-      ownCardsFree: false,
+      ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: false,
     });
@@ -97,7 +97,7 @@ describe("experiment arms (#2034)", () => {
       holdOnce: true,
       noRoute: false,
       showOutputs: false,
-      ownCardsFree: false,
+      ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: false,
     });
@@ -120,7 +120,7 @@ describe("experiment arms (#2034)", () => {
       holdOnce: false,
       noRoute: true,
       showOutputs: false,
-      ownCardsFree: false,
+      ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: false,
     });
@@ -175,9 +175,13 @@ describe("experiment arms (#2034)", () => {
         .sort();
     // no-marker is the default since 12-24 (steward 10:40, #2346): it changes nothing.
     expect(on("no-marker")).toEqual([]);
-    expect(on("own-cards-free")).toEqual(["ownCardsFree"]);
+    // own-cards-free is the default since 12-24 (steward 14:45, #2346); own-cards-hold is its control.
+    expect(on("own-cards-free")).toEqual([]);
+    expect(on("own-cards-hold")).toEqual(["ownCardsFree"]);
+    expect(projectArm(d, { YAKCC_ARM: "own-cards-hold" }).settings.ownCardsFree).toBe(false);
     expect(on("hold-once-lookup")).toEqual(["anyLookupLooks", "holdOnce"]);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("own-cards-free");
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("own-cards-hold");
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once-lookup");
   });
 

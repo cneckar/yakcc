@@ -1,0 +1,51 @@
+{
+ "excalidraw/excalidraw": {
+  "sessions": 24,
+  "held": 37,
+  "heldSessions": 23,
+  "ownOnlyHeld": 37,
+  "ownOnlyHeldSessions": 23,
+  "nonOwnHeld": 0,
+  "nonOwnHeldSessions": 0,
+  "otherHeld": 0,
+  "countMismatch": 0
+ },
+ "calcom/cal.diy": {
+  "sessions": 25,
+  "held": 41,
+  "heldSessions": 22,
+  "ownOnlyHeld": 41,
+  "ownOnlyHeldSessions": 22,
+  "nonOwnHeld": 0,
+  "nonOwnHeldSessions": 0,
+  "otherHeld": 0,
+  "countMismatch": 0
+ },
+ "reactive-resume/reactive-resume": {
+  "sessions": 24,
+  "held": 34,
+  "heldSessions": 20,
+  "ownOnlyHeld": 34,
+  "ownOnlyHeldSessions": 20,
+  "nonOwnHeld": 0,
+  "nonOwnHeldSessions": 0,
+  "otherHeld": 0,
+  "countMismatch": 0
+ },
+ "DayuanJiang/next-ai-draw-io": {
+  "sessions": 21,
+  "held": 37,
+  "heldSessions": 21,
+  "ownOnlyHeld": 37,
+  "ownOnlyHeldSessions": 21,
+  "nonOwnHeld": 0,
+  "nonOwnHeldSessions": 0,
+  "otherHeld": 0,
+  "countMismatch": 0
+ }
+}
+calcom/cal.diy#29857 own-only held 2 shown ["calcom-monorepo@0.0.0/packages/lib/getIP.ts#isIpInBanlist","calcom-monorepo@0.0.0/packages/lib/getIP.ts#getIP","calcom-monorepo@0.0.0/packages/lib/getIP.ts#parseIpFromHeaders"] fetched calcom-monorepo@0.0.0/packages/lib/getIP.ts#parseIpFromHeaders
+calcom/cal.diy#29740 own-only held 2 shown ["calcom-monorepo@0.0.0/apps/web/components/phone-input/phone-masks.ts#CUSTOM_PHONE_MASKS","calcom-monorepo@0.0.0/apps/web/components/phone-input/PhoneInput.tsx#BasePhoneInput","calcom-monorepo@0.0.0/apps/web/modules/event-types/components/tabs/advanced/FormBuilder.tsx#FormBuilder"] fetched calcom-monorepo@0.0.0/apps/web/components/phone-input/PhoneInput.tsx#BasePhoneInput
+DayuanJiang/next-ai-draw-io#1102 own-only held 2 shown ["next-ai-draw-io@0.5.0/lib/template-storage.ts#searchTemplates","next-ai-draw-io@0.5.0/lib/types/model-config.ts#normalizeBaseUrl","next-ai-draw-io@0.5.0/packages/mcp-server/src/xml-syntax.ts#getXmlSyntaxError"] fetched next-ai-draw-io@0.5.0/lib/template-storage.ts#searchTemplates
+DayuanJiang/next-ai-draw-io#1039 own-only held 1 shown ["next-ai-draw-io@0.5.0/components/canvas/selection-ask.tsx#SelectionAsk","next-ai-draw-io@0.5.0/components/canvas/canvas-stage.tsx#CanvasStage","next-ai-draw-io@0.5.0/components/canvas/outline-offer.tsx#OutlineOffer"] fetched next-ai-draw-io@0.5.0/components/canvas/selection-ask.tsx#SelectionAsk
+NOT own-only: calcom/cal.diy#30084 non-own-shown held 0 [["packages/ui/components/TokenHandler/TokenHandler.tsx",["rfc6902@6.0.0/pointer.js#escapeToken"]],["packages/ui/components/TokenHandler/token-handler.test.tsx",["rfc6902@6.0.0/pointer.js#escapeToken"]]] rowShown [2]
