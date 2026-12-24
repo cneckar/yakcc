@@ -259,6 +259,50 @@ describe("what sloppy mode runs otherwise (#2348)", () => {
     expect(sloppy).toEqual(strict);
   });
 
+  it("a name declared again in a function or block inside is that one's, not the module's (#2348)", () => {
+    // A minified module reuses one-letter names: the inner `r`s are written, the top level's is not.
+    const mod = [
+      "const r = []; r[0] = 1;",
+      "function f(t) { let r = t.length - 1; if (t) r = 0; return r; }",
+      "function g(r) { r = 2; return r; }",
+      "function h() { for (var i = 0; i < 1; i++) { var r = i; r++; } }",
+      "function k() { try { x(); } catch (r) { r = 1; } }",
+      "const m = (r) => { r = 3; };",
+      "{ let r = 5; r = 6; }",
+      "for (let r = 0; r < 1; r++) {}",
+      "switch (1) { case 1: let r = 's'; r = 't'; }",
+    ].join("\n");
+    const ctx = sloppyContextOf(mod);
+    expect(ctx.made.has("r")).toBe(true);
+    expect(sloppyReason("r[0] = 1;", ctx)).toBeUndefined();
+    expect(both(`${mod}\nfunction run() { r[0] = 1; return r[0]; }`, "run()")).toEqual([1, 1]);
+    // An inner function or block that writes the module's own `r` (beside a declaration of its
+    // own of another name): still the module's, so anything.
+    for (const writes of [
+      "function w() { r = 's'; }",
+      "function w() { { let q; } r = 's'; }",
+      "{ let q = 1; r = 's'; }",
+      "for (const x of []) { r = 's'; }",
+      "try {} catch (q) { r = 's'; }",
+    ]) {
+      const c = sloppyContextOf(`const r = [];\n${writes}\nr[0] = 1;`);
+      expect(c.made.has("r"), writes).toBe(false);
+      expect(sloppyReason("r[0] = 1;", c), writes).toMatch(/writes a member/);
+    }
+    // A `var` in an inner function's block is that function's, wherever in it it is written.
+    const hoisted = sloppyContextOf(
+      "const r = [];\nfunction w() { r = 's'; { var r; } }\nr[0] = 1;",
+    );
+    expect(hoisted.made.has("r")).toBe(true);
+    // A block's own `r` is read in that block: rebound there, or a loop's value, it is anything.
+    expect(sloppyReason("{ let r = []; r = 5; r[0] = 1; }", ctx)).toMatch(/writes a member/);
+    expect(sloppyReason("for (const r of [1]) { r[0] = 1; }", ctx)).toMatch(/writes a member/);
+    expect(sloppyReason("{ const r = []; r[0] = 1; }", ctx)).toBeUndefined();
+    expect(
+      both("function run() { let r = []; { let r = 5; r[0] = 1; } return r; }", "run()"),
+    ).toEqual([[], "throws TypeError"]);
+  });
+
   it("a module-level name may be assigned", () => {
     expect(sloppyReason("function f() { count = 1; }", new Set(["count"]))).toBeUndefined();
     expect(sloppyReason("function f() { count = 1; }")).toMatch(/count/);
