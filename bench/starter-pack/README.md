@@ -447,7 +447,8 @@ how a stage measures, not what it requires:
     `atob`, `btoa`, `structuredClone`);
   - (ii) `Date` as arithmetic on a value passed in. A `new Date()` with no argument or
     `Date.now()` is the clock. A date's local-time members (`getHours`, `toLocaleString`, …) read
-    the host's time zone. Either keeps the function out.
+    the host's time zone. Either keeps the function out, and so does every other read of the
+    machine (below, "What the stage reads of the machine").
 
   An admitted root that reads one carries `uses` in `admitted.json` (`["Date on its argument",
   "TextEncoder"]`).
@@ -756,6 +757,56 @@ because any emit changed:
 
 `ambient.test.mjs` holds a fixture of this shape. It passes with the fix, and both of its tests
 fail on the stage as it was.
+
+### What the stage reads of the machine (12-24): every reachable node
+
+lane:reuse's machine check over the 95 found two admitted roots that read the machine
+(cneckar/yakcc#2346). The steward's ruling of 22:15 UTC 12-24 on #2348: both leave the pack, and
+the ambient stage refuses such reads wherever a function reaches them.
+
+**Why the stage let them through.** cookie-es's `parseSetCookie` reads `Date.now()` in a loop. A
+loop's body reads a value from outside the loop through the loop's invariant, under an id of its
+own, and a function reads its maker's values through its captures. The stage matched ids, so it
+saw no `Date` there. It also took `new Date()` as a `new` with one input, which holds only where
+no ordered operation comes before it: otherwise a `new` carries that operation's heap token as an
+input. `pretty-bytes` reads the default locale (`toLocaleString(undefined)`), which the stage did
+not count, and `new Date(<string>)` was "Date on its argument". Of the fixture's 13 `no…`
+functions, the stage as it was admitted 9.
+
+**What the stage refuses now** (`machineReads` in `ambient.mjs`), at every node a function
+reaches (`reached`: its loops, arms and functions, each value followed through invariants and
+captures to what makes it):
+
+- **The clock:** `Date.now()`, `new Date()`, `Date()`, `performance.now()`.
+- **Local time:** `new Date(x)` unless `x` is a number on every path (a literal, arithmetic,
+  `.length`, `getTime()`, `Date.UTC`, `Math.*`, `Number`), `new Date` of parts, `Date.parse`, and
+  `Intl.DateTimeFormat`. A date string without a zone is parsed in the host's zone.
+- **The default locale:** `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString`,
+  `toLocaleUpperCase`, `toLocaleLowerCase` and `localeCompare` where the locale argument is not a
+  named locale (a string literal, or an array of them), and `Intl.*` the same way. A locale taken
+  from an argument may be `undefined`, so it does not count as named.
+- **Randomness:** `Math.random`, read anywhere a function reaches.
+
+A read of any of these refuses the function, whatever the differential's calls show.
+`ambient.test.mjs` holds one fixture function per rule (`fixtures/ambient/machine`), named `ok…` or
+`no…`. Two of its tests fail on the stage as it was.
+
+**Rerun over the pack** (`ambient-rerun.mjs`, result in `ambient-rerun.json`):
+
+- **The 95 pinned roots:** 2 leave, the two lane:reuse found, and no others:
+  - `cookie-es/dist/index.mjs#parseSetCookie`: local time (`new Date` of a value that may be a
+    string);
+  - `pretty-bytes/index.js#prettyBytes`: the default locale (`toLocaleString`).
+
+  Taking them out of `admitted.json`, and moving the README's example and the gate's fixtures to
+  `bytes`' `format`, is lane:core's pull request (the same ruling).
+- **The fill's rows so far** (130 admitted roots): 1 leaves, reported as a miss:
+  `cron-schedule/dist/utils.js#getInstantsForWallTime`, local time. It makes `new Date(instant)`
+  from a sum with the result of `timeZone.getOffset(…)`, a method of an argument, so `instant` is
+  not a number on every path.
+
+The fifth setup the ruling adds, the stage's own calls rerun under another time zone and another
+locale call by call, comes from lane:reuse's harness (cneckar/yakcc#2601) once it is on main.
 
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 

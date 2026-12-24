@@ -1,0 +1,20 @@
+{
+ "roots": 95,
+ "leaving": [
+  {
+   "root": "cookie-es/dist/index.mjs#parseSetCookie",
+   "package": "cookie-es@3.1.1",
+   "why": [
+    "reads local time (new Date of a value that may be a string)"
+   ]
+  },
+  {
+   "root": "pretty-bytes/index.js#prettyBytes",
+   "package": "pretty-bytes@7.2.0",
+   "why": [
+    "reads the default locale (toLocaleString)"
+   ]
+  }
+ ],
+ "unmatched": []
+}
