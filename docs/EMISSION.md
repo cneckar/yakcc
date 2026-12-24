@@ -110,6 +110,36 @@ end state is a native program that is atoms over the [system leaves](LEAVES.md#s
 V8's own object model over the memory leaves
 ([DEC-DUC-V8-OBJECT-MODEL-001](decisions/DEC-DUC-V8-OBJECT-MODEL-001.md)).
 
+The stored runtime is lowered freestanding (`emit-llvm-c.ts`): no runtime, no C library and no
+compiler runtime linked, the system call being the system module's. Every function is
+`"no-builtins"`, as clang's `-ffreestanding` makes it, so a unit's own `memcpy` is not turned into
+a call to itself, and keeps its frame pointer, so an error's stack walks from the runtime out to the
+program's frames. Addresses are carried as integers and a record returned by value is made in the
+caller's frame, so the conservative collector sees every pointer. A variadic call's extra
+arguments are passed as a list in the target's `va_list` layout (`VaModel`), and a call of the C
+library's own variadic function is lowered as its `va_list` form (`snprintf` as `vsnprintf`). A
+variadic definition has a C entry point on every target, so a C program calls the runtime's
+`printf`; `vfprintf` and `vsnprintf` take a C caller's list on x86-64 and riscv64 only, because
+aarch64's and 32-bit arm's `va_list` is a record passed by value (#2225).
+
+The stored sets (`atoms/runtime*.ts`, written by `scripts/shave-runtime.ts`) are one 64-bit core
+that x86-64, aarch64 and riscv64 raise alike, each target's own functions (its system calls'
+numbers, its `va_list`) and file-scope assembly, 32-bit arm's set with 4-byte addresses, and the
+set raised with glibc's headers for a build with the C library (`RUNTIME_RAISED_LIBC`), stored as
+what differs from a set already stored. `atoms-runtime.test.ts` checks each is what raising
+`yk.c` gives with the flags the build uses. Clang's compile of `yk.c` is still linked for a build
+with the C library on 32-bit arm (whose `va_list` the lowering refuses), on macOS and Windows,
+and with flags other than a stored set's. `scripts/runtime-coverage.ts` measures which stored
+functions real programs call (#2150).
+
+Against test262's built-ins (RegExp, Proxy, Date, BigInt, Reflect and Symbol; #2335), native
+programs equal Node on 1,396 of 2,951 tests, are refused at build time on 667 and answer
+differently on 888, grouped by cause in #2335. The 888 is not fixed in `yk.c`: it is the size of
+shaving ECMAScript's built-ins from V8 (#1332). V8's own read-only heap setup is shaved and runs
+natively (`atoms/v8-heap-setup.ts`); the runtime's strings are V8's (`SeqOneByteString`,
+`SeqTwoByteString`, `ConsString`, with V8's maps and string hash), its BigInts V8's `BigInt`, and
+an array is laid out as V8's `JSArray` over a `FixedArray`.
+
 Typed specialization ([DEC-DUC-TYPED-NATIVE-001](decisions/DEC-DUC-TYPED-NATIVE-001.md)) lets the
 backend use unboxed arithmetic where types are known, behind entry guards. The boxed lowering
 stays the definition.
