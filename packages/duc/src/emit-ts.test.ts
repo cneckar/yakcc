@@ -417,6 +417,20 @@ describe("the values one function gives one name, written as one variable (#2348
     expect(run(final, [1, 2])).toEqual(runSource(source, [1, 2]));
   });
 
+  it("gives a parameter with a default its name where the name is given to its reassignment too", () => {
+    const source =
+      "function f(arr, offset = 0) { offset = offset + 1; return arr[offset] + arr.length; }";
+    const names = everyName(liftAtom(source));
+    const given = Object.fromEntries(
+      Object.entries(names).filter(([, v]) => v === "offset" || v === "arr"),
+    );
+    expect(Object.values(given).filter((v) => v === "offset").length).toBeGreaterThan(1);
+    const { final } = emitted(source, given);
+    expect(final).toMatch(/f\(arr(: \w+)?, offset(: \w+)? = 0\)/);
+    for (const args of [[[1, 2, 3]], [[1, 2, 3], 1]])
+      expect(run(final, args)).toEqual(runSource(source, args));
+  });
+
   it("writes a join onto a start the lift makes a select as the start's let", () => {
     const source =
       "function f(value, s) { let separator = ''; if (s) { separator = ' '; } if (value > 1) { separator = separator + '-'; } return value + separator; }";

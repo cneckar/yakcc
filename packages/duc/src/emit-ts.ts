@@ -1144,7 +1144,13 @@ function emitFunction(
       // A parameter with a default is not one of the variable's (the default is its own).
       const members = all.filter((v) => v !== param);
       if (members.length === 0) continue;
-      if (param !== undefined && !defaults.has(param) && !defaultOf.has(param)) {
+      // A parameter with a default keeps its name, written with its default; the name's other
+      // values keep the emitter's names.
+      if (param !== undefined && (defaults.has(param) || defaultOf.has(param))) {
+        variables.set(param, name);
+        continue;
+      }
+      if (param !== undefined) {
         const chain: ValueId[] = [];
         let at = param;
         for (;;) {
