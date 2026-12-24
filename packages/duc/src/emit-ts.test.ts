@@ -506,6 +506,36 @@ describe("the values one function gives one name, written as one variable (#2348
   });
 });
 
+describe("a character one cannot see is written as its escape (#2348, item 1 of 17:29)", () => {
+  it("escapes a no-break space, a zero-width space and a control character; keeps what one sees", () => {
+    const source =
+      'function f(o) { const sep = o.nbsp ? "\\u00A0" : " "; return ["\\u200B", sep, "\\u0007", "µs → …", `a\\u00A0${o.x}\\uFEFF`, { "k\\u00AD": 1 }]; }';
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    expect(code).not.toMatch(/[\u00A0\u200B\u0007\uFEFF\u00AD]/);
+    expect(code).toContain('"\\u00A0"');
+    expect(code).toContain('"\\u200B"');
+    expect(code).toContain('"\\u0007"');
+    expect(code).toContain('"µs → …"');
+    expect(code).toContain("a\\u00A0${");
+    expect(code).toContain('"k\\u00AD"');
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    for (const o of [
+      { nbsp: true, x: 1 },
+      { nbsp: false, x: 2 },
+    ])
+      expect(run(code, [o])).toEqual(runSource(source, [o]));
+  });
+
+  it("writes a code point past U+FFFF that one cannot see as one escape", () => {
+    const source = 'function f() { return "\\u{F0000}"; }';
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    expect(code).toContain('"\\u{F0000}"');
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+});
+
 describe("values by the contract's names where they were refused before (#2348, ruling 3)", () => {
   it("names a callback's parameter that a callback inside it captures: the capture is that variable", () => {
     const g = liftAtom("function f(xs) { return xs.flatMap((p) => p.ds.map((d) => [d, p])); }");

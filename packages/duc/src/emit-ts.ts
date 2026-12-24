@@ -134,10 +134,29 @@ const CALLS = new Set(["CallExpression", "CallExpression?.", "NewExpression"]);
 
 /** A value as a template's literal text: the characters a template would read otherwise escaped. */
 function templateText(value: string): string {
-  return value.replace(/\\|`|\$\{|\r/g, (m) =>
-    m === "\r" ? "\\r" : m === "${" ? "\\${" : `\\${m}`,
+  return visibleText(
+    value.replace(/\\|`|\$\{|\r/g, (m) => (m === "\r" ? "\\r" : m === "${" ? "\\${" : `\\${m}`)),
   );
 }
+
+/**
+ * A character a reader cannot see written as its escape: a control or format character, a space
+ * other than U+0020, a private-use or unassigned code point, a lone surrogate (#2348, item 1 of the
+ * 17:29 read). A character one can see stays as it is. Only how the string is written changes, not
+ * its value, so the text lifts to the same graph.
+ */
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}|\p{Cs}/gu;
+export function visibleText(text: string): string {
+  return text.replace(INVISIBLE, (c) => {
+    if (c === "\n" || c === "\t") return c;
+    const at = c.codePointAt(0) as number;
+    const hex = at.toString(16).toUpperCase();
+    return at > 0xffff ? `\\u{${hex}}` : `\\u${hex.padStart(4, "0")}`;
+  });
+}
+
+/** A JSON string literal, with what a reader cannot see escaped. */
+const stringLiteral = (value: string): string => visibleText(JSON.stringify(value));
 
 const isMemberRead = (label: string): boolean =>
   (label !== "..." && (label.startsWith(".") || label.startsWith("?.")) && !label.endsWith("=")) ||
@@ -796,7 +815,9 @@ function emitFunction(
     if (dn === undefined || dn.region !== undefined) continue;
     const literal = (v: ValueId): string | undefined => {
       const x = producer.get(v);
-      return x?.kind === "literal-source" && x.label !== "Uninitialized" ? x.label : undefined;
+      if (x?.kind !== "literal-source" || x.label === undefined || x.label === "Uninitialized")
+        return undefined;
+      return x.label.startsWith('"') ? visibleText(x.label) : x.label;
     };
     let text: string | undefined;
     if (dn.kind === "literal-source") text = literal(d);
@@ -1443,7 +1464,8 @@ function emitFunction(
   /** An operation, literal or select, as an expression. */
   const render = (node: DucNode): string => {
     if (node.kind === "literal-source") {
-      return node.label ?? "";
+      const label = node.label ?? "";
+      return label.startsWith('"') ? visibleText(label) : label;
     }
     if (node.kind === "sel") {
       const [c, a, b] = node.inputs as [ValueId, ValueId, ValueId];
@@ -1579,7 +1601,7 @@ function emitFunction(
           const fn = keyNamed.get(v);
           return `[${key}]: ${fn ?? item(v)}`;
         }
-        if (typeof entry === "string") return `${JSON.stringify(entry)}: ${next()}`;
+        if (typeof entry === "string") return `${stringLiteral(entry)}: ${next()}`;
         throw new EmitError("an object method or accessor has no TypeScript form here");
       });
       return `{ ${parts.join(", ")} }`;
@@ -1732,7 +1754,7 @@ function emitFunction(
         const key =
           slot.key !== undefined
             ? `[${ref(node.inputs[slot.key] as ValueId)}]`
-            : JSON.stringify(slot.name);
+            : stringLiteral(slot.name as string);
         if (slot.member === undefined) {
           lines.push(slot.spread ? `  ...${ref(value)},` : `  ${key}: ${ref(value)},`);
           continue;

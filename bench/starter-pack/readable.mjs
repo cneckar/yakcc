@@ -44,11 +44,15 @@ export const BARS = {
   parenLiterals: 0,
   regexpCalls: 0,
   elseIf: 0,
+  invisibleChars: 0, // characters one cannot see written raw in a string (#2348, 17:29 item 1)
   wrappers: 0, // files with a module-replay wrapper
   issueNumbers: 0,
   requiresInPure: 0, // `require(` calls in the files of pure roots
   sizeMedian: 1.5,
 };
+
+/** What a reader cannot see: as the emitter's `visibleText` escapes it. */
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}|\p{Cs}/gu;
 
 /** Code lines: not blank and not only a comment. */
 export function codeLines(text) {
@@ -110,6 +114,7 @@ export function measure(ts, text, name, signature) {
     parenLiterals: 0,
     regexpCalls: 0,
     elseIf: 0,
+    invisibleChars: 0,
     wrapper: false,
     issueNumbers: 0,
     requires: 0,
@@ -127,6 +132,18 @@ export function measure(ts, text, name, signature) {
     e.kind === ts.SyntaxKind.NullKeyword;
   let exported;
   const visit = (node) => {
+    if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      const raw = node.getText(sf);
+      m.invisibleChars += (raw.match(INVISIBLE) ?? []).filter(
+        (c) => c !== "\n" && c !== "\t",
+      ).length;
+    }
     if (ts.isParameter(node)) {
       m.params++;
       if (node.name.getText(sf).startsWith("$")) m.dollarParams++;
@@ -312,6 +329,7 @@ export function summarize(rows) {
     parenLiterals: sum("parenLiterals"),
     regexpCalls: sum("regexpCalls"),
     elseIf: sum("elseIf"),
+    invisibleChars: sum("invisibleChars"),
     wrappers: rows.filter((r) => r.wrapper).length,
     issueNumbers: sum("issueNumbers"),
     requires: sum("requires"),
@@ -339,7 +357,8 @@ export function summarize(rows) {
       t.zeroAsAny <= BARS.zeroAsAny &&
       t.parenLiterals <= BARS.parenLiterals &&
       t.regexpCalls <= BARS.regexpCalls &&
-      t.elseIf <= BARS.elseIf,
+      t.elseIf <= BARS.elseIf &&
+      t.invisibleChars <= BARS.invisibleChars,
     scaffolding:
       t.wrappers <= BARS.wrappers &&
       t.issueNumbers <= BARS.issueNumbers &&
