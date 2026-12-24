@@ -40,6 +40,11 @@ something to see, not something to remember: it names where to look.
     agent to start code it wrote itself with `// yakcc: NONE <the reason>`; from this version they
     ask for nothing in the code, and a decline of a decided module is said in the agent's reply.
     Run `yakcc init` again to install the new prompt.
+  - 0.8.0-alpha.0 made a `local` or `airgapped` project `global` when `init` ran again with no
+    flag (the upgrade path), so the next `shave` sent its atoms to the commons. To check a project,
+    look at `mode` in its `.yakccrc.json`. From this version the file's mode stands unless a flag
+    (`--peer`, `--local`, `--airgapped`) or `YAKCC_AIRGAP=1` changes it, and `init` says so in one
+    line naming the old mode, the new one and what the project now sends.
   - A project 0.8.0-alpha.0 seeded: `init` moves its 25,033-atom registry aside to
     `.yakcc/registry.sqlite.0.8.0-alpha.0`, keeps the user's own atoms, and seeds the starter pack.
 
