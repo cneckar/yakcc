@@ -474,6 +474,7 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
       };
       const report = await pushDuc(project, served.url, { fetchImpl: counting });
       expect(report).toMatchObject({ queued: 2, held: 1, accepted: 1, failedBatches: 0 });
+      expect(report.heldFrom).toEqual({ path: "listing" });
       expect(submitted).toEqual([1]);
       expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
     } finally {
@@ -504,6 +505,7 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
       };
       const report = await pushDuc(project, served.url, { fetchImpl: noListing });
       expect(report).toMatchObject({ queued: 2, held: 1, accepted: 1, failedBatches: 0 });
+      expect(report.heldFrom).toEqual({ path: "contracts", contracts: 1 });
       expect(submitted).toEqual([1]);
       // Only the contracts queued here that the commons lists are walked: `inc`'s.
       expect(asked.filter((p) => p.startsWith("/v1/duc/spec/"))).toEqual([
