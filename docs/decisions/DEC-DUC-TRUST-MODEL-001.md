@@ -81,9 +81,13 @@ is accepted only if every implementation in it passes every check.
      (the steward, cneckar/yakcc#1667 12-23 12:45, item 3). Only this check sees the element's
      type. To byMeaning's choice of operations it stays a value the inference only names, as in
      graph format 7, so no graph's identity moves.
-   - The check refuses only a mismatch the inference proves (cneckar/yakcc#2306, 12-24). The
-     inference gives an array literal no length, so an array against a tuple is held to the tuple
-     only in its elements (diff's `leadingAndTrailingWs`). An instance of a class it does not model
+   - The check refuses only a mismatch the inference proves, and refuses every one it can prove
+     (cneckar/yakcc#2306; the steward, cneckar/yakcc#1667 12-24 11:45). An array literal the
+     function only returns (nothing spreads into it, pushes to it, is passed it or carries it) has
+     its elements, so against a tuple its length and each element are held: diff's
+     `leadingAndTrailingWs` gives two strings and fits `[string, string]`; split-on-first returns
+     `[]` where it declares `[string, string?]`, and is refused, as TypeScript refuses it. Any other
+     array's length is not known, and it is not a tuple. An instance of a class it does not model
      (`new DirentFromStats(…)`) has members it does not know, so against an object or a function
      it proves nothing; against a primitive it still does. A result read from a variable the
      function's closures share (a cell `{ value }` the graph also writes with `.value=`, diff's

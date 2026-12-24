@@ -30,8 +30,21 @@ export type DucType =
   | { readonly k: "null" }
   | { readonly k: "undefined" }
   | { readonly k: "void" }
-  | { readonly k: "array"; readonly of: DucType | undefined }
-  | { readonly k: "tuple"; readonly items: readonly DucType[] }
+  | {
+      readonly k: "array";
+      readonly of: DucType | undefined;
+      /**
+       * Each element, for an array literal the function only returns (no spread; nothing it is
+       * passed to or called on can change its length). Only the result check reads it (#2306).
+       */
+      readonly items?: readonly DucType[];
+    }
+  | {
+      readonly k: "tuple";
+      readonly items: readonly DucType[];
+      /** How many leading elements are required, when some are optional (`[string, string?]`). */
+      readonly min?: number;
+    }
   | { readonly k: "object"; readonly fields: Readonly<Record<string, DucType>> }
   | {
       readonly k: "fn";
@@ -105,11 +118,13 @@ function fromTypeNode(node: ts.TypeNode): DucType {
     return UNKNOWN;
   }
   if (ts.isArrayTypeNode(node)) return { k: "array", of: fromTypeNode(node.elementType) };
-  if (ts.isTupleTypeNode(node))
-    return {
-      k: "tuple",
-      items: node.elements.map((e) => fromTypeNode(ts.isNamedTupleMember(e) ? e.type : e)),
-    };
+  if (ts.isTupleTypeNode(node)) {
+    const items = node.elements.map((e) => fromTypeNode(ts.isNamedTupleMember(e) ? e.type : e));
+    const optional = (e: ts.TypeNode): boolean =>
+      ts.isOptionalTypeNode(e) || (ts.isNamedTupleMember(e) && e.questionToken !== undefined);
+    const min = node.elements.findIndex(optional);
+    return min === -1 ? { k: "tuple", items } : { k: "tuple", items, min };
+  }
   if (ts.isUnionTypeNode(node)) return union(node.types.map(fromTypeNode));
   if (ts.isTypeLiteralNode(node)) {
     const fields: Record<string, DucType> = {};
@@ -282,10 +297,16 @@ export function union(types: readonly DucType[]): DucType {
     if (t.k === "array") {
       const at = out.findIndex((o) => o.k === "array");
       if (at !== -1) {
-        const prev = out[at] as { k: "array"; of: DucType | undefined };
+        const prev = out[at] as { k: "array"; of: DucType | undefined; items?: readonly DucType[] };
         const of =
           prev.of === undefined ? t.of : t.of === undefined ? prev.of : union([prev.of, t.of]);
-        out[at] = { k: "array", of };
+        // Literals of one length keep their elements, each the union of theirs; of two lengths,
+        // only the element type.
+        const items =
+          prev.items !== undefined && t.items !== undefined && prev.items.length === t.items.length
+            ? prev.items.map((x, i) => union([x, t.items?.[i] ?? UNKNOWN]))
+            : undefined;
+        out[at] = items === undefined ? { k: "array", of } : { k: "array", of, items };
         continue;
       }
     }
@@ -422,6 +443,51 @@ export function inferTypes(input: DucGraph, sig: Signature): TypeReport {
 }
 
 /**
+ * The values a function only returns: its result, and each value whose every use is a selection
+ * (`sel`, an `if`'s or a `return`'s join) whose own value is only returned. Nothing reads, writes,
+ * passes or carries one, so an array literal among them has the length it was written with: a
+ * spread, a `push`, a call it is passed to or a loop it is carried by makes it another value's.
+ */
+function onlyReturned(g: DucGraph): Set<ValueId> {
+  const uses = new Map<ValueId, { node: DucNode | undefined; at: number }[]>();
+  const use = (v: ValueId, node: DucNode | undefined, at: number) => {
+    const list = uses.get(v);
+    if (list === undefined) uses.set(v, [{ node, at }]);
+    else list.push({ node, at });
+  };
+  for (const n of g.nodes) {
+    n.inputs.forEach((v, i) => use(v, n, i));
+    // A loop's carried, invariant and next values, its condition and element, are uses too.
+    const loop = n.loop;
+    if (loop !== undefined) {
+      for (const v of [...loop.carry, ...loop.invariant, ...loop.next]) use(v, undefined, -1);
+      if (loop.cond !== undefined) use(loop.cond, undefined, -1);
+      if (loop.iterate !== undefined) use(loop.iterate.element, undefined, -1);
+    }
+  }
+  const out = new Set<ValueId>();
+  for (const v of g.obs) if ((uses.get(v) ?? []).length === 0) out.add(v);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const n of g.nodes)
+      for (const v of n.outputs) {
+        if (out.has(v)) continue;
+        const list = uses.get(v) ?? [];
+        if (
+          list.length > 0 &&
+          list.every(
+            (u) => u.node?.kind === "sel" && u.at > 0 && out.has(u.node.outputs[0] as ValueId),
+          )
+        ) {
+          out.add(v);
+          grew = true;
+        }
+      }
+  }
+  return out;
+}
+
+/**
  * Whether the graph's result is a field read of an object the graph also writes that field of. A
  * variable a closure shares is a cell (`{ value: undefined }`) the lifter writes with `.value=`
  * (diff's `parsePatch`: `const list = []`, pushed to by its inner functions, then `return list`).
@@ -532,11 +598,17 @@ export function assignable(a: DucType, b: DucType): boolean {
       a.items.length === b.items.length &&
       a.items.every((x, i) => assignable(x, b.items[i] as DucType))
     );
-  // The inference gives an array literal an array type, with no length (byMeaning reads it so, and
-  // a tuple there would choose other operations: DEC-DUC-FORMAT-001), so against a tuple it proves
-  // a mismatch only in its elements: diff's `leadingAndTrailingWs`, `[string, string]` (#2306).
+  // An array against a tuple: an array literal the function only returns has its elements, so its
+  // length and each element are held to the tuple (diff's `leadingAndTrailingWs` gives two strings;
+  // split-on-first's `[]` is not `[string, string?]`). Any other array's length is not known, and
+  // it is not a tuple (the steward, #1667 12-24 11:45).
   if (a.k === "array" && b.k === "tuple")
-    return a.of === undefined || b.items.every((x) => assignable(a.of as DucType, x));
+    return (
+      a.items !== undefined &&
+      a.items.length >= (b.min ?? b.items.length) &&
+      a.items.length <= b.items.length &&
+      a.items.every((x, i) => assignable(x, b.items[i] as DucType))
+    );
   // An instance of a class the inference does not model (`new DirentFromStats(…)`) has members it
   // does not know, so against an object's or a function's type it proves nothing (#2306). It is an
   // object, so against a primitive it still does.
@@ -581,6 +653,7 @@ function inferGraph(
   const g = loweringView(source).graph;
   const producer = new Map<ValueId, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  const returnedOnly = depth === 0 ? onlyReturned(g) : new Set<ValueId>();
   const typeOf = (v: ValueId): DucType => types.get(v) ?? UNKNOWN;
   const loopOf = new Map<
     ValueId,
@@ -790,8 +863,21 @@ function inferGraph(
           widening ? union([at(i), typeOf(loop.next[i] as ValueId)]) : at(i),
         );
       }
-      case "op":
-        return [opType(n, at, depth, ambiguities)];
+      case "op": {
+        const t = opType(n, at, depth, ambiguities);
+        // An array literal only returned keeps its elements for the result check (#2306). byMeaning
+        // reads an array's kind and element type, which this leaves as they were.
+        if (
+          n.label === "ArrayLiteral" &&
+          t.k === "array" &&
+          returnedOnly.has(n.outputs[0] as ValueId) &&
+          n.inputs.every(
+            (_, i) => !(at(i).k === "named" && (at(i) as { name: string }).name === "spread"),
+          )
+        )
+          return [{ ...t, items: n.inputs.map((_, i) => at(i)) }];
+        return [t];
+      }
     }
   };
 
@@ -1042,7 +1128,13 @@ function seeElements(t: DucType): DucType {
     case "union":
       return union(t.of.map(seeElements));
     case "array":
-      return t.of === undefined ? t : { k: "array", of: seeElements(t.of) };
+      return t.of === undefined
+        ? t
+        : {
+            k: "array",
+            of: seeElements(t.of),
+            ...(t.items !== undefined ? { items: t.items.map(seeElements) } : {}),
+          };
     case "tuple":
       return { k: "tuple", items: t.items.map(seeElements) };
     case "object":

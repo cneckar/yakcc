@@ -466,7 +466,7 @@ describe("the contract's result type, checked only where a mismatch is proved", 
     ).toEqual([]);
   });
 
-  it("an array literal against a tuple proves a mismatch only in its elements (#2306: diff)", () => {
+  it("an array literal it only returns has its length against a tuple (#2306; the steward, 12-24 11:45)", () => {
     // diff's `leadingAndTrailingWs`, declared `[string, string]`, which the commons refused.
     expect(
       mismatches(
@@ -475,6 +475,15 @@ describe("the contract's result type, checked only where a mismatch is proved", 
         "[string, string]",
       ),
     ).toEqual([]);
+    // An optional element may be left out; a missing required one may not.
+    expect(
+      mismatches("export function f(s) { return [s.trim()]; }", ["string"], "[string, string?]"),
+    ).toEqual([]);
+    // split-on-first's `[]` is not `[string, string?]`, which TypeScript also refuses.
+    const splitOnFirst =
+      "export function f(s, sep) { const i = s.indexOf(sep); if (i === -1) return []; return [s.slice(0, i), s.slice(i + 1)]; }";
+    expect(mismatches(splitOnFirst, ["string", "string"], "[string, string?]")).toHaveLength(1);
+    // An element of the wrong type, and an array whose length a `push` or a spread changes.
     expect(
       mismatches(
         "export function f(s) { return [s.length, s.length]; }",
@@ -482,6 +491,20 @@ describe("the contract's result type, checked only where a mismatch is proved", 
         "[string, string]",
       ),
     ).toEqual(["the result is integer[], and the contract says [string, string]"]);
+    expect(
+      mismatches(
+        "export function f(s) { const r = [s]; r.push(s); return r; }",
+        ["string"],
+        "[string, string]",
+      ),
+    ).toHaveLength(1);
+    expect(
+      mismatches(
+        "export function f(s, xs) { return [s, ...xs]; }",
+        ["string", "string[]"],
+        "[string, string]",
+      ),
+    ).toHaveLength(1);
   });
 
   it("an instance of a class it does not model proves nothing against an object (#2306: fs.scandir)", () => {
