@@ -270,7 +270,10 @@ In the project, `init`:
 `--ide <list>` limits which IDEs are wired; `--skip-hooks` wires none.
 
 `init` also builds the search index, which loads the embedding model (Xenova/bge-small-en-v1.5,
-fetched once and kept; `YAKCC_MODEL_CACHE` names where). When huggingface.co does not answer, the
+fetched once and kept in `~/.yakcc/models`, or where `YAKCC_MODEL_CACHE` names). One copy serves
+every install of the CLI on the machine: the `npx` that ran `init`, the pinned `npx` of the MCP entry
+and the hooks, and a project's own install. An airgapped machine needs the model there before
+`init`. When huggingface.co does not answer, the
 model comes from yakcc's own copy on its release, each file checked by sha256. A download that
 still fails is tried three times, 10 s apart; if it still fails, `init` says that search will not
 work yet and to run it again. Until the model loads, the module tools answer `embedder_unavailable` ("cannot search"),

@@ -7506,6 +7506,155 @@ const STEPS = [
     },
   },
   {
+    id: "model-one-cache",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "One embedding model per user, whichever install runs: after `init` through one install of the CLI, a second install (as the MCP entry's and the hooks' pinned npx is) searches and shows a card with nothing off the machine reachable, in a default and an `--airgapped` project, and the model is on disk once, in `~/.yakcc/models`",
+    async run(ctx) {
+      // The steward's ruling of 12-24 02:40 on #1667. `npx @yakcc/cli init` runs one install and
+      // the MCP server and the hooks another (`npx -y @yakcc/cli@<pin>`); each kept the model in
+      // its own node_modules, so the second downloaded it again at the first lookup, and offline
+      // could not search with the model on the disk. Here the gate's install plays init's and a
+      // second install of the same tarball plays the pinned one, in a new home with no model
+      // cache named.
+      const dir = join(scratch, "model-one-cache");
+      const h = join(dir, "home");
+      const second = join(dir, "second-install");
+      mkdirSync(h, { recursive: true });
+      mkdirSync(second, { recursive: true });
+      writeFileSync(join(second, "package.json"), '{"name":"second-install","private":true}\n');
+      const inst = run("npm", ["install", "--no-audit", "--no-fund", ctx.tarball], {
+        cwd: second,
+        timeout: 600_000,
+      });
+      if (inst.code !== 0)
+        return { ok: false, detail: `the second install failed: ${tail(inst.out, 3)}` };
+      const secondBin = join(second, "node_modules", "@yakcc", "cli", "dist", "bin.js");
+      const online = {
+        HOME: h,
+        USERPROFILE: h,
+        XDG_CACHE_HOME: join(h, ".cache"),
+        YAKCC_MODEL_CACHE: "",
+      };
+      const offline = {
+        ...online,
+        YAKCC_MODEL_HOST: "http://127.0.0.1:9",
+        NODE_OPTIONS: `--require ${join(HERE, "fixtures", "offline.cjs")}`,
+      };
+      const global = join(dir, "global");
+      mkdirSync(global, { recursive: true });
+      const i = run(bin(), ["init", "--ide", "claude-code"], {
+        cwd: global,
+        env: online,
+        timeout: 600_000,
+      });
+      if (i.code !== 0) return { ok: false, detail: `init failed: ${tail(i.out, 3)}` };
+      const copies = [];
+      const find = (d) => {
+        for (const name of existsSync(d) ? readdirSync(d) : []) {
+          const p = join(d, name);
+          if (statSync(p).isDirectory()) find(p);
+          else if (name.endsWith(".onnx") && /bge-small/i.test(p)) copies.push(relative(dir, p));
+        }
+      };
+      // Every place a copy could be: this step's directory and the gate's install.
+      find(dir);
+      find(join(project, "node_modules"));
+      const expected = join("home", ".yakcc", "models", "Xenova", "bge-small-en-v1.5", "onnx");
+      // An airgapped project, seeded from the file the first init downloaded: it fetches nothing.
+      const seedDir = join(h, ".cache", "yakcc", "seed");
+      const seed = existsSync(seedDir)
+        ? readdirSync(seedDir).find((f) => f.endsWith(".sqlite"))
+        : undefined;
+      const airgapped = join(dir, "airgapped");
+      mkdirSync(airgapped, { recursive: true });
+      const a =
+        seed === undefined
+          ? { code: -1, out: "no seed file in the first init's cache" }
+          : run(
+              process.execPath,
+              [
+                secondBin,
+                "init",
+                "--airgapped",
+                "--ide",
+                "claude-code",
+                "--seed-file",
+                join(seedDir, seed),
+              ],
+              { cwd: airgapped, env: offline, timeout: 600_000 },
+            );
+      // In each project, from the second install with nothing reachable: a lookup through MCP,
+      // and the prompt hook's card.
+      const need = "Format a number of bytes as a human-readable string like 1.34 kB.";
+      const searched = async (cwd) => {
+        const text = await mcpSession(
+          { command: process.execPath, args: [secondBin, "mcp"], env: offline },
+          async (request) => {
+            const r = await request(
+              "tools/call",
+              {
+                name: "yakcc_lookup",
+                arguments: {
+                  need,
+                  examples: [
+                    { args: [1337], returns: "1.34 kB" },
+                    { args: [0], returns: "0 B" },
+                  ],
+                },
+              },
+              300_000,
+            );
+            return (r.result?.content ?? []).map((c) => c.text ?? "").join("\n");
+          },
+          cwd,
+        ).catch((e) => `failed: ${e.message}`);
+        const hook = run(process.execPath, [secondBin, "hook-prompt"], {
+          cwd,
+          env: offline,
+          input: JSON.stringify({
+            session_id: "model-one-cache",
+            cwd,
+            hook_event_name: "UserPromptSubmit",
+            prompt: need,
+          }),
+        });
+        let card = "";
+        try {
+          card = JSON.parse(hook.stdout).hookSpecificOutput?.additionalContext ?? "";
+        } catch {}
+        return {
+          lookup: /^Decision — reuse pretty-bytes@/m.test(text),
+          said: (/^Decision — .*$/m.exec(text)?.[0] ?? text.split("\n")[0]).slice(0, 120),
+          card: /prettyBytes/.test(card),
+        };
+      };
+      const g = await searched(global);
+      const ag =
+        a.code === 0
+          ? await searched(airgapped)
+          : { lookup: false, card: false, said: tail(a.out, 2) };
+      const problems = [
+        !(copies.length === 1 && copies[0].startsWith(expected)) &&
+          `the model is on disk ${copies.length} times: ${copies.join(", ") || "nowhere"}`,
+        !g.lookup && `offline, the default project's lookup did not decide: ${g.said}`,
+        !g.card && "offline, the default project's prompt hook showed no card",
+        a.code !== 0 && `the airgapped init failed: ${tail(a.out, 2)}`,
+        a.code === 0 &&
+          !ag.lookup &&
+          `offline, the airgapped project's lookup did not decide: ${ag.said}`,
+        a.code === 0 && !ag.card && "offline, the airgapped project's prompt hook showed no card",
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : "one copy, in ~/.yakcc/models; with nothing reachable the second install decided reuse of prettyBytes and showed its card in the default and the airgapped project",
+      };
+    },
+  },
+  {
     id: "init-commons-unreachable",
     part: 2,
     issue: 2346,

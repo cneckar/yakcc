@@ -1132,7 +1132,7 @@ export function searchFailure(code: string, err: unknown): MCPContent[] {
     if (e.name === "EmbeddingModelUnavailableError")
       return error(
         "embedder_unavailable",
-        `cannot search: ${e.message}. Nothing was searched, so this says nothing about whether a module fits. The model is fetched once and kept: search again in a few minutes. Air-gapped, put the model in its cache first (YAKCC_MODEL_CACHE names the directory).`,
+        `cannot search: ${e.message}. Nothing was searched, so this says nothing about whether a module fits. The model is fetched once and kept: search again in a few minutes. Air-gapped, put the model in ~/.yakcc/models first (or the directory YAKCC_MODEL_CACHE names).`,
       );
   }
   return error(code, err instanceof Error ? err.message : String(err));

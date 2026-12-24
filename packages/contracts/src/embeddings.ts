@@ -183,12 +183,22 @@ function makePipelineLoader(modelId: string, airgapped?: boolean): () => Promise
   let pipelinePromise: Promise<unknown> | null = null;
   return (): Promise<unknown> => {
     if (pipelinePromise === null) {
-      pipelinePromise = import("@xenova/transformers").then((mod) => {
-        // YAKCC_MODEL_CACHE names the directory the model is cached in, in place of
-        // transformers.js' own `.cache` inside whichever node_modules loaded it: one directory
-        // that CI keeps between runs, so an outage at the model's host fails no job.
+      pipelinePromise = Promise.all([
+        import("@xenova/transformers"),
+        import("node:os"),
+        import("node:path"),
+      ]).then(([mod, os, path]) => {
+        // One model cache per user (#1667, steward 12-24 02:40): `~/.yakcc/models`, or the
+        // directory YAKCC_MODEL_CACHE names. Not transformers.js' own `.cache` inside whichever
+        // node_modules loaded it: a user runs `init` through one npx install, the MCP server and
+        // the hooks through another (the pinned one), and each had its own copy. The second
+        // downloaded the model again at the first lookup, and with the network gone could not
+        // search at all, though the model was on the disk.
         const cacheDir = process.env.YAKCC_MODEL_CACHE;
-        if (cacheDir !== undefined && cacheDir !== "") mod.env.cacheDir = cacheDir;
+        mod.env.cacheDir =
+          cacheDir !== undefined && cacheDir !== ""
+            ? cacheDir
+            : path.join(os.homedir(), ".yakcc", "models");
         // YAKCC_MODEL_HOST: where the model is downloaded from, in place of huggingface.co (a
         // mirror; the ship gate names a closed port to show yakcc's copy is used, #1667).
         const host = process.env.YAKCC_MODEL_HOST;

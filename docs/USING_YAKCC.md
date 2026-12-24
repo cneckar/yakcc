@@ -59,7 +59,8 @@ leaves and nothing is fetched.**
   free to publish.
 - `YAKCC_AIRGAP=1` is the one offline switch. It overrides the project's mode for every command,
   the hook and the MCP server, and makes a bare `yakcc init` airgapped. An airgapped `init` seeds
-  from `--seed-file <file>` and needs the embedding model already in the cache.
+  from `--seed-file <file>` and needs the embedding model already in `~/.yakcc/models` (or where
+  `YAKCC_MODEL_CACHE` names).
 - The mode is stored as `"mode"` in `.yakccrc.json`; change it there or run `init` again.
 
 Check what a project does, and what it still has to send:
@@ -198,7 +199,8 @@ yakcc compile examples/parse-int-list
 
 ## 8. Embedding providers
 
-By default search uses a local model, `bge-small-en-v1.5`, downloaded once and then cached. It
+By default search uses a local model, `bge-small-en-v1.5`, downloaded once and then cached in
+`~/.yakcc/models`, one copy for every install of the CLI on the machine. It
 needs no key and sends nothing anywhere.
 
 To use a hosted model instead, set the provider before `init`:

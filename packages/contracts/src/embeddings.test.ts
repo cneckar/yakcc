@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   EmbeddingModelUnavailableError,
@@ -73,6 +74,25 @@ describe("EmbeddingProvider (local) — YAKCC_MODEL_CACHE", () => {
       env.cacheDir = before.cacheDir;
       env.allowRemoteModels = before.allowRemoteModels;
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("with none named, looks in the user's ~/.yakcc/models, whichever install loaded it (#1667 12-24)", async () => {
+    const home = mkdtempSync(`${tmpdir()}/yakcc-model-home-`);
+    const { env } = await import("@xenova/transformers");
+    const before = { cacheDir: env.cacheDir, allowRemoteModels: env.allowRemoteModels };
+    vi.stubEnv("YAKCC_MODEL_CACHE", "");
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    try {
+      const provider = createLocalEmbeddingProvider(undefined, undefined, { airgapped: true });
+      await expect(provider.embed("hello")).rejects.toThrow("bge model not cached");
+      expect(env.cacheDir).toBe(join(home, ".yakcc", "models"));
+    } finally {
+      vi.unstubAllEnvs();
+      env.cacheDir = before.cacheDir;
+      env.allowRemoteModels = before.allowRemoteModels;
+      rmSync(home, { recursive: true, force: true });
     }
   });
 
