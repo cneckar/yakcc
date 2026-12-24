@@ -31,17 +31,18 @@ goal's preregistered bars pass by a margin of about one session.
 
 | Capability | State | Notes |
 |---|---|---|
-| Shave TypeScript and JavaScript to atoms and graphs | **Works** | `yakcc shave`; yakcc shaves itself in CI. |
-| Atom identity, canonical form, deduplication | **Works** | |
+| Shave TypeScript and JavaScript to atoms and graphs | **Works** | `yakcc shave`; yakcc shaves itself in CI (ship-gate steps `shave-ts`, `query-finds-shaved`). |
+| Atom identity, canonical form, deduplication | **Works** | No ship-gate step checks it; the duc and contracts tests do. |
 | Registry with vector index and structural index | **Works** | One 384-dimension vector per contract. |
 | Links between atoms recorded in the registry | **Works** | `duc_links`. |
-| Federation: serve, mirror, pull, push to a commons | **Works** | |
-| Shave C and C++ | **Partial** | Works in the engine on large real codebases. Not exposed in the CLI and not stored in the registry by a command. |
-| Shave Rust (through LLVM IR), Python, V8 built-ins | **Partial** | Same. |
+| Federation: serve, mirror, pull, push to a commons | **Works** | Ship-gate steps `mirror`, `emit-from-mirror`, `init-mirror`, `mode-global`; `federation pull` has unit tests only. |
+| Shave C and C++ | **Works** | `yakcc shave` of a file, a directory or a `compile_commands.json`, stored with the native original's vectors as evidence (ship-gate steps `shave-c`, `shave-cpp`, `shave-c-libc-evidence`, `shave-c-budget`, `shave-runtime`). |
+| Shave Rust (through LLVM IR) and Python | **Works** | `yakcc shave` of a `.rs` file, a Cargo crate or a `.py` file (ship-gate steps `shave-rust`, `shave-rust-file`, `shave-python-file`, `roundtrip-python`). |
+| Shave V8's built-ins | **Partial** | Works in the engine; no command shaves them. |
 | Shave Go, WebAssembly | **Open** | No front end. |
 | Block roots that commit to the graph | **Works** | Blocks are keyed by `BLAKE3(spec_hash ‖ graph_root ‖ proof_root)`; the bootstrap manifest too, and `yakcc init` seeds from a pinned graph-keyed release asset (DEC-BOOTSTRAP-SEED-ASSET-001). |
 | Catalog the useful roots of a project | **Partial** | `yakcc shave <dir>` names each definition and stores its graph and each module's atom; `yakcc roots` lists them with the holes `yakcc emit` would refuse. On semver all 43 exported roots close and emit. Not yet re-measured by B13. |
-| Module and behavior indexes in the registry | **Partial** | Built by scripts into side files read through environment variables. |
+| Module and behavior indexes in the registry | **Works** | Stored by `yakcc shave`; `YAKCC_MODULE_INDEX` and `YAKCC_BEHAVIOR_INDEX` override them for experiments (ship-gate steps `seed-has-catalog`, `lookup-decides`, `improve-from-duplicates`). |
 
 **Next**
 
@@ -160,16 +161,16 @@ goal's preregistered bars pass by a margin of about one session.
 
 | Capability | State | Notes |
 |---|---|---|
-| MCP server with resolve, compose, module search, duplicate check, submit | **Works** | |
+| MCP server: lookup and module fetch; with `YAKCC_MCP_TOOLS=all`, resolve, module search, duplicate check, submit and the rest | **Works** | Ship-gate steps `mcp-starts`, `mcp-resolve`, `lookup-decides`. |
 | Discovery system prompt | **Works** | |
-| Claude Code hook: observe, record, atomize locally | **Works** | |
-| One-command project setup | **Works** | Claude Code: `init` writes a working MCP entry (`yakcc mcp`) and the prompt into the project; `uninstall --purge` undoes it (#1653). |
-| Hook that acts on what it finds | **Works** (Claude Code) | Names matching atoms for a PICK or NONE, or advises searching first, as `PreToolUse` context; never blocks or rewrites (#1654). |
+| Claude Code hook: observe, record, atomize locally | **Works** | Ship-gate steps `hook-entry-identical`, `funnel-events`, `kept-after-fetch`; atomizing locally has no step. |
+| One-command project setup | **Works** | Claude Code: `init` writes an MCP entry (`npx -y @yakcc/cli@<version> mcp`), runs it once to show it opens the registry, and writes the prompt and the hooks (`.yakcc/hook.mjs`) into the project; `uninstall --purge` undoes it (#1653; ship-gate steps `init`, `mcp-starts`, `uninstall-clean`). |
+| Hook that acts on what it finds | **Works** (Claude Code) | Shows candidates with the prompt; holds a code write until a shown module is fetched or a spec search is run, and after a search that decided a module until it is fetched; never rewrites an edit (DEC-HOOK-REUSE-GATE-001; ship-gate step `hook-entry-identical`). |
 | Cursor, Windsurf | **Partial** | Config is written; behavior depends on the IDE. |
 | Cline, Continue, Aider, Codex | **Open** | Marker files only. Use the MCP server. |
 | Contribution of agent-written atoms to the commons | **Partial** | Explicit commands push. Code the hook atomizes is pushed only when `.yakccrc.json` opts in (`hook.contribute`), off by default. |
-| Enforcement layers 4 and 5 across a session | **Works** | State persists per session in `~/.yakcc/sessions/` (#1654). |
-| Specialization: a general root with fixed arguments as a smaller root of its own | **Partial** | `yakcc specialize <root> --bind '<json>'` binds parameters to literals, reduces the graph (duc `specialize`), checks the result against the general root on probe inputs, and stores it with its derivation (registry schema 31, ship gate `specialize`; DEC-SPECIALIZE-001, accepted). A specialized root that reads its CommonJS module's bindings emits to TypeScript and native (ship gate `specialize-module-binding`), and, from a module stored as its statements (`YAKCC_SPLIT_MODULES=1`), without what its bound path no longer reaches. The Babel export trailer is a write to the module's exports, not an effect (ship gate `specialize-drops-unreached`). validator's `isNumeric{no_symbols}` goes from 16,987 to 4,732 bytes, without the alpha module, and then emits to LLVM. The general function does not emit to LLVM, because alpha's Cyrillic case-folding regex is refused. A whole-module shave, the default, still keeps the general function (20,172 → 20,430 bytes). The reducer (`duc/specialize@4`) also folds a bound object inside a closure that captures it, the reads before its one escaping use, built-in string and array methods on literals, and a call of the module's own function on literals: `merge`, once its graph shows it writes only its first argument, is run on copies (ship gate `specialize-pure-call`). Validator's `isURL{protocols, require_protocol}` now derives, 388 → 339 nodes. Its closure shrinks only when shaved as statements: the stored specialized root emits from its general root's module (63,482 → 59,073 bytes on 2026-12-20, ship gate `specialize-shared-statement`; before, `yakcc emit` of it refused, since `_assertString`'s statement is in three modules). A whole-module shave keeps the general function (80,274 → 117,823 bytes). Search does not try bindings yet (#2022 step 3, with lane:reuse). |
+| Enforcement layers 4 and 5 across a session | **Works** | State persists per session in `~/.yakcc/sessions/` (#1654). No ship-gate step checks it. |
+| Specialization: a general root with fixed arguments as a smaller root of its own | **Works** | `yakcc specialize <root> --bind '<json>'` binds parameters to literals, reduces the graph (duc `specialize`), checks the result against the general root on probe inputs, and stores it with its derivation (DEC-SPECIALIZE-001). `yakcc_find_modules` with a need-spec tries one fixed argument, checks it on held-out examples and names the specialized root. A specialized root that reads its CommonJS module's bindings emits to TypeScript and native, and from a module stored as its statements (`YAKCC_SPLIT_MODULES=1`) without what its bound path no longer reaches. The reducer also folds a bound object inside a closure that captures it, built-in string and array methods on literals, and a call of the module's own function on literals once its graph shows what it writes. validator's `isNumeric{no_symbols}` is 4,732 bytes against the general root's 16,987. A whole-module shave, the default, keeps the general function in the closure. Ship-gate steps `specialize`, `specialize-module-binding`, `specialize-pure-call`, `specialize-drops-unreached`, `specialize-shared-statement`, `specialize-decided`. |
 
 **Next**
 
@@ -324,9 +325,8 @@ goal's preregistered bars pass by a margin of about one session.
 
 ## Planned extensions
 
-Each has a design document and a tracking issue. Findings has a first slice built (#1693, raised
-to P1 by [#1667](https://github.com/cneckar/yakcc/issues/1667)); Improvements is designed, not
-started.
+Each has a design document and a tracking issue. Findings (#1693) and Improvements (#1694) are
+partly built; the table says what each has.
 
 | Extension | What it gives | Design | Issue |
 |---|---|---|---|
