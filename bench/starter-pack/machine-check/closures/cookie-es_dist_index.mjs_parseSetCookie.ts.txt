@@ -1,0 +1,367 @@
+// Emitted by yakcc from content-addressed atoms. Regenerate:
+//   yakcc emit cookie-es/dist/index.mjs#parseSetCookie --target ts
+// uses: Date
+// root cookie-es/dist/index.mjs#parseSetCookie
+//   contract 6303a7c69c00a23d2d8dfe6c2e37c2b4d50086a2f81efdefaec50772cd890f43
+//   graph    1bffa43bc74c8e2c47d6e5a2c722b150f75445508af08a88938d484bffd14652
+//   parseSetCookie(str: string, options: { decode?: false | ((value: string) => string); }): { name: string; value: string; path?: string; expires?: Date; maxAge?: number; domain?: string; secure?: boolean; httpOnly?: boolean; sameSite?: boolean | "lax" | "strict" | "none"; partitioned?: boolean; priority?: "low" | "medium" | "high"; [key: string]: unknown; } | undefined; effects nondeterministic; level L0
+
+let COOKIE_MAX_AGE_LIMIT;
+COOKIE_MAX_AGE_LIMIT = 34560000;
+let NullObject = (() => {
+    const C = function () {
+    };
+    C.prototype = Object.create(null);
+    return C;
+  })();
+function decode(str) {
+  if (!str.includes("%")) {
+    return str;
+  }
+  let $v4$;
+  try {
+    $v4$ = [1, decodeURIComponent(str)];
+  } catch {
+    $v4$ = [1, str];
+  }
+  const $v4 = $v4$;
+  let $v12$ = undefined;
+  if (1 === $v4[0]) {
+    $v12$ = $v4[1];
+  }
+  return $v12$;
+}
+let __toString = Object.prototype.toString;
+let maxAgeRegExp;
+maxAgeRegExp = /^-?\d+$/;
+let _nullProto;
+_nullProto = Object.getPrototypeOf({  });
+function parseSetCookie(str: string, options: { decode?: false | ((value: string) => string); }): { name: string; value: string; path?: string; expires?: Date; maxAge?: number; domain?: string; secure?: boolean; httpOnly?: boolean; sameSite?: boolean | "lax" | "strict" | "none"; partitioned?: boolean; priority?: "low" | "medium" | "high"; [key: string]: unknown; } | undefined {
+  const len = str.length;
+  let $v175 = len;
+  let $v288 = -1;
+  let $v258 = 0;
+  let $v102 = false;
+  while (((!$v102) && ($v258 < len))) {
+    const c = str.charCodeAt($v258);
+    const $v162 = 59 === c;
+    let $v329$ = $v288;
+    let $v360$ = $v258;
+    if (!$v162) {
+      const $v40 = (-1) === $v288;
+      let $v153$ = $v258;
+      $v153$++;
+      $v329$ = ((61 === c) && $v40) ? $v258 : $v288;
+      $v360$ = $v153$;
+    }
+    const _endIdx = $v162 ? $v258 : $v175;
+    $v175 = _endIdx;
+    $v288 = $v329$;
+    $v258 = $v360$;
+    $v102 = $v162 ? true : $v102;
+  }
+  let eqIdx$ = $v288;
+  if ($v288 >= $v175) {
+    eqIdx$ = -1;
+  }
+  const eqIdx = eqIdx$;
+  const name = (eqIdx === (-1)) ? "" : (_trim(str, 0, eqIdx));
+  let $v89$;
+  if (name && (name in _nullProto)) {
+    $v89$ = void 0;
+  } else {
+    const $v206 = (eqIdx === (-1)) ? (_trim(str, 0, $v175)) : (_trim(str, 1 + eqIdx, $v175));
+    const $v76 = !$v206;
+    let $v244$;
+    if ((!name) && $v76) {
+      $v244$ = void 0;
+    } else {
+      let $v327$;
+      if ((name.length + $v206.length) > 4096) {
+        $v327$ = void 0;
+      } else {
+        let value$ = $v206;
+        if ((options?.decode) !== false) {
+          value$ = _decode($v206, options?.decode);
+        }
+        const value = value$;
+        const index = $v175 + 1;
+        let $v325 = ({ "name": name, "value": value });
+        let $v184 = index;
+        let $v359 = $v258;
+        while (($v184 < len)) {
+          const attrEqIdx = -1;
+          let $v281 = len;
+          let $v195 = attrEqIdx;
+          let i = $v184;
+          let $v109 = false;
+          while (((!$v109) && (i < len))) {
+            const $v357 = str.charCodeAt(i);
+            const $v307 = 59 === $v357;
+            let $v20$ = $v195;
+            let $v268$ = i;
+            if (!$v307) {
+              let $v94$ = i;
+              $v94$++;
+              const $v240 = $v195 === (-1);
+              $v20$ = ((61 === $v357) && $v240) ? i : $v195;
+              $v268$ = $v94$;
+            }
+            const endIdx = $v307 ? i : $v281;
+            $v281 = endIdx;
+            $v195 = $v20$;
+            i = $v268$;
+            $v109 = $v307 ? true : $v109;
+          }
+          let $v181$ = $v195;
+          if ($v195 >= $v281) {
+            $v181$ = -1;
+          }
+          const attr = ($v181$ === (-1)) ? (_trim(str, $v184, $v281)) : (_trim(str, $v184, $v181$));
+          let val$;
+          if ($v181$ === (-1)) {
+            val$ = void 0;
+          } else {
+            val$ = _trim(str, $v181$ + 1, $v281);
+          }
+          const val = val$;
+          let $v60$ = $v325;
+          if ((val === (void 0)) || (val.length <= 1024)) {
+            const $v95 = attr.toLowerCase();
+            const $v236 = ($v95 === "samesite") ? 8 : 9;
+            const $v110 = ($v95 === "priority") ? 7 : $v236;
+            const $v128 = ("expires" === $v95) ? 6 : $v110;
+            const $v125 = ($v95 === "max-age") ? 5 : $v128;
+            const $v154 = ("path" === $v95) ? 4 : $v125;
+            const $v83 = ($v95 === "domain") ? 3 : $v154;
+            const $v160 = ($v95 === "partitioned") ? 2 : $v83;
+            const $v200 = ($v95 === "secure") ? 1 : $v160;
+            const $v112 = ($v95 === "httponly") ? 0 : $v200;
+            let $v191 = $v325;
+            let $v284 = false;
+            let $v274 = true;
+            while (((!$v284) && ($v274 || false))) {
+              $v274 = false;
+              let $v177$ = true;
+              let $v353$;
+              if ($v112 <= 0) {
+                let $v33$ = $v191;
+                $v33$.httpOnly = true;
+                $v353$ = $v33$;
+              } else {
+                let $v11$;
+                let $v165$ = true;
+                if ($v112 <= 1) {
+                  let $v365$ = $v191;
+                  $v365$.secure = true;
+                  $v11$ = $v365$;
+                } else {
+                  let $v113$ = true;
+                  let $v265$;
+                  if ($v112 <= 2) {
+                    let $v22$ = $v191;
+                    $v22$.partitioned = true;
+                    $v265$ = $v22$;
+                  } else {
+                    let $v74$;
+                    let $v245$ = true;
+                    if ($v112 <= 3) {
+                      let $v185$ = $v191;
+                      if (val) {
+                        let $v91$ = $v191;
+                        $v91$.domain = ((val.charCodeAt(0) === 46) ? (val.slice(1)) : val).toLowerCase();
+                        $v185$ = $v91$;
+                      }
+                      $v74$ = $v185$;
+                    } else {
+                      const $v328 = $v112 <= 4;
+                      let $v309$ = $v191;
+                      if ($v328) {
+                        let $v224$ = $v191;
+                        $v224$.path = val;
+                        $v309$ = $v224$;
+                      }
+                      const $v269 = $v328 ? true : $v284;
+                      let $v65$ = $v309$;
+                      let $v180$ = $v269;
+                      if (!($v269 ? true : false)) {
+                        const $v282 = $v112 <= 5;
+                        let $v101$ = $v309$;
+                        if ($v282) {
+                          let $v27$ = $v309$;
+                          if (val && (maxAgeRegExp.test(val))) {
+                            let $v82$ = $v309$;
+                            $v82$.maxAge = Math.min(Number(val), COOKIE_MAX_AGE_LIMIT);
+                            $v27$ = $v82$;
+                          }
+                          $v101$ = $v27$;
+                        }
+                        const $v262 = $v282 ? true : $v269;
+                        let $v211$ = $v262;
+                        let $v370$ = $v101$;
+                        if (!($v262 ? true : false)) {
+                          let $v172$ = $v262;
+                          let $v342$ = $v101$;
+                          if ($v112 <= 6) {
+                            const $v37 = (!val) ? true : $v262;
+                            const $v293 = $v37 ? true : false;
+                            let $v159$ = $v101$;
+                            if (!$v293) {
+                              const date = new Date(val);
+                              let $v169$ = $v101$;
+                              if (Number.isFinite(date.valueOf())) {
+                                const maxDate = new Date(Date.now() + (COOKIE_MAX_AGE_LIMIT * 1000));
+                                let $v278$ = $v101$;
+                                $v278$.expires = (date > maxDate) ? maxDate : date;
+                                $v169$ = $v278$;
+                              }
+                              $v159$ = $v169$;
+                            }
+                            $v172$ = $v293 ? $v37 : true;
+                            $v342$ = $v159$;
+                          }
+                          let $v26$ = $v342$;
+                          let $v196$ = $v172$;
+                          if (!($v172$ ? true : false)) {
+                            let setCookie$ = $v342$;
+                            let $v161$ = $v172$;
+                            if ($v112 <= 7) {
+                              const $v163 = (!val) ? true : $v172$;
+                              const $v301 = $v163 ? true : false;
+                              let $v283$ = $v342$;
+                              if (!$v301) {
+                                const priority = val.toLowerCase();
+                                const $v80 = "high" === priority;
+                                const $v199 = "medium" === priority;
+                                let $v230$ = $v342$;
+                                if ((("low" === priority) || $v199) || $v80) {
+                                  let $v277$ = $v342$;
+                                  $v277$.priority = priority;
+                                  $v230$ = $v277$;
+                                }
+                                $v283$ = $v230$;
+                              }
+                              setCookie$ = $v283$;
+                              $v161$ = $v301 ? $v163 : true;
+                            }
+                            const setCookie = setCookie$;
+                            let $v19$ = $v161$;
+                            let $v267$ = setCookie;
+                            if (!($v161$ ? true : false)) {
+                              let $v86$ = setCookie;
+                              let $v135$ = $v161$;
+                              if ($v112 <= 8) {
+                                const $v212 = (!val) ? true : $v161$;
+                                const $v272 = $v212 ? true : false;
+                                let $v367$ = setCookie;
+                                if (!$v272) {
+                                  const sameSite = val.toLowerCase();
+                                  const $v225 = sameSite === "strict";
+                                  const $v304 = sameSite === "none";
+                                  let $v123$;
+                                  if (((sameSite === "lax") || $v225) || $v304) {
+                                    let $v173$ = setCookie;
+                                    $v173$.sameSite = sameSite;
+                                    $v123$ = $v173$;
+                                  } else {
+                                    let $v69$ = setCookie;
+                                    $v69$.sameSite = "lax";
+                                    $v123$ = $v69$;
+                                  }
+                                  $v367$ = $v123$;
+                                }
+                                $v86$ = $v367$;
+                                $v135$ = $v272 ? $v212 : true;
+                              }
+                              let $v53$ = $v86$;
+                              if (!($v135$ ? true : false)) {
+                                let $v171$ = $v86$;
+                                if ($v112 <= 9) {
+                                  const attrLower = attr.toLowerCase();
+                                  let $v42$ = $v86$;
+                                  if (attrLower && (!(attrLower in _nullProto))) {
+                                    let $v322$ = $v86$;
+                                    $v322$[attrLower] = val;
+                                    $v42$ = $v322$;
+                                  }
+                                  $v171$ = $v42$;
+                                }
+                                $v53$ = $v171$;
+                              }
+                              $v19$ = $v135$;
+                              $v267$ = $v53$;
+                            }
+                            $v26$ = $v267$;
+                            $v196$ = $v19$;
+                          }
+                          $v211$ = $v196$;
+                          $v370$ = $v26$;
+                        }
+                        $v65$ = $v370$;
+                        $v180$ = $v211$;
+                      }
+                      $v74$ = $v65$;
+                      $v245$ = $v180$;
+                    }
+                    $v113$ = $v245$;
+                    $v265$ = $v74$;
+                  }
+                  $v11$ = $v265$;
+                  $v165$ = $v113$;
+                }
+                $v177$ = $v165$;
+                $v353$ = $v11$;
+              }
+              $v191 = $v353$;
+              $v284 = $v177$;
+            }
+            $v60$ = $v191;
+          }
+          $v325 = $v60$;
+          $v184 = $v281 + 1;
+          $v359 = i;
+        }
+        $v327$ = $v325;
+      }
+      $v244$ = $v327$;
+    }
+    $v89$ = $v244$;
+  }
+  return $v89$;
+}
+function _trim(str, start, end) {
+  if (start === end) {
+    return "";
+  }
+  let s = start;
+  while (((s < end) && ((32 === (str.charCodeAt(s))) || ((str.charCodeAt(s)) === 9)))) {
+    let $v24$ = s;
+    $v24$++;
+    s = $v24$;
+  }
+  let e = end;
+  while (((e > s) && ((32 === (str.charCodeAt(e - 1))) || ((str.charCodeAt(e - 1)) === 9)))) {
+    let $v11$ = e;
+    $v11$--;
+    e = $v11$;
+  }
+  return str.slice(s, e);
+}
+function _decode(value, decode) {
+  if ((!decode) && (!(value.includes("%")))) {
+    return value;
+  }
+  let $v10$;
+  try {
+    $v10$ = [1, (decode || decodeURIComponent)(value)];
+  } catch {
+    $v10$ = [1, value];
+  }
+  const $v10 = $v10$;
+  let $v19$ = undefined;
+  if (1 === $v10[0]) {
+    $v19$ = $v10[1];
+  }
+  return $v19$;
+}
+export { parseSetCookie };

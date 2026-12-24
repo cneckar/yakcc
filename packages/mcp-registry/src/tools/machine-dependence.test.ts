@@ -7,7 +7,13 @@
  */
 import { describe, expect, it } from "vitest";
 import { loadFunction } from "../behavior.js";
-import { type ExampleRun, decideByExamples, machineReads, runWithAdapters } from "./modules.js";
+import {
+  type ExampleRun,
+  decideByExamples,
+  machineReads,
+  reachedSource,
+  runWithAdapters,
+} from "./modules.js";
 
 const decide = (id: string, r: ExampleRun) => decideByExamples([id], new Map([[id, r]]), 3);
 
@@ -85,5 +91,52 @@ describe("machine-dependence check (#2346)", () => {
       decision: "reuse",
       caveat: expect.stringMatching(/its code reads the locale/),
     });
+  });
+
+  // The steward's 22:15 12-24 ruling: a named locale reads no default; a missing or variable one does.
+  it("does not mark a locale call that names its locale", () => {
+    expect(machineReads('const c = Intl.Collator("de", { sensitivity: "base" }).compare;')).toEqual(
+      [],
+    );
+    expect(
+      machineReads('function f(n) { return n.toLocaleString("en-US", { useGrouping: false }); }'),
+    ).toEqual([]);
+    expect(machineReads('function f(n) { return n.toLocaleString(["de", "en"]); }')).toEqual([]);
+    expect(machineReads('function f(a, b) { return a.localeCompare(b, "de"); }')).toEqual([]);
+    expect(machineReads("function f(s) { return s.toLocaleUpperCase('tr'); }")).toEqual([]);
+    // No locale, or one from a variable that may be `undefined` or `true`: the host's default.
+    expect(machineReads("function f(n, locales) { return n.toLocaleString(locales); }")).toEqual([
+      "the locale",
+    ]);
+    expect(machineReads("function f(n) { return n.toLocaleString(); }")).toEqual(["the locale"]);
+    expect(machineReads("function f(a, b) { return a.localeCompare(f(b), undefined); }")).toEqual([
+      "the locale",
+    ]);
+    expect(machineReads("const c = new Intl.NumberFormat().format;")).toEqual(["the locale"]);
+    expect(machineReads("const z = Intl.DateTimeFormat;")).toEqual(["the locale"]);
+  });
+
+  // Reads emitted beside a root and never called by it are not the root's (steward 22:15 12-24).
+  it("marks only what the root reaches", async () => {
+    const source = [
+      "const LIMIT = 400;",
+      "function helper(s) { return s.trim(); }",
+      "const end = function (d) { return d ?? new Date(); };",
+      "function parse(s) { return helper(s).length + LIMIT; }",
+      "function stamp() { return Date.now(); }",
+      "Widget.prototype.go = function () { return stamp(); };",
+      "function Widget() {}",
+      "export { parse };",
+    ].join("\n");
+    const reached = await reachedSource(source, "parse");
+    expect(reached).toContain("function helper");
+    expect(reached).toContain("LIMIT = 400");
+    expect(reached).not.toContain("Date");
+    expect(machineReads(reached)).toEqual([]);
+    expect(machineReads(source)).toEqual(["the clock"]);
+    // Through a prototype assignment, the method's reads are the class's.
+    expect(machineReads(await reachedSource(source, "Widget"))).toEqual(["the clock"]);
+    // A root the source does not declare at top level: the whole source.
+    expect(await reachedSource(source, "missing")).toBe(source);
   });
 });

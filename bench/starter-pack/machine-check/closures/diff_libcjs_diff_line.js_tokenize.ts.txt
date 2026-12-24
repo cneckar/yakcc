@@ -1,0 +1,402 @@
+// Emitted by yakcc from content-addressed atoms. Regenerate:
+//   yakcc emit diff/libcjs/diff/line.js#tokenize --target ts
+// uses: Date, setTimeout
+// root diff/libcjs/diff/line.js#tokenize
+//   contract 0395123f4f72e806aee930bd48d08351f5580d250a9d908f0ab4a0ca503d79b8
+//   graph    872982b44683cb55027cb4d0755fd12a848a8351d3c96bc8fcd5af11ac910a67
+//   tokenize(value: string, options: ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { timeout: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { maxEditLength: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | { callback?: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void); stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; }): string[]; effects none; level L0
+
+let lineDiff;
+let Diff = class Diff {
+    diff(oldStr, newStr, options = {}) {
+      const $n0_v16 = this;
+      let $n0_v19;
+      let $n0_v9$ = options;
+      let callback$ = options;
+      if ("function" === (typeof options)) {
+        $n0_v9$ = {  };
+      } else {
+        let $n0_v31$ = $n0_v19;
+        if ("callback" in options) {
+          $n0_v31$ = options.callback;
+        }
+        callback$ = $n0_v31$;
+      }
+      const callback = callback$;
+      const oldString = $n0_v16.castInput(oldStr, $n0_v9$);
+      const newString = $n0_v16.castInput(newStr, $n0_v9$);
+      const oldTokens = $n0_v16.removeEmpty($n0_v16.tokenize(oldString, $n0_v9$));
+      const newTokens = $n0_v16.removeEmpty($n0_v16.tokenize(newString, $n0_v9$));
+      return $n0_v16.diffWithOptionsObj(oldTokens, newTokens, $n0_v9$, callback);
+    }
+    diffWithOptionsObj(oldTokens, newTokens, options, callback) {
+      const bestPath = [{ "oldPos": -1, "lastComponent": undefined }];
+      const $n2_v29 = { "value": 1 };
+      const $n2_v30 = this;
+      const done = (value) => {
+        const $n2_n49_v7 = $n2_v30.postProcess(value, options);
+        if (callback) {
+          setTimeout(function () {
+            callback($n2_n49_v7);
+          }, 0);
+        }
+        return callback ? undefined : $n2_n49_v7;
+      };
+      const newLen = newTokens.length;
+      const oldLen = oldTokens.length;
+      const $n2_v88 = { "value": newLen + oldLen };
+      if (options.maxEditLength != null) {
+        let $n2_v21$ = $n2_v88;
+        $n2_v21$.value = Math.min($n2_v88.value, options.maxEditLength);
+      }
+      const $n2_v9 = options.timeout;
+      const $n2_v50 = $n2_v9 !== (void 0);
+      const maxExecutionTime = (($n2_v9 !== null) && $n2_v50) ? $n2_v9 : Infinity;
+      const abortAfterTimestamp = Date.now() + maxExecutionTime;
+      const $n2_v84 = { "value": $n2_v30.extractCommon(bestPath[0], newTokens, oldTokens, 0, options) };
+      let $n2_v6$;
+      if (((bestPath[0].oldPos + 1) >= oldLen) && (($n2_v84.value + 1) >= newLen)) {
+        $n2_v6$ = done($n2_v30.buildValues(bestPath[0].lastComponent, newTokens, oldTokens));
+      } else {
+        const $n2_v57 = { "value": -Infinity };
+        const $n2_v83 = { "value": Infinity };
+        const execEditLength = () => {
+          let $n2_n77_v40 = bestPath;
+          let $n2_n77_v133 = Math.max($n2_v57.value, -$n2_v29.value);
+          let $n2_n77_v67 = false;
+          let $n2_n77_v87 = undefined;
+          while (((!$n2_n77_v67) && ($n2_n77_v133 <= (Math.min($n2_v83.value, $n2_v29.value))))) {
+            const $n2_n77_v57 = $n2_n77_v133 + 1;
+            const removePath = $n2_n77_v40[($n2_n77_v133 - 1)];
+            const addPath = $n2_n77_v40[$n2_n77_v57];
+            let $n2_n77_v81$ = $n2_n77_v40;
+            if (removePath) {
+              let $n2_n77_v51$ = $n2_n77_v40;
+              $n2_n77_v51$[($n2_n77_v133 - 1)] = undefined;
+              $n2_n77_v81$ = $n2_n77_v51$;
+            }
+            let canAdd$ = false;
+            if (addPath) {
+              const addPathNewPos = addPath.oldPos - $n2_n77_v133;
+              canAdd$ = (addPath && (0 <= addPathNewPos)) && (addPathNewPos < newLen);
+            }
+            const canAdd = canAdd$;
+            const canRemove = removePath && ((1 + removePath.oldPos) < oldLen);
+            const $n2_n77_v125 = !canRemove;
+            let $n2_n77_v17$;
+            let $n2_n77_v36$ = $n2_n77_v87;
+            let $n2_n77_v88$;
+            let $n2_n77_v89$ = $n2_n77_v67;
+            if ((!canAdd) && $n2_n77_v125) {
+              let $n2_n77_v109$ = $n2_n77_v81$;
+              $n2_n77_v109$[$n2_n77_v133] = undefined;
+              let $n2_n77_v22$ = $n2_n77_v133;
+              $n2_n77_v22$ += 2;
+              $n2_n77_v17$ = $n2_n77_v109$;
+              $n2_n77_v88$ = $n2_n77_v22$;
+            } else {
+              const $n2_n77_v92 = !canRemove;
+              let $n2_n77_v114$ = $n2_n77_v92;
+              if (!$n2_n77_v92) {
+                $n2_n77_v114$ = canAdd && (removePath.oldPos < addPath.oldPos);
+              }
+              let basePath$;
+              if ($n2_n77_v114$) {
+                basePath$ = $n2_v30.addToPath(addPath, true, false, 0, options);
+              } else {
+                basePath$ = $n2_v30.addToPath(removePath, false, true, 1, options);
+              }
+              const basePath = basePath$;
+              let $n2_n77_v138$ = $n2_v84;
+              $n2_n77_v138$.value = $n2_v30.extractCommon(basePath, newTokens, oldTokens, $n2_n77_v133, options);
+              const $n2_n77_v103 = ((basePath.oldPos + 1) >= oldLen) && (($n2_v84.value + 1) >= newLen);
+              let diagonalPath$ = $n2_n77_v133;
+              let $n2_n77_v47$ = $n2_n77_v81$;
+              let $n2_n77_v91$ = $n2_n77_v87;
+              if ($n2_n77_v103) {
+                $n2_n77_v91$ = done($n2_v30.buildValues(basePath.lastComponent, newTokens, oldTokens)) || true;
+              } else {
+                let $n2_n77_v98$ = $n2_n77_v81$;
+                $n2_n77_v98$[$n2_n77_v133] = basePath;
+                if ((basePath.oldPos + 1) >= oldLen) {
+                  const $n2_n77_v70 = $n2_n77_v133 - 1;
+                  let $n2_n77_v58$ = $n2_v83;
+                  $n2_n77_v58$.value = Math.min($n2_v83.value, $n2_n77_v70);
+                }
+                if (($n2_v84.value + 1) >= newLen) {
+                  const $n2_n77_v34 = $n2_n77_v133 + 1;
+                  let $n2_n77_v79$ = $n2_v57;
+                  $n2_n77_v79$.value = Math.max($n2_v57.value, $n2_n77_v34);
+                }
+                let $n2_n77_v54$ = $n2_n77_v133;
+                $n2_n77_v54$ += 2;
+                diagonalPath$ = $n2_n77_v54$;
+                $n2_n77_v47$ = $n2_n77_v98$;
+              }
+              const diagonalPath = diagonalPath$;
+              $n2_n77_v17$ = $n2_n77_v47$;
+              $n2_n77_v36$ = $n2_n77_v91$;
+              $n2_n77_v88$ = diagonalPath;
+              $n2_n77_v89$ = $n2_n77_v103 ? true : $n2_n77_v67;
+            }
+            $n2_n77_v40 = $n2_n77_v17$;
+            $n2_n77_v133 = $n2_n77_v88$;
+            $n2_n77_v67 = $n2_n77_v89$;
+            $n2_n77_v87 = $n2_n77_v36$;
+          }
+          if (!$n2_n77_v67) {
+            let $n2_n77_v142$ = $n2_v29.value;
+            $n2_n77_v142$++;
+            $n2_v29.value = $n2_n77_v142$;
+          }
+          return $n2_n77_v67 ? $n2_n77_v87 : undefined;
+        };
+        let $n2_v49$ = undefined;
+        if (callback) {
+          (function exec() {
+            setTimeout(function () {
+              let $n2_n46_n9_v10$ = undefined;
+              if (($n2_v29.value > $n2_v88.value) || ((Date.now()) > abortAfterTimestamp)) {
+                $n2_n46_n9_v10$ = callback(undefined);
+              } else if (!execEditLength()) {
+                exec();
+              }
+              return $n2_n46_n9_v10$;
+            }, 0);
+          })();
+        } else {
+          let $n2_v91 = false;
+          let $n2_v53 = undefined;
+          while (((!$n2_v91) && (($n2_v29.value <= $n2_v88.value) && ((Date.now()) <= abortAfterTimestamp)))) {
+            const ret = execEditLength();
+            $n2_v91 = ret ? true : $n2_v91;
+            $n2_v53 = ret ? ret : $n2_v53;
+          }
+          $n2_v49$ = $n2_v91 ? $n2_v53 : undefined;
+        }
+        $n2_v6$ = $n2_v49$;
+      }
+      return $n2_v6$;
+    }
+    addToPath(path, added, removed, oldPosInc, options) {
+      const last = path.lastComponent;
+      let $n1_v19$;
+      if (((last && (!options.oneChangePerToken)) && (added === last.added)) && (removed === last.removed)) {
+        const $n1_v24 = path.oldPos + oldPosInc;
+        const $n1_v6 = last.count + 1;
+        $n1_v19$ = { "oldPos": $n1_v24, "lastComponent": { "count": $n1_v6, "added": added, "removed": removed, "previousComponent": last.previousComponent } };
+      } else {
+        $n1_v19$ = { "oldPos": path.oldPos + oldPosInc, "lastComponent": { "count": 1, "added": added, "removed": removed, "previousComponent": last } };
+      }
+      return $n1_v19$;
+    }
+    extractCommon(basePath, newTokens, oldTokens, diagonalPath, options) {
+      const $n9_v8 = this;
+      const newLen = newTokens.length;
+      const oldLen = oldTokens.length;
+      const $n9_v58 = basePath.oldPos;
+      const newPos = $n9_v58 - diagonalPath;
+      let $n9_v49 = basePath;
+      let oldPos = $n9_v58;
+      let $n9_v56 = newPos;
+      let commonCount = 0;
+      for (; ((($n9_v56 + 1) < newLen) && ((oldPos + 1) < oldLen)) && ($n9_v8.equals(oldTokens[(oldPos + 1)], newTokens[($n9_v56 + 1)], options)); commonCount++) {
+        let $n9_v41$ = $n9_v56;
+        $n9_v41$++;
+        let $n9_v61$ = oldPos;
+        $n9_v61$++;
+        let $n9_v35$ = $n9_v49;
+        if (options.oneChangePerToken) {
+          let $n9_v6$ = $n9_v49;
+          $n9_v6$.lastComponent = { "count": 1, "previousComponent": $n9_v49.lastComponent, "added": false, "removed": false };
+          $n9_v35$ = $n9_v6$;
+        }
+        $n9_v49 = $n9_v35$;
+        oldPos = $n9_v61$;
+        $n9_v56 = $n9_v41$;
+      }
+      let $n9_v40$ = $n9_v49;
+      if (commonCount && (!options.oneChangePerToken)) {
+        $n9_v49.lastComponent = { "count": commonCount, "previousComponent": $n9_v49.lastComponent, "added": false, "removed": false };
+        $n9_v40$ = $n9_v49;
+      }
+      $n9_v40$.oldPos = oldPos;
+      return $n9_v56;
+    }
+    equals(left, right, options) {
+      let $n4_v15$;
+      if (options.comparator) {
+        $n4_v15$ = options.comparator(left, right);
+      } else {
+        const $n4_v8 = right === left;
+        let $n4_v3$ = $n4_v8;
+        if (!$n4_v8) {
+          $n4_v3$ = (!(!options.ignoreCase)) && ((left.toLowerCase()) === (right.toLowerCase()));
+        }
+        $n4_v15$ = $n4_v3$;
+      }
+      return $n4_v15$;
+    }
+    removeEmpty(array) {
+      const ret = [];
+      for (let i = 0; i < array.length; i++) {
+        if (array[i]) {
+          ret.push(array[i]);
+        }
+      }
+      return ret;
+    }
+    castInput(value, options) {
+      return value;
+    }
+    tokenize(value, options) {
+      return Array.from(value);
+    }
+    join(chars) {
+      return chars.join("");
+    }
+    postProcess(changeObjects, options) {
+      return changeObjects;
+    }
+    get useLongestToken() {
+      return false;
+    }
+    buildValues(lastComponent, newTokens, oldTokens) {
+      const $n3_v39 = this;
+      const components = [];
+      let $n3_v61;
+      let $n3_v6 = lastComponent;
+      let nextComponent = $n3_v61;
+      while ($n3_v6) {
+        components.push($n3_v6);
+        const $n3_v72 = $n3_v6.previousComponent;
+        const $n3_v38 = delete $n3_v6.previousComponent;
+        $n3_v6 = $n3_v72;
+        nextComponent = $n3_v72;
+      }
+      components.reverse();
+      const componentLen = components.length;
+      const $n3_v75 = { "value": 0 };
+      let componentPos = 0;
+      let newPos = 0;
+      while ((componentPos < componentLen)) {
+        let $n3_v37$ = componentPos;
+        $n3_v37$++;
+        const $n3_v85 = components[componentPos];
+        let $n3_v70$ = newPos;
+        if (!$n3_v85.removed) {
+          let component$;
+          if ((!$n3_v85.added) && $n3_v39.useLongestToken) {
+            const value = newTokens.slice(newPos, newPos + $n3_v85.count);
+            const $n3_v73 = $n3_v39.join(value.map(function (value, i) {
+              const oldValue = oldTokens[($n3_v75.value + i)];
+              return (oldValue.length > value.length) ? oldValue : value;
+            }));
+            let $n3_v33$ = $n3_v85;
+            $n3_v33$.value = $n3_v73;
+            component$ = $n3_v33$;
+          } else {
+            let $n3_v67$ = $n3_v85;
+            $n3_v67$.value = $n3_v39.join(newTokens.slice(newPos, newPos + $n3_v85.count));
+            component$ = $n3_v67$;
+          }
+          const component = component$;
+          const $n3_v83 = component.count;
+          let $n3_v11$ = newPos;
+          $n3_v11$ += $n3_v83;
+          if (!component.added) {
+            const $n3_v81 = $n3_v75.value;
+            const $n3_v7 = component.count;
+            let $n3_v84$ = $n3_v81;
+            $n3_v84$ += $n3_v7;
+            let $n3_v44$ = $n3_v75;
+            $n3_v44$.value = $n3_v84$;
+          }
+          $n3_v70$ = $n3_v11$;
+        } else {
+          let $n3_v49$ = $n3_v85;
+          $n3_v49$.value = $n3_v39.join(oldTokens.slice($n3_v75.value, $n3_v75.value + $n3_v85.count));
+          const $n3_v82 = $n3_v75.value;
+          const $n3_v41 = $n3_v49$.count;
+          let $n3_v55$ = $n3_v82;
+          $n3_v55$ += $n3_v41;
+          let $n3_v13$ = $n3_v75;
+          $n3_v13$.value = $n3_v55$;
+        }
+        componentPos = $n3_v37$;
+        newPos = $n3_v70$;
+      }
+      return components;
+    }
+  };
+let LineDiff = class LineDiff extends Diff {
+    constructor() {
+      const $n1_v2 = super(...arguments);
+      $n1_v2.tokenize = tokenize;
+    }
+    equals(left, right, options) {
+      let $n3_v29$;
+      let $n3_v56$;
+      if (options.ignoreWhitespace) {
+        let $n3_v48$ = left;
+        if ((!options.newlineIsToken) || (!(left.includes("\n")))) {
+          $n3_v48$ = left.trim();
+        }
+        let $n3_v25$ = right;
+        if ((!options.newlineIsToken) || (!(right.includes("\n")))) {
+          $n3_v25$ = right.trim();
+        }
+        $n3_v29$ = $n3_v25$;
+        $n3_v56$ = $n3_v48$;
+      } else {
+        let $n3_v14$ = left;
+        let $n3_v37$ = right;
+        if (options.ignoreNewlineAtEof && (!options.newlineIsToken)) {
+          let $n3_v30$ = left;
+          if (left.endsWith("\n")) {
+            $n3_v30$ = left.slice(0, -1);
+          }
+          let $n3_v18$ = right;
+          if (right.endsWith("\n")) {
+            $n3_v18$ = right.slice(0, -1);
+          }
+          $n3_v14$ = $n3_v30$;
+          $n3_v37$ = $n3_v18$;
+        }
+        $n3_v29$ = $n3_v37$;
+        $n3_v56$ = $n3_v14$;
+      }
+      return super.equals($n3_v56$, $n3_v29$, options);
+    }
+  };
+{
+  lineDiff = new LineDiff();
+}
+function tokenize(value: string, options: ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { timeout: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | ({ stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; } & { maxEditLength: number; } & Partial<{ callback: (result: { value: string; added: boolean; removed: boolean; count: number; }[] | undefined) => void; }>) | { callback?: ((result: { value: string; added: boolean; removed: boolean; count: number; }[]) => void); stripTrailingCr?: boolean; newlineIsToken?: boolean; ignoreNewlineAtEof?: boolean; ignoreWhitespace?: boolean; oneChangePerToken?: boolean; }): string[] {
+  let $v17$ = value;
+  if (options.stripTrailingCr) {
+    $v17$ = value.replace(/\r\n/g, "\n");
+  }
+  const linesAndNewlines = $v17$.split(/(\n|\r\n)/);
+  if (!linesAndNewlines[(linesAndNewlines.length - 1)]) {
+    linesAndNewlines.pop();
+  }
+  let retLines = [];
+  for (let i = 0; i < linesAndNewlines.length; i++) {
+    const line = linesAndNewlines[i];
+    let $v51$ = retLines;
+    if ((i % 2) && (!options.newlineIsToken)) {
+      const $v37 = retLines.length - 1;
+      let $v7$ = retLines[$v37];
+      $v7$ += line;
+      let $v2$ = retLines;
+      $v2$[$v37] = $v7$;
+      $v51$ = $v2$;
+    } else {
+      retLines.push(line);
+    }
+    retLines = $v51$;
+  }
+  return retLines;
+}
+export { tokenize };
