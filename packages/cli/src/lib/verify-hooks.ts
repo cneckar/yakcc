@@ -83,6 +83,38 @@ export function writtenHookCommands(targetDir: string): { file: string; command:
   return out;
 }
 
+/**
+ * The `.mcp.json` entry `init` wrote, run with `registry check` in place of `mcp` (#2346, steward
+ * 12-24 10:10): the same package, through the same shell, opening the registry as the server
+ * will. null when there is no yakcc entry ending in `mcp`.
+ */
+export function verifyMcpEntry(
+  targetDir: string,
+  run: HookRunner = runInShell,
+): { command: string; ok: boolean; said: string } | null {
+  const servers = (readJson(join(targetDir, ".mcp.json"))?.mcpServers ?? {}) as Record<
+    string,
+    { command?: unknown; args?: unknown }
+  >;
+  const entry = servers.yakcc;
+  const args = Array.isArray(entry?.args) ? entry.args : [];
+  if (typeof entry?.command !== "string" || args.at(-1) !== "mcp") return null;
+  if (!args.every((a): a is string => typeof a === "string" && /^[\w@./:=+-]+$/.test(a)))
+    return null;
+  const command = [entry.command, ...args.slice(0, -1), "registry", "check"].join(" ");
+  const r = run(command, targetDir);
+  const lines = r.out.trim().split("\n");
+  return r.code === 0
+    ? { command, ok: true, said: lines.find((l) => l.startsWith("registry opened:")) ?? "" }
+    : {
+        command,
+        ok: false,
+        said: r.timedOut
+          ? "did not finish in 180 s"
+          : `exited ${r.code}: ${lines.slice(-2).join(" ").slice(0, 300)}`,
+      };
+}
+
 /** Runs each written hook command once, as the IDE will, and says which ran. */
 export function verifyHooks(targetDir: string, run: HookRunner = runInShell): HookCheck[] {
   const seen = new Map<string, Omit<HookCheck, "file">>();

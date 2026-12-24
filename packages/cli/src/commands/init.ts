@@ -112,7 +112,7 @@ import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
 import { LAUNCHER_FILE } from "../lib/hook-launcher.js";
 import { type PreviousSeed, upgradeFromPreviousSeed } from "../lib/old-seed.js";
 import { selfCommand } from "../lib/self-command.js";
-import { type HookRunner, verifyHooks } from "../lib/verify-hooks.js";
+import { type HookRunner, verifyHooks, verifyMcpEntry } from "../lib/verify-hooks.js";
 
 /**
  * `.yakcc/.gitignore`, written by init when there is none: the files under .yakcc/ that are this
@@ -1023,6 +1023,14 @@ export async function init(
     }
   }
 
+  // The MCP server's entry, run as `registry check` (#2346, steward 12-24 10:10): a server that
+  // starts but cannot open the registry (a native module that did not install) cannot search,
+  // and is said here instead of by a session's empty lookups. Reported, never fatal.
+  const mcpCheck =
+    installedHooks.includes("claude-code") && process.env.YAKCC_HOOK_VERIFY !== "off"
+      ? verifyMcpEntry(targetDir, opts?.runHook)
+      : null;
+
   // -------------------------------------------------------------------------
   // 9. Write / update .yakccrc.json
   //
@@ -1158,6 +1166,14 @@ export async function init(
   if (hookChecks.length > 0 && failedHooks.length === 0)
     logger.log(
       `Hooks verified: the ${new Set(hookChecks.map((c) => c.command)).size} commands in ${[...new Set(hookChecks.map((c) => c.file))].join(", ")} ran through the shell.`,
+    );
+  if (mcpCheck?.ok)
+    logger.log(
+      `MCP server verified: \`${mcpCheck.command}\` opened the registry (${mcpCheck.said.replace(/^registry opened: /, "")}).`,
+    );
+  else if (mcpCheck)
+    logger.error(
+      `warning: the MCP server in .mcp.json could not open the registry: \`${mcpCheck.command}\` ${mcpCheck.said}. Your agent's lookups will say they cannot search until it can. If a native module (better-sqlite3) did not install, check free disk space and your network, then run \`yakcc init\` again.`,
     );
   // A hook that ran only through npx: it works, at npx's cost per call (0.2 s to 0.7 s).
   for (const c of new Map(hookChecks.filter((x) => x.fellBack).map((x) => [x.command, x])).values())
