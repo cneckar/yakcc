@@ -755,7 +755,7 @@ describe("init — experiment arms (#2034)", () => {
         { overrideHome: tmpDir },
       );
     } finally {
-      if (before === undefined) delete process.env.YAKCC_ARM;
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_ARM");
       else process.env.YAKCC_ARM = before;
     }
     const prompt = readFileSync(join(tmpDir, ".yakcc", "discovery-prompt.md"), "utf-8");
