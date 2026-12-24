@@ -114,7 +114,15 @@ import {
   unpackGraph,
 } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
-import { Node, Project, ScriptKind, SyntaxKind, type VariableStatement, ts } from "ts-morph";
+import {
+  type ImportClause,
+  Node,
+  Project,
+  ScriptKind,
+  SyntaxKind,
+  type VariableStatement,
+  ts,
+} from "ts-morph";
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
 import { staticExtract } from "../intent/static-extract.js";
 import { validateIntentCard } from "../intent/validate-intent-card.js";
@@ -122,6 +130,7 @@ import { ducImplementationOf, sourceNamesOfSource } from "../persist/atom-persis
 import { specFromIntent } from "../persist/spec-from-intent.js";
 import { type DeclaredSignature, typedRootSource } from "./declared-types.js";
 import { type PureNames, esPurity } from "./es-purity.js";
+import { type ElisionBasis, type ImportElision, importElision } from "./import-elision.js";
 import { type RootName, helperFunctionOf } from "./root-names.js";
 import { type SloppyContext, runsStrict, sloppyContextOf, sloppyReason } from "./sloppy.js";
 import { iifeModule, umdFactoryModule } from "./umd.js";
@@ -1587,6 +1596,12 @@ export interface ModuleImport extends ModuleBindingRef {
 export function esmBindings(
   m: ModuleSource,
   idOf: (specifier: string) => string | undefined,
+  /**
+   * Which imports of a TypeScript module run (import-elision.ts, #2348): a declaration that does not
+   * run is neither imported nor requested, and a name it binds that no value reads is not imported.
+   * Read from the module's file when not given; a JavaScript module's imports are as written.
+   */
+  elision: ImportElision | undefined = importElision(m.path, m.source),
 ): {
   imports: ModuleImport[];
   exports: Record<string, string | ModuleBindingRef>;
@@ -1597,8 +1612,16 @@ export function esmBindings(
    * module the package resolves or a Node built-in: the order is then not known whole.
    */
   requests: string[] | undefined;
+  /**
+   * The imports a TypeScript module's compiler drops (#2348): each module and the names, how it was
+   * decided (`assumed`: the compiler's default, with no tsconfig setting or compiled file to say).
+   * Undefined when nothing written as a value import is dropped.
+   */
+  elided: { basis: ElisionBasis; dropped: { module: string; names: string[] }[] } | undefined;
 } {
   const imports: ModuleImport[] = [];
+  const dropped: { module: string; names: string[] }[] = [];
+  let importIndex = -1;
   const exports: Record<string, string | ModuleBindingRef> = {};
   const exportStar: string[] = [];
   const requests: string[] = [];
@@ -1613,9 +1636,17 @@ export function esmBindings(
   });
   for (const st of sf.getStatements()) {
     if (Node.isImportDeclaration(st)) {
+      importIndex++;
       if (st.isTypeOnly()) continue;
       const spec = st.getModuleSpecifierValue();
       const resolved = idOf(spec);
+      const decided = elision?.declarations[importIndex];
+      if (decided !== undefined && !decided.runs) {
+        const clause = st.getImportClause();
+        const names = clause === undefined ? [] : boundLocals(clause);
+        dropped.push({ module: resolved ?? spec, names });
+        continue;
+      }
       request(spec, resolved);
       // A Node built-in (`import crypto from "crypto"`, `import { randomFillSync } from "crypto"`):
       // named for emit as the host's module, `node:<name>` (#2128). It is the platform's, so it is
@@ -1629,18 +1660,26 @@ export function esmBindings(
       const clause = st.getImportClause();
       // `import "./x.js"`: requested, binding nothing.
       if (clause === undefined) continue;
+      // A name the compiler drops (no value reads it) is not imported (#2348).
+      const unread: string[] = [];
+      const keep = (local: string): boolean => {
+        if (decided === undefined || decided.locals.has(local)) return true;
+        unread.push(local);
+        return false;
+      };
       const d = clause.getDefaultImport();
-      if (d !== undefined) imports.push({ local: d.getText(), module: id, name: "default" });
+      if (d !== undefined && keep(d.getText()))
+        imports.push({ local: d.getText(), module: id, name: "default" });
       const ns = clause.getNamespaceImport();
-      if (ns !== undefined) imports.push({ local: ns.getText(), module: id, name: "*" });
+      if (ns !== undefined && keep(ns.getText()))
+        imports.push({ local: ns.getText(), module: id, name: "*" });
       for (const el of clause.getNamedImports()) {
         if (el.isTypeOnly()) continue;
-        imports.push({
-          local: (el.getAliasNode() ?? el.getNameNode()).getText(),
-          module: id,
-          name: el.getNameNode().getText(),
-        });
+        const local = (el.getAliasNode() ?? el.getNameNode()).getText();
+        if (!keep(local)) continue;
+        imports.push({ local, module: id, name: el.getNameNode().getText() });
       }
+      if (unread.length > 0) dropped.push({ module: id, names: unread });
     } else if (Node.isExportDeclaration(st)) {
       if (st.isTypeOnly()) continue;
       const spec = st.getModuleSpecifierValue();
@@ -1685,7 +1724,27 @@ export function esmBindings(
       }
     }
   }
-  return { imports, exports, exportStar, requests: requestsKnown ? requests : undefined };
+  return {
+    imports,
+    exports,
+    exportStar,
+    requests: requestsKnown ? requests : undefined,
+    elided:
+      elision !== undefined && dropped.length > 0 ? { basis: elision.basis, dropped } : undefined,
+  };
+}
+
+/** The value names an import clause binds (a type-only specifier's left out). */
+function boundLocals(clause: ImportClause): string[] {
+  if (clause.isTypeOnly()) return [];
+  const out: string[] = [];
+  const d = clause.getDefaultImport();
+  if (d !== undefined) out.push(d.getText());
+  const ns = clause.getNamespaceImport();
+  if (ns !== undefined) out.push(ns.getText());
+  for (const el of clause.getNamedImports())
+    if (!el.isTypeOnly()) out.push((el.getAliasNode() ?? el.getNameNode()).getText());
+  return out;
 }
 
 /**
@@ -1975,6 +2034,7 @@ export function moduleImplementations(
       ...(Object.keys(esm.exports).length > 0 ? { exports: esm.exports } : {}),
       ...(esm.exportStar.length > 0 ? { exportStar: esm.exportStar } : {}),
       ...(esm.requests !== undefined && esm.requests.length > 0 ? { requests: esm.requests } : {}),
+      ...(esm.elided !== undefined ? { importElision: esm.elided } : {}),
     });
     // Sloppy-mode source (#2348): each atom that does something whose meaning differs by mode is
     // marked with why, for the emit to refuse.
