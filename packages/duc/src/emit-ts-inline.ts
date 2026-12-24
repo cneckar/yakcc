@@ -18,6 +18,8 @@
  * point of evaluation. Names the emitter chose for the remaining values are left as they are.
  */
 import { Node, Project, type SourceFile, ts } from "ts-morph";
+import { graphIdentity } from "./canonical.js";
+import { liftAtom } from "./lift.js";
 
 const EMITTER_NAME = /^\$(?:n\d+_)*v\d+$/;
 const MAX_ROUNDS = 256;
@@ -532,9 +534,12 @@ export function inlineSingleUse(code: string): string {
   // may be next to them: the rounds run again on what it writes.
   const once = earlyReturns(
     project,
-    elseIfChains(
+    loopJumps(
       project,
-      forLoops(project, rounds(carriedWrites(project, rounds(writesThrough(project, code))))),
+      elseIfChains(
+        project,
+        forLoops(project, rounds(carriedWrites(project, rounds(writesThrough(project, code))))),
+      ),
     ),
   );
   return rounds(once);
@@ -1158,9 +1163,14 @@ function earlyReturns(project: Project, code: string): string {
       if (!Node.isIfStatement(branch)) return;
       const then = branch.getThenStatement();
       const other = branch.getElseStatement();
-      if (!Node.isBlock(then) || then.getStatements().length > 0 || !Node.isBlock(other)) return;
+      if (!Node.isBlock(then) || !Node.isBlock(other)) return;
+      // The then arm is empty, or ends in a throw (#2348: `if (n < 0) { throw … } else { … }`):
+      // no path through it reaches the return, so it stays as it is and the else arm moves out.
+      const thrown = then.getStatements();
+      const throws = thrown.length > 0;
+      if (throws && !Node.isThrowStatement(thrown[thrown.length - 1])) return;
       // Nothing but whitespace in the empty arm: no comment to lose.
-      if (text.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
+      if (!throws && text.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
       const arm = other.getStatements();
       const last = arm[arm.length - 1];
       if (last === undefined || !Node.isExpressionStatement(last)) return;
@@ -1196,11 +1206,335 @@ function earlyReturns(project: Project, code: string): string {
       edits.push({
         pos: decl.getStart(),
         end: ret.getEnd(),
-        text: `if (${cond.getText()}) {\n${indent}  return ${init.getText()};\n${indent}}\n${moved}${indent}return ${set.getRight().getText()};`,
+        text: throws
+          ? `if (${cond.getText()}) ${then.getText()}\n${moved}${indent}return ${set.getRight().getText()};`
+          : `if (${cond.getText()}) {\n${indent}  return ${init.getText()};\n${indent}}\n${moved}${indent}return ${set.getRight().getText()};`,
       });
     });
     if (edits.length === 0) break;
     // One write per function body a round: the outermost first, inner ones the next round.
+    const kept: TextEdit[] = [];
+    for (const e of edits.sort((a, b) => a.pos - b.pos))
+      if (!kept.some((k) => e.pos < k.end && k.pos < e.end)) kept.push(e);
+    for (const e of kept.sort((a, b) => b.pos - a.pos))
+      text = text.slice(0, e.pos) + e.text + text.slice(e.end);
+  }
+  return text;
+}
+
+/**
+ * A function's text, lifted, as one atom: a declaration as it is, an arrow or function expression
+ * or a method as the value of a statement. Undefined for another kind of function, or a file.
+ */
+function functionAtom(fn: Node, text: string): string | undefined {
+  if (Node.isFunctionDeclaration(fn)) return text.replace(/^export\s+(default\s+)?/, "");
+  if (Node.isArrowFunction(fn) || Node.isFunctionExpression(fn))
+    return `const __yakccFn = ${text};\nvoid 0;`;
+  if (Node.isMethodDeclaration(fn)) return `const __yakccFn = { ${text} };\nvoid 0;`;
+  return undefined;
+}
+
+/** Whether two texts of one function lift to the same graph (false where either does not lift). */
+function sameGraph(fn: Node, before: string, after: string): boolean {
+  const a = functionAtom(fn, before);
+  const b = functionAtom(fn, after);
+  if (a === undefined || b === undefined) return false;
+  try {
+    return graphIdentity(liftAtom(a)) === graphIdentity(liftAtom(b));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A loop body whose last if has an empty arm and the rest of the pass in its other arm, written
+ * with a jump (#2348): `if (x) continue;` (@tinyhttp/cookie's `if (eqIdx < 0) continue;`), or
+ * `if (x) break;` where the lifter carried its break as a flag, `while (!d)` with
+ * `const d2 = x ? true : d;` and `d = d2;` (@allex/crc32's `for (var k = 8; k--;)`, whose header is
+ * then `for (;;)`, or `while (c)` for `while (!d && c)`).
+ *
+ * After the if, the pass gives each carried name its value: `c = j$;` of a join `let j$ = c;`
+ * that the arm sets last (`j$ = v;`, written `c = v;` at the arm's end), or `c = y;` of a value
+ * from before, written ahead of the jump. On the path that skips the arm a join keeps the value
+ * the name has, so nothing after the if does anything there. A statement after the if that is
+ * neither (it reads nothing the arm makes) is written ahead of the jump too; whether the order of
+ * operations it then has is the graph's is the lifter's to say, so the function is lifted again,
+ * before and after, and is written so only where the graph is the same.
+ */
+function loopJumps(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const edits: TextEdit[] = [];
+    file.forEachDescendant((body) => {
+      const loop = body.getParent();
+      if (!Node.isBlock(body) || loop === undefined) return;
+      if (
+        !(
+          Node.isForOfStatement(loop) ||
+          Node.isForInStatement(loop) ||
+          Node.isWhileStatement(loop) ||
+          Node.isForStatement(loop)
+        ) ||
+        loop.getStatement() !== body
+      )
+        return;
+      const list = body.getStatements();
+      let at = list.length - 1;
+      while (at >= 0 && !Node.isIfStatement(list[at])) at--;
+      const branch = list[at];
+      if (branch === undefined || !Node.isIfStatement(branch)) return;
+      const then = branch.getThenStatement();
+      const other = branch.getElseStatement();
+      if (!Node.isBlock(then) || then.getStatements().length > 0 || !Node.isBlock(other)) return;
+      if (text.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
+      const inside = text.slice(other.getStart() + 1, other.getEnd() - 1);
+      const arm = other.getStatements();
+      const stripped = arm.map((st) => st.getText()).join("");
+      if (inside.replace(/\s+/g, "") !== stripped.replace(/\s+/g, "")) return;
+      const cond = branch.getExpression().getText();
+      const fn = enclosingFunction(loop);
+      // Before the if: `let j$ = c;` for each join, one after another.
+      const starts = new Map<string, string>();
+      let first = at;
+      for (; first > 0; first--) {
+        const d = list[first - 1] as Node;
+        if (!Node.isVariableStatement(d) || d.getDeclarationKind() !== "let") break;
+        const [v, ...more] = d.getDeclarations();
+        const init = v?.getInitializer();
+        if (v === undefined || more.length > 0 || init === undefined) break;
+        if (!Node.isIdentifier(v.getNameNode()) || v.getTypeNode() !== undefined) break;
+        if (!Node.isIdentifier(init) || !v.getName().endsWith("$")) break;
+        starts.set(v.getName(), init.getText());
+      }
+      // The break flag, if the loop carries one for this if.
+      let flag: { name: string; next: string; header: string; decl: Node; sel: Node } | undefined;
+      if (Node.isWhileStatement(loop)) {
+        let h = loop.getExpression();
+        while (Node.isParenthesizedExpression(h)) h = h.getExpression();
+        let negated: Node = h;
+        let rest: string | undefined;
+        if (
+          Node.isBinaryExpression(h) &&
+          h.getOperatorToken().getKind() === ts.SyntaxKind.AmpersandAmpersandToken
+        ) {
+          negated = h.getLeft();
+          rest = h.getRight().getText();
+        }
+        while (Node.isParenthesizedExpression(negated)) negated = negated.getExpression();
+        if (
+          Node.isPrefixUnaryExpression(negated) &&
+          negated.getOperatorToken() === ts.SyntaxKind.ExclamationToken &&
+          Node.isIdentifier(negated.getOperand())
+        ) {
+          const d = negated.getOperand().getText();
+          const sel = list.find((st) => {
+            if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "const") return false;
+            const [v, ...more] = st.getDeclarations();
+            const init = v?.getInitializer();
+            return (
+              more.length === 0 &&
+              init !== undefined &&
+              Node.isConditionalExpression(init) &&
+              init.getCondition().getText() === cond &&
+              init.getWhenTrue().getText() === "true" &&
+              init.getWhenFalse().getText() === d
+            );
+          });
+          const holder = loop.getParent();
+          const decl = Node.isBlock(holder)
+            ? holder.getStatements().find((st) => {
+                if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let")
+                  return false;
+                const [v, ...more] = st.getDeclarations();
+                return (
+                  more.length === 0 &&
+                  v?.getName() === d &&
+                  v.getInitializer()?.getText() === "false" &&
+                  st.getEnd() <= loop.getStart()
+                );
+              })
+            : undefined;
+          if (sel !== undefined && decl !== undefined && Node.isVariableStatement(sel)) {
+            const next = sel.getDeclarations()[0]?.getName() ?? "";
+            if (identifiersNamed(fn, d).length === 4 && identifiersNamed(fn, next).length === 2)
+              flag = {
+                name: d,
+                next,
+                header: rest !== undefined ? `while (${rest}) ` : "for (;;) ",
+                decl,
+                sel,
+              };
+          }
+        }
+      }
+      // The statements after the if.
+      const aliases = new Map<string, string>();
+      const writes: { carried: string; value: string }[] = [];
+      const moved: Node[] = [];
+      for (const st of list.slice(at + 1)) {
+        if (st === flag?.sel) continue;
+        if (Node.isVariableStatement(st) && st.getDeclarationKind() === "const") {
+          const [v, ...more] = st.getDeclarations();
+          const init = v?.getInitializer();
+          if (
+            v !== undefined &&
+            more.length === 0 &&
+            init !== undefined &&
+            Node.isIdentifier(v.getNameNode()) &&
+            Node.isIdentifier(init) &&
+            starts.has(init.getText())
+          ) {
+            aliases.set(v.getName(), init.getText());
+            continue;
+          }
+        }
+        if (Node.isExpressionStatement(st)) {
+          const e = st.getExpression();
+          if (
+            Node.isBinaryExpression(e) &&
+            e.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            Node.isIdentifier(e.getLeft()) &&
+            Node.isIdentifier(e.getRight())
+          ) {
+            writes.push({ carried: e.getLeft().getText(), value: e.getRight().getText() });
+            continue;
+          }
+        }
+        moved.push(st);
+      }
+      if (flag !== undefined) {
+        const k = writes.findIndex((w) => w.carried === flag?.name && w.value === flag.next);
+        if (k < 0) flag = undefined;
+        else writes.splice(k, 1);
+      }
+      const jump = flag !== undefined ? "break" : "continue";
+      // Each write: a join's (through its alias or not), or a value from before the if.
+      const joinOf = (value: string): string | undefined => {
+        const j = aliases.get(value) ?? value;
+        return starts.has(j) ? j : undefined;
+      };
+      const joined = writes.filter((t) => joinOf(t.value) !== undefined);
+      const before = writes.filter((t) => joinOf(t.value) === undefined);
+      if (joined.some((t) => starts.get(joinOf(t.value) as string) !== t.carried)) return;
+      if (joined.length !== starts.size) return;
+      const carried = new Set(writes.map((t) => t.carried));
+      if (carried.size !== writes.length) return;
+      // What the arm reads and makes; what a statement written ahead of the jump may not read.
+      const armNames = new Set(
+        other.getDescendantsOfKind(ts.SyntaxKind.Identifier).map((i) => i.getText()),
+      );
+      const own = ownNames(arm);
+      if (own === undefined) return;
+      const condNames = new Set(
+        [branch.getExpression(), ...branch.getExpression().getDescendants()]
+          .filter((n) => Node.isIdentifier(n))
+          .map((n) => n.getText()),
+      );
+      for (const t of before)
+        if (
+          carried.has(t.value) ||
+          armNames.has(t.value) ||
+          armNames.has(t.carried) ||
+          condNames.has(t.carried) ||
+          aliases.has(t.value)
+        )
+          return;
+      const made = new Set([...own, ...starts.keys(), ...aliases.keys()]);
+      for (const st of moved) {
+        if (
+          Node.isReturnStatement(st) ||
+          st.getDescendantsOfKind(ts.SyntaxKind.ReturnStatement).length > 0 ||
+          st.getDescendantsOfKind(ts.SyntaxKind.BreakStatement).length > 0 ||
+          st.getDescendantsOfKind(ts.SyntaxKind.ContinueStatement).length > 0
+        )
+          return;
+        const reads = st.getDescendantsOfKind(ts.SyntaxKind.Identifier).map((i) => i.getText());
+        if (reads.some((r) => made.has(r) || carried.has(r))) return;
+        const declares = ownNames([st]);
+        if (declares === undefined || [...declares].some((n) => armNames.has(n))) return;
+      }
+      // The arm ends with `j$ = v;` for each join.
+      const values = new Map<string, Node>();
+      for (const st of arm.slice(arm.length - starts.size)) {
+        if (starts.size === 0) break;
+        if (!Node.isExpressionStatement(st)) return;
+        const e = st.getExpression();
+        if (
+          !Node.isBinaryExpression(e) ||
+          e.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+          !starts.has(e.getLeft().getText())
+        )
+          return;
+        values.set(e.getLeft().getText(), e.getRight());
+      }
+      if (values.size !== starts.size) return;
+      // Written in the tail's order, a value reads no carried name a write before it has set.
+      const set = new Set<string>();
+      for (const t of joined) {
+        const v = values.get(joinOf(t.value) as string) as Node;
+        const reads = [v, ...v.getDescendants()].filter((n) => Node.isIdentifier(n));
+        if (reads.some((n) => set.has(n.getText()))) return;
+        set.add(t.carried);
+      }
+      // Each `j$` is its declaration, its write and its read (or its alias's), and nothing else in
+      // the function; each alias is its declaration and its read.
+      for (const j of starts.keys()) if (identifiersNamed(fn, j).length !== 3) return;
+      for (const a of aliases.keys()) if (identifiersNamed(fn, a).length !== 2) return;
+      // The arm's own names are no other name of the function.
+      const outside = fn
+        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+        .filter(
+          (i) =>
+            own.has(i.getText()) &&
+            (i.getStart() < other.getStart() || i.getEnd() > other.getEnd()),
+        );
+      if (outside.length > 0) return;
+      const start = list[first] as Node;
+      const indent = " ".repeat(start.getStart() - start.getStartLinePos());
+      const out = (st: Node, by: number): string => {
+        const ls = st.getText().split("\n");
+        const pad = " ".repeat(by);
+        return [ls[0], ...ls.slice(1).map((l) => (l.startsWith(pad) ? l.slice(by) : l))].join("\n");
+      };
+      const lines = [
+        ...moved.map((st) => out(st, 0)),
+        ...before.map((t) => `${t.carried} = ${t.value};`),
+        `if (${cond}) ${jump};`,
+        ...arm.slice(0, arm.length - starts.size).map((st) => out(st, 2)),
+        ...joined.map((t) => `${t.carried} = ${values.get(joinOf(t.value) as string)?.getText()};`),
+      ];
+      // The whole of it, the flag's declaration and the header with it, as one write.
+      const sub: TextEdit[] = [
+        {
+          pos: start.getStart(),
+          end: (list[list.length - 1] as Node).getEnd(),
+          text: lines.join(`\n${indent}`),
+        },
+      ];
+      if (flag !== undefined) {
+        sub.push({ pos: loop.getStart(), end: body.getStart(), text: flag.header });
+        sub.push({ pos: flag.decl.getFullStart(), end: flag.decl.getEnd(), text: "" });
+        // The flag's next value made before the if goes with it (after it, it is in no line).
+        if (flag.sel.getEnd() <= branch.getStart())
+          sub.push({ pos: flag.sel.getFullStart(), end: flag.sel.getEnd(), text: "" });
+      }
+      const pos = Math.min(...sub.map((e) => e.pos));
+      const end = Math.max(...sub.map((e) => e.end));
+      let piece = text.slice(pos, end);
+      for (const e of sub.sort((x, y) => y.pos - x.pos))
+        piece = piece.slice(0, e.pos - pos) + e.text + piece.slice(e.end - pos);
+      // What it moves ahead of the jump keeps the graph's order: the function lifts the same.
+      if (moved.length > 0 || flag !== undefined) {
+        if (!(fn.getStart() <= pos && end <= fn.getEnd())) return;
+        const was = text.slice(fn.getStart(), fn.getEnd());
+        const now = text.slice(fn.getStart(), pos) + piece + text.slice(end, fn.getEnd());
+        if (!sameGraph(fn, was, now)) return;
+      }
+      edits.push({ pos, end, text: piece });
+    });
+    if (edits.length === 0) break;
+    // One write per loop a round: the outermost first, inner ones the next round.
     const kept: TextEdit[] = [];
     for (const e of edits.sort((a, b) => a.pos - b.pos))
       if (!kept.some((k) => e.pos < k.end && k.pos < e.end)) kept.push(e);

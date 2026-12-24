@@ -264,6 +264,20 @@ describe("a result chosen by an if with an empty arm, written as an early return
       expect(run(code, args)).toBe(runSource(source, args));
   });
 
+  it("writes an arm that throws first, then the other arm after it (#2348: @hiseven/demo's truncate)", () => {
+    const source =
+      "function f(input, max) { if (max < 0) { throw new RangeError('negative'); } const chars = [...input]; if (chars.length <= max) { return input; } return chars.slice(0, max - 1).join('') + '~'; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\} else \{|\} else \{/);
+    expect(code).toMatch(/if \([^)]*\) \{\n\s*throw /);
+    for (const args of [
+      ["abcdef", 4],
+      ["abc", 4],
+    ])
+      expect(run(code, args)).toBe(runSource(source, args));
+    expect(() => run(code, ["x", -1])).toThrow(RangeError);
+  });
+
   it("keeps the empty arm where the result is read again, or the default is a call", () => {
     const again = inlined(
       "function f(a) { let r = 0; if (a < 0) { } else { r = a * 2; } return r + r; }",
@@ -271,6 +285,67 @@ describe("a result chosen by an if with an empty arm, written as an early return
     expect(again).toMatch(/\{\s*\} else \{/);
     const call = "function f(a, g) { let r = g(); if (a < 0) { } else { r = a; } return r; }";
     expect(inlined(call)).not.toContain("return g()");
+  });
+});
+
+describe("a loop body whose rest is an if's other arm, written with `continue` (#2348)", () => {
+  it("writes `if (c) continue;` and the arm after it, and lifts to the same graph", () => {
+    // @tinyhttp/cookie's parse.
+    const source =
+      "function f(str) { const obj = {}; for (const pair of str.split(/; */)) { let eqIdx = pair.indexOf('='); if (eqIdx < 0) continue; const key = pair.slice(0, eqIdx).trim(); let val = pair.slice(++eqIdx, pair.length).trim(); if (obj[key] == null) obj[key] = val; } return obj; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\} else \{/);
+    expect(code).toMatch(/if \([^)]*\) continue;/);
+    for (const arg of ["a=1; b=2", "nope; c=3; a=4", ""])
+      expect(run(code, [arg])).toEqual(runSource(source, [arg]));
+  });
+
+  it("writes it in a while loop whose carried names the arm sets", () => {
+    const source =
+      "function f(xs) { let i = 0; let s = 0; while (i < xs.length) { const x = xs[i]; i++; if (x < 0) continue; s = s + x; } return s; }";
+    const code = inlined(source);
+    expect(code).toMatch(/if \([^)]*\) continue;/);
+    for (const arg of [[1, -2, 3], [], [-1, -1]])
+      expect(run(code, [arg])).toBe(runSource(source, [arg]));
+  });
+
+  it("writes a loop whose break the lifter carried as a flag with `break` (@allex/crc32)", () => {
+    const source =
+      "function f(table) { for (var i = 256; i--;) { var c = i; for (var k = 8; k--;) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; table[i] = c; } return table; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\} else \{/);
+    expect(code).toMatch(/for \(;;\) \{/);
+    expect(code).toMatch(/if \(.*\) break;/);
+    expect(run(code, [[]])).toEqual(runSource(source, [[]]));
+  });
+
+  it("writes `while (c)` for a loop whose header is the flag and c", () => {
+    const source =
+      "function f(s, len) { let i = 0; while (i < len) { const c = s.charCodeAt(i); if (c === 59) break; i++; } return i; }";
+    const code = inlined(source);
+    expect(code).toMatch(/if \(.*\) break;/);
+    for (const args of [
+      ["ab;c", 4],
+      ["abc", 3],
+      ["", 0],
+    ])
+      expect(run(code, args)).toBe(runSource(source, args));
+  });
+
+  it("writes a carried name given a value from before the if ahead of the `continue`", () => {
+    const source =
+      "function f(xs) { let n = 0; let s = 0; for (const x of xs) { if (x < 0) { } else { s = s + x; } n = n + 1; } return [n, s]; }";
+    const code = inlined(source);
+    expect(code).toMatch(/if \([^)]*\) continue;/);
+    for (const arg of [[1, -2, 3], [], [-1]])
+      expect(run(code, [arg])).toEqual(runSource(source, [arg]));
+  });
+
+  it("keeps the empty arm where the arm reads a carried name given a value before it", () => {
+    const code = inlined(
+      "function f(xs) { let n = 0; let s = 0; for (const x of xs) { const m = n + 1; if (x < 0) { } else { s = s + n; } n = m; } return [n, s]; }",
+    );
+    expect(code).not.toMatch(/continue;/);
   });
 });
 

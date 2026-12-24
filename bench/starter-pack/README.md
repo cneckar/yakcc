@@ -1255,6 +1255,29 @@ no root was added or dropped.
 through gives text that lifts to another graph, and the round trip refuses it. Every other bar is
 where it was.
 
+**Empty arms written as jumps (12-24).** Two more of the lifter's shapes are written as their
+source wrote them (docs/EMISSION.md): an `if` whose arm throws and whose other arm leads to the
+return (`if (n < 0) { throw … } …; return …;`), and a loop body ending in an `if` with an empty arm,
+written `if (c) continue;` or, where the lifter carried a break as a flag, `if (c) break;` with the
+header `for (;;)` or `while (x)`. A statement moved ahead of the jump is kept there only where the
+function lifts again to the same graph. 18 locks move, re-recorded in the same change; each changed
+function of those 18 files (25) was lifted before and after and gives the same graph. No root was
+added or dropped.
+
+| Bar | `module.exports` | Jumps | Bar |
+|---|---:|---:|---:|
+| Empty blocks | 71 | 60 | 0 |
+| `$` locals | 3,842 of 5,110 | 3,799 of 5,065 | 10% per file |
+| Files over 10% `$` locals | 88 | 87 | 0 |
+| Size: emitted lines, median ratio | 11,166, 2.19 | 11,058, 2.19 | 1.5 |
+
+**Empty blocks are still a miss: 60 left.** Of the 59 that are an if's empty arm, 37 are inside
+another if's arm, 13 are directly in a function body with more after them than a return, and 9
+are directly in a loop body these rules do not take (a flag set inside an arm, or a statement
+after the if that does something on the skipped path). 23 are in two files: glob-to-regex.js'
+`expandBraces` (13) and cookie-es' `parseSetCookie` (10), whose `switch` in a loop is lowered to
+break flags over a chain of ifs.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
