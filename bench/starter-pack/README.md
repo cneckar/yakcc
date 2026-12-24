@@ -1319,6 +1319,18 @@ was added or dropped.
 Of the 1,215 `$` consts left, 851 are read once: their move changed the graph, their read is in
 an arm or a loop, or they hold a function.
 
+**A literal read once, written where it is read (12-24).** The single-use moves (cneckar/yakcc#2574)
+skipped a value of literals alone (`const $v35 = -1;`, a regular expression), a rule copied from
+the rounds that write without lifting. The moves check each one by lift, which refuses a literal
+the lifter folds (`false && x`). 37 locks move, re-recorded; each of those files lifts whole to the
+same graph. No root was added or dropped.
+
+| Bar | N | Literals | Bar |
+|---|---:|---:|---:|
+| `$` locals (of all locals) | 2,239 of 3,505 | 2,027 of 3,293 | 0 |
+| Files with over 10% `$` locals | 81 | 68 | 0 |
+| Size: emitted lines, median ratio | 9,652, 1.84 | 9,440, 1.80 | 1.5 |
+
 **A branch whose then-arm is empty, written on `!c` (12-24).** Rewrite N
 ([DEC-EMIT-NEGATED-BRANCH-001](../../docs/decisions/DEC-EMIT-NEGATED-BRANCH-001.md), ruled at 12:45
 UTC): `if (c) {} else { … }` is written `if (!c) { … }`, kept only where the function and the whole
