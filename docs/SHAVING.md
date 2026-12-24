@@ -15,8 +15,8 @@ For every source file:
   graph;
 - **pointers** to atoms the registry already had, so repeated code is stored once;
 - the **links** between atoms, which make the project a graph;
-- a record of what could not be shaved (**glue**) and what is not shaved yet (**foreign**
-  dependencies), so the gap is visible and countable.
+- a record of what was refused, each with the gate's reason, and of what is not shaved yet
+  (**foreign** dependencies), so the gap is visible and countable.
 
 The roots of that graph worth cataloging are the project's exports and entry points: the atoms
 whose closure is a useful standalone component. A default export with no name of its own (`export
@@ -36,16 +36,27 @@ exports is no function or named value the shave names (#2128).
 |---|---|---|---|
 | 1 | **Intent** | Derives an intent card (behavior, inputs, outputs, conditions) for the candidate. The default strategy `static` reads the signature and doc comments and needs no network. The `llm` strategy asks a small model and caches the answer under `.yakcc/shave-cache/intent`. | `extractIntent` |
 | 2 | **Decompose** | Walks the syntax tree top-down, applying the [atom test](ATOMS.md#where-an-atom-ends) until every leaf is an atom. | `decompose`, `isAtom` |
-| 3 | **Slice** | Classifies each leaf as pointer, novel atom, foreign leaf or glue. | `slice` |
-| 4 | **Evidence** | For each novel atom, gathers property tests. Sources in priority order: the project's own tests, documented usage, generated tests. | `extractCorpus` |
+| 3 | **Slice** | Classifies each leaf as pointer, novel atom or foreign leaf. `shavePackage` also keeps code outside the strict subset as glue. | `slice` |
+| 4 | **Evidence** | For each novel atom, gathers property tests: a sibling `<file>.props.ts` when it has them, otherwise tests made from the intent card's conditions. | `extractCorpus` |
 | 5 | **Build** | Assembles the triplet: contract from the intent card, implementation, evidence manifest. | `buildTriplet` |
 | 6 | **Conservation gate** | Lifts the atom to a graph and checks it is well formed and that the lift is faithful. Rejects by default. | `runDucConservationGate` |
 | 7 | **Mutation gate** | Mutates the implementation and requires the property tests to kill at least 80% of mutants. | `runMutationTesting` in `@yakcc/variance` |
-| 8 | **Store** | Writes the block and its graph to the registry. In global mode a new atom is also pushed to the commons. | `storeBlock`, `storeDucImplementation` |
-| 9 | **Link** | Resolves free identifiers between the file's atoms to the contracts they refer to. | `linkPlanAtoms` |
+| 8 | **Link** | Links each free name or import that another atom of the shave declares to that atom's contract, before the atom is stored. | `planDeclarations`, `linkedGraphOf` |
+| 9 | **Store** | Writes the block, keyed on its linked graph, and the graph to the registry, with the mutation-gate run. In a `global` project where `yakcc init` ran, the atom is sent to the commons, and its graph, module record and catalog follow when the registry closes; one not confirmed sent stays queued for `yakcc commons flush`. | `storeBlock`, `storeDucImplementation` |
+| 10 | **L2** | For a contract that states conditions, asks the SMT verifier to decide them and keeps the verdict beside the block. | `verifyL2` in `@yakcc/verify-l2` |
 
 `shavePackage` does this for a whole package, following imports inside it to build a connected
 module forest.
+
+A package directory's shave (`yakcc shave <dir>`) also records, for each module:
+- its **module record**: its statement atoms, its imports, exports and `require`s, and the modules
+  they resolve to ([REGISTRY.md](REGISTRY.md#storage));
+- the **imports its compiler drops** for a TypeScript module (`import type`, or no value reads the
+  names), which are neither recorded nor run;
+- for each root, the **source's names** for its values and, for a JavaScript root, the **types its
+  package's declaration file gives it**, in its contract ([ATOMS.md](ATOMS.md#the-contract-specyak));
+- a **sloppy-mode mark** on an atom from CommonJS with no `"use strict"` that does something whose
+  meaning differs by mode, which the emit refuses.
 
 There is no license check in the pipeline. Shaving records behavior and re-expresses it as atoms;
 contributed atom content is public domain under [LICENSE-ATOMS](../LICENSE-ATOMS).
@@ -54,7 +65,8 @@ contributed atom content is public domain under [LICENSE-ATOMS](../LICENSE-ATOMS
 
 - **Conservation gate.** Environment variable `YAKCC_DUC_GATE=warn` downgrades it to a warning. See
   [DEC-DUC-GATE-REJECT-001](decisions/DEC-DUC-GATE-REJECT-001.md).
-- **Mutation gate.** `YAKCC_SKIP_MUTATION_GATE=1` bypasses it. Use only for seeding in CI.
+- **Mutation gate.** `YAKCC_SKIP_MUTATION_GATE=1` bypasses it. Use only for seeding in CI. Raised
+  C, C++ and Rust atoms skip it: their evidence is the native original's vectors.
 
 When several existing atoms match one piece of code, `@yakcc/variance` ranks them across five
 weighted dimensions (security 0.35, behavior 0.25, error handling 0.20, performance 0.10,
@@ -110,14 +122,8 @@ does not return (`abort()`, `exit`, `__builtin_unreachable()`) ends its path, an
 with a `default` whose cases all end so and that no `break` leaves. A C function
 that can fall off its end has no trap: C allows that when the caller does not read the result.
 
-### Into the strict TypeScript subset (removed)
-
-`@yakcc/shave-python`, `@yakcc/shave-go` and `@yakcc/shave-rust` raised one function at a time into
-strict-subset TypeScript text. Nothing called them once `yakcc shave` and `yakcc roundtrip` raised
-with `@yakcc/duc`'s front ends, and they were removed (#1663).
-[DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](decisions/DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md)
-still holds for the graph front ends: a front end only raises; decomposition happens once, in
-shave.
+A front end only raises; decomposition happens once, in shave
+([DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001](decisions/DEC-POLYGLOT-DECOMPOSE-AT-SUBSTRATE-001.md)).
 
 ## Running it
 
@@ -127,7 +133,7 @@ Shave one file into the project registry:
 yakcc shave src/parse.ts
 ```
 
-Shave without any network use (static intent, no commons push):
+Shave without any network use (the embedding model from its cache, nothing sent):
 
 ```bash
 YAKCC_AIRGAP=1 yakcc shave src/parse.ts --offline
@@ -144,15 +150,18 @@ yakcc bootstrap --verify
 "yakcc can shave itself, deterministically" true by shaving main twice, in two clean jobs, and
 requiring the two manifests to be byte-identical; it then asks verify's question of them and, when
 the committed manifest lacks roots, proposes the merged one as a pull request
-(`scripts/bootstrap-twins.mjs`).
+(`scripts/bootstrap-twins.mjs`). A failed verify fails the nightly once the two shaves have agreed
+three nights running; until then it reports
+([DEC-VERIFY-CI-GATE-001](decisions/DEC-VERIFY-CI-GATE-001.md)).
 
 | Flag on `yakcc shave` | Meaning |
 |---|---|
 | `--registry <path>` | Registry to write to (default `.yakcc/registry.sqlite`) |
-| `--offline` | Static intent extraction only |
+| `--offline` | Fetches nothing: the embedding model is read from its cache only, and a hosted embedding provider is refused |
 | `--target <ts\|python\|rust\|go>` | Override the language inferred from the extension. `go` is not wired. |
 | `--foreign-policy <allow\|reject\|tag>` | What to do with foreign dependencies (TypeScript only) |
 | `--function <name>` | Python: one function |
+| `--licence <spdx>` | The licence of what is shaved, where its files declare none (a C library) |
 
 ## Interfaces
 
@@ -168,4 +177,5 @@ the committed manifest lacks roots, proposes the merged one as a pull request
 | Shave Node's own library | `shaveNodeModule` | `@yakcc/node-platform` |
 
 Errors are typed: `DidNotReachAtomError` (a node is not an atom and cannot be split),
-`CannotRaiseToIRError` and `AmbiguousPurityError` (a front end refusing a construct).
+`RaiseCError`, `LlvmError`, `RaiseTurbofanError`, `RaiseError` and `DucLiftError` (a front end
+refusing a construct).
