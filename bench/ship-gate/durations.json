@@ -127,6 +127,7 @@
   "emit-c-ts-memory": 7,
   "roots-raised": 3,
   "mode-local": 9,
+  "mode-local-kept": 9,
   "mode-airgapped": 12,
   "mode-global": 9,
   "shave-no-init-sends-nothing": 8,

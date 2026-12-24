@@ -700,6 +700,41 @@ describe("init — --local flag", () => {
     const rc = readRc(tmpDir);
     expect(rc?.mode).toBe("global");
   });
+
+  it("a project whose file says local stays local when init runs again with no flag, and mirrors nothing", async () => {
+    writeFileSync(join(tmpDir, ".yakccrc.json"), JSON.stringify({ version: 1, mode: "local" }));
+    const calls: string[][] = [];
+    await init(["--target", tmpDir, "--no-seed", "--skip-hooks"], new CollectingLogger(), {
+      overrideHome: tmpDir,
+      runFederation: async (argv) => {
+        calls.push(argv);
+        return 0;
+      },
+    });
+    const rc = readRc(tmpDir);
+    expect(rc?.mode).toBe("local");
+    expect(rc?.federation).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it("a project whose file says airgapped stays airgapped; --local makes it local; --peer makes it global", async () => {
+    writeFileSync(join(tmpDir, ".yakccrc.json"), JSON.stringify({ version: 1, mode: "airgapped" }));
+    const opts = { overrideHome: tmpDir, runFederation: noOpMirror };
+    await init(["--target", tmpDir, "--no-seed", "--skip-hooks"], new CollectingLogger(), opts);
+    expect(readRc(tmpDir)?.mode).toBe("airgapped");
+    await init(
+      ["--target", tmpDir, "--no-seed", "--skip-hooks", "--local"],
+      new CollectingLogger(),
+      opts,
+    );
+    expect(readRc(tmpDir)?.mode).toBe("local");
+    await init(
+      ["--target", tmpDir, "--no-seed", "--skip-hooks", "--peer", "https://peer.example"],
+      new CollectingLogger(),
+      opts,
+    );
+    expect(readRc(tmpDir)?.mode).toBe("global");
+  });
 });
 
 // ---------------------------------------------------------------------------
