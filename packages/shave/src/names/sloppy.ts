@@ -302,6 +302,111 @@ interface Scope {
 const isScope = (n: ts.Node): boolean =>
   ts.isSourceFile(n) || isFunctionWithBody(n) || ts.isConstructorDeclaration(n);
 
+/** The names a binding name binds: an identifier, or each one a destructuring pattern holds. */
+function boundNames(name: ts.BindingName, into: Set<string>): void {
+  if (ts.isIdentifier(name)) into.add(name.text);
+  else for (const e of name.elements) if (!ts.isOmittedExpression(e)) boundNames(e.name, into);
+}
+
+const isFunctionLike = (n: ts.Node): n is ts.FunctionLikeDeclaration =>
+  isFunctionWithBody(n) || ts.isConstructorDeclaration(n);
+
+const isLexical = (d: ts.VariableDeclaration): boolean =>
+  ts.isCatchClause(d.parent) || (d.parent.flags & ts.NodeFlags.BlockScoped) !== 0;
+
+/** The `let`, `const`, classes and functions declared directly in a list of statements. */
+function lexicalIn(statements: readonly ts.Statement[], into: Set<string>): void {
+  for (const st of statements) {
+    if (ts.isVariableStatement(st) && (st.declarationList.flags & ts.NodeFlags.BlockScoped) !== 0)
+      for (const d of st.declarationList.declarations) boundNames(d.name, into);
+    if ((ts.isClassDeclaration(st) || ts.isFunctionDeclaration(st)) && st.name)
+      into.add(st.name.text);
+  }
+}
+
+/**
+ * The names a node binds for its own region, by JavaScript's scoping (#2348); cached per node. A
+ * function binds its parameters, its own name, `arguments`, every `var` and function its body
+ * declares (hoisted from any block, not from a function inside it) and its body's own `let`,
+ * `const` and classes; a block (not a function's body), a `switch`'s cases, a `for` and a `catch`
+ * bind their own `let`, `const`, classes, functions and caught value; a class expression its name.
+ */
+const bindsCache = new WeakMap<ts.Node, ReadonlySet<string>>();
+function bindsIn(n: ts.Node): ReadonlySet<string> {
+  const cached = bindsCache.get(n);
+  if (cached !== undefined) return cached;
+  const names = new Set<string>();
+  if (isFunctionLike(n)) {
+    for (const q of n.parameters) boundNames(q.name, names);
+    if (ts.isFunctionExpression(n) && n.name) names.add(n.name.text);
+    if (!ts.isArrowFunction(n)) names.add("arguments");
+    const hoisted = (c: ts.Node): void => {
+      if (isFunctionLike(c) || ts.isClassLike(c)) {
+        if (ts.isFunctionDeclaration(c) && c.name) names.add(c.name.text);
+        return;
+      }
+      if (ts.isVariableDeclarationList(c) && (c.flags & ts.NodeFlags.BlockScoped) === 0)
+        for (const d of c.declarations) boundNames(d.name, names);
+      ts.forEachChild(c, hoisted);
+    };
+    if (n.body !== undefined) {
+      ts.forEachChild(n.body, hoisted);
+      if (ts.isBlock(n.body)) lexicalIn(n.body.statements, names);
+    }
+  } else if (ts.isBlock(n)) {
+    if (!isFunctionLike(n.parent)) lexicalIn(n.statements, names);
+  } else if (ts.isCaseBlock(n)) {
+    lexicalIn(
+      n.clauses.flatMap((c) => [...c.statements]),
+      names,
+    );
+  } else if (ts.isForStatement(n) || ts.isForInStatement(n) || ts.isForOfStatement(n)) {
+    const init = n.initializer;
+    if (
+      init !== undefined &&
+      ts.isVariableDeclarationList(init) &&
+      (init.flags & ts.NodeFlags.BlockScoped) !== 0
+    )
+      for (const d of init.declarations) boundNames(d.name, names);
+  } else if (ts.isCatchClause(n)) {
+    if (n.variableDeclaration) boundNames(n.variableDeclaration.name, names);
+  } else if (ts.isClassExpression(n) && n.name) names.add(n.name.text);
+  bindsCache.set(n, names);
+  return names;
+}
+
+/** A block, `switch`, `for` or `catch` that binds a name of its own: a region with its own scope. */
+const isBlockRegion = (n: ts.Node): boolean =>
+  ((ts.isBlock(n) && !isFunctionLike(n.parent)) ||
+    ts.isCaseBlock(n) ||
+    ts.isForStatement(n) ||
+    ts.isForInStatement(n) ||
+    ts.isForOfStatement(n) ||
+    ts.isCatchClause(n)) &&
+  bindsIn(n).size > 0;
+
+/** A region with its own names: the module, a function, or a block that binds one (#2348). */
+const isRegion = (n: ts.Node): boolean => isScope(n) || isBlockRegion(n);
+
+/**
+ * Whether a reference names `region`'s own binding: no region between declares the name again
+ * (#2348). A minified module reuses each short name in every function and block; an inner `r`
+ * that is written is not the top level's `r`. A declared function's or class's name is bound where
+ * the declaration stands, not inside it.
+ */
+function resolvesTo(id: ts.Identifier, region: ts.Node): boolean {
+  let from: ts.Node | undefined = id.parent;
+  if (
+    from !== undefined &&
+    (ts.isFunctionDeclaration(from) || ts.isClassDeclaration(from)) &&
+    from.name === id
+  )
+    from = from.parent;
+  for (let a = from; a !== undefined && a !== region; a = a.parent)
+    if ((isRegion(a) || ts.isClassExpression(a)) && bindsIn(a).has(id.text)) return false;
+  return true;
+}
+
 function scopeOf(node: ts.Node): Scope {
   const declared = new Map<string, Set<Kind>>();
   const shapes = new Map<string, Shape>();
@@ -319,55 +424,95 @@ function scopeOf(node: ts.Node): Scope {
       const was = shapes.get(name);
       shapes.set(name, was === undefined ? shape : joinShapes(was, shape));
     }
+    start(name, undefined);
   };
-  if (!ts.isSourceFile(node)) {
-    const fn = node as ts.FunctionLikeDeclaration;
-    for (const p of fn.parameters)
-      if (ts.isIdentifier(p.name)) {
-        declare(p.name.text, "other");
-        start(p.name.text, undefined);
+  /** A variable's declaration: made, a function, or other, by its start. */
+  const declareVariable = (d: ts.VariableDeclaration): void => {
+    if (!ts.isIdentifier(d.name)) {
+      const names = new Set<string>();
+      boundNames(d.name, names);
+      for (const name of names) declare(name, "other");
+      return;
+    }
+    const init = d.initializer;
+    const shape = init !== undefined ? madeOf(init) : undefined;
+    declare(
+      d.name.text,
+      shape !== undefined
+        ? "made"
+        : init !== undefined && (ts.isFunctionExpression(init) || ts.isArrowFunction(init))
+          ? "fn"
+          : "other",
+      shape,
+    );
+    // Its start replaces the `undefined` `declare` recorded.
+    const s = starts.get(d.name.text) as (ts.Expression | undefined)[];
+    s[s.length - 1] = init;
+  };
+  if (isBlockRegion(node)) {
+    // A block's own: what it declares directly (its `var`s are its function's).
+    const statements = ts.isBlock(node)
+      ? node.statements
+      : ts.isCaseBlock(node)
+        ? node.clauses.flatMap((c) => [...c.statements])
+        : [];
+    for (const st of statements) {
+      if (ts.isVariableStatement(st) && (st.declarationList.flags & ts.NodeFlags.BlockScoped) !== 0)
+        for (const d of st.declarationList.declarations) declareVariable(d);
+      if (ts.isFunctionDeclaration(st) && st.name) declare(st.name.text, "fn");
+      if (ts.isClassDeclaration(st) && st.name) declare(st.name.text, "made", classShape(st));
+    }
+    if (
+      (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) &&
+      node.initializer !== undefined &&
+      ts.isVariableDeclarationList(node.initializer)
+    )
+      for (const d of node.initializer.declarations)
+        if (ts.isForStatement(node)) declareVariable(d);
+        else {
+          // `for (const k of o)`: each value, not a start.
+          const names = new Set<string>();
+          boundNames(d.name, names);
+          for (const name of names) declare(name, "other");
+        }
+    if (ts.isCatchClause(node) && node.variableDeclaration) {
+      const names = new Set<string>();
+      boundNames(node.variableDeclaration.name, names);
+      for (const name of names) declare(name, "other");
+    }
+  } else {
+    if (!ts.isSourceFile(node)) {
+      const fn = node as ts.FunctionLikeDeclaration;
+      for (const p of fn.parameters) {
+        const names = new Set<string>();
+        boundNames(p.name, names);
+        for (const name of names) declare(name, "other");
       }
-    if (ts.isFunctionExpression(fn) && fn.name) {
-      declare(fn.name.text, "fn");
-      start(fn.name.text, undefined);
+      if (ts.isFunctionExpression(fn) && fn.name) declare(fn.name.text, "fn");
     }
+    // A function's or the module's own: its `var`s and functions from any block in it, and the
+    // `let`, `const` and classes outside any block that binds names of its own (#2348).
+    const own = (n: ts.Node, inBlock: boolean): void => {
+      if (ts.isVariableDeclaration(n)) {
+        if (!(inBlock && isLexical(n))) declareVariable(n);
+        return;
+      }
+      if (ts.isFunctionDeclaration(n)) {
+        // A function declared in a block is also its function's, under Annex B.
+        if (n.name) declare(n.name.text, "fn");
+        return;
+      }
+      if (ts.isClassDeclaration(n)) {
+        if (n.name && !inBlock) declare(n.name.text, "made", classShape(n));
+        return;
+      }
+      // A nested function's declarations are its own.
+      if (isScope(n) || ts.isClassLike(n)) return;
+      ts.forEachChild(n, (c) => own(c, inBlock || isBlockRegion(n)));
+    };
+    const body = ts.isSourceFile(node) ? node : (node as ts.FunctionLikeDeclaration).body;
+    if (body !== undefined) ts.forEachChild(body, (c) => own(c, false));
   }
-  const own = (n: ts.Node): void => {
-    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) {
-      const init = n.initializer;
-      start(n.name.text, init);
-      const shape = init !== undefined ? madeOf(init) : undefined;
-      declare(
-        n.name.text,
-        shape !== undefined
-          ? "made"
-          : init !== undefined && (ts.isFunctionExpression(init) || ts.isArrowFunction(init))
-            ? "fn"
-            : "other",
-        shape,
-      );
-    } else if (ts.isBindingElement(n) && ts.isIdentifier(n.name)) {
-      declare(n.name.text, "other");
-      start(n.name.text, undefined);
-    } else if (ts.isFunctionDeclaration(n) && n.name) {
-      declare(n.name.text, "fn");
-      start(n.name.text, undefined);
-    } else if (ts.isClassDeclaration(n) && n.name) {
-      declare(n.name.text, "made", classShape(n));
-      start(n.name.text, undefined);
-    } else if (
-      ts.isCatchClause(n) &&
-      n.variableDeclaration &&
-      ts.isIdentifier(n.variableDeclaration.name)
-    ) {
-      declare(n.variableDeclaration.name.text, "other");
-      start(n.variableDeclaration.name.text, undefined);
-    }
-    // A nested function's declarations are its own; its name, if declared, is ours (above).
-    if (n !== node && isScope(n)) return;
-    ts.forEachChild(n, own);
-  };
-  ts.forEachChild(node, own);
   // Each write's value, for `numbers`: undefined where it is not an expression (`for (k in o)`, a
   // destructuring), which is not a number.
   const written = new Map<string, (ts.Expression | undefined)[]>();
@@ -375,7 +520,7 @@ function scopeOf(node: ts.Node): Scope {
     written.set(name, [...(written.get(name) ?? []), value]);
   };
   const namesIn = (n: ts.Node): void => {
-    if (ts.isIdentifier(n)) wrote(n.text, undefined);
+    if (ts.isIdentifier(n) && resolvesTo(n, node)) wrote(n.text, undefined);
     ts.forEachChild(n, namesIn);
   };
   const writes = (n: ts.Node): void => {
@@ -384,7 +529,7 @@ function scopeOf(node: ts.Node): Scope {
       n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
       n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
     ) {
-      if (ts.isIdentifier(n.left)) {
+      if (ts.isIdentifier(n.left) && resolvesTo(n.left, node)) {
         const op = n.operatorToken.kind;
         // `x op= y` is `x = x op y`: a number for every operator but `+=` (and the logical ones,
         // which may keep `y`), whatever `y` is.
@@ -414,12 +559,14 @@ function scopeOf(node: ts.Node): Scope {
       ts.isBinaryExpression(n) &&
       n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
       n.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
-      ts.isIdentifier(n.left)
+      ts.isIdentifier(n.left) &&
+      resolvesTo(n.left, node)
     )
       assigned.add(n.left.text);
     if (
       (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
-      ts.isIdentifier(n.operand)
+      ts.isIdentifier(n.operand) &&
+      resolvesTo(n.operand, node)
     )
       assigned.add(n.operand.text);
     ts.forEachChild(n, writes);
@@ -430,7 +577,7 @@ function scopeOf(node: ts.Node): Scope {
   const returned = new Set<string>();
   const inner = new Set<string>();
   const uses = (n: ts.Node, nested: boolean): void => {
-    if (ts.isIdentifier(n) && declared.has(n.text)) {
+    if (ts.isIdentifier(n) && declared.has(n.text) && resolvesTo(n, node)) {
       if (nested) inner.add(n.text);
       if (!nested && inReturn(n, node)) returned.add(n.text);
       else if (escapes(n)) escaped.add(n.text);
@@ -479,7 +626,7 @@ function inReturn(id: ts.Node, scope: ts.Node): boolean {
 /**
  * Whether this reference lets its value out: anything but a declaration, the object of a member
  * read or write, the target of an assignment, `typeof`, a comparison, `instanceof`, the right of
- * `in`, or a test. Conservative: a name an inner scope declares again counts as the outer's.
+ * `in`, or a test. A name an inner scope declares again is not the outer's (`resolvesTo`).
  */
 function escapes(id: ts.Identifier): boolean {
   const p = id.parent;
@@ -691,7 +838,7 @@ export function sloppyReason(
   /** A name's kind where `at` reads it: the nearest scope declaring it, the atom's then the module's. */
   const kindAt = (name: string, at: ts.Node): Kind | undefined => {
     for (let a: ts.Node | undefined = at; a !== undefined; a = a.parent)
-      if (isScope(a)) {
+      if (isRegion(a)) {
         const k = kindIn(scope(a), name, freezes);
         if (k !== undefined) return k;
       }
@@ -705,7 +852,7 @@ export function sloppyReason(
     const out = new Set<string>();
     const hidden = new Set<string>();
     for (let a: ts.Node | undefined = at; a !== undefined; a = a.parent)
-      if (isScope(a)) {
+      if (isRegion(a)) {
         const s = scope(a);
         for (const name of s.declared.keys()) {
           if (!hidden.has(name) && s.numbers.has(name)) out.add(name);
@@ -717,7 +864,7 @@ export function sloppyReason(
   /** A made name's shape where `at` reads it, from the scope that declares it. */
   const shapeAt = (name: string, at: ts.Node): Shape => {
     for (let a: ts.Node | undefined = at; a !== undefined; a = a.parent)
-      if (isScope(a)) {
+      if (isRegion(a)) {
         const s = scope(a);
         if (s.declared.has(name)) return s.shapes.get(name) ?? OPEN;
       }
