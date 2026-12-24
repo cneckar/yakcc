@@ -59,7 +59,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -169,6 +169,30 @@ describe("shave invalid registry path", () => {
     const code = await shave([tsFile, "--registry", "/no/such/dir/registry.sqlite"], logger);
     expect(code).toBe(1);
     expect(logger.errLines.some((l) => l.includes("registry"))).toBe(true);
+  });
+});
+
+describe("shave with the default registry where no one ran init", () => {
+  it("makes .yakcc/ and stores there, instead of failing on the write lock", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "shave-no-init-"));
+    const tsFile = join(dir, "inc.ts");
+    writeFileSync(
+      tsFile,
+      "export function inc(x: number): number {\n  return x + 1;\n}\n",
+      "utf-8",
+    );
+    const before = process.cwd();
+    process.chdir(dir);
+    try {
+      const logger = new CollectingLogger();
+      const code = await shave([tsFile, "--offline"], logger);
+      expect(logger.errLines.filter((l) => l.includes("write lock"))).toEqual([]);
+      expect(code).toBe(0);
+      expect(existsSync(join(dir, ".yakcc", "registry.sqlite"))).toBe(true);
+    } finally {
+      process.chdir(before);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
