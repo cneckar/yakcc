@@ -1605,7 +1605,16 @@ const requireText =
  */
 function byName(text: string, run: string): string {
   const local = (n: string): string => (n === "default" ? "__yakccExportDefault" : n);
+  // A read the emit put in parentheses (a free name read through another, `(M.b.x)`) is the name
+  // bare: a name needs none wherever it is written (#2348, item 8).
   return text
+    .replace(
+      new RegExp(
+        `\\(${run}[\\w$]+\\.b(?:\\.([A-Za-z_$][\\w$]*)|\\["([A-Za-z_$][\\w$]*)"\\])\\)`,
+        "g",
+      ),
+      (_t, a: string | undefined, b: string | undefined) => local((a ?? b) as string),
+    )
     .replace(new RegExp(`${run}[\\w$]+\\.b\\.([A-Za-z_$][\\w$]*)`, "g"), (_t, n: string) =>
       local(n),
     )
