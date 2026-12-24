@@ -26,8 +26,8 @@
   "dollarParams": 5,
   "params": 604,
   "filesOverDollarLocalShare": 68,
-  "dollarLocals": 2027,
-  "locals": 3293,
+  "dollarLocals": 1876,
+  "locals": 3022,
   "emptyBlocks": 1,
   "zeroAsAny": 24,
   "parenLiterals": 0,
@@ -38,21 +38,15 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 9440,
+  "lines": 8887,
   "sourceLines": 9426,
-  "sizeMedian": 1.8,
+  "sizeMedian": 1.57,
   "worst": [
    {
-    "root": "@suchipi/femver/index.js#parse",
-    "lines": 85,
-    "sourceLines": 12,
-    "ratio": 7.08
-   },
-   {
     "root": "magic-bytes.js/dist/index.js#filetypename",
-    "lines": 1271,
+    "lines": 1183,
     "sourceLines": 226,
-    "ratio": 5.62
+    "ratio": 5.23
    },
    {
     "root": "compare-versions/lib/umd/index.js#validate",
@@ -85,12 +79,6 @@
     "ratio": 4.03
    },
    {
-    "root": "@justrelate/slugify/dist/index.cjs#slugify",
-    "lines": 185,
-    "sourceLines": 49,
-    "ratio": 3.78
-   },
-   {
     "root": "@tkh44/bytes/dist/index.js#parse",
     "lines": 65,
     "sourceLines": 18,
@@ -101,6 +89,18 @@
     "lines": 67,
     "sourceLines": 19,
     "ratio": 3.53
+   },
+   {
+    "root": "uuid/dist-node/v35.js#stringToBytes",
+    "lines": 31,
+    "sourceLines": 9,
+    "ratio": 3.44
+   },
+   {
+    "root": "@tkh44/bytes/dist/index.js#format",
+    "lines": 65,
+    "sourceLines": 19,
+    "ratio": 3.42
    }
   ],
   "bars": {
@@ -308,8 +308,8 @@
    "surface": "declared",
    "params": 5,
    "dollarParams": 0,
-   "locals": 94,
-   "dollarLocals": 60,
+   "locals": 44,
+   "dollarLocals": 28,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -319,7 +319,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 212,
+   "lines": 106,
    "sourceLines": 79
   },
   {
@@ -593,8 +593,8 @@
    "surface": "other names",
    "params": 3,
    "dollarParams": 0,
-   "locals": 35,
-   "dollarLocals": 21,
+   "locals": 1,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -604,7 +604,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 85,
+   "lines": 15,
    "sourceLines": 12
   },
   {
@@ -802,8 +802,8 @@
    "surface": "declared",
    "params": 7,
    "dollarParams": 3,
-   "locals": 80,
-   "dollarLocals": 37,
+   "locals": 19,
+   "dollarLocals": 10,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -813,7 +813,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 185,
+   "lines": 66,
    "sourceLines": 49
   },
   {
@@ -1163,8 +1163,8 @@
    "surface": "other types",
    "params": 21,
    "dollarParams": 0,
-   "locals": 104,
-   "dollarLocals": 50,
+   "locals": 78,
+   "dollarLocals": 37,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1174,7 +1174,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 294,
+   "lines": 242,
    "sourceLines": 197
   },
   {
@@ -1182,8 +1182,8 @@
    "surface": "not a function",
    "params": 46,
    "dollarParams": 0,
-   "locals": 242,
-   "dollarLocals": 136,
+   "locals": 200,
+   "dollarLocals": 111,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1193,7 +1193,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 1271,
+   "lines": 1183,
    "sourceLines": 226
   },
   {
@@ -1714,8 +1714,8 @@
    "surface": "any or unknown",
    "params": 7,
    "dollarParams": 0,
-   "locals": 51,
-   "dollarLocals": 28,
+   "locals": 25,
+   "dollarLocals": 14,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1725,7 +1725,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 140,
+   "lines": 88,
    "sourceLines": 56
   },
   {
@@ -1790,8 +1790,8 @@
    "surface": "other types",
    "params": 46,
    "dollarParams": 0,
-   "locals": 527,
-   "dollarLocals": 380,
+   "locals": 495,
+   "dollarLocals": 360,
    "emptyBlocks": 0,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -1801,7 +1801,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1308,
+   "lines": 1242,
    "sourceLines": 423
   },
   {

@@ -1319,6 +1319,21 @@ was added or dropped.
 Of the 1,215 `$` consts left, 851 are read once: their move changed the graph, their read is in
 an arm or a loop, or they hold a function.
 
+**An array destructuring, written as itself (12-24).** The lifter reads `const [a, b] = E;` as the
+iteration protocol, about 25 lines for each element (@suchipi/femver's `parse` was 85 lines from
+12). It is written back as `const [a, b] = E;` (with holes, `[, a, b]`, and a rest element where
+the protocol's loop fills one) where the function and the whole file, lifted again, give the same
+graph. Under `--strict`, a pattern a name of which the checker cannot type is written
+`const [a, b]: any = …` (before, the whole file fell back to its text before inlining). 9
+destructurings in 7 roots are written so (slugify's destructured parameters `([a], [b])` too); magic-bytes.js's `merge`, whose rest the lift reads
+apart, and two with a default (pretty-ms) stay the protocol. 7 locks move, re-recorded; each of
+those files lifts whole to the same graph. No root was added or dropped.
+
+| Bar | Literals | Destructuring | Bar |
+|---|---:|---:|---:|
+| `$` locals (of all locals) | 2,027 of 3,293 | 1,876 of 3,022 | 0 |
+| Size: emitted lines, median ratio | 9,440, 1.80 | 8,887, 1.57 | 1.5 |
+
 **A literal read once, written where it is read (12-24).** The single-use moves (cneckar/yakcc#2574)
 skipped a value of literals alone (`const $v35 = -1;`, a regular expression), a rule copied from
 the rounds that write without lifting. The moves check each one by lift, which refuses a literal

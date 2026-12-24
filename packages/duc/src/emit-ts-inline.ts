@@ -548,7 +548,13 @@ export function inlineSingleUse(code: string): string {
       ),
     ),
   );
-  return rounds(negatedBranches(project, liftedMoves(project, rounds(rounds(once), true))), true);
+  return rounds(
+    negatedBranches(
+      project,
+      liftedMoves(project, rounds(destructurings(project, rounds(rounds(once), true)), true)),
+    ),
+    true,
+  );
 }
 
 /** The function (or the file) a node is in, and whether an arrow is the nearest one. */
@@ -1548,6 +1554,261 @@ function negatedBranches(project: Project, code: string): string {
   }
   const kept = keptByLift(code, file, byFn, new Set(), undoNegatedBranches, 1);
   return edited(code, 0, kept);
+}
+
+/**
+ * An array destructuring, `const [a, b] = E;`, which the lifter reads as the iteration protocol
+ * (`const it = E[Symbol.iterator](); const next = it.next; …` for each element, then `it.return`
+ * where the iterator is not done), written as itself (#2348). The span runs from the iterator's
+ * `const` to the `if` that calls its `return`, in one block; the elements are, in order, what at
+ * its top level is read after it, each in the place of the step (the `if` that calls `next`) that
+ * assigns it, a step that assigns none a hole: a `const` that copies one of its `let`s, or the `let` itself
+ * (bound by `let` where it is written after), then a rest element, the array made just before the
+ * iterator that the protocol's loop pushes to. A `let` with no value, or a `const` of no call,
+ * that only the span reads goes with it. The rewrite is kept where
+ * the lift keeps the graph (`keptByLift`), so a span that is not exactly a destructuring (a hole, a
+ * default, a rest, an element bound by `let`) stays as it is.
+ */
+/** Whether an identifier is written there: an assignment's target, or `++` or `--` on it. */
+function written(n: Node): boolean {
+  const p = n.getParent();
+  if (Node.isBinaryExpression(p) && p.getLeft() === n) {
+    const op = p.getOperatorToken().getKind();
+    return op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment;
+  }
+  if (Node.isPrefixUnaryExpression(p) || Node.isPostfixUnaryExpression(p)) {
+    const op = p.getOperatorToken();
+    return op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken;
+  }
+  return false;
+}
+
+function destructurings(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const st of file.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
+    if (st.getDeclarationKind() !== "const") continue;
+    const decls = st.getDeclarations();
+    if (decls.length !== 1) continue;
+    const it = (decls[0] as import("ts-morph").VariableDeclaration).getNameNode();
+    const init = (decls[0] as import("ts-morph").VariableDeclaration).getInitializer();
+    if (!Node.isIdentifier(it) || init === undefined || !Node.isCallExpression(init)) continue;
+    if (init.getArguments().length !== 0) continue;
+    const callee = init.getExpression();
+    if (!Node.isElementAccessExpression(callee)) continue;
+    // `Symbol.iterator`, or a name bound to it that the rounds have not yet written in.
+    const key = callee.getArgumentExpression();
+    const iterator = (k: Node | undefined): boolean =>
+      k?.getText() === "Symbol.iterator" ||
+      (k !== undefined &&
+        Node.isIdentifier(k) &&
+        declarationsNamed(enclosingFunction(k), k.getText()).some(
+          (z) =>
+            Node.isVariableDeclaration(z) && z.getInitializer()?.getText() === "Symbol.iterator",
+        ));
+    if (!iterator(key)) continue;
+    const block = st.getParent();
+    if (!Node.isBlock(block)) continue;
+    const list = block.getStatements();
+    const i = list.indexOf(st as never);
+    const j = list.findIndex(
+      (x, k) =>
+        k > i &&
+        Node.isIfStatement(x) &&
+        identifiersNamed(x, it.getText()).some((n) => {
+          const p = n.getParent();
+          return Node.isPropertyAccessExpression(p) && p.getName() === "return";
+        }),
+    );
+    if (j < 0) continue;
+    // A rest element: an array made before the iterator that the protocol's loop pushes to, past
+    // `const`s of no call that only the protocol reads (`Symbol.iterator`, `!false`).
+    const readOnlyBefore = (x: Node | undefined): boolean =>
+      x !== undefined &&
+      Node.isVariableStatement(x) &&
+      x.getDeclarationKind() === "const" &&
+      x.getDeclarations().every((d) => {
+        const n = d.getNameNode();
+        const v = d.getInitializer();
+        return (
+          Node.isIdentifier(n) &&
+          v !== undefined &&
+          !Node.isCallExpression(v) &&
+          !Node.isNewExpression(v) &&
+          v.getFirstDescendant((c) => Node.isCallExpression(c) || Node.isNewExpression(c)) ===
+            undefined &&
+          identifiersNamed(block, n.getText()).every(
+            (r) => r === n || r.getEnd() <= (list[j] as Node).getEnd(),
+          )
+        );
+      });
+    let skip = 0;
+    while (skip < 3 && readOnlyBefore(list[i - 1 - skip])) skip++;
+    const prev = list[i - 1 - skip];
+    const rest =
+      prev !== undefined &&
+      Node.isVariableStatement(prev) &&
+      prev.getDeclarations().length === 1 &&
+      prev.getDeclarations()[0]?.getInitializer()?.getText() === "[]"
+        ? prev.getDeclarations()[0]?.getName()
+        : undefined;
+    const pushed =
+      rest !== undefined &&
+      list.slice(i - skip, j).some((x) => x.getText().includes(`${rest}.push(`));
+    const first = pushed ? (prev as Node) : st;
+    const span = list.slice(i, j + 1);
+    const after = (n: Node) => n.getStart() > (list[j] as Node).getEnd();
+    const lets = new Set<string>();
+    const elements: string[] = [];
+    // An element's `const` and the `let` it copies.
+    const copied = new Map<string, string>();
+    const later: import("ts-morph").VariableStatement[] = [];
+    const ahead: import("ts-morph").VariableStatement[] = [];
+    let bound = "const";
+    let other = false;
+    // A `const` of the span read after it, of a value that is not a copy of one of its `let`s, is
+    // written after the destructuring (the lifter may set it before the iterator's `return`): what
+    // it reads counts as read after.
+    const spanLets = new Set(
+      span.flatMap((x) =>
+        Node.isVariableStatement(x) && x.getDeclarationKind() === "let"
+          ? x.getDeclarations().map((d) => d.getName())
+          : [],
+      ),
+    );
+    for (const x of span) {
+      if (!Node.isVariableStatement(x) || x.getDeclarationKind() !== "const") continue;
+      const ds = x.getDeclarations();
+      const d = ds[0];
+      const name = d?.getNameNode();
+      const v = d?.getInitializer();
+      if (ds.length !== 1 || name === undefined || !Node.isIdentifier(name) || v === undefined)
+        continue;
+      if (!identifiersNamed(block, name.getText()).some(after)) continue;
+      if (Node.isIdentifier(v) && spanLets.has(v.getText())) continue;
+      later.push(x);
+    }
+    const inLater = (n: Node) =>
+      later.some((x) => x.getStart() <= n.getStart() && n.getEnd() <= x.getEnd());
+    for (const x of span) {
+      if (!Node.isVariableStatement(x) || later.includes(x)) continue;
+      for (const d of x.getDeclarations()) {
+        const name = d.getNameNode();
+        if (!Node.isIdentifier(name)) {
+          other = true;
+          continue;
+        }
+        const readAfter = identifiersNamed(block, name.getText()).some(
+          (n) => after(n) || inLater(n),
+        );
+        const v = d.getInitializer();
+        if (x.getDeclarationKind() === "let") {
+          lets.add(name.getText());
+          // The lifter's `undefined`, a `let` with no value nothing writes, read after too: it
+          // stays, ahead of the destructuring.
+          if (
+            readAfter &&
+            d.getInitializer() === undefined &&
+            x.getDeclarations().length === 1 &&
+            !identifiersNamed(block, name.getText()).some(written)
+          ) {
+            ahead.push(x);
+            continue;
+          }
+          if (readAfter) {
+            elements.push(name.getText());
+            if (identifiersNamed(block, name.getText()).some((n) => after(n) && written(n)))
+              bound = "let";
+          }
+        } else if (readAfter) {
+          if (v !== undefined && Node.isIdentifier(v) && lets.has(v.getText())) {
+            elements.push(name.getText());
+            copied.set(name.getText(), v.getText());
+          } else other = true;
+        }
+      }
+    }
+    // What a later `const` reads of what the span declares must be an element.
+    const declared = new Set(
+      span.flatMap((x) =>
+        Node.isVariableStatement(x) ? x.getDeclarations().map((d) => d.getName()) : [],
+      ),
+    );
+    const bindings = new Set(elements);
+    for (const x of later) {
+      const reads = x.getDescendantsOfKind(ts.SyntaxKind.Identifier).map((n) => n.getText());
+      if (
+        reads.some(
+          (r) => declared.has(r) && !bindings.has(r) && r !== x.getDeclarations()[0]?.getName(),
+        )
+      )
+        other = true;
+    }
+    if (other || elements.length === 0) continue;
+    // Each element in the place of the step that assigns it: a step is an `if` of the span that
+    // calls the iterator's `next`; a step that binds nothing is a hole (`const [, b] = E;`).
+    const steps = span.filter(
+      (x) =>
+        Node.isIfStatement(x) && x !== list[j] && x.getText().includes(`.call(${it.getText()})`),
+    );
+    const places = elements.map((e) => {
+      const assigned = copied.get(e) ?? e;
+      return steps.findIndex((x) => identifiersNamed(x, assigned).some(written));
+    });
+    if (places.some((k) => k < 0) || new Set(places).size !== places.length) continue;
+    const pattern: string[] = steps.map(() => "");
+    places.forEach((k, n) => {
+      pattern[k] = elements[n] as string;
+    });
+    // A trailing hole is written with a comma after it (`[a, ,]` takes two).
+    if (pattern[pattern.length - 1] === "") pattern.push("");
+    if (pushed) pattern.push(`...${rest}`);
+    const fn = enclosingFunction(st);
+    if (functionAtom(fn, "") === undefined) continue;
+    // A `let` with no value (the lifter's `undefined`), or a `const` of no call, that only the
+    // span reads goes with it.
+    const inSpan = (n: Node) =>
+      n.getStart() >= first.getStart() && n.getEnd() <= (list[j] as Node).getEnd();
+    const unset = fn
+      .getDescendantsOfKind(ts.SyntaxKind.VariableStatement)
+      .filter((v) => {
+        if (inSpan(v)) return false;
+        const ds = v.getDeclarations();
+        if (ds.length !== 1) return false;
+        const d = ds[0] as import("ts-morph").VariableDeclaration;
+        const value = d.getInitializer();
+        if (v.getDeclarationKind() === "let" ? value !== undefined : value === undefined)
+          return false;
+        const call = (x: Node) => Node.isCallExpression(x) || Node.isNewExpression(x);
+        if (value !== undefined && (call(value) || value.getFirstDescendant(call))) return false;
+        const n = d.getNameNode();
+        if (!Node.isIdentifier(n) || enclosingFunction(v) !== fn) return false;
+        const refs = identifiersNamed(fn, n.getText()).filter((r) => r !== n);
+        return refs.length > 0 && refs.every(inSpan);
+      })
+      .map((v) => removal(code, v));
+    const item: Checked = {
+      key: String(st.getStart()),
+      edits: [
+        ...unset,
+        {
+          pos: first.getStart(),
+          end: (list[j] as Node).getEnd(),
+          text: [
+            ...ahead.map((x) => x.getText()),
+            `${bound} [${pattern.join(", ")}] = ${callee.getExpression().getText()};`,
+            ...later.map((x) => x.getText()),
+          ].join(`\n${code.slice(code.lastIndexOf("\n", st.getStart() - 1) + 1, st.getStart())}`),
+        },
+      ],
+    };
+    byFn.set(fn, [...(byFn.get(fn) ?? []), item]);
+  }
+  const kept = keptByLift(code, file, byFn, new Set(), ITSELF, 0);
+  if (kept.length === 0) return code;
+  // Two in a function may each hold what the other's lift needs: what was refused is tried again
+  // on the text with what was kept.
+  return destructurings(project, edited(code, 0, kept));
 }
 
 /** The edit that removes a statement, with its line where the line holds nothing else. */

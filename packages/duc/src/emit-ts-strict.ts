@@ -160,6 +160,17 @@ function untypedDeclaration(node: Node): Node | undefined {
     return untyped(parent) ? parent : undefined;
   if (!Node.isIdentifier(root)) return undefined;
   for (const decl of root.getSymbol()?.getDeclarations() ?? []) {
+    // A name an array pattern binds (`const [a, b] = xs;`, #2348): the pattern's declaration,
+    // written `const [a, b]: any = xs;`.
+    if (Node.isBindingElement(decl) && decl.getSourceFile() === root.getSourceFile()) {
+      const whole = decl.getParent()?.getParent();
+      if (
+        Node.isArrayBindingPattern(decl.getParent()) &&
+        Node.isVariableDeclaration(whole) &&
+        untyped(whole)
+      )
+        return whole;
+    }
     if (
       (Node.isParameterDeclaration(decl) || Node.isVariableDeclaration(decl)) &&
       Node.isIdentifier(decl.getNameNode()) &&
