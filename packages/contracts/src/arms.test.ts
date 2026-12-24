@@ -59,7 +59,6 @@ describe("experiment arms (#2034)", () => {
       checkClaims: true,
       noMarker: false,
       holdOnce: false,
-      needEvidence: false,
       noRoute: false,
       showOutputs: false,
       ownCardsFree: false,
@@ -78,7 +77,6 @@ describe("experiment arms (#2034)", () => {
       checkClaims: false,
       noMarker: true,
       holdOnce: false,
-      needEvidence: false,
       noRoute: false,
       showOutputs: false,
       ownCardsFree: false,
@@ -96,7 +94,6 @@ describe("experiment arms (#2034)", () => {
       checkClaims: false,
       noMarker: false,
       holdOnce: true,
-      needEvidence: false,
       noRoute: false,
       showOutputs: false,
       ownCardsFree: false,
@@ -106,21 +103,11 @@ describe("experiment arms (#2034)", () => {
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
 
-  it("evidence sets only needEvidence, and is not offered (#2346 item 4)", () => {
-    const d = dir();
-    expect(projectArm(d, { YAKCC_ARM: "evidence" }).settings).toEqual({
-      asks: false,
-      checkClaims: false,
-      noMarker: false,
-      holdOnce: false,
-      needEvidence: true,
-      noRoute: false,
-      showOutputs: false,
-      ownCardsFree: false,
-      anyLookupLooks: false,
-      packFirst: false,
-    });
-    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("evidence");
+  it("evidence is retired: the name now gives the default settings and is reported unknown (#1667 12-24)", () => {
+    const p = projectArm(dir(), { YAKCC_ARM: "evidence" });
+    expect(p.arm).toBe("default");
+    expect(p.unknown).toBe("evidence");
+    expect(p.settings).toEqual(projectArm(dir(), {}).settings);
   });
 
   it("no-route sets only noRoute, and is not offered (#2347)", () => {
@@ -130,7 +117,6 @@ describe("experiment arms (#2034)", () => {
       checkClaims: false,
       noMarker: false,
       holdOnce: false,
-      needEvidence: false,
       noRoute: true,
       showOutputs: false,
       ownCardsFree: false,
@@ -158,7 +144,6 @@ describe("experiment arms (#2034)", () => {
       checkClaims: false,
       noMarker: true,
       holdOnce: true,
-      needEvidence: false,
       noRoute: false,
       showOutputs: false,
       ownCardsFree: true,

@@ -44,14 +44,6 @@ export const ARM_SETTINGS = {
    */
   holdOnce: false as boolean,
   /**
-   * A reuse decision on yes/no results needs evidence (#2346 item 4, steward 12-23 10:05): when every
-   * expected result is a boolean, null, 0, ±1 or an empty string, the lookup decides reuse only on
-   * at least `EVIDENCE_MIN_EXAMPLES` examples with both outcomes present; otherwise it says it cannot
-   * tell yet and asks for more. Two such results match a wrong module by chance one time in four
-   * (excalidraw 12920: a CSV formula escaper decided for a long-press rule).
-   */
-  needEvidence: false as boolean,
-  /**
    * No size route (#2347, owner 12-22 23:50): `yakcc_lookup`'s description drops "more than about 15
    * lines" and "not for code you can write correctly in 15 lines", so a session may look up at any
    * size. The rules' half of the arm is a rules file (bench/B16-frontier-parity/arms/
@@ -92,7 +84,9 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "check-claims": { checkClaims: true },
   "no-marker": { noMarker: true },
   "hold-once": { holdOnce: true },
-  evidence: { needEvidence: true },
+  // `evidence` (needEvidence: a yes/no reuse needs four examples with both outcomes) was retired on
+  // 12-24: B16 phase 14 −0.033 against control, sessions fetched less and lost correct answers
+  // (steward 07:10, #1667). Its rows are kept; the name is not given to anything else.
   "no-route": { noRoute: true },
   "show-outputs": { showOutputs: true },
   /** The four gate changes tested as one (steward 12-23 14:40): ship together if it passes. */
