@@ -1297,8 +1297,18 @@ export interface ModuleToolDeps {
     http?: HttpClient,
   ): Promise<Loaded | null>;
   /**
-   * The module's root as one self-contained script from its stored files (bundleStored), or null
-   * when none are stored (#1822).
+   * What a fetch of `entry` writes, only if it is at hand without emitting (fetchedIfReady): for a
+   * lookup's card sizes. Without it, the cards use loadBundle.
+   */
+  bundleIfReady?(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): string | null;
+  /**
+   * The module's root as one self-contained script: for a root the project's registry holds, what
+   * `yakcc emit --target ts --strict` writes; otherwise from its stored files (bundleStored), or
+   * null when none are stored (#1822).
    */
   loadBundle?(
     entry: {
@@ -1805,6 +1815,9 @@ function emitterTag(): string {
   ].join("|");
 }
 
+/** The registry emittedRoot last read (fetchedIfReady's default). */
+let lastRegistryPath: string | undefined;
+
 /** Each root's key (emittedRoot) by registry and root, for the server's life. */
 const keyById = new Map<string, string>();
 
@@ -1928,20 +1941,22 @@ export async function saveEmittedRoots(): Promise<boolean> {
 export async function emittedRoot(
   entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
   registryPath?: string,
+  readable = false,
 ): Promise<string | null> {
   if (indexFromServer && registryPath === undefined) return null;
   try {
     const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
     const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
-    const { emitClosure } = await import("@yakcc/duc");
+    const { emitClosure, readableTypeScript } = await import("@yakcc/duc");
     const path = registryPath ?? projectRegistryPath();
+    lastRegistryPath = path;
     await readEmittedDisk(path);
     // A root whose key this server already worked out: its code without opening the registry or
     // collecting its closure again (#2347: under load on a 4-core machine those left a warm
     // server's first lookup over its budget). For the server's life, as its index is: a shave is
     // seen by the next server, whose keys are worked out from the closures again.
     const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
-    const memo = `${path}\0${id}`;
+    const memo = `${path}\0${id}${readable ? "\0readable" : ""}`;
     const known = keyById.get(memo);
     const knownHit = known === undefined ? undefined : emittedCache.get(known);
     if (knownHit !== undefined) return knownHit;
@@ -1954,6 +1969,7 @@ export async function emittedRoot(
       // The closure is what the emission reads, so its text keys the result: a re-shaved root or
       // callee is a different closure, emitted afresh.
       const key = createHash("sha256")
+        .update(readable ? "readable strict\0" : "")
         .update(entry.name)
         .update("\0")
         .update(JSON.stringify(closure))
@@ -1962,7 +1978,12 @@ export async function emittedRoot(
       keyById.set(memo, key);
       const hit = emittedCache.get(key);
       if (hit !== undefined) return hit;
-      const [file] = emitClosure(closure, "ts", { name: entry.name });
+      // What a fetch writes is what `yakcc emit --target ts --strict` writes (readableTypeScript,
+      // the steward 12-25 19:45 on #1667); the candidates the lookup runs keep the raw lowering,
+      // the same graph and behaviour at a tenth of the cost, since nothing shows their text.
+      const [file] = readable
+        ? readableTypeScript(closure, { name: entry.name, strict: true })
+        : emitClosure(closure, "ts", { name: entry.name });
       const out =
         file === undefined
           ? null
@@ -1980,6 +2001,23 @@ export async function emittedRoot(
   } catch {
     return null;
   }
+}
+
+/**
+ * What a fetch of `entry` writes, if this server already has it (emittedRoot, readable): no
+ * registry is opened and nothing is emitted, so a lookup's cards can count its lines within the
+ * lookup's budget. Null when it has not been fetched or emitted here.
+ */
+export function fetchedIfReady(
+  entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
+  registryPath?: string,
+): string | null {
+  if (indexFromServer && registryPath === undefined) return null;
+  const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+  const path = registryPath ?? lastRegistryPath;
+  if (path === undefined) return null;
+  const key = keyById.get(`${path}\0${id}\0readable`);
+  return key === undefined ? null : (emittedCache.get(key) ?? null);
 }
 
 export const defaultModuleDeps: ModuleToolDeps = {
@@ -2058,6 +2096,10 @@ export const defaultModuleDeps: ModuleToolDeps = {
     recordFetch(projectRoot, entry);
   },
   async loadBundle(entry, http, lang) {
+    // A root the project's registry holds is written as `yakcc emit --target ts --strict` writes it
+    // (the steward 12-25 19:45 on #1667): one function makes both texts.
+    const fetched = await emittedRoot(entry, undefined, true);
+    if (fetched !== null) return lang === "js" ? stripTypes(fetched) : fetched;
     const index = await behaviorFor(entry.pkg, http);
     const { bundleStored } = await import("../behavior.js");
     const stored =
@@ -2074,6 +2116,9 @@ export const defaultModuleDeps: ModuleToolDeps = {
           )
         : null);
     return code === null ? null : lang === "js" ? stripTypes(code) : code;
+  },
+  bundleIfReady(entry) {
+    return fetchedIfReady(entry);
   },
   async embed(t) {
     cachedEmbedder ??= import("@yakcc/contracts").then((c) => c.createLocalEmbeddingProvider());
@@ -2856,7 +2901,10 @@ export function makeFindModulesTool(
           // writes into a TypeScript file; a candidate that ran was emitted, so it is cached.
           const writes = new Map<string, number>();
           for (const h of shownHits) {
-            const bundle = await deps.loadBundle?.(h.entry, http, "ts").catch(() => null);
+            const bundle =
+              deps.bundleIfReady !== undefined
+                ? deps.bundleIfReady(h.entry)
+                : await deps.loadBundle?.(h.entry, http, "ts").catch(() => null);
             if (typeof bundle === "string") writes.set(h.entry.id, bundle.split("\n").length);
           }
           return text({

@@ -1090,6 +1090,14 @@ pinned seed, over the pack it holds (`seeded.json`). It takes the source lines f
 `readable.json`, since the gate has no tarballs. It is
 `fail` until every bar holds.
 
+**What a fetch writes is what these bars measure (the steward, #1667 12-25 19:45).** Until 12-25,
+`yakcc_get_module` wrote the raw lowering (one temporary per call), not what `yakcc emit` writes.
+Over the 200 at the pin, 1 root of 200 was the same in both. The fetches came to 59,062 code
+lines with 39,660 `$v` temporaries; the emits came to 32,432 lines with 11,456. The median root
+was 98 lines fetched against 44.5 emitted, and 199 roots were longer fetched. Both now call one
+function (`readableTypeScript` in `@yakcc/duc`), and the gate's `fetch-is-emit` step compares
+them byte for byte for `rfc6902`'s `escapeToken` and `bytes`' `format`.
+
 **The 105, first measured (main at fd1d0f4b, the seed pinned at 6b9eaa4b): every bar is missed.**
 
 | Bar | Measured | Bar |

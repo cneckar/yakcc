@@ -33,18 +33,10 @@ import {
 import {
   EMIT_TARGETS,
   type EmitTarget,
-  type StoredFunction,
-  StrictTypeScriptError,
   closureReaches,
   emitClosure,
-  inlineSingleUse,
-  keepStatements,
-  liftBack,
-  statementsLiftBack,
+  readableText,
   storedFunctions,
-  strictTypeScript,
-  tryReturns,
-  undoDrift,
 } from "@yakcc/duc";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
@@ -156,37 +148,23 @@ export async function emit(
       ...(nativeTarget !== undefined ? { nativeTarget } : {}),
       ...(emitMode === "obj" ? { emit: "obj" as const } : {}),
     });
-    // TypeScript is written with each single-use value where it is used (inlineSingleUse, #2348),
-    // and with `--strict` checked before anything is written: a refusal leaves no file behind. Where
-    // the checker cannot type an inlined expression it could type as a named value, the named text
-    // is the one written. The text is checked against the stored graphs at the end (#2348, the
-    // steward 12-25 07:40):
-    // - a try statement's blocks return as they did where it was lifted from (tryReturns);
-    // - a function whose readable rewrites drifted from its stored graph is written as the emitter
-    //   wrote it (undoDrift);
-    // - where the module's statements drifted, they are written as the emitter wrote them, its
-    //   functions kept readable (keepStatements).
-    const readable = (text: string, path: string, stored: StoredFunction[]): string => {
-      const raw = tryReturns(text, stored);
-      const drifted = undoDrift(tryReturns(inlineSingleUse(text), stored), raw, stored).text;
-      const inlined = keepStatements(drifted, raw, stored);
-      let final = inlined;
-      if (strict)
-        try {
-          final = strictTypeScript(inlined, path);
-        } catch (e) {
-          if (!(e instanceof StrictTypeScriptError)) throw e;
-          final = strictTypeScript(raw, path);
-        }
-      liftBack(final, stored);
-      statementsLiftBack(final, raw, stored);
-      return final;
-    };
+    // TypeScript is written as a user receives it (readableText, #2348): the same function writes
+    // what `yakcc_get_module` puts in a file, so a fetch writes the bytes emit writes. With `--strict`
+    // it is checked before anything is written, and the text must lift back to the stored graphs:
+    // a refusal leaves no file behind.
     const checked =
       target === "ts"
         ? files.map((f) =>
             f.path.endsWith(".ts") && typeof f.contents === "string"
-              ? { ...f, contents: readable(f.contents, f.path, storedFunctions(f.from ?? closure)) }
+              ? {
+                  ...f,
+                  contents: readableText(
+                    f.contents,
+                    f.path,
+                    storedFunctions(f.from ?? closure),
+                    strict,
+                  ),
+                }
               : f,
           )
         : files;
