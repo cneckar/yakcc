@@ -30,6 +30,29 @@ describe("the server's warm-up lookup (#2347)", () => {
   });
 
   it("never rejects, whatever the lookup does", async () => {
-    await expect(warmUp([tool("yakcc_lookup", [], true)], http, {})).resolves.toBeUndefined();
+    const after = async () => {
+      throw new Error("no registry");
+    };
+    await expect(
+      warmUp([tool("yakcc_lookup", [], true)], http, {}, after),
+    ).resolves.toBeUndefined();
+  });
+
+  it("then emits every root once, after the lookup, whether or not it succeeded", async () => {
+    for (const fail of [false, true]) {
+      const order: string[] = [];
+      const lookup = {
+        name: "yakcc_lookup",
+        handler: async () => {
+          order.push("lookup");
+          if (fail) throw new Error("cold load failed");
+          return [];
+        },
+      };
+      await warmUp([lookup], http, {}, async () => {
+        order.push("emit");
+      });
+      expect(order).toEqual(["lookup", "emit"]);
+    }
   });
 });
