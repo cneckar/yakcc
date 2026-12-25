@@ -830,6 +830,12 @@ function emitFunction(
   const joinInto = new Set<ValueId>();
   /** Loops' values after the loop that are their carry's variable. */
   const carriedOut = new Set<ValueId>();
+  /**
+   * A value of a variable written as its own statement, whose `const X =` is the variable's: `let`
+   * where it starts a variable a join is written onto, nothing (`X = …`) where it reassigns a
+   * parameter (#2348).
+   */
+  const declaredAs = new Map<ValueId, "let" | "">();
 
   const nameOf = (v: ValueId): string => {
     const selected = defaults.get(v);
@@ -1109,6 +1115,13 @@ function emitFunction(
         const name = repeated.get(`$${prefix}${v}`);
         if (name !== undefined) groups.set(name, [...(groups.get(name) ?? []), v]);
       }
+    // A parameter the contract names (`sourceNames`) is the variable its name's values reassign.
+    for (const n of g.nodes) {
+      const v = n.outputs[0] as ValueId;
+      const name = n.kind === "param-source" ? sourceNames.get(v) : undefined;
+      if (name !== undefined && groups.has(name))
+        groups.set(name, [v, ...(groups.get(name) ?? [])]);
+    }
     const joinAt = new Map<ValueId, { node: DucNode; branch: DucBranch }>();
     for (const b of branches) {
       if (expressionBranches.has(b.id) || lazyBranches.has(b.id)) continue;
@@ -1122,7 +1135,67 @@ function emitFunction(
       (consumers.get(v) ?? []).some(
         (u) => u.closure !== undefined || (u.label ?? "").startsWith("class:"),
       );
-    for (const [name, members] of groups) {
+    for (const [name, all] of groups) {
+      // A parameter, and the values that reassign it where nothing reads the one before after
+      // them: one variable, the parameter, assigned in turn (`options = { a: 1, ...options };`).
+      // Only where each is made at the function's top level, by a statement of its own, nothing
+      // but its own expression reads the one it replaces, and no function or class captures any.
+      const param = all.find((v) => producer.get(v)?.kind === "param-source");
+      // A parameter with a default is not one of the variable's (the default is its own).
+      const members = all.filter((v) => v !== param);
+      if (members.length === 0) continue;
+      // A parameter with a default keeps its name, written with its default; the name's other
+      // values keep the emitter's names.
+      if (param !== undefined && (defaults.has(param) || defaultOf.has(param))) {
+        variables.set(param, name);
+        continue;
+      }
+      if (param !== undefined) {
+        const chain: ValueId[] = [];
+        let at = param;
+        for (;;) {
+          const readers = consumers.get(at) ?? [];
+          const next = all.find((v) => {
+            const p = producer.get(v);
+            if (v === at || p === undefined || p.kind === "param-source" || inline.has(p.id))
+              return false;
+            if (p.region !== undefined || p.closure !== undefined) return false;
+            // The nodes written in its expression, its own included.
+            const within = new Set<string>();
+            const visit = (n: DucNode): void => {
+              within.add(n.id);
+              for (const i of n.inputs) {
+                const q = producer.get(i);
+                if (q !== undefined && inline.has(q.id) && !within.has(q.id)) visit(q);
+              }
+            };
+            visit(p);
+            return readers.length > 0 && readers.every((u) => within.has(u.id));
+          });
+          if (
+            next === undefined ||
+            g.obs.includes(at) ||
+            branches.some((b) => b.cond === at) ||
+            captured(at)
+          )
+            break;
+          chain.push(next);
+          at = next;
+        }
+        if (chain.length > 0 && !captured(at)) {
+          variables.set(param, name);
+          for (const v of chain) {
+            variables.set(v, name);
+            declaredAs.set(v, "");
+          }
+          // The rest of the name's values, if any, keep the emitter's names: a `let` of the
+          // parameter's name would declare it again.
+          continue;
+        }
+        // Not one variable: the parameter keeps the name, the others the emitter's.
+        variables.set(param, name);
+        continue;
+      }
       const of = new Set(members);
       const parent = new Map(members.map((v) => [v, v]));
       const find = (v: ValueId): ValueId => {
@@ -1217,8 +1290,28 @@ function emitFunction(
       // One variable: every value of the name in it, made by one `let` (one carry, or one join
       // that opens it).
       const root = find(members[0] as ValueId);
+      // A start a join is written onto that is a value of its own statement (a select, a literal):
+      // its `const` is the variable's `let`.
+      const starts = members.filter((v) => {
+        if (carryAt.has(v) || joinAt.has(v) || taken.has(v)) return false;
+        const p = producer.get(v);
+        return (
+          p !== undefined &&
+          !inline.has(p.id) &&
+          (p.kind === "sel" || p.kind === "literal-source" || p.kind === "op") &&
+          p.closure === undefined &&
+          (p.label ?? "") !== "Uninitialized" &&
+          [...onto].some((j) => find(j) === find(v))
+        );
+      });
       const lets = members.filter((v) => carryAt.has(v) || opens.has(v));
-      if (!ok || lets.length !== 1 || members.some((v) => find(v) !== root)) continue;
+      if (!ok || lets.length + starts.length !== 1 || members.some((v) => find(v) !== root)) {
+        // Not one variable: the first value keeps the name and the rest take the emitter's, as
+        // where the source gives a name once, so a name that repeats never reads worse (#2348).
+        variables.set(members[0] as ValueId, name);
+        continue;
+      }
+      for (const v of starts) declaredAs.set(v, "let");
       for (const v of members) if (!taken.has(v)) variables.set(v, name);
       for (const v of onto) joinOnto.add(v);
       for (const v of opens) joinOpens.add(v);
@@ -1563,8 +1656,24 @@ function emitFunction(
     ];
   };
 
-  /** The statements of one node. */
+  /**
+   * The statements of one node, the declaration of a value `declaredAs` names written as its
+   * variable's (#2348).
+   */
   const statementsOf = (node: DucNode): string[] => {
+    const lines = nodeStatements(node);
+    const out = node.outputs[0] as ValueId | undefined;
+    const as = out === undefined ? undefined : declaredAs.get(out);
+    if (as === undefined) return lines;
+    const head = `const ${nameOf(out as ValueId)} = `;
+    const at = lines.findIndex((l) => l.startsWith(head));
+    if (at < 0) throw new EmitError(`the value ${out} is not written as a declaration of its own`);
+    return lines.map((l, i) =>
+      i === at ? `${as === "" ? "" : `${as} `}${l.slice("const ".length)}` : l,
+    );
+  };
+  /** The statements of one node. */
+  const nodeStatements = (node: DucNode): string[] => {
     // A parameter's default, its test and its select are written in the parameter.
     if (defaultNodes.has(node.id)) return [];
     const out = node.outputs[0];
