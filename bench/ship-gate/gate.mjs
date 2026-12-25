@@ -326,6 +326,11 @@ async function mcpSession(entry, calls, cwd = project) {
     return await calls(request);
   } finally {
     child.kill();
+    // Wait for it to exit (#1667, steward 12-25 08:40): a server ended by SIGTERM sends the events
+    // still in flight before it exits, and a step that reads what was sent as soon as the kill is
+    // issued raced that send (funnel-events lost its global `fetch` event on a loaded runner).
+    // Bounded above the server's own exit flush (FUNNEL_EXIT_FLUSH_MS, 1 s).
+    await Promise.race([exited, failed, new Promise((res) => setTimeout(res, 5_000))]);
   }
 }
 

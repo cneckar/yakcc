@@ -52,6 +52,38 @@ export interface StartMcpServerOptions {
 /** The longest a tool call waits for its funnel event to be sent. */
 const FUNNEL_CALL_FLUSH_MS = 50;
 
+/** The longest a server ended by a signal waits for its last events to be sent before it exits. */
+export const FUNNEL_EXIT_FLUSH_MS = 1_000;
+
+/**
+ * What the server does when a signal ends it (#1667, steward 12-25 08:40): settle the fetches,
+ * wait up to `capMs` for the events still being sent, then exit. A client ends its server with
+ * SIGTERM right after the last answer (Claude Code at a session's end, the ship gate's
+ * `mcpSession`), and Node exits on SIGTERM at once: a call's event still in flight after its 50 ms
+ * wait was lost. The gate's `funnel-events` step lost its global `fetch` event that way on a loaded
+ * runner, once in five there with four busy cores. A flush with nothing in flight returns at once,
+ * so the exit is not delayed when there is nothing to send. A second signal does nothing more.
+ */
+export function exitAfterFlush(
+  funnel: { flush(capMs?: number): Promise<void> },
+  settle: () => void,
+  exit: (code: number) => void,
+  capMs: number = FUNNEL_EXIT_FLUSH_MS,
+): (signal: NodeJS.Signals) => Promise<void> {
+  let ending = false;
+  return async (signal) => {
+    if (ending) return;
+    ending = true;
+    settle();
+    try {
+      await funnel.flush(capMs);
+    } catch {
+      // Feedback never keeps the server from ending.
+    }
+    exit(signal === "SIGINT" ? 130 : 143);
+  };
+}
+
 /** The first content block's JSON, when it is JSON. */
 function parsed(content: readonly { type: string; text?: string }[] | undefined): unknown {
   // yakcc_lookup answers in text and carries its search's result, unserialized, for the funnel.
@@ -225,16 +257,21 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
   });
 
   const transport = new StdioServerTransport();
-  server.onclose = () => {
-    // What became of each module fetched into a file (#2031), for a client with no SessionEnd
-    // hook; whichever of the two comes first settles an entry, once.
+  // What became of each module fetched into a file (#2031), for a client with no SessionEnd hook;
+  // whichever of the two comes first settles an entry, once.
+  const settle = () => {
     try {
       for (const k of settleFetches(process.cwd())) funnel.record("kept", { ...k });
     } catch {
       // Feedback never fails the server.
     }
+  };
+  server.onclose = () => {
+    settle();
     void funnel.flush();
   };
+  const onSignal = exitAfterFlush(funnel, settle, (code) => process.exit(code));
+  for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, (s) => void onSignal(s));
   await server.connect(transport);
   process.stderr.write("[mcp-registry] ready\n");
   // A held-out session searches nothing, so it warms nothing.
