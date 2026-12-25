@@ -909,8 +909,9 @@ Ranks 1–8 (179 packages) gave 190 of them, rank 9's first four packages the ot
 failures were about 400 before emit-check named a build's root by the source file the shave
 cataloged (#2563, 12-24); they are 208 now. No two admitted roots share a graph or a contract.
 
-**The re-pin, on main at 6090b20d** (the final build: the lift-back refusal in `yakcc emit`, its
-counterexamples, and the shave's labelled-block change):
+**The re-pin, on main at f2268d34** (the final build: the lift-back refusal in `yakcc emit` and its
+counterexamples), then the locks checked again on main at 6090b20d, after the shave's
+labelled-block change (#2644):
 
 - **198 of the 201 are admitted again.** Their locks are re-recorded: 113 of them emit other bytes
   than on the build they were measured on, from the readability changes of 12-24 and 12-25.
@@ -925,6 +926,29 @@ counterexamples, and the shave's labelled-block change):
 - **One root pinned before is a miss: `lru.min/lib/index.js#createLRU`.** Its body does not check
   against its bundled declaration (TS2322: a method taking a callback returns `void` where the
   declaration says `undefined`), on the build it was measured on and on the final one.
+
+- **The lock check on 6090b20d** (`build-seed.mjs --check-locks`, the recipe the seed is built by)
+  moved 12 roots, no byte of the other 188: exactly the 12 typed from DefinitelyTyped
+  (`bytes`' three, `b2a`'s `btoau`, `uuid4`'s `valid`, `is-uuid`'s seven). The measuring rows shaved
+  them without their `@types` package beside them, and the recipe installs it, so their contracts
+  are now the declared ones (`btoau(input: string): string`, where the rows had `unknown`). Their
+  locks are re-recorded from the recipe.
+
+**Every one of the 200 has passed admission on the final build**, not on the day it was drawn: 198
+by the re-pin, 2 measured whole on it, and the lock check on main since changed only the 12
+contracts above.
+
+By category against the plan's four (#2345), and by topic:
+
+| Category | Roots | Topics |
+|---|---:|---|
+| Validation and formats | 84 | email 17, UUID 29, IP and CIDR 16, semver 8, cron 7, slugs 7 |
+| Reliability and collections | 52 | backoff 7, token bucket 0, topological sort 19, LRU 0, diff 14, deep merge 2, glob 3, path matching 7 |
+| Hashing and encoding | 33 | CRC32 3, FNV 6, xxHash 21, base64url 3, hex 0, constant-time compare 0, UTF-8 0 |
+| Parsers and serializers | 31 | CSV 2, INI 6, query strings 0, canonical JSON 0, cookies 7, durations 6, byte sizes 10 |
+
+Seven of the plan's 28 topics have none: token bucket, LRU (its one root is the miss above), hex,
+constant-time compare, UTF-8, query strings and canonical JSON.
 
 By rank, the 200: rank 1 25, rank 2 18, rank 3 33, rank 4 14, rank 5 12, rank 6 11, rank 7 23,
 rank 8 51, rank 9 13.

@@ -1665,13 +1665,13 @@
       "licence": "MIT",
       "integrity": "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==",
       "lock": {
-        "sha256": "88d5cbff686653898d6df6d9b649b69a08e62ac26a09c998be0dbb849306440e",
+        "sha256": "8e790cab6c16c12b91235ecc7f7acf037943c66abf5af465d283fbcb0ee356f1",
         "roots": [
           {
             "root": "bytes/index.js#bytes",
-            "specHash": "07c23ce4013aeb75de479cf8dea9b9ac9ad9af8c3cb5dacaf25a0f7d9ff2f0cf",
-            "graphRoot": "dc19b808a7c84a748f212ac2046f35f97759246ca63c547bbf58012d625eed55",
-            "contract": "bytes(value: unknown, options: unknown): unknown; effects none; level L0",
+            "specHash": "2c6ff6ad19205fa439ebb3ef283314dce5a1ee5d51fca31045b186557a59a1a9",
+            "graphRoot": "318dd3d1f4b68470e3417d754a874caa39f8f6ab8687f5d97d9a50cd13da2be0",
+            "contract": "bytes(value: number | string, options: ({ decimalPlaces?: number; fixedDecimals?: boolean; thousandsSeparator?: string; unit?: \"b\" | \"B\" | \"kb\" | \"kB\" | \"Kb\" | \"KB\" | \"mb\" | \"mB\" | \"Mb\" | \"MB\" | \"gb\" | \"gB\" | \"Gb\" | \"GB\" | \"tb\" | \"tB\" | \"Tb\" | \"TB\" | \"pb\" | \"pB\" | \"Pb\" | \"PB\"; unitSeparator?: string; })): string | null | number; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -1706,13 +1706,13 @@
       "licence": "MIT",
       "integrity": "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==",
       "lock": {
-        "sha256": "b1d2829700a051673213f5ad65ca7212c6b1cd8caf2ea3f07ba2ea7e830b52be",
+        "sha256": "9a4c3b27fb63edb823db5562a6078d0e2f2fa09be616afbe84f0a84d06d52ff1",
         "roots": [
           {
             "root": "bytes/index.js#format",
-            "specHash": "47ab3ae887c8ad75cc21b7e1b01d02b0dccd453f28067584ee404bfd0d749cca",
-            "graphRoot": "012fee9bdaf18266f7aec4ee7d8d74a8c04b2d8896cc572423fbeb9f4df4891a",
-            "contract": "format(value: unknown, options: unknown): unknown; effects none; level L0",
+            "specHash": "24d793f926b89288d4c4c53995f58540958df7468b42b5e0c43db31ed32b99e1",
+            "graphRoot": "ba53f194a6616e3a84675d65fc3cc122a1204484f348e7745d6bffb153f6c694",
+            "contract": "format(value: number, options: { decimalPlaces?: number; fixedDecimals?: boolean; thousandsSeparator?: string; unit?: \"b\" | \"B\" | \"kb\" | \"kB\" | \"Kb\" | \"KB\" | \"mb\" | \"mB\" | \"Mb\" | \"MB\" | \"gb\" | \"gB\" | \"Gb\" | \"GB\" | \"tb\" | \"tB\" | \"Tb\" | \"TB\" | \"pb\" | \"pB\" | \"Pb\" | \"PB\"; unitSeparator?: string; }): string | null; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -1743,13 +1743,13 @@
       "licence": "MIT",
       "integrity": "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==",
       "lock": {
-        "sha256": "9730d43246b11d261667fdaa6f8afcab3754b71ef7911ef1367eab046a416b54",
+        "sha256": "5a5d8e2e19ba363be175fb431c3e77688497a4e5ccffcbbec9c7178ca898d64e",
         "roots": [
           {
             "root": "bytes/index.js#parse",
-            "specHash": "d7782d12fa0bdea614384a7219bdb4b2b16b8c2523eab9da924845898ae8ec51",
-            "graphRoot": "7c8293b9a782ae286d0a60e6d22a81b5bdaed444ff9d00f071af3c730f9671ab",
-            "contract": "parse(val: unknown): unknown; effects none; level L0",
+            "specHash": "0ea5b4377e53b3b3e4193a3d012b3b23f1557747651a6d9f16b61194627075da",
+            "graphRoot": "94def97dd6f5471c83747aacbdb3354db32732ba0b66e54e8975f40d9738c743",
+            "contract": "parse(val: string | number): number | null; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -2295,13 +2295,13 @@
       "licence": "MIT",
       "integrity": "sha512-Ee7SUAyWeIx4ICRygOi7dVlGpHRxynsaLIZwOtHtGKls3LhLchTRk5KrI0O8ioWqy94ikkE8Z2Li3LWNd027/A==",
       "lock": {
-        "sha256": "db62a08cd6c3c9e386c395acd25f3290791ce0b3fdf1cb17520a4b5cc8570fb0",
+        "sha256": "ea245960a9ae9dccb907d6e94f89e35877fef9d1e62029605e939696dbde7237",
         "roots": [
           {
             "root": "b2a/lib/index.js#btoau",
-            "specHash": "bc711dfef645bab63e784f55acf12f13851115afda80f32af2c10568a0060fcf",
-            "graphRoot": "82edacbbab95f7b3429179a04450689420e1c70f5f5270bbe7e46fdfcddcade6",
-            "contract": "btoau(input: unknown): unknown; effects none; level L0",
+            "specHash": "d0682a3e74f2c24323b14e3e9898b013b61a635a2d7561707e0724c92d5a8526",
+            "graphRoot": "f710df13b3c7ebd4285d5c17b94c1c5cc143fa10b2739dc14113f66fedb44a03",
+            "contract": "btoau(input: string): string; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -3821,13 +3821,13 @@
       "licence": "ISC",
       "integrity": "sha512-CTpAkEVXMNJl2ojgtpLXHgz23dh8z81u6/HEPiQFOvBc/c2pde6TVHmH4uwY0d/GLF3tb7+VDAj4+2eJaQSdZQ==",
       "lock": {
-        "sha256": "1ac0c204955d194ca206a7d41ab9ff8b39d8e98c497017840b688dba63924dbb",
+        "sha256": "4bf09f093ebcb5edf52b4a8d7164ebdae3eea833067451161450609a6f6074b2",
         "roots": [
           {
             "root": "uuid4/index.js#valid",
-            "specHash": "b6b5c9b9b0557349232a2498ec88c34c6b8ed48f05547a7859be286544eb8f03",
-            "graphRoot": "fcc998801a0fd1a4f69b645726cb967cbce320ac1fd03f9e859b055c32735abc",
-            "contract": "valid(uuid: unknown): unknown; effects none; level L0",
+            "specHash": "9457986e69d7c5e9e407c5b404190159b995dcb69ef9384beb1a99ce4b8d7b06",
+            "graphRoot": "c1c3a0695616f41939fbf073a4c7ff8dd58082e8e61a0112d33e7b5dc347b248",
+            "contract": "valid(uuid: string): boolean; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -6123,13 +6123,13 @@
       "licence": "MIT",
       "integrity": "sha512-tCByphFcJgf2qmiMo5hMCgNAquNSagOetVetDvBXswGkNfoyEMvGH1yDlF8cbZbKnbVBr4Y5/rlpMz9umxyBkQ==",
       "lock": {
-        "sha256": "c3c9ccb09e2b4433d49d1a69923fe6454d5b8fbf96f890813555e58edb3c69a9",
+        "sha256": "539cabbb1900db18cb3462a5e1b7473ee25d5829f444cae8792c9269c5865a14",
         "roots": [
           {
             "root": "is-uuid/lib/is-uuid.js#v1",
-            "specHash": "aca939ad720c7daaa4dbda3a5760dc2118991684743d14f5acb2ab9dc5b87121",
-            "graphRoot": "b974686017e54f214d5e016a9800bcd8d5c6f714a09dc7c578770c707cc16bf3",
-            "contract": "v1(str: unknown): unknown; effects none; level L0",
+            "specHash": "8add9802d28e35773541a05b08abdd363089d2aed97bb47d634814ba8581cebd",
+            "graphRoot": "bb933f7fab0a8347e3910137b4e60a59653a6767ee4052d91f0717153466a3a1",
+            "contract": "v1(str: string): boolean; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -6160,13 +6160,13 @@
       "licence": "MIT",
       "integrity": "sha512-tCByphFcJgf2qmiMo5hMCgNAquNSagOetVetDvBXswGkNfoyEMvGH1yDlF8cbZbKnbVBr4Y5/rlpMz9umxyBkQ==",
       "lock": {
-        "sha256": "f3677821fe373b430924719edef2288701d727e1a958f254d23f8ba65d762362",
+        "sha256": "fa80ecd39898dd9298cec65fc31274a13644154ff5baccac0066134353a59e52",
         "roots": [
           {
             "root": "is-uuid/lib/is-uuid.js#v2",
-            "specHash": "9f02d129d0004a50ff66e274d9999dfec98e6469fdeb893aa0ce91681acf763d",
-            "graphRoot": "e68348ebf0d18a40e0aa58fae4e3bdc74c919d7c6279c51be3ef1792ddd324a7",
-            "contract": "v2(str: unknown): unknown; effects none; level L0",
+            "specHash": "4409370802466300242d5d936d97e2563699770059bdab24b3dfd6d1e76a4aa0",
+            "graphRoot": "3575dea30cd718aedfe71ceac0f3ff1c3b4fe4ee8244299003a0ba968d20aa74",
+            "contract": "v2(str: string): boolean; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -6197,13 +6197,13 @@
       "licence": "MIT",
       "integrity": "sha512-tCByphFcJgf2qmiMo5hMCgNAquNSagOetVetDvBXswGkNfoyEMvGH1yDlF8cbZbKnbVBr4Y5/rlpMz9umxyBkQ==",
       "lock": {
-        "sha256": "778039998a5586b0677c4470da77fb2c19deede56606d9bfa33a8cb328605cd5",
+        "sha256": "d2075f9589ff11f15c600df986f3287a3e909b4aa1191e1d5a412a0e4a084633",
         "roots": [
           {
             "root": "is-uuid/lib/is-uuid.js#v3",
-            "specHash": "7ff75bf35e4c2c8ed254925b465251faf3278f0f460d4c5bda4018e896373c28",
-            "graphRoot": "00ad97e96406e4cdabe3e4fdd90b1766898c3da46eeeaf1ff1843a5e81929f36",
-            "contract": "v3(str: unknown): unknown; effects none; level L0",
+            "specHash": "3d6888f60ce93e599d1b6c93a1250a86fa1cf1f93a30cb8cfc74c24998d1bd5d",
+            "graphRoot": "b79677234922d27961eae18dcd6d4db1dc595c94794b99f916ea90abc2effcdf",
+            "contract": "v3(str: string): boolean; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -6234,13 +6234,13 @@
       "licence": "MIT",
       "integrity": "sha512-tCByphFcJgf2qmiMo5hMCgNAquNSagOetVetDvBXswGkNfoyEMvGH1yDlF8cbZbKnbVBr4Y5/rlpMz9umxyBkQ==",
       "lock": {
-        "sha256": "f891014545b96a51c9b6a22f8f14ab75b8168bfd450011aca4561cf08d55f74b",
+        "sha256": "93cbde9ae464cddc411ef6ac6cb1dbdeee774904d6547b713472a7f30ad3cb17",
         "roots": [
           {
             "root": "is-uuid/lib/is-uuid.js#v4",
-            "specHash": "2c2a534d24404b29c11cb9ebb14b03295f27589fdfab7ae64f5e9083ab19cef0",
-            "graphRoot": "ef75552bb137fb651b8c711aefdfa9b93dfa5f7bbe00c265e68e209b1bf16141",
-            "contract": "v4(str: unknown): unknown; effects none; level L0",
+            "specHash": "9650efa318a3a34f965553eeca856bcdbc88c1a3f3832f847c6e043ab29bb947",
+            "graphRoot": "a487845ce02d3e69d06ddc14fcb7b280d3debe7a6d2e322f9894de9195aa6725",
+            "contract": "v4(str: string): boolean; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -6271,13 +6271,13 @@
       "licence": "MIT",
       "integrity": "sha512-tCByphFcJgf2qmiMo5hMCgNAquNSagOetVetDvBXswGkNfoyEMvGH1yDlF8cbZbKnbVBr4Y5/rlpMz9umxyBkQ==",
       "lock": {
-        "sha256": "73ce58f93815f19a34548486d471d2313c0dd647388fc8937cb6e6d4cf395980",
+        "sha256": "81191bc60c40b86bc3cf33d4765079cebdc1f47898423a86eea0152b1c06cf2a",
         "roots": [
           {
             "root": "is-uuid/lib/is-uuid.js#v5",
-            "specHash": "f04b9c07920c5e600f591789043a17dd66f1373e652e0978871ab0d30af0b439",
-            "graphRoot": "5a5a0179c7e4f245a1ce87c0ab0b5f079e1e2ab5b7925d9861492eac7adee532",
-            "contract": "v5(str: unknown): unknown; effects none; level L0",
+            "specHash": "48c273a87076950cfe925d5b1e826ff16f5aaca367657d9eceff6d79ce706889",
+            "graphRoot": "2478264e3fac1cd4ccec26097dbbabcbcda8a4cc13b6c1ec999b1ccf2ec6adb1",
+            "contract": "v5(str: string): boolean; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -6308,13 +6308,13 @@
       "licence": "MIT",
       "integrity": "sha512-tCByphFcJgf2qmiMo5hMCgNAquNSagOetVetDvBXswGkNfoyEMvGH1yDlF8cbZbKnbVBr4Y5/rlpMz9umxyBkQ==",
       "lock": {
-        "sha256": "104d3a5b39c8516c371dece9c1d1556fceb6794ad1436aece7bd3c6499028b5f",
+        "sha256": "bdfa7ce8276b3bf05e667163ca61d1c86840bfc842214c0b6c13267ce7304263",
         "roots": [
           {
             "root": "is-uuid/lib/is-uuid.js#nil",
-            "specHash": "4c6c840ca4fa04fde8d4f10d777f46c815168a38913ff5df2c6ea62a626ed4dd",
-            "graphRoot": "c82208db87f54ad8677fdb3c04f90df44d16423fa486a31e6e5a282c4bc19ac8",
-            "contract": "nil(str: unknown): unknown; effects none; level L0",
+            "specHash": "22f5440a63e4ca447575c38f6cd96f5803a756311fde9f714d7318016e1acba6",
+            "graphRoot": "27d43fce3a16be5624d820844449196b58a45ff226965f4643790d62b05f76b5",
+            "contract": "nil(str: string): boolean; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
@@ -6345,13 +6345,13 @@
       "licence": "MIT",
       "integrity": "sha512-tCByphFcJgf2qmiMo5hMCgNAquNSagOetVetDvBXswGkNfoyEMvGH1yDlF8cbZbKnbVBr4Y5/rlpMz9umxyBkQ==",
       "lock": {
-        "sha256": "0bacd13785ec78c457fd671e0ca66c0f87c38e37a8a42bffa1aa1bb2443d4629",
+        "sha256": "048fbcc37225bcb2a42a1644dfc11f786a5b3546bbbf82da977e4ec0ac14443d",
         "roots": [
           {
             "root": "is-uuid/lib/is-uuid.js#anyNonNil",
-            "specHash": "241dfa933bcbfc306e7e860c213342e143d20f66e94d2f55f22df9169c72b4b6",
-            "graphRoot": "0a11e14e4cb95a3c44b140b1e67ac690977a31f5cf5e9e3e107c05c4154bee03",
-            "contract": "anyNonNil(str: unknown): unknown; effects none; level L0",
+            "specHash": "8cd7939a81fda936e7d54e9055d25b9b6500c652e90be414c7177fb6dd815720",
+            "graphRoot": "077f42de89e284a6d1d05126c1ab1fd5f4e55ad6e76c81f2c77190c526c6bcc7",
+            "contract": "anyNonNil(str: string): boolean; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
           }
         ]
