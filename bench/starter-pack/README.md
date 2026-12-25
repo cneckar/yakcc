@@ -464,6 +464,40 @@ how a stage measures, not what it requires:
   `RegExp` of constant text) becomes a generator of strings it matches (fast-check's
   `stringMatching`). Strings are drawn from those as well as at random. This is the steward's
   "derived from the function's own name-independent structure"; nothing is written for the pack.
+- **The literals the function compares with (12-25).** A random string is never one of a
+  function's own case labels: `@tinyhttp/cookie`'s `serialize` was admitted with a wrong answer on
+  `sameSite: "none"`, which no call drew (the steward, #1667 12-25 06:45 and 07:40).
+  - What is seeded: each string or number literal the emitted closure compares a value against
+    (`===`, `!==`, `==`, `!=`, `<`, `<=`, `>`, `>=`) or switches on (`case "none":`).
+  - Where it goes: the literal is traced back through the root's own bindings, a conditional's
+    arms and `.toLowerCase()`-like calls to the parameter, or the field of a parameter, it is
+    compared with, and seeded there. A number is seeded with its two neighbours.
+  - What is not: a `typeof` test's string, which names a type. A literal that traces to no
+    parameter (compared in a helper on its own parameters) is seeded loose into every parameter
+    that may take a value of its kind.
+  - How it runs: once the property has passed, a further 200 calls draw each seeded parameter
+    from its literals two times in three, and the two sides must agree on every one. This run
+    decides no exercise count. A disagreement fails the root with its input, as
+    `computes otherwise (on the literals the function compares with)`. The result says how many
+    literals were drawn from (`literals`).
+  - Where it reaches little (measured over the 93 pinned roots on main, 12-25; #2348). Five roots
+    draw literals but fewer than 10 of the 200 literal calls give anything but the most frequent
+    result, so for them the run passed without testing much:
+
+    | root | literals | literal calls exercising |
+    |---|---:|---:|
+    | `@tinyhttp/cookie`'s `parse` | 5 | 1 |
+    | `iso8601-duration`'s `parse` | 4 | 0 |
+    | `magic-bytes.js`' `filetypename` | 33 | 1 |
+    | `react-native-uuid`'s `unsafeStringify` | 3 | 7 |
+    | `react-native-uuid`'s `unparse` | 3 | 7 |
+
+    Their literals are compared with a character of a string (`c === "="`) or an element of an
+    array, not with a parameter or a field, which is all a whole-value seed reaches. What would
+    reach them is the package's own test inputs, where it ships tests: of the four packages only
+    `magic-bytes.js` does (`dist/index.spec.js`); the others keep theirs in their repositories,
+    outside the published package. Seeding the literals into the characters of a drawn string,
+    or the elements of a drawn array, would also reach them; neither is done yet.
 
 `declared.mjs` records, for each impure declared function, everything it reaches (`reaches`), not
 only the first cause, and the group it falls in (`group`).
