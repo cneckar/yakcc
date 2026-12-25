@@ -28,6 +28,7 @@
     "emit-ts-runtime-primitives": "pass",
     "emit-ts-strict": "pass",
     "emit-ts-provenance": "pass",
+    "emit-lift-cache": "pass",
     "compile-provenance": "pass",
     "emit-multi-root": "pass",
     "registry-rebuild": "pass",

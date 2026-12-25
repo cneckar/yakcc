@@ -548,3 +548,31 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     expect(run(code, [3])).toEqual(runSource(source, [3]));
   });
 });
+
+describe("YAKCC_LIFT_CACHE (#2348)", () => {
+  it("keeps each check's lift in the directory and writes the same text when it reads them back", async () => {
+    const { mkdtempSync, readdirSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { vi } = await import("vitest");
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-lift-cache-"));
+    const code =
+      "export function f(a, b) {\n  const $v1 = a + 1;\n  const $v2 = b * 2;\n  return $v1 + $v2;\n}\n";
+    const plain = (await import("./emit-ts-inline.js")).inlineSingleUse(code);
+    vi.resetModules();
+    const was = process.env.YAKCC_LIFT_CACHE;
+    process.env.YAKCC_LIFT_CACHE = dir;
+    try {
+      const cached = await import("./emit-ts-inline.js");
+      const first = cached.inlineSingleUse(code);
+      const kept = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".json"));
+      expect(kept.length).toBeGreaterThan(0);
+      expect(first).toBe(plain);
+      expect(cached.inlineSingleUse(code)).toBe(plain);
+    } finally {
+      if (was === undefined) Reflect.deleteProperty(process.env, "YAKCC_LIFT_CACHE");
+      else process.env.YAKCC_LIFT_CACHE = was;
+      vi.resetModules();
+    }
+  });
+});

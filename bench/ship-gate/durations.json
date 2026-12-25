@@ -27,6 +27,7 @@
   "emit-ts-runtime-primitives": 4,
   "emit-ts-strict": 5,
   "emit-ts-provenance": 6,
+  "emit-lift-cache": 4,
   "compile-provenance": 20,
   "emit-multi-root": 20,
   "registry-rebuild": 30,
