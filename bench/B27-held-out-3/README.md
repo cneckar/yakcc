@@ -38,6 +38,19 @@ The mechanism works when glue is sent (checked before the run, disclosed on #234
 
 **The arm is removed** (a revert of #2624), as the plan said it would be if a bar was not met. `run.sh glue` now refuses, because `glue` is no longer a key of `ARMS`.
 
+## Diagnostic after the read: concurrency (steward 09:45 12-25, ruling 3)
+
+This is not part of set 3's score; it measures the harness and tunes nothing. `diagnostic/none-serial.default.jsonl` holds set 3's six none tasks on the default arm, `--concurrency 1`, 10 seeds, on main 434c5ab6.
+
+| | cost over plain (seeds 0–9) | lookup answers |
+|---|---|---|
+| one session at a time | 1.27× [1.14, 1.42] | none 60, unread 0 |
+| set 3 as run (eight at once) | 1.26× [1.12, 1.45] | none 28, unread 32 |
+
+- Running eight at once made lookups run out of their budget ("unread"), but it did not change the cost.
+- **The extra cost is per-request context:** about 4,400 more cache-read tokens a request, at the same number of turns, and about 9 s more wall time a session.
+- The B18 runner now defaults to `--concurrency 1` and records the concurrency in each row.
+
 ## Tasks
 
 The steward's condition: at least 4 fit tasks whose module needs glue, 4 whose module is called directly, and 6 with nothing to reuse.
