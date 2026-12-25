@@ -283,7 +283,7 @@ COMMANDS
                                       compact: yakcc_lookup and yakcc_get_module only
   export-atom-index [--out <dir>]     Write atoms.json + embeddings.json from the bootstrap corpus
                     [--corpus <path>]
-  stats [--since <iso-date>] [--json]  Show Tier-1 telemetry metrics (intercepts, outcomes, sessions, match quality)
+  stats [--all] [--since <iso-date>] [--json]  This project's sessions and what they reused (--all: every project), then what the edit hook found at each write
   stats --funnel [--since] [--until]  The reuse funnel's north stars from this machine's sessions, any network mode
         [--by model|client|prompt|arm] [--weekly] [--json]
   telemetry [--path] [--tail <n>]     Show telemetry sessions in ~/.yakcc/telemetry/ (or YAKCC_TELEMETRY_DIR)
