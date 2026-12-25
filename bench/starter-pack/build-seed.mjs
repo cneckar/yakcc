@@ -109,7 +109,19 @@ for (const r of roots) {
 
 /** The tarball at `url`, refused unless its sha512 is `integrity`. */
 async function pinned(what, url, integrity) {
-  const res = await fetch(url);
+  // A connection the registry closed while a long shave ran (`@visulima/string` takes about 18
+  // minutes) fails the next fetch with EPIPE on the reused socket (CI, 12-25). A fetch that fails
+  // before any answer is tried again on a new connection; what it returns is still refused unless
+  // its sha512 is the pinned integrity.
+  let res;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      res = await fetch(url);
+      break;
+    } catch (e) {
+      if (attempt === 3) throw new Error(`${what}: ${url}: ${e.cause?.message ?? e.message}`);
+    }
+  }
   if (!res.ok) throw new Error(`${what}: ${url} answered ${res.status}`);
   const bytes = Buffer.from(await res.arrayBuffer());
   const got = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
