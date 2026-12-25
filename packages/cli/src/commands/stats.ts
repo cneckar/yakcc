@@ -404,12 +404,25 @@ function printReuse(scope: StatsScope, reuse: ReuseCount, self: string, logger: 
       ? `This project (${scope.root}): ${reuse.sessions} session(s) recorded. \`${self} stats --all\` counts every project on this machine.`
       : "Every project on this machine.",
   );
-  const named = reuse.modules.map((m) => (m.count > 1 ? `${m.root} (${m.count})` : m.root));
+  const name = (m: { root: string; count: number }) =>
+    m.root === "own"
+      ? `${m.count} of the project's own`
+      : m.count > 1
+        ? `${m.root} (${m.count})`
+        : m.root;
+  const named = reuse.modules.map(name);
   if (reuse.own > 0) named.push(`${reuse.own} of the project's own`);
+  // A fetch the session's end found removed is not a reuse (#2634 item 10): said, not counted.
+  const removed =
+    reuse.removed.length > 0
+      ? ` Fetched, then removed: ${reuse.removed.map(name).join(", ")}.`
+      : "";
   logger.log(
     reuse.fetched === 0
       ? "Reused: nothing yet."
-      : `Reused: ${reuse.fetched} module(s) and atom(s) handed over: ${named.join(", ")}.`,
+      : reuse.reused === 0
+        ? `Reused: nothing kept.${removed}`
+        : `Reused: ${reuse.reused} module(s) and atom(s) handed over: ${named.join(", ")}.${removed}`,
   );
   logger.log("");
 }

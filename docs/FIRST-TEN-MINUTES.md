@@ -98,7 +98,8 @@ npx @yakcc/cli stats
 The first line is about the hooks: `Hooks: they ran in your last session in this project.` (or
 in each of your last N sessions). If it says they did not run, run `init` again and read what it
 says. The next lines count this project only (`stats --all` counts every project on the
-machine): `Reused:` names each module the agent fetched, as soon as it fetched it; the tables after
+machine): `Reused:` names each module the agent fetched, as soon as it fetched it, and once the
+session ends, any it then removed as "fetched, then removed", which are not counted; the tables after
 it count what the edit hook saw.
 
 ## 6. Leaving (30 seconds)
