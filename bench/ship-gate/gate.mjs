@@ -2822,6 +2822,37 @@ const STEPS = [
     },
   },
   {
+    id: "emit-lift-cache",
+    part: 2,
+    issue: 2348,
+    needs: ["emit-ts-provenance"],
+    what: "`YAKCC_LIFT_CACHE=<dir>` keeps the readable pass's lift checks in the directory, and `yakcc emit --target ts` writes the same bytes with it, cold and warm, as without it",
+    run() {
+      const rows = JSON.parse(yakcc(["roots", "src-provenance", "--json"]).out);
+      const row = rows.find((r) => r.name === "toMillis");
+      if (!row?.graphRoot) return { ok: false, detail: "toMillis has no root" };
+      const cache = join(project, "lift-cache");
+      const texts = [];
+      for (const [tag, env] of [
+        ["plain", {}],
+        ["cold", { YAKCC_LIFT_CACHE: cache }],
+        ["warm", { YAKCC_LIFT_CACHE: cache }],
+      ]) {
+        const out = join(project, `out-lift-cache-${tag}`);
+        const emitted = yakcc(["emit", row.graphRoot, "--target", "ts", "-o", out], { env });
+        if (emitted.code !== 0) return { ok: false, detail: `${tag}: ${tail(emitted.out, 2)}` };
+        texts.push(readFileSync(join(out, "closure.ts"), "utf8"));
+      }
+      if (texts[1] !== texts[0] || texts[2] !== texts[0])
+        return { ok: false, detail: "the text differs with the cache" };
+      const kept = existsSync(cache)
+        ? readdirSync(cache, { recursive: true }).filter((f) => String(f).endsWith(".json")).length
+        : 0;
+      if (kept === 0) return { ok: false, detail: "nothing kept in YAKCC_LIFT_CACHE" };
+      return { ok: true, detail: `${kept} checks kept; the same bytes cold and warm` };
+    },
+  },
+  {
     id: "starter-pack-emit",
     part: 2,
     issue: 2348,

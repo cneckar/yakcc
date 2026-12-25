@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Emitted TypeScript with single-use values written where they are used (#2348). The emitter
@@ -1362,12 +1366,61 @@ const ITSELF: Undo = (g) => ({ graph: g, undone: 0 });
 
 /** A text lifted, with the pass's rewrites undone: the graph's identity and how many were undone. */
 function liftedAs(atom: string, undo: Undo): { id: string; undone: number } | undefined {
+  const file = liftCacheFile(atom, undo);
+  if (file !== undefined) {
+    try {
+      const got = JSON.parse(readFileSync(file, "utf8")) as { id: string; undone: number } | null;
+      return got ?? undefined;
+    } catch {
+      // Not decided before: lifted below.
+    }
+  }
+  let out: { id: string; undone: number } | undefined;
   try {
     const u = undo(liftAtom(atom));
-    return { id: graphIdentity(u.graph), undone: u.undone };
+    out = { id: graphIdentity(u.graph), undone: u.undone };
   } catch {
-    return undefined;
+    out = undefined;
   }
+  if (file !== undefined) {
+    mkdirSync(dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}`;
+    writeFileSync(tmp, JSON.stringify(out ?? null));
+    renameSync(tmp, file);
+  }
+  return out;
+}
+
+/**
+ * Where `YAKCC_LIFT_CACHE` names a directory, each text the readable passes lift is decided once:
+ * its graph's identity and undone count, by the text, the undo and this build of the package (a
+ * hash of its files), so a build that lifts differently reads none of another's. The roots of one
+ * package emit the same functions again and again; their checks are read back, and the text written
+ * is the same either way.
+ */
+const LIFT_CACHE = process.env.YAKCC_LIFT_CACHE;
+let buildId: string | undefined;
+function liftCacheFile(atom: string, undo: Undo): string | undefined {
+  if (LIFT_CACHE === undefined || LIFT_CACHE === "") return undefined;
+  if (buildId === undefined) {
+    const dir = dirname(fileURLToPath(import.meta.url));
+    const h = createHash("sha256");
+    for (const f of readdirSync(dir)
+      .filter((f) => f.endsWith(".js"))
+      .sort())
+      h.update(f)
+        .update("\0")
+        .update(readFileSync(join(dir, f)));
+    buildId = h.digest("hex");
+  }
+  const key = createHash("sha256")
+    .update(buildId)
+    .update("\0")
+    .update(undo === ITSELF ? "itself" : undo.name)
+    .update("\0")
+    .update(atom)
+    .digest("hex");
+  return join(LIFT_CACHE, key.slice(0, 2), `${key}.json`);
 }
 
 /** The emitted text as one atom, its exports written as declarations. */
