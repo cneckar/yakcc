@@ -716,7 +716,7 @@ describe("collectClosure (#1651)", () => {
     // since no name here is reassigned after its export.
     expect(text).not.toMatch(/__yk_require|Object\.defineProperties/);
     // A module required twice runs once: its body is written once.
-    expect(text.match(/\{ "v": 3 \}/g)).toHaveLength(1);
+    expect(text.match(/\{ "?v"?: 3 \}/g)).toHaveLength(1);
     expect(text.match(/\b600\b/g)).toHaveLength(1);
     const file = join(work, "wrapper.ts");
     writeFileSync(file, text);

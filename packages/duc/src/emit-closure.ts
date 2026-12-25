@@ -1518,6 +1518,21 @@ function byName(text: string, run: string): string {
 }
 
 /**
+ * The first of `words` emitted code reads: not as a member (`o.require`), and not as an object's
+ * key written bare (`{ require: inc }`, #2348), which reads nothing.
+ */
+function readOf(code: string, words: string): string | undefined {
+  for (const m of code.matchAll(new RegExp(`(?<![.\\w$])(${words})\\b`, "g"))) {
+    const at = m.index ?? 0;
+    const before = code.slice(Math.max(0, at - 200), at).trimEnd();
+    const after = code.slice(at + m[0].length).trimStart();
+    if (/[{,]$/.test(before) && after.startsWith(":")) continue;
+    return m[1];
+  }
+  return undefined;
+}
+
+/**
  * A CommonJS module's statements in the file's own scope (#2348): only where it never reads its
  * wrapper (`module`, `exports`, `require`), which a flat file does not have.
  */
@@ -1532,7 +1547,7 @@ function flatText(name: string, source: string, declared: readonly string[]): st
     .text.replace(/^(\s*)(?:const [\w$]+ = )?(__yk_load_[\w$]+)\.exports;$/gm, "$1$2;")
     .replace(/^\{\n\s*(__yk_load_[\w$]+);\n\}$/gm, "$1;");
   const code = text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""').replace(/^\s*__yk_load_[\w$]+;$/gm, "");
-  const wrapper = /(?<![.\w$])(module|exports|require|__yk_load_[\w$]+)\b/.exec(code)?.[1];
+  const wrapper = readOf(code, "module|exports|require|__yk_load_[\\w$]+");
   if (wrapper !== undefined)
     throw new ClosureEmitError("ts", `${name} reads ${wrapper}, which a flat file does not have`);
   return text;
@@ -1601,7 +1616,7 @@ function hoistedText(
   // A `var` would be the file's, not the block's.
   if (/\bvar\s/.test(code)) throw new ClosureEmitError("ts", `${name} declares a var`);
   // Its `require` calls are written as their modules: `require` read any other way has no loader.
-  if (/(?<![.\w$])require\b/.test(code))
+  if (readOf(code, "require") !== undefined)
     throw new ClosureEmitError("ts", `${name} reads \`require\` other than as a call`);
   const local = (n: string): string => (n === "default" ? "__yakccExportDefault" : n);
   const read = declares.filter((n) => readable.has(n));
