@@ -25,8 +25,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
   basename as basenamePath,
@@ -36,6 +36,7 @@ import {
   relative as relativePath,
   resolve as resolvePath,
 } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as vm from "node:vm";
 import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
 import {
@@ -54,12 +55,15 @@ import { type FetchEntry, fetchEntry, recordFetch } from "@yakcc/hooks-base";
 import {
   ADAPTER_TRIALS,
   type Loaded,
+  type Run,
   adapt,
   adapterNote,
   asPostcondition,
   asynchronousReason,
   call,
   callChecked,
+  callEach,
+  callMany,
   loadFunction,
   stripTypes,
   valueKey,
@@ -471,10 +475,21 @@ export function runLoadedExamples(
    * returns then fails, as the whole would. Unset: every example is run.
    */
   maxFailures = Number.POSITIVE_INFINITY,
+  /** The examples' calls, already made (callEach), when there are no postconditions. */
+  made?: readonly Run[],
 ): ExampleRun {
   let passed = 0;
   let total = 0;
   const failed: string[] = [];
+  // Without postconditions every example is one call: all of them in one sandboxed run (callMany).
+  const runs =
+    postconditions.length > 0
+      ? []
+      : (made ??
+        callMany(
+          loaded,
+          examples.map((ex) => ex.args),
+        ));
   for (const [i, ex] of examples.entries()) {
     if (failed.length >= maxFailures) break;
     const check = (ok: boolean, label: string): void => {
@@ -483,13 +498,13 @@ export function runLoadedExamples(
       else failed.push(label);
     };
     if (ex.throws === true) {
-      const run = call(loaded, ex.args);
+      const run = runs[i] ?? call(loaded, ex.args);
       check(!run.ok && run.error !== "timeout", `examples[${i}]`);
       continue;
     }
     const states = "returns" in ex;
     if (postconditions.length === 0) {
-      const run = call(loaded, ex.args);
+      const run = runs[i] ?? call(loaded, ex.args);
       check(run.ok && run.key === valueKey(ex.returns), `examples[${i}]`);
       continue;
     }
@@ -875,11 +890,13 @@ export function runInZones(
   postconditions: readonly string[] = [],
   /** Stop once this many checks have failed (runLoadedExamples). */
   maxFailures = Number.POSITIVE_INFINITY,
+  /** The examples' calls in UTC, already made (runLoadedExamples). */
+  madeInUtc?: readonly Run[],
 ): ExampleRun {
   const prev = process.env.TZ;
   try {
     process.env.TZ = EXAMPLE_ZONES[0];
-    const utc = runLoadedExamples(loaded, examples, postconditions, maxFailures);
+    const utc = runLoadedExamples(loaded, examples, postconditions, maxFailures, madeInUtc);
     if (!utc.executable || utc.passed < utc.total) return utc;
     process.env.TZ = EXAMPLE_ZONES[1];
     const other = runLoadedExamples(loaded, examples, postconditions);
@@ -924,10 +941,35 @@ export function runWithAdapters(
   // A trial stops at its second failing check: one that passes is used, and one that fails a
   // single check is kept as a near miss to show (never decided), when the run as it is does worse.
   let near: ExampleRun | undefined;
+  const trials: { a: (typeof ADAPTER_TRIALS)[number]; l: Loaded }[] = [];
   for (const a of ADAPTER_TRIALS) {
+    try {
+      trials.push({ a, l: adapt(loaded, a) });
+    } catch {
+      // An adapter that does not apply to this candidate (a C one for a JavaScript closure).
+    }
+  }
+  // Every trial's calls in UTC in one sandboxed run (callEach, #2347), when there are no
+  // postconditions: one timeout watchdog for the candidate, not one per trial.
+  let made: Run[][] | undefined;
+  if (postconditions.length === 0 && trials.length > 1) {
+    const prev = process.env.TZ;
+    try {
+      process.env.TZ = EXAMPLE_ZONES[0];
+      made = callEach(
+        trials.map((t) => t.l),
+        examples.map((ex) => ex.args),
+      );
+    } finally {
+      // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
+      if (prev === undefined) delete process.env.TZ;
+      else process.env.TZ = prev;
+    }
+  }
+  for (const [i, { a, l }] of trials.entries()) {
     let r: ExampleRun;
     try {
-      r = runInZones(adapt(loaded, a), examples, postconditions, 2);
+      r = runInZones(l, examples, postconditions, 2, made?.[i]);
     } catch {
       continue;
     }
@@ -1695,12 +1737,193 @@ export async function preEmitRoots(
     await new Promise((r) => setImmediate(r));
     if ((await emittedRoot(entry)) !== null) emitted++;
   }
+  await saveEmittedRoots();
+  return emitted;
+}
+
+/**
+ * Emit every root of a project's catalog once and keep them on disk (#2347), for `init`: as the
+ * search index is built there so the first lookup does not build it, a new server then loads every
+ * candidate's emitted code from `emitted-roots.cache.json` instead of emitting it. The gate's
+ * first-lookup-runs-all failed on a slower runner because the server's own warm-up (5 to 7 s) had
+ * not finished when the session asked, 6 s after start.
+ */
+export async function emitRootsToDisk(
+  registryPath: string,
+  entries: readonly { readonly pkg: string; readonly sourceFile: string; readonly name: string }[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<number> {
+  let emitted = 0;
+  let done = 0;
+  for (const entry of entries) {
+    if ((await emittedRoot(entry, registryPath)) !== null) emitted++;
+    onProgress?.(++done, entries.length);
+  }
+  await saveEmittedRoots();
   return emitted;
 }
 
 /** Emitted roots by their closure's content (emittedRoot), the oldest dropped past the bound. */
 const emittedCache = new Map<string, string | null>();
 const EMITTED_CACHE_MAX = 2_000;
+
+/** A project's emitted roots between servers (#2347): beside its registry. */
+export function emittedCacheFile(registryPath: string): string {
+  return joinPath(dirnamePath(registryPath), "emitted-roots.cache.json");
+}
+
+const EMITTED_DISK_FORMAT = 1;
+
+/**
+ * Which build emitted the cached roots: for this module's file and the emitter's, the package that
+ * ships it (name and version: in the published CLI, which bundles them, the CLI's) and the file's
+ * size and time. A cache written by another build is not read, so an upgraded emitter never serves
+ * an older one's code (the steward, #2347 12-25 13:45); the closure in each key covers what the
+ * emission reads.
+ */
+function emitterTag(): string {
+  const stat = (url: string): string => {
+    try {
+      const file = fileURLToPath(url);
+      const st = statSync(file);
+      return `${shippedBy(file)}:${st.size}:${Math.floor(st.mtimeMs)}`;
+    } catch {
+      return "-";
+    }
+  };
+  const resolved = (spec: string): string => {
+    try {
+      return import.meta.resolve(spec);
+    } catch {
+      return "";
+    }
+  };
+  return [
+    stat(import.meta.url),
+    stat(resolved("@yakcc/duc")),
+    stat(resolved("@yakcc/compile")),
+  ].join("|");
+}
+
+/** Each root's key (emittedRoot) by registry and root, for the server's life. */
+const keyById = new Map<string, string>();
+
+/** The name and version of the nearest package.json above a file: the package that ships it. */
+function shippedBy(file: string): string {
+  for (let dir = dirnamePath(file); ; dir = dirnamePath(dir)) {
+    try {
+      const p = JSON.parse(readFileSync(joinPath(dir, "package.json"), "utf8")) as {
+        name?: unknown;
+        version?: unknown;
+      };
+      if (typeof p.name === "string") return `${p.name}@${String(p.version)}`;
+    } catch {
+      // No package.json here: look higher.
+    }
+    if (dirnamePath(dir) === dir) return "?";
+  }
+}
+
+/**
+ * The disk cache this process reads and writes: read once (every caller waits for that read),
+ * written when it gained roots. `catalog` is the registry's catalog as it was read (catalogStamp).
+ */
+let emittedDisk:
+  | { file: string; path: string; dirty: boolean; catalog: string; read: Promise<void> }
+  | undefined;
+
+/**
+ * The registry's catalog: every root's row as `listRootNames` gives it. The roots' keys are saved
+ * with it and read back only while it is the same, so a shave makes the next server work them out
+ * from the closures again; a registry that cannot be read has none, and no key is saved or read.
+ */
+async function catalogStamp(path: string): Promise<string> {
+  try {
+    const { openRegistry } = await import("@yakcc/registry");
+    const registry = await openRegistry(path);
+    try {
+      return createHash("sha256")
+        .update(JSON.stringify(await registry.listRootNames()))
+        .digest("hex");
+    } finally {
+      await registry.close();
+    }
+  } catch {
+    return "";
+  }
+}
+
+function readEmittedDisk(registryPath: string): Promise<void> {
+  const file = emittedCacheFile(registryPath);
+  if (emittedDisk?.file === file) return emittedDisk.read;
+  const disk = {
+    file,
+    path: registryPath,
+    dirty: false,
+    catalog: "",
+    read: Promise.resolve(),
+  };
+  emittedDisk = disk;
+  disk.read = (async () => {
+    disk.catalog = await catalogStamp(registryPath);
+    try {
+      const j = JSON.parse(await readFile(file, "utf8")) as {
+        format?: unknown;
+        emitter?: unknown;
+        roots?: unknown;
+        catalog?: unknown;
+        keys?: unknown;
+      };
+      if (j.format !== EMITTED_DISK_FORMAT || j.emitter !== emitterTag()) return;
+      if (typeof j.roots !== "object" || j.roots === null) return;
+      for (const [k, v] of Object.entries(j.roots as Record<string, unknown>))
+        if ((typeof v === "string" || v === null) && emittedCache.size < EMITTED_CACHE_MAX)
+          emittedCache.set(k, v);
+      if (disk.catalog === "" || j.catalog !== disk.catalog) return;
+      if (typeof j.keys !== "object" || j.keys === null) return;
+      for (const [id, key] of Object.entries(j.keys as Record<string, unknown>))
+        if (typeof key === "string") keyById.set(`${registryPath}\0${id}`, key);
+    } catch {
+      // No cache, or an unreadable one: roots are emitted as before.
+    }
+  })();
+  return disk.read;
+}
+
+/** Write the roots emitted since the cache was read, atomically; false when there were none. */
+export async function saveEmittedRoots(): Promise<boolean> {
+  const disk = emittedDisk;
+  if (disk === undefined || !disk.dirty) return false;
+  try {
+    // The keys only while the catalog is still the one they were worked out from.
+    const prefix = `${disk.path}\0`;
+    const keys =
+      disk.catalog !== "" && (await catalogStamp(disk.path)) === disk.catalog
+        ? Object.fromEntries(
+            [...keyById]
+              .filter(([memo]) => memo.startsWith(prefix))
+              .map(([memo, key]) => [memo.slice(prefix.length), key]),
+          )
+        : {};
+    const tmp = `${disk.file}.${process.pid}.tmp`;
+    await writeFile(
+      tmp,
+      JSON.stringify({
+        format: EMITTED_DISK_FORMAT,
+        emitter: emitterTag(),
+        roots: Object.fromEntries(emittedCache),
+        catalog: disk.catalog,
+        keys,
+      }),
+    );
+    await rename(tmp, disk.file);
+    disk.dirty = false;
+    return true;
+  } catch {
+    // A read-only project still works: its roots are emitted in memory.
+    return false;
+  }
+}
 
 export async function emittedRoot(
   entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
@@ -1711,12 +1934,20 @@ export async function emittedRoot(
     const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
     const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
     const { emitClosure } = await import("@yakcc/duc");
-    const registry = await openRegistry(registryPath ?? projectRegistryPath());
+    const path = registryPath ?? projectRegistryPath();
+    await readEmittedDisk(path);
+    // A root whose key this server already worked out: its code without opening the registry or
+    // collecting its closure again (#2347: under load on a 4-core machine those left a warm
+    // server's first lookup over its budget). For the server's life, as its index is: a shave is
+    // seen by the next server, whose keys are worked out from the closures again.
+    const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+    const memo = `${path}\0${id}`;
+    const known = keyById.get(memo);
+    const knownHit = known === undefined ? undefined : emittedCache.get(known);
+    if (knownHit !== undefined) return knownHit;
+    const registry = await openRegistry(path);
     try {
-      const root = await resolveGraphRoot(
-        registry,
-        `${entry.pkg}/${entry.sourceFile}#${entry.name}`,
-      );
+      const root = await resolveGraphRoot(registry, id);
       const closure = await collectClosure(registry, [root]);
       // Emitting is most of a candidate's load (#2347: about 48 of 57 ms a root on the starter
       // pack, every root on every lookup, so a lookup's budget ran out before its candidates did).
@@ -1727,6 +1958,8 @@ export async function emittedRoot(
         .update("\0")
         .update(JSON.stringify(closure))
         .digest("hex");
+      if (keyById.get(memo) !== key && emittedDisk !== undefined) emittedDisk.dirty = true;
+      keyById.set(memo, key);
       const hit = emittedCache.get(key);
       if (hit !== undefined) return hit;
       const [file] = emitClosure(closure, "ts", { name: entry.name });
@@ -1739,6 +1972,7 @@ export async function emittedRoot(
       if (emittedCache.size >= EMITTED_CACHE_MAX)
         emittedCache.delete(emittedCache.keys().next().value as string);
       emittedCache.set(key, out);
+      if (emittedDisk !== undefined) emittedDisk.dirty = true;
       return out;
     } finally {
       await registry.close();

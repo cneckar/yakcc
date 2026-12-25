@@ -1929,6 +1929,9 @@ const STEPS = [
     // answered `unverified` where a warm server answers `none`. The server now warms itself at
     // start. Sessions asked their one lookup 6.4 s after the server started (the median in set 2's
     // funnel events); this step waits 6 s. A need nothing in the pack does, so every candidate runs.
+    // The warm-up alone (5 to 7 s) did not always finish by then on a CI runner (#2347, lane:core
+    // 12-25 13:05), so `init` also emits every root once and keeps them beside the registry: the
+    // server loads them instead of emitting them, and is warm about a second after it starts.
     async run() {
       const entry = lookupEntry();
       if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };

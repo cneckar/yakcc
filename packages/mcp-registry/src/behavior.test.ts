@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { adapt, asPostcondition, call, loadFunction } from "./behavior.js";
+import { adapt, asPostcondition, call, callEach, callMany, loadFunction } from "./behavior.js";
 
 describe("a candidate that returns a promise (B22 stage 2, #2023)", () => {
   it("is the failure async, and its rejection does not reach the host", async () => {
@@ -80,5 +80,39 @@ describe("asPostcondition (held-out set 2, 12-25)", () => {
   it("refuses statements and what does not parse", () => {
     expect(asPostcondition("out > 0; out < 9")).toBeUndefined();
     expect(asPostcondition("return out")).toBeUndefined();
+  });
+});
+
+describe("callMany: several calls in one sandboxed run (#2347)", () => {
+  it("gives what one call at a time gives, in order", () => {
+    const src = "function g(n) { if (n < 0) throw new RangeError('neg'); return n * 2; }";
+    const lists = [[1], [-1], [3], [0]];
+    expect(callMany(loadFunction(src, "g"), lists)).toEqual(
+      lists.map((args) => call(loadFunction(src, "g"), args)),
+    );
+  });
+
+  it("times out on the example that loops, not on the others", () => {
+    const f = loadFunction("function h(n) { while (n === 7) {} return n + 1; }", "h");
+    const runs = callMany(f, [[1], [7], [2]]);
+    expect(runs[0]?.ok).toBe(true);
+    expect(runs[1]).toEqual({ ok: false, error: "timeout" });
+    expect(runs[2]?.ok).toBe(true);
+  });
+});
+
+describe("callEach: a candidate's adapter trials in one sandboxed run (#2347)", () => {
+  it("gives each trial what callMany gives it, and runs a looping trial apart", () => {
+    const f = loadFunction("function g(s) { return String(s).toUpperCase(); }", "g");
+    const g = loadFunction("function g(s) { while (s === 'x') {} return s; }", "g");
+    const trials = [f, adapt(f, { swap: true }), adapt(f, { out: "string" })];
+    const lists = [["ab"], ["c"]];
+    expect(callEach(trials, lists)).toEqual(trials.map((t) => callMany(t, lists)));
+    const looping = [g, adapt(g, { swap: true })];
+    const rows = callEach(looping, [["a"], ["x"]]);
+    expect(rows.map((r) => r.map((x) => x.ok))).toEqual([
+      [true, false],
+      [true, false],
+    ]);
   });
 });
