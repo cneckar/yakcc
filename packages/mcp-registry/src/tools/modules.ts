@@ -1764,6 +1764,9 @@ function emitterTag(): string {
   ].join("|");
 }
 
+/** Each root's key (emittedRoot) by registry and root, for the server's life. */
+const keyById = new Map<string, string>();
+
 /** The name and version of the nearest package.json above a file: the package that ships it. */
 function shippedBy(file: string): string {
   for (let dir = dirnamePath(file); ; dir = dirnamePath(dir)) {
@@ -1780,27 +1783,70 @@ function shippedBy(file: string): string {
   }
 }
 
-/** The disk cache this process reads and writes: read once, written when it gained roots. */
-let emittedDisk: { file: string; dirty: boolean } | undefined;
+/**
+ * The disk cache this process reads and writes: read once (every caller waits for that read),
+ * written when it gained roots. `catalog` is the registry's catalog as it was read (catalogStamp).
+ */
+let emittedDisk:
+  | { file: string; path: string; dirty: boolean; catalog: string; read: Promise<void> }
+  | undefined;
 
-async function readEmittedDisk(registryPath: string): Promise<void> {
-  const file = emittedCacheFile(registryPath);
-  if (emittedDisk?.file === file) return;
-  emittedDisk = { file, dirty: false };
+/**
+ * The registry's catalog: every root's row as `listRootNames` gives it. The roots' keys are saved
+ * with it and read back only while it is the same, so a shave makes the next server work them out
+ * from the closures again; a registry that cannot be read has none, and no key is saved or read.
+ */
+async function catalogStamp(path: string): Promise<string> {
   try {
-    const j = JSON.parse(await readFile(file, "utf8")) as {
-      format?: unknown;
-      emitter?: unknown;
-      roots?: unknown;
-    };
-    if (j.format !== EMITTED_DISK_FORMAT || j.emitter !== emitterTag()) return;
-    if (typeof j.roots !== "object" || j.roots === null) return;
-    for (const [k, v] of Object.entries(j.roots as Record<string, unknown>))
-      if ((typeof v === "string" || v === null) && emittedCache.size < EMITTED_CACHE_MAX)
-        emittedCache.set(k, v);
+    const { openRegistry } = await import("@yakcc/registry");
+    const registry = await openRegistry(path);
+    try {
+      return createHash("sha256")
+        .update(JSON.stringify(await registry.listRootNames()))
+        .digest("hex");
+    } finally {
+      await registry.close();
+    }
   } catch {
-    // No cache, or an unreadable one: roots are emitted as before.
+    return "";
   }
+}
+
+function readEmittedDisk(registryPath: string): Promise<void> {
+  const file = emittedCacheFile(registryPath);
+  if (emittedDisk?.file === file) return emittedDisk.read;
+  const disk = {
+    file,
+    path: registryPath,
+    dirty: false,
+    catalog: "",
+    read: Promise.resolve(),
+  };
+  emittedDisk = disk;
+  disk.read = (async () => {
+    disk.catalog = await catalogStamp(registryPath);
+    try {
+      const j = JSON.parse(await readFile(file, "utf8")) as {
+        format?: unknown;
+        emitter?: unknown;
+        roots?: unknown;
+        catalog?: unknown;
+        keys?: unknown;
+      };
+      if (j.format !== EMITTED_DISK_FORMAT || j.emitter !== emitterTag()) return;
+      if (typeof j.roots !== "object" || j.roots === null) return;
+      for (const [k, v] of Object.entries(j.roots as Record<string, unknown>))
+        if ((typeof v === "string" || v === null) && emittedCache.size < EMITTED_CACHE_MAX)
+          emittedCache.set(k, v);
+      if (disk.catalog === "" || j.catalog !== disk.catalog) return;
+      if (typeof j.keys !== "object" || j.keys === null) return;
+      for (const [id, key] of Object.entries(j.keys as Record<string, unknown>))
+        if (typeof key === "string") keyById.set(`${registryPath}\0${id}`, key);
+    } catch {
+      // No cache, or an unreadable one: roots are emitted as before.
+    }
+  })();
+  return disk.read;
 }
 
 /** Write the roots emitted since the cache was read, atomically; false when there were none. */
@@ -1808,6 +1854,16 @@ export async function saveEmittedRoots(): Promise<boolean> {
   const disk = emittedDisk;
   if (disk === undefined || !disk.dirty) return false;
   try {
+    // The keys only while the catalog is still the one they were worked out from.
+    const prefix = `${disk.path}\0`;
+    const keys =
+      disk.catalog !== "" && (await catalogStamp(disk.path)) === disk.catalog
+        ? Object.fromEntries(
+            [...keyById]
+              .filter(([memo]) => memo.startsWith(prefix))
+              .map(([memo, key]) => [memo.slice(prefix.length), key]),
+          )
+        : {};
     const tmp = `${disk.file}.${process.pid}.tmp`;
     await writeFile(
       tmp,
@@ -1815,6 +1871,8 @@ export async function saveEmittedRoots(): Promise<boolean> {
         format: EMITTED_DISK_FORMAT,
         emitter: emitterTag(),
         roots: Object.fromEntries(emittedCache),
+        catalog: disk.catalog,
+        keys,
       }),
     );
     await rename(tmp, disk.file);
@@ -1837,12 +1895,18 @@ export async function emittedRoot(
     const { emitClosure } = await import("@yakcc/duc");
     const path = registryPath ?? projectRegistryPath();
     await readEmittedDisk(path);
+    // A root whose key this server already worked out: its code without opening the registry or
+    // collecting its closure again (#2347: under load on a 4-core machine those left a warm
+    // server's first lookup over its budget). For the server's life, as its index is: a shave is
+    // seen by the next server, whose keys are worked out from the closures again.
+    const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+    const memo = `${path}\0${id}`;
+    const known = keyById.get(memo);
+    const knownHit = known === undefined ? undefined : emittedCache.get(known);
+    if (knownHit !== undefined) return knownHit;
     const registry = await openRegistry(path);
     try {
-      const root = await resolveGraphRoot(
-        registry,
-        `${entry.pkg}/${entry.sourceFile}#${entry.name}`,
-      );
+      const root = await resolveGraphRoot(registry, id);
       const closure = await collectClosure(registry, [root]);
       // Emitting is most of a candidate's load (#2347: about 48 of 57 ms a root on the starter
       // pack, every root on every lookup, so a lookup's budget ran out before its candidates did).
@@ -1853,6 +1917,8 @@ export async function emittedRoot(
         .update("\0")
         .update(JSON.stringify(closure))
         .digest("hex");
+      if (keyById.get(memo) !== key && emittedDisk !== undefined) emittedDisk.dirty = true;
+      keyById.set(memo, key);
       const hit = emittedCache.get(key);
       if (hit !== undefined) return hit;
       const [file] = emitClosure(closure, "ts", { name: entry.name });

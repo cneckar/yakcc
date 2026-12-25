@@ -33,7 +33,13 @@ function emitInNewProcess(registryPath: string): number {
   return Number(out.trim().split("\n").at(-1));
 }
 
-type Cache = { format: number; emitter: string; roots: Record<string, string | null> };
+type Cache = {
+  format: number;
+  emitter: string;
+  roots: Record<string, string | null>;
+  catalog: string;
+  keys: Record<string, string>;
+};
 
 describe("emitted roots kept on disk (#2347)", () => {
   it("are written once, read by a new process, and not read when another emitter wrote them", async () => {
@@ -60,6 +66,11 @@ describe("emitted roots kept on disk (#2347)", () => {
     const code = Object.values(first.roots).filter((v): v is string => typeof v === "string");
     expect(code.length).toBeGreaterThanOrEqual(2);
     expect(code.some((c) => c.includes("function twicePlusOne"))).toBe(true);
+    // Each root's key, with the catalog it was worked out from: a new server needs neither the
+    // registry nor the closures to find a root's code while the catalog is the same.
+    expect(first.catalog).toMatch(/^[0-9a-f]{64}$/);
+    expect(Object.keys(first.keys).some((id) => id.endsWith("#twicePlusOne"))).toBe(true);
+    for (const key of Object.values(first.keys)) expect(first.roots).toHaveProperty([key]);
 
     // A new process loads every root from the file: what the file says is what it returns, and,
     // having emitted nothing, it leaves the file as it was.
@@ -70,6 +81,12 @@ describe("emitted roots kept on disk (#2347)", () => {
       ),
     };
     writeFileSync(file, JSON.stringify(marked));
+    expect(emitInNewProcess(registryPath)).toBe(emitted);
+    expect(read()).toEqual(marked);
+
+    // Keys saved from another catalog (a shave since): not read, the closures collected again;
+    // the code they find is the file's, as its keys are the closures' content.
+    writeFileSync(file, JSON.stringify({ ...marked, catalog: "0".repeat(64), keys: {} }));
     expect(emitInNewProcess(registryPath)).toBe(emitted);
     expect(read()).toEqual(marked);
 
