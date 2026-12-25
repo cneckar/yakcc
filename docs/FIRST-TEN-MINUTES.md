@@ -42,6 +42,7 @@ yakcc is set up in /path/to/your/repo: 318 small, tested pieces of code ready to
 Your coding agent (claude-code) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.
 Hooks verified: the 3 commands in .claude/settings.json ran through the shell.
 Telemetry: counts and hashes of what the agent looked up, never your source or prompts, written to ~/.yakcc/telemetry.
+Outside this project yakcc keeps only ~/.yakcc (telemetry, the embedding model) and ~/.cache/yakcc (the starter pack's download), shared by every project on this machine; `npx @yakcc/cli@<version> uninstall --purge` in the last of them removes both.
 Commit .claude/settings.json, .mcp.json, .yakccrc.json, CLAUDE.md, .yakcc/ (with .yakcc/hook.mjs, which runs the hooks) so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; `yakcc build` writes them into .yakcc/atoms/.
 Try it: npx @yakcc/cli@<version> query "format a number of bytes as a human-readable string" --roots
 ```
@@ -96,7 +97,9 @@ npx @yakcc/cli stats
 
 The first line is about the hooks: `Hooks: they ran in your last session in this project.` (or
 in each of your last N sessions). If it says they did not run, run `init` again and read what it
-says. The lines after it count what the agent looked up and reused.
+says. The next lines count this project only (`stats --all` counts every project on the
+machine): `Reused:` names each module the agent fetched, as soon as it fetched it; the tables after
+it count what the edit hook saw.
 
 ## 6. Leaving (30 seconds)
 
@@ -106,7 +109,9 @@ npx @yakcc/cli uninstall --purge
 
 This removes the hooks, the MCP entry, the rules in `CLAUDE.md`, `.yakccrc.json` and `.yakcc/`,
 and leaves `git status` as it was before `init` (apart from code the agent wrote into your files,
-which is yours). Without `--purge` it removes only the agent setup and keeps the registry.
+which is yours). If no other project on this machine uses yakcc, it also removes `~/.yakcc` and
+`~/.cache/yakcc`, and says so; otherwise it keeps them and names a project that still uses them.
+Without `--purge` it removes only the agent setup and keeps the registry.
 
 ## Next
 

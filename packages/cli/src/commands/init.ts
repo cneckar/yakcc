@@ -118,6 +118,7 @@ import {
   verifyHooks,
   verifyMcpEntry,
 } from "../lib/verify-hooks.js";
+import { recordProject, yakccCacheDir, yakccHome } from "../lib/yakcc-home.js";
 
 /**
  * `.yakcc/.gitignore`, written by init when there is none: the files under .yakcc/ that are this
@@ -1236,6 +1237,12 @@ export async function init(
     telemetryOff
       ? "Telemetry: off (YAKCC_TELEMETRY_DISABLED=1)."
       : `Telemetry: counts and hashes of what the agent looked up, never your source or prompts, written to ${telemetryDir}.`,
+  );
+  // yakcc's own places outside the project, named (the steward, #1667 12-25 15:40), and recorded so
+  // `uninstall --purge` removes them only with the last project that uses them.
+  recordProject(targetDir, opts?.overrideHome);
+  logger.log(
+    `Outside this project yakcc keeps only ${yakccHome(opts?.overrideHome)} (telemetry, the embedding model) and ${yakccCacheDir(opts?.overrideHome)} (the starter pack's download), shared by every project on this machine; \`${self} uninstall --purge\` in the last of them removes both.`,
   );
   if (tellGlobal) {
     // On stderr: a notice about the project, not part of the command's result.
