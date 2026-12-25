@@ -8,6 +8,12 @@
 import type { DucGraph, DucNode, ValueId } from "./types.js";
 
 /**
+ * A negation as a lift writes it (`js.not`), and as the shave's choice by meaning writes it where
+ * its operand is a boolean (`bool.not`): a graph compared with a stored one has both undone.
+ */
+const NEGATIONS: ReadonlySet<string> = new Set(["js.not", "bool.not"]);
+
+/**
  * The graph with each branch on a negation that nothing else reads written back as a branch on
  * the negation's operand with its arms swapped: the branch's condition is the operand, each region
  * segment `<b>.t` is `<b>.e` and each `<b>.e` is `<b>.t` (in a node's region and a branch's
@@ -27,7 +33,7 @@ export function undoNegatedBranches(g: DucGraph): { graph: DucGraph; undone: num
     // Each negation whose every reader is a branch's condition or a `sel`'s condition.
     const swap = new Map<ValueId, ValueId>();
     for (const n of nodes) {
-      if (n.kind !== "op" || n.label !== "js.not" || n.inputs.length !== 1) continue;
+      if (n.kind !== "op" || !NEGATIONS.has(n.label ?? "") || n.inputs.length !== 1) continue;
       const v = n.outputs[0] as ValueId;
       if (!branches.some((b) => b.cond === v) || graph.obs.includes(v)) continue;
       const readers = nodes.filter((m) => m.inputs.includes(v));
@@ -50,7 +56,8 @@ export function undoNegatedBranches(g: DucGraph): { graph: DucGraph; undone: num
         .join("/");
     const out: DucNode[] = [];
     for (const n of nodes) {
-      if (n.kind === "op" && n.label === "js.not" && swap.has(n.outputs[0] as ValueId)) continue;
+      if (n.kind === "op" && NEGATIONS.has(n.label ?? "") && swap.has(n.outputs[0] as ValueId))
+        continue;
       let m: DucNode = n;
       const cond = n.kind === "sel" ? swap.get(n.inputs[0] as ValueId) : undefined;
       if (cond !== undefined)

@@ -69,7 +69,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "661ee906836ba84f7409ae0f06d5b4702d19be1ac80bbfdd962dab951fadc5da",
+        "sha256": "18fef61bcd1fda09c87d2d2526b2f5587cb059454afd78348c9840f8988fff60",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain",
@@ -134,7 +134,7 @@
       "licence": "MIT",
       "integrity": "sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==",
       "lock": {
-        "sha256": "44d4c5ad9b0b945ce74bdd4fe650f3b50064f3ea4ccbec059864e67ea17c84a5",
+        "sha256": "9e2000206be7c3b2f5c0f9160bf96ab4a9d853f08be64c83bc1bbc2b4d2b211e",
         "roots": [
           {
             "root": "uuid/dist-node/v35.js#stringToBytes",
@@ -1025,7 +1025,7 @@
       "licence": "ISC",
       "integrity": "sha512-xMb4VNv0n/TsQn7fYkN4lPl/o2xccZx1AsnAw6p6GW6apS7/kFB+93eOcqfl3dOavsdOjPglert38rkaIP7oSg==",
       "lock": {
-        "sha256": "ef55a0a30aa3c27f2456135fd14b943bd1a6ffcab0a4aaa3da1a91f34dfa9f0e",
+        "sha256": "90c0844e9318e40897dc74a3614163bccd66d50806b46224b202b84736b61b2e",
         "roots": [
           {
             "root": "@sizucen/slugify/dist/slugify.js#slugify",
@@ -1304,7 +1304,7 @@
       "licence": "MIT",
       "integrity": "sha512-MQW1eu2TqEcj/eBu9D4IRUYZx+D0+ehxuYuMo8R07p/R3y6Aicx78d+F2UzQSI57ETQrIgu1v9MW5TqwU6PfMg==",
       "lock": {
-        "sha256": "c7af6d5a8f8450bc6cdde762c616926f0215252212e470fdb1c26813eb36f81b",
+        "sha256": "e7aa1a447927cdcda31ea613cef6125e773d4d972f0204a6c2b7da6f8b0eed9a",
         "roots": [
           {
             "root": "@tinyhttp/cookie/dist/index.js#parse",
@@ -2794,7 +2794,7 @@
       "licence": "MIT",
       "integrity": "sha512-chr6hUVY0v3a2i2VfLvSNuMYXG31fKOc/eTay7y1JqemLvtnHhCY7l6VoF83Q6OZOHajiEOD+P68nn5myU0R7g==",
       "lock": {
-        "sha256": "155014bb844738dfa69d79d1f58bb08878255acf21addc8aa5af7106852faa37",
+        "sha256": "a1f02b746f8c68a10ed4174e2196c2c1f87ffb38364ba15b522844bfe7b5e6e4",
         "roots": [
           {
             "root": "path-to-regexp/dist/index.js#parse",
@@ -2825,7 +2825,7 @@
       "licence": "MIT",
       "integrity": "sha512-chr6hUVY0v3a2i2VfLvSNuMYXG31fKOc/eTay7y1JqemLvtnHhCY7l6VoF83Q6OZOHajiEOD+P68nn5myU0R7g==",
       "lock": {
-        "sha256": "71ec4bc0b7fcdc67a1bb2b656e848240d44f92b32230d6e8bfeeecbfa7fee121",
+        "sha256": "0216a33976d1ea8094ae30d6ce89726214041a5faca7ded65f52071b4c262e87",
         "roots": [
           {
             "root": "path-to-regexp/dist/index.js#compile",

@@ -59,7 +59,11 @@ wrapped (`module_…: { exports, b }`, `let exports: any = …`). Of those, 16 w
    R's graph: lift(emitted) = R(stored). A part the shave stored with types, whose own text lifts to
    the untyped graph, is checked on the graph its text lifts to: lift(emitted) = R(lift(text of
    stored)). A part that fails refuses the whole closure. The root's own graph is never rewritten,
-   so it comes back unchanged.
+   so it comes back unchanged. The same sentence holds of the whole file (the steward,
+   cneckar/yakcc#2348 12-25 06:45): lift(emitted) equals the stored graph, with the rewrite undone,
+   for the file `yakcc emit` writes. Each function of the written file is lifted back from its
+   bytes and compared with R's graph of its part (`liftBack`, [EMISSION.md](../EMISSION.md)); the
+   module statements are not yet compared.
 5. **No stored graph or identity changes.** R runs at emit, on a copy. It adds nothing to the
    registry, the canonical form, the leaf set or any label. The emitted bytes are still a function
    of the root, because R is a function of the closure.

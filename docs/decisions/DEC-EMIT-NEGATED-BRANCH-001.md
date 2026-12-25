@@ -51,6 +51,13 @@ measured that on 12-23, so the emitter may not write it and call the result the 
 5. **Where it runs.** N is the last rewrite of `inlineSingleUse`, after the single-use moves. The
    rounds then run on its text. Those rounds are exact by their own rules, so the text still lifts
    to N of the stored graph.
+6. **The same sentence holds of the whole file** (the steward, cneckar/yakcc#2348 12-25 06:45):
+   lift(emitted) equals the stored graph, with the rewrite undone, for the file `yakcc emit` writes,
+   not only for each rewrite against the text before it. `yakcc emit` lifts each function of the
+   written file back and compares it with its stored graph, N undone on both sides (`liftBack`,
+   [EMISSION.md](../EMISSION.md)). The check found six pinned roots whose files did not lift back
+   (12-25), from a `for` rewrite and a function moved to its use, neither checked against a lift,
+   and from the emitter's `try`; each now lifts back.
 
 ## Tests
 

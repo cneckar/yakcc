@@ -18,7 +18,9 @@ import {
   type GraphClosure,
   type ModulePart,
   type ModuleRead,
+  type Signature,
   type StaticDef,
+  contractSignature,
   declaredNamesOf,
   isEmitterValueName,
   isLeafFunction,
@@ -797,6 +799,22 @@ export function contractNamesOf(
   for (const [k, v] of Object.entries(names))
     if (typeof v === "string" && isEmitterValueName(k) && isSourceName(v)) out[k] = v;
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * A contract's types as the shave chose an implementation's operations by them (`byMeaning`): what
+ * an emit's text is lifted back with to compare with the stored graph (#2348). None where the
+ * contract is missing or its types do not parse.
+ */
+export function contractMeaningOf(bytes: Uint8Array | null): Signature | undefined {
+  if (bytes === null) return undefined;
+  try {
+    return contractSignature(
+      JSON.parse(new TextDecoder().decode(bytes)) as Parameters<typeof contractSignature>[0],
+    );
+  } catch {
+    return undefined;
+  }
 }
 
 function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
@@ -2422,12 +2440,14 @@ export async function collectClosure(
     const binding = bindingOf.get(keyOf(row));
     const reads = readsOf.get(keyOf(row));
     const globals = globalsOf.get(keyOf(row));
+    const meaning = contractMeaningOf(contract);
     return {
       name: n,
       graph,
       specHash: row.specHash,
       graphRoot: row.graphRoot,
       ...(exports.includes(n) ? signatureFor(contract) : {}),
+      ...(meaning !== undefined ? { meaning } : {}),
       ...(mod !== undefined ? { module: mod } : {}),
       ...(binding !== undefined ? { binding } : {}),
       ...(reads !== undefined ? { reads } : {}),
@@ -2624,12 +2644,15 @@ export async function collectClosure(
     for (const [i, impl] of [...state.kept].sort(([a], [b]) => a - b)) {
       const st = mod.statements[i] as SplitModule["statements"][number];
       // Its contract's names, for the emitter to write (DEC-CONTRACT-SOURCE-NAMES-001).
-      const names = contractNamesOf(await registry.getDucContract(impl.row.specHash));
+      const contract = await registry.getDucContract(impl.row.specHash);
+      const names = contractNamesOf(contract);
+      const meaning = contractMeaningOf(contract);
       parts.push({
         kind: st.kind,
         declares: st.declares,
         graph: impl.graph,
         ...(names !== undefined ? { names } : {}),
+        ...(meaning !== undefined ? { meaning } : {}),
       });
     }
     const declared = parts.flatMap((p) => p.declares);
