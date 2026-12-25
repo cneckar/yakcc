@@ -27,10 +27,18 @@ describe("sliceExportWrites", () => {
     expect(s.nodes.some((n) => n.label === "js.void")).toBe(false);
   });
 
-  it("is undefined when nothing is left out, or a write's value may do something", () => {
+  it("keeps a call whose value it no longer writes, as a statement of its own", () => {
+    // diff's `exports.lineDiff = new LineDiff();`, read by nothing: the call still runs.
+    const g = liftAtom("exports.a = f(); exports.b = 1;");
+    const call = sliceExportWrites(g, new Set(["b"])) as typeof g;
+    expect(writes(call)).toEqual([".b="]);
+    expect(call.nodes.some((n) => n.label === "CallExpression")).toBe(true);
+    const made = new Set(call.nodes.flatMap((n) => n.outputs as readonly string[]));
+    for (const n of call.nodes) for (const v of n.inputs) expect(made.has(v)).toBe(true);
+  });
+
+  it("is undefined when nothing is left out, or `exports` is read another way", () => {
     expect(sliceExportWrites(liftAtom("exports.a = void 0;"), new Set(["a"]))).toBeUndefined();
-    const call = sliceExportWrites(liftAtom("exports.a = f(); exports.b = 1;"), new Set(["b"]));
-    expect(call === undefined || writes(call).includes(".a=")).toBe(true);
     // `exports` read another way: not this form.
     expect(sliceExportWrites(liftAtom("exports.a = 1; g(exports);"), new Set())).toBeUndefined();
   });
