@@ -59,6 +59,7 @@ import {
   type Registry,
   type RegistryOptions,
   type RootNameRow,
+  type ShavedSourceRow,
   openRegistry,
   openRegistrySnapshot,
 } from "@yakcc/registry";
@@ -440,6 +441,18 @@ export async function seedYakccCorpus(
       else if (registry.addRootNames !== undefined) await registry.addRootNames(pkg, rows);
       else continue;
       roots += rows.length;
+    }
+    // Each package's source rows, for the licence its package.json declares (#2130 ask 3, #2634):
+    // a module's licence is read from them, and without them every seeded module said `unknown`.
+    // They were shaved elsewhere, so their directory is none here (`rootPath` ""): `yakcc stale`
+    // checks only what this machine shaved. A package the project shaved itself keeps its own.
+    if (sourceRegistry.listSources !== undefined && registry.replaceSources !== undefined) {
+      const sourcesByPkg = new Map<string, ShavedSourceRow[]>();
+      for (const r of await sourceRegistry.listSources())
+        sourcesByPkg.set(r.pkg, [...(sourcesByPkg.get(r.pkg) ?? []), { ...r, rootPath: "" }]);
+      for (const [pkg, rows] of sourcesByPkg)
+        if (((await registry.listSources?.(pkg)) ?? []).length === 0)
+          await registry.replaceSources(pkg, rows);
     }
   } catch (err) {
     await sourceRegistry.close();

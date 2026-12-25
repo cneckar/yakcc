@@ -2088,6 +2088,46 @@ const STEPS = [
     },
   },
   {
+    id: "seed-module-licence",
+    part: 2,
+    issue: 2634,
+    needs: ["init"],
+    what: "yakcc_get_module names the licence the module's package declares, as admitted.json records it (`bytes`' MIT), not `unknown`, from the seed `init` installed",
+    async run() {
+      // The steward, #1667 12-25 13:15 (#2634 item 6): the seed's import dropped each package's
+      // source rows, which carry its licence, so every seeded module said `unknown`.
+      const admitted = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+      ).roots.find((r) => r.package.startsWith("bytes@"));
+      if (admitted === undefined) return { ok: false, detail: "admitted.json has no bytes root" };
+      const id = `${admitted.package}/${admitted.root.slice(admitted.root.indexOf("/") + 1)}`;
+      const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      try {
+        const got = await mcpSession(entry, async (request) =>
+          JSON.parse(
+            (
+              await request(
+                "tools/call",
+                // As a session fetches it: written into a file, where the licence is reported.
+                { name: "yakcc_get_module", arguments: { id, into: "src-licence.mjs" } },
+                240_000,
+              )
+            ).result?.content
+              ?.map((c) => c.text ?? "")
+              .join("") || "{}",
+          ),
+        );
+        return {
+          ok: got.licence === admitted.licence,
+          detail: `${id}: licence ${JSON.stringify(got.licence)} (admitted.json says ${admitted.licence})`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "lookup-decides-file",
     part: 2,
     issue: 2402,

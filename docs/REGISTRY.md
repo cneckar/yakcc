@@ -201,6 +201,9 @@ Content addressing guarantees an atom's bytes, not that its source is still the 
 time. `yakcc stale` compares the recorded hashes with the files now on disk and lists changed or
 removed files with the root catalog entries defined in them; it exits 2 when something is stale.
 `--reshave` shaves those packages again; a root whose graph changes is recorded as superseded.
+The seed `yakcc init` installs carries its packages' rows too, for the licence each package
+declares, which `yakcc_get_module` and `yakcc_find_modules` show; they were shaved elsewhere, so
+they are stored with no directory and `yakcc stale` leaves them out (#2634).
 
 ```bash
 yakcc stale --registry .yakcc/registry.sqlite
