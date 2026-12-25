@@ -319,6 +319,18 @@ describe("cards", () => {
     expect(c).not.toMatch(/More words here/);
     expect(c.split("\n").length).toBeLessThanOrEqual(4);
   });
+
+  it("gives the lines a fetch writes where the server knows them, else the closure's estimate (#2634 item 13)", () => {
+    const base = {
+      id: "lib/parseLoose",
+      module: (index.entries[0] as { text: string }).text,
+      closureTokens: 70,
+    };
+    expect(card(1, base, index.entries[0]).split("\n")[0]).toMatch(/~8 lines$/);
+    expect(card(1, { ...base, writesLines: 155 }, index.entries[0]).split("\n")[0]).toMatch(
+      /~155 lines$/,
+    );
+  });
 });
 
 describe("nearMissLine (#2347)", () => {

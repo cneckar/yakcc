@@ -2850,12 +2850,22 @@ export function makeFindModulesTool(
           const decidedEntry =
             decided.decision === "reuse" ? hits.find((h) => h.entry.id === decided.id) : undefined;
           const suspect = decided.decision === "none" ? suspectChecks(runs) : [];
+          const shownHits = ordered.slice(0, Math.max(shown, passingCount));
+          // The lines a fetch writes, for the card's size (#2634 item 13: a card said ~8 lines from
+          // the closure's tokens, and the fetch wrote 155). The bundle is the one yakcc_get_module
+          // writes into a TypeScript file; a candidate that ran was emitted, so it is cached.
+          const writes = new Map<string, number>();
+          for (const h of shownHits) {
+            const bundle = await deps.loadBundle?.(h.entry, http, "ts").catch(() => null);
+            if (typeof bundle === "string") writes.set(h.entry.id, bundle.split("\n").length);
+          }
           return text({
-            candidates: ordered.slice(0, Math.max(shown, passingCount)).map((h, i) => ({
+            candidates: shownHits.map((h, i) => ({
               pick: i + 1,
               id: h.entry.id,
               module: h.entry.text,
               closureTokens: h.entry.closureTokens,
+              ...((n) => (n !== undefined ? { writesLines: n } : {}))(writes.get(h.entry.id)),
               ...licenceShown(h.entry),
               ...trustShown(h.entry.trust),
               ...otherBuildsShown(h),

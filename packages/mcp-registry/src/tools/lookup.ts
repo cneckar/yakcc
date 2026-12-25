@@ -149,12 +149,13 @@ export function nearMissLine(
 /** One candidate's card: three or four short lines. */
 export function card(
   n: number,
-  c: { id: string; module: string; closureTokens: number; examples?: Run },
+  c: { id: string; module: string; closureTokens: number; writesLines?: number; examples?: Run },
   entry: ModuleEntry | undefined,
   fits?: boolean,
 ): string {
   const { head, says } = headOf(c.module);
-  const lines = Math.max(1, Math.round((c.closureTokens * 4) / 35));
+  // What a fetch writes, where the server knows it (#2634 item 13); else the closure's estimate.
+  const lines = c.writesLines ?? Math.max(1, Math.round((c.closureTokens * 4) / 35));
   const out = [`${n}. ${head}   [${reachLabel(entry)}]   ${testsLabel(entry)}   ~${lines} lines`];
   if (says) out.push(`   ${says}`);
   const ran = runLabel(c.examples, fits);
@@ -273,6 +274,7 @@ export function makeLookupTool(
         id: string;
         module: string;
         closureTokens: number;
+        writesLines?: number;
         examples?: Run;
         got?: { args: string; expected: string; returns?: string; throws?: string }[];
       }[];
