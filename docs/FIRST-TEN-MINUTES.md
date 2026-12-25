@@ -34,15 +34,21 @@ npx @yakcc/cli init
 ```
 
 It downloads the CLI, seeds `.yakcc/registry.sqlite` with the starter pack, and sets up Claude
-Code. It ends like this:
+Code. npm may first print a deprecation notice for `prebuild-install`, which two of yakcc's dependencies
+use; it is harmless. It ends like this:
 
 ```text
-yakcc is set up in /path/to/your/repo: 382 small, tested pieces of code ready to reuse, in .yakcc/registry.sqlite.
+yakcc is set up in /path/to/your/repo: 318 small, tested pieces of code ready to reuse, in .yakcc/registry.sqlite.
 Your coding agent (claude-code) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.
 Hooks verified: the 3 commands in .claude/settings.json ran through the shell.
-Commit .claude/settings.json, .mcp.json, .yakccrc.json, CLAUDE.md, .yakcc/ (with .yakcc/hook.mjs, which runs the hooks) so your team shares this setup (...).
-Try it: npx @yakcc/cli@0.8.0-alpha.0 query "format a number of bytes as a human-readable string" --roots
+Telemetry: counts and hashes of what the agent looked up, never your source or prompts, written to ~/.yakcc/telemetry.
+Commit .claude/settings.json, .mcp.json, .yakccrc.json, CLAUDE.md, .yakcc/ (with .yakcc/hook.mjs, which runs the hooks) so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; `yakcc build` writes them into .yakcc/atoms/.
+Try it: npx @yakcc/cli@<version> query "format a number of bytes as a human-readable string" --roots
 ```
+
+The gate's docs check runs `init` in a new project and compares this block with what it prints, so
+it cannot go stale. Before it, `init` says what it seeded and built, and on its error output what
+the project will send (section 1).
 
 - `Hooks verified` is the line that matters. If it is a warning instead, see
   [TROUBLESHOOTING](TROUBLESHOOTING.md#init-says-a-hook-did-not-run).
@@ -65,14 +71,18 @@ Ask for each in your own project, in a file where it makes sense:
 
 1. *Add a function that formats a byte count like 1337 as "1.31KB".*
 2. *Add a helper that turns a duration in milliseconds into text like "1h 2m 3s".*
-3. *I need a CRC-32 checksum of a string.*
+3. *Add a function `crc32(text)` that returns the CRC-32 checksum of a string's UTF-8 bytes as an unsigned number.*
 
 **What you will see.** With each request, Claude Code is shown the modules yakcc found for it
-(`bytes`' `bytes`, `pretty-ms`' `prettyMilliseconds`, `@allex/crc32`'s `crc32`). The
-agent fetches one with `yakcc_get_module`, which writes the module into your file, followed by
-the code that calls it. The module is plain TypeScript with no imports. It can be a few hundred
-lines, since it carries everything it needs. Run your tests or the file itself: `bytes(1337)`
-gives `1.31KB`.
+(`bytes`' `bytes`, `pretty-ms`' `prettyMilliseconds`, `@allex/crc32`'s `crc32`) and runs each on
+examples it writes for the request. Where one reproduces every example, the agent fetches it with
+`yakcc_get_module`, which writes the module into your file, followed by the code that calls it.
+The module is plain TypeScript with no imports. It can be a few hundred lines, since it carries
+everything it needs. Run your tests or the file itself: `bytes(1337)` gives `1.31KB`.
+
+Where none reproduces every example, the lookup says so and the agent writes its own.
+`pretty-ms` writes `1h 2m 3s` in only some of the formats an agent may ask for, so request 2 can
+go either way. Both are yakcc working.
 
 If the agent writes its own code instead, it starts it with `// yakcc: NONE <reason>`. If it tries
 to write a generic function without looking first, the edit hook holds the write once and tells

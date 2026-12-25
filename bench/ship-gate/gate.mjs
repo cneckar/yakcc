@@ -33,6 +33,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -9853,12 +9854,69 @@ const STEPS = [
       } finally {
         server?.kill();
       }
+      // The guide's `init` block is what `init` prints (#2634 item 1, the steward 12-25 13:15): from
+      // a real run in a new project whose files are committed, as an outside developer's are, with
+      // telemetry as a user has it and Claude Code's directory in their home. Compared line for
+      // line from "yakcc is set up" to the end, with the project's and home's paths, and the npx
+      // form of a command, written as the guide does.
+      const guideFile = "docs/FIRST-TEN-MINUTES.md";
+      const guideLines = readFileSync(join(REPO, guideFile), "utf8").split("\n");
+      const endsAt = guideLines.findIndex((l) => /It ends like this:\s*$/.test(l));
+      const open = guideLines.findIndex((l, i) => i > endsAt && /^```text\s*$/.test(l));
+      const close = guideLines.findIndex((l, i) => i > open && /^```\s*$/.test(l));
+      if (endsAt < 0 || open < 0 || close < 0)
+        failed.push(`${guideFile}: no \`text\` block after "It ends like this:"`);
+      else {
+        const gdir = join(scratch, "docs-guide-init");
+        mkdirSync(gdir, { recursive: true });
+        writeFileSync(join(gdir, "package.json"), '{"name":"guide-reader","version":"1.0.0"}');
+        run("git", ["init", "-q"], { cwd: gdir });
+        run("git", ["add", "-A"], { cwd: gdir });
+        run("git", ["-c", "user.name=g", "-c", "user.email=g@g", "commit", "-qm", "start"], {
+          cwd: gdir,
+        });
+        // The guide's reader has Claude Code, whose own directory `init` finds: made for this run.
+        const claudeDir = join(home, ".claude");
+        const madeClaude = !existsSync(claudeDir);
+        if (madeClaude) mkdirSync(claudeDir);
+        let r;
+        try {
+          r = run(bin(), ["init"], {
+            cwd: gdir,
+            timeout: 600_000,
+            input: "",
+            env: { YAKCC_TELEMETRY_DISABLED: "" },
+          });
+        } finally {
+          if (madeClaude) rmSync(claudeDir, { recursive: true, force: true });
+        }
+        const asGuide = (l) =>
+          l
+            .split(realpathSync(gdir))
+            .join("/path/to/your/repo")
+            .split(gdir)
+            .join("/path/to/your/repo")
+            .split(home)
+            .join("~")
+            .replace(/npx @yakcc\/cli(@\S+)? /g, "yakcc ")
+            .trimEnd();
+        const printed = (r.stdout ?? r.out).split("\n").map(asGuide);
+        const from = printed.findIndex((l) => l.startsWith("yakcc is set up in "));
+        const real = from < 0 ? [] : printed.slice(from).filter((l) => l !== "");
+        const shown = guideLines.slice(open + 1, close).map(asGuide);
+        if (r.code !== 0)
+          failed.push(`${guideFile}: \`yakcc init\` exited ${r.code}: ${tail(r.out, 2)}`);
+        else if (shown.join("\n") !== real.join("\n"))
+          failed.push(
+            `${guideFile}: its \`init\` block is not what \`init\` prints; the block, from this run: ${real.join(" ⏎ ")}`,
+          );
+      }
       return {
         ok: failed.length === 0,
         detail:
           failed.length > 0
             ? failed.join("; ")
-            : `${ordered.length} commands from ${docs.length} documents ran and exited 0${
+            : `${ordered.length} commands from ${docs.length} documents ran and exited 0, and FIRST-TEN-MINUTES' \`init\` block is what \`init\` prints${
                 notRun.length > 0
                   ? `; not run here: ${notRun.map((c) => `\`${c.shown}\` (${c.doc}: ${elsewhere.get(c.shown)})`).join(", ")}`
                   : ""
