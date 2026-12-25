@@ -1319,12 +1319,12 @@ const LOOKUP_NEEDS = [
 const README_EXAMPLES = [
   {
     says: "format a byte count",
-    need: "Format a number of bytes as a human-readable string like 1.34 kB.",
+    need: "Format a number of bytes as a human-readable string like 1.31KB.",
     examples: [
-      { args: [1337], returns: "1.34 kB" },
-      { args: [0], returns: "0 B" },
+      { args: [1337], returns: "1.31KB" },
+      { args: [0], returns: "0B" },
     ],
-    reuses: "pretty-bytes@",
+    reuses: "bytes@",
   },
   {
     says: "format a duration",
@@ -1375,14 +1375,14 @@ const LOOKUP_DECIDES = {
   // nothing is shaved first. The README's first example.
   pack: {
     dir: "src-pack",
-    seeded: "pretty-bytes@",
-    need: "Format a number of bytes as a human-readable string like 1.34 kB.",
+    seeded: "bytes@",
+    need: "Format a number of bytes as a human-readable string like 1.31KB.",
     examples: [
-      { args: [1337], returns: "1.34 kB" },
-      { args: [0], returns: "0 B" },
+      { args: [1337], returns: "1.31KB" },
+      { args: [0], returns: "0B" },
     ],
     call: (f) => `${f}(1337), ${f}(100)`,
-    prints: "1.34 kB 100 B",
+    prints: "1.31KB 100B",
   },
   file: {
     dir: "src-lf",
@@ -1795,10 +1795,7 @@ const STEPS = [
       const readme = readFileSync(join(REPO, "README.md"), "utf8");
       const asked = [...readme.matchAll(/^yakcc query "([^"]+)"$/gm)].map((m) => m[1]);
       const expected = [
-        [
-          /bytes/,
-          /root=(bytes@[^/]+\/index\.js#(format|bytes)|pretty-bytes@[^/]+\/index\.js#prettyBytes)\b/,
-        ],
+        [/bytes/, /root=bytes@[^/]+\/index\.js#(format|bytes)\b/],
         [/cookie/, /root=\S*cookie\S*#parse\b/],
         [/email/, /root=\S*email-validator\S*#(isEmail|validate)\b/],
       ];
@@ -2022,7 +2019,7 @@ const STEPS = [
     part: 2,
     issue: 2347,
     needs: ["init"],
-    what: "Through the default (compact) surface `init` registered, a lookup with examples decides reuse of an admitted starter-pack atom (prettyBytes) and yakcc_get_module writes it into a file that runs",
+    what: "Through the default (compact) surface `init` registered, a lookup with examples decides reuse of an admitted starter-pack atom (`bytes`' `bytes`) and yakcc_get_module writes it into a file that runs",
     async run() {
       return lookupDecides(LOOKUP_DECIDES.pack, false);
     },
@@ -2139,7 +2136,7 @@ const STEPS = [
           "the prompt",
           call("hook-prompt", {
             hook_event_name: "UserPromptSubmit",
-            prompt: "Format a number of bytes as a human-readable string like 1.34 kB.",
+            prompt: "Format a number of bytes as a human-readable string like 1.31KB.",
           }),
         ]);
         let card = "";
@@ -7859,7 +7856,7 @@ const STEPS = [
               airgapped,
               offline,
             );
-      const need = "Format a number of bytes as a human-readable string like 1.34 kB.";
+      const need = "Format a number of bytes as a human-readable string like 1.31KB.";
       const LIMIT = 30_000;
       const searched = async (cwd) => {
         const entry = JSON.parse(readFileSync(join(cwd, ".mcp.json"), "utf8")).mcpServers?.yakcc;
@@ -7878,8 +7875,8 @@ const STEPS = [
                 arguments: {
                   need,
                   examples: [
-                    { args: [1337], returns: "1.34 kB" },
-                    { args: [0], returns: "0 B" },
+                    { args: [1337], returns: "1.31KB" },
+                    { args: [0], returns: "0B" },
                   ],
                 },
               },
@@ -7911,9 +7908,9 @@ const STEPS = [
         return {
           startup,
           hookMs,
-          lookup: /^Decision — reuse pretty-bytes@/m.test(text),
+          lookup: /^Decision — reuse bytes@/m.test(text),
           said: (/^Decision — .*$/m.exec(text)?.[0] ?? text.split("\n")[0]).slice(0, 120),
-          card: /prettyBytes/.test(card),
+          card: /\bbytes@[^\s]*#(format|bytes)\b/.test(card),
           entry: [entry.command, ...entry.args].join(" "),
           hookCommand,
         };
@@ -7955,7 +7952,7 @@ const STEPS = [
         ok: problems.length === 0,
         detail: problems.length
           ? problems.join("; ")
-          : `one copy, in ~/.yakcc/models; ${npxRuns.length} npx calls, each from this registry or its cache; with nothing reachable, \`${g.entry}\` answered in ${g.startup} ms (airgapped ${ag.startup} ms) and decided reuse of prettyBytes, and the prompt hook showed its card in ${g.hookMs} ms (airgapped ${ag.hookMs} ms)`,
+          : `one copy, in ~/.yakcc/models; ${npxRuns.length} npx calls, each from this registry or its cache; with nothing reachable, \`${g.entry}\` answered in ${g.startup} ms (airgapped ${ag.startup} ms) and decided reuse of bytes, and the prompt hook showed its card in ${g.hookMs} ms (airgapped ${ag.hookMs} ms)`,
       };
     },
   },

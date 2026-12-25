@@ -151,10 +151,10 @@ const result = await client.callTool(
   {
     name: "yakcc_lookup",
     arguments: {
-      need: "Format a number of bytes as a human-readable string like 1.34 kB.",
+      need: "Format a number of bytes as a human-readable string like 1.31KB.",
       examples: [
-        { args: [1337], returns: "1.34 kB" },
-        { args: [0], returns: "0 B" },
+        { args: [1337], returns: "1.31KB" },
+        { args: [0], returns: "0B" },
       ],
     },
   },
@@ -165,7 +165,7 @@ const text = (result.content ?? []).map((c) => c.text ?? "").join("\n");
 const decided = /^Decision — reuse (\S+):/m.exec(text)?.[1];
 check(
   "yakcc_lookup decides reuse of a seeded atom",
-  !result.isError && decided?.startsWith("pretty-bytes@") === true,
+  !result.isError && decided?.startsWith("bytes@") === true,
   decided ?? text.split("\n")[0].slice(0, 200),
 );
 // A fetch into a file named by its absolute path, as a client on that system gives it (#1667 12-23
@@ -222,7 +222,7 @@ const hook = (event, payload) => {
 const why = (r) => `\`${r.command}\` exited ${r.code}: ${(r.err || r.out).trim().slice(-200)}`;
 const prompted = hook("UserPromptSubmit", {
   hook_event_name: "UserPromptSubmit",
-  prompt: "Format a number of bytes as a human-readable string like 1.34 kB.",
+  prompt: "Format a number of bytes as a human-readable string like 1.31KB.",
 });
 const card = (() => {
   try {
@@ -390,7 +390,7 @@ for (const [name, command] of launchers) {
   if (command === undefined) continue;
   const launch = [0, 1, 2, 3, 4, 5].map(() => timeOnce(command, { YAKCC_HOOK_CHECK: "1" }));
   const full = [0, 1, 2].map(() =>
-    timeOnce(command, {}, "Format a number of bytes as a human-readable string like 1.34 kB."),
+    timeOnce(command, {}, "Format a number of bytes as a human-readable string like 1.31KB."),
   );
   if (command === launchers[0][1]) asWrittenWarm = median(launch.slice(1));
   rows.push(

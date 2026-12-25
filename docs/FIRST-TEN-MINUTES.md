@@ -63,16 +63,16 @@ the MCP server in this project's `.mcp.json`: allow `yakcc`. `/mcp` then shows `
 
 Ask for each in your own project, in a file where it makes sense:
 
-1. *Add a function that formats a byte count like 1337 as "1.34 kB".*
+1. *Add a function that formats a byte count like 1337 as "1.31KB".*
 2. *Add a helper that turns a duration in milliseconds into text like "1h 2m 3s".*
 3. *I need a CRC-32 checksum of a string.*
 
 **What you will see.** With each request, Claude Code is shown the modules yakcc found for it
-(`pretty-bytes`' `prettyBytes`, `pretty-ms`' `prettyMilliseconds`, `@allex/crc32`'s `crc32`). The
+(`bytes`' `bytes`, `pretty-ms`' `prettyMilliseconds`, `@allex/crc32`'s `crc32`). The
 agent fetches one with `yakcc_get_module`, which writes the module into your file, followed by
 the code that calls it. The module is plain TypeScript with no imports. It can be a few hundred
-lines, since it carries everything it needs. Run your tests or the file itself: `prettyBytes(1337)`
-gives `1.34 kB`.
+lines, since it carries everything it needs. Run your tests or the file itself: `bytes(1337)`
+gives `1.31KB`.
 
 If the agent writes its own code instead, it starts it with `// yakcc: NONE <reason>`. If it tries
 to write a generic function without looking first, the edit hook holds the write once and tells
