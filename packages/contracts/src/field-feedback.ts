@@ -45,7 +45,8 @@ export interface FieldRule {
   readonly oneOf?: readonly string[];
 }
 
-const DECISIONS = ["reuse", "ambiguous", "none", "unverified", "error"] as const;
+// "reuse-with-glue": the glue arm's reuse, verified through the session's glue (#2347, ruling 5).
+const DECISIONS = ["reuse", "reuse-with-glue", "ambiguous", "none", "unverified", "error"] as const;
 
 /**
  * The registry: every event kind and its fields. `root` is a registry root's public id

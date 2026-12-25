@@ -75,6 +75,16 @@ export const ARM_SETTINGS = {
    * does; `own-first` is the control.
    */
   packFirst: true as boolean,
+  /**
+   * The session's glue verifies a module that needs it (#2347, steward 12-25 05:45, ruling 5):
+   * `yakcc_lookup` takes `glue`, a function expression `(lib, ...args) => result`, and runs each
+   * candidate as `glue(candidate, ...args)` on the examples, in the candidate's own sandbox, under the
+   * same budget. One candidate that reproduces every example this way, and only one, is decided
+   * "reuse-with-glue"; glue that passes with no module, or with more than one, decides nothing. A
+   * lookup without glue whose candidates ran and failed says when a card needs glue. Judged on
+   * held-out set 3 (bench/B27-held-out-3): the default if it meets its bars, deleted if not.
+   */
+  glue: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -108,6 +118,8 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "own-cards-hold": { ownCardsFree: false },
   /** gentle-gate split (steward 12-24 04:10): C, one hold per request, and any lookup counts as looking. */
   "hold-once-lookup": { holdOnce: true, anyLookupLooks: true },
+  /** The session's glue verifies a module that needs it (steward 12-25 05:45, #2347): set 3 judges it. */
+  glue: { glue: true },
 };
 
 /**

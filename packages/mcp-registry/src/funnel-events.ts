@@ -46,6 +46,10 @@ export function rootFields(
 export function whyCode(why: unknown): string | undefined {
   if (typeof why !== "string") return undefined;
   if (/give at least/.test(why)) return "too-few-examples";
+  // The glue arm's own reasons (#2347, ruling 5).
+  if (/your glue reproduces every example without any module/.test(why)) return "glue-alone";
+  if (/your glue reproduces every example with \d+ candidates/.test(why)) return "glue-several";
+  if (/your glue is longer/.test(why)) return "glue-too-long";
   if (/the only candidate/.test(why)) return "only-one-passes";
   if (/the need names it/.test(why)) return "named";
   if (/calls every other candidate/.test(why)) return "entry-point";
@@ -76,6 +80,8 @@ function searchFields(tool: string, args: Record<string, unknown>, out: Record<s
   }
   const decided = candidates.find((c) => c.id === out.id);
   const decidedRun = obj(decided?.examples);
+  // A reuse through the session's glue (the glue arm, #2347) names its root as a reuse does.
+  const reused = decision === "reuse" || decision === "reuse-with-glue";
   return {
     tool,
     examples,
@@ -86,12 +92,10 @@ function searchFields(tool: string, args: Record<string, unknown>, out: Record<s
     passed: candidates.length > 0 ? passed : undefined,
     decision,
     why: whyCode(out.why),
-    ...(decision === "reuse" ? rootFields(out.id) : {}),
+    ...(reused ? rootFields(out.id) : {}),
     closure:
-      decision === "reuse" && typeof decided?.closureTokens === "number"
-        ? decided.closureTokens
-        : undefined,
-    adapter: decision === "reuse" && decidedRun.adapter !== undefined ? true : undefined,
+      reused && typeof decided?.closureTokens === "number" ? decided.closureTokens : undefined,
+    adapter: reused && decidedRun.adapter !== undefined ? true : undefined,
   };
 }
 
