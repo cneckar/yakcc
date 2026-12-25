@@ -1014,6 +1014,24 @@ export async function init(
         logger.log(
           `search index: ${n} roots in ${((Date.now() - started) / 1000).toFixed(0)} s, so the first lookup does not build it`,
         );
+      // The roots emitted once too (#2347): a new server's first lookup then runs its candidates
+      // instead of emitting them, which outlasted its budget on a slower machine.
+      if (n > 0) {
+        const emitStarted = Date.now();
+        try {
+          const { emitProjectRoots } = await import("@yakcc/mcp-registry/prompt-search");
+          const emitted = await emitProjectRoots(registryPath);
+          if (emitted > 0)
+            logger.log(
+              `candidates: ${emitted} roots made runnable in ${((Date.now() - emitStarted) / 1000).toFixed(0)} s, so the first lookup runs them`,
+            );
+        } catch (err) {
+          const detail = (err instanceof Error ? err.message : String(err)).split("\n")[0];
+          logger.error(
+            `Note: the roots were not made runnable ahead (${detail}); the first lookups do it.`,
+          );
+        }
+      }
     } catch (err) {
       const detail = (err instanceof Error ? err.message : String(err)).split("\n")[0];
       // A model that did not load is no note: nothing can be searched until it does (#1667).

@@ -25,8 +25,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
   basename as basenamePath,
@@ -36,6 +36,7 @@ import {
   relative as relativePath,
   resolve as resolvePath,
 } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as vm from "node:vm";
 import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
 import {
@@ -1695,12 +1696,135 @@ export async function preEmitRoots(
     await new Promise((r) => setImmediate(r));
     if ((await emittedRoot(entry)) !== null) emitted++;
   }
+  await saveEmittedRoots();
+  return emitted;
+}
+
+/**
+ * Emit every root of a project's catalog once and keep them on disk (#2347), for `init`: as the
+ * search index is built there so the first lookup does not build it, a new server then loads every
+ * candidate's emitted code from `emitted-roots.cache.json` instead of emitting it. The gate's
+ * first-lookup-runs-all failed on a slower runner because the server's own warm-up (5 to 7 s) had
+ * not finished when the session asked, 6 s after start.
+ */
+export async function emitRootsToDisk(
+  registryPath: string,
+  entries: readonly { readonly pkg: string; readonly sourceFile: string; readonly name: string }[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<number> {
+  let emitted = 0;
+  let done = 0;
+  for (const entry of entries) {
+    if ((await emittedRoot(entry, registryPath)) !== null) emitted++;
+    onProgress?.(++done, entries.length);
+  }
+  await saveEmittedRoots();
   return emitted;
 }
 
 /** Emitted roots by their closure's content (emittedRoot), the oldest dropped past the bound. */
 const emittedCache = new Map<string, string | null>();
 const EMITTED_CACHE_MAX = 2_000;
+
+/** A project's emitted roots between servers (#2347): beside its registry. */
+export function emittedCacheFile(registryPath: string): string {
+  return joinPath(dirnamePath(registryPath), "emitted-roots.cache.json");
+}
+
+const EMITTED_DISK_FORMAT = 1;
+
+/**
+ * Which build emitted the cached roots: for this module's file and the emitter's, the package that
+ * ships it (name and version: in the published CLI, which bundles them, the CLI's) and the file's
+ * size and time. A cache written by another build is not read, so an upgraded emitter never serves
+ * an older one's code (the steward, #2347 12-25 13:45); the closure in each key covers what the
+ * emission reads.
+ */
+function emitterTag(): string {
+  const stat = (url: string): string => {
+    try {
+      const file = fileURLToPath(url);
+      const st = statSync(file);
+      return `${shippedBy(file)}:${st.size}:${Math.floor(st.mtimeMs)}`;
+    } catch {
+      return "-";
+    }
+  };
+  const resolved = (spec: string): string => {
+    try {
+      return import.meta.resolve(spec);
+    } catch {
+      return "";
+    }
+  };
+  return [
+    stat(import.meta.url),
+    stat(resolved("@yakcc/duc")),
+    stat(resolved("@yakcc/compile")),
+  ].join("|");
+}
+
+/** The name and version of the nearest package.json above a file: the package that ships it. */
+function shippedBy(file: string): string {
+  for (let dir = dirnamePath(file); ; dir = dirnamePath(dir)) {
+    try {
+      const p = JSON.parse(readFileSync(joinPath(dir, "package.json"), "utf8")) as {
+        name?: unknown;
+        version?: unknown;
+      };
+      if (typeof p.name === "string") return `${p.name}@${String(p.version)}`;
+    } catch {
+      // No package.json here: look higher.
+    }
+    if (dirnamePath(dir) === dir) return "?";
+  }
+}
+
+/** The disk cache this process reads and writes: read once, written when it gained roots. */
+let emittedDisk: { file: string; dirty: boolean } | undefined;
+
+async function readEmittedDisk(registryPath: string): Promise<void> {
+  const file = emittedCacheFile(registryPath);
+  if (emittedDisk?.file === file) return;
+  emittedDisk = { file, dirty: false };
+  try {
+    const j = JSON.parse(await readFile(file, "utf8")) as {
+      format?: unknown;
+      emitter?: unknown;
+      roots?: unknown;
+    };
+    if (j.format !== EMITTED_DISK_FORMAT || j.emitter !== emitterTag()) return;
+    if (typeof j.roots !== "object" || j.roots === null) return;
+    for (const [k, v] of Object.entries(j.roots as Record<string, unknown>))
+      if ((typeof v === "string" || v === null) && emittedCache.size < EMITTED_CACHE_MAX)
+        emittedCache.set(k, v);
+  } catch {
+    // No cache, or an unreadable one: roots are emitted as before.
+  }
+}
+
+/** Write the roots emitted since the cache was read, atomically; false when there were none. */
+export async function saveEmittedRoots(): Promise<boolean> {
+  const disk = emittedDisk;
+  if (disk === undefined || !disk.dirty) return false;
+  try {
+    const tmp = `${disk.file}.${process.pid}.tmp`;
+    await writeFile(
+      tmp,
+      JSON.stringify({
+        format: EMITTED_DISK_FORMAT,
+        emitter: emitterTag(),
+        roots: Object.fromEntries(emittedCache),
+      }),
+    );
+    await rename(tmp, disk.file);
+    disk.dirty = false;
+    return true;
+  } catch {
+    // A read-only project still works: its roots are emitted in memory.
+    return false;
+  }
+}
 
 export async function emittedRoot(
   entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
@@ -1711,7 +1835,9 @@ export async function emittedRoot(
     const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
     const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
     const { emitClosure } = await import("@yakcc/duc");
-    const registry = await openRegistry(registryPath ?? projectRegistryPath());
+    const path = registryPath ?? projectRegistryPath();
+    await readEmittedDisk(path);
+    const registry = await openRegistry(path);
     try {
       const root = await resolveGraphRoot(
         registry,
@@ -1739,6 +1865,7 @@ export async function emittedRoot(
       if (emittedCache.size >= EMITTED_CACHE_MAX)
         emittedCache.delete(emittedCache.keys().next().value as string);
       emittedCache.set(key, out);
+      if (emittedDisk !== undefined) emittedDisk.dirty = true;
       return out;
     } finally {
       await registry.close();

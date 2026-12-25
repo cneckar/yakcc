@@ -22,6 +22,7 @@ import {
   type ModuleToolDeps,
   type ServedRoot,
   defaultModuleDeps,
+  emitRootsToDisk,
   indexFromRoots,
   makeFindModulesTool,
   packageLicences,
@@ -178,4 +179,20 @@ export async function buildPromptIndex(opts: PromptSearchOptions): Promise<numbe
   const index = await indexFromRoots(roots, embed);
   writeCachedIndex(opts.cacheFile, catalogKey(roots, model), index);
   return index.entries.length;
+}
+
+/**
+ * Emit every root of the project's catalog and keep them beside its registry (#2347), so a new MCP
+ * server's lookup loads its candidates instead of emitting them. Returns how many emitted.
+ */
+export async function emitProjectRoots(
+  registryPath: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<number> {
+  const roots = await catalog(registryPath);
+  return emitRootsToDisk(
+    registryPath,
+    roots.map((r) => ({ pkg: r.pkg, sourceFile: r.file, name: r.name })),
+    onProgress,
+  );
 }
