@@ -84,10 +84,10 @@ jobs:
         # The shave runs every file in one process, and its heap grows with the files it has
         # shaved: on 2026-12-05 it reached Node's default limit (about 4 GB) at file 489 of 499,
         # on a small file. The runner has 16 GB.
-        # The graphs are not pushed when the registry closes (YAKCC_COMMONS_PUSH_MINUTES=0): they
-        # stay queued, and the next step sends those the commons has not answered before. The
-        # registry starts empty, so every graph is queued each run; on 2026-12-10 the push sent
-        # 1,963 of about 15,000 in its hour, nearly all of them already held (#1886).
+        # The graphs are not pushed when the registry closes (YAKCC_COMMONS_PUSH_MINUTES=0), and no
+        # later step flushes this registry: yakcc's own seed is not sent to the commons (the
+        # steward, #2306 12-22 09:55; #2417, and the note above the job's last steps). Its queue
+        # stays in the published registry. The atoms still go one by one as the shave stores them.
         continue-on-error: true
         env:
           NODE_OPTIONS: "--max-old-space-size=12288"
