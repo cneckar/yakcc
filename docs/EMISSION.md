@@ -405,14 +405,23 @@ SQLite.
   (`statementsLiftBack`): the written text, each stored function written with no parameters and an empty body (each is
   checked on its own) and its types erased by TypeScript's transpiler (`--strict`'s annotations are types only), lifted as one atom, gives the graph the emitter's text so read gives. A function the emitter writes inside a module's loader function (a module not written flat) is found where it is declared there, the one declaration of its name. The
   emitter writes those statements from the stored ones; this check shows the readable rewrites
-  change none of them. It is stricter than the shave's statement-by-statement lift, since a module
-  binding another statement writes is a cell when the text is read as one atom. Where the statements
-  drifted, they are written as the emitter wrote them, with each stored function, and then each
-  other function a statement binds, taken from the readable text where the check still passes
-  (`keepStatements`). On the 93 pinned roots, two drifted: glob-to-regex's `expandBraces`, whose
-  functions are all statements' (a read moved past a call in `altsSource`; its other functions stay
-  readable), and magic-bytes's `filetypename`, a read moved past a call inside a function nested in
-  a statement, which is written as the emitter wrote it. That is about 130 ms more an emit. The
+  change none of them. Read as one atom, a module binding another statement writes is a cell, which
+  is stricter than the shave, which lifts each module statement alone. So where that reading
+  differs, the statements are read as the shave read them: each one alone (a module's block read as
+  its own statements), what it reads of another statement a free name. The statements both texts
+  write alike are the same. Each run between them is compared one statement against a group of the
+  emitter's next to each other (a statement the readable text wrote from the emitter's
+  temporaries), or else as one atom. Left out of the emitter's side are a temporary it declares
+  that the readable text wrote into its one use and that no binding outside the run reads (by
+  TypeScript's binder), and a `const x = y;` copy nothing reads. Either reading is the lifter's
+  exact one, so the same graph under either is the same behaviour. Where neither agrees, the
+  statements are written as the emitter wrote them, with each stored function, and then each other
+  function a statement binds, taken from the readable text where the check still passes
+  (`keepStatements`). On the 93 pinned roots none is: two differ read as one atom
+  (glob-to-regex's `expandBraces` and magic-bytes's `filetypename`) and agree statement by
+  statement. Each of their four functions that the one-atom reading flagged lifts alone, N undone,
+  to the emitter's graph; one of them (`expandInto`) differs alone only by the `if (!c)` the
+  emitter writes, which N undoes. That is about 130 ms more an emit, and about 2 s more on those two (2,000-line files read statement by statement). The
   emitter's own writing of a module's statements (the CommonJS form, `exports` written as bindings) is
   shown part by part only where R is taken. A mismatch is not yet a refused emit: wired as one, it refused 21 of the gate's emits, each of a shape the
   check does not yet lift as the shave stored it (an ES entry, an IIFE module, a specialized atom);

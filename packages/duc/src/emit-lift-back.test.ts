@@ -186,8 +186,41 @@ describe("the module's statements lift back as the emitter wrote them (#2348)", 
     const moved = `g();\n${readableH}\nconst b = o.x + 1;\nexport { b, h };\n`;
     expect(() => statementsLiftBack(moved, emitted, [])).toThrow(LiftBackError);
     expect(() => statementsLiftBack(moved, emitted, [])).toThrow(
-      /^refused: the module's statements lift to graph \w+, not the emitter's \w+$/,
+      /^refused: the module's statements \(.*\) lift to another graph than the emitter's, read as one atom and statement by statement$/,
     );
+  });
+
+  it("refuses a read moved past a call however the statements are read", () => {
+    // Neither the module read as one atom nor each statement alone gives the emitter's graph.
+    const before = [
+      "let compile = (x) => x;",
+      "compile = (x) => x + 1;",
+      "const f = (a) => {",
+      "  const x = a[0];",
+      "  const r = compile(a);",
+      "  return [r, x];",
+      "};",
+      "export { f };",
+      "",
+    ].join("\n");
+    const moved = before.replace(
+      /const f = [\s\S]*?\n\};/,
+      "const f = (a) => {\n  const r = compile(a);\n  return [r, a[0]];\n};",
+    );
+    expect(() => statementsLiftBack(moved, before, [])).toThrow(LiftBackError);
+  });
+
+  it("reads the emitter's single-use temporary of a module statement with its use", () => {
+    // Read as one atom the two differ (the temporary is a binding the atom declares); read as the
+    // shave read the statements, the temporary is the emitter's own, written into its one use.
+    const temps = "let ID;\nconst $v4 = /^a$/u;\nID = $v4;\nexport { ID };\n";
+    const written = "let ID;\nID = /^a$/u;\nexport { ID };\n";
+    expect(() => statementsLiftBack(written, temps, [])).not.toThrow();
+    // A temporary another statement reads is not one the readable text may drop.
+    const read =
+      "let ID;\nconst $v4 = /^a$/u;\nID = $v4;\nconst again = $v4;\nexport { ID, again };\n";
+    const dropped = "let ID;\nID = /^a$/u;\nconst again = $v4;\nexport { ID, again };\n";
+    expect(() => statementsLiftBack(dropped, read, [])).toThrow(LiftBackError);
   });
 
   it("keeps the emitter's statements where they drifted, and each function bound readable", () => {

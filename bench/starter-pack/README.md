@@ -1245,14 +1245,24 @@ compared with the graph the registry holds (`liftBack`, [EMISSION.md](../../docs
 
   Where the statements drift, they are written as the emitter wrote them, and each function the
   module binds is taken from the readable text where the check still passes (`keepStatements`).
-  `expandBraces` keeps the rest of its functions readable (1,675 lines against 1,208);
-  `filetypename` is written as the emitter wrote it (2,002 lines against 1,181). **A readability
-  miss:** over the 93, `$` locals go from 1,650 to 3,005 of all locals, empty blocks from 1 to 22
-  and `(0 as any)` from 25 to 36, all from these two files (readable.json). The check reads a
-  module's `let` as a cell where the shave reads it as a constant, so some of the two drifts may be
-  that strictness rather than a changed meaning; that is not yet shown either way. Their locks are
-  re-recorded, and both pass admission again (`filetypename` exercised 71, `expandBraces` 197, each
-  agreeing with its published function). No other root's bytes moved.
+  That cost readability: over the 93, `$` locals went from 1,650 to 3,005, empty blocks from 1 to 22
+  and `(0 as any)` from 25 to 36, all from these two files.
+- **The two did not drift; the check was too strict (12-25, the steward's 11:40 ruling 3).** Each
+  function the one-atom reading flagged was lifted alone, N undone, as the shave lifts a statement:
+  - `expandBraces`: `altsSource`, `toRegex` and `expandInto` each give the emitter's graph.
+    `expandInto` differs alone only by the `if (!c)` that `negatedBranches` writes and N undoes.
+  - `filetypename`: `filetypeinfo` gives the emitter's graph. Its `found.push(...walkTree(…))` reads
+    `found.push` before the call, which the one-atom reading orders against a module binding read
+    as a cell.
+
+  Read as one atom, a module binding another statement writes is a cell, ordered against every
+  call; the shave lifts each module statement alone, where it is a free name. So the check now
+  reads the statements as the shave did wherever the one-atom reading differs, and accepts the text
+  where either reading gives the emitter's graph (EMISSION.md). Both files are readable again:
+  `expandBraces` 1,208 lines and `filetypename` 1,181, the bytes they had before the check, and none
+  of the 93 falls back to the emitter's text. Over the 93, `$` locals are 1,650 of 2,723 locals
+  again, empty blocks 1 and `(0 as any)` 25 (readable.json). Their locks are re-recorded, and both
+  pass admission again (`filetypename` exercised 71, `expandBraces` 197). No other root's bytes moved.
 - **The refusal: not yet.** Wired into `yakcc emit`, the check refused 0 of the 93 pinned roots
   (with `--strict` and without) but 21 of the gate's emits, each of a shape it does not yet lift as
   the shave stored it (an ES entry, an IIFE module, a specialized atom). It becomes a refused emit
