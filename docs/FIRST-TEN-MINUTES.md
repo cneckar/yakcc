@@ -38,7 +38,7 @@ Code. npm may first print a deprecation notice for `prebuild-install`, which two
 use; it is harmless. It ends like this:
 
 ```text
-yakcc is set up in /path/to/your/repo: 318 small, tested pieces of code ready to reuse, in .yakcc/registry.sqlite.
+yakcc is set up in /path/to/your/repo: 522 small, tested pieces of code ready to reuse, in .yakcc/registry.sqlite.
 Your coding agent (claude-code) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.
 Hooks verified: the 3 commands in .claude/settings.json ran through the shell.
 Telemetry: counts and hashes of what the agent looked up, never your source or prompts, written to ~/.yakcc/telemetry.
