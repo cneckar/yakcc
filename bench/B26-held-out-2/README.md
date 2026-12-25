@@ -2,7 +2,7 @@
 
 Held-out set 1 (B25) was read once and is spent. Set 2 judges how a session behaves on the shipped stack, on tasks nothing was tuned on. It runs **once**, on harness 2.
 
-## Status: written, not yet run
+## Status: run once (12-25), read once
 
 lane:core posted **"frozen at 5e616a0d, pin `starter-pack-2026-12-25-8025552b3630`, 93 roots"** on #2346 at 02:27 UTC 12-25. `tasks.mjs` was written after that post and committed before any session ran:
 
@@ -16,6 +16,32 @@ lane:core posted **"frozen at 5e616a0d, pin `starter-pack-2026-12-25-8025552b363
 - **None tasks:** each has a reference solution that passes all its cases. Base32's cases are RFC 4648's test vectors, plus two UTF-8 cases checked by hand.
 - **Roots and ideas left out:** set 1's tasks and roots; the README's examples; every root or task idea an earlier benchmark used (B14, B16, B18–B22: canonical emails, retry delays, toposort, the semver family); and `toAsciiDomain`, which is a wrapper over the platform's `URL`, so the module does not do the core itself.
 - `harness/check-tasks.mjs` passes all 12 on this set's registry.
+
+## Results (run once on 12-25, 1,440 sessions; `results/score.json`)
+
+| bar | default | near-module | show-outputs | met? |
+|---|---:|---:|---:|---|
+| job rate over fit tasks ≥ 0.85 (95% interval over tasks) | **0.661** [0.33, 0.96] | 0.633 [0.31, 0.92] | 0.622 [0.31, 0.90] | **no** |
+| spend over plain, all tasks (interval) | 1.35× [1.17, 1.57] | 1.35× [1.18, 1.55] | 1.38× [1.22, 1.56] | |
+| spend over plain, none tasks ≤ 1.05× | **1.25×** | 1.26× | 1.29× | **no** |
+| `yakcc: NONE` markers left = 0 | 0 | 0 | 0 | yes |
+| pass, all tasks (plain: 1.000) | 1.000 | 0.997 | 1.000 | |
+
+- **Arms against default,** by the paired rule over tasks: near-module's job rate is −0.028 [−0.089, +0.011], and show-outputs' is −0.039 [−0.111, +0.022]. Neither interval excludes 0, so neither arm changes the job rate. Pass differences are −0.003 and 0.
+- **Every miss is a session that fetched nothing.** Of the sessions that fetched a module, every one did the job (fetched-any equals the job rate on every fit task, `results/per-task.txt`). No none-task session fetched anything, so there is no false reuse.
+- **The losses are concentrated** (default arm). Job rates: `lru-ops` 0.00 and `scc-groups` 0.23. `gitignore-glob` 0.73. `brace-expand`, `route-match` and `line-tokens` 1.00 each.
+- **What the lookup decided** (`results/lookups.txt`, from the funnel events):
+  - On `lru-ops` (26 of 30) and `scc-groups` (25 of 25), the candidates *ran* on the session's examples, passed none, and the lookup said `unverified`. Then the session wrote the code itself.
+  - Those are the two fit tasks whose module needs glue. `createLRU` takes an options object and returns a cache. `computeStronglyConnectedComponents` takes an adjacency list and a removed mask. Run directly on `solve`'s example arguments, they cannot match.
+  - The three tasks whose module has `solve`'s own shape were verified and reused in every lookup that ran but one.
+  - So on this set, the lookup verifies reuse only when the module can be called with the task's own arguments.
+- **Where the none-task spend goes:** every none session made one lookup (median 3.55 s), and 76–97% of those lookups said `unverified`, not `none`. Dollars over plain per none task: 0.90–1.62×.
+
+As ruled, nothing is tuned on this set after it was read. The findings above are for the next change to be judged on a set it was not tuned on.
+
+**Setup notes:**
+- The first 5 `default` sessions ran on a broken `npx` cache entry: sessions that started together raced to install the packed CLI. They are kept in `results/held-out-2.default.broken-npx-cache.jsonl`, and none is scored. B18's runner now installs the packed build once before any session (`harness/run.mjs`).
+- Every fit case agrees with the published npm package (73/73, `harness/published-check.mjs`).
 
 The freeze was named only after three things were on main (steward, 23:40 UTC 12-24 on #2346):
 1. lane:core's PR taking `parseSetCookie` and `prettyBytes` out of the pack;
