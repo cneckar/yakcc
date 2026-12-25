@@ -263,10 +263,17 @@ jobs:
   # in the same pull request. `build-seed.mjs --check-locks` runs the seed's recipe as far as the
   # locks and publishes nothing; it fails with every root whose graph, contract or emitted bytes
   # moved. Without it a moved lock is found only by starter-seed after the merge (#2443).
-  starter-pack-locks:
-    name: starter pack locks (when the lifter, emitter or shave changes)
+  # In 4 shards side by side (#2348: the pack is 200 roots from 58 packages, more than one runner
+  # checks in 30 minutes); each shaves and checks every 4th package of admitted.json and its roots
+  # (build-seed.mjs --shard), and `starter-pack-locks` joins them under the job's own name.
+  starter-pack-locks-shard:
+    name: starter pack locks shard ${{ matrix.shard }}/4
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -304,7 +311,17 @@ jobs:
         env:
           # The recipe shaves in local mode, as starter-seed does: nothing is sent.
           NODE_OPTIONS: "--max-old-space-size=12288"
-        run: node bench/starter-pack/build-seed.mjs --check-locks --work "$RUNNER_TEMP/starter-locks"
+        run: node bench/starter-pack/build-seed.mjs --check-locks --shard ${{ matrix.shard }}/4 --work "$RUNNER_TEMP/starter-locks"
+
+  starter-pack-locks:
+    name: starter pack locks (when the lifter, emitter or shave changes)
+    needs: starter-pack-locks-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Every shard checked its roots
+        run: test "${{ needs.starter-pack-locks-shard.result }}" = success
 
   branch-hygiene:
     name: branch hygiene check

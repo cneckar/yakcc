@@ -25,7 +25,9 @@
 // 21:35 UTC 12-22, CI's `starter-pack-locks` job): every package fetched, checked and shaved, then
 // every admitted root checked against its lock entry, its graph, its contract and the sha256 of the
 // bytes it emits, and all the roots that moved are listed before it exits 1. A change to the lifter
-// or the emitter that moves a root re-records `admitted.json` in the same pull request.
+// or the emitter that moves a root re-records `admitted.json` in the same pull request. With
+// `--shard k/n` it checks the k-th of n slices of the packages (every n-th, in admitted.json's
+// order) and their roots; the n slices together check every root once.
 //
 // --commons builds the same registry for the commons, not for a seed (the steward's ruling B,
 // #2306 12-22 17:35): the shave runs in global mode, so it feeds the commons as every shave of an
@@ -60,6 +62,9 @@ const { values, positionals } = parseArgs({
     work: { type: "string", default: join(tmpdir(), "yakcc-starter-seed") },
     commons: { type: "boolean", default: false },
     "check-locks": { type: "boolean", default: false },
+    // With --check-locks: only the k-th of n slices of the packages, in admitted.json's order
+    // (CI's starter-pack-locks shards, #2348). Each package's roots are checked with it.
+    shard: { type: "string" },
     cli: {
       type: "string",
       default: resolve(here, "..", "..", "packages", "cli", "dist", "bin.js"),
@@ -70,12 +75,26 @@ const checkLocks = values["check-locks"];
 const out = positionals[0];
 if (!out && !checkLocks) {
   console.error(
-    "usage: build-seed.mjs <out.sqlite> [--admitted <file>] [--work <dir>] [--cli <bin.js>] [--commons]\n       build-seed.mjs --check-locks [--admitted <file>] [--work <dir>] [--cli <bin.js>]",
+    "usage: build-seed.mjs <out.sqlite> [--admitted <file>] [--work <dir>] [--cli <bin.js>] [--commons]\n       build-seed.mjs --check-locks [--shard k/n] [--admitted <file>] [--work <dir>] [--cli <bin.js>]",
   );
   process.exit(2);
 }
 
-const { roots } = JSON.parse(readFileSync(values.admitted, "utf8"));
+const shard = values.shard === undefined ? undefined : /^(\d+)\/(\d+)$/.exec(values.shard);
+if (
+  shard === null ||
+  (shard !== undefined && (!checkLocks || +shard[1] < 1 || +shard[1] > +shard[2]))
+) {
+  console.error("--shard k/n (1 <= k <= n) goes with --check-locks");
+  process.exit(2);
+}
+const admitted = JSON.parse(readFileSync(values.admitted, "utf8")).roots;
+const inShard = new Set(
+  [...new Set(admitted.map((r) => r.package))].filter(
+    (_, i) => shard === undefined || i % +shard[2] === +shard[1] - 1,
+  ),
+);
+const roots = admitted.filter((r) => inShard.has(r.package));
 const packages = [...new Map(roots.map((r) => [r.package, r.integrity])).entries()];
 // Each package's `@types` tarball, where its roots' surface stage read one: the same for every root.
 const typesOf = new Map();
@@ -224,7 +243,9 @@ if (checkLocks) {
     );
     process.exit(1);
   }
-  console.log(`${roots.length} admitted roots match their locks (graph, contract, emitted bytes).`);
+  console.log(
+    `${roots.length} admitted roots${shard === undefined ? "" : ` (shard ${values.shard} of ${admitted.length})`} match their locks (graph, contract, emitted bytes).`,
+  );
   process.exit(0);
 }
 if (missing.length > 0 || wrong.length > 0) {

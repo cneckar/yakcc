@@ -879,6 +879,56 @@ All 130 were found. The one fill root that leaves the pack, cron-schedule's
 `getInstantsForWallTime`, leaves by the static mark above; its calls do not differ. emit-check
 records the file in each row's `differential.file` from now on.
 
+### The fill to 200 (12-25)
+
+The steward's rule: the pack grows to 200 with the doubled draw, ranks 1–8 as one stage, then ranks
+9–16 rank by rank in `list.json`'s topic order, until 200 roots are admitted or 18:00 UTC 12-25.
+The re-pin then re-admits only the roots admitted (strict, surface, differential, machine) on the
+final build, and a drop is a miss.
+
+**Result: 200 admitted, from 58 packages. The bar is met inside rank 9**, at
+`@theholocron/object-utils@2.0.2`.
+
+**The measurement** (`emit-check.mjs`, over the 183 packages in rule order up to where the count
+first passed 200, on the builds of 12-24 and 12-25):
+
+| Stage | Roots |
+|---|---:|
+| Pure roots in the catalog (+ unnamed) | 2,469 (+408) |
+| failed at untyped surface | 814 |
+| failed at strict | 637 |
+| failed at emit | 224 |
+| failed at catalog | 208 |
+| failed at exercise | 206 |
+| failed at imports | 102 |
+| failed at not loadable | 62 |
+| failed at differential | 15 |
+| **Admitted** | **201** |
+
+Ranks 1–8 (179 packages) gave 190 of them, rank 9's first four packages the other 11. The catalog
+failures were about 400 before emit-check named a build's root by the source file the shave
+cataloged (#2563, 12-24); they are 208 now. No two admitted roots share a graph or a contract.
+
+**The re-pin, on main at 6090b20d** (the final build: the lift-back refusal in `yakcc emit`, its
+counterexamples, and the shave's labelled-block change):
+
+- **198 of the 201 are admitted again.** Their locks are re-recorded: 113 of them emit other bytes
+  than on the build they were measured on, from the readability changes of 12-24 and 12-25.
+- **3 drop, each now read as reading the machine** by the ambient stage (`machineReads`, 12-24),
+  which the build they were measured on did not yet have:
+  `cookie-es/dist/index.mjs#parseSetCookie` (local time), `pretty-bytes/index.js#prettyBytes` (the
+  default locale) and `cron-schedule/dist/utils.js#getInstantsForWallTime` (local time). The first
+  two had already left the 95 for that reason (above).
+- **The rule then went on** past `semver-parser@4.2.2`, on the final build: rank 9's next 11
+  packages were measured whole, in order. `format-duration`'s `formatDuration` and
+  `@theholocron/object-utils`' `isPlainObject` are admitted; the other nine admit none.
+- **One root pinned before is a miss: `lru.min/lib/index.js#createLRU`.** Its body does not check
+  against its bundled declaration (TS2322: a method taking a callback returns `void` where the
+  declaration says `undefined`), on the build it was measured on and on the final one.
+
+By rank, the 200: rank 1 25, rank 2 18, rank 3 33, rank 4 14, rank 5 12, rank 6 11, rank 7 23,
+rank 8 51, rank 9 13.
+
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
 The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a
