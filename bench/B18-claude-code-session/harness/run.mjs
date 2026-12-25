@@ -16,7 +16,7 @@
 // Rows are appended as sessions finish, so a stopped run resumes where it left off.
 process.env.TZ = "UTC";
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
@@ -35,6 +35,7 @@ import {
   claudeArgs,
   fetchedTarget,
   harness,
+  hookTarball,
   readStream,
   scoreSession,
   setupProject,
@@ -141,6 +142,20 @@ if (existsSync(out))
 let spent = [...done.values()].reduce((s, r) => s + (r.dollars ?? 0), 0);
 const todo = plan.filter((p) => !done.has(`${p.task.id}|${p.seed}|${p.arm}`));
 console.log(`${todo.length} of ${plan.length} sessions to run; $${spent.toFixed(3)} spent so far`);
+
+// The packed build is installed into the npx cache once, here, before any session starts. When
+// several sessions start together on a new tarball, each `npx -y file:<tgz>` installs into the same
+// cache entry at once, and the entry can be left without files (held-out set 2's first default rows,
+// 12-25: `@modelcontextprotocol/sdk/dist/esm/server` missing, the MCP server failing in every later
+// session). One install first, and every session reads a complete entry.
+if (todo.some((p) => p.arm !== "plain")) {
+  const tgz = hookTarball();
+  if (tgz !== undefined)
+    execFileSync("npx", ["-y", `file:${tgz}`, "--version"], {
+      stdio: "ignore",
+      timeout: 600_000,
+    });
+}
 
 // The embedding model's cache: the one per-user cache every arm's server reads, `~/.yakcc/models`
 // (#2555), or YAKCC_MODEL_CACHE if set. Bench projects are airgapped (`init --airgapped`), so the

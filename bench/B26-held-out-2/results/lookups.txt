@@ -1,0 +1,13 @@
+== default
+lru-ops           fit  lookups  30 median ms  3575 {"unverified ran=0":2,"unverified ran>0":26,"none ran>0":2}
+brace-expand      fit  lookups  19 median ms  3534 {"reuse ran>0":18,"unverified ran>0":1}
+scc-groups        fit  lookups  25 median ms  3627 {"unverified ran>0":25}
+route-match       fit  lookups  29 median ms  3536 {"reuse ran>0":29}
+gitignore-glob    fit  lookups  30 median ms  3563 {"reuse ran>0":22,"unverified ran>0":8}
+line-tokens       fit  lookups  28 median ms  3539 {"reuse ran>0":28}
+rle-encode        none lookups  30 median ms  3551 {"none ran>0":8,"unverified ran>0":22}
+balanced-brackets none lookups  30 median ms  3560 {"unverified ran>0":24,"none ran>0":6}
+caesar-shift      none lookups  30 median ms  3537 {"none ran>0":6,"unverified ran>0":24}
+base32-encode     none lookups  30 median ms  3681 {"unverified ran>0":29,"none ran>0":1}
+spiral-order      none lookups  30 median ms  3548 {"unverified ran>0":23,"none ran>0":7}
+calc-expression   none lookups  30 median ms  3557 {"unverified ran>0":28,"none ran>0":2}
