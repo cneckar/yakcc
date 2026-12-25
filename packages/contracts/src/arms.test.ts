@@ -60,7 +60,6 @@ describe("experiment arms (#2034)", () => {
       noMarker: true,
       holdOnce: false,
       noRoute: false,
-      showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
@@ -78,7 +77,6 @@ describe("experiment arms (#2034)", () => {
       noMarker: true,
       holdOnce: false,
       noRoute: false,
-      showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
@@ -96,7 +94,6 @@ describe("experiment arms (#2034)", () => {
       noMarker: true,
       holdOnce: true,
       noRoute: false,
-      showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
@@ -119,7 +116,6 @@ describe("experiment arms (#2034)", () => {
       noMarker: true,
       holdOnce: false,
       noRoute: true,
-      showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
@@ -128,14 +124,9 @@ describe("experiment arms (#2034)", () => {
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-route");
   });
 
-  it("show-outputs sets only showOutputs, and is not offered (P3, #2347)", () => {
+  it("show-outputs is retired: the name sets nothing (12-25, #2347)", () => {
     const d = dir();
-    expect(projectArm(d, { YAKCC_ARM: "show-outputs" }).settings).toEqual({
-      ...ARM_SETTINGS,
-      showOutputs: true,
-    });
-    expect(projectArm(d, {}).settings.showOutputs).toBe(false);
-    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("show-outputs");
+    expect(projectArm(d, { YAKCC_ARM: "show-outputs" }).arm).toBe("default");
   });
 
   it("gentle-gate sets no-marker, hold-once and the two gate rulings, and is not offered (#2346)", () => {
@@ -146,7 +137,6 @@ describe("experiment arms (#2034)", () => {
       noMarker: true,
       holdOnce: true,
       noRoute: false,
-      showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: true,
       packFirst: true,

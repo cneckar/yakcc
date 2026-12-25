@@ -1905,6 +1905,51 @@ const STEPS = [
     },
   },
   {
+    id: "first-lookup-runs-all",
+    part: 2,
+    issue: 2347,
+    needs: ["init"],
+    what: "In a new MCP server, the first lookup with examples, asked when a session asks it (6 s after the server starts), runs every candidate inside its budget on the seeded starter pack: none is left unrun",
+    // Held-out set 2 (#2347, steward 12-25 05:45): a server's first lookup ran out of its budget
+    // compiling and left candidates unrun, so 150 of 180 lookups on tasks with nothing to reuse
+    // answered `unverified` where a warm server answers `none`. The server now warms itself at
+    // start. Sessions asked their one lookup 6.4 s after the server started (the median in set 2's
+    // funnel events); this step waits 6 s. A need nothing in the pack does, so every candidate runs.
+    async run() {
+      const entry = lookupEntry();
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const answer = await mcpSession(entry, async (request) => {
+        await new Promise((r) => setTimeout(r, 6_000));
+        const t = performance.now();
+        const r = await request(
+          "tools/call",
+          {
+            name: "yakcc_lookup",
+            arguments: {
+              // Set 2's base32 task, whose first lookup answered `unverified` cold in 29 of 30.
+              need: "RFC 4648 base32 encoding (alphabet A-Z then 2-7, padded with = to a multiple of 8 chars) of the UTF-8 bytes of a string.",
+              examples: [
+                { args: [""], returns: "" },
+                { args: ["f"], returns: "MY======" },
+                { args: ["foo"], returns: "MZXW6===" },
+                { args: ["foobar"], returns: "MZXW6YTBOI======" },
+              ],
+            },
+          },
+          300_000,
+        );
+        const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? JSON.stringify(r);
+        return { text, ms: performance.now() - t };
+      });
+      const head = answer.text.split("\n")[0];
+      const unrun = /were not run within the time budget|the time budget ran out/.test(head);
+      return {
+        ok: head.startsWith("Decision — ") && !unrun,
+        detail: `${(answer.ms / 1000).toFixed(1)} s: ${head.slice(0, 200)}`,
+      };
+    },
+  },
+  {
     id: "lookup-large-project",
     part: 2,
     issue: 2346,

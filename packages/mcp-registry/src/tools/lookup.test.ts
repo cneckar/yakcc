@@ -7,12 +7,11 @@ import {
   lookupLead,
   makeLookupTool,
   nearMissLine,
-  outputsLine,
   reachLabel,
   testsLabel,
   writeIt,
 } from "./lookup.js";
-import { matchesNeed, ownEntryTest, recallByFit } from "./modules.js";
+import { ownEntryTest, recallByFit } from "./modules.js";
 import type { ModuleToolDeps } from "./modules.js";
 
 const http = {} as HttpClient;
@@ -365,65 +364,6 @@ describe("the no-route arm's description (#2347)", () => {
     // The rest of the description (how to call, what the answers mean) is the same in both.
     expect(on.slice(on.indexOf(" Give the need"))).toBe(off.slice(off.indexOf(" Give the need")));
     expect(lookupLead(false)).toBe(off.slice(0, off.indexOf(" Give the need")));
-  });
-});
-
-describe("P3, the show-outputs arm (#2347)", () => {
-  const ran = (passed: number, total: number) => ({ executable: true, passed, total });
-  const need =
-    "Convert a version-6 UUID string (RFC 9562, canonical 8-4-4-4-12 form) to the version-1 UUID string with the same timestamp";
-
-  it("matches a candidate to the need by name or summary: two shared words", () => {
-    expect(
-      matchesNeed(need, {
-        pkg: "react-native-uuid",
-        name: "v6ToV1",
-        text: "react-native-uuid › v6ToV1(uuid)",
-      }),
-    ).toBe(true);
-    expect(
-      matchesNeed(need, {
-        pkg: "rfc6902",
-        name: "subtract",
-        text: "rfc6902 › subtract(minuend, subtrahend)",
-      }),
-    ).toBe(false);
-  });
-
-  it("states what matching candidates return where they differ, at most three, and never which is right", () => {
-    const line = outputsLine([
-      {
-        id: "react-native-uuid#v6ToV1",
-        examples: ran(1, 3),
-        got: [
-          {
-            args: '["1EC9414C-232A-6B00-B3C8-00805F9B34FB"]',
-            expected: '"1ec9414c-232a-1b00-b3c8-00805f9b34fb"',
-            returns: '"c232ab00-9414-11ec-b3c8-00805f9b34fb"',
-          },
-          { args: '["00000000-0000-6000-8000-000000000000"]', expected: '"x"', returns: '"y"' },
-        ],
-      },
-      {
-        id: "react-native-uuid#v1ToV6",
-        examples: ran(1, 3),
-        got: [
-          { args: '["a"]', expected: '"b"', returns: '"c"' },
-          { args: '["d"]', expected: '"e"', throws: "TypeError" },
-        ],
-      },
-    ]);
-    expect(line).toContain(
-      'returns "c232ab00-9414-11ec-b3c8-00805f9b34fb" (your example: "1ec9414c-232a-1b00-b3c8-00805f9b34fb")',
-    );
-    expect(line.match(/\(your example:/g)).toHaveLength(3);
-    expect(line).not.toContain('["d"]');
-    expect(line).not.toMatch(/wrong|mistake|incorrect/i);
-    expect(line.endsWith("Otherwise w")).toBe(true);
-  });
-
-  it("says nothing when no candidate shows outputs", () => {
-    expect(outputsLine([{ id: "x", examples: ran(0, 3) }])).toBe("");
   });
 });
 
