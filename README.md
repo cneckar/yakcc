@@ -21,8 +21,8 @@ npx @yakcc/cli init
    packages, each checked against the package it came from) and wires up the coding agents it
    finds. For Claude Code that means the MCP server, the hooks and a short set of rules in the
    project. Cursor, Cline, Continue, Windsurf and Aider get their hooks.
-2. Open your agent and ask for something generic: format a byte count, format a duration, compute
-   a CRC-32 checksum.
+2. Open your agent and ask for something generic: format a byte count, format a duration, escape
+   a JSON Pointer token.
 3. The agent looks it up first. A match is run on example calls from your task, when it gives
    some, before it is offered, and the agent writes it into your file. What it writes that is new
    can go back as an atom.
