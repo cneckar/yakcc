@@ -12,7 +12,11 @@
 //   node harness/run.mjs --build-registry            shave the corpus into .cache/registry.sqlite
 //   node harness/run.mjs --dry-run                   the plan, no sessions
 //   node harness/run.mjs [--model claude-haiku-5-5] [--seeds 3] [--arms plain,yakcc]
-//     [--tasks id,id] [--concurrency 4] [--max-dollars 8] [--out results/<name>.jsonl]
+//     [--tasks id,id] [--concurrency 1] [--max-dollars 8] [--out results/<name>.jsonl]
+// One session at a time by default (#2347, 12-25). With eight sessions at once (two arms of four), a
+// lookup ran out of its time budget on 32 of 61 none-task calls and answered "unread". One at a
+// time, all 60 answered none. Cost over plain was the same either way (1.27x against 1.26x). Each
+// row records the concurrency it ran at; raise it only for runs whose answers are not read.
 // Rows are appended as sessions finish, so a stopped run resumes where it left off.
 process.env.TZ = "UTC";
 
@@ -115,7 +119,7 @@ const seeds = Number(arg("seeds", "3"));
 const arms = arg("arms", "plain,yakcc").split(",");
 const only = arg("tasks", "") ? arg("tasks").split(",") : null;
 const tasks = allTasks.filter((t) => !only || only.includes(t.id));
-const concurrency = Number(arg("concurrency", "4"));
+const concurrency = Number(arg("concurrency", "1"));
 const maxDollars = Number(arg("max-dollars", "8"));
 const out = resolve(arg("out", join(bench, "results", `${model}.jsonl`)));
 
@@ -193,6 +197,8 @@ async function session({ seed, task, arm }) {
       // The experiment arm a yakcc session ran under (#2129): YAKCC_ARM, inherited by the session.
       // The harness the session ran on (#2347): 2 lets it run its own code; 1 is every row before.
       harness: harness(),
+      // Sessions running at once (#2347): above 1, a lookup can run out of its budget (unread).
+      concurrency,
       ...(arm === "yakcc"
         ? {
             yakccArm: process.env.YAKCC_ARM || null,
