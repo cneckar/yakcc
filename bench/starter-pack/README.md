@@ -1734,7 +1734,20 @@ publishes it:
 3. The registry is published Brotli-compressed under an immutable release,
    `starter-pack-<date>-<commit>`, with both sha256s. `packages/cli/src/seed-asset.ts` then pins
    that tag. The pin changes only in a reviewed pull request, after `init`'s 90 s bar and the
-   first-lookup bar have been measured on the pack.
+   first-lookup bar have been measured on the pack. That pull request also copies `admitted.json`
+   at the release's commit to `seeded.json` and records its sha256 beside the pin
+   (`seededSha256`).
+
+**The seed lags the pack until the pin moves** (the steward, cneckar/yakcc#1667 12-25 17:40). A
+pack is published only from main, so after a change to `admitted.json` merges, the seed `init`
+installs still holds the pack before it. The gate's `seed-has-catalog` holds the installed seed to
+`seeded.json`, the pack it was built from, whose sha256 must be the one recorded beside the pin.
+The nightly's `seeded-check.mjs --equal` fails while `seeded.json` is not `admitted.json`, so the
+lag cannot outlive a night: the pin's pull request is opened the moment `starter-seed` publishes.
+
+```bash
+node bench/starter-pack/seeded-check.mjs --equal
+```
 
 The `starter-seed` workflow runs on each push to `main` that changes `admitted.json`,
 `build-seed.mjs` or the workflow, and on demand. So every admission rerun publishes its pack and
@@ -1753,7 +1766,10 @@ pull request changes the lifter (`packages/duc/src/lift*`), the TypeScript emitt
 `emit-closure*`, `packages/compile/src/emit-root*`), the shave's root catalog
 (`packages/shave/src/names/`, the CLI's `package-catalog`, `emit-provenance`, `emit` and `shave`
 commands) or `bench/starter-pack/`. Before it existed, #2443 moved 73 roots' bytes and only
-`starter-seed`, after the merge, refused them.
+`starter-seed`, after the merge, refused them. Since the pack reached 200 roots from 58 packages
+it runs in four shards side by side (`--check-locks --shard k/4`, every fourth package of
+`admitted.json` and its roots), joined under the job's name; `@visulima/string` alone shaves in
+about 17 minutes.
 
 ```bash
 pnpm -r build && node bench/starter-pack/build-seed.mjs --check-locks

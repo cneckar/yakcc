@@ -1758,16 +1758,28 @@ const STEPS = [
     part: 1,
     issue: 1871,
     needs: ["init"],
-    what: "A fresh local project has every admitted starter-pack root as a root, and module search finds one offline",
+    what: "A fresh local project has every root of the pack the pinned seed was built from as a root, and module search finds one offline",
     async run() {
       // Nothing is shaved yet: every root comes from the seed, which since the seed switch is the
       // starter pack (the steward, #1667 12-22 13:40), not yakcc's own packages. The project is
       // `--local`, so the commons is never asked.
-      // Every admitted root, exported or not (`--all`), by its key: the package and the id in it.
+      // Every root of the pack the pinned seed was built from, exported or not (`--all`), by its
+      // key: the package and the id in it. That pack is `seeded.json`, `admitted.json` as it was
+      // at the pin's commit, held to the sha256 recorded beside the pin; `admitted.json` itself
+      // runs ahead of it from a pack change's merge until the pin moves, which the nightly's
+      // `seeded-check.mjs --equal` makes a red run (#2348, the steward 12-25 17:40).
       const roots = yakcc(["roots", "--all", "--json"]);
-      const admitted = JSON.parse(
-        readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
-      ).roots;
+      const seededText = readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8");
+      const pinned = /seededSha256: "([0-9a-f]{64})"/.exec(
+        readFileSync(join(REPO, "packages", "cli", "src", "seed-asset.ts"), "utf8"),
+      )?.[1];
+      const seededSha = createHash("sha256").update(seededText).digest("hex");
+      if (pinned !== seededSha)
+        return {
+          ok: false,
+          detail: `seeded.json is ${seededSha.slice(0, 12)}, the pin records ${pinned?.slice(0, 12) ?? "no seededSha256"}`,
+        };
+      const admitted = JSON.parse(seededText).roots;
       let rows;
       try {
         rows = JSON.parse(roots.stdout);
@@ -1783,7 +1795,7 @@ const STEPS = [
       if (roots.code !== 0 || absent.length > 0)
         return {
           ok: false,
-          detail: `${absent.length} of ${admitted.length} admitted roots not in the catalog: ${absent
+          detail: `${absent.length} of ${admitted.length} roots of the pinned pack not in the catalog: ${absent
             .slice(0, 3)
             .map((a) => a.root)
             .join(", ")}`,

@@ -47,6 +47,13 @@ export interface SeedAsset {
   readonly compressedSha256: string;
   /** sha256 (hex) of the decompressed registry. */
   readonly sqliteSha256: string;
+  /**
+   * sha256 (hex) of `bench/starter-pack/seeded.json`: `admitted.json` as it was at the commit the
+   * pinned pack was built from, the roots the seed holds (#2348, the steward 12-25 17:40). The
+   * gate's `seed-has-catalog` holds the seed to that list; the pin's pull request makes the file
+   * equal `admitted.json`, and the nightly fails while they differ. Absent on older pins.
+   */
+  readonly seededSha256?: string;
 }
 
 /** The pinned seed: the starter pack (DEC-BOOTSTRAP-SEED-ASSET-001, DEC-STARTER-SEED-001). */
@@ -55,6 +62,7 @@ export const SEED_ASSET: SeedAsset = {
   url: "https://github.com/cneckar/yakcc/releases/download/starter-pack-2026-12-25-8025552b3630/yakcc.registry.sqlite.br",
   compressedSha256: "3f7a0a1e9175ec3ebf2085cf3a8536296f402d2e180d14cf408923f523458f58",
   sqliteSha256: "81d425694da45dfaaa00868ac3acf9920f9ea76250e4219e3458d2373bce6c55",
+  seededSha256: "257472693eb1cd6f444fa3e88f71abf3cefa61c8106e6102a92451669e99c8e1",
 };
 
 /** The directory downloaded seeds are kept in: `$XDG_CACHE_HOME/yakcc/seed`, else `~/.cache/yakcc/seed`. */
