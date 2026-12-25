@@ -1,0 +1,301 @@
+{
+ "best-compatible-version": {
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "semver@7.8.0/ranges/simplify.js#simplify",
+    "dot": 0.7303,
+    "bm25": 44.515
+   },
+   {
+    "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+    "dot": 0.7386,
+    "bm25": 42.798
+   },
+   {
+    "id": "semver@7.8.0/ranges/min-satisfying.js#minSatisfying",
+    "dot": 0.7544,
+    "bm25": 40.577
+   }
+  ],
+  "maxDot": 0.7544,
+  "maxBm25": 44.515
+ },
+ "range-within-range": {
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "semver@7.8.0/ranges/subset.js#subset",
+    "dot": 0.6901,
+    "bm25": 38.251
+   },
+   {
+    "id": "semver@7.8.0/functions/satisfies.js#satisfies",
+    "dot": 0.6878,
+    "bm25": 34.64
+   },
+   {
+    "id": "semver@7.8.0/ranges/simplify.js#simplify",
+    "dot": 0.6839,
+    "bm25": 31.489
+   }
+  ],
+  "maxDot": 0.6901,
+  "maxBm25": 38.251
+ },
+ "sort-iso-timestamps": {
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "date-fns@4.1.0/parseJSON.cjs#parseJSON",
+    "dot": 0.684,
+    "bm25": 40.476
+   },
+   {
+    "id": "date-fns@4.1.0/parseISO.cjs#parseISO",
+    "dot": 0.6577,
+    "bm25": 23.71
+   },
+   {
+    "id": "date-fns@4.1.0/formatISO.cjs#formatISO",
+    "dot": 0.6831,
+    "bm25": 16.021
+   }
+  ],
+  "maxDot": 0.684,
+  "maxBm25": 40.476
+ },
+ "deep-copy": {
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "lodash@4.17.21/_baseMergeDeep.js#baseMergeDeep",
+    "dot": 0.6296,
+    "bm25": 26.208
+   },
+   {
+    "id": "lodash@4.17.21/merge.js#merge",
+    "dot": 0.6167,
+    "bm25": 33.569
+   },
+   {
+    "id": "lodash@4.17.21/toPlainObject.js#toPlainObject",
+    "dot": 0.624,
+    "bm25": 14.383
+   }
+  ],
+  "maxDot": 0.6296,
+  "maxBm25": 33.569
+ },
+ "apply-path-updates": {
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "lodash@4.17.21/merge.js#merge",
+    "dot": 0.6108,
+    "bm25": 34.069
+   },
+   {
+    "id": "lodash@4.17.21/set.js#set",
+    "dot": 0.602,
+    "bm25": 45.19
+   },
+   {
+    "id": "zod@3.25.76/v4/core/util.js#getElementAtPath",
+    "dot": 0.6469,
+    "bm25": 16.804
+   }
+  ],
+  "maxDot": 0.6469,
+  "maxBm25": 45.19
+ },
+ "canonical-emails": {
+  "shape": null,
+  "size": "medium",
+  "cards": [
+   {
+    "id": "validator@13.15.35/lib/normalizeEmail.js#normalizeEmail",
+    "dot": 0.7199,
+    "bm25": 29.863
+   },
+   {
+    "id": "validator@13.15.35/lib/isEmail.js#isEmail",
+    "dot": 0.667,
+    "bm25": 26.811
+   },
+   {
+    "id": "validator@13.15.35/lib/isMailtoURI.js#isMailtoURI",
+    "dot": 0.6707,
+    "bm25": 22.504
+   }
+  ],
+  "maxDot": 0.7199,
+  "maxBm25": 29.863
+ },
+ "keep-valid-urls": {
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "lru-cache@11.3.6/dist/esm/index.js#LRUCache",
+    "dot": 0.5149,
+    "bm25": 34.105
+   },
+   {
+    "id": "zod@3.25.76/v4/mini/schemas.cjs#stringFormat",
+    "dot": 0.6751,
+    "bm25": 4.715
+   },
+   {
+    "id": "zod@3.25.76/v4/classic/schemas.cjs#literal",
+    "dot": 0.6731,
+    "bm25": 3.268
+   }
+  ],
+  "maxDot": 0.6751,
+  "maxBm25": 34.105
+ },
+ "name-based-uuid": {
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "uuid@11.1.1/dist/esm-browser/v5.js#v5",
+    "dot": 0.6926,
+    "bm25": 18.829
+   },
+   {
+    "id": "uuid@11.1.1/dist/esm-browser/v3.js#v3",
+    "dot": 0.6849,
+    "bm25": 14.607
+   },
+   {
+    "id": "zod@3.25.76/v4/core/regexes.cjs#uuid",
+    "dot": 0.6732,
+    "bm25": 33.549
+   }
+  ],
+  "maxDot": 0.6926,
+  "maxBm25": 33.549
+ },
+ "md5-hex": {
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "uuid@11.1.1/dist/cjs-browser/md5.js#md5",
+    "dot": 0.6472,
+    "bm25": 9.96
+   },
+   {
+    "id": "uuid@11.1.1/dist/esm-browser/v3.js#v3",
+    "dot": 0.6695,
+    "bm25": 9.953
+   },
+   {
+    "id": "uuid@11.1.1/dist/esm-browser/v5.js#v5",
+    "dot": 0.6314,
+    "bm25": 11.472
+   }
+  ],
+  "maxDot": 0.6695,
+  "maxBm25": 11.472
+ },
+ "spell-suggest": {
+  "shape": null,
+  "size": "medium",
+  "cards": [
+   {
+    "id": "fastest-levenshtein@1.0.16/esm/mod.js#distance",
+    "dot": 0.625,
+    "bm25": 14.283
+   },
+   {
+    "id": "fastest-levenshtein@1.0.16/esm/mod.js#closest",
+    "dot": 0.6363,
+    "bm25": 14.283
+   },
+   {
+    "id": "zod@3.25.76/v4/core/errors.js#toDotPath",
+    "dot": 0.5775,
+    "bm25": 17.23
+   }
+  ],
+  "maxDot": 0.6363,
+  "maxBm25": 17.23
+ },
+ "build-order": {
+  "shape": null,
+  "size": "small",
+  "cards": [
+   {
+    "id": "toposort@2.0.2/index.js#index",
+    "dot": 0.6246,
+    "bm25": 25.733
+   },
+   {
+    "id": "toposort@2.0.2/index.js#toposort",
+    "dot": 0.6412,
+    "bm25": 22.78
+   },
+   {
+    "id": "jsonwebtoken@9.0.2/verify.js#verify",
+    "dot": 0.5186,
+    "bm25": 22.514
+   }
+  ],
+  "maxDot": 0.6412,
+  "maxBm25": 25.733
+ },
+ "base64-decode": {
+  "shape": null,
+  "size": "small",
+  "cards": [
+   {
+    "id": "bcryptjs@2.4.3/dist/bcrypt.js#base64_encode",
+    "dot": 0.6968,
+    "bm25": 22.331
+   },
+   {
+    "id": "bcryptjs@2.4.3/dist/bcrypt.js#base64_decode",
+    "dot": 0.7222,
+    "bm25": 19.015
+   },
+   {
+    "id": "base64-js@1.5.1/index.js#toByteArray",
+    "dot": 0.6815,
+    "bm25": 4.5
+   }
+  ],
+  "maxDot": 0.7222,
+  "maxBm25": 22.331
+ },
+ "iso-utc-string": {
+  "shape": null,
+  "size": "small",
+  "cards": [
+   {
+    "id": "date-fns@4.1.0/parseJSON.cjs#parseJSON",
+    "dot": 0.6913,
+    "bm25": 31.277
+   },
+   {
+    "id": "lodash@4.17.21/now.js#now",
+    "dot": 0.623,
+    "bm25": 32.998
+   },
+   {
+    "id": "date-fns@4.1.0/formatISO.cjs#formatISO",
+    "dot": 0.6754,
+    "bm25": 12.814
+   }
+  ],
+  "maxDot": 0.6913,
+  "maxBm25": 32.998
+ }
+}

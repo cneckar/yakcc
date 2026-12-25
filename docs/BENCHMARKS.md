@@ -110,6 +110,52 @@ On the ID checks, what a session fetched was validator's per-country function (`
 
 Every B16 and B18 report carries this split from now on. Both paired scorers print it as `passByFetch`: `bench/B16-frontier-parity/harness/paired.mjs` and `bench/B18-claude-code-session/harness/paired-2347.mjs`.
 
+### Stated, not engineered: what yakcc costs where there is nothing to reuse
+
+Steward ruling 12-25 11:40 (#2347, #1667). For this release, the cost on work with nothing to reuse is stated, and no mechanism reduces it:
+
+- **Small tasks:** about 1.2 to 1.3× plain. Set 3's none tasks cost 1.21×. The same seeds cost 1.27× [1.14, 1.42] run one at a time and 1.26× [1.12, 1.45] six at once (`bench/B27-held-out-3/diagnostic/`).
+- **Real repository work:** 1.01× [0.83, 1.25] (B3 v2 cost run).
+
+**Where it goes:** in each request, yakcc's context is about 3,500 tokens larger than plain's (first request: 25,332 against 23,029). That extra comes from three things:
+- the prompt hook's three cards (about 1,630 characters);
+- the instructions (about 1,370 characters);
+- the two tools (about 2,750 characters).
+
+On top of that, the session makes the lookup the cards ask for.
+
+**Without the cards and the lookup,** the rules and two tools alone add about 1,900 tokens a request, about 1.07× plain. That figure is an estimate, not measured. Shortening them is a change to the product surface and waits for the tag.
+
+**Tried and stopped: a floor on how strongly the best card must match.** The idea: show no cards and require no lookup when the best card is weak. I replayed the prompt hook's own search on every task prompt, using `searchModules` with k = 3 over each run's module index. The strength was the strongest card's dense similarity.
+- The fused score the hook sorts by is rank-based, so it can't be a floor.
+- Raw BM25 separates nothing.
+
+Results:
+
+| threshold | none-task sessions spared (sets 2, 3) | fit-task reuses lost (sets 2, 3, B18) |
+|---|---|---|
+| 0.600 | 90 of 360 | 4 of 312 |
+| 0.625 | 240 of 360 | 4 of 312 |
+| 0.640 | 240 of 360 | 19 of 312 |
+| 0.650 | 360 of 360 | 37 of 312 |
+| 0.680 | 360 of 360 | 53 of 312 |
+
+**Why the floor was stopped:**
+- The only threshold that spares most none-task sessions (0.625) sits 0.005 under a real reuse: B18's `deep-copy`, at 0.630.
+- Five fit tasks with real reuses lie inside the none tasks' range (0.557 to 0.650), four of them B18's large and medium tasks.
+- B16's reuses are all above 0.669, so B16 doesn't move the window.
+- On real repository work (B3 v2's cost sample), the seed library alone already puts 58 of 94 tasks above 0.625. That is a lower bound, so a floor there spares at most 38%.
+- A threshold fitted that tightly to 39 prompts would be tuned to them.
+
+The rows behind the table:
+- `bench/B26-held-out-2/results/held-out-2.default.jsonl`;
+- `bench/B27-held-out-3/results/held-out-3.default.jsonl`;
+- `bench/B18-claude-code-session/results/claude-haiku-5-5.nr{a,b,c}ctl.jsonl`;
+- `bench/B16-frontier-parity/results/phase9h-ctl/rows.jsonl`;
+- `bench/B3v2/hook-scores/b3v2-seed.jsonl`.
+
+The replay and the curve are in `bench/B27-held-out-3/diagnostic/card-floor/`.
+
 ## Goal 3: less code
 
 | Suite | Measures | Bar | Result | Run |
