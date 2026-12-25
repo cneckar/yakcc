@@ -34,7 +34,7 @@ import { byMeaning } from "./by-meaning.js";
 import { graphIdentity } from "./canonical.js";
 import { tryReturnsWritten } from "./emit-ts-try.js";
 import type { Signature } from "./infer-types.js";
-import { liftAtom } from "./lift.js";
+import { DECLARES, liftAtom } from "./lift.js";
 import { PRIMITIVE_COMMENT, isPrimitiveParam, paramIndex } from "./params.js";
 import type { DucGraph } from "./types.js";
 
@@ -2543,6 +2543,45 @@ export function undoDrift(
  * where it does not lift.
  */
 function statementsIdentity(text: string, stored: readonly StoredFunction[]): string | undefined {
+  const erased = erasedStatements(text, stored);
+  if (erased === undefined) return undefined;
+  try {
+    return graphIdentity(undoNegatedBranches(liftAtom(flatAtom(erased))).graph);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The module's statements of a text, each as the shave reads one (program.ts lifts each module
+ * statement alone): each stored function written without parameters or body (liftBack checks
+ * it), the types erased, and a block of statements (a module run as a block where it first runs)
+ * read as its own statements. Undefined where the text does not parse as written.
+ */
+function statementUnits(
+  text: string,
+  stored: readonly StoredFunction[],
+): { units: string[]; nodes: Node[] } | undefined {
+  const erased = erasedStatements(text, stored);
+  if (erased === undefined) return undefined;
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const js = project.createSourceFile("erased.js", erased, { overwrite: true });
+  const units: string[] = [];
+  const nodes: Node[] = [];
+  const add = (sts: readonly Node[]): void => {
+    for (const st of sts)
+      if (Node.isBlock(st)) add(st.getStatements());
+      else if (!Node.isEmptyStatement(st)) {
+        units.push(st.getText());
+        nodes.push(st);
+      }
+  };
+  add(js.getStatements());
+  return { units, nodes };
+}
+
+/** The text with each stored function written without parameters or body, its types erased. */
+function erasedStatements(text: string, stored: readonly StoredFunction[]): string | undefined {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
   const file = project.createSourceFile("written.ts", text, { overwrite: true });
   const edits: TextEdit[] = [];
@@ -2562,17 +2601,92 @@ function statementsIdentity(text: string, stored: readonly StoredFunction[]): st
   try {
     // Read with its types erased (`--strict`'s annotations and `as any` are types only), by
     // TypeScript's own transpiler, comments kept: a parameter's primitive mark is one.
-    const erased = ts.transpileModule(edited(text, 0, edits), {
+    return ts.transpileModule(edited(text, 0, edits), {
       compilerOptions: {
         target: ts.ScriptTarget.ESNext,
         module: ts.ModuleKind.ESNext,
         removeComments: false,
       },
     }).outputText;
-    return graphIdentity(undoNegatedBranches(liftAtom(flatAtom(erased))).graph);
   } catch {
     return undefined;
   }
+}
+
+/** A unit's graph, lifted alone as the shave lifts a statement, with N undone; or undefined. */
+function unitGraph(unit: string): DucGraph | undefined {
+  if (unitGraphs.has(unit)) return unitGraphs.get(unit);
+  let g: DucGraph | undefined;
+  try {
+    g = undoNegatedBranches(liftAtom(flatAtom(unit))).graph;
+  } catch {
+    g = undefined;
+  }
+  unitGraphs.set(unit, g);
+  return g;
+}
+
+/** The units lifted during one statementsLiftBack, by text (the groups try a unit many times). */
+const unitGraphs = new Map<string, DucGraph | undefined>();
+
+/** A file's identifiers by name, made once a file. */
+const identifiersByName = new WeakMap<Node, Map<string, Node[]>>();
+
+function unitIdentity(unit: string): string | undefined {
+  const g = unitGraph(unit);
+  return g === undefined ? undefined : graphIdentity(g);
+}
+
+/** The names a graph's atom declares at its top level. */
+function declaredNames(g: DucGraph): string[] {
+  return g.nodes.flatMap((n) =>
+    n.label?.startsWith(DECLARES) === true
+      ? (JSON.parse(n.label.slice(DECLARES.length)) as string[])
+      : [],
+  );
+}
+
+/** The graph with `names` left out of what its atom declares (each with its value). */
+function withoutDeclared(g: DucGraph, names: ReadonlySet<string>): DucGraph {
+  if (names.size === 0) return g;
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => {
+      if (n.label?.startsWith(DECLARES) !== true) return n;
+      const declared = JSON.parse(n.label.slice(DECLARES.length)) as string[];
+      const keep = declared.map((d) => !names.has(d));
+      return {
+        ...n,
+        label: `${DECLARES}${JSON.stringify(declared.filter((_, k) => keep[k]))}`,
+        inputs: n.inputs.filter((_, k) => keep[k]),
+      };
+    }),
+  };
+}
+
+/**
+ * Whether one of `run` declares `name` with `const` or `let`, and every reference to that binding
+ * in its file is in `run`.
+ */
+function onlyReadIn(name: string, run: readonly Node[]): boolean {
+  const inRun = (n: Node): boolean =>
+    run.some((r) => r.getStart() <= n.getStart() && n.getEnd() <= r.getEnd());
+  for (const st of run) {
+    if (!Node.isVariableStatement(st) || st.getDeclarationKind() === "var") continue;
+    const decl = st.getDeclarations().find((d) => d.getName() === name);
+    const symbol = decl?.getNameNode().getSymbol();
+    if (symbol === undefined) continue;
+    const file = st.getSourceFile();
+    let byName = identifiersByName.get(file);
+    if (byName === undefined) {
+      byName = new Map();
+      for (const id of file.getDescendantsOfKind(ts.SyntaxKind.Identifier))
+        byName.set(id.getText(), [...(byName.get(id.getText()) ?? []), id]);
+      identifiersByName.set(file, byName);
+    }
+    return (byName.get(name) ?? []).filter((id) => id.getSymbol() === symbol).every(inRun);
+  }
+  return false;
 }
 
 /**
@@ -2586,17 +2700,139 @@ export function statementsLiftBack(
   emitted: string,
   stored: readonly StoredFunction[],
 ): void {
-  const want = statementsIdentity(emitted, stored);
-  if (want === undefined)
+  // Read as one atom first: the module's bindings are its own, and one another statement writes
+  // is a cell. Where that gives the emitter's graph, the statements are the same.
+  const flat = statementsIdentity(emitted, stored);
+  if (flat === undefined)
     throw new LiftBackError("the module's statements", "do not lift as the emitter wrote them");
-  const got = statementsIdentity(text, stored);
-  if (got === want) return;
-  if (got === undefined) throw new LiftBackError("the module's statements", "do not lift");
-  throw new LiftBackError(
-    "the module's statements",
-    `lift to graph ${got.slice(0, 12)}, not the emitter's ${want.slice(0, 12)}`,
-  );
+  if (statementsIdentity(text, stored) === flat) return;
+  // Else read as the shave read them, each statement alone (what it reads of another statement a
+  // free name). Either reading is the lifter's exact one, so the same graph under either is the
+  // same behaviour.
+  unitGraphs.clear();
+  try {
+    statementsAlone(emitted, text, stored);
+  } finally {
+    unitGraphs.clear();
+  }
 }
+
+/** The statements of two texts compared as the shave read them, each alone (statementsLiftBack). */
+function statementsAlone(emitted: string, text: string, stored: readonly StoredFunction[]): void {
+  const wu = statementUnits(emitted, stored);
+  const gu = statementUnits(text, stored);
+  if (wu === undefined || gu === undefined)
+    throw new LiftBackError("the module's statements", "do not lift");
+  const [want, got] = [wu.units, gu.units];
+  // The statements the two texts write alike are the same; each run between them is compared as
+  // the shave reads statements: one by one where both write as many, else the run lifted as one
+  // atom (a statement the readable text wrote into its one use is read with that use).
+  for (const [w, g, from] of differingRuns(want, got)) {
+    const nodes = wu.nodes.slice(from, from + w.length);
+    if (inGroups(w, nodes, g) || runAgrees(w, nodes, g)) continue;
+    throw new LiftBackError(
+      `the module's statements (${firstLine(g[0] ?? w[0] ?? "")})`,
+      "lift to another graph than the emitter's, read as one atom and statement by statement",
+    );
+  }
+}
+
+/**
+ * Whether the emitter's statements `w` (`nodes` in its text) lift as the readable `g` do, each
+ * side as one atom, as the shave reads statements. Left out of the emitter's side: a binding it
+ * declares that the readable side does not and that nothing outside `w` reads (the emitter's own
+ * temporary, written into its one use, which no stored part has), and a `const x = y;` copy that
+ * nothing reads (an unread value: reading a name does nothing).
+ */
+function runAgrees(w: readonly string[], nodes: readonly Node[], g: readonly string[]): boolean {
+  const unread = (n: Node): boolean => {
+    if (!Node.isVariableStatement(n) || n.getDeclarationKind() !== "const") return false;
+    const [d, ...more] = n.getDeclarations();
+    return (
+      d !== undefined &&
+      more.length === 0 &&
+      Node.isIdentifier(d.getNameNode()) &&
+      d.getInitializer() !== undefined &&
+      Node.isIdentifier(d.getInitializer() as Node) &&
+      onlyReadIn(d.getName(), [n])
+    );
+  };
+  const kept = w.filter((_, k) => !unread(nodes[k] as Node));
+  const gg = unitGraph(g.join("\n"));
+  const wg = unitGraph(kept.join("\n"));
+  if (gg === undefined || wg === undefined) return false;
+  const declared = new Set(declaredNames(gg));
+  const inlined = new Set(
+    declaredNames(wg).filter((name) => !declared.has(name) && onlyReadIn(name, nodes)),
+  );
+  return graphIdentity(withoutDeclared(wg, inlined)) === graphIdentity(gg);
+}
+
+/**
+ * Whether each readable statement of `g`, in order, lifts as a group of the emitter's statements
+ * next to each other in `w` does (runAgrees): a statement the readable text wrote as one, from the
+ * emitter's temporaries, read with them alone.
+ */
+function inGroups(w: readonly string[], nodes: readonly Node[], g: readonly string[]): boolean {
+  const memo = new Map<string, boolean>();
+  const from = (i: number, k: number): boolean => {
+    if (i === w.length || k === g.length) return i === w.length && k === g.length;
+    const key = `${i},${k}`;
+    const known = memo.get(key);
+    if (known !== undefined) return known;
+    let ok = false;
+    for (let n = 1; !ok && n <= 6 && i + n <= w.length; n++)
+      ok =
+        runAgrees(w.slice(i, i + n), nodes.slice(i, i + n), [g[k] as string]) && from(i + n, k + 1);
+    memo.set(key, ok);
+    return ok;
+  };
+  return from(0, 0);
+}
+
+/**
+ * The runs of statements two lists write differently, between the longest common subsequence of
+ * statements written alike: [the emitter's run, the readable text's run, where the emitter's run
+ * starts], in order.
+ */
+function differingRuns(a: readonly string[], b: readonly string[]): [string[], string[], number][] {
+  const [n, m] = [a.length, b.length];
+  const len = new Int32Array((n + 1) * (m + 1));
+  const at = (i: number, j: number): number => i * (m + 1) + j;
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      len[at(i, j)] =
+        a[i] === b[j]
+          ? (len[at(i + 1, j + 1)] as number) + 1
+          : Math.max(len[at(i + 1, j)] as number, len[at(i, j + 1)] as number);
+  const runs: [string[], string[], number][] = [];
+  let run: [string[], string[], number] = [[], [], 0];
+  let [i, j] = [0, 0];
+  const close = (): void => {
+    if (run[0].length > 0 || run[1].length > 0) runs.push(run);
+    run = [[], [], 0];
+  };
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) {
+      close();
+      i++;
+      j++;
+    } else if (
+      j >= m ||
+      (i < n && (len[at(i + 1, j)] as number) >= (len[at(i, j + 1)] as number))
+    ) {
+      if (run[0].length === 0) run[2] = i;
+      run[0].push(a[i++] as string);
+    } else run[1].push(b[j++] as string);
+  }
+  close();
+  return runs;
+}
+
+const firstLine = (t: string): string => {
+  const l = t.split("\n")[0] ?? "";
+  return l.length > 60 ? `${l.slice(0, 57)}...` : l;
+};
 
 /**
  * The readable text, or where its module statements drifted (statementsLiftBack), the emitter's text
