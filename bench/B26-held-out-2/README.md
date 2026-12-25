@@ -34,6 +34,7 @@ Nothing is tuned on the set after it is read. The fill's re-pin lands afterwards
 
 ```
 node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <pinned pack .br> --out bench/B26-held-out-2/.cache
+node bench/B26-held-out-2/harness/check-tasks.mjs   # every task's shape, class and reference, before any session
 bash bench/B26-held-out-2/run.sh plain
 bash bench/B26-held-out-2/run.sh default
 bash bench/B26-held-out-2/run.sh near-module
@@ -42,3 +43,10 @@ node bench/B26-held-out-2/score.mjs
 ```
 
 **Scorer dry run (12-24, before any task exists):** on B25's own rows, standing in for the arms, `score.mjs` gives B25's published job rate (0.567). An arm made worse on purpose comes out below default, with its interval below 0. An identical arm gives a difference of 0.
+
+**Task checker dry run (12-25):** `harness/check-tasks.mjs` ran on B25's tasks against the B25 registry, plus three tasks broken on purpose. It refuses all three:
+- glue that computes otherwise;
+- a none reference that fails its cases;
+- a lib that is not admitted.
+
+It passes B25's tasks, apart from one correct finding: `line-diff-counts`' `diffLines` is not in today's `admitted.json`, because B25 was written against an older pack.
