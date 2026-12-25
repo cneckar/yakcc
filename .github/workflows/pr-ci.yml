@@ -269,7 +269,8 @@ jobs:
   starter-pack-locks-shard:
     name: starter pack locks shard ${{ matrix.shard }}/4
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # @visulima/string alone shaves in about 17 minutes (12-25), as the gate's shards have 45.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
