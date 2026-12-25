@@ -157,3 +157,20 @@ test("a change to the lift or the TypeScript emitter runs lift-semantics", () =>
     assert.ok(got.includes("packages/duc/src/lift-semantics.test.ts"), f);
   }
 });
+
+test("a change to the embedding loader or the model's cache runs the tests that load the model", () => {
+  for (const f of [
+    "packages/contracts/src/embeddings.ts",
+    "packages/contracts/src/embedding-model-copy.ts",
+  ]) {
+    const { selected } = selectTests(new Set([f]), { testsOf: () => [], exists: () => true });
+    const got = [...selected.values()].flatMap((t) => [...t]);
+    for (const t of [
+      "packages/mcp-registry/src/tools/resolve.retrieval-quality.test.ts",
+      "packages/discovery-search/src/embedder.parity.test.ts",
+      "packages/cli/src/commands/bootstrap.bge-roundtrip.test.ts",
+      "packages/cli/src/commands/bootstrap.verify-memory.test.ts",
+    ])
+      assert.ok(got.includes(t), `${f} -> ${t}`);
+  }
+});
