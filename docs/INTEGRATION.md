@@ -276,7 +276,13 @@ In the project, `init`:
 | `.yakcc/discovery-prompt.md` | The system prompt, copied from the installed package |
 | `CLAUDE.md` | A managed section between `<!-- yakcc-discovery:start -->` and `<!-- yakcc-discovery:end -->` that imports `.yakcc/discovery-prompt.md` |
 
-`--ide <list>` limits which IDEs are wired; `--skip-hooks` wires none.
+With no flag, `init` sets up Claude Code, when its directory (`~/.claude`) is there; the other
+agents' integrations are not yet stable, so they are set up only when named: `--ide <list>` wires
+exactly those. Cline, Continue and Aider keep their files in the home directory, and `init` sets
+each up only when its own directory is already there (`~/.config/cline`, `~/.continue`,
+`~/.aider`): it never creates another tool's directory, and says so when it skips one. It writes
+nothing else in the home but `~/.yakcc` and the starter pack's download in `~/.cache/yakcc` (gate
+step `init-clean-home`). `--skip-hooks` wires none.
 
 `init` also builds the search index, which loads the embedding model (Xenova/bge-small-en-v1.5,
 fetched once and kept in `~/.yakcc/models`, or where `YAKCC_MODEL_CACHE` names). One copy serves

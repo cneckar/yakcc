@@ -9925,6 +9925,63 @@ const STEPS = [
     },
   },
   {
+    id: "init-clean-home",
+    part: 2,
+    issue: 2634,
+    needs: ["install"],
+    what: "`yakcc init` in a new project, in a home with Claude Code's, Continue's and Cline's directories, sets up Claude Code alone and writes nothing in the home but its own (`~/.yakcc`, and the starter pack's download in `~/.cache/yakcc`)",
+    async run() {
+      // The steward, #1667 12-25 13:15 (#2634 item 2): `init` hooks an agent only when its own
+      // directory exists or when asked, never creates another tool's directory, and the others are
+      // set up by flag. npm's cache is npm's: kept in the scratch, outside the home looked at. The
+      // embedding model is read from the gate's cache, as a second project on a machine does.
+      const h = join(scratch, "clean-home");
+      const dir = join(scratch, "clean-home-project");
+      // Claude Code's directory, and two agents whose integrations are not yet stable, as a
+      // developer who tried them has (the first-ten-minutes run found markers written in both).
+      const theirs = [".claude", ".continue", ".config/cline"];
+      for (const d of theirs) mkdirSync(join(h, d), { recursive: true });
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"clean-home","version":"1.0.0"}');
+      run("git", ["init", "-q"], { cwd: dir });
+      const r = run(bin(), ["init"], {
+        cwd: dir,
+        timeout: 600_000,
+        input: "",
+        env: {
+          HOME: h,
+          USERPROFILE: h,
+          npm_config_cache: join(scratch, "clean-home-npm"),
+          YAKCC_MODEL_CACHE: process.env.YAKCC_MODEL_CACHE ?? join(home, ".yakcc", "models"),
+        },
+      });
+      if (r.code !== 0) return { ok: false, detail: `init exited ${r.code}: ${tail(r.out, 2)}` };
+      const found = [];
+      const walk = (d, rel) => {
+        for (const e of readdirSync(d, { withFileTypes: true })) {
+          const p = rel === "" ? e.name : `${rel}/${e.name}`;
+          // Its own: the directory and everything in it.
+          if (p === ".yakcc" || p === ".cache/yakcc") continue;
+          // The directories made above, and the ones holding them: what is inside is looked at.
+          if (e.isDirectory() && [".cache", ".config", ...theirs].includes(p))
+            walk(join(d, e.name), p);
+          else found.push(p);
+        }
+      };
+      walk(h, "");
+      const hooked = existsSync(join(dir, ".claude", "settings.json"));
+      return {
+        ok: found.length === 0 && hooked,
+        detail: [
+          hooked ? "Claude Code set up in the project" : "Claude Code was not set up",
+          found.length === 0
+            ? "nothing in the home but ~/.yakcc and ~/.cache/yakcc"
+            : `also in the home: ${found.map((p) => `~/${p}`).join(", ")}`,
+        ].join("; "),
+      };
+    },
+  },
+  {
     id: "upgrade-from-0.8.0",
     part: 2,
     issue: 2346,

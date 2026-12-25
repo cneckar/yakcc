@@ -320,6 +320,18 @@ function parseIdeList(raw: string): { ok: IdeName[] } | { err: string } {
 // ---------------------------------------------------------------------------
 
 /**
+ * The directory in the home where an agent's yakcc files go, for the agents whose installers write
+ * there (cline, continue, aider); null for those set up in the project.
+ */
+function homeDirOf(ide: IdeName, overrideHome?: string): string | null {
+  const home = overrideHome ?? homedir();
+  if (ide === "cline") return join(home, ".config", "cline");
+  if (ide === "continue") return join(home, ".continue");
+  if (ide === "aider") return join(home, ".aider");
+  return null;
+}
+
+/**
  * Install the yakcc hook for a single IDE into the target project directory.
  *
  * For claude-code and cursor this writes a settings.json hook entry (rich wiring).
@@ -737,12 +749,23 @@ export async function init(
     if (explicitIdes !== null) {
       idesToInstall = explicitIdes;
     } else {
-      // Auto-detect: pass overrideHome so tests can control the probe paths.
+      // Auto-detect: pass overrideHome so tests can control the probe paths. Only Claude Code is
+      // set up without being asked (#2634 item 2, the steward 12-25 13:15): the other agents'
+      // integrations are not yet stable, and are set up by `--ide` until each has a gate step.
       const detected = detectInstalledIdes(opts?.overrideHome);
-      idesToInstall = detected.map((d) => d.name);
+      idesToInstall = detected.map((d) => d.name).filter((name) => name === "claude-code");
     }
 
     for (const ide of idesToInstall) {
+      // An agent whose files live in the home directory is set up only where its own directory
+      // already exists: `init` never creates another tool's directory (#2634 item 2).
+      const ownDir = homeDirOf(ide, opts?.overrideHome);
+      if (ownDir !== null && !existsSync(ownDir)) {
+        logger.error(
+          `${ide} was not set up: its directory ${ownDir} does not exist, and yakcc does not create another tool's directory. Open ${ide} once, then run \`yakcc init --ide ${ide}\` again.`,
+        );
+        continue;
+      }
       try {
         await installHookForIde(ide, targetDir, logger, opts?.overrideHome, armSettings);
         installedHooks.push(ide);
