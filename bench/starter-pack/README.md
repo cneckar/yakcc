@@ -798,8 +798,12 @@ A read of any of these refuses the function, whatever the differential's calls s
     string);
   - `pretty-bytes/index.js#prettyBytes`: the default locale (`toLocaleString`).
 
-  Taking them out of `admitted.json`, and moving the README's example and the gate's fixtures to
-  `bytes`' `format`, is lane:core's pull request (the same ruling).
+  Both are out of `admitted.json`, which pins 93 roots. The README's first example (the byte
+  count) and the gate's fixtures that reused `prettyBytes` (`readme-examples`, `lookup-decides`,
+  `query-finds-roots`, `model-one-cache`) ask for `bytes`, whose `bytes` and `format` format 1337
+  as `1.31KB`; the lookup decides `bytes`.
+  Both functions stay shaveable and findable in the commons, where the lookup's static mark says
+  what they read; they are not starter-pack atoms.
 - **The fill's rows so far** (130 admitted roots): 1 leaves, reported as a miss:
   `cron-schedule/dist/utils.js#getInstantsForWallTime`, local time. It makes `new Date(instant)`
   from a sum with the result of `timeZone.getOffset(…)`, a method of an argument, so `instant` is

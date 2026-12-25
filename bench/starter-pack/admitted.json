@@ -1485,40 +1485,6 @@
       "bodyAny": 3
     },
     {
-      "root": "cookie-es/dist/index.mjs#parseSetCookie",
-      "package": "cookie-es@3.1.1",
-      "licence": "MIT",
-      "integrity": "sha512-UaXxwISYJPTr9hwQxMFYZ7kNhSXboMXP+Z3TRX6f1/NyaGPfuNUZOWP1pUEb75B2HjfklIYLVRfWiFZJyC6Npg==",
-      "lock": {
-        "sha256": "12186cea9a51a3c4ae83232a96ded09308b651d6db6cc4589f58c1d3da577b33",
-        "roots": [
-          {
-            "root": "cookie-es/dist/index.mjs#parseSetCookie",
-            "specHash": "e71ce84341dd7d6aac113401f3eba51ceeb2d91c06b2a9064f4f0952e2fff47e",
-            "graphRoot": "1bffa43bc74c8e2c47d6e5a2c722b150f75445508af08a88938d484bffd14652",
-            "contract": "parseSetCookie(str: string, options: { decode?: false | ((value: string) => string); }): { name: string; value: string; path?: string; expires?: Date; maxAge?: number; domain?: string; secure?: boolean; httpOnly?: boolean; sameSite?: boolean | \"lax\" | \"strict\" | \"none\"; partitioned?: boolean; priority?: \"low\" | \"medium\" | \"high\"; [key: string]: unknown; } | undefined; effects nondeterministic; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 196,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(str: string, options: SetCookieParseOptions | undefined) => SetCookie$1 | undefined"
-      },
-      "bodyAny": 27,
-      "uses": [
-        "Date on its argument"
-      ]
-    },
-    {
       "root": "cookie-es/dist/index.mjs#splitSetCookieString",
       "package": "cookie-es@3.1.1",
       "licence": "MIT",
@@ -1753,37 +1719,6 @@
         "signature": "(value: string | number) => number | null"
       },
       "bodyAny": 3
-    },
-    {
-      "root": "pretty-bytes/index.js#prettyBytes",
-      "package": "pretty-bytes@7.2.0",
-      "licence": "MIT",
-      "integrity": "sha512-T2kroepGB5DRVbkN/nOpW03+VRWqdtJhZNuCW3wYk3chdPjgi4GcTBOaxWfHq1MIM0ypidxsSWbQaAiRpxnXmg==",
-      "lock": {
-        "sha256": "4971a5c893b31b69c3e27a157829df743b90110bc86045770006fc646df2c0bd",
-        "roots": [
-          {
-            "root": "pretty-bytes/index.js#prettyBytes",
-            "specHash": "3bfd6246f8faef2a2d1167fe6d84a958854436ab9ae3dda10ff82189e439ba9b",
-            "graphRoot": "08e1ece3b40154e207ed99e335869a33e447199d8904778459f80def1a665d02",
-            "contract": "prettyBytes(number: number | bigint, options: { readonly signed?: boolean; readonly locale?: string | boolean | readonly string[]; readonly bits?: boolean; readonly binary?: boolean; readonly minimumFractionDigits?: number; readonly maximumFractionDigits?: number; readonly space?: boolean; readonly nonBreakingSpace?: boolean; readonly fixedWidth?: number; }): string; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 127,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(number: number | bigint, options: Options | undefined) => string"
-      },
-      "bodyAny": 25
     },
     {
       "root": "magic-bytes.js/dist/index.js#filetypename",
