@@ -15,6 +15,7 @@
     "query-finds-roots": "pass",
     "mcp-starts": "pass",
     "first-lookup": "pass",
+    "first-lookup-runs-all": "pass",
     "lookup-latency": "pass",
     "lookup-large-project": "pass",
     "lookup-decides": "pass",

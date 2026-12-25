@@ -53,12 +53,6 @@ export const ARM_SETTINGS = {
    */
   noRoute: false as boolean,
   /**
-   * P3 (#2347): a `none` from `yakcc_lookup` shows what each recalled candidate that matches the
-   * need by name or summary returns on the examples it fails (at most three), beside what was
-   * expected. It never says which is right: the session decides. The decision stays `none`.
-   */
-  showOutputs: false as boolean,
-  /**
    * Cards that are all the project's own code do not hold a write (#2346, steward 12-23 14:40,
    * ruling 1): the gate holds only when at least one card shown is not the project's own package.
    * In cost run A's calcom tasks two sessions fetched the function they were fixing to get past it.
@@ -96,7 +90,10 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   // 12-24: B16 phase 14 −0.033 against control, sessions fetched less and lost correct answers
   // (steward 07:10, #1667). Its rows are kept; the name is not given to anything else.
   "no-route": { noRoute: true },
-  "show-outputs": { showOutputs: true },
+  // `show-outputs` (P3: a none showed what matching candidates returned on the examples they failed)
+  // and the near-module arm were retired on 12-25: held-out set 2, −0.039 against default with an
+  // interval including 0 (steward 05:45, #2347). Their rows are kept; the names are not given to
+  // anything else.
   /** The four gate changes tested as one (steward 12-23 14:40): ship together if it passes. */
   "gentle-gate": { noMarker: true, holdOnce: true, ownCardsFree: true, anyLookupLooks: true },
   "pack-first": { packFirst: true },

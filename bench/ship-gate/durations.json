@@ -12,6 +12,7 @@
   "seed-has-catalog": 3,
   "mcp-starts": 2,
   "first-lookup": 21,
+  "first-lookup-runs-all": 12,
   "lookup-latency": 187,
   "lookup-large-project": 40,
   "lookup-decides": 5,
