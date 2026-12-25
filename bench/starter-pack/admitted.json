@@ -1726,7 +1726,7 @@
       "licence": "MIT",
       "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
       "lock": {
-        "sha256": "85b21b4b37adf809470c5d64064e2f35887d4a322ad6628cc6513297f41e527d",
+        "sha256": "17672c355d4048c7192dec44440487e221d2e17bb1a1c0a4e560a898d0d324e8",
         "roots": [
           {
             "root": "magic-bytes.js/dist/index.js#filetypename",
@@ -2732,7 +2732,7 @@
       "licence": "Apache-2.0",
       "integrity": "sha512-zhWhMRsgnOym+1txhUmYJGD6eUsbUdrZv55gCYKuJX8t2p3+M8My23PD09bEIsreGUs5pnSa/idmcfp2/IlqGg==",
       "lock": {
-        "sha256": "fc2947ea31fdc2a51354cef9adae348c8f17f14895de3f6971153d77a4a660d3",
+        "sha256": "77e28e215954ba39321daabdbbd52dd0cd7a4d4fa9fcda324e1d2e7ab9778c44",
         "roots": [
           {
             "root": "glob-to-regex.js/lib/index.js#expandBraces",

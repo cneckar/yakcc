@@ -1,0 +1,338 @@
+{
+ "route-params": {
+  "class": "fit",
+  "shape": "glue",
+  "size": "large",
+  "cards": [
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.7389,
+    "bm25": 23.717
+   },
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#parse",
+    "dot": 0.7063,
+    "bm25": 18.254
+   },
+   {
+    "id": "@humanwhocodes/gitignore-to-minimatch@1.0.2/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+    "dot": 0.6516,
+    "bm25": 18.879
+   }
+  ],
+  "maxDot": 0.7389,
+  "maxBm25": 23.717
+ },
+ "merge-patches": {
+  "class": "fit",
+  "shape": "glue",
+  "size": "medium",
+  "cards": [
+   {
+    "id": "rfc6902@6.0.0/diff.js#subtract",
+    "dot": 0.5605,
+    "bm25": 40.886
+   },
+   {
+    "id": "diff@9.0.0/libcjs/diff/line.js#tokenize",
+    "dot": 0.5956,
+    "bm25": 13.231
+   },
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.5765,
+    "bm25": 14.483
+   }
+  ],
+  "maxDot": 0.5956,
+  "maxBm25": 40.886
+ },
+ "file-type": {
+  "class": "fit",
+  "shape": "glue",
+  "size": "medium",
+  "cards": [
+   {
+    "id": "bytes@3.1.2/index.js#format",
+    "dot": 0.6756,
+    "bm25": 17.066
+   },
+   {
+    "id": "bytes@3.1.2/index.js#bytes",
+    "dot": 0.648,
+    "bm25": 14.668
+   },
+   {
+    "id": "magic-bytes.js@1.14.2/dist/model/toHex.js#toHex",
+    "dot": 0.6662,
+    "bm25": 16.767
+   }
+  ],
+  "maxDot": 0.6756,
+  "maxBm25": 17.066
+ },
+ "byte-size": {
+  "class": "fit",
+  "shape": "glue",
+  "size": "medium",
+  "cards": [
+   {
+    "id": "bytes@3.1.2/index.js#format",
+    "dot": 0.7536,
+    "bm25": 50.282
+   },
+   {
+    "id": "bytes@3.1.2/index.js#bytes",
+    "dot": 0.7433,
+    "bm25": 42.297
+   },
+   {
+    "id": "bytes@3.1.2/index.js#parse",
+    "dot": 0.7084,
+    "bm25": 42.476
+   }
+  ],
+  "maxDot": 0.7536,
+  "maxBm25": 50.282
+ },
+ "pretty-duration": {
+  "class": "fit",
+  "shape": "direct",
+  "size": "large",
+  "cards": [
+   {
+    "id": "pretty-ms@10.0.0/index.js#prettyMilliseconds",
+    "dot": 0.7466,
+    "bm25": 47.914
+   },
+   {
+    "id": "iso8601-duration@2.2.0/lib/index.js#parse",
+    "dot": 0.665,
+    "bm25": 28.852
+   },
+   {
+    "id": "bytes@3.1.2/index.js#format",
+    "dot": 0.6515,
+    "bm25": 27.521
+   }
+  ],
+  "maxDot": 0.7466,
+  "maxBm25": 47.914
+ },
+ "split-set-cookie": {
+  "class": "fit",
+  "shape": "direct",
+  "size": "medium",
+  "cards": [
+   {
+    "id": "cookie-es@3.1.1/dist/index.mjs#splitSetCookieString",
+    "dot": 0.815,
+    "bm25": 41.02
+   },
+   {
+    "id": "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+    "dot": 0.6991,
+    "bm25": 20.849
+   },
+   {
+    "id": "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie",
+    "dot": 0.6578,
+    "bm25": 20.433
+   }
+  ],
+  "maxDot": 0.815,
+  "maxBm25": 41.02
+ },
+ "cookie-parse": {
+  "class": "fit",
+  "shape": "direct",
+  "size": "medium",
+  "cards": [
+   {
+    "id": "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+    "dot": 0.7809,
+    "bm25": 26.37
+   },
+   {
+    "id": "cookie-es@3.1.1/dist/index.mjs#splitSetCookieString",
+    "dot": 0.6846,
+    "bm25": 18.588
+   },
+   {
+    "id": "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie",
+    "dot": 0.7146,
+    "bm25": 16.995
+   }
+  ],
+  "maxDot": 0.7809,
+  "maxBm25": 26.37
+ },
+ "semver-strict": {
+  "class": "fit",
+  "shape": "direct",
+  "size": "small",
+  "cards": [
+   {
+    "id": "@suchipi/femver@1.0.0/index.js#parse",
+    "dot": 0.6955,
+    "bm25": 26.122
+   },
+   {
+    "id": "@suchipi/femver@1.0.0/index.js#isValid",
+    "dot": 0.7236,
+    "bm25": 19.313
+   },
+   {
+    "id": "compare-versions@6.1.1/lib/umd/index.js#validateStrict",
+    "dot": 0.6446,
+    "bm25": 16.719
+   }
+  ],
+  "maxDot": 0.7236,
+  "maxBm25": 26.122
+ },
+ "roman-to-int": {
+  "class": "none",
+  "shape": null,
+  "size": "small",
+  "cards": [
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.6091,
+    "bm25": 7.421
+   },
+   {
+    "id": "bytes@3.1.2/index.js#format",
+    "dot": 0.6048,
+    "bm25": 10.687
+   },
+   {
+    "id": "diff@9.0.0/libcjs/diff/line.js#tokenize",
+    "dot": 0.5899,
+    "bm25": 10.718
+   }
+  ],
+  "maxDot": 0.6091,
+  "maxBm25": 10.718
+ },
+ "luhn-check": {
+  "class": "none",
+  "shape": null,
+  "size": "small",
+  "cards": [
+   {
+    "id": "rfc6902@6.0.0/diff.js#subtract",
+    "dot": 0.5754,
+    "bm25": 25.096
+   },
+   {
+    "id": "pretty-ms@10.0.0/index.js#prettyMilliseconds",
+    "dot": 0.5792,
+    "bm25": 12.874
+   },
+   {
+    "id": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "dot": 0.5859,
+    "bm25": 14.908
+   }
+  ],
+  "maxDot": 0.5859,
+  "maxBm25": 25.096
+ },
+ "anagram-groups": {
+  "class": "none",
+  "shape": null,
+  "size": "medium",
+  "cards": [
+   {
+    "id": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "dot": 0.5787,
+    "bm25": 16.131
+   },
+   {
+    "id": "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+    "dot": 0.6172,
+    "bm25": 10.645
+   },
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.5795,
+    "bm25": 10.837
+   }
+  ],
+  "maxDot": 0.6172,
+  "maxBm25": 16.131
+ },
+ "merge-intervals": {
+  "class": "none",
+  "shape": null,
+  "size": "medium",
+  "cards": [
+   {
+    "id": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "dot": 0.6001,
+    "bm25": 15.887
+   },
+   {
+    "id": "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+    "dot": 0.5792,
+    "bm25": 15.355
+   },
+   {
+    "id": "@nodii/retry@0.1.1/dist/attempts.js#isFinalAttemptFromAttemptsMade",
+    "dot": 0.5296,
+    "bm25": 8.971
+   }
+  ],
+  "maxDot": 0.6001,
+  "maxBm25": 15.887
+ },
+ "edit-distance": {
+  "class": "none",
+  "shape": null,
+  "size": "medium",
+  "cards": [
+   {
+    "id": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+    "dot": 0.5926,
+    "bm25": 17.96
+   },
+   {
+    "id": "@humanwhocodes/gitignore-to-minimatch@1.0.2/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+    "dot": 0.6243,
+    "bm25": 9.208
+   },
+   {
+    "id": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "dot": 0.6048,
+    "bm25": 9.048
+   }
+  ],
+  "maxDot": 0.6243,
+  "maxBm25": 17.96
+ },
+ "justify-text": {
+  "class": "none",
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "diff@9.0.0/libcjs/diff/line.js#tokenize",
+    "dot": 0.6448,
+    "bm25": 13.821
+   },
+   {
+    "id": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "dot": 0.6224,
+    "bm25": 18.075
+   },
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.5798,
+    "bm25": 10.998
+   }
+  ],
+  "maxDot": 0.6448,
+  "maxBm25": 18.075
+ }
+}
