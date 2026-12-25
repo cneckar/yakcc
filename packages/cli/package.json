@@ -56,7 +56,7 @@
     "lint": "biome check src/"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.40.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@modelcontextprotocol/sdk": "^1.0.0",
     "@noble/hashes": "^2.2.0",
     "@types/node": "^22.0.0",

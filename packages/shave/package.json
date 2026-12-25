@@ -42,7 +42,7 @@
     "lint": "biome check src/"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.40.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@noble/hashes": "^1.5.0",
     "@yakcc/duc": "workspace:*",
     "@yakcc/variance": "workspace:*",
