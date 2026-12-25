@@ -708,8 +708,8 @@ the pack.
 `admitted.json` has, for each admitted root, its package and version, licence, the tarball's
 integrity from `list.json`, the emit's `yakcc.lock.json` entry, and the differential's runs and
 seed. It is the recipe the seed is built from (lane:c, #2348). The ship gate's
-`starter-pack-emit` step emits every admitted root from the seeded registry. It is expected to
-fail until the seed carries the pack.
+`starter-pack-emit` step emits every root of the pack the pinned seed holds (`seeded.json`, below)
+from the seeded registry.
 
 ### The re-pin of 12-23: the published function, and the shave's new graphs
 
@@ -950,6 +950,22 @@ By category against the plan's four (#2345), and by topic:
 Seven of the plan's 28 topics have none: token bucket, LRU (its one root is the miss above), hex,
 constant-time compare, UTF-8, query strings and canonical JSON.
 
+**Readability over the 200** (`readable.json`, main at 6090b20d, before the readability stack,
+which waits for the pin): every bar but size is missed, as on the 93.
+
+| Bar | The 93 | The 200 | Bar |
+|---|---:|---:|---:|
+| Declared surface | 48 of 93 | 65 of 200 | all |
+| `$` parameters | 5 | 10 | 0 |
+| Files over 10% `$` locals | 61 | 140 | 0 |
+| Empty blocks | 1 | 38 | 0 |
+| `(0 as any, …)` | 25 | 66 | 0 |
+| Module-replay wrappers | 2 | 23 | 0 |
+| Size, median emitted per source line | 1.43 | 1.50 | 1.5 |
+
+Of the 135 roots short of the declared surface: 58 have `any` or `unknown` on it, 43 other types,
+16 are not a function, 15 other names, 3 no declared signature.
+
 By rank, the 200: rank 1 25, rank 2 18, rank 3 33, rank 4 14, rank 5 12, rank 6 11, rank 7 23,
 rank 8 51, rank 9 13.
 
@@ -1070,7 +1086,8 @@ counted as source. Lines are code lines, neither blank nor only a comment. A min
 counts few lines, so its ratio is high (`@sizucen/slugify`).
 
 The ship gate's `starter-pack-readable` step runs the same measure on the packed CLI against the
-pinned seed. It takes the source lines from `readable.json`, since the gate has no tarballs. It is
+pinned seed, over the pack it holds (`seeded.json`). It takes the source lines from
+`readable.json`, since the gate has no tarballs. It is
 `fail` until every bar holds.
 
 **The 105, first measured (main at fd1d0f4b, the seed pinned at 6b9eaa4b): every bar is missed.**
@@ -1765,7 +1782,8 @@ publishes it:
 **The seed lags the pack until the pin moves** (the steward, cneckar/yakcc#1667 12-25 17:40). A
 pack is published only from main, so after a change to `admitted.json` merges, the seed `init`
 installs still holds the pack before it. The gate's `seed-has-catalog` holds the installed seed to
-`seeded.json`, the pack it was built from, whose sha256 must be the one recorded beside the pin.
+`seeded.json`, the pack it was built from, whose sha256 must be the one recorded beside the pin;
+`starter-pack-emit`, `starter-pack-readable` and `seed-module-licence` read the same list.
 The nightly's `seeded-check.mjs --equal` fails while `seeded.json` is not `admitted.json`, so the
 lag cannot outlive a night: the pin's pull request is opened the moment `starter-seed` publishes.
 

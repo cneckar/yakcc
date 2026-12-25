@@ -16,6 +16,9 @@ on:
       - "bench/ship-gate/**"
       - "docs/system-prompts/**"
       - "bootstrap/**"
+      # The pack the pinned seed holds, and its readability rows: the starter-pack steps read them.
+      - bench/starter-pack/seeded.json
+      - bench/starter-pack/readable.json
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
