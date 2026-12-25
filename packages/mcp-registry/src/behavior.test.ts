@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { adapt, call, loadFunction } from "./behavior.js";
+import { adapt, asPostcondition, call, loadFunction } from "./behavior.js";
 
 describe("a candidate that returns a promise (B22 stage 2, #2023)", () => {
   it("is the failure async, and its rejection does not reach the host", async () => {
@@ -65,5 +65,20 @@ describe("code that defines the require it calls (#2022)", () => {
     expect(() =>
       loadFunction("function g() { return require('fs'); }", "g", { ownRequire: true }),
     ).toThrow(/no imports/);
+  });
+});
+
+describe("asPostcondition (held-out set 2, 12-25)", () => {
+  it("keeps a function expression as it is", () => {
+    expect(asPostcondition("(out) => out > 0")).toBe("(out) => out > 0");
+  });
+  it("wraps a bare expression over out and args", () => {
+    expect(asPostcondition("out.length === args[0].length")).toBe(
+      "(out, ...args) => (out.length === args[0].length)",
+    );
+  });
+  it("refuses statements and what does not parse", () => {
+    expect(asPostcondition("out > 0; out < 9")).toBeUndefined();
+    expect(asPostcondition("return out")).toBeUndefined();
   });
 });

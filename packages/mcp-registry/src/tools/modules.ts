@@ -55,10 +55,10 @@ import {
   type Loaded,
   adapt,
   adapterNote,
+  asPostcondition,
   asynchronousReason,
   call,
   callChecked,
-  isPostcondition,
   loadFunction,
   stripTypes,
   valueKey,
@@ -2229,7 +2229,8 @@ export function makeFindModulesTool(
         a.examples = undefined;
         const v = validateNeedSpec(raw);
         if (!v.ok) return error("invalid_input", v.errors.join("; "));
-        const bad = (v.spec.postconditions ?? []).filter((p) => !isPostcondition(p));
+        const read = (v.spec.postconditions ?? []).map((p) => ({ p, as: asPostcondition(p) }));
+        const bad = read.filter((r) => r.as === undefined).map((r) => r.p);
         if (bad.length > 0)
           return error(
             "invalid_input",
@@ -2237,7 +2238,8 @@ export function makeFindModulesTool(
           );
         // A postcondition that calls a helper it does not define fails on every candidate (B19 S2:
         // "dist(b, a)", "levenshteinCheck(a, b)"); say so, so the writer can inline it.
-        for (const p of v.spec.postconditions ?? []) {
+        const posts = read.map((r) => r.as as string);
+        for (const p of posts) {
           const missing = await undefinedNames(`const __post = (${p});`).catch(() => []);
           if (missing.length > 0)
             return error(
@@ -2245,7 +2247,7 @@ export function makeFindModulesTool(
               `postcondition ${p.slice(0, 60)} reads ${missing.join(", ")}, which the sandbox does not define (no host globals, no helpers): write it inline`,
             );
         }
-        spec = v.spec;
+        spec = posts.length > 0 ? { ...v.spec, postconditions: posts } : v.spec;
         a.need = spec.need;
         a.examples = spec.examples;
         a.heldOut = spec.heldOut;
