@@ -1,0 +1,175 @@
+{
+  "frozen": {
+    "commit": "21c72d6d6254ce3f2077fce870e3a6cfce61f677",
+    "pin": "starter-pack-2026-12-25-8025552b3630",
+    "roots": 93
+  },
+  "tasks": {
+    "glue": 4,
+    "direct": 4,
+    "none": 6
+  },
+  "jobRate": {
+    "default": {
+      "fit": {
+        "rate": 0.45,
+        "sessions": 240,
+        "ci95OverTasks": [
+          0.15833333333333333,
+          0.7666666666666666
+        ],
+        "bar": 0.85
+      },
+      "glue": {
+        "rate": 0.041666666666666664,
+        "sessions": 120,
+        "ci95OverTasks": [
+          0,
+          0.1
+        ]
+      },
+      "direct": {
+        "rate": 0.8583333333333333,
+        "sessions": 120,
+        "ci95OverTasks": [
+          0.575,
+          1
+        ]
+      }
+    },
+    "glue": {
+      "fit": {
+        "rate": 0.45,
+        "sessions": 240,
+        "ci95OverTasks": [
+          0.14583333333333334,
+          0.7583333333333333
+        ],
+        "bar": 0.85
+      },
+      "glue": {
+        "rate": 0.025,
+        "sessions": 120,
+        "ci95OverTasks": [
+          0,
+          0.05
+        ]
+      },
+      "direct": {
+        "rate": 0.875,
+        "sessions": 120,
+        "ci95OverTasks": [
+          0.6499999999999999,
+          1
+        ]
+      }
+    }
+  },
+  "glueAgainstDefault": {
+    "jobGlue": {
+      "diff": -0.01666666666666667,
+      "ci95": [
+        -0.07500000000000001,
+        0.025
+      ],
+      "tasks": 4
+    },
+    "jobDirect": {
+      "diff": 0.016666666666666663,
+      "ci95": [
+        -0.024999999999999994,
+        0.07499999999999998
+      ],
+      "tasks": 4
+    },
+    "pass": {
+      "diff": -0.0023809523809523803,
+      "ci95": [
+        -0.007142857142857141,
+        0
+      ],
+      "tasks": 14
+    }
+  },
+  "spendOverPlain": {
+    "default": {
+      "ratio": 1.2999712674662847,
+      "ci95": [
+        1.1836358915791063,
+        1.4473647971221923
+      ],
+      "fit": 1.3488286690004672,
+      "none": 1.2093228417016437
+    },
+    "glue": {
+      "ratio": 1.3392022274925628,
+      "ci95": [
+        1.2239545910386254,
+        1.4789451692934836
+      ],
+      "fit": 1.3942522230513734,
+      "none": 1.237064265197018
+    }
+  },
+  "noneSpendGlueOverDefault": {
+    "ratio": 1.0229396340983183,
+    "ci95": [
+      0.9854127783511619,
+      1.063109441169073
+    ]
+  },
+  "falseReuse": {
+    "default": {
+      "noneSessionsThatFetched": 0,
+      "fetchesNotDoingTheJob": 0
+    },
+    "glue": {
+      "noneSessionsThatFetched": 0,
+      "fetchesNotDoingTheJob": 0
+    }
+  },
+  "fetchSplit": {
+    "default": {
+      "fetched": {
+        "sessions": 108,
+        "pass": 1,
+        "dollars": 0.01116095305555556
+      },
+      "notFetched": {
+        "sessions": 312,
+        "pass": 1,
+        "dollars": 0.008225554519230769
+      }
+    },
+    "glue": {
+      "fetched": {
+        "sessions": 108,
+        "pass": 1,
+        "dollars": 0.011493875648148145
+      },
+      "notFetched": {
+        "sessions": 312,
+        "pass": 0.9967948717948718,
+        "dollars": 0.008475136730769236
+      }
+    }
+  },
+  "markers": {
+    "plain": 0,
+    "default": 0,
+    "glue": 0
+  },
+  "pass": {
+    "plain": 1,
+    "default": 1,
+    "glue": 0.9976190476190476
+  },
+  "glueBars": {
+    "jobGlueAtLeast050": false,
+    "jobDirectNotBelowDefault": true,
+    "falseReuseZero": true,
+    "noneSpendNotAboveDefault": true,
+    "passAtLeastPlainMinus001": true,
+    "all": false
+  }
+}

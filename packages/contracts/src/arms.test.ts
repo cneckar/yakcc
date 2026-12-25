@@ -63,7 +63,6 @@ describe("experiment arms (#2034)", () => {
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
-      glue: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -81,7 +80,6 @@ describe("experiment arms (#2034)", () => {
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
-      glue: false,
     });
     // The default since 12-24 (steward 10:40, #2346): the arm now sets what the default does.
     expect(projectArm(d, {}).settings.noMarker).toBe(true);
@@ -99,7 +97,6 @@ describe("experiment arms (#2034)", () => {
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
-      glue: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
@@ -122,7 +119,6 @@ describe("experiment arms (#2034)", () => {
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
-      glue: false,
     });
     expect(projectArm(d, {}).settings.noRoute).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-route");
@@ -144,7 +140,6 @@ describe("experiment arms (#2034)", () => {
       ownCardsFree: true,
       anyLookupLooks: true,
       packFirst: true,
-      glue: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("gentle-gate");
   });
@@ -181,10 +176,6 @@ describe("experiment arms (#2034)", () => {
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("own-cards-free");
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("own-cards-hold");
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once-lookup");
-    // The glue arm (steward 12-25 05:45, #2347): only glue, never offered until set 3 judges it.
-    expect(on("glue")).toEqual(["glue"]);
-    expect(ARM_SETTINGS.glue).toBe(false);
-    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("glue");
   });
 
   it("an unknown arm is the default, and says so", () => {

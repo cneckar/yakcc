@@ -2,10 +2,41 @@
 
 Set 2 (B26) showed that sessions reuse a module nearly every time when it can be called the way the task asks, and almost never when it needs glue. The steward ruled in a change behind an arm: `yakcc_lookup` takes the session's glue and verifies a module through it. Set 3 judges that arm. It is **written and frozen before the arm is built**, and it runs **once**, on harness 2.
 
-## Status: written and frozen; not run
+## Result (run once, read once, 12-25): the glue arm misses its main bar and is removed
 
-- **Freeze:** `tasks.mjs` names `frozen = { commit 21c72d6d, pin starter-pack-2026-12-25-8025552b3630, 93 roots }`. The pack has not changed since set 2's freeze at 8025552b, so the registry is built from the same pinned pack.
-- **Not run yet.** It runs after the glue arm is built. `run.sh` refuses the `glue` arm until `glue` is a key of `ARMS` in the built contracts package. An unknown arm name resolves to default without a word, which is how set 2's near-module rows came to run as default.
+**The rows:** 1,260 sessions (3 arms × 14 tasks × 30 seeds), on main 6c893f77, which is #2623's emit cache plus #2624's glue arm. Everything is in `results/`: rows, summaries, `score.json` and `per-task.txt`. The default arm's 211 rows from the build before #2623 are kept as `held-out-3.default.superseded-build.jsonl` and are not scored (steward, 07:10 12-25).
+
+**The glue arm's bars**, written before it was built:
+
+| bar | glue | met |
+|---|---|---|
+| job rate on glue-shaped fit tasks ≥ 0.50 (set 2: 0.12) | **0.025** (default 0.042); the glue-minus-default difference is −0.017 [−0.075, 0.025] | **no** |
+| job rate on direct fit tasks not below default's | 0.875 against 0.858; the difference is +0.017 [−0.025, 0.075] | yes |
+| false reuse 0 | 0 none-task sessions fetched; 0 fetches failed the job | yes |
+| none-task spend not above default's | 1.023× [0.985, 1.063] | yes |
+| pass ≥ plain − 0.01 | 0.998 against 1.000 | yes |
+
+**Why it misses.** Of the 120 glue-arm sessions on glue-shaped tasks:
+- 117 made exactly one lookup (2 made none, 1 made two).
+- The lookup's answer named the module and said it needs glue ("Needs glue: …") in 111 of its 117 answers.
+- Only one session sent glue (route-params, seed 19). Its glue called `lib.parse(…)`, reading the first argument as the module. The arm passes the candidate function there, as its fetch line shows, but the tool's text calls it `lib`. So that answer was none too.
+
+The mechanism works when glue is sent (checked before the run, disclosed on #2347). Sessions don't take the second step. Wording the parameter better would not change the bar's verdict: the lookup that would carry glue is almost never made.
+
+**Exit criterion 5 (#2345) on this set, with the default arm as shipped:**
+
+| bar | value | met |
+|---|---|---|
+| job rate ≥ 0.85 over fit tasks | **0.45** [0.16, 0.77] (glue-shaped 0.04, direct 0.86) | **no** |
+| parity: pass not below plain | 1.00 against 1.00 | yes |
+| nothing-to-reuse cost ≤ 1.05× plain | **1.21×** (all tasks 1.30× [1.18, 1.45]) | **no** |
+| `yakcc: NONE` markers left in code | 0 | yes |
+
+**Other findings:**
+- On none tasks, 7–22 of 30 lookups per task answer "unread" (some candidates were not run within the budget), not none. Default and glue ran at the same time, three sessions each.
+- **Steward's 07:40 ruling 3:** no session in either arm fetched `path-to-regexp`'s `parse` or `compile` (two of the six roots not yet shown to lift back). No route-params session fetched anything.
+
+**The arm is removed** (a revert of #2624), as the plan said it would be if a bar was not met. `run.sh glue` now refuses, because `glue` is no longer a key of `ARMS`.
 
 ## Tasks
 
