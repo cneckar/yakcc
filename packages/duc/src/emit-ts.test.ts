@@ -679,6 +679,32 @@ describe("a variable the source reassigns names each value it takes (#2348 12-24
   });
 });
 
+describe("a join whose start is written to its variable before its arms (#2348)", () => {
+  it("keeps the value an arm reads where the other arm throws (tinyhttp's `serialize`)", () => {
+    const source = [
+      "function f(s) {",
+      '  let str = s + "=";',
+      "  if (s) {",
+      "    switch (s) {",
+      "      case true:",
+      '      case "strict": str += "S"; break;',
+      '      case "lax": str += "L"; break;',
+      '      case "none": str += "N"; break;',
+      '      default: throw new TypeError("bad");',
+      "    }",
+      "  }",
+      "  return str;",
+      "}",
+    ].join("\n");
+    const g = liftAtom(source);
+    const code = emitTypeScript(g, { inputs: [], values: sourceNamesOf(g) });
+    expect(code).not.toContain("str = undefined;");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    for (const s of [true, "strict", "lax", "none"])
+      expect(run(code, [s])).toBe(runSource(source, [s]));
+  });
+});
+
 describe("a function named as a parameter is (#2348)", () => {
   it("names itself, and the parameter keeps its name (path-to-regexp's compile)", () => {
     const g = liftAtom(

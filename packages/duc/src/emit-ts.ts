@@ -1247,7 +1247,18 @@ function emitFunction(
           !g.obs.includes(v) &&
           (isPrefix(sidePath(outerAt.branch, "t"), at.node.region) ||
             isPrefix(sidePath(outerAt.branch, "e"), at.node.region));
-        if (inner && !(start !== undefined && of.has(start))) {
+        // Its start, where one is made outside its arms (the `undefined` an arm that throws leaves),
+        // is written to the variable before them (`str = undefined;`): so no arm may read a value of
+        // the variable made before it, which that write would replace (#2348, tinyhttp's
+        // `serialize`, a `switch` whose `default` throws).
+        const replacesRead =
+          start !== undefined &&
+          members.some(
+            (m) =>
+              !inArms(producer.get(m)?.region) &&
+              (consumers.get(m) ?? []).some((u) => inArms(u.region)),
+          );
+        if (inner && !replacesRead && !(start !== undefined && of.has(start))) {
           unite(v, outer?.outputs[0] as ValueId);
           into.add(v);
         } else if (start !== undefined && of.has(start)) {
