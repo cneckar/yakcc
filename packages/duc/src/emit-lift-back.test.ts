@@ -4,7 +4,9 @@ import {
   LiftBackError,
   type StoredFunction,
   inlineSingleUse,
+  keepStatements,
   liftBack,
+  statementsLiftBack,
   tryReturns,
   undoDrift,
 } from "./emit-ts-inline.js";
@@ -159,5 +161,61 @@ describe("strict TypeScript keeps a write through a local name a write through t
     expect(out).toContain("let o: any = {};");
     expect(out).toContain("  o[key] = value;");
     expect(out).not.toContain("(o as any)[key] =");
+  });
+});
+
+describe("the module's statements lift back as the emitter wrote them (#2348)", () => {
+  const emitted = [
+    "const a = o.x;",
+    "g();",
+    "const h = (v) => {",
+    "  const w = v + 1;",
+    "  return w;",
+    "};",
+    "const b = a + 1;",
+    "export { b, h };",
+    "",
+  ].join("\n");
+  const readableH = "const h = (v) => {\n  return v + 1;\n};";
+
+  it("passes a text whose statements are the emitter's", () => {
+    expect(() => statementsLiftBack(emitted, emitted, [])).not.toThrow();
+  });
+
+  it("refuses a text that reads a property after a call it was read before", () => {
+    const moved = `g();\n${readableH}\nconst b = o.x + 1;\nexport { b, h };\n`;
+    expect(() => statementsLiftBack(moved, emitted, [])).toThrow(LiftBackError);
+    expect(() => statementsLiftBack(moved, emitted, [])).toThrow(
+      /^refused: the module's statements lift to graph \w+, not the emitter's \w+$/,
+    );
+  });
+
+  it("keeps the emitter's statements where they drifted, and each function bound readable", () => {
+    const moved = `g();\n${readableH}\nconst b = o.x + 1;\nexport { b, h };\n`;
+    const kept = keepStatements(moved, emitted, []);
+    expect(kept).toBe(emitted.replace(/const h = [\s\S]*?\n\};/, readableH));
+    expect(() => statementsLiftBack(kept, emitted, [])).not.toThrow();
+  });
+
+  it("leaves a text whose statements lift back as it is", () => {
+    const text = emitted.replace(/const h = [\s\S]*?\n\};/, readableH);
+    expect(keepStatements(text, emitted, [])).toBe(text);
+  });
+});
+
+describe("the statements check reads types as types (#2348)", () => {
+  it("passes a text that only adds annotations, a function a statement binds included", () => {
+    const raw = "const h = (x /*: primitive */) => {\n  return x + x;\n};\nconst k = h(2);\n";
+    const typed =
+      "const h = (x: any /*: primitive */) => {\n  return x + x;\n};\nconst k: any = h(2);\n";
+    expect(() => statementsLiftBack(typed, raw, [])).not.toThrow();
+  });
+});
+
+describe("liftBack finds a function a module's loader declares (#2348)", () => {
+  it("lifts back a function declared once, inside another", () => {
+    const s = stored("twice", "function twice(x) { const y = x + x; return y; }");
+    const text = `function load() {\n${emitTypeScript(s.graph, undefined, { name: "twice" })}\n  return twice;\n}\n`;
+    expect(() => liftBack(text, [s])).not.toThrow();
   });
 });

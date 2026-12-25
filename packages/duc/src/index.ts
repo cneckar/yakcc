@@ -66,6 +66,8 @@ export {
   liftBack,
   tryReturns,
   undoDrift,
+  keepStatements,
+  statementsLiftBack,
   type StoredFunction,
 } from "./emit-ts-inline.js";
 export type { PackedGraph, StoredLink } from "./store.js";

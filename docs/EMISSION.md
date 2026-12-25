@@ -397,11 +397,28 @@ SQLite.
   assigns bound as a cell and one only the file's start assigns read as a constant (as the shave
   read it), its parameters as the stored graph has them, the contract's types applied as the shave
   applied them (`byMeaning`), and rewrite N undone on both sides; where R was taken the stored graph
-  is R's. A function whose readable rewrites drifted from its stored graph is written whole as the
+  is R's. A graph stored as lifted, without its contract's types applied (`yakcc emit-atom`, a
+  registry from before the shave applied them), is compared with the text lifted the same way. A function whose readable rewrites drifted from its stored graph is written whole as the
   emitter wrote it (`undoDrift`). Each readable rewrite's own check compares the text with the text
   before it; this one compares it with the registry. On the 93 pinned roots every function lifts
-  back, at about 26 ms an emit. The module statements a closure writes (698 in 75 of the 93) are not
-  yet compared, and a mismatch is not yet a refusal. A module of one function that imports is
+  back, at about 26 ms an emit. The module's statements are checked as a whole
+  (`statementsLiftBack`): the written text, each stored function written with no parameters and an empty body (each is
+  checked on its own) and its types erased by TypeScript's transpiler (`--strict`'s annotations are types only), lifted as one atom, gives the graph the emitter's text so read gives. A function the emitter writes inside a module's loader function (a module not written flat) is found where it is declared there, the one declaration of its name. The
+  emitter writes those statements from the stored ones; this check shows the readable rewrites
+  change none of them. It is stricter than the shave's statement-by-statement lift, since a module
+  binding another statement writes is a cell when the text is read as one atom. Where the statements
+  drifted, they are written as the emitter wrote them, with each stored function, and then each
+  other function a statement binds, taken from the readable text where the check still passes
+  (`keepStatements`). On the 93 pinned roots, two drifted: glob-to-regex's `expandBraces`, whose
+  functions are all statements' (a read moved past a call in `altsSource`; its other functions stay
+  readable), and magic-bytes's `filetypename`, a read moved past a call inside a function nested in
+  a statement, which is written as the emitter wrote it. That is about 130 ms more an emit. The
+  emitter's own writing of a module's statements (the CommonJS form, `exports` written as bindings) is
+  shown part by part only where R is taken. **A mismatch refuses the emit**: `yakcc emit --target
+  ts` lifts the text it is about to write back once more, each function (`liftBack`) and the
+  module's statements (`statementsLiftBack`), after `--strict` where it is given, and throws
+  `LiftBackError` naming the function; nothing is written. Admission, `build-seed --check-locks`
+  and the gate's `starter-pack-emit` emit through it. Over the 93 pinned roots, none is refused. A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
   (10 modules), exports the same 109 names as Node's import of it and gives the same results on
   parses, issues, unions, coercion and its `z` namespace; emitted natively, its object initializes
