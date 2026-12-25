@@ -429,6 +429,14 @@ export function sliceExportWrites(g: DucGraph, read: ReadonlySet<string>): DucGr
       madeBy(m.inputs[0] as V)?.kind === "literal-source"
     );
   };
+  // A value an expression of the statement makes (`exports.lineDiff = new LineDiff()`): written as
+  // its own statement where the write goes, it runs as it did.
+  const ownStatement = (v: V): boolean => {
+    const m = madeBy(v);
+    return (
+      m?.kind === "op" && m.region === undefined && m.closure === undefined && m.label !== "closure"
+    );
+  };
   const kept = users.filter((n) => read.has(keyOf(n) as string));
   let nodes: Node[] = [...g.nodes];
   let dropped = 0;
@@ -442,7 +450,7 @@ export function sliceExportWrites(g: DucGraph, read: ReadonlySet<string>): DucGr
     if (
       observed.has(out) ||
       !tokens.every(([n, at]) => n.order === 1 && at === n.inputs.length - 1) ||
-      !(inert(value) || kept.some((k) => k.inputs[1] === value))
+      !(inert(value) || kept.some((k) => k.inputs[1] === value) || ownStatement(value))
     )
       continue;
     dropped++;

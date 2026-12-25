@@ -305,7 +305,9 @@ SQLite.
   function of its own too: a function's captures are read as its uses inside read them) keeps the
   writes of `k` and no others (#2348); its own writes by a constant key read nothing. A statement
   that writes several keys (`exports.a = exports.b = void 0;`) keeps only the writes of keys read,
-  where each write it drops is of a literal, a function or a value a kept write also writes
+  where each write it drops is of a literal, a function or a value a kept write also writes; a
+  value the statement's own expression makes (`exports.lineDiff = new LineDiff();`, read by
+  nothing) is still made, as a statement of its own, and only its write goes
   (`sliceExportWrites`, #2348). A `require` of a module whose every statement writes only its
   own exports by constant keys, with literals, object and array literals, regular expressions of
   literals and functions (TypeScript's `constants.js`), runs nothing a module that reads none of
