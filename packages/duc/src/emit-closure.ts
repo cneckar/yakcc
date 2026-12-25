@@ -238,13 +238,32 @@ export interface GraphClosure {
  * (#2348, `liftBack`). A function atom, and a function statement of a module stored as its
  * statements; a definition its module binds is written as that module's statement, not on its own.
  */
-export function storedFunctions(
-  closure: GraphClosure,
-): { name: string; graph: DucGraph; meaning?: Signature }[] {
-  const out: { name: string; graph: DucGraph; meaning?: Signature }[] = [];
-  const add = (name: string | undefined, graph: DucGraph, meaning: Signature | undefined): void => {
+export function storedFunctions(closure: GraphClosure): {
+  name: string;
+  graph: DucGraph;
+  meaning?: Signature;
+  reads?: Record<string, string>;
+}[] {
+  const out: {
+    name: string;
+    graph: DucGraph;
+    meaning?: Signature;
+    reads?: Record<string, string>;
+  }[] = [];
+  const add = (
+    name: string | undefined,
+    graph: DucGraph,
+    meaning: Signature | undefined,
+    own?: ClosureAtom["reads"],
+  ): void => {
     if (name === undefined) return;
-    out.push({ name, graph, ...(meaning !== undefined ? { meaning } : {}) });
+    const reads = importReads(closure, graph, own);
+    out.push({
+      name,
+      graph,
+      ...(meaning !== undefined ? { meaning } : {}),
+      ...(Object.keys(reads).length > 0 ? { reads } : {}),
+    });
   };
   for (const a of closure.atoms) {
     if (a.binding !== undefined) continue;
@@ -255,8 +274,50 @@ export function storedFunctions(
       continue;
     }
     if (a.module !== undefined || moduleDeclares(a) !== undefined) continue;
-    add(a.name, a.graph, a.meaning);
+    add(a.name, a.graph, a.meaning, a.reads);
   }
+  return out;
+}
+
+/**
+ * The names a function reads from a module (#2348, `liftBack`), as its record (`reads`) or an ES
+ * module of the closure that imports them links them: each keyed by the emitter's read of it
+ * (`<module>.b.<name>`, `<module>.exports`, `<module>.exports.<name>`), to the local name the
+ * stored graph reads.
+ */
+function importReads(
+  closure: GraphClosure,
+  graph: DucGraph,
+  own: ClosureAtom["reads"],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  // An atom defined outside a module that reads the module's names (#1832): its own record.
+  for (const [local, read] of Object.entries(own ?? {}))
+    out[
+      "binding" in read
+        ? `${read.binding.module}.b.${read.binding.name}`
+        : `${read.exports.module}.exports`
+    ] = local;
+  const visit = (g: DucGraph): void => {
+    for (const n of g.nodes) {
+      const { reason, symbol, spec } = n.diamond ?? {};
+      if (reason === "free-identifier" && symbol !== undefined && spec !== undefined)
+        for (const m of closure.atoms) {
+          if (m.specHash !== spec) continue;
+          const read = m.module?.imports?.find((i) => i.local === symbol)?.read;
+          if (read === undefined) continue;
+          if ("binding" in read) out[`${read.binding.module}.b.${read.binding.name}`] = symbol;
+          else if ("exports" in read)
+            out[
+              read.exports.name === undefined
+                ? `${read.exports.module}.exports`
+                : `${read.exports.module}.exports.${read.exports.name}`
+            ] = symbol;
+        }
+      if (n.closure !== undefined) visit(n.closure);
+    }
+  };
+  visit(graph);
   return out;
 }
 

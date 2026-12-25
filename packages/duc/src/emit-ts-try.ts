@@ -27,6 +27,96 @@ function edited(text: string, edits: readonly TextEdit[]): string {
 }
 
 /**
+ * A block whose completion is an `if`'s join (#2348): `let x = undefined; if (c) { throw …; } else
+ * { x = [1, v]; } r$ = x;`, as the emitter writes `if (c) throw …; return v;`. Each arm's write
+ * of `x`, its last statement, is the arm's return (`[1, v]` is `return v`, `[0]` the arm running
+ * out), and an arm that writes nothing ends in a `throw`, where `x` stays `undefined`, which no
+ * completion is. The edits, or undefined where the block is in any other form.
+ */
+function joinedCompletion(
+  b: Node,
+  r$: string,
+  lineOf: (n: Node) => { pos: number; end: number },
+): TextEdit[] | undefined {
+  if (!Node.isBlock(b)) return undefined;
+  const sts = b.getStatements();
+  const [decl, branch, last] = sts.slice(-3);
+  if (decl === undefined || branch === undefined || last === undefined) return undefined;
+  if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "let") return undefined;
+  const [d, ...more] = decl.getDeclarations();
+  if (d === undefined || more.length > 0 || d.getInitializer()?.getText() !== "undefined")
+    return undefined;
+  const x = d.getName();
+  const ex = Node.isExpressionStatement(last) ? last.getExpression() : undefined;
+  if (
+    ex === undefined ||
+    !Node.isBinaryExpression(ex) ||
+    ex.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+    ex.getLeft().getText() !== r$ ||
+    ex.getRight().getText() !== x ||
+    !Node.isIfStatement(branch)
+  )
+    return undefined;
+  const edits: TextEdit[] = [
+    { ...lineOf(decl), text: "" },
+    { ...lineOf(last), text: "" },
+  ];
+  let writes = 0;
+  // Each arm of the chain: a block ending in `x = [..]` or in a throw.
+  const arm = (a: Node | undefined): boolean => {
+    if (a === undefined) return false;
+    if (Node.isIfStatement(a)) return arm(a.getThenStatement()) && arm(a.getElseStatement());
+    if (!Node.isBlock(a)) return false;
+    const end = a.getStatements().at(-1);
+    if (end !== undefined && Node.isThrowStatement(end)) return true;
+    const w =
+      end !== undefined && Node.isExpressionStatement(end) ? end.getExpression() : undefined;
+    if (
+      end === undefined ||
+      w === undefined ||
+      !Node.isBinaryExpression(w) ||
+      w.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+      w.getLeft().getText() !== x ||
+      !Node.isArrayLiteralExpression(w.getRight())
+    )
+      return false;
+    const els = (w.getRight() as import("ts-morph").ArrayLiteralExpression).getElements();
+    const [kind, value] = [els[0]?.getText(), els[1]];
+    if (kind === "1" && els.length === 2 && value !== undefined)
+      edits.push({ pos: end.getStart(), end: end.getEnd(), text: `return ${value.getText()};` });
+    else if (kind === "0" && els.length === 1) edits.push({ ...lineOf(end), text: "" });
+    else return false;
+    writes++;
+    return true;
+  };
+  if (!arm(branch.getThenStatement()) || !arm(branch.getElseStatement())) return undefined;
+  // `x` is read and written nowhere else.
+  const uses = b.getDescendantsOfKind(ts.SyntaxKind.Identifier).filter((i) => i.getText() === x);
+  if (uses.length !== writes + 2) return undefined;
+  return edits;
+}
+
+/**
+ * The statement is the last of a function's own body: a function, a method, an arrow or a getter
+ * (not a constructor, where a `return` of a value is another result).
+ */
+function endsFunction(st: Node): boolean {
+  const body = st.getParent();
+  const fn = body?.getParent();
+  return (
+    body !== undefined &&
+    Node.isBlock(body) &&
+    body.getStatements().at(-1) === st &&
+    fn !== undefined &&
+    (Node.isFunctionDeclaration(fn) ||
+      Node.isFunctionExpression(fn) ||
+      Node.isArrowFunction(fn) ||
+      Node.isMethodDeclaration(fn) ||
+      Node.isGetAccessorDeclaration(fn))
+  );
+}
+
+/**
  * A try statement whose blocks return, written as it was lifted from (#2348): the emitter writes a block's
  * completion as a write of the statement's result, `let r$; try { …; r$ = [1, x]; } catch { r$ =
  * [1, y]; }`, and what follows returns `r[1]` where `r[0] === 1`. That text lifts to a cell, not to
@@ -69,6 +159,11 @@ export function tryReturnsWritten(code: string): string {
         const last = b.getStatements().at(-1);
         const ex =
           last !== undefined && Node.isExpressionStatement(last) ? last.getExpression() : undefined;
+        const joined = joinedCompletion(b, r$, lineOf);
+        if (joined !== undefined) {
+          sub.push(...joined);
+          continue;
+        }
         if (
           writes.length !== 1 ||
           last === undefined ||
@@ -111,21 +206,20 @@ export function tryReturnsWritten(code: string): string {
         }
       }
       // The dispatch: the only reads of the result after the try.
+      // `r[0] === 1`, or `1 === r[0]` where the graph has the operands that way round.
       const isFlag = (e: Node | undefined): boolean => {
         const x = e !== undefined && Node.isParenthesizedExpression(e) ? e.getExpression() : e;
-        return (
-          x !== undefined &&
-          Node.isBinaryExpression(x) &&
-          x.getOperatorToken().getKind() === ts.SyntaxKind.EqualsEqualsEqualsToken &&
-          names.has(
-            x
-              .getLeft()
-              .getText()
-              .replace(/\[0\]$/, ""),
-          ) &&
-          /\[0\]$/.test(x.getLeft().getText()) &&
-          x.getRight().getText() === "1"
-        );
+        if (
+          x === undefined ||
+          !Node.isBinaryExpression(x) ||
+          x.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsEqualsEqualsToken
+        )
+          return false;
+        const kind = (a: Node, b: Node): boolean =>
+          names.has(a.getText().replace(/\[0\]$/, "")) &&
+          /\[0\]$/.test(a.getText()) &&
+          b.getText() === "1";
+        return kind(x.getLeft(), x.getRight()) || kind(x.getRight(), x.getLeft());
       };
       const single = (st: Node | undefined): Node | undefined => {
         if (st === undefined || !Node.isBlock(st)) return st;
@@ -175,7 +269,7 @@ export function tryReturnsWritten(code: string): string {
           ex.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
           ex.getLeft().getText() === s$ &&
           isValue(ex.getRight()) &&
-          Node.isFunctionDeclaration(s2.getParent()?.getParent())
+          endsFunction(s2)
         )
           dispatch = [s0, s1, s2];
       }

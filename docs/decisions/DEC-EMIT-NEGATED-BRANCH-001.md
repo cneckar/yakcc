@@ -59,7 +59,7 @@ measured that on 12-23, so the emitter may not write it and call the result the 
    (12-25), from a `for` rewrite and a function moved to its use, neither checked against a lift,
    and from the emitter's `try`; each now lifts back. The module's statements are lifted back as one
    text, each stored function written with no parameters and an empty body, and compared with the emitter's text read the same way,
-   N undone on both sides (`statementsLiftBack`), and where that differs, each statement alone as the shave lifted it; a mismatch of either is not yet a refused emit.
+   N undone on both sides (`statementsLiftBack`), and where that differs, each statement alone as the shave lifted it; a mismatch of either refuses the emit.
 
 ## Tests
 

@@ -2396,6 +2396,11 @@ export interface StoredFunction {
   readonly name: string;
   readonly graph: DucGraph;
   readonly meaning?: Signature;
+  /**
+   * The names it reads that an ES module imports, by the emitter's read of each (`<module>.b.<name>`,
+   * `<module>.exports`, `<module>.exports.<name>`): the local name (storedFunctions).
+   */
+  readonly reads?: Readonly<Record<string, string>>;
 }
 
 /** An emit refused because a function of the text about to be written is not its stored graph. */
@@ -2444,22 +2449,59 @@ export function liftBack(text: string, stored: readonly StoredFunction[]): void 
 
 /** Checks one declaration against a stored function, as liftBack does; throws LiftBackError. */
 function liftsBack(fn: Node, s: StoredFunction, assigned: ReadonlySet<string>): void {
+  // Read first with the names the file assigns as cells, each read where it stands, then alone, as
+  // the shave lifted the function: a name it assigns through a `binding` (a module's `let` it counts
+  // up), and a name only other code assigns free (Babel's `_typeof`, which reassigns itself). Read
+  // alone, that free name's reads are not ordered against calls, as the stored graph does not order
+  // them; the readable rewrites keep their order by their own checks, which read it as a cell.
+  const cells = fileCells(fn, assigned);
+  let refusal: LiftBackError | undefined;
+  for (const read of cells.length === 0 ? [cells] : [cells, []]) {
+    try {
+      liftsBackWith(fn, s, read);
+      return;
+    } catch (e) {
+      if (!(e instanceof LiftBackError)) throw e;
+      refusal ??= e;
+    }
+  }
+  if (refusal !== undefined) throw refusal;
+}
+
+function liftsBackWith(fn: Node, s: StoredFunction, cells: readonly string[]): void {
   {
-    const atom = declarationAtom(fn, s.name, fileCells(fn, assigned));
+    const atom = declarationAtom(fn, s.name, cells);
     if (atom === undefined) throw new LiftBackError(s.name, "is not a function the lift reads");
     const meaning = s.meaning;
     // The negations the emitter writes (`if (!c)`, DEC-EMIT-NEGATED-BRANCH-001) are undone on both
     // sides: one the source wrote is in the stored graph and is undone there too.
+    // A name the function imports is read as free on both sides: the emitter links it to the
+    // binding it names (its closure, checked where it runs), so the text declares no import.
     const undo: Undo = (g) =>
-      undoNegatedBranches(meaning !== undefined ? byMeaning(g, meaning) : g);
-    const want = graphIdentity(undoNegatedBranches(unlinked(s.graph)).graph);
-    const text = withStoredParameters(atom, s.name, s.graph);
-    const got = liftedAs(text, undo, `stored ${JSON.stringify(meaning ?? null)}`);
+      undoNegatedBranches(
+        literalTokensDropped(
+          importsFree(
+            moduleNamesFree(meaning !== undefined ? byMeaning(g, meaning) : g, s.graph, s.reads),
+          ),
+        ),
+      );
+    const want = graphIdentity(
+      undoNegatedBranches(literalTokensDropped(importsFree(unlinked(s.graph)))).graph,
+    );
+    const text = withStoredParameters(moduleNamesRead(atom), s.name, s.graph);
+    const got = liftedAs(text, undo, `stored ${JSON.stringify(meaning ?? null)} imports free`);
     if (got?.id === want) return;
     // A graph stored as lifted, not with its contract's types applied (`yakcc emit-atom`, a
     // registry from before the shave applied them): the text lifted the same way.
     if (meaning !== undefined) {
-      const plain = liftedAs(text, (g) => undoNegatedBranches(g), "stored null");
+      const plain = liftedAs(
+        text,
+        (g) =>
+          undoNegatedBranches(
+            literalTokensDropped(importsFree(moduleNamesFree(g, s.graph, s.reads))),
+          ),
+        "stored null imports free",
+      );
       if (plain?.id === want) return;
     }
     if (got === undefined) throw new LiftBackError(s.name, "does not lift");
@@ -2943,6 +2985,148 @@ function declarationAtom(fn: Node, name: string, cells: readonly string[]): stri
   } else return undefined;
   if (cells.length === 0) return decl;
   return `let ${cells.join(", ")};\n${decl}\n${cells.map((c) => `${c} = 0;`).join("\n")}\nvoid 0;`;
+}
+
+/** The prefixes moduleNamesRead writes a module's name under, and between module and member. */
+const MODULE_NAME = "__yk_module_name_";
+const MODULE_EXPORTS = "__yk_module_exports_";
+const LINK = "__";
+
+/**
+ * The emitter's read of a module's name through the module's object (`__yk_run_M().b["x"]`,
+ * `M.b.x`), as the name, and of the module's object whole (`M.exports`, `M.exports["x"]`) as a
+ * name that keeps the module. The stored graph reads the name free, linked to its module (its `spec`,
+ * which `unlinked` leaves out); the emitter resolves that link to the module's object, which the
+ * closure checks where it runs. The name is written under a prefix and read back without it
+ * (`moduleNamesFree`), so a module's `self` lifts free, as the shave read it, not as the platform's.
+ */
+function moduleNamesRead(text: string): string {
+  const at = "(?<![\\w$])(?:__yk_run_|__yk_read_|__yk_load_)?module_([0-9a-f]+)(?:\\(\\))?";
+  const key = '\\["([A-Za-z_$][\\w$]*)"\\]';
+  return text
+    .replace(
+      new RegExp(`${at}\\.exports(?:${key})?(?![\\w$[]|\\s*=[^=])`, "g"),
+      (_t, hex: string, name: string | undefined) =>
+        `${MODULE_EXPORTS}${hex}${name === undefined ? "" : `${LINK}${name}`}`,
+    )
+    .replace(
+      new RegExp(`${at}\\.b(?:\\.([A-Za-z_$][\\w$]*)|${key})`, "g"),
+      (t, hex: string, dot: string | undefined, quoted: string | undefined) => {
+        const name = dot ?? quoted ?? "";
+        return name === "default" ? t : `${MODULE_NAME}${hex}${LINK}${name}`;
+      },
+    );
+}
+
+/**
+ * A lifted graph with each module name moduleNamesRead wrote read as the name itself. A module's
+ * object read whole (`M.exports`, what a `require` binding reads) is the name the stored graph links
+ * to that module, where it links one name to it; otherwise it stays as written, another graph.
+ */
+function moduleNamesFree(
+  g: DucGraph,
+  stored: DucGraph,
+  reads: Readonly<Record<string, string>> | undefined,
+): DucGraph {
+  const linked = new Map<string, Set<string>>();
+  const collect = (h: DucGraph): void => {
+    for (const n of h.nodes) {
+      const { reason, symbol, spec } = n.diamond ?? {};
+      if (reason === "free-identifier" && symbol !== undefined && spec !== undefined) {
+        const names = linked.get(spec) ?? new Set<string>();
+        names.add(symbol);
+        linked.set(spec, names);
+      }
+      if (n.closure !== undefined) collect(n.closure);
+    }
+  };
+  collect(stored);
+  // A `require` binding's read: the one name the stored graph links to the module required.
+  const exportsOf = (hex: string): string | undefined => {
+    const names = [...linked].filter(([spec]) => spec.startsWith(hex)).flatMap(([, n]) => [...n]);
+    return names.length === 1 ? names[0] : undefined;
+  };
+  const named = (symbol: string): string | undefined => {
+    for (const [prefix, read] of [
+      [MODULE_NAME, "b"],
+      [MODULE_EXPORTS, "exports"],
+    ] as const) {
+      if (!symbol.startsWith(prefix)) continue;
+      const rest = symbol.slice(prefix.length);
+      const cut = rest.indexOf(LINK);
+      const hex = cut < 0 ? rest : rest.slice(0, cut);
+      const name = cut < 0 ? undefined : rest.slice(cut + LINK.length);
+      const imported = reads?.[`module_${hex}.${read}${name === undefined ? "" : `.${name}`}`];
+      if (imported !== undefined) return imported;
+      // A module's own binding, read as the name it binds; its object read whole, by `require`.
+      return read === "b" ? name : name === undefined ? exportsOf(hex) : undefined;
+    }
+    return undefined;
+  };
+  const free = (h: DucGraph): DucGraph => ({
+    ...h,
+    nodes: h.nodes.map((n) => {
+      let m = n;
+      const symbol = n.diamond?.reason === "free-identifier" ? n.diamond.symbol : undefined;
+      const name = symbol === undefined ? undefined : named(symbol);
+      if (name !== undefined && n.diamond !== undefined)
+        m = { ...m, diamond: { ...n.diamond, symbol: name } };
+      if (n.closure !== undefined) m = { ...m, closure: free(n.closure) };
+      return m;
+    }),
+  });
+  return free(g);
+}
+
+/**
+ * A graph with no operation ordered after a literal (#2348): a literal does nothing to order
+ * against, so an operation that is is ordered after nothing, as the lift writes the first one. A
+ * specialized graph has them where a condition it decided was the token (`if (options.no_symbols)`
+ * become `true`); the literal goes where nothing else reads it.
+ */
+function literalTokensDropped(g: DucGraph): DucGraph {
+  const literal = new Set(
+    g.nodes.filter((n) => n.kind === "literal-source").flatMap((n) => n.outputs),
+  );
+  const dropped = new Set<string>();
+  let nodes = g.nodes.map((n) => {
+    let m = n;
+    const last = n.inputs.at(-1);
+    if (n.order === 1 && last !== undefined && literal.has(last)) {
+      const { order: _order, ...rest } = n;
+      m = { ...rest, inputs: n.inputs.slice(0, -1) };
+      dropped.add(last);
+    }
+    return m.closure === undefined ? m : { ...m, closure: literalTokensDropped(m.closure) };
+  });
+  if (dropped.size > 0) {
+    const kept = new Set([...nodes.flatMap((n) => n.inputs), ...g.obs]);
+    const gone = new Set(
+      nodes
+        .filter((n) => n.kind === "literal-source" && n.outputs.every((v) => !kept.has(v)))
+        .flatMap((n) => n.outputs)
+        .filter((v) => dropped.has(v)),
+    );
+    nodes = nodes.filter((n) => !n.outputs.some((v) => gone.has(v)));
+    return { ...g, nodes, values: g.values.filter((v) => !gone.has(v)) };
+  }
+  return { ...g, nodes };
+}
+
+/** A graph with each name read from an import (`unlinked-reference`) read as a free name. */
+function importsFree(g: DucGraph): DucGraph {
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => {
+      let m = n;
+      if (n.diamond?.reason === "unlinked-reference") {
+        const { module: _module, ...diamond } = n.diamond;
+        m = { ...m, diamond: { ...diamond, reason: "free-identifier" } };
+      }
+      if (n.closure !== undefined) m = { ...m, closure: importsFree(n.closure) };
+      return m;
+    }),
+  };
 }
 
 /**
