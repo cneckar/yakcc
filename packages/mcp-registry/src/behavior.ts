@@ -630,55 +630,6 @@ export function adapt(f: Loaded, adapter: Adapter): Loaded {
   return { context: f.context, fn, arity: f.arity };
 }
 
-/**
- * The session's glue as JavaScript (#2347, ruling 5): a function expression `(lib, ...args) =>
- * result`, TypeScript types allowed. Undefined when it is not one, or reaches past the sandbox
- * (`import(`, `require(`): glue is untrusted text, like an example, and gets no more reach than a
- * candidate.
- */
-export function readGlue(source: string): string | undefined {
-  if (/\bimport\s*\(|\brequire\s*\(/.test(source)) return undefined;
-  let js = source.trim();
-  if (/:\s*\w|<\w|\bas\s+\w/.test(js)) {
-    try {
-      js = stripTypes(`const __glue = (${js});`)
-        .replace(/^const __glue = \(/, "")
-        .replace(/\);\s*$/, "");
-    } catch {
-      return undefined;
-    }
-  }
-  return isPostcondition(js) ? js : undefined;
-}
-
-/**
- * The loaded function behind the session's glue, in its own sandbox: `glue(f, ...args)`. The glue
- * is compiled in the candidate's context, so it reaches what the candidate reaches and nothing
- * more, and each call is under the same time limit (`call`).
- */
-export function withGlue(f: Loaded, glueJs: string): Loaded {
-  const glue = vm.runInContext(`(${glueJs})`, f.context, { timeout: CALL_TIMEOUT_MS });
-  const fn = vm.runInContext(
-    `(function (G, f) {
-      return function () {
-        var a = Array.prototype.slice.call(arguments);
-        a.unshift(f);
-        return G.apply(undefined, a);
-      };
-    })`,
-    f.context,
-  )(glue, f.fn);
-  return { context: f.context, fn, arity: f.arity };
-}
-
-/** A stand-in for a module, for glue that might not use it: every call throws. */
-export function noModule(): Loaded {
-  const context = vm.createContext({});
-  vm.runInContext(CODEC, context);
-  const fn = vm.runInContext(`(function () { throw new Error("no module"); })`, context);
-  return { context, fn, arity: 0 };
-}
-
 /** How an adapter reads, for the caller who writes it. */
 /**
  * A loaded function with one more argument fixed at `position` (#2022 step 3): the caller's

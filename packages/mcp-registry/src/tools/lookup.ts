@@ -165,7 +165,6 @@ export function card(
 
 const DECISION_WORD: Record<string, string> = {
   reuse: "reuse",
-  "reuse-with-glue": "reuse",
   ambiguous: "ambiguous",
   none: "none",
   unverified: "unread",
@@ -191,39 +190,15 @@ export function lookupLead(noRoute: boolean): string {
     : "Call once before writing a generic function of more than about 15 lines: a standard, a format, a parser, a hash, or an algorithm with many rules. Not for this project's own logic, and not for code you can write correctly in 15 lines.";
 }
 
-/** What the glue arm adds to the tool's description (#2347, ruling 5). */
-export const GLUE_LEAD =
-  " When a module would do the core but needs a few lines around it (an options object, a returned object to drive, arguments to convert), give `glue` and each candidate runs behind it.";
-
-/**
- * Whether a card says its module cannot be called with plain arguments as they are: it returns an
- * object or a function, or takes an options object (the glue arm's hint, ruling 5).
- */
-export function needsGlue(card: string): boolean {
-  // A card's first line: `pkg@v › name(params) → Return [entry]`; the return is not always given.
-  const head = (card.split("\n")[0] ?? "").replace(/(?:\s*\[[^\]]*\])+\s*$/, "");
-  const arrow = head.lastIndexOf(" → ");
-  const open = head.indexOf("(");
-  const params = open < 0 ? "" : head.slice(open + 1, arrow < 0 ? head.lastIndexOf(")") : arrow);
-  const ret = arrow < 0 ? "" : head.slice(arrow + 3).trim();
-  const takesOptions = /\b(?:options|opts|config|settings)\b/i.test(params);
-  const returnsThing =
-    /^(?:\{|\(|object\b|Map<|Set<|Promise<)/.test(ret) ||
-    (/^[A-Z]/.test(ret) &&
-      !/^(?:String|Number|Boolean|BigInt|Array|Uint8Array|Date|RegExp|Record)\b/.test(ret));
-  return takesOptions || returnsThing;
-}
-
 export function makeLookupTool(
   deps: ModuleToolDeps = defaultModuleDeps,
   env: NodeJS.ProcessEnv = process.env,
 ): ToolModule {
   const packFirst = projectArm(undefined, env).settings.packFirst;
-  const glueArm = projectArm(undefined, env).settings.glue;
   const find = makeFindModulesTool(deps, { packFirst });
   return {
     name: "yakcc_lookup",
-    description: `${lookupLead(projectArm(undefined, env).settings.noRoute)} Give the need in a sentence and two or more example calls taken from the task; each candidate is run on them. The answer says reuse (fetch it with yakcc_get_module), none (write it yourself and do not search again), ambiguous (add an example that tells them apart), or unread (decide from the cards).${glueArm ? GLUE_LEAD : ""}`,
+    description: `${lookupLead(projectArm(undefined, env).settings.noRoute)} Give the need in a sentence and two or more example calls taken from the task; each candidate is run on them. The answer says reuse (fetch it with yakcc_get_module), none (write it yourself and do not search again), ambiguous (add an example that tells them apart), or unread (decide from the cards).`,
     inputSchema: {
       type: "object",
       properties: {
@@ -250,15 +225,6 @@ export function makeLookupTool(
             "Optional (out, ...args) => boolean checks for what a value cannot say; a bare expression over out and args is read as one.",
         },
         k: { type: "number", description: "How many candidates (1-10, default 5)." },
-        ...(glueArm
-          ? {
-              glue: {
-                type: "string",
-                description:
-                  "Optional, when a module would do the core but cannot be called with your examples' arguments: a function expression (lib, ...args) => result, where lib is the candidate's export and args are an example's arguments. Each candidate runs as glue(candidate, ...args). Keep it short: glue that does the job without the module, or fits several modules, decides nothing.",
-              },
-            }
-          : {}),
       },
       required: ["need"],
     },
@@ -268,9 +234,6 @@ export function makeLookupTool(
       const examples = Array.isArray(a.examples) ? (a.examples as ModuleExample[]) : [];
       const posts = Array.isArray(a.postconditions) ? (a.postconditions as string[]) : [];
       const k = typeof a.k === "number" ? a.k : undefined;
-      // The glue arm only (#2347, ruling 5); without the arm a glue argument is not read.
-      const glue =
-        glueArm && typeof a.glue === "string" && a.glue.trim() !== "" ? a.glue : undefined;
       const mode = lookupMode(env);
       // Fewer than MIN_EXAMPLES decides nothing whatever runs (decideByExamples), so it runs
       // nothing: it answers in the time of a search (#2346, steward 12-23 19:15: 1-example lookups
@@ -284,7 +247,6 @@ export function makeLookupTool(
               : { need, examples }),
             // The budget covers the whole call, the search and the first loads included.
             deadline: started + budgetFrom(env),
-            ...(glue !== undefined ? { glue } : {}),
           }
         : { need };
       if (k !== undefined) innerArgs.k = k;
@@ -351,16 +313,13 @@ export function makeLookupTool(
       } catch {
         // Cards without what the index adds (reach, tests) are still cards.
       }
-      const glued = inner.decision === "reuse" && inner.glue === true;
-      // Its own decision in the funnel (ruling 5): a reuse verified through the session's glue.
-      if (glued) inner.decision = "reuse-with-glue";
       const decision = typeof inner.decision === "string" ? inner.decision : "unverified";
       const word = DECISION_WORD[decision] ?? decision;
       const why = typeof inner.why === "string" ? inner.why : "";
       const fetch = typeof inner.fetch === "string" ? inner.fetch : undefined;
       const lead =
         word === "reuse"
-          ? `Decision — reuse ${String(inner.id)}${glued ? " with your glue" : ""}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
+          ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
           : word === "none"
             ? `Decision — none: ${why}. ${nearMissLine(candidates[0]) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
             : word === "ambiguous"
@@ -378,23 +337,6 @@ export function makeLookupTool(
       if (word === "ambiguous" && ask?.distinguish !== undefined)
         extra.push(`They differ on: ${JSON.stringify(ask.distinguish).slice(0, 600)}`);
       if (typeof inner.suspect === "string") extra.push(inner.suspect);
-      // The glue arm, a lookup without glue that nothing passed (ruling 5): a candidate that ran
-      // and whose card says it returns an object or a function, or takes an options object, may do
-      // the core behind a few lines; say how to ask.
-      if (glueArm && glue === undefined && (word === "none" || word === "unread")) {
-        const needs = candidates.filter(
-          (c) => c.examples?.executable === true && needsGlue(c.module),
-        );
-        if (needs.length > 0)
-          extra.push(
-            `Needs glue: ${needs
-              .slice(0, 3)
-              .map((c) => c.id)
-              .join(
-                ", ",
-              )} ${needs.length === 1 ? "returns" : "return"} an object or a function, or ${needs.length === 1 ? "takes" : "take"} options, so ${needs.length === 1 ? "it" : "they"} cannot be called with your arguments as they are. If one does the core, call again with \`glue\`: (lib, ...args) => result.`,
-          );
-      }
       return answer(
         [lead, ...shownCards, ...extra, `(${Date.now() - started} ms)`].join("\n"),
         inner,
