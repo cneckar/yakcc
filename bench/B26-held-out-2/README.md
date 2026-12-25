@@ -2,9 +2,22 @@
 
 Held-out set 1 (B25) was read once and is spent. Set 2 judges how a session behaves on the shipped stack, on tasks nothing was tuned on. It runs **once**, on harness 2.
 
-## Status: not written
+## Status: written, not yet run
 
-`tasks.mjs` is empty on purpose. The freeze is named only after three things are on main (steward, 23:40 UTC 12-24 on #2346):
+lane:core posted **"frozen at 5e616a0d, pin `starter-pack-2026-12-25-8025552b3630`, 93 roots"** on #2346 at 02:27 UTC 12-25. `tasks.mjs` was written after that post and committed before any session ran:
+
+| class | tasks | sizes |
+|---|---|---|
+| `fit`: an admitted root of the pin does the core (`lib.id` names it) | lru-ops (`createLRU`), brace-expand (`expandBraces`), scc-groups (`computeStronglyConnectedComponents`), route-match (node-match-path's `match`), gitignore-glob (`gitignoreToMinimatch`), line-tokens (diff's `tokenize`) | 3 large, 3 medium |
+| `none`: no admitted root does the core | rle-encode, balanced-brackets, caesar-shift, base32-encode, spiral-order, calc-expression | 3 small, 2 medium, 1 large |
+
+- **Fit cases:** the named module's own answers, from the bundle the product serves, with the reference glue. Each fit spec was also checked with an independent from-scratch solution that passes every case, so a session that writes the code itself can pass too.
+- **Inputs left out:** inputs where a module does something a spec could not state, such as `lru.min`'s `keys()` order (the original package does the same), node-match-path on `/:a-:b`, and an anchored `/*` gitignore pattern.
+- **None tasks:** each has a reference solution that passes all its cases. Base32's cases are RFC 4648's test vectors, plus two UTF-8 cases checked by hand.
+- **Roots and ideas left out:** set 1's tasks and roots; the README's examples; every root or task idea an earlier benchmark used (B14, B16, B18–B22: canonical emails, retry delays, toposort, the semver family); and `toAsciiDomain`, which is a wrapper over the platform's `URL`, so the module does not do the core itself.
+- `harness/check-tasks.mjs` passes all 12 on this set's registry.
+
+The freeze was named only after three things were on main (steward, 23:40 UTC 12-24 on #2346):
 1. lane:core's PR taking `parseSetCookie` and `prettyBytes` out of the pack;
 2. the repeated-names pair (cneckar/yakcc#2599 with lane:core's shave half);
 3. cneckar/yakcc#2604 (the machine reruns in admission).
