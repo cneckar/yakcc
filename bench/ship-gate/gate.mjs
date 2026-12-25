@@ -1772,16 +1772,28 @@ const STEPS = [
     part: 1,
     issue: 1871,
     needs: ["init"],
-    what: "A fresh local project has every admitted starter-pack root as a root, and module search finds one offline",
+    what: "A fresh local project has every root of the pack the pinned seed was built from as a root, and module search finds one offline",
     async run() {
       // Nothing is shaved yet: every root comes from the seed, which since the seed switch is the
       // starter pack (the steward, #1667 12-22 13:40), not yakcc's own packages. The project is
       // `--local`, so the commons is never asked.
-      // Every admitted root, exported or not (`--all`), by its key: the package and the id in it.
+      // Every root of the pack the pinned seed was built from, exported or not (`--all`), by its
+      // key: the package and the id in it. That pack is `seeded.json`, `admitted.json` as it was
+      // at the pin's commit, held to the sha256 recorded beside the pin; `admitted.json` itself
+      // runs ahead of it from a pack change's merge until the pin moves, which the nightly's
+      // `seeded-check.mjs --equal` makes a red run (#2348, the steward 12-25 17:40).
       const roots = yakcc(["roots", "--all", "--json"]);
-      const admitted = JSON.parse(
-        readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
-      ).roots;
+      const seededText = readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8");
+      const pinned = /seededSha256: "([0-9a-f]{64})"/.exec(
+        readFileSync(join(REPO, "packages", "cli", "src", "seed-asset.ts"), "utf8"),
+      )?.[1];
+      const seededSha = createHash("sha256").update(seededText).digest("hex");
+      if (pinned !== seededSha)
+        return {
+          ok: false,
+          detail: `seeded.json is ${seededSha.slice(0, 12)}, the pin records ${pinned?.slice(0, 12) ?? "no seededSha256"}`,
+        };
+      const admitted = JSON.parse(seededText).roots;
       let rows;
       try {
         rows = JSON.parse(roots.stdout);
@@ -1797,7 +1809,7 @@ const STEPS = [
       if (roots.code !== 0 || absent.length > 0)
         return {
           ok: false,
-          detail: `${absent.length} of ${admitted.length} admitted roots not in the catalog: ${absent
+          detail: `${absent.length} of ${admitted.length} roots of the pinned pack not in the catalog: ${absent
             .slice(0, 3)
             .map((a) => a.root)
             .join(", ")}`,
@@ -2106,14 +2118,14 @@ const STEPS = [
     part: 2,
     issue: 2634,
     needs: ["init"],
-    what: "yakcc_get_module names the licence the module's package declares, as admitted.json records it (`bytes`' MIT), not `unknown`, from the seed `init` installed",
+    what: "yakcc_get_module names the licence the module's package declares, as the pinned pack records it (`bytes`' MIT), not `unknown`, from the seed `init` installed",
     async run() {
       // The steward, #1667 12-25 13:15 (#2634 item 6): the seed's import dropped each package's
       // source rows, which carry its licence, so every seeded module said `unknown`.
       const admitted = JSON.parse(
-        readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
       ).roots.find((r) => r.package.startsWith("bytes@"));
-      if (admitted === undefined) return { ok: false, detail: "admitted.json has no bytes root" };
+      if (admitted === undefined) return { ok: false, detail: "seeded.json has no bytes root" };
       const id = `${admitted.package}/${admitted.root.slice(admitted.root.indexOf("/") + 1)}`;
       const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
       if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
@@ -3011,15 +3023,15 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "Every admitted starter-pack atom (`bench/starter-pack/admitted.json`) emits from the seeded registry with `yakcc emit --target ts --strict`: no import, `tsc --strict` accepts it in a Node project (Node's own types), and a second emit gives the same bytes",
+    what: "Every atom of the pack the pinned seed holds (`bench/starter-pack/seeded.json`, which `seed-has-catalog` holds to the pin) emits from the seeded registry with `yakcc emit --target ts --strict`: no import, `tsc --strict` accepts it in a Node project (Node's own types), and a second emit gives the same bytes",
     async run() {
       let roots;
       try {
         roots = JSON.parse(
-          readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+          readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
         ).roots.map((r) => r.root);
       } catch {
-        return { ok: false, detail: "bench/starter-pack/admitted.json is missing or not JSON" };
+        return { ok: false, detail: "bench/starter-pack/seeded.json is missing or not JSON" };
       }
       if (roots.length === 0) return { ok: false, detail: "no admitted roots" };
       // TypeScript's checker as the installed package has it, as in a Node project: every strict
@@ -3083,13 +3095,13 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "Every admitted starter-pack atom, emitted as a user gets it (`yakcc emit <root> --target ts --strict`), meets the readability bars (the steward, #2348 12-22 16:36; `bench/starter-pack/readable.mjs`): its exported function is the declared signature with no `any` or `unknown`, no `$`-prefixed parameter and at most 10% `$`-prefixed locals, no empty block, `(0 as any, …)`, parenthesised literal, `new RegExp` of literals or `else { if }`, no module-replay wrapper or issue number, no `require(` in a pure root's file, and a median of at most 1.5 emitted lines per source line",
+    what: "Every atom of the pack the pinned seed holds (`seeded.json`), emitted as a user gets it (`yakcc emit <root> --target ts --strict`), meets the readability bars (the steward, #2348 12-22 16:36; `bench/starter-pack/readable.mjs`): its exported function is the declared signature with no `any` or `unknown`, no `$`-prefixed parameter and at most 10% `$`-prefixed locals, no empty block, `(0 as any, …)`, parenthesised literal, `new RegExp` of literals or `else { if }`, no module-replay wrapper or issue number, no `require(` in a pure root's file, and a median of at most 1.5 emitted lines per source line",
     async run() {
       let admitted;
       let sourceLines;
       try {
         admitted = JSON.parse(
-          readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+          readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
         ).roots;
         sourceLines = new Map(
           JSON.parse(
@@ -3099,7 +3111,7 @@ const STEPS = [
       } catch {
         return {
           ok: false,
-          detail: "bench/starter-pack/admitted.json or readable.json is missing",
+          detail: "bench/starter-pack/seeded.json or readable.json is missing",
         };
       }
       const { measure, summarize } = await import(

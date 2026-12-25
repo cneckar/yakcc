@@ -28,6 +28,23 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # starter-pack-seeded — the pinned seed holds the pack (#2348, the steward 12-25 17:40)
+  # A change to bench/starter-pack/admitted.json is published as a seed only from main
+  # (starter-seed), so the seed lags the pack until the pin moves. The lag cannot outlive a
+  # night: this fails while seeded.json (the pinned pack) is not admitted.json.
+  # ---------------------------------------------------------------------------
+  starter-pack-seeded:
+    name: the pinned seed is the starter pack (seeded.json equals admitted.json)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .github/node-version
+      - run: node bench/starter-pack/seeded-check.mjs --equal
+
+  # ---------------------------------------------------------------------------
   # full-test — build, then every package's tests in turn (full suite, no numRuns reduction)
   # Tier-2 counterpart to pr-ci.yml's affected-package build-and-test job.
   # ---------------------------------------------------------------------------

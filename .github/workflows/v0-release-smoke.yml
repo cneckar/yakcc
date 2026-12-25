@@ -66,6 +66,7 @@ on:
       - "packages/**"
       - "docs/system-prompts/**"
       - bench/starter-pack/admitted.json
+      - bench/starter-pack/seeded.json
       - pnpm-lock.yaml
 
 concurrency:

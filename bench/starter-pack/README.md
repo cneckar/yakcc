@@ -708,8 +708,8 @@ the pack.
 `admitted.json` has, for each admitted root, its package and version, licence, the tarball's
 integrity from `list.json`, the emit's `yakcc.lock.json` entry, and the differential's runs and
 seed. It is the recipe the seed is built from (lane:c, #2348). The ship gate's
-`starter-pack-emit` step emits every admitted root from the seeded registry. It is expected to
-fail until the seed carries the pack.
+`starter-pack-emit` step emits every root of the pack the pinned seed holds (`seeded.json`, below)
+from the seeded registry.
 
 ### The re-pin of 12-23: the published function, and the shave's new graphs
 
@@ -879,6 +879,96 @@ All 130 were found. The one fill root that leaves the pack, cron-schedule's
 `getInstantsForWallTime`, leaves by the static mark above; its calls do not differ. emit-check
 records the file in each row's `differential.file` from now on.
 
+### The fill to 200 (12-25)
+
+The steward's rule: the pack grows to 200 with the doubled draw, ranks 1–8 as one stage, then ranks
+9–16 rank by rank in `list.json`'s topic order, until 200 roots are admitted or 18:00 UTC 12-25.
+The re-pin then re-admits only the roots admitted (strict, surface, differential, machine) on the
+final build, and a drop is a miss.
+
+**Result: 200 admitted, from 58 packages. The bar is met inside rank 9**, at
+`@theholocron/object-utils@2.0.2`.
+
+**The measurement** (`emit-check.mjs`, over the 183 packages in rule order up to where the count
+first passed 200, on the builds of 12-24 and 12-25):
+
+| Stage | Roots |
+|---|---:|
+| Pure roots in the catalog (+ unnamed) | 2,469 (+408) |
+| failed at untyped surface | 814 |
+| failed at strict | 637 |
+| failed at emit | 224 |
+| failed at catalog | 208 |
+| failed at exercise | 206 |
+| failed at imports | 102 |
+| failed at not loadable | 62 |
+| failed at differential | 15 |
+| **Admitted** | **201** |
+
+Ranks 1–8 (179 packages) gave 190 of them, rank 9's first four packages the other 11. The catalog
+failures were about 400 before emit-check named a build's root by the source file the shave
+cataloged (#2563, 12-24); they are 208 now. No two admitted roots share a graph or a contract.
+
+**The re-pin, on main at f2268d34** (the final build: the lift-back refusal in `yakcc emit` and its
+counterexamples), then the locks checked again on main at 6090b20d, after the shave's
+labelled-block change (#2644):
+
+- **198 of the 201 are admitted again.** Their locks are re-recorded: 113 of them emit other bytes
+  than on the build they were measured on, from the readability changes of 12-24 and 12-25.
+- **3 drop, each now read as reading the machine** by the ambient stage (`machineReads`, 12-24),
+  which the build they were measured on did not yet have:
+  `cookie-es/dist/index.mjs#parseSetCookie` (local time), `pretty-bytes/index.js#prettyBytes` (the
+  default locale) and `cron-schedule/dist/utils.js#getInstantsForWallTime` (local time). The first
+  two had already left the 95 for that reason (above).
+- **The rule then went on** past `semver-parser@4.2.2`, on the final build: rank 9's next 11
+  packages were measured whole, in order. `format-duration`'s `formatDuration` and
+  `@theholocron/object-utils`' `isPlainObject` are admitted; the other nine admit none.
+- **One root pinned before is a miss: `lru.min/lib/index.js#createLRU`.** Its body does not check
+  against its bundled declaration (TS2322: a method taking a callback returns `void` where the
+  declaration says `undefined`), on the build it was measured on and on the final one.
+
+- **The lock check on 6090b20d** (`build-seed.mjs --check-locks`, the recipe the seed is built by)
+  moved 12 roots, no byte of the other 188: exactly the 12 typed from DefinitelyTyped
+  (`bytes`' three, `b2a`'s `btoau`, `uuid4`'s `valid`, `is-uuid`'s seven). The measuring rows shaved
+  them without their `@types` package beside them, and the recipe installs it, so their contracts
+  are now the declared ones (`btoau(input: string): string`, where the rows had `unknown`). Their
+  locks are re-recorded from the recipe.
+
+**Every one of the 200 has passed admission on the final build**, not on the day it was drawn: 198
+by the re-pin, 2 measured whole on it, and the lock check on main since changed only the 12
+contracts above.
+
+By category against the plan's four (#2345), and by topic:
+
+| Category | Roots | Topics |
+|---|---:|---|
+| Validation and formats | 84 | email 17, UUID 29, IP and CIDR 16, semver 8, cron 7, slugs 7 |
+| Reliability and collections | 52 | backoff 7, token bucket 0, topological sort 19, LRU 0, diff 14, deep merge 2, glob 3, path matching 7 |
+| Hashing and encoding | 33 | CRC32 3, FNV 6, xxHash 21, base64url 3, hex 0, constant-time compare 0, UTF-8 0 |
+| Parsers and serializers | 31 | CSV 2, INI 6, query strings 0, canonical JSON 0, cookies 7, durations 6, byte sizes 10 |
+
+Seven of the plan's 28 topics have none: token bucket, LRU (its one root is the miss above), hex,
+constant-time compare, UTF-8, query strings and canonical JSON.
+
+**Readability over the 200** (`readable.json`, main at 6090b20d, before the readability stack,
+which waits for the pin): every bar but size is missed, as on the 93.
+
+| Bar | The 93 | The 200 | Bar |
+|---|---:|---:|---:|
+| Declared surface | 48 of 93 | 65 of 200 | all |
+| `$` parameters | 5 | 10 | 0 |
+| Files over 10% `$` locals | 61 | 140 | 0 |
+| Empty blocks | 1 | 38 | 0 |
+| `(0 as any, …)` | 25 | 66 | 0 |
+| Module-replay wrappers | 2 | 23 | 0 |
+| Size, median emitted per source line | 1.43 | 1.50 | 1.5 |
+
+Of the 135 roots short of the declared surface: 58 have `any` or `unknown` on it, 43 other types,
+16 are not a function, 15 other names, 3 no declared signature.
+
+By rank, the 200: rank 1 25, rank 2 18, rank 3 33, rank 4 14, rank 5 12, rank 6 11, rank 7 23,
+rank 8 51, rank 9 13.
+
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
 The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a
@@ -996,7 +1086,8 @@ counted as source. Lines are code lines, neither blank nor only a comment. A min
 counts few lines, so its ratio is high (`@sizucen/slugify`).
 
 The ship gate's `starter-pack-readable` step runs the same measure on the packed CLI against the
-pinned seed. It takes the source lines from `readable.json`, since the gate has no tarballs. It is
+pinned seed, over the pack it holds (`seeded.json`). It takes the source lines from
+`readable.json`, since the gate has no tarballs. It is
 `fail` until every bar holds.
 
 **The 105, first measured (main at fd1d0f4b, the seed pinned at 6b9eaa4b): every bar is missed.**
@@ -1684,7 +1775,21 @@ publishes it:
 3. The registry is published Brotli-compressed under an immutable release,
    `starter-pack-<date>-<commit>`, with both sha256s. `packages/cli/src/seed-asset.ts` then pins
    that tag. The pin changes only in a reviewed pull request, after `init`'s 90 s bar and the
-   first-lookup bar have been measured on the pack.
+   first-lookup bar have been measured on the pack. That pull request also copies `admitted.json`
+   at the release's commit to `seeded.json` and records its sha256 beside the pin
+   (`seededSha256`).
+
+**The seed lags the pack until the pin moves** (the steward, cneckar/yakcc#1667 12-25 17:40). A
+pack is published only from main, so after a change to `admitted.json` merges, the seed `init`
+installs still holds the pack before it. The gate's `seed-has-catalog` holds the installed seed to
+`seeded.json`, the pack it was built from, whose sha256 must be the one recorded beside the pin;
+`starter-pack-emit`, `starter-pack-readable` and `seed-module-licence` read the same list.
+The nightly's `seeded-check.mjs --equal` fails while `seeded.json` is not `admitted.json`, so the
+lag cannot outlive a night: the pin's pull request is opened the moment `starter-seed` publishes.
+
+```bash
+node bench/starter-pack/seeded-check.mjs --equal
+```
 
 The `starter-seed` workflow runs on each push to `main` that changes `admitted.json`,
 `build-seed.mjs` or the workflow, and on demand. So every admission rerun publishes its pack and
@@ -1703,7 +1808,10 @@ pull request changes the lifter (`packages/duc/src/lift*`), the TypeScript emitt
 `emit-closure*`, `packages/compile/src/emit-root*`), the shave's root catalog
 (`packages/shave/src/names/`, the CLI's `package-catalog`, `emit-provenance`, `emit` and `shave`
 commands) or `bench/starter-pack/`. Before it existed, #2443 moved 73 roots' bytes and only
-`starter-seed`, after the merge, refused them.
+`starter-seed`, after the merge, refused them. Since the pack reached 200 roots from 58 packages
+it runs in four shards side by side (`--check-locks --shard k/4`, every fourth package of
+`admitted.json` and its roots), joined under the job's name; `@visulima/string` alone shaves in
+about 17 minutes.
 
 ```bash
 pnpm -r build && node bench/starter-pack/build-seed.mjs --check-locks
