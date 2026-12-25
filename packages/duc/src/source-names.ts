@@ -52,11 +52,13 @@ function nameOf(node: DucNode): string | undefined {
 
 /**
  * The source's names for a canonical graph's values, keyed by the emitter's name for each (`$v12`,
- * `$n15_v1`), in the graph's canonical order. Only a name the source gave: never one made up. In
- * each function (the atom, each closure) a name goes to the first value in canonical order that has
- * it, and none is a name the graph reads free, declares as a function or class (but a function
- * that can name itself), or the emitter reserves; the emitter may still write its own where a name cannot be used, and the text it writes
- * lifts back to the same graph either way.
+ * `$n15_v1`), in the graph's canonical order. Only a name the source gave: never one made up. Every
+ * value the lift gives a variable's name has it, so a variable the source reassigns names each of
+ * its values (its joins, its loop carries, a reassigned parameter) and a name may repeat within a
+ * function (steward, #2348 12-24 19:10). None is a name the graph reads free, declares as a
+ * function or class (but a function that can name itself), or the emitter reserves. The emitter
+ * decides which values of one name it writes as one `let`, and writes its own name where a name
+ * cannot be used; the text it writes lifts back to the same graph either way.
  */
 export function sourceNamesOf(graph: DucGraph): Record<string, string> {
   const out: Record<string, string> = {};
@@ -78,7 +80,6 @@ export function sourceNamesOf(graph: DucGraph): Record<string, string> {
   };
   declaredIn(graph);
   const walk = (g: DucGraph, prefix: string): void => {
-    const used = new Set<string>();
     for (const n of g.nodes) {
       const name = nameOf(n);
       const v = n.outputs[0];
@@ -88,11 +89,9 @@ export function sourceNamesOf(graph: DucGraph): Record<string, string> {
         isSourceName(name) &&
         // A function's own value is the binding it is named by, not a value beside it.
         !(n.closure !== undefined && n.name === name) &&
-        !used.has(name) &&
         !free.has(name) &&
         !declared.has(name)
       ) {
-        used.add(name);
         out[`$${prefix}${v}`] = name;
       }
       if (n.closure !== undefined) walk(n.closure, `${prefix}${n.id}_`);

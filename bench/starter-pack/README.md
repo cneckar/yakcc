@@ -1407,6 +1407,29 @@ was added or dropped.
 Of the 1,215 `$` consts left, 851 are read once: their move changed the graph, their read is in
 an arm or a loop, or they hold a function.
 
+**A reassigned variable names each value it takes (12-25).** The contract named only a name's first
+value, so `options = { ...defaults, ...options }` and `unit = …` in an else-if were written under
+the emitter's names (DEC-CONTRACT-SOURCE-NAMES-001, rule 2). The lift now names a value a variable
+or parameter is reassigned, and every value the lift names keeps its name, so a name may repeat.
+The emitter (cneckar/yakcc#2599) writes the values of one name as one variable where it can: a
+parameter and its reassignments as the parameter, a join onto its start, a loop carry. Where it
+cannot, a parameter (one with a default too) keeps the name, and otherwise the first value in
+canonical order does, as before. 46 locks move, re-recorded: every one by its emitted bytes, 34 by
+the contract's hash (the contract carries the names) and 13 by a link. No contract text and no
+graph identity moved. No root was added or dropped. Measured over the 93 roots after the two that
+read the machine left (cneckar/yakcc#2606):
+
+| Bar | Before | Repeated names | Bar |
+|---|---:|---:|---:|
+| `$` parameters | 5 of 573 | 5 of 573 | 0 |
+| `$` locals (of all locals) | 1,672 of 2,747 | 1,642 of 2,714 | 0 |
+| Files over 10% `$` locals | 62 | 62 | 0 |
+| Size: emitted lines, median ratio | 7,798, 1.50 | 7,751, 1.45 | 1.5 |
+
+15 roots have fewer `$` locals and none has more `$` parameters. Three have more `$` locals, a
+miss: react-native-uuid's `md5` (23 to 26), lru.min's `createLRU` (64 to 66) and glob-to-regex's
+`expandBraces` (355 to 358).
+
 **A module's binding written with its value (12-24).** The lifter writes a statement that binds
 a module's name as `let X; { const $v1 = E; X = $v1; }`, five lines for `const X = E;`. It is
 written as `const X = E;` (`let` where something else writes X) or, where the lift reads that
