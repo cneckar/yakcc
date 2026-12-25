@@ -160,6 +160,19 @@ export const WATCHES = [
     files: /^bench\/starter-pack\/catalog-names(\.test)?\.mjs$/,
     tests: ["bench/starter-pack/catalog-names.test.mjs"],
   },
+  // The embedding loader and where it keeps the model (`YAKCC_MODEL_CACHE`, transformers.js'
+  // `cacheDir`, the copy on our release): the tests that load the model itself, offline, from the
+  // cache it is kept in (#1667, steward 12-25 04:10: #2555 moved the cache and turned the nightly
+  // red in mcp-registry's offline proof; no pull request ran it). About 20 s together.
+  {
+    files: /^packages\/contracts\/src\/(embeddings|embedding-model-copy)\.ts$/,
+    tests: [
+      "packages/mcp-registry/src/tools/resolve.retrieval-quality.test.ts",
+      "packages/discovery-search/src/embedder.parity.test.ts",
+      "packages/cli/src/commands/bootstrap.bge-roundtrip.test.ts",
+      "packages/cli/src/commands/bootstrap.verify-memory.test.ts",
+    ],
+  },
   // This selection itself (#2131).
   { files: /^scripts\/pr-tests(\.test)?\.mjs$/, tests: ["scripts/pr-tests.test.mjs"] },
   // The CI Node pin and the vendored Node it must equal (#1667, 12-22).
