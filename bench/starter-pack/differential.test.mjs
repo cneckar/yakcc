@@ -94,3 +94,45 @@ test("an overload whose return type no run-time check decides is refused, not pa
   assert.equal(r.ok, false);
   assert.match(r.why, /^overload 1 of 2: its return type Shout has no run-time check/);
 });
+
+// The closure's own literals (the steward's rulings of 06:45 and 07:40 UTC 12-25 on #1667): a
+// random string is never one of a function's case labels, so `serialize`'s `sameSite: "none"`
+// was never drawn and its wrong answer was admitted. The literals the function compares an
+// options field with are drawn for that field.
+const literalRun = (closure) => {
+  const r = spawnSync(
+    process.execPath,
+    [
+      join(here, "differential.mjs"),
+      join(fixtures, "literal-pkg", "index.js"),
+      "serialize",
+      join(fixtures, closure),
+      JSON.stringify({
+        params: [
+          { type: "string", optional: false, rest: false },
+          { type: '{ "sameSite"?: string | boolean }', optional: true, rest: false },
+        ],
+        returns: "string",
+      }),
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+};
+
+test("an emit wrong only on a case label the function switches on fails on that literal", () => {
+  const r = literalRun("literal-wrong.mjs");
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.equal(r.why, "computes otherwise (on the literals the function compares with)");
+  assert.match(r.counterexample, /"sameSite":"none"/);
+  // The typed run alone passed it: the literals are what find it.
+  assert.ok(r.exercised >= 50, JSON.stringify(r));
+});
+
+test("an emit that agrees on its literals passes, and says how many it drew from", () => {
+  const r = literalRun("literal-right.mjs");
+  assert.equal(r.ok, true, JSON.stringify(r));
+  // "strict", "lax" and "none" (the `typeof` test's "string" is a type's name, not a value).
+  assert.equal(r.literals, 3);
+});
