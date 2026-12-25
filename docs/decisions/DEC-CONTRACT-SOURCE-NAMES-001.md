@@ -26,8 +26,12 @@ the root).
    - parameters, closure captures, loop carries and loop elements, the variables an `if` joins;
    - values a `const`, `let` or `var` declares, and the value a variable or parameter is
      reassigned (`options = {...}`). The lift writes such a name on the value's origin as `name`, a
-     reader annotation only; a value already named keeps its first name (`b = a` leaves `a`'s value
-     named `a`).
+     reader annotation only. Only a value the declaration's or assignment's own expression makes
+     takes the variable's name: a copy of a variable that has its own name leaves the value that
+     name (`b = a` leaves `a`'s value named `a`; in md5's round `c = b` leaves the carry the source
+     calls `b` named `b`, and `let a = a0` leaves the parameter `a0`). A value already named, by
+     a declaration or by its origin (a parameter, capture, carry, loop element or join), keeps that
+     name (steward, #2348 12-25 03:45).
 
    Every value the lift gives a variable's name has it, so a variable the source reassigns names
    each value it takes (its joins, its loop carries, the reassigned value), and a name may repeat
