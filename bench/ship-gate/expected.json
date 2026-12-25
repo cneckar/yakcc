@@ -161,6 +161,7 @@
     "upgrade-registry-0.8.0": "pass",
     "stats-hooks-ran": "pass",
     "docs-commands": "pass",
+    "init-clean-home": "pass",
     "hook-entry-identical": "pass",
     "model-one-cache": "pass",
     "hook-contribute": "pass",
