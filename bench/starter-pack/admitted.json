@@ -1335,7 +1335,7 @@
       "licence": "MIT",
       "integrity": "sha512-MQW1eu2TqEcj/eBu9D4IRUYZx+D0+ehxuYuMo8R07p/R3y6Aicx78d+F2UzQSI57ETQrIgu1v9MW5TqwU6PfMg==",
       "lock": {
-        "sha256": "86bb8cbaa52b0ba759bd0a0a0e68766676a33a2b2f53ae285bd4f76c5c367536",
+        "sha256": "7f9ed7aa439a2f176e031fcc4fc1eff66729b56d3a428736da0081cc7aed6ac9",
         "roots": [
           {
             "root": "@tinyhttp/cookie/dist/index.js#serialize",
