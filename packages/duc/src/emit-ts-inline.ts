@@ -3046,6 +3046,8 @@ function moduleNamesFree(
     const names = [...linked].filter(([spec]) => spec.startsWith(hex)).flatMap(([, n]) => [...n]);
     return names.length === 1 ? names[0] : undefined;
   };
+  const boundIn = (hex: string, name: string): boolean =>
+    [...linked].some(([spec, names]) => spec.startsWith(hex) && names.has(name));
   const named = (symbol: string): string | undefined => {
     for (const [prefix, read] of [
       [MODULE_NAME, "b"],
@@ -3058,8 +3060,11 @@ function moduleNamesFree(
       const name = cut < 0 ? undefined : rest.slice(cut + LINK.length);
       const imported = reads?.[`module_${hex}.${read}${name === undefined ? "" : `.${name}`}`];
       if (imported !== undefined) return imported;
-      // A module's own binding, read as the name it binds; its object read whole, by `require`.
-      return read === "b" ? name : name === undefined ? exportsOf(hex) : undefined;
+      // A module's own binding, read as the name it binds where the stored graph links that name
+      // to that module; its object read whole, by `require`. Anything else stays the placeholder,
+      // a name the stored graph does not read, so it is refused.
+      if (read === "b") return name !== undefined && boundIn(hex, name) ? name : undefined;
+      return name === undefined ? exportsOf(hex) : undefined;
     }
     return undefined;
   };

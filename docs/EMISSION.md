@@ -430,8 +430,8 @@ SQLite.
   `starter-pack-emit` emit through `yakcc emit`, so each runs the check. The function is read as the
   shave stored it, the emitter's links read back as the names they link: a name it imports, read
   free on both sides; a module's binding the emitter reads through the module's object
-  (`__yk_run_M().b["self"]`) as that name, free, as the shave read the module's `var self` and not
-  as the platform's; the module's object read whole (`M.exports`, what a `require` binding reads)
+  (`__yk_run_M().b["self"]`) as that name, free, where the stored graph links that name to that
+  module, as the shave read the module's `var self` and not as the platform's; the module's object read whole (`M.exports`, what a `require` binding reads)
   as the one name the stored graph links to that module, or the name the closure's record gives it
   (an ES module's import, an atom's `reads`). It is read first with the names the file assigns as
   cells, then alone: a name it assigns is a `binding`, as the shave lifted it, and a name only other
@@ -440,7 +440,10 @@ SQLite.
   a literal is read as ordered after nothing, on both sides (a specialized graph keeps the `true`
   its decided condition became as the token). A `try` whose block completes through an `if`'s
   join (`if (c) throw …; return v;`), and one in a method, arrow or getter, is written with its
-  returns. Wired so, it refused 0 of the 93 pinned roots and 0 of the gate's emits (it had refused
+  returns. Each of these readings has a counterexample in `emit-lift-back.test.ts`, a text that
+  really differs and is refused: another name or another module, one member of a module's object,
+  a module the closure does not record, another import, a write of a `binding` changed or dropped,
+  an operation ordered after a call, a record that is not a return's. Wired so, it refused 0 of the 93 pinned roots and 0 of the gate's emits (it had refused
   21: an ES entry, an IIFE module, a specialized atom, a module's `self`, a `require` binding). A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
   (10 modules), exports the same 109 names as Node's import of it and gives the same results on
