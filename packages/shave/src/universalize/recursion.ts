@@ -1631,7 +1631,16 @@ export async function decompose(
     // Short-circuit before isAtom() classification to avoid attempting to hash
     // the body block standalone (which would raise TS1313/1314 in canonical-ast.ts).
     // (DEC-SLICER-LOOP-CONTROL-FLOW-001)
-    if (LOOP_KINDS.has(node.getKind()) || node.getKind() === SyntaxKind.SwitchStatement) {
+    // A labelled block is the same: `out: { … break out; … }` (bignumber.js's round) was split
+    // down to an atom of `break out;` alone, a jump with nowhere to go (#2306).
+    const labelledBlock =
+      node.getKind() === SyntaxKind.LabeledStatement &&
+      (node as Node & { getStatement(): Node }).getStatement().getKind() === SyntaxKind.Block;
+    if (
+      LOOP_KINDS.has(node.getKind()) ||
+      node.getKind() === SyntaxKind.SwitchStatement ||
+      labelledBlock
+    ) {
       const escapes =
         node.getKind() === SyntaxKind.SwitchStatement
           ? switchHasEscapingControlFlow(node)
@@ -1652,7 +1661,9 @@ export async function decompose(
             reason:
               node.getKind() === SyntaxKind.SwitchStatement
                 ? "switch-with-escaping-cf"
-                : "loop-with-escaping-cf",
+                : labelledBlock
+                  ? "block-with-escaping-cf"
+                  : "loop-with-escaping-cf",
             controlFlowBoundaryCount: cfCount,
           },
         };
