@@ -248,7 +248,8 @@ export function makeLookupTool(
           type: "array",
           maxItems: 10,
           items: { type: "string" },
-          description: "Optional (out, ...args) => boolean checks for what a value cannot say.",
+          description:
+            "Optional (out, ...args) => boolean checks for what a value cannot say; a bare expression over out and args is read as one.",
         },
         k: { type: "number", description: "How many candidates (1-10, default 5)." },
       },

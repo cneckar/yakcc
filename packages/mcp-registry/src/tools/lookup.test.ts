@@ -426,3 +426,36 @@ describe("P3, the show-outputs arm (#2347)", () => {
     expect(outputsLine([{ id: "x", examples: ran(0, 3) }])).toBe("");
   });
 });
+
+describe("postconditions as sessions write them (held-out set 2, 12-25)", () => {
+  const unhurriedEnv = { YAKCC_LOOKUP_BUDGET_MS: "120000" };
+  it("reads a bare expression over out and args as (out, ...args) => expr", async () => {
+    const tool = makeLookupTool(deps(), unhurriedEnv);
+    for (const post of ["typeof out === 'number'", "out === Number(args[0])"]) {
+      const r = await ask(tool, {
+        need: "read a number from text",
+        examples: [
+          { args: ["42"], returns: 42 },
+          { args: ["7"], returns: 7 },
+        ],
+        postconditions: [post],
+        k: 2,
+      });
+      expect(r.text).not.toMatch(/invalid_input/);
+      expect(r.text).toMatch(/^Decision — /);
+    }
+  });
+  it("still refuses what is neither a function nor an expression", async () => {
+    const tool = makeLookupTool(deps(), unhurriedEnv);
+    const r = await ask(tool, {
+      need: "read a number from text",
+      examples: [
+        { args: ["42"], returns: 42 },
+        { args: ["7"], returns: 7 },
+      ],
+      postconditions: ["out.length % 8 === 0; /^[A-Z]*$/.test(out)"],
+      k: 2,
+    });
+    expect(r.text).toMatch(/not a function expression/);
+  });
+});
