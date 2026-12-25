@@ -51,6 +51,7 @@
 //   Consumers must tolerate unknown top-level keys (additive-forward contract).
 
 import { parseArgs } from "node:util";
+import { readFunnelEnvelopes } from "@yakcc/hooks-base";
 import {
   type TelemetryEvent,
   readTelemetrySessions,
@@ -62,13 +63,21 @@ import { type HookHealth, hookHealth, hookHealthLine, readRuns } from "../lib/ru
 import { selfCommand } from "../lib/self-command.js";
 import { type AtomStats, collectAtomReuse } from "./stats-atoms.js";
 import { parseSegment, statsFunnel } from "./stats-funnel.js";
+import {
+  type ReuseCount,
+  type StatsScope,
+  inScope,
+  reuseCount,
+  sessionIds,
+  statsScope,
+} from "./stats-scope.js";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const USAGE =
-  "Usage: yakcc stats [--since <iso-date>] [--json]\n       yakcc stats --funnel [--since <iso-date>] [--until <iso-date>] [--by model|client|prompt|arm] [--weekly | --arms] [--json]";
+  "Usage: yakcc stats [--all] [--since <iso-date>] [--json]\n       yakcc stats --funnel [--since <iso-date>] [--until <iso-date>] [--by model|client|prompt|arm] [--weekly | --arms] [--json]";
 
 /** JSON schema version — bump when the shape changes incompatibly. */
 const JSON_SCHEMA_VERSION = 1;
@@ -386,12 +395,31 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
 }
 
 /** Emit the machine-readable --json one-liner. Schema is additive-forward (DEC-CLI-STATS-COMMAND-001). */
+/** What is counted, and the reuses in it: before the edit hook's tables, which may be empty. */
+function printReuse(scope: StatsScope, reuse: ReuseCount, self: string, logger: Logger): void {
+  logger.log(
+    scope.kind === "project"
+      ? `This project (${scope.root}): ${reuse.sessions} session(s) recorded. \`${self} stats --all\` counts every project on this machine.`
+      : "Every project on this machine.",
+  );
+  const named = reuse.modules.map((m) => (m.count > 1 ? `${m.root} (${m.count})` : m.root));
+  if (reuse.own > 0) named.push(`${reuse.own} of the project's own`);
+  logger.log(
+    reuse.fetched === 0
+      ? "Reused: nothing yet."
+      : `Reused: ${reuse.fetched} module(s) and atom(s) handed over: ${named.join(", ")}.`,
+  );
+  logger.log("");
+}
+
 function printJsonOutput(
   stats: AggregatedStats,
   atomStats: AtomStats,
   windowSinceMs: number | null,
   logger: Logger,
   hooks: HookHealth,
+  scope: StatsScope,
+  reuse: ReuseCount,
 ): void {
   const {
     totalEvents,
@@ -412,6 +440,10 @@ function printJsonOutput(
     generatedAt: Date.now(),
     // This project's last sessions, counted by the MCP server's starts, and in how many no hook ran.
     hooks,
+    // What is counted: this project (its salted key), or with --all the machine (#2634 item 5).
+    scope: scope.kind === "project" ? { kind: "project", project: scope.key ?? null } : scope,
+    // Modules and atoms a yakcc tool handed over, in scope: counted when recorded.
+    reuse,
     window: windowSinceMs !== null ? { sinceMs: windowSinceMs } : { sinceMs: null },
     summary: {
       totalEvents,
@@ -478,7 +510,12 @@ function printJsonOutput(
  * @param logger - Output sink (CollectingLogger in tests, CONSOLE_LOGGER in production).
  * @returns Process exit code (0 = success, 1 = usage or runtime error).
  */
-export async function stats(argv: readonly string[], logger: Logger): Promise<number> {
+export async function stats(
+  argv: readonly string[],
+  logger: Logger,
+  options?: { readonly cwd?: string },
+): Promise<number> {
+  const cwd = options?.cwd ?? process.cwd();
   // --- Argument parsing ---
   let parsed: ReturnType<
     typeof parseArgs<{
@@ -490,6 +527,7 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
         by: { type: "string" };
         weekly: { type: "boolean" };
         arms: { type: "boolean" };
+        all: { type: "boolean" };
       };
     }>
   >;
@@ -505,6 +543,7 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
         by: { type: "string" },
         weekly: { type: "boolean" },
         arms: { type: "boolean" },
+        all: { type: "boolean" },
       },
       allowPositionals: false,
       strict: true,
@@ -586,7 +625,14 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
   // The path is derived exclusively from resolveTelemetryDir() — no hard-coded
   // ~/.yakcc/telemetry/ literal anywhere in this file (AC-9).
   const dir = resolveTelemetryDir();
-  const sessions = readTelemetrySessions(dir);
+  // In a project, that project; with --all, or outside one, the machine (#2634 item 5).
+  const scope = statsScope(cwd, dir, parsed.values.all === true);
+  const scoped = inScope(readFunnelEnvelopes(dir).envelopes, scope);
+  const reuse = reuseCount(scoped, sinceMs);
+  const ofProject = scope.kind === "project" ? sessionIds(scoped) : null;
+  const sessions = readTelemetrySessions(dir).filter(
+    (s) => ofProject === null || ofProject.has(s.sessionId),
+  );
 
   // --- Collect events (apply --since window) ---
   const totalEvents: TelemetryEvent[] = [];
@@ -609,17 +655,17 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
   // Registry path: the environment, then .yakccrc.json, then .yakcc/ (DEC-REGISTRY-PROJECT-PATH-001).
   const registryPath = projectRegistryPath();
   const atomStats = await collectAtomReuse(totalEvents, { registryPath });
-  const hooks = hookHealth(readRuns(), process.cwd());
+  const hooks = hookHealth(readRuns(), cwd);
 
   if (useJson) {
     if (noData) {
       // Zero-state --json: well-formed object with all-zero counts.
       const zeroStats = aggregate([], sessions.length, totalSkippedLines);
-      printJsonOutput(zeroStats, atomStats, sinceMs, logger, hooks);
+      printJsonOutput(zeroStats, atomStats, sinceMs, logger, hooks, scope, reuse);
       return 0;
     }
     const aggStats = aggregate(totalEvents, sessions.length, totalSkippedLines);
-    printJsonOutput(aggStats, atomStats, sinceMs, logger, hooks);
+    printJsonOutput(aggStats, atomStats, sinceMs, logger, hooks, scope, reuse);
     return 0;
   }
 
@@ -631,6 +677,7 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
     logger.log(hooksLine);
     logger.log("");
   }
+  printReuse(scope, reuse, self, logger);
   if (noData) {
     if (sessions.length === 0) {
       logger.log("No telemetry data yet.");

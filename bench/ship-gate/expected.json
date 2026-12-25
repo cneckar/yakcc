@@ -19,6 +19,7 @@
     "lookup-latency": "pass",
     "lookup-large-project": "pass",
     "lookup-decides": "pass",
+    "stats-counts-reuse": "pass",
     "seed-module-licence": "pass",
     "lookup-decides-file": "pass",
     "readme-examples": "pass",
