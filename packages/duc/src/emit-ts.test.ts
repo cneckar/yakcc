@@ -578,6 +578,17 @@ describe("the values one function gives one name, written as one variable (#2348
       expect(run(final, [mag, map])).toBe(runSource(source, [mag, map]));
   });
 
+  it("keeps a captured variable's name where a loop of the function that captures it carries it", () => {
+    // `list[i] = …` in the closure's loop carries `list`, which the shave names `list` too: the
+    // carry is the captured variable, not a second `list` that would keep the name from both.
+    const source =
+      "function f(max) { const list = new Array(max).fill(0); const grow = (n) => { list.length = n; for (let i = 0; i < n; i++) { list[i] = i * 2; } }; grow(max + 1); return list; }";
+    const { code, final } = emitted(source);
+    expect(code).toMatch(/\bconst list = /);
+    expect(final).toContain("list.length = n;");
+    expect(run(final, [3])).toEqual(runSource(source, [3]));
+  });
+
   it("keeps the name for the first value only where the values are two variables, or a function reads one", () => {
     // Two loops, each its own `i`: two lets of one name. The first keeps it (the floor).
     const twice = emitted(

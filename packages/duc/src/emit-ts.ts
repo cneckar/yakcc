@@ -440,6 +440,8 @@ function sourceValueNames(
   const captures = new Set<string>();
   // Each capture's and each loop invariant's value around it, by key: what it is written as.
   const outerOf = new Map<string, string>();
+  // Each loop carry's, and its value after the loop's, start, by key.
+  const startOf = new Map<string, string>();
   // The closures by prefix, each with the keys of its captures.
   const capturesAt = new Map<string, string[]>();
   const visit = (graph: DucGraph, prefix: string): void => {
@@ -454,11 +456,20 @@ function sourceValueNames(
       if (n.name !== undefined && !selfNaming) own.add(n.name);
       // Its own value is the binding it is named by, never a value beside it.
       if (n.name !== undefined && selfNaming) ownValue.set(`$${prefix}${n.outputs[0]}`, n.name);
+      // A write of a member (`keyList.length = n`, `o[k] = v`) is the object again.
+      if (n.kind === "op" && (n.label === "[]=" || /^\.[A-Za-z_$][\w$]*=$/.test(n.label ?? "")))
+        startOf.set(`$${prefix}${n.outputs[0]}`, `$${prefix}${n.inputs[0]}`);
       if (n.loop !== undefined) {
         const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
         n.loop.invariant.forEach((v, j) =>
           outerOf.set(`$${prefix}${v}`, `$${prefix}${n.inputs[offset + j]}`),
         );
+        // A carry, and the loop's value of it after, start as the value passed in.
+        n.loop.carry.forEach((c, i) => {
+          startOf.set(`$${prefix}${c}`, `$${prefix}${n.inputs[i]}`);
+          const after = n.outputs[i];
+          if (after !== undefined) startOf.set(`$${prefix}${after}`, `$${prefix}${n.inputs[i]}`);
+        });
       }
       if (n.closure === undefined) continue;
       const inner = `${prefix}${n.id}_`;
@@ -503,6 +514,18 @@ function sourceValueNames(
   for (const [i, name] of (signature.names ?? []).entries())
     if (name !== undefined)
       byName.set(name, [{ key: "", prefix: "", value: `$${paramValue.get(i) ?? ""}` }]);
+  // A loop's carry in a function that starts as a value around it of the same name (`keyList[i] =
+  // …` in a loop of a closure that captures `keyList`, which the loop carries) is that variable, not
+  // one of its own beside it: named, it would stand at two depths and keep the name from both.
+  const outerOfSameName = (key: string, name: string): boolean => {
+    const at = VALUE_NAME.exec(key)?.[1];
+    for (let k = startOf.get(key); k !== undefined; ) {
+      const via = startOf.get(k) ?? outerOf.get(k);
+      if (VALUE_NAME.exec(k)?.[1] !== at && signature.values?.[k] === name) return true;
+      k = via;
+    }
+    return false;
+  };
   for (const [key, name] of Object.entries(signature.values ?? {}).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
   )) {
@@ -516,7 +539,8 @@ function sourceValueNames(
       RESERVED.has(name) ||
       /_c\d+$/.test(name) ||
       taken.has(name) ||
-      own.has(name)
+      own.has(name) ||
+      outerOfSameName(key, name)
     )
       continue;
     byName.set(name, [...(byName.get(name) ?? []), { key, prefix: m[1] as string, value: key }]);
