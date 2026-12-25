@@ -13,6 +13,11 @@ node bench/ship-gate/gate.mjs
 It prints a table, one row per step, and exits non-zero when a step's outcome differs from
 [`expected.json`](expected.json).
 
+A failing row says why: a command that failed is shown by its exit code and the end of what it
+printed. With `--shard`, a step the shard runs only because one of its own needs it (`init`, for
+most) is reported by the shard that owns it; when it fails here, its line on stderr carries the
+same detail, since that failure is what stops this shard's steps.
+
 ## How to read it
 
 | Outcome against `expected.json` | Meaning | What to do |
