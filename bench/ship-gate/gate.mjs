@@ -109,6 +109,15 @@ function run(cmd, args, options = {}) {
 const bin = () => join(project, "node_modules", ".bin", "yakcc");
 const yakcc = (args, options) => run(bin(), args, options);
 const tail = (s, n = 6) => s.trim().split("\n").slice(-n).join("\n");
+// What a command that failed said: its exit code and its last lines. A step that fails without
+// saying what failed cannot be told from a network blip (the steward, #1667 12-25 10:40: `init`
+// failed one shard of five and printed nothing).
+// The report keeps a detail's first 200 characters, so the end of what it printed, where the error
+// is, is what is kept.
+const failedWith = (r, n = 6) => {
+  const said = tail(r.out, n);
+  return `exit ${r.code}: ${said === "" ? "(printed nothing)" : said.length > 160 ? `…${said.slice(-160)}` : said}`;
+};
 
 /**
  * A listener in its own process (commands here run synchronously, so it cannot live in this one).
@@ -1631,7 +1640,7 @@ const STEPS = [
         ok: r.code === 0 && made.length === 0,
         detail:
           r.code !== 0
-            ? tail(r.out)
+            ? `init ${failedWith(r)}`
             : made.length
               ? `missing: ${made.join(", ")}`
               : "project files written",
@@ -2732,7 +2741,7 @@ const STEPS = [
       const named = { YAKCC_EMBEDDING_PROVIDER: "local" };
       const go = (args, env = named) => run(bin(), args, { cwd: dir, env, timeout: 900_000 });
       const init = go(["init", "--local", "--no-seed", "--skip-hooks"], {});
-      if (init.code !== 0) return { ok: false, detail: `init: ${tail(init.out, 2)}` };
+      if (init.code !== 0) return { ok: false, detail: `init ${failedWith(init, 4)}` };
       const shaved = go(["shave", "src", "--offline"], {});
       if (shaved.code !== 0) return { ok: false, detail: `shave: ${tail(shaved.out, 2)}` };
       const original = join(dir, ".yakcc", "registry.sqlite");
@@ -7763,7 +7772,7 @@ const STEPS = [
           }),
         ),
       );
-      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      if (r.code !== 0) return { ok: false, detail: `init ${failedWith(r, 4)}` };
       const note = r.out.split("\n").find((l) => /Note: mirror/.test(l));
       const skipped = Number(/"blocksSkipped": (\d+)/.exec(r.out)?.[1] ?? "0");
       const lock = existsSync(join(joiner, ".yakcc", ".write.lock"));
@@ -7815,7 +7824,9 @@ const STEPS = [
       return {
         ok: i.code === 0 && notYet === undefined && existsSync(model) && q.code === 0 && !!first,
         detail: [
-          `init: exit ${i.code}${notYet ? `, said: ${notYet.trim()}` : ""}`,
+          i.code !== 0
+            ? `init ${failedWith(i, 4)}`
+            : `init: exit 0${notYet ? `, said: ${notYet.trim()}` : ""}`,
           `model ${existsSync(model) ? "in the cache" : "not cached"}`,
           `query: exit ${q.code}, ${first ? `first: ${first.trim().slice(0, 80)}` : `nothing returned (${tail(q.out, 2)})`}`,
         ].join("; "),
@@ -7907,7 +7918,7 @@ const STEPS = [
         ? readdirSync(seedDir).find((f) => f.endsWith(".sqlite"))
         : undefined;
       reg.kill();
-      if (i.code !== 0) return { ok: false, detail: `init failed: ${tail(i.out, 3)}` };
+      if (i.code !== 0) return { ok: false, detail: `init ${failedWith(i, 4)}` };
       const copies = [];
       const find = (d) => {
         for (const name of existsSync(d) ? readdirSync(d) : []) {
@@ -8017,7 +8028,7 @@ const STEPS = [
         ...timely(g, "default"),
         !g.lookup && `offline, the default project's lookup did not decide: ${g.said}`,
         !g.card && `offline, the default project's prompt hook (${g.hookCommand}) showed no card`,
-        a.code !== 0 && `the airgapped init failed: ${tail(a.out, 2)}`,
+        a.code !== 0 && `the airgapped init ${failedWith(a, 4)}`,
         ...(a.code === 0 ? timely(ag, "airgapped") : []),
         a.code === 0 &&
           !ag.lookup &&
@@ -10059,7 +10070,7 @@ const STEPS = [
         ok: i.code === 0 && u.code === 0 && changed >= 3 && differ.length === 0 && sameStatus,
         detail:
           i.code !== 0
-            ? `init: ${tail(i.out)}`
+            ? `init ${failedWith(i)}`
             : u.code !== 0
               ? `uninstall: ${tail(u.out)}`
               : differ.length > 0 || !sameStatus
@@ -10208,7 +10219,10 @@ try {
     if (outcome === "pass") passed.add(step.id);
     // (A step a shard runs only because one of its own needs it: its own shard reports it.)
     if (OWNED && !OWNED.has(step.id)) {
-      process.stderr.write(`[ship-gate] ${step.id}: ${outcome} (needed here)\n`);
+      // A failure says why here, where it stops this shard's steps: the owning shard's table has
+      // its own run, which may pass (#1667 12-25 10:40: `init` failed one shard and said nothing).
+      const why = outcome === "fail" && detail ? `\n    ${detail.split("\n").join("\n    ")}` : "";
+      process.stderr.write(`[ship-gate] ${step.id}: ${outcome} (needed here)${why}\n`);
       continue;
     }
     const verdict = verdictOf(outcome, expected);
