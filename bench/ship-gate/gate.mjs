@@ -1363,13 +1363,16 @@ const README_EXAMPLES = [
   {
     // Not "parse a size like 1.5MB": on the 105-root pack, bytes.parse, bytes() and @tkh44/bytes'
     // parse all reproduce those examples, and the lookup rightly asks for one that tells them apart.
-    says: "compute a CRC-32 checksum",
-    need: "Compute the CRC-32 checksum of a string.",
+    // Not "compute a CRC-32 checksum" since the 200-root pack (12-25): two CRC-32s reproduce ASCII
+    // examples, and neither hashes a string's UTF-8 bytes past ASCII, so neither is right for the
+    // words (the steward, #2348 12-25 18:45 item 2; the guide's reuse example, #1667 19:45 item 4).
+    says: "escape a JSON Pointer token",
+    need: "Escape a reference token for a JSON Pointer (RFC 6901): ~ becomes ~0 and / becomes ~1.",
     examples: [
-      { args: ["hello"], returns: 907060870 },
-      { args: [""], returns: 0 },
+      { args: ["a/b"], returns: "a~1b" },
+      { args: ["m~n"], returns: "m~0n" },
     ],
-    reuses: "@allex/crc32@",
+    reuses: "rfc6902@",
   },
 ];
 
@@ -1838,7 +1841,9 @@ const STEPS = [
       const expected = [
         [/bytes/, /root=bytes@[^/]+\/index\.js#(format|bytes)\b/],
         [/cookie/, /root=\S*cookie\S*#parse\b/],
-        [/email/, /root=\S*email-validator\S*#(isEmail|validate)\b/],
+        // Any package's function that validates an address: on the 200-root pack (12-25) the
+        // nearest is email-tld-validator's validateEmail, not a helper of a validator package.
+        [/email/, /root=\S*email\S*#(isEmail|validate|validateEmail|validateEmailAddress)\b/],
       ];
       const misses = [];
       for (const [topic, want] of expected) {

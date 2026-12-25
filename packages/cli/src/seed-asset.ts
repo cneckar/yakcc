@@ -58,11 +58,11 @@ export interface SeedAsset {
 
 /** The pinned seed: the starter pack (DEC-BOOTSTRAP-SEED-ASSET-001, DEC-STARTER-SEED-001). */
 export const SEED_ASSET: SeedAsset = {
-  tag: "starter-pack-2026-12-25-8025552b3630",
-  url: "https://github.com/cneckar/yakcc/releases/download/starter-pack-2026-12-25-8025552b3630/yakcc.registry.sqlite.br",
-  compressedSha256: "3f7a0a1e9175ec3ebf2085cf3a8536296f402d2e180d14cf408923f523458f58",
-  sqliteSha256: "81d425694da45dfaaa00868ac3acf9920f9ea76250e4219e3458d2373bce6c55",
-  seededSha256: "257472693eb1cd6f444fa3e88f71abf3cefa61c8106e6102a92451669e99c8e1",
+  tag: "starter-pack-2026-12-25-8a1e2f642e24",
+  url: "https://github.com/cneckar/yakcc/releases/download/starter-pack-2026-12-25-8a1e2f642e24/yakcc.registry.sqlite.br",
+  compressedSha256: "21dd5cadb933da1769d82647b51801c0da97daee851baf915761ad2401433bfb",
+  sqliteSha256: "347152cbfbca7f36681e597f762b8e44fe890dba3c70cf9d5a679354bbe5e904",
+  seededSha256: "151458e22e03b7c6ef731b1b27bb2a94e1b2624b6812c6818c1bcbe0f19a61b5",
 };
 
 /** The directory downloaded seeds are kept in: `$XDG_CACHE_HOME/yakcc/seed`, else `~/.cache/yakcc/seed`. */
