@@ -17,7 +17,12 @@ import { type HttpClient, createHttpClient } from "./http-client.js";
 import { listedTools, servedTools } from "./tool-list.js";
 import { TOOLS } from "./tools/index.js";
 import { makeLookupTool } from "./tools/lookup.js";
-import { type ModuleToolDeps, defaultModuleDeps, makeFindModulesTool } from "./tools/modules.js";
+import {
+  type ModuleToolDeps,
+  defaultModuleDeps,
+  makeFindModulesTool,
+  preEmitRoots,
+} from "./tools/modules.js";
 
 import { MCP_SERVER_VERSION } from "./version.js";
 
@@ -86,14 +91,24 @@ export function warmUp(
   }[],
   http: HttpClient,
   env: Record<string, string | undefined> = process.env,
+  // Then every root emitted once (#2347): the gate's first-lookup-runs-all failed on CI with 11
+  // candidates unrun after the warm-up, each lookup emitting every candidate again.
+  after: () => Promise<unknown> = () => preEmitRoots(undefined, http),
 ): Promise<void> | undefined {
   if (env.YAKCC_MCP_WARM === "0") return undefined;
   const lookup = tools.find((t) => t.name === "yakcc_lookup");
   if (lookup === undefined) return undefined;
-  return lookup.handler({ ...WARM_UP_ARGS }, http).then(
-    () => undefined,
-    () => undefined,
-  );
+  return lookup
+    .handler({ ...WARM_UP_ARGS }, http)
+    .then(
+      () => undefined,
+      () => undefined,
+    )
+    .then(after)
+    .then(
+      () => undefined,
+      () => undefined,
+    );
 }
 
 /** Serve the yakcc tools over stdio until the client closes the stream. */

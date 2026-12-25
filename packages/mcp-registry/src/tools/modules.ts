@@ -24,6 +24,7 @@
  *   Both tools follow DEC-MCP-ERROR-AS-CONTENT-004: errors come back as content, never thrown.
  */
 
+import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -1684,6 +1685,29 @@ export async function servedCRoot(index: ModuleIndex, id: string): Promise<strin
     .replace(/^export (?=(async )?function |const |let |class )/gm, "");
 }
 
+/**
+ * Emit every root in the index once, for the server's warm-up (#2347): a lookup's candidates then
+ * load from emittedRoot's cache, not by emitting, so its budget covers running them. Each root
+ * yields to the event loop first, so a session's call is not held behind the whole pass.
+ */
+export async function preEmitRoots(
+  deps: ModuleToolDeps = defaultModuleDeps,
+  http?: HttpClient,
+): Promise<number> {
+  if (indexFromServer) return 0;
+  const index = await deps.loadIndex(http as HttpClient);
+  let emitted = 0;
+  for (const entry of index.entries) {
+    await new Promise((r) => setImmediate(r));
+    if ((await emittedRoot(entry)) !== null) emitted++;
+  }
+  return emitted;
+}
+
+/** Emitted roots by their closure's content (emittedRoot), the oldest dropped past the bound. */
+const emittedCache = new Map<string, string | null>();
+const EMITTED_CACHE_MAX = 2_000;
+
 export async function emittedRoot(
   entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
   registryPath?: string,
@@ -1700,11 +1724,28 @@ export async function emittedRoot(
         `${entry.pkg}/${entry.sourceFile}#${entry.name}`,
       );
       const closure = await collectClosure(registry, [root]);
+      // Emitting is most of a candidate's load (#2347: about 48 of 57 ms a root on the starter
+      // pack, every root on every lookup, so a lookup's budget ran out before its candidates did).
+      // The closure is what the emission reads, so its text keys the result: a re-shaved root or
+      // callee is a different closure, emitted afresh.
+      const key = createHash("sha256")
+        .update(entry.name)
+        .update("\0")
+        .update(JSON.stringify(closure))
+        .digest("hex");
+      const hit = emittedCache.get(key);
+      if (hit !== undefined) return hit;
       const [file] = emitClosure(closure, "ts", { name: entry.name });
-      if (file === undefined) return null;
-      return String(file.contents)
-        .replace(/^export \{[^}]*\};\n?/gm, "")
-        .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+      const out =
+        file === undefined
+          ? null
+          : String(file.contents)
+              .replace(/^export \{[^}]*\};\n?/gm, "")
+              .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+      if (emittedCache.size >= EMITTED_CACHE_MAX)
+        emittedCache.delete(emittedCache.keys().next().value as string);
+      emittedCache.set(key, out);
+      return out;
     } finally {
       await registry.close();
     }
