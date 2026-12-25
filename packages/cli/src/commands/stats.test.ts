@@ -1047,6 +1047,64 @@ describe("stats — scope: this project, or --all the machine (#2634 item 5)", (
     );
   });
 
+  it("a fetch the session's end found removed is said, not counted as a reuse (#2634 item 10)", async () => {
+    const { projectKey } = await import("@yakcc/contracts");
+    const { project } = await setUp();
+    const key = projectKey(project, SALT);
+    const t = Date.now();
+    const fetch = (root: string) => ({
+      t,
+      kind: "fetch",
+      tool: "yakcc_get_module",
+      root,
+      ok: true,
+    });
+    const kept = (root: string, verdict: string) => ({
+      t,
+      kind: "kept",
+      root,
+      verdict,
+      called: false,
+    });
+    // s3: crc32 fetched and removed; slugify fetched twice, one kept and one removed.
+    writeFileSync(
+      join(telemetryDir, "funnel", "s3.jsonl"),
+      `${JSON.stringify({
+        schemaVersion: 3,
+        sessionId: "s3",
+        emittedAt: t,
+        source: { cliVersion: "0.0.0", platform: "linux", nodeVersion: "v22" },
+        context: { project: key },
+        events: [
+          fetch("@allex/crc32@1.0.4#crc32"),
+          fetch("slugify@1#slugify"),
+          fetch("slugify@1#slugify"),
+          kept("@allex/crc32@1.0.4#crc32", "gone"),
+          kept("slugify@1#slugify", "unchanged"),
+          kept("slugify@1#slugify", "gone"),
+        ],
+      })}\n`,
+    );
+    const logger = new CollectingLogger();
+    expect(await stats(["--json"], logger, { cwd: project })).toBe(0);
+    const out = JSON.parse(logger.logLines.join(""));
+    expect(out.reuse.fetched).toBe(5);
+    expect(out.reuse.reused).toBe(3);
+    expect(out.reuse.modules).toEqual([
+      { root: "bytes@3.1.2#bytes", count: 1 },
+      { root: "slugify@1#slugify", count: 1 },
+    ]);
+    expect(out.reuse.removed).toEqual([
+      { root: "@allex/crc32@1.0.4#crc32", count: 1 },
+      { root: "slugify@1#slugify", count: 1 },
+    ]);
+    const text = new CollectingLogger();
+    await stats([], text, { cwd: project });
+    expect(text.logLines.join("\n")).toContain(
+      "Reused: 3 module(s) and atom(s) handed over: bytes@3.1.2#bytes, slugify@1#slugify, 1 of the project's own. Fetched, then removed: @allex/crc32@1.0.4#crc32, slugify@1#slugify.",
+    );
+  });
+
   it("a project nothing was recorded for has nothing, and stats writes no salt", async () => {
     const { project } = await setUp(false);
     const logger = new CollectingLogger();

@@ -132,6 +132,12 @@ export const EVENT_KINDS = {
     noneWrites: { type: "number" },
     /** How many yakcc calls handed a module or an atom over (#2031). */
     fetched: { type: "number" },
+    /**
+     * Of the fetches the session's end settled, how many were still in the file and how many were
+     * gone (#2634 item 10): reuse is counted from the kept ones.
+     */
+    fetchedKept: { type: "number" },
+    fetchedRemoved: { type: "number" },
     // Spend and work (#2457), from the client's own record of the session (session-spend.ts).
     // Numbers and the model id only; dollars are the collector's, from its price table.
     /** False when the client's record held no usage: the token fields are then absent, not zero. */

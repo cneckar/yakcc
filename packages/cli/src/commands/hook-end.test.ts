@@ -222,7 +222,13 @@ describe("the SessionEnd hook (#2029)", () => {
     expect(events.map((e) => e.kind)).toEqual(["kept", "kept", "session.end"]);
     expect(events[0]).toMatchObject({ root, verdict: "unchanged", called: true });
     expect(events[1]).toMatchObject({ root, verdict: "gone", called: false });
-    expect(events[2]).toMatchObject({ kind: "session.end", fetched: 2 });
+    // The spend report counts reuse from session.end: one kept, one removed (#2634 item 10).
+    expect(events[2]).toMatchObject({
+      kind: "session.end",
+      fetched: 2,
+      fetchedKept: 1,
+      fetchedRemoved: 1,
+    });
     expect(text).not.toContain("kept.ts");
     expect(text).not.toContain("toLowerCase");
   });
