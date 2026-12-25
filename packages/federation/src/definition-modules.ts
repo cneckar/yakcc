@@ -18,6 +18,8 @@ export interface DefinitionModules {
   readonly byIdentity: ReadonlyMap<string, ModuleRecord>;
   /** The catalog files (`pkg/file`) that name a graph root. */
   readonly filesOf: ReadonlyMap<string, readonly string[]>;
+  /** The same files, by the identity of the graph each names (a root under another link set). */
+  readonly filesOfIdentity: ReadonlyMap<string, readonly string[]>;
 }
 
 export async function readDefinitionModules(registry: Registry): Promise<DefinitionModules> {
@@ -37,7 +39,14 @@ export async function readDefinitionModules(registry: Registry): Promise<Definit
   for (const n of await registry.listRootNames())
     if (n.graphRoot !== null)
       filesOf.set(n.graphRoot, [...(filesOf.get(n.graphRoot) ?? []), `${n.pkg}/${n.file}`]);
-  return { records, statements, byIdentity, filesOf };
+  const filesOfIdentity = new Map<string, string[]>();
+  for (const [root, files] of filesOf)
+    for (const row of await registry.findDucImplementationsByRoot(root))
+      filesOfIdentity.set(row.graphIdentity, [
+        ...(filesOfIdentity.get(row.graphIdentity) ?? []),
+        ...files,
+      ]);
+  return { records, statements, byIdentity, filesOf, filesOfIdentity };
 }
 
 /**
@@ -45,8 +54,11 @@ export async function readDefinitionModules(registry: Registry): Promise<Definit
  * (which needs no claim) or no record is found. A root's or a callee's own graph is lifted from its
  * typed source, so it is not its statement's graph: it names the module of its catalog file. A file
  * function (DEC-SHAVE-FILE-FUNCTIONS-001) has no catalog row but is its statement's graph under
- * another contract: it names the module whose statement has its identity. Last, a claim the row
- * already carries, when that record is here.
+ * another contract: it names the module whose statement has its identity. A graph stored again
+ * under another contract and other links (util's `formatValue`, under the contract its doc comment
+ * gives) has a root of its own and no row, but is the catalog root's graph: it names that row's
+ * module (#2306). Last, a claim the row already carries, when that record is here. A name is only
+ * a claim: the receiver checks the graph against the named record at check 5.
  */
 export function definitionModule(
   dm: DefinitionModules,
@@ -56,6 +68,7 @@ export function definitionModule(
   return (
     (dm.filesOf.get(impl.root) ?? []).find((f) => dm.records.has(f)) ??
     dm.byIdentity.get(impl.identity)?.id ??
+    (dm.filesOfIdentity.get(impl.identity) ?? []).find((f) => dm.records.has(f)) ??
     (impl.module !== undefined && dm.records.has(impl.module) ? impl.module : undefined)
   );
 }
