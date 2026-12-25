@@ -406,6 +406,19 @@ const compiled = new WeakMap<object, Map<string, unknown>>();
  * Whether a postcondition is a function expression (#1854). Compiled in an empty context: a
  * syntax error, or anything that is not a function, is refused before any candidate runs.
  */
+/**
+ * A postcondition as sessions write it: a function expression as it stands, or a bare expression
+ * over `out` and `args`, read as `(out, ...args) => (expr)` (held-out set 2, 12-25: 9 of 360
+ * default sessions' lookups came back `invalid_input` on `typeof out === 'boolean'`,
+ * `out.every(...)`, `out.length === args[0].length`, and each cost the session a turn to retry).
+ * Undefined when neither form is a function, so the caller still refuses it.
+ */
+export function asPostcondition(source: string): string | undefined {
+  if (isPostcondition(source)) return source;
+  const wrapped = `(out, ...args) => (${source})`;
+  return isPostcondition(wrapped) ? wrapped : undefined;
+}
+
 export function isPostcondition(source: string): boolean {
   try {
     return (
