@@ -81,13 +81,13 @@ examples it writes for the request. Where one reproduces every example, the agen
 The module is plain TypeScript with no imports. It can be a few hundred lines, since it carries
 everything it needs. Run your tests or the file itself: `bytes(1337)` gives `1.31KB`.
 
-Where none reproduces every example, the lookup says so and the agent writes its own.
-`pretty-ms` writes `1h 2m 3s` in only some of the formats an agent may ask for, so request 2 can
-go either way. Both are yakcc working.
+Where none reproduces every example, the lookup says so and the agent writes its own. Requests 1
+and 2 can go either way: `bytes` writes `1MB` where an agent may expect `1.00MB`, and `pretty-ms`
+writes `1h 2m 3s` in only some of the formats an agent may ask for. If the agent's examples ask for
+a format the module does not write, it writes its own. Both are yakcc working.
 
-If the agent writes its own code instead, it starts it with `// yakcc: NONE <reason>`. If it tries
-to write a generic function without looking first, the edit hook holds the write once and tells
-it what to call.
+Code the agent writes itself carries no comment about yakcc. If it tries to write a generic
+function without looking first, the edit hook holds the write once and tells it what to call.
 
 ## 5. Is it working? (30 seconds)
 
