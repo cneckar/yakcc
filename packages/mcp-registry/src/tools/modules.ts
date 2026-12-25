@@ -55,12 +55,15 @@ import { type FetchEntry, fetchEntry, recordFetch } from "@yakcc/hooks-base";
 import {
   ADAPTER_TRIALS,
   type Loaded,
+  type Run,
   adapt,
   adapterNote,
   asPostcondition,
   asynchronousReason,
   call,
   callChecked,
+  callEach,
+  callMany,
   loadFunction,
   stripTypes,
   valueKey,
@@ -472,10 +475,21 @@ export function runLoadedExamples(
    * returns then fails, as the whole would. Unset: every example is run.
    */
   maxFailures = Number.POSITIVE_INFINITY,
+  /** The examples' calls, already made (callEach), when there are no postconditions. */
+  made?: readonly Run[],
 ): ExampleRun {
   let passed = 0;
   let total = 0;
   const failed: string[] = [];
+  // Without postconditions every example is one call: all of them in one sandboxed run (callMany).
+  const runs =
+    postconditions.length > 0
+      ? []
+      : (made ??
+        callMany(
+          loaded,
+          examples.map((ex) => ex.args),
+        ));
   for (const [i, ex] of examples.entries()) {
     if (failed.length >= maxFailures) break;
     const check = (ok: boolean, label: string): void => {
@@ -484,13 +498,13 @@ export function runLoadedExamples(
       else failed.push(label);
     };
     if (ex.throws === true) {
-      const run = call(loaded, ex.args);
+      const run = runs[i] ?? call(loaded, ex.args);
       check(!run.ok && run.error !== "timeout", `examples[${i}]`);
       continue;
     }
     const states = "returns" in ex;
     if (postconditions.length === 0) {
-      const run = call(loaded, ex.args);
+      const run = runs[i] ?? call(loaded, ex.args);
       check(run.ok && run.key === valueKey(ex.returns), `examples[${i}]`);
       continue;
     }
@@ -876,11 +890,13 @@ export function runInZones(
   postconditions: readonly string[] = [],
   /** Stop once this many checks have failed (runLoadedExamples). */
   maxFailures = Number.POSITIVE_INFINITY,
+  /** The examples' calls in UTC, already made (runLoadedExamples). */
+  madeInUtc?: readonly Run[],
 ): ExampleRun {
   const prev = process.env.TZ;
   try {
     process.env.TZ = EXAMPLE_ZONES[0];
-    const utc = runLoadedExamples(loaded, examples, postconditions, maxFailures);
+    const utc = runLoadedExamples(loaded, examples, postconditions, maxFailures, madeInUtc);
     if (!utc.executable || utc.passed < utc.total) return utc;
     process.env.TZ = EXAMPLE_ZONES[1];
     const other = runLoadedExamples(loaded, examples, postconditions);
@@ -925,10 +941,35 @@ export function runWithAdapters(
   // A trial stops at its second failing check: one that passes is used, and one that fails a
   // single check is kept as a near miss to show (never decided), when the run as it is does worse.
   let near: ExampleRun | undefined;
+  const trials: { a: (typeof ADAPTER_TRIALS)[number]; l: Loaded }[] = [];
   for (const a of ADAPTER_TRIALS) {
+    try {
+      trials.push({ a, l: adapt(loaded, a) });
+    } catch {
+      // An adapter that does not apply to this candidate (a C one for a JavaScript closure).
+    }
+  }
+  // Every trial's calls in UTC in one sandboxed run (callEach, #2347), when there are no
+  // postconditions: one timeout watchdog for the candidate, not one per trial.
+  let made: Run[][] | undefined;
+  if (postconditions.length === 0 && trials.length > 1) {
+    const prev = process.env.TZ;
+    try {
+      process.env.TZ = EXAMPLE_ZONES[0];
+      made = callEach(
+        trials.map((t) => t.l),
+        examples.map((ex) => ex.args),
+      );
+    } finally {
+      // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
+      if (prev === undefined) delete process.env.TZ;
+      else process.env.TZ = prev;
+    }
+  }
+  for (const [i, { a, l }] of trials.entries()) {
     let r: ExampleRun;
     try {
-      r = runInZones(adapt(loaded, a), examples, postconditions, 2);
+      r = runInZones(l, examples, postconditions, 2, made?.[i]);
     } catch {
       continue;
     }
