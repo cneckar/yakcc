@@ -77,7 +77,7 @@ What is sent is described in [REGISTRY.md](REGISTRY.md#the-commons) and
 | Flag | Effect |
 |---|---|
 | `--target <dir>` | Set up a different directory |
-| `--ide <list>` | Wire only these tools, for example `--ide claude-code,cursor` |
+| `--ide <list>` | Wire exactly these tools, for example `--ide claude-code,cursor`. Without it, only Claude Code is wired. A tool whose files live in the home directory (Cline, Continue, Aider) is wired only where its own directory already exists |
 | `--skip-hooks` | Wire no tools |
 | `--no-seed` | Start with an empty registry |
 

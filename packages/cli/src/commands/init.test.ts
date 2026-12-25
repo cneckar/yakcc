@@ -1164,7 +1164,7 @@ describe("init — compound interaction: real sequence end-to-end", () => {
 // ---------------------------------------------------------------------------
 
 describe("init — auto-detect-through-init: windsurf", () => {
-  it("auto-detects windsurf when ~/.windsurf/ exists in fakeHome", async () => {
+  it("does not set windsurf up unasked, even when ~/.windsurf/ exists (#2634 item 2), and does by --ide", async () => {
     const fakeHome = join(tmpDir, "fakehome-windsurf-auto");
     mkdirSync(join(fakeHome, ".windsurf"), { recursive: true });
 
@@ -1174,12 +1174,20 @@ describe("init — auto-detect-through-init: windsurf", () => {
     });
     expect(code).toBe(0);
     const rc = readRc(tmpDir);
-    expect((rc?.installedHooks as string[]).includes("windsurf")).toBe(true);
+    expect((rc?.installedHooks as string[]).includes("windsurf")).toBe(false);
+    expect(
+      await init(
+        ["--target", tmpDir, "--no-seed", "--local", "--ide", "windsurf"],
+        new CollectingLogger(),
+        { overrideHome: fakeHome },
+      ),
+    ).toBe(0);
+    expect((readRc(tmpDir)?.installedHooks as string[]).includes("windsurf")).toBe(true);
   });
 });
 
 describe("init — auto-detect-through-init: aider", () => {
-  it("auto-detects aider when ~/.aider/ exists in fakeHome", async () => {
+  it("does not set aider up unasked, even when ~/.aider/ exists (#2634 item 2), and does by --ide", async () => {
     const fakeHome = join(tmpDir, "fakehome-aider-auto");
     mkdirSync(join(fakeHome, ".aider"), { recursive: true });
 
@@ -1189,7 +1197,15 @@ describe("init — auto-detect-through-init: aider", () => {
     });
     expect(code).toBe(0);
     const rc = readRc(tmpDir);
-    expect((rc?.installedHooks as string[]).includes("aider")).toBe(true);
+    expect((rc?.installedHooks as string[]).includes("aider")).toBe(false);
+    expect(
+      await init(
+        ["--target", tmpDir, "--no-seed", "--local", "--ide", "aider"],
+        new CollectingLogger(),
+        { overrideHome: fakeHome },
+      ),
+    ).toBe(0);
+    expect((readRc(tmpDir)?.installedHooks as string[]).includes("aider")).toBe(true);
   });
 });
 
@@ -1206,7 +1222,7 @@ describe("init — auto-detect-through-init: aider", () => {
 // ---------------------------------------------------------------------------
 
 describe("init — auto-detect-through-init: all six IDEs (S7 capstone)", () => {
-  it("auto-detects all 6 known IDEs when every config dir exists", async () => {
+  it("sets up only Claude Code unasked when every config dir exists, and all six by --ide (#2634 item 2)", async () => {
     const fakeHome = join(tmpDir, "fakehome-all-six");
     // claude-code: always ~/.claude/
     mkdirSync(join(fakeHome, ".claude"), { recursive: true });
@@ -1236,12 +1252,31 @@ describe("init — auto-detect-through-init: all six IDEs (S7 capstone)", () => 
     const rc = readRc(tmpDir);
     const installed = rc?.installedHooks as string[];
     const { KNOWN_IDE_NAMES } = await import("../lib/ide-detect.js");
-    for (const ide of KNOWN_IDE_NAMES) {
-      expect(installed.includes(ide)).toBe(true);
-    }
-    // Future-proof: a 7th IDE adapter that forgets to extend auto-detect glue
-    // will fail this assertion (Sacred Practice #12 / DEC-WI687-SLICING-001).
-    expect(installed).toHaveLength(KNOWN_IDE_NAMES.length);
+    expect(installed).toEqual(["claude-code"]);
+    expect(
+      await init(
+        ["--target", tmpDir, "--no-seed", "--local", "--ide", KNOWN_IDE_NAMES.join(",")],
+        new CollectingLogger(),
+        { overrideHome: fakeHome },
+      ),
+    ).toBe(0);
+    const all = readRc(tmpDir)?.installedHooks as string[];
+    for (const ide of KNOWN_IDE_NAMES) expect(all.includes(ide)).toBe(true);
+  });
+
+  it("never creates another tool's directory: --ide cline without ~/.config/cline sets nothing up", async () => {
+    const fakeHome = join(tmpDir, "fakehome-no-cline");
+    mkdirSync(fakeHome, { recursive: true });
+    const logger = new CollectingLogger();
+    const code = await init(
+      ["--target", tmpDir, "--no-seed", "--local", "--ide", "cline"],
+      logger,
+      { overrideHome: fakeHome },
+    );
+    expect(code).toBe(0);
+    expect(existsSync(join(fakeHome, ".config", "cline"))).toBe(false);
+    expect(((readRc(tmpDir)?.installedHooks as string[]) ?? []).includes("cline")).toBe(false);
+    expect(logger.errLines.some((l) => /^cline was not set up: its directory /.test(l))).toBe(true);
   });
 });
 
