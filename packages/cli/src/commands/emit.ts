@@ -33,11 +33,15 @@ import {
 import {
   EMIT_TARGETS,
   type EmitTarget,
+  type StoredFunction,
   StrictTypeScriptError,
   closureReaches,
   emitClosure,
   inlineSingleUse,
+  storedFunctions,
   strictTypeScript,
+  tryReturns,
+  undoDrift,
 } from "@yakcc/duc";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
@@ -153,21 +157,26 @@ export async function emit(
     // and with `--strict` checked before anything is written: a refusal leaves no file behind. Where
     // the checker cannot type an inlined expression it could type as a named value, the named text
     // is the one written.
-    const readable = (text: string, path: string): string => {
-      const inlined = inlineSingleUse(text);
+    // Each function's text is checked against its stored graph at the end (#2348, the steward 12-25
+    // 07:40): a try statement's blocks return as they did where it was lifted from (tryReturns), and
+    // a function whose readable rewrites drifted from its stored graph is written as the emitter
+    // wrote it (undoDrift).
+    const readable = (text: string, path: string, stored: StoredFunction[]): string => {
+      const raw = tryReturns(text, stored);
+      const inlined = undoDrift(tryReturns(inlineSingleUse(text), stored), raw, stored).text;
       if (!strict) return inlined;
       try {
         return strictTypeScript(inlined, path);
       } catch (e) {
         if (!(e instanceof StrictTypeScriptError)) throw e;
-        return strictTypeScript(text, path);
+        return strictTypeScript(raw, path);
       }
     };
     const checked =
       target === "ts"
         ? files.map((f) =>
             f.path.endsWith(".ts") && typeof f.contents === "string"
-              ? { ...f, contents: readable(f.contents, f.path) }
+              ? { ...f, contents: readable(f.contents, f.path, storedFunctions(f.from ?? closure)) }
               : f,
           )
         : files;

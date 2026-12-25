@@ -30,8 +30,12 @@ import {
   ts,
 } from "ts-morph";
 import { undoNegatedBranches } from "./branch-negation.js";
+import { byMeaning } from "./by-meaning.js";
 import { graphIdentity } from "./canonical.js";
+import { tryReturnsWritten } from "./emit-ts-try.js";
+import type { Signature } from "./infer-types.js";
 import { liftAtom } from "./lift.js";
+import { PRIMITIVE_COMMENT, isPrimitiveParam, paramIndex } from "./params.js";
 import type { DucGraph } from "./types.js";
 
 const EMITTER_NAME = /^\$(?:n\d+_)*v\d+$/;
@@ -507,7 +511,6 @@ function inlineRound(file: SourceFile): TextEdit[] {
         edits.some((e) => pos < Math.max(e.end, e.pos + 1) && e.pos < end);
       if (overlaps(decl.getStart(), decl.getEnd()) || overlaps(ref.getStart(), ref.getEnd()))
         continue;
-      edits.push({ pos: ref.getStart(), end: ref.getEnd(), text: written });
       // The declaration goes with its line when the line holds nothing else.
       let pos = decl.getStart();
       let end = decl.getEnd();
@@ -521,7 +524,14 @@ function inlineRound(file: SourceFile): TextEdit[] {
         pos = lineStart;
         end = lineEnd + 1;
       }
-      edits.push({ pos, end, text: "" });
+      const pair: TextEdit[] = [
+        { pos: ref.getStart(), end: ref.getEnd(), text: written },
+        { pos, end, text: "" },
+      ];
+      // A function moved past statements is kept only where its function lifts the same: the
+      // lifter makes a closure where it is written, ordered against what its captures read (#2348).
+      if (movable && !table && j > i + 1 && !keepsGraph(decl, text, pair)) continue;
+      edits.push(...pair);
       touched.add(decl);
       touched.add(stmt);
     }
@@ -975,7 +985,10 @@ function forLoopsOnce(project: Project, code: string): string {
         readAfter || captured
           ? `${s0.getText()}\n${indent}for (; ${c}; ${upd}) `
           : `for (let ${v.getText()} = ${init.getText()}; ${c}; ${upd}) `;
-      edits.push({ pos: s0.getStart(), end, text: `${head}${block}` });
+      // Kept only where the function lifts the same (#2348): the rule above is not all of it.
+      const edit = { pos: s0.getStart(), end, text: `${head}${block}` };
+      if (!keepsGraph(s0, code, edit)) continue;
+      edits.push(edit);
       i += 1;
     }
   // The outermost of overlapping loops goes first; the others wait for the next pass.
@@ -1313,6 +1326,28 @@ function functionAtom(fn: Node, text: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Whether edits inside a function keep the function's graph (the file's, for a statement of the
+ * file's own): lifted before and after, the same identity. False where either does not lift.
+ */
+function keepsGraph(at: Node, code: string, edit: TextEdit | readonly TextEdit[]): boolean {
+  const all: readonly TextEdit[] = "pos" in edit ? [edit] : edit;
+  const fn = enclosingFunction(at);
+  if (Node.isSourceFile(fn)) {
+    try {
+      return (
+        graphIdentity(liftAtom(flatAtom(code))) ===
+        graphIdentity(liftAtom(flatAtom(edited(code, 0, all))))
+      );
+    } catch {
+      return false;
+    }
+  }
+  if (!all.every((e) => fn.getStart() <= e.pos && e.end <= fn.getEnd())) return false;
+  const was = code.slice(fn.getStart(), fn.getEnd());
+  return sameGraph(fn, was, edited(was, fn.getStart(), all));
+}
+
 /** Whether two texts of one function lift to the same graph (false where either does not lift). */
 function sameGraph(fn: Node, before: string, after: string): boolean {
   const a = functionAtom(fn, before);
@@ -1365,8 +1400,12 @@ type Undo = (g: DucGraph) => { graph: DucGraph; undone: number };
 const ITSELF: Undo = (g) => ({ graph: g, undone: 0 });
 
 /** A text lifted, with the pass's rewrites undone: the graph's identity and how many were undone. */
-function liftedAs(atom: string, undo: Undo): { id: string; undone: number } | undefined {
-  const file = liftCacheFile(atom, undo);
+function liftedAs(
+  atom: string,
+  undo: Undo,
+  tag: string = undo === ITSELF ? "itself" : undo.name,
+): { id: string; undone: number } | undefined {
+  const file = liftCacheFile(atom, tag);
   if (file !== undefined) {
     try {
       const got = JSON.parse(readFileSync(file, "utf8")) as { id: string; undone: number } | null;
@@ -1400,7 +1439,7 @@ function liftedAs(atom: string, undo: Undo): { id: string; undone: number } | un
  */
 const READABLE_CACHE = process.env.YAKCC_READABLE_CACHE;
 let buildId: string | undefined;
-function liftCacheFile(atom: string, undo: Undo): string | undefined {
+function liftCacheFile(atom: string, tag: string): string | undefined {
   if (READABLE_CACHE === undefined || READABLE_CACHE === "") return undefined;
   if (buildId === undefined) {
     const dir = dirname(fileURLToPath(import.meta.url));
@@ -1416,7 +1455,7 @@ function liftCacheFile(atom: string, undo: Undo): string | undefined {
   const key = createHash("sha256")
     .update(buildId)
     .update("\0")
-    .update(undo === ITSELF ? "itself" : undo.name)
+    .update(tag)
     .update("\0")
     .update(atom)
     .digest("hex");
@@ -2347,4 +2386,328 @@ function elseIfChains(project: Project, code: string): string {
       text = text.slice(0, e.pos) + e.text + text.slice(e.end);
   }
   return text;
+}
+
+/**
+ * A function of the closure as the written file must lift back to it (#2348): its name in the
+ * file, its stored graph, and its contract's types, by which the shave chose its operations.
+ */
+export interface StoredFunction {
+  readonly name: string;
+  readonly graph: DucGraph;
+  readonly meaning?: Signature;
+}
+
+/** An emit refused because a function of the text about to be written is not its stored graph. */
+export class LiftBackError extends Error {
+  constructor(
+    readonly fn: string,
+    readonly reason: string,
+  ) {
+    super(`refused: ${fn} ${reason}`);
+    this.name = "LiftBackError";
+  }
+}
+
+/**
+ * Checks the bytes about to be written against the stored graphs (#2348, steward 12-25 06:45):
+ * each stored function, found in the text by its name, lifted with the names it reads that the
+ * file assigns bound as `keptByLift` binds them, and with its operations chosen by its contract's
+ * types as the shave chose them, must have its stored graph's identity. Throws LiftBackError
+ * naming the first function that does not lift or lifts to another graph, or that the text does
+ * not declare. Lifts are cached as the readable passes' are (`YAKCC_READABLE_CACHE`).
+ */
+export function liftBack(text: string, stored: readonly StoredFunction[]): void {
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("written.ts", text, { overwrite: true });
+  const assigned = assignedNames(file);
+  for (const name of initializedAtStart(file)) assigned.delete(name);
+  for (const s of stored) {
+    const fn = declaredFunction(file, s.name);
+    if (fn === undefined)
+      throw new LiftBackError(s.name, "is not declared as a function in the text");
+    const atom = declarationAtom(fn, s.name, fileCells(fn, assigned));
+    if (atom === undefined) throw new LiftBackError(s.name, "is not a function the lift reads");
+    const meaning = s.meaning;
+    // The negations the emitter writes (`if (!c)`, DEC-EMIT-NEGATED-BRANCH-001) are undone on both
+    // sides: one the source wrote is in the stored graph and is undone there too.
+    const undo: Undo = (g) =>
+      undoNegatedBranches(meaning !== undefined ? byMeaning(g, meaning) : g);
+    const want = graphIdentity(undoNegatedBranches(unlinked(s.graph)).graph);
+    const text = withStoredParameters(atom, s.name, s.graph);
+    const got = liftedAs(text, undo, `stored ${JSON.stringify(meaning ?? null)}`);
+    if (got?.id === want) continue;
+    if (got === undefined) throw new LiftBackError(s.name, "does not lift");
+    throw new LiftBackError(
+      s.name,
+      `lifts to graph ${got.id.slice(0, 12)}, not its stored graph ${want.slice(0, 12)}`,
+    );
+  }
+}
+
+/** The stored functions a text does not lift back to (liftBack), by name. */
+function notLiftingBack(text: string, stored: readonly StoredFunction[]): Set<string> {
+  const out = new Set<string>();
+  for (const s of stored)
+    try {
+      liftBack(text, [s]);
+    } catch (e) {
+      if (!(e instanceof LiftBackError)) throw e;
+      out.add(s.name);
+    }
+  return out;
+}
+
+/**
+ * A try statement written with the returns it was lifted from (#2348, tryReturnsWritten), where
+ * that is what makes its function lift back to its stored graph: the emitter's `try` (#2124) writes
+ * each block's completion to the statement's result, which lifts to a cell, not to the try
+ * primitive's call. Taken where no function then fails to lift back that did before, and one that
+ * failed does not: the stored graphs decide, not the rewrite.
+ */
+export function tryReturns(text: string, stored: readonly StoredFunction[]): string {
+  const next = tryReturnsWritten(text);
+  if (next === text) return text;
+  const before = notLiftingBack(text, stored);
+  if (before.size === 0) return text;
+  const after = notLiftingBack(next, stored);
+  const worse = [...after].some((n) => !before.has(n));
+  return !worse && after.size < before.size ? next : text;
+}
+
+/**
+ * The readable text with each function that does not lift back to its stored graph (liftBack)
+ * written as the emitter wrote it (#2348, the steward 12-25 07:40): the check is against the stored
+ * graph, at the end, and a function whose rewrites drifted has them undone, taken whole from the
+ * emitter's text where that lifts back. The functions so undone are named.
+ */
+export function undoDrift(
+  text: string,
+  emitted: string,
+  stored: readonly StoredFunction[],
+): { readonly text: string; readonly undone: readonly string[] } {
+  const failing = notLiftingBack(text, stored);
+  if (failing.size === 0) return { text, undone: [] };
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const now = project.createSourceFile("written.ts", text, { overwrite: true });
+  const was = project.createSourceFile("emitted.ts", emitted, { overwrite: true });
+  const fine = notLiftingBack(emitted, stored);
+  const edits: TextEdit[] = [];
+  const undone: string[] = [];
+  for (const name of failing) {
+    if (fine.has(name)) continue;
+    // The whole function, its parameters with it: the emitter's body reads the emitter's names.
+    const a = declaredFunction(now, name);
+    const b = declaredFunction(was, name);
+    if (a === undefined || b === undefined) continue;
+    edits.push({ pos: a.getStart(), end: a.getEnd(), text: b.getText() });
+    undone.push(name);
+  }
+  if (edits.length === 0) return { text, undone: [] };
+  const next = edited(text, 0, edits);
+  // Taken where nothing that lifted back no longer does.
+  const after = notLiftingBack(next, stored);
+  if ([...after].some((n) => !failing.has(n))) return { text, undone: [] };
+  return { text: next, undone: undone.filter((n) => !after.has(n)) };
+}
+
+/**
+ * A function the file binds to `name` as the atom the shave lifted, a declaration of `name`: a
+ * function expression as the declaration it is the value of, an arrow as a function whose body is
+ * the arrow's (the lift reads neither `this` nor `arguments` of an arrow, which a function that
+ * reads them would change: such an arrow is not checked here but refused). With the cells
+ * `functionAtomIn` binds around it.
+ */
+function declarationAtom(fn: Node, name: string, cells: readonly string[]): string | undefined {
+  let decl: string;
+  if (Node.isFunctionDeclaration(fn)) decl = fn.getText().replace(/^export\s+(default\s+)?/, "");
+  else if (Node.isFunctionExpression(fn)) {
+    if (fn.getName() !== undefined) return undefined;
+    const head = `${fn.isAsync() ? "async " : ""}function${fn.isGenerator() ? "*" : ""} ${name}`;
+    const params = fn.getFirstChildByKind(ts.SyntaxKind.OpenParenToken);
+    if (params === undefined) return undefined;
+    decl = head + fn.getText().slice(params.getStart() - fn.getStart());
+  } else if (Node.isArrowFunction(fn)) {
+    if (
+      fn.getFirstDescendant(
+        (n) =>
+          n.getKind() === ts.SyntaxKind.ThisKeyword ||
+          (Node.isIdentifier(n) && n.getText() === "arguments"),
+      ) !== undefined
+    )
+      return undefined;
+    const open = fn.getFirstChildByKind(ts.SyntaxKind.OpenParenToken);
+    const arrow = fn.getEqualsGreaterThan();
+    const body = fn.getBody();
+    const params =
+      open !== undefined
+        ? fn
+            .getText()
+            .slice(open.getStart() - fn.getStart(), arrow.getStart() - fn.getStart())
+            .trimEnd()
+        : `(${fn.getParameters()[0]?.getText() ?? ""})`;
+    decl = `${fn.isAsync() ? "async " : ""}function ${name}${params} ${
+      Node.isBlock(body) ? body.getText() : `{\n  return ${body.getText()};\n}`
+    }`;
+  } else return undefined;
+  if (cells.length === 0) return decl;
+  return `let ${cells.join(", ")};\n${decl}\n${cells.map((c) => `${c} = 0;`).join("\n")}\nvoid 0;`;
+}
+
+/**
+ * A stored graph without its links (the contract each free name was linked to): a text names what
+ * it reads, not what that was linked to, so its lift has none.
+ */
+function unlinked(g: DucGraph): DucGraph {
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => {
+      let m = n;
+      if (n.diamond?.spec !== undefined) {
+        const { spec: _spec, ...diamond } = n.diamond;
+        m = { ...m, diamond };
+      }
+      if (n.closure !== undefined) m = { ...m, closure: unlinked(n.closure) };
+      return m;
+    }),
+  };
+}
+
+/**
+ * The names `fn` reads that the file's own statements declare, that it does not declare itself, and
+ * that the file assigns: a module's binding another statement may change, read as a cell.
+ */
+function fileCells(fn: Node, assigned: ReadonlySet<string>): string[] {
+  const file = fn.getSourceFile();
+  const top = new Set<string>();
+  for (const st of file.getStatements()) {
+    if (Node.isVariableStatement(st))
+      for (const d of st.getDeclarations())
+        for (const id of Node.isIdentifier(d.getNameNode())
+          ? [d.getNameNode()]
+          : d.getNameNode().getDescendantsOfKind(ts.SyntaxKind.Identifier))
+          top.add(id.getText());
+    else if (Node.isFunctionDeclaration(st) || Node.isClassDeclaration(st)) {
+      const name = st.getName();
+      if (name !== undefined) top.add(name);
+    }
+  }
+  const out: string[] = [];
+  for (const [name] of identifiersOf(fn).byName) {
+    if (!assigned.has(name) || !top.has(name)) continue;
+    const inside = declarationsNamed(file, name).some(
+      (z) => fn.getStart() <= z.getStart() && z.getEnd() <= fn.getEnd(),
+    );
+    if (!inside) out.push(name);
+  }
+  return out.sort();
+}
+
+/**
+ * The file's own bindings that only statements the file runs once give values (`x = …;`, of its
+ * own or in its blocks): the way the emitter writes a module's values as it starts, and how R writes
+ * an export's (`exports.x = void 0; … exports.x = v`). No function changes them, so a function reads
+ * them as R's round trip and the shave's lift of each statement do, as constants. Not cells.
+ */
+function initializedAtStart(file: SourceFile): string[] {
+  const declared = new Set<string>();
+  for (const st of file.getStatements())
+    if (Node.isVariableStatement(st))
+      for (const d of st.getDeclarations())
+        if (Node.isIdentifier(d.getNameNode())) declared.add(d.getName());
+  const writes = new Map<string, Node[]>();
+  file.forEachDescendant((n) => {
+    let target: Node | undefined;
+    if (Node.isBinaryExpression(n)) {
+      const op = n.getOperatorToken().getKind();
+      if (op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment)
+        target = n.getLeft();
+    } else if (Node.isPrefixUnaryExpression(n) || Node.isPostfixUnaryExpression(n)) {
+      const op = n.getOperatorToken();
+      if (op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken)
+        target = n.getOperand();
+    }
+    if (target === undefined) return;
+    // A destructuring write counts once for each name in it; any other target is no binding.
+    for (const id of Node.isIdentifier(target)
+      ? [target]
+      : target.getDescendantsOfKind(ts.SyntaxKind.Identifier))
+      writes.set(id.getText(), [...(writes.get(id.getText()) ?? []), n]);
+  });
+  return [...declared].filter((name) =>
+    (writes.get(name) ?? []).every(
+      (w) =>
+        Node.isBinaryExpression(w) &&
+        w.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+        Node.isExpressionStatement(w.getParent()) &&
+        runsOnce(w.getParent() as Node, file),
+    ),
+  );
+}
+
+/**
+ * A function's atom with its types erased and its parameters marked as the stored graph has them:
+ * the types written are its contract's, which the shave chose its operations by (`byMeaning`, undone
+ * with the same contract), and a parameter the source declared a primitive is marked
+ * `PRIMITIVE_COMMENT`, as the emitter writes it where it writes no type. So the text lifts as the
+ * source did, parameter for parameter.
+ */
+function withStoredParameters(atom: string, name: string, graph: DucGraph): string {
+  const prim = new Set(
+    graph.nodes
+      .filter((n) => n.kind === "param-source" && isPrimitiveParam(n.label))
+      .map((n) => paramIndex(n.label)),
+  );
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("atom.ts", atom, { overwrite: true });
+  const fn = file.getFunction(name);
+  if (fn === undefined) return atom;
+  const edits: TextEdit[] = [];
+  const returnType = fn.getReturnTypeNode();
+  if (returnType !== undefined) {
+    const colon = returnType.getPreviousSiblingIfKind(ts.SyntaxKind.ColonToken);
+    edits.push({ pos: (colon ?? returnType).getStart(), end: returnType.getEnd(), text: "" });
+  }
+  for (const [i, p] of fn.getParameters().entries()) {
+    // From the name to its type's end: `?`, the type, and a mark already written.
+    const name = p.getNameNode();
+    const end = Math.max(
+      name.getEnd(),
+      p.getQuestionTokenNode()?.getEnd() ?? 0,
+      p.getTypeNode()?.getEnd() ?? 0,
+      ...name
+        .getTrailingCommentRanges()
+        .filter((c) => c.getText() === PRIMITIVE_COMMENT)
+        .map((c) => c.getEnd()),
+    );
+    edits.push({ pos: name.getEnd(), end, text: prim.has(i) ? ` ${PRIMITIVE_COMMENT}` : "" });
+  }
+  return edited(atom, 0, edits);
+}
+
+/** Whether a statement is the file's own or in blocks of the file's own: run once, as the file runs. */
+function runsOnce(st: Node, file: SourceFile): boolean {
+  for (let p = st.getParent(); p !== undefined; p = p.getParent()) {
+    if (p === file) return true;
+    if (!Node.isBlock(p)) return false;
+  }
+  return false;
+}
+
+/** The function a file's own statement binds to `name`: a declaration, or a `const`/`let` of one. */
+function declaredFunction(file: SourceFile, name: string): Node | undefined {
+  for (const st of file.getStatements()) {
+    if (Node.isFunctionDeclaration(st) && st.getName() === name) return st;
+    if (Node.isVariableStatement(st))
+      for (const d of st.getDeclarations()) {
+        const init = d.getInitializer();
+        if (
+          d.getName() === name &&
+          init !== undefined &&
+          (Node.isArrowFunction(init) || Node.isFunctionExpression(init))
+        )
+          return init;
+      }
+  }
+  return undefined;
 }

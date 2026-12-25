@@ -575,6 +575,15 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
           edits.push({ pos: key.getEnd(), text: " as keyof typeof globalThis" });
           continue;
         }
+        // A write through a local name (`o[k] = v`, `o[k]++`): the name is declared `any`, not cast
+        // where it is written. The lift reads a write through `(o as any)` as a write through an
+        // expression, not through `o`, so the text would lift to another graph (#2348).
+        const declared = Node.isIdentifier(object) ? untypedLocal(object) : undefined;
+        if (declared !== undefined && access !== undefined && writtenTo(access)) {
+          if (!edits.some((e) => e.pos === declared.getEnd() && e.text === ": any"))
+            edits.push({ pos: declared.getEnd(), text: ": any" });
+          continue;
+        }
         if (object !== undefined && !/ as any\)$/.test(object.getText())) {
           edits.push({
             pos: object.getStart(),
@@ -720,4 +729,36 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
     current = apply(current, edits);
   }
   throw new StrictTypeScriptError(`tsc --strict still refuses after ${MAX_ROUNDS} rounds`);
+}
+
+/** The name node of a `let` or `const` declaring `id` with no type, where `id` is read. */
+function untypedLocal(id: Node): Node | undefined {
+  const d = id.getSymbol()?.getDeclarations()[0];
+  if (d === undefined || !Node.isVariableDeclaration(d) || d.getTypeNode() !== undefined)
+    return undefined;
+  const name = d.getNameNode();
+  return Node.isIdentifier(name) ? name : undefined;
+}
+
+/** Whether an element access is written to: an assignment's target, or `++`/`--`'s operand. */
+function writtenTo(access: Node): boolean {
+  let at: Node = access;
+  for (
+    let p = at.getParent();
+    p !== undefined && Node.isParenthesizedExpression(p);
+    p = p.getParent()
+  )
+    at = p;
+  const parent = at.getParent();
+  if (parent === undefined) return false;
+  if (Node.isBinaryExpression(parent))
+    return (
+      parent.getLeft() === at &&
+      parent.getOperatorToken().getKind() >= ts.SyntaxKind.FirstAssignment &&
+      parent.getOperatorToken().getKind() <= ts.SyntaxKind.LastAssignment
+    );
+  return (
+    (Node.isPrefixUnaryExpression(parent) || Node.isPostfixUnaryExpression(parent)) &&
+    [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(parent.getOperatorToken())
+  );
 }

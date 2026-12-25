@@ -1182,6 +1182,30 @@ function expression is the fix. **Size went back by 23 lines**: longer names wra
 Every change toward these bars must lift back to the same graph: the round trip is the proof that
 nothing changed (the steward, 16:36).
 
+**What is shown to lift back, on the files written (#2348, the steward 12-25 06:45 and 07:40).**
+Each rewrite's own check compared its text with the text before it. On 12-25 the files `yakcc emit`
+writes were lifted back, each function from its bytes with the names it was written with, and
+compared with the graph the registry holds (`liftBack`, [EMISSION.md](../../docs/EMISSION.md)).
+- **Six of the 93 pinned roots did not lift back:**
+  - `uuid/dist-node/v35.js#stringToBytes`;
+  - `@sizucen/slugify/dist/slugify.js#slugify`;
+  - `path-to-regexp/dist/index.js#parse` and `#compile`;
+  - `@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain`;
+  - `@tinyhttp/cookie/dist/index.js#parse`.
+- **The causes:** a `for` rewrite and a function moved to its use, neither checked against a lift,
+  and the emitter's `try`, which never lifted back.
+- **Fixed in this change.** Each of the two rewrites is kept only where its function lifts the
+  same. The `try` is written with its returns. A function that still drifts is written as the
+  emitter wrote it. All six now lift back.
+- **Locks.** Their locks are re-recorded; no other root's bytes moved. All six pass admission
+  again. `--strict` declares a name written through by index `any`, where it had cast it at the
+  write.
+- **What is shown now:** every function of the 93 lifts back, under `--strict` too.
+- **Not yet shown to lift back:** the module statements of the 75 roots that write any (698 in
+  all).
+- **The refusal:** a mismatch is not yet a refused emit. It becomes one once the statements are
+  checked and the count over the pinned roots is 0.
+
 **Early returns and a function that names itself (#2348, the steward's 06:45 rulings).** Two
 changes to the emitter, each lifting to the same graph:
 

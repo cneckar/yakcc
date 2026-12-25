@@ -32,7 +32,7 @@ import {
 import { emitWasmGc } from "./emit-wasm-gc.js";
 import { ExportsBindingsRefusal, exportsAsBindings } from "./exports-bindings.js";
 import { GO_PRELUDE } from "./go-prelude.js";
-import { declaredTypeScript } from "./infer-types.js";
+import { type Signature, declaredTypeScript } from "./infer-types.js";
 import { isLeafFunction } from "./leaves.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
 import { needsLibcStartup, staticKeys, undefinedStatics, withStatics } from "./native-statics.js";
@@ -58,6 +58,11 @@ export interface ClosureAtom {
    * its contract's `names` (#2348, ruling 3 of 12-23). Names are not identity.
    */
   readonly names?: Readonly<Record<string, string>>;
+  /**
+   * Its contract's types, by which the shave chose its operations (`byMeaning`): an emit's text is
+   * lifted back with them to compare with `graph` (#2348, `liftBack`).
+   */
+  readonly meaning?: Signature;
   /** Where it came from, when it came from a registry. */
   readonly specHash?: string;
   readonly graphRoot?: string;
@@ -134,6 +139,8 @@ export interface ModulePart {
   readonly graph: DucGraph;
   /** The source's names for its values, by the emitter's own: its contract's `names` (#2348). */
   readonly names?: Readonly<Record<string, string>>;
+  /** Its contract's types, as an atom's `meaning` (#2348). */
+  readonly meaning?: Signature;
 }
 
 /** A signature with the source's names for values added (#2348). */
@@ -225,6 +232,34 @@ export interface GraphClosure {
   readonly statics?: ReadonlyMap<string, StaticDef>;
 }
 
+/**
+ * The functions of a closure that an emit writes as functions of the file, each by its name there,
+ * with its stored graph and contract's types: what the written TypeScript is lifted back against
+ * (#2348, `liftBack`). A function atom, and a function statement of a module stored as its
+ * statements; a definition its module binds is written as that module's statement, not on its own.
+ */
+export function storedFunctions(
+  closure: GraphClosure,
+): { name: string; graph: DucGraph; meaning?: Signature }[] {
+  const out: { name: string; graph: DucGraph; meaning?: Signature }[] = [];
+  const add = (name: string | undefined, graph: DucGraph, meaning: Signature | undefined): void => {
+    if (name === undefined) return;
+    out.push({ name, graph, ...(meaning !== undefined ? { meaning } : {}) });
+  };
+  for (const a of closure.atoms) {
+    if (a.binding !== undefined) continue;
+    if (a.parts !== undefined) {
+      for (const p of a.parts)
+        if (p.kind === "function" && p.declares.length === 1)
+          add(p.declares[0], p.graph, p.meaning);
+      continue;
+    }
+    if (a.module !== undefined || moduleDeclares(a) !== undefined) continue;
+    add(a.name, a.graph, a.meaning);
+  }
+  return out;
+}
+
 /** The names a module atom declares, or undefined for a function atom. */
 export const moduleDeclares = (a: ClosureAtom): readonly string[] | undefined =>
   declaredNamesOf(a.graph);
@@ -240,6 +275,11 @@ function bindings(closure: GraphClosure): Map<string, ClosureAtom> {
 export interface EmittedFile {
   readonly path: string;
   readonly contents: string | Uint8Array;
+  /**
+   * TypeScript's: the closure the text is written from, R's (exports as bindings) where R was
+   * taken (#2348). Its functions are what the text lifts back to (`storedFunctions`, `liftBack`).
+   */
+  readonly from?: GraphClosure;
 }
 
 export const EMIT_TARGETS = [
@@ -646,6 +686,7 @@ export const tsClosureBackend: GraphBackend = {
     const closure = noLeaves("ts", checked("ts", input), definesCLeaf);
     // Its modules of their own in one scope where nothing can tell (#2124), else each in a loader.
     let contents: string | undefined;
+    let from = closure;
     const tag = options?.tagFunctions === true;
     // Flat where nothing can tell (#2348): each module's statements in the file's own scope, no
     // module object; else each module a block; else each in a loader.
@@ -654,7 +695,10 @@ export const tsClosureBackend: GraphBackend = {
     if (hoistable(closure))
       try {
         const rewritten = exportsAsBindings(closure);
-        if (rewritten !== closure) contents = tsClosureText(rewritten, true, tag, true);
+        if (rewritten !== closure) {
+          contents = tsClosureText(rewritten, true, tag, true);
+          from = rewritten;
+        }
       } catch (e) {
         if (!(e instanceof ExportsBindingsRefusal || e instanceof ClosureEmitError)) throw e;
       }
@@ -675,6 +719,7 @@ export const tsClosureBackend: GraphBackend = {
       {
         path: `${baseName(options)}.ts`,
         contents: blocks.length === 0 ? text : withPreamble(text, blocks.join("\n")),
+        from,
       },
     ];
   },
