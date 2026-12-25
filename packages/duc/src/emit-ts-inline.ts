@@ -1392,16 +1392,16 @@ function liftedAs(atom: string, undo: Undo): { id: string; undone: number } | un
 }
 
 /**
- * Where `YAKCC_LIFT_CACHE` names a directory, each text the readable passes lift is decided once:
+ * Where `YAKCC_READABLE_CACHE` names a directory, each text the readable passes lift is decided once:
  * its graph's identity and undone count, by the text, the undo and this build of the package (a
  * hash of its files), so a build that lifts differently reads none of another's. The roots of one
  * package emit the same functions again and again; their checks are read back, and the text written
  * is the same either way.
  */
-const LIFT_CACHE = process.env.YAKCC_LIFT_CACHE;
+const READABLE_CACHE = process.env.YAKCC_READABLE_CACHE;
 let buildId: string | undefined;
 function liftCacheFile(atom: string, undo: Undo): string | undefined {
-  if (LIFT_CACHE === undefined || LIFT_CACHE === "") return undefined;
+  if (READABLE_CACHE === undefined || READABLE_CACHE === "") return undefined;
   if (buildId === undefined) {
     const dir = dirname(fileURLToPath(import.meta.url));
     const h = createHash("sha256");
@@ -1420,7 +1420,7 @@ function liftCacheFile(atom: string, undo: Undo): string | undefined {
     .update("\0")
     .update(atom)
     .digest("hex");
-  return join(LIFT_CACHE, key.slice(0, 2), `${key}.json`);
+  return join(READABLE_CACHE, key.slice(0, 2), `${key}.json`);
 }
 
 /** The emitted text as one atom, its exports written as declarations. */
