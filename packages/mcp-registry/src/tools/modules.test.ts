@@ -867,6 +867,44 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     expect(r.decision).toBe("none");
   });
 
+  it("a candidate that ran says how many lines a fetch writes, from the bundle (#2634 item 13)", async () => {
+    const idx = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        {
+          id: "x/id",
+          pkg: "x",
+          sourceFile: "x.js",
+          name: "id",
+          text: "x › id(n) [entry]",
+          closureTokens: 10,
+          closure: ["x/id"],
+        },
+      ],
+      vectors: [[1, 0]],
+      sources: { "x/id": "function id(n) { return n; }" },
+    });
+    const t = makeFindModulesTool({
+      loadIndex: async () => idx,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+      loadBundle: async () => "const a = 1;\nconst b = 2;\nfunction id(n) {\n  return n;\n}",
+    });
+    const r = await json(
+      t.handler(
+        {
+          need: "x",
+          examples: [
+            { args: [1], returns: 1 },
+            { args: [2], returns: 2 },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.candidates[0]).toMatchObject({ id: "x/id", writesLines: 5 });
+  });
+
   it("refuses malformed examples", async () => {
     expect((await find([{ args: "42" }])).error).toBe("invalid_input");
     expect((await find([{ args: ["42"] }])).error).toBe("invalid_input");
