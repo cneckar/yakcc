@@ -1253,10 +1253,10 @@ compared with the graph the registry holds (`liftBack`, [EMISSION.md](../../docs
   that strictness rather than a changed meaning; that is not yet shown either way. Their locks are
   re-recorded, and both pass admission again (`filetypename` exercised 71, `expandBraces` 197, each
   agreeing with its published function). No other root's bytes moved.
-- **The refusal.** `yakcc emit --target ts` lifts the text it is about to write back once more,
-  each function and the module's statements, and a mismatch refuses the emit, naming the function;
-  nothing is written. Admission, `build-seed --check-locks` and the gate's `starter-pack-emit` emit
-  through it. Over the 93 pinned roots, 0 are refused, with `--strict` and without.
+- **The refusal: not yet.** Wired into `yakcc emit`, the check refused 0 of the 93 pinned roots
+  (with `--strict` and without) but 21 of the gate's emits, each of a shape it does not yet lift as
+  the shave stored it (an ES entry, an IIFE module, a specialized atom). It becomes a refused emit
+  once those lift back too.
 - **What the statements check does not show:** the emitter's own writing of a module's statements
   from the stored ones (the CommonJS form, `exports` written as bindings) is checked part by part
   only where R is taken. The check compares the readable text with the emitter's.

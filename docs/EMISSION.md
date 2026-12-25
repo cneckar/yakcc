@@ -414,11 +414,9 @@ SQLite.
   readable), and magic-bytes's `filetypename`, a read moved past a call inside a function nested in
   a statement, which is written as the emitter wrote it. That is about 130 ms more an emit. The
   emitter's own writing of a module's statements (the CommonJS form, `exports` written as bindings) is
-  shown part by part only where R is taken. **A mismatch refuses the emit**: `yakcc emit --target
-  ts` lifts the text it is about to write back once more, each function (`liftBack`) and the
-  module's statements (`statementsLiftBack`), after `--strict` where it is given, and throws
-  `LiftBackError` naming the function; nothing is written. Admission, `build-seed --check-locks`
-  and the gate's `starter-pack-emit` emit through it. Over the 93 pinned roots, none is refused. A module of one function that imports is
+  shown part by part only where R is taken. A mismatch is not yet a refused emit: wired as one, it refused 21 of the gate's emits, each of a shape the
+  check does not yet lift as the shave stored it (an ES entry, an IIFE module, a specialized atom);
+  it becomes a refusal once those lift back, the 93 pinned roots and the gate's emits at 0. A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
   (10 modules), exports the same 109 names as Node's import of it and gives the same results on
   parses, issues, unions, coercion and its `z` namespace; emitted natively, its object initializes

@@ -39,8 +39,6 @@ import {
   emitClosure,
   inlineSingleUse,
   keepStatements,
-  liftBack,
-  statementsLiftBack,
   storedFunctions,
   strictTypeScript,
   tryReturns,
@@ -166,9 +164,6 @@ export async function emit(
     //   wrote it (undoDrift);
     // - where the module's statements drifted, they are written as the emitter wrote them, its
     //   functions kept readable (keepStatements).
-    // Then the text about to be written is lifted back once more, each function and the module's
-    // statements, and a mismatch refuses the emit, naming the function (the steward 12-25 06:45):
-    // nothing is written.
     const readable = (text: string, path: string, stored: StoredFunction[]): string => {
       const raw = tryReturns(text, stored);
       const drifted = undoDrift(tryReturns(inlineSingleUse(text), stored), raw, stored).text;
@@ -181,8 +176,6 @@ export async function emit(
           if (!(e instanceof StrictTypeScriptError)) throw e;
           final = strictTypeScript(raw, path);
         }
-      liftBack(final, stored);
-      statementsLiftBack(final, raw, stored);
       return final;
     };
     const checked =

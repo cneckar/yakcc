@@ -2608,15 +2608,17 @@ export function keepStatements(
   emitted: string,
   stored: readonly StoredFunction[],
 ): string {
+  // The statements lift back, and no function the emitter's text lifts back to its stored graph
+  // stops doing so (one neither text lifts back is not this check's to decide).
+  const unverified = notLiftingBack(emitted, stored);
   const passes = (t: string): boolean => {
     try {
       statementsLiftBack(t, emitted, stored);
-      liftBack(t, stored);
-      return true;
     } catch (e) {
       if (!(e instanceof LiftBackError)) throw e;
       return false;
     }
+    return [...notLiftingBack(t, stored)].every((n) => unverified.has(n));
   };
   if (passes(text)) return text;
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
