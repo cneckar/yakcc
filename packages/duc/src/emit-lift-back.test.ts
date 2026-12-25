@@ -285,17 +285,29 @@ describe("liftBack reads the emitter's links as the stored graph's names (#2348)
     const text =
       'function tag(x) {\n  return (__yk_run_module_abcdef123456().b["self"]).prefix + x;\n}';
     expect(() => liftBack(text, [s])).not.toThrow();
-    const other = text.replace('b["self"]', 'b["other"]');
-    expect(() => liftBack(other, [s])).toThrow(LiftBackError);
+    // Counterexamples: another name of the module, the same name of another module, and the
+    // name read as the platform's.
+    for (const other of [
+      text.replace('b["self"]', 'b["other"]'),
+      text.replace("abcdef123456", "fedcba654321"),
+      "function tag(x) {\n  return self.prefix + x;\n}",
+      'function tag(x) {\n  return (__yk_run_module_abcdef123456().b["self"]).suffix + x;\n}',
+    ])
+      expect(() => liftBack(other, [s])).toThrow(LiftBackError);
   });
 
   it("reads a module's object, which a require binding reads, as the one name linked to it", () => {
     const s = linked("f", "function f(x) { return sq(x) * 2; }", { sq: mod });
     const text = "function f(x) {\n  return (__yk_run_module_abcdef123456().exports)(x) * 2;\n}";
     expect(() => liftBack(text, [s])).not.toThrow();
-    expect(() => liftBack(text.replace("abcdef123456", "fedcba654321"), [s])).toThrow(
-      LiftBackError,
-    );
+    // Counterexamples: another module's object, one member of it, and the object read otherwise.
+    for (const other of [
+      text.replace("abcdef123456", "fedcba654321"),
+      text.replace(".exports)", '.exports["sq"])'),
+      text.replace("* 2", "* 3"),
+      text.replace("(x) * 2", "(x, x) * 2"),
+    ])
+      expect(() => liftBack(other, [s])).toThrow(LiftBackError);
   });
 
   it("reads an import the closure records by the name it records", () => {
@@ -308,12 +320,41 @@ describe("liftBack reads the emitter's links as the stored graph's names (#2348)
     const text =
       "function task(x) {\n  return (__yk_run_module_0654907fe103().exports).take(x);\n}";
     expect(() => liftBack(text, [s])).not.toThrow();
+    // Counterexamples: a module the closure does not record, and another member of the import.
+    for (const other of [
+      text.replace("0654907fe103", "0654907fe104"),
+      text.replace(".take(", ".give("),
+    ])
+      expect(() => liftBack(other, [s])).toThrow(LiftBackError);
+  });
+
+  it("reads an import as free only by its own name", () => {
+    const g = liftAtom("function f(x) { return parse(x); }");
+    // As the shave stores an import: an unlinked reference to the name.
+    const graph = {
+      ...g,
+      nodes: g.nodes.map((n) =>
+        n.diamond?.symbol === "parse"
+          ? { ...n, diamond: { ...n.diamond, reason: "unlinked-reference" as const } }
+          : n,
+      ),
+    } as typeof g;
+    const s: StoredFunction = { name: "f", graph };
+    expect(() => liftBack("function f(x) { return parse(x); }", [s])).not.toThrow();
+    expect(() => liftBack("function f(x) { return format(x); }", [s])).toThrow(LiftBackError);
   });
 
   it("reads a module binding the function assigns as the shave did, not as a cell of the file", () => {
     const s = stored("scale", "function scale(x) { calls++; return x * 3; }");
     const text = "let calls;\nfunction scale(x) {\n  calls++;\n  return x * 3;\n}\ncalls = 0;\n";
     expect(() => liftBack(text, [s])).not.toThrow();
+    // Counterexamples: another write of it, a write dropped, and a read of it moved past the write.
+    for (const other of [
+      text.replace("calls++", "calls--"),
+      text.replace("  calls++;\n", ""),
+      text.replace("return x * 3", "return x * calls"),
+    ])
+      expect(() => liftBack(other, [s])).toThrow(LiftBackError);
   });
 });
 
@@ -361,6 +402,26 @@ describe("a try's completion written through an if's join (#2348)", () => {
       "function f(k) {\n  let r$;\n  try {\n    r$ = [1, g(k)];\n  } catch (e) {\n    r$ = [1, 0];\n  }\n  const r = r$;\n  let s$ = undefined;\n  if (1 === r[0]) {\n    s$ = r[1];\n  }\n  return s$;\n}";
     expect(tryReturnsWritten(text)).toContain("return g(k);");
   });
+
+  it("writes only a return's record as a return, and the result lifts back to the source's graph", () => {
+    const source =
+      'function f(k) { try { if (k > 5) { throw new Error("big"); } return 0; } catch (e) { return g(k); } }';
+    const s: StoredFunction = { name: "f", graph: liftAtom(source) };
+    const join =
+      'function f(k) {\n  let r$;\n  try {\n    let x$ = undefined;\n    if (k > 5) {\n      throw (new Error("big"));\n    } else {\n      x$ = [1, 0];\n    }\n    r$ = x$;\n  } catch (e) {\n    r$ = [1, g(k)];\n  }\n  const r = r$;\n  let s$ = undefined;\n  if (1 === r[0]) {\n    s$ = r[1];\n  }\n  return s$;\n}';
+    const written = tryReturnsWritten(join);
+    expect(written).not.toContain("r$");
+    expect(() => liftBack(written, [s])).not.toThrow();
+    // Counterexamples: a record that is not a return's is left as it is, and a return of another
+    // value, or a throw dropped, is another graph.
+    const notReturn = join.replace("1 === r[0]", "2 === r[0]");
+    expect(tryReturnsWritten(notReturn)).toBe(notReturn);
+    for (const other of [
+      written.replace("return 0;", "return 1;"),
+      written.replace(/ *throw \(new Error\("big"\)\);\n/, ""),
+    ])
+      expect(() => liftBack(other, [s])).toThrow(LiftBackError);
+  });
 });
 
 describe("liftBack reads an operation ordered after a literal as ordered after nothing (#2348)", () => {
@@ -390,5 +451,15 @@ describe("liftBack reads an operation ordered after a literal as ordered after n
     const s: StoredFunction = { name: "f", graph };
     expect(() => liftBack(source, [s])).not.toThrow();
     expect(() => liftBack(source.replace("^a$", "^b$"), [s])).toThrow(LiftBackError);
+  });
+
+  it("keeps an operation ordered after a call ordered: only a literal's order is read away", () => {
+    // Counterexample: the regexp made after `g()` is not the one made first.
+    const ordered = "function f(s) { g(); return /^a$/.test(s); }";
+    const s: StoredFunction = { name: "f", graph: liftAtom(ordered) };
+    expect(() => liftBack(ordered, [s])).not.toThrow();
+    expect(() =>
+      liftBack("function f(s) { const r = /^a$/; g(); return r.test(s); }", [s]),
+    ).toThrow(LiftBackError);
   });
 });
