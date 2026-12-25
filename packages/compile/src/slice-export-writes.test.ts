@@ -2,7 +2,7 @@
 // that nothing in the closure reads are left out, and nothing with an effect goes with them.
 import { liftAtom } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
-import { sliceExportWrites, writesOnlyOwnExports } from "./emit-root.js";
+import { memberKeysOfName, sliceExportWrites, writesOnlyOwnExports } from "./emit-root.js";
 
 const writes = (g: ReturnType<typeof liftAtom>): string[] =>
   g.nodes.flatMap((n) =>
@@ -59,5 +59,26 @@ describe("writesOnlyOwnExports", () => {
       "if (c) exports.A = 1;",
     ])
       expect(writesOnlyOwnExports(liftAtom(t)), t).toBe(false);
+  });
+});
+
+// What a statement reads of a module it requires decides which of that module's exports are kept
+// (#2128). rfc6902's `subtract` reads `util_1.hasOwnProperty` in a `for…in`, so the loop's body
+// reads it under the loop's own invariant: read by that key, not wholly.
+describe("memberKeysOfName", () => {
+  it("reads a required module's keys inside a loop's body", () => {
+    const g = liftAtom(
+      "function subtract(a, b) { const keys = []; for (const k in a) { if (util_1.hasOwnProperty.call(a, k) && !util_1.hasOwnProperty.call(b, k)) keys.push(k); } return keys; }",
+    );
+    expect([...(memberKeysOfName(g, "util_1") ?? [])]).toEqual(["hasOwnProperty"]);
+  });
+
+  it("is undefined where a loop iterates it or passes it on", () => {
+    expect(
+      memberKeysOfName(liftAtom("function f() { for (const k in util_1) g(k); }"), "util_1"),
+    ).toBeUndefined();
+    expect(
+      memberKeysOfName(liftAtom("function f(xs) { for (const x of xs) g(util_1, x); }"), "util_1"),
+    ).toBeUndefined();
   });
 });

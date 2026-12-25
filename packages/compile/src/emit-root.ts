@@ -191,6 +191,16 @@ function memberKeysOfValue(
         return undefined;
       continue;
     }
+    // A loop that reads it from outside (rfc6902's `subtract` reads `util_1.hasOwnProperty` in a
+    // `for…in`): its body reads it under the loop's invariant of that position, as its uses there
+    // read it. Passed in as the iterable or a carry's start, it is used otherwise.
+    if (node.loop !== undefined) {
+      const offset = node.loop.carry.length + (node.loop.iterate !== undefined ? 1 : 0);
+      const inner = at >= offset ? node.loop.invariant[at - offset] : undefined;
+      if (inner === undefined || !add(memberKeysOfValue(uses, inner, methods, writes)))
+        return undefined;
+      continue;
+    }
     const w = writes && node.kind === "op" && at === 0 ? MEMBER_WRITE.exec(node.label ?? "") : null;
     if (w !== null) {
       // The write's result is the object again (`exports.a = exports.b = void 0`).
@@ -220,7 +230,7 @@ function memberKeysOfValue(
  * The keys a graph reads of the free name `symbol` (a module's binding of a `require`), its
  * closures' included; undefined when any read of it is not by a constant key.
  */
-function memberKeysOfName(
+export function memberKeysOfName(
   g: DucGraph,
   symbol: string,
   /** An ES import's local, which may be linked: any name but the platform's. */
