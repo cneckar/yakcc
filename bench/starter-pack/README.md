@@ -1407,6 +1407,28 @@ was added or dropped.
 Of the 1,215 `$` consts left, 851 are read once: their move changed the graph, their read is in
 an arm or a loop, or they hold a function.
 
+**A copy leaves the value its own name (12-25).** After the entry below, a plain copy renamed the
+value it copied: md5's round does `a = d; d = c; c = b; b = …`, and the carry the source calls `b`
+came out as `c` (`let a = a0` likewise named the parameter `a0` as `a`). A wrong source name reads
+as intent (the steward, #2348 12-25 03:45). The lift now names a value after the variable it is
+assigned to only when the assignment's own expression makes it: a value already named by its
+origin (a parameter, a capture, a loop carry or element, a join) keeps that name. The iterator
+protocol's own names (`__yk0_v`) are not the source's, so a destructuring pattern still names what
+it binds. 4 locks move, re-recorded: all four by their emitted bytes, and md5, sha1 and
+`defineCookie` by the contract's hash too (the contract carries the names). No link and no graph
+moved, and no root was added or dropped. Measured over the 93 roots:
+
+| Bar | Before | Copies keep names | Bar |
+|---|---:|---:|---:|
+| `$` parameters | 5 of 573 | 5 of 573 | 0 |
+| `$` locals (of all locals) | 1,642 of 2,714 | 1,632 of 2,704 | 0 |
+| Files over 10% `$` locals | 62 | 62 | 0 |
+| Size: emitted lines, median ratio | 7,751, 1.45 | 7,739, 1.45 | 1.5 |
+
+md5 goes from 26 `$` locals to 15, and sha1's carries read `H` and `k` again. One root has more
+`$` locals, a miss: glob-to-regex's `expandBraces` (358 to 359), where `const atStart = start`
+leaves the value the carry's name, `start`, which the emitter cannot write there.
+
 **A reassigned variable names each value it takes (12-25).** The contract named only a name's first
 value, so `options = { ...defaults, ...options }` and `unit = …` in an else-if were written under
 the emitter's names (DEC-CONTRACT-SOURCE-NAMES-001, rule 2). The lift now names a value a variable
