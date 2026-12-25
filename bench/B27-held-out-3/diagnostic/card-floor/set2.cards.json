@@ -1,0 +1,290 @@
+{
+ "lru-ops": {
+  "class": "fit",
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "dot": 0.5963,
+    "bm25": 19.164
+   },
+   {
+    "id": "diff@9.0.0/libcjs/convert/xml.js#convertChangesToXML",
+    "dot": 0.5978,
+    "bm25": 10.28
+   },
+   {
+    "id": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36",
+    "dot": 0.5802,
+    "bm25": 19.616
+   }
+  ],
+  "maxDot": 0.5978,
+  "maxBm25": 19.616
+ },
+ "brace-expand": {
+  "class": "fit",
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "dot": 0.7343,
+    "bm25": 45.593
+   },
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.6603,
+    "bm25": 16.242
+   },
+   {
+    "id": "@humanwhocodes/gitignore-to-minimatch@1.0.2/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+    "dot": 0.6171,
+    "bm25": 16.896
+   }
+  ],
+  "maxDot": 0.7343,
+  "maxBm25": 45.593
+ },
+ "scc-groups": {
+  "class": "fit",
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "@pnpm/deps.graph-sequencer@1101.0.1/lib/index.js#computeStronglyConnectedComponents",
+    "dot": 0.6755,
+    "bm25": 16.667
+   },
+   {
+    "id": "@orcish/dag@1.2.0/dist/index.mjs#reverse",
+    "dot": 0.579,
+    "bm25": 35.652
+   },
+   {
+    "id": "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+    "dot": 0.56,
+    "bm25": 17.396
+   }
+  ],
+  "maxDot": 0.6755,
+  "maxBm25": 35.652
+ },
+ "route-match": {
+  "class": "fit",
+  "shape": null,
+  "size": "medium",
+  "cards": [
+   {
+    "id": "node-match-path@0.6.3/lib/cjs.js#match",
+    "dot": 0.688,
+    "bm25": 35.577
+   },
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.6985,
+    "bm25": 16.007
+   },
+   {
+    "id": "@humanwhocodes/gitignore-to-minimatch@1.0.2/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+    "dot": 0.6584,
+    "bm25": 14.48
+   }
+  ],
+  "maxDot": 0.6985,
+  "maxBm25": 35.577
+ },
+ "gitignore-glob": {
+  "class": "fit",
+  "shape": null,
+  "size": "medium",
+  "cards": [
+   {
+    "id": "@humanwhocodes/gitignore-to-minimatch@1.0.2/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+    "dot": 0.7861,
+    "bm25": 36.987
+   },
+   {
+    "id": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "dot": 0.6642,
+    "bm25": 22.558
+   },
+   {
+    "id": "rfc6902@6.0.0/pointer.js#escapeToken",
+    "dot": 0.5664,
+    "bm25": 27.662
+   }
+  ],
+  "maxDot": 0.7861,
+  "maxBm25": 36.987
+ },
+ "line-tokens": {
+  "class": "fit",
+  "shape": null,
+  "size": "medium",
+  "cards": [
+   {
+    "id": "diff@9.0.0/libcjs/diff/line.js#tokenize",
+    "dot": 0.69,
+    "bm25": 20.95
+   },
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.633,
+    "bm25": 15.661
+   },
+   {
+    "id": "rfc6902@6.0.0/pointer.js#unescapeToken",
+    "dot": 0.6082,
+    "bm25": 31.969
+   }
+  ],
+  "maxDot": 0.69,
+  "maxBm25": 31.969
+ },
+ "rle-encode": {
+  "class": "none",
+  "shape": null,
+  "size": "small",
+  "cards": [
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.6496,
+    "bm25": 10.713
+   },
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#parse",
+    "dot": 0.6263,
+    "bm25": 7.186
+   },
+   {
+    "id": "bytes@3.1.2/index.js#format",
+    "dot": 0.6087,
+    "bm25": 10.14
+   }
+  ],
+  "maxDot": 0.6496,
+  "maxBm25": 10.713
+ },
+ "balanced-brackets": {
+  "class": "none",
+  "shape": null,
+  "size": "small",
+  "cards": [
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.6074,
+    "bm25": 10.48
+   },
+   {
+    "id": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "dot": 0.6193,
+    "bm25": 12.606
+   },
+   {
+    "id": "rfc6902@6.0.0/pointer.js#unescapeToken",
+    "dot": 0.5705,
+    "bm25": 18.685
+   }
+  ],
+  "maxDot": 0.6193,
+  "maxBm25": 18.685
+ },
+ "caesar-shift": {
+  "class": "none",
+  "shape": null,
+  "size": "small",
+  "cards": [
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.577,
+    "bm25": 10.752
+   },
+   {
+    "id": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+    "dot": 0.5629,
+    "bm25": 16.554
+   },
+   {
+    "id": "rfc6902@6.0.0/pointer.js#escapeToken",
+    "dot": 0.5491,
+    "bm25": 20.465
+   }
+  ],
+  "maxDot": 0.577,
+  "maxBm25": 20.465
+ },
+ "base32-encode": {
+  "class": "none",
+  "shape": null,
+  "size": "medium",
+  "cards": [
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.642,
+    "bm25": 10.042
+   },
+   {
+    "id": "base64-url@3.0.1/dist/index.cjs#unescape",
+    "dot": 0.6174,
+    "bm25": 9.001
+   },
+   {
+    "id": "@humanwhocodes/gitignore-to-minimatch@1.0.2/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+    "dot": 0.6016,
+    "bm25": 11.891
+   }
+  ],
+  "maxDot": 0.642,
+  "maxBm25": 11.891
+ },
+ "spiral-order": {
+  "class": "none",
+  "shape": null,
+  "size": "medium",
+  "cards": [
+   {
+    "id": "@nodii/retry@0.1.1/dist/jitter.js#applyJitter",
+    "dot": 0.5568,
+    "bm25": 16.862
+   },
+   {
+    "id": "@orcish/dag@1.2.0/dist/index.mjs#reverse",
+    "dot": 0.5339,
+    "bm25": 14.754
+   },
+   {
+    "id": "path-to-regexp@9.0.1/dist/index.js#compile",
+    "dot": 0.5201,
+    "bm25": 11.066
+   }
+  ],
+  "maxDot": 0.5568,
+  "maxBm25": 16.862
+ },
+ "calc-expression": {
+  "class": "none",
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "bytes@3.1.2/index.js#format",
+    "dot": 0.6455,
+    "bm25": 16.427
+   },
+   {
+    "id": "rfc6902@6.0.0/pointer.js#escapeToken",
+    "dot": 0.5858,
+    "bm25": 22.09
+   },
+   {
+    "id": "bytes@3.1.2/index.js#bytes",
+    "dot": 0.6174,
+    "bm25": 9.97
+   }
+  ],
+  "maxDot": 0.6455,
+  "maxBm25": 22.09
+ }
+}
