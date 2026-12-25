@@ -21,6 +21,7 @@
     "lookup-decides": "pass",
     "stats-counts-reuse": "pass",
     "seed-module-licence": "pass",
+    "fetch-is-emit": "pass",
     "lookup-decides-file": "pass",
     "readme-examples": "pass",
     "improve-from-duplicates": "pass",

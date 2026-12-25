@@ -2159,6 +2159,55 @@ const STEPS = [
     },
   },
   {
+    id: "fetch-is-emit",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "yakcc_get_module writes what `yakcc emit --target ts --strict` writes, byte for byte apart from emit's provenance header and `export` line, for two pinned roots (`rfc6902`'s `escapeToken`, `bytes`' `format`)",
+    async run() {
+      // The steward, #1667 12-25 19:45: a fetch writes exactly the bytes emit writes, through the
+      // same code (readableTypeScript). Until then the fetch wrote the raw lowering, one temporary
+      // per call, and 199 of the 200 pinned roots differed.
+      const seeded = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
+      ).roots;
+      const pinned = ["rfc6902/pointer.js#escapeToken", "bytes/index.js#format"];
+      const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const details = [];
+      let ok = true;
+      for (const [i, root] of pinned.entries()) {
+        const admitted = seeded.find((r) => r.root === root);
+        if (admitted === undefined) return { ok: false, detail: `seeded.json has no ${root}` };
+        const id = `${admitted.package}/${root.slice(root.indexOf("/") + 1)}`;
+        const out = join(project, `out-fetch-is-emit-${i}`);
+        const r = yakcc(["emit", root, "--target", "ts", "--strict", "-o", out]);
+        if (r.code !== 0) return { ok: false, detail: `emit ${root}: ${failedWith(r)}` };
+        const emitted = readFileSync(join(out, "closure.ts"), "utf8")
+          .replace(/^(\/\/.*\n)+\n?/, "")
+          .replace(/^export \{[^}]*\};\n?/gm, "")
+          .trimEnd();
+        const into = `src-fetch-is-emit-${i}.ts`;
+        try {
+          await mcpSession(entry, (request) =>
+            request("tools/call", { name: "yakcc_get_module", arguments: { id, into } }, 240_000),
+          );
+        } catch (e) {
+          return { ok: false, detail: `get_module ${id}: ${e.message}` };
+        }
+        const fetched = existsSync(join(project, into))
+          ? readFileSync(join(project, into), "utf8").trimEnd()
+          : "";
+        const same = fetched === emitted;
+        ok &&= same;
+        details.push(
+          `${root}: ${same ? "same" : "differs"} (emit ${emitted.split("\n").length} lines, fetch ${fetched.split("\n").length})`,
+        );
+      }
+      return { ok, detail: details.join("; ") };
+    },
+  },
+  {
     id: "stats-counts-reuse",
     part: 2,
     issue: 2634,

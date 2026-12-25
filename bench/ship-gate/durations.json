@@ -161,5 +161,6 @@
   "hook-entry-identical": 60,
   "model-one-cache": 240,
   "hook-contribute": 60,
-  "commons-flush": 60
+  "commons-flush": 60,
+  "fetch-is-emit": 17
 }
