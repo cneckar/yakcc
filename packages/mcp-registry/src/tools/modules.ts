@@ -61,12 +61,9 @@ import {
   call,
   callChecked,
   loadFunction,
-  noModule,
-  readGlue,
   stripTypes,
   valueKey,
   withArgument,
-  withGlue,
 } from "../behavior.js";
 import { rootFields } from "../funnel-events.js";
 import { type HttpClient, HttpError } from "../http-client.js";
@@ -443,9 +440,6 @@ export async function undefinedNames(source: string): Promise<string[]> {
   visit(file);
   return [...used].filter((n) => !declared.has(n) && !builtins.has(n)).sort();
 }
-
-/** Why a candidate was not run behind the session's glue: the glue is longer than its code. */
-export const GLUE_TOO_LONG = "your glue is longer than its own code";
 
 /** Run a module's root on the examples, in the sandbox (no host globals, a time limit per call). */
 export function runModuleExamples(
@@ -2162,8 +2156,6 @@ export function makeFindModulesTool(
         budgetMs?: unknown;
         /** When the call's budget ends, epoch ms, from yakcc_lookup only (#2346 19:15). */
         deadline?: unknown;
-        /** The session's glue (yakcc_lookup's glue arm, #2347): a function expression. */
-        glue?: unknown;
       };
       if (!asks) {
         // The arm without asks (#2034): the arguments of an answer are not this tool's.
@@ -2283,23 +2275,6 @@ export function makeFindModulesTool(
         (typeof a.k !== "number" || !Number.isInteger(a.k) || a.k < 1 || a.k > 10)
       )
         return error("invalid_input", "k must be an integer between 1 and 10");
-      // The session's glue (#2347, ruling 5; yakcc_lookup's glue arm passes it): untrusted text,
-      // read as a function expression and run only in each candidate's sandbox.
-      let glueJs: string | undefined;
-      if (a.glue !== undefined) {
-        glueJs = typeof a.glue === "string" ? readGlue(a.glue) : undefined;
-        if (glueJs === undefined)
-          return error(
-            "invalid_input",
-            "glue must be a function expression (lib, ...args) => result, with no imports",
-          );
-        const missing = await undefinedNames(`const __glue = (${glueJs});`).catch(() => []);
-        if (missing.length > 0)
-          return error(
-            "invalid_input",
-            `glue reads ${missing.join(", ")}, which the sandbox does not define (no host globals, no helpers): write it inline`,
-          );
-      }
       let index: ModuleIndex;
       try {
         index = await deps.loadIndex(http);
@@ -2349,8 +2324,7 @@ export function makeFindModulesTool(
             const read =
               own === undefined ? null : await rootSignature(own, entry.name).catch(() => null);
             const sig = read !== null && isCRoot(entry) ? { ...read, c: true } : read;
-            // With glue the examples' arguments are the glue's, not the candidate's.
-            if (glueJs === undefined && sig !== null && !kindsAdmit(sig, examples))
+            if (sig !== null && !kindsAdmit(sig, examples))
               return {
                 executable: false,
                 reason: `its parameters are declared (${sig.kinds.map((k) => k ?? "any").join(", ")}), which the examples' arguments are not`,
@@ -2364,28 +2338,10 @@ export function makeFindModulesTool(
               : [];
             const marked = (r: ExampleRun): ExampleRun =>
               r.executable && reads.length > 0 ? { ...r, reads } : r;
-            // Glue longer than the candidate's own code is the session's code, not a reuse.
-            if (glueJs !== undefined && glueJs.length > source.length)
-              return { executable: false, reason: GLUE_TOO_LONG };
-            // With glue, the candidate runs behind it alone: no boundary adapters.
-            const runIt = (l: Loaded): ExampleRun => {
-              if (glueJs === undefined) return runWithAdapters(l, examples, posts);
-              let glued: Loaded;
-              try {
-                glued = withGlue(l, glueJs);
-              } catch (err) {
-                return {
-                  executable: false,
-                  reason: `your glue did not load: ${err instanceof Error ? err.message : String(err)}`,
-                };
-              }
-              loadedById.set(entry.id, glued);
-              return runInZones(glued, examples, posts);
-            };
             const stored = await deps.loadRunnable?.(entry, http).catch(() => null);
             if (stored) {
               loadedById.set(entry.id, stored);
-              return marked(runIt(stored));
+              return marked(runWithAdapters(stored, examples, posts));
             }
             // A closure that reads a name it does not define cannot be judged by running it.
             const missing = await undefinedNames(source).catch(() => [] as string[]);
@@ -2405,7 +2361,7 @@ export function makeFindModulesTool(
                     };
                   }
                   loadedById.set(entry.id, loaded);
-                  return marked(runIt(loaded));
+                  return marked(runWithAdapters(loaded, examples, posts));
                 })();
           };
           // A time budget (#2347, yakcc_lookup only): candidates in rank order until it runs out;
@@ -2447,9 +2403,7 @@ export function makeFindModulesTool(
             hits,
             examples,
             inTime,
-            glueJs !== undefined
-              ? 0
-              : Math.max(0, Math.min(deps.fitBudgetMs ?? FIT_RECALL_MS, left())),
+            Math.max(0, Math.min(deps.fitBudgetMs ?? FIT_RECALL_MS, left())),
             new Map(
               searchModules(index, q.vector, a.need as string, {
                 k: FIT_RECALL_RANKED,
@@ -2508,43 +2462,12 @@ export function makeFindModulesTool(
             ),
           );
           const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
-          // With glue (#2347, ruling 5): reuse only when exactly one candidate passes through it,
-          // and the glue does not pass with no module at all. Nothing else decides for glue: no
-          // distinguishing inputs, no fixed rule, no bound argument.
-          if (glueJs !== undefined) {
-            const alone = runInZones(withGlue(noModule(), glueJs), examples, posts, 1);
-            if (alone.executable && alone.passed === alone.total)
-              decided = {
-                decision: "none",
-                why: "your glue reproduces every example without any module: it does the job itself, so write it yourself",
-              };
-            else if (passingCount > 1)
-              decided = {
-                decision: "ambiguous",
-                why: `your glue reproduces every example with ${passingCount} candidates; glue verifies a module only when it fits one alone: make it use what only the module you mean does`,
-              };
-            else if (decided.decision === "reuse")
-              decided = {
-                ...decided,
-                glue: true,
-                why: "the only candidate that reproduces every example through your glue",
-              } as typeof decided;
-            else if (
-              decided.decision === "unverified" &&
-              [...runs.values()].every((r) => r.executable === false && r.reason === GLUE_TOO_LONG)
-            )
-              decided = {
-                decision: "none",
-                why: "your glue is longer than every candidate's own code: write it yourself",
-              };
-          }
           // Several pass and none calls the others (#2023): run them on generated inputs and ask
           // which result the need wants; if none tells them apart, decide the smallest, saying so.
           let distinguishAsk: { args: readonly unknown[]; results: unknown }[] | undefined;
           const among = decided.passing ?? [];
           if (
             decided.decision === "ambiguous" &&
-            glueJs === undefined &&
             !answering &&
             among.length > 1 &&
             among.every((id) => {
@@ -2578,7 +2501,6 @@ export function makeFindModulesTool(
           // their ask; the answer round and the arm without asks (#2034) are as before.
           if (
             decided.decision === "ambiguous" &&
-            glueJs === undefined &&
             !answering &&
             distinguishAsk === undefined &&
             among.length > 1
@@ -2598,12 +2520,7 @@ export function makeFindModulesTool(
           // more argument fixed to a value its own source names. Held-out examples decide it.
           const heldOut = (a.heldOut as ModuleExample[] | undefined) ?? [];
           let bound: Awaited<ReturnType<typeof searchBindings>> | undefined;
-          if (
-            decided.decision === "none" &&
-            glueJs === undefined &&
-            examples.length >= MIN_EXAMPLES &&
-            left() > 0
-          ) {
+          if (decided.decision === "none" && examples.length >= MIN_EXAMPLES && left() > 0) {
             const tried = ordered
               .filter(
                 (h) => runs.get(h.entry.id)?.executable === true && loadedById.has(h.entry.id),
@@ -2756,12 +2673,7 @@ export function makeFindModulesTool(
             // search decided a module wrote the code themselves instead).
             ...(decided.decision === "reuse" && decided.id !== undefined
               ? {
-                  fetch:
-                    glueJs !== undefined && decidedEntry !== undefined
-                      ? // The module and the glue in one write (ruling 5): the glue as the session
-                        // gave it, around the module's export, under a name it then calls.
-                        `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>", append: ${JSON.stringify(`const ${decidedEntry.entry.name}Glued = (...args) => (${String(a.glue).trim()})(${decidedEntry.entry.name}, ...args);`)} }), then call ${decidedEntry.entry.name}Glued with your arguments`
-                      : `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>", append: "<your code that calls it${(decided as { bound?: unknown }).bound !== undefined ? ", as bound.call shows" : ""}>" })`,
+                  fetch: `yakcc_get_module({ id: ${JSON.stringify(decided.id)}, into: "<your file>", append: "<your code that calls it${(decided as { bound?: unknown }).bound !== undefined ? ", as bound.call shows" : ""}>" })`,
                 }
               : {}),
             // B18 S3 r1854c: both deep-copy searches that decided none had a postcondition that
