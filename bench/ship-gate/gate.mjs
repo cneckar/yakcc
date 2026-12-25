@@ -44,7 +44,7 @@ import {
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
-import { constants, homedir, tmpdir } from "node:os";
+import { constants, availableParallelism, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -1172,6 +1172,27 @@ function yakccAsync(args, options = {}) {
       resolve({ code: code ?? -1, out });
     });
   });
+}
+
+/**
+ * `yakcc emit` of each root into its own directory, as many at a time as the machine has CPUs (at
+ * most 4): `args(i)` gives the arguments for the i-th. Each emit is its own process reading the
+ * same registry, so the bytes are those of emits run one by one. The starter pack's 200 roots, two
+ * strict emits each with the lift-back refusal, took 38 minutes in a row on CI (12-25).
+ */
+async function emitEach(count, args) {
+  const results = new Array(count);
+  let next = 0;
+  const worker = async () => {
+    while (next < count) {
+      const i = next++;
+      results[i] = await yakccAsync(args(i), { timeout: 600_000 });
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.max(1, Math.min(4, availableParallelism())) }, worker),
+  );
+  return results;
 }
 
 /** Every block root a registry holds, read through its served catalog (GET /v1/blocks). */
@@ -3056,17 +3077,30 @@ const STEPS = [
         },
       });
       const failed = [];
+      // Every root's first emit, then every root's second: no root is emitted twice at once.
+      const emits = {};
+      for (const side of ["a", "b"])
+        emits[side] = await emitEach(roots.length, (i) => [
+          "emit",
+          roots[i],
+          "--target",
+          "ts",
+          "--strict",
+          "-o",
+          join(project, "out-starter", String(i), side),
+        ]);
       for (const [i, root] of roots.entries()) {
         const texts = [];
         let why;
         for (const side of ["a", "b"]) {
-          const out = join(project, "out-starter", String(i), side);
-          const emitted = yakcc(["emit", root, "--target", "ts", "--strict", "-o", out]);
+          const emitted = emits[side][i];
           if (emitted.code !== 0) {
             why = tail(emitted.out, 1);
             break;
           }
-          texts.push(readFileSync(join(out, "closure.ts"), "utf8"));
+          texts.push(
+            readFileSync(join(project, "out-starter", String(i), side, "closure.ts"), "utf8"),
+          );
         }
         if (why === undefined && texts[0] !== texts[1]) why = "two emits differ";
         if (why === undefined && /^import\s/m.test(texts[0])) why = "imports";
@@ -3125,10 +3159,19 @@ const STEPS = [
       const require = createRequire(join(project, "package.json"));
       const { ts } = require("ts-morph");
       const rows = [];
+      const emits = await emitEach(admitted.length, (i) => [
+        "emit",
+        admitted[i].root,
+        "--target",
+        "ts",
+        "--strict",
+        "-o",
+        join(project, "out-readable", String(i)),
+      ]);
       for (const [i, a] of admitted.entries()) {
         const name = a.root.slice(a.root.lastIndexOf("#") + 1);
         const out = join(project, "out-readable", String(i));
-        const emitted = yakcc(["emit", a.root, "--target", "ts", "--strict", "-o", out]);
+        const emitted = emits[i];
         if (emitted.code !== 0) return { ok: false, detail: `${a.root}: ${tail(emitted.out, 1)}` };
         const text = readFileSync(join(out, "closure.ts"), "utf8");
         rows.push({
