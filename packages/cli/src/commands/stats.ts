@@ -290,11 +290,13 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   } = stats;
   const totalOutcome = totalEvents;
 
-  logger.log("=== yakcc stats (Tier-1 telemetry overview) ===");
+  // What the edit hook decided at each file write. A module the agent fetched is not here: it is
+  // counted in the `Reused:` line above (#2634 item 12: these tables said "no reuse" under it).
+  logger.log("=== The edit hook: what it found at each file write ===");
   logger.log("");
 
   // --- Intercept summary ---
-  logger.log("TOOL-CALL INTERCEPTS");
+  logger.log("WRITES SEEN");
   logger.log(`  Total events:          ${totalEvents}`);
   logger.log(`  Sessions:              ${sessionCount}`);
   logger.log(`  Days active:           ${daysActive.size}`);
@@ -306,15 +308,15 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   logger.log("");
 
   // --- Outcome breakdown ---
-  logger.log("OUTCOME BREAKDOWN");
+  logger.log("OUTCOMES");
   logger.log(
-    `  registry-hit:          ${outcomeCounts["registry-hit"].toString().padStart(6)}  (${pct(outcomeCounts["registry-hit"], totalOutcome)})`,
+    `  close registry match:  ${outcomeCounts["registry-hit"].toString().padStart(6)}  (${pct(outcomeCounts["registry-hit"], totalOutcome)})`,
   );
   logger.log(
-    `  synthesis-required:    ${outcomeCounts["synthesis-required"].toString().padStart(6)}  (${pct(outcomeCounts["synthesis-required"], totalOutcome)})`,
+    `  no close match:        ${outcomeCounts["synthesis-required"].toString().padStart(6)}  (${pct(outcomeCounts["synthesis-required"], totalOutcome)})`,
   );
   logger.log(
-    `  passthrough:           ${outcomeCounts.passthrough.toString().padStart(6)}  (${pct(outcomeCounts.passthrough, totalOutcome)})`,
+    `  not looked up:         ${outcomeCounts.passthrough.toString().padStart(6)}  (${pct(outcomeCounts.passthrough, totalOutcome)})`,
   );
   if (outcomeCounts.other > 0) {
     logger.log(
@@ -329,7 +331,7 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
     const t = perTool[tool];
     const hitRate = t.total > 0 ? pct(t.hits, t.total) : "n/a";
     logger.log(
-      `  ${tool.padEnd(12)} total: ${t.total.toString().padStart(5)}  registry-hit: ${t.hits.toString().padStart(5)}  (${hitRate})`,
+      `  ${tool.padEnd(12)} total: ${t.total.toString().padStart(5)}  close match: ${t.hits.toString().padStart(5)}  (${hitRate})`,
     );
   }
   logger.log("");
@@ -338,9 +340,8 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   logger.log("MATCH QUALITY (cosine distance — lower is better)");
   const scoredTotal = matchQuality.buckets.reduce((a, b) => a + b, 0);
   if (scoredTotal === 0) {
-    logger.log("  No scored events yet.");
     logger.log(
-      "  (topScore is null in Phase-1 passthrough events — scores appear when registry-hit events are recorded)",
+      "  None: the hook records a distance only when it looked the write up in the registry.",
     );
   } else {
     for (let i = 0; i < BUCKET_LABELS.length; i++) {
@@ -363,13 +364,14 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   }
 
   // --- Atom reuse (Tier-2 + Tier-3) ---
-  logger.log("ATOM REUSE");
+  logger.log("ATOMS THE HOOK MATCHED AT A WRITE");
   if (atomStats.degraded) {
     logger.log(`  (registry unavailable: ${atomStats.degradedReason ?? "unknown"})`);
     logger.log(`  Run \`${selfCommand()} init\` to set up the local registry.`);
   } else if (atomStats.top.length === 0) {
-    logger.log("  (no atom-reuse data yet)");
-    logger.log("  Atom-reuse metrics appear once Phase-2 registry-hit events are recorded.");
+    logger.log(
+      "  None matched at a write. Modules the agent fetched are counted in `Reused:` above.",
+    );
   } else {
     const locTotal = atomStats.locSaved?.total ?? 0;
     logger.log(`  LoC saved (total):     ${locTotal.toString().padStart(6)}`);
@@ -391,7 +393,7 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   logger.log("");
 
   // --- Footer ---
-  logger.log("For raw telemetry: yakcc telemetry --tail 100");
+  logger.log(`For raw telemetry: ${selfCommand()} telemetry --tail 100`);
 }
 
 /** Emit the machine-readable --json one-liner. Schema is additive-forward (DEC-CLI-STATS-COMMAND-001). */

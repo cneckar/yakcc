@@ -485,7 +485,7 @@ describe("T-11: cosine distance buckets", () => {
     expect(parsed.matchQuality.medianTopScore).toBeCloseTo(0.15, 5);
   });
 
-  it("human output shows 'no scored events' when all topScore values are null", async () => {
+  it("human output says the hook recorded no distance when all topScore values are null, and points to Reused:", async () => {
     mkdirSync(telemetryDir, { recursive: true });
 
     // Phase-1 passthrough events with null topScore (production reality)
@@ -498,7 +498,12 @@ describe("T-11: cosine distance buckets", () => {
     const logger = new CollectingLogger();
     const code = await stats(["--all"], logger);
     expect(code).toBe(0);
-    expect(logger.logLines.join("\n")).toMatch(/no scored events/i);
+    const out = logger.logLines.join("\n");
+    expect(out).toMatch(/None: the hook records a distance only when it looked the write up/);
+    // #2634 item 12: the tables say what the edit hook found, and never "no reuse" under a reuse.
+    expect(out).toContain("=== The edit hook: what it found at each file write ===");
+    expect(out).toContain("Modules the agent fetched are counted in `Reused:` above.");
+    expect(out).not.toMatch(/no atom-reuse data|Phase-[12]|registry-hit:/);
   });
 });
 
