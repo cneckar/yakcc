@@ -87,4 +87,26 @@ describe("yakcc stale (#1570)", () => {
     expect(now.get("src/b.ts#neg")).toBe(before.get("src/b.ts#neg"));
     await after.close();
   }, 180_000);
+
+  it("leaves out a seed's rows, which were shaved elsewhere (#2634)", async () => {
+    const embeddings = createOfflineEmbeddingProvider();
+    const seeded = join(dir, "seeded.sqlite");
+    const reg = await openRegistry(seeded, { embeddings });
+    await reg.replaceSources?.("bytes@3.1.2", [
+      {
+        pkg: "bytes@3.1.2",
+        file: "index.js",
+        version: "3.1.2",
+        commit: null,
+        sha256: "0".repeat(64),
+        shavedAt: 1,
+        rootPath: "",
+        licence: "MIT",
+      },
+    ]);
+    await reg.close();
+    const out = new CollectingLogger();
+    expect(await stale(["--registry", seeded], out, { embeddings })).toBe(0);
+    expect(out.logLines[0]).toMatch(/^No shaved sources are recorded/);
+  });
 });

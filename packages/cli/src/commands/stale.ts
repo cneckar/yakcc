@@ -90,8 +90,9 @@ export async function stale(
   }
   const found: StalePackage[] = [];
   try {
+    // A seed's rows were shaved elsewhere (`rootPath` "", #2634): only what this machine shaved.
     const sources = ((await registry.listSources?.()) ?? []).filter(
-      (s) => dir === undefined || s.rootPath === dir,
+      (s) => s.rootPath !== "" && (dir === undefined || s.rootPath === dir),
     );
     if (sources.length === 0) {
       logger.log(
