@@ -2423,9 +2423,28 @@ export function liftBack(text: string, stored: readonly StoredFunction[]): void 
   const assigned = assignedNames(file);
   for (const name of initializedAtStart(file)) assigned.delete(name);
   for (const s of stored) {
-    const fn = declaredFunction(file, s.name);
-    if (fn === undefined)
+    const fns = declaredFunctions(file, s.name);
+    if (fns.length === 0)
       throw new LiftBackError(s.name, "is not declared as a function in the text");
+    // Where two modules' loaders each declare the name, one of them is this function.
+    let refusal: LiftBackError | undefined;
+    for (const fn of fns) {
+      try {
+        liftsBack(fn, s, assigned);
+        refusal = undefined;
+        break;
+      } catch (e) {
+        if (!(e instanceof LiftBackError)) throw e;
+        refusal ??= e;
+      }
+    }
+    if (refusal !== undefined) throw refusal;
+  }
+}
+
+/** Checks one declaration against a stored function, as liftBack does; throws LiftBackError. */
+function liftsBack(fn: Node, s: StoredFunction, assigned: ReadonlySet<string>): void {
+  {
     const atom = declarationAtom(fn, s.name, fileCells(fn, assigned));
     if (atom === undefined) throw new LiftBackError(s.name, "is not a function the lift reads");
     const meaning = s.meaning;
@@ -2436,7 +2455,13 @@ export function liftBack(text: string, stored: readonly StoredFunction[]): void 
     const want = graphIdentity(undoNegatedBranches(unlinked(s.graph)).graph);
     const text = withStoredParameters(atom, s.name, s.graph);
     const got = liftedAs(text, undo, `stored ${JSON.stringify(meaning ?? null)}`);
-    if (got?.id === want) continue;
+    if (got?.id === want) return;
+    // A graph stored as lifted, not with its contract's types applied (`yakcc emit-atom`, a
+    // registry from before the shave applied them): the text lifted the same way.
+    if (meaning !== undefined) {
+      const plain = liftedAs(text, (g) => undoNegatedBranches(g), "stored null");
+      if (plain?.id === want) return;
+    }
     if (got === undefined) throw new LiftBackError(s.name, "does not lift");
     throw new LiftBackError(
       s.name,
@@ -2509,6 +2534,136 @@ export function undoDrift(
   const after = notLiftingBack(next, stored);
   if ([...after].some((n) => !failing.has(n))) return { text, undone: [] };
   return { text: next, undone: undone.filter((n) => !after.has(n)) };
+}
+
+/**
+ * The module's statements of a text, apart from its stored functions (#2348, the steward 12-25
+ * 07:40 item 2): the whole text lifted as one atom, each stored function written with no parameters
+ * and an empty body (each is checked on its own against its stored graph, liftBack). Undefined
+ * where it does not lift.
+ */
+function statementsIdentity(text: string, stored: readonly StoredFunction[]): string | undefined {
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("written.ts", text, { overwrite: true });
+  const edits: TextEdit[] = [];
+  for (const s of stored) {
+    // Its parameters with its body: both are checked with the function (`--strict` writes `: any`
+    // on a parameter the lift reads as a primitive, which liftBack reads as the stored graph has it).
+    const fn = declaredFunction(file, s.name);
+    if (fn === undefined) continue;
+    const open = fn.getFirstChildByKind(ts.SyntaxKind.OpenParenToken);
+    if (Node.isFunctionDeclaration(fn) || Node.isFunctionExpression(fn)) {
+      const body = fn.getBody();
+      if (open !== undefined && body !== undefined)
+        edits.push({ pos: open.getStart(), end: body.getEnd(), text: "() {}" });
+    } else if (Node.isArrowFunction(fn))
+      edits.push({ pos: fn.getStart(), end: fn.getEnd(), text: "() => {}" });
+  }
+  try {
+    // Read with its types erased (`--strict`'s annotations and `as any` are types only), by
+    // TypeScript's own transpiler, comments kept: a parameter's primitive mark is one.
+    const erased = ts.transpileModule(edited(text, 0, edits), {
+      compilerOptions: {
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.ESNext,
+        removeComments: false,
+      },
+    }).outputText;
+    return graphIdentity(undoNegatedBranches(liftAtom(flatAtom(erased))).graph);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Checks the module's statements of the text about to be written (statementsIdentity) against the
+ * emitter's text, whose statements are written from the stored ones: the readable rewrites change
+ * no statement's graph. Read as one atom, a module's binding another statement writes is a cell,
+ * so the check is stricter than the shave's statement by statement. Throws LiftBackError.
+ */
+export function statementsLiftBack(
+  text: string,
+  emitted: string,
+  stored: readonly StoredFunction[],
+): void {
+  const want = statementsIdentity(emitted, stored);
+  if (want === undefined)
+    throw new LiftBackError("the module's statements", "do not lift as the emitter wrote them");
+  const got = statementsIdentity(text, stored);
+  if (got === want) return;
+  if (got === undefined) throw new LiftBackError("the module's statements", "do not lift");
+  throw new LiftBackError(
+    "the module's statements",
+    `lift to graph ${got.slice(0, 12)}, not the emitter's ${want.slice(0, 12)}`,
+  );
+}
+
+/**
+ * The readable text, or where its module statements drifted (statementsLiftBack), the emitter's text
+ * with each stored function taken from the readable one: the statements as the emitter wrote them,
+ * the functions as readable as they lift back. The emitter's text where that does not lift back.
+ */
+export function keepStatements(
+  text: string,
+  emitted: string,
+  stored: readonly StoredFunction[],
+): string {
+  // The statements lift back, and no function the emitter's text lifts back to its stored graph
+  // stops doing so (one neither text lifts back is not this check's to decide).
+  const unverified = notLiftingBack(emitted, stored);
+  const passes = (t: string): boolean => {
+    try {
+      statementsLiftBack(t, emitted, stored);
+    } catch (e) {
+      if (!(e instanceof LiftBackError)) throw e;
+      return false;
+    }
+    return [...notLiftingBack(t, stored)].every((n) => unverified.has(n));
+  };
+  if (passes(text)) return text;
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const now = project.createSourceFile("written.ts", text, { overwrite: true });
+  const was = project.createSourceFile("emitted.ts", emitted, { overwrite: true });
+  const edits: TextEdit[] = [];
+  for (const s of stored) {
+    const a = declaredFunction(now, s.name);
+    const b = declaredFunction(was, s.name);
+    if (a !== undefined && b !== undefined)
+      edits.push({ pos: b.getStart(), end: b.getEnd(), text: a.getText() });
+  }
+  let next = edited(emitted, 0, edits);
+  if (!passes(next)) return emitted;
+  // Then each other function the module binds (a statement's, read where it is bound), taken from
+  // the readable text one at a time, where the statements still lift back with it.
+  const storedNames = new Set(stored.map((s) => s.name));
+  for (const name of boundFunctionNames(was)) {
+    if (storedNames.has(name)) continue;
+    const base = project.createSourceFile("next.ts", next, { overwrite: true });
+    const a = declaredFunction(now, name);
+    const b = declaredFunction(base, name);
+    if (a === undefined || b === undefined || a.getText() === b.getText()) continue;
+    const tried = edited(next, 0, [{ pos: b.getStart(), end: b.getEnd(), text: a.getText() }]);
+    if (passes(tried)) next = tried;
+  }
+  return next;
+}
+
+/** The names a file's top-level statements bind to a function, in order. */
+function boundFunctionNames(file: SourceFile): string[] {
+  const out: string[] = [];
+  for (const st of file.getStatements()) {
+    if (Node.isFunctionDeclaration(st)) {
+      const n = st.getName();
+      if (n !== undefined) out.push(n);
+    }
+    if (Node.isVariableStatement(st))
+      for (const d of st.getDeclarations()) {
+        const init = d.getInitializer();
+        if (init !== undefined && (Node.isArrowFunction(init) || Node.isFunctionExpression(init)))
+          out.push(d.getName());
+      }
+  }
+  return out;
 }
 
 /**
@@ -2696,7 +2851,17 @@ function runsOnce(st: Node, file: SourceFile): boolean {
 
 /** The function a file's own statement binds to `name`: a declaration, or a `const`/`let` of one. */
 function declaredFunction(file: SourceFile, name: string): Node | undefined {
-  for (const st of file.getStatements()) {
+  const all = declaredFunctions(file, name);
+  return all.length === 1 ? all[0] : undefined;
+}
+
+/**
+ * Each function the file binds to `name`: its top-level declaration, or where it has none, each
+ * declaration inside a module's loader function (a module not written flat), as two modules may
+ * each declare the name.
+ */
+function declaredFunctions(file: SourceFile, name: string): Node[] {
+  const bound = (st: Node): Node | undefined => {
     if (Node.isFunctionDeclaration(st) && st.getName() === name) return st;
     if (Node.isVariableStatement(st))
       for (const d of st.getDeclarations()) {
@@ -2708,6 +2873,15 @@ function declaredFunction(file: SourceFile, name: string): Node | undefined {
         )
           return init;
       }
+    return undefined;
+  };
+  for (const st of file.getStatements()) {
+    const fn = bound(st);
+    if (fn !== undefined) return [fn];
   }
-  return undefined;
+  return file
+    .getDescendants()
+    .filter((n) => Node.isFunctionDeclaration(n) || Node.isVariableStatement(n))
+    .map(bound)
+    .filter((n): n is Node => n !== undefined);
 }

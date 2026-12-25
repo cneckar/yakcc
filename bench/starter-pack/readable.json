@@ -26,10 +26,10 @@
   "dollarParams": 5,
   "params": 573,
   "filesOverDollarLocalShare": 61,
-  "dollarLocals": 1650,
-  "locals": 2723,
-  "emptyBlocks": 1,
-  "zeroAsAny": 25,
+  "dollarLocals": 3005,
+  "locals": 4108,
+  "emptyBlocks": 22,
+  "zeroAsAny": 36,
   "parenLiterals": 0,
   "regexpCalls": 0,
   "elseIf": 0,
@@ -38,15 +38,15 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 7759,
+  "lines": 9047,
   "sourceLines": 9108,
   "sizeMedian": 1.43,
   "worst": [
    {
     "root": "magic-bytes.js/dist/index.js#filetypename",
-    "lines": 1181,
+    "lines": 2002,
     "sourceLines": 226,
-    "ratio": 5.23
+    "ratio": 8.86
    },
    {
     "root": "@sizucen/slugify/dist/slugify.js#slugify",
@@ -65,6 +65,12 @@
     "lines": 113,
     "sourceLines": 27,
     "ratio": 4.19
+   },
+   {
+    "root": "glob-to-regex.js/lib/index.js#expandBraces",
+    "lines": 1675,
+    "sourceLines": 423,
+    "ratio": 3.96
    },
    {
     "root": "ip-address/dist/v6/regular-expressions.js#padGroup",
@@ -95,12 +101,6 @@
     "lines": 57,
     "sourceLines": 19,
     "ratio": 3
-   },
-   {
-    "root": "@tkh44/bytes/dist/index.js#parse",
-    "lines": 52,
-    "sourceLines": 18,
-    "ratio": 2.89
    }
   ],
   "bars": {
@@ -1144,10 +1144,10 @@
    "surface": "not a function",
    "params": 46,
    "dollarParams": 0,
-   "locals": 198,
-   "dollarLocals": 111,
-   "emptyBlocks": 0,
-   "zeroAsAny": 0,
+   "locals": 1192,
+   "dollarLocals": 1088,
+   "emptyBlocks": 8,
+   "zeroAsAny": 10,
    "parenLiterals": 0,
    "regexpCalls": 0,
    "elseIf": 0,
@@ -1155,7 +1155,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 1181,
+   "lines": 2002,
    "sourceLines": 226
   },
   {
@@ -1752,10 +1752,10 @@
    "surface": "other types",
    "params": 46,
    "dollarParams": 0,
-   "locals": 491,
-   "dollarLocals": 358,
-   "emptyBlocks": 0,
-   "zeroAsAny": 1,
+   "locals": 882,
+   "dollarLocals": 736,
+   "emptyBlocks": 13,
+   "zeroAsAny": 2,
    "parenLiterals": 0,
    "regexpCalls": 0,
    "elseIf": 0,
@@ -1763,7 +1763,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1208,
+   "lines": 1675,
    "sourceLines": 423
   },
   {

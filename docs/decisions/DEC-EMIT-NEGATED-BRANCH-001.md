@@ -57,7 +57,9 @@ measured that on 12-23, so the emitter may not write it and call the result the 
    written file back and compares it with its stored graph, N undone on both sides (`liftBack`,
    [EMISSION.md](../EMISSION.md)). The check found six pinned roots whose files did not lift back
    (12-25), from a `for` rewrite and a function moved to its use, neither checked against a lift,
-   and from the emitter's `try`; each now lifts back.
+   and from the emitter's `try`; each now lifts back. The module's statements are lifted back as one
+   text, each stored function written with no parameters and an empty body, and compared with the emitter's text read the same way,
+   N undone on both sides (`statementsLiftBack`); a mismatch of either is not yet a refused emit.
 
 ## Tests
 

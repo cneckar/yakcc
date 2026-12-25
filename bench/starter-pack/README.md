@@ -1235,10 +1235,31 @@ compared with the graph the registry holds (`liftBack`, [EMISSION.md](../../docs
   again. `--strict` declares a name written through by index `any`, where it had cast it at the
   write.
 - **What is shown now:** every function of the 93 lifts back, under `--strict` too.
-- **Not yet shown to lift back:** the module statements of the 75 roots that write any (698 in
-  all).
-- **The refusal:** a mismatch is not yet a refused emit. It becomes one once the statements are
-  checked and the count over the pinned roots is 0.
+- **The module's statements (then).** The file, with each stored function written with no parameters and an empty body, is lifted as
+  one text and compared with the emitter's text read the same way (`statementsLiftBack`). Two of the
+  93 drifted:
+  - `glob-to-regex.js/lib/index.js#expandBraces`: a read moved past a call in `altsSource`, a
+    function a statement binds;
+  - `magic-bytes.js/dist/index.js#filetypename`: a read moved past a call in a function nested in
+    a statement.
+
+  Where the statements drift, they are written as the emitter wrote them, and each function the
+  module binds is taken from the readable text where the check still passes (`keepStatements`).
+  `expandBraces` keeps the rest of its functions readable (1,675 lines against 1,208);
+  `filetypename` is written as the emitter wrote it (2,002 lines against 1,181). **A readability
+  miss:** over the 93, `$` locals go from 1,650 to 3,005 of all locals, empty blocks from 1 to 22
+  and `(0 as any)` from 25 to 36, all from these two files (readable.json). The check reads a
+  module's `let` as a cell where the shave reads it as a constant, so some of the two drifts may be
+  that strictness rather than a changed meaning; that is not yet shown either way. Their locks are
+  re-recorded, and both pass admission again (`filetypename` exercised 71, `expandBraces` 197, each
+  agreeing with its published function). No other root's bytes moved.
+- **The refusal: not yet.** Wired into `yakcc emit`, the check refused 0 of the 93 pinned roots
+  (with `--strict` and without) but 21 of the gate's emits, each of a shape it does not yet lift as
+  the shave stored it (an ES entry, an IIFE module, a specialized atom). It becomes a refused emit
+  once those lift back too.
+- **What the statements check does not show:** the emitter's own writing of a module's statements
+  from the stored ones (the CommonJS form, `exports` written as bindings) is checked part by part
+  only where R is taken. The check compares the readable text with the emitter's.
 
 **Early returns and a function that names itself (#2348, the steward's 06:45 rulings).** Two
 changes to the emitter, each lifting to the same graph:
