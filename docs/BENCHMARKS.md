@@ -110,6 +110,25 @@ On the ID checks, what a session fetched was validator's per-country function (`
 
 Every B16 and B18 report carries this split from now on. Both paired scorers print it as `passByFetch`: `bench/B16-frontier-parity/harness/paired.mjs` and `bench/B18-claude-code-session/harness/paired-2347.mjs`.
 
+### Seen: examples that cannot tell the difference let the wrong module through
+
+From the first-ten-minutes rerun on main d2fa34d7 (12-25, #2634 item 9). The transcript, with machine paths replaced, is `bench/first-ten-minutes/crc32-session.jsonl`. It is the guide's request 3 as the guide then worded it: *"Add a function `crc32(text)` that returns the CRC-32 checksum of a string's UTF-8 bytes as an unsigned number."*
+
+1. The agent began to write without looking. The edit hook held the write once.
+2. The agent called `yakcc_lookup` with need "the CRC-32 checksum … of a string's UTF-8 bytes" and three examples, all ASCII: `"123456789"` → 3421780262, `""` → 0, `"hello"` → 907060870.
+3. The lookup answered `Decision — reuse @allex/crc32@1.0.4/lib/crc32.js#crc32: the only candidate that reproduces every example`. The agent fetched it.
+4. The agent read what was written and said: *"The bundled `crc32` is not UTF-8 correct. Its string path uses `charCodeAt`, which takes UTF-16 code units, so any character above U+00FF gets wrong bytes. The lookup only tested ASCII examples, so it missed that."*
+5. It removed the module, wrote its own with `TextEncoder`, and checked it against Python's `zlib.crc32` on accented, CJK and emoji text.
+
+Checked by hand: the module and zlib agree on `"123456789"` (3421780262). On `"héllo"` the module gives 2443161349 and zlib 2654700086; on `"日本語"` the module gives 4294967040 and zlib 2819314405.
+
+**What it shows:** the atom is faithful to its package, which hashes UTF-16 code units, so the pack was not wrong. The lookup checked behaviour only on the examples it was given. Those could not tell the two encodings apart, and the answer said "reuse" without saying how little it had checked. The agent's own reading was the last line, and it held. A decision by running is only as good as the examples' reach into the need.
+
+**What changed because of it:**
+- `stats` no longer counts a fetch the session then removed. It names it after "Fetched, then removed:" (item 10, cneckar/yakcc#2651).
+- The guide's request 3 is being replaced by one whose module is right for the words, and the guide will say "reuses" only for a request that reuses in at least 9 of 10 runs (item 9).
+- The lookup will say when its examples were ASCII only, and ask for a non-ASCII one when the need names an encoding (item 9, in development on B18 and B16).
+
 ### Stated, not engineered: what yakcc costs where there is nothing to reuse
 
 Steward ruling 12-25 11:40 (#2347, #1667). For this release, the cost on work with nothing to reuse is stated, and no mechanism reduces it:
