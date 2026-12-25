@@ -1263,13 +1263,29 @@ compared with the graph the registry holds (`liftBack`, [EMISSION.md](../../docs
   of the 93 falls back to the emitter's text. Over the 93, `$` locals are 1,650 of 2,723 locals
   again, empty blocks 1 and `(0 as any)` 25 (readable.json). Their locks are re-recorded, and both
   pass admission again (`filetypename` exercised 71, `expandBraces` 197). No other root's bytes moved.
-- **The refusal: not yet.** Wired into `yakcc emit`, the check refused 0 of the 93 pinned roots
-  (with `--strict` and without) but 21 of the gate's emits, each of a shape it does not yet lift as
-  the shave stored it (an ES entry, an IIFE module, a specialized atom). It becomes a refused emit
-  once those lift back too.
+- **The refusal (12-25, the steward's 07:40 order, step 3).** A mismatch is now a refused emit, so
+  admission, `build-seed.mjs --check-locks` and the gate's `starter-pack-emit` all run it. Wired in
+  first, it refused 0 of the 93 pinned roots but 21 of the gate's emits; each was the check reading
+  the emitter's text otherwise than the shave stored the function, and each now lifts back:
+  - a module's binding read through the module's object (`__yk_run_M().b["self"]`): read as the
+    name, free, as the shave read the module's `var self`, not as the platform's `self`;
+  - a `require` binding (`M.exports`) and an ES module's import: read as the name the stored graph
+    or the closure's record links to that module;
+  - a module `let` the function counts up, which the file also writes at load: read alone, through a
+    `binding`, as the shave did, not as a cell of the file;
+  - a specialized atom: an operation ordered after the literal its decided condition became, read as
+    ordered after nothing;
+  - a `try` completing through an `if`'s join, or in a method: written with its returns;
+  - the dispatch flag written `1 === r[0]`.
+
+  Now it refuses 0 of the 93 (with `--strict` and without) and 0 of the gate's emits. No pinned
+  root's bytes moved.
 - **What the statements check does not show:** the emitter's own writing of a module's statements
   from the stored ones (the CommonJS form, `exports` written as bindings) is checked part by part
-  only where R is taken. The check compares the readable text with the emitter's.
+  only where R is taken: 68 of the 93. 14 have no module (only stored functions, each lifted back);
+  for the other 11 (R refused: a function reads a module's names from outside it, 6; an ES module,
+  3; a key bound other than from a name, 2) it is not. The check compares the readable text with the
+  emitter's.
 
 **Early returns and a function that names itself (#2348, the steward's 06:45 rulings).** Two
 changes to the emitter, each lifting to the same graph:

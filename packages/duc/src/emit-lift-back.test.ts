@@ -65,13 +65,15 @@ describe("the emitted text lifted back to the stored graph (#2348, the steward 1
     expect(() =>
       liftBack("let TABLE;\nTABLE = ['0', '1'];\nfunction hex(i) { return TABLE[i]; }", [table]),
     ).not.toThrow();
-    // Assigned by a function of the file, it is a cell: no longer what the shave read.
-    expect(() =>
-      liftBack(
-        "let TABLE = [];\nfunction hex(i) { return TABLE[i]; }\nfunction reset() { TABLE = []; }",
-        [table],
-      ),
-    ).toThrow(LiftBackError);
+    // Assigned by another function of the file too: the shave lifted `hex` alone, its `TABLE` free
+    // (Babel's `_typeof` reassigns itself, and `merge` reads it so), and so is the text read.
+    const reset =
+      "let TABLE = [];\nfunction hex(i) { return TABLE[i]; }\nfunction reset() { TABLE = []; }";
+    expect(() => liftBack(reset, [table])).not.toThrow();
+    // A read of it the text changed is still another graph.
+    expect(() => liftBack(reset.replace("TABLE[i]", "TABLE[i + 1]"), [table])).toThrow(
+      LiftBackError,
+    );
   });
 });
 
@@ -250,5 +252,143 @@ describe("liftBack finds a function a module's loader declares (#2348)", () => {
     const s = stored("twice", "function twice(x) { const y = x + x; return y; }");
     const text = `function load() {\n${emitTypeScript(s.graph, undefined, { name: "twice" })}\n  return twice;\n}\n`;
     expect(() => liftBack(text, [s])).not.toThrow();
+  });
+});
+
+describe("liftBack reads the emitter's links as the stored graph's names (#2348)", () => {
+  /** A stored function whose free names are linked, as the shave links a module's names. */
+  const linked = (
+    name: string,
+    source: string,
+    specs: Record<string, string>,
+    reads?: Record<string, string>,
+  ): StoredFunction => {
+    const g = liftAtom(source);
+    const link = (h: typeof g): typeof g => ({
+      ...h,
+      nodes: h.nodes.map((n) => {
+        const symbol = n.diamond?.symbol;
+        const spec = symbol === undefined ? undefined : specs[symbol];
+        let m = n;
+        if (spec !== undefined && n.diamond !== undefined)
+          m = { ...m, diamond: { ...n.diamond, reason: "free-identifier", symbol, spec } };
+        return n.closure === undefined ? m : { ...m, closure: link(n.closure) };
+      }),
+    });
+    return { name, graph: link(g), ...(reads !== undefined ? { reads } : {}) };
+  };
+  const mod = "abcdef123456".padEnd(64, "0");
+
+  it("reads a module's binding through its loader as the name, free as the shave read it", () => {
+    // Lifted alone, `self` is the platform's; the shave read the module's `var self` free.
+    const s = linked("tag", "function tag(x) { return self.prefix + x; }", { self: mod });
+    const text =
+      'function tag(x) {\n  return (__yk_run_module_abcdef123456().b["self"]).prefix + x;\n}';
+    expect(() => liftBack(text, [s])).not.toThrow();
+    const other = text.replace('b["self"]', 'b["other"]');
+    expect(() => liftBack(other, [s])).toThrow(LiftBackError);
+  });
+
+  it("reads a module's object, which a require binding reads, as the one name linked to it", () => {
+    const s = linked("f", "function f(x) { return sq(x) * 2; }", { sq: mod });
+    const text = "function f(x) {\n  return (__yk_run_module_abcdef123456().exports)(x) * 2;\n}";
+    expect(() => liftBack(text, [s])).not.toThrow();
+    expect(() => liftBack(text.replace("abcdef123456", "fedcba654321"), [s])).toThrow(
+      LiftBackError,
+    );
+  });
+
+  it("reads an import the closure records by the name it records", () => {
+    const s = linked(
+      "task",
+      "function task(x) { return pool.take(x); }",
+      { pool: "d4156694".padEnd(64, "0") },
+      { "module_0654907fe103.exports": "pool" },
+    );
+    const text =
+      "function task(x) {\n  return (__yk_run_module_0654907fe103().exports).take(x);\n}";
+    expect(() => liftBack(text, [s])).not.toThrow();
+  });
+
+  it("reads a module binding the function assigns as the shave did, not as a cell of the file", () => {
+    const s = stored("scale", "function scale(x) { calls++; return x * 3; }");
+    const text = "let calls;\nfunction scale(x) {\n  calls++;\n  return x * 3;\n}\ncalls = 0;\n";
+    expect(() => liftBack(text, [s])).not.toThrow();
+  });
+});
+
+describe("a try's completion written through an if's join (#2348)", () => {
+  it("writes each arm's completion as its return, in a method too", () => {
+    const text = [
+      "const C = class extends B {",
+      "  m(k) {",
+      "    let r$;",
+      "    try {",
+      "      let x$ = undefined;",
+      "      if (k > 5) {",
+      '        throw (new Error("big"));',
+      "      } else {",
+      "        x$ = [1, 0];",
+      "      }",
+      "      r$ = x$;",
+      "    } catch (e) {",
+      "      r$ = [1, super.m(k)];",
+      "    }",
+      "    const r = r$;",
+      "    let s$ = undefined;",
+      "    if (r[0] === 1) {",
+      "      s$ = r[1];",
+      "    }",
+      "    return s$;",
+      "  }",
+      "};",
+    ].join("\n");
+    const out = tryReturnsWritten(text);
+    expect(out).toContain("      } else {\n        return 0;\n      }");
+    expect(out).toContain("      return super.m(k);");
+    expect(out).not.toContain("x$");
+    expect(out).not.toContain("s$");
+  });
+
+  it("leaves an arm that neither completes nor throws as it is", () => {
+    const text =
+      "function f(k) {\n  let r$;\n  try {\n    let x$ = undefined;\n    if (k > 5) {\n      g();\n    } else {\n      x$ = [1, 0];\n    }\n    r$ = x$;\n  } catch (e) {\n    r$ = [1, 2];\n  }\n  const r = r$;\n  let s$ = undefined;\n  if (r[0] === 1) {\n    s$ = r[1];\n  }\n  return s$;\n}";
+    expect(tryReturnsWritten(text)).toBe(text);
+  });
+
+  it("reads the dispatch's flag either way round", () => {
+    const text =
+      "function f(k) {\n  let r$;\n  try {\n    r$ = [1, g(k)];\n  } catch (e) {\n    r$ = [1, 0];\n  }\n  const r = r$;\n  let s$ = undefined;\n  if (1 === r[0]) {\n    s$ = r[1];\n  }\n  return s$;\n}";
+    expect(tryReturnsWritten(text)).toContain("return g(k);");
+  });
+});
+
+describe("liftBack reads an operation ordered after a literal as ordered after nothing (#2348)", () => {
+  it("passes a specialized graph whose decided condition was the token", () => {
+    // `yakcc specialize` decides `if (options.no_symbols)` and leaves the regexp ordered after
+    // the literal `true` it became; the text lifts it first, ordered after nothing.
+    const source = "function f(s) { return /^a$/.test(s); }";
+    const g = liftAtom(source);
+    const made = g.nodes.find((n) => n.label === "NewExpression");
+    expect(made?.order).toBeUndefined();
+    const graph = {
+      ...g,
+      values: [...g.values, "vtrue"],
+      nodes: [
+        ...g.nodes.map((n) =>
+          n === made ? { ...n, inputs: [...n.inputs, "vtrue"], order: 1 as const } : n,
+        ),
+        {
+          id: "ntrue",
+          inputs: [],
+          outputs: ["vtrue"],
+          kind: "literal-source" as const,
+          label: "true",
+        },
+      ],
+    } as typeof g;
+    const s: StoredFunction = { name: "f", graph };
+    expect(() => liftBack(source, [s])).not.toThrow();
+    expect(() => liftBack(source.replace("^a$", "^b$"), [s])).toThrow(LiftBackError);
   });
 });

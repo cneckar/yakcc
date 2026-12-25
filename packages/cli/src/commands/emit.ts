@@ -39,6 +39,8 @@ import {
   emitClosure,
   inlineSingleUse,
   keepStatements,
+  liftBack,
+  statementsLiftBack,
   storedFunctions,
   strictTypeScript,
   tryReturns,
@@ -176,6 +178,8 @@ export async function emit(
           if (!(e instanceof StrictTypeScriptError)) throw e;
           final = strictTypeScript(raw, path);
         }
+      liftBack(final, stored);
+      statementsLiftBack(final, raw, stored);
       return final;
     };
     const checked =

@@ -423,9 +423,25 @@ SQLite.
   to the emitter's graph; one of them (`expandInto`) differs alone only by the `if (!c)` the
   emitter writes, which N undoes. That is about 130 ms more an emit, and about 2 s more on those two (2,000-line files read statement by statement). The
   emitter's own writing of a module's statements (the CommonJS form, `exports` written as bindings) is
-  shown part by part only where R is taken. A mismatch is not yet a refused emit: wired as one, it refused 21 of the gate's emits, each of a shape the
-  check does not yet lift as the shave stored it (an ES entry, an IIFE module, a specialized atom);
-  it becomes a refusal once those lift back, the 93 pinned roots and the gate's emits at 0. A module of one function that imports is
+  shown part by part only where R is taken (68 of the 93 pinned roots; 14 have no module, so their
+  files hold only stored functions, each lifted back; for the other 11 the emitter's statements are
+  not checked against the stored parts). A mismatch is a refused emit, naming the function or the
+  statement, and nothing is written; admission, `build-seed.mjs --check-locks` and the gate's
+  `starter-pack-emit` emit through `yakcc emit`, so each runs the check. The function is read as the
+  shave stored it, the emitter's links read back as the names they link: a name it imports, read
+  free on both sides; a module's binding the emitter reads through the module's object
+  (`__yk_run_M().b["self"]`) as that name, free, as the shave read the module's `var self` and not
+  as the platform's; the module's object read whole (`M.exports`, what a `require` binding reads)
+  as the one name the stored graph links to that module, or the name the closure's record gives it
+  (an ES module's import, an atom's `reads`). It is read first with the names the file assigns as
+  cells, then alone: a name it assigns is a `binding`, as the shave lifted it, and a name only other
+  code assigns is free (Babel's `_typeof`, which reassigns itself), whose reads the stored graph
+  does not order against calls, as the readable rewrites' own checks do. An operation ordered after
+  a literal is read as ordered after nothing, on both sides (a specialized graph keeps the `true`
+  its decided condition became as the token). A `try` whose block completes through an `if`'s
+  join (`if (c) throw …; return v;`), and one in a method, arrow or getter, is written with its
+  returns. Wired so, it refused 0 of the 93 pinned roots and 0 of the gate's emits (it had refused
+  21: an ES entry, an IIFE module, a specialized atom, a module's `self`, a `require` binding). A module of one function that imports is
   still a hole. zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
   (10 modules), exports the same 109 names as Node's import of it and gives the same results on
   parses, issues, unions, coercion and its `z` namespace; emitted natively, its object initializes
