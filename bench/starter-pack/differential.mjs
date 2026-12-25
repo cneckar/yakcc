@@ -20,6 +20,9 @@
 // documentation comments, and mutations of them
 // (a character inserted, removed or replaced, a prefix, a number moved), mixed with typed ones.
 // Nothing is written for the pack. Both runs must agree; the count is the run's that decides.
+// Once the property has passed, a further run draws each parameter from the string and number
+// literals the closure compares it (or a field of it) with, or switches on (`literalSeeds`; the
+// steward's rulings of 06:45 and 07:40 UTC 12-25 on #1667): the two must agree on every call.
 //
 // Usage (Node with type stripping, as the emitted file is TypeScript):
 //   node differential.mjs <module file> <name> <closure.ts> [<declared parameters as JSON>]
@@ -130,6 +133,241 @@ const stringArbitrary = () =>
         { weight: 1, arbitrary: fc.string({ maxLength: 24 }) },
         { weight: 3, arbitrary: fc.oneof(...PATTERNS) },
       );
+
+/**
+ * The literals the function compares its input with (the steward's rulings of 06:45 and 07:40 UTC
+ * 12-25 on #1667: a random string is never one of a function's own case labels, so `serialize`'s
+ * `sameSite: "none"` was never drawn). Each string or number literal the closure compares a value
+ * against (`===`, `!==`, `==`, `!=`, `<`, `<=`, `>`, `>=`) or switches on (`case "none":`) is
+ * traced back to the root's parameter, or the field of a parameter, it is compared with, through
+ * the root's own `const`/`let` bindings, a conditional's arms, and `.toLowerCase()`-like calls. A
+ * `typeof` test's string is a type's name, not a value, and is not one. A literal that traces to no
+ * parameter (compared in a helper on its own parameters) is kept loose, for every parameter that
+ * may take one of its kind. A number is seeded with its neighbours, so a bound is drawn on both
+ * sides. Evidence from the function's own source, as the patterns are; nothing is written for the
+ * pack.
+ */
+function literalSeeds() {
+  const text = readFileSync(closure, "utf8");
+  const sf = ts.createSourceFile("closure.ts", text, ts.ScriptTarget.Latest, true);
+  const exported = (n) =>
+    (ts.getCombinedModifierFlags(n) & ts.ModifierFlags.Export) !== 0 ||
+    (ts.isVariableDeclaration(n) &&
+      (ts.getCombinedModifierFlags(n.parent.parent) & ts.ModifierFlags.Export) !== 0);
+  // The root: the exported function of its name, else the file's one exported function.
+  const fns = [];
+  const findFns = (n) => {
+    if (ts.isFunctionDeclaration(n) && n.name !== undefined)
+      fns.push([n.name.text, n, exported(n)]);
+    if (
+      ts.isVariableDeclaration(n) &&
+      ts.isIdentifier(n.name) &&
+      n.initializer !== undefined &&
+      (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))
+    )
+      fns.push([n.name.text, n.initializer, exported(n)]);
+    ts.forEachChild(n, findFns);
+  };
+  findFns(sf);
+  const ex = fns.filter(([, , e]) => e);
+  const root = (ex.find(([n]) => n === name) ?? (ex.length === 1 ? ex[0] : undefined))?.[1];
+  const params = new Map();
+  const destructured = new Map();
+  root?.parameters.forEach((p, i) => {
+    if (ts.isIdentifier(p.name)) params.set(p.name.text, i);
+    else if (ts.isObjectBindingPattern(p.name))
+      for (const e of p.name.elements)
+        if (ts.isIdentifier(e.name))
+          destructured.set(e.name.text, {
+            param: i,
+            field: e.propertyName !== undefined ? e.propertyName.getText(sf) : e.name.text,
+          });
+  });
+  // The bindings each name is given in the root: its initializer and the values assigned to it.
+  const given = new Map();
+  const collect = (n) => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer !== undefined)
+      given.set(n.name.text, [...(given.get(n.name.text) ?? []), n.initializer]);
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(n.left)
+    )
+      given.set(n.left.text, [...(given.get(n.left.text) ?? []), n.right]);
+    ts.forEachChild(n, collect);
+  };
+  if (root !== undefined) collect(root);
+  const VALUE_CALLS = new Set([
+    "toLowerCase",
+    "toUpperCase",
+    "toLocaleLowerCase",
+    "toLocaleUpperCase",
+    "trim",
+    "trimStart",
+    "trimEnd",
+    "toString",
+    "valueOf",
+    "normalize",
+  ]);
+  /** The parameters (and fields) an expression's value comes from. */
+  const trace = (given0, depth = 0, seen = new Set()) => {
+    if (depth > 8) return [];
+    let e = given0;
+    while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e))
+      e = e.expression;
+    if (ts.isIdentifier(e)) {
+      if (params.has(e.text)) return [{ param: params.get(e.text) }];
+      if (destructured.has(e.text)) return [destructured.get(e.text)];
+      if (seen.has(e.text)) return [];
+      seen.add(e.text);
+      return (given.get(e.text) ?? []).flatMap((v) => trace(v, depth + 1, seen));
+    }
+    if (ts.isConditionalExpression(e))
+      return [...trace(e.whenTrue, depth + 1, seen), ...trace(e.whenFalse, depth + 1, seen)];
+    if (
+      ts.isBinaryExpression(e) &&
+      [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(
+        e.operatorToken.kind,
+      )
+    )
+      return [...trace(e.left, depth + 1, seen), ...trace(e.right, depth + 1, seen)];
+    if (
+      ts.isCallExpression(e) &&
+      ts.isPropertyAccessExpression(e.expression) &&
+      VALUE_CALLS.has(e.expression.name.text)
+    )
+      return trace(e.expression.expression, depth + 1, seen);
+    if (
+      ts.isCallExpression(e) &&
+      ts.isIdentifier(e.expression) &&
+      ["String", "Number"].includes(e.expression.text) &&
+      e.arguments.length === 1
+    )
+      return trace(e.arguments[0], depth + 1, seen);
+    const field = ts.isPropertyAccessExpression(e)
+      ? e.name.text
+      : ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression)
+        ? e.argumentExpression.text
+        : undefined;
+    if (field !== undefined && field !== "length")
+      return trace(e.expression, depth + 1, seen)
+        .filter((t) => t.field === undefined)
+        .map((t) => ({ param: t.param, field }));
+    return [];
+  };
+  const constantOf = (given0) => {
+    let e = given0;
+    while (ts.isParenthesizedExpression(e)) e = e.expression;
+    if (ts.isStringLiteralLike(e)) return e.text;
+    if (ts.isNumericLiteral(e)) return Number(e.text);
+    if (
+      ts.isPrefixUnaryExpression(e) &&
+      e.operator === ts.SyntaxKind.MinusToken &&
+      ts.isNumericLiteral(e.operand)
+    )
+      return -Number(e.operand.text);
+    return undefined;
+  };
+  const isTypeof = (given0) => {
+    let e = given0;
+    while (ts.isParenthesizedExpression(e)) e = e.expression;
+    return ts.isTypeOfExpression(e);
+  };
+  const COMPARE = new Set([
+    ts.SyntaxKind.EqualsEqualsEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsEqualsToken,
+    ts.SyntaxKind.EqualsEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsToken,
+    ts.SyntaxKind.LessThanToken,
+    ts.SyntaxKind.LessThanEqualsToken,
+    ts.SyntaxKind.GreaterThanToken,
+    ts.SyntaxKind.GreaterThanEqualsToken,
+  ]);
+  const byParam = new Map();
+  const loose = new Set();
+  const add = (value, against) => {
+    const values = typeof value === "number" ? [value, value - 1, value + 1] : [value];
+    const targets = against === undefined || isTypeof(against) ? undefined : trace(against);
+    if (against !== undefined && isTypeof(against)) return;
+    if (targets === undefined || targets.length === 0) {
+      for (const v of values) loose.add(v);
+      return;
+    }
+    for (const t of targets) {
+      const at = byParam.get(t.param) ?? { values: new Set(), fields: new Map() };
+      byParam.set(t.param, at);
+      const into =
+        t.field === undefined
+          ? at.values
+          : (at.fields.get(t.field) ?? at.fields.set(t.field, new Set()).get(t.field));
+      for (const v of values) into.add(v);
+    }
+  };
+  const visit = (n) => {
+    if (ts.isBinaryExpression(n) && COMPARE.has(n.operatorToken.kind)) {
+      const l = constantOf(n.left);
+      const r = constantOf(n.right);
+      if (l !== undefined && r === undefined) add(l, n.right);
+      else if (r !== undefined && l === undefined) add(r, n.left);
+    }
+    if (ts.isSwitchStatement(n))
+      for (const c of n.caseBlock.clauses)
+        if (ts.isCaseClause(c)) {
+          const v = constantOf(c.expression);
+          if (v !== undefined) add(v, n.expression);
+        }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return { byParam, loose: [...loose] };
+}
+const LITERALS = literalSeeds();
+/** How many literals the closure compares with: traced to a parameter or field, and loose. */
+const literalCount = () =>
+  [...LITERALS.byParam.values()].reduce(
+    (n, at) => n + at.values.size + [...at.fields.values()].reduce((m, f) => m + f.size, 0),
+    0,
+  ) + LITERALS.loose.length;
+/** Whether a parameter of type `t` may be given a value of `v`'s kind. */
+const takes = (t, v) => {
+  const ts_ = String(t);
+  if (/^(unknown|any)$/.test(ts_)) return true;
+  return typeof v === "string"
+    ? /\bstring\b|^".*"$|^'.*'$/.test(ts_) || ts_.split("|").some((u) => /^\s*["']/.test(u))
+    : /\b(number|integer|int|float|double)\b/.test(ts_);
+};
+/**
+ * A parameter's arbitrary with the literals it is compared with mixed in, two times in three: the
+ * value itself, and a record of the fields it is compared on (merged into what its type draws, when
+ * that is an object). The arbitrary of a parameter compared with nothing is its own.
+ */
+function seededParameter(p, i) {
+  const base = parameter(p);
+  if (p.rest) return base;
+  const at = LITERALS.byParam.get(i);
+  const values = [
+    ...(at?.values ?? []),
+    ...LITERALS.loose.filter((v) => takes(p.type, v) && !(at?.values.has(v) ?? false)),
+  ].filter((v) => takes(p.type, v) || at?.values.has(v));
+  const fields = at === undefined ? [] : [...at.fields];
+  const seeds = [];
+  if (values.length > 0) seeds.push(fc.constantFrom(...values));
+  if (fields.length > 0) {
+    const record = fc.record(
+      Object.fromEntries(fields.map(([f, vs]) => [f, fc.constantFrom(...vs)])),
+      { requiredKeys: [] },
+    );
+    seeds.push(
+      fc
+        .tuple(arbitrary(p.type), record)
+        .map(([b, r]) =>
+          typeof b === "object" && b !== null && !Array.isArray(b) ? { ...b, ...r } : r,
+        ),
+    );
+  }
+  if (seeds.length === 0) return base;
+  return fc.oneof({ weight: 1, arbitrary: base }, { weight: 2, arbitrary: fc.oneof(...seeds) });
+}
 
 /** The type of each parameter of the root, as its contract gives them. */
 function parameterTypes() {
@@ -776,6 +1014,12 @@ const outcome = async (f, args, rest, then, settle = false) => {
 
 /** The weaker check: the typed property against the root's own source, when it runs. */
 let sourceCheck = async () => "not run";
+/**
+ * The run on the closure's own literals (`literalSeeds`), after the property has passed: the two
+ * must agree on every call. It decides no exercise count (the typed and seeded runs do); it finds
+ * the inputs a random draw never makes.
+ */
+let literalRun = async () => undefined;
 const decided = await (async () => {
   let a;
   try {
@@ -878,6 +1122,29 @@ const decided = await (async () => {
     }
     if (typeof own !== "function") return "not a function";
     return (await property(typedArgs, own)).failed ? "differs" : "agrees";
+  };
+  literalRun = async () => {
+    if (literalCount() === 0) return { literals: 0 };
+    const literalArgs =
+      overloads === undefined
+        ? keyed(fc.tuple(...params.map(seededParameter)), params)
+        : fc.oneof(
+            ...overloads.map((o) =>
+              fc
+                .tuple(...o.map(seededParameter))
+                .map((xs) => [
+                  ...xs,
+                  ...Array(Math.max(0, params.length - xs.length)).fill(undefined),
+                ]),
+            ),
+          );
+    const run = await property(literalArgs, a, undefined, overloads !== undefined);
+    return {
+      literals: literalCount(),
+      failed: run.failed,
+      counterexample: run.counterexample,
+      exercised: run.exercised,
+    };
   };
   // An overloaded declaration (the steward's ruling of 20:40 UTC 12-23 on #1667): the property
   // runs on each overload's own calls; each call's value is of that overload's declared return
@@ -1026,9 +1293,26 @@ async function overloaded(overloads, property, params) {
   };
 }
 
+// The closure's own literals, once the property has passed (the steward, 12-25 06:45 ruling 3).
+const literalResult = decided.ok === true ? await literalRun() : undefined;
+const literalOutcome =
+  literalResult === undefined
+    ? {}
+    : literalResult.failed
+      ? {
+          ok: false,
+          why: "computes otherwise (on the literals the function compares with)",
+          counterexample: JSON.stringify(literalResult.counterexample).slice(0, 300),
+          literals: literalResult.literals,
+        }
+      : {
+          literals: literalResult.literals,
+          ...(literalResult.literals > 0 ? { literalExercised: literalResult.exercised } : {}),
+        };
 const logged = LOG?.length;
 const result = {
   ...decided,
+  ...literalOutcome,
   reference: "published",
   ...(decided.loadable === false ? {} : { sourceCheck: await sourceCheck() }),
 };
