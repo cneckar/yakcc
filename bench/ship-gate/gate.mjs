@@ -69,6 +69,16 @@ const home = join(scratch, "home");
 const project = join(scratch, "project");
 mkdirSync(home, { recursive: true });
 mkdirSync(project, { recursive: true });
+// Another project on this machine that uses yakcc, as a developer's machine has: `uninstall --purge`
+// removes ~/.yakcc and ~/.cache/yakcc only with the last project (the steward, #1667 12-25 15:40),
+// so the steps that purge a project in this shared home (uninstall-clean, docs-commands) leave the
+// model and the seed the later steps read. init-clean-home checks the last project's purge in a
+// home of its own.
+const otherProject = join(scratch, "another-project");
+mkdirSync(otherProject, { recursive: true });
+writeFileSync(join(otherProject, ".yakccrc.json"), '{"version":1}\n');
+mkdirSync(join(home, ".yakcc"), { recursive: true });
+writeFileSync(join(home, ".yakcc", "projects"), `${otherProject}\n`);
 
 // The real home's Rust toolchain. HOME below is a scratch directory, and rustup keeps its chosen
 // toolchain under HOME: without these two, cargo and rustc answer "rustup could not choose a
@@ -1421,6 +1431,9 @@ const LOOKUP_DECIDES = {
  * file), then, through .mcp.json's server as init writes it, a yakcc_lookup with examples must
  * decide reuse of that function and yakcc_get_module write it into a file that runs.
  */
+/** The starter-pack module lookup-decides fetched: what stats-counts-reuse looks for. */
+let packReused;
+
 async function lookupDecides(c, shaveFile) {
   const dir = c.dir;
   // A function of this project's own, shaved first (lookup-decides-file: one file, which records the
@@ -1491,6 +1504,7 @@ async function lookupDecides(c, shaveFile) {
       };
     if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
     const ran = run(process.execPath, [file]);
+    if (c === LOOKUP_DECIDES.pack) packReused = r.id;
     return {
       ok: r.id.startsWith(c.seeded ?? `${dir}/`) && ran.code === 0 && ran.out.trim() === c.prints,
       detail: `reuse ${r.id}${r.warm ? " (second lookup, warm)" : ""}; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
@@ -2125,6 +2139,43 @@ const STEPS = [
       } catch (e) {
         return { ok: false, detail: e.message };
       }
+    },
+  },
+  {
+    id: "stats-counts-reuse",
+    part: 2,
+    issue: 2634,
+    needs: ["lookup-decides"],
+    what: "`yakcc stats` in the project counts that project, and names the module lookup-decides just fetched; `--all` counts the machine, at least as much",
+    async run() {
+      // The steward, #1667 12-25 13:15 (#2634 item 5): stats in a project reports that project,
+      // --all the machine, and a reuse just made is counted. The fetch is lookup-decides', through
+      // the MCP server `init` registered; no hook session is needed for it to count.
+      if (packReused === undefined) return { ok: false, detail: "lookup-decides fetched nothing" };
+      const json = (args) => {
+        const r = yakcc(["stats", ...args, "--json"]);
+        try {
+          return { r, out: JSON.parse(r.out.trim().split("\n").pop()) };
+        } catch {
+          return { r, out: undefined };
+        }
+      };
+      const here = json([]);
+      const all = json(["--all"]);
+      if (here.out === undefined || all.out === undefined)
+        return { ok: false, detail: `stats --json: ${tail((here.out ? all : here).r.out, 2)}` };
+      const text = yakcc(["stats"]);
+      const named = here.out.reuse?.modules?.some((m) => m.root === packReused) === true;
+      const line = text.out.split("\n").find((l) => l.startsWith("Reused: ")) ?? "(no Reused line)";
+      return {
+        ok:
+          here.out.scope?.kind === "project" &&
+          named &&
+          line.includes(packReused) &&
+          all.out.scope?.kind === "machine" &&
+          all.out.reuse.fetched >= here.out.reuse.fetched,
+        detail: `in the project: ${here.out.reuse?.fetched} reused (${packReused} ${named ? "named" : "not named"}); --all: ${all.out.reuse?.fetched}; "${line}"`,
+      };
     },
   },
   {
@@ -9969,7 +10020,7 @@ const STEPS = [
     part: 2,
     issue: 2634,
     needs: ["install"],
-    what: "`yakcc init` in a new project, in a home with Claude Code's, Continue's and Cline's directories, sets up Claude Code alone and writes nothing in the home but its own (`~/.yakcc`, and the starter pack's download in `~/.cache/yakcc`)",
+    what: "`yakcc init` in a new project, in a home with Claude Code's, Continue's and Cline's directories, sets up Claude Code alone, writes nothing in the home but its own (`~/.yakcc`, and the starter pack's download in `~/.cache/yakcc`) and names both; `uninstall --purge` in that home's only project removes both",
     async run() {
       // The steward, #1667 12-25 13:15 (#2634 item 2): `init` hooks an agent only when its own
       // directory exists or when asked, never creates another tool's directory, and the others are
@@ -10010,13 +10061,36 @@ const STEPS = [
       };
       walk(h, "");
       const hooked = existsSync(join(dir, ".claude", "settings.json"));
+      const named = r.out.includes(join(h, ".yakcc")) && r.out.includes(join(h, ".cache", "yakcc"));
+      // Then `uninstall --purge` in this home's only project takes yakcc's two places with it (the
+      // steward, 15:40): the home is left as it was, but for an empty ~/.cache, which is no one's.
+      const u = run(bin(), ["uninstall", "--purge"], {
+        cwd: dir,
+        env: { HOME: h, USERPROFILE: h },
+      });
+      const left = [];
+      const rest = (d, rel) => {
+        for (const e of readdirSync(d, { withFileTypes: true })) {
+          const p = rel === "" ? e.name : `${rel}/${e.name}`;
+          if (theirs.includes(p)) continue;
+          if (e.isDirectory() && [".cache", ".config"].includes(p)) rest(join(d, e.name), p);
+          else left.push(p);
+        }
+      };
+      rest(h, "");
       return {
-        ok: found.length === 0 && hooked,
+        ok: found.length === 0 && hooked && named && u.code === 0 && left.length === 0,
         detail: [
           hooked ? "Claude Code set up in the project" : "Claude Code was not set up",
           found.length === 0
             ? "nothing in the home but ~/.yakcc and ~/.cache/yakcc"
             : `also in the home: ${found.map((p) => `~/${p}`).join(", ")}`,
+          named ? "init's output names both" : "init's output does not name both",
+          u.code !== 0
+            ? `uninstall --purge exited ${u.code}: ${tail(u.out, 2)}`
+            : left.length === 0
+              ? "uninstall --purge left the home as it was"
+              : `uninstall --purge left ${left.map((p) => `~/${p}`).join(", ")}`,
         ].join("; "),
       };
     },
