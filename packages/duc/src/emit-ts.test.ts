@@ -11,7 +11,7 @@ import { inlineSingleUse, liftBack } from "./emit-ts-inline.js";
 import { strictTypeScript } from "./emit-ts-strict.js";
 import { EmitError, emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
-import { sourceNamesOf } from "./source-names.js";
+import { isSourceName, sourceNamesOf } from "./source-names.js";
 import type { DucNode } from "./types.js";
 import type { DucGraph } from "./types.js";
 
@@ -874,6 +874,41 @@ describe("a variable the source reassigns names each value it takes (#2348 12-24
       values: sourceNamesOf(g),
     });
     expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+});
+
+describe("`get`, `set` and `of` are names; `async` is not (#2348, 12-26)", () => {
+  it("writes a value the source names `set` by that name, and the file lifts to the same graph", () => {
+    const source = [
+      "function f(xs, k) {",
+      "  const set = new Set(xs);",
+      "  const get = (y) => set.has(y);",
+      "  const of = xs.length;",
+      "  return get(k) ? of : -of;",
+      "}",
+    ].join("\n");
+    const g = liftAtom(source);
+    const values = sourceNamesOf(g);
+    expect(Object.values(values)).toEqual(expect.arrayContaining(["set", "of"]));
+    const code = emitTypeScript(g, { inputs: [], values });
+    expect(code).toMatch(/\bconst set = new Set\(/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    for (const args of [
+      [[1, 2, 3], 2],
+      [[1, 2], 5],
+    ])
+      expect(run(code, structuredClone(args))).toBe(runSource(source, structuredClone(args)));
+  });
+
+  it("keeps `async` reserved: bare as a `for … of` target it does not parse", () => {
+    expect(isSourceName("set")).toBe(true);
+    expect(isSourceName("get")).toBe(true);
+    expect(isSourceName("of")).toBe(true);
+    expect(isSourceName("async")).toBe(false);
+    expect(() => new Function("for (async of xs) {}")).toThrow(SyntaxError);
+    expect(
+      () => new Function("let get = 1, of = [3]; for (get of of) {} return get;"),
+    ).not.toThrow();
   });
 });
 

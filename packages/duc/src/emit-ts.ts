@@ -715,12 +715,13 @@ function namedByKey(name: string): { open: string; close: string } {
   return { open: `({ ${keyText(name)}: `, close: `})[${key}]` };
 }
 
+/** Names no binding the emitter writes takes (see source-names.ts: `get`, `set` and `of` may). */
 const RESERVED = new Set(
   (
     "break case catch class const continue debugger default delete do else enum export extends " +
     "false finally for function if import in instanceof new null return super switch this throw " +
     "true try typeof var void while with yield let static implements interface package private " +
-    "protected public await arguments eval undefined NaN Infinity async of get set"
+    "protected public await arguments eval undefined NaN Infinity async"
   ).split(" "),
 );
 
