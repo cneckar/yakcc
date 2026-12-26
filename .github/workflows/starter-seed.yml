@@ -12,7 +12,8 @@
 # sha256 of the uncompressed file, and SHA256SUMS. A seed pins one by tag and both sha256s
 # (packages/cli/src/seed-asset.ts). Nothing prunes this prefix.
 # Properties: runs on a push to main that changes the pack (admitted.json), its recipe
-# (build-seed.mjs) or this workflow, and on demand; airgapped (the pack is shaved from pinned
+# (build-seed.mjs), the readable passes (READABLE_VERSION, readable-version.ts) or this workflow,
+# and on demand; airgapped (the pack is shaved from pinned
 # tarballs and publishes nothing to the commons); blocks nothing.
 # Amended 2026-12-22 (the steward, #1667 14:35): it was on demand only, and a pin that needs a
 # person to press a button is a release step that stalls (the seed switch waited on one: agents
@@ -32,6 +33,9 @@ on:
       - bench/starter-pack/admitted.json
       - bench/starter-pack/build-seed.mjs
       - bench/starter-pack/readable-texts.mjs
+      # A change to the readable passes: the seed with their texts is published, and its pin
+      # follows as its own pull request (the steward, #1667 12-26 12:30).
+      - packages/duc/src/readable-version.ts
       - .github/workflows/starter-seed.yml
 
 concurrency:

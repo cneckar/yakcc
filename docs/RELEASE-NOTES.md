@@ -1,0 +1,112 @@
+# Release notes: 0.9.0-rc.1 (draft)
+
+A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26). It claims only what is measured, and each number links to where it was measured. The release criteria and where each stands are in cneckar/yakcc#2345. This draft calls none of them met that is not.
+
+## What works
+
+**Install and start**
+- `npx @yakcc/cli init` sets up a project on macOS, Linux and Windows. The install smoke runs on every pull request that can break it.
+  - Following [the first ten minutes](FIRST-TEN-MINUTES.md) as written: 21 s to set up, a correct reuse, and a clean uninstall.
+- **With the commons unreachable,** `init` still finishes with the starter pack present:
+  - 2.9 s when the host refuses;
+  - 17.8 s when it never answers;
+  - with `--airgapped`, a lookup makes no connection.
+
+**Finding and fetching a module**
+- **Speed:**
+  - The compact lookup's p95 is 7 ms.
+  - A lookup that decides by running candidates on the agent's examples has a p95 of 1.5 s.
+  - The first lookup takes 2.1 s.
+- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Every fetched module is checked nightly over all 200 starter roots.
+- **Reuse where a module can be called as the task asks.** On three task sets written after the stack was frozen (Haiku, no forced prompting):
+
+  | | set 1 (12-22) | set 2 (12-25) | set 3 (12-25) |
+  |---|---:|---:|---:|
+  | Sessions that fetched a module doing the job | 0.93 | 0.93 | 0.86 |
+  | Sessions that reused a wrong module | 0 | 0 | 0 |
+  | Pass against plain sessions | equal | equal | equal |
+
+  Set 1's tasks were classed as direct or glue-shaped after its sessions had run. Sets 2 and 3 were classed before any session, so set 1's 0.93 is weaker evidence than theirs.
+
+  Sources: [B25](../bench/B25-held-out-lift/README.md), [B26](../bench/B26-held-out-2/README.md), [B27](../bench/B27-held-out-3/README.md), and the steward's table (cneckar/yakcc#2347, 09:45 UTC 12-25). Set 1 has only four such tasks.
+- **The lookup says "none" when nothing in the pack does what the agent's examples ask,** and the agent writes the code itself. The first ten minutes' request 2 got `none` in 10 of 10 runs.
+- **A module whose output depends on the machine is never answered "reuse".** A candidate is run again in another time zone and locale, and the answer names what its code reads: the clock, randomness, local time, the locale or the environment.
+
+**Seeing what it did and what it cost**
+- `yakcc stats` lists what each session fetched. It names a fetch the session later removed apart from one it kept (cneckar/yakcc#2651).
+- **Spend:** every session reports its tokens by kind, its model, its requests and the client's own total.
+  - One session in ten is held out, so spend with yakcc can be compared with spend without it.
+  - Both are gate steps (`session-spend`, `holdout`).
+  - The report, a ratio of total spend with yakcc to total spend without, is `scripts/field-spend-report.mjs` (cneckar/yakcc#2668).
+
+## What a fresh install sends
+
+`init` says this once, when it sets a project up. The wording here follows its notice and [INTERFACES.md](INTERFACES.md).
+
+**A new project is in `global` mode.** In it, yakcc sends:
+- **Atoms:** each atom you store with `shave`, `emit-atom`, `seed` or `bootstrap` (its contract, implementation and tests) goes to the public commons, `https://registry.yakcc.com`, dedicated to the public domain (LICENSE-ATOMS).
+- **Session reports:** each session sends counts, its token usage and its model, never source or prompt text. These are the reuse funnel's events: searches, decisions, fetches, what was kept, and `session.end`. A root's id is sent only when it is a public package's; a root from your own code is sent as `own: true`.
+- **The holdout:** about one session in ten runs with yakcc silent, to measure what it saves. Its tools say yakcc is not in use that session.
+
+| To send nothing | What it does | Gate step |
+|---|---|---|
+| `init --local`, or `"mode": "local"` in `.yakccrc.json` | sends no atom, no telemetry and no query; no session is held out | `mode-local`, and `holdout` (a local project has no holdout) |
+| `"mode": "airgapped"`, or `YAKCC_AIRGAP=1` | sends nothing and also fetches nothing | `mode-airgapped` (by `YAKCC_AIRGAP=1`) |
+| `YAKCC_TELEMETRY_DISABLED=1` | sends no telemetry or funnel events, and holds no session out; local counts stay, so `yakcc stats` still works | none of its own: every gate step runs with it set |
+
+A store from a directory where no one ran `init` sends nothing, and says so in one line (gate step `shave-no-init-sends-nothing`). `mode-global` checks that a default project says what it sends at `init` and then sends exactly that.
+
+## Stated limits
+
+These two are properties of this design, not faults to be fixed before the release. The steward decided on 12-26 (cneckar/yakcc#2345) that they are stated here and do not gate the release; 0.9.0's target is the original bar.
+
+**1. Reuse that needs glue around a module is rare.** When the task asks for a call shape the module does not have (an options object, a different argument order, a wrapper), sessions almost never fetch it and write the glue. They write the whole thing themselves.
+
+| | set 1 | set 2 | set 3 |
+|---|---:|---:|---:|
+| Glue-shaped tasks: sessions that fetched a module doing the job | low | 0.12 | 0.04 |
+
+Three mechanisms tried against this did not move it. The last one is B27's glue arm: the lookup named the module and said it needs glue in 111 of 117 answers, and one session in 120 sent glue (B27 README).
+
+**2. Sessions cost more where there is nothing to reuse.**
+
+| Where | yakcc over plain |
+|---|---:|
+| Small tasks with nothing in the pack (sets 1, 2, 3) | 1.12×, 1.25×, 1.21× |
+| The same set-3 seeds, one at a time | 1.27× [1.14, 1.42] |
+| Real repository work (B3 v2, merged pull requests in five projects) | 1.01× [0.83, 1.25] |
+
+**Where the extra goes:** each request carries about 3,500 tokens more context than plain, made of:
+- the prompt hook's three cards;
+- the instructions;
+- the two tools.
+
+On top of that, the session makes the lookup the cards ask for. Details: [BENCHMARKS.md](BENCHMARKS.md), "Stated, not engineered".
+
+**A decision by running is only as good as the examples.** The lookup checks a module on the agent's own examples. In one first-ten-minutes run, the examples were all ASCII: a CRC-32 module hashing UTF-16 code units passed them, and the agent caught the mismatch only by reading the module. See [BENCHMARKS.md](BENCHMARKS.md), "Seen: …". An answer that rests on ASCII-only examples can say so (the `info-lines` arm, off by default while it is measured).
+
+## The starter pack
+
+**200 functions from 58 packages,** each one an exported, declared function of a real, licensed package, pinned by hash. Each was admitted through six stages:
+- a differential test against the published function;
+- a check that it reads nothing of the machine;
+- a check that it lifts back to its stored graph.
+
+Its coverage is uneven. By the plan's four categories and 28 topics, counting roots per topic ([starter-pack README](../bench/starter-pack/README.md)):
+
+| Category | Roots | Topics |
+|---|---:|---|
+| Validation and formats | 84 | email 17, UUID 29, IP and CIDR 16, semver 8, cron 7, slugs 7 |
+| Reliability and collections | 52 | backoff 7, token bucket 0, topological sort 19, LRU 0, diff 14, deep merge 2, glob 3, path matching 7 |
+| Hashing and encoding | 33 | CRC32 3, FNV 6, xxHash 21, base64url 3, hex 0, constant-time compare 0, UTF-8 0 |
+| Parsers and serializers | 31 | CSV 2, INI 6, query strings 0, canonical JSON 0, cookies 7, durations 6, byte sizes 10 |
+
+**Seven of the 28 topics have none:** token bucket, LRU, hex, constant-time compare, UTF-8, query strings and canonical JSON. For work in those, the lookup answers `none` and the agent writes the code, at the cost stated above.
+
+## Not yet in this draft
+
+- **The readability of fetched code** (criterion 6): the steward reads ten fetched modules drawn at random. That read has not been posted.
+- **What an upgrade from 0.8.0-alpha.0 changes:** listed in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md), "The notes say what an upgrade changes". They move here when the candidate is cut.
+- **The confirming run on the corrected fetched text** (cneckar/yakcc#2347): this draft will carry its numbers. The first half is posted on #1667:
+  - in the thirty first-ten-minutes sessions on main, 9 of 14 fetches were kept unchanged (control 9 of 15);
+  - the five changed ones made the same two edits, which lanes native and core are removing.

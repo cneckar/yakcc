@@ -715,12 +715,13 @@ function namedByKey(name: string): { open: string; close: string } {
   return { open: `({ ${keyText(name)}: `, close: `})[${key}]` };
 }
 
+/** Names no binding the emitter writes takes (see source-names.ts: `get`, `set` and `of` may). */
 const RESERVED = new Set(
   (
     "break case catch class const continue debugger default delete do else enum export extends " +
     "false finally for function if import in instanceof new null return super switch this throw " +
     "true try typeof var void while with yield let static implements interface package private " +
-    "protected public await arguments eval undefined NaN Infinity async of get set"
+    "protected public await arguments eval undefined NaN Infinity async"
   ).split(" "),
 );
 
@@ -1440,6 +1441,31 @@ function emitFunction(
    * defines them is, `{ [k]: () => .. }`, for ECMAScript to name them by the key.
    */
   const keyNamed = new Map<ValueId, string>();
+  /**
+   * The plain key of the one object entry that is all that reads `v`, or undefined: read anywhere
+   * else, or more than once, or under `__proto__` (which sets the prototype and names nothing).
+   */
+  const plainEntryKey = (v: ValueId): string | undefined => {
+    const readers = consumers.get(v) ?? [];
+    const reader = readers[0];
+    if (readers.length !== 1 || reader === undefined || g.obs.includes(v)) return undefined;
+    if (branches.some((b) => b.cond === v)) return undefined;
+    if (reader.inputs.filter((i) => i === v).length !== 1) return undefined;
+    const label = reader.label ?? "";
+    if (!label.startsWith("object:")) return undefined;
+    const entries = JSON.parse(label.slice("object:".length)) as unknown[];
+    let at = 0;
+    for (const entry of entries) {
+      if (entry === 1) {
+        at += 2;
+        continue;
+      }
+      const here = reader.inputs[at++];
+      if (here !== v) continue;
+      return typeof entry === "string" && entry !== "__proto__" ? entry : undefined;
+    }
+    return undefined;
+  };
   /** A test negated: `!x` for a name, `!(..)` for any other expression (#2348, item 8). */
   const negated = (test: string): string =>
     /^[A-Za-z_$][\w$]*$/.test(test) ? `!${test}` : `!(${test})`;
@@ -1707,7 +1733,10 @@ function emitFunction(
           const fn = keyNamed.get(v);
           return `[${key}]: ${fn ?? item(v)}`;
         }
-        if (typeof entry === "string") return `${keyText(entry)}: ${next()}`;
+        if (typeof entry === "string") {
+          const v = ins[at++] as ValueId;
+          return `${keyText(entry)}: ${keyNamed.get(v) ?? item(v)}`;
+        }
         throw new EmitError("an object method or accessor has no TypeScript form here");
       });
       return `{ ${parts.join(", ")} }`;
@@ -1862,6 +1891,12 @@ function emitFunction(
             ? `[${ref(node.inputs[slot.key] as ValueId)}]`
             : keyText(slot.name as string);
         if (slot.member === undefined) {
+          const fn = keyNamed.get(value);
+          if (fn !== undefined) {
+            const [first, ...rest] = fn.split("\n");
+            lines.push(`  ${key}: ${first}`, ...rest.slice(0, -1).map((l) => `  ${l}`), "  },");
+            continue;
+          }
           lines.push(slot.spread ? `  ...${ref(value)},` : `  ${key}: ${ref(value)},`);
           continue;
         }
@@ -2092,6 +2127,19 @@ function emitFunction(
           "};",
           `const ${name} = ${self};`,
         ]);
+      // A function an object entry's plain key names, read by that entry alone (`{ get: function
+      // () {..} }`, TypeScript's export getter), is written in that entry, where ECMAScript names
+      // it by the key as the source did (#2348), not made in a const of its name and copied.
+      const made = node.outputs[0] as ValueId;
+      if (
+        !recursive &&
+        probe === undefined &&
+        node.name !== undefined &&
+        plainEntryKey(made) === node.name
+      ) {
+        keyNamed.set(made, [head, ...inner.body.map((l) => `  ${l}`), "}"].join("\n"));
+        return snapshots;
+      }
       // The names values and parameters hold.
       const held = new Set<string | undefined>([
         ...(valueNames.get(imports)?.values() ?? []),
@@ -2564,9 +2612,11 @@ function emitFunction(
     body.unshift(...rec.next.flatMap((v, i) => (early[i] ? [`${carried[i]} = ${ref(v)};`] : [])));
     // The carries take their next values together: a next value that is another carry's current
     // value is read into a temporary first, before any carry is assigned (#1292).
-    // A next value that is the carry's own variable (#2348) is already in it.
+    // A next value that is the carry's own variable (#2348) is already in it. Not the carry itself,
+    // a value no pass changes: its assignment is what makes the variable a carry when lifted again
+    // (glob's `_finish`, a `set` the source names, read in a `try` in a `for…in`).
     const late = rec.next.flatMap((v, i) =>
-      early[i] || (variables.has(v) && ref(v) === carried[i])
+      early[i] || (variables.has(v) && ref(v) === carried[i] && v !== rec.carry[i])
         ? []
         : [[carried[i] as string, ref(v)] as const],
     );
