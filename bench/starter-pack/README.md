@@ -1776,6 +1776,25 @@ Uint8Array(16)`), function or IIFE values, and statements that run nothing but a
 same (computed constants, RegExp literals, TypeScript's `void 0` header, an export-default alias):
 the last are the module slicer's next.
 
+**`get`, `set` and `of` are names a value keeps; a function an entry's key names is written there
+(12-26).** The steward's 04:45 ruling of 12-26 reserves a name by where it stands, not by its word:
+`sourceNamesOf` and the emitter no longer reserve `get`, `set` and `of` (`async` stays: bare as a
+`for … of` target it does not parse), `NAMES_VERSION` 28. Measured alone, that made the 200 worse:
+$ locals 7,622 → 7,618 but lines 31,487 → 31,659, since TypeScript's export getter (`{ enumerable:
+true, get: function () {…} }`) then took `get` as its function's name, and the emitter wrote every
+function an object entry's key names as `const get = function …; const $v2 = get;`. The emitter
+now writes such a function in its entry, as the source did. 19 locks move, re-recorded: toRegex by
+its contract (a local named `set`), 18 by their emitted bytes.
+
+| Bar | Main (fetched) | Names + entry | Bar |
+|---|---:|---:|---:|
+| `$` locals | 7,622 of 11,469 | 7,445 of 11,291 | 10% per file |
+| Code lines (emitted / source) | 31,487 / 38,279 | 31,307 / 38,279 | median 1.5 |
+
+No root grew. email-validator's 9 `index.cjs` roots lose 18 `$` locals and 18 lines each, its 3
+kickbox roots 3, act-patch's `patch` 2; the 3 ip-address roots, `defineCookie` and
+`getSanitizedOptions` 1 to 3 lines.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
