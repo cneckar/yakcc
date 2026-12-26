@@ -24,8 +24,9 @@ creates `.yakcc/` in the project, seeds a local registry, and wires the coding t
 
 **Network use.** By default `init` mirrors atoms from `https://registry.yakcc.com`, pushes atoms
 you shave back to it as public-domain content, and sends anonymized hook telemetry. Use
-`yakcc init --airgapped` to turn the registry traffic off and `YAKCC_TELEMETRY_DISABLED=1` to turn
-telemetry off.
+`yakcc init --local` to send nothing, `yakcc init --airgapped` to also fetch nothing, and
+`YAKCC_TELEMETRY_DISABLED=1` to turn telemetry off: that variable stops only telemetry, so a
+default project still sends the atoms you shave.
 
 ## Common commands
 
