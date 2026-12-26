@@ -228,6 +228,8 @@ describe("strictTypeScript (#2348)", () => {
       "function f(o = undefined) { const d = {}; return (o === undefined ? d : o).encode; }\n",
       // A class whose members its constructor sets, read through `this`.
       "function f() { const C = class { constructor() { this.map = new Map(); } get(k) { return this.map.get(k); } }; return new C(); }\n",
+      // A value narrowed to such a class, its members set through another name (semver's `Range`).
+      "function f() { const C = class C { constructor(r, o) { const self = this; const K = C; if (r instanceof K) { return r.loose === o.loose ? r : new C(r.raw, o); } self.loose = !!o.loose; self.raw = r; } }; return C; }\n",
       // An argument its parameter's type refuses, and a receiver typed `never[]`.
       "function f(x) { function g(a = undefined) { return a; } return g(false) || x; }\n",
       "function f(x) { const o = { items: [] }; o.items.push(x); return o; }\n",
