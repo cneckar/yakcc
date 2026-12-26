@@ -776,7 +776,8 @@ function leaves(st: Node | undefined): boolean {
  * `if (abs < SEC) return …; if (abs < MIN) return …;`), which the joins written as returns
  * (resultReturns) otherwise leave nested `else { if … }`. Where the `if` is a statement of a block,
  * the else declares no function or class of its own, and nothing else in that block is named as a
- * declaration of the else is. Kept where the lift keeps the graph (keptByLift).
+ * declaration of the else is, and not within a `try` block of the same function. Kept where the
+ * lift keeps the graph (keptByLift).
  */
 function elseAfterExit(project: Project, code: string): string {
   let text = code;
@@ -790,6 +791,21 @@ function elseAfterExit(project: Project, code: string): string {
       if (other === undefined || n.getStart() < last) continue;
       if (!Node.isBlock(parent) && !Node.isSourceFile(parent)) continue;
       if (!leaves(n.getThenStatement())) continue;
+      // Not within a `try` of the same function: the try pass reads the shape of its blocks'
+      // completions (tryReturns), and `if (c) { throw e; } else { return a; }` in a `try` lifts
+      // apart from `if (c) { throw e; } return a;` there (the gate's emit-super-in-try).
+      const fn = enclosingFunction(n);
+      if (
+        n
+          .getAncestors()
+          .some(
+            (a) =>
+              Node.isTryStatement(a) &&
+              a.getTryBlock().containsRange(n.getPos(), n.getEnd()) &&
+              enclosingFunction(a) === fn,
+          )
+      )
+        continue;
       const own = Node.isBlock(other) ? other.getStatements() : [other];
       const names: string[] = [];
       let refuse = false;

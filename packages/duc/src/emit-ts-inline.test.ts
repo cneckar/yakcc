@@ -356,6 +356,26 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     for (const a of [5, 5000, 500000]) expect(run(out, [a])).toEqual(run(code, [a]));
   });
 
+  it("keeps the else after an arm that leaves within a try, whose blocks' shape the try pass reads", () => {
+    // The gate's emit-super-in-try: `if (x > 5) { throw …; } else { return 0; }` in a `try` lifts
+    // apart from `if (x > 5) { throw …; } return 0;` there.
+    const code = [
+      "export function f(x) {",
+      "  try {",
+      "    if (x > 5) {",
+      '      throw new Error("big");',
+      "    } else {",
+      "      return 0;",
+      "    }",
+      "  } catch (e) {",
+      "    return x + 1;",
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+    expect(inlineSingleUse(code)).toContain("} else {\n      return 0;");
+  });
+
   it("keeps a join the source named, and one read before its return", () => {
     const named = inlineSingleUse(
       'export function f(m) {\n  let unit;\n  if (m > 1) {\n    unit = "K";\n  } else {\n    unit = "B";\n  }\n  return unit;\n}\n',
