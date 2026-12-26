@@ -1178,7 +1178,8 @@ function yakccAsync(args, options = {}) {
  * `yakcc emit` of each root into its own directory, as many at a time as the machine has CPUs (at
  * most 4): `args(i)` gives the arguments for the i-th. Each emit is its own process reading the
  * same registry, so the bytes are those of emits run one by one. The starter pack's 200 roots, two
- * strict emits each with the lift-back refusal, took 38 minutes in a row on CI (12-25).
+ * strict emits each with the lift-back refusal, took 38 minutes in a row on CI (12-25); four at a
+ * time, 18.6 minutes, and the readable step 10.2 (12-26).
  */
 async function emitEach(count, args) {
   const results = new Array(count);
