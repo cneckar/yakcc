@@ -1872,12 +1872,18 @@ emitted bytes, re-recorded: `uint64.ts`'s `carryOut`, `borrowOut`, `swap32`, `se
 `checkSeed32`. Module records change; no graph, contract or link moved, and no root was added or
 dropped.
 
-| Bar | Main | Literal operators | Bar |
+| Bar | Rules off | Literal operators | Bar |
 |---|---:|---:|---:|
-| `$` locals | 7,445 of 11,291 | 7,431 of 11,251 | 10% per file |
-| Files over 10% `$` locals | 140 | 139 | 0 |
+| `$` locals | 6,521 of 10,809 | 6,507 of 10,769 | 10% per file |
+| Files over 10% `$` locals | 133 | 132 | 0 |
 | Unread top-level bindings | 130 | 110 | 0 |
-| Code lines (emitted / source) | 31,307 / 38,279 | 31,227 / 38,253 | median 1.5 |
+| Code lines (emitted / source) | 30,060 / 38,279 | 29,980 / 38,253 | median 1.5 |
+
+"Rules off" is the same build with `YAKCC_PURITY_OFF=literal-arithmetic,conditional`, which writes
+main's bytes; the two measures differ in exactly the 8 rows above. Main's committed `readable.json`
+was measured before #2680 (the root written `export` where it is declared, one line less in most
+roots), so the file this change commits also carries #2680's lines: 30,409 there, 30,060 here
+without these rules.
 
 `checkSeed32` falls from 14 locals to 5. `littleEndian` (`new Uint8Array(new Uint32Array([1]).buffer)[0]
 === 1`) is now unread in 6 roots, since the conditionals that read it go. A built-in constructed at
