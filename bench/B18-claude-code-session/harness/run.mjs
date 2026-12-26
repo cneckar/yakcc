@@ -20,14 +20,13 @@
 // Rows are appended as sessions finish, so a stopped run resumes where it left off.
 process.env.TZ = "UTC";
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -67,6 +66,7 @@ const allTasks = process.env.B18_TASKS
   : b14Tasks;
 
 import { CORPUS } from "./corpus.mjs";
+import { removeProject, run } from "./proc.mjs";
 
 export { CORPUS };
 
@@ -75,25 +75,6 @@ const arg = (k, d) => {
   const i = argv.indexOf(`--${k}`);
   return i >= 0 ? argv[i + 1] : d;
 };
-
-function run(cmd, args, opts) {
-  return new Promise((res) => {
-    const p = spawn(cmd, args, { ...opts, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    let err = "";
-    p.stdout.on("data", (d) => {
-      out += d;
-    });
-    p.stderr.on("data", (d) => {
-      err += d;
-    });
-    const timer = setTimeout(() => p.kill("SIGTERM"), opts.timeoutMs ?? 15 * 60 * 1000);
-    p.on("close", (code) => {
-      clearTimeout(timer);
-      res({ code, out, err });
-    });
-  });
-}
 
 const shim = writeYakccShim(join(cache, "bin"), cliBin);
 
@@ -161,6 +142,19 @@ if (todo.some((p) => p.arm !== "plain")) {
     });
 }
 
+/**
+ * The task the preflight looks up: one with a module to reuse and at least two cases, a direct fit
+ * before anything else. A held-out set lists glue-shaped and nothing-to-reuse tasks too (set 3's
+ * first `lib` task is glue-shaped: its lookup need not decide, and 12-26 it refused every new-build
+ * run of the direct-call check). `taskList` comes in the run's own order (the tasks it will run first).
+ */
+export function pickProbe(taskList) {
+  const usable = taskList.filter(
+    (t) => t.lib && Array.isArray(t.cases) && t.cases.length >= 2 && t.class !== "none",
+  );
+  return usable.find((t) => t.shape !== "glue") ?? usable[0];
+}
+
 // Before the first session, one lookup must decide (steward, 15:40 UTC 12-26, #1667). (b)'s first
 // pass ran sixty sessions with the embedding model's cache missing: every lookup ran out of its
 // budget ("unread") and nothing was fetched, on both builds, before it was seen. So one lookup, on
@@ -169,7 +163,7 @@ if (todo.some((p) => p.arm !== "plain")) {
 // YAKCC_ARM). Anything but reuse or ambiguous, after one retry once the server is warm, refuses
 // the run.
 export async function preflightLookup({ taskList, setup, timeoutMs = 600_000 }) {
-  const probe = taskList.find((t) => t.lib && Array.isArray(t.cases) && t.cases.length >= 2);
+  const probe = pickProbe(taskList);
   if (probe === undefined) return { ok: true, skipped: "no fit task with cases in this task set" };
   const dir = mkdtempSync(join(tmpdir(), "b18-preflight-"));
   try {
@@ -227,13 +221,18 @@ export async function preflightLookup({ taskList, setup, timeoutMs = 600_000 }) 
       await client.close();
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeProject(dir);
   }
 }
 
 if (todo.some((p) => p.arm === "yakcc")) {
+  const runIds = new Set(todo.map((p) => p.task.id));
   const pre = await preflightLookup({
-    taskList: allTasks,
+    // This run's own tasks first, then the rest of the set.
+    taskList: [
+      ...allTasks.filter((t) => runIds.has(t.id)),
+      ...allTasks.filter((t) => !runIds.has(t.id)),
+    ],
     setup: (dir) => setupProject({ dir, arm: "yakcc", shim, registry, moduleIndexCache }),
   });
   if (!pre.ok) {
@@ -307,7 +306,7 @@ async function session({ seed, task, arm }) {
       code,
     };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeProject(dir);
   }
 }
 

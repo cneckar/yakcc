@@ -61,7 +61,14 @@ export function sessionCounts(transcript: string): {
 
 /** The session's counts, and the files it wrote (never recorded: where a fetch is looked for). */
 export function sessionRead(transcript: string): {
-  counts: { writes: number; noneWrites: number; noneLines: number; turns: number; fetched: number };
+  counts: {
+    writes: number;
+    noneWrites: number;
+    noneLines: number;
+    turns: number;
+    fetched: number;
+    fetchedNotReady: number;
+  };
   written: string[];
 } {
   let writes = 0;
@@ -69,6 +76,10 @@ export function sessionRead(transcript: string): {
   let noneLines = 0;
   let turns = 0;
   let fetched = 0;
+  // Fetches answered "not ready yet, fetch again" (the fetch's ladder; the steward, #1667 12-26
+  // 18:45): by the answer to each yakcc_get_module call, which nothing else records.
+  let fetchedNotReady = 0;
+  const getModuleCalls = new Set<string>();
   const written: string[] = [];
   for (const line of transcript.split("\n")) {
     if (line.trim() === "") continue;
@@ -78,15 +89,32 @@ export function sessionRead(transcript: string): {
     } catch {
       continue;
     }
+    if (entry.type === "user") {
+      const results = Array.isArray(entry.message?.content) ? entry.message.content : [];
+      for (const r of results as { type?: unknown; tool_use_id?: unknown; content?: unknown }[]) {
+        if (r.type !== "tool_result" || !getModuleCalls.has(String(r.tool_use_id))) continue;
+        const said =
+          typeof r.content === "string"
+            ? r.content
+            : Array.isArray(r.content)
+              ? (r.content as { text?: unknown }[]).map((c) => String(c.text ?? "")).join("")
+              : "";
+        if (/"ready":\s*false/.test(said)) fetchedNotReady++;
+      }
+      continue;
+    }
     if (entry.type !== "assistant") continue;
     turns++;
     const content = Array.isArray(entry.message?.content) ? entry.message.content : [];
     for (const c of content as {
       type?: unknown;
+      id?: unknown;
       name?: unknown;
       input?: Record<string, unknown>;
     }[]) {
       if (c.type !== "tool_use") continue;
+      if (/yakcc_get_module$/.test(String(c.name)) && typeof c.id === "string")
+        getModuleCalls.add(c.id);
       // A yakcc tool that hands a module or an atom over, under any MCP server name.
       if (/yakcc_(get_module|compile|reference)$/.test(String(c.name))) fetched++;
       if (!/^(Edit|Write|MultiEdit)$/.test(String(c.name))) continue;
@@ -105,7 +133,7 @@ export function sessionRead(transcript: string): {
       for (const t of none) noneLines += codeLines(t);
     }
   }
-  return { counts: { writes, noneWrites, noneLines, turns, fetched }, written };
+  return { counts: { writes, noneWrites, noneLines, turns, fetched, fetchedNotReady }, written };
 }
 
 export async function hookEnd(options?: HookEndOptions): Promise<number> {
@@ -131,10 +159,18 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
     // The fetches the session kept and the ones it removed (#2634 item 10): the spend report counts
     // reuse from this event, so a module fetched and then removed is not counted as reused.
     const removedCount = kept.filter((k) => k.verdict === "gone").length;
+    // The fetches that wrote other than the strict readable text (the steward, #1667 12-26 17:45),
+    // so the field report tells a readable fetch from a degraded one.
+    const wrote = (w: string): number => kept.filter((k) => k.written === w).length;
     recorder.record("session.end", {
       ...(read?.counts ?? {}),
       ...(kept.length > 0
-        ? { fetchedKept: kept.length - removedCount, fetchedRemoved: removedCount }
+        ? {
+            fetchedKept: kept.length - removedCount,
+            fetchedRemoved: removedCount,
+            fetchedTypesUnchecked: wrote("types-unchecked"),
+            fetchedEmitter: wrote("emitter"),
+          }
         : {}),
       ...(spend ?? {}),
       ...(record?.partial ? { partial: true } : {}),

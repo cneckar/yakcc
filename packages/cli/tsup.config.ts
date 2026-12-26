@@ -28,6 +28,9 @@ const main = defineConfig({
   entry: {
     bin: "src/bin.ts",
     index: "src/index.ts",
+    // The fetch's readable passes run on a worker thread (the steward, #1667 12-26 17:45): its
+    // file beside bin.js, where the MCP server's code, bundled in, looks for it.
+    "readable-worker": "../mcp-registry/src/tools/readable-worker.ts",
   },
   format: ["esm"],
   target: "node18",

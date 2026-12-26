@@ -108,6 +108,8 @@ export const EVENT_KINDS = {
     own: { type: "boolean" },
     verdict: { type: "code", required: true, oneOf: ["unchanged", "changed", "gone"] },
     called: { type: "boolean", required: true },
+    /** Which text the fetch wrote (the fetch's ladder, #1667 12-26 17:45). */
+    written: { type: "code", oneOf: ["readable", "types-unchecked", "emitter"] },
   },
   /** A need nothing met: its shape only. */
   unmet: {
@@ -138,6 +140,14 @@ export const EVENT_KINDS = {
      */
     fetchedKept: { type: "number" },
     fetchedRemoved: { type: "number" },
+    /**
+     * Of those, how many wrote the readable text with its types not checked, and how many the
+     * emitter's text because the readable one was not ready in time (#1667 12-26 17:45).
+     */
+    fetchedTypesUnchecked: { type: "number" },
+    fetchedEmitter: { type: "number" },
+    /** yakcc_get_module calls answered "not ready yet, fetch again" (from the transcript). */
+    fetchedNotReady: { type: "number" },
     // Spend and work (#2457), from the client's own record of the session (session-spend.ts).
     // Numbers and the model id only; dollars are the collector's, from its price table.
     /** False when the client's record held no usage: the token fields are then absent, not zero. */
