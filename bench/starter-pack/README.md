@@ -1105,6 +1105,9 @@ The texts are made in up to four worker threads (`YAKCC_READABLE_WORKERS`) and w
 roots' order. Over the 200 roots at the pin, the readable passes are 1,262 s of 1,279 s made one at a
 time, and `@magikmaker/email-validator`'s 13 roots are 783 s of it. Four workers made the same 200
 rows in 547 s against 1,380 s for one (lane:c, #1667 12-26).
+The lock check's emits, every root before and after the prune, run four `yakcc emit` processes at a
+time (`YAKCC_EMIT_WORKERS`): a full 200-root build took 15 minutes for its 400 emits against 37.5 one
+at a time, and passed the check, so every emit matched its lock (lane:c, #1667 12-26).
 
 **What the history below measured (the steward, #2348 12-25 23:40): *emit only*.** Every run from
 here to the end of this section measured the text `yakcc emit` writes, not what a fetch wrote: until

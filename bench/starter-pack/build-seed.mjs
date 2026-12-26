@@ -36,7 +36,7 @@
 // admitted roots' closures, which `yakcc commons flush --registry <out>` sends. Nothing stored in
 // local mode is sent: these are shaved in global mode from the start. The graphs are the seed's,
 // by the same lock check.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
@@ -48,7 +48,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -271,14 +271,44 @@ if (missing.length > 0 || wrong.length > 0) {
 // collects it), their graphs, signatures, annotations and links, the contracts they name, their
 // blocks, and the embeddings of what is left. Each root is emitted before and after, and the prune
 // must change no byte of any of them.
-const emitAll = (tag) =>
-  roots.map((r) => {
-    const dir = join(work, "emit", tag, r.root.replace(/[^\w.-]+/g, "_"));
-    must(yakcc(["emit", r.root, "--target", "ts", "-o", dir]), `emit ${r.root}`);
-    return Object.values(JSON.parse(readFileSync(join(dir, "yakcc.lock.json"), "utf8")).files)[0]
-      .sha256;
+//
+// The emits run YAKCC_EMIT_WORKERS processes at a time (default: the machine's parallelism, at most
+// 4). Each writes its own directory and only reads the registry, and the hashes come back in the
+// roots' order: 400 emits one at a time were about 37 minutes of the pack's build (#1667 12-26).
+const emitWorkers = Math.max(
+  1,
+  Number(process.env.YAKCC_EMIT_WORKERS) || Math.min(4, availableParallelism()),
+);
+const emitOne = (args) =>
+  new Promise((done) => {
+    const child = spawn(process.execPath, [values.cli, ...args], { cwd: project, env });
+    let out = "";
+    child.stdout.on("data", (d) => {
+      out = (out + d).slice(-4000);
+    });
+    child.stderr.on("data", (d) => {
+      out = (out + d).slice(-4000);
+    });
+    child.on("close", (status) => done({ status, stdout: out, stderr: out }));
   });
-const before = emitAll("before");
+const emitAll = async (tag) => {
+  const hashes = new Array(roots.length);
+  let next = 0;
+  const work1 = async () => {
+    while (next < roots.length) {
+      const i = next++;
+      const r = roots[i];
+      const dir = join(work, "emit", tag, r.root.replace(/[^\w.-]+/g, "_"));
+      must(await emitOne(["emit", r.root, "--target", "ts", "-o", dir]), `emit ${r.root}`);
+      hashes[i] = Object.values(
+        JSON.parse(readFileSync(join(dir, "yakcc.lock.json"), "utf8")).files,
+      )[0].sha256;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(emitWorkers, roots.length) }, work1));
+  return hashes;
+};
+const before = await emitAll("before");
 const repo = resolve(here, "..", "..");
 const { openRegistry } = await import(
   pathToFileURL(join(repo, "packages/registry/dist/index.js")).href
@@ -371,7 +401,7 @@ if (dangling.length > 0) {
 }
 store.exec("VACUUM");
 store.close();
-const after = emitAll("after");
+const after = await emitAll("after");
 const moved = roots.filter((_, i) => before[i] !== after[i]).map((r) => r.root);
 if (moved.length > 0) {
   for (const m of moved) console.error(`the prune changed the emit of ${m}`);
