@@ -22,6 +22,8 @@
     "stats-counts-reuse": "pass",
     "seed-module-licence": "pass",
     "fetch-is-emit": "pass",
+    "fetch-types-unchecked": "pass",
+    "fetch-within-budget": "pass",
     "first-fetch-fast": "computed",
     "lookup-decides-file": "pass",
     "readme-examples": "pass",

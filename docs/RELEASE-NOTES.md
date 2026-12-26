@@ -17,7 +17,7 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
   - The compact lookup's p95 is 7 ms.
   - A lookup that decides by running candidates on the agent's examples has a p95 of 1.5 s.
   - The first lookup takes 2.1 s.
-- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Every fetched module is checked nightly over all 200 starter roots.
+- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph, and otherwise always writes it. Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check. Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, answers `not_ready` and writes nothing; either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 200 starter roots.
 - **Reuse where a module can be called as the task asks.** On three task sets written after the stack was frozen (Haiku, no forced prompting):
 
   | | set 1 (12-22) | set 2 (12-25) | set 3 (12-25) |

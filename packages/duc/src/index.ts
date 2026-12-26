@@ -71,6 +71,7 @@ export {
   type StoredFunction,
 } from "./emit-ts-inline.js";
 export { exportedInPlace, readableText, readableTypeScript } from "./emit-ts-readable.js";
+export { emitterFetchText, readableFetchText } from "./emit-ts-fetch.js";
 export {
   READABLE_SEED_FILE,
   READABLE_SOURCES,

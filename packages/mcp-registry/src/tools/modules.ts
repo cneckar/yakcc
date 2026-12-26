@@ -25,7 +25,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
@@ -38,6 +38,7 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as vm from "node:vm";
+import { Worker } from "node:worker_threads";
 import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
 import {
   type ModuleEntry,
@@ -1320,6 +1321,15 @@ export interface ModuleToolDeps {
     lang?: "ts" | "js",
   ): Promise<string | null>;
   /**
+   * Which text loadBundle last wrote for `entry`, from the project's registry (fetchWritten): the
+   * fetch's answer says it. Undefined for a bundle from stored files.
+   */
+  bundleWritten?(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): FetchWrittenNote | undefined;
+  /**
    * The text of the module file a root is defined in, from its stored files (its tables and
    * defaults with it), or null when none are stored: where fixed arguments are read (#2022).
    */
@@ -1914,8 +1924,15 @@ function readEmittedDisk(registryPath: string): Promise<void> {
         roots?: unknown;
         catalog?: unknown;
         keys?: unknown;
+        written?: unknown;
       };
       if (j.format !== EMITTED_DISK_FORMAT || j.emitter !== emitterTag()) return;
+      if (typeof j.written === "object" && j.written !== null)
+        for (const [k, v] of Object.entries(j.written as Record<string, unknown>)) {
+          const w = v as { written?: unknown; note?: unknown };
+          if (w.written === "types-unchecked" && typeof w.note === "string")
+            writtenByKey.set(k, { written: w.written, note: w.note });
+        }
       if (typeof j.roots !== "object" || j.roots === null) return;
       for (const [k, v] of Object.entries(j.roots as Record<string, unknown>))
         if ((typeof v === "string" || v === null) && emittedCache.size < EMITTED_CACHE_MAX)
@@ -1953,6 +1970,8 @@ export async function saveEmittedRoots(): Promise<boolean> {
         format: EMITTED_DISK_FORMAT,
         emitter: emitterTag(),
         roots: Object.fromEntries(emittedCache),
+        // Which cached texts are not the strict readable text, and why (FetchWritten).
+        written: Object.fromEntries([...writtenByKey].filter(([k]) => emittedCache.has(k))),
         catalog: disk.catalog,
         keys,
       }),
@@ -1966,6 +1985,143 @@ export async function saveEmittedRoots(): Promise<boolean> {
   }
 }
 
+/**
+ * Which text a fetch wrote (the steward, #1667 12-26 17:45, the fetch's ladder):
+ * - `readable`: the strict readable text, as `yakcc emit --strict` writes it;
+ * - `types-unchecked`: `tsc --strict` refused it, so the readable text without the declared types
+ *   it could not check (as `yakcc emit` without `--strict` writes it), with the diagnostic;
+ * - `emitter`: the readable text was not ready within the budget (readableBudgetMs), so the
+ *   emitter's own text; the readable text is finished after the answer, for the next fetch.
+ * All three lift back to the stored graphs; what does not is refused (FetchRefused).
+ */
+export type FetchWritten = "readable" | "types-unchecked" | "emitter";
+
+/** What a fetch wrote, and what its answer says about it (absent for `readable`). */
+export interface FetchWrittenNote {
+  readonly written: FetchWritten;
+  readonly note?: string;
+}
+
+/** The non-readable texts' notes, by key (emittedCache's), kept with them on disk. */
+const writtenByKey = new Map<string, FetchWrittenNote>();
+
+/** What the last fetch of each root wrote, by emittedRoot's memo (fetchWritten). */
+const lastWritten = new Map<string, FetchWrittenNote>();
+
+/** The readable passes running for a key (readableWithin): a second fetch waits on the same. */
+const inFlight = new Map<string, Promise<{ text: string; unchecked?: string }>>();
+
+/** `YAKCC_READABLE_BUDGET_MS`: how long a fetch waits for the readable text; 15 s unset. */
+export function readableBudgetMs(): number {
+  const v = Number(process.env.YAKCC_READABLE_BUDGET_MS);
+  return Number.isFinite(v) && v >= 0 && process.env.YAKCC_READABLE_BUDGET_MS !== "" ? v : 15_000;
+}
+
+/** The worker's file beside this one (built), or its source (tests); null where neither is. */
+function readableWorkerUrl(): URL | null {
+  for (const f of ["./readable-worker.js", "./readable-worker.ts"]) {
+    const url = new URL(f, import.meta.url);
+    try {
+      if (existsSync(fileURLToPath(url))) return url;
+    } catch {
+      // Not a file URL (a single executable): no worker.
+    }
+  }
+  return null;
+}
+
+/**
+ * The readable passes, one root at a time: each worker loads the checker and the lifter (hundreds
+ * of megabytes), and a session that fetched several large roots in a row would otherwise run them
+ * all at once. A fetch whose turn has not come within its budget writes the emitter's text.
+ */
+let readableQueue: Promise<unknown> = Promise.resolve();
+
+/** readableFetchText on a worker thread, after the ones before it, or here without a worker file. */
+function readableOffThread(
+  text: string,
+  path: string,
+  stored: unknown,
+): Promise<{ text: string; unchecked?: string }> {
+  const job = readableQueue.then(
+    () => readableOnWorker(text, path, stored),
+    () => readableOnWorker(text, path, stored),
+  );
+  readableQueue = job.catch(() => {});
+  return job;
+}
+
+function readableOnWorker(
+  text: string,
+  path: string,
+  stored: unknown,
+): Promise<{ text: string; unchecked?: string }> {
+  const url = readableWorkerUrl();
+  if (url === null)
+    return import("@yakcc/duc").then((d) =>
+      d.readableFetchText(text, path, stored as Parameters<typeof d.readableFetchText>[2]),
+    );
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(url);
+    // A server that is closing does not wait for a text nobody asked for yet.
+    worker.unref();
+    worker.once("message", (m: { made?: { text: string; unchecked?: string }; error?: Error }) => {
+      void worker.terminate();
+      if (m.made !== undefined) resolve(m.made);
+      else {
+        const e = new Error(m.error?.message ?? "the readable passes failed");
+        e.name = m.error?.name ?? "Error";
+        reject(e);
+      }
+    });
+    worker.once("error", reject);
+    worker.postMessage({ text, path, stored });
+  });
+}
+
+/**
+ * The readable text for `key`, if it is made within the budget; "late" if not, the passes going on
+ * so the text is cached for the next fetch (onLate stores it there).
+ */
+async function readableWithin(
+  key: string,
+  text: string,
+  path: string,
+  stored: unknown,
+  onLate: (made: { text: string; unchecked?: string }) => void,
+): Promise<{ text: string; unchecked?: string } | "late"> {
+  let job = inFlight.get(key);
+  if (job === undefined) {
+    job = readableOffThread(text, path, stored);
+    inFlight.set(key, job);
+    const settle = (): void => {
+      inFlight.delete(key);
+    };
+    job.then(settle, settle);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), readableBudgetMs());
+  });
+  try {
+    const got = await Promise.race([job, late]);
+    if (got === "late") job.then(onLate, () => {});
+    return got;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** What the last fetch of `entry` wrote here (emittedRoot, readable); undefined before one. */
+export function fetchWritten(
+  entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
+  registryPath?: string,
+): FetchWrittenNote | undefined {
+  const path = registryPath ?? lastRegistryPath;
+  if (path === undefined) return undefined;
+  return lastWritten.get(`${path}\0${entry.pkg}/${entry.sourceFile}#${entry.name}\0readable`);
+}
+
 export async function emittedRoot(
   entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
   registryPath?: string,
@@ -1975,7 +2131,7 @@ export async function emittedRoot(
   try {
     const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
     const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
-    const { emitClosure, exportedInPlace, readableKey, readableText, storedFunctions } =
+    const { emitClosure, emitterFetchText, exportedInPlace, readableKey, storedFunctions } =
       await import("@yakcc/duc");
     const path = registryPath ?? projectRegistryPath();
     lastRegistryPath = path;
@@ -1988,7 +2144,11 @@ export async function emittedRoot(
     const memo = `${path}\0${id}${readable ? "\0readable" : ""}`;
     const known = keyById.get(memo);
     const knownHit = known === undefined ? undefined : emittedCache.get(known);
-    if (knownHit !== undefined) return knownHit;
+    if (knownHit !== undefined) {
+      if (readable && known !== undefined)
+        lastWritten.set(memo, writtenByKey.get(known) ?? { written: "readable" });
+      return knownHit;
+    }
     const registry = await openRegistry(path);
     try {
       const root = await resolveGraphRoot(registry, id);
@@ -2006,7 +2166,10 @@ export async function emittedRoot(
       if (keyById.get(memo) !== key && emittedDisk !== undefined) emittedDisk.dirty = true;
       keyById.set(memo, key);
       const hit = emittedCache.get(key);
-      if (hit !== undefined) return hit;
+      if (hit !== undefined) {
+        if (readable) lastWritten.set(memo, writtenByKey.get(key) ?? { written: "readable" });
+        return hit;
+      }
       // What a fetch writes is what `yakcc emit --target ts --strict` writes (readableTypeScript,
       // the steward 12-25 19:45 on #1667); the candidates the lookup runs keep the raw lowering,
       // the same graph and behaviour at a tenth of the cost, since nothing shows their text.
@@ -2014,17 +2177,53 @@ export async function emittedRoot(
       // the key of everything it is made from (readableKey): served only when this build computes
       // the same key from the same lowering and closure, so a text an older emitter wrote is never
       // served. Anything else is made here, as `yakcc emit` makes it.
+      // A fetch refuses only what does not mean what the registry holds (the steward, #1667 12-26
+      // 17:45): where the checker refuses the strict text, the readable text unchecked; where the
+      // readable text is not made within the budget, the emitter's own, checked to lift back, and
+      // the readable text finished after the answer. The answer says which (fetchWritten).
       const [lowered] = emitClosure(closure, "ts", { name: entry.name });
       let file = lowered;
+      let written: FetchWrittenNote = { written: "readable" };
       if (readable && lowered !== undefined && typeof lowered.contents === "string") {
         const stored = storedFunctions(lowered.from ?? closure);
         const seeded = (await seededTexts(path)).get(
           readableKey(entry.name, lowered.contents, stored, closure),
         );
-        file = {
-          ...lowered,
-          contents: seeded ?? readableText(lowered.contents, lowered.path, stored, true),
-        };
+        const noted = (made: { text: string; unchecked?: string }): FetchWrittenNote =>
+          made.unchecked === undefined
+            ? { written: "readable" }
+            : { written: "types-unchecked", note: `types not checked: ${made.unchecked}` };
+        const made =
+          seeded !== undefined
+            ? { text: seeded }
+            : await readableWithin(key, lowered.contents, lowered.path, stored, (late) => {
+                // The next fetch reads it: cached as a fetch made in time would have cached it.
+                const note = noted(late);
+                if (note.written !== "readable") writtenByKey.set(key, note);
+                emittedCache.set(key, exportedInPlace(late.text));
+                if (emittedDisk !== undefined) emittedDisk.dirty = true;
+                void saveEmittedRoots();
+              });
+        if (made === "late") {
+          written = { written: "emitter", note: "not yet made readable" };
+          let emitted: string;
+          try {
+            emitted = emitterFetchText(lowered.contents, stored);
+          } catch (e) {
+            // The emitter's text does not lift back to the stored graphs either (a return from a
+            // catch block, which only the readable passes write as one): nothing is written, and
+            // the answer says when to fetch again. The readable text is still being made.
+            if (e instanceof Error && e.name === "LiftBackError")
+              throw new FetchNotReady(
+                `its readable text is still being made (over ${Math.round(readableBudgetMs() / 1000)} s), and the emitter's own text does not lift back to the stored graphs (${e.message}), so nothing was written; fetch it again in a minute`,
+              );
+            throw e;
+          }
+          file = { ...lowered, contents: emitted };
+        } else {
+          written = noted(made);
+          file = { ...lowered, contents: made.text };
+        }
       }
       // The fetched text keeps the root exported where it is declared, as `yakcc emit` writes it
       // (exportedInPlace; the steward, #2348 12-26 13:20); the candidates' raw text, which only
@@ -2037,6 +2236,10 @@ export async function emittedRoot(
             : String(file.contents)
                 .replace(/^export \{[^}]*\};\n?/gm, "")
                 .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+      if (readable) lastWritten.set(memo, written);
+      // The emitter's text stands in until the readable text is made: never cached in its place.
+      if (written.written === "emitter") return out;
+      if (written.written !== "readable") writtenByKey.set(key, written);
       if (emittedCache.size >= EMITTED_CACHE_MAX)
         emittedCache.delete(emittedCache.keys().next().value as string);
       emittedCache.set(key, out);
@@ -2049,6 +2252,7 @@ export async function emittedRoot(
     // Where `yakcc emit` refuses (the text would not lift back to the stored graphs, or the checker
     // cannot type it), a fetch refuses too, with the same reason (the steward, #2348 12-25 23:40):
     // never the raw text in its place.
+    if (e instanceof FetchNotReady) throw e;
     if (readable && e instanceof Error && REFUSALS.has(e.name)) throw new FetchRefused(e.message);
     return null;
   }
@@ -2056,6 +2260,18 @@ export async function emittedRoot(
 
 /** The errors with which `yakcc emit --target ts --strict` refuses a root (readableText). */
 const REFUSALS = new Set(["LiftBackError", "StrictTypeScriptError"]);
+
+/**
+ * A fetch with nothing it may write yet (the fetch's ladder, rung 3): the readable text was not
+ * made within the budget, and the emitter's own text does not lift back. The passes go on; the
+ * next fetch reads their text.
+ */
+export class FetchNotReady extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FetchNotReady";
+  }
+}
 
 /** A fetch refused where `yakcc emit` refuses: its message is emit's. */
 export class FetchRefused extends Error {
@@ -2181,6 +2397,9 @@ export const defaultModuleDeps: ModuleToolDeps = {
   },
   bundleIfReady(entry) {
     return fetchedIfReady(entry);
+  },
+  bundleWritten(entry) {
+    return fetchWritten(entry);
   },
   async embed(t) {
     cachedEmbedder ??= import("@yakcc/contracts").then((c) => c.createLocalEmbeddingProvider());
@@ -3138,17 +3357,25 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         // A JavaScript file gets the bundle without type annotations, so it runs as written.
         const lang = typeof a.into === "string" && /\.[cm]?jsx?$/.test(a.into) ? "js" : "ts";
         let refused: string | undefined;
+        let notReady: string | undefined;
         const bundle = entry
           ? await deps.loadBundle?.(entry, http, lang).catch((e: unknown) => {
               if (e instanceof Error && e.name === "FetchRefused") refused = e.message;
+              if (e instanceof Error && e.name === "FetchNotReady") notReady = e.message;
               return null;
             })
           : null;
+        if (notReady !== undefined) return error("not_ready", `${a.id}: ${notReady}.`);
         if (refused !== undefined)
           return error(
             "refused",
             `${a.id}: ${refused}. \`yakcc emit\` refuses this root as well, so nothing was written.`,
           );
+        // Which text was written, and why it is not the strict readable one where it is not (the
+        // steward, #1667 12-26 17:45): never silent.
+        const w = bundle && entry ? deps.bundleWritten?.(entry) : undefined;
+        const said = w === undefined ? {} : { written: w.written };
+        const why = w?.note === undefined ? "" : `Written ${w.written}: ${w.note}. `;
         if (typeof a.into === "string") {
           if (!bundle || !entry)
             return error(
@@ -3177,6 +3404,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             fetchEntry(bundle, entry.name, {
               file: relativePath(root, target),
               ...rootFields(a.id, root),
+              ...(w !== undefined ? { written: w.written } : {}),
             }),
             root,
           );
@@ -3187,23 +3415,28 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
               wrote: a.into,
               lines: bundle.split("\n").length + glue.split("\n").length - 1,
               defines: entry.name,
+              ...said,
               ...licenceShown(entry),
-              note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is (the \`require\` calls inside the bundle are its own loader over the files it carries, not imports): do not copy the bundle again or rewrite it.`,
+              note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is (the \`require\` calls inside the bundle are its own loader over the files it carries, not imports): do not copy the bundle again or rewrite it.`,
             });
           return text({
             id: a.id,
             wrote: a.into,
             lines: bundle.split("\n").length,
             defines: entry.name,
+            ...said,
             ...licenceShown(entry),
             definitions: parts.slice(0, 1),
-            note: `${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions). Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
+            note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions). Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
           });
         }
         const projectRoot = (deps.projectRoot ?? (() => process.cwd()))();
         if (bundle && entry)
           deps.recordFetch?.(
-            fetchEntry(bundle, entry.name, rootFields(a.id, projectRoot)),
+            fetchEntry(bundle, entry.name, {
+              ...rootFields(a.id, projectRoot),
+              ...(w !== undefined ? { written: w.written } : {}),
+            }),
             projectRoot,
           );
         if (bundle)
@@ -3211,8 +3444,9 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             id: a.id,
             definitions: parts.slice(0, 1),
             bundle,
+            ...said,
             ...licenceShown(entry),
-            note: `Paste \`bundle\` into your file as it is: it defines \`${entry?.name}\` with every file it needs, the module-level values included, and imports nothing. Call ${entry?.name} from your code.`,
+            note: `${why}Paste \`bundle\` into your file as it is: it defines \`${entry?.name}\` with every file it needs, the module-level values included, and imports nothing. Call ${entry?.name} from your code.`,
           });
         return text({ id: a.id, definitions: parts });
       }

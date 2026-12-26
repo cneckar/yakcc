@@ -131,10 +131,18 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
     // The fetches the session kept and the ones it removed (#2634 item 10): the spend report counts
     // reuse from this event, so a module fetched and then removed is not counted as reused.
     const removedCount = kept.filter((k) => k.verdict === "gone").length;
+    // The fetches that wrote other than the strict readable text (the steward, #1667 12-26 17:45),
+    // so the field report tells a readable fetch from a degraded one.
+    const wrote = (w: string): number => kept.filter((k) => k.written === w).length;
     recorder.record("session.end", {
       ...(read?.counts ?? {}),
       ...(kept.length > 0
-        ? { fetchedKept: kept.length - removedCount, fetchedRemoved: removedCount }
+        ? {
+            fetchedKept: kept.length - removedCount,
+            fetchedRemoved: removedCount,
+            fetchedTypesUnchecked: wrote("types-unchecked"),
+            fetchedEmitter: wrote("emitter"),
+          }
         : {}),
       ...(spend ?? {}),
       ...(record?.partial ? { partial: true } : {}),

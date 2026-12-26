@@ -232,4 +232,39 @@ describe("the SessionEnd hook (#2029)", () => {
     expect(text).not.toContain("kept.ts");
     expect(text).not.toContain("toLowerCase");
   });
+
+  it("counts the fetches that wrote a degraded text, by which (the fetch's ladder, #1667 12-26 17:45)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hook-end-"));
+    const project = join(dir, "project");
+    mkdirSync(project);
+    const bundle = "function slugify(s: string): string {\n  return s.toLowerCase();\n}";
+    const root = "slugify@2.0.0/index.js#slugify";
+    for (const [file, written] of [
+      ["a.ts", "readable"],
+      ["b.ts", "types-unchecked"],
+      ["c.ts", "emitter"],
+      ["d.ts", "emitter"],
+    ] as const) {
+      writeFileSync(join(project, file), `${bundle}\n`);
+      recordFetch(project, fetchEntry(bundle, "slugify", { file, root, written }));
+    }
+    const funnel = new FunnelRecorder({ sessionId: "e4", dir, env: { YAKCC_LOCAL: "1" } });
+    await hookEnd({ stdin: Readable.from([JSON.stringify({ cwd: project })]), funnel });
+    const events = readFileSync(join(dir, "funnel", "e4.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .flatMap((l) => JSON.parse(l).events as Record<string, unknown>[]);
+    expect(events.filter((e) => e.kind === "kept").map((e) => e.written)).toEqual([
+      "readable",
+      "types-unchecked",
+      "emitter",
+      "emitter",
+    ]);
+    expect(events.at(-1)).toMatchObject({
+      kind: "session.end",
+      fetchedKept: 4,
+      fetchedTypesUnchecked: 1,
+      fetchedEmitter: 2,
+    });
+  });
 });
