@@ -42,7 +42,10 @@ const shards = files.flatMap((f) => {
 });
 const seen = new Set();
 for (const s of shards) {
-  if (s.shard?.n !== n) problems.push(`${s.shard ? `shard ${s.shard.i}/${s.shard.n}` : "a run"}: not one of ${n} shards`);
+  if (s.shard?.n !== n)
+    problems.push(
+      `${s.shard ? `shard ${s.shard.i}/${s.shard.n}` : "a run"}: not one of ${n} shards`,
+    );
   else if (seen.has(s.shard.i)) problems.push(`shard ${s.shard.i}/${n}: given twice`);
   else seen.add(s.shard.i);
   if (s.exit === 2) problems.push(`shard ${s.shard?.i}/${n}: could not run`);
@@ -58,7 +61,9 @@ const byId = new Map();
 for (const s of shards)
   for (const r of s.results) {
     if (byId.has(r.id)) problems.push(`${r.id}: reported by two shards`);
-    byId.set(r.id, { ...r, expected: EXPECTED[r.id], verdict: verdictOf(r.outcome, EXPECTED[r.id]) });
+    // A step that computes its expectation is held to what its shard computed (gate.mjs).
+    const expected = EXPECTED[r.id] === "computed" ? r.expected : EXPECTED[r.id];
+    byId.set(r.id, { ...r, expected, verdict: verdictOf(r.outcome, expected) });
   }
 for (const id of steps) if (!byId.has(id)) problems.push(`${id}: reported by no shard`);
 const results = steps.filter((id) => byId.has(id)).map((id) => byId.get(id));

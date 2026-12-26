@@ -28,6 +28,8 @@ same detail, since that failure is what stops this shard's steps.
 | pass, expected fail | **A gap closed.** The gate fails until the entry is flipped. | Flip the entry to `pass` in the same pull request. |
 | skipped | A tool the step needs is not installed (for example `llc`). | Install it; CI has it. |
 
+A step marked `computesExpected` (`first-fetch-fast`) works out its own expected outcome, and `expected.json` says `computed` for it; an edit there cannot change what it is held to. `first-fetch-fast` expects pass where the build's `READABLE_VERSION` is the pinned seed's and fail while a readable change runs ahead of its pin (the steward, #1667 12-26 12:30; DEC-BOOTSTRAP-SEED-ASSET-001).
+
 **Shipped means every row says pass.** The order in which to get there is in
 [issue #1667](https://github.com/cneckar/yakcc/issues/1667).
 

@@ -2235,10 +2235,46 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text",
+    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text. Expected to pass where the build's `READABLE_VERSION` is the pinned seed's, and to fail where they differ (a readable change before its pin)",
+    // The steward, #1667 12-26 12:30: a release always has the seed its emitter wrote, so the
+    // step is expected to pass exactly when the build's READABLE_VERSION is the pinned seed's
+    // (read from the seed's own rows), and to fail while a readable change runs ahead of its pin;
+    // the nightly fails while they differ (seeded-check.mjs --readable), as for seeded.json.
+    computesExpected: true,
     async run() {
       // The steward, #2348 12-26 01:10: a first fetch of 77 s is not something a session waits for.
       // The seed's text is served only under the key the fetch computes (readableKey).
+      const build = /READABLE_VERSION = "([0-9a-f]{64})"/.exec(
+        readFileSync(join(REPO, "packages", "duc", "src", "readable-version.ts"), "utf8"),
+      )?.[1];
+      const pin = readFileSync(join(REPO, "packages", "cli", "src", "seed-asset.ts"), "utf8");
+      const sqliteSha = /sqliteSha256: "([0-9a-f]{64})"/.exec(pin)?.[1];
+      const pinned = /readableVersion: "([0-9a-f]{64})"/.exec(pin)?.[1];
+      const cache = ENV.XDG_CACHE_HOME ? ENV.XDG_CACHE_HOME : join(home, ".cache");
+      const seedPath = join(cache, "yakcc", "seed", `${sqliteSha}.sqlite`);
+      let seeded = [];
+      try {
+        const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
+        const db = new DatabaseSync(seedPath, { readOnly: true });
+        seeded = db
+          .prepare("SELECT DISTINCT readable_version AS v FROM seed_readable_texts")
+          .all()
+          .map((r) => r.v);
+        db.close();
+      } catch (e) {
+        return { ok: false, expected: "pass", detail: `the pinned seed's texts: ${e.message}` };
+      }
+      // The seed's rows are of one version, the one recorded beside the pin.
+      if (build === undefined || seeded.length !== 1 || seeded[0] !== pinned)
+        return {
+          ok: false,
+          expected: "pass",
+          detail: `READABLE_VERSION: build ${build ?? "none"}, the seed's rows ${seeded.join(", ") || "none"}, the pin records ${pinned ?? "none"}`,
+        };
+      const same = seeded[0] === build;
+      const versions = same
+        ? `READABLE_VERSION ${build.slice(0, 12)} is the seed's`
+        : `READABLE_VERSION ${build.slice(0, 12)}, the seed's ${seeded[0].slice(0, 12)}: expected to fail until the pin`;
       const admitted = JSON.parse(
         readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
       ).roots.find((r) => r.root.endsWith("dist/index.cjs#findingReasonCode"));
@@ -2264,10 +2300,11 @@ const STEPS = [
         const wrote = /"wrote"/.test(answer);
         return {
           ok: wrote && ms <= 5_000,
-          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s)`,
+          expected: same ? "pass" : "fail",
+          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s); ${versions}`,
         };
       } catch (e) {
-        return { ok: false, detail: e.message };
+        return { ok: false, expected: same ? "pass" : "fail", detail: `${e.message}; ${versions}` };
       }
     },
   },
@@ -10582,7 +10619,15 @@ try {
   const passed = new Set();
   for (const step of STEPS) {
     if (WANTED && !WANTED.has(step.id)) continue;
-    const expected = EXPECTED[step.id];
+    // A step that computes its own expectation (`computesExpected`) is held to what it computes,
+    // never to expected.json, which says "computed" for it: an edit there cannot make it pass
+    // (the steward, #1667 12-26 12:30, first-fetch-fast).
+    let expected = EXPECTED[step.id];
+    if (step.computesExpected && expected !== "computed")
+      throw new Error(`expected.json: ${step.id} computes its expectation; it must say "computed"`);
+    if (!step.computesExpected && expected === "computed")
+      throw new Error(`expected.json: ${step.id} does not compute its expectation`);
+    if (step.computesExpected) expected = "pass";
     let outcome;
     let detail;
     const began = Date.now();
@@ -10604,6 +10649,8 @@ try {
         outcome = r.ok ? "pass" : "fail";
         detail = r.detail ?? "";
       }
+      if (step.computesExpected && (r.expected === "pass" || r.expected === "fail"))
+        expected = r.expected;
     }
     if (outcome === "pass") passed.add(step.id);
     // (A step a shard runs only because one of its own needs it: its own shard reports it.)

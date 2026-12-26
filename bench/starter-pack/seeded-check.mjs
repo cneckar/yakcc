@@ -10,7 +10,8 @@
 // pin move together, in the pin's pull request. This checks that sha256; with `--equal` (the
 // nightly) it also requires `seeded.json` to equal `admitted.json` byte for byte, and names the
 // roots that differ. A change to the pack is published only from main, so the two differ from the
-// pack's merge until the pin moves; the nightly makes that lag a red run, not a quiet state.
+// pack's merge until the pin moves; the nightly makes that lag a red run, not a quiet state. With
+// `--equal` it also requires the pin's readableVersion to be the build's READABLE_VERSION.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -32,6 +33,16 @@ else if (recorded !== sha)
   failures.push(
     `seeded.json is ${sha.slice(0, 12)}, the pin (${tag}) records ${recorded.slice(0, 12)}`,
   );
+// The pinned seed's readable texts are the build's (the steward, #1667 12-26 12:30): a readable
+// change runs ahead of its pin from its merge until the pin moves, as admitted.json does.
+const readable = /READABLE_VERSION = "([0-9a-f]{64})"/.exec(
+  readFileSync(join(repo, "packages", "duc", "src", "readable-version.ts"), "utf8"),
+)?.[1];
+const pinnedReadable = /readableVersion: "([0-9a-f]{64})"/.exec(pin)?.[1];
+if (process.argv.includes("--equal") && pinnedReadable !== readable)
+  failures.push(
+    `the pinned seed's (${tag}) readable texts are READABLE_VERSION ${pinnedReadable?.slice(0, 12) ?? "(none recorded)"}, the build's is ${readable?.slice(0, 12)}: move the pin to the starter-pack release starter-seed published for this READABLE_VERSION, with readableVersion beside it (DEC-BOOTSTRAP-SEED-ASSET-001).`,
+  );
 if (process.argv.includes("--equal") && seededText !== admittedText) {
   const key = (r) => `${r.root} ${r.lock?.sha256 ?? ""}`;
   const seeded = new Set(JSON.parse(seededText).roots.map(key));
@@ -47,5 +58,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `seeded.json matches the pin (${tag})${process.argv.includes("--equal") ? " and equals admitted.json" : ""}.`,
+  `seeded.json matches the pin (${tag})${process.argv.includes("--equal") ? ", equals admitted.json, and its readable texts are this build's" : ""}.`,
 );
