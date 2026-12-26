@@ -52,7 +52,8 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 |---|---|---|
 | `init --local`, or `"mode": "local"` in `.yakccrc.json` | sends no atom, no telemetry and no query; no session is held out | `mode-local`, and `holdout` (a local project has no holdout) |
 | `"mode": "airgapped"`, or `YAKCC_AIRGAP=1` | sends nothing and also fetches nothing | `mode-airgapped` (by `YAKCC_AIRGAP=1`) |
-| `YAKCC_TELEMETRY_DISABLED=1` | sends no telemetry or funnel events, and holds no session out; local counts stay, so `yakcc stats` still works | none of its own: every gate step runs with it set |
+
+**`YAKCC_TELEMETRY_DISABLED=1` does not send nothing.** It turns off telemetry and funnel events only, and holds no session out; local counts stay, so `yakcc stats` still works. Atoms, graphs and catalogs still go to the commons in a `global` project, because what a project sends to the commons is set by its mode. To send nothing at all, use `local` or `airgapped` mode or `YAKCC_AIRGAP=1`. A gate step for the variable is being added (lane:c, #1667).
 
 A store from a directory where no one ran `init` sends nothing, and says so in one line (gate step `shave-no-init-sends-nothing`). `mode-global` checks that a default project says what it sends at `init` and then sends exactly that.
 

@@ -13,9 +13,13 @@
 #   - the rolling release `bootstrap-registry`: the same files, replaced each run (latest).
 # Properties:
 #   - cancel-in-progress: false; one concurrency slot, so two runs never publish at once.
-#   - timeout-minutes: 300 — shaving the full corpus took 30-40 min until 2026-12-01 and ran past 120
+#   - timeout-minutes: 360 — shaving the full corpus took 30-40 min until 2026-12-01 and ran past 120
 #     on 2026-12-03 (the corpus grew, and a gate refusal now refuses one atom, not its file: #1689);
-#     each file's time is logged, and the job blocks nothing, so it is given room.
+#     each file's time is logged, and the job blocks nothing, so it is given room. 360 since
+#     2026-12-26 (GitHub's limit for a hosted runner): the run was cut off at 300 minutes while
+#     packaging (#2306). The starter pack's part is now held to 85 (its build 60, its flush 25);
+#     at 12-26's step times that puts the job at about 270 minutes, 30 short of 300 on a night when
+#     the additive shave alone grew by 33, so the limit is raised as well as the pack capped.
 #   - NOT in the required-checks list. A slow or failing run never blocks a merge.
 #   - The job fails only when the shave stored no blocks at all (complete failure, #1110).
 #     A file the shave rejects (the mutation gate, a DidNotReachAtomError) is reported in the
@@ -38,7 +42,7 @@ concurrency:
 jobs:
   accumulate:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 360
     permissions:
       contents: write
 
@@ -158,23 +162,44 @@ jobs:
         run: node scripts/commons-shave.mjs --into seed --registry bootstrap/yakcc.registry.sqlite --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Feed the commons the starter pack first
+        id: pack
         # The steward's ruling B (#2306, 12-22 17:35): the hour goes first to the starter pack's
         # admitted atoms, the ones a user's seed holds, then to the commons' packages below. The
         # pack is built by its own recipe from admitted.json, with --commons: the same tarballs,
         # integrity, lock check and prune as the published seed, so the graphs are the seed's, but
         # shaved in global mode with the graphs held back. Its blocks go as they are stored; what is
-        # left queued after the prune is the admitted roots' closures, and one flush sends it,
-        # within 20 of the hour's 60 minutes. Nothing stored in local mode is sent. The log's
-        # "Sent" line is the pack's own (#2306: how many of the pack's graphs went).
+        # left queued after the prune is the admitted roots' closures, and the next step's flush
+        # sends it. Nothing stored in local mode is sent.
+        # The pack's build stops at 60 minutes (the steward, #2306 12-26 12:30): on 12-26 it took
+        # 100 (08:06 to 09:46) and the job was cancelled at its limit with nothing published. By
+        # lane:c's phase timings (#1667 12-26 15:24): the shaves of 200 roots, not 12-25's 93
+        # (visulima/string alone 1,556 s on the runner; #2677 brings it to about 400), about 45; the
+        # lock check's 400 `yakcc emit` processes, before and after the prune, about 35; the readable
+        # texts about 20, which a commons registry does not send (build-seed now writes none with
+        # --commons). A build cut off sends nothing; the commons' packages below still shave and
+        # flush, and the release publishes.
+        timeout-minutes: 60
         continue-on-error: true
         env:
           NODE_OPTIONS: "--max-old-space-size=12288"
         run: |
           node bench/starter-pack/build-seed.mjs bootstrap/starter-commons.sqlite --commons --work "$RUNNER_TEMP/starter-commons"
           node packages/cli/dist/bin.js commons status --registry bootstrap/starter-commons.sqlite
+
+      - name: Flush the starter pack to the commons
+        # Only a pack built to the end and pruned: within 20 minutes of sending, under a 25-minute
+        # limit. The log's "Sent" line is the pack's own (#2306: how many of the pack's graphs went).
+        if: steps.pack.outcome == 'success'
+        timeout-minutes: 25
+        continue-on-error: true
+        run: |
           YAKCC_COMMONS_PUSH_MINUTES=20 node packages/cli/dist/bin.js commons flush --registry bootstrap/starter-commons.sqlite \
             || echo "::warning::the starter pack's flush did not finish; see this step's log"
-          rm -f bootstrap/starter-commons.sqlite bootstrap/starter-commons.sqlite-wal bootstrap/starter-commons.sqlite-shm
+
+      - name: Remove the starter pack's registry
+        # Whether or not the pack was built or flushed: it is never packaged.
+        if: always()
+        run: rm -f bootstrap/starter-commons.sqlite bootstrap/starter-commons.sqlite-wal bootstrap/starter-commons.sqlite-shm
 
       - name: Shave the commons' packages into a registry the commons is fed from, not the seed
         # Everything admitted after the seed's packages (commons/install-commons) and the C
