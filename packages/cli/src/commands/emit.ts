@@ -35,6 +35,7 @@ import {
   type EmitTarget,
   closureReaches,
   emitClosure,
+  exportedInPlace,
   readableText,
   storedFunctions,
 } from "@yakcc/duc";
@@ -158,11 +159,9 @@ export async function emit(
             f.path.endsWith(".ts") && typeof f.contents === "string"
               ? {
                   ...f,
-                  contents: readableText(
-                    f.contents,
-                    f.path,
-                    storedFunctions(f.from ?? closure),
-                    strict,
+                  // The roots exported where they are declared (exportedInPlace), as a fetch writes them.
+                  contents: exportedInPlace(
+                    readableText(f.contents, f.path, storedFunctions(f.from ?? closure), strict),
                   ),
                 }
               : f,
