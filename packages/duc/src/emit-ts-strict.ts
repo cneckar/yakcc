@@ -642,7 +642,9 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
         }
       }
       // `this.x` in a class whose members are set where it runs (a constructor's `this.x = …`),
-      // which JavaScript declares nowhere: the class takes an index signature, a type only.
+      // which JavaScript declares nowhere: the class takes an index signature, a type only. So
+      // does a class of the text whose instance is read another way: a value TypeScript narrows
+      // to it (`o instanceof Range ? o.loose : …`, semver's `Range`, #2348 12-26 17:45).
       if ((d.getCode() === 2339 || d.getCode() === 2551) && node !== undefined) {
         const access = Node.isPropertyAccessExpression(node) ? node : node.getParent();
         let object: Node | undefined = Node.isPropertyAccessExpression(access)
@@ -651,11 +653,21 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
         while (object !== undefined && Node.isParenthesizedExpression(object))
           object = object.getExpression();
         const cls =
-          object !== undefined && object.getKind() === ts.SyntaxKind.ThisKeyword
-            ? object.getFirstAncestor(
-                (a) => Node.isClassDeclaration(a) || Node.isClassExpression(a),
-              )
-            : undefined;
+          object === undefined
+            ? undefined
+            : object.getKind() === ts.SyntaxKind.ThisKeyword
+              ? object.getFirstAncestor(
+                  (a) => Node.isClassDeclaration(a) || Node.isClassExpression(a),
+                )
+              : object
+                  .getType()
+                  .getSymbol()
+                  ?.getDeclarations()
+                  .find(
+                    (decl) =>
+                      (Node.isClassDeclaration(decl) || Node.isClassExpression(decl)) &&
+                      decl.getSourceFile() === object?.getSourceFile(),
+                  );
         const open = cls?.getFirstChildByKind(ts.SyntaxKind.OpenBraceToken);
         if (open !== undefined && !signed.has(open.getEnd())) {
           signed.add(open.getEnd());
