@@ -16,7 +16,7 @@ const { transpile } = await import(
 );
 const { tasks } = await import(pathToFileURL(join(bench, "tasks.mjs")).href);
 const D = resolve(process.argv[2] ?? ".");
-for (const t of tasks.filter((x) => x.class === "fit")) {
+for (const t of tasks.filter((x) => x.class === "fit" && x.retired === undefined)) {
   const at = t.lib.id.indexOf("/", t.lib.id.startsWith("@") ? t.lib.id.indexOf("/") + 1 : 0);
   const pkg = t.lib.id.slice(0, at);
   const file = t.lib.id.slice(at + 1).split("#")[0];

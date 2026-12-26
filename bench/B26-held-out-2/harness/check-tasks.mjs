@@ -37,7 +37,8 @@ const admitted = new Set(
 
 const failures = [];
 const ids = new Set();
-for (const t of tasks) {
+// A retired task's module may have left the pin: it is not checked against it.
+for (const t of tasks.filter((x) => x.retired === undefined)) {
   const fail = (why) => failures.push(`${t.id ?? "(no id)"}: ${why}`);
   for (const k of ["id", "class", "size", "spec", "cases"]) if (t[k] === undefined) fail(`no ${k}`);
   if (ids.has(t.id)) fail("duplicate id");
