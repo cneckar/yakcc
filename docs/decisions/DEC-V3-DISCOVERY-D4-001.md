@@ -1,6 +1,6 @@
 # DEC-V3-DISCOVERY-D4-001: how an agent discovers code before writing it
 
-**Status:** Accepted, revision 3 (2026-12-03, #1569). Revision 2 was the same day's first cut; revision 1 was the prompt's rule set from #578 onward.
+**Status:** Accepted, revision 11 (2026-12-24, #2346). Each revision is recorded below.
 **Governs:** `docs/system-prompts/yakcc-discovery.md` (the prompt every IDE integration installs), the
 `yakcc_find_modules` tool's `examples` and `decision`, and the hook hand-over (#1654).
 
@@ -430,6 +430,209 @@ Four national-ID passes in 30, mostly czech-birth-number (9 against 13); neither
 is outside the noise. The rows are `bench/B16-frontier-parity/results/phase10{a-noglue,b-keep,c-glue}`
 (`harness/paired.mjs`); three sessions of phase10c were killed by the operator and run again, the
 first rows kept as `rows.before-rerun.jsonl`.
+
+## Revision 11: no marker in the code (#2346, 12-24)
+
+**What changed.** Revision 10's rule 2 said a `none` is written "starting with `// yakcc: NONE <the
+reason>`", and the edit hook's holds asked for the same first-line comment. Users kept it: in cost
+run A, 14 of 21 excalidraw diffs carried the marker into the code they kept. Revision 11 writes no
+comment about yakcc into the code: rule 2 reads "`none` → write it, with no comment about yakcc in
+the code", a hold over a decided module asks for the decline in the session's reply, and
+`yakcc_lookup`'s `none` says to write the code with no comment. It is the `no-marker` arm
+(`noMarker`, `packages/contracts/src/arms.ts`), now the default; the gate still reads a
+`yakcc: NONE` said in the reply or written in the code.
+
+**The bars** (the steward's, set before the runs): B18 S3's interval includes 0 with the point at
+least −0.03; pass no worse; small-task cost's interval includes 1; no marker in any session's final
+code; and on B16, the paired rule (interval includes 0, point at least −0.03).
+
+B18, 13 tasks × 3 seeds × 3 runs, 117 sessions per arm, build 03632b2f, against the default of the
+same day (`bench/B18-claude-code-session/harness/paired-2347.mjs`, files `abc2ctl*` and
+`abc2no-marker*`):
+
+| | no marker − revision 10 | interval |
+|---|---|---|
+| S3, paired by task | +0.022 (0.644 against 0.622) | [−0.067, +0.111] |
+| pass | 117 against 117 of 117 | |
+| small-task cost, 27 pairs | 1.020× | [0.946, 1.102] |
+| sessions whose final code has the marker | 0 against 35 of 117 | |
+| sessions that fetched | 82 against 82 | |
+
+B16, 10 hard tasks × 15 seeds, harness 2, same build, after the default's run and not beside it
+(`bench/B16-frontier-parity/harness/paired.mjs`, `results/phase15-nomarker` against
+`results/phase15-ctl`):
+
+| | no marker − revision 10 | interval |
+|---|---|---|
+| pass, paired by task and seed | 0.000 (135 against 135 of 150) | [−0.093, +0.073] |
+| national IDs (bulgarian-egn, czech-birth-number) | 21 against 23 of 30 | |
+| sessions that fetched | 125 against 131 | |
+| sessions writing the marker | 0 of 146 against 23 of 147 (transcripts kept) | |
+
+It passes both, so it is revision 11. The fetch counts differ by 6 of 150; the `own-cards-free` arm,
+whose setting cannot act on B16's fresh projects, fetched in 125 of the same 150 on the same day, so
+a difference that size is within what two runs of one setting give there. A first B18 run of this arm
+(build caeb81dc) applied only its tool half: `init` did not read `YAKCC_ARM` (fixed in
+cneckar/yakcc#2559) and 19 sessions kept the marker; it is not counted.
+
+## The gate and the project's own code (#2346, 12-24)
+
+**What changed.** The edit hook's reuse gate held a write when the prompt hook had shown cards and
+the session had not searched, whatever the cards were. In a project whose registry is its own shave,
+the cards are the project's own functions, and in cost run A a session sometimes fetched the very
+function it was editing to get past the hold (two cal.diy sessions, two next-ai-draw-io sessions).
+From 12-24 the gate does not hold when every card shown is the project's own code: an id whose
+package has no version, or whose package name is the name in a `package.json` above the file being
+written (`isOwnPackage`, `packages/hooks-base/src/reuse-gate.ts`). When any card shown is not the
+project's own, the gate decides every write as before. It is the `own-cards-free` arm
+(`ownCardsFree`, `packages/contracts/src/arms.ts`), now the default; `own-cards-hold` restores the
+old behaviour as a control.
+
+**The bars** (the steward's, 12-24 14:45): holds on own-only cards go to 0; holds where a card that
+is not the project's own was shown are identical, hold for hold; the sessions that fetched the
+function they were editing had their holds on own-only cards.
+
+**The replay.** Cost run A's transcripts were not kept, so the hook inputs were replayed in the part
+that decides B exactly: a B3 v2 session gets one prompt, so the prompt hook ran once, on the request
+text, against the repository's shave. Each repository was shaved again at cost run A's build
+(2c253abe) and `hook-prompt` run on all 94 requests; the cards' count matched the session's recorded
+`prompt.cards` in every session. Each card was judged own or not by `isOwnPackage` against the files
+the session changed, with the `package.json` files at the task's parent commit. The holds are cost run
+A's own `gate.held` events.
+
+**The limit.** A hold cannot be tied to its write: the rows record each hold, not the file it held, so
+own-ness is judged against the session's changed files. It does not change the result here: in all
+four repositories the cards' package is named as the root `package.json` is, so they are own from
+every file in the repository.
+
+| repository | sessions | held (default) | holds | holds on own-only cards | under `own-cards-free` | cards' count matched |
+|---|---|---|---|---|---|---|
+| excalidraw | 24 | 23 | 37 | 37 | 0 | 24 of 24 |
+| cal.diy | 25 | 22 | 41 | 41 | 0 | 25 of 25 |
+| reactive-resume | 24 | 20 | 34 | 34 | 0 | 24 of 24 |
+| next-ai-draw-io | 21 | 21 | 37 | 37 | 0 | 21 of 21 |
+| **all** | **94** | **86** | **149** | **149** | **0** | **94 of 94** |
+
+Every card shown in a held session was the project's own: in all four repositories the shave's
+package is named as the root `package.json` is, so the gate meets that name from any file. One
+session (cal.diy #30084) was shown a card that is not the project's own (`rfc6902@6.0.0`, a shaved
+dependency); it had no hold under the default, and none under the change. The four sessions that
+fetched the function they were editing (cal.diy #29857 and #29740, next-ai-draw-io #1102 and #1039)
+were shown only their own project's code, and each fetched one of the cards it was shown: the cause
+is removed.
+
+**Identical when a card is not the project's own.** `reuseGate` returns early only when every shown
+id is own; otherwise it runs the same code. The test "with a card that is not the project's own,
+decides every write as own-cards-hold does, hold for hold" runs six sessions of writes (before a
+search, after one and two holds, after a search, after a NONE, after a hold and a search) on three
+files under both settings and checks that the decisions match and include both holds and passes.
+
+**Sessions.** B18, 117 sessions per arm (where sessions can fetch from packs): S3 paired by task
++0.022 [−0.044, +0.089], pass 117 against 117, small-task cost 0.933× [0.836, 1.044]. B16's hard
+tasks never show the project's own code, so the setting does not arise there.
+
+## Pack candidates run first (#2346, 12-24)
+
+**What changed.** A lookup runs its candidates on the examples within a time budget. In a large project
+the project's own roots filled that budget, and lookups ended "unread" because candidates were not run
+in time. From 12-24 the lookup runs pack and commons candidates before the project's own, and recall by
+fit walks own roots last (`packFirst`, `packages/contracts/src/arms.ts`; the order in
+`packages/mcp-registry/src/tools/modules.ts`). What counts as own is the gate's rule (a package with no
+version, or the name in a `package.json` above the file). `own-first` restores the old order as a
+control.
+
+**The bars** (the steward's, 12-24 07:10): the share of lookups ending unread for lack of time falls;
+no true reuse is lost. B18 passed and B16 −0.013 [−0.05, 0.03] (passes), as ruled then.
+
+**The replay.** Each `yakcc_lookup` cost run A's sessions made in calcom, excalidraw and
+reactive-resume (the rows' `yakccTrace`, 67 calls) was run again under both orders, on one build,
+against the repository's registry shaved at cost run A's build (2c253abe). Each repository ran in a
+process of its own, since the module index is cached per process.
+
+| repository | lookups | unread for lack of time, old order | pack first | reuses, both orders |
+|---|---|---|---|---|
+| cal.diy | 23 | 11 | 11 | 0 |
+| excalidraw | 23 | 11 | 9 | 1 (`@fast-csv/format`'s `prefixFieldIfFormulaInjectionRisk`) |
+| reactive-resume | 21 | 8 | 6 | 2, the project's own: `dayKeyOf`, and `hasValue` on yes/no examples (the false reuse noted 12-23) |
+| **all** | **67** | **30** | **26** | **3, the same** |
+
+Every other decision was the same. The four that changed went from unread to none, and a none is
+only given when every candidate ran (a none with candidates left unrun is answered unread), so each
+is a lookup that was finished, not cut shorter. Scripts and rows: `bench/B3v2/results/pack-first-replay`.
+
+## A module whose output depends on the machine is not a reuse (#2346, 12-24)
+
+**What changed.** A candidate that reproduces every example was already run again in a second time
+zone (America/St_Johns, −03:30). One whose results changed was marked and preferred less, but was
+still decided when it was the only one. From 12-24 (the steward's ruling at 19:40) it is never
+decided:
+
+- **Dynamic check:** a candidate that passes in both zones is also run in UTC with the sandbox's
+  locale defaults set to `tr-TR`. That covers `toLocale*String`, `toLocaleUpperCase`/`LowerCase`,
+  `localeCompare` and the `Intl` constructors called with no locale, restored afterwards. If the
+  outputs change in either run, and no candidate free of that passes, the answer is unread. It names
+  the candidate and the reason ("…reproduces every example on this machine, but its results depend
+  on the machine's time zone/locale…"), and the session decides.
+- **Static mark:** what the candidate's source reads of the machine (the clock, randomness,
+  local-time `Date` members, the default locale, the environment) is named in a reuse's caveat,
+  whether or not the examples differed (`machineReads`).
+
+`YAKCC_MACHINE_CHECK=off` keeps the old behaviour, for replays; there is no arm. The fixture is
+`packages/mcp-registry/src/tools/machine-dependence.test.ts`: formatISO's logic on B18
+`iso-utc-string`'s examples, and a locale case. `scripts/pr-tests.mjs` selects it whenever the
+lookup's decision code changes. B18's `iso-utc-string` is noted as a task whose listed target is not
+a correct reuse (`targetNote` in B14's tasks), and S3 on it reads 0 by rights.
+
+**The bars** (the steward's, 12-24 19:40):
+- false reuses from machine dependence: 0;
+- no true reuse lost: every other decision unchanged, on the lookups B18 and B16 recorded;
+- lookup p95 no worse than +10%.
+
+**The replay.** Every distinct `yakcc_lookup` input B18 recorded (the `nr*`/`abc2*` rows'
+`lookups`) and every input B16's sessions sent on 12-24 (from their transcripts) was run against
+B18's registry with the switch off and on, alternately. One build, the sessions' own 3.5 s budget,
+three processes.
+
+| | lookups | same decision | changed by the check | changed by timing | reuses, off → on | p95, off → on |
+|---|---|---|---|---|---|---|
+| B18 | 290 | 258 | 31 | 1 | 143 → 113 | 9.9 s → 9.6 s |
+| B16 | 873 | 871 | 0 | 2 | 594 → 593 | 5.8 s → 5.8 s |
+| **all** | **1163** | **1129** | **31** | **3** | **737 → 706** | **7.77 s → 7.79 s (+0.3%)** |
+
+- **The 31 changed by the check** are every B18 `iso-utc-string` lookup. Each was a reuse of date-fns
+  `formatISO` and is now unread with the time-zone reason. That is the false reuse the bar names,
+  so false reuses from machine dependence are 0.
+- **The 3 changed by timing:**
+  - `spell-suggest`: ambiguous off, reuse on;
+  - `czech-birth-number-valid-brief`: reuse off, unread on, "10 were not run within the time budget";
+  - another Czech lookup: unread off, none on.
+
+  Each was run again under both switches and decided the same way every time. The spell-suggest
+  lookup ran 4 times without the budget (`fastest-levenshtein`'s `distance`). The two Czech
+  lookups ran 6 times at the budget and once without it (`validator`'s `csCzCheck`; none). No
+  true reuse is lost.
+- **Caveats:** 175 answers gained one naming what the code reads. Every one is `validator`'s
+  `bgBgCheck` or `csCzCheck` (Bulgarian EGN, Czech birth number), "the clock, local time". Both
+  reach `isDate`, which reads `new Date().getFullYear()` to place a two-digit year. The decisions
+  are unchanged.
+- **Indices 0–2** were run as a pair after the rest (the replay resumed past them) and decided the
+  same under both switches.
+
+Scripts and rows: `bench/B3v2/results/machine-check-replay`.
+
+**The mark follows reach, and a named locale is not a read (steward, 22:15 UTC 12-24).**
+- **Reach:** the static mark reads only the top-level statements the root reaches: its own
+  declaration, what that names, and statements that name something reached
+  (`Foo.prototype.x = …`). Code emitted beside a root and never called by it is not counted.
+- **Named locales:** a locale call that names its locale (`Intl.Collator("de")`,
+  `n.toLocaleString("en-US")`, `a.localeCompare(b, "de")`) reads no default. A call with no
+  locale, or with one taken from a variable (which may be `undefined` or `true`), does.
+- **On the starter pack's 95 roots,** the whole-file mark named 5 roots and the reached mark
+  names 2: `cookie-es`'s `parseSetCookie` (the clock) and `pretty-bytes`' `prettyBytes` (the
+  locale). Both left the pack. The 3 dropped were `iso8601-duration`'s `parse` and `diff`'s
+  `tokenize` (reads emitted beside them but not reached) and `@justrelate/slugify` (a named
+  locale).
+- Record: `bench/starter-pack/machine-check`.
 
 ## Changing this
 

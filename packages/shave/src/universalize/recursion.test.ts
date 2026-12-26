@@ -513,6 +513,60 @@ describe("decompose — loop with escaping continue/break (DEC-SLICER-LOOP-CONTR
   });
 
   /**
+   * Test d3: a labelled block whose body breaks out of it is the atom: bignumber.js's `round`
+   * (`out: { … if (r) … else { break out; } … }`) gave an atom of `break out;` alone, which the
+   * commons refused as a construct summarized by its text (#2306).
+   */
+  it("d3: a labelled block that breaks out of itself is an atom-leaf with reason block-with-escaping-cf", async () => {
+    const source = `function round(xc: number[], sd: number, r: boolean): number {
+  let rd = 0;
+  out: {
+    let i = sd - 1;
+    if (i < 0) {
+      rd = xc[0] % 10;
+    } else if (i >= xc.length) {
+      if (r) {
+        xc.push(0);
+        rd = 0;
+      } else {
+        break out;
+      }
+    } else {
+      rd = xc[i] % 10;
+    }
+    xc[0] = rd;
+  }
+  return rd;
+}`;
+    const tree = await decompose(source, emptyRegistry);
+    const atoms: { source: string; reason: string }[] = [];
+    const walk = (node: typeof tree.root): void => {
+      if (node.kind === "atom") atoms.push({ source: node.source, reason: node.atomTest.reason });
+      else for (const c of node.children) walk(c);
+    };
+    walk(tree.root);
+    expect(atoms.map((a) => a.source.trim())).not.toContain("break out;");
+    const block = atoms.find((a) => a.source.trim().startsWith("out:"));
+    expect(block?.reason).toBe("block-with-escaping-cf");
+  });
+
+  /**
+   * Test d4: a labelled block with no jump out of it still decomposes into its statements.
+   */
+  it("d4: a labelled block with no break out of it is not an escaping-cf atom", async () => {
+    const source =
+      "function f(xs: number[]): number { let s = 0; out: { s = xs[0]; s = s * 2; } return s; }";
+    const tree = await decompose(source, emptyRegistry);
+    const reasons: string[] = [];
+    const walk = (node: typeof tree.root): void => {
+      if (node.kind === "atom") reasons.push(node.atomTest.reason);
+      else for (const c of node.children) walk(c);
+    };
+    walk(tree.root);
+    expect(reasons).not.toContain("block-with-escaping-cf");
+  });
+
+  /**
    * Test e: argv-parser.ts fixture decomposes without throwing.
    * This is the exact fixture that surfaced B-011 live.
    * The while loop in parseArgv uses continue and break.

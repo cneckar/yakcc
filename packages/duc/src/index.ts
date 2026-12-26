@@ -60,7 +60,23 @@ export {
   StrictTypeScriptError,
   strictTypeScript,
 } from "./emit-ts-strict.js";
-export { inlineSingleUse } from "./emit-ts-inline.js";
+export {
+  inlineSingleUse,
+  LiftBackError,
+  liftBack,
+  tryReturns,
+  undoDrift,
+  keepStatements,
+  statementsLiftBack,
+  type StoredFunction,
+} from "./emit-ts-inline.js";
+export { readableText, readableTypeScript } from "./emit-ts-readable.js";
+export {
+  READABLE_SEED_FILE,
+  READABLE_SOURCES,
+  READABLE_VERSION,
+  readableKey,
+} from "./readable-version.js";
 export type { PackedGraph, StoredLink } from "./store.js";
 export type { RootedGraph } from "./root.js";
 export { rootedGraph } from "./root.js";
@@ -250,6 +266,7 @@ export {
   inertModule,
   inlined,
   moduleDeclares,
+  storedFunctions,
   goClosureBackend,
   jvmClosureBackend,
   llvmClosureBackend,

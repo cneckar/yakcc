@@ -19,6 +19,7 @@ Each task and seed runs two sessions with the same model and the same request:
 - **The request** is the task text, followed by: "Write it to `solution.ts` in this directory. The file must be self-contained: it may not import anything, so any code it uses must be in the file." Both arms get the same words. The rule is what the grader needs; it does not say where the code comes from. A module the yakcc arm fetches has to be written into the file, as the verbatim path does.
 - **The score** is B14's held-out cases, run against `solution.ts` (`scoreSolution`). The model never sees them.
 - **Dollars** are Claude Code's own `total_cost_usd` for the session.
+- **`iso-utc-string` is a task whose listed target is not a correct reuse** (#2346, 12-24). Its target, date-fns `formatISO`, formats in the machine's local time: it gives `2024-01-02T03:04:05Z` in UTC, `…-05:00` in New York and `…+09:00` in Tokyo. It matches the cases only because the sandbox runs in UTC. The task stays in the set with this note (`targetNote` in B14's tasks), and S3 (the target fetched) on it reads 0 by rights. Since the machine-dependence check, a lookup never answers "reuse" for it.
 
 ## Session settings, the same for both arms
 
@@ -774,3 +775,42 @@ This is a scorer correction, not a bar change. It applies to both arms, and the 
 | r1854s, r1854t (Sonnet) | revision 6f | 0.821 → 0.872, 0.923 → 0.974 |
 
 The bars here are reported as measured. H1 holds for the current prompt under the corrected scorer. H4 does not change: it is about dollars, and the rescore does not touch them. It stays at 1.43× pooled for revision 8, against a 1.42× bar.
+
+## #2346: `no-route` against a same-day control (nr{a,b,c}ctl, nr{a,b,c}no-route; not adopted)
+
+`no-route` drops the prompt's routing by size, so every lookup is tried at every size. Both arms ran on build ae0cff99 (main after #2588), harness 2, 3 runs × 39 sessions each. Each file holds that run's 39 plain rows (from `bridgeh2{a,b,c}`) and 39 yakcc rows. The bars were fixed on 12-22: the small-task job rate up, with its interval above 0; total spend over plain wholly below 1; pass no worse.
+
+| Measure | Control | no-route |
+|---|---|---|
+| Small-task job rate | 0.667 | 0.667 (diff 0 [0, 0]): **not met** |
+| Spend over plain | 0.643 [0.481, 0.866] | 0.655 [0.483, 0.901] |
+| Pass | 117/117 | 117/117 |
+| Large/medium S3 | 0.722 | 0.644; paired −0.078 [−0.156, −0.011] |
+
+- **Not adopted** (steward, 12-24 19:40). Forcing a lookup at every size did not add reuse on small tasks, and it reduced reuse on larger ones:
+  - canonical-emails −0.33;
+  - apply-path-updates −0.22;
+  - best-compatible-version −0.11;
+  - spell-suggest −0.11.
+- **B16, for the record:** the same build, 10 tasks × 15 seeds. Sessions passing went from 132 to 136 of 150, +0.027 [−0.040, +0.093]. Every session fetched in both arms.
+- **Files:**
+  - `noroute-score.mjs` and its output, `noroute-score.json`;
+  - `noroute-p3-runs.sh`, the runner.
+
+## #2347 P3: show the candidate's outputs (nr{a,b,c}show-outputs; passes, an arm only)
+
+When a lookup's answer is `none`, the `show-outputs` arm also shows what each recalled candidate that matches the need returns on the examples it fails, at most three, next to "your example: …". The decision stays none, and the text never says the example is wrong. The arm ran on build ae0cff99 against the control above, paired by task, seed and run. The bars are the steward's (#2347): S3 no worse, pass no worse, fetch-then-fail not up, and a cost interval that includes 1.
+
+| Bar | Control | show-outputs | Paired diff [95%] |
+|---|---|---|---|
+| S3 (large/medium job rate) | 0.722 | 0.711 | −0.011 [−0.089, +0.067]: met |
+| Pass | 117/117 | 117/117 | 0: met |
+| Fetch-then-fail | 0 | 0 | 0: met |
+| Spend, show-outputs over control | | | 1.07 [0.93, 1.30]: met |
+
+- **Exposure:** 7 of 117 sessions got a none that showed outputs.
+  - **best-compatible-version, 3 of 3 fetched semver's `maxSatisfying` and passed.** Each session's own example had npm's prerelease rule wrong, and the outputs showed the module's answer.
+  - **keep-valid-urls, 3, none fetched.** The candidates shown (zod's `isValidBase64URL`, validator's `isEmail`) were not matches.
+  - **canonical-emails, 1.** It was shown validator's `normalizeEmail` and wrote its own.
+- **Where it goes next:** P3 enters held-out set 2 as a fourth arm, as ruled. It stays off by default.
+- **Files:** `p3-score.mjs` and its output, `p3-score.json`.

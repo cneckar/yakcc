@@ -7,10 +7,13 @@ import { EMIT_CASES as CASES } from "./__fixtures__/emit-cases.js";
 import { PRIVATE_FIELDS_STREAM } from "./__fixtures__/private-fields-stream.js";
 import { runnable } from "./__fixtures__/runnable.js";
 import { graphIdentity } from "./canonical.js";
+import { inlineSingleUse, liftBack } from "./emit-ts-inline.js";
 import { strictTypeScript } from "./emit-ts-strict.js";
 import { EmitError, emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 import { sourceNamesOf } from "./source-names.js";
+import type { DucNode } from "./types.js";
+import type { DucGraph } from "./types.js";
 
 /** Runs emitted code: it is untyped, so it is valid JavaScript once the export is dropped. */
 function run(code: string, args: readonly unknown[]): unknown {
@@ -342,6 +345,327 @@ describe("values by the source's names, inner functions' included (#2348, ruling
   });
 });
 
+describe("a free name read through another name, written bare (#2348, item 8)", () => {
+  it("writes a name bare and any other expression in parentheses", () => {
+    const g = liftAtom("function f(w) { if (w !== NONE) { discoverNode(w); } return RE.test(w); }");
+    const code = emitTypeScript(g, undefined, {
+      reads: { NONE: "NONE", discoverNode: "discoverNode", RE: "mod.RE" },
+    });
+    const out = inlineSingleUse(code);
+    expect(out).toContain("!== NONE");
+    expect(out).toContain("discoverNode($v0);");
+    expect(out).toContain("(mod.RE).test($v0)");
+    expect(out).not.toContain("(NONE)");
+  });
+
+  it("writes a loop's test on a name as `!name`, in the loop's own parentheses", () => {
+    const source =
+      "function f(s) { let n = 0; let i = 0; let c; for (; (c = s.charAt(i++)); ) { c = c.length; n = n + c; } return n; }";
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    expect(code).toMatch(/while \(!\$v\d+\) \{/);
+    expect(code).not.toMatch(/!\(\$v\d+\)|\(\(/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(run(code, ["abc"])).toBe(3);
+  });
+});
+
+describe("a contract's overloads written above the implementation (#2348)", () => {
+  it("writes each overload as a declaration, the parameters named as the implementation's", () => {
+    const g = liftAtom(
+      "function f(uuid) { return typeof uuid === 'string' ? uuid.length : [uuid[0]]; }",
+    );
+    const code = emitTypeScript(g, {
+      inputs: ["string | ArrayLike<number>"],
+      output: "number | number[]",
+      names: ["uuid"],
+      overloads: [
+        { inputs: ["string"], output: "number" },
+        { inputs: ["ArrayLike<number>"], optional: [false], rest: [false], output: "number[]" },
+      ],
+    });
+    expect(code).toContain(
+      [
+        "export function f(uuid: string): number;",
+        "export function f(uuid: ArrayLike<number>): number[];",
+        "export function f(uuid: string | ArrayLike<number>): number | number[] {",
+      ].join("\n"),
+    );
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(() => strictTypeScript(code)).not.toThrow();
+    expect(inlineSingleUse(code)).toContain("export function f(uuid: string): number;");
+    // The emit's refusal reads the implementation, not the first signature above it (`bytes`).
+    expect(() => liftBack(code, [{ name: "f", graph: g }])).not.toThrow();
+  });
+
+  it("writes an optional and a rest parameter as the overload has them", () => {
+    const g = liftAtom("function f(a, ...b) { return b.length + (a === undefined ? 0 : 1); }");
+    const code = emitTypeScript(g, {
+      inputs: ["number | undefined", "string[]"],
+      output: "number",
+      names: ["a", "b"],
+      overloads: [
+        { inputs: ["number"], optional: [true], output: "number" },
+        { inputs: ["number", "string[]"], rest: [false, true], output: "number" },
+      ],
+    });
+    expect(code).toContain("export function f(a?: number): number;");
+    expect(code).toContain("export function f(a: number, ...b: string[]): number;");
+    // The declarations are types alone: the text lifts as the one without them.
+    const without = emitTypeScript(g, {
+      inputs: ["number | undefined", "string[]"],
+      output: "number",
+      names: ["a", "b"],
+    });
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(liftAtom(without)));
+    expect(() => strictTypeScript(code)).not.toThrow();
+  });
+});
+
+describe("the values one function gives one name, written as one variable (#2348)", () => {
+  // Every value the lift gives a name, as lane:core's shave will name them (a name may repeat).
+  const NAMED = new Set(["Parameter", "Capture", "LoopCarry", "LoopElement", "IfJoin"]);
+  const everyName = (graph: DucGraph): Record<string, string> => {
+    const out: Record<string, string> = {};
+    const walk = (g: DucGraph, prefix: string): void => {
+      for (const n of g.nodes) {
+        const o = n.origin;
+        const name =
+          o === undefined || n.kind === "literal-source"
+            ? undefined
+            : (o.name ?? (NAMED.has(o.kind) ? o.text : undefined));
+        const v = n.outputs[0];
+        if (name !== undefined && v !== undefined && !(n.closure !== undefined && n.name === name))
+          out[`$${prefix}${v}`] = name;
+        if (n.closure !== undefined) walk(n.closure, `${prefix}${n.id}_`);
+      }
+    };
+    walk(graph, "");
+    return out;
+  };
+  const emitted = (source: string, extra: Record<string, string> = {}) => {
+    const g = liftAtom(source);
+    const code = emitTypeScript(g, { inputs: [], values: { ...everyName(g), ...extra } });
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    return { g, code, final: inlineSingleUse(code) };
+  };
+
+  it("writes a parameter and its reassignment as the parameter, assigned (item 4)", () => {
+    const source =
+      "function f(value, options) { options = { a: 1, ...options }; return value + options.a; }";
+    // The names lane:core's shave gives (names repeat): both values `options`.
+    const { final } = emitted(source, { $v1: "options", $v4: "options" });
+    expect(final).toContain("f(value, options) {");
+    expect(final).toMatch(/^ {2}options = \{ "?a"?: 1, \.\.\.options \};$/m);
+    expect(final).toContain("return value + options.a;");
+    expect(final).not.toMatch(/\$v/);
+    expect(run(final, [1, { a: 2 }])).toBe(runSource(source, [1, { a: 2 }]));
+    expect(run(final, [1, undefined])).toBe(runSource(source, [1, undefined]));
+    // The contract's name for the parameter, as a root's signature gives it, reassigned the same.
+    const g = liftAtom(source);
+    const named = emitTypeScript(g, {
+      inputs: [],
+      names: ["value", "options"],
+      values: { $v4: "options" },
+    });
+    expect(inlineSingleUse(named)).toMatch(/options = \{ "?a"?: 1, \.\.\.options \};/);
+    expect(graphIdentity(liftAtom(named))).toBe(graphIdentity(g));
+  });
+
+  it("keeps the parameter's name where the reassigned value is read beside the parameter", () => {
+    const source =
+      "function f(value, options) { const o = options; options = { a: 1, ...options }; return [o, options.a]; }";
+    const { final } = emitted(source, { $v1: "options", $v4: "options" });
+    expect(final).toContain("f(value, options) {");
+    expect(final).not.toMatch(/^\s*options = /m);
+    expect(run(final, [1, { a: 2 }])).toEqual(runSource(source, [1, { a: 2 }]));
+  });
+
+  it("gives a parameter its name where a closure reads it before it is reassigned", () => {
+    const source =
+      "function f(data, n) { const g = () => data; data = data + n; return [data, g()]; }";
+    const g = liftAtom(source);
+    const names = everyName(g);
+    const reassigned = Object.entries(names).find(([k, v]) => v === "data" && k !== "$v0");
+    const { final } = emitted(source, {
+      ...(reassigned === undefined ? {} : { [reassigned[0]]: "data" }),
+      $v0: "data",
+    });
+    expect(final).toMatch(/f\(data, /);
+    expect(run(final, [1, 2])).toEqual(runSource(source, [1, 2]));
+  });
+
+  it("gives a parameter with a default its name where the name is given to its reassignment too", () => {
+    const source =
+      "function f(arr, offset = 0) { offset = offset + 1; return arr[offset] + arr.length; }";
+    const names = everyName(liftAtom(source));
+    const given = Object.fromEntries(
+      Object.entries(names).filter(([, v]) => v === "offset" || v === "arr"),
+    );
+    expect(Object.values(given).filter((v) => v === "offset").length).toBeGreaterThan(1);
+    const { final } = emitted(source, given);
+    expect(final).toMatch(/f\(arr(: \w+)?, offset(: \w+)? = 0\)/);
+    for (const args of [[[1, 2, 3]], [[1, 2, 3], 1]])
+      expect(run(final, args)).toEqual(runSource(source, args));
+  });
+
+  it("writes a join onto a start the lift makes a select as the start's let", () => {
+    const source =
+      "function f(value, s) { let separator = ''; if (s) { separator = ' '; } if (value > 1) { separator = separator + '-'; } return value + separator; }";
+    const { final } = emitted(source);
+    expect(final).toContain('let separator = s ? " " : "";');
+    expect(final).toContain('separator = separator + "-";');
+    expect(final).toContain("return value + separator;");
+    for (const args of [
+      [2, true],
+      [0, false],
+      [3, false],
+    ])
+      expect(run(final, args)).toBe(runSource(source, args));
+  });
+
+  it("writes a loop's carry, the join it is assigned in and its value after the loop as one let", () => {
+    const source =
+      'function f(s) { let total = 0; for (const c of s) { if (c === "a") { total = total + 1; } } return total; }';
+    const { code, final } = emitted(source);
+    expect(code).toContain("let total = 0;");
+    expect(code).toMatch(/^ {6}total = \$v\d+;$/m);
+    expect(code).not.toMatch(/\$v\d+\$|total = total;/);
+    expect(final).toContain("total = total + 1;");
+    expect(final).toContain("return total;");
+    expect(run(final, ["banana"])).toBe(runSource(source, ["banana"]));
+  });
+
+  it("writes a join and the value its arm makes for it, both named, as one let with no copy", () => {
+    const source =
+      'function f(xs, sep) { let separator = ""; if (sep) { separator = sep + "!"; } return xs.join(separator); }';
+    const g = liftAtom(source);
+    // The arm's `sep + "!"`, as the shave names a reassigned value.
+    const arm = /const (\$v\d+) = \S+ \+ "!";/.exec(emitTypeScript(g))?.[1];
+    expect(arm).toBeDefined();
+    const { code, final } = emitted(source, { [arm as string]: "separator" });
+    expect(code).toContain('let separator = "";');
+    expect(code).not.toMatch(/separator\$|const separator/);
+    expect(final).toContain('separator = sep + "!";');
+    expect(final).toContain("return xs.join(separator);");
+    expect(run(final, [["a", "b"], "-"])).toBe(runSource(source, [["a", "b"], "-"]));
+    expect(run(final, [["a", "b"], ""])).toBe(runSource(source, [["a", "b"], ""]));
+  });
+
+  it("writes an else-if chain's joins as the one variable each arm assigns", () => {
+    const source =
+      'function f(mag, map) { let unit = "B"; if (mag >= map.pb) { unit = "PB"; } else if (mag >= map.tb) { unit = "TB"; } else if (mag >= map.gb) { unit = "GB"; } return unit + "/" + mag; }';
+    const { code, final } = emitted(source);
+    expect(code.match(/\blet /g)).toHaveLength(1);
+    expect(code).toMatch(/let unit = /);
+    expect(final).not.toMatch(/\$/);
+    const map = { pb: 1000, tb: 100, gb: 10 };
+    for (const mag of [5000, 500, 50, 5])
+      expect(run(final, [mag, map])).toBe(runSource(source, [mag, map]));
+  });
+
+  it("writes an else-if chain as the source wrote it, each start in its own arm (item 5)", () => {
+    const source =
+      'function f(mag, map) { let unit; if (mag >= map.pb) { unit = "PB"; } else if (mag >= map.tb) { unit = "TB"; } else if (mag >= map.gb) { unit = "GB"; } else { unit = "B"; } return unit; }';
+    const { final } = emitted(source);
+    expect(final).toContain(
+      'if (mag >= map.pb) {\n    unit = "PB";\n  } else if (mag >= map.tb) {',
+    );
+    expect(final).toContain('} else {\n    unit = "B";\n  }');
+    expect(final).not.toMatch(/\$|\?/);
+    expect(graphIdentity(liftAtom(final))).toBe(graphIdentity(liftAtom(source)));
+    const map = { pb: 1000, tb: 100, gb: 10 };
+    for (const mag of [5000, 500, 50, 5])
+      expect(run(final, [mag, map])).toBe(runSource(source, [mag, map]));
+  });
+
+  it("keeps a captured variable's name where a loop of the function that captures it carries it", () => {
+    // `list[i] = …` in the closure's loop carries `list`, which the shave names `list` too: the
+    // carry is the captured variable, not a second `list` that would keep the name from both.
+    const source =
+      "function f(max) { const list = new Array(max).fill(0); const grow = (n) => { list.length = n; for (let i = 0; i < n; i++) { list[i] = i * 2; } }; grow(max + 1); return list; }";
+    const { code, final } = emitted(source);
+    expect(code).toMatch(/\bconst list = /);
+    expect(final).toContain("list.length = n;");
+    expect(run(final, [3])).toEqual(runSource(source, [3]));
+  });
+
+  it("keeps the name for the first value only where the values are two variables, or a function reads one", () => {
+    // Two loops, each its own `i`: two lets of one name. The first keeps it (the floor).
+    const twice = emitted(
+      "function f(a) { let s = 0; for (let i = 0; i < a; i++) { s = s + i; } for (let i = 0; i < a; i++) { s = s * i; } return s; }",
+    );
+    expect(twice.code.match(/\blet i\b/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(run(twice.final, [4])).toBe(
+      runSource(
+        "function f(a) { let s = 0; for (let i = 0; i < a; i++) { s = s + i; } for (let i = 0; i < a; i++) { s = s * i; } return s; }",
+        [4],
+      ),
+    );
+    // A function made in the loop reads the carried value.
+    const read = emitted(
+      "function f(xs) { let t = 0; const fs = []; for (const x of xs) { fs.push(() => t); if (x) { t = t + x; } } return fs; }",
+    );
+    expect(read.code).not.toMatch(/\blet t\b/);
+  });
+});
+
+describe("a character one cannot see is written as its escape (#2348, item 1 of 17:29)", () => {
+  it("escapes a no-break space, a zero-width space and a control character; keeps what one sees", () => {
+    const source =
+      'function f(o) { const sep = o.nbsp ? "\\u00A0" : " "; return ["\\u200B", sep, "\\u0007", "µs → …", `a\\u00A0${o.x}\\uFEFF`, { "k\\u00AD": 1 }]; }';
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the bell is one of the characters checked not to be written raw
+    expect(code).not.toMatch(/[\u00A0\u200B\u0007\uFEFF\u00AD]/);
+    expect(code).toContain('"\\u00A0"');
+    expect(code).toContain('"\\u200B"');
+    expect(code).toContain('"\\u0007"');
+    expect(code).toContain('"µs → …"');
+    expect(code).toContain("a\\u00A0${");
+    expect(code).toContain('"k\\u00AD"');
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    for (const o of [
+      { nbsp: true, x: 1 },
+      { nbsp: false, x: 2 },
+    ])
+      expect(run(code, [o])).toEqual(runSource(source, [o]));
+  });
+
+  it("writes a code point past U+FFFF that one cannot see as one escape", () => {
+    const source = 'function f() { return "\\u{F0000}"; }';
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    expect(code).toContain('"\\u{F0000}"');
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+});
+
+describe("no parentheses the grammar does not need; identifier keys bare (#2348, item 8)", () => {
+  it("writes a call, a `new` and a `typeof` operand bare; a `new` of a call keeps its own", () => {
+    const source =
+      'function f(o, g) { const a = [g(o).x, new Error("m").message, typeof o === "object", (typeof o.k) ** 0, new (g(o))(1)]; return a; }';
+    const g = liftAtom(source);
+    const code = inlineSingleUse(emitTypeScript(g));
+    expect(code).not.toMatch(/\((?:new [A-Za-z]+\([^()]*\)|typeof [\w$.]+)\)(?! \*\*)/);
+    expect(code).toContain("new ($v1($v0))(1)");
+    expect(code).toContain("(typeof $v0.k) ** 0");
+    expect(code).toContain('"object" === typeof $v0');
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+
+  it("writes an object's identifier keys bare and others quoted", () => {
+    const source = 'function f(x) { return { a: x, "b-c": 1, 2: 3, $d: 4 }; }';
+    const g = liftAtom(source);
+    const code = emitTypeScript(g);
+    expect(code).toMatch(/\{ a: \$v0, /);
+    expect(code).toContain('"b-c": 1');
+    expect(code).toContain("$d: 4");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(run(code, [5])).toEqual(runSource(source, [5]));
+  });
+});
+
 describe("values by the contract's names where they were refused before (#2348, ruling 3)", () => {
   it("names a callback's parameter that a callback inside it captures: the capture is that variable", () => {
     const g = liftAtom("function f(xs) { return xs.flatMap((p) => p.ds.map((d) => [d, p])); }");
@@ -488,6 +812,94 @@ describe("parameters by their contract's names (#2348)", () => {
     expect(declared).toContain('o: { readonly bits?: boolean; mode?: "a" | "b"; }');
     expect(graphIdentity(liftAtom(declared))).toBe(graphIdentity(o));
     expect(() => strictTypeScript(declared)).not.toThrow();
+  });
+});
+
+describe("a variable the source reassigns names each value it takes (#2348 12-24 19:10)", () => {
+  it("a reassigned parameter, an if's joins and a loop's carry", () => {
+    const names = (src: string, name: string) =>
+      Object.entries(sourceNamesOf(liftAtom(src)))
+        .filter(([, n]) => n === name)
+        .map(([k]) => k);
+    // The parameter and the value it is reassigned.
+    expect(
+      names("function g(options) { options = { a: 1, ...options }; return options.a; }", "options"),
+    ).toHaveLength(2);
+    // Each join of `unit` in an else-if chain.
+    expect(
+      names(
+        "function u(mag) { let unit = ''; if (mag >= 5) { unit = 'PB'; } else if (mag >= 4) { unit = 'TB'; } else if (mag >= 3) { unit = 'GB'; } return unit; }",
+        "unit",
+      ).length,
+    ).toBeGreaterThanOrEqual(3);
+    // `const b = a` leaves `a`'s value named `a`; an assignment of a named value does the same.
+    const kept = sourceNamesOf(liftAtom("function h(a) { let b = 0; b = a; return b + 1; }"));
+    expect(Object.values(kept)).toContain("a");
+    expect(Object.values(kept).filter((n) => n === "b")).toHaveLength(0);
+  });
+
+  it("a copy of a variable leaves the value its own name (md5's round; #2348 12-25 03:45)", () => {
+    // `a = d; d = c; c = b; b = …`: each carry keeps the name the source gives it, and `let a = a0`
+    // leaves the parameter `a0`. Only a value the assignment's own expression makes takes the name
+    // of the variable it is assigned to.
+    const src =
+      "function round(a0, b0, c0, d0, xs) { let a = a0; let b = b0; let c = c0; let d = d0; for (let i = 0; i < xs.length; i++) { const t = (a + xs[i]) | 0; a = d; d = c; c = b; b = (c + ((t << 7) | (t >>> 25))) | 0; } return [a, b, c, d]; }";
+    const g = liftAtom(src);
+    const named = new Map(Object.entries(sourceNamesOf(g)));
+    const nameOfValue = (pick: (n: DucNode) => boolean): string | undefined => {
+      const n = g.nodes.find(pick);
+      return n === undefined ? undefined : named.get(`$${n.outputs[0]}`);
+    };
+    // The parameters keep their names.
+    for (const p of ["a0", "b0", "c0", "d0"])
+      expect(nameOfValue((n) => n.kind === "param-source" && n.origin?.text === p)).toBe(p);
+    // Each carry is named after the variable it carries, never after the one it is copied into.
+    const loop = g.nodes.find((n) => n.loop !== undefined);
+    expect(loop).toBeDefined();
+    const carries = (loop?.loop?.carry ?? []).map((v) => {
+      const p = g.nodes.find((n) => n.outputs.includes(v));
+      return { text: p?.origin?.text, name: named.get(`$${v}`) };
+    });
+    for (const c of carries.filter((c) => ["a", "b", "c", "d"].includes(c.text ?? "")))
+      expect(c.name).toBe(c.text);
+    // A destructured element is named by its pattern, not by the iterator protocol's own names.
+    const parts = Object.values(
+      sourceNamesOf(liftAtom("function f(p) { const [a, b] = p; return a + b; }")),
+    );
+    expect(parts).toContain("a");
+    expect(parts).toContain("b");
+    // It still lifts back to the same graph.
+    const code = emitTypeScript(g, {
+      inputs: ["any", "any", "any", "any", "any"],
+      values: sourceNamesOf(g),
+    });
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+});
+
+describe("a join whose start is written to its variable before its arms (#2348)", () => {
+  it("keeps the value an arm reads where the other arm throws (tinyhttp's `serialize`)", () => {
+    const source = [
+      "function f(s) {",
+      '  let str = s + "=";',
+      "  if (s) {",
+      "    switch (s) {",
+      "      case true:",
+      '      case "strict": str += "S"; break;',
+      '      case "lax": str += "L"; break;',
+      '      case "none": str += "N"; break;',
+      '      default: throw new TypeError("bad");',
+      "    }",
+      "  }",
+      "  return str;",
+      "}",
+    ].join("\n");
+    const g = liftAtom(source);
+    const code = emitTypeScript(g, { inputs: [], values: sourceNamesOf(g) });
+    expect(code).not.toContain("str = undefined;");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    for (const s of [true, "strict", "lax", "none"])
+      expect(run(code, [s])).toBe(runSource(source, [s]));
   });
 });
 

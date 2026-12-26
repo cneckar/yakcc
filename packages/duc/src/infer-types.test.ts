@@ -466,6 +466,122 @@ describe("the contract's result type, checked only where a mismatch is proved", 
     ).toEqual([]);
   });
 
+  it("an array literal it only returns has its length against a tuple (#2306; the steward, 12-24 11:45)", () => {
+    // diff's `leadingAndTrailingWs`, declared `[string, string]`, which the commons refused.
+    expect(
+      mismatches(
+        "export function f(s, seg) { if (!seg) return [lead(s), trail(s)]; return [s.trim(), s.trim()]; }",
+        ["string", "unknown"],
+        "[string, string]",
+      ),
+    ).toEqual([]);
+    // An optional element may be left out; a missing required one may not.
+    expect(
+      mismatches("export function f(s) { return [s.trim()]; }", ["string"], "[string, string?]"),
+    ).toEqual([]);
+    // split-on-first's `[]` is not `[string, string?]`, which TypeScript also refuses.
+    const splitOnFirst =
+      "export function f(s, sep) { const i = s.indexOf(sep); if (i === -1) return []; return [s.slice(0, i), s.slice(i + 1)]; }";
+    expect(mismatches(splitOnFirst, ["string", "string"], "[string, string?]")).toHaveLength(1);
+    // An element of the wrong type, and an array whose length a `push` or a spread changes.
+    expect(
+      mismatches(
+        "export function f(s) { return [s.length, s.length]; }",
+        ["string"],
+        "[string, string]",
+      ),
+    ).toEqual(["the result is integer[], and the contract says [string, string]"]);
+    expect(
+      mismatches(
+        "export function f(s) { const r = [s]; r.push(s); return r; }",
+        ["string"],
+        "[string, string]",
+      ),
+    ).toHaveLength(1);
+    expect(
+      mismatches(
+        "export function f(s, xs) { return [s, ...xs]; }",
+        ["string", "string[]"],
+        "[string, string]",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("a typeof test narrows what its branch returns (#2306: bytes' parse)", () => {
+    // bytes' `parse(val: number | string): number | null`, cut to its branches.
+    const parse =
+      "export function f(val) { if (typeof val === 'number' && !isNaN(val)) { return val; } if (typeof val !== 'string') { return null; } return parseInt(val, 10); }";
+    expect(mismatches(parse, ["number | string"], "number | null")).toEqual([]);
+    // Through `!` and `||`: neither test holds, so `val` is neither a string nor a boolean.
+    expect(
+      mismatches(
+        "export function f(val) { if (!(typeof val === 'string' || typeof val === 'boolean')) { return val; } return 0; }",
+        ["number | string | boolean"],
+        "number",
+      ),
+    ).toEqual([]);
+    // A test of another value narrows nothing.
+    expect(
+      mismatches(
+        "export function f(val, other) { if (typeof other === 'number') { return val; } return 0; }",
+        ["number | string", "unknown"],
+        "number",
+      ),
+    ).toEqual(["the result is number | string, and the contract says number"]);
+    // The branch that the test rules out still returns a string, which the contract does not say.
+    expect(
+      mismatches(
+        "export function f(val) { if (typeof val === 'number') { return 0; } return val; }",
+        ["number | string"],
+        "number",
+      ),
+    ).toEqual(["the result is number | string, and the contract says number"]);
+    // `a && b` failing says nothing of either.
+    expect(
+      mismatches(
+        "export function f(val, ok) { if (typeof val === 'number' && ok) { return 0; } return val; }",
+        ["number | string", "boolean"],
+        "number",
+      ),
+    ).toEqual(["the result is number | string, and the contract says number"]);
+    // An object's structure may be a function: a `typeof` test does not rule it out.
+    expect(
+      mismatches(
+        "export function f(val) { if (typeof val === 'function') { return 0; } return val; }",
+        ["{ length: number } | number"],
+        "number",
+      ),
+    ).toEqual(["the result is number | { length: number }, and the contract says number"]);
+  });
+
+  it("an instance of a class it does not model proves nothing against an object (#2306: fs.scandir)", () => {
+    // @nodelib/fs.scandir's `createDirentFromStats`, declared to return its `Dirent` interface.
+    const make = "export function f(name, stats) { return new DirentFromStats(name, stats); }";
+    expect(
+      mismatches(make, ["string", "unknown"], "{ name: string; isFile: () => boolean }"),
+    ).toEqual([]);
+    expect(mismatches(make, ["string", "unknown"], "string")).toEqual([
+      "the result is DirentFromStats, and the contract says string",
+    ]);
+  });
+
+  it("a variable its closures share is not known from where it is made (#2306: diff's parsePatch)", () => {
+    const shared =
+      "export function f(s) { const list = []; function add(x) { list.push({ text: x }); } add(s); return list; }";
+    const lifted = liftAtom(shared);
+    // The lifter gives the shared variable a cell, written with `.value=` and read at the result.
+    expect(lifted.nodes.some((n) => n.kind === "op" && n.label === ".value=")).toBe(true);
+    expect(mismatches(shared, ["string"], "{ text: string }[]")).toEqual([]);
+    // A result computed from it is still held to the contract.
+    expect(
+      mismatches(
+        "export function f(s) { let n = 0; const inc = () => { n++; }; inc(); return n > 0; }",
+        ["string"],
+        "string",
+      ),
+    ).toEqual(["the result is boolean, and the contract says string"]);
+  });
+
   it("a mismatch the inference proves is still one", () => {
     expect(
       mismatches("export function f(a: number) { return a > 1; }", ["number"], "string"),

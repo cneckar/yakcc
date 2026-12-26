@@ -13,11 +13,16 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { HOLDOUT_ANSWER, sessionHeldOut } from "@yakcc/contracts";
 import { FunnelRecorder, settleFetches } from "@yakcc/hooks-base";
 import { eventForCall } from "./funnel-events.js";
-import { createHttpClient } from "./http-client.js";
+import { type HttpClient, createHttpClient } from "./http-client.js";
 import { listedTools, servedTools } from "./tool-list.js";
 import { TOOLS } from "./tools/index.js";
 import { makeLookupTool } from "./tools/lookup.js";
-import { type ModuleToolDeps, defaultModuleDeps, makeFindModulesTool } from "./tools/modules.js";
+import {
+  type ModuleToolDeps,
+  defaultModuleDeps,
+  makeFindModulesTool,
+  preEmitRoots,
+} from "./tools/modules.js";
 
 import { MCP_SERVER_VERSION } from "./version.js";
 
@@ -47,6 +52,38 @@ export interface StartMcpServerOptions {
 /** The longest a tool call waits for its funnel event to be sent. */
 const FUNNEL_CALL_FLUSH_MS = 50;
 
+/** The longest a server ended by a signal waits for its last events to be sent before it exits. */
+export const FUNNEL_EXIT_FLUSH_MS = 1_000;
+
+/**
+ * What the server does when a signal ends it (#1667, steward 12-25 08:40): settle the fetches,
+ * wait up to `capMs` for the events still being sent, then exit. A client ends its server with
+ * SIGTERM right after the last answer (Claude Code at a session's end, the ship gate's
+ * `mcpSession`), and Node exits on SIGTERM at once: a call's event still in flight after its 50 ms
+ * wait was lost. The gate's `funnel-events` step lost its global `fetch` event that way on a loaded
+ * runner, once in five there with four busy cores. A flush with nothing in flight returns at once,
+ * so the exit is not delayed when there is nothing to send. A second signal does nothing more.
+ */
+export function exitAfterFlush(
+  funnel: { flush(capMs?: number): Promise<void> },
+  settle: () => void,
+  exit: (code: number) => void,
+  capMs: number = FUNNEL_EXIT_FLUSH_MS,
+): (signal: NodeJS.Signals) => Promise<void> {
+  let ending = false;
+  return async (signal) => {
+    if (ending) return;
+    ending = true;
+    settle();
+    try {
+      await funnel.flush(capMs);
+    } catch {
+      // Feedback never keeps the server from ending.
+    }
+    exit(signal === "SIGINT" ? 130 : 143);
+  };
+}
+
 /** The first content block's JSON, when it is JSON. */
 function parsed(content: readonly { type: string; text?: string }[] | undefined): unknown {
   // yakcc_lookup answers in text and carries its search's result, unserialized, for the funnel.
@@ -60,6 +97,50 @@ function parsed(content: readonly { type: string; text?: string }[] | undefined)
     const code = /^([a-z_]+):/.exec(t)?.[1];
     return code !== undefined ? { error: code } : undefined;
   }
+}
+
+/**
+ * One lookup the server makes of itself when it starts, before any client call (#2347). A
+ * session's first lookup ran cold: loading the type reader, compiling the first candidates and
+ * the sandboxes took about 1.7 s more than a warm one (3.6-5.5 s against 1.9-2.0 s on held-out
+ * set 2's registry), so the budget ran out with candidates unrun, and 150 of the default arm's 180
+ * none-task lookups answered `unverified` where a warm server answers `none`. Sessions make one
+ * lookup, about 6 s after the server starts; this one takes about 3.6 s. Its answer is discarded
+ * and it is not a followed call: no funnel event, nothing fetched. YAKCC_MCP_WARM=0 turns it off.
+ */
+export const WARM_UP_ARGS = {
+  need: "add two numbers",
+  examples: [
+    { args: [1, 2], returns: 3 },
+    { args: [2, 2], returns: 4 },
+  ],
+} as const;
+
+export function warmUp(
+  tools: readonly {
+    name: string;
+    handler: (args: unknown, http: HttpClient) => Promise<unknown>;
+  }[],
+  http: HttpClient,
+  env: Record<string, string | undefined> = process.env,
+  // Then every root emitted once (#2347): the gate's first-lookup-runs-all failed on CI with 11
+  // candidates unrun after the warm-up, each lookup emitting every candidate again.
+  after: () => Promise<unknown> = () => preEmitRoots(undefined, http),
+): Promise<void> | undefined {
+  if (env.YAKCC_MCP_WARM === "0") return undefined;
+  const lookup = tools.find((t) => t.name === "yakcc_lookup");
+  if (lookup === undefined) return undefined;
+  return lookup
+    .handler({ ...WARM_UP_ARGS }, http)
+    .then(
+      () => undefined,
+      () => undefined,
+    )
+    .then(after)
+    .then(
+      () => undefined,
+      () => undefined,
+    );
 }
 
 /** Serve the yakcc tools over stdio until the client closes the stream. */
@@ -176,16 +257,23 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
   });
 
   const transport = new StdioServerTransport();
-  server.onclose = () => {
-    // What became of each module fetched into a file (#2031), for a client with no SessionEnd
-    // hook; whichever of the two comes first settles an entry, once.
+  // What became of each module fetched into a file (#2031), for a client with no SessionEnd hook;
+  // whichever of the two comes first settles an entry, once.
+  const settle = () => {
     try {
       for (const k of settleFetches(process.cwd())) funnel.record("kept", { ...k });
     } catch {
       // Feedback never fails the server.
     }
+  };
+  server.onclose = () => {
+    settle();
     void funnel.flush();
   };
+  const onSignal = exitAfterFlush(funnel, settle, (code) => process.exit(code));
+  for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, (s) => void onSignal(s));
   await server.connect(transport);
   process.stderr.write("[mcp-registry] ready\n");
+  // A held-out session searches nothing, so it warms nothing.
+  if (!heldOut) void warmUp(tools, http);
 }

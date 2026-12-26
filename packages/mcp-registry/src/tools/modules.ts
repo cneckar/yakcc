@@ -24,8 +24,9 @@
  *   Both tools follow DEC-MCP-ERROR-AS-CONTENT-004: errors come back as content, never thrown.
  */
 
-import { readFileSync, realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
   basename as basenamePath,
@@ -35,6 +36,8 @@ import {
   relative as relativePath,
   resolve as resolvePath,
 } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as vm from "node:vm";
 import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
 import {
   type ModuleEntry,
@@ -52,12 +55,15 @@ import { type FetchEntry, fetchEntry, recordFetch } from "@yakcc/hooks-base";
 import {
   ADAPTER_TRIALS,
   type Loaded,
+  type Run,
   adapt,
   adapterNote,
+  asPostcondition,
   asynchronousReason,
   call,
   callChecked,
-  isPostcondition,
+  callEach,
+  callMany,
   loadFunction,
   stripTypes,
   valueKey,
@@ -118,8 +124,13 @@ export type ExampleRun =
       readonly total: number;
       /** Passed only behind this boundary adapter (#1854); the caller writes it. */
       readonly adapter?: string;
-      /** Passed in UTC and not in another zone (B18 S3): its results depend on the machine's zone. */
+      /**
+       * Passed here and not on another machine (B18 S3; #2346 12-24 19:40): its results depend on
+       * the machine's time zone or locale. The reason, as the answer says it.
+       */
       readonly zone?: string;
+      /** What its code reads of the machine (machineReads), whether or not the examples differed. */
+      readonly reads?: readonly string[];
       /** The checks it fails: "examples[i]", "postconditions[j] on examples[i]". */
       readonly failed?: readonly string[];
     };
@@ -464,10 +475,21 @@ export function runLoadedExamples(
    * returns then fails, as the whole would. Unset: every example is run.
    */
   maxFailures = Number.POSITIVE_INFINITY,
+  /** The examples' calls, already made (callEach), when there are no postconditions. */
+  made?: readonly Run[],
 ): ExampleRun {
   let passed = 0;
   let total = 0;
   const failed: string[] = [];
+  // Without postconditions every example is one call: all of them in one sandboxed run (callMany).
+  const runs =
+    postconditions.length > 0
+      ? []
+      : (made ??
+        callMany(
+          loaded,
+          examples.map((ex) => ex.args),
+        ));
   for (const [i, ex] of examples.entries()) {
     if (failed.length >= maxFailures) break;
     const check = (ok: boolean, label: string): void => {
@@ -476,13 +498,13 @@ export function runLoadedExamples(
       else failed.push(label);
     };
     if (ex.throws === true) {
-      const run = call(loaded, ex.args);
+      const run = runs[i] ?? call(loaded, ex.args);
       check(!run.ok && run.error !== "timeout", `examples[${i}]`);
       continue;
     }
     const states = "returns" in ex;
     if (postconditions.length === 0) {
-      const run = call(loaded, ex.args);
+      const run = runs[i] ?? call(loaded, ex.args);
       check(run.ok && run.key === valueKey(ex.returns), `examples[${i}]`);
       continue;
     }
@@ -583,39 +605,6 @@ export function failuresShown(
  * with what the module returned even when claims are not checked: the example a session wrote may
  * be the wrong one, and only the module's own answer shows that.
  */
-const NEED_STOP = new Set(
-  "a an and any as at be by each either for from given in into is it its of on or that the then this to when with without your".split(
-    " ",
-  ),
-);
-
-/** The words of a text, camelCase and digits split: `v6ToV1` gives v, 6, to, v, 1. */
-function needWords(text: string): Set<string> {
-  const out = new Set<string>();
-  const spaced = text
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/([A-Za-z])(\d)/g, "$1 $2")
-    .replace(/(\d)([A-Za-z])/g, "$1 $2")
-    .toLowerCase();
-  for (const w of spaced.split(/[^a-z0-9]+/)) if (w !== "" && !NEED_STOP.has(w)) out.add(w);
-  return out;
-}
-
-/**
- * Whether a candidate matches the need by name or summary (P3, #2347): its package, name and the
- * first line of its text share at least two words with the need.
- */
-export function matchesNeed(
-  need: string,
-  entry: { pkg?: string; name: string; text: string },
-): boolean {
-  const n = needWords(need);
-  const c = needWords(`${entry.pkg ?? ""} ${entry.name} ${entry.text.split("\n")[0] ?? ""}`);
-  let shared = 0;
-  for (const w of c) if (n.has(w)) shared++;
-  return shared >= 2;
-}
-
 export function nearMiss(run: ExampleRun | undefined): boolean {
   if (run === undefined || run.executable !== true) return false;
   const total = run.total ?? 0;
@@ -696,25 +685,240 @@ export async function checkClaim(
  */
 export const EXAMPLE_ZONES = ["UTC", "America/St_Johns"] as const;
 
-/** Run a candidate on the examples in UTC and, when it passes there, in the other zone. */
+/**
+ * The locale a candidate that passes is run again in (#2346, steward 12-24 19:40): Turkish, whose
+ * numbers group with "." and decimal with ",", whose dates differ from English, and whose
+ * `toLocaleUpperCase("i")` is "İ". The sandbox's locale-dependent defaults (`toLocaleString`,
+ * `localeCompare`, `toLocaleUpperCase`, `Intl`'s constructors) are given it when called with none.
+ */
+export const OTHER_LOCALE = "tr-TR";
+
+/**
+ * Whether a candidate whose results depend on the machine can be decided "reuse" (#2346, 12-24
+ * 19:40: never). `YAKCC_MACHINE_CHECK=off` keeps the old behavior (a caveat, and no locale run), for
+ * replaying recorded lookups under both.
+ */
+export const machineCheckOn = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.YAKCC_MACHINE_CHECK !== "off";
+
+const LOCALE_PATCH = `(function (L) {
+  const save = [];
+  const wrap = (o, k, mk) => { if (o && typeof o[k] === "function") { save.push([o, k, o[k]]); o[k] = mk(o[k]); } };
+  const first = (f) => function (l, ...rest) { return f.call(this, l === undefined ? L : l, ...rest); };
+  for (const k of ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"]) wrap(Date.prototype, k, first);
+  wrap(Number.prototype, "toLocaleString", first);
+  wrap(Array.prototype, "toLocaleString", first);
+  for (const k of ["toLocaleUpperCase", "toLocaleLowerCase"]) wrap(String.prototype, k, first);
+  wrap(String.prototype, "localeCompare", (f) => function (t, l, o) { return f.call(this, t, l === undefined ? L : l, o); });
+  for (const k of ["DateTimeFormat", "NumberFormat", "Collator", "PluralRules", "RelativeTimeFormat", "ListFormat", "Segmenter"])
+    wrap(typeof Intl === "object" ? Intl : undefined, k, (C) => {
+      const W = function (l, o) { return new C(l === undefined ? L : l, o); };
+      W.prototype = C.prototype;
+      W.supportedLocalesOf = C.supportedLocalesOf;
+      return W;
+    });
+  globalThis.__ykLocaleRestore = () => { for (const [o, k, f] of save.reverse()) o[k] = f; };
+})`;
+
+/** Run `run` with the sandbox's locale defaults set to `locale`, then restore them. */
+function inLocale<T>(loaded: Loaded, locale: string, run: () => T): T {
+  vm.runInContext(`${LOCALE_PATCH}(${JSON.stringify(locale)})`, loaded.context);
+  try {
+    return run();
+  } finally {
+    vm.runInContext(
+      "globalThis.__ykLocaleRestore?.(); delete globalThis.__ykLocaleRestore;",
+      loaded.context,
+    );
+  }
+}
+
+/**
+ * The top-level statements of `source` that `root` reaches (#2346, steward 22:15 12-24): its own
+ * declaration, every top-level declaration a reached statement names, and every statement that
+ * declares nothing but names something reached (`Foo.prototype.x = …`), to a fixed point. The
+ * code emitted beside a root and never called by it is left out. Where `root` declares nothing at
+ * top level, or the source does not parse, the whole source.
+ */
+export async function reachedSource(source: string, root: string): Promise<string> {
+  const { ts } = await import("ts-morph");
+  const file = ts.createSourceFile("closure.ts", source, ts.ScriptTarget.Latest, true);
+  if ((file as unknown as { parseDiagnostics?: unknown[] }).parseDiagnostics?.length) return source;
+  type Node = import("ts-morph").ts.Node;
+  const statements = [...file.statements];
+  const declares = new Map<Node, Set<string>>();
+  const byName = new Map<string, Node[]>();
+  const bind = (name: import("ts-morph").ts.BindingName, into: Set<string>): void => {
+    if (ts.isIdentifier(name)) into.add(name.text);
+    else for (const el of name.elements) if (!ts.isOmittedExpression(el)) bind(el.name, into);
+  };
+  for (const st of statements) {
+    const names = new Set<string>();
+    if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name !== undefined)
+      names.add(st.name.text);
+    if (ts.isVariableStatement(st))
+      for (const d of st.declarationList.declarations) bind(d.name, names);
+    declares.set(st, names);
+    for (const n of names) byName.set(n, [...(byName.get(n) ?? []), st]);
+  }
+  const start = byName.get(root);
+  if (start === undefined) return source;
+  const named = new Map<Node, Set<string>>();
+  for (const st of statements) {
+    const ids = new Set<string>();
+    const visit = (n: Node): void => {
+      if (ts.isIdentifier(n)) ids.add(n.text);
+      n.forEachChild(visit);
+    };
+    visit(st);
+    named.set(st, ids);
+  }
+  const reached = new Set<Node>(start);
+  const names = new Set<string>([root]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const st of statements) {
+      if (reached.has(st)) continue;
+      const own = declares.get(st) as Set<string>;
+      const ids = named.get(st) as Set<string>;
+      const needed =
+        own.size > 0 ? [...own].some((n) => names.has(n)) : [...ids].some((n) => names.has(n));
+      if (!needed) continue;
+      reached.add(st);
+      grew = true;
+    }
+    for (const st of reached)
+      for (const id of named.get(st) as Set<string>)
+        if (byName.has(id) && !names.has(id)) {
+          names.add(id);
+          grew = true;
+        }
+  }
+  return statements
+    .filter((st) => reached.has(st))
+    .map((st) => st.getText(file))
+    .join("\n");
+}
+
+/** The top-level arguments of the call whose `(` is at `open`, as text; undefined if unclosed. */
+function callArguments(source: string, open: number): string[] | undefined {
+  const args: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let from = open + 1;
+  for (let k = open; k < source.length; k++) {
+    const c = source[k] as string;
+    if (quote !== null) {
+      if (c === "\\") k++;
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") quote = c;
+    else if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") {
+      depth--;
+      if (depth === 0) {
+        args.push(source.slice(from, k));
+        return args.map((a) => a.trim()).filter((a, n) => a !== "" || n > 0);
+      }
+    } else if (c === "," && depth === 1) {
+      args.push(source.slice(from, k));
+      from = k + 1;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Whether the code reads the host's default locale: a `toLocale*` call, `localeCompare` or an
+ * `Intl.*` constructor with no locale named, or with one taken from a variable, which may be
+ * `undefined` or `true` (steward 22:15 12-24). A string literal or an array of them names it.
+ */
+function readsDefaultLocale(source: string): boolean {
+  const named = (a: string | undefined): boolean =>
+    a !== undefined && /^(?:["'`]|\[\s*["'`])/.test(a);
+  for (const m of source.matchAll(/\.(toLocale\w*|localeCompare)\s*\(|\bIntl\.\w+(\s*\()?/g)) {
+    const open = m.index + m[0].length - 1;
+    if (m[0].startsWith("Intl") && m[2] === undefined) return true;
+    const args = callArguments(source, open);
+    if (args === undefined) return true;
+    const locale = m[1] === "localeCompare" ? args[1] : args[0];
+    if (!named(locale)) return true;
+  }
+  return false;
+}
+
+/**
+ * What a candidate's code reads of the machine it runs on (#2346, steward 12-24 19:40), from its
+ * source: marked in the answer whether or not the examples differed on another machine. Read from
+ * the text, so a name in a string can only over-mark. A locale call that names its locale
+ * (`Intl.Collator("de")`, `n.toLocaleString("en-US")`, `a.localeCompare(b, "de")`) reads no
+ * default (steward 22:15 12-24); one with no locale, or a locale from a variable, does. Pass the
+ * source `reachedSource` gives for the root, so code emitted beside it is not counted.
+ */
+export function machineReads(source: string): string[] {
+  const out: string[] = [];
+  if (/\bDate\.now\s*\(|\bnew\s+Date\s*\(\s*\)|\bperformance\.now\s*\(/.test(source))
+    out.push("the clock");
+  if (
+    /\bMath\.random\s*\(|\bgetRandomValues\s*\(|\brandomUUID\s*\(|\brandomBytes\s*\(/.test(source)
+  )
+    out.push("randomness");
+  if (
+    /\.(?:getHours|getMinutes|getSeconds|getDate|getDay|getMonth|getFullYear|getYear|getTimezoneOffset|setHours|setMinutes|setSeconds|setDate|setMonth|setFullYear|toDateString|toTimeString)\s*\(/.test(
+      source,
+    )
+  )
+    out.push("local time");
+  if (readsDefaultLocale(source)) out.push("the locale");
+  if (
+    /\bprocess\.(?:env|platform|arch|cwd)\b|\bnavigator\.\w+|\bos\.(?:platform|homedir|hostname)\s*\(/.test(
+      source,
+    )
+  )
+    out.push("the environment");
+  return out;
+}
+
+/**
+ * Run a candidate on the examples in UTC and, when it passes there, in the other zone, then (unless
+ * YAKCC_MACHINE_CHECK=off) in the other locale.
+ */
 export function runInZones(
   loaded: Loaded,
   examples: readonly ModuleExample[],
   postconditions: readonly string[] = [],
   /** Stop once this many checks have failed (runLoadedExamples). */
   maxFailures = Number.POSITIVE_INFINITY,
+  /** The examples' calls in UTC, already made (runLoadedExamples). */
+  madeInUtc?: readonly Run[],
 ): ExampleRun {
   const prev = process.env.TZ;
   try {
     process.env.TZ = EXAMPLE_ZONES[0];
-    const utc = runLoadedExamples(loaded, examples, postconditions, maxFailures);
+    const utc = runLoadedExamples(loaded, examples, postconditions, maxFailures, madeInUtc);
     if (!utc.executable || utc.passed < utc.total) return utc;
     process.env.TZ = EXAMPLE_ZONES[1];
     const other = runLoadedExamples(loaded, examples, postconditions);
-    if (other.executable && other.passed === other.total) return utc;
+    if (!(other.executable && other.passed === other.total))
+      return {
+        ...utc,
+        zone: `its results depend on the machine's time zone: in ${EXAMPLE_ZONES[1]} it reproduces ${other.executable ? other.passed : 0} of ${utc.total} checks`,
+      };
+    if (!machineCheckOn()) return utc;
+    process.env.TZ = EXAMPLE_ZONES[0];
+    let local: ExampleRun;
+    try {
+      local = inLocale(loaded, OTHER_LOCALE, () =>
+        runLoadedExamples(loaded, examples, postconditions),
+      );
+    } catch {
+      return utc;
+    }
+    if (local.executable && local.passed === local.total) return utc;
     return {
       ...utc,
-      zone: `its results depend on the machine's time zone: in ${EXAMPLE_ZONES[1]} it reproduces ${other.executable ? other.passed : 0} of ${utc.total} checks`,
+      zone: `its results depend on the machine's locale: with ${OTHER_LOCALE} it reproduces ${local.executable ? local.passed : 0} of ${utc.total} checks`,
     };
   } finally {
     // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
@@ -737,10 +941,35 @@ export function runWithAdapters(
   // A trial stops at its second failing check: one that passes is used, and one that fails a
   // single check is kept as a near miss to show (never decided), when the run as it is does worse.
   let near: ExampleRun | undefined;
+  const trials: { a: (typeof ADAPTER_TRIALS)[number]; l: Loaded }[] = [];
   for (const a of ADAPTER_TRIALS) {
+    try {
+      trials.push({ a, l: adapt(loaded, a) });
+    } catch {
+      // An adapter that does not apply to this candidate (a C one for a JavaScript closure).
+    }
+  }
+  // Every trial's calls in UTC in one sandboxed run (callEach, #2347), when there are no
+  // postconditions: one timeout watchdog for the candidate, not one per trial.
+  let made: Run[][] | undefined;
+  if (postconditions.length === 0 && trials.length > 1) {
+    const prev = process.env.TZ;
+    try {
+      process.env.TZ = EXAMPLE_ZONES[0];
+      made = callEach(
+        trials.map((t) => t.l),
+        examples.map((ex) => ex.args),
+      );
+    } finally {
+      // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
+      if (prev === undefined) delete process.env.TZ;
+      else process.env.TZ = prev;
+    }
+  }
+  for (const [i, { a, l }] of trials.entries()) {
     let r: ExampleRun;
     try {
-      r = runInZones(adapt(loaded, a), examples, postconditions, 2);
+      r = runInZones(l, examples, postconditions, 2, made?.[i]);
     } catch {
       continue;
     }
@@ -777,32 +1006,10 @@ export function outsideEffects(
     .filter((u) => u.length > 0 && !allowed.has(u.replace(/^node:/, "")));
 }
 
-/** Examples a reuse on yes/no results needs in the `evidence` arm (#2346 item 4, steward 12-23). */
-export const EVIDENCE_MIN_EXAMPLES = 4;
-
-/** Results that two examples can match by chance: a boolean, null, 0, ±1 or an empty string. */
-const YES_NO = new Set<unknown>([true, false, null, 0, 1, -1, ""]);
-
-/**
- * How many more examples a reuse on these expected results needs in the `evidence` arm, or 0 when
- * they are enough: every result yes/no-like, and fewer than EVIDENCE_MIN_EXAMPLES or only one
- * outcome among them. A thrown error is an outcome no chance match gives for free, so it is not.
- */
-export function evidenceShort(
-  expected: readonly { readonly returns?: unknown; readonly throws?: boolean }[],
-): number {
-  if (expected.length === 0) return 0;
-  if (!expected.every((e) => e.throws !== true && YES_NO.has(e.returns ?? null))) return 0;
-  const outcomes = new Set(expected.map((e) => e.returns ?? null)).size;
-  if (expected.length >= EVIDENCE_MIN_EXAMPLES && outcomes >= 2) return 0;
-  return Math.max(EVIDENCE_MIN_EXAMPLES - expected.length, outcomes >= 2 ? 0 : 1);
-}
-
 /**
  * The decision the examples support (DEC-V3-DISCOVERY-D4-001, revision 2): reuse a candidate only
  * when it is the one candidate that reproduces every example, and there are at least
- * MIN_EXAMPLES of them. A retrieval score is not a decision (B12: AUROC 0.64). In the `evidence`
- * arm, a reuse on yes/no results also needs EVIDENCE_MIN_EXAMPLES with both outcomes.
+ * MIN_EXAMPLES of them. A retrieval score is not a decision (B12: AUROC 0.64).
  */
 export function decideByExamples(
   ids: readonly string[],
@@ -810,18 +1017,8 @@ export function decideByExamples(
   exampleCount: number,
   closures: ReadonlyMap<string, readonly string[]> = new Map(),
   named: ReadonlySet<string> = new Set(),
-  expected?: readonly { readonly returns?: unknown; readonly throws?: boolean }[],
-  env: Record<string, string | undefined> = process.env,
 ): ReturnType<typeof decideUnchecked> {
-  const d = decideUnchecked(ids, runs, exampleCount, closures, named);
-  if (d.decision !== "reuse" || expected === undefined) return d;
-  if (!projectArm(undefined, env).settings.needEvidence) return d;
-  const more = evidenceShort(expected);
-  if (more === 0) return d;
-  return {
-    decision: "unverified",
-    why: `cannot tell yet: your examples' results are all yes/no (true/false, 0, ±1, null or empty), which a wrong module matches by chance; give ${more} more, with both outcomes among them, and call again`,
-  };
+  return decideUnchecked(ids, runs, exampleCount, closures, named);
 }
 
 function decideUnchecked(
@@ -855,14 +1052,32 @@ function decideUnchecked(
   const passing = all.filter((id) => cost(id) === least);
   const caveatOf = (id: string): { caveat?: string } => {
     const r = runs.get(id);
-    return r?.executable === true && r.zone !== undefined
-      ? { caveat: `${r.zone}. Use it only if that does not matter to your need.` }
+    if (r?.executable !== true) return {};
+    const notes = [
+      ...(r.zone !== undefined ? [r.zone] : []),
+      ...(r.reads !== undefined && r.reads.length > 0
+        ? [`its code reads ${r.reads.join(", ")}`]
+        : []),
+    ];
+    return notes.length > 0
+      ? { caveat: `${notes.join("; ")}. Use it only if that does not matter to your need.` }
       : {};
   };
   if (exampleCount < MIN_EXAMPLES)
     return {
       decision: "unverified",
       why: `${exampleCount} example(s): give at least ${MIN_EXAMPLES} to decide by running`,
+    };
+  // Those that pass only here are never decided (#2346, steward 12-24 19:40): a module whose answer
+  // depends on the machine it runs on is not a reuse on the strength of examples run on ours.
+  const zoneOf = (id: string): string | undefined => {
+    const r = runs.get(id);
+    return r?.executable === true ? r.zone : undefined;
+  };
+  if (machineCheckOn() && passing.length > 0 && passing.every((id) => zoneOf(id) !== undefined))
+    return {
+      decision: "unverified",
+      why: `${passing.length === 1 ? `${passing[0]} reproduces` : `${passing.length} candidates reproduce`} every example on this machine, but ${zoneOf(passing[0] as string)}. Decide by reading it, or write it yourself`,
     };
   if (passing.length === 1)
     return {
@@ -1082,8 +1297,18 @@ export interface ModuleToolDeps {
     http?: HttpClient,
   ): Promise<Loaded | null>;
   /**
-   * The module's root as one self-contained script from its stored files (bundleStored), or null
-   * when none are stored (#1822).
+   * What a fetch of `entry` writes, only if it is at hand without emitting (fetchedIfReady): for a
+   * lookup's card sizes. Without it, the cards use loadBundle.
+   */
+  bundleIfReady?(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): string | null;
+  /**
+   * The module's root as one self-contained script: for a root the project's registry holds, what
+   * `yakcc emit --target ts --strict` writes; otherwise from its stored files (bundleStored), or
+   * null when none are stored (#1822).
    */
   loadBundle?(
     entry: {
@@ -1129,6 +1354,11 @@ const error = (code: string, message: string): MCPContent[] => text({ error: cod
  */
 export function searchFailure(code: string, err: unknown): MCPContent[] {
   for (let e: unknown = err; e instanceof Error; e = e.cause) {
+    if (e.name === "RegistryUnopenableError")
+      return error(
+        "registry_unopenable",
+        `cannot search: the project's registry could not be opened (${e.message}). Nothing was searched, so this says nothing about whether a module fits. Run \`yakcc init\` again: it says what failed.`,
+      );
     if (e.name === "EmbeddingModelUnavailableError")
       return error(
         "embedder_unavailable",
@@ -1231,7 +1461,15 @@ export async function localRoots(): Promise<readonly ServedRoot[]> {
     const { openRegistry, projectRegistryPath, rootCatalogEntry } = await import("@yakcc/registry");
     const path = projectRegistryPath();
     if (!existsSync(path)) return [];
-    const registry = await openRegistry(path);
+    let registry: Awaited<ReturnType<typeof openRegistry>>;
+    try {
+      registry = await openRegistry(path);
+    } catch (err) {
+      // A registry that is there but cannot be opened (a native module that did not install, a
+      // damaged file) is not an empty one (#2346 12-24, steward 10:10): said as an empty catalog,
+      // the session was told there was nothing to look up and wrote the code.
+      throw new RegistryUnopenableError(path, err);
+    }
     try {
       const rows = await registry.listRootNames();
       const licences = await packageLicences(registry);
@@ -1274,8 +1512,23 @@ export async function localRoots(): Promise<readonly ServedRoot[]> {
     } finally {
       await registry.close();
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof RegistryUnopenableError) throw err;
     return [];
+  }
+}
+
+/** The project's registry exists but could not be opened; `message` says why. */
+export class RegistryUnopenableError extends Error {
+  constructor(
+    readonly path: string,
+    cause: unknown,
+  ) {
+    super(
+      ((cause instanceof Error ? cause.message : String(cause)).split("\n")[0] ?? "").slice(0, 300),
+      { cause },
+    );
+    this.name = "RegistryUnopenableError";
   }
 }
 
@@ -1478,33 +1731,349 @@ export async function servedCRoot(index: ModuleIndex, id: string): Promise<strin
     .replace(/^export (?=(async )?function |const |let |class )/gm, "");
 }
 
+/**
+ * Emit every root in the index once, for the server's warm-up (#2347): a lookup's candidates then
+ * load from emittedRoot's cache, not by emitting, so its budget covers running them. Each root
+ * yields to the event loop first, so a session's call is not held behind the whole pass.
+ */
+export async function preEmitRoots(
+  deps: ModuleToolDeps = defaultModuleDeps,
+  http?: HttpClient,
+): Promise<number> {
+  if (indexFromServer) return 0;
+  const index = await deps.loadIndex(http as HttpClient);
+  let emitted = 0;
+  for (const entry of index.entries) {
+    await new Promise((r) => setImmediate(r));
+    if ((await emittedRoot(entry)) !== null) emitted++;
+  }
+  await saveEmittedRoots();
+  return emitted;
+}
+
+/**
+ * Emit every root of a project's catalog once and keep them on disk (#2347), for `init`: as the
+ * search index is built there so the first lookup does not build it, a new server then loads every
+ * candidate's emitted code from `emitted-roots.cache.json` instead of emitting it. The gate's
+ * first-lookup-runs-all failed on a slower runner because the server's own warm-up (5 to 7 s) had
+ * not finished when the session asked, 6 s after start.
+ */
+export async function emitRootsToDisk(
+  registryPath: string,
+  entries: readonly { readonly pkg: string; readonly sourceFile: string; readonly name: string }[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<number> {
+  let emitted = 0;
+  let done = 0;
+  for (const entry of entries) {
+    if ((await emittedRoot(entry, registryPath)) !== null) emitted++;
+    onProgress?.(++done, entries.length);
+  }
+  await saveEmittedRoots();
+  return emitted;
+}
+
+/** Emitted roots by their closure's content (emittedRoot), the oldest dropped past the bound. */
+const emittedCache = new Map<string, string | null>();
+const EMITTED_CACHE_MAX = 2_000;
+
+/** A project's emitted roots between servers (#2347): beside its registry. */
+export function emittedCacheFile(registryPath: string): string {
+  return joinPath(dirnamePath(registryPath), "emitted-roots.cache.json");
+}
+
+const EMITTED_DISK_FORMAT = 1;
+
+/**
+ * Which build emitted the cached roots: for this module's file and the emitter's, the package that
+ * ships it (name and version: in the published CLI, which bundles them, the CLI's) and the file's
+ * size and time. A cache written by another build is not read, so an upgraded emitter never serves
+ * an older one's code (the steward, #2347 12-25 13:45); the closure in each key covers what the
+ * emission reads.
+ */
+function emitterTag(): string {
+  const stat = (url: string): string => {
+    try {
+      const file = fileURLToPath(url);
+      const st = statSync(file);
+      return `${shippedBy(file)}:${st.size}:${Math.floor(st.mtimeMs)}`;
+    } catch {
+      return "-";
+    }
+  };
+  const resolved = (spec: string): string => {
+    try {
+      return import.meta.resolve(spec);
+    } catch {
+      return "";
+    }
+  };
+  return [
+    stat(import.meta.url),
+    stat(resolved("@yakcc/duc")),
+    stat(resolved("@yakcc/compile")),
+  ].join("|");
+}
+
+/** The file `yakcc init` writes the seed's readable texts to, beside the registry. */
+export async function seededTextsFile(registryPath: string): Promise<string> {
+  const { READABLE_SEED_FILE } = await import("@yakcc/duc");
+  return joinPath(dirnamePath(registryPath), READABLE_SEED_FILE);
+}
+
+const seededByFile = new Map<string, Promise<Map<string, string>>>();
+
+/** The seed's readable texts by key (seededTextsFile), read once a server; none without the file. */
+function seededTexts(registryPath: string): Promise<Map<string, string>> {
+  let got = seededByFile.get(registryPath);
+  if (got === undefined) {
+    got = seededTextsFile(registryPath)
+      .then((file) => readFile(file, "utf8"))
+      .then((t) => {
+        const j = JSON.parse(t) as { format?: unknown; texts?: unknown };
+        const out = new Map<string, string>();
+        if (j.format !== 1 || typeof j.texts !== "object" || j.texts === null) return out;
+        for (const [k, v] of Object.entries(j.texts as Record<string, unknown>))
+          if (typeof v === "string") out.set(k, v);
+        return out;
+      })
+      .catch(() => new Map<string, string>());
+    seededByFile.set(registryPath, got);
+  }
+  return got;
+}
+
+/** The registry emittedRoot last read (fetchedIfReady's default). */
+let lastRegistryPath: string | undefined;
+
+/** Each root's key (emittedRoot) by registry and root, for the server's life. */
+const keyById = new Map<string, string>();
+
+/** The name and version of the nearest package.json above a file: the package that ships it. */
+function shippedBy(file: string): string {
+  for (let dir = dirnamePath(file); ; dir = dirnamePath(dir)) {
+    try {
+      const p = JSON.parse(readFileSync(joinPath(dir, "package.json"), "utf8")) as {
+        name?: unknown;
+        version?: unknown;
+      };
+      if (typeof p.name === "string") return `${p.name}@${String(p.version)}`;
+    } catch {
+      // No package.json here: look higher.
+    }
+    if (dirnamePath(dir) === dir) return "?";
+  }
+}
+
+/**
+ * The disk cache this process reads and writes: read once (every caller waits for that read),
+ * written when it gained roots. `catalog` is the registry's catalog as it was read (catalogStamp).
+ */
+let emittedDisk:
+  | { file: string; path: string; dirty: boolean; catalog: string; read: Promise<void> }
+  | undefined;
+
+/**
+ * The registry's catalog: every root's row as `listRootNames` gives it. The roots' keys are saved
+ * with it and read back only while it is the same, so a shave makes the next server work them out
+ * from the closures again; a registry that cannot be read has none, and no key is saved or read.
+ */
+async function catalogStamp(path: string): Promise<string> {
+  try {
+    const { openRegistry } = await import("@yakcc/registry");
+    const registry = await openRegistry(path);
+    try {
+      return createHash("sha256")
+        .update(JSON.stringify(await registry.listRootNames()))
+        .digest("hex");
+    } finally {
+      await registry.close();
+    }
+  } catch {
+    return "";
+  }
+}
+
+function readEmittedDisk(registryPath: string): Promise<void> {
+  const file = emittedCacheFile(registryPath);
+  if (emittedDisk?.file === file) return emittedDisk.read;
+  const disk = {
+    file,
+    path: registryPath,
+    dirty: false,
+    catalog: "",
+    read: Promise.resolve(),
+  };
+  emittedDisk = disk;
+  disk.read = (async () => {
+    disk.catalog = await catalogStamp(registryPath);
+    try {
+      const j = JSON.parse(await readFile(file, "utf8")) as {
+        format?: unknown;
+        emitter?: unknown;
+        roots?: unknown;
+        catalog?: unknown;
+        keys?: unknown;
+      };
+      if (j.format !== EMITTED_DISK_FORMAT || j.emitter !== emitterTag()) return;
+      if (typeof j.roots !== "object" || j.roots === null) return;
+      for (const [k, v] of Object.entries(j.roots as Record<string, unknown>))
+        if ((typeof v === "string" || v === null) && emittedCache.size < EMITTED_CACHE_MAX)
+          emittedCache.set(k, v);
+      if (disk.catalog === "" || j.catalog !== disk.catalog) return;
+      if (typeof j.keys !== "object" || j.keys === null) return;
+      for (const [id, key] of Object.entries(j.keys as Record<string, unknown>))
+        if (typeof key === "string") keyById.set(`${registryPath}\0${id}`, key);
+    } catch {
+      // No cache, or an unreadable one: roots are emitted as before.
+    }
+  })();
+  return disk.read;
+}
+
+/** Write the roots emitted since the cache was read, atomically; false when there were none. */
+export async function saveEmittedRoots(): Promise<boolean> {
+  const disk = emittedDisk;
+  if (disk === undefined || !disk.dirty) return false;
+  try {
+    // The keys only while the catalog is still the one they were worked out from.
+    const prefix = `${disk.path}\0`;
+    const keys =
+      disk.catalog !== "" && (await catalogStamp(disk.path)) === disk.catalog
+        ? Object.fromEntries(
+            [...keyById]
+              .filter(([memo]) => memo.startsWith(prefix))
+              .map(([memo, key]) => [memo.slice(prefix.length), key]),
+          )
+        : {};
+    const tmp = `${disk.file}.${process.pid}.tmp`;
+    await writeFile(
+      tmp,
+      JSON.stringify({
+        format: EMITTED_DISK_FORMAT,
+        emitter: emitterTag(),
+        roots: Object.fromEntries(emittedCache),
+        catalog: disk.catalog,
+        keys,
+      }),
+    );
+    await rename(tmp, disk.file);
+    disk.dirty = false;
+    return true;
+  } catch {
+    // A read-only project still works: its roots are emitted in memory.
+    return false;
+  }
+}
+
 export async function emittedRoot(
   entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
   registryPath?: string,
+  readable = false,
 ): Promise<string | null> {
   if (indexFromServer && registryPath === undefined) return null;
   try {
     const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
     const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
-    const { emitClosure } = await import("@yakcc/duc");
-    const registry = await openRegistry(registryPath ?? projectRegistryPath());
+    const { emitClosure, readableKey, readableText, storedFunctions } = await import("@yakcc/duc");
+    const path = registryPath ?? projectRegistryPath();
+    lastRegistryPath = path;
+    await readEmittedDisk(path);
+    // A root whose key this server already worked out: its code without opening the registry or
+    // collecting its closure again (#2347: under load on a 4-core machine those left a warm
+    // server's first lookup over its budget). For the server's life, as its index is: a shave is
+    // seen by the next server, whose keys are worked out from the closures again.
+    const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+    const memo = `${path}\0${id}${readable ? "\0readable" : ""}`;
+    const known = keyById.get(memo);
+    const knownHit = known === undefined ? undefined : emittedCache.get(known);
+    if (knownHit !== undefined) return knownHit;
+    const registry = await openRegistry(path);
     try {
-      const root = await resolveGraphRoot(
-        registry,
-        `${entry.pkg}/${entry.sourceFile}#${entry.name}`,
-      );
+      const root = await resolveGraphRoot(registry, id);
       const closure = await collectClosure(registry, [root]);
-      const [file] = emitClosure(closure, "ts", { name: entry.name });
-      if (file === undefined) return null;
-      return String(file.contents)
-        .replace(/^export \{[^}]*\};\n?/gm, "")
-        .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+      // Emitting is most of a candidate's load (#2347: about 48 of 57 ms a root on the starter
+      // pack, every root on every lookup, so a lookup's budget ran out before its candidates did).
+      // The closure is what the emission reads, so its text keys the result: a re-shaved root or
+      // callee is a different closure, emitted afresh.
+      const key = createHash("sha256")
+        .update(readable ? "readable strict\0" : "")
+        .update(entry.name)
+        .update("\0")
+        .update(JSON.stringify(closure))
+        .digest("hex");
+      if (keyById.get(memo) !== key && emittedDisk !== undefined) emittedDisk.dirty = true;
+      keyById.set(memo, key);
+      const hit = emittedCache.get(key);
+      if (hit !== undefined) return hit;
+      // What a fetch writes is what `yakcc emit --target ts --strict` writes (readableTypeScript,
+      // the steward 12-25 19:45 on #1667); the candidates the lookup runs keep the raw lowering,
+      // the same graph and behaviour at a tenth of the cost, since nothing shows their text.
+      // A pinned root's readable text comes with the seed (the steward, #2348 12-26 01:10), under
+      // the key of everything it is made from (readableKey): served only when this build computes
+      // the same key from the same lowering and closure, so a text an older emitter wrote is never
+      // served. Anything else is made here, as `yakcc emit` makes it.
+      const [lowered] = emitClosure(closure, "ts", { name: entry.name });
+      let file = lowered;
+      if (readable && lowered !== undefined && typeof lowered.contents === "string") {
+        const stored = storedFunctions(lowered.from ?? closure);
+        const seeded = (await seededTexts(path)).get(
+          readableKey(entry.name, lowered.contents, stored, closure),
+        );
+        file = {
+          ...lowered,
+          contents: seeded ?? readableText(lowered.contents, lowered.path, stored, true),
+        };
+      }
+      const out =
+        file === undefined
+          ? null
+          : String(file.contents)
+              .replace(/^export \{[^}]*\};\n?/gm, "")
+              .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+      if (emittedCache.size >= EMITTED_CACHE_MAX)
+        emittedCache.delete(emittedCache.keys().next().value as string);
+      emittedCache.set(key, out);
+      if (emittedDisk !== undefined) emittedDisk.dirty = true;
+      return out;
     } finally {
       await registry.close();
     }
-  } catch {
+  } catch (e) {
+    // Where `yakcc emit` refuses (the text would not lift back to the stored graphs, or the checker
+    // cannot type it), a fetch refuses too, with the same reason (the steward, #2348 12-25 23:40):
+    // never the raw text in its place.
+    if (readable && e instanceof Error && REFUSALS.has(e.name)) throw new FetchRefused(e.message);
     return null;
   }
+}
+
+/** The errors with which `yakcc emit --target ts --strict` refuses a root (readableText). */
+const REFUSALS = new Set(["LiftBackError", "StrictTypeScriptError"]);
+
+/** A fetch refused where `yakcc emit` refuses: its message is emit's. */
+export class FetchRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FetchRefused";
+  }
+}
+
+/**
+ * What a fetch of `entry` writes, if this server already has it (emittedRoot, readable): no
+ * registry is opened and nothing is emitted, so a lookup's cards can count its lines within the
+ * lookup's budget. Null when it has not been fetched or emitted here.
+ */
+export function fetchedIfReady(
+  entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
+  registryPath?: string,
+): string | null {
+  if (indexFromServer && registryPath === undefined) return null;
+  const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+  const path = registryPath ?? lastRegistryPath;
+  if (path === undefined) return null;
+  const key = keyById.get(`${path}\0${id}\0readable`);
+  return key === undefined ? null : (emittedCache.get(key) ?? null);
 }
 
 export const defaultModuleDeps: ModuleToolDeps = {
@@ -1583,6 +2152,10 @@ export const defaultModuleDeps: ModuleToolDeps = {
     recordFetch(projectRoot, entry);
   },
   async loadBundle(entry, http, lang) {
+    // A root the project's registry holds is written as `yakcc emit --target ts --strict` writes it
+    // (the steward 12-25 19:45 on #1667): one function makes both texts.
+    const fetched = await emittedRoot(entry, undefined, true);
+    if (fetched !== null) return lang === "js" ? stripTypes(fetched) : fetched;
     const index = await behaviorFor(entry.pkg, http);
     const { bundleStored } = await import("../behavior.js");
     const stored =
@@ -1599,6 +2172,9 @@ export const defaultModuleDeps: ModuleToolDeps = {
           )
         : null);
     return code === null ? null : lang === "js" ? stripTypes(code) : code;
+  },
+  bundleIfReady(entry) {
+    return fetchedIfReady(entry);
   },
   async embed(t) {
     cachedEmbedder ??= import("@yakcc/contracts").then((c) => c.createLocalEmbeddingProvider());
@@ -1817,14 +2393,12 @@ export function makeFindModulesTool(
   opts: {
     readonly asks?: boolean;
     readonly checkClaims?: boolean;
-    readonly showOutputs?: boolean;
     /** The pack-first arm (#2346 19:15); `yakcc_lookup` only runs on a budget, so only it differs. */
     readonly packFirst?: boolean;
   } = {},
 ): ToolModule {
   const asks = opts.asks ?? projectArm().settings.asks;
   const checkClaims = opts.checkClaims ?? projectArm().settings.checkClaims;
-  const showOutputs = opts.showOutputs ?? projectArm().settings.showOutputs;
   const packFirst = opts.packFirst ?? projectArm().settings.packFirst;
   const tool: ToolModule = {
     name: "yakcc_find_modules",
@@ -1996,7 +2570,8 @@ export function makeFindModulesTool(
         a.examples = undefined;
         const v = validateNeedSpec(raw);
         if (!v.ok) return error("invalid_input", v.errors.join("; "));
-        const bad = (v.spec.postconditions ?? []).filter((p) => !isPostcondition(p));
+        const read = (v.spec.postconditions ?? []).map((p) => ({ p, as: asPostcondition(p) }));
+        const bad = read.filter((r) => r.as === undefined).map((r) => r.p);
         if (bad.length > 0)
           return error(
             "invalid_input",
@@ -2004,7 +2579,8 @@ export function makeFindModulesTool(
           );
         // A postcondition that calls a helper it does not define fails on every candidate (B19 S2:
         // "dist(b, a)", "levenshteinCheck(a, b)"); say so, so the writer can inline it.
-        for (const p of v.spec.postconditions ?? []) {
+        const posts = read.map((r) => r.as as string);
+        for (const p of posts) {
           const missing = await undefinedNames(`const __post = (${p});`).catch(() => []);
           if (missing.length > 0)
             return error(
@@ -2012,7 +2588,7 @@ export function makeFindModulesTool(
               `postcondition ${p.slice(0, 60)} reads ${missing.join(", ")}, which the sandbox does not define (no host globals, no helpers): write it inline`,
             );
         }
-        spec = v.spec;
+        spec = posts.length > 0 ? { ...v.spec, postconditions: posts } : v.spec;
         a.need = spec.need;
         a.examples = spec.examples;
         a.heldOut = spec.heldOut;
@@ -2091,10 +2667,16 @@ export function makeFindModulesTool(
             // The stored module first (#1705): a closure holds definitions, not the module-level
             // values they read (semver's MAX_LENGTH, uuid's byteToHex table), so most closures
             // cannot run.
+            // What its code reads of the machine, marked whatever the runs show (#2346 12-24 19:40).
+            const reads = machineCheckOn()
+              ? machineReads(await reachedSource(source, entry.name).catch(() => source))
+              : [];
+            const marked = (r: ExampleRun): ExampleRun =>
+              r.executable && reads.length > 0 ? { ...r, reads } : r;
             const stored = await deps.loadRunnable?.(entry, http).catch(() => null);
             if (stored) {
               loadedById.set(entry.id, stored);
-              return runWithAdapters(stored, examples, posts);
+              return marked(runWithAdapters(stored, examples, posts));
             }
             // A closure that reads a name it does not define cannot be judged by running it.
             const missing = await undefinedNames(source).catch(() => [] as string[]);
@@ -2114,7 +2696,7 @@ export function makeFindModulesTool(
                     };
                   }
                   loadedById.set(entry.id, loaded);
-                  return runWithAdapters(loaded, examples, posts);
+                  return marked(runWithAdapters(loaded, examples, posts));
                 })();
           };
           // A time budget (#2347, yakcc_lookup only): candidates in rank order until it runs out;
@@ -2213,7 +2795,6 @@ export function makeFindModulesTool(
                 a.need as string,
               ).map((i) => hits[i]?.entry.id as string),
             ),
-            examples,
           );
           const passingCount = ordered.filter((h) => tier(h.entry.id) === 0).length;
           // Several pass and none calls the others (#2023): run them on generated inputs and ask
@@ -2370,20 +2951,31 @@ export function makeFindModulesTool(
           const decidedEntry =
             decided.decision === "reuse" ? hits.find((h) => h.entry.id === decided.id) : undefined;
           const suspect = decided.decision === "none" ? suspectChecks(runs) : [];
+          const shownHits = ordered.slice(0, Math.max(shown, passingCount));
+          // The lines a fetch writes, for the card's size (#2634 item 13: a card said ~8 lines from
+          // the closure's tokens, and the fetch wrote 155). The bundle is the one yakcc_get_module
+          // writes into a TypeScript file; a candidate that ran was emitted, so it is cached.
+          const writes = new Map<string, number>();
+          for (const h of shownHits) {
+            const bundle =
+              deps.bundleIfReady !== undefined
+                ? deps.bundleIfReady(h.entry)
+                : await deps.loadBundle?.(h.entry, http, "ts").catch(() => null);
+            if (typeof bundle === "string") writes.set(h.entry.id, bundle.split("\n").length);
+          }
           return text({
-            candidates: ordered.slice(0, Math.max(shown, passingCount)).map((h, i) => ({
+            candidates: shownHits.map((h, i) => ({
               pick: i + 1,
               id: h.entry.id,
               module: h.entry.text,
               closureTokens: h.entry.closureTokens,
+              ...((n) => (n !== undefined ? { writesLines: n } : {}))(writes.get(h.entry.id)),
               ...licenceShown(h.entry),
               ...trustShown(h.entry.trust),
               ...otherBuildsShown(h),
               ...equivalentsShown(h),
               examples: runs.get(h.entry.id),
-              ...(checkClaims ||
-              nearMiss(runs.get(h.entry.id)) ||
-              (showOutputs && matchesNeed(String(a.need ?? ""), h.entry))
+              ...(checkClaims || nearMiss(runs.get(h.entry.id))
                 ? ((got) => (got.length > 0 ? { got } : {}))(
                     ((loaded) =>
                       loaded === undefined
@@ -2539,7 +3131,18 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         const entry = index.entries.find((e) => e.id === a.id);
         // A JavaScript file gets the bundle without type annotations, so it runs as written.
         const lang = typeof a.into === "string" && /\.[cm]?jsx?$/.test(a.into) ? "js" : "ts";
-        const bundle = entry ? await deps.loadBundle?.(entry, http, lang).catch(() => null) : null;
+        let refused: string | undefined;
+        const bundle = entry
+          ? await deps.loadBundle?.(entry, http, lang).catch((e: unknown) => {
+              if (e instanceof Error && e.name === "FetchRefused") refused = e.message;
+              return null;
+            })
+          : null;
+        if (refused !== undefined)
+          return error(
+            "refused",
+            `${a.id}: ${refused}. \`yakcc emit\` refuses this root as well, so nothing was written.`,
+          );
         if (typeof a.into === "string") {
           if (!bundle || !entry)
             return error(

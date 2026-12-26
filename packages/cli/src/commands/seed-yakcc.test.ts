@@ -448,3 +448,58 @@ describe.skipIf(BOOTSTRAP_CORPUS_PATH === null)("seed command --yakcc flag integ
     }
   }, 120_000);
 });
+
+// ---------------------------------------------------------------------------
+// The licence a seeded package declares (#2634, #2130 ask 3)
+// ---------------------------------------------------------------------------
+
+describe("seedYakccCorpus — each package's source rows, for its licence (#2634)", () => {
+  it("copies the corpus's source rows with no directory, and keeps a package the project shaved", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-seed-licence-"));
+    try {
+      const corpusPath = join(dir, "corpus.sqlite");
+      const row = (pkg: string, licence: string | null, rootPath: string) => ({
+        pkg,
+        file: "index.js",
+        version: "1.0.0",
+        commit: null,
+        sha256: "0".repeat(64),
+        shavedAt: 1,
+        rootPath,
+        licence,
+      });
+      const corpus = await openRegistry(corpusPath, { embeddings: bgeStubEmbeddings });
+      await corpus.replaceSources?.("bytes@3.1.2", [
+        row("bytes@3.1.2", "MIT", "/runner/tmp/bytes"),
+      ]);
+      await corpus.replaceSources?.("own@1.0.0", [row("own@1.0.0", "ISC", "/runner/tmp/own")]);
+      await corpus.close();
+
+      const project = await openRegistry(join(dir, "project.sqlite"), {
+        embeddings: bgeStubEmbeddings,
+      });
+      try {
+        // A package this project shaved itself keeps its own rows.
+        await project.replaceSources?.("own@1.0.0", [
+          row("own@1.0.0", "Apache-2.0", "/home/me/own"),
+        ]);
+        const result = await seedYakccCorpus(
+          project,
+          { embeddings: bgeStubEmbeddings, corpusPath },
+          new CollectingLogger(),
+        );
+        expect(result.status).toBe("seeded");
+        expect(await project.listSources?.("bytes@3.1.2")).toMatchObject([
+          { pkg: "bytes@3.1.2", file: "index.js", licence: "MIT", rootPath: "" },
+        ]);
+        expect(await project.listSources?.("own@1.0.0")).toMatchObject([
+          { licence: "Apache-2.0", rootPath: "/home/me/own" },
+        ]);
+      } finally {
+        await project.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

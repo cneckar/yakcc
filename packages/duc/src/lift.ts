@@ -188,6 +188,9 @@ export const COMPLETES = "completes:";
 
 /** The two module names a completion's TypeScript form gives the returned flag and the value. */
 export const RETURNED_NAME = "__yakccReturned";
+
+/** Origins whose text is the source's name for the value (source-names.ts reads the same kinds). */
+const NAMING_ORIGINS = new Set(["Parameter", "Capture", "LoopCarry", "LoopElement", "IfJoin"]);
 export const RETURN_VALUE_NAME = "__yakccReturnValue";
 
 /** A fragment's completion, when its one result is a completion record: the names it declares. */
@@ -2160,11 +2163,23 @@ class Lifter {
   /**
    * The source's name for a value it declares (DEC-CONTRACT-SOURCE-NAMES-001): written on its
    * producer's origin, a reader annotation outside identity, where that has none yet. The first
-   * declaration of a value names it (`const b = a;` leaves `a`'s value named `a`).
+   * declaration of a value names it (`const b = a;` leaves `a`'s value named `a`), and a value
+   * whose origin already names it (a parameter, a capture, a loop's carry or element, a join)
+   * keeps that name: a copy (`c = b`, `let a = a0`) does not rename the value it copies (#2348
+   * 12-25 03:45, md5's round).
    */
   private nameValue(v: ValueId, name: string): void {
     const p = this.producers.get(v);
     if (p === undefined || p.origin?.name !== undefined) return;
+    if (
+      p.origin !== undefined &&
+      NAMING_ORIGINS.has(p.origin.kind) &&
+      /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(p.origin.text ?? "") &&
+      // A name the lift makes for itself (the iterator protocol's `__yk0_v`) is not the source's:
+      // the pattern it fills names the value (`const [a] = p`).
+      !(p.origin.text ?? "").startsWith(ITERATOR_PREFIX)
+    )
+      return;
     p.origin = { ...(p.origin ?? { kind: "Declaration" }), name };
   }
 
@@ -6428,7 +6443,12 @@ class Lifter {
     if (Node.isIdentifier(lhs)) {
       if (this.cells.has(lhs.getText()) && this.env.has(lhs.getText()))
         this.writeCell(lhs.getText(), value);
-      else this.env.set(lhs.getText(), value);
+      else {
+        // The value a variable or parameter is reassigned takes its name (`options = {...}`;
+        // #2348 12-24 19:10), as a declared one does: a reader annotation, outside identity.
+        this.nameValue(value, lhs.getText());
+        this.env.set(lhs.getText(), value);
+      }
       return;
     }
     if (Node.isPropertyAccessExpression(lhs) || Node.isElementAccessExpression(lhs)) {

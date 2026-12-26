@@ -288,7 +288,7 @@ export function feedLine(r: DucPushReport, url: string): string {
     (r.waitedMs ?? 0) > 0
       ? `; ${Math.round((r.waitedMs ?? 0) / 1000)} s spent on submissions not answered`
       : "";
-  return `Sent ${r.accepted} of ${r.queued - r.notOffered - r.held} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.waiting.length} waiting on contracts or a base set it lacks, left queued; ${r.held} it held already; ${r.notOffered} not offered (fragments a function's whole atom covers)${waited}${failed}${budget}${rate}${lost}.`;
+  return `Sent ${r.accepted} of ${r.queued - r.notOffered - r.held} graph implementations and ${r.modules} module records to ${url}; ${r.refused.length} refused by its checks; ${r.waiting.length} waiting on contracts or a base set it lacks, left queued; ${r.held} it held already${heldFromText(r.heldFrom)}; ${r.notOffered} not offered (fragments a function's whole atom covers)${waited}${failed}${budget}${rate}${lost}.`;
 }
 
 /** One line for what a feed of catalogs sent (DEC-COMMONS-FEED-CATALOGS-001). */
@@ -300,4 +300,13 @@ export function catalogLine(r: RootsPushReport, url: string): string {
       ? `; ${r.tooLarge} entries or module files each larger than it takes in one request, left out`
       : "";
   return `Sent ${r.sent} of ${r.packages} package catalogs to ${url}: ${r.added} entries added, ${r.kept} it held, ${r.unlinked} with no graph it holds${large}${failed}.`;
+}
+
+/** How the push learned what the commons holds, for the flush line (#1667 12-24). */
+function heldFromText(from: DucPushReport["heldFrom"]): string {
+  if (from === undefined) return "";
+  if (from.path === "listing") return " (by its listing)";
+  if (from.path === "contracts")
+    return ` (asked contract by contract, ${from.contracts} contracts: it has no listing)`;
+  return " (not known: its listing could not be read, so all were offered)";
 }

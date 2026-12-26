@@ -72,7 +72,13 @@ function memberForm(modules: readonly Module[], root: string): (...args: unknown
     const require = (spec: string) =>
       load(modules.find((x) => x.name === m.requires?.[spec]) as Module);
     const body = `${m.statements.map(([, s]) => s).join("\n")}\nreturn typeof ${root} === "undefined" ? undefined : ${root};`;
-    const value = new Function("exports", "require", body).call(exports, exports, require);
+    const module = { exports };
+    const value = new Function("exports", "require", "module", body).call(
+      exports,
+      exports,
+      require,
+      module,
+    );
     if (m === modules[modules.length - 1]) rootValue = value;
     return exports;
   };
@@ -132,6 +138,26 @@ describe("exports as bindings: the member form and the binding form compute the 
     expect(text).not.toContain("__esModule");
     const member = memberForm(modules, "f");
     for (const x of [0, 1, 7]) expect(run(x)).toEqual(member(x));
+  });
+
+  it("`module.exports = v` in a module nothing requires: the write goes, `v` is still made", async () => {
+    // esbuild's CommonJS output: `module.exports = __toCommonJS(index_exports)`.
+    const bundle: Module = {
+      name: "module_00000000001a",
+      statements: [
+        [["made"], "var made = 0;"],
+        [["__toCommonJS"], "const __toCommonJS = (mod) => { made = made + 1; return mod; };"],
+        [["index_exports"], "var index_exports = {};"],
+        [[], "module.exports = __toCommonJS(index_exports);"],
+        [["patch"], "function patch(x) { return [x + 1, made]; }", true],
+      ],
+    };
+    const closure = closureOf([bundle], "patch");
+    const { text, run } = await bindingForm(closure, "patch", "replaces");
+    expect(text).not.toMatch(/\bmodule\b|\bexports\b|module_0/);
+    const member = memberForm([bundle], "patch");
+    for (const x of [0, 4]) expect(run(x)).toEqual(member(x));
+    expect(run(0)).toEqual([1, 1]);
   });
 
   it("a key read before it is written reads undefined, in both forms", async () => {
@@ -248,6 +274,27 @@ describe("exports as bindings: each condition refuses, with its reason", () => {
       /uses it in/,
     ));
   it("reads `module`", () => refusal(refuses([[[], "module.exports.k = 1;"]]), /reads `module`/));
+  it("replaces `module.exports` in a module another requires", () => {
+    const lib: Module = {
+      name: "module_00000000001b",
+      statements: [
+        [["g"], "function g(x) { return x * 3; }", true],
+        [[], "module.exports = { g };"],
+      ],
+    };
+    const main: Module = {
+      name: "module_00000000001c",
+      requires: { "./lib": lib.name },
+      statements: [
+        [["lib_1"], 'const lib_1 = require("./lib");'],
+        [["f"], "function f(x) { return lib_1.g(x); }", true],
+      ],
+    };
+    refusal(
+      () => exportsAsBindings(closureOf([lib, main], "f")),
+      /replaces `module.exports`, which module_00000000001c requires/,
+    );
+  });
   it("reads its top level's `this`", () =>
     refusal(refuses([[[], "this.k = 1;"]]), /top level's `this`/));
   it("assigns `exports`", () =>

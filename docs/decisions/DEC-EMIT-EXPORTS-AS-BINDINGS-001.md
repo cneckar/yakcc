@@ -26,7 +26,12 @@ wrapped (`module_…: { exports, b }`, `let exports: any = …`). Of those, 16 w
      `Object.defineProperty(exports, "__esModule", { value: true })`. It is dropped only when
      nothing reads `__esModule`; a read of `__esModule` refuses.
    - Nothing reads `module`, or the module's own top-level `this` (its exports), except
-     TypeScript's helpers as decision 7 allows.
+     TypeScript's helpers as decision 7 allows, and `module.exports = v` in a module that no
+     module of the closure requires (an esbuild bundle's `module.exports = __toCommonJS(..)`).
+     The closure reads a module's names through their bindings, never through its object, so
+     only a requirer would get `v`: the write goes, and `v` is still computed. A module that
+     writes it and is required refuses (`replaces module.exports, which <requirer> requires`);
+     any other use of `module` refuses as before.
    - A requirer binds the object only as `const x = require("<spec>")`, never assigns `x`, and uses
      `x` only for constant-key reads.
    - A member called as a method (`exports.f(x)`, `x.f(x)`) is one whose every written value is a
@@ -54,7 +59,11 @@ wrapped (`module_…: { exports, b }`, `let exports: any = …`). Of those, 16 w
    R's graph: lift(emitted) = R(stored). A part the shave stored with types, whose own text lifts to
    the untyped graph, is checked on the graph its text lifts to: lift(emitted) = R(lift(text of
    stored)). A part that fails refuses the whole closure. The root's own graph is never rewritten,
-   so it comes back unchanged.
+   so it comes back unchanged. The same sentence holds of the whole file (the steward,
+   cneckar/yakcc#2348 12-25 06:45): lift(emitted) equals the stored graph, with the rewrite undone,
+   for the file `yakcc emit` writes. Each function of the written file is lifted back from its
+   bytes and compared with R's graph of its part (`liftBack`, [EMISSION.md](../EMISSION.md)); the
+   module statements are not yet compared.
 5. **No stored graph or identity changes.** R runs at emit, on a copy. It adds nothing to the
    registry, the canonical form, the leaf set or any label. The emitted bytes are still a function
    of the root, because R is a function of the closure.
@@ -144,3 +153,9 @@ wrapped are flat: react-native-uuid's `v6ToV1`, `unsafeStringify`, `v1ToV6Bytes`
 `tokenize`. (diff's other nine, measured above, left the pack in #2538: they read the clock.) Three
 stay wrapped: magic-bytes.js's `filetypename` and `createComplexNode` (a function reads itself
 through its key) and @rotorsoft/act-patch's `patch` (reads `module`).
+
+**With `module.exports = v` (12-24).** @rotorsoft/act-patch's `patch` is flat: its bundle's only use
+of `module` is `module.exports = __toCommonJS(index_exports)`, and nothing in its closure requires
+the bundle. magic-bytes.js's two stay wrapped: its `merge` reads `exports.merge` inside the arrow it
+makes; letting that read through makes text that lifts to another graph, so the round trip
+(decision 4) refuses it, as it should.

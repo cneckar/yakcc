@@ -27,17 +27,17 @@ The commons keeps local files populated.
 
 | Table | Holds |
 |---|---|
-| `blocks` | One row per atom: `block_merkle_root`, `spec_hash`, canonical contract bytes, `impl_source`, evidence manifest, `level`, `canonical_ast_hash`, origin (`source_pkg`, `source_file`, `source_offset`), `kind` (local or foreign), `submitted_at`. |
+| `blocks` | One row per atom: `block_merkle_root`, `spec_hash`, canonical contract bytes, `impl_source`, evidence manifest, `level`, `canonical_ast_hash`, origin (`source_pkg`, `source_file`, `source_offset`), `kind` (local or foreign), `submitted_at`, and `graph_root`: the graph implementation the block root commits to, NULL for a block rooted on its text (DEC-DUC-GRAPH-ROOT-001). |
 | `block_artifacts` | Evidence files, by block. |
 | `contract_embeddings` | A `vec0` virtual table: `spec_hash` to a `FLOAT[384]` vector. |
 | `block_foreign_refs` | Which foreign dependencies each atom uses. |
 | `block_occurrences` | Every place an atom occurs in shaved source (package, file, offset, length). |
 | `source_file_glue`, `source_file_state`, `workspace_plumbing` | What was not atomized in each file, and build plumbing, so a project can be reconstructed. |
 | `duc_graphs` | Packed graphs, by identity. |
-| `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. A directory shave's named root is an implementation of its own contract (named from its intent, with no conditions) and, when the block shaved for the definition states conditions, of that block's contract too: a later row, so a reader taking a root's first implementation takes the same one as before (DEC-FINDINGS-PHASE2-001 §1). `submitted_at`, as a block's, plus `-1`: the commons refused it (schema 25, DEC-COMMONS-FEED-GRAPHS-001). |
+| `duc_implementations` | `(spec_hash, graph_root)`: which graph implements which contract. A directory shave's named root is an implementation of its own contract (named from its intent, with no conditions) and, when the block shaved for the definition states conditions, of that block's contract too: a later row, so a reader taking a root's first implementation takes the same one as before (DEC-FINDINGS-PHASE2-001 §1). `submitted_at`: NULL never offered, `0` queued, a time accepted, `-1` refused by the commons' checks or for its size and not offered again, `-2` refused only for the names its module record provides and offered once more, `-1` if refused again (schema 25, DEC-COMMONS-FEED-GRAPHS-001, #2306). |
 | `duc_links` | `(graph_root, reason, symbol, module, target_spec)`: the edges of the atom graph. |
 | `duc_signatures` | Structural signatures of graphs, for similarity search. |
-| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules: each module record names its statement atoms and maps its `require` specifiers to the package's modules, or another package's as Node resolves it (`yakcc shave <dir>`, DEC-SHAVE-MODULE-ATOMS-001). An ESM module's record also lists its imports in order (`{local, module, name}`), its `exports` (an `export default <expression>`, and an anonymous default function or class, export the binding its statement declares, `default`: `{default: "default"}`, #2128), its `exportStar` modules, and `requests`: every module it requests (imports, re-exports, side-effect imports) in the order it runs them, absent when one does not resolve (#1882). An import of another package resolves as Node's import does, by the package's export conditions for `import`, so a package shipping an ES build and a CommonJS one is read in the build the importer's Node loads; a `require` reads its `require` build (#2128). An import of a Node built-in is listed as the host's module, `{local, module: "node:<name>", name}`, and is not among `requests`. A module that is its one function (an ES module exporting one function, stored as one `function` statement) links a name it imports from another such module to that function's atom, not to itself (#2128); an import of a binding its module reassigns is left out, a hole. With `YAKCC_SPLIT_MODULES=1` (#1958; `collectClosure` keeps only the statements a root reaches and every one with an effect, docs/EMISSION.md), a module is stored as its top-level statements (an ES module's imports, re-exports and `export default <name>` are its record's, #2128; `export default <expression>` is a statement declaring `default`, #2348), each an atom with its `declares`, `reads` and `effect` (`none` or `some`; in an ES module, reading an import from a module not in a cycle with it, `new` of a class whose fields and constructor chain are pure, and a call of a function that only returns pure values are `none`, shown from the package's sources, DEC-SHAVE-ES-PURITY-001; a property set on a function the module declares, `f.k = v`, is a write to it, but `name`, `length`, `prototype`, `caller`, `arguments`; a lone `const|let|var f = <arrow or function expression>`, in any module, is stored as `const f = …; void 0;`, which lifts as the statement binding `f`, not as the function; in a CommonJS module, Babel's interop helper on a module whose exports can have no accessor, a loop filling the module's own literal tables, built-ins on literals and computed strings are `none`, the load-time purity rules of DEC-SHAVE-MODULE-ATOMS-001, #2128), and `runs` (modules it `require`s) and `writes` (the module's own objects, or `module.exports`, it sets). A CommonJS record may name `exportsAlias`: the binding its exports are, by Babel's trailer (`exports.default = o; module.exports = exports.default`), which emit slices to the keys read. |
+| `duc_contracts`, `duc_annotations`, `duc_modules` | Contracts for graph atoms, reader annotations, and whole shaved modules: each module record names its statement atoms and maps its `require` specifiers to the package's modules, or another package's as Node resolves it (`yakcc shave <dir>`, DEC-SHAVE-MODULE-ATOMS-001). An ESM module's record also lists its imports in order (`{local, module, name}`), its `exports` (an `export default <expression>`, and an anonymous default function or class, export the binding its statement declares, `default`: `{default: "default"}`, #2128), its `exportStar` modules, and `requests`: every module it requests (imports, re-exports, side-effect imports) in the order it runs them, absent when one does not resolve (#1882). An import of another package resolves as Node's import does, by the package's export conditions for `import`, so a package shipping an ES build and a CommonJS one is read in the build the importer's Node loads; a `require` reads its `require` build (#2128). An import of a Node built-in is listed as the host's module, `{local, module: "node:<name>", name}`, and is not among `requests`. A TypeScript module's import that its compiler drops is not listed and not requested: a name no value reads, and a whole declaration when none of its names is read (`import type` always), by the package's `tsconfig` (`verbatimModuleSyntax` or `preserveValueImports` keep every value import; `importsNotUsedAsValues` `preserve` or `error` still runs the module), else by the compiled JavaScript the package ships for that one source (a module it requests runs), else by the compiler's default; the record's `importElision` lists what was dropped and on which basis, `tsconfig`, `compiled` or `assumed` (#2348). A module that is its one function (an ES module exporting one function, stored as one `function` statement) links a name it imports from another such module to that function's atom, not to itself (#2128); an import of a binding its module reassigns is left out, a hole. With `YAKCC_SPLIT_MODULES=1` (#1958; `collectClosure` keeps only the statements a root reaches and every one with an effect, docs/EMISSION.md), a module is stored as its top-level statements (an ES module's imports, re-exports and `export default <name>` are its record's, #2128; `export default <expression>` is a statement declaring `default`, #2348), each an atom with its `declares`, `reads` and `effect` (`none` or `some`; in an ES module, reading an import from a module not in a cycle with it, `new` of a class whose fields and constructor chain are pure, and a call of a function that only returns pure values are `none`, shown from the package's sources, DEC-SHAVE-ES-PURITY-001; a property set on a function the module declares, `f.k = v`, is a write to it, but `name`, `length`, `prototype`, `caller`, `arguments`; a lone `const|let|var f = <arrow or function expression>`, in any module, is stored as `const f = …; void 0;`, which lifts as the statement binding `f`, not as the function; in a CommonJS module, Babel's interop helper on a module whose exports can have no accessor, a loop filling the module's own literal tables, built-ins on literals and computed strings are `none`, the load-time purity rules of DEC-SHAVE-MODULE-ATOMS-001, #2128), and `runs` (modules it `require`s) and `writes` (the module's own objects, or `module.exports`, it sets). A CommonJS record may name `exportsAlias`: the binding its exports are, by Babel's trailer (`exports.default = o; module.exports = exports.default`), which emit slices to the keys read. `duc_modules.submitted_at` has a block's three states: NULL never offered, `0` queued, a time sent. |
 | `root_names` | The root catalog of each shaved package: named top-level definitions, their graph roots, closures and rendered names. An exported module-level value computed by an expression (zod's `z`, the namespace `index.cjs` builds) is an entry too, marked `value`: its graph is its module's atom, since its declaration alone is not the value (#1832). A definition its module exports under another name records that name, `exportedAs` in its record and "(exported as parse)" in its rendered name (`exports.parse = querystring`, #2348), as does a function set on its exported object (papaparse's `Papa.parse = CsvToJson`). A raised C, C++, Rust or Python unit is a package too: its functions nothing else in it calls, under the unit's file (DEC-CLI-SHAVE-RAISED-ROOTS-001). |
 | `root_catalog_sends` | Per package, the commons state of its root catalog: `0` queued when a global project's shave replaced it, a time once sent (schema 26, DEC-COMMONS-FEED-CATALOGS-001). No row: never offered. |
 | `behavior_fragments` | Per shaved package, each top-level function's outputs on fixed probe inputs and the package's code, for `yakcc_check_duplicates`. `emit-atom` stores one per atom too (`yakcc-atom/<root>`), its entries carrying the atom's root. |
@@ -48,16 +48,17 @@ The commons keeps local files populated.
 | `equivalence_links` | Pairs of blocks run on the same inputs: `equivalent` or `near` (with counterexamples), the inputs, how many agreed, who ran them (#1342, schema 24), and how long each side took on those inputs when both were timed (`timing`, schema 28). Metadata, outside every root. `yakcc_check_duplicates` writes them when given the caller's stored root; `yakcc_find_modules` groups the roots linked equivalent and ranks each group by that timing, then size. |
 | `findings`, `finding_subjects` | Findings (#1693, schema 32): each by its id (the hash of what is checked), with its record, the status its check gave (`reproduced` for a probe that gave its verdict) and what checked it; and the graph roots of its subject and probe, which `yakcc audit` looks findings up by. Added once, never changed. Metadata, outside every root. See [FINDINGS.md](FINDINGS.md#what-is-built). |
 | `test_history` | Suites that ran against a block: `suite_id`, `passed`, `at`. Shave writes `mutation-gate` when an atom passed the mutation gate (not when the gate was skipped or did not run) and `conformance` when a raised function reproduced its original's differential vectors (`Registry.recordTestRun`, #1838). At most one row per block, suite and outcome. `selectBlocks` ranks on the passing count; `assemble`'s manifest calls a block with one `passing`. |
-| `l2_verdicts` | What the SMT verifier decided of a block's contract conditions when shave stored it: `verdict` (`proven`, `not-proven`, `no-obligations`), `record` (canonical `yakcc-l2-record/1` JSON: each obligation's outcome and query hash, encoder, solver, budgets) and its BLAKE3 (`Registry.recordL2Verdict`, `getL2Verdicts`, and `listL2Disproven` for the blocks with a disproven obligation; schema 29, #1421). Outside the block's identity. |
+| `l2_verdicts` | What the SMT verifier decided of a block's contract conditions when shave stored it: `verdict` (`proven`, `not-proven`, `no-obligations`, `vacuous`), `record` (canonical `yakcc-l2-record/1` JSON: each obligation's outcome and query hash, encoder, solver, budgets) and its BLAKE3 (`Registry.recordL2Verdict`, `getL2Verdicts`, and `listL2Disproven` for the blocks with a disproven obligation; schema 29, #1421). Outside the block's identity. |
 | `l2_root_verdicts` | What the SMT verifier decided of a named root against a contract it implements, run on the root's linked graph with the contracts of the roots it links assumed at their calls and their preconditions obligations there (DEC-FINDINGS-PHASE2-001 §1, schema 33): `graph_root`, `spec_hash`, `verdict`, `record`, `record_hash`, `at`, shaped as `l2_verdicts` (`Registry.recordL2RootVerdict`, `getL2RootVerdicts`, `listL2RootDisproven`). `yakcc shave <dir>` writes them for each root that links a callee with conditions. Outside every identity. |
-| `improvements` | A root registered as an improvement of another (#1694, DEC-IMPROVEMENTS-001; [IMPROVEMENTS.md](IMPROVEMENTS.md)): `improves`, `by_root`, `kinds`, `claims`, `evidence`, `status`; `improvement_id` is BLAKE3 of the record's canonical JSON without status and time. Never deleted. Today `yakcc_check_duplicates` registers `performance` ones: an equivalent neighbor at most 0.8× the other's time on the same inputs, which adds no influence and reaches no capability the other does not (schema 30). |
+| `improvements` | A root registered as an improvement of another (#1694, DEC-IMPROVEMENTS-001; [IMPROVEMENTS.md](IMPROVEMENTS.md)): `improves`, `by_root`, `kinds`, `claims`, `evidence`, `status`; `improvement_id` is BLAKE3 of the record's canonical JSON without status and time. Never deleted. `yakcc_check_duplicates` registers `performance` ones: an equivalent neighbor at most 0.8× the other's time on the same inputs, which adds no influence and reaches no capability the other does not (schema 30). |
 | `specializations` | A stored root derived from another by binding parameters to literals and reducing (#2022, DEC-SPECIALIZE-001): `root`, `from_root`, `bindings` (canonical JSON of `{ <parameter index>: <literal> }`), `derived_by` (the reducer and its version), `evidence` (the differential check it passed). Outside every identity; a receiver re-derives `root` from the rest. Written by `yakcc specialize`. Never deleted (schema 31). |
-| `strictness_edges` | Declared "stricter than" pairs between blocks, which `selectBlocks` ranks on. Nothing writes it yet; [IMPROVEMENTS.md](IMPROVEMENTS.md) replaces it (#1694). |
+| `strictness_edges` | Declared "stricter than" pairs between blocks, which `selectBlocks` ranks on. Nothing writes it; [IMPROVEMENTS.md](IMPROVEMENTS.md) replaces it (#1694). |
 | `registry_meta` | The embedding model and dimension this file was built with. |
 | `proof_bounties`, `proof_claims`, `stake_ledger`, `verifier_attestations`, `reputation_ledger`, `proof_retractions` | The proof market's state. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
 
-A registry is **monotonic**: atoms and graphs are added, never changed or deleted. The per-package
-metadata of the last four tables above is replaced when a package is shaved again. `storeBlock` is idempotent
+A registry is **monotonic**: atoms and graphs are added, never changed or deleted. A package shaved
+again replaces its `root_names`, `behavior_fragments` and `shaved_sources`, and, per file, its
+`block_occurrences`, `source_file_glue` and `source_file_state`. `storeBlock` is idempotent
 on the block root. Concurrent writers take a file lock (`acquireWriteLock`); readers do not block.
 
 ## Indexing
@@ -73,8 +74,9 @@ Each contract gets **one vector**, the embedding of its full canonical JSON, key
 | OpenAI-compatible | `YAKCC_EMBEDDING_PROVIDER=openai-compatible` | You supply base URL, model, dimension | Same. |
 | Offline | tests | A BLAKE3-derived vector | Deterministic; not for real search. |
 
-`registry_meta` records which model built a file, and opening it with a different one is an
-error. After changing models, re-embed every contract:
+`registry_meta` records which model built a file, and opening it with a different provider named
+(`YAKCC_EMBEDDING_PROVIDER`) is an error that names the fix. After changing models, re-embed every
+contract (ship-gate step `registry-rebuild`):
 
 ```bash
 yakcc registry rebuild
@@ -130,7 +132,7 @@ The registry, the hook's substitution and `yakcc_resolve` use this one rule (`au
 | **Module** | A root whose closure covers a whole need ("validate email addresses"). | `yakcc query`, MCP `yakcc_find_modules`, `yakcc_get_module`; reads the root catalog `yakcc shave <dir>` records, and the one of yakcc's own packages that `yakcc init` seeds (#1871) |
 | **Duplicate check** | Whether code about to be written or stored already exists, by behavior. | MCP `yakcc_check_duplicates`; reads the behavior fingerprints `yakcc shave <dir>` records |
 
-The benchmarks so far say module-scale discovery is where reuse pays for itself and atom-scale
+The benchmarks say module-scale discovery is where reuse pays for itself and atom-scale
 lookup of small helpers often costs more than writing them. See
 [BENCHMARKS.md](BENCHMARKS.md#goal-2-cheaper-than-generating).
 
@@ -165,6 +167,7 @@ Served by `serveRegistry` (`yakcc federation serve`):
 | `GET /v1/specs` | `{ specHashes }` |
 | `GET /v1/spec/<specHash>` | `{ specHash, blockMerkleRoots }` |
 | `GET /v1/block/<root>` | The atom as a wire triplet |
+| `GET /v1/block/<root>/l2` | `{ verdicts }`: the block's L2 verdicts with their records; 404 when the block is absent |
 | `GET /v1/blocks?limit&after` | `{ blocks, nextCursor }`, paginated |
 | `GET /v1/roots[?pkg=]` | The root catalog of shaved packages, with trust levels |
 | `GET /v1/roots/packages` | The packages the catalog holds; a mirror reads each with `?pkg=` (#2306) |
@@ -198,6 +201,9 @@ Content addressing guarantees an atom's bytes, not that its source is still the 
 time. `yakcc stale` compares the recorded hashes with the files now on disk and lists changed or
 removed files with the root catalog entries defined in them; it exits 2 when something is stale.
 `--reshave` shaves those packages again; a root whose graph changes is recorded as superseded.
+The seed `yakcc init` installs carries its packages' rows too, for the licence each package
+declares, which `yakcc_get_module` and `yakcc_find_modules` show; they were shaved elsewhere, so
+they are stored with no directory and `yakcc stale` leaves them out (#2634).
 
 ```bash
 yakcc stale --registry .yakcc/registry.sqlite
@@ -248,8 +254,9 @@ that times out costs only itself, at the end (#2306); at most 64 to a request (t
 about four a second). A module record goes with every request that holds one of its statements,
 since the commons provides a statement's `require`, `exports` and `module` only from the record
 checked with it; a graph refused only for those names is offered once more by the next push, and
-refused again, for good (#2306). What the commons lists as held already (`GET /v1/duc/impls`) is not sent
-again; a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
+refused again, for good (#2306). What the commons lists as held already (`GET /v1/duc/impls`, or, from a
+commons without that listing such as the hosted one, `GET /v1/duc/spec/<hash>` for each queued contract
+it lists in `GET /v1/duc/specs`, eight at a time) is not sent again (#1667 12-24); a commons that answers busy is asked again, and one that stays busy leaves the rest queued. A
 request its proxy gives up waiting for (504, 524), or not answered in 150 s, is not sent again whole:
 it is split in two, between cycles of links, until what times out is one function or cycle, which
 stays queued with what links to it while the rest is sent. Later requests are then cut to half the
@@ -272,9 +279,11 @@ none. After each catalog, the package's stored module files go to `/v1/behavior/
 same way (#1885); a commons without the route does not hold the catalog back. A part of either the
 commons refuses as too large (413) or whose proxy gives up waiting (504, 524) is sent in halves,
 down to one entry or file; one still too large alone is left out and counted, not offered again
-(#2306). `init` says so once, and the first send from a project prints one
+(#2306). A catalog or behavior send not answered in 150 seconds leaves the package queued for
+`yakcc commons flush`. `init` says so once, and the first send from a project prints one
 line naming the commons. Code atomized by the IDE hook stays local unless `.yakccrc.json` sets
-`"hook": { "contribute": true }`. The MCP server asks the commons a question (the text of the
+`"hook": { "contribute": true }`; then each atom the hook stored is submitted, and nothing else of
+the code (gate step `hook-contribute`). The MCP server asks the commons a question (the text of the
 need) only in `global` mode too.
 
 **The queue.** A command waits up to 15 seconds for its sends to be answered before it exits. A
@@ -288,7 +297,9 @@ yakcc commons status
 yakcc commons flush
 ```
 
-`status` prints the mode and the number queued; `flush` sends them. Only atoms whose send was
+`status` prints the mode; the queued atoms, graph implementations, module records and package
+catalogs; and how many graphs the commons refused and will not be offered again. `flush` sends
+atoms, then graphs and module records, then catalogs. Only atoms whose send was
 started in `global` mode are ever queued: one stored while the project was `local` or `airgapped`
 was never offered, and changing the mode later does not send it.
 
@@ -332,6 +343,6 @@ code you are not free to publish in a `global` project.
 | Export a manifest of roots | `Registry.exportManifest` | `@yakcc/registry` |
 | Embedding providers | `createLocalEmbeddingProvider`, `resolveEmbeddingProviderFromEnv`, `generateEmbedding` | `@yakcc/contracts` |
 | Scoring that runs in a browser | `rankCandidates`, `assignScoreBand`, `deriveConfidenceTier`, `searchModules` | `@yakcc/discovery-search` |
-| Serve, mirror, pull, push | `serveRegistry`, `mirrorRegistry`, `pullBlock`, `pullSpec`, `createCommonsSubmitter` | `@yakcc/federation` |
+| Serve, mirror, pull, push | `serveRegistry`, `mirrorRegistry`, `pullBlock`, `pullSpec`, `createCommonsSubmitter`, `pushDuc`, `pushRoots` | `@yakcc/federation` |
 | Wire format | `serializeWireBlockTriplet`, `deserializeWireBlockTriplet` | `@yakcc/federation` |
 | Graph exchange | `createDucClient`, `mirrorDuc`, `receiveDucSubmission`, `checkSharedSubmission` | `@yakcc/federation` |

@@ -127,6 +127,36 @@ describe("declaredSignatures", () => {
     );
   });
 
+  it("declares a function a bundler put in a chunk by the declared entry that re-exports it (#1667)", () => {
+    // @magikmaker/email-validator's layout: the function is in a hashed chunk, which no declaration
+    // pairs with; each entry re-exports it by name and is declared.
+    const dir = pkg(
+      {
+        "dist/canonical-X1.cjs":
+          "function stripPlusTag(local) { return local.split('+')[0]; }\nfunction other(a) { return a; }\nObject.defineProperty(exports, \"stripPlusTag\", {\n\tenumerable: true,\n\tget: function() {\n\t\treturn stripPlusTag;\n\t}\n});\nexports.other = other;\n",
+        "dist/index.cjs":
+          'const require_canonical = require("./canonical-X1.cjs");\nexports.stripPlusTag = require_canonical.stripPlusTag;\n',
+        "dist/index.d.cts": "export declare function stripPlusTag(local: string): string;\n",
+        "dist/canonical-X2.js":
+          "function stripPlusTag(local) { return local.split('+')[0]; }\nexport { stripPlusTag as s };\n",
+        "dist/index.js":
+          'import { s as stripPlusTag } from "./canonical-X2.js";\nexport { stripPlusTag };\n',
+        "dist/index.d.ts": "export declare function stripPlusTag(local: string): string;\n",
+      },
+      { main: "./dist/index.cjs", types: "./dist/index.d.ts" },
+    );
+    const names = namePackage(
+      dir,
+      [join(dir, "dist/canonical-X1.cjs"), join(dir, "dist/canonical-X2.js")],
+      "p@1.0.0",
+    );
+    const sigs = declaredSignatures(dir, names);
+    expect(sigs.get("dist/canonical-X1.cjs#stripPlusTag")).toEqual(sig([["string"]], "string"));
+    expect(sigs.get("dist/canonical-X2.js#stripPlusTag")).toEqual(sig([["string"]], "string"));
+    // What no declared entry re-exports stays undeclared.
+    expect(sigs.has("dist/canonical-X1.cjs#other")).toBe(false);
+  });
+
   it("writes a type the package declares as its structure, and TypeScript's own by name", () => {
     const dir = pkg({
       "index.js": [

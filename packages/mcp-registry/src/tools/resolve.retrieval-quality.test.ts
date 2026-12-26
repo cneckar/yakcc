@@ -37,7 +37,7 @@
  */
 
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -60,13 +60,19 @@ import { env as xenovaEnv } from "@xenova/transformers";
 // root (4 levels up), and in a git worktree at the root of the checkout that holds the worktree.
 const XENOVA_CACHE_SUBPATH =
   "node_modules/.pnpm/@xenova+transformers@2.17.2/node_modules/@xenova/transformers/.cache";
+// Where no checkout above holds that store (CI's runners since #2555, where tests download the
+// model into the per-user cache), the model is in the cache the embedding loader uses:
+// YAKCC_MODEL_CACHE, else `~/.yakcc/models`.
 function findXenovaCacheDir(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
   for (;;) {
     const candidate = join(dir, XENOVA_CACHE_SUBPATH);
     if (existsSync(candidate)) return candidate;
     const parent = dirname(dir);
-    if (parent === dir) return candidate; // not found: offline mode reports the missing model
+    if (parent === dir) {
+      const own = process.env.YAKCC_MODEL_CACHE;
+      return own !== undefined && own !== "" ? own : join(homedir(), ".yakcc", "models");
+    }
     dir = parent;
   }
 }
@@ -75,6 +81,12 @@ const XENOVA_CACHE_DIR = findXenovaCacheDir();
 // Pin offline mode (B6 air-gap guarantee for tests too)
 xenovaEnv.allowRemoteModels = false;
 xenovaEnv.cacheDir = XENOVA_CACHE_DIR;
+// The embedding loader sets transformers.js' cacheDir itself on first use (one model cache per
+// user, `~/.yakcc/models`; #2555), which would replace the pin above and read whatever another test
+// left there. YAKCC_MODEL_CACHE is the loader's own knob: it keeps this store, so the test stays
+// hermetic.
+const PRIOR_MODEL_CACHE = process.env.YAKCC_MODEL_CACHE;
+process.env.YAKCC_MODEL_CACHE = XENOVA_CACHE_DIR;
 
 // ---------------------------------------------------------------------------
 // Workspace package imports (resolved via vitest.config.ts aliases to source)
@@ -223,6 +235,8 @@ export function sha256Hash(input: string): string {
 }, 90_000); // 90s timeout to cover first-time ONNX pipeline initialization
 
 afterAll(() => {
+  if (PRIOR_MODEL_CACHE === undefined) delete process.env.YAKCC_MODEL_CACHE;
+  else process.env.YAKCC_MODEL_CACHE = PRIOR_MODEL_CACHE;
   if (tmpDir) {
     try {
       rmSync(tmpDir, { recursive: true, force: true });

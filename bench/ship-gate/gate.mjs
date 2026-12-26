@@ -33,6 +33,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -43,7 +44,7 @@ import {
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
-import { constants, homedir, tmpdir } from "node:os";
+import { constants, availableParallelism, homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -68,6 +69,16 @@ const home = join(scratch, "home");
 const project = join(scratch, "project");
 mkdirSync(home, { recursive: true });
 mkdirSync(project, { recursive: true });
+// Another project on this machine that uses yakcc, as a developer's machine has: `uninstall --purge`
+// removes ~/.yakcc and ~/.cache/yakcc only with the last project (the steward, #1667 12-25 15:40),
+// so the steps that purge a project in this shared home (uninstall-clean, docs-commands) leave the
+// model and the seed the later steps read. init-clean-home checks the last project's purge in a
+// home of its own.
+const otherProject = join(scratch, "another-project");
+mkdirSync(otherProject, { recursive: true });
+writeFileSync(join(otherProject, ".yakccrc.json"), '{"version":1}\n');
+mkdirSync(join(home, ".yakcc"), { recursive: true });
+writeFileSync(join(home, ".yakcc", "projects"), `${otherProject}\n`);
 
 // The real home's Rust toolchain. HOME below is a scratch directory, and rustup keeps its chosen
 // toolchain under HOME: without these two, cargo and rustc answer "rustup could not choose a
@@ -109,6 +120,15 @@ function run(cmd, args, options = {}) {
 const bin = () => join(project, "node_modules", ".bin", "yakcc");
 const yakcc = (args, options) => run(bin(), args, options);
 const tail = (s, n = 6) => s.trim().split("\n").slice(-n).join("\n");
+// What a command that failed said: its exit code and its last lines. A step that fails without
+// saying what failed cannot be told from a network blip (the steward, #1667 12-25 10:40: `init`
+// failed one shard of five and printed nothing).
+// The report keeps a detail's first 200 characters, so the end of what it printed, where the error
+// is, is what is kept.
+const failedWith = (r, n = 6) => {
+  const said = tail(r.out, n);
+  return `exit ${r.code}: ${said === "" ? "(printed nothing)" : said.length > 160 ? `…${said.slice(-160)}` : said}`;
+};
 
 /**
  * A listener in its own process (commands here run synchronously, so it cannot live in this one).
@@ -130,6 +150,37 @@ const server = createServer((req, res) => {
     res.writeHead(req.method === "POST" ? 200 : 404, { "content-type": "application/json" });
     res.end(req.method === "POST" ? "{}" : '{"error":"not_found"}');
   });
+});
+server.listen(0, "127.0.0.1", () => console.log(server.address().port));
+`;
+
+/**
+ * A registry for one package, in its own process: the packed tarball (argv[1]) under the name and
+ * version of its manifest (argv[2]), with INTEGRITY and SHASUM as its dist. npm asks it for the
+ * @yakcc scope only (`npm_config_@yakcc:registry`); every other package comes from the real one.
+ */
+const REGISTRY = `
+const { createServer } = require("node:http");
+const { readFileSync } = require("node:fs");
+const [tgz, manifestJson] = process.argv.slice(1);
+const m = JSON.parse(manifestJson);
+const server = createServer((req, res) => {
+  const base = "http://127.0.0.1:" + server.address().port;
+  if (req.url.endsWith(".tgz")) {
+    res.writeHead(200, { "content-type": "application/octet-stream" });
+    return res.end(readFileSync(tgz));
+  }
+  if (decodeURIComponent(req.url).replace(/^\\//, "") === m.name) {
+    const dist = { tarball: base + "/cli.tgz", integrity: process.env.INTEGRITY, shasum: process.env.SHASUM };
+    res.writeHead(200, { "content-type": "application/json" });
+    return res.end(JSON.stringify({
+      name: m.name,
+      "dist-tags": { latest: m.version },
+      versions: { [m.version]: { ...m, _id: m.name + "@" + m.version, dist } },
+    }));
+  }
+  res.writeHead(404, { "content-type": "application/json" });
+  res.end('{"error":"not_found"}');
 });
 server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 `;
@@ -286,6 +337,11 @@ async function mcpSession(entry, calls, cwd = project) {
     return await calls(request);
   } finally {
     child.kill();
+    // Wait for it to exit (#1667, steward 12-25 08:40): a server ended by SIGTERM sends the events
+    // still in flight before it exits, and a step that reads what was sent as soon as the kill is
+    // issued raced that send (funnel-events lost its global `fetch` event on a loaded runner).
+    // Bounded above the server's own exit flush (FUNNEL_EXIT_FLUSH_MS, 1 s).
+    await Promise.race([exited, failed, new Promise((res) => setTimeout(res, 5_000))]);
   }
 }
 
@@ -533,6 +589,32 @@ export function otherKeys(o: { id: number; [k: string]: unknown }): string {
 
 // A CommonJS module whose function reads module bindings and a caught value: what `tsc --strict`
 // cannot type without help (#2348).
+// A function to compile on its own (the steward's 15:40 step: `yakcc compile`'s provenance).
+const SOURCE_COMPILE = `"use strict";
+/** Convert a number of whole weeks to days. */
+function weeksToDays(weeks) {
+  return weeks * 7;
+}
+module.exports = { weeksToDays };
+`;
+
+// A library of four exports, one with a helper, for a multi-root emit: two roots chosen.
+const SOURCE_LIBRARY = `"use strict";
+function cents(x) {
+  return Math.round(x * 100);
+}
+function addPrices(a, b) {
+  return (cents(a) + cents(b)) / 100;
+}
+function shout(s) {
+  return String(s).toUpperCase() + "!";
+}
+function whisper(s) {
+  return String(s).toLowerCase() + "...";
+}
+module.exports = { addPrices, shout, whisper, cents };
+`;
+
 const SOURCE_STRICT = `var second = 1000;
 var minute = second * 60;
 function toMillis(text) {
@@ -1092,6 +1174,28 @@ function yakccAsync(args, options = {}) {
   });
 }
 
+/**
+ * `yakcc emit` of each root into its own directory, as many at a time as the machine has CPUs (at
+ * most 4): `args(i)` gives the arguments for the i-th. Each emit is its own process reading the
+ * same registry, so the bytes are those of emits run one by one. The starter pack's 200 roots, two
+ * strict emits each with the lift-back refusal, took 38 minutes in a row on CI (12-25); four at a
+ * time, 18.6 minutes, and the readable step 10.2 (12-26).
+ */
+async function emitEach(count, args) {
+  const results = new Array(count);
+  let next = 0;
+  const worker = async () => {
+    while (next < count) {
+      const i = next++;
+      results[i] = await yakccAsync(args(i), { timeout: 600_000 });
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.max(1, Math.min(4, availableParallelism())) }, worker),
+  );
+  return results;
+}
+
 /** Every block root a registry holds, read through its served catalog (GET /v1/blocks). */
 function catalogOf(registry) {
   return whileServing(registry, async (remote) => {
@@ -1262,12 +1366,12 @@ const LOOKUP_NEEDS = [
 const README_EXAMPLES = [
   {
     says: "format a byte count",
-    need: "Format a number of bytes as a human-readable string like 1.34 kB.",
+    need: "Format a number of bytes as a human-readable string like 1.31KB.",
     examples: [
-      { args: [1337], returns: "1.34 kB" },
-      { args: [0], returns: "0 B" },
+      { args: [1337], returns: "1.31KB" },
+      { args: [0], returns: "0B" },
     ],
-    reuses: "pretty-bytes@",
+    reuses: "bytes@",
   },
   {
     says: "format a duration",
@@ -1281,13 +1385,16 @@ const README_EXAMPLES = [
   {
     // Not "parse a size like 1.5MB": on the 105-root pack, bytes.parse, bytes() and @tkh44/bytes'
     // parse all reproduce those examples, and the lookup rightly asks for one that tells them apart.
-    says: "compute a CRC-32 checksum",
-    need: "Compute the CRC-32 checksum of a string.",
+    // Not "compute a CRC-32 checksum" since the 200-root pack (12-25): two CRC-32s reproduce ASCII
+    // examples, and neither hashes a string's UTF-8 bytes past ASCII, so neither is right for the
+    // words (the steward, #2348 12-25 18:45 item 2; the guide's reuse example, #1667 19:45 item 4).
+    says: "escape a JSON Pointer token",
+    need: "Escape a reference token for a JSON Pointer (RFC 6901): ~ becomes ~0 and / becomes ~1.",
     examples: [
-      { args: ["hello"], returns: 907060870 },
-      { args: [""], returns: 0 },
+      { args: ["a/b"], returns: "a~1b" },
+      { args: ["m~n"], returns: "m~0n" },
     ],
-    reuses: "@allex/crc32@",
+    reuses: "rfc6902@",
   },
 ];
 
@@ -1318,14 +1425,14 @@ const LOOKUP_DECIDES = {
   // nothing is shaved first. The README's first example.
   pack: {
     dir: "src-pack",
-    seeded: "pretty-bytes@",
-    need: "Format a number of bytes as a human-readable string like 1.34 kB.",
+    seeded: "bytes@",
+    need: "Format a number of bytes as a human-readable string like 1.31KB.",
     examples: [
-      { args: [1337], returns: "1.34 kB" },
-      { args: [0], returns: "0 B" },
+      { args: [1337], returns: "1.31KB" },
+      { args: [0], returns: "0B" },
     ],
     call: (f) => `${f}(1337), ${f}(100)`,
-    prints: "1.34 kB 100 B",
+    prints: "1.31KB 100B",
   },
   file: {
     dir: "src-lf",
@@ -1349,6 +1456,9 @@ const LOOKUP_DECIDES = {
  * file), then, through .mcp.json's server as init writes it, a yakcc_lookup with examples must
  * decide reuse of that function and yakcc_get_module write it into a file that runs.
  */
+/** The starter-pack module lookup-decides fetched: what stats-counts-reuse looks for. */
+let packReused;
+
 async function lookupDecides(c, shaveFile) {
   const dir = c.dir;
   // A function of this project's own, shaved first (lookup-decides-file: one file, which records the
@@ -1419,6 +1529,7 @@ async function lookupDecides(c, shaveFile) {
       };
     if (!r.got?.wrote) return { ok: false, detail: JSON.stringify(r.got).slice(0, 200) };
     const ran = run(process.execPath, [file]);
+    if (c === LOOKUP_DECIDES.pack) packReused = r.id;
     return {
       ok: r.id.startsWith(c.seeded ?? `${dir}/`) && ran.code === 0 && ran.out.trim() === c.prints,
       detail: `reuse ${r.id}${r.warm ? " (second lookup, warm)" : ""}; ${file.split("/").pop()} prints ${ran.out.trim() || tail(ran.out, 2)}`,
@@ -1574,7 +1685,7 @@ const STEPS = [
         ok: r.code === 0 && made.length === 0,
         detail:
           r.code !== 0
-            ? tail(r.out)
+            ? `init ${failedWith(r)}`
             : made.length
               ? `missing: ${made.join(", ")}`
               : "project files written",
@@ -1686,16 +1797,28 @@ const STEPS = [
     part: 1,
     issue: 1871,
     needs: ["init"],
-    what: "A fresh local project has every admitted starter-pack root as a root, and module search finds one offline",
+    what: "A fresh local project has every root of the pack the pinned seed was built from as a root, and module search finds one offline",
     async run() {
       // Nothing is shaved yet: every root comes from the seed, which since the seed switch is the
       // starter pack (the steward, #1667 12-22 13:40), not yakcc's own packages. The project is
       // `--local`, so the commons is never asked.
-      // Every admitted root, exported or not (`--all`), by its key: the package and the id in it.
+      // Every root of the pack the pinned seed was built from, exported or not (`--all`), by its
+      // key: the package and the id in it. That pack is `seeded.json`, `admitted.json` as it was
+      // at the pin's commit, held to the sha256 recorded beside the pin; `admitted.json` itself
+      // runs ahead of it from a pack change's merge until the pin moves, which the nightly's
+      // `seeded-check.mjs --equal` makes a red run (#2348, the steward 12-25 17:40).
       const roots = yakcc(["roots", "--all", "--json"]);
-      const admitted = JSON.parse(
-        readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
-      ).roots;
+      const seededText = readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8");
+      const pinned = /seededSha256: "([0-9a-f]{64})"/.exec(
+        readFileSync(join(REPO, "packages", "cli", "src", "seed-asset.ts"), "utf8"),
+      )?.[1];
+      const seededSha = createHash("sha256").update(seededText).digest("hex");
+      if (pinned !== seededSha)
+        return {
+          ok: false,
+          detail: `seeded.json is ${seededSha.slice(0, 12)}, the pin records ${pinned?.slice(0, 12) ?? "no seededSha256"}`,
+        };
+      const admitted = JSON.parse(seededText).roots;
       let rows;
       try {
         rows = JSON.parse(roots.stdout);
@@ -1711,7 +1834,7 @@ const STEPS = [
       if (roots.code !== 0 || absent.length > 0)
         return {
           ok: false,
-          detail: `${absent.length} of ${admitted.length} admitted roots not in the catalog: ${absent
+          detail: `${absent.length} of ${admitted.length} roots of the pinned pack not in the catalog: ${absent
             .slice(0, 3)
             .map((a) => a.root)
             .join(", ")}`,
@@ -1738,12 +1861,11 @@ const STEPS = [
       const readme = readFileSync(join(REPO, "README.md"), "utf8");
       const asked = [...readme.matchAll(/^yakcc query "([^"]+)"$/gm)].map((m) => m[1]);
       const expected = [
-        [
-          /bytes/,
-          /root=(bytes@[^/]+\/index\.js#(format|bytes)|pretty-bytes@[^/]+\/index\.js#prettyBytes)\b/,
-        ],
+        [/bytes/, /root=bytes@[^/]+\/index\.js#(format|bytes)\b/],
         [/cookie/, /root=\S*cookie\S*#parse\b/],
-        [/email/, /root=\S*email-validator\S*#(isEmail|validate)\b/],
+        // Any package's function that validates an address: on the 200-root pack (12-25) the
+        // nearest is email-tld-validator's validateEmail, not a helper of a validator package.
+        [/email/, /root=\S*email\S*#(isEmail|validate|validateEmail|validateEmailAddress)\b/],
       ];
       const misses = [];
       for (const [topic, want] of expected) {
@@ -1847,6 +1969,54 @@ const STEPS = [
       return {
         ok: median <= 5_000,
         detail: `median ${(median / 1000).toFixed(1)} s of ${times.map((t) => (t / 1000).toFixed(1)).join(", ")} s (bar 5 s)`,
+      };
+    },
+  },
+  {
+    id: "first-lookup-runs-all",
+    part: 2,
+    issue: 2347,
+    needs: ["init"],
+    what: "In a new MCP server, the first lookup with examples, asked when a session asks it (6 s after the server starts), runs every candidate inside its budget on the seeded starter pack: none is left unrun",
+    // Held-out set 2 (#2347, steward 12-25 05:45): a server's first lookup ran out of its budget
+    // compiling and left candidates unrun, so 150 of 180 lookups on tasks with nothing to reuse
+    // answered `unverified` where a warm server answers `none`. The server now warms itself at
+    // start. Sessions asked their one lookup 6.4 s after the server started (the median in set 2's
+    // funnel events); this step waits 6 s. A need nothing in the pack does, so every candidate runs.
+    // The warm-up alone (5 to 7 s) did not always finish by then on a CI runner (#2347, lane:core
+    // 12-25 13:05), so `init` also emits every root once and keeps them beside the registry: the
+    // server loads them instead of emitting them, and is warm about a second after it starts.
+    async run() {
+      const entry = lookupEntry();
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const answer = await mcpSession(entry, async (request) => {
+        await new Promise((r) => setTimeout(r, 6_000));
+        const t = performance.now();
+        const r = await request(
+          "tools/call",
+          {
+            name: "yakcc_lookup",
+            arguments: {
+              // Set 2's base32 task, whose first lookup answered `unverified` cold in 29 of 30.
+              need: "RFC 4648 base32 encoding (alphabet A-Z then 2-7, padded with = to a multiple of 8 chars) of the UTF-8 bytes of a string.",
+              examples: [
+                { args: [""], returns: "" },
+                { args: ["f"], returns: "MY======" },
+                { args: ["foo"], returns: "MZXW6===" },
+                { args: ["foobar"], returns: "MZXW6YTBOI======" },
+              ],
+            },
+          },
+          300_000,
+        );
+        const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? JSON.stringify(r);
+        return { text, ms: performance.now() - t };
+      });
+      const head = answer.text.split("\n")[0];
+      const unrun = /were not run within the time budget|the time budget ran out/.test(head);
+      return {
+        ok: head.startsWith("Decision — ") && !unrun,
+        detail: `${(answer.ms / 1000).toFixed(1)} s: ${head.slice(0, 200)}`,
       };
     },
   },
@@ -1965,9 +2135,177 @@ const STEPS = [
     part: 2,
     issue: 2347,
     needs: ["init"],
-    what: "Through the default (compact) surface `init` registered, a lookup with examples decides reuse of an admitted starter-pack atom (prettyBytes) and yakcc_get_module writes it into a file that runs",
+    what: "Through the default (compact) surface `init` registered, a lookup with examples decides reuse of an admitted starter-pack atom (`bytes`' `bytes`) and yakcc_get_module writes it into a file that runs",
     async run() {
       return lookupDecides(LOOKUP_DECIDES.pack, false);
+    },
+  },
+  {
+    id: "seed-module-licence",
+    part: 2,
+    issue: 2634,
+    needs: ["init"],
+    what: "yakcc_get_module names the licence the module's package declares, as the pinned pack records it (`bytes`' MIT), not `unknown`, from the seed `init` installed",
+    async run() {
+      // The steward, #1667 12-25 13:15 (#2634 item 6): the seed's import dropped each package's
+      // source rows, which carry its licence, so every seeded module said `unknown`.
+      const admitted = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
+      ).roots.find((r) => r.package.startsWith("bytes@"));
+      if (admitted === undefined) return { ok: false, detail: "seeded.json has no bytes root" };
+      const id = `${admitted.package}/${admitted.root.slice(admitted.root.indexOf("/") + 1)}`;
+      const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      try {
+        const got = await mcpSession(entry, async (request) =>
+          JSON.parse(
+            (
+              await request(
+                "tools/call",
+                // As a session fetches it: written into a file, where the licence is reported.
+                { name: "yakcc_get_module", arguments: { id, into: "src-licence.mjs" } },
+                240_000,
+              )
+            ).result?.content
+              ?.map((c) => c.text ?? "")
+              .join("") || "{}",
+          ),
+        );
+        return {
+          ok: got.licence === admitted.licence,
+          detail: `${id}: licence ${JSON.stringify(got.licence)} (admitted.json says ${admitted.licence})`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "fetch-is-emit",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "yakcc_get_module writes what `yakcc emit --target ts --strict` writes, byte for byte apart from emit's provenance header and its exports, for two pinned roots (`rfc6902`'s `escapeToken`, `bytes`' `format`)",
+    async run() {
+      // The steward, #1667 12-25 19:45: a fetch writes exactly the bytes emit writes, through the
+      // same code (readableTypeScript). Until then the fetch wrote the raw lowering, one temporary
+      // per call, and 199 of the 200 pinned roots differed.
+      const seeded = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
+      ).roots;
+      const pinned = ["rfc6902/pointer.js#escapeToken", "bytes/index.js#format"];
+      const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const details = [];
+      let ok = true;
+      for (const [i, root] of pinned.entries()) {
+        const admitted = seeded.find((r) => r.root === root);
+        if (admitted === undefined) return { ok: false, detail: `seeded.json has no ${root}` };
+        const id = `${admitted.package}/${root.slice(root.indexOf("/") + 1)}`;
+        const out = join(project, `out-fetch-is-emit-${i}`);
+        const r = yakcc(["emit", root, "--target", "ts", "--strict", "-o", out]);
+        if (r.code !== 0) return { ok: false, detail: `emit ${root}: ${failedWith(r)}` };
+        const emitted = readFileSync(join(out, "closure.ts"), "utf8")
+          .replace(/^(\/\/.*\n)+\n?/, "")
+          .replace(/^export \{[^}]*\};\n?/gm, "")
+          .replace(/^export (?=(async )?function |const |let |class )/gm, "")
+          .trimEnd();
+        const into = `src-fetch-is-emit-${i}.ts`;
+        try {
+          await mcpSession(entry, (request) =>
+            request("tools/call", { name: "yakcc_get_module", arguments: { id, into } }, 240_000),
+          );
+        } catch (e) {
+          return { ok: false, detail: `get_module ${id}: ${e.message}` };
+        }
+        const fetched = existsSync(join(project, into))
+          ? readFileSync(join(project, into), "utf8").trimEnd()
+          : "";
+        const same = fetched === emitted;
+        ok &&= same;
+        details.push(
+          `${root}: ${same ? "same" : "differs"} (emit ${emitted.split("\n").length} lines, fetch ${fetched.split("\n").length})`,
+        );
+      }
+      return { ok, detail: details.join("; ") };
+    },
+  },
+  {
+    id: "first-fetch-fast",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text",
+    async run() {
+      // The steward, #2348 12-26 01:10: a first fetch of 77 s is not something a session waits for.
+      // The seed's text is served only under the key the fetch computes (readableKey).
+      const admitted = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
+      ).roots.find((r) => r.root.endsWith("dist/index.cjs#findingReasonCode"));
+      if (admitted === undefined)
+        return { ok: false, detail: "seeded.json has no findingReasonCode root" };
+      const name = admitted.package.slice(0, admitted.package.lastIndexOf("@"));
+      const id = `${admitted.package}/${admitted.root.slice(name.length + 1)}`;
+      const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      try {
+        const { ms, answer } = await mcpSession(entry, async (request) => {
+          const t = Date.now();
+          const r = await request(
+            "tools/call",
+            { name: "yakcc_get_module", arguments: { id, into: "src-first-fetch.ts" } },
+            240_000,
+          );
+          return {
+            ms: Date.now() - t,
+            answer: r.result?.content?.map((c) => c.text ?? "").join("") ?? "",
+          };
+        });
+        const wrote = /"wrote"/.test(answer);
+        return {
+          ok: wrote && ms <= 5_000,
+          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s)`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "stats-counts-reuse",
+    part: 2,
+    issue: 2634,
+    needs: ["lookup-decides"],
+    what: "`yakcc stats` in the project counts that project, and names the module lookup-decides just fetched; `--all` counts the machine, at least as much",
+    async run() {
+      // The steward, #1667 12-25 13:15 (#2634 item 5): stats in a project reports that project,
+      // --all the machine, and a reuse just made is counted. The fetch is lookup-decides', through
+      // the MCP server `init` registered; no hook session is needed for it to count.
+      if (packReused === undefined) return { ok: false, detail: "lookup-decides fetched nothing" };
+      const json = (args) => {
+        const r = yakcc(["stats", ...args, "--json"]);
+        try {
+          return { r, out: JSON.parse(r.out.trim().split("\n").pop()) };
+        } catch {
+          return { r, out: undefined };
+        }
+      };
+      const here = json([]);
+      const all = json(["--all"]);
+      if (here.out === undefined || all.out === undefined)
+        return { ok: false, detail: `stats --json: ${tail((here.out ? all : here).r.out, 2)}` };
+      const text = yakcc(["stats"]);
+      const named = here.out.reuse?.modules?.some((m) => m.root === packReused) === true;
+      const line = text.out.split("\n").find((l) => l.startsWith("Reused: ")) ?? "(no Reused line)";
+      return {
+        ok:
+          here.out.scope?.kind === "project" &&
+          named &&
+          line.includes(packReused) &&
+          all.out.scope?.kind === "machine" &&
+          all.out.reuse.fetched >= here.out.reuse.fetched,
+        detail: `in the project: ${here.out.reuse?.fetched} reused (${packReused} ${named ? "named" : "not named"}); --all: ${all.out.reuse?.fetched}; "${line}"`,
+      };
     },
   },
   {
@@ -2082,7 +2420,7 @@ const STEPS = [
           "the prompt",
           call("hook-prompt", {
             hook_event_name: "UserPromptSubmit",
-            prompt: "Format a number of bytes as a human-readable string like 1.34 kB.",
+            prompt: "Format a number of bytes as a human-readable string like 1.31KB.",
           }),
         ]);
         let card = "";
@@ -2487,6 +2825,193 @@ const STEPS = [
     },
   },
   {
+    id: "compile-provenance",
+    part: 3,
+    issue: 1667,
+    needs: ["init"],
+    what: "`yakcc compile` of a shaved block (by the start of its root, as `yakcc query --atoms` shows it) writes a module whose header names each block's root above its code and a manifest whose entries are the registry's (root, spec hash, the shaved graph's block) with the code written and a verification status; a second compile gives the same bytes",
+    async run() {
+      const dir = join(project, "src-compile");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "weeks.js"), SOURCE_COMPILE);
+      const shaved = yakcc(["shave", "src-compile", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-compile", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const graphRoot = rows.find((r) => r.name === "weeksToDays")?.graphRoot;
+      if (!graphRoot) return { ok: false, detail: "weeksToDays has no root" };
+      const q = yakcc([
+        "query",
+        "convert a number of whole weeks to days",
+        "--atoms",
+        "--top",
+        "50",
+      ]);
+      const line = q.out.split("\n").find((l) => l.includes(`root=${graphRoot.slice(0, 12)}`));
+      const prefix = /block=([0-9a-f]{8,})/.exec(line ?? "")?.[1];
+      if (!prefix)
+        return { ok: false, detail: `the query lists no block of ${graphRoot.slice(0, 12)}` };
+      const files = [];
+      for (const out of ["out-compile-a", "out-compile-b"]) {
+        const c = yakcc(["compile", prefix, "-o", join(project, out)]);
+        if (c.code !== 0) return { ok: false, detail: tail(c.out, 2) };
+        files.push([
+          readFileSync(join(project, out, "module.ts"), "utf8"),
+          readFileSync(join(project, out, "manifest.json"), "utf8"),
+        ]);
+      }
+      if (files[0][0] !== files[1][0] || files[0][1] !== files[1][1])
+        return { ok: false, detail: "a second compile differs" };
+      const [text, manifestText] = files[0];
+      let manifest;
+      try {
+        manifest = JSON.parse(manifestText);
+      } catch {
+        return { ok: false, detail: "manifest.json is not JSON" };
+      }
+      if (!manifest.entry?.startsWith(prefix) || !Array.isArray(manifest.entries))
+        return { ok: false, detail: `the manifest's entry is ${manifest.entry}` };
+      const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+      const db = new Database(join(project, ".yakcc", "registry.sqlite"), { readonly: true });
+      try {
+        for (const e of manifest.entries) {
+          const row = db
+            .prepare("SELECT spec_hash, graph_root FROM blocks WHERE block_merkle_root = ?")
+            .get(e.blockMerkleRoot);
+          if (!row) return { ok: false, detail: `${e.blockMerkleRoot} is not in the registry` };
+          if (row.spec_hash !== e.specHash)
+            return { ok: false, detail: `${e.blockMerkleRoot}'s spec hash is not the registry's` };
+          if (typeof e.verificationStatus !== "string")
+            return { ok: false, detail: `${e.blockMerkleRoot} has no verification status` };
+          const header = `// --- block: ${e.blockMerkleRoot} ---\n`;
+          const at = text.indexOf(header);
+          if (at < 0 || !text.slice(at + header.length).startsWith(e.source))
+            return {
+              ok: false,
+              detail: `the module lacks ${e.blockMerkleRoot}'s header above its code`,
+            };
+        }
+        const entryRow = db
+          .prepare("SELECT graph_root FROM blocks WHERE block_merkle_root = ?")
+          .get(manifest.entry);
+        if (entryRow?.graph_root !== graphRoot)
+          return { ok: false, detail: "the entry block is not the shaved root's" };
+      } finally {
+        db.close();
+      }
+      if (!text.startsWith("// Assembled by @yakcc/compile"))
+        return { ok: false, detail: "the module has no header" };
+      return {
+        ok: true,
+        detail: `${manifest.entries.length} block(s) from ${prefix}, each the registry's, the same bytes twice`,
+      };
+    },
+  },
+  {
+    id: "emit-multi-root",
+    part: 3,
+    issue: 1667,
+    needs: ["init"],
+    what: "`yakcc emit <root> <root>` writes exactly those roots' union as one library: both exported, the helper one of them calls kept and not exported, the package's other exports left out, and it runs",
+    async run() {
+      const dir = join(project, "src-library");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "prices.js"), SOURCE_LIBRARY);
+      const shaved = yakcc(["shave", "src-library", "--offline"], { timeout: 900_000 });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      let rows;
+      try {
+        rows = JSON.parse(yakcc(["roots", "src-library", "--json"]).out);
+      } catch {
+        return { ok: false, detail: "yakcc roots --json is not JSON" };
+      }
+      const root = (name) => rows.find((r) => r.name === name)?.graphRoot;
+      if (!root("addPrices") || !root("shout"))
+        return { ok: false, detail: "addPrices or shout has no root" };
+      const out = join(project, "out-multi-root");
+      const emitted = yakcc([
+        "emit",
+        root("addPrices"),
+        root("shout"),
+        "--target",
+        "ts",
+        "-o",
+        out,
+      ]);
+      if (emitted.code !== 0) return { ok: false, detail: tail(emitted.out, 2) };
+      const text = readFileSync(join(out, "closure.ts"), "utf8");
+      if (/whisper/.test(text)) return { ok: false, detail: "the library carries whisper" };
+      const ran = run(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `const m = await import(${JSON.stringify(`file://${join(out, "closure.ts")}`)}); console.log(Object.keys(m).sort().join(","), m.addPrices(0.1, 0.2), m.shout("hi"));`,
+      ]);
+      return {
+        ok: ran.code === 0 && ran.stdout.trim() === "addPrices,shout 0.3 HI!",
+        detail: `ran: ${ran.stdout.trim() || tail(ran.out, 1)}`,
+      };
+    },
+  },
+  {
+    id: "registry-rebuild",
+    part: 1,
+    issue: 1667,
+    // init provisions the embedding model the offline shave reads.
+    needs: ["init"],
+    what: "A registry embedded with another model is refused by a search that names its provider, with `yakcc registry rebuild` named as the fix; the rebuild re-embeds every block, and the search then answers as it did before",
+    async run() {
+      const dir = join(scratch, "rebuild");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src", "units.js"), SOURCE_COMPILE);
+      // A provider named, as a user who changed models names one; the shave stays offline.
+      const named = { YAKCC_EMBEDDING_PROVIDER: "local" };
+      const go = (args, env = named) => run(bin(), args, { cwd: dir, env, timeout: 900_000 });
+      const init = go(["init", "--local", "--no-seed", "--skip-hooks"], {});
+      if (init.code !== 0) return { ok: false, detail: `init ${failedWith(init, 4)}` };
+      const shaved = go(["shave", "src", "--offline"], {});
+      if (shaved.code !== 0) return { ok: false, detail: `shave: ${tail(shaved.out, 2)}` };
+      const original = join(dir, ".yakcc", "registry.sqlite");
+      const ask = (registry) =>
+        go(["query", "convert a number of whole weeks to days", "--atoms", "--registry", registry]);
+      const before = ask(original);
+      if (before.code !== 0) return { ok: false, detail: `query: ${tail(before.out, 2)}` };
+      // The same registry as if it had been embedded with another model.
+      const other = join(dir, "other-model.sqlite");
+      copyFileSync(original, other);
+      const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+      const db = new Database(other);
+      db.prepare("UPDATE registry_meta SET value = ? WHERE key = ?").run(
+        "other/model",
+        "embedding_model_id",
+      );
+      const blocks = db.prepare("SELECT COUNT(*) AS n FROM blocks").get().n;
+      db.close();
+      const refused = ask(other);
+      if (refused.code === 0) return { ok: false, detail: "the search did not refuse" };
+      if (!/yakcc registry rebuild/.test(refused.out))
+        return { ok: false, detail: `the refusal names no fix: ${tail(refused.out, 1)}` };
+      const rebuilt = go(["registry", "rebuild", "--path", other]);
+      const n = Number(/(\d+) blocks re-embedded with model/.exec(rebuilt.out)?.[1] ?? -1);
+      if (rebuilt.code !== 0 || n !== blocks)
+        return { ok: false, detail: `rebuild: ${tail(rebuilt.out, 1)} (${blocks} blocks)` };
+      const after = ask(other);
+      return {
+        ok:
+          after.code === 0 &&
+          after.stdout === before.stdout &&
+          /block=[0-9a-f]{12}/.test(after.stdout),
+        detail:
+          after.stdout === before.stdout
+            ? `refused, ${n} blocks re-embedded, the same answer after`
+            : `after: ${tail(after.out, 2)}`,
+      };
+    },
+  },
+  {
     id: "emit-ts-provenance",
     part: 2,
     issue: 2348,
@@ -2581,19 +3106,50 @@ const STEPS = [
     },
   },
   {
+    id: "emit-readable-cache",
+    part: 2,
+    issue: 2348,
+    needs: ["emit-ts-provenance"],
+    what: "`YAKCC_READABLE_CACHE=<dir>` keeps the readable pass's lift checks in the directory, and `yakcc emit --target ts` writes the same bytes with it, cold and warm, as without it",
+    run() {
+      const rows = JSON.parse(yakcc(["roots", "src-provenance", "--json"]).out);
+      const row = rows.find((r) => r.name === "toMillis");
+      if (!row?.graphRoot) return { ok: false, detail: "toMillis has no root" };
+      const cache = join(project, "readable-cache");
+      const texts = [];
+      for (const [tag, env] of [
+        ["plain", {}],
+        ["cold", { YAKCC_READABLE_CACHE: cache }],
+        ["warm", { YAKCC_READABLE_CACHE: cache }],
+      ]) {
+        const out = join(project, `out-readable-cache-${tag}`);
+        const emitted = yakcc(["emit", row.graphRoot, "--target", "ts", "-o", out], { env });
+        if (emitted.code !== 0) return { ok: false, detail: `${tag}: ${tail(emitted.out, 2)}` };
+        texts.push(readFileSync(join(out, "closure.ts"), "utf8"));
+      }
+      if (texts[1] !== texts[0] || texts[2] !== texts[0])
+        return { ok: false, detail: "the text differs with the cache" };
+      const kept = existsSync(cache)
+        ? readdirSync(cache, { recursive: true }).filter((f) => String(f).endsWith(".json")).length
+        : 0;
+      if (kept === 0) return { ok: false, detail: "nothing kept in YAKCC_READABLE_CACHE" };
+      return { ok: true, detail: `${kept} checks kept; the same bytes cold and warm` };
+    },
+  },
+  {
     id: "starter-pack-emit",
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "Every admitted starter-pack atom (`bench/starter-pack/admitted.json`) emits from the seeded registry with `yakcc emit --target ts --strict`: no import, `tsc --strict` accepts it in a Node project (Node's own types), and a second emit gives the same bytes",
+    what: "Every atom of the pack the pinned seed holds (`bench/starter-pack/seeded.json`, which `seed-has-catalog` holds to the pin) emits from the seeded registry with `yakcc emit --target ts --strict`: no import, `tsc --strict` accepts it in a Node project (Node's own types), and a second emit gives the same bytes",
     async run() {
       let roots;
       try {
         roots = JSON.parse(
-          readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+          readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
         ).roots.map((r) => r.root);
       } catch {
-        return { ok: false, detail: "bench/starter-pack/admitted.json is missing or not JSON" };
+        return { ok: false, detail: "bench/starter-pack/seeded.json is missing or not JSON" };
       }
       if (roots.length === 0) return { ok: false, detail: "no admitted roots" };
       // TypeScript's checker as the installed package has it, as in a Node project: every strict
@@ -2613,17 +3169,30 @@ const STEPS = [
         },
       });
       const failed = [];
+      // Every root's first emit, then every root's second: no root is emitted twice at once.
+      const emits = {};
+      for (const side of ["a", "b"])
+        emits[side] = await emitEach(roots.length, (i) => [
+          "emit",
+          roots[i],
+          "--target",
+          "ts",
+          "--strict",
+          "-o",
+          join(project, "out-starter", String(i), side),
+        ]);
       for (const [i, root] of roots.entries()) {
         const texts = [];
         let why;
         for (const side of ["a", "b"]) {
-          const out = join(project, "out-starter", String(i), side);
-          const emitted = yakcc(["emit", root, "--target", "ts", "--strict", "-o", out]);
+          const emitted = emits[side][i];
           if (emitted.code !== 0) {
             why = tail(emitted.out, 1);
             break;
           }
-          texts.push(readFileSync(join(out, "closure.ts"), "utf8"));
+          texts.push(
+            readFileSync(join(project, "out-starter", String(i), side, "closure.ts"), "utf8"),
+          );
         }
         if (why === undefined && texts[0] !== texts[1]) why = "two emits differ";
         if (why === undefined && /^import\s/m.test(texts[0])) why = "imports";
@@ -2657,13 +3226,13 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "Every admitted starter-pack atom, emitted as a user gets it (`yakcc emit <root> --target ts --strict`), meets the readability bars (the steward, #2348 12-22 16:36; `bench/starter-pack/readable.mjs`): its exported function is the declared signature with no `any` or `unknown`, no `$`-prefixed parameter and at most 10% `$`-prefixed locals, no empty block, `(0 as any, …)`, parenthesised literal, `new RegExp` of literals or `else { if }`, no module-replay wrapper or issue number, no `require(` in a pure root's file, and a median of at most 1.5 emitted lines per source line",
+    what: "Every atom of the pack the pinned seed holds (`seeded.json`), emitted as a user gets it (`yakcc emit <root> --target ts --strict`), meets the readability bars (the steward, #2348 12-22 16:36; `bench/starter-pack/readable.mjs`): its exported function is the declared signature with no `any` or `unknown`, no `$`-prefixed parameter and at most 10% `$`-prefixed locals, no empty block, `(0 as any, …)`, parenthesised literal, `new RegExp` of literals or `else { if }`, no module-replay wrapper or issue number, no `require(` in a pure root's file, and a median of at most 1.5 emitted lines per source line",
     async run() {
       let admitted;
       let sourceLines;
       try {
         admitted = JSON.parse(
-          readFileSync(join(REPO, "bench", "starter-pack", "admitted.json"), "utf8"),
+          readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
         ).roots;
         sourceLines = new Map(
           JSON.parse(
@@ -2673,7 +3242,7 @@ const STEPS = [
       } catch {
         return {
           ok: false,
-          detail: "bench/starter-pack/admitted.json or readable.json is missing",
+          detail: "bench/starter-pack/seeded.json or readable.json is missing",
         };
       }
       const { measure, summarize } = await import(
@@ -2682,10 +3251,19 @@ const STEPS = [
       const require = createRequire(join(project, "package.json"));
       const { ts } = require("ts-morph");
       const rows = [];
+      const emits = await emitEach(admitted.length, (i) => [
+        "emit",
+        admitted[i].root,
+        "--target",
+        "ts",
+        "--strict",
+        "-o",
+        join(project, "out-readable", String(i)),
+      ]);
       for (const [i, a] of admitted.entries()) {
         const name = a.root.slice(a.root.lastIndexOf("#") + 1);
         const out = join(project, "out-readable", String(i));
-        const emitted = yakcc(["emit", a.root, "--target", "ts", "--strict", "-o", out]);
+        const emitted = emits[i];
         if (emitted.code !== 0) return { ok: false, detail: `${a.root}: ${tail(emitted.out, 1)}` };
         const text = readFileSync(join(out, "closure.ts"), "utf8");
         rows.push({
@@ -2700,7 +3278,7 @@ const STEPS = [
         .map(([bar]) => bar);
       return {
         ok: missed.length === 0,
-        detail: `${t.roots} roots; declared surface ${t.surfaceDeclared}, $ params ${t.dollarParams}, files over 10% $ locals ${t.filesOverDollarLocalShare}, empty blocks ${t.emptyBlocks}, (0 as any) ${t.zeroAsAny}, (literal) ${t.parenLiterals}, new RegExp ${t.regexpCalls}, else { if } ${t.elseIf}, wrappers ${t.wrappers}, issue numbers ${t.issueNumbers}, size median ${t.sizeMedian}${missed.length > 0 ? `; bars missed: ${missed.join(", ")}` : ""}`,
+        detail: `${t.roots} roots; declared surface ${t.surfaceDeclared}, $ params ${t.dollarParams}, files over 10% $ locals ${t.filesOverDollarLocalShare}, empty blocks ${t.emptyBlocks}, (0 as any) ${t.zeroAsAny}, (literal) ${t.parenLiterals}, new RegExp ${t.regexpCalls}, else { if } ${t.elseIf}, invisible characters ${t.invisibleChars}, unread bindings ${t.unreadBindings}, global names ${t.globalNames}, let once ${t.onceLets}, (call) ${t.parenOperands}, quoted keys ${t.quotedKeys}, !! ${t.doubleNegations}, wrappers ${t.wrappers}, issue numbers ${t.issueNumbers}, size median ${t.sizeMedian}${missed.length > 0 ? `; bars missed: ${missed.join(", ")}` : ""}`,
       };
     },
   },
@@ -7446,7 +8024,7 @@ const STEPS = [
           }),
         ),
       );
-      if (r.code !== 0) return { ok: false, detail: tail(r.out, 3) };
+      if (r.code !== 0) return { ok: false, detail: `init ${failedWith(r, 4)}` };
       const note = r.out.split("\n").find((l) => /Note: mirror/.test(l));
       const skipped = Number(/"blocksSkipped": (\d+)/.exec(r.out)?.[1] ?? "0");
       const lock = existsSync(join(joiner, ".yakcc", ".write.lock"));
@@ -7498,7 +8076,9 @@ const STEPS = [
       return {
         ok: i.code === 0 && notYet === undefined && existsSync(model) && q.code === 0 && !!first,
         detail: [
-          `init: exit ${i.code}${notYet ? `, said: ${notYet.trim()}` : ""}`,
+          i.code !== 0
+            ? `init ${failedWith(i, 4)}`
+            : `init: exit 0${notYet ? `, said: ${notYet.trim()}` : ""}`,
           `model ${existsSync(model) ? "in the cache" : "not cached"}`,
           `query: exit ${q.code}, ${first ? `first: ${first.trim().slice(0, 80)}` : `nothing returned (${tail(q.out, 2)})`}`,
         ].join("; "),
@@ -7510,46 +8090,87 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
-    what: "One embedding model per user, whichever install runs: after `init` through one install of the CLI, a second install (as the MCP entry's and the hooks' pinned npx is) searches and shows a card with nothing off the machine reachable, in a default and an `--airgapped` project, and the model is on disk once, in `~/.yakcc/models`",
+    what: "On a fresh machine, through the commands `init` writes, as written: after `init`, the embedding model is on disk once, in `~/.yakcc/models`; then with nothing off the machine reachable (the registry, the model's host, yakcc's copy), the MCP entry in `.mcp.json` (`npx` of the pinned CLI) answers within 30 s and decides a lookup, and the prompt hook in `.claude/settings.json` shows a card within 30 s, in a default and an `--airgapped` project",
     async run(ctx) {
-      // The steward's ruling of 12-24 02:40 on #1667. `npx @yakcc/cli init` runs one install and
-      // the MCP server and the hooks another (`npx -y @yakcc/cli@<pin>`); each kept the model in
-      // its own node_modules, so the second downloaded it again at the first lookup, and offline
-      // could not search with the model on the disk. Here the gate's install plays init's and a
-      // second install of the same tarball plays the pinned one, in a new home with no model
-      // cache named.
+      // The steward's rulings of 12-24 02:40 and 17:40 on #1667. After `npx @yakcc/cli init` the
+      // MCP server and the hooks run `npx -y --prefer-offline @yakcc/cli@<pin>`: npm installs the
+      // pinned version into its own cache, apart from the one that ran init. Here npm gets the
+      // packed tarball from a registry on this machine for the @yakcc scope (the real one for
+      // everything else), as it would get the published version, so the commands run as written;
+      // npm's logs under the step's home show each npx call's registry and cache.
+      // Plain `npx -y` with no network retried the registry for about 70 s before using its cache.
       const dir = join(scratch, "model-one-cache");
       const h = join(dir, "home");
-      const second = join(dir, "second-install");
       mkdirSync(h, { recursive: true });
-      mkdirSync(second, { recursive: true });
-      writeFileSync(join(second, "package.json"), '{"name":"second-install","private":true}\n');
-      const inst = run("npm", ["install", "--no-audit", "--no-fund", ctx.tarball], {
-        cwd: second,
-        timeout: 600_000,
+      const tgz = ctx.tarball;
+      const manifest = JSON.parse(
+        run("tar", ["-xzOf", tgz, "package/package.json"], { cwd: dir }).stdout,
+      );
+      const bytes = readFileSync(tgz);
+      const reg = spawn(process.execPath, ["-e", REGISTRY, tgz, JSON.stringify(manifest)], {
+        stdio: ["ignore", "pipe", "inherit"],
+        env: {
+          ...ENV,
+          INTEGRITY: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+          SHASUM: createHash("sha1").update(bytes).digest("hex"),
+        },
       });
-      if (inst.code !== 0)
-        return { ok: false, detail: `the second install failed: ${tail(inst.out, 3)}` };
-      const secondBin = join(second, "node_modules", "@yakcc", "cli", "dist", "bin.js");
+      let regUrl;
+      try {
+        regUrl = await new Promise((res, rej) => {
+          reg.stdout.once("data", (d) => res(`http://127.0.0.1:${String(d).trim()}/`));
+          reg.once("error", rej);
+          setTimeout(() => rej(new Error("the registry did not start")), 10_000);
+        });
+      } catch (e) {
+        reg.kill();
+        return { ok: false, detail: e.message };
+      }
+      // In an .npmrc, not `npm_config_@yakcc:registry`: init's checks and the hooks run through a
+      // shell, and /bin/sh drops a variable whose name is not an identifier.
+      const npmrc = join(h, ".npmrc");
+      writeFileSync(npmrc, `@yakcc:registry=${regUrl}\n`);
       const online = {
         HOME: h,
         USERPROFILE: h,
         XDG_CACHE_HOME: join(h, ".cache"),
         YAKCC_MODEL_CACHE: "",
+        NPM_CONFIG_USERCONFIG: npmrc,
+        npm_config_userconfig: npmrc,
       };
+      const dead = "http://127.0.0.1:9";
       const offline = {
         ...online,
-        YAKCC_MODEL_HOST: "http://127.0.0.1:9",
+        YAKCC_MODEL_HOST: dead,
         NODE_OPTIONS: `--require ${join(HERE, "fixtures", "offline.cjs")}`,
+        // A proxy on this machine would carry npm out; offline.cjs only refuses other hosts.
+        npm_config_proxy: dead,
+        npm_config_https_proxy: dead,
+        HTTPS_PROXY: dead,
+        https_proxy: dead,
+        HTTP_PROXY: dead,
+        http_proxy: dead,
       };
       const global = join(dir, "global");
       mkdirSync(global, { recursive: true });
+      // init through one install (the gate's, as `npx @yakcc/cli init` is one); what it writes,
+      // and the checks it runs, use the pinned npx.
       const i = run(bin(), ["init", "--ide", "claude-code"], {
         cwd: global,
         env: online,
-        timeout: 600_000,
+        timeout: 900_000,
       });
-      if (i.code !== 0) return { ok: false, detail: `init failed: ${tail(i.out, 3)}` };
+      const pin = `@yakcc/cli@${manifest.version}`;
+      const npx = (args, cwd, env, timeout = 600_000) =>
+        run("npx", ["-y", "--prefer-offline", pin, ...args], { cwd, env, timeout });
+      // An airgapped project, set up while the registry still answers (the user's npx is cached
+      // by then either way), seeded from the file the first init downloaded.
+      const seedDir = join(h, ".cache", "yakcc", "seed");
+      const seed = existsSync(seedDir)
+        ? readdirSync(seedDir).find((f) => f.endsWith(".sqlite"))
+        : undefined;
+      reg.kill();
+      if (i.code !== 0) return { ok: false, detail: `init ${failedWith(i, 4)}` };
       const copies = [];
       const find = (d) => {
         for (const name of existsSync(d) ? readdirSync(d) : []) {
@@ -7558,40 +8179,34 @@ const STEPS = [
           else if (name.endsWith(".onnx") && /bge-small/i.test(p)) copies.push(relative(dir, p));
         }
       };
-      // Every place a copy could be: this step's directory and the gate's install.
+      // Every place a copy could be: this step's directory (npm's cache and its npx installs are
+      // under its home) and the gate's install.
       find(dir);
       find(join(project, "node_modules"));
       const expected = join("home", ".yakcc", "models", "Xenova", "bge-small-en-v1.5", "onnx");
-      // An airgapped project, seeded from the file the first init downloaded: it fetches nothing.
-      const seedDir = join(h, ".cache", "yakcc", "seed");
-      const seed = existsSync(seedDir)
-        ? readdirSync(seedDir).find((f) => f.endsWith(".sqlite"))
-        : undefined;
       const airgapped = join(dir, "airgapped");
       mkdirSync(airgapped, { recursive: true });
+      // With nothing reachable from here on.
       const a =
         seed === undefined
           ? { code: -1, out: "no seed file in the first init's cache" }
-          : run(
-              process.execPath,
-              [
-                secondBin,
-                "init",
-                "--airgapped",
-                "--ide",
-                "claude-code",
-                "--seed-file",
-                join(seedDir, seed),
-              ],
-              { cwd: airgapped, env: offline, timeout: 600_000 },
+          : npx(
+              ["init", "--airgapped", "--ide", "claude-code", "--seed-file", join(seedDir, seed)],
+              airgapped,
+              offline,
             );
-      // In each project, from the second install with nothing reachable: a lookup through MCP,
-      // and the prompt hook's card.
-      const need = "Format a number of bytes as a human-readable string like 1.34 kB.";
+      const need = "Format a number of bytes as a human-readable string like 1.31KB.";
+      const LIMIT = 30_000;
       const searched = async (cwd) => {
+        const entry = JSON.parse(readFileSync(join(cwd, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+        const settings = JSON.parse(readFileSync(join(cwd, ".claude", "settings.json"), "utf8"));
+        const hookCommand = settings.hooks?.UserPromptSubmit?.[0]?.hooks?.[0]?.command;
+        const started = Date.now();
+        let startup = -1;
         const text = await mcpSession(
-          { command: process.execPath, args: [secondBin, "mcp"], env: offline },
+          { command: entry.command, args: entry.args, env: offline },
           async (request) => {
+            startup = Date.now() - started;
             const r = await request(
               "tools/call",
               {
@@ -7599,8 +8214,8 @@ const STEPS = [
                 arguments: {
                   need,
                   examples: [
-                    { args: [1337], returns: "1.34 kB" },
-                    { args: [0], returns: "0 B" },
+                    { args: [1337], returns: "1.31KB" },
+                    { args: [0], returns: "0B" },
                   ],
                 },
               },
@@ -7610,9 +8225,13 @@ const STEPS = [
           },
           cwd,
         ).catch((e) => `failed: ${e.message}`);
-        const hook = run(process.execPath, [secondBin, "hook-prompt"], {
+        const t0 = Date.now();
+        const hook = spawnSync(hookCommand, {
           cwd,
-          env: offline,
+          shell: true,
+          env: { ...ENV, ...offline },
+          encoding: "utf8",
+          timeout: 180_000,
           input: JSON.stringify({
             session_id: "model-one-cache",
             cwd,
@@ -7620,27 +8239,49 @@ const STEPS = [
             prompt: need,
           }),
         });
+        const hookMs = Date.now() - t0;
         let card = "";
         try {
           card = JSON.parse(hook.stdout).hookSpecificOutput?.additionalContext ?? "";
         } catch {}
         return {
-          lookup: /^Decision — reuse pretty-bytes@/m.test(text),
+          startup,
+          hookMs,
+          lookup: /^Decision — reuse bytes@/m.test(text),
           said: (/^Decision — .*$/m.exec(text)?.[0] ?? text.split("\n")[0]).slice(0, 120),
-          card: /prettyBytes/.test(card),
+          card: /\bbytes@[^\s]*#(format|bytes)\b/.test(card),
+          entry: [entry.command, ...entry.args].join(" "),
+          hookCommand,
         };
       };
       const g = await searched(global);
       const ag =
         a.code === 0
           ? await searched(airgapped)
-          : { lookup: false, card: false, said: tail(a.out, 2) };
+          : { lookup: false, card: false, said: tail(a.out, 2), startup: -1, hookMs: -1 };
+      const timely = (r, name) => [
+        !(r.startup >= 0 && r.startup <= LIMIT) &&
+          `offline, the ${name} project's MCP entry (${r.entry}) answered in ${r.startup} ms, over ${LIMIT} ms`,
+        !(r.hookMs <= LIMIT) &&
+          `offline, the ${name} project's prompt hook took ${r.hookMs} ms, over ${LIMIT} ms`,
+      ];
+      // Each npx call took @yakcc/cli from this step's registry or npm's cache of it: the packed
+      // package, never the published one of the same version.
+      const logs = join(h, ".npm", "_logs");
+      const npxRuns = existsSync(logs)
+        ? readdirSync(logs).map((f) => readFileSync(join(logs, f), "utf8"))
+        : [];
+      const published = npxRuns.filter((l) => /registry\.npmjs\.org\/@yakcc/.test(l)).length;
       const problems = [
+        npxRuns.length === 0 && "npm logged no npx call under the step's home",
+        published > 0 && `${published} npx calls took @yakcc/cli from the public registry`,
         !(copies.length === 1 && copies[0].startsWith(expected)) &&
           `the model is on disk ${copies.length} times: ${copies.join(", ") || "nowhere"}`,
+        ...timely(g, "default"),
         !g.lookup && `offline, the default project's lookup did not decide: ${g.said}`,
-        !g.card && "offline, the default project's prompt hook showed no card",
-        a.code !== 0 && `the airgapped init failed: ${tail(a.out, 2)}`,
+        !g.card && `offline, the default project's prompt hook (${g.hookCommand}) showed no card`,
+        a.code !== 0 && `the airgapped init ${failedWith(a, 4)}`,
+        ...(a.code === 0 ? timely(ag, "airgapped") : []),
         a.code === 0 &&
           !ag.lookup &&
           `offline, the airgapped project's lookup did not decide: ${ag.said}`,
@@ -7650,7 +8291,7 @@ const STEPS = [
         ok: problems.length === 0,
         detail: problems.length
           ? problems.join("; ")
-          : "one copy, in ~/.yakcc/models; with nothing reachable the second install decided reuse of prettyBytes and showed its card in the default and the airgapped project",
+          : `one copy, in ~/.yakcc/models; ${npxRuns.length} npx calls, each from this registry or its cache; with nothing reachable, \`${g.entry}\` answered in ${g.startup} ms (airgapped ${ag.startup} ms) and decided reuse of bytes, and the prompt hook showed its card in ${g.hookMs} ms (airgapped ${ag.hookMs} ms)`,
       };
     },
   },
@@ -7867,6 +8508,31 @@ const STEPS = [
     },
   },
   {
+    id: "mode-local-kept",
+    part: 2,
+    issue: 1661,
+    needs: ["shave-ts"],
+    what: "A project whose `.yakccrc.json` says `local` stays local when `init` runs again with no flag, and sends nothing",
+    async run() {
+      // Running init never widens what a project sends: only `--peer` makes a local project global.
+      const dir = join(scratch, "mode-local-kept");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, ".yakccrc.json"), '{ "mode": "local" }\n');
+      const r = await modeRun("local-kept", ["--no-seed"]);
+      if (r.failed) return { ok: false, detail: r.failed };
+      const rc = JSON.parse(readFileSync(join(dir, ".yakccrc.json"), "utf8"));
+      return {
+        ok: rc.mode === "local" && r.stored > 0 && r.requests.length === 0,
+        detail:
+          rc.mode !== "local"
+            ? `init wrote mode ${rc.mode}`
+            : r.requests.length > 0
+              ? `sent: ${r.requests.slice(0, 4).join(", ")}`
+              : `mode local, ${r.stored} atoms stored, 0 requests`,
+      };
+    },
+  },
+  {
     id: "mode-airgapped",
     part: 2,
     issue: 1661,
@@ -7922,6 +8588,240 @@ const STEPS = [
           : !named
             ? "the first send did not name the commons"
             : `${r.stored} atoms stored, ${submits} submitted, ${graphs} graph and ${catalogs} catalog posts, ${telemetry} telemetry posts`,
+      };
+    },
+  },
+  {
+    id: "hook-contribute",
+    part: 2,
+    issue: 1654,
+    needs: ["init"],
+    what: 'The edit hook in a default (global) project: with `hook.contribute` off, as `init` leaves it, it stores the code it atomizes locally and sends none of it; with `"hook": { "contribute": true }`, it sends each atom it stored, as `POST /v1/blocks/submit`, and nothing else of the code',
+    async run() {
+      // INTEGRATION.md's edit hook, step 3, and REGISTRY.md (#1654; the steward's 17:40 item 3 on
+      // #1667). The commons and the telemetry endpoint are a listener; telemetry is on, so its
+      // posts are read too. The hook atomizes in a detached process, so the step waits for the
+      // atom in the project's registry, then for what that process sends.
+      const lines = SOURCE_HOOK_WRITE.split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l.length > 3);
+      const once = (name, contribute) =>
+        withListener(`hook-${name}`, async ({ url, seen, bodies }) => {
+          const dir = join(scratch, `hook-contribute-${name}`);
+          mkdirSync(join(dir, "src"), { recursive: true });
+          writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+          const env = {
+            YAKCC_COMMONS_URL: url,
+            YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+            YAKCC_TELEMETRY_DISABLED: "",
+          };
+          const i = run(bin(), ["init", "--no-seed", "--skip-hooks"], { cwd: dir, env });
+          if (i.code !== 0) return { failed: `init exited ${i.code}: ${tail(i.out, 2)}` };
+          if (contribute) {
+            const rc = JSON.parse(readFileSync(join(dir, ".yakccrc.json"), "utf8"));
+            writeFileSync(
+              join(dir, ".yakccrc.json"),
+              JSON.stringify({ ...rc, hook: { contribute: true } }, null, 2),
+            );
+          }
+          // One session in ten is held out when telemetry is on in a global project (#2457): the
+          // hook does nothing in it, and writes no session file. Such a session is counted, and
+          // the write is made again in the next session.
+          let h;
+          let sid;
+          let heldOut = 0;
+          for (let n = 0; n < 8; n++) {
+            sid = `ship-gate-hook-${name}-${n}`;
+            h = run(bin(), ["hook-intercept"], {
+              cwd: dir,
+              env,
+              input: JSON.stringify({
+                session_id: sid,
+                hook_event_name: "PreToolUse",
+                tool_name: "Write",
+                tool_input: {
+                  file_path: join(dir, "src", "squares.ts"),
+                  content: SOURCE_HOOK_WRITE,
+                },
+              }),
+            });
+            if (h.code !== 0)
+              return { failed: `hook-intercept exited ${h.code}: ${tail(h.out, 2)}` };
+            if (existsSync(join(home, ".yakcc", "sessions", `${sid}.json`))) break;
+            heldOut++;
+          }
+          const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+          const stored = () => {
+            const path = join(dir, ".yakcc", "registry.sqlite");
+            if (!existsSync(path)) return [];
+            const db = new Database(path, { readonly: true });
+            try {
+              return db
+                .prepare("SELECT block_merkle_root AS r FROM blocks")
+                .all()
+                .map((x) => x.r);
+            } catch {
+              return [];
+            } finally {
+              db.close();
+            }
+          };
+          for (const until = Date.now() + 60_000; stored().length === 0 && Date.now() < until; )
+            await new Promise((r) => setTimeout(r, 1_000));
+          // The background process's sends, after its atom is stored.
+          await new Promise((r) => setTimeout(r, 6_000));
+          const posts = seen().filter((q) => q.startsWith("POST "));
+          const sent = bodies();
+          return {
+            heldOut,
+            hookSaid: `exit ${h.code}, ${h.out.trim().slice(0, 300) || "nothing on its output"}, ${heldOut} sessions held out`,
+            stored: stored(),
+            posts,
+            submits: posts.filter((q) => q === "POST /v1/blocks/submit").length,
+            submitted: sent
+              .map((b) => /"blockMerkleRoot":"([0-9a-f]{64})"/.exec(b)?.[1])
+              .filter(Boolean),
+            // Bodies that carry the code: its function's name or one of its lines.
+            withCode: sent.filter(
+              (b) => b.includes("sumOfSquares") || lines.some((l) => b.includes(l)),
+            ),
+            telemetryWithCode: sent.filter(
+              (b) =>
+                b.includes('"events"') &&
+                (b.includes("sumOfSquares") || lines.some((l) => b.includes(l))),
+            ),
+          };
+        });
+      const off = await once("off", false);
+      const on = await once("on", true);
+      const sameSet = (a, b) =>
+        a.length === b.length && [...a].sort().join() === [...b].sort().join();
+      const otherPosts = (r) =>
+        r.posts.filter((q) => q !== "POST /v1/blocks/submit" && q !== "POST /v1/telemetry/ingest");
+      const problems = [
+        off.failed && `off: ${off.failed}`,
+        on.failed && `on: ${on.failed}`,
+        !off.failed &&
+          off.stored.length === 0 &&
+          `off: the hook stored no atom, so its silence shows nothing (${off.hookSaid})`,
+        !off.failed &&
+          off.withCode.length > 0 &&
+          `off: ${off.withCode.length} posts carried the code`,
+        !off.failed && off.submits > 0 && `off: ${off.submits} atom submissions`,
+        !off.failed && otherPosts(off).length > 0 && `off: sent ${otherPosts(off).join(", ")}`,
+        !on.failed && on.stored.length === 0 && `on: the hook stored no atom (${on.hookSaid})`,
+        !on.failed &&
+          !sameSet(on.submitted, on.stored) &&
+          `on: submitted ${on.submitted.length} atoms (${on.submitted.map((r) => r.slice(0, 8)).join(", ")}), stored ${on.stored.length} (${on.stored.map((r) => r.slice(0, 8)).join(", ")})`,
+        !on.failed && otherPosts(on).length > 0 && `on: also sent ${otherPosts(on).join(", ")}`,
+        !on.failed && on.telemetryWithCode.length > 0 && "on: telemetry carried the code",
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : `off: ${off.stored.length} atom stored locally, 0 of the code sent (${off.posts.length} telemetry posts, none with code); on: the ${on.stored.length} stored atom sent as ${on.submits} \`POST /v1/blocks/submit\`, nothing else of the code${off.heldOut + on.heldOut > 0 ? `; ${off.heldOut + on.heldOut} held-out sessions, which did nothing` : ""}`,
+      };
+    },
+  },
+  {
+    id: "commons-flush",
+    part: 2,
+    issue: 2306,
+    needs: ["init"],
+    what: "What a default project could not send stays queued: `commons status` counts it, `commons flush` sends it to a receiver (a local `federation serve`), the receiver holds every atom and graph accepted, and `commons status` then counts nothing queued",
+    async run() {
+      // REGISTRY.md's queue and INTERFACES' `commons status` and `commons flush` rows (#2306; the
+      // steward's 17:40 item 3 on #1667). The shave runs with the commons unreachable, so its
+      // sends are queued; the flush goes to an empty registry served on this machine.
+      const dir = join(scratch, "commons-flush");
+      const receiver = join(scratch, "commons-flush-receiver");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      mkdirSync(receiver, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      writeFileSync(join(dir, "src", "clamp.ts"), SOURCE_TS);
+      writeFileSync(join(receiver, "package.json"), '{"name":"receiver","version":"1.0.0"}');
+      const dead = { YAKCC_COMMONS_URL: "http://127.0.0.1:9" };
+      const go = (args, env = dead, cwd = dir) => run(bin(), args, { cwd, env, timeout: 900_000 });
+      const r0 = go(["init", "--local", "--no-seed", "--skip-hooks"], {}, receiver);
+      const i = go(["init", "--no-seed", "--skip-hooks"]);
+      const shave = go(["shave", "src", "--offline"]);
+      const failed = [
+        ["receiver init", r0],
+        ["init", i],
+        ["shave", shave],
+      ].find(([, r]) => r.code !== 0);
+      if (failed)
+        return {
+          ok: false,
+          detail: `${failed[0]} exited ${failed[1].code}: ${tail(failed[1].out, 3)}`,
+        };
+      const queued = (out) => ({
+        atoms: Number(/Queued, not confirmed sent: (\d+) atoms/.exec(out)?.[1] ?? -1),
+        graphs: Number(
+          /Queued, not confirmed sent: (\d+) graph implementations/.exec(out)?.[1] ?? -1,
+        ),
+        catalogs: Number(/(\d+) package catalogs/.exec(out)?.[1] ?? -1),
+      });
+      const before = go(["commons", "status"]);
+      const q0 = queued(before.out);
+      const receiverDb = join(receiver, ".yakcc", "registry.sqlite");
+      const Database = createRequire(join(project, "package.json"))("better-sqlite3");
+      const rows = (path, sql) => {
+        const db = new Database(path, { readonly: true });
+        try {
+          return db.prepare(sql).all();
+        } finally {
+          db.close();
+        }
+      };
+      const flushed = await whileServing(receiverDb, async (url) => {
+        const flush = go(["commons", "flush"], { YAKCC_COMMONS_URL: url });
+        const after = go(["commons", "status"], { YAKCC_COMMONS_URL: url });
+        return { flush, after };
+      }).catch((e) => ({ error: e.message }));
+      if (flushed.error) return { ok: false, detail: flushed.error };
+      const q1 = queued(flushed.after.out);
+      const sentAtoms = Number(/Sent (\d+) atoms/.exec(flushed.flush.out)?.[1] ?? -1);
+      const sentGraphs = Number(
+        /Sent (\d+) of \d+ graph implementations/.exec(flushed.flush.out)?.[1] ?? -1,
+      );
+      const projectDb = join(dir, ".yakcc", "registry.sqlite");
+      const mine = rows(projectDb, "SELECT block_merkle_root AS r FROM blocks").map((x) => x.r);
+      const held = new Set(
+        rows(receiverDb, "SELECT block_merkle_root AS r FROM blocks").map((x) => x.r),
+      );
+      const myGraphs = rows(
+        projectDb,
+        "SELECT spec_hash AS s, graph_root AS g FROM duc_implementations WHERE submitted_at > 0",
+      );
+      const theirs = new Set(
+        rows(receiverDb, "SELECT spec_hash AS s, graph_root AS g FROM duc_implementations").map(
+          (x) => `${x.s}|${x.g}`,
+        ),
+      );
+      const missingAtoms = mine.filter((r) => !held.has(r));
+      const missingGraphs = myGraphs.filter((x) => !theirs.has(`${x.s}|${x.g}`));
+      const problems = [
+        !(q0.atoms > 0 && q0.graphs > 0) &&
+          `before the flush, \`commons status\` counted ${q0.atoms} atoms and ${q0.graphs} graph implementations queued: ${tail(before.out, 3)}`,
+        flushed.flush.code !== 0 &&
+          `\`commons flush\` exited ${flushed.flush.code}: ${tail(flushed.flush.out, 3)}`,
+        sentAtoms !== q0.atoms && `the flush sent ${sentAtoms} of ${q0.atoms} queued atoms`,
+        !(sentGraphs > 0) &&
+          `the flush sent ${sentGraphs} graph implementations: ${tail(flushed.flush.out, 3)}`,
+        !(q1.atoms === 0 && q1.graphs === 0 && q1.catalogs === 0) &&
+          `after the flush, \`commons status\` counted ${q1.atoms} atoms, ${q1.graphs} graph implementations and ${q1.catalogs} catalogs queued`,
+        missingAtoms.length > 0 &&
+          `${missingAtoms.length} of the project's ${mine.length} atoms are not in the receiver`,
+        missingGraphs.length > 0 &&
+          `${missingGraphs.length} graphs marked sent are not in the receiver`,
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : `queued ${q0.atoms} atoms, ${q0.graphs} graph implementations and ${q0.catalogs} catalogs with the commons unreachable; \`commons flush\` sent ${sentAtoms} atoms and ${sentGraphs} graphs to a local receiver, which holds all ${mine.length} atoms and ${myGraphs.length} graphs; \`commons status\` then counted 0 queued`,
       };
     },
   },
@@ -9085,7 +9985,7 @@ const STEPS = [
     part: 2,
     issue: 2346,
     needs: ["install"],
-    what: "Every `yakcc` command (or `npx @yakcc/cli` one) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING and FIRST-TEN-MINUTES runs as written in a new project, and exits 0",
+    what: "Every `yakcc` command (or `npx @yakcc/cli` one, with any `VAR=value` before it) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING, FIRST-TEN-MINUTES and SHAVING runs as written in a new project, and exits 0; the one the docs say runs in this repository is named as not run here",
     async run() {
       // Every command the docs show, run (the steward's 16:10 queue item 5, #1667 12-23). Read from
       // the documents, so a command added there is run here. In a project of the step's own: `init`
@@ -9100,7 +10000,14 @@ const STEPS = [
         // The page for an outside developer (#2432), whose commands are `npx @yakcc/cli …`: run as
         // this build's `yakcc …`.
         "docs/FIRST-TEN-MINUTES.md",
+        // The shave's page (the steward's 17:40 item 3, #1667 12-24).
+        "docs/SHAVING.md",
       ];
+      // What a doc says runs in this repository, not in a project: named in the detail, not run.
+      // `bootstrap --verify` shaves all of yakcc's source; the nightly runs it, twice.
+      const elsewhere = new Map([
+        ["yakcc bootstrap --verify", "shaves this repository; the nightly runs it"],
+      ]);
       const commands = [];
       for (const doc of docs) {
         let inBlock = false;
@@ -9112,18 +10019,31 @@ const STEPS = [
             inBlock = !inBlock;
             continue;
           }
-          const cmd = line.trim().replace(/^npx @yakcc\/cli(@\S+)?( |$)/, "yakcc$2");
-          if (inBlock && shell && /^yakcc( |$)/.test(cmd) && !commands.some((c) => c.cmd === cmd))
-            commands.push({ doc, cmd });
+          // `VAR=value …` before the command is its environment, as a shell reads it.
+          const [, assigns = "", rest = ""] =
+            /^((?:[A-Z_][A-Z0-9_]*=\S*\s+)*)(.*)$/.exec(line.trim()) ?? [];
+          const env = Object.fromEntries(
+            [...assigns.matchAll(/([A-Z_][A-Z0-9_]*)=(\S*)/g)].map((m) => [m[1], m[2]]),
+          );
+          const cmd = rest.replace(/^npx @yakcc\/cli(@\S+)?( |$)/, "yakcc$2");
+          const shown = `${assigns}${cmd}`;
+          if (
+            inBlock &&
+            shell &&
+            /^yakcc( |$)/.test(cmd) &&
+            !commands.some((c) => c.shown === shown)
+          )
+            commands.push({ doc, cmd, env, shown });
         }
       }
       const words = (cmd) =>
         [...cmd.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1);
       const first = commands.filter((c) => c.cmd === "yakcc init");
       const last = commands.filter((c) => /^yakcc uninstall\b/.test(c.cmd));
+      const notRun = commands.filter((c) => elsewhere.has(c.shown));
       const ordered = [
         ...first,
-        ...commands.filter((c) => !first.includes(c) && !last.includes(c)),
+        ...commands.filter((c) => !first.includes(c) && !last.includes(c) && !notRun.includes(c)),
         ...last,
       ];
       if (first.length === 0) return { ok: false, detail: "no doc shows `yakcc init`" };
@@ -9145,7 +10065,7 @@ const STEPS = [
       let served;
       let server;
       try {
-        for (const { doc, cmd } of ordered) {
+        for (const { doc, cmd, env, shown } of ordered) {
           let args = words(cmd);
           if (args[0] === "federation" && args[1] === "serve") {
             const port = 20000 + Math.floor(Math.random() * 20000);
@@ -9171,18 +10091,159 @@ const STEPS = [
             args = args.map((a, i) => (args[i - 1] === "--remote" ? served : a));
           }
           // `yakcc mcp` serves on stdin: closed, it ends.
-          const r = run(bin(), args, { cwd: dir, timeout: 600_000, input: "" });
-          if (r.code !== 0) failed.push(`${doc}: \`${cmd}\` exited ${r.code}: ${tail(r.out, 2)}`);
+          const r = run(bin(), args, { cwd: dir, timeout: 600_000, input: "", env });
+          if (r.code !== 0) failed.push(`${doc}: \`${shown}\` exited ${r.code}: ${tail(r.out, 2)}`);
         }
       } finally {
         server?.kill();
+      }
+      // The guide's `init` block is what `init` prints (#2634 item 1, the steward 12-25 13:15): from
+      // a real run in a new project whose files are committed, as an outside developer's are, with
+      // telemetry as a user has it and Claude Code's directory in their home. Compared line for
+      // line from "yakcc is set up" to the end, with the project's and home's paths, and the npx
+      // form of a command, written as the guide does.
+      const guideFile = "docs/FIRST-TEN-MINUTES.md";
+      const guideLines = readFileSync(join(REPO, guideFile), "utf8").split("\n");
+      const endsAt = guideLines.findIndex((l) => /It ends like this:\s*$/.test(l));
+      const open = guideLines.findIndex((l, i) => i > endsAt && /^```text\s*$/.test(l));
+      const close = guideLines.findIndex((l, i) => i > open && /^```\s*$/.test(l));
+      if (endsAt < 0 || open < 0 || close < 0)
+        failed.push(`${guideFile}: no \`text\` block after "It ends like this:"`);
+      else {
+        const gdir = join(scratch, "docs-guide-init");
+        mkdirSync(gdir, { recursive: true });
+        writeFileSync(join(gdir, "package.json"), '{"name":"guide-reader","version":"1.0.0"}');
+        run("git", ["init", "-q"], { cwd: gdir });
+        run("git", ["add", "-A"], { cwd: gdir });
+        run("git", ["-c", "user.name=g", "-c", "user.email=g@g", "commit", "-qm", "start"], {
+          cwd: gdir,
+        });
+        // The guide's reader has Claude Code, whose own directory `init` finds: made for this run.
+        const claudeDir = join(home, ".claude");
+        const madeClaude = !existsSync(claudeDir);
+        if (madeClaude) mkdirSync(claudeDir);
+        let r;
+        try {
+          r = run(bin(), ["init"], {
+            cwd: gdir,
+            timeout: 600_000,
+            input: "",
+            env: { YAKCC_TELEMETRY_DISABLED: "" },
+          });
+        } finally {
+          if (madeClaude) rmSync(claudeDir, { recursive: true, force: true });
+        }
+        const asGuide = (l) =>
+          l
+            .split(realpathSync(gdir))
+            .join("/path/to/your/repo")
+            .split(gdir)
+            .join("/path/to/your/repo")
+            .split(home)
+            .join("~")
+            .replace(/npx @yakcc\/cli(@\S+)? /g, "yakcc ")
+            .trimEnd();
+        const printed = (r.stdout ?? r.out).split("\n").map(asGuide);
+        const from = printed.findIndex((l) => l.startsWith("yakcc is set up in "));
+        const real = from < 0 ? [] : printed.slice(from).filter((l) => l !== "");
+        const shown = guideLines.slice(open + 1, close).map(asGuide);
+        if (r.code !== 0)
+          failed.push(`${guideFile}: \`yakcc init\` exited ${r.code}: ${tail(r.out, 2)}`);
+        else if (shown.join("\n") !== real.join("\n"))
+          failed.push(
+            `${guideFile}: its \`init\` block is not what \`init\` prints; the block, from this run: ${real.join(" ⏎ ")}`,
+          );
       }
       return {
         ok: failed.length === 0,
         detail:
           failed.length > 0
             ? failed.join("; ")
-            : `${ordered.length} commands from ${docs.length} documents ran and exited 0`,
+            : `${ordered.length} commands from ${docs.length} documents ran and exited 0, and FIRST-TEN-MINUTES' \`init\` block is what \`init\` prints${
+                notRun.length > 0
+                  ? `; not run here: ${notRun.map((c) => `\`${c.shown}\` (${c.doc}: ${elsewhere.get(c.shown)})`).join(", ")}`
+                  : ""
+              }`,
+      };
+    },
+  },
+  {
+    id: "init-clean-home",
+    part: 2,
+    issue: 2634,
+    needs: ["install"],
+    what: "`yakcc init` in a new project, in a home with Claude Code's, Continue's and Cline's directories, sets up Claude Code alone, writes nothing in the home but its own (`~/.yakcc`, and the starter pack's download in `~/.cache/yakcc`) and names both; `uninstall --purge` in that home's only project removes both",
+    async run() {
+      // The steward, #1667 12-25 13:15 (#2634 item 2): `init` hooks an agent only when its own
+      // directory exists or when asked, never creates another tool's directory, and the others are
+      // set up by flag. npm's cache is npm's: kept in the scratch, outside the home looked at. The
+      // embedding model is read from the gate's cache, as a second project on a machine does.
+      const h = join(scratch, "clean-home");
+      const dir = join(scratch, "clean-home-project");
+      // Claude Code's directory, and two agents whose integrations are not yet stable, as a
+      // developer who tried them has (the first-ten-minutes run found markers written in both).
+      const theirs = [".claude", ".continue", ".config/cline"];
+      for (const d of theirs) mkdirSync(join(h, d), { recursive: true });
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"clean-home","version":"1.0.0"}');
+      run("git", ["init", "-q"], { cwd: dir });
+      const r = run(bin(), ["init"], {
+        cwd: dir,
+        timeout: 600_000,
+        input: "",
+        env: {
+          HOME: h,
+          USERPROFILE: h,
+          npm_config_cache: join(scratch, "clean-home-npm"),
+          YAKCC_MODEL_CACHE: process.env.YAKCC_MODEL_CACHE ?? join(home, ".yakcc", "models"),
+        },
+      });
+      if (r.code !== 0) return { ok: false, detail: `init exited ${r.code}: ${tail(r.out, 2)}` };
+      const found = [];
+      const walk = (d, rel) => {
+        for (const e of readdirSync(d, { withFileTypes: true })) {
+          const p = rel === "" ? e.name : `${rel}/${e.name}`;
+          // Its own: the directory and everything in it.
+          if (p === ".yakcc" || p === ".cache/yakcc") continue;
+          // The directories made above, and the ones holding them: what is inside is looked at.
+          if (e.isDirectory() && [".cache", ".config", ...theirs].includes(p))
+            walk(join(d, e.name), p);
+          else found.push(p);
+        }
+      };
+      walk(h, "");
+      const hooked = existsSync(join(dir, ".claude", "settings.json"));
+      const named = r.out.includes(join(h, ".yakcc")) && r.out.includes(join(h, ".cache", "yakcc"));
+      // Then `uninstall --purge` in this home's only project takes yakcc's two places with it (the
+      // steward, 15:40): the home is left as it was, but for an empty ~/.cache, which is no one's.
+      const u = run(bin(), ["uninstall", "--purge"], {
+        cwd: dir,
+        env: { HOME: h, USERPROFILE: h },
+      });
+      const left = [];
+      const rest = (d, rel) => {
+        for (const e of readdirSync(d, { withFileTypes: true })) {
+          const p = rel === "" ? e.name : `${rel}/${e.name}`;
+          if (theirs.includes(p)) continue;
+          if (e.isDirectory() && [".cache", ".config"].includes(p)) rest(join(d, e.name), p);
+          else left.push(p);
+        }
+      };
+      rest(h, "");
+      return {
+        ok: found.length === 0 && hooked && named && u.code === 0 && left.length === 0,
+        detail: [
+          hooked ? "Claude Code set up in the project" : "Claude Code was not set up",
+          found.length === 0
+            ? "nothing in the home but ~/.yakcc and ~/.cache/yakcc"
+            : `also in the home: ${found.map((p) => `~/${p}`).join(", ")}`,
+          named ? "init's output names both" : "init's output does not name both",
+          u.code !== 0
+            ? `uninstall --purge exited ${u.code}: ${tail(u.out, 2)}`
+            : left.length === 0
+              ? "uninstall --purge left the home as it was"
+              : `uninstall --purge left ${left.map((p) => `~/${p}`).join(", ")}`,
+        ].join("; "),
       };
     },
   },
@@ -9398,7 +10459,7 @@ const STEPS = [
         ok: i.code === 0 && u.code === 0 && changed >= 3 && differ.length === 0 && sameStatus,
         detail:
           i.code !== 0
-            ? `init: ${tail(i.out)}`
+            ? `init ${failedWith(i)}`
             : u.code !== 0
               ? `uninstall: ${tail(u.out)}`
               : differ.length > 0 || !sameStatus
@@ -9547,7 +10608,10 @@ try {
     if (outcome === "pass") passed.add(step.id);
     // (A step a shard runs only because one of its own needs it: its own shard reports it.)
     if (OWNED && !OWNED.has(step.id)) {
-      process.stderr.write(`[ship-gate] ${step.id}: ${outcome} (needed here)\n`);
+      // A failure says why here, where it stops this shard's steps: the owning shard's table has
+      // its own run, which may pass (#1667 12-25 10:40: `init` failed one shard and said nothing).
+      const why = outcome === "fail" && detail ? `\n    ${detail.split("\n").join("\n    ")}` : "";
+      process.stderr.write(`[ship-gate] ${step.id}: ${outcome} (needed here)${why}\n`);
       continue;
     }
     const verdict = verdictOf(outcome, expected);

@@ -31,11 +31,31 @@ something to see, not something to remember: it names where to look.
   - 0.8.0-alpha.0 wrote the agent's hooks as a bare `yakcc …`, which runs only after a global
     install: after an `npx` or project-local install they never ran. `init` from this version
     rewrites them through the project's launcher, `.yakcc/hook.mjs`, pinned to its version (with
-    `npx -y @yakcc/cli@<version>` after it), runs each once, and says `Hooks verified`.
+    `npx -y --prefer-offline @yakcc/cli@<version>` after it), runs each once, and says `Hooks verified`.
   - 0.8.0-alpha.0 sent new atoms to the commons from `shave` (and `emit-atom`, `seed`, `propose`
     and any command that stores) in a directory where no one ran `init`, so the notice that a fresh
     install is global was never shown there. From this version a store in such a directory sends
     nothing, queues nothing, and prints one line saying so and that `yakcc init` is how to share.
+  - No yakcc comment is written into your code. 0.8.0-alpha.0's prompt and edit hook asked the
+    agent to start code it wrote itself with `// yakcc: NONE <the reason>`; from this version they
+    ask for nothing in the code, and a decline of a decided module is said in the agent's reply.
+    Run `yakcc init` again to install the new prompt.
+  - On work in your own code, yakcc no longer holds an edit; it holds only when it has a module
+    from outside your project to show.
+  - In a large project, a lookup now tries modules from packages and the commons before your
+    project's own functions, so fewer lookups end without an answer because time ran out.
+  - A lookup no longer answers "reuse" with a module whose output depends on the machine it runs
+    on. A candidate that reproduces every example is run once more in another time zone and
+    locale; if its output changes, the answer names it and the reason, and the agent decides.
+    When a module's code reads the clock, randomness, local time, the locale or the environment,
+    the answer says so.
+  - Reuse is offered at every size. On small tasks, sessions already take a module where one
+    fits; forcing a lookup for everything did not add reuse, and reduced it on larger tasks.
+  - 0.8.0-alpha.0 made a `local` or `airgapped` project `global` when `init` ran again with no
+    flag (the upgrade path), so the next `shave` sent its atoms to the commons. To check a project,
+    look at `mode` in its `.yakccrc.json`. From this version the file's mode stands unless a flag
+    (`--peer`, `--local`, `--airgapped`) or `YAKCC_AIRGAP=1` changes it, and `init` says so in one
+    line naming the old mode, the new one and what the project now sends.
   - A project 0.8.0-alpha.0 seeded: `init` moves its 25,033-atom registry aside to
     `.yakcc/registry.sqlite.0.8.0-alpha.0`, keeps the user's own atoms, and seeds the starter pack.
 

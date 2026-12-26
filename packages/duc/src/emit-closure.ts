@@ -31,13 +31,14 @@ import {
 } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
 import { ExportsBindingsRefusal, exportsAsBindings } from "./exports-bindings.js";
+import { C_LEAF_TEXTS, C_MEMORY_TEXT, RUNTIME_TEXTS } from "./function-texts.js";
 import { GO_PRELUDE } from "./go-prelude.js";
-import { declaredTypeScript } from "./infer-types.js";
+import { type Signature, declaredTypeScript } from "./infer-types.js";
 import { isLeafFunction } from "./leaves.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
 import { needsLibcStartup, staticKeys, undefinedStatics, withStatics } from "./native-statics.js";
 import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
-import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef, createCMemory } from "./raise-c.js";
+import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef } from "./raise-c.js";
 import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
 import type { DucGraph, ValueId } from "./types.js";
@@ -58,6 +59,11 @@ export interface ClosureAtom {
    * its contract's `names` (#2348, ruling 3 of 12-23). Names are not identity.
    */
   readonly names?: Readonly<Record<string, string>>;
+  /**
+   * Its contract's types, by which the shave chose its operations (`byMeaning`): an emit's text is
+   * lifted back with them to compare with `graph` (#2348, `liftBack`).
+   */
+  readonly meaning?: Signature;
   /** Where it came from, when it came from a registry. */
   readonly specHash?: string;
   readonly graphRoot?: string;
@@ -134,6 +140,8 @@ export interface ModulePart {
   readonly graph: DucGraph;
   /** The source's names for its values, by the emitter's own: its contract's `names` (#2348). */
   readonly names?: Readonly<Record<string, string>>;
+  /** Its contract's types, as an atom's `meaning` (#2348). */
+  readonly meaning?: Signature;
 }
 
 /** A signature with the source's names for values added (#2348). */
@@ -225,6 +233,95 @@ export interface GraphClosure {
   readonly statics?: ReadonlyMap<string, StaticDef>;
 }
 
+/**
+ * The functions of a closure that an emit writes as functions of the file, each by its name there,
+ * with its stored graph and contract's types: what the written TypeScript is lifted back against
+ * (#2348, `liftBack`). A function atom, and a function statement of a module stored as its
+ * statements; a definition its module binds is written as that module's statement, not on its own.
+ */
+export function storedFunctions(closure: GraphClosure): {
+  name: string;
+  graph: DucGraph;
+  meaning?: Signature;
+  reads?: Record<string, string>;
+}[] {
+  const out: {
+    name: string;
+    graph: DucGraph;
+    meaning?: Signature;
+    reads?: Record<string, string>;
+  }[] = [];
+  const add = (
+    name: string | undefined,
+    graph: DucGraph,
+    meaning: Signature | undefined,
+    own?: ClosureAtom["reads"],
+  ): void => {
+    if (name === undefined) return;
+    const reads = importReads(closure, graph, own);
+    out.push({
+      name,
+      graph,
+      ...(meaning !== undefined ? { meaning } : {}),
+      ...(Object.keys(reads).length > 0 ? { reads } : {}),
+    });
+  };
+  for (const a of closure.atoms) {
+    if (a.binding !== undefined) continue;
+    if (a.parts !== undefined) {
+      for (const p of a.parts)
+        if (p.kind === "function" && p.declares.length === 1)
+          add(p.declares[0], p.graph, p.meaning);
+      continue;
+    }
+    if (a.module !== undefined || moduleDeclares(a) !== undefined) continue;
+    add(a.name, a.graph, a.meaning, a.reads);
+  }
+  return out;
+}
+
+/**
+ * The names a function reads from a module (#2348, `liftBack`), as its record (`reads`) or an ES
+ * module of the closure that imports them links them: each keyed by the emitter's read of it
+ * (`<module>.b.<name>`, `<module>.exports`, `<module>.exports.<name>`), to the local name the
+ * stored graph reads.
+ */
+function importReads(
+  closure: GraphClosure,
+  graph: DucGraph,
+  own: ClosureAtom["reads"],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  // An atom defined outside a module that reads the module's names (#1832): its own record.
+  for (const [local, read] of Object.entries(own ?? {}))
+    out[
+      "binding" in read
+        ? `${read.binding.module}.b.${read.binding.name}`
+        : `${read.exports.module}.exports`
+    ] = local;
+  const visit = (g: DucGraph): void => {
+    for (const n of g.nodes) {
+      const { reason, symbol, spec } = n.diamond ?? {};
+      if (reason === "free-identifier" && symbol !== undefined && spec !== undefined)
+        for (const m of closure.atoms) {
+          if (m.specHash !== spec) continue;
+          const read = m.module?.imports?.find((i) => i.local === symbol)?.read;
+          if (read === undefined) continue;
+          if ("binding" in read) out[`${read.binding.module}.b.${read.binding.name}`] = symbol;
+          else if ("exports" in read)
+            out[
+              read.exports.name === undefined
+                ? `${read.exports.module}.exports`
+                : `${read.exports.module}.exports.${read.exports.name}`
+            ] = symbol;
+        }
+      if (n.closure !== undefined) visit(n.closure);
+    }
+  };
+  visit(graph);
+  return out;
+}
+
 /** The names a module atom declares, or undefined for a function atom. */
 export const moduleDeclares = (a: ClosureAtom): readonly string[] | undefined =>
   declaredNamesOf(a.graph);
@@ -240,6 +337,11 @@ function bindings(closure: GraphClosure): Map<string, ClosureAtom> {
 export interface EmittedFile {
   readonly path: string;
   readonly contents: string | Uint8Array;
+  /**
+   * TypeScript's: the closure the text is written from, R's (exports as bindings) where R was
+   * taken (#2348). Its functions are what the text lifts back to (`storedFunctions`, `liftBack`).
+   */
+  readonly from?: GraphClosure;
 }
 
 export const EMIT_TARGETS = [
@@ -518,11 +620,11 @@ const baseName = (options: BackendOptions | undefined): string => options?.name 
 
 /**
  * The C leaves a source backend defines (#2130 ask 5): the fixed-width value leaves, which need no
- * host. Each is written into the output as `C_LEAVES_JS` defines it (its function's own text, not
- * a second copy), as the DUC runtime's primitives are. Memory, statics and the C library's system
+ * host. Each is written into the output as `C_LEAVES_JS` defines it, in its text as tsc builds it
+ * (function-texts.ts), as the DUC runtime's primitives are. Memory, statics and the C library's system
  * calls are a host's, and a closure that calls one is still refused.
  */
-const definesValueLeaf = (leaf: string): boolean => Object.hasOwn(C_LEAVES_JS, leaf);
+const definesValueLeaf = (leaf: string): boolean => Object.hasOwn(C_LEAF_TEXTS, leaf);
 
 /** The definitions of the value leaves a closure calls, first in its file; none when it calls none. */
 function valueLeavesText(closure: GraphClosure): string | undefined {
@@ -533,9 +635,7 @@ function valueLeavesText(closure: GraphClosure): string | undefined {
 
 /** Each value leaf named, defined from its function's own text; none when none is named. */
 function leavesText(names: readonly string[]): string | undefined {
-  const defined = [...names]
-    .sort()
-    .map((n) => `const ${n} = ${(C_LEAVES_JS as Record<string, unknown>)[n]?.toString()};`);
+  const defined = [...names].sort().map((n) => `const ${n} = ${C_LEAF_TEXTS[n]};`);
   return defined.length > 0
     ? ["// The C value leaves this closure calls (#2130 ask 5).", ...defined].join("\n")
     : undefined;
@@ -622,7 +722,7 @@ function memoryText(closure: GraphClosure): string | undefined {
     "// The C memory this closure reads and writes, and its statics (#2130 ask 5).",
     // (In a function of its own: its `process` is the host's where there is one, and the file's
     // own names are not touched.)
-    `const __ykMem = ((process) => {\nclass CMemoryTrap extends Error {}\nconst createCMemory = ${createCMemory.toString()};\nreturn createCMemory();\n})(typeof process === "undefined" ? { env: {} } : process);`,
+    `const __ykMem = ((process) => {\nclass CMemoryTrap extends Error {}\nconst createCMemory = ${C_MEMORY_TEXT};\nreturn createCMemory();\n})(typeof process === "undefined" ? { env: {} } : process);`,
     `const { ${memory.join(", ")} } = __ykMem.leaves;`,
     ...keys
       .sort()
@@ -646,6 +746,7 @@ export const tsClosureBackend: GraphBackend = {
     const closure = noLeaves("ts", checked("ts", input), definesCLeaf);
     // Its modules of their own in one scope where nothing can tell (#2124), else each in a loader.
     let contents: string | undefined;
+    let from = closure;
     const tag = options?.tagFunctions === true;
     // Flat where nothing can tell (#2348): each module's statements in the file's own scope, no
     // module object; else each module a block; else each in a loader.
@@ -654,7 +755,10 @@ export const tsClosureBackend: GraphBackend = {
     if (hoistable(closure))
       try {
         const rewritten = exportsAsBindings(closure);
-        if (rewritten !== closure) contents = tsClosureText(rewritten, true, tag, true);
+        if (rewritten !== closure) {
+          contents = tsClosureText(rewritten, true, tag, true);
+          from = rewritten;
+        }
       } catch (e) {
         if (!(e instanceof ExportsBindingsRefusal || e instanceof ClosureEmitError)) throw e;
       }
@@ -675,6 +779,7 @@ export const tsClosureBackend: GraphBackend = {
       {
         path: `${baseName(options)}.ts`,
         contents: blocks.length === 0 ? text : withPreamble(text, blocks.join("\n")),
+        from,
       },
     ];
   },
@@ -868,7 +973,8 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
       } else body.push(line);
     }
     let text = body.join("\n").trim();
-    if (!exported.has(a.name)) text = text.replace(/^export\s+/m, "");
+    // The function and its overload declarations, each a line of its own (#2348).
+    if (!exported.has(a.name)) text = text.replace(/^export\s+/gm, "");
     else ownBound.add(a.name);
     bodies.push(text);
   }
@@ -947,7 +1053,8 @@ function withoutEmptyBlocks(text: string): string {
 /**
  * The closure's imports without the DUC runtime's (#2004): `@yakcc/duc/runtime` is not published, so
  * each primitive the closure uses is written into it instead, first, as the runtime module itself
- * defines it (its function's own text, not a second copy), and only those used.
+ * defines it, and only those used: its text as tsc builds it (function-texts.ts), not its
+ * `toString()`, which is the running build's and differs in the packed CLI's bundle.
  */
 function withoutRuntimeImports(imports: readonly string[], bodies: string[]): string[] {
   const used = new Set<string>();
@@ -962,14 +1069,12 @@ function withoutRuntimeImports(imports: readonly string[], bodies: string[]): st
     for (const n of (m[1] as string).split(", ")) used.add(n);
   }
   const defined = [...used].sort().map((n) => {
-    const f = (duc_runtime as Record<string, unknown>)[n];
-    if (typeof f !== "function") throw new Error(`the DUC runtime has no primitive ${n}`);
-    return f.toString();
+    const f = RUNTIME_TEXTS[n];
+    if (f === undefined) throw new Error(`the DUC runtime has no primitive ${n}`);
+    return f;
   });
   if (defined.length > 0)
-    bodies.unshift(
-      ["// The DUC runtime's primitives this closure uses (#1276).", ...defined].join("\n\n"),
-    );
+    bodies.unshift(["// The DUC runtime's primitives this closure uses.", ...defined].join("\n\n"));
   return kept;
 }
 
@@ -1026,7 +1131,7 @@ function partsText(
         if (!imports.includes(line)) imports.push(line);
       } else lines.push(line);
     const text = moduleText(lines.join("\n")).text;
-    body.push(p.kind === "function" ? text.replace(/^export\s+/, "") : text);
+    body.push(p.kind === "function" ? text.replace(/^export\s+/gm, "") : text);
     if (tag !== undefined && p.kind === "function")
       body.push(
         `Object.defineProperty(${p.declares[0] as string}, "__yakccNode", { value: ${JSON.stringify(`${tag}#${i}:`)} });`,
@@ -1037,7 +1142,7 @@ function partsText(
 
 /**
  * A statement that binds a name to a function, written as that binding (#2348): `let X; { const
- * $v1 = void 0; X = ({ "X": (a) => .. })["X"]; }` is `void 0;` then `const X = (a) => ..;`, the
+ * $v1 = void 0; X = ({ X: (a) => .. })["X"]; }` is `void 0;` then `const X = (a) => ..;`, the
  * function named by the binding as by the key. The block's other values, read nowhere, are written
  * as expression statements; `let` where another of the module's statements writes the name. Kept
  * only where the text lifts to the graph the statement as emitted does; otherwise as emitted.
@@ -1094,7 +1199,7 @@ function boundFunctionStatement(
     if (init === undefined || uses(held) !== 2) return code;
     value = init;
   }
-  // `({ "X": <function> })["X"]`
+  // `({ X: <function> })["X"]`
   if (!ts.isElementAccessExpression(value) || !ts.isParenthesizedExpression(value.expression))
     return code;
   const object = value.expression.expression;
@@ -1106,7 +1211,8 @@ function boundFunctionStatement(
     !ts.isStringLiteral(key) ||
     key.text !== name ||
     !ts.isPropertyAssignment(entry) ||
-    !ts.isStringLiteral(entry.name) ||
+    // The key as a string or, written bare (#2348, item 8), as an identifier.
+    !(ts.isStringLiteral(entry.name) || ts.isIdentifier(entry.name)) ||
     entry.name.text !== name ||
     !(ts.isArrowFunction(entry.initializer) || ts.isFunctionExpression(entry.initializer)) ||
     (ts.isFunctionExpression(entry.initializer) && entry.initializer.name !== undefined)
@@ -1499,13 +1605,37 @@ const requireText =
  */
 function byName(text: string, run: string): string {
   const local = (n: string): string => (n === "default" ? "__yakccExportDefault" : n);
+  // A read the emit put in parentheses (a free name read through another, `(M.b.x)`) is the name
+  // bare: a name needs none wherever it is written (#2348, item 8).
   return text
+    .replace(
+      new RegExp(
+        `\\(${run}[\\w$]+\\.b(?:\\.([A-Za-z_$][\\w$]*)|\\["([A-Za-z_$][\\w$]*)"\\])\\)`,
+        "g",
+      ),
+      (_t, a: string | undefined, b: string | undefined) => local((a ?? b) as string),
+    )
     .replace(new RegExp(`${run}[\\w$]+\\.b\\.([A-Za-z_$][\\w$]*)`, "g"), (_t, n: string) =>
       local(n),
     )
     .replace(new RegExp(`${run}[\\w$]+\\.b\\["([A-Za-z_$][\\w$]*)"\\]`, "g"), (_t, n: string) =>
       local(n),
     );
+}
+
+/**
+ * The first of `words` emitted code reads: not as a member (`o.require`), and not as an object's
+ * key written bare (`{ require: inc }`, #2348), which reads nothing.
+ */
+function readOf(code: string, words: string): string | undefined {
+  for (const m of code.matchAll(new RegExp(`(?<![.\\w$])(${words})\\b`, "g"))) {
+    const at = m.index ?? 0;
+    const before = code.slice(Math.max(0, at - 200), at).trimEnd();
+    const after = code.slice(at + m[0].length).trimStart();
+    if (/[{,]$/.test(before) && after.startsWith(":")) continue;
+    return m[1];
+  }
+  return undefined;
 }
 
 /**
@@ -1523,7 +1653,7 @@ function flatText(name: string, source: string, declared: readonly string[]): st
     .text.replace(/^(\s*)(?:const [\w$]+ = )?(__yk_load_[\w$]+)\.exports;$/gm, "$1$2;")
     .replace(/^\{\n\s*(__yk_load_[\w$]+);\n\}$/gm, "$1;");
   const code = text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""').replace(/^\s*__yk_load_[\w$]+;$/gm, "");
-  const wrapper = /(?<![.\w$])(module|exports|require|__yk_load_[\w$]+)\b/.exec(code)?.[1];
+  const wrapper = readOf(code, "module|exports|require|__yk_load_[\\w$]+");
   if (wrapper !== undefined)
     throw new ClosureEmitError("ts", `${name} reads ${wrapper}, which a flat file does not have`);
   return text;
@@ -1592,7 +1722,7 @@ function hoistedText(
   // A `var` would be the file's, not the block's.
   if (/\bvar\s/.test(code)) throw new ClosureEmitError("ts", `${name} declares a var`);
   // Its `require` calls are written as their modules: `require` read any other way has no loader.
-  if (/(?<![.\w$])require\b/.test(code))
+  if (readOf(code, "require") !== undefined)
     throw new ClosureEmitError("ts", `${name} reads \`require\` other than as a call`);
   const local = (n: string): string => (n === "default" ? "__yakccExportDefault" : n);
   const read = declares.filter((n) => readable.has(n));
@@ -1763,7 +1893,7 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, f
   if (placed.length > 0)
     bodies.unshift(
       [
-        "// The modules of their own, each run as a block where it first runs (#2124).",
+        "// The modules of their own, each run as a block where it first runs.",
         ...placed.map((m) => `const ${m}: { exports: any; b: any } = { exports: {}, b: {} };`),
         ...runners,
       ].join("\n"),
@@ -2202,7 +2332,7 @@ export function inlined(
   const inner = closure.atoms
     .filter((a) => reach.has(a))
     .map((a) => {
-      if (moduleDeclares(a) === undefined) return typescript(a).replace(/^export\s+/, "");
+      if (moduleDeclares(a) === undefined) return typescript(a).replace(/^export\s+/gm, "");
       const m = moduleText(typescript(a));
       readsModule ||= m.readsModule;
       return m.text;

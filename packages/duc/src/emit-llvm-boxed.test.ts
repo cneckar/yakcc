@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fc from "fast-check";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORRECT_MATH } from "./__fixtures__/correct-math.js";
 import { canRun, harness, same } from "./__fixtures__/native-harness.js";
 import { emitLlvmBoxed } from "./emit-llvm-boxed.js";
@@ -17,6 +17,19 @@ import { liftAtom } from "./lift.js";
 
 const work = mkdtempSync(join(tmpdir(), "yakcc-boxed-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+/**
+ * The runtime this host's tests link, built before them (the 12-26 nightly). Its objects are
+ * cached on disk, so the first test to link one paid for building it: on a cold cache, 114 s to
+ * lift and lower the runtime's atoms, 54 s of llc and 58 s to link the runtime (264 to 294 s over
+ * four cold runs on a 4-CPU machine, 12-24's commit and main's alike), against 2.5 s for the test.
+ * The build is its own step with its own limit, three times the slowest cold run, and each test's
+ * limit is the test's alone.
+ */
+const RUNTIME_BUILD_MS = 900_000;
+function buildRuntime(): void {
+  harness(emitLlvmBoxed(liftAtom("export function f(a, b) { return a; }")), work, "x86_64-linux");
+}
 
 /** Every value kind the slice covers, with the awkward ones each coercion has. */
 const scalar = fc.oneof(
@@ -660,6 +673,7 @@ const PROGRAMS: [string, string, number, string?][] = [
 ];
 
 describe.skipIf(!canRun("x86_64-linux"))("boxed values, natively on this host (#1292)", () => {
+  beforeAll(buildRuntime, RUNTIME_BUILD_MS);
   for (const [name, source, arity, referenceSource] of PROGRAMS) {
     it(`computes what Node computes: ${name}`, () => {
       const inputs = fc.sample(fc.array(value, { minLength: arity, maxLength: arity }), {
@@ -706,6 +720,7 @@ const ASYNC_PROGRAMS: [string, string, number][] = [
 ];
 
 describe.skipIf(!canRun("x86_64-linux"))("async functions and promises, natively (#1295)", () => {
+  beforeAll(buildRuntime, RUNTIME_BUILD_MS);
   for (const [name, source, arity] of ASYNC_PROGRAMS) {
     it(`computes what Node computes: ${name}`, async () => {
       const inputs = fc.sample(fc.array(value, { minLength: arity, maxLength: arity }), {

@@ -46,7 +46,7 @@ orders candidates, and the model reuses one only if its contract states exactly 
 
 Run it with `yakcc mcp` (stdio transport). The server is the package `@yakcc/mcp-registry`,
 bundled into the CLI, so installing `@yakcc/cli` is enough. `yakcc init` registers it in a project's
-`.mcp.json` as `npx -y @yakcc/cli mcp`.
+`.mcp.json` as `npx -y --prefer-offline @yakcc/cli@<version> mcp`.
 
 | Tool | Input | Does | Reads |
 |---|---|---|---|
@@ -89,17 +89,24 @@ To register the server by hand in any MCP client:
   [Module candidates for each request](#module-candidates-for-each-request));
 - a `SessionEnd` entry that runs `yakcc hook-end` when the session ends.
 
-Each is written as `node .yakcc/hook.mjs hook-… || npx -y @yakcc/cli@<version> hook-…`, with the
+Each is written as `node .yakcc/hook.mjs hook-… || npx -y --prefer-offline @yakcc/cli@<version> hook-…`, with the
 version that ran `init`. `.yakcc/hook.mjs` is a launcher `init` writes and you commit: it runs the
 project's installed `@yakcc/cli` when that is the pinned version, in the same Node process, and
-otherwise `npx -y @yakcc/cli@<version>`. The IDE runs a hook in a shell with your `PATH`, where a
+otherwise `npx -y --prefer-offline @yakcc/cli@<version>`. The IDE runs a hook in a shell with your `PATH`, where a
 bare `yakcc` is found only after a global install. When the agent's working directory is not the
 project's root, `node` does not find the launcher and the part after `||` runs npx directly; a hook
 always exits 0, so it never runs twice.
 
 Why a launcher: `npx` costs about 0.2 s a hook call on Linux and macOS and 0.7 s on Windows, and the
 edit hook runs once per file write (the smoke's table, #1667 12-23). The MCP entry, started once a
-session, stays `npx -y @yakcc/cli@<version> mcp`.
+session, stays `npx -y --prefer-offline @yakcc/cli@<version> mcp`.
+
+Why `--prefer-offline`: the version is pinned and a published version never changes, so npx runs it
+from npm's cache without asking the registry. With no network, plain `npx -y` retried the registry
+for about 70 s before using the same cache, longer than an agent waits for a hook or an MCP server
+to start. `init`, while online, runs `npx -y @yakcc/cli@<version> --version` once (unless the project
+has that version installed), so npm's cache knows the pinned version. The ship gate's
+`model-one-cache` step runs both commands as written with nothing reachable.
 
 For a hook the launcher runs the package's hook-only entry, `dist/hook.js`: the same hook commands
 as the full CLI, built to load only what a hook runs, and `ts-morph` only when a hook parses code.
@@ -172,9 +179,11 @@ the same payload, where the embedding model has time to load:
    session in `~/.yakcc/sessions/<id>.json` (DEC-HOOK-SESSION-STATE-001), so they see the
    session's earlier calls.
 3. If nothing matched, atomizes exported functions of three or more statements into the **local**
-   registry. With `"hook": { "contribute": true }` in `.yakccrc.json`, and not airgapped, novel
-   atoms are also submitted to the commons, as `yakcc shave` does. This is off by default: an
-   agent's code goes public only by the user's choice.
+   registry. With `"hook": { "contribute": true }` in `.yakccrc.json`, in global mode, each atom
+   it stored is also submitted to the commons (`POST /v1/blocks/submit`), as `yakcc shave` submits
+   atoms; the hook sends no graph and no catalog. This is off by default: an agent's code goes
+   public only by the user's choice, and with it off the hook sends none of the code (telemetry,
+   when on, carries hashes and counts, not code). Gate step `hook-contribute`.
 4. Appends one telemetry record.
 
 ### Enforcement layers
@@ -267,7 +276,13 @@ In the project, `init`:
 | `.yakcc/discovery-prompt.md` | The system prompt, copied from the installed package |
 | `CLAUDE.md` | A managed section between `<!-- yakcc-discovery:start -->` and `<!-- yakcc-discovery:end -->` that imports `.yakcc/discovery-prompt.md` |
 
-`--ide <list>` limits which IDEs are wired; `--skip-hooks` wires none.
+With no flag, `init` sets up Claude Code, when its directory (`~/.claude`) is there; the other
+agents' integrations are not yet stable, so they are set up only when named: `--ide <list>` wires
+exactly those. Cline, Continue and Aider keep their files in the home directory, and `init` sets
+each up only when its own directory is already there (`~/.config/cline`, `~/.continue`,
+`~/.aider`): it never creates another tool's directory, and says so when it skips one. It writes
+nothing else in the home but `~/.yakcc` and the starter pack's download in `~/.cache/yakcc` (gate
+step `init-clean-home`). `--skip-hooks` wires none.
 
 `init` also builds the search index, which loads the embedding model (Xenova/bge-small-en-v1.5,
 fetched once and kept in `~/.yakcc/models`, or where `YAKCC_MODEL_CACHE` names). One copy serves

@@ -101,10 +101,11 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { PROJECT_MANIFEST_PATH, emptyManifest, serializeProjectManifest } from "@yakcc/compile";
 import { ARMS, ARM_SETTINGS, type ArmSettings, assignArm } from "@yakcc/contracts";
+import { READABLE_SEED_FILE } from "@yakcc/duc";
 import { type Registry, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
@@ -112,7 +113,13 @@ import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
 import { LAUNCHER_FILE } from "../lib/hook-launcher.js";
 import { type PreviousSeed, upgradeFromPreviousSeed } from "../lib/old-seed.js";
 import { selfCommand } from "../lib/self-command.js";
-import { type HookRunner, verifyHooks } from "../lib/verify-hooks.js";
+import {
+  type HookRunner,
+  refreshNpxPin,
+  verifyHooks,
+  verifyMcpEntry,
+} from "../lib/verify-hooks.js";
+import { recordProject, yakccCacheDir, yakccHome } from "../lib/yakcc-home.js";
 
 /**
  * `.yakcc/.gitignore`, written by init when there is none: the files under .yakcc/ that are this
@@ -313,6 +320,18 @@ function parseIdeList(raw: string): { ok: IdeName[] } | { err: string } {
 //   because it depends on the installer imports, and ide-detect.ts must remain pure
 //   (no I/O dependencies beyond existsSync).
 // ---------------------------------------------------------------------------
+
+/**
+ * The directory in the home where an agent's yakcc files go, for the agents whose installers write
+ * there (cline, continue, aider); null for those set up in the project.
+ */
+function homeDirOf(ide: IdeName, overrideHome?: string): string | null {
+  const home = overrideHome ?? homedir();
+  if (ide === "cline") return join(home, ".config", "cline");
+  if (ide === "continue") return join(home, ".continue");
+  if (ide === "aider") return join(home, ".aider");
+  return null;
+}
 
 /**
  * Install the yakcc hook for a single IDE into the target project directory.
@@ -543,10 +562,16 @@ export async function init(
   const peerUrl = parsed.values.peer;
   // YAKCC_AIRGAP=1 (alias YAKCC_AIRGAPPED) is --airgapped for everything, init included
   // (DEC-CLI-NETWORK-MODES-001).
+  // A project whose file already says `local` or `airgapped` keeps it when init runs again with
+  // no flag: running init never widens what a project sends. Only `--peer` makes it global.
+  const fileMode = readRc(targetDir)?.mode;
+  const modeBefore = peerUrl === undefined ? fileMode : undefined;
   const isAirgapped =
     parsed.values.airgapped === true ||
     process.env.YAKCC_AIRGAP === "1" ||
-    process.env.YAKCC_AIRGAPPED === "1";
+    process.env.YAKCC_AIRGAPPED === "1" ||
+    (modeBefore === "airgapped" && parsed.values.local !== true);
+  const isLocal = parsed.values.local === true || (modeBefore === "local" && !isAirgapped);
   const skipHooks = parsed.values["skip-hooks"] === true;
   const noSeed = parsed.values["no-seed"] === true;
   const seedFile = parsed.values["seed-file"];
@@ -563,7 +588,7 @@ export async function init(
     mode = "airgapped";
   } else if (peerUrl !== undefined) {
     mode = "global";
-  } else if (parsed.values.local === true) {
+  } else if (isLocal) {
     mode = "local";
   }
 
@@ -578,10 +603,11 @@ export async function init(
       : mode === "global"
         ? assignArm(resolve(targetDir))
         : undefined;
-  const armSettings: ArmSettings = {
-    ...ARM_SETTINGS,
-    ...(arm !== undefined && Object.hasOwn(ARMS, arm) ? ARMS[arm] : {}),
-  };
+  // What init writes (the project's prompt, the hooks' settings) follows the arm in force, as
+  // projectArm reads it: YAKCC_ARM when set, else the project's. YAKCC_ARM is not written to the
+  // file (#2346 12-24: a run under YAKCC_ARM=no-marker got the default prompt, which still told
+  // the session to write the marker its tools said not to).
+  const armSettings = armSettingsInForce(arm, process.env);
 
   // -------------------------------------------------------------------------
   // 2. Validate peer URL (fail fast before touching the filesystem)
@@ -725,12 +751,23 @@ export async function init(
     if (explicitIdes !== null) {
       idesToInstall = explicitIdes;
     } else {
-      // Auto-detect: pass overrideHome so tests can control the probe paths.
+      // Auto-detect: pass overrideHome so tests can control the probe paths. Only Claude Code is
+      // set up without being asked (#2634 item 2, the steward 12-25 13:15): the other agents'
+      // integrations are not yet stable, and are set up by `--ide` until each has a gate step.
       const detected = detectInstalledIdes(opts?.overrideHome);
-      idesToInstall = detected.map((d) => d.name);
+      idesToInstall = detected.map((d) => d.name).filter((name) => name === "claude-code");
     }
 
     for (const ide of idesToInstall) {
+      // An agent whose files live in the home directory is set up only where its own directory
+      // already exists: `init` never creates another tool's directory (#2634 item 2).
+      const ownDir = homeDirOf(ide, opts?.overrideHome);
+      if (ownDir !== null && !existsSync(ownDir)) {
+        logger.error(
+          `${ide} was not set up: its directory ${ownDir} does not exist, and yakcc does not create another tool's directory. Open ${ide} once, then run \`yakcc init --ide ${ide}\` again.`,
+        );
+        continue;
+      }
       try {
         await installHookForIde(ide, targetDir, logger, opts?.overrideHome, armSettings);
         installedHooks.push(ide);
@@ -757,10 +794,11 @@ export async function init(
 
   // The hooks as written, run once as the IDE will (the steward's ruling of 12-23 17:45): a hook
   // that cannot start must never again be silent.
-  const hookChecks =
-    installedHooks.length > 0 && process.env.YAKCC_HOOK_VERIFY !== "off"
-      ? verifyHooks(targetDir, opts?.runHook)
-      : [];
+  const verify = installedHooks.length > 0 && process.env.YAKCC_HOOK_VERIFY !== "off";
+  // First, while online, npm's cache learns the pinned version, which the written commands ask it
+  // for before the registry (refreshNpxPin, #1667 12-24 17:40). An airgapped init asks nothing.
+  if (verify && !isAirgapped) refreshNpxPin(targetDir, opts?.runHook);
+  const hookChecks = verify ? verifyHooks(targetDir, opts?.runHook) : [];
 
   // -------------------------------------------------------------------------
   // 7. Seed bootstrap corpus (unless --no-seed)
@@ -821,6 +859,13 @@ export async function init(
         } else {
           // Successfully seeded.
           seedCount = seedResult.count;
+          // The seed's readable texts beside the registry (the steward, #2348 12-26 01:10): a
+          // first fetch of a pinned root is a read, served only under the key the fetch computes.
+          if (seedResult.readableTexts !== undefined)
+            writeFileSync(
+              join(dirname(registryPath), READABLE_SEED_FILE),
+              JSON.stringify({ format: 1, texts: seedResult.readableTexts }),
+            );
         }
       } catch (err) {
         // Corpus EXISTS but seed operation failed — this is a correctness failure.
@@ -862,7 +907,7 @@ export async function init(
   const effectivePeerUrl =
     peerUrl !== undefined
       ? peerUrl
-      : !isAirgapped && parsed.values.local !== true
+      : !isAirgapped && !isLocal
         ? DEFAULT_REGISTRY_PEER_URL()
         : undefined;
 
@@ -1001,6 +1046,24 @@ export async function init(
         logger.log(
           `search index: ${n} roots in ${((Date.now() - started) / 1000).toFixed(0)} s, so the first lookup does not build it`,
         );
+      // The roots emitted once too (#2347): a new server's first lookup then runs its candidates
+      // instead of emitting them, which outlasted its budget on a slower machine.
+      if (n > 0) {
+        const emitStarted = Date.now();
+        try {
+          const { emitProjectRoots } = await import("@yakcc/mcp-registry/prompt-search");
+          const emitted = await emitProjectRoots(registryPath);
+          if (emitted > 0)
+            logger.log(
+              `candidates: ${emitted} roots made runnable in ${((Date.now() - emitStarted) / 1000).toFixed(0)} s, so the first lookup runs them`,
+            );
+        } catch (err) {
+          const detail = (err instanceof Error ? err.message : String(err)).split("\n")[0];
+          logger.error(
+            `Note: the roots were not made runnable ahead (${detail}); the first lookups do it.`,
+          );
+        }
+      }
     } catch (err) {
       const detail = (err instanceof Error ? err.message : String(err)).split("\n")[0];
       // A model that did not load is no note: nothing can be searched until it does (#1667).
@@ -1016,6 +1079,14 @@ export async function init(
         );
     }
   }
+
+  // The MCP server's entry, run as `registry check` (#2346, steward 12-24 10:10): a server that
+  // starts but cannot open the registry (a native module that did not install) cannot search,
+  // and is said here instead of by a session's empty lookups. Reported, never fatal.
+  const mcpCheck =
+    installedHooks.includes("claude-code") && process.env.YAKCC_HOOK_VERIFY !== "off"
+      ? verifyMcpEntry(targetDir, opts?.runHook)
+      : null;
 
   // -------------------------------------------------------------------------
   // 9. Write / update .yakccrc.json
@@ -1153,6 +1224,14 @@ export async function init(
     logger.log(
       `Hooks verified: the ${new Set(hookChecks.map((c) => c.command)).size} commands in ${[...new Set(hookChecks.map((c) => c.file))].join(", ")} ran through the shell.`,
     );
+  if (mcpCheck?.ok)
+    logger.log(
+      `MCP server verified: \`${mcpCheck.command}\` opened the registry (${mcpCheck.said.replace(/^registry opened: /, "")}).`,
+    );
+  else if (mcpCheck)
+    logger.error(
+      `warning: the MCP server in .mcp.json could not open the registry: \`${mcpCheck.command}\` ${mcpCheck.said}. Your agent's lookups will say they cannot search until it can. If a native module (better-sqlite3) did not install, check free disk space and your network, then run \`yakcc init\` again.`,
+    );
   // A hook that ran only through npx: it works, at npx's cost per call (0.2 s to 0.7 s).
   for (const c of new Map(hookChecks.filter((x) => x.fellBack).map((x) => [x.command, x])).values())
     logger.error(
@@ -1167,6 +1246,12 @@ export async function init(
       ? "Telemetry: off (YAKCC_TELEMETRY_DISABLED=1)."
       : `Telemetry: counts and hashes of what the agent looked up, never your source or prompts, written to ${telemetryDir}.`,
   );
+  // yakcc's own places outside the project, named (the steward, #1667 12-25 15:40), and recorded so
+  // `uninstall --purge` removes them only with the last project that uses them.
+  recordProject(targetDir, opts?.overrideHome);
+  logger.log(
+    `Outside this project yakcc keeps only ${yakccHome(opts?.overrideHome)} (telemetry, the embedding model) and ${yakccCacheDir(opts?.overrideHome)} (the starter pack's download), shared by every project on this machine; \`${self} uninstall --purge\` in the last of them removes both.`,
+  );
   if (tellGlobal) {
     // On stderr: a notice about the project, not part of the command's result.
     for (const line of globalModeNotice(commonsUrl(), { telemetryOff })) logger.error(line);
@@ -1176,6 +1261,28 @@ export async function init(
         ? "Mode: local. Nothing is sent from this project."
         : "Mode: airgapped. Nothing is sent from this project and nothing is fetched.",
     );
+  }
+  // A flag that changed the project's mode is said in one line, with what the project now sends
+  // (the steward, #1667 12-24 16:10): a project's mode changes only when a flag asks.
+  if (
+    (fileMode === "local" || fileMode === "airgapped" || fileMode === "global") &&
+    fileMode !== mode
+  ) {
+    const why =
+      peerUrl !== undefined
+        ? "--peer"
+        : parsed.values.airgapped === true
+          ? "--airgapped"
+          : parsed.values.local === true
+            ? "--local"
+            : "YAKCC_AIRGAP=1";
+    const sends =
+      mode === "global"
+        ? `each atom it stores is sent to ${commonsUrl()}`
+        : mode === "local"
+          ? "it sends nothing"
+          : "it sends nothing and fetches nothing";
+    logger.log(`Mode changed by ${why}: this project was ${fileMode}, now ${mode}; ${sends}.`);
   }
   // What a team commits once, named from what this run wrote (#2346, steward 12-23 08:45): the
   // agent's configuration and .yakcc/, whose .gitignore keeps this machine's files out.
@@ -1220,4 +1327,20 @@ export async function init(
   // `--skip-polyglot-hints` and YAKCC_POLYGLOT_HINTS are still accepted, and do nothing.)
 
   return 0;
+}
+
+/**
+ * The settings of the arm in force for what `init` writes, as projectArm reads it: YAKCC_ARM when
+ * set and not empty, else the project's arm (#2346 12-24, cneckar/yakcc#2559).
+ */
+export function armSettingsInForce(
+  projectArm: string | undefined,
+  env: NodeJS.ProcessEnv,
+): ArmSettings {
+  const envArm = env.YAKCC_ARM;
+  const inForce = envArm !== undefined && envArm !== "" ? envArm : projectArm;
+  return {
+    ...ARM_SETTINGS,
+    ...(inForce !== undefined && Object.hasOwn(ARMS, inForce) ? ARMS[inForce] : {}),
+  };
 }

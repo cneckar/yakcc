@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -25,18 +26,20 @@ import { type HttpClient, HttpError } from "../http-client.js";
 import {
   EXAMPLES_JSON,
   type ExampleRun,
+  FetchRefused,
   type ModuleToolDeps,
+  RegistryUnopenableError,
   byFixedRule,
   checkClaim,
   decideByExamples,
   entryPointsFirst,
-  evidenceShort,
   fetchServedBehavior,
   fitsExamples,
   indexFromRoots,
   isCRoot,
   kindsAdmit,
   localRoots,
+  machineReads,
   makeFindModulesTool,
   makeGetModuleTool,
   outsideEffects,
@@ -44,6 +47,7 @@ import {
   rootSignature,
   runLoadedExamples,
   runWithAdapters,
+  searchFailure,
   servedCRoot,
   suspectChecks,
   undefinedNames,
@@ -865,6 +869,44 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     expect(r.decision).toBe("none");
   });
 
+  it("a candidate that ran says how many lines a fetch writes, from the bundle (#2634 item 13)", async () => {
+    const idx = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: [
+        {
+          id: "x/id",
+          pkg: "x",
+          sourceFile: "x.js",
+          name: "id",
+          text: "x › id(n) [entry]",
+          closureTokens: 10,
+          closure: ["x/id"],
+        },
+      ],
+      vectors: [[1, 0]],
+      sources: { "x/id": "function id(n) { return n; }" },
+    });
+    const t = makeFindModulesTool({
+      loadIndex: async () => idx,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+      loadBundle: async () => "const a = 1;\nconst b = 2;\nfunction id(n) {\n  return n;\n}",
+    });
+    const r = await json(
+      t.handler(
+        {
+          need: "x",
+          examples: [
+            { args: [1], returns: 1 },
+            { args: [2], returns: 2 },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.candidates[0]).toMatchObject({ id: "x/id", writesLines: 5 });
+  });
+
   it("refuses malformed examples", async () => {
     expect((await find([{ args: "42" }])).error).toBe("invalid_input");
     expect((await find([{ args: ["42"] }])).error).toBe("invalid_input");
@@ -1248,6 +1290,31 @@ describe("into names the project through a symbolic link (#1667 12-23, the macOS
       expect(realPathOf(join(link, "no", "such.ts"))).toBe(join(root, "no", "such.ts"));
     } finally {
       rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a fetch refuses where emit refuses (#2348, the steward 12-25 23:40)", () => {
+  it("answers an error naming the function and writes nothing, never the raw text", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const refused = new FetchRefused("refused: parse drifted from its stored graph");
+      const tool = makeGetModuleTool(
+        deps({
+          loadBundle: async () => {
+            throw refused;
+          },
+          projectRoot: () => root,
+        }),
+      );
+      const r = await json(tool.handler({ id: "csv/parse", into: "s.ts" }, http));
+      expect(r.error).toBe("refused");
+      expect(r.message).toMatch(/csv\/parse: refused: parse drifted.*`yakcc emit` refuses/);
+      expect(existsSync(join(root, "s.ts"))).toBe(false);
+      const full = await json(tool.handler({ id: "csv/parse", full: true }, http));
+      expect(full.error).toBe("refused");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });
@@ -1705,7 +1772,8 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect(u).toMatchObject({ passed: 2, total: 2 });
     expect((u as { zone?: string }).zone).toBeUndefined();
     expect(process.env.TZ).toBe(before);
-    // The zone-free one is preferred; decided alone, the zone-bound one carries a caveat.
+    // The zone-free one is decided. Alone, the zone-bound one is never decided (#2346, steward
+    // 12-24 19:40): the answer names it and the reason, and the session decides.
     const runs = new Map<string, ExampleRun>([
       ["local", l],
       ["utc", u],
@@ -1716,10 +1784,23 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     });
     expect(decideByExamples(["local", "utc"], runs, 2).caveat).toBeUndefined();
     expect(decideByExamples(["local"], runs, 2)).toMatchObject({
-      decision: "reuse",
-      id: "local",
-      caveat: expect.stringMatching(/only if that does not matter/),
+      decision: "unverified",
+      why: expect.stringMatching(
+        /^local reproduces every example on this machine, but its results depend on the machine's time zone/,
+      ),
     });
+    // YAKCC_MACHINE_CHECK=off, for the replay: the old answer, a reuse with a caveat.
+    process.env.YAKCC_MACHINE_CHECK = "off";
+    try {
+      expect(decideByExamples(["local"], runs, 2)).toMatchObject({
+        decision: "reuse",
+        id: "local",
+        caveat: expect.stringMatching(/only if that does not matter/),
+      });
+    } finally {
+      // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
+      delete process.env.YAKCC_MACHINE_CHECK;
+    }
   });
 
   it("swaps the first two of three arguments, and runs a per-item module over a list (B18 S3)", () => {
@@ -2452,38 +2533,35 @@ describe("yakcc_find_modules decides when several pass and nothing tells them ap
   });
 });
 
-describe("the evidence arm: a reuse on yes/no results needs four examples with both outcomes (#2346 item 4)", () => {
-  const runs = new Map<string, ExampleRun>([["m", { executable: true, passed: 2, total: 2 }]]);
-  const yesNo = [{ returns: true }, { returns: false }];
-  const arm = { YAKCC_ARM: "evidence" };
-  it("counts how many more examples yes/no results need", () => {
-    expect(evidenceShort(yesNo)).toBe(2);
-    expect(
-      evidenceShort([{ returns: true }, { returns: true }, { returns: true }, { returns: true }]),
-    ).toBe(1);
-    expect(evidenceShort([...yesNo, ...yesNo])).toBe(0);
-    expect(evidenceShort([{ returns: 0 }, { returns: 1 }, { returns: -1 }])).toBe(1);
-    // Exact strings and objects cannot match by chance, and a throw is not a free match.
-    expect(evidenceShort([{ returns: "900150983cd24fb0d6963f7d28e17f72" }, { returns: "x" }])).toBe(
-      0,
-    );
-    expect(evidenceShort([{ returns: true }, { throws: true }])).toBe(0);
-    expect(evidenceShort([])).toBe(0);
+describe("a project registry that cannot be opened is not an empty one (#2346, steward 12-24 10:10)", () => {
+  const withRegistry = async <T>(path: string, f: () => Promise<T>): Promise<T> => {
+    const before = process.env.YAKCC_REGISTRY_PATH;
+    process.env.YAKCC_REGISTRY_PATH = path;
+    try {
+      return await f();
+    } finally {
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_REGISTRY_PATH");
+      else process.env.YAKCC_REGISTRY_PATH = before;
+    }
+  };
+  it("an absent registry is still an empty catalog", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "yakcc-noreg-")), "registry.sqlite");
+    expect(await withRegistry(path, () => localRoots())).toEqual([]);
   });
-  it("turns a reuse on two booleans into cannot-tell, only in the arm", () => {
-    expect(decideByExamples(["m"], runs, 2, new Map(), new Set(), yesNo, {})).toMatchObject({
-      decision: "reuse",
-      id: "m",
-    });
-    const held = decideByExamples(["m"], runs, 2, new Map(), new Set(), yesNo, arm);
-    expect(held.decision).toBe("unverified");
-    expect(held.why).toMatch(
-      /^cannot tell yet: .* give 2 more, with both outcomes among them, and call again$/,
+  it("one that is there but does not open throws, and a search says it could not run", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "yakcc-badreg-")), "registry.sqlite");
+    writeFileSync(path, "this is not a SQLite database, and it is long enough to be read as one");
+    const err = await withRegistry(path, () => localRoots()).then(
+      () => undefined,
+      (e: unknown) => e,
     );
-    expect(held.why).not.toContain("\n");
-    const four = new Map<string, ExampleRun>([["m", { executable: true, passed: 4, total: 4 }]]);
-    expect(
-      decideByExamples(["m"], four, 4, new Map(), new Set(), [...yesNo, ...yesNo], arm),
-    ).toMatchObject({ decision: "reuse", id: "m" });
+    expect(err).toBeInstanceOf(RegistryUnopenableError);
+    const text = (searchFailure("index_unavailable", err)[0] as { text: string }).text;
+    const out = JSON.parse(text) as { error: string; message: string };
+    expect(out.error).toBe("registry_unopenable");
+    expect(out.message).toMatch(
+      /^cannot search: the project's registry could not be opened \(.+\)\./,
+    );
+    expect(out.message).not.toMatch(/module index/);
   });
 });

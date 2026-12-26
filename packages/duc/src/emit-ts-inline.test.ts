@@ -5,6 +5,7 @@ import { ts } from "ts-morph";
 import { describe, expect, it } from "vitest";
 import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
 import { runnable } from "./__fixtures__/runnable.js";
+import { undoNegatedBranches } from "./branch-negation.js";
 import { graphIdentity } from "./canonical.js";
 import { inlineSingleUse } from "./emit-ts-inline.js";
 import { emitTypeScript } from "./emit-ts.js";
@@ -22,11 +23,15 @@ function runSource(source: string, args: readonly unknown[]): unknown {
   return run(js, args);
 }
 
-/** The emitted text of `source`, inlined; checked to lift to the same graph as the source. */
+/**
+ * The emitted text of `source`, inlined; checked to lift to the same graph as the source once
+ * rewrite N (a branch with an empty arm written on `!c`) is undone in both.
+ */
 function inlined(source: string): string {
   const g = liftAtom(source);
   const code = inlineSingleUse(emitTypeScript(g));
-  expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
+  const back = (x: string) => graphIdentity(undoNegatedBranches(liftAtom(x)).graph);
+  expect(back(code), code).toBe(graphIdentity(undoNegatedBranches(g).graph));
   return code;
 }
 
@@ -134,7 +139,7 @@ describe("single-use values written where they are used (#2348)", () => {
     const g = liftAtom(source);
     const code = inlined(source);
     expect(code).not.toMatch(/\{\s*\}/);
-    expect(code).toMatch(/ \? null : \(?\{ "local": /);
+    expect(code).toMatch(/ \? null : \(?\{ local: /);
     expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
     for (const s of ["a@b.c", "ab"]) expect(run(code, [s]), code).toEqual(runSource(source, [s]));
   });
@@ -218,16 +223,69 @@ describe("single-use values written where they are used (#2348)", () => {
     const source =
       'export function f(b) { var m = [{ base: "A", letters: "xy" }, { base: "B", letters: "z" }]; b.push(1); var d = {}; for (var i = 0; i < m.length; i++) { d[m[i].letters] = m[i].base; } return d; }';
     const code = inlined(source);
-    expect(code).toContain('[{ "base": "A", "letters": "xy" }, { "base": "B", "letters": "z" }]');
+    expect(code).toContain('[{ base: "A", letters: "xy" }, { base: "B", letters: "z" }]');
     expect(run(code, [[]])).toEqual(runSource(source, [[]]));
+  });
+
+  it("writes a table whose keys are written bare where it is used, inside another table too", () => {
+    const code = [
+      "let P;",
+      "{",
+      '  const $v1 = { k: "x", n: 1 };',
+      '  const $v3 = { k: "z" };',
+      '  const $v2 = [$v3, $v1, { k: "y" }];',
+      "  P = $v2;",
+      "}",
+      "export function f() {",
+      "  return P;",
+      "}",
+      "",
+    ].join("\n");
+    expect(inlineSingleUse(code)).toContain('P = [{ k: "z" }, { k: "x", n: 1 }, { k: "y" }];');
+  });
+
+  it("writes an element's key and the left of its own level's operator without parentheses (item 8)", () => {
+    const source =
+      'function f(arr, offset, t) { return arr[offset + 0] + arr[offset + 1] + "-" + (t - 1 - 2) * 2 * 3; }';
+    const g = liftAtom(source);
+    const out = inlineSingleUse(emitTypeScript(g));
+    expect(out).toContain("$v0[$v1 + 0]");
+    expect(out).toContain('$v0[$v1 + 0] + $v0[$v1 + 1] + "-"');
+    expect(out).toContain("($v2 - 1 - 2) * 2 * 3");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(g));
+    const args = [[5, 6, 7], 1, 10];
+    expect(run(out, args)).toBe(runSource(source, args));
+  });
+
+  it("writes a function named by its key only to bind that name as the function bound (item 8)", () => {
+    const code = [
+      'const validate = ({ "validate": (uuid) => {',
+      '    return "string" === typeof uuid;',
+      '  }})["validate"];',
+      "let parse;",
+      'parse = ({ "parse": function (s) {',
+      "    return validate(s) ? s : null;",
+      '  }})["parse"];',
+      'const other = ({ named: (x) => x })["named"];',
+      "export function f(s) {",
+      "  return [parse(s), other(s)];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).toContain("const validate = (uuid) => {");
+    expect(out).toContain("parse = function (s) {");
+    // Bound to another name, the key is what names it: kept.
+    expect(out).toContain('({ named: (x) => x })["named"]');
+    expect(run(out, ["a"])).toEqual(run(code, ["a"]));
   });
 
   it("does not write a table into a loop, which would make it each pass, nor where it is read twice", () => {
     expect(inlined("function f(b) { const x = { a: 1 }; for (const y of b) y.push(x); }")).toMatch(
-      /const \$v\d+ = \{ "a": 1 \};/,
+      /const \$v\d+ = \{ a: 1 \};/,
     );
     expect(inlined("function f(b) { const x = { a: 1 }; b.push(x); return x; }")).toMatch(
-      /const \$v\d+ = \{ "a": 1 \};/,
+      /const \$v\d+ = \{ a: 1 \};/,
     );
   });
 
@@ -264,13 +322,90 @@ describe("a result chosen by an if with an empty arm, written as an early return
       expect(run(code, args)).toBe(runSource(source, args));
   });
 
+  it("writes an arm that throws first, then the other arm after it (#2348: @hiseven/demo's truncate)", () => {
+    const source =
+      "function f(input, max) { if (max < 0) { throw new RangeError('negative'); } const chars = [...input]; if (chars.length <= max) { return input; } return chars.slice(0, max - 1).join('') + '~'; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\} else \{|\} else \{/);
+    expect(code).toMatch(/if \([^)]*\) \{\n\s*throw /);
+    for (const args of [
+      ["abcdef", 4],
+      ["abc", 4],
+    ])
+      expect(run(code, args)).toBe(runSource(source, args));
+    expect(() => run(code, ["x", -1])).toThrow(RangeError);
+  });
+
   it("keeps the empty arm where the result is read again, or the default is a call", () => {
     const again = inlined(
       "function f(a) { let r = 0; if (a < 0) { } else { r = a * 2; } return r + r; }",
     );
-    expect(again).toMatch(/\{\s*\} else \{/);
+    // No early return; the empty arm is written on `!c` (N).
+    expect(again.match(/return /g)).toHaveLength(1);
+    expect(again).toMatch(/if \(!/);
     const call = "function f(a, g) { let r = g(); if (a < 0) { } else { r = a; } return r; }";
     expect(inlined(call)).not.toContain("return g()");
+  });
+});
+
+describe("a loop body whose rest is an if's other arm, written with `continue` (#2348)", () => {
+  it("writes `if (c) continue;` and the arm after it, and lifts to the same graph", () => {
+    // @tinyhttp/cookie's parse.
+    const source =
+      "function f(str) { const obj = {}; for (const pair of str.split(/; */)) { let eqIdx = pair.indexOf('='); if (eqIdx < 0) continue; const key = pair.slice(0, eqIdx).trim(); let val = pair.slice(++eqIdx, pair.length).trim(); if (obj[key] == null) obj[key] = val; } return obj; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\} else \{/);
+    expect(code).toMatch(/if \([^)]*\) continue;/);
+    for (const arg of ["a=1; b=2", "nope; c=3; a=4", ""])
+      expect(run(code, [arg])).toEqual(runSource(source, [arg]));
+  });
+
+  it("writes it in a while loop whose carried names the arm sets", () => {
+    const source =
+      "function f(xs) { let i = 0; let s = 0; while (i < xs.length) { const x = xs[i]; i++; if (x < 0) continue; s = s + x; } return s; }";
+    const code = inlined(source);
+    expect(code).toMatch(/if \([^)]*\) continue;/);
+    for (const arg of [[1, -2, 3], [], [-1, -1]])
+      expect(run(code, [arg])).toBe(runSource(source, [arg]));
+  });
+
+  it("writes a loop whose break the lifter carried as a flag with `break` (@allex/crc32)", () => {
+    const source =
+      "function f(table) { for (var i = 256; i--;) { var c = i; for (var k = 8; k--;) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; table[i] = c; } return table; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\} else \{/);
+    expect(code).toMatch(/for \(;;\) \{/);
+    expect(code).toMatch(/if \(.*\) break;/);
+    expect(run(code, [[]])).toEqual(runSource(source, [[]]));
+  });
+
+  it("writes `while (c)` for a loop whose header is the flag and c", () => {
+    const source =
+      "function f(s, len) { let i = 0; while (i < len) { const c = s.charCodeAt(i); if (c === 59) break; i++; } return i; }";
+    const code = inlined(source);
+    expect(code).toMatch(/if \(.*\) break;/);
+    for (const args of [
+      ["ab;c", 4],
+      ["abc", 3],
+      ["", 0],
+    ])
+      expect(run(code, args)).toBe(runSource(source, args));
+  });
+
+  it("writes a carried name given a value from before the if ahead of the `continue`", () => {
+    const source =
+      "function f(xs) { let n = 0; let s = 0; for (const x of xs) { if (x < 0) { } else { s = s + x; } n = n + 1; } return [n, s]; }";
+    const code = inlined(source);
+    expect(code).toMatch(/if \([^)]*\) continue;/);
+    for (const arg of [[1, -2, 3], [], [-1]])
+      expect(run(code, [arg])).toEqual(runSource(source, [arg]));
+  });
+
+  it("keeps the empty arm where the arm reads a carried name given a value before it", () => {
+    const code = inlined(
+      "function f(xs) { let n = 0; let s = 0; for (const x of xs) { const m = n + 1; if (x < 0) { } else { s = s + n; } n = m; } return [n, s]; }",
+    );
+    expect(code).not.toMatch(/continue;/);
   });
 });
 
@@ -286,7 +421,8 @@ describe("a function that ends with an if whose arm is empty, written with `retu
 
   it("keeps the empty arm where statements follow it", () => {
     const code = inlined("function f(a, o) { if (a) { } else { o.x = 1; } o.y = 2; return o; }");
-    expect(code).toMatch(/\{\s*\} else \{/);
+    expect(code).not.toMatch(/return;/);
+    expect(code).toMatch(/if \(!\$v0\) \{\n\s*\$v1\.x = 1;/);
   });
 });
 
@@ -355,5 +491,159 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
   });
   it("keeps the copy where a function made earlier reads the name", () => {
     inlined("function f(o, v) { const g = () => o.p; o.p = v; return g(); }");
+  });
+  it("writes a join given its last value where its copy is read", () => {
+    const source =
+      "function f(s, n) { let c = 0; for (const x of s) { let k = n; while (k--) c = c * 31 + x; } return c; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/const \$[a-z0-9_]+ = \$[a-z0-9_]+\$;/);
+    expect(run(code, [[1, 2, 3], 2])).toEqual(runSource(source, [[1, 2, 3], 2]));
+  });
+  it("writes a value no statement of its block reads where another block binds its name", () => {
+    const code = inlineSingleUse(
+      "{\n  const $v8 = add(1);\n}\n{\n  const $v8 = add(2);\n  use($v8);\n}\n{\n  const $v3 = x;\n}\n",
+    );
+    expect(code).toBe("{\n  add(1);\n}\n{\n  use(add(2));\n}\n{\n}\n");
+  });
+  it("writes a value read once where it is read, past statements its lift is not ordered against", () => {
+    const source =
+      "function f(arr, offset /*: primitive */) { return hex[arr[offset + 0]] + hex[arr[offset + 1]] + '-' + hex[arr[offset + 2]]; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/const \$v\d+ = offset \+/);
+  });
+  it("keeps a value a name, where its lift alone is the same but where it stands it is not", () => {
+    // `p` is assigned after `g` is made, so `g` reads it as a cell, a read ordered against the call.
+    const source =
+      "let p = null;\nconst g = (s) => { const a = p !== null; const n = s.map((e) => e); if (a) { p.push(n); } return n; };\np = [];\nvoid 0;";
+    const code = inlined(source);
+    expect(code).toMatch(
+      /const \$[a-z0-9_]+ = \$v\d+\.value !== null;\n\s*const \$[a-z0-9_]+ = \$[a-z0-9_]+\.map\(/,
+    );
+  });
+  it("writes a literal read once where it is read, where the lift says it may (@allex/crc32, slugify)", () => {
+    const source =
+      "function f(t, a) { const s = t.replace(/\\r\\n/g, 'n'); if (a < 0) return 0; return [s, (a ^ -1) >>> 0]; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/const \$v\d+ = (\/|-1;)/);
+    expect(code).toContain(".replace(/\\r\\n/g, ");
+    for (const args of [
+      ["a\r\nb", 5],
+      ["x", -1],
+      ["", Number.NaN],
+    ] as const)
+      expect(run(code, args)).toEqual(runSource(source, args));
+  });
+  it("writes an array destructuring the lifter read as the iteration protocol as itself (@suchipi/femver)", () => {
+    const source = 'function f(s) { const [a, b, c] = s.split("."); return a + c + b; }';
+    const code = inlined(source);
+    expect(code).toMatch(/const \[\$v\d+\$?, \$v\d+\$?, \$v\d+\$?\] = \$v0\.split\("\."\);/);
+    expect(code).not.toContain("Symbol.iterator");
+    for (const args of [["1.2.3"], ["1.2"], [""]] as const)
+      expect(run(code, args)).toEqual(runSource(source, args));
+  });
+  it("writes a destructuring with holes as itself (glob-to-regex.js)", () => {
+    for (const source of [
+      "function f(m) { const [, a, b] = m; return [a, b]; }",
+      "function f(m) { const [a, ,] = m; return a; }",
+    ]) {
+      const code = inlined(source);
+      expect(code).not.toContain("Symbol.iterator");
+      for (const args of [[["x", "y", "z"]], [[1]], ["ab"]] as const)
+        expect(run(code, args)).toEqual(runSource(source, args));
+    }
+  });
+  it("writes destructured parameters as destructurings, sharing the lifter's undefined (@justrelate/slugify)", () => {
+    const source = "function f(xs) { return xs.sort(([a], [b]) => a - b); }";
+    const code = inlined(source);
+    expect(code).not.toContain("Symbol.iterator");
+    expect(run(code, [[[3], [1], [2]]])).toEqual(runSource(source, [[[3], [1], [2]]]));
+  });
+  it("writes a module's binding with its value, without the lifter's block (pretty-ms)", () => {
+    const text = [
+      "let SEC;",
+      "{",
+      "  const $v1 = 1000;",
+      "  SEC = $v1;",
+      "}",
+      "let MIN;",
+      "{",
+      "  MIN = SEC * 60;",
+      "}",
+      "function f(x) {",
+      "  return x * MIN;",
+      "}",
+    ].join("\n");
+    const code = inlineSingleUse(text);
+    expect(code).not.toMatch(/^\{$/m);
+    expect(code).not.toContain("$v1");
+    const id = (x: string) => graphIdentity(liftAtom(`${x}\nvoid 0;`));
+    expect(id(code), code).toBe(id(text));
+    expect(run(code, [2])).toBe(run(text, [2]));
+  });
+  it("writes a destructuring with a rest element as itself (magic-bytes.js)", () => {
+    const source = "function f(xs) { const [a, ...r] = xs; return [a, r.length, r]; }";
+    const code = inlined(source);
+    expect(code).toMatch(/const \[\$v\d+\$?, \.\.\.\$v\d+\] = \$v0;/);
+    expect(code).not.toContain("Symbol.iterator");
+    for (const args of [[[1, 2, 3]], [[]], ["ab"]] as const)
+      expect(run(code, args)).toEqual(runSource(source, args));
+  });
+  it("keeps the iteration protocol where the destructuring has a default the lift reads apart", () => {
+    const source = 'function f(s) { const [a, b = "0"] = s.split("e", 2); return a + b; }';
+    const code = inlined(source);
+    for (const args of [["1e5"], ["1"]] as const)
+      expect(run(code, args)).toEqual(runSource(source, args));
+  });
+  it("keeps a join's copy where a function made after reads it", () => {
+    const source =
+      "function f(a) { let r = 0; if (a > 1) { r = a; } const g = () => r; r = 5; return g(); }";
+    const code = inlined(source);
+    expect(run(code, [3])).toEqual(runSource(source, [3]));
+  });
+});
+
+describe("YAKCC_READABLE_CACHE (#2348)", () => {
+  it("keeps each check's lift in the directory and writes the same text when it reads them back", async () => {
+    const { mkdtempSync, readdirSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { vi } = await import("vitest");
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-lift-cache-"));
+    const code =
+      "export function f(a, b) {\n  const $v1 = a + 1;\n  const $v2 = b * 2;\n  return $v1 + $v2;\n}\n";
+    const plain = (await import("./emit-ts-inline.js")).inlineSingleUse(code);
+    vi.resetModules();
+    const was = process.env.YAKCC_READABLE_CACHE;
+    process.env.YAKCC_READABLE_CACHE = dir;
+    try {
+      const cached = await import("./emit-ts-inline.js");
+      const first = cached.inlineSingleUse(code);
+      const kept = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".json"));
+      expect(kept.length).toBeGreaterThan(0);
+      expect(first).toBe(plain);
+      expect(cached.inlineSingleUse(code)).toBe(plain);
+    } finally {
+      if (was === undefined) Reflect.deleteProperty(process.env, "YAKCC_READABLE_CACHE");
+      else process.env.YAKCC_READABLE_CACHE = was;
+      vi.resetModules();
+    }
+  });
+});
+
+describe("a binding of the file given its value once, written `const` (#2348, item 6)", () => {
+  const flat = (t: string): string => graphIdentity(liftAtom(`${t}\nvoid 0;`));
+  it("writes `let X = E` that nothing assigns again as `const`; one assigned stays `let`", () => {
+    const text = [
+      'let chars = "ABC";',
+      "let n = 0;",
+      "let f = function (i) { n = n + i; return chars.charAt(i); };",
+      "export { f };",
+    ].join("\n");
+    const out = inlineSingleUse(text);
+    expect(out).toContain('const chars = "ABC";');
+    expect(out).toContain("let n = 0;");
+    expect(flat(out.replace(/^export \{[^}]*\};?$/gm, ""))).toBe(
+      flat(text.replace(/^export \{[^}]*\};?$/gm, "")),
+    );
   });
 });

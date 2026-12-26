@@ -39,7 +39,7 @@ import {
   moduleClosedBlock,
   readDefinitionModules,
 } from "./definition-modules.js";
-import { DucClientError, createDucClient, peerCatalog } from "./duc-client.js";
+import { type DucClient, DucClientError, createDucClient, peerCatalog } from "./duc-client.js";
 import { sharedImplementationOf } from "./duc-receive.js";
 import {
   type ModuleRecord,
@@ -49,6 +49,7 @@ import {
   refusedForWhatTheStoreLacks,
 } from "./duc-submission.js";
 import { serializeDucImplementation } from "./duc-wire.js";
+import { eachConcurrently } from "./mirror.js";
 import { isOffered } from "./serve.js";
 
 /** The commons' request limit is 5 MiB; a batch is cut below it. */
@@ -114,6 +115,15 @@ export interface DucPushReport {
   readonly notOffered: number;
   /** Queued implementations the commons lists as held already: marked sent, not sent again. */
   readonly held: number;
+  /**
+   * How the push learned what the commons holds (#1667 12-24): its paged listing, its contracts
+   * one by one (`contracts` of them, for a commons without the listing), or not at all (`unread`:
+   * the listing failed, so everything was offered). Absent when nothing was queued.
+   */
+  readonly heldFrom?:
+    | { readonly path: "listing" }
+    | { readonly path: "contracts"; readonly contracts: number }
+    | { readonly path: "unread" };
   /** Batches the commons did not answer (a network or server error): left queued. */
   readonly failedBatches: number;
   /**
@@ -178,6 +188,45 @@ function nameDefinitionModules(
   }
 }
 
+/**
+ * What the commons holds of the contracts this push has queued, as `specHash|root`: from its paged
+ * listing, or, from a commons without one, contract by contract. The hosted commons answers the
+ * listing 404 (2026-12-24), so nothing was ever skipped: every night the starter pack sent again
+ * the graphs the commons held (726 of 949 of the 12-23 pack), at the commons' 2.4 s a graph, and
+ * left 312 unsent at its 20 minutes (#1667, the steward 12-24 17:40). Only the queued contracts the
+ * commons lists are walked, eight at a time (726 contracts in 23 s). What cannot be read is not
+ * skipped: it is sent, as before.
+ */
+async function commonsHoldings(
+  client: DucClient,
+  queuedSpecs: ReadonlySet<string>,
+  stop: () => boolean,
+): Promise<{ holds: Set<string>; from: NonNullable<DucPushReport["heldFrom"]> }> {
+  const holds = new Set<string>();
+  const listing = await peerCatalog(client).catch(() => null);
+  if (listing === null) return { holds, from: { path: "unread" } };
+  if (listing !== undefined) {
+    for (const i of listing) holds.add(`${i.specHash}|${i.root}`);
+    return { holds, from: { path: "listing" } };
+  }
+  const listed = await client.listSpecs().catch(() => [] as readonly string[]);
+  const walk = listed.filter((specHash) => queuedSpecs.has(specHash));
+  await eachConcurrently(
+    walk,
+    8,
+    async (specHash) => {
+      try {
+        for (const root of await client.listImplementations(specHash))
+          holds.add(`${specHash}|${root}`);
+      } catch {
+        // Not read: this contract's graphs are sent.
+      }
+    },
+    stop,
+  );
+  return { holds, from: { path: "contracts", contracts: walk.length } };
+}
+
 /** Send what the registry queued for the commons at `url`. */
 export async function pushDuc(
   registry: Registry,
@@ -235,11 +284,15 @@ export async function pushDuc(
   // What the commons holds already, when it lists its implementations (#1862): a nightly shave
   // stores every graph anew, and each one sent costs the commons its checks (about 0.2 s).
   const clientOptions = options.fetchImpl !== undefined ? { fetch: options.fetchImpl } : {};
-  const listing =
+  const holdings =
     queued.length > 0
-      ? await peerCatalog(createDucClient(url, clientOptions)).catch(() => undefined)
+      ? await commonsHoldings(
+          createDucClient(url, clientOptions),
+          new Set(queued.map((q) => q.specHash)),
+          () => options.deadline !== undefined && (options.now ?? Date.now)() >= options.deadline,
+        )
       : undefined;
-  const commonsHolds = new Set((listing ?? []).map((i) => `${i.specHash}|${i.root}`));
+  const commonsHolds = holdings?.holds ?? new Set<string>();
   let held = 0;
   for (const q of queued) {
     if (commonsHolds.has(`${q.specHash}|${q.graphRoot}`)) {
@@ -637,6 +690,7 @@ export async function pushDuc(
     modules: sentModules.size,
     notOffered,
     held,
+    ...(holdings !== undefined ? { heldFrom: holdings.from } : {}),
     failedBatches,
     ...(timeouts > 0 ? { timeouts } : {}),
     ...(notStarted > 0 ? { notStarted } : {}),

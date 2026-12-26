@@ -12,11 +12,15 @@
 //   node harness/run.mjs --build-registry            shave the corpus into .cache/registry.sqlite
 //   node harness/run.mjs --dry-run                   the plan, no sessions
 //   node harness/run.mjs [--model claude-haiku-5-5] [--seeds 3] [--arms plain,yakcc]
-//     [--tasks id,id] [--concurrency 4] [--max-dollars 8] [--out results/<name>.jsonl]
+//     [--tasks id,id] [--concurrency 1] [--max-dollars 8] [--out results/<name>.jsonl]
+// One session at a time by default (#2347, 12-25). With eight sessions at once (two arms of four), a
+// lookup ran out of its time budget on 32 of 61 none-task calls and answered "unread". One at a
+// time, all 60 answered none. Cost over plain was the same either way (1.27x against 1.26x). Each
+// row records the concurrency it ran at; raise it only for runs whose answers are not read.
 // Rows are appended as sessions finish, so a stopped run resumes where it left off.
 process.env.TZ = "UTC";
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
@@ -26,7 +30,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -36,6 +39,7 @@ import {
   claudeArgs,
   fetchedTarget,
   harness,
+  hookTarball,
   readStream,
   scoreSession,
   setupProject,
@@ -115,7 +119,7 @@ const seeds = Number(arg("seeds", "3"));
 const arms = arg("arms", "plain,yakcc").split(",");
 const only = arg("tasks", "") ? arg("tasks").split(",") : null;
 const tasks = allTasks.filter((t) => !only || only.includes(t.id));
-const concurrency = Number(arg("concurrency", "4"));
+const concurrency = Number(arg("concurrency", "1"));
 const maxDollars = Number(arg("max-dollars", "8"));
 const out = resolve(arg("out", join(bench, "results", `${model}.jsonl`)));
 
@@ -143,21 +147,25 @@ let spent = [...done.values()].reduce((s, r) => s + (r.dollars ?? 0), 0);
 const todo = plan.filter((p) => !done.has(`${p.task.id}|${p.seed}|${p.arm}`));
 console.log(`${todo.length} of ${plan.length} sessions to run; $${spent.toFixed(3)} spent so far`);
 
-// The embedding model's cache, the same directory for every arm. Bench projects are airgapped
-// (`init --airgapped`), so the model must be in the cache, and a server installed through npx (the
-// arms run as `init` ships them, #2540) looks in the npx cache's own node_modules, where nothing
-// put it: 4 arms of the #2346 paired run searched nothing (12-24). The build's copy is used.
-const modelCache =
-  process.env.YAKCC_MODEL_CACHE ||
-  join(
-    dirname(
-      createRequire(join(here, "..", "..", "..", "packages", "contracts", "package.json")).resolve(
-        "@xenova/transformers",
-      ),
-    ),
-    "..",
-    ".cache",
-  );
+// The packed build is installed into the npx cache once, here, before any session starts. When
+// several sessions start together on a new tarball, each `npx -y file:<tgz>` installs into the same
+// cache entry at once, and the entry can be left without files (held-out set 2's first default rows,
+// 12-25: `@modelcontextprotocol/sdk/dist/esm/server` missing, the MCP server failing in every later
+// session). One install first, and every session reads a complete entry.
+if (todo.some((p) => p.arm !== "plain")) {
+  const tgz = hookTarball();
+  if (tgz !== undefined)
+    execFileSync("npx", ["-y", `file:${tgz}`, "--version"], {
+      stdio: "ignore",
+      timeout: 600_000,
+    });
+}
+
+// The embedding model's cache: the one per-user cache every arm's server reads, `~/.yakcc/models`
+// (#2555), or YAKCC_MODEL_CACHE if set. Bench projects are airgapped (`init --airgapped`), so the
+// model must already be there (a `yakcc init` without --airgapped puts it there). Before #2555 a
+// server installed through npx looked in the npx cache's own node_modules and this harness pointed
+// it at the build's copy (4 arms of the #2346 paired run searched nothing, 12-24).
 
 async function session({ seed, task, arm }) {
   const dir = mkdtempSync(join(tmpdir(), `b18-${task.id}-${arm}-`));
@@ -170,7 +178,7 @@ async function session({ seed, task, arm }) {
       claudeArgs({ prompt: taskPrompt(task), model, mcpConfig, persist: true }),
       {
         cwd: dir,
-        env: { ...process.env, YAKCC_TELEMETRY_DIR: telemetry, YAKCC_MODEL_CACHE: modelCache },
+        env: { ...process.env, YAKCC_TELEMETRY_DIR: telemetry },
       },
     );
     const funnel = readFunnelEnvelopes(telemetry).envelopes;
@@ -189,6 +197,8 @@ async function session({ seed, task, arm }) {
       // The experiment arm a yakcc session ran under (#2129): YAKCC_ARM, inherited by the session.
       // The harness the session ran on (#2347): 2 lets it run its own code; 1 is every row before.
       harness: harness(),
+      // Sessions running at once (#2347): above 1, a lookup can run out of its budget (unread).
+      concurrency,
       ...(arm === "yakcc"
         ? {
             yakccArm: process.env.YAKCC_ARM || null,

@@ -260,5 +260,13 @@ spend and stops at the cap. Rows are written as they finish, so a stopped run re
 - **One language, one corpus, single calls.** JavaScript only, 20 packages, no agent loop
   with tests or retries. A scratch arm with self-testing and retries would cost more per
   correct solution, and would need its own arm.
+- **Two validators read the clock.** The Czech and Bulgarian tasks' passing fetches take
+  validator's `isTaxID.js#csCzCheck` and `#bgBgCheck`, and both reach `isDate`, which resolves a
+  two-digit year against `new Date().getFullYear()`. Their answers depend on today's date, not
+  on the input alone, so a session's pass on those tasks can change as the years go by. Since
+  the machine check (#2346, 12-24) every lookup that offers them says so ("its code reads the
+  clock, local time"). For them it is a caveat, not a refusal: their outputs on the tasks'
+  examples are the same under every time zone and locale the check tries, and the replay of 873
+  B16 lookups lost no reuse to it (594 → 593, that one change being timing).
 - **Noise.** Five seeds per cell. Pass@1 per task is coarse. The conclusions rest on
   task-level means and their intervals, not on single tasks.

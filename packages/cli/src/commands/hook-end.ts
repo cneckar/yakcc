@@ -128,8 +128,14 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
     const recorder =
       options?.funnel ?? funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
     for (const k of kept) recorder.record("kept", { ...k });
+    // The fetches the session kept and the ones it removed (#2634 item 10): the spend report counts
+    // reuse from this event, so a module fetched and then removed is not counted as reused.
+    const removedCount = kept.filter((k) => k.verdict === "gone").length;
     recorder.record("session.end", {
       ...(read?.counts ?? {}),
+      ...(kept.length > 0
+        ? { fetchedKept: kept.length - removedCount, fetchedRemoved: removedCount }
+        : {}),
       ...(spend ?? {}),
       ...(record?.partial ? { partial: true } : {}),
     });

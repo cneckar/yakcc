@@ -16,6 +16,10 @@
 //                the pack; the ten worst listed
 //
 // Usage: node bench/starter-pack/readable.mjs --project <dir> [--pkgs <dir>] [--out readable.json]
+//          [--fetched <fetch-is-emit result.json>]
+//   --fetched  fetch-is-emit.mjs's result.json from the same build: every root must be the same
+//              fetched and emitted, and readable.json's `text` then says the measured text is the
+//              fetched one (otherwise `emit only`)
 //   --project  a project whose registry holds the pack (`yakcc init`, or build-seed.mjs's work
 //              project before it is copied out)
 //   --pkgs     the packages' extracted tarballs, `<pkgs>/<name with / as __>@<version>/<top>`, as
@@ -44,11 +48,26 @@ export const BARS = {
   parenLiterals: 0,
   regexpCalls: 0,
   elseIf: 0,
+  invisibleChars: 0, // characters one cannot see written raw in a string (#2348, 17:29 item 1)
+  unreadBindings: 0, // top-level bindings nothing reads (#2348, 17:29 item 2)
+  globalNames: 0, // top-level bindings named as a standard global (`URL`), same item
+  onceLets: 0, // top-level `let X = E` nothing assigns again (#2348, 17:29 item 6)
+  parenOperands: 0, // `(x)`, `(f(x))`, `(new X(a))`, `(typeof x)` where none is needed (item 8)
+  quotedKeys: 0, // `{ "name": v }` where the key is an identifier (item 8)
+  doubleNegations: 0, // `!!x`, `!(!x)`: the steward's third read, `if (!!Number.isFinite(value))` (#2348 12-25 23:40)
   wrappers: 0, // files with a module-replay wrapper
   issueNumbers: 0,
   requiresInPure: 0, // `require(` calls in the files of pure roots
   sizeMedian: 1.5,
 };
+
+/** The language's and the host's global names (`URL`, `Map`, `Buffer`), as Node has them. */
+const STANDARD_GLOBALS = new Set(
+  Object.getOwnPropertyNames(globalThis).filter((n) => /^[A-Za-z_$][\w$]*$/.test(n)),
+);
+
+/** What a reader cannot see: as the emitter's `visibleText` escapes it. */
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}|\p{Cs}/gu;
 
 /** Code lines: not blank and not only a comment. */
 export function codeLines(text) {
@@ -110,6 +129,13 @@ export function measure(ts, text, name, signature) {
     parenLiterals: 0,
     regexpCalls: 0,
     elseIf: 0,
+    invisibleChars: 0,
+    unreadBindings: 0,
+    globalNames: 0,
+    onceLets: 0,
+    parenOperands: 0,
+    quotedKeys: 0,
+    doubleNegations: 0,
     wrapper: false,
     issueNumbers: 0,
     requires: 0,
@@ -127,6 +153,18 @@ export function measure(ts, text, name, signature) {
     e.kind === ts.SyntaxKind.NullKeyword;
   let exported;
   const visit = (node) => {
+    if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      const raw = node.getText(sf);
+      m.invisibleChars += (raw.match(INVISIBLE) ?? []).filter(
+        (c) => c !== "\n" && c !== "\t",
+      ).length;
+    }
     if (ts.isParameter(node)) {
       m.params++;
       if (node.name.getText(sf).startsWith("$")) m.dollarParams++;
@@ -139,6 +177,23 @@ export function measure(ts, text, name, signature) {
     } else if (ts.isParenthesizedExpression(node)) {
       const e = node.expression;
       if (isLiteral(e)) m.parenLiterals++;
+      // A name, a call, a `new` with its arguments or a `typeof`: bare wherever it is written,
+      // but the callee of a `new`, the left of `**`, or a call's optional chain.
+      const p = node.parent;
+      const newCallee = ts.isNewExpression(p) && p.expression === node;
+      const powLeft =
+        ts.isBinaryExpression(p) &&
+        p.left === node &&
+        p.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken;
+      const typeofOperand = ts.isTypeOfExpression(e) && ts.isBinaryExpression(p) && !powLeft;
+      if (
+        !newCallee &&
+        (ts.isIdentifier(e) ||
+          typeofOperand ||
+          (ts.isCallExpression(e) && !ts.isOptionalChain(e)) ||
+          (ts.isNewExpression(e) && e.arguments !== undefined))
+      )
+        m.parenOperands++;
       if (
         ts.isBinaryExpression(e) &&
         e.operatorToken.kind === ts.SyntaxKind.CommaToken &&
@@ -169,6 +224,18 @@ export function measure(ts, text, name, signature) {
       node.expression.text === "require"
     )
       m.requires++;
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) {
+      let e = node.operand;
+      while (ts.isParenthesizedExpression(e)) e = e.expression;
+      if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken)
+        m.doubleNegations++;
+    }
+    if (
+      ts.isPropertyAssignment(node) &&
+      ts.isStringLiteral(node.name) &&
+      /^[A-Za-z_$][\w$]*$/.test(node.name.text)
+    )
+      m.quotedKeys++;
     if (ts.isFunctionDeclaration(node) && node.name?.text === name && exported === undefined)
       exported = node;
     // Or a const of a function (`const pad = (s: string, n: number): string => ..`), which the
@@ -187,6 +254,67 @@ export function measure(ts, text, name, signature) {
     ts.forEachChild(node, visit);
   };
   visit(sf);
+  // Top-level bindings: each read somewhere (an identifier of its name that is neither the
+  // declaration, the target of a plain assignment, nor a member or key name), and none named as a
+  // standard global.
+  const top = sf.statements.flatMap((st) =>
+    ts.isVariableStatement(st)
+      ? st.declarationList.declarations.flatMap((d) => (ts.isIdentifier(d.name) ? [d.name] : []))
+      : (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name !== undefined
+        ? [st.name]
+        : [],
+  );
+  const reads = new Map();
+  const count = (node) => {
+    if (ts.isIdentifier(node)) {
+      const p = node.parent;
+      const named =
+        (ts.isPropertyAccessExpression(p) && p.name === node) ||
+        (ts.isPropertyAssignment(p) && p.name === node) ||
+        (ts.isVariableDeclaration(p) && p.name === node) ||
+        ((ts.isFunctionDeclaration(p) || ts.isClassDeclaration(p)) && p.name === node) ||
+        (ts.isBinaryExpression(p) &&
+          p.left === node &&
+          p.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          ts.isExpressionStatement(p.parent));
+      if (!named) reads.set(node.text, (reads.get(node.text) ?? 0) + 1);
+    }
+    ts.forEachChild(node, count);
+  };
+  count(sf);
+  for (const id of top) {
+    if (id.text !== name && (reads.get(id.text) ?? 0) === 0) m.unreadBindings++;
+    if (STANDARD_GLOBALS.has(id.text)) m.globalNames++;
+  }
+  // A top-level `let` given its value where it is declared that nothing assigns again.
+  const assigned = new Set();
+  const assigns = (node) => {
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      ts.isIdentifier(node.left)
+    )
+      assigned.add(node.left.text);
+    if (
+      (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+      (node.operator === ts.SyntaxKind.PlusPlusToken ||
+        node.operator === ts.SyntaxKind.MinusMinusToken) &&
+      ts.isIdentifier(node.operand)
+    )
+      assigned.add(node.operand.text);
+    ts.forEachChild(node, assigns);
+  };
+  assigns(sf);
+  for (const st of sf.statements)
+    if (
+      ts.isVariableStatement(st) &&
+      (st.declarationList.flags & ts.NodeFlags.Let) !== 0 &&
+      st.declarationList.declarations.every(
+        (d) => ts.isIdentifier(d.name) && d.initializer !== undefined && !assigned.has(d.name.text),
+      )
+    )
+      m.onceLets += st.declarationList.declarations.length;
   // Issue numbers in comments, outside the provenance header (the file's first comment block).
   const body = text.replace(/^(?:\/\/[^\n]*\n)+/, "");
   for (const c of body.match(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g) ?? [])
@@ -312,6 +440,13 @@ export function summarize(rows) {
     parenLiterals: sum("parenLiterals"),
     regexpCalls: sum("regexpCalls"),
     elseIf: sum("elseIf"),
+    invisibleChars: sum("invisibleChars"),
+    unreadBindings: sum("unreadBindings"),
+    globalNames: sum("globalNames"),
+    onceLets: sum("onceLets"),
+    parenOperands: sum("parenOperands"),
+    quotedKeys: sum("quotedKeys"),
+    doubleNegations: sum("doubleNegations"),
     wrappers: rows.filter((r) => r.wrapper).length,
     issueNumbers: sum("issueNumbers"),
     requires: sum("requires"),
@@ -339,7 +474,14 @@ export function summarize(rows) {
       t.zeroAsAny <= BARS.zeroAsAny &&
       t.parenLiterals <= BARS.parenLiterals &&
       t.regexpCalls <= BARS.regexpCalls &&
-      t.elseIf <= BARS.elseIf,
+      t.elseIf <= BARS.elseIf &&
+      t.invisibleChars <= BARS.invisibleChars &&
+      t.unreadBindings <= BARS.unreadBindings &&
+      t.globalNames <= BARS.globalNames &&
+      t.onceLets <= BARS.onceLets &&
+      t.parenOperands <= BARS.parenOperands &&
+      t.quotedKeys <= BARS.quotedKeys &&
+      t.doubleNegations <= BARS.doubleNegations,
     scaffolding:
       t.wrappers <= BARS.wrappers &&
       t.issueNumbers <= BARS.issueNumbers &&
@@ -356,6 +498,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       pkgs: { type: "string" },
       out: { type: "string" },
       admitted: { type: "string" },
+      fetched: { type: "string" },
     },
   });
   if (values.project === undefined) throw new Error("--project <dir> is required");
@@ -388,7 +531,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const slash = id.indexOf("/", at);
     const dir = join(resolve(values.pkgs), id.slice(0, slash).replace("/", "__"));
     if (!existsSync(dir)) return undefined;
-    const top = readdirSync(dir).filter((f) => f !== "package.tgz" && f !== "x");
+    const top = readdirSync(dir).filter(
+      (f) => f !== "package.tgz" && f !== "x" && f !== "node_modules",
+    );
     const path = join(dir, top.length === 1 ? top[0] : "package", id.slice(slash + 1));
     return existsSync(path) ? path : undefined;
   };
@@ -431,6 +576,20 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   summary.emitFailed = rows
     .filter((r) => r.error !== undefined)
     .map((r) => `${r.root}: ${r.error}`);
-  writeFileSync(out, `${JSON.stringify({ bars: BARS, summary, rows }, null, 1)}\n`);
+  // What text was measured (the steward, #2348 12-25 23:40): with --fetched, fetch-is-emit.mjs's
+  // result.json from the same build, which must find every root the same fetched and emitted.
+  let text = "emit only";
+  if (values.fetched !== undefined) {
+    const fie = JSON.parse(readFileSync(values.fetched, "utf8")).roots;
+    const same = fie.filter((r) => r.same).length;
+    if (same !== fie.length || fie.length !== rows.length) {
+      console.error(
+        `--fetched: ${same} of ${fie.length} roots the same, for ${rows.length} measured`,
+      );
+      process.exit(1);
+    }
+    text = `fetched: what yakcc_get_module writes, the same as emit for ${same} of ${fie.length} roots (fetch-is-emit.mjs, same build)`;
+  }
+  writeFileSync(out, `${JSON.stringify({ text, bars: BARS, summary, rows }, null, 1)}\n`);
   console.log(JSON.stringify(summary, null, 1));
 }

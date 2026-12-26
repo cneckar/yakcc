@@ -47,6 +47,12 @@ const isHeavy = (f) => HEAVY.some((r) => r.test(f));
  * Each was missed by every PR that changed its files and failed the nightly instead.
  */
 export const WATCHES = [
+  // The machine-dependence check's fixture (#2346, steward 12-24 19:40): a lookup never answers
+  // "reuse" for a module whose output depends on the machine's time zone or locale.
+  {
+    files: /^packages\/mcp-registry\/src\/(behavior|tools\/(modules|lookup))\.ts$/,
+    tests: ["packages/mcp-registry/src/tools/machine-dependence.test.ts"],
+  },
   // The committed inventory of the native runtime is regenerated from runtime/* (#1924).
   { files: /^packages\/duc\/runtime\//, tests: ["packages/duc/src/runtime-inventory.test.ts"] },
   // The committed table of the math atoms' roots is keyed by the lifter and graph format versions
@@ -148,6 +154,24 @@ export const WATCHES = [
   {
     files: /^bench\/starter-pack\/(surface(\.test)?\.mjs|fixtures\/surface\/)/,
     tests: ["bench/starter-pack/surface.test.mjs"],
+  },
+  // Its catalog names: a build's root named by the source file the shave cataloged (#2348, 12-24).
+  {
+    files: /^bench\/starter-pack\/catalog-names(\.test)?\.mjs$/,
+    tests: ["bench/starter-pack/catalog-names.test.mjs"],
+  },
+  // The embedding loader and where it keeps the model (`YAKCC_MODEL_CACHE`, transformers.js'
+  // `cacheDir`, the copy on our release): the tests that load the model itself, offline, from the
+  // cache it is kept in (#1667, steward 12-25 04:10: #2555 moved the cache and turned the nightly
+  // red in mcp-registry's offline proof; no pull request ran it). About 20 s together.
+  {
+    files: /^packages\/contracts\/src\/(embeddings|embedding-model-copy)\.ts$/,
+    tests: [
+      "packages/mcp-registry/src/tools/resolve.retrieval-quality.test.ts",
+      "packages/discovery-search/src/embedder.parity.test.ts",
+      "packages/cli/src/commands/bootstrap.bge-roundtrip.test.ts",
+      "packages/cli/src/commands/bootstrap.verify-memory.test.ts",
+    ],
   },
   // This selection itself (#2131).
   { files: /^scripts\/pr-tests(\.test)?\.mjs$/, tests: ["scripts/pr-tests.test.mjs"] },

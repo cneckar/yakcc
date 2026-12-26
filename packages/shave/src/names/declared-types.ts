@@ -36,7 +36,7 @@
  *   types are meaning (byMeaning infers from them), so a structure can change a graph where a name
  *   could not: a field read of a declared number is then a number.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { Project, ts } from "ts-morph";
 import type { RootName } from "./root-names.js";
@@ -586,10 +586,267 @@ function exportedSignatures(
   return out;
 }
 
+/** A declared entry file's re-export of a binding of another file: the entry's declaration, the name. */
+interface Reexport {
+  readonly dts: string;
+  readonly key: string;
+}
+
+/** The most files of one package read for re-exports: a bound on a package with many files. */
+const MAX_ENTRY_FILES = 400;
+
+const reexportCache = new Map<string, Map<string, Map<string, Reexport[]>>>();
+
+/**
+ * The re-exports of the package's declared JavaScript files, by the file and the name they
+ * re-export (#1667, cause B2): a bundler puts a function in a chunk (`dist/canonical-CV9twNO3.cjs`)
+ * and the declared entry re-exports it (`exports.stripPlusTag = require_canonical.stripPlusTag`, or
+ * `import { s as stripPlusTag } from "./canonical-BoXz_-FP.js"` then `export { stripPlusTag }`),
+ * so the entry's declaration declares the chunk's function. Only a binding read by name from a
+ * file the entry requires or imports is taken; nothing is inferred from what a value computes.
+ */
+function reexportsOf(pkgRoot: string): Map<string, Map<string, Reexport[]>> {
+  const cached = reexportCache.get(pkgRoot);
+  if (cached !== undefined) return cached;
+  const out = new Map<string, Map<string, Reexport[]>>();
+  const add = (file: string, name: string, r: Reexport) => {
+    const byName = out.get(file) ?? new Map<string, Reexport[]>();
+    out.set(file, byName);
+    byName.set(name, [...(byName.get(name) ?? []), r]);
+  };
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    let entries: import("node:fs").Dirent[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (files.length >= MAX_ENTRY_FILES) return;
+      if (e.isDirectory()) {
+        if (e.name !== "node_modules" && !e.name.startsWith(".")) walk(join(dir, e.name));
+      } else if (/\.(c|m)?js$/.test(e.name)) files.push(join(dir, e.name));
+    }
+  };
+  walk(pkgRoot);
+  for (const entry of files) {
+    const rel = entry.slice(pkgRoot.length + 1);
+    const dts = besideDeclaration(entry) ?? pairedDeclaration(pkgRoot, entry);
+    if (dts === undefined && declarationOf(pkgRoot, rel) === undefined) continue;
+    const declared = dts ?? (declarationOf(pkgRoot, rel) as string);
+    let sf: ts.SourceFile;
+    try {
+      sf = ts.createSourceFile(entry, readFileSync(entry, "utf8"), ts.ScriptTarget.Latest, true);
+    } catch {
+      continue;
+    }
+    const target = (spec: string): string | undefined => {
+      if (!spec.startsWith(".")) return undefined;
+      const abs = resolve(dirname(entry), spec);
+      return existsSync(abs) ? abs : undefined;
+    };
+    // A required file's binding (CJS `const X = require("./f")`) or an imported name (`import { n
+    // as a } from "./f"`), by the entry's local name.
+    const required = new Map<string, string>();
+    const imported = new Map<string, { file: string; name: string }>();
+    for (const st of sf.statements) {
+      if (ts.isVariableStatement(st))
+        for (const d of st.declarationList.declarations) {
+          const init = d.initializer;
+          if (
+            ts.isIdentifier(d.name) &&
+            init !== undefined &&
+            ts.isCallExpression(init) &&
+            ts.isIdentifier(init.expression) &&
+            init.expression.text === "require" &&
+            init.arguments.length === 1 &&
+            ts.isStringLiteral(init.arguments[0] as ts.Expression)
+          ) {
+            const file = target((init.arguments[0] as ts.StringLiteral).text);
+            if (file !== undefined) required.set(d.name.text, file);
+          }
+        }
+      else if (
+        ts.isImportDeclaration(st) &&
+        ts.isStringLiteral(st.moduleSpecifier) &&
+        st.importClause?.namedBindings !== undefined &&
+        ts.isNamedImports(st.importClause.namedBindings)
+      ) {
+        const file = target(st.moduleSpecifier.text);
+        if (file !== undefined)
+          for (const el of st.importClause.namedBindings.elements)
+            imported.set(el.name.text, { file, name: (el.propertyName ?? el.name).text });
+      }
+    }
+    for (const st of sf.statements) {
+      // `exports.K = X.N` / `module.exports.K = X.N`
+      if (
+        ts.isExpressionStatement(st) &&
+        ts.isBinaryExpression(st.expression) &&
+        st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isPropertyAccessExpression(st.expression.left) &&
+        /^(?:module\.)?exports$/.test(st.expression.left.expression.getText(sf)) &&
+        ts.isPropertyAccessExpression(st.expression.right) &&
+        ts.isIdentifier(st.expression.right.expression)
+      ) {
+        const file = required.get(st.expression.right.expression.text);
+        if (file !== undefined)
+          add(file, st.expression.right.name.text, {
+            dts: declared,
+            key: st.expression.left.name.text,
+          });
+      } else if (
+        ts.isExportDeclaration(st) &&
+        st.exportClause !== undefined &&
+        ts.isNamedExports(st.exportClause)
+      ) {
+        const from =
+          st.moduleSpecifier !== undefined && ts.isStringLiteral(st.moduleSpecifier)
+            ? target(st.moduleSpecifier.text)
+            : undefined;
+        for (const el of st.exportClause.elements) {
+          const local = (el.propertyName ?? el.name).text;
+          // `export { n as K } from "./f"`, or `export { a as K }` of a name imported from a file.
+          const source =
+            from !== undefined
+              ? { file: from, name: local }
+              : st.moduleSpecifier === undefined
+                ? imported.get(local)
+                : undefined;
+          if (source !== undefined)
+            add(source.file, source.name, { dts: declared, key: el.name.text });
+        }
+      }
+    }
+  }
+  reexportCache.set(pkgRoot, out);
+  return out;
+}
+
+/** The plain local binding `e` names: an identifier, through parentheses. */
+function boundIdentifier(e: ts.Expression): string | undefined {
+  let x = e;
+  while (ts.isParenthesizedExpression(x)) x = x.expression;
+  return ts.isIdentifier(x) ? x.text : undefined;
+}
+
+const bindingCache = new Map<string, Map<string, string>>();
+
+/**
+ * Each name a file exports, to the local binding it exports under that name, where the file says
+ * so plainly: `exports.K = X`, a bundler's `Object.defineProperty(exports, "K", { get: function() {
+ * return X; } })` (or `get: () => X`), `export { X as K }`, `export function K`. A name exported
+ * any other way, or twice, is left out.
+ */
+function exportBindings(file: string): Map<string, string> {
+  const cached = bindingCache.get(file);
+  if (cached !== undefined) return cached;
+  const out = new Map<string, string>();
+  const twice = new Set<string>();
+  const put = (k: string, local: string | undefined) => {
+    if (local === undefined || twice.has(k)) return;
+    if (out.has(k) && out.get(k) !== local) {
+      out.delete(k);
+      twice.add(k);
+    } else out.set(k, local);
+  };
+  let sf: ts.SourceFile | undefined;
+  try {
+    sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+  } catch {
+    sf = undefined;
+  }
+  const getterValue = (g: ts.ObjectLiteralElementLike): string | undefined => {
+    const fn =
+      ts.isPropertyAssignment(g) && g.name.getText() === "get"
+        ? g.initializer
+        : ts.isMethodDeclaration(g) && g.name.getText() === "get"
+          ? g
+          : undefined;
+    if (fn === undefined) return undefined;
+    if (ts.isArrowFunction(fn) && !ts.isBlock(fn.body)) return boundIdentifier(fn.body);
+    const body =
+      ts.isFunctionExpression(fn) || ts.isArrowFunction(fn) || ts.isMethodDeclaration(fn)
+        ? fn.body
+        : undefined;
+    if (body === undefined || !ts.isBlock(body) || body.statements.length !== 1) return undefined;
+    const only = body.statements[0] as ts.Statement;
+    return ts.isReturnStatement(only) && only.expression !== undefined
+      ? boundIdentifier(only.expression)
+      : undefined;
+  };
+  for (const st of sf?.statements ?? []) {
+    if (ts.isExpressionStatement(st)) {
+      const e = st.expression;
+      if (
+        ts.isBinaryExpression(e) &&
+        e.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isPropertyAccessExpression(e.left) &&
+        /^(?:module\.)?exports$/.test(e.left.expression.getText())
+      )
+        put(e.left.name.text, boundIdentifier(e.right));
+      else if (
+        ts.isCallExpression(e) &&
+        e.expression.getText() === "Object.defineProperty" &&
+        e.arguments.length === 3 &&
+        /^(?:module\.)?exports$/.test((e.arguments[0] as ts.Expression).getText()) &&
+        ts.isStringLiteral(e.arguments[1] as ts.Expression) &&
+        ts.isObjectLiteralExpression(e.arguments[2] as ts.Expression)
+      ) {
+        const props = (e.arguments[2] as ts.ObjectLiteralExpression).properties;
+        const values = props.map(getterValue).filter((v): v is string => v !== undefined);
+        put((e.arguments[1] as ts.StringLiteral).text, values.length === 1 ? values[0] : undefined);
+      }
+    } else if (
+      ts.isExportDeclaration(st) &&
+      st.moduleSpecifier === undefined &&
+      st.exportClause !== undefined &&
+      ts.isNamedExports(st.exportClause)
+    ) {
+      for (const el of st.exportClause.elements)
+        put(el.name.text, (el.propertyName ?? el.name).text);
+    } else if (
+      ts.isFunctionDeclaration(st) &&
+      st.name !== undefined &&
+      st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) &&
+      !st.modifiers.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)
+    )
+      put(st.name.text, st.name.text);
+  }
+  bindingCache.set(file, out);
+  return out;
+}
+
+/**
+ * The declarations that declare a root, with the names each declares it by: its own file's, else
+ * those of the declared entries that re-export what its file exports it as (reexportsOf,
+ * exportBindings). A bundler's chunk exports through getters the root catalog does not read as
+ * exports, so there the binding the chunk's export returns is the root.
+ */
+function declarationsOfRoot(pkgRoot: string, n: RootName): { dts: string; keys: string[] }[] {
+  const keys = [n.name, ...(n.exportedAs ?? [])].flatMap((k) =>
+    k === "default" || k === "=" ? ["default", "="] : [k],
+  );
+  const dts = declarationOf(pkgRoot, n.file);
+  if (dts !== undefined) return n.exported ? [{ dts, keys: [...new Set(keys)] }] : [];
+  const file = resolve(pkgRoot, n.file);
+  const byName = reexportsOf(pkgRoot).get(file);
+  if (byName === undefined) return [];
+  const bindings = exportBindings(file);
+  const out = new Map<string, Set<string>>();
+  for (const [exportName, rs] of byName) {
+    if (bindings.get(exportName) !== n.name) continue;
+    for (const r of rs) out.set(r.dts, (out.get(r.dts) ?? new Set()).add(r.key));
+  }
+  return [...out].map(([d, ks]) => ({ dts: d, keys: [...ks] }));
+}
+
 /**
  * Each exported root of a package's JavaScript files with a declared signature, by id. A root's
  * names are its own and those its module exports it under; `default` and `=` are the module's own
- * export, matched with either.
+ * export, matched with either. A root defined in a file no declaration pairs with is declared by an
+ * entry that re-exports it (reexportsOf).
  */
 export function declaredSignatures(
   pkgRoot: string,
@@ -598,24 +855,23 @@ export function declaredSignatures(
   const out = new Map<string, DeclaredSignature>();
   const byDts = new Map<string, Map<string, DeclaredSignature | null>>();
   for (const n of names) {
-    if (!n.exported || !/\.(c|m)?js$/.test(n.file)) continue;
-    const dts = declarationOf(pkgRoot, n.file);
-    if (dts === undefined) continue;
-    let sigs = byDts.get(dts);
-    if (sigs === undefined) {
-      try {
-        sigs = exportedSignatures(dts);
-      } catch {
-        sigs = new Map();
+    if (!/\.(c|m)?js$/.test(n.file)) continue;
+    const found: DeclaredSignature[] = [];
+    for (const { dts, keys } of declarationsOfRoot(pkgRoot, n)) {
+      let sigs = byDts.get(dts);
+      if (sigs === undefined) {
+        try {
+          sigs = exportedSignatures(dts);
+        } catch {
+          sigs = new Map();
+        }
+        byDts.set(dts, sigs);
       }
-      byDts.set(dts, sigs);
+      for (const k of keys) {
+        const s = sigs.get(k);
+        if (s !== undefined && s !== null) found.push(s);
+      }
     }
-    const keys = [n.name, ...(n.exportedAs ?? [])].flatMap((k) =>
-      k === "default" || k === "=" ? ["default", "="] : [k],
-    );
-    const found = [...new Set(keys)]
-      .map((k) => sigs.get(k))
-      .filter((s): s is DeclaredSignature => s !== undefined && s !== null);
     // The names must agree: one signature, however many names reach it.
     const texts = new Set(found.map((s) => JSON.stringify(s)));
     if (texts.size === 1) out.set(n.id, found[0] as DeclaredSignature);

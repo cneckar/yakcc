@@ -30,8 +30,21 @@ export type DucType =
   | { readonly k: "null" }
   | { readonly k: "undefined" }
   | { readonly k: "void" }
-  | { readonly k: "array"; readonly of: DucType | undefined }
-  | { readonly k: "tuple"; readonly items: readonly DucType[] }
+  | {
+      readonly k: "array";
+      readonly of: DucType | undefined;
+      /**
+       * Each element, for an array literal the function only returns (no spread; nothing it is
+       * passed to or called on can change its length). Only the result check reads it (#2306).
+       */
+      readonly items?: readonly DucType[];
+    }
+  | {
+      readonly k: "tuple";
+      readonly items: readonly DucType[];
+      /** How many leading elements are required, when some are optional (`[string, string?]`). */
+      readonly min?: number;
+    }
   | { readonly k: "object"; readonly fields: Readonly<Record<string, DucType>> }
   | {
       readonly k: "fn";
@@ -105,11 +118,13 @@ function fromTypeNode(node: ts.TypeNode): DucType {
     return UNKNOWN;
   }
   if (ts.isArrayTypeNode(node)) return { k: "array", of: fromTypeNode(node.elementType) };
-  if (ts.isTupleTypeNode(node))
-    return {
-      k: "tuple",
-      items: node.elements.map((e) => fromTypeNode(ts.isNamedTupleMember(e) ? e.type : e)),
-    };
+  if (ts.isTupleTypeNode(node)) {
+    const items = node.elements.map((e) => fromTypeNode(ts.isNamedTupleMember(e) ? e.type : e));
+    const optional = (e: ts.TypeNode): boolean =>
+      ts.isOptionalTypeNode(e) || (ts.isNamedTupleMember(e) && e.questionToken !== undefined);
+    const min = node.elements.findIndex(optional);
+    return min === -1 ? { k: "tuple", items } : { k: "tuple", items, min };
+  }
   if (ts.isUnionTypeNode(node)) return union(node.types.map(fromTypeNode));
   if (ts.isTypeLiteralNode(node)) {
     const fields: Record<string, DucType> = {};
@@ -282,10 +297,16 @@ export function union(types: readonly DucType[]): DucType {
     if (t.k === "array") {
       const at = out.findIndex((o) => o.k === "array");
       if (at !== -1) {
-        const prev = out[at] as { k: "array"; of: DucType | undefined };
+        const prev = out[at] as { k: "array"; of: DucType | undefined; items?: readonly DucType[] };
         const of =
           prev.of === undefined ? t.of : t.of === undefined ? prev.of : union([prev.of, t.of]);
-        out[at] = { k: "array", of };
+        // Literals of one length keep their elements, each the union of theirs; of two lengths,
+        // only the element type.
+        const items =
+          prev.items !== undefined && t.items !== undefined && prev.items.length === t.items.length
+            ? prev.items.map((x, i) => union([x, t.items?.[i] ?? UNKNOWN]))
+            : undefined;
+        out[at] = items === undefined ? { k: "array", of } : { k: "array", of, items };
         continue;
       }
     }
@@ -406,19 +427,208 @@ export function inferTypes(input: DucGraph, sig: Signature): TypeReport {
   const mismatches: string[] = [];
   const declared = sig.output;
   if (declared !== undefined) {
-    const got = seeElements(results[0] ?? UNDEFINED);
+    const got = readsAWrittenCell(input) ? UNKNOWN : seeElements(results[0] ?? UNDEFINED);
     // A function that never returns (no result on any path, and a throw that no branch or loop
     // guards: C's `exit(code);` at the end of a function declared to return a value) has no
     // result to hold against its contract. One that falls off its end does: undefined.
     const never =
       results.length === 0 &&
       input.nodes.some((n) => n.kind === "op" && n.label === "throw" && n.region === undefined);
-    if (!never && !assignable(got, declared))
+    if (!never && !assignable(got, declared) && !narrowedFits(g, types, declared))
       mismatches.push(
         `the result is ${typeToText(got)}, and the contract says ${typeToText(declared)}`,
       );
   }
   return { types, results, ambiguities, mismatches };
+}
+
+/**
+ * Whether the result fits the contract once each branch above it is read with the `typeof` tests
+ * that choose it (#2306: bytes' `parse` returns `val` only where `typeof val === 'number'`). From
+ * the result down through the selections, each arm keeps what its conditions say of a value's
+ * `typeof` (through `&&`, `||` and `!`), and a value with such a fact keeps only the members of
+ * its type that can have it. Every arm is kept, so this only ever accepts: a member is dropped
+ * only where its `typeof` is certain and the branch rules it out. Past a budget it accepts nothing.
+ */
+function narrowedFits(
+  g: DucGraph,
+  types: ReadonlyMap<ValueId, DucType>,
+  declared: DucType,
+): boolean {
+  const result = g.obs[0];
+  if (result === undefined) return false;
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  interface Fact {
+    readonly v: ValueId;
+    readonly tag: string;
+    readonly is: boolean;
+  }
+  let budget = 4096;
+  const test = (c: ValueId): { v: ValueId; tag: string; eq: boolean } | undefined => {
+    const n = producer.get(c);
+    const op = n?.kind === "op" ? (n.label ?? "") : "";
+    if (!["===", "==", "!==", "!="].includes(op) || n?.inputs.length !== 2) return undefined;
+    const [x, y] = n.inputs as [ValueId, ValueId];
+    for (const [t, l] of [
+      [x, y],
+      [y, x],
+    ] as const) {
+      const of = producer.get(t);
+      const lit = producer.get(l);
+      const label = lit?.kind === "literal-source" ? (lit.label ?? "") : "";
+      if (of?.kind === "op" && of.label === "TypeOfExpression" && /^"[a-z]+"$/.test(label))
+        return { v: of.inputs[0] as ValueId, tag: label.slice(1, -1), eq: op.startsWith("=") };
+    }
+    return undefined;
+  };
+  const facts = (c: ValueId, holds: boolean, out: Fact[]): void => {
+    if (--budget < 0) return;
+    const t = test(c);
+    if (t !== undefined) {
+      out.push({ v: t.v, tag: t.tag, is: t.eq === holds });
+      return;
+    }
+    const n = producer.get(c);
+    if (n?.kind === "op" && n.label === "!" && n.inputs.length === 1)
+      facts(n.inputs[0] as ValueId, !holds, out);
+    else if (n?.kind === "op" && n.inputs.length === 2 && n.label === (holds ? "&&" : "||")) {
+      // The lift writes `a && b` and `a || b` of pure operands as one operation.
+      facts(n.inputs[0] as ValueId, holds, out);
+      facts(n.inputs[1] as ValueId, holds, out);
+    } else if (n?.kind === "sel" && n.label === undefined && n.inputs.length === 3) {
+      const [a, b, e] = n.inputs as [ValueId, ValueId, ValueId];
+      if (e === a && holds) {
+        facts(a, true, out); // `a && b` holds: both do
+        facts(b, true, out);
+      } else if (b === a && !holds) {
+        facts(a, false, out); // `a || b` fails: both do
+        facts(e, false, out);
+      }
+    }
+  };
+  const arms = (v: ValueId, known: readonly Fact[], out: DucType[]): void => {
+    if (--budget < 0) return;
+    const n = producer.get(v);
+    if (n?.kind === "sel" && n.label === undefined && n.inputs.length === 3) {
+      const [c, a, b] = n.inputs as [ValueId, ValueId, ValueId];
+      const yes = [...known];
+      facts(c, true, yes);
+      const no = [...known];
+      facts(c, false, no);
+      arms(a, yes, out);
+      arms(b, no, out);
+      return;
+    }
+    const t = types.get(v) ?? UNKNOWN;
+    const mine = known.filter((f) => f.v === v);
+    const members = t.k === "union" ? t.of : [t];
+    const kept = members.filter((m) => {
+      const tag = typeofTag(m);
+      return tag === undefined || mine.every((f) => (tag === f.tag) === f.is);
+    });
+    if (kept.length > 0) out.push(kept.length === members.length ? t : union(kept));
+  };
+  const out: DucType[] = [];
+  arms(result, [], out);
+  if (budget < 0) return false;
+  return assignable(seeElements(out.length === 0 ? UNDEFINED : union(out)), declared);
+}
+
+/** What `typeof` gives for every value of a type, where that is certain. */
+function typeofTag(t: DucType): string | undefined {
+  switch (t.k) {
+    case "num":
+      return "number";
+    case "string":
+      return "string";
+    case "boolean":
+      return "boolean";
+    case "bigint":
+      return "bigint";
+    case "undefined":
+    case "void":
+      return "undefined";
+    case "null":
+    case "array":
+    case "tuple":
+      return "object";
+    case "fn":
+      return "function";
+    default:
+      // An object's structure, a named type or an unknown can be a function or an object.
+      return undefined;
+  }
+}
+
+/**
+ * The values a function only returns: its result, and each value whose every use is a selection
+ * (`sel`, an `if`'s or a `return`'s join) whose own value is only returned. Nothing reads, writes,
+ * passes or carries one, so an array literal among them has the length it was written with: a
+ * spread, a `push`, a call it is passed to or a loop it is carried by makes it another value's.
+ */
+function onlyReturned(g: DucGraph): Set<ValueId> {
+  const uses = new Map<ValueId, { node: DucNode | undefined; at: number }[]>();
+  const use = (v: ValueId, node: DucNode | undefined, at: number) => {
+    const list = uses.get(v);
+    if (list === undefined) uses.set(v, [{ node, at }]);
+    else list.push({ node, at });
+  };
+  for (const n of g.nodes) {
+    n.inputs.forEach((v, i) => use(v, n, i));
+    // A loop's carried, invariant and next values, its condition and element, are uses too.
+    const loop = n.loop;
+    if (loop !== undefined) {
+      for (const v of [...loop.carry, ...loop.invariant, ...loop.next]) use(v, undefined, -1);
+      if (loop.cond !== undefined) use(loop.cond, undefined, -1);
+      if (loop.iterate !== undefined) use(loop.iterate.element, undefined, -1);
+    }
+  }
+  // From the result back through the selections, once each: a value is only returned when every
+  // one of its uses is a selection's value whose own value is (linear in the graph: llhttp's
+  // functions have tens of thousands of nodes, and a shave infers each).
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  const out = new Set<ValueId>();
+  const counted = new Map<ValueId, number>();
+  const work: ValueId[] = [];
+  for (const v of g.obs)
+    if ((uses.get(v) ?? []).length === 0 && !out.has(v)) {
+      out.add(v);
+      work.push(v);
+    }
+  for (let v = work.pop(); v !== undefined; v = work.pop()) {
+    const sel = producer.get(v);
+    if (sel?.kind !== "sel") continue;
+    sel.inputs.forEach((x, i) => {
+      if (i === 0 || out.has(x)) return;
+      const c = (counted.get(x) ?? 0) + 1;
+      counted.set(x, c);
+      if (c === (uses.get(x) ?? []).length) {
+        out.add(x);
+        work.push(x);
+      }
+    });
+  }
+  return out;
+}
+
+/**
+ * Whether the graph's result is a field read of an object the graph also writes that field of. A
+ * variable a closure shares is a cell (`{ value: undefined }`) the lifter writes with `.value=`
+ * (diff's `parsePatch`: `const list = []`, pushed to by its inner functions, then `return list`).
+ * The inference types an object from where it is made and does not follow the writes, so the read
+ * is `undefined` there, which proves nothing about what it holds when read (#2306). Only the result
+ * check reads this; the types byMeaning chooses operations by are unchanged.
+ */
+function readsAWrittenCell(g: DucGraph): boolean {
+  const result = g.obs[0];
+  if (result === undefined) return false;
+  const read = g.nodes.find((n) => n.outputs.includes(result));
+  const field = read?.kind === "op" ? (read.label ?? "") : "";
+  if (read === undefined || !/^\.[\w$]+$/.test(field)) return false;
+  const cell = read.inputs[0];
+  return g.nodes.some((n) => n.kind === "op" && n.label === `${field}=` && n.inputs[0] === cell);
 }
 
 /**
@@ -514,6 +724,22 @@ export function assignable(a: DucType, b: DucType): boolean {
       a.items.length === b.items.length &&
       a.items.every((x, i) => assignable(x, b.items[i] as DucType))
     );
+  // An array against a tuple: an array literal the function only returns has its elements, so its
+  // length and each element are held to the tuple (diff's `leadingAndTrailingWs` gives two strings;
+  // split-on-first's `[]` is not `[string, string?]`). Any other array's length is not known, and
+  // it is not a tuple (the steward, #1667 12-24 11:45).
+  if (a.k === "array" && b.k === "tuple")
+    return (
+      a.items !== undefined &&
+      a.items.length >= (b.min ?? b.items.length) &&
+      a.items.length <= b.items.length &&
+      a.items.every((x, i) => assignable(x, b.items[i] as DucType))
+    );
+  // An instance of a class the inference does not model (`new DirentFromStats(…)`) has members it
+  // does not know, so against an object's or a function's type it proves nothing (#2306). It is an
+  // object, so against a primitive it still does.
+  if (a.k === "named" && !MODELED_NAMES.has(a.name) && (b.k === "object" || b.k === "fn"))
+    return true;
   if (a.k === "object" && b.k === "object")
     return Object.entries(b.fields).every(([k, t]) =>
       a.fields[k] !== undefined ? assignable(a.fields[k], t) : assignable(UNDEFINED, t),
@@ -553,6 +779,11 @@ function inferGraph(
   const g = loweringView(source).graph;
   const producer = new Map<ValueId, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  // Only a graph with an array literal has one to keep the length of (none of a C function's).
+  const returnedOnly =
+    depth === 0 && g.nodes.some((n) => n.label === "ArrayLiteral")
+      ? onlyReturned(g)
+      : new Set<ValueId>();
   const typeOf = (v: ValueId): DucType => types.get(v) ?? UNKNOWN;
   const loopOf = new Map<
     ValueId,
@@ -762,8 +993,21 @@ function inferGraph(
           widening ? union([at(i), typeOf(loop.next[i] as ValueId)]) : at(i),
         );
       }
-      case "op":
-        return [opType(n, at, depth, ambiguities)];
+      case "op": {
+        const t = opType(n, at, depth, ambiguities);
+        // An array literal only returned keeps its elements for the result check (#2306). byMeaning
+        // reads an array's kind and element type, which this leaves as they were.
+        if (
+          n.label === "ArrayLiteral" &&
+          t.k === "array" &&
+          returnedOnly.has(n.outputs[0] as ValueId) &&
+          n.inputs.every(
+            (_, i) => !(at(i).k === "named" && (at(i) as { name: string }).name === "spread"),
+          )
+        )
+          return [{ ...t, items: n.inputs.map((_, i) => at(i)) }];
+        return [t];
+      }
     }
   };
 
@@ -1014,7 +1258,13 @@ function seeElements(t: DucType): DucType {
     case "union":
       return union(t.of.map(seeElements));
     case "array":
-      return t.of === undefined ? t : { k: "array", of: seeElements(t.of) };
+      return t.of === undefined
+        ? t
+        : {
+            k: "array",
+            of: seeElements(t.of),
+            ...(t.items !== undefined ? { items: t.items.map(seeElements) } : {}),
+          };
     case "tuple":
       return { k: "tuple", items: t.items.map(seeElements) };
     case "object":

@@ -58,6 +58,7 @@ import { init } from "./commands/init.js";
 import { proof } from "./commands/proof.js";
 import { propose } from "./commands/propose.js";
 import { query } from "./commands/query.js";
+import { registryCheck } from "./commands/registry-check.js";
 import { registryExport } from "./commands/registry-export.js";
 import { registryInit } from "./commands/registry-init.js";
 import { registryRebuild } from "./commands/registry-rebuild.js";
@@ -200,6 +201,7 @@ COMMANDS
   commons wanted [--json]             Needs no module met on this machine, by shape: what to shave next
   registry init [--path <p>]          Initialize a registry (default: .yakcc/registry.sqlite)
   registry rebuild [--path <p>]       Re-embed all blocks after an embedding model swap
+  registry check [--path <p>]         Open the project's registry as the MCP server does; say roots or why not
   registry export --to <p>            Export registry as canonical SQLite (VACUUM INTO)
   shave <path> [--registry <p>]       Shave a source file into atoms (TS pipeline, default)
         [--offline]                   .py extension or --target python → Python pipeline (WI-877)
@@ -240,7 +242,7 @@ COMMANDS
   query <text> [--registry <p>]       Vector-search registry by semantic intent
         [--top <k>] [--rerank]        Max results (default: 10); --rerank adds structural score
         [--card-file <f>]             JSON IntentCard/IntentQuery file (alternative to free text)
-        [--roots]                     Search the root catalog of shaved packages instead
+        [--atoms]                     Rank atoms (block roots) instead of the root catalog
   roots [<package>] [--registry <p>]  List shaved packages' named roots (--all, --full)
   search <query> [--registry <p>]     Search registry by spec file or free text (structural)
          [--top <k>]                  Max results (default: 10)
@@ -281,7 +283,7 @@ COMMANDS
                                       compact: yakcc_lookup and yakcc_get_module only
   export-atom-index [--out <dir>]     Write atoms.json + embeddings.json from the bootstrap corpus
                     [--corpus <path>]
-  stats [--since <iso-date>] [--json]  Show Tier-1 telemetry metrics (intercepts, outcomes, sessions, match quality)
+  stats [--all] [--since <iso-date>] [--json]  This project's sessions and what they reused (--all: every project), then what the edit hook found at each write
   stats --funnel [--since] [--until]  The reuse funnel's north stars from this machine's sessions, any network mode
         [--by model|client|prompt|arm] [--weekly] [--json]
   telemetry [--path] [--tail <n>]     Show telemetry sessions in ~/.yakcc/telemetry/ (or YAKCC_TELEMETRY_DIR)
@@ -391,6 +393,11 @@ async function dispatchCommand(
         // (DEC-EMBED-MODEL-DEFAULT-002, PR #336). See rebuild.ts and registry-rebuild.ts.
         return registryRebuild(rest, logger, { embeddings: opts?.embeddings });
       }
+      if (subcommand === "check") {
+        // `yakcc registry check [--path <p>]`: opens the project's registry as the MCP server
+        // does (#2346); `init` runs it through the .mcp.json entry it wrote.
+        return registryCheck(rest, logger);
+      }
       if (subcommand === "export") {
         // @decision DEC-CLI-REGISTRY-EXPORT-001
         // `yakcc registry export --to <path> [--from <path>]` — emits a clean
@@ -398,7 +405,7 @@ async function dispatchCommand(
         return registryExport(rest, logger);
       }
       logger.error(
-        `error: unknown registry subcommand: ${subcommand ?? "(none)"}. Did you mean 'registry init', 'registry rebuild', or 'registry export'?`,
+        `error: unknown registry subcommand: ${subcommand ?? "(none)"}. Did you mean 'registry init', 'registry rebuild', 'registry check', or 'registry export'?`,
       );
       return 1;
     }

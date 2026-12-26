@@ -60,10 +60,10 @@ describe("one lookup, decided by running", () => {
     expect(live).toMatch(/example calls taken from the task/);
   });
 
-  it("acts on the lookup's decision: reuse is fetched, none is written with a NONE", () => {
+  it("acts on the lookup's decision: reuse is fetched, none is written with no comment (revision 11)", () => {
     expect(live).toMatch(/`reuse` → fetch it/);
-    expect(live).toMatch(/`none` → write it/);
-    expect(live).toMatch(/yakcc: NONE <the reason>/);
+    expect(live).toMatch(/`none` → write it, with no comment about yakcc/);
+    expect(live).not.toMatch(/yakcc: NONE/);
   });
 
   it("forbids widening a query to force a match", () => {

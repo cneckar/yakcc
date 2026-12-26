@@ -447,7 +447,8 @@ how a stage measures, not what it requires:
     `atob`, `btoa`, `structuredClone`);
   - (ii) `Date` as arithmetic on a value passed in. A `new Date()` with no argument or
     `Date.now()` is the clock. A date's local-time members (`getHours`, `toLocaleString`, …) read
-    the host's time zone. Either keeps the function out.
+    the host's time zone. Either keeps the function out, and so does every other read of the
+    machine (below, "What the stage reads of the machine").
 
   An admitted root that reads one carries `uses` in `admitted.json` (`["Date on its argument",
   "TextEncoder"]`).
@@ -463,6 +464,40 @@ how a stage measures, not what it requires:
   `RegExp` of constant text) becomes a generator of strings it matches (fast-check's
   `stringMatching`). Strings are drawn from those as well as at random. This is the steward's
   "derived from the function's own name-independent structure"; nothing is written for the pack.
+- **The literals the function compares with (12-25).** A random string is never one of a
+  function's own case labels: `@tinyhttp/cookie`'s `serialize` was admitted with a wrong answer on
+  `sameSite: "none"`, which no call drew (the steward, #1667 12-25 06:45 and 07:40).
+  - What is seeded: each string or number literal the emitted closure compares a value against
+    (`===`, `!==`, `==`, `!=`, `<`, `<=`, `>`, `>=`) or switches on (`case "none":`).
+  - Where it goes: the literal is traced back through the root's own bindings, a conditional's
+    arms and `.toLowerCase()`-like calls to the parameter, or the field of a parameter, it is
+    compared with, and seeded there. A number is seeded with its two neighbours.
+  - What is not: a `typeof` test's string, which names a type. A literal that traces to no
+    parameter (compared in a helper on its own parameters) is seeded loose into every parameter
+    that may take a value of its kind.
+  - How it runs: once the property has passed, a further 200 calls draw each seeded parameter
+    from its literals two times in three, and the two sides must agree on every one. This run
+    decides no exercise count. A disagreement fails the root with its input, as
+    `computes otherwise (on the literals the function compares with)`. The result says how many
+    literals were drawn from (`literals`).
+  - Where it reaches little (measured over the 93 pinned roots on main, 12-25; #2348). Five roots
+    draw literals but fewer than 10 of the 200 literal calls give anything but the most frequent
+    result, so for them the run passed without testing much:
+
+    | root | literals | literal calls exercising |
+    |---|---:|---:|
+    | `@tinyhttp/cookie`'s `parse` | 5 | 1 |
+    | `iso8601-duration`'s `parse` | 4 | 0 |
+    | `magic-bytes.js`' `filetypename` | 33 | 1 |
+    | `react-native-uuid`'s `unsafeStringify` | 3 | 7 |
+    | `react-native-uuid`'s `unparse` | 3 | 7 |
+
+    Their literals are compared with a character of a string (`c === "="`) or an element of an
+    array, not with a parameter or a field, which is all a whole-value seed reaches. What would
+    reach them is the package's own test inputs, where it ships tests: of the four packages only
+    `magic-bytes.js` does (`dist/index.spec.js`); the others keep theirs in their repositories,
+    outside the published package. Seeding the literals into the characters of a drawn string,
+    or the elements of a drawn array, would also reach them; neither is done yet.
 
 `declared.mjs` records, for each impure declared function, everything it reaches (`reaches`), not
 only the first cause, and the group it falls in (`group`).
@@ -673,8 +708,8 @@ the pack.
 `admitted.json` has, for each admitted root, its package and version, licence, the tarball's
 integrity from `list.json`, the emit's `yakcc.lock.json` entry, and the differential's runs and
 seed. It is the recipe the seed is built from (lane:c, #2348). The ship gate's
-`starter-pack-emit` step emits every admitted root from the seeded registry. It is expected to
-fail until the seed carries the pack.
+`starter-pack-emit` step emits every root of the pack the pinned seed holds (`seeded.json`, below)
+from the seeded registry.
 
 ### The re-pin of 12-23: the published function, and the shave's new graphs
 
@@ -756,6 +791,183 @@ because any emit changed:
 
 `ambient.test.mjs` holds a fixture of this shape. It passes with the fix, and both of its tests
 fail on the stage as it was.
+
+### What the stage reads of the machine (12-24): every reachable node
+
+lane:reuse's machine check over the 95 found two admitted roots that read the machine
+(cneckar/yakcc#2346). The steward's ruling of 22:15 UTC 12-24 on #2348: both leave the pack, and
+the ambient stage refuses such reads wherever a function reaches them.
+
+**Why the stage let them through.** cookie-es's `parseSetCookie` reads `Date.now()` in a loop. A
+loop's body reads a value from outside the loop through the loop's invariant, under an id of its
+own, and a function reads its maker's values through its captures. The stage matched ids, so it
+saw no `Date` there. It also took `new Date()` as a `new` with one input, which holds only where
+no ordered operation comes before it: otherwise a `new` carries that operation's heap token as an
+input. `pretty-bytes` reads the default locale (`toLocaleString(undefined)`), which the stage did
+not count, and `new Date(<string>)` was "Date on its argument". Of the fixture's 13 `no…`
+functions, the stage as it was admitted 9.
+
+**What the stage refuses now** (`machineReads` in `ambient.mjs`), at every node a function
+reaches (`reached`: its loops, arms and functions, each value followed through invariants and
+captures to what makes it):
+
+- **The clock:** `Date.now()`, `new Date()`, `Date()`, `performance.now()`.
+- **Local time:** `new Date(x)` unless `x` is a number on every path (a literal, arithmetic,
+  `.length`, `getTime()`, `Date.UTC`, `Math.*`, `Number`), `new Date` of parts, `Date.parse`, and
+  `Intl.DateTimeFormat`. A date string without a zone is parsed in the host's zone.
+- **The default locale:** `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString`,
+  `toLocaleUpperCase`, `toLocaleLowerCase` and `localeCompare` where the locale argument is not a
+  named locale (a string literal, or an array of them), and `Intl.*` the same way. A locale taken
+  from an argument may be `undefined`, so it does not count as named.
+- **Randomness:** `Math.random`, read anywhere a function reaches.
+
+A read of any of these refuses the function, whatever the differential's calls show.
+`ambient.test.mjs` holds one fixture function per rule (`fixtures/ambient/machine`), named `ok…` or
+`no…`. Two of its tests fail on the stage as it was.
+
+**Rerun over the pack** (`ambient-rerun.mjs`, result in `ambient-rerun.json`):
+
+- **The 95 pinned roots:** 2 leave, the two lane:reuse found, and no others:
+  - `cookie-es/dist/index.mjs#parseSetCookie`: local time (`new Date` of a value that may be a
+    string);
+  - `pretty-bytes/index.js#prettyBytes`: the default locale (`toLocaleString`).
+
+  Both are out of `admitted.json`, which pins 93 roots. The README's first example (the byte
+  count) and the gate's fixtures that reused `prettyBytes` (`readme-examples`, `lookup-decides`,
+  `query-finds-roots`, `model-one-cache`) ask for `bytes`, whose `bytes` and `format` format 1337
+  as `1.31KB`; the lookup decides `bytes`.
+  Both functions stay shaveable and findable in the commons, where the lookup's static mark says
+  what they read; they are not starter-pack atoms.
+- **The fill's rows so far** (130 admitted roots): 1 leaves, reported as a miss:
+  `cron-schedule/dist/utils.js#getInstantsForWallTime`, local time. It makes `new Date(instant)`
+  from a sum with the result of `timeZone.getOffset(…)`, a method of an argument, so `instant` is
+  not a number on every path.
+
+### The machine stage (12-24): the differential's calls under other time zones and locales
+
+The ruling adds a fifth setup. Once a root agrees with its package, the differential runs its
+calls again with its log on (`YAKCC_DIFFERENTIAL_LOG=1`), five times (`machine.mjs`). The log
+holds each call's arguments and the emitted atom's outcome, in order. The five setups are:
+
+- UTC with en-US: the base run;
+- America/St_Johns, a half-hour offset, with en-US;
+- Pacific/Chatham, a quarter-hour offset across the date line, with en-US;
+- UTC with tr-TR: a decimal comma and a dotted capital I;
+- UTC with en-US again, after the others, so that a read of the clock shows.
+
+Each run is compared with the base run call by call. One difference refuses the root at the stage
+`machine`, naming the call and the setup. So does a run that agrees with the package under one
+setup and not under another. This is lane:reuse's harness from #2346 (cneckar/yakcc#2601),
+brought into the stage. The log is three lines in `differential.mjs`, not a copy of it.
+
+What the reruns can show is bounded by the calls. lane:reuse's run over the 95 found no
+difference: the generator never reached cookie-es's or pretty-bytes's failing paths. The static
+mark above is what refuses them. The reruns are also bounded by Node's own build: it maps case by
+the root locale whatever `LC_ALL` says (`"i".toLocaleUpperCase()` is `"I"` under tr-TR). So a
+`toLocaleUpperCase()` passes the reruns, and only the static mark refuses it.
+`machine.test.mjs` covers each case:
+
+- one atom passes every setup;
+- one reading the time zone, one reading the locale and one reading the clock are refused;
+- the case-mapping read passes the reruns, as described above.
+
+**Rerun over the fill's rows so far** (`machine-rerun.mjs`, the same calls from each row's work
+directory, in `machine-rerun.json`): of the 130 admitted roots, **none leave**. Each root's file is
+the one emit-check compared it against: a root named by its source file is found among the
+package's build files, as the first whose export agrees with the closure under the base setup.
+All 130 were found. The one fill root that leaves the pack, cron-schedule's
+`getInstantsForWallTime`, leaves by the static mark above; its calls do not differ. emit-check
+records the file in each row's `differential.file` from now on.
+
+### The fill to 200 (12-25)
+
+The steward's rule: the pack grows to 200 with the doubled draw, ranks 1–8 as one stage, then ranks
+9–16 rank by rank in `list.json`'s topic order, until 200 roots are admitted or 18:00 UTC 12-25.
+The re-pin then re-admits only the roots admitted (strict, surface, differential, machine) on the
+final build, and a drop is a miss.
+
+**Result: 200 admitted, from 58 packages. The bar is met inside rank 9**, at
+`@theholocron/object-utils@2.0.2`.
+
+**The measurement** (`emit-check.mjs`, over the 183 packages in rule order up to where the count
+first passed 200, on the builds of 12-24 and 12-25):
+
+| Stage | Roots |
+|---|---:|
+| Pure roots in the catalog (+ unnamed) | 2,469 (+408) |
+| failed at untyped surface | 814 |
+| failed at strict | 637 |
+| failed at emit | 224 |
+| failed at catalog | 208 |
+| failed at exercise | 206 |
+| failed at imports | 102 |
+| failed at not loadable | 62 |
+| failed at differential | 15 |
+| **Admitted** | **201** |
+
+Ranks 1–8 (179 packages) gave 190 of them, rank 9's first four packages the other 11. The catalog
+failures were about 400 before emit-check named a build's root by the source file the shave
+cataloged (#2563, 12-24); they are 208 now. No two admitted roots share a graph or a contract.
+
+**The re-pin, on main at f2268d34** (the final build: the lift-back refusal in `yakcc emit` and its
+counterexamples), then the locks checked again on main at 6090b20d, after the shave's
+labelled-block change (#2644):
+
+- **198 of the 201 are admitted again.** Their locks are re-recorded: 113 of them emit other bytes
+  than on the build they were measured on, from the readability changes of 12-24 and 12-25.
+- **3 drop, each now read as reading the machine** by the ambient stage (`machineReads`, 12-24),
+  which the build they were measured on did not yet have:
+  `cookie-es/dist/index.mjs#parseSetCookie` (local time), `pretty-bytes/index.js#prettyBytes` (the
+  default locale) and `cron-schedule/dist/utils.js#getInstantsForWallTime` (local time). The first
+  two had already left the 95 for that reason (above).
+- **The rule then went on** past `semver-parser@4.2.2`, on the final build: rank 9's next 11
+  packages were measured whole, in order. `format-duration`'s `formatDuration` and
+  `@theholocron/object-utils`' `isPlainObject` are admitted; the other nine admit none.
+- **One root pinned before is a miss: `lru.min/lib/index.js#createLRU`.** Its body does not check
+  against its bundled declaration (TS2322: a method taking a callback returns `void` where the
+  declaration says `undefined`), on the build it was measured on and on the final one.
+
+- **The lock check on 6090b20d** (`build-seed.mjs --check-locks`, the recipe the seed is built by)
+  moved 12 roots, no byte of the other 188: exactly the 12 typed from DefinitelyTyped
+  (`bytes`' three, `b2a`'s `btoau`, `uuid4`'s `valid`, `is-uuid`'s seven). The measuring rows shaved
+  them without their `@types` package beside them, and the recipe installs it, so their contracts
+  are now the declared ones (`btoau(input: string): string`, where the rows had `unknown`). Their
+  locks are re-recorded from the recipe.
+
+**Every one of the 200 has passed admission on the final build**, not on the day it was drawn: 198
+by the re-pin, 2 measured whole on it, and the lock check on main since changed only the 12
+contracts above.
+
+By category against the plan's four (#2345), and by topic:
+
+| Category | Roots | Topics |
+|---|---:|---|
+| Validation and formats | 84 | email 17, UUID 29, IP and CIDR 16, semver 8, cron 7, slugs 7 |
+| Reliability and collections | 52 | backoff 7, token bucket 0, topological sort 19, LRU 0, diff 14, deep merge 2, glob 3, path matching 7 |
+| Hashing and encoding | 33 | CRC32 3, FNV 6, xxHash 21, base64url 3, hex 0, constant-time compare 0, UTF-8 0 |
+| Parsers and serializers | 31 | CSV 2, INI 6, query strings 0, canonical JSON 0, cookies 7, durations 6, byte sizes 10 |
+
+Seven of the plan's 28 topics have none: token bucket, LRU (its one root is the miss above), hex,
+constant-time compare, UTF-8, query strings and canonical JSON.
+
+**Readability over the 200** (`readable.json`, main at 6090b20d, before the readability stack,
+which waits for the pin): every bar but size is missed, as on the 93.
+
+| Bar | The 93 | The 200 | Bar |
+|---|---:|---:|---:|
+| Declared surface | 48 of 93 | 65 of 200 | all |
+| `$` parameters | 5 | 10 | 0 |
+| Files over 10% `$` locals | 61 | 140 | 0 |
+| Empty blocks | 1 | 38 | 0 |
+| `(0 as any, …)` | 25 | 66 | 0 |
+| Module-replay wrappers | 2 | 23 | 0 |
+| Size, median emitted per source line | 1.43 | 1.50 | 1.5 |
+
+Of the 135 roots short of the declared surface: 58 have `any` or `unknown` on it, 43 other types,
+16 are not a function, 15 other names, 3 no declared signature.
+
+By rank, the 200: rank 1 25, rank 2 18, rank 3 33, rank 4 14, rank 5 12, rank 6 11, rank 7 23,
+rank 8 51, rank 9 13.
 
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
@@ -874,10 +1086,29 @@ counted as source. Lines are code lines, neither blank nor only a comment. A min
 counts few lines, so its ratio is high (`@sizucen/slugify`).
 
 The ship gate's `starter-pack-readable` step runs the same measure on the packed CLI against the
-pinned seed. It takes the source lines from `readable.json`, since the gate has no tarballs. It is
+pinned seed, over the pack it holds (`seeded.json`). It takes the source lines from
+`readable.json`, since the gate has no tarballs. It is
 `fail` until every bar holds.
 
-**The 105, first measured (main at fd1d0f4b, the seed pinned at 6b9eaa4b): every bar is missed.**
+**What a fetch writes is what these bars measure (the steward, #1667 12-25 19:45).** Until 12-25,
+`yakcc_get_module` wrote the raw lowering (one temporary per call), not what `yakcc emit` writes.
+Over the 200 at the pin, 1 root of 200 was the same in both. The fetches came to 59,062 code
+lines with 39,660 `$v` temporaries; the emits came to 32,432 lines with 11,456. The median root
+was 98 lines fetched against 44.5 emitted, and 199 roots were longer fetched. Both now call one
+function (`readableTypeScript` in `@yakcc/duc`), and the gate's `fetch-is-emit` step compares
+them byte for byte for `rfc6902`'s `escapeToken` and `bytes`' `format`. The nightly's `fetch-is-emit` job runs
+`fetch-is-emit.mjs` over every root of `seeded.json`, so a difference anywhere in the pack is a red
+nightly. A root `emit` refuses, a fetch refuses with the same reason. The seed carries each pinned root's readable text
+(`readable-texts.mjs`, recorded by `build-seed.mjs` from the finished seed), so a first fetch of a
+pinned root is a read; a fetch serves it only under the key it computes (DEC-BOOTSTRAP-SEED-ASSET-001).
+
+**What the history below measured (the steward, #2348 12-25 23:40): *emit only*.** Every run from
+here to the end of this section measured the text `yakcc emit` writes, not what a fetch wrote: until
+cneckar/yakcc#2655 (12-25) a fetch wrote the raw lowering. From the stack's
+run on, `readable.json` is measured on text that `fetch-is-emit.mjs` found the same, fetched and
+emitted, for every root in the same build; its `text` field says so.
+
+**The 105, first measured, *emit only* (main at fd1d0f4b, the seed pinned at 6b9eaa4b): every bar is missed.**
 
 | Bar | Measured | Bar |
 |---|---:|---:|
@@ -1094,6 +1325,77 @@ function expression is the fix. **Size went back by 23 lines**: longer names wra
 Every change toward these bars must lift back to the same graph: the round trip is the proof that
 nothing changed (the steward, 16:36).
 
+**What is shown to lift back, on the files written (#2348, the steward 12-25 06:45 and 07:40).**
+Each rewrite's own check compared its text with the text before it. On 12-25 the files `yakcc emit`
+writes were lifted back, each function from its bytes with the names it was written with, and
+compared with the graph the registry holds (`liftBack`, [EMISSION.md](../../docs/EMISSION.md)).
+- **Six of the 93 pinned roots did not lift back:**
+  - `uuid/dist-node/v35.js#stringToBytes`;
+  - `@sizucen/slugify/dist/slugify.js#slugify`;
+  - `path-to-regexp/dist/index.js#parse` and `#compile`;
+  - `@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain`;
+  - `@tinyhttp/cookie/dist/index.js#parse`.
+- **The causes:** a `for` rewrite and a function moved to its use, neither checked against a lift,
+  and the emitter's `try`, which never lifted back.
+- **Fixed in this change.** Each of the two rewrites is kept only where its function lifts the
+  same. The `try` is written with its returns. A function that still drifts is written as the
+  emitter wrote it. All six now lift back.
+- **Locks.** Their locks are re-recorded; no other root's bytes moved. All six pass admission
+  again. `--strict` declares a name written through by index `any`, where it had cast it at the
+  write.
+- **What is shown now:** every function of the 93 lifts back, under `--strict` too.
+- **The module's statements (then).** The file, with each stored function written with no parameters and an empty body, is lifted as
+  one text and compared with the emitter's text read the same way (`statementsLiftBack`). Two of the
+  93 drifted:
+  - `glob-to-regex.js/lib/index.js#expandBraces`: a read moved past a call in `altsSource`, a
+    function a statement binds;
+  - `magic-bytes.js/dist/index.js#filetypename`: a read moved past a call in a function nested in
+    a statement.
+
+  Where the statements drift, they are written as the emitter wrote them, and each function the
+  module binds is taken from the readable text where the check still passes (`keepStatements`).
+  That cost readability: over the 93, `$` locals went from 1,650 to 3,005, empty blocks from 1 to 22
+  and `(0 as any)` from 25 to 36, all from these two files.
+- **The two did not drift; the check was too strict (12-25, the steward's 11:40 ruling 3).** Each
+  function the one-atom reading flagged was lifted alone, N undone, as the shave lifts a statement:
+  - `expandBraces`: `altsSource`, `toRegex` and `expandInto` each give the emitter's graph.
+    `expandInto` differs alone only by the `if (!c)` that `negatedBranches` writes and N undoes.
+  - `filetypename`: `filetypeinfo` gives the emitter's graph. Its `found.push(...walkTree(…))` reads
+    `found.push` before the call, which the one-atom reading orders against a module binding read
+    as a cell.
+
+  Read as one atom, a module binding another statement writes is a cell, ordered against every
+  call; the shave lifts each module statement alone, where it is a free name. So the check now
+  reads the statements as the shave did wherever the one-atom reading differs, and accepts the text
+  where either reading gives the emitter's graph (EMISSION.md). Both files are readable again:
+  `expandBraces` 1,208 lines and `filetypename` 1,181, the bytes they had before the check, and none
+  of the 93 falls back to the emitter's text. Over the 93, `$` locals are 1,650 of 2,723 locals
+  again, empty blocks 1 and `(0 as any)` 25 (readable.json). Their locks are re-recorded, and both
+  pass admission again (`filetypename` exercised 71, `expandBraces` 197). No other root's bytes moved.
+- **The refusal (12-25, the steward's 07:40 order, step 3).** A mismatch is now a refused emit, so
+  admission, `build-seed.mjs --check-locks` and the gate's `starter-pack-emit` all run it. Wired in
+  first, it refused 0 of the 93 pinned roots but 21 of the gate's emits; each was the check reading
+  the emitter's text otherwise than the shave stored the function, and each now lifts back:
+  - a module's binding read through the module's object (`__yk_run_M().b["self"]`): read as the
+    name, free, as the shave read the module's `var self`, not as the platform's `self`;
+  - a `require` binding (`M.exports`) and an ES module's import: read as the name the stored graph
+    or the closure's record links to that module;
+  - a module `let` the function counts up, which the file also writes at load: read alone, through a
+    `binding`, as the shave did, not as a cell of the file;
+  - a specialized atom: an operation ordered after the literal its decided condition became, read as
+    ordered after nothing;
+  - a `try` completing through an `if`'s join, or in a method: written with its returns;
+  - the dispatch flag written `1 === r[0]`.
+
+  Now it refuses 0 of the 93 (with `--strict` and without) and 0 of the gate's emits. No pinned
+  root's bytes moved.
+- **What the statements check does not show:** the emitter's own writing of a module's statements
+  from the stored ones (the CommonJS form, `exports` written as bindings) is checked part by part
+  only where R is taken: 68 of the 93. 14 have no module (only stored functions, each lifted back);
+  for the other 11 (R refused: a function reads a module's names from outside it, 6; an ES module,
+  3; a key bound other than from a name, 2) it is not. The check compares the readable text with the
+  emitter's.
+
 **Early returns and a function that names itself (#2348, the steward's 06:45 rulings).** Two
 changes to the emitter, each lifting to the same graph:
 
@@ -1236,6 +1538,244 @@ to, written with the source's names so that its values keep them. The
 strict pass also learned TS2774 (a function tested as a condition: `Object.create ? f : g`), which
 `ip-address`'s helper needs.
 
+**`module.exports = v` and the comments' issue numbers (12-24).** R now lets a module write
+`module.exports = v` when no module of the closure requires it: the write goes and `v` is still
+computed (DEC-EMIT-EXPORTS-AS-BINDINGS-001). `@rotorsoft/act-patch`'s esbuild bundle ends that way,
+so its `patch` is flat. The emitter's two section comments no longer carry issue numbers. Three
+locks move (act-patch's, and `magic-bytes.js`' two for the comment), re-recorded in the same change;
+no root was added or dropped.
+
+| Bar | Helpers | `module.exports` | Bar |
+|---|---:|---:|---:|
+| Files with a module-replay wrapper | 3 | 2 | 0 |
+| Issue numbers in comments | 3 | 0 | 0 |
+| `$` locals | 3,844 of 5,116 | 3,842 of 5,110 | 10% per file |
+| Size: emitted lines, median ratio | 11,176, 2.19 | 11,166, 2.19 | 1.5 |
+
+**The wrappers are still a miss: 2 left**, `magic-bytes.js`' `filetypename` and
+`createComplexNode`. Its `merge` reads `exports.merge` inside the arrow it is; letting that read
+through gives text that lifts to another graph, and the round trip refuses it. Every other bar is
+where it was.
+
+**Empty arms written as jumps (12-24).** Two more of the lifter's shapes are written as their
+source wrote them (docs/EMISSION.md): an `if` whose arm throws and whose other arm leads to the
+return (`if (n < 0) { throw … } …; return …;`), and a loop body ending in an `if` with an empty arm,
+written `if (c) continue;` or, where the lifter carried a break as a flag, `if (c) break;` with the
+header `for (;;)` or `while (x)`. A statement moved ahead of the jump is kept there only where the
+function lifts again to the same graph. 18 locks move, re-recorded in the same change; each changed
+function of those 18 files (25) was lifted before and after and gives the same graph. No root was
+added or dropped.
+
+| Bar | `module.exports` | Jumps | Bar |
+|---|---:|---:|---:|
+| Empty blocks | 71 | 60 | 0 |
+| `$` locals | 3,842 of 5,110 | 3,799 of 5,065 | 10% per file |
+| Files over 10% `$` locals | 88 | 87 | 0 |
+| Size: emitted lines, median ratio | 11,166, 2.19 | 11,058, 2.19 | 1.5 |
+
+**Empty blocks are still a miss: 60 left.** Of the 59 that are an if's empty arm, 37 are inside
+another if's arm, 13 are directly in a function body with more after them than a return, and 9
+are directly in a loop body these rules do not take (a flag set inside an arm, or a statement
+after the if that does something on the skipped path). 23 are in two files: glob-to-regex.js'
+`expandBraces` (13) and cookie-es' `parseSetCookie` (10), whose `switch` in a loop is lowered to
+break flags over a chain of ifs.
+
+**A join's copy written as the join (12-24).** The lifter's join is a `let` given its value in
+each arm, `let j$ = a; if (c) { …; j$ = b; }`, and the emitter wrote a copy of it after the last
+write, `const j = j$;`, for the code after to read. The copy is now written as the join where no
+write follows it in the function, no function made there reads it, and the join is no `try`'s
+value. 38 locks move, re-recorded in the same change; each changed function in those files (82)
+gives the same graph lifted before and after. No root was added or dropped.
+
+| Bar | Jumps | Copies | Bar |
+|---|---:|---:|---:|
+| `$` locals | 3,799 of 5,065 | 3,292 of 4,558 | 10% per file |
+| Size: emitted lines, median ratio | 11,058, 2.19 | 10,551, 2.00 | 1.5 |
+
+**A value read once, or by nothing in its block (12-24).** Two changes to where a value is
+written (docs/EMISSION.md):
+
+- A `const` nothing reads was written as a statement (a call) or dropped (an alias) only where its
+  name was read nowhere else in the function, or the file for a module's statements. A module's
+  statements are each a block, and many bind the same `$v8`, so magic-bytes' 66
+  `const $v8 = exports.add(…);` kept their names. The count is now the block's.
+- A value read once is written where it is read, past the statements between, where the
+  function, lifted again, and the whole emitted file, lifted again, give the same graph; a set of
+  moves that does not is tried in halves. Whether the lifter orders a value against what it moves
+  past depends on what it knows of the values: react-native-uuid's `offset + 6`, on a parameter
+  typed a primitive, moves past everything, while magic-bytes' `pending !== null` stays ahead of
+  `signature.map(…)`, because `pending` is a module `let` assigned after `add` is made. The
+  function's own lift sees that only with the binding given to it, and the file's lift catches what
+  the function's does not (path-to-regexp's `tokenToFunction`, refused).
+
+67 locks move, re-recorded in the same change. Every changed file (66) lifts whole to the same
+graph before and after, as does each of its changed functions (174) and module blocks (34). No root
+was added or dropped.
+
+| Bar | Copies | This change | Bar |
+|---|---:|---:|---:|
+| `$` locals | 3,292 of 4,558 | 2,239 of 3,505 | 10% per file |
+| Files over 10% `$` locals | 87 | 81 | 0 |
+| Size: emitted lines, median ratio | 10,551, 2.00 | 9,711, 1.86 | 1.5 |
+
+Of the 1,215 `$` consts left, 851 are read once: their move changed the graph, their read is in
+an arm or a loop, or they hold a function.
+
+**A reassigned variable names each value it takes (12-25).** The contract named only a name's first
+value, so `options = { ...defaults, ...options }` and `unit = …` in an else-if were written under
+the emitter's names (DEC-CONTRACT-SOURCE-NAMES-001, rule 2). The lift now names a value a variable
+or parameter is reassigned, and every value the lift names keeps its name, so a name may repeat.
+The emitter (cneckar/yakcc#2599) writes the values of one name as one variable where it can: a
+parameter and its reassignments as the parameter, a join onto its start, a loop carry. Where it
+cannot, a parameter (one with a default too) keeps the name, and otherwise the first value in
+canonical order does, as before. 46 locks move, re-recorded: every one by its emitted bytes, 34 by
+the contract's hash (the contract carries the names) and 13 by a link. No contract text and no
+graph identity moved. No root was added or dropped. Measured over the 93 roots after the two that
+read the machine left (cneckar/yakcc#2606):
+
+| Bar | Before | Repeated names | Bar |
+|---|---:|---:|---:|
+| `$` parameters | 5 of 573 | 5 of 573 | 0 |
+| `$` locals (of all locals) | 1,672 of 2,747 | 1,642 of 2,714 | 0 |
+| Files over 10% `$` locals | 62 | 62 | 0 |
+| Size: emitted lines, median ratio | 7,798, 1.50 | 7,751, 1.45 | 1.5 |
+
+15 roots have fewer `$` locals and none has more `$` parameters. Three have more `$` locals, a
+miss: react-native-uuid's `md5` (23 to 26), lru.min's `createLRU` (64 to 66) and glob-to-regex's
+`expandBraces` (355 to 358).
+
+**A module's binding written with its value (12-24).** The lifter writes a statement that binds
+a module's name as `let X; { const $v1 = E; X = $v1; }`, five lines for `const X = E;`. It is
+written as `const X = E;` (`let` where something else writes X) or, where the lift reads that
+declaration apart from the cell the block set (a function in the file reads the value),
+`let X; X = E;`, each only where the whole file, lifted again, gives the same graph. 24 blocks are
+left of 143. 54 locks move, re-recorded; each of those files lifts whole to the same graph. No
+root was added or dropped. **The size bar is met** (a median of 1.50).
+
+| Bar | Destructuring | Module bindings | Bar |
+|---|---:|---:|---:|
+| `$` locals (of all locals) | 1,876 of 3,022 | 1,817 of 2,963 | 0 |
+| Size: emitted lines, median ratio | 8,887, 1.57 | 8,385, 1.50 | 1.5 |
+
+**An array destructuring, written as itself (12-24).** The lifter reads `const [a, b] = E;` as the
+iteration protocol, about 25 lines for each element (@suchipi/femver's `parse` was 85 lines from
+12). It is written back as `const [a, b] = E;` (with holes, `[, a, b]`, and a rest element where
+the protocol's loop fills one) where the function and the whole file, lifted again, give the same
+graph. Under `--strict`, a pattern a name of which the checker cannot type is written
+`const [a, b]: any = …` (before, the whole file fell back to its text before inlining). 9
+destructurings in 7 roots are written so (slugify's destructured parameters `([a], [b])` too); magic-bytes.js's `merge`, whose rest the lift reads
+apart, and two with a default (pretty-ms) stay the protocol. 7 locks move, re-recorded; each of
+those files lifts whole to the same graph. No root was added or dropped.
+
+| Bar | Literals | Destructuring | Bar |
+|---|---:|---:|---:|
+| `$` locals (of all locals) | 2,027 of 3,293 | 1,876 of 3,022 | 0 |
+| Size: emitted lines, median ratio | 9,440, 1.80 | 8,887, 1.57 | 1.5 |
+
+**A literal read once, written where it is read (12-24).** The single-use moves (cneckar/yakcc#2574)
+skipped a value of literals alone (`const $v35 = -1;`, a regular expression), a rule copied from
+the rounds that write without lifting. The moves check each one by lift, which refuses a literal
+the lifter folds (`false && x`). 37 locks move, re-recorded; each of those files lifts whole to the
+same graph. No root was added or dropped.
+
+| Bar | N | Literals | Bar |
+|---|---:|---:|---:|
+| `$` locals (of all locals) | 2,239 of 3,505 | 2,027 of 3,293 | 0 |
+| Files with over 10% `$` locals | 81 | 68 | 0 |
+| Size: emitted lines, median ratio | 9,652, 1.84 | 9,440, 1.80 | 1.5 |
+
+**A branch whose then-arm is empty, written on `!c` (12-24).** Rewrite N
+([DEC-EMIT-NEGATED-BRANCH-001](../../docs/decisions/DEC-EMIT-NEGATED-BRANCH-001.md), ruled at 12:45
+UTC): `if (c) {} else { … }` is written `if (!c) { … }`, kept only where the function and the whole
+emitted file, lifted again with N undone, give the graph with one negation undone per branch
+written. 23 locks move, re-recorded; each of those files lifts whole to the same graph with N
+undone. No root was added or dropped.
+
+| Bar | Moves | N | Bar |
+|---|---:|---:|---:|
+| Empty blocks | 60 | 1 | 0 |
+| Size: emitted lines, median ratio | 9,711, 1.86 | 9,652, 1.84 | 1.5 |
+
+**Empty blocks still miss by one:** @pnpm/deps.graph-sequencer's `if (walk.removed[to]) {} else
+if (…)`, an `else if`, which N does not take (it would nest one more level).
+
+**The readability stack, over the 200, measured on fetched text (12-26).** The changes to how
+the closure is written (seventeen commits): an invisible character written as its escape; a file binding given its
+value once written `const`; no parentheses the grammar does not need and identifier keys bare; an
+else-if chain's starts in their own arms; a contract's overloads as declarations; key-named
+functions bound by their name; a loop's carry of a captured variable written as that variable; and
+module writes to exports that nothing reads left out of the closure. Each lifts back to its stored
+graph (the refusal), and 168 of the 200 locks move by their emitted bytes, re-recorded; no graph
+and no contract moved. `fetch-is-emit.mjs` found every root the same fetched and emitted in the
+same build, so this is the first run measured on what a fetch writes (`readable.json`'s `text`).
+Four counts join the findings: unread top-level bindings, top-level names that are standard
+globals, `let`s given their value once, and `!!x` (the steward's third read,
+`if (!!Number.isFinite(value))`).
+
+| Bar | Main (`readable.json` at 6090b20d, emit only) | The stack (fetched) | Bar |
+|---|---:|---:|---:|
+| Surface: the declared signature written | 65 of 200 | 65 of 200 | 200 |
+| `$` parameters | 10 of 2,252 | 10 | 0 |
+| `$` locals | 7,967 of 11,960 | 7,645 of 11,484 | 10% per file |
+| Files over 10% `$` locals | 140 | 142 | 0 |
+| Empty blocks | 38 | 38 | 0 |
+| `(0 as any, …)` | 66 | 64 | 0 |
+| Unread top-level bindings | not counted | 131 | 0 |
+| Top-level names that are standard globals | not counted | 2 | 0 |
+| `!!x` | not counted | 52 | 0 |
+| Invisible characters, `let` once, `(call)`, quoted keys | not counted | 0 each | 0 |
+| Files with a module-replay wrapper | 23 | 23 | 0 |
+| Code lines (emitted / source) | 32,625 / 38,676 | 31,510 / 38,283 | median 1.5 |
+| Size median | 1.5 | 1.5 | 1.5 |
+
+The stack does not bring the names bar close: the `$` locals, classified by cause over the 200
+(cneckar/yakcc#2348, 12-26 03:35), are joins (2,693), values read twice (1,679), single-use values
+the inliner stops short of (2,061), the functions `undoDrift` puts back whole (564), and a source
+`const`'s lost name (218). The emitter items follow in that order (the steward, 03:45).
+
+**A copy leaves the value its own name (12-26).** The lift named a value by the last variable it
+was copied into, so md5's round (`c = b`) wrote the carry the source calls `b` as `c`, and
+`let a = a0` wrote the parameter `a0` as `a` (the steward, 12-25 03:45). A value whose origin
+already names it (a parameter, a capture, a loop's carry or element, a join) now keeps that name.
+No graph identity moved. 14 locks move, re-recorded: md5's, sha1's, defineCookie's and
+editDistance's contracts (their names); toRegex's graph root, which moves with the contract of
+`compile`, the function it calls (its graph identity is unchanged); and 9 roots by emitted bytes
+(8 of email-validator's and diff's `applyPatches`).
+
+| Bar | Main (fetched) | A copy keeps the name | Bar |
+|---|---:|---:|---:|
+| `$` locals | 7,645 of 11,484 | 7,625 of 11,473 | 10% per file |
+| Code lines (emitted) | 31,510 | 31,497 | median 1.5 |
+
+md5 goes from 26 `$` locals to 15. **One miss:** toRegex goes from 355 to 356. Its
+`const atStart = start;` now leaves the value named `start`, which another binding holds where it
+is written, so the emitter writes `$n4_v439` where it wrote `atStart`. The copy's own name, as a
+fallback when the origin's is taken, is the emitter's to choose, and is left for the joins item.
+
+**A read of an intrinsic's data property runs nothing at load (12-26).** The shave's
+`intrinsic-read` ([DEC-SHAVE-INTRINSIC-READ-001](../../docs/decisions/DEC-SHAVE-INTRINSIC-READ-001.md),
+the steward's 20:40 ruling of 12-25) takes `Object.prototype.hasOwnProperty`, `Object.keys` and the
+other listed data properties as running nothing. It is decided by soundness rather than by the
+held-out census, which found the read in 0 of 20 packages twice. rfc6902's `util.js` statement
+`exports.hasOwnProperty = Object.prototype.hasOwnProperty` stopped being an effect, so `pointer.js`
+no longer keeps `require("./util")`, and `escapeToken` emits as its function alone. 4 locks move,
+all by their emitted bytes, re-recorded: rfc6902's `escapeToken`, `unescapeToken` and
+`isDestructive`, and cookie-es's `splitSetCookieString` (its `let __toString =
+Object.prototype.toString;`). Module records change; no graph, contract or link moved, and no root
+was added or dropped.
+
+| Bar | Main (fetched) | Intrinsic reads | Bar |
+|---|---:|---:|---:|
+| `$` locals | 7,625 of 11,473 | 7,622 of 11,469 | 10% per file |
+| Files over 10% `$` locals | 142 | 140 | 0 |
+| Unread top-level bindings | 131 | 130 | 0 |
+| Code lines (emitted / source) | 31,497 / 38,283 | 31,487 / 38,279 | median 1.5 |
+
+The rest of the unread bindings are built-ins constructed at load (`new Map(…)`, `new
+Uint8Array(16)`), function or IIFE values, and statements that run nothing but are kept all the
+same (computed constants, RegExp literals, TypeScript's `void 0` header, an export-default alias):
+the last are the module slicer's next.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
@@ -1302,6 +1842,10 @@ publishes it:
 1. `build-seed.mjs <out.sqlite>`, the recipe, builds the registry from `admitted.json`:
    - For each package, in order, it fetches the tarball at its pinned version and refuses it
      unless its sha512 is the recorded integrity.
+   - Where the package's roots were typed from DefinitelyTyped (`surface.types`: name, version,
+     integrity), it fetches that `@types` tarball too, refuses it on the same check, and puts it
+     in `node_modules/@types/<name>` beside the package, where the shave reads a declaration as
+     it would in a project that installs it (cneckar/yakcc#1667 cause B1, #2348).
    - It shaves the package with `YAKCC_SPLIT_MODULES=1` into one local registry, and nothing is
      sent anywhere.
    - It then prunes the root catalog to the admitted roots, and drops everything outside their
@@ -1326,7 +1870,21 @@ publishes it:
 3. The registry is published Brotli-compressed under an immutable release,
    `starter-pack-<date>-<commit>`, with both sha256s. `packages/cli/src/seed-asset.ts` then pins
    that tag. The pin changes only in a reviewed pull request, after `init`'s 90 s bar and the
-   first-lookup bar have been measured on the pack.
+   first-lookup bar have been measured on the pack. That pull request also copies `admitted.json`
+   at the release's commit to `seeded.json` and records its sha256 beside the pin
+   (`seededSha256`).
+
+**The seed lags the pack until the pin moves** (the steward, cneckar/yakcc#1667 12-25 17:40). A
+pack is published only from main, so after a change to `admitted.json` merges, the seed `init`
+installs still holds the pack before it. The gate's `seed-has-catalog` holds the installed seed to
+`seeded.json`, the pack it was built from, whose sha256 must be the one recorded beside the pin;
+`starter-pack-emit`, `starter-pack-readable` and `seed-module-licence` read the same list.
+The nightly's `seeded-check.mjs --equal` fails while `seeded.json` is not `admitted.json`, so the
+lag cannot outlive a night: the pin's pull request is opened the moment `starter-seed` publishes.
+
+```bash
+node bench/starter-pack/seeded-check.mjs --equal
+```
 
 The `starter-seed` workflow runs on each push to `main` that changes `admitted.json`,
 `build-seed.mjs` or the workflow, and on demand. So every admission rerun publishes its pack and
@@ -1345,7 +1903,10 @@ pull request changes the lifter (`packages/duc/src/lift*`), the TypeScript emitt
 `emit-closure*`, `packages/compile/src/emit-root*`), the shave's root catalog
 (`packages/shave/src/names/`, the CLI's `package-catalog`, `emit-provenance`, `emit` and `shave`
 commands) or `bench/starter-pack/`. Before it existed, #2443 moved 73 roots' bytes and only
-`starter-seed`, after the merge, refused them.
+`starter-seed`, after the merge, refused them. Since the pack reached 200 roots from 58 packages
+it runs in four shards side by side (`--check-locks --shard k/4`, every fourth package of
+`admitted.json` and its roots), joined under the job's name; `@visulima/string` alone shaves in
+about 17 minutes.
 
 ```bash
 pnpm -r build && node bench/starter-pack/build-seed.mjs --check-locks

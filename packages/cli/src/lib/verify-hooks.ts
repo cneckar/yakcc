@@ -11,8 +11,9 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { HOOK_CHECK_ENV } from "./hook-command.js";
+import { dirname, join, resolve } from "node:path";
+import pkg from "../../package.json" with { type: "json" };
+import { CLI_PACKAGE, HOOK_CHECK_ENV } from "./hook-command.js";
 
 /** One written hook command and what running it showed. */
 export interface HookCheck {
@@ -81,6 +82,76 @@ export function writtenHookCommands(targetDir: string): { file: string; command:
       out.push({ file: `${dir}/settings.json`, command: entry.command });
   }
   return out;
+}
+
+/**
+ * The `.mcp.json` entry `init` wrote, run with `registry check` in place of `mcp` (#2346, steward
+ * 12-24 10:10): the same package, through the same shell, opening the registry as the server
+ * will. null when there is no yakcc entry ending in `mcp`.
+ */
+export function verifyMcpEntry(
+  targetDir: string,
+  run: HookRunner = runInShell,
+): { command: string; ok: boolean; said: string } | null {
+  const servers = (readJson(join(targetDir, ".mcp.json"))?.mcpServers ?? {}) as Record<
+    string,
+    { command?: unknown; args?: unknown }
+  >;
+  const entry = servers.yakcc;
+  const args = Array.isArray(entry?.args) ? entry.args : [];
+  if (typeof entry?.command !== "string" || args.at(-1) !== "mcp") return null;
+  if (!args.every((a): a is string => typeof a === "string" && /^[\w@./:=+-]+$/.test(a)))
+    return null;
+  const command = [entry.command, ...args.slice(0, -1), "registry", "check"].join(" ");
+  const r = run(command, targetDir);
+  const lines = r.out.trim().split("\n");
+  return r.code === 0
+    ? { command, ok: true, said: lines.find((l) => l.startsWith("registry opened:")) ?? "" }
+    : {
+        command,
+        ok: false,
+        said: r.timedOut
+          ? "did not finish in 180 s"
+          : `exited ${r.code}: ${lines.slice(-2).join(" ").slice(0, 300)}`,
+      };
+}
+
+/**
+ * Whether the project has this version of the CLI installed: the first `node_modules/@yakcc/cli`
+ * from the project up, where the launcher's lookup finds it.
+ */
+function pinInstalled(targetDir: string): boolean {
+  for (let dir = resolve(targetDir); ; dir = dirname(dir)) {
+    const manifest = join(dir, "node_modules", "@yakcc", "cli", "package.json");
+    if (existsSync(manifest)) {
+      try {
+        return (
+          (JSON.parse(readFileSync(manifest, "utf8")) as { version?: string }).version ===
+          pkg.version
+        );
+      } catch {
+        return false;
+      }
+    }
+    if (dirname(dir) === dir) return false;
+  }
+}
+
+/**
+ * Asks the registry once for the pinned version, while `init` is online, so that the written
+ * commands' `npx --prefer-offline` finds it in npm's cache later, with or without a network
+ * (#1667, steward 12-24 17:40). Plain `npx -y` revalidates npm's cached listing of the package;
+ * `--prefer-offline` does not, and npm does not ask again when a cached listing lacks the version
+ * (pacote's "add ETARGET … revalidation" note), so a listing cached before this version was
+ * published would refuse the pin. Skipped when the project has this version installed: the
+ * launcher runs it, and npx answers from node_modules. Its result is not reported; the checks
+ * after it say what does not run. Returns the command it ran, or null.
+ */
+export function refreshNpxPin(targetDir: string, run: HookRunner = runInShell): string | null {
+  if (pinInstalled(targetDir)) return null;
+  const command = `npx -y ${CLI_PACKAGE} --version`;
+  run(command, targetDir);
+  return command;
 }
 
 /** Runs each written hook command once, as the IDE will, and says which ran. */

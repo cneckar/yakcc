@@ -37,7 +37,9 @@ describe("reuseGate (#1822, DEC-HOOK-REUSE-GATE-001)", () => {
     const why = gate([user("write solve"), shown, toolUse("Read")]);
     expect(why).toContain(REUSE_GATE_MARKER);
     expect(why).toContain("yakcc_get_module");
-    expect(why).toContain(REUSE_GATE_NONE);
+    // Revision 11 (#2346, steward 12-24 10:40): the hold asks for no comment in the code.
+    expect(why).toContain("write the code yourself, with no comment about yakcc in it");
+    expect(why).not.toContain(REUSE_GATE_NONE);
     expect(why).toMatch(/call yakcc_lookup\(\{ need, examples \}\) once/);
     expect(why).not.toContain("yakcc: skip");
   });
@@ -385,12 +387,46 @@ describe("gentle-gate: cards that are all the project's own code, and any lookup
     expect(isOwnPackage("calcom-monorepo@0.0.0/a.ts#f", undefined)).toBe(false);
   });
 
-  it("does not hold when every card is the project's own, only in the arm", () => {
+  it("does not hold when every card is the project's own: the default since 12-24, own-cards-hold holds", () => {
     const own = shownCards("calcom-monorepo@0.0.0/packages/lib/isIpInBanlist.ts#isIpInBanlist");
-    expect(withArm(undefined, () => gate([own], file))).toContain(REUSE_GATE_MARKER);
+    expect(withArm("own-cards-hold", () => gate([own], file))).toContain(REUSE_GATE_MARKER);
+    expect(withArm(undefined, () => gate([own], file))).toBe(undefined);
     expect(withArm("gentle-gate", () => gate([own], file))).toBe(undefined);
     const mixed = shownCards("calcom-monorepo@0.0.0/a.ts#f", "bytes@3.1.2/index.js#format");
     expect(withArm("gentle-gate", () => gate([mixed], file))).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("with a card that is not the project's own, decides every write as own-cards-hold does, hold for hold (steward 12-24 14:45)", () => {
+    const mixed = shownCards("calcom-monorepo@0.0.0/a.ts#f", "bytes@3.1.2/index.js#format");
+    const search = assistant({
+      type: "tool_use",
+      id: "s1",
+      name: "mcp__yakcc__yakcc_lookup",
+      input: { need: "x", examples: [{ input: ["a"], output: "a" }] },
+    });
+    const held = denied(`${REUSE_GATE_MARKER} held`);
+    // A session's writes in order: before any search, after a hold, after a search, after a NONE.
+    const sessions = [
+      [mixed],
+      [mixed, held],
+      [mixed, held, held],
+      [mixed, search],
+      [mixed, said("yakcc: NONE no match")],
+      [mixed, toolUse("Read"), held, search],
+    ];
+    const seen = new Set<string>();
+    for (const t of sessions)
+      for (const [path, text] of [
+        [file, code],
+        [join(root, "apps", "web", "x.tsx"), code],
+        [file, "export const n = 1;\n"],
+      ] as const) {
+        const now = withArm(undefined, () => gate(t, path, text));
+        seen.add(now === undefined ? "pass" : "hold");
+        expect(now).toEqual(withArm("own-cards-hold", () => gate(t, path, text)));
+      }
+    // The comparison covers writes the gate holds and writes it lets through.
+    expect([...seen].sort()).toEqual(["hold", "pass"]);
   });
 
   it("counts a lookup without examples as having looked, only in the arm", () => {

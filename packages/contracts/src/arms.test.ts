@@ -57,14 +57,12 @@ describe("experiment arms (#2034)", () => {
     expect(projectArm(d, { YAKCC_ARM: "check-claims" }).settings).toEqual({
       asks: false,
       checkClaims: true,
-      noMarker: false,
+      noMarker: true,
       holdOnce: false,
-      needEvidence: false,
       noRoute: false,
-      showOutputs: false,
-      ownCardsFree: false,
+      ownCardsFree: true,
       anyLookupLooks: false,
-      packFirst: false,
+      packFirst: true,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -78,14 +76,13 @@ describe("experiment arms (#2034)", () => {
       checkClaims: false,
       noMarker: true,
       holdOnce: false,
-      needEvidence: false,
       noRoute: false,
-      showOutputs: false,
-      ownCardsFree: false,
+      ownCardsFree: true,
       anyLookupLooks: false,
-      packFirst: false,
+      packFirst: true,
     });
-    expect(projectArm(d, {}).settings.noMarker).toBe(false);
+    // The default since 12-24 (steward 10:40, #2346): the arm now sets what the default does.
+    expect(projectArm(d, {}).settings.noMarker).toBe(true);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-marker");
   });
 
@@ -94,33 +91,21 @@ describe("experiment arms (#2034)", () => {
     expect(projectArm(d, { YAKCC_ARM: "hold-once" }).settings).toEqual({
       asks: false,
       checkClaims: false,
-      noMarker: false,
+      noMarker: true,
       holdOnce: true,
-      needEvidence: false,
       noRoute: false,
-      showOutputs: false,
-      ownCardsFree: false,
+      ownCardsFree: true,
       anyLookupLooks: false,
-      packFirst: false,
+      packFirst: true,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
 
-  it("evidence sets only needEvidence, and is not offered (#2346 item 4)", () => {
-    const d = dir();
-    expect(projectArm(d, { YAKCC_ARM: "evidence" }).settings).toEqual({
-      asks: false,
-      checkClaims: false,
-      noMarker: false,
-      holdOnce: false,
-      needEvidence: true,
-      noRoute: false,
-      showOutputs: false,
-      ownCardsFree: false,
-      anyLookupLooks: false,
-      packFirst: false,
-    });
-    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("evidence");
+  it("evidence is retired: the name now gives the default settings and is reported unknown (#1667 12-24)", () => {
+    const p = projectArm(dir(), { YAKCC_ARM: "evidence" });
+    expect(p.arm).toBe("default");
+    expect(p.unknown).toBe("evidence");
+    expect(p.settings).toEqual(projectArm(dir(), {}).settings);
   });
 
   it("no-route sets only noRoute, and is not offered (#2347)", () => {
@@ -128,27 +113,20 @@ describe("experiment arms (#2034)", () => {
     expect(projectArm(d, { YAKCC_ARM: "no-route" }).settings).toEqual({
       asks: false,
       checkClaims: false,
-      noMarker: false,
+      noMarker: true,
       holdOnce: false,
-      needEvidence: false,
       noRoute: true,
-      showOutputs: false,
-      ownCardsFree: false,
+      ownCardsFree: true,
       anyLookupLooks: false,
-      packFirst: false,
+      packFirst: true,
     });
     expect(projectArm(d, {}).settings.noRoute).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-route");
   });
 
-  it("show-outputs sets only showOutputs, and is not offered (P3, #2347)", () => {
+  it("show-outputs is retired: the name sets nothing (12-25, #2347)", () => {
     const d = dir();
-    expect(projectArm(d, { YAKCC_ARM: "show-outputs" }).settings).toEqual({
-      ...ARM_SETTINGS,
-      showOutputs: true,
-    });
-    expect(projectArm(d, {}).settings.showOutputs).toBe(false);
-    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("show-outputs");
+    expect(projectArm(d, { YAKCC_ARM: "show-outputs" }).arm).toBe("default");
   });
 
   it("gentle-gate sets no-marker, hold-once and the two gate rulings, and is not offered (#2346)", () => {
@@ -158,35 +136,45 @@ describe("experiment arms (#2034)", () => {
       checkClaims: false,
       noMarker: true,
       holdOnce: true,
-      needEvidence: false,
       noRoute: false,
-      showOutputs: false,
       ownCardsFree: true,
       anyLookupLooks: true,
-      packFirst: false,
+      packFirst: true,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("gentle-gate");
   });
 
-  it("pack-first sets packFirst alone, and is not offered (#2346 19:15)", () => {
+  it("pack-first is the default since 12-24; own-first is its control, and neither is offered", () => {
     const d = dir();
-    const s = projectArm(d, { YAKCC_ARM: "pack-first" }).settings;
-    expect(s.packFirst).toBe(true);
-    expect(Object.entries(s).filter(([, v]) => v === true)).toEqual([["packFirst", true]]);
+    const diff = (arm: string) =>
+      Object.entries(projectArm(d, { YAKCC_ARM: arm }).settings).filter(
+        ([k, v]) => v !== ARM_SETTINGS[k as keyof typeof ARM_SETTINGS],
+      );
+    expect(ARM_SETTINGS.packFirst).toBe(true);
+    expect(projectArm(d, { YAKCC_ARM: "pack-first" }).settings.packFirst).toBe(true);
+    expect(diff("pack-first")).toEqual([]);
+    expect(diff("own-first")).toEqual([["packFirst", false]]);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("pack-first");
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("own-first");
   });
 
   it("gentle-gate's parts B and C are arms of their own, not offered (steward 12-24 04:10)", () => {
     const d = dir();
     const on = (arm: string) =>
       Object.entries(projectArm(d, { YAKCC_ARM: arm }).settings)
-        .filter(([, v]) => v === true)
+        // What each changes from the default.
+        .filter(([k, v]) => v !== ARM_SETTINGS[k as keyof typeof ARM_SETTINGS])
         .map(([k]) => k)
         .sort();
-    expect(on("no-marker")).toEqual(["noMarker"]);
-    expect(on("own-cards-free")).toEqual(["ownCardsFree"]);
+    // no-marker is the default since 12-24 (steward 10:40, #2346): it changes nothing.
+    expect(on("no-marker")).toEqual([]);
+    // own-cards-free is the default since 12-24 (steward 14:45, #2346); own-cards-hold is its control.
+    expect(on("own-cards-free")).toEqual([]);
+    expect(on("own-cards-hold")).toEqual(["ownCardsFree"]);
+    expect(projectArm(d, { YAKCC_ARM: "own-cards-hold" }).settings.ownCardsFree).toBe(false);
     expect(on("hold-once-lookup")).toEqual(["anyLookupLooks", "holdOnce"]);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("own-cards-free");
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("own-cards-hold");
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once-lookup");
   });
 

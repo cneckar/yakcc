@@ -74,3 +74,28 @@ if [ -n "$main_ceiling" ] && [ -n "$head_ceiling" ] && [ "$head_ceiling" -gt "$m
   echo "       Nothing is added to packages/duc/runtime: shave it, or do it in the lowering." >&2
   exit 1
 fi
+
+# A change to what the shave produces is claimed in the pull request's description (the steward,
+# #1667 12-26 06:40; DEC-VERIFY-CI-GATE-001 rule 2): when the diff touches the lift, the shave,
+# canonical form or a contract's content, the description has a line
+#   Shave output changes: <which kind: contract, parent, graph>
+# or
+#   Shave output does not change
+# The nightly's rule 2 counts the roots that keep their source text under a new identity, and each
+# is claimed by a pull request with the first line.
+shave_paths='^packages/shave/src/|^packages/duc/src/(lift|by-meaning|canonical|heap-labels|leaves|base-set|source-names|infer-types)\.ts$|^packages/contracts/src/(spec-yak|canonicalize|canonical-ast|contract-id|merkle)\.ts$'
+shave_files=$(git diff --name-only origin/main..HEAD | grep -E "$shave_paths" | grep -v -E '\.(test|props)\.ts$' || true)
+if [ -n "$shave_files" ]; then
+  claim=$(printf '%s\n' "${PR_BODY:-}" | tr -d '\r' |
+    grep -i -m1 -E '^[[:space:]]*shave output (does not change|changes[[:space:]]*[:(–—-][[:space:]]*[^[:space:]])' || true)
+  if [ -z "$claim" ]; then
+    echo "error: this change touches the lift, the shave, canonical form or a contract's content:" >&2
+    echo "$shave_files" | sed 's/^/  /' >&2
+    echo "The pull request's description says, on a line of its own, one of:" >&2
+    echo "  Shave output changes: <which kind: contract, parent, graph>" >&2
+    echo "  Shave output does not change" >&2
+    echo "(DEC-VERIFY-CI-GATE-001; the check reads the description at the time of the run.)" >&2
+    exit 1
+  fi
+  echo "OK — the description claims the shave's output: $(printf '%s' "$claim" | sed 's/^[[:space:]]*//')"
+fi

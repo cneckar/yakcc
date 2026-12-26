@@ -33,8 +33,10 @@ export const ARM_SETTINGS = {
    * No marker in the user's source (#2346 item 2, steward 12-23 08:45): no prompt, tool answer or
    * hold tells the session to write `// yakcc: NONE …` into the code. A decline of a decided module
    * is said in the session's reply, and a `none` from the lookup needs nothing written at all.
+   * The default since 12-24 (steward 10:40, #2346): it met its bars on B18 and on B16. The `no-marker`
+   * arm keeps its name and now sets what the default does.
    */
-  noMarker: false as boolean,
+  noMarker: true as boolean,
   /**
    * The gate holds a request's writes once (#2346 item 1, steward 12-23 08:45): after one hold, a
    * lookup, a decline said in the reply, or nothing at all lets every later write in that request
@@ -44,14 +46,6 @@ export const ARM_SETTINGS = {
    */
   holdOnce: false as boolean,
   /**
-   * A reuse decision on yes/no results needs evidence (#2346 item 4, steward 12-23 10:05): when every
-   * expected result is a boolean, null, 0, ±1 or an empty string, the lookup decides reuse only on
-   * at least `EVIDENCE_MIN_EXAMPLES` examples with both outcomes present; otherwise it says it cannot
-   * tell yet and asks for more. Two such results match a wrong module by chance one time in four
-   * (excalidraw 12920: a CSV formula escaper decided for a long-press rule).
-   */
-  needEvidence: false as boolean,
-  /**
    * No size route (#2347, owner 12-22 23:50): `yakcc_lookup`'s description drops "more than about 15
    * lines" and "not for code you can write correctly in 15 lines", so a session may look up at any
    * size. The rules' half of the arm is a rules file (bench/B16-frontier-parity/arms/
@@ -59,17 +53,13 @@ export const ARM_SETTINGS = {
    */
   noRoute: false as boolean,
   /**
-   * P3 (#2347): a `none` from `yakcc_lookup` shows what each recalled candidate that matches the
-   * need by name or summary returns on the examples it fails (at most three), beside what was
-   * expected. It never says which is right: the session decides. The decision stays `none`.
-   */
-  showOutputs: false as boolean,
-  /**
    * Cards that are all the project's own code do not hold a write (#2346, steward 12-23 14:40,
    * ruling 1): the gate holds only when at least one card shown is not the project's own package.
    * In cost run A's calcom tasks two sessions fetched the function they were fixing to get past it.
+   * The default since 12-24 (steward 14:45, #2346): it met its bars on B18 and on cost run A's hook
+   * inputs replayed. The `own-cards-free` arm keeps its name and now sets what the default does.
    */
-  ownCardsFree: false as boolean,
+  ownCardsFree: true as boolean,
   /**
    * Any `yakcc_lookup` in the request counts as having looked, with or without examples (ruling 2).
    * A lookup without examples answers "unread" and says that examples would let yakcc decide.
@@ -78,9 +68,13 @@ export const ARM_SETTINGS = {
   /**
    * Pack and commons candidates run before the project's own (#2346, steward 12-23 19:15): in cost
    * run A's large projects the project's own roots filled the running budget (25 of 29 listed on
-   * the budget-cut lookups were own) and lookups ended "unread" for lack of time.
+   * the budget-cut lookups were own) and lookups ended "unread" for lack of time. The default since
+   * 12-24 (steward 07:10, #2346: adopted when its replay bar is met): replaying cost run A's 67
+   * lookups on calcom, excalidraw and reactive-resume, those ending unread for lack of time fell
+   * from 30 to 26 and every reuse stayed. `pack-first` keeps its name and now sets what the default
+   * does; `own-first` is the control.
    */
-  packFirst: false as boolean,
+  packFirst: true as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -92,14 +86,26 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "check-claims": { checkClaims: true },
   "no-marker": { noMarker: true },
   "hold-once": { holdOnce: true },
-  evidence: { needEvidence: true },
+  // `evidence` (needEvidence: a yes/no reuse needs four examples with both outcomes) was retired on
+  // 12-24: B16 phase 14 −0.033 against control, sessions fetched less and lost correct answers
+  // (steward 07:10, #1667). Its rows are kept; the name is not given to anything else.
   "no-route": { noRoute: true },
-  "show-outputs": { showOutputs: true },
+  // `show-outputs` (P3: a none showed what matching candidates returned on the examples they failed)
+  // and the near-module arm were retired on 12-25: held-out set 2, −0.039 against default with an
+  // interval including 0 (steward 05:45, #2347). Their rows are kept; the names are not given to
+  // anything else.
   /** The four gate changes tested as one (steward 12-23 14:40): ship together if it passes. */
   "gentle-gate": { noMarker: true, holdOnce: true, ownCardsFree: true, anyLookupLooks: true },
   "pack-first": { packFirst: true },
+  /** pack-first's control (12-24): the project's own candidates run in rank order with the rest, as before. */
+  "own-first": { packFirst: false },
   /** gentle-gate split (steward 12-24 04:10): B, cards that are all the project's own hold no write. */
   "own-cards-free": { ownCardsFree: true },
+  /**
+   * B's control since it became the default (steward 12-24 14:45): cards that are all the project's
+   * own code hold the write again, as before 12-24.
+   */
+  "own-cards-hold": { ownCardsFree: false },
   /** gentle-gate split (steward 12-24 04:10): C, one hold per request, and any lookup counts as looking. */
   "hold-once-lookup": { holdOnce: true, anyLookupLooks: true },
 };

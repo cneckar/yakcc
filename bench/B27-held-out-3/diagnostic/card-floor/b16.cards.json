@@ -1,0 +1,266 @@
+{
+ "range-within-range": {
+  "class": "fit",
+  "shape": null,
+  "size": "large",
+  "cards": [
+   {
+    "id": "semver-7.8.0/functions/satisfies.js#satisfies@4",
+    "dot": 0.7178,
+    "bm25": 41.095
+   },
+   {
+    "id": "semver-7.8.0/ranges/subset.js#subset@45",
+    "dot": 0.7042,
+    "bm25": 50.479
+   },
+   {
+    "id": "semver-7.8.0/classes/range.js#Range@6",
+    "dot": 0.683,
+    "bm25": 40.842
+   }
+  ],
+  "maxDot": 0.7178,
+  "maxBm25": 50.479
+ },
+ "ranges-overlap": {
+  "class": "fit",
+  "shape": null,
+  "size": null,
+  "cards": [
+   {
+    "id": "semver-7.8.0/functions/satisfies.js#satisfies@4",
+    "dot": 0.7596,
+    "bm25": 46.484
+   },
+   {
+    "id": "semver-7.8.0/classes/range.js#Range@6",
+    "dot": 0.733,
+    "bm25": 44.478
+   },
+   {
+    "id": "semver-7.8.0/ranges/subset.js#subset@45",
+    "dot": 0.7383,
+    "bm25": 46.275
+   }
+  ],
+  "maxDot": 0.7596,
+  "maxBm25": 46.484
+ },
+ "lowest-allowed-version": {
+  "class": "fit",
+  "shape": null,
+  "size": null,
+  "cards": [
+   {
+    "id": "semver-7.8.0/ranges/min-version.js#minVersion@7",
+    "dot": 0.8323,
+    "bm25": 46.469
+   },
+   {
+    "id": "semver-7.8.0/functions/satisfies.js#satisfies@4",
+    "dot": 0.7469,
+    "bm25": 47.393
+   },
+   {
+    "id": "semver-7.8.0/ranges/min-satisfying.js#minSatisfying@5",
+    "dot": 0.8039,
+    "bm25": 39.668
+   }
+  ],
+  "maxDot": 0.8323,
+  "maxBm25": 47.393
+ },
+ "coerce-version": {
+  "class": "fit",
+  "shape": null,
+  "size": null,
+  "cards": [
+   {
+    "id": "semver-7.8.0/functions/coerce.js#coerce@7",
+    "dot": 0.703,
+    "bm25": 49.333
+   },
+   {
+    "id": "semver-7.8.0/functions/minor.js#minor@4",
+    "dot": 0.7129,
+    "bm25": 31.381
+   },
+   {
+    "id": "semver-7.8.0/functions/diff.js#diff@5",
+    "dot": 0.6896,
+    "bm25": 39.38
+   }
+  ],
+  "maxDot": 0.7129,
+  "maxBm25": 49.333
+ },
+ "above-range": {
+  "class": "fit",
+  "shape": null,
+  "size": null,
+  "cards": [
+   {
+    "id": "semver-7.8.0/functions/satisfies.js#satisfies@4",
+    "dot": 0.7782,
+    "bm25": 54.495
+   },
+   {
+    "id": "semver-7.8.0/ranges/ltr.js#ltr@5",
+    "dot": 0.731,
+    "bm25": 47.263
+   },
+   {
+    "id": "semver-7.8.0/ranges/subset.js#subset@45",
+    "dot": 0.7221,
+    "bm25": 51.343
+   }
+  ],
+  "maxDot": 0.7782,
+  "maxBm25": 54.495
+ },
+ "normalize-range": {
+  "class": "fit",
+  "shape": null,
+  "size": null,
+  "cards": [
+   {
+    "id": "semver-7.8.0/ranges/subset.js#subset@45",
+    "dot": 0.7724,
+    "bm25": 57.3
+   },
+   {
+    "id": "semver-7.8.0/classes/range.js#Range@6",
+    "dot": 0.783,
+    "bm25": 44.781
+   },
+   {
+    "id": "semver-7.8.0/ranges/min-version.js#minVersion@7",
+    "dot": 0.7939,
+    "bm25": 45.909
+   }
+  ],
+  "maxDot": 0.7939,
+  "maxBm25": 57.3
+ },
+ "below-range": {
+  "class": "fit",
+  "shape": null,
+  "size": null,
+  "cards": [
+   {
+    "id": "semver-7.8.0/ranges/ltr.js#ltr@5",
+    "dot": 0.7854,
+    "bm25": 63.192
+   },
+   {
+    "id": "semver-7.8.0/ranges/subset.js#subset@45",
+    "dot": 0.7546,
+    "bm25": 54.482
+   },
+   {
+    "id": "semver-7.8.0/functions/satisfies.js#satisfies@4",
+    "dot": 0.786,
+    "bm25": 46.472
+   }
+  ],
+  "maxDot": 0.786,
+  "maxBm25": 63.192
+ },
+ "lowest-satisfying": {
+  "class": "fit",
+  "shape": null,
+  "size": null,
+  "cards": [
+   {
+    "id": "semver-7.8.0/ranges/min-satisfying.js#minSatisfying@5",
+    "dot": 0.8256,
+    "bm25": 57.759
+   },
+   {
+    "id": "semver-7.8.0/ranges/min-version.js#minVersion@7",
+    "dot": 0.8376,
+    "bm25": 53.632
+   },
+   {
+    "id": "semver-7.8.0/ranges/max-satisfying.js#maxSatisfying@6",
+    "dot": 0.7867,
+    "bm25": 55.912
+   }
+  ],
+  "maxDot": 0.8376,
+  "maxBm25": 57.759
+ },
+ "bulgarian-egn-valid": {
+  "class": "fit",
+  "shape": null,
+  "size": null,
+  "cards": [
+   {
+    "id": "validator-13.15.35/lib/isTaxID.js#isTaxID@1396",
+    "dot": 0.6693,
+    "bm25": 15.971
+   },
+   {
+    "id": "validator-13.15.35/lib/isISSN.js#isISSN@10",
+    "dot": 0.5756,
+    "bm25": 25.107
+   },
+   {
+    "id": "date-fns-4.1.0/parseISO.cjs#parseISO@45",
+    "dot": 0.5897,
+    "bm25": 18.953
+   }
+  ],
+  "maxDot": 0.6693,
+  "maxBm25": 25.107
+ },
+ "czech-birth-number-valid-brief": {
+  "class": "fit",
+  "shape": null,
+  "size": null,
+  "cards": [
+   {
+    "id": "validator-13.15.35/lib/isTaxID.js#isTaxID@1396",
+    "dot": 0.6704,
+    "bm25": 16.08
+   },
+   {
+    "id": "validator-13.15.35/lib/isDate.js#isDate@32",
+    "dot": 0.6652,
+    "bm25": 35.162
+   },
+   {
+    "id": "validator-13.15.35/lib/isISO6346.js#isISO6346@15",
+    "dot": 0.6576,
+    "bm25": 28.57
+   }
+  ],
+  "maxDot": 0.6704,
+  "maxBm25": 35.162
+ },
+ "german-tax-id-valid-brief": {
+  "class": "fit",
+  "shape": null,
+  "size": null,
+  "cards": [
+   {
+    "id": "validator-13.15.35/lib/isTaxID.js#isTaxID@1396",
+    "dot": 0.6517,
+    "bm25": 22.154
+   },
+   {
+    "id": "validator-13.15.35/lib/isISIN.js#isISIN@18",
+    "dot": 0.6323,
+    "bm25": 28.13
+   },
+   {
+    "id": "validator-13.15.35/lib/isISO6346.js#isISO6346@15",
+    "dot": 0.672,
+    "bm25": 20.686
+   }
+  ],
+  "maxDot": 0.672,
+  "maxBm25": 28.13
+ }
+}

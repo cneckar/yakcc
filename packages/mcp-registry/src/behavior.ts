@@ -397,6 +397,76 @@ export function call(f: Loaded, args: readonly Tagged[]): Run {
   }
 }
 
+/**
+ * Call the loaded function on several argument lists in one sandboxed run (#2347): each run under
+ * a timeout starts a watchdog thread, and on a loaded 4-core machine (8 busy loops) starting one
+ * per example was most of a lookup's time. Each result is what `call` gives for that list, in
+ * order, in the same context; a run that times out as a whole is made again one call at a time, so
+ * a candidate that loops on one example times out on that example alone.
+ */
+export function callMany(f: Loaded, argsList: readonly (readonly Tagged[])[]): Run[] {
+  if (argsList.length <= 1) return argsList.map((args) => call(f, args));
+  const ctx = f.context as { __fn?: unknown; __argsListJson?: string };
+  ctx.__fn = f.fn;
+  ctx.__argsListJson = JSON.stringify(argsList);
+  let outs: ({ ok: true; value: Tagged } | { ok: false; error: string })[];
+  try {
+    outs = JSON.parse(
+      vm.runInContext(
+        `JSON.stringify(JSON.parse(__argsListJson).map(function (args) { try { var out = __fn.apply(undefined, __dec(args)); if (out !== null && (typeof out === "object" || typeof out === "function") && typeof out.then === "function") { try { out.then(undefined, function () {}); } catch (e) {} return { ok: false, error: "async" }; } return { ok: true, value: __enc(out) }; } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } }))`,
+        f.context,
+        { timeout: CALL_TIMEOUT_MS * argsList.length },
+      ) as string,
+    ) as typeof outs;
+  } catch {
+    // A timeout, or a result that could not be read back: one call at a time, as before.
+    return argsList.map((args) => call(f, args));
+  }
+  if (!Array.isArray(outs) || outs.length !== argsList.length)
+    return argsList.map((args) => call(f, args));
+  return outs.map((out) =>
+    out.ok
+      ? { ok: true, key: outputKey(out.value), informative: !degenerate(out.value) }
+      : { ok: false, error: out.error },
+  );
+}
+
+/**
+ * Several functions of one context, each called on every argument list, in one sandboxed run
+ * (#2347): a candidate's adapter trials (adapt keeps its context). Each row is what callMany gives
+ * for that function; a run that times out as a whole, or functions of different contexts, are run
+ * one function at a time.
+ */
+export function callEach(fs: readonly Loaded[], argsList: readonly (readonly Tagged[])[]): Run[][] {
+  const first = fs[0];
+  if (first === undefined) return [];
+  const apart = (): Run[][] => fs.map((f) => callMany(f, argsList));
+  if (fs.length === 1 || fs.some((f) => f.context !== first.context)) return apart();
+  const ctx = first.context as { __fns?: unknown; __argsListJson?: string };
+  ctx.__fns = fs.map((f) => f.fn);
+  ctx.__argsListJson = JSON.stringify(argsList);
+  let rows: ({ ok: true; value: Tagged } | { ok: false; error: string })[][];
+  try {
+    rows = JSON.parse(
+      vm.runInContext(
+        `JSON.stringify(__fns.map(function (fn) { return JSON.parse(__argsListJson).map(function (args) { try { var out = fn.apply(undefined, __dec(args)); if (out !== null && (typeof out === "object" || typeof out === "function") && typeof out.then === "function") { try { out.then(undefined, function () {}); } catch (e) {} return { ok: false, error: "async" }; } return { ok: true, value: __enc(out) }; } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } }); }))`,
+        first.context,
+        { timeout: CALL_TIMEOUT_MS * fs.length * Math.max(1, argsList.length) },
+      ) as string,
+    ) as typeof rows;
+  } catch {
+    return apart();
+  }
+  if (!Array.isArray(rows) || rows.length !== fs.length) return apart();
+  return rows.map((row) =>
+    row.map((out) =>
+      out.ok
+        ? { ok: true, key: outputKey(out.value), informative: !degenerate(out.value) }
+        : { ok: false, error: out.error },
+    ),
+  );
+}
+
 /** A call checked against postconditions: the result, and whether each postcondition held. */
 export type CheckedRun = { ok: true; key: string; holds: boolean[] } | { ok: false; error: string };
 
@@ -406,6 +476,19 @@ const compiled = new WeakMap<object, Map<string, unknown>>();
  * Whether a postcondition is a function expression (#1854). Compiled in an empty context: a
  * syntax error, or anything that is not a function, is refused before any candidate runs.
  */
+/**
+ * A postcondition as sessions write it: a function expression as it stands, or a bare expression
+ * over `out` and `args`, read as `(out, ...args) => (expr)` (held-out set 2, 12-25: 9 of 360
+ * default sessions' lookups came back `invalid_input` on `typeof out === 'boolean'`,
+ * `out.every(...)`, `out.length === args[0].length`, and each cost the session a turn to retry).
+ * Undefined when neither form is a function, so the caller still refuses it.
+ */
+export function asPostcondition(source: string): string | undefined {
+  if (isPostcondition(source)) return source;
+  const wrapped = `(out, ...args) => (${source})`;
+  return isPostcondition(wrapped) ? wrapped : undefined;
+}
+
 export function isPostcondition(source: string): boolean {
   try {
     return (

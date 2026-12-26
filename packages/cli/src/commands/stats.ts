@@ -51,6 +51,7 @@
 //   Consumers must tolerate unknown top-level keys (additive-forward contract).
 
 import { parseArgs } from "node:util";
+import { readFunnelEnvelopes } from "@yakcc/hooks-base";
 import {
   type TelemetryEvent,
   readTelemetrySessions,
@@ -62,13 +63,21 @@ import { type HookHealth, hookHealth, hookHealthLine, readRuns } from "../lib/ru
 import { selfCommand } from "../lib/self-command.js";
 import { type AtomStats, collectAtomReuse } from "./stats-atoms.js";
 import { parseSegment, statsFunnel } from "./stats-funnel.js";
+import {
+  type ReuseCount,
+  type StatsScope,
+  inScope,
+  reuseCount,
+  sessionIds,
+  statsScope,
+} from "./stats-scope.js";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const USAGE =
-  "Usage: yakcc stats [--since <iso-date>] [--json]\n       yakcc stats --funnel [--since <iso-date>] [--until <iso-date>] [--by model|client|prompt|arm] [--weekly | --arms] [--json]";
+  "Usage: yakcc stats [--all] [--since <iso-date>] [--json]\n       yakcc stats --funnel [--since <iso-date>] [--until <iso-date>] [--by model|client|prompt|arm] [--weekly | --arms] [--json]";
 
 /** JSON schema version — bump when the shape changes incompatibly. */
 const JSON_SCHEMA_VERSION = 1;
@@ -281,11 +290,13 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   } = stats;
   const totalOutcome = totalEvents;
 
-  logger.log("=== yakcc stats (Tier-1 telemetry overview) ===");
+  // What the edit hook decided at each file write. A module the agent fetched is not here: it is
+  // counted in the `Reused:` line above (#2634 item 12: these tables said "no reuse" under it).
+  logger.log("=== The edit hook: what it found at each file write ===");
   logger.log("");
 
   // --- Intercept summary ---
-  logger.log("TOOL-CALL INTERCEPTS");
+  logger.log("WRITES SEEN");
   logger.log(`  Total events:          ${totalEvents}`);
   logger.log(`  Sessions:              ${sessionCount}`);
   logger.log(`  Days active:           ${daysActive.size}`);
@@ -297,15 +308,15 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   logger.log("");
 
   // --- Outcome breakdown ---
-  logger.log("OUTCOME BREAKDOWN");
+  logger.log("OUTCOMES");
   logger.log(
-    `  registry-hit:          ${outcomeCounts["registry-hit"].toString().padStart(6)}  (${pct(outcomeCounts["registry-hit"], totalOutcome)})`,
+    `  close registry match:  ${outcomeCounts["registry-hit"].toString().padStart(6)}  (${pct(outcomeCounts["registry-hit"], totalOutcome)})`,
   );
   logger.log(
-    `  synthesis-required:    ${outcomeCounts["synthesis-required"].toString().padStart(6)}  (${pct(outcomeCounts["synthesis-required"], totalOutcome)})`,
+    `  no close match:        ${outcomeCounts["synthesis-required"].toString().padStart(6)}  (${pct(outcomeCounts["synthesis-required"], totalOutcome)})`,
   );
   logger.log(
-    `  passthrough:           ${outcomeCounts.passthrough.toString().padStart(6)}  (${pct(outcomeCounts.passthrough, totalOutcome)})`,
+    `  not looked up:         ${outcomeCounts.passthrough.toString().padStart(6)}  (${pct(outcomeCounts.passthrough, totalOutcome)})`,
   );
   if (outcomeCounts.other > 0) {
     logger.log(
@@ -320,7 +331,7 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
     const t = perTool[tool];
     const hitRate = t.total > 0 ? pct(t.hits, t.total) : "n/a";
     logger.log(
-      `  ${tool.padEnd(12)} total: ${t.total.toString().padStart(5)}  registry-hit: ${t.hits.toString().padStart(5)}  (${hitRate})`,
+      `  ${tool.padEnd(12)} total: ${t.total.toString().padStart(5)}  close match: ${t.hits.toString().padStart(5)}  (${hitRate})`,
     );
   }
   logger.log("");
@@ -329,9 +340,8 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   logger.log("MATCH QUALITY (cosine distance — lower is better)");
   const scoredTotal = matchQuality.buckets.reduce((a, b) => a + b, 0);
   if (scoredTotal === 0) {
-    logger.log("  No scored events yet.");
     logger.log(
-      "  (topScore is null in Phase-1 passthrough events — scores appear when registry-hit events are recorded)",
+      "  None: the hook records a distance only when it looked the write up in the registry.",
     );
   } else {
     for (let i = 0; i < BUCKET_LABELS.length; i++) {
@@ -354,13 +364,14 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   }
 
   // --- Atom reuse (Tier-2 + Tier-3) ---
-  logger.log("ATOM REUSE");
+  logger.log("ATOMS THE HOOK MATCHED AT A WRITE");
   if (atomStats.degraded) {
     logger.log(`  (registry unavailable: ${atomStats.degradedReason ?? "unknown"})`);
     logger.log(`  Run \`${selfCommand()} init\` to set up the local registry.`);
   } else if (atomStats.top.length === 0) {
-    logger.log("  (no atom-reuse data yet)");
-    logger.log("  Atom-reuse metrics appear once Phase-2 registry-hit events are recorded.");
+    logger.log(
+      "  None matched at a write. Modules the agent fetched are counted in `Reused:` above.",
+    );
   } else {
     const locTotal = atomStats.locSaved?.total ?? 0;
     logger.log(`  LoC saved (total):     ${locTotal.toString().padStart(6)}`);
@@ -382,16 +393,48 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   logger.log("");
 
   // --- Footer ---
-  logger.log("For raw telemetry: yakcc telemetry --tail 100");
+  logger.log(`For raw telemetry: ${selfCommand()} telemetry --tail 100`);
 }
 
 /** Emit the machine-readable --json one-liner. Schema is additive-forward (DEC-CLI-STATS-COMMAND-001). */
+/** What is counted, and the reuses in it: before the edit hook's tables, which may be empty. */
+function printReuse(scope: StatsScope, reuse: ReuseCount, self: string, logger: Logger): void {
+  logger.log(
+    scope.kind === "project"
+      ? `This project (${scope.root}): ${reuse.sessions} session(s) recorded. \`${self} stats --all\` counts every project on this machine.`
+      : "Every project on this machine.",
+  );
+  const name = (m: { root: string; count: number }) =>
+    m.root === "own"
+      ? `${m.count} of the project's own`
+      : m.count > 1
+        ? `${m.root} (${m.count})`
+        : m.root;
+  const named = reuse.modules.map(name);
+  if (reuse.own > 0) named.push(`${reuse.own} of the project's own`);
+  // A fetch the session's end found removed is not a reuse (#2634 item 10): said, not counted.
+  const removed =
+    reuse.removed.length > 0
+      ? ` Fetched, then removed: ${reuse.removed.map(name).join(", ")}.`
+      : "";
+  logger.log(
+    reuse.fetched === 0
+      ? "Reused: nothing yet."
+      : reuse.reused === 0
+        ? `Reused: nothing kept.${removed}`
+        : `Reused: ${reuse.reused} module(s) and atom(s) handed over: ${named.join(", ")}.${removed}`,
+  );
+  logger.log("");
+}
+
 function printJsonOutput(
   stats: AggregatedStats,
   atomStats: AtomStats,
   windowSinceMs: number | null,
   logger: Logger,
   hooks: HookHealth,
+  scope: StatsScope,
+  reuse: ReuseCount,
 ): void {
   const {
     totalEvents,
@@ -412,6 +455,10 @@ function printJsonOutput(
     generatedAt: Date.now(),
     // This project's last sessions, counted by the MCP server's starts, and in how many no hook ran.
     hooks,
+    // What is counted: this project (its salted key), or with --all the machine (#2634 item 5).
+    scope: scope.kind === "project" ? { kind: "project", project: scope.key ?? null } : scope,
+    // Modules and atoms a yakcc tool handed over, in scope: counted when recorded.
+    reuse,
     window: windowSinceMs !== null ? { sinceMs: windowSinceMs } : { sinceMs: null },
     summary: {
       totalEvents,
@@ -478,7 +525,12 @@ function printJsonOutput(
  * @param logger - Output sink (CollectingLogger in tests, CONSOLE_LOGGER in production).
  * @returns Process exit code (0 = success, 1 = usage or runtime error).
  */
-export async function stats(argv: readonly string[], logger: Logger): Promise<number> {
+export async function stats(
+  argv: readonly string[],
+  logger: Logger,
+  options?: { readonly cwd?: string },
+): Promise<number> {
+  const cwd = options?.cwd ?? process.cwd();
   // --- Argument parsing ---
   let parsed: ReturnType<
     typeof parseArgs<{
@@ -490,6 +542,7 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
         by: { type: "string" };
         weekly: { type: "boolean" };
         arms: { type: "boolean" };
+        all: { type: "boolean" };
       };
     }>
   >;
@@ -505,6 +558,7 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
         by: { type: "string" },
         weekly: { type: "boolean" },
         arms: { type: "boolean" },
+        all: { type: "boolean" },
       },
       allowPositionals: false,
       strict: true,
@@ -586,7 +640,14 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
   // The path is derived exclusively from resolveTelemetryDir() — no hard-coded
   // ~/.yakcc/telemetry/ literal anywhere in this file (AC-9).
   const dir = resolveTelemetryDir();
-  const sessions = readTelemetrySessions(dir);
+  // In a project, that project; with --all, or outside one, the machine (#2634 item 5).
+  const scope = statsScope(cwd, dir, parsed.values.all === true);
+  const scoped = inScope(readFunnelEnvelopes(dir).envelopes, scope);
+  const reuse = reuseCount(scoped, sinceMs);
+  const ofProject = scope.kind === "project" ? sessionIds(scoped) : null;
+  const sessions = readTelemetrySessions(dir).filter(
+    (s) => ofProject === null || ofProject.has(s.sessionId),
+  );
 
   // --- Collect events (apply --since window) ---
   const totalEvents: TelemetryEvent[] = [];
@@ -609,17 +670,17 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
   // Registry path: the environment, then .yakccrc.json, then .yakcc/ (DEC-REGISTRY-PROJECT-PATH-001).
   const registryPath = projectRegistryPath();
   const atomStats = await collectAtomReuse(totalEvents, { registryPath });
-  const hooks = hookHealth(readRuns(), process.cwd());
+  const hooks = hookHealth(readRuns(), cwd);
 
   if (useJson) {
     if (noData) {
       // Zero-state --json: well-formed object with all-zero counts.
       const zeroStats = aggregate([], sessions.length, totalSkippedLines);
-      printJsonOutput(zeroStats, atomStats, sinceMs, logger, hooks);
+      printJsonOutput(zeroStats, atomStats, sinceMs, logger, hooks, scope, reuse);
       return 0;
     }
     const aggStats = aggregate(totalEvents, sessions.length, totalSkippedLines);
-    printJsonOutput(aggStats, atomStats, sinceMs, logger, hooks);
+    printJsonOutput(aggStats, atomStats, sinceMs, logger, hooks, scope, reuse);
     return 0;
   }
 
@@ -631,6 +692,7 @@ export async function stats(argv: readonly string[], logger: Logger): Promise<nu
     logger.log(hooksLine);
     logger.log("");
   }
+  printReuse(scope, reuse, self, logger);
   if (noData) {
     if (sessions.length === 0) {
       logger.log("No telemetry data yet.");

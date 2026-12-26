@@ -8,7 +8,8 @@
 // emit gives the same bytes. A root is a pure statement that declares a function by name
 // (`<pkg>/<file>#<name>`); a pure function a statement makes without a name (`exports.f =
 // function`) has no root to emit by and is counted apart. A root that emits cleanly then has to
-// pass the differential property (differential.mjs) against the package's published function (its export, loaded as a user loads it); the roots
+// pass the differential property (differential.mjs) against the package's published function (its export, loaded as a user loads it), and
+// give the same calls under other time zones and locales (machine.mjs); the roots
 // that pass are the admitted ones (`--admitted admitted.json`), with licence, tarball integrity and
 // the emit's lock entry.
 //
@@ -30,7 +31,9 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { checkAgainstDeclaration, surfaceSource } from "./surface.mjs";
+import { catalogName, catalogOf } from "./catalog-names.mjs";
+import { machineCheck } from "./machine.mjs";
+import { checkAgainstDeclaration, differentialParams, surfaceSource } from "./surface.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The standard globals an admitted function may read, with its reach on its card. */
@@ -80,14 +83,21 @@ for (const t of JSON.parse(readFileSync(join(HERE, "list.json"), "utf8")).topics
 const admitted = [];
 
 /** The differential property, in its own process: a call that never returns fails by time. */
-function differential(file, name, closure, params) {
+function differential(file, name, closure, params, env) {
   const args = [join(HERE, "differential.mjs"), file, name, closure];
   if (params !== undefined) args.push(params);
   const run = spawnSync(process.execPath, args, {
     encoding: "utf8",
     timeout: 120_000,
+    // A logged run prints every call: more than the default megabyte.
+    maxBuffer: 1 << 28,
+    // Under one of the machine stage's setups, with each call logged.
+    ...(env === undefined ? {} : { env: { ...process.env, ...env, YAKCC_DIFFERENTIAL_LOG: "1" } }),
   });
   if (run.error !== undefined) return { ok: false, why: `did not finish: ${run.error.code}` };
+  // Killed from outside, as the kernel does a process that runs out of memory: say so, rather
+  // than an empty reason.
+  if (run.signal !== null) return { ok: false, why: `did not finish: killed by ${run.signal}` };
   try {
     return JSON.parse(run.stdout.trim().split("\n").at(-1));
   } catch {
@@ -193,6 +203,38 @@ for (const y of yields.packages) {
     source: readFileSync(path, "utf8"),
   }));
   const { byId, why } = ambientOf(moduleImplementations(name, sources, root, { split: true }));
+  // The shave's root catalog for the package: where it read the package's own TypeScript, a root
+  // the build defines is named by its source file there (catalog-names.mjs).
+  const listed = yakcc(["roots", y.package, "--json", "--all"]);
+  let catalog = catalogOf([]);
+  try {
+    catalog = catalogOf(JSON.parse(listed.stdout));
+  } catch {
+    // No catalog for the package: every root keeps the build's name.
+  }
+  // Roots given the catalog's name, once each: the same source built into several files (an ESM
+  // and a CommonJS build, a bundle) is one root. Its build files, in order, are where the surface
+  // and the differential read it: the first one the package exports it from.
+  const renamed = new Set();
+  const buildFiles = new Map();
+  for (const [id, mod] of byId)
+    for (const st of mod.statements ?? []) {
+      if (functionsOf(st, st.graph) === 0 || why.has(st)) continue;
+      for (const declared of st.declares) {
+        if (catalog.ids.has(`${id.slice(name.length + 1)}#${declared}`)) continue;
+        const named = catalogName({
+          ts,
+          catalog,
+          pkgRoot: root,
+          file: id.slice(name.length + 1),
+          name: declared,
+        });
+        if (named === undefined) continue;
+        const files = buildFiles.get(`${name}/${named}`) ?? [];
+        files.push(join(root, id.slice(name.length + 1)));
+        buildFiles.set(`${name}/${named}`, files);
+      }
+    }
   // What each statement reaches, for the card of one admitted with its reach.
   const reach = reachOf(byId);
   for (const [id, mod] of byId) {
@@ -204,8 +246,22 @@ for (const y of yields.packages) {
         continue;
       }
       for (const declared of st.declares) {
+        let rootId = `${id}#${declared}`;
+        if (!catalog.ids.has(rootId.slice(name.length + 1))) {
+          const named = catalogName({
+            ts,
+            catalog,
+            pkgRoot: root,
+            file: id.slice(name.length + 1),
+            name: declared,
+          });
+          if (named !== undefined) {
+            rootId = `${name}/${named}`;
+            if (renamed.has(rootId)) continue;
+            renamed.add(rootId);
+          }
+        }
         row.roots++;
-        const rootId = `${id}#${declared}`;
         const out = join(work, "emit", rootId.replace(/[^\w.-]+/g, "_"));
         const emit = (dir) => yakcc(["emit", rootId, "--target", "ts", "-o", dir]);
         rmSync(out, { recursive: true, force: true });
@@ -251,51 +307,41 @@ for (const y of yields.packages) {
         // contract; the body must type-check against a declared signature; a root none of the
         // three types is refused. `any` in the body is counted.
         const contract = untypedSurface(text);
-        // The module's file in the package: the record's id less the package's name.
-        const file = join(root, id.slice(name.length + 1));
-        const surface = surfaceSource({
-          pkgRoot: root,
-          pkgName: name,
-          version,
-          file,
-          name: declared,
-          contractTyped: contract.untyped === 0,
-          work,
-        });
-        let widened = 0;
-        let against;
-        if (surface.signature !== undefined) {
-          const checked = checkAgainstDeclaration(
-            typed,
-            declared,
-            surface.signature,
-            join(out, "declared.ts"),
-          );
-          against = checked.error;
-          widened = checked.widened ?? 0;
+        // The module's file in the package: the record's id less the package's name; for a root
+        // given the catalog's name, each build file it is in, until one exports it.
+        const measureAt = (file) => {
+          const surface = surfaceSource({
+            pkgRoot: root,
+            pkgName: name,
+            version,
+            file,
+            name: declared,
+            contractTyped: contract.untyped === 0,
+            work,
+          });
+          let widened = 0;
+          let against;
+          if (surface.signature !== undefined) {
+            const checked = checkAgainstDeclaration(
+              typed,
+              declared,
+              surface.signature,
+              join(out, "declared.ts"),
+            );
+            against = checked.error;
+            widened = checked.widened ?? 0;
+          }
+          const bodyAny = anyInBody(typed) + widened;
+          const params = differentialParams(surface.signature);
+          const agrees = differential(file, declared, join(out, "a", "closure.ts"), params);
+          return { file, surface, against, bodyAny, params, agrees };
+        };
+        let at;
+        for (const f of buildFiles.get(rootId) ?? [join(root, id.slice(name.length + 1))]) {
+          at = measureAt(f);
+          if (at.agrees.loadable !== false) break;
         }
-        const bodyAny = anyInBody(typed) + widened;
-        // The declared parameters, for the generator: of the one signature, or of each overload;
-        // and the declared return, so a function it returns is called too.
-        const paramsOf = (ps) =>
-          ps.map((q) => ({ type: q.shape ?? q.type, optional: q.optional, rest: q.rest }));
-        const params =
-          surface.signature === undefined
-            ? undefined
-            : JSON.stringify(
-                surface.signature.overloads === undefined
-                  ? {
-                      params: paramsOf(surface.signature.params),
-                      returns: surface.signature.returnsShape ?? surface.signature.returns,
-                    }
-                  : {
-                      overloads: surface.signature.overloads.map((o) => paramsOf(o.params)),
-                      overloadReturns: surface.signature.overloads.map(
-                        (o) => o.returnsShape ?? o.returns,
-                      ),
-                    },
-              );
-        const agrees = differential(file, declared, join(out, "a", "closure.ts"), params);
+        const { file, surface, against, bodyAny, params, agrees } = at;
         const measured = {
           root: rootId,
           source: surface.source,
@@ -349,6 +395,15 @@ for (const y of yields.packages) {
           });
           continue;
         }
+        // The same calls under other time zones and locales (`machine.mjs`): one difference
+        // refuses the root.
+        const machine = machineCheck((env) =>
+          differential(file, declared, join(out, "a", "closure.ts"), params, env),
+        );
+        if (!machine.ok) {
+          row.failures.push({ root: rootId, stage: "machine", why: machine.why.slice(0, 300) });
+          continue;
+        }
         row.admitted++;
         const lock = JSON.parse(readFileSync(join(out, "a", "yakcc.lock.json"), "utf8"));
         // Not pure but admitted with its reach (the steward's ruling of 07:35 UTC 12-22): the
@@ -368,6 +423,9 @@ for (const y of yields.packages) {
           integrity: source?.integrity,
           lock: lock.files["closure.ts"],
           differential: {
+            // The package file it was compared against (a root the catalog names by its source
+            // file is compared against a build file), for the machine stage's reruns.
+            file: relative(root, file),
             runs: agrees.runs,
             seed: agrees.seed,
             exercised: agrees.exercised,

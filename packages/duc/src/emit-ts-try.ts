@@ -1,0 +1,291 @@
+/**
+ * A try statement written as a `try` (#2124) with the returns it was lifted from (#2348).
+ */
+import { Node, Project, ts } from "ts-morph";
+
+interface TextEdit {
+  readonly pos: number;
+  readonly end: number;
+  readonly text: string;
+}
+
+/** The statement lists of a file: its own, each block's and each case's. */
+function statementLists(file: import("ts-morph").SourceFile): Node[][] {
+  const lists: Node[][] = [file.getStatements()];
+  file.forEachDescendant((n) => {
+    if (Node.isBlock(n) || Node.isCaseClause(n) || Node.isDefaultClause(n))
+      lists.push(n.getStatements());
+  });
+  return lists;
+}
+
+function edited(text: string, edits: readonly TextEdit[]): string {
+  let t = text;
+  for (const e of [...edits].sort((a, b) => b.pos - a.pos))
+    t = t.slice(0, e.pos) + e.text + t.slice(e.end);
+  return t;
+}
+
+/**
+ * A block whose completion is an `if`'s join (#2348): `let x = undefined; if (c) { throw …; } else
+ * { x = [1, v]; } r$ = x;`, as the emitter writes `if (c) throw …; return v;`. Each arm's write
+ * of `x`, its last statement, is the arm's return (`[1, v]` is `return v`, `[0]` the arm running
+ * out), and an arm that writes nothing ends in a `throw`, where `x` stays `undefined`, which no
+ * completion is. The edits, or undefined where the block is in any other form.
+ */
+function joinedCompletion(
+  b: Node,
+  r$: string,
+  lineOf: (n: Node) => { pos: number; end: number },
+): TextEdit[] | undefined {
+  if (!Node.isBlock(b)) return undefined;
+  const sts = b.getStatements();
+  const [decl, branch, last] = sts.slice(-3);
+  if (decl === undefined || branch === undefined || last === undefined) return undefined;
+  if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "let") return undefined;
+  const [d, ...more] = decl.getDeclarations();
+  if (d === undefined || more.length > 0 || d.getInitializer()?.getText() !== "undefined")
+    return undefined;
+  const x = d.getName();
+  const ex = Node.isExpressionStatement(last) ? last.getExpression() : undefined;
+  if (
+    ex === undefined ||
+    !Node.isBinaryExpression(ex) ||
+    ex.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+    ex.getLeft().getText() !== r$ ||
+    ex.getRight().getText() !== x ||
+    !Node.isIfStatement(branch)
+  )
+    return undefined;
+  const edits: TextEdit[] = [
+    { ...lineOf(decl), text: "" },
+    { ...lineOf(last), text: "" },
+  ];
+  let writes = 0;
+  // Each arm of the chain: a block ending in `x = [..]` or in a throw.
+  const arm = (a: Node | undefined): boolean => {
+    if (a === undefined) return false;
+    if (Node.isIfStatement(a)) return arm(a.getThenStatement()) && arm(a.getElseStatement());
+    if (!Node.isBlock(a)) return false;
+    const end = a.getStatements().at(-1);
+    if (end !== undefined && Node.isThrowStatement(end)) return true;
+    const w =
+      end !== undefined && Node.isExpressionStatement(end) ? end.getExpression() : undefined;
+    if (
+      end === undefined ||
+      w === undefined ||
+      !Node.isBinaryExpression(w) ||
+      w.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+      w.getLeft().getText() !== x ||
+      !Node.isArrayLiteralExpression(w.getRight())
+    )
+      return false;
+    const els = (w.getRight() as import("ts-morph").ArrayLiteralExpression).getElements();
+    const [kind, value] = [els[0]?.getText(), els[1]];
+    if (kind === "1" && els.length === 2 && value !== undefined)
+      edits.push({ pos: end.getStart(), end: end.getEnd(), text: `return ${value.getText()};` });
+    else if (kind === "0" && els.length === 1) edits.push({ ...lineOf(end), text: "" });
+    else return false;
+    writes++;
+    return true;
+  };
+  if (!arm(branch.getThenStatement()) || !arm(branch.getElseStatement())) return undefined;
+  // `x` is read and written nowhere else.
+  const uses = b.getDescendantsOfKind(ts.SyntaxKind.Identifier).filter((i) => i.getText() === x);
+  if (uses.length !== writes + 2) return undefined;
+  return edits;
+}
+
+/**
+ * The statement is the last of a function's own body: a function, a method, an arrow or a getter
+ * (not a constructor, where a `return` of a value is another result).
+ */
+function endsFunction(st: Node): boolean {
+  const body = st.getParent();
+  const fn = body?.getParent();
+  return (
+    body !== undefined &&
+    Node.isBlock(body) &&
+    body.getStatements().at(-1) === st &&
+    fn !== undefined &&
+    (Node.isFunctionDeclaration(fn) ||
+      Node.isFunctionExpression(fn) ||
+      Node.isArrowFunction(fn) ||
+      Node.isMethodDeclaration(fn) ||
+      Node.isGetAccessorDeclaration(fn))
+  );
+}
+
+/**
+ * A try statement whose blocks return, written as it was lifted from (#2348): the emitter writes a block's
+ * completion as a write of the statement's result, `let r$; try { …; r$ = [1, x]; } catch { r$ =
+ * [1, y]; }`, and what follows returns `r[1]` where `r[0] === 1`. That text lifts to a cell, not to
+ * the try primitive's call the lift made of `try { return x; } catch { return y; }`; this writes it
+ * back so: `r$ = [1, x]` is `return x`, `r$ = [0]` is the block running out, and the dispatch goes,
+ * as `let s$ = undefined; if (r[0] === 1) { s$ = r[1]; } return s$;` ending the function or as
+ * `if (r[0] === 1) { return r[1]; }`. The text then lifts to the graph it was written from, as
+ * `yakcc emit` checks (liftBack); a statement in any other form is left as it is.
+ */
+export function tryReturnsWritten(code: string): string {
+  if (!/\btry \{/.test(code)) return code;
+  const project = new Project({ useInMemoryFileSystem: true });
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const edits: TextEdit[] = [];
+  const text = file.getFullText();
+  const lineOf = (n: Node): { pos: number; end: number } => {
+    const pos = text.lastIndexOf("\n", n.getStart() - 1) + 1;
+    const nl = text.indexOf("\n", n.getEnd());
+    return { pos, end: nl < 0 ? n.getEnd() : nl + 1 };
+  };
+  for (const list of statementLists(file))
+    for (let i = 0; i + 1 < list.length; i++) {
+      const [decl, t] = [list[i], list[i + 1]] as [Node, Node];
+      if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "let") continue;
+      const ds = decl.getDeclarations();
+      const d = ds[0];
+      if (ds.length !== 1 || d === undefined || d.getInitializer() !== undefined) continue;
+      const r$ = d.getName();
+      if (!Node.isTryStatement(t) || t.getFinallyBlock() !== undefined) continue;
+      const handler = t.getCatchClause();
+      if (handler === undefined) continue;
+      const blocks = [t.getTryBlock(), handler.getBlock()];
+      // Each block's writes of the result: its last statement, a completion record.
+      const sub: TextEdit[] = [];
+      let ok = true;
+      for (const b of blocks) {
+        const writes = b
+          .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+          .filter((x) => x.getText() === r$);
+        const last = b.getStatements().at(-1);
+        const ex =
+          last !== undefined && Node.isExpressionStatement(last) ? last.getExpression() : undefined;
+        const joined = joinedCompletion(b, r$, lineOf);
+        if (joined !== undefined) {
+          sub.push(...joined);
+          continue;
+        }
+        if (
+          writes.length !== 1 ||
+          last === undefined ||
+          ex === undefined ||
+          !Node.isBinaryExpression(ex) ||
+          ex.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+          ex.getLeft().getText() !== r$ ||
+          !Node.isArrayLiteralExpression(ex.getRight())
+        ) {
+          ok = false;
+          break;
+        }
+        const els = (ex.getRight() as import("ts-morph").ArrayLiteralExpression).getElements();
+        const [kind, value] = [els[0]?.getText(), els[1]];
+        if (kind === "1" && els.length === 2 && value !== undefined)
+          sub.push({
+            pos: last.getStart(),
+            end: last.getEnd(),
+            text: `return ${value.getText()};`,
+          });
+        else if (kind === "0" && els.length === 1) sub.push({ ...lineOf(last), text: "" });
+        else {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+      // The result's names: `r$`, and `r` where `const r = r$;` follows.
+      let k = i + 2;
+      const names = new Set([r$]);
+      const alias = list[k];
+      const own: Node[] = [];
+      if (alias !== undefined && Node.isVariableStatement(alias)) {
+        const [a, ...more] = alias.getDeclarations();
+        if (a !== undefined && more.length === 0 && a.getInitializer()?.getText() === r$) {
+          names.add(a.getName());
+          sub.push({ ...lineOf(alias), text: "" });
+          own.push(alias);
+          k++;
+        }
+      }
+      // The dispatch: the only reads of the result after the try.
+      // `r[0] === 1`, or `1 === r[0]` where the graph has the operands that way round.
+      const isFlag = (e: Node | undefined): boolean => {
+        const x = e !== undefined && Node.isParenthesizedExpression(e) ? e.getExpression() : e;
+        if (
+          x === undefined ||
+          !Node.isBinaryExpression(x) ||
+          x.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsEqualsEqualsToken
+        )
+          return false;
+        const kind = (a: Node, b: Node): boolean =>
+          names.has(a.getText().replace(/\[0\]$/, "")) &&
+          /\[0\]$/.test(a.getText()) &&
+          b.getText() === "1";
+        return kind(x.getLeft(), x.getRight()) || kind(x.getRight(), x.getLeft());
+      };
+      const single = (st: Node | undefined): Node | undefined => {
+        if (st === undefined || !Node.isBlock(st)) return st;
+        const ss = st.getStatements();
+        return ss.length === 1 ? ss[0] : undefined;
+      };
+      const isValue = (e: Node | undefined): boolean =>
+        e !== undefined &&
+        names.has(e.getText().replace(/\[1\]$/, "")) &&
+        /\[1\]$/.test(e.getText());
+      const [s0, s1, s2] = [list[k], list[k + 1], list[k + 2]];
+      let dispatch: Node[] | undefined;
+      if (
+        s0 !== undefined &&
+        Node.isIfStatement(s0) &&
+        s0.getElseStatement() === undefined &&
+        isFlag(s0.getExpression())
+      ) {
+        const ret = single(s0.getThenStatement());
+        if (ret !== undefined && Node.isReturnStatement(ret) && isValue(ret.getExpression()))
+          dispatch = [s0];
+      }
+      if (
+        dispatch === undefined &&
+        s0 !== undefined &&
+        s1 !== undefined &&
+        s2 !== undefined &&
+        k + 3 === list.length &&
+        Node.isVariableStatement(s0) &&
+        Node.isIfStatement(s1) &&
+        s1.getElseStatement() === undefined &&
+        isFlag(s1.getExpression()) &&
+        Node.isReturnStatement(s2)
+      ) {
+        const [sd, ...more] = s0.getDeclarations();
+        const s$ = sd?.getName();
+        const put = single(s1.getThenStatement());
+        const ex =
+          put !== undefined && Node.isExpressionStatement(put) ? put.getExpression() : undefined;
+        if (
+          sd !== undefined &&
+          more.length === 0 &&
+          sd.getInitializer()?.getText() === "undefined" &&
+          s2.getExpression()?.getText() === s$ &&
+          ex !== undefined &&
+          Node.isBinaryExpression(ex) &&
+          ex.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+          ex.getLeft().getText() === s$ &&
+          isValue(ex.getRight()) &&
+          endsFunction(s2)
+        )
+          dispatch = [s0, s1, s2];
+      }
+      if (dispatch === undefined) continue;
+      const reads = file
+        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+        .filter((x) => names.has(x.getText()) && x.getStart() > t.getEnd());
+      const at = [...own, ...dispatch];
+      if (
+        reads.some((x) => !at.some((s) => s.getStart() <= x.getStart() && x.getEnd() <= s.getEnd()))
+      )
+        continue;
+      for (const s of dispatch) sub.push({ ...lineOf(s), text: "" });
+      sub.push({ ...lineOf(decl), text: "" });
+      edits.push(...sub);
+      i = list.indexOf(dispatch.at(-1) as Node);
+    }
+  return edited(text, edits);
+}

@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Emitted TypeScript with single-use values written where they are used (#2348). The emitter
@@ -17,10 +21,82 @@
  * Written so, the text lifts to the same graph: the value is the same expression at the same
  * point of evaluation. Names the emitter chose for the remaining values are left as they are.
  */
-import { Node, Project, type SourceFile, ts } from "ts-morph";
+import {
+  Node,
+  Project,
+  type SourceFile,
+  type VariableDeclaration,
+  type VariableStatement,
+  ts,
+} from "ts-morph";
+import { undoNegatedBranches } from "./branch-negation.js";
+import { byMeaning } from "./by-meaning.js";
+import { graphIdentity } from "./canonical.js";
+import { tryReturnsWritten } from "./emit-ts-try.js";
+import type { Signature } from "./infer-types.js";
+import { DECLARES, liftAtom } from "./lift.js";
+import { PRIMITIVE_COMMENT, isPrimitiveParam, paramIndex } from "./params.js";
+import type { DucGraph } from "./types.js";
 
 const EMITTER_NAME = /^\$(?:n\d+_)*v\d+$/;
 const MAX_ROUNDS = 256;
+/** Rounds of `liftedMoves`: each moves a value into one that moves in the next. */
+const MAX_MOVE_ROUNDS = 32;
+
+// What a function (or the file) holds, read once a parse: every pass reads the same function's
+// identifiers for each of its statements, which is quadratic in a long closure. Keyed by the
+// compiler's node, which a new parse of the text replaces, so nothing outlives the text it read.
+const identifierCache = new WeakMap<ts.Node, { all: Node[]; byName: Map<string, Node[]> }>();
+const declarationCache = new WeakMap<ts.Node, Map<string, Node[]>>();
+
+/** The identifiers in a node, in the text's order, and by name. */
+function identifiersOf(n: Node): { all: Node[]; byName: Map<string, Node[]> } {
+  let got = identifierCache.get(n.compilerNode);
+  if (got === undefined) {
+    const all: Node[] = n.getDescendantsOfKind(ts.SyntaxKind.Identifier);
+    const byName = new Map<string, Node[]>();
+    for (const id of all) {
+      const t = id.getText();
+      const list = byName.get(t);
+      if (list === undefined) byName.set(t, [id]);
+      else list.push(id);
+    }
+    got = { all, byName };
+    identifierCache.set(n.compilerNode, got);
+  }
+  return got;
+}
+
+/** The identifiers in a node with one name, in the text's order. */
+const identifiersNamed = (n: Node, name: string): Node[] => identifiersOf(n).byName.get(name) ?? [];
+
+/** A declaring node: a variable, parameter, function, class or binding element, which a name binds. */
+const isDeclaring = (z: Node): boolean =>
+  Node.isVariableDeclaration(z) ||
+  Node.isParameterDeclaration(z) ||
+  Node.isFunctionDeclaration(z) ||
+  Node.isClassDeclaration(z) ||
+  Node.isBindingElement(z) ||
+  Node.isFunctionExpression(z) ||
+  Node.isClassExpression(z);
+
+/** The declaring nodes in a node whose name's text is `name`, in the text's order. */
+function declarationsNamed(n: Node, name: string): Node[] {
+  let byName = declarationCache.get(n.compilerNode);
+  if (byName === undefined) {
+    byName = new Map();
+    for (const z of n.getDescendants()) {
+      if (!isDeclaring(z)) continue;
+      const t = (z as unknown as { getNameNode(): Node | undefined }).getNameNode()?.getText();
+      if (t === undefined) continue;
+      const list = byName.get(t);
+      if (list === undefined) byName.set(t, [z]);
+      else list.push(z);
+    }
+    declarationCache.set(n.compilerNode, byName);
+  }
+  return byName.get(name) ?? [];
+}
 
 /** Names the text assigns anywhere after their declaration (a `let` given a value, a param set). */
 function assignedNames(file: SourceFile): Set<string> {
@@ -271,9 +347,18 @@ function replacement(ref: Node, e: Node): string | undefined {
       )) ||
     ((Node.isCallExpression(e) ||
       Node.isPropertyAccessExpression(e) ||
-      Node.isElementAccessExpression(e)) &&
+      Node.isElementAccessExpression(e) ||
+      // A `new` with its arguments binds as a call does (#2348, item 8).
+      (Node.isNewExpression(e) && e.compilerNode.arguments !== undefined)) &&
       !(Node.isNewExpression(parent) && parent.getExpression() === ref) &&
       !ts.isOptionalChain(e.compilerNode)) ||
+    // A `typeof` is an operand of any binary operator but the left of `**` (#2348, item 8).
+    (Node.isTypeOfExpression(e) &&
+      Node.isBinaryExpression(parent) &&
+      !(
+        parent.getOperatorToken().getKind() === ts.SyntaxKind.AsteriskAsteriskToken &&
+        parent.getLeft() === ref
+      )) ||
     ((Node.isVariableDeclaration(parent) || Node.isReturnStatement(parent)) &&
       !Node.isObjectLiteralExpression(e)) ||
     // A condition is written in its own parentheses.
@@ -284,8 +369,30 @@ function replacement(ref: Node, e: Node): string | undefined {
       parent.getExpression() === ref) ||
     (Node.isBinaryExpression(parent) &&
       parent.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
-      parent.getRight() === ref);
+      parent.getRight() === ref) ||
+    // An element's key is written in its own brackets (#2348, item 8).
+    (Node.isElementAccessExpression(parent) && parent.getArgumentExpression() === ref) ||
+    // The left of an operator of its own level that groups to the left (`a + b + c`).
+    (Node.isBinaryExpression(parent) &&
+      Node.isBinaryExpression(e) &&
+      parent.getLeft() === ref &&
+      sameLevel(parent.getOperatorToken().getKind(), e.getOperatorToken().getKind()));
   return bare ? text : `(${text})`;
+}
+
+/** Operators that group to the left, by level. */
+const LEFT_LEVELS: readonly (readonly ts.SyntaxKind[])[] = [
+  [ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken],
+  [ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken, ts.SyntaxKind.PercentToken],
+  [ts.SyntaxKind.AmpersandAmpersandToken],
+  [ts.SyntaxKind.BarBarToken],
+  [ts.SyntaxKind.AmpersandToken],
+  [ts.SyntaxKind.BarToken],
+  [ts.SyntaxKind.CaretToken],
+];
+/** Whether `(a x b) y c` is `a x b y c`: `x` and `y` of one level that groups to the left. */
+function sameLevel(outer: ts.SyntaxKind, inner: ts.SyntaxKind): boolean {
+  return LEFT_LEVELS.some((level) => level.includes(outer) && level.includes(inner));
 }
 
 /** An expression of literals and operators only, which the lifter may fold where it is written. */
@@ -303,6 +410,13 @@ function constant(e: Node): boolean {
     return false;
   if (Node.isFunctionLikeDeclaration(e) || Node.isArrowFunction(e) || Node.isClassExpression(e))
     return false;
+  // `{ k: v }`: a key written bare is a key, not a name read (#2348, item 8).
+  if (Node.isPropertyAssignment(e)) {
+    const key = e.getNameNode();
+    const value = e.getInitializer();
+    const keyConstant = Node.isComputedPropertyName(key) ? constant(key.getExpression()) : true;
+    return keyConstant && value !== undefined && constant(value);
+  }
   return e.getChildren().every((c) => {
     const k = c.getKind();
     if (k >= ts.SyntaxKind.FirstPunctuation && k <= ts.SyntaxKind.LastPunctuation) return true;
@@ -435,7 +549,6 @@ function inlineRound(file: SourceFile): TextEdit[] {
         edits.some((e) => pos < Math.max(e.end, e.pos + 1) && e.pos < end);
       if (overlaps(decl.getStart(), decl.getEnd()) || overlaps(ref.getStart(), ref.getEnd()))
         continue;
-      edits.push({ pos: ref.getStart(), end: ref.getEnd(), text: written });
       // The declaration goes with its line when the line holds nothing else.
       let pos = decl.getStart();
       let end = decl.getEnd();
@@ -449,7 +562,14 @@ function inlineRound(file: SourceFile): TextEdit[] {
         pos = lineStart;
         end = lineEnd + 1;
       }
-      edits.push({ pos, end, text: "" });
+      const pair: TextEdit[] = [
+        { pos: ref.getStart(), end: ref.getEnd(), text: written },
+        { pos, end, text: "" },
+      ];
+      // A function moved past statements is kept only where its function lifts the same: the
+      // lifter makes a closure where it is written, ordered against what its captures read (#2348).
+      if (movable && !table && j > i + 1 && !keepsGraph(decl, text, pair)) continue;
+      edits.push(...pair);
       touched.add(decl);
       touched.add(stmt);
     }
@@ -460,13 +580,15 @@ function inlineRound(file: SourceFile): TextEdit[] {
 /** The emitted text with each single-use `$vN` written into its one use where that is exact. */
 export function inlineSingleUse(code: string): string {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
-  const rounds = (from: string): string => {
+  // Copies of a name given its last value (`const t = t$;`) go only in the last rounds: the passes
+  // before them read a counted loop's step and a loop's joins in that form.
+  const rounds = (from: string, copies = false): string => {
     let text = from;
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
       let edits = inlineRound(file);
       if (edits.length === 0) edits = unreadValues(file);
-      if (edits.length === 0) edits = aliases(file);
+      if (edits.length === 0) edits = aliases(file, copies);
       edits.sort((a, b) => b.pos - a.pos);
       if (edits.length === 0) break;
       for (const e of edits) text = text.slice(0, e.pos) + e.text + text.slice(e.end);
@@ -477,12 +599,39 @@ export function inlineSingleUse(code: string): string {
   // may be next to them: the rounds run again on what it writes.
   const once = earlyReturns(
     project,
-    elseIfChains(
+    loopJumps(
       project,
-      forLoops(project, rounds(carriedWrites(project, rounds(writesThrough(project, code))))),
+      elseIfChains(
+        project,
+        forLoops(project, rounds(carriedWrites(project, rounds(writesThrough(project, code))))),
+      ),
     ),
   );
-  return rounds(once);
+  return rounds(
+    negatedBranches(
+      project,
+      elseIfChains(
+        project,
+        armStarts(
+          project,
+          onceBindings(
+            project,
+            keyNamedFunctions(
+              project,
+              moduleBindings(
+                project,
+                liftedMoves(
+                  project,
+                  rounds(destructurings(project, rounds(rounds(once), true)), true),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    true,
+  );
 }
 
 /** The function (or the file) a node is in, and whether an arrow is the nearest one. */
@@ -562,8 +711,7 @@ function writesThrough(project: Project, code: string): string {
           )
             looped = true;
         if (looped) continue;
-        const ids = fn.getDescendantsOfKind(ts.SyntaxKind.Identifier);
-        const named = (name: string) => ids.filter((x) => x.getText() === name);
+        const named = (name: string) => identifiersNamed(fn, name);
         // The copy is read only in the three statements.
         if (named(temp.getText()).length !== 3) continue;
         const end = s2.getEnd();
@@ -582,18 +730,9 @@ function writesThrough(project: Project, code: string): string {
           // Nothing reads the name after the write, and nothing in the function declares it again.
           ok =
             !named(b).some((x) => x.getStart() > s0.getStart() && x !== base) &&
-            !fn
-              .getDescendants()
-              .some(
-                (x) =>
-                  (Node.isVariableDeclaration(x) ||
-                    Node.isParameterDeclaration(x) ||
-                    Node.isFunctionDeclaration(x) ||
-                    Node.isClassDeclaration(x) ||
-                    Node.isBindingElement(x)) &&
-                  x.getNameNode()?.getText() === b &&
-                  !own.has(x),
-              ) &&
+            !declarationsNamed(fn, b).some(
+              (x) => !Node.isFunctionExpression(x) && !Node.isClassExpression(x) && !own.has(x),
+            ) &&
             !named(after.getText()).some((x) => x.getStart() < s2.getStart());
         } else {
           const own = thisScope(s0);
@@ -626,10 +765,7 @@ function writesThrough(project: Project, code: string): string {
           continue;
         const name = d.getName();
         const scope = enclosingFunction(st);
-        if (
-          scope.getDescendantsOfKind(ts.SyntaxKind.Identifier).filter((x) => x.getText() === name)
-            .length === 1
-        )
+        if (identifiersNamed(scope, name).length === 1)
           edits.push({ pos: st.getStartLinePos(), end: st.getEnd() + 1, text: "" });
       }
     if (edits.length === 0) break;
@@ -674,9 +810,7 @@ function carriedWrites(project: Project, code: string): string {
       )
         continue;
       const fn = enclosingFunction(s0);
-      const reads = fn
-        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
-        .filter((x) => x.getText() === temp.getText());
+      const reads = identifiersNamed(fn, temp.getText());
       if (reads.length !== 3) continue;
       edits.push({
         pos: s0.getStart(),
@@ -717,10 +851,10 @@ function unreadValues(file: SourceFile): TextEdit[] {
       )
     )
       continue;
-    const scope = enclosingFunction(st);
-    const reads = scope
-      .getDescendantsOfKind(ts.SyntaxKind.Identifier)
-      .filter((x) => x.getText() === name.getText());
+    // A `const` is its block's: in a block, a name read outside it is another binding (a module's
+    // statements are each a block, and many bind `$v8`).
+    const scope = Node.isBlock(parent) ? parent : enclosingFunction(st);
+    const reads = identifiersNamed(scope, name.getText());
     if (reads.length !== 1) continue;
     // One edit a round where they would overlap (a value inside a call written as a statement).
     if (edits.some((e) => st.getStart() < e.end && e.pos < st.getEnd())) continue;
@@ -845,8 +979,7 @@ function forLoopsOnce(project: Project, code: string): string {
       )
         continue;
       const fn = enclosingFunction(s0);
-      const ids = fn.getDescendantsOfKind(ts.SyntaxKind.Identifier);
-      const named = (n: string) => ids.filter((x) => x.getText() === n);
+      const named = (n: string) => identifiersNamed(fn, n);
       if (named(tmp.getText()).length !== 3 || named(after.getText()).length !== 2) continue;
       // Nothing in the body continues this loop, and nothing else in it assigns `i`.
       const inner = [...st.slice(0, at), ...st.slice(at + 3, -1)];
@@ -905,7 +1038,10 @@ function forLoopsOnce(project: Project, code: string): string {
         readAfter || captured
           ? `${s0.getText()}\n${indent}for (; ${c}; ${upd}) `
           : `for (let ${v.getText()} = ${init.getText()}; ${c}; ${upd}) `;
-      edits.push({ pos: s0.getStart(), end, text: `${head}${block}` });
+      // Kept only where the function lifts the same (#2348): the rule above is not all of it.
+      const edit = { pos: s0.getStart(), end, text: `${head}${block}` };
+      if (!keepsGraph(s0, code, edit)) continue;
+      edits.push(edit);
       i += 1;
     }
   // The outermost of overlapping loops goes first; the others wait for the next pass.
@@ -924,7 +1060,7 @@ function forLoopsOnce(project: Project, code: string): string {
  * Not where another binding of the held name stands in the function, or a read is a shorthand
  * property, or the binding is typed.
  */
-function aliases(file: SourceFile): TextEdit[] {
+function aliases(file: SourceFile, copies: boolean): TextEdit[] {
   const assigned = assignedNames(file);
   const edits: TextEdit[] = [];
   const text = file.getFullText();
@@ -939,8 +1075,7 @@ function aliases(file: SourceFile): TextEdit[] {
     if (init === undefined || !Node.isIdentifier(init) || d.getTypeNode() !== undefined) continue;
     const x = name.getText();
     const y = init.getText();
-    if (y === "undefined" || assigned.has(x) || assigned.has(y) || used.has(x) || used.has(y))
-      continue;
+    if (y === "undefined" || assigned.has(x) || used.has(x) || used.has(y)) continue;
     const parent = st.getParent();
     if (
       !(
@@ -952,52 +1087,21 @@ function aliases(file: SourceFile): TextEdit[] {
     )
       continue;
     const fn = enclosingFunction(st);
-    const ids = fn.getDescendantsOfKind(ts.SyntaxKind.Identifier);
-    const reads = ids.filter((i) => i.getText() === x && i !== name);
+    const reads = identifiersNamed(fn, x).filter((i) => i !== name);
     if (reads.some((r) => Node.isShorthandPropertyAssignment(r.getParent()))) continue;
     // Reads outside the statement's block would be of another binding.
     if (reads.some((r) => r.getStart() < st.getEnd() || r.getEnd() > parent.getEnd())) continue;
-    const declares = (n: string) =>
-      fn
-        .getDescendants()
-        .some(
-          (z) =>
-            (Node.isVariableDeclaration(z) ||
-              Node.isParameterDeclaration(z) ||
-              Node.isFunctionDeclaration(z) ||
-              Node.isClassDeclaration(z) ||
-              Node.isBindingElement(z) ||
-              Node.isFunctionExpression(z) ||
-              Node.isClassExpression(z)) &&
-            z.getNameNode()?.getText() === n,
-        );
+    const declares = (n: string) => declarationsNamed(fn, n).length > 0;
     // Within the function, the held name is not bound again (nor the alias's twice).
     const own = new Set(init.getSymbol()?.getDeclarations() ?? []);
-    if (
-      fn
-        .getDescendants()
-        .some(
-          (z) =>
-            (Node.isVariableDeclaration(z) ||
-              Node.isParameterDeclaration(z) ||
-              Node.isFunctionDeclaration(z) ||
-              Node.isClassDeclaration(z) ||
-              Node.isBindingElement(z) ||
-              Node.isFunctionExpression(z) ||
-              Node.isClassExpression(z)) &&
-            z.getNameNode()?.getText() === y &&
-            !own.has(z),
-        )
-    )
+    if (declarationsNamed(fn, y).some((z) => !own.has(z))) continue;
+    if (identifiersNamed(fn, x).length === 0 || !declares(x)) continue;
+    if (declarationsNamed(fn, x).filter((z) => Node.isVariableDeclaration(z)).length !== 1)
       continue;
-    if (ids.filter((i) => i.getText() === x && declares(x)).length === 0) continue;
-    if (
-      fn
-        .getDescendants()
-        .filter((z) => Node.isVariableDeclaration(z) && z.getNameNode().getText() === x).length !==
-      1
-    )
-      continue;
+    // A held name assigned is held only where it is given its last value before the alias, in
+    // this function, and the alias is read here, not in a function made here that could read the
+    // name after (`const $v15 = $v15$;` after `$v15$++;`).
+    if (assigned.has(y) && !(copies && lastWrittenBefore(fn, y, st, reads))) continue;
     used.add(x);
     used.add(y);
     let pos = st.getStart();
@@ -1016,6 +1120,54 @@ function aliases(file: SourceFile): TextEdit[] {
     for (const r of reads) edits.push({ pos: r.getStart(), end: r.getEnd(), text: y });
   }
   return edits;
+}
+
+/**
+ * Whether `y`, a `let` of `fn`'s own, is written only by plain writes in `fn` itself that all come
+ * before `st`, and each of `reads` is in `fn` itself.
+ */
+function lastWrittenBefore(fn: Node, y: string, st: Node, reads: Node[]): boolean {
+  const decls = declarationsNamed(fn, y);
+  if (decls.length !== 1) return false;
+  const decl = decls[0] as Node;
+  if (!Node.isVariableDeclaration(decl) || enclosingFunction(decl) !== fn) return false;
+  if (reads.some((r) => enclosingFunction(r) !== fn)) return false;
+  for (const id of identifiersNamed(fn, y)) {
+    if (id === decl.getNameNode()) continue;
+    let e: Node = id;
+    while (Node.isParenthesizedExpression(e.getParent())) e = e.getParent() as Node;
+    const p = e.getParent();
+    const write =
+      (Node.isBinaryExpression(p) &&
+        p.getLeft() === e &&
+        p.getOperatorToken().getKind() >= ts.SyntaxKind.FirstAssignment &&
+        p.getOperatorToken().getKind() <= ts.SyntaxKind.LastAssignment) ||
+      ((Node.isPrefixUnaryExpression(p) || Node.isPostfixUnaryExpression(p)) &&
+        (p.getOperatorToken() === ts.SyntaxKind.PlusPlusToken ||
+          p.getOperatorToken() === ts.SyntaxKind.MinusMinusToken));
+    if (write) {
+      if (enclosingFunction(id) !== fn || id.getEnd() > st.getStart()) return false;
+      // A try's value, `let t$; try { t$ = [1, v]; } catch { … } const t = t$;`, is the try as the
+      // lifter reads it, the copy included.
+      if (id.getFirstAncestor((a) => Node.isTryStatement(a) || a === fn) !== fn) return false;
+      continue;
+    }
+    // Written as part of a pattern, or by a loop's head: not a plain write.
+    if (
+      Node.isArrayLiteralExpression(p) ||
+      Node.isObjectLiteralExpression(p) ||
+      Node.isShorthandPropertyAssignment(p) ||
+      Node.isSpreadElement(p) ||
+      Node.isSpreadAssignment(p) ||
+      ((Node.isForInStatement(p) || Node.isForOfStatement(p)) && p.getInitializer() === e)
+    )
+      return false;
+    if (Node.isPropertyAssignment(p) && p.getInitializer() === e) {
+      // `{ k: y }` is a read unless the object is a pattern; take no chance.
+      return false;
+    }
+  }
+  return true;
 }
 
 /** The `const X = this` a name is, if it is one. */
@@ -1156,9 +1308,14 @@ function earlyReturns(project: Project, code: string): string {
       if (!Node.isIfStatement(branch)) return;
       const then = branch.getThenStatement();
       const other = branch.getElseStatement();
-      if (!Node.isBlock(then) || then.getStatements().length > 0 || !Node.isBlock(other)) return;
+      if (!Node.isBlock(then) || !Node.isBlock(other)) return;
+      // The then arm is empty, or ends in a throw (#2348: `if (n < 0) { throw … } else { … }`):
+      // no path through it reaches the return, so it stays as it is and the else arm moves out.
+      const thrown = then.getStatements();
+      const throws = thrown.length > 0;
+      if (throws && !Node.isThrowStatement(thrown[thrown.length - 1])) return;
       // Nothing but whitespace in the empty arm: no comment to lose.
-      if (text.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
+      if (!throws && text.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
       const arm = other.getStatements();
       const last = arm[arm.length - 1];
       if (last === undefined || !Node.isExpressionStatement(last)) return;
@@ -1172,9 +1329,7 @@ function earlyReturns(project: Project, code: string): string {
       const cond = branch.getExpression();
       if (!inert(init, assigned) && !constant(init)) return;
       // `r` is read and written nowhere else in the function.
-      const uses = fn
-        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
-        .filter((i) => i.getText() === name);
+      const uses = identifiersNamed(fn, name);
       if (uses.length !== 3) return;
       // The arm's own names are no other name of the function.
       const own = ownNames(arm);
@@ -1196,11 +1351,1301 @@ function earlyReturns(project: Project, code: string): string {
       edits.push({
         pos: decl.getStart(),
         end: ret.getEnd(),
-        text: `if (${cond.getText()}) {\n${indent}  return ${init.getText()};\n${indent}}\n${moved}${indent}return ${set.getRight().getText()};`,
+        text: throws
+          ? `if (${cond.getText()}) ${then.getText()}\n${moved}${indent}return ${set.getRight().getText()};`
+          : `if (${cond.getText()}) {\n${indent}  return ${init.getText()};\n${indent}}\n${moved}${indent}return ${set.getRight().getText()};`,
       });
     });
     if (edits.length === 0) break;
     // One write per function body a round: the outermost first, inner ones the next round.
+    const kept: TextEdit[] = [];
+    for (const e of edits.sort((a, b) => a.pos - b.pos))
+      if (!kept.some((k) => e.pos < k.end && k.pos < e.end)) kept.push(e);
+    for (const e of kept.sort((a, b) => b.pos - a.pos))
+      text = text.slice(0, e.pos) + e.text + text.slice(e.end);
+  }
+  return text;
+}
+
+/**
+ * A function's text, lifted, as one atom: a declaration as it is, an arrow or function expression
+ * or a method as the value of a statement. Undefined for another kind of function, or a file.
+ */
+function functionAtom(fn: Node, text: string): string | undefined {
+  if (Node.isFunctionDeclaration(fn)) return text.replace(/^export\s+(default\s+)?/, "");
+  if (Node.isArrowFunction(fn) || Node.isFunctionExpression(fn))
+    return `const __yakccFn = ${text};\nvoid 0;`;
+  if (Node.isMethodDeclaration(fn)) return `const __yakccFn = { ${text} };\nvoid 0;`;
+  return undefined;
+}
+
+/**
+ * Whether edits inside a function keep the function's graph (the file's, for a statement of the
+ * file's own): lifted before and after, the same identity. False where either does not lift.
+ */
+function keepsGraph(at: Node, code: string, edit: TextEdit | readonly TextEdit[]): boolean {
+  const all: readonly TextEdit[] = "pos" in edit ? [edit] : edit;
+  const fn = enclosingFunction(at);
+  if (Node.isSourceFile(fn)) {
+    try {
+      return (
+        graphIdentity(liftAtom(flatAtom(code))) ===
+        graphIdentity(liftAtom(flatAtom(edited(code, 0, all))))
+      );
+    } catch {
+      return false;
+    }
+  }
+  if (!all.every((e) => fn.getStart() <= e.pos && e.end <= fn.getEnd())) return false;
+  const was = code.slice(fn.getStart(), fn.getEnd());
+  return sameGraph(fn, was, edited(was, fn.getStart(), all));
+}
+
+/** Whether two texts of one function lift to the same graph (false where either does not lift). */
+function sameGraph(fn: Node, before: string, after: string): boolean {
+  const a = functionAtom(fn, before);
+  const b = functionAtom(fn, after);
+  if (a === undefined || b === undefined) return false;
+  try {
+    return graphIdentity(liftAtom(a)) === graphIdentity(liftAtom(b));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A function's text as one atom to lift. A name it reads that is bound outside it and that the file
+ * assigns is a binding the lifter reads as a cell where it is assigned after the function is made,
+ * ordered against what may assign it (a call); alone, the name would be free, read as a constant.
+ * So each such name is bound before the function and assigned after it, the order at least as
+ * strict as where the function stands.
+ */
+function functionAtomIn(fn: Node, text: string, cells: readonly string[]): string | undefined {
+  const atom = functionAtom(fn, text);
+  if (atom === undefined || cells.length === 0) return atom;
+  return `let ${cells.join(", ")};\n${atom.replace(/\nvoid 0;$/, "")}\n${cells.map((c) => `${c} = 0;`).join("\n")}\nvoid 0;`;
+}
+
+/** The names `fn` reads that are bound outside it and that the file assigns. */
+function outerCells(fn: Node, assigned: ReadonlySet<string>): string[] {
+  const file = fn.getSourceFile();
+  const out: string[] = [];
+  for (const [name] of identifiersOf(fn).byName) {
+    if (!assigned.has(name)) continue;
+    const outside = declarationsNamed(file, name).some(
+      (z) => !(fn.getStart() <= z.getStart() && z.getEnd() <= fn.getEnd()),
+    );
+    if (outside) out.push(name);
+  }
+  return out.sort();
+}
+
+/** A rewrite the lift decides: its key, by which one refused is not tried again, and its edits. */
+interface Checked {
+  readonly key: string;
+  readonly edits: readonly TextEdit[];
+}
+
+/** What a pass undoes on a lifted graph before it is compared, and how many it undid. */
+type Undo = (g: DucGraph) => { graph: DucGraph; undone: number };
+
+/** No rewrite to undo: the text must lift to the graph itself. */
+const ITSELF: Undo = (g) => ({ graph: g, undone: 0 });
+
+/** A text lifted, with the pass's rewrites undone: the graph's identity and how many were undone. */
+function liftedAs(
+  atom: string,
+  undo: Undo,
+  tag: string = undo === ITSELF ? "itself" : undo.name,
+): { id: string; undone: number } | undefined {
+  const file = liftCacheFile(atom, tag);
+  if (file !== undefined) {
+    try {
+      const got = JSON.parse(readFileSync(file, "utf8")) as { id: string; undone: number } | null;
+      return got ?? undefined;
+    } catch {
+      // Not decided before: lifted below.
+    }
+  }
+  let out: { id: string; undone: number } | undefined;
+  try {
+    const u = undo(liftAtom(atom));
+    out = { id: graphIdentity(u.graph), undone: u.undone };
+  } catch {
+    out = undefined;
+  }
+  if (file !== undefined) {
+    mkdirSync(dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}`;
+    writeFileSync(tmp, JSON.stringify(out ?? null));
+    renameSync(tmp, file);
+  }
+  return out;
+}
+
+/**
+ * Where `YAKCC_READABLE_CACHE` names a directory, each text the readable passes lift is decided once:
+ * its graph's identity and undone count, by the text, the undo and this build of the package (a
+ * hash of its files), so a build that lifts differently reads none of another's. The roots of one
+ * package emit the same functions again and again; their checks are read back, and the text written
+ * is the same either way.
+ */
+const READABLE_CACHE = process.env.YAKCC_READABLE_CACHE;
+let buildId: string | undefined;
+function liftCacheFile(atom: string, tag: string): string | undefined {
+  if (READABLE_CACHE === undefined || READABLE_CACHE === "") return undefined;
+  if (buildId === undefined) {
+    const dir = dirname(fileURLToPath(import.meta.url));
+    const h = createHash("sha256");
+    for (const f of readdirSync(dir)
+      .filter((f) => f.endsWith(".js"))
+      .sort())
+      h.update(f)
+        .update("\0")
+        .update(readFileSync(join(dir, f)));
+    buildId = h.digest("hex");
+  }
+  const key = createHash("sha256")
+    .update(buildId)
+    .update("\0")
+    .update(tag)
+    .update("\0")
+    .update(atom)
+    .digest("hex");
+  return join(READABLE_CACHE, key.slice(0, 2), `${key}.json`);
+}
+
+/** The emitted text as one atom, its exports written as declarations. */
+const flatAtom = (text: string): string =>
+  `${text.replace(/^export \{[^}]*\};?$/gm, "").replace(/^export (default )?/gm, "")}\nvoid 0;`;
+
+/** `text` with edits made, its positions starting at `offset` in the edits' text. */
+function edited(text: string, offset: number, edits: readonly TextEdit[]): string {
+  let t = text;
+  for (const e of [...edits].sort((a, b) => b.pos - a.pos))
+    t = t.slice(0, e.pos - offset) + e.text + t.slice(e.end - offset);
+  return t;
+}
+
+/**
+ * The edits of the rewrites the lift keeps (#2348). Each function is lifted with its rewrites, each
+ * of which undoes `per` times under `undo` (a move none, a written negation once); they are kept
+ * where, undone, the graph is the function's and `per` were undone for each. Where a function
+ * stands also says what it reads (a function the file declares, a binding it assigns), so the
+ * rewrites the functions keep are kept only where the whole text lifts the same way too. A set that
+ * does not is tried in halves, down to one rewrite, which is then refused.
+ */
+function keptByLift(
+  text: string,
+  file: SourceFile,
+  byFn: ReadonlyMap<Node, readonly Checked[]>,
+  refused: Set<string>,
+  undo: Undo,
+  per: number,
+): TextEdit[] {
+  const assigned = assignedNames(file);
+  const decide = (
+    items: readonly Checked[],
+    lifts: (cs: readonly Checked[]) => { id: string; undone: number } | undefined,
+  ): Checked[] => {
+    const was = lifts([]);
+    if (was === undefined) return [];
+    const kept: Checked[] = [];
+    const tryItems = (cs: readonly Checked[]): void => {
+      if (cs.length === 0) return;
+      const all = [...kept, ...cs];
+      const now = lifts(all);
+      if (now !== undefined && now.id === was.id && now.undone === was.undone + per * all.length) {
+        kept.push(...cs);
+        return;
+      }
+      if (cs.length === 1) {
+        refused.add((cs[0] as Checked).key);
+        return;
+      }
+      const half = Math.ceil(cs.length / 2);
+      tryItems(cs.slice(0, half));
+      tryItems(cs.slice(half));
+    };
+    tryItems(items);
+    return kept;
+  };
+  const passed: Checked[] = [];
+  for (const [fn, items] of byFn) {
+    // A statement of the file's own: the whole file is its lift.
+    if (fn === file) {
+      passed.push(...items);
+      continue;
+    }
+    const cells = outerCells(fn, assigned);
+    const start = fn.getStart();
+    const before = text.slice(start, fn.getEnd());
+    passed.push(
+      ...decide(items, (cs) => {
+        const atom = functionAtomIn(
+          fn,
+          edited(
+            before,
+            start,
+            cs.flatMap((c) => c.edits),
+          ),
+          cells,
+        );
+        return atom === undefined ? undefined : liftedAs(atom, undo);
+      }),
+    );
+  }
+  return decide(passed, (cs) =>
+    liftedAs(
+      flatAtom(
+        edited(
+          text,
+          0,
+          cs.flatMap((c) => c.edits),
+        ),
+      ),
+      undo,
+    ),
+  ).flatMap((c) => c.edits);
+}
+
+/**
+ * A value read once written where it is read, past the statements between (#2348). Whether the
+ * lifter orders the value's operations against theirs depends on what it knows of the values
+ * (arithmetic on a parameter typed a primitive is ordered against nothing; a member read is ordered
+ * against a call), so no rule on the text alone is exact: the moves are kept where the lift keeps
+ * the graph (`keptByLift`). Only a value read in its own block, by a statement that evaluates the
+ * read once (not in a loop, a function, an arm, or the right of `&&`), and whose value holds no
+ * function, is tried.
+ */
+function liftedMoves(project: Project, code: string): string {
+  let text = code;
+  const refused = new Set<string>();
+  for (let round = 0; round < MAX_MOVE_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, { st: Node; use: Node; item: Checked }[]>();
+    for (const st of file.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
+      if (st.getDeclarationKind() !== "const") continue;
+      const decls = st.getDeclarations();
+      if (decls.length !== 1) continue;
+      const d = decls[0] as import("ts-morph").VariableDeclaration;
+      const name = d.getNameNode();
+      const init = d.getInitializer();
+      if (!Node.isIdentifier(name) || !EMITTER_NAME.test(name.getText())) continue;
+      // A value of literals alone moves too: where the lifter folds it (`false && x`), the lift
+      // check refuses the move.
+      if (init === undefined || d.getTypeNode() !== undefined) continue;
+      if (isFunctionValue(init) || init.getFirstDescendant((n) => isFunctionNode(n)) !== undefined)
+        continue;
+      if (
+        Node.isCallExpression(init) &&
+        init.getExpression().getKind() === ts.SyntaxKind.SuperKeyword
+      )
+        continue;
+      const parent = st.getParent();
+      if (!Node.isBlock(parent)) continue;
+      const fn = enclosingFunction(st);
+      if (functionAtom(fn, "") === undefined) continue;
+      const ids = identifiersNamed(parent, name.getText());
+      if (ids.length !== 2 || ids[0] !== name) continue;
+      const use = ids[1] as Node;
+      const list = parent.getStatements();
+      const at = list.find((x) => x.getStart() <= use.getStart() && use.getEnd() <= x.getEnd());
+      if (at === undefined || at === st || at.getStart() < st.getEnd()) continue;
+      if (!evaluatedOnce(use, at)) continue;
+      const rep = replacement(use, init);
+      const key = `${name.getText()}\u0000${init.getText()}`;
+      if (rep === undefined || refused.has(key)) continue;
+      // Moves that do not touch each other's text.
+      const moves = byFn.get(fn) ?? [];
+      const inside = (n: Node, m: { st: Node }) =>
+        m.st.getStart() <= n.getStart() && n.getEnd() <= m.st.getEnd();
+      if (moves.some((m) => inside(use, m) || inside(m.use, { st }))) continue;
+      const edits = [removal(text, st), { pos: use.getStart(), end: use.getEnd(), text: rep }];
+      moves.push({ st, use, item: { key, edits } });
+      byFn.set(fn, moves);
+    }
+    const kept = keptByLift(
+      text,
+      file,
+      new Map([...byFn].map(([fn, ms]) => [fn, ms.map((m) => m.item)])),
+      refused,
+      ITSELF,
+      0,
+    );
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * Rewrite N (DEC-EMIT-NEGATED-BRANCH-001): a branch on `c` whose then-arm is empty, `if (c) {}
+ * else { … }`, written as a branch on `!c` with the arms swapped, `if (!c) { … }`. `!` converts
+ * `c` to a boolean as the branch does, once, and does nothing else, so it is exact whatever `c` is;
+ * but the negation is an operation of its own, so the text lifts to another graph: a branch is
+ * written so where its function and the whole text, lifted again with N undone
+ * (`undoNegatedBranches`), give the graph, with one negation undone for each branch written.
+ */
+function negatedBranches(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const s of file.getDescendantsOfKind(ts.SyntaxKind.IfStatement)) {
+    const then = s.getThenStatement();
+    const other = s.getElseStatement();
+    if (!Node.isBlock(then) || !Node.isBlock(other)) continue;
+    if (code.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") continue;
+    const fn = enclosingFunction(s);
+    if (functionAtom(fn, "") === undefined) continue;
+    const c = s.getExpression();
+    const bare =
+      Node.isIdentifier(c) ||
+      Node.isPropertyAccessExpression(c) ||
+      Node.isElementAccessExpression(c) ||
+      Node.isCallExpression(c) ||
+      Node.isParenthesizedExpression(c) ||
+      (Node.isPrefixUnaryExpression(c) && c.getOperatorToken() === ts.SyntaxKind.ExclamationToken);
+    const negation = bare ? `!${c.getText()}` : `!(${c.getText()})`;
+    const item: Checked = {
+      key: String(s.getStart()),
+      edits: [{ pos: s.getStart(), end: other.getStart(), text: `if (${negation}) ` }],
+    };
+    byFn.set(fn, [...(byFn.get(fn) ?? []), item]);
+  }
+  const kept = keptByLift(code, file, byFn, new Set(), undoNegatedBranches, 1);
+  return edited(code, 0, kept);
+}
+
+/**
+ * An array destructuring, `const [a, b] = E;`, which the lifter reads as the iteration protocol
+ * (`const it = E[Symbol.iterator](); const next = it.next; …` for each element, then `it.return`
+ * where the iterator is not done), written as itself (#2348). The span runs from the iterator's
+ * `const` to the `if` that calls its `return`, in one block; the elements are, in order, what at
+ * its top level is read after it, each in the place of the step (the `if` that calls `next`) that
+ * assigns it, a step that assigns none a hole: a `const` that copies one of its `let`s, or the `let` itself
+ * (bound by `let` where it is written after), then a rest element, the array made just before the
+ * iterator that the protocol's loop pushes to. A `let` with no value, or a `const` of no call,
+ * that only the span reads goes with it. The rewrite is kept where
+ * the lift keeps the graph (`keptByLift`), so a span that is not exactly a destructuring (a hole, a
+ * default, a rest, an element bound by `let`) stays as it is.
+ */
+/** Whether an identifier is written there: an assignment's target, or `++` or `--` on it. */
+function written(n: Node): boolean {
+  const p = n.getParent();
+  if (Node.isBinaryExpression(p) && p.getLeft() === n) {
+    const op = p.getOperatorToken().getKind();
+    return op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment;
+  }
+  if (Node.isPrefixUnaryExpression(p) || Node.isPostfixUnaryExpression(p)) {
+    const op = p.getOperatorToken();
+    return op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken;
+  }
+  return false;
+}
+
+/**
+ * A binding of the file written with its value (#2348): the lifter writes a statement that binds a
+ * module's name as `let X; { const $v1 = E; X = $v1; }`, and a statement it reads as running
+ * nothing (`void 0;`) where the module's text had one. `const X = E;` (`let` where something else
+ * writes X) is written for the first, or else `let X; X = E;` (the lift reads a declaration's value
+ * apart from a cell set after it), and the second is not written, each only where the whole file
+ * lifts to the same graph.
+ */
+function moduleBindings(project: Project, code: string, split = false): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const assigned = assignedNames(file);
+  const items: Checked[] = [];
+  const statements = file.getStatements();
+  const reads = (name: string): number =>
+    file.getDescendantsOfKind(ts.SyntaxKind.Identifier).filter((x) => x.getText() === name).length;
+  for (const [i, st] of statements.entries()) {
+    if (
+      Node.isExpressionStatement(st) &&
+      Node.isVoidExpression(st.getExpression()) &&
+      st.getExpression().getText() === "void 0"
+    ) {
+      items.push({
+        key: `void:${st.getStart()}`,
+        edits: [{ pos: st.getFullStart(), end: st.getEnd(), text: "" }],
+      });
+      continue;
+    }
+    const block = statements[i + 1];
+    if (!Node.isVariableStatement(st) || block === undefined || !Node.isBlock(block)) continue;
+    const [decl, ...more] = st.getDeclarations();
+    if (
+      decl === undefined ||
+      more.length > 0 ||
+      st.getDeclarationKind() !== "let" ||
+      decl.getInitializer() !== undefined ||
+      !Node.isIdentifier(decl.getNameNode())
+    )
+      continue;
+    const name = decl.getName();
+    const body = block.getStatements();
+    const last = body[body.length - 1];
+    if (last === undefined || !Node.isExpressionStatement(last)) continue;
+    const set = last.getExpression();
+    if (
+      !Node.isBinaryExpression(set) ||
+      set.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+      set.getLeft().getText() !== name
+    )
+      continue;
+    // The value: the right side, or the one const of the block it names.
+    let value = set.getRight();
+    const consts = body.slice(0, -1);
+    if (
+      !consts.every(
+        (c) =>
+          Node.isVariableStatement(c) &&
+          c.getDeclarationKind() === "const" &&
+          c.getDeclarations().length === 1 &&
+          Node.isIdentifier(c.getDeclarations()[0]?.getNameNode() as Node),
+      )
+    )
+      continue;
+    const declOf = (c: Node): VariableDeclaration =>
+      (c as VariableStatement).getDeclarations()[0] as VariableDeclaration;
+    let holder: Node | undefined;
+    if (Node.isIdentifier(value)) {
+      const held = value.getText();
+      holder = consts.find((c) => declOf(c).getName() === held);
+      const init = holder === undefined ? undefined : declOf(holder).getInitializer();
+      if (holder !== undefined) {
+        if (init === undefined || reads(held) !== 2) continue;
+        value = init;
+      }
+    }
+    // The block's other values, read nowhere, are statements of their own; one that evaluates
+    // nothing is not written.
+    const others: string[] = [];
+    let plain = true;
+    for (const c of consts) {
+      if (c === holder) continue;
+      const d = declOf(c);
+      const init = d.getInitializer();
+      if (init === undefined || reads(d.getName()) !== 1) {
+        plain = false;
+        break;
+      }
+      const text = init.getText();
+      if (/^(?:void 0|undefined|null|true|false|-?\d[\d.e+]*|"[^"\\]*")$/.test(text)) continue;
+      others.push(
+        /^(?:\{|function\b|class\b|let\s*\[|async\s+function\b)/.test(text)
+          ? `(${text});`
+          : `${text};`,
+      );
+    }
+    if (!plain) continue;
+    items.push({
+      key: `bind:${name}`,
+      edits: [
+        {
+          pos: st.getStart(),
+          end: block.getEnd(),
+          text: [
+            ...others,
+            ...(split
+              ? [`let ${name};`, `${name} = ${value.getText()};`]
+              : [`${assigned.has(name) ? "let" : "const"} ${name} = ${value.getText()};`]),
+          ].join("\n"),
+        },
+      ],
+    });
+  }
+  if (items.length === 0) return code;
+  const kept = keptByLift(code, file, new Map([[file, items]]), new Set(), ITSELF, 0);
+  const next = edited(code, 0, kept);
+  // Where the lift reads the declaration apart from the cell the block set (a function declared
+  // in the file reads the value), the cell set after it.
+  // What one kept may make another's lift agree: the split form is tried until none is kept.
+  return split && kept.length === 0 ? next : moduleBindings(project, next, true);
+}
+
+/**
+ * A binding of the file given its value once, written `const` (#2348, item 6 of the 17:29 read): a
+ * top-level `let X = E;` that nothing assigns again, in any scope (`assignedNames`), is
+ * `const X = E;`, with its type where it has one. Kept where the whole file lifts to the same graph.
+ */
+function onceBindings(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const assigned = assignedNames(file);
+  const items: Checked[] = [];
+  for (const st of file.getStatements()) {
+    if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") continue;
+    const decls = st.getDeclarations();
+    if (
+      decls.length === 0 ||
+      !decls.every(
+        (d) =>
+          Node.isIdentifier(d.getNameNode()) &&
+          d.getInitializer() !== undefined &&
+          !assigned.has(d.getName()),
+      )
+    )
+      continue;
+    const list = st.getDeclarationList();
+    const at = list.getStart();
+    if (code.slice(at, at + 3) !== "let") continue;
+    items.push({ key: `once:${at}`, edits: [{ pos: at, end: at + 3, text: "const" }] });
+  }
+  if (items.length === 0) return code;
+  return edited(code, 0, keptByLift(code, file, new Map([[file, items]]), new Set(), ITSELF, 0));
+}
+
+/**
+ * A function named by an object key only to be bound by that name (#2348, item 8):
+ * `const parse = ({ "parse": (uuid) => { … } })["parse"];` is `const parse = (uuid) => { … };`, and
+ * so is an assignment `parse = …`. ECMAScript names an anonymous function or arrow bound to a name,
+ * or assigned to one, by that name, as it names one by its key. Kept where the lift gives the same
+ * graph (the file's, for a statement of the file; the function's, for one in a function).
+ */
+function keyNamedFunctions(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const access of file.getDescendantsOfKind(ts.SyntaxKind.ElementAccessExpression)) {
+    const key = access.getArgumentExpression();
+    if (key === undefined || !Node.isStringLiteral(key)) continue;
+    const name = key.getLiteralValue();
+    let target: Node = access.getExpression();
+    while (Node.isParenthesizedExpression(target)) target = target.getExpression();
+    if (!Node.isObjectLiteralExpression(target)) continue;
+    const [entry, ...more] = target.getProperties();
+    if (entry === undefined || more.length > 0 || !Node.isPropertyAssignment(entry)) continue;
+    const entryKey = entry.getNameNode();
+    const keyName = Node.isStringLiteral(entryKey)
+      ? entryKey.getLiteralValue()
+      : Node.isIdentifier(entryKey)
+        ? entryKey.getText()
+        : undefined;
+    if (keyName !== name) continue;
+    const fn = entry.getInitializer();
+    const anonymous =
+      Node.isArrowFunction(fn) || (Node.isFunctionExpression(fn) && fn.getName() === undefined);
+    if (fn === undefined || !anonymous) continue;
+    // Bound to the name, or assigned to it: where ECMAScript gives the function that name.
+    const parent = access.getParent();
+    const bound =
+      (Node.isVariableDeclaration(parent) &&
+        parent.getInitializer() === access &&
+        Node.isIdentifier(parent.getNameNode()) &&
+        parent.getName() === name) ||
+      (Node.isBinaryExpression(parent) &&
+        parent.getRight() === access &&
+        parent.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+        Node.isIdentifier(parent.getLeft()) &&
+        parent.getLeft().getText() === name);
+    if (!bound) continue;
+    const owner = enclosingFunction(access);
+    if (owner !== file && functionAtom(owner, "") === undefined) continue;
+    const item: Checked = {
+      key: `named:${access.getStart()}`,
+      edits: [{ pos: access.getStart(), end: access.getEnd(), text: fn.getText() }],
+    };
+    byFn.set(owner, [...(byFn.get(owner) ?? []), item]);
+  }
+  if (byFn.size === 0) return code;
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
+/**
+ * A join's start written in the arm that keeps it (#2348, item 5 of the 17:29 read: bytes'
+ * `format`, `if (mag >= map.pb) { unit = 'PB'; } else if …`): `let J = L; if (c) {} else { …; J = X; }`
+ * with `L` a literal is `let J; if (c) { J = L; } else { …; J = X; }`, and an arm's last
+ * `J = c ? A : B;` is `if (c) { J = A; } else { J = B; }`, so that a chain of them is written as
+ * `else if`s (`elseIfChains`). Each is kept where the function lifts to the same graph.
+ */
+function armStarts(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  const add = (at: Node, item: Checked): void => {
+    const fn = enclosingFunction(at);
+    if (fn === file || functionAtom(fn, "") === undefined) return;
+    byFn.set(fn, [...(byFn.get(fn) ?? []), item]);
+  };
+  const indentOf = (n: Node): string => {
+    const lineStart = code.lastIndexOf("\n", n.getStart() - 1) + 1;
+    return code.slice(lineStart, n.getStart());
+  };
+  const isLiteral = (e: Node): boolean =>
+    Node.isLiteralExpression(e) ||
+    Node.isNoSubstitutionTemplateLiteral(e) ||
+    Node.isTrueLiteral(e) ||
+    Node.isFalseLiteral(e) ||
+    Node.isNullLiteral(e);
+  // `J = c ? A : B;`, the conditional's assignment an arm ends with.
+  const selectOf = (st: Node | undefined): string | undefined => {
+    if (!Node.isExpressionStatement(st)) return undefined;
+    const set = st.getExpression();
+    if (
+      !Node.isBinaryExpression(set) ||
+      set.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+      !Node.isIdentifier(set.getLeft())
+    )
+      return undefined;
+    let right = set.getRight();
+    while (Node.isParenthesizedExpression(right)) right = right.getExpression();
+    return Node.isConditionalExpression(right) ? set.getLeft().getText() : undefined;
+  };
+  // `J = L;`, a literal assigned.
+  const startOf = (st: Node | undefined): string | undefined => {
+    if (!Node.isExpressionStatement(st)) return undefined;
+    const set = st.getExpression();
+    return Node.isBinaryExpression(set) &&
+      set.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+      Node.isIdentifier(set.getLeft()) &&
+      isLiteral(set.getRight())
+      ? set.getLeft().getText()
+      : undefined;
+  };
+  // The other arm of a chain on `name`: one `if`, the conditional's assignment, or `J = L;` and an
+  // `if`, each what one `else if` is written from.
+  const chainArm = (other: Node, name: string): boolean => {
+    if (!Node.isBlock(other)) return false;
+    const list = other.getStatements();
+    if (list.length === 1) return Node.isIfStatement(list[0]) || selectOf(list[0]) === name;
+    return list.length === 2 && startOf(list[0]) === name && Node.isIfStatement(list[1]);
+  };
+  const moveInto = (
+    st: Node,
+    next: Node,
+    name: string,
+    value: Node,
+    drop: TextEdit[],
+    link = false,
+  ): void => {
+    if (!Node.isIfStatement(next)) return;
+    const then = next.getThenStatement();
+    const other = next.getElseStatement();
+    if (!Node.isBlock(then) || then.getStatements().length > 0 || other === undefined) return;
+    if (!chainArm(other, name)) return;
+    // A chain's head (`let J = L;`) moves only where the next arm continues it, `J = L2;` and an
+    // `if`: a lone conditional after it stays the conditional.
+    if (link && !(Node.isBlock(other) && other.getStatements().length === 2)) return;
+    if (code.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
+    const inner = indentOf(next);
+    add(st, {
+      key: `start:${st.getStart()}`,
+      edits: [
+        ...drop,
+        {
+          pos: then.getStart(),
+          end: then.getEnd(),
+          text: `{\n${inner}  ${name} = ${value.getText()};\n${inner}}`,
+        },
+      ],
+    });
+  };
+  for (const list of statementLists(file)) {
+    for (const [i, st] of list.entries()) {
+      const next = list[i + 1];
+      // `J = L;` before the if: the statement goes into the arm.
+      if (Node.isExpressionStatement(st) && next !== undefined) {
+        const name = startOf(st);
+        const set = st.getExpression();
+        if (name !== undefined && Node.isBinaryExpression(set))
+          moveInto(st, next, name, set.getRight(), [removal(code, st)]);
+        continue;
+      }
+      if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") continue;
+      if (next === undefined || !Node.isIfStatement(next)) continue;
+      const [d, ...more] = st.getDeclarations();
+      const init = d?.getInitializer();
+      if (d === undefined || more.length > 0 || init === undefined || !isLiteral(init)) continue;
+      if (!Node.isIdentifier(d.getNameNode()) || d.getTypeNode() !== undefined) continue;
+      moveInto(
+        st,
+        next,
+        d.getName(),
+        init,
+        [{ pos: init.getFullStart() - 2, end: init.getEnd(), text: "" }],
+        true,
+      );
+    }
+  }
+  // An arm's last statement `J = c ? A : B;` written as an if.
+  for (const st of file.getDescendantsOfKind(ts.SyntaxKind.ExpressionStatement)) {
+    const set = st.getExpression();
+    const block = st.getParent();
+    if (!Node.isBlock(block) || !Node.isIfStatement(block.getParent())) continue;
+    const stmts = block.getStatements();
+    const owner = block.getParent();
+    if (stmts.length !== 1 || !Node.isIfStatement(owner) || owner.getElseStatement() !== block)
+      continue;
+    const before = owner.getPreviousSibling();
+    if (startOf(before) !== selectOf(st)) continue;
+    if (
+      !Node.isBinaryExpression(set) ||
+      set.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+      !Node.isIdentifier(set.getLeft())
+    )
+      continue;
+    let right = set.getRight();
+    while (Node.isParenthesizedExpression(right)) right = right.getExpression();
+    if (!Node.isConditionalExpression(right)) continue;
+    const name = set.getLeft().getText();
+    const ind = indentOf(st);
+    const strip = (e: Node): string => {
+      let x = e;
+      while (Node.isParenthesizedExpression(x)) x = x.getExpression();
+      return x.getText();
+    };
+    add(st, {
+      key: `select:${st.getStart()}`,
+      edits: [
+        {
+          pos: st.getStart(),
+          end: st.getEnd(),
+          text: [
+            `if (${strip(right.getCondition())}) {`,
+            `${ind}  ${name} = ${right.getWhenTrue().getText()};`,
+            `${ind}} else {`,
+            `${ind}  ${name} = ${right.getWhenFalse().getText()};`,
+            `${ind}}`,
+          ].join("\n"),
+        },
+      ],
+    });
+  }
+  if (byFn.size === 0) return code;
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
+function destructurings(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const st of file.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
+    if (st.getDeclarationKind() !== "const") continue;
+    const decls = st.getDeclarations();
+    if (decls.length !== 1) continue;
+    const it = (decls[0] as import("ts-morph").VariableDeclaration).getNameNode();
+    const init = (decls[0] as import("ts-morph").VariableDeclaration).getInitializer();
+    if (!Node.isIdentifier(it) || init === undefined || !Node.isCallExpression(init)) continue;
+    if (init.getArguments().length !== 0) continue;
+    const callee = init.getExpression();
+    if (!Node.isElementAccessExpression(callee)) continue;
+    // `Symbol.iterator`, or a name bound to it that the rounds have not yet written in.
+    const key = callee.getArgumentExpression();
+    const iterator = (k: Node | undefined): boolean =>
+      k?.getText() === "Symbol.iterator" ||
+      (k !== undefined &&
+        Node.isIdentifier(k) &&
+        declarationsNamed(enclosingFunction(k), k.getText()).some(
+          (z) =>
+            Node.isVariableDeclaration(z) && z.getInitializer()?.getText() === "Symbol.iterator",
+        ));
+    if (!iterator(key)) continue;
+    const block = st.getParent();
+    if (!Node.isBlock(block)) continue;
+    const list = block.getStatements();
+    const i = list.indexOf(st as never);
+    const j = list.findIndex(
+      (x, k) =>
+        k > i &&
+        Node.isIfStatement(x) &&
+        identifiersNamed(x, it.getText()).some((n) => {
+          const p = n.getParent();
+          return Node.isPropertyAccessExpression(p) && p.getName() === "return";
+        }),
+    );
+    if (j < 0) continue;
+    // A rest element: an array made before the iterator that the protocol's loop pushes to, past
+    // `const`s of no call that only the protocol reads (`Symbol.iterator`, `!false`).
+    const readOnlyBefore = (x: Node | undefined): boolean =>
+      x !== undefined &&
+      Node.isVariableStatement(x) &&
+      x.getDeclarationKind() === "const" &&
+      x.getDeclarations().every((d) => {
+        const n = d.getNameNode();
+        const v = d.getInitializer();
+        return (
+          Node.isIdentifier(n) &&
+          v !== undefined &&
+          !Node.isCallExpression(v) &&
+          !Node.isNewExpression(v) &&
+          v.getFirstDescendant((c) => Node.isCallExpression(c) || Node.isNewExpression(c)) ===
+            undefined &&
+          identifiersNamed(block, n.getText()).every(
+            (r) => r === n || r.getEnd() <= (list[j] as Node).getEnd(),
+          )
+        );
+      });
+    let skip = 0;
+    while (skip < 3 && readOnlyBefore(list[i - 1 - skip])) skip++;
+    const prev = list[i - 1 - skip];
+    const rest =
+      prev !== undefined &&
+      Node.isVariableStatement(prev) &&
+      prev.getDeclarations().length === 1 &&
+      prev.getDeclarations()[0]?.getInitializer()?.getText() === "[]"
+        ? prev.getDeclarations()[0]?.getName()
+        : undefined;
+    const pushed =
+      rest !== undefined &&
+      list.slice(i - skip, j).some((x) => x.getText().includes(`${rest}.push(`));
+    const first = pushed ? (prev as Node) : st;
+    const span = list.slice(i, j + 1);
+    const after = (n: Node) => n.getStart() > (list[j] as Node).getEnd();
+    const lets = new Set<string>();
+    const elements: string[] = [];
+    // An element's `const` and the `let` it copies.
+    const copied = new Map<string, string>();
+    const later: import("ts-morph").VariableStatement[] = [];
+    const ahead: import("ts-morph").VariableStatement[] = [];
+    let bound = "const";
+    let other = false;
+    // A `const` of the span read after it, of a value that is not a copy of one of its `let`s, is
+    // written after the destructuring (the lifter may set it before the iterator's `return`): what
+    // it reads counts as read after.
+    const spanLets = new Set(
+      span.flatMap((x) =>
+        Node.isVariableStatement(x) && x.getDeclarationKind() === "let"
+          ? x.getDeclarations().map((d) => d.getName())
+          : [],
+      ),
+    );
+    for (const x of span) {
+      if (!Node.isVariableStatement(x) || x.getDeclarationKind() !== "const") continue;
+      const ds = x.getDeclarations();
+      const d = ds[0];
+      const name = d?.getNameNode();
+      const v = d?.getInitializer();
+      if (ds.length !== 1 || name === undefined || !Node.isIdentifier(name) || v === undefined)
+        continue;
+      if (!identifiersNamed(block, name.getText()).some(after)) continue;
+      if (Node.isIdentifier(v) && spanLets.has(v.getText())) continue;
+      later.push(x);
+    }
+    const inLater = (n: Node) =>
+      later.some((x) => x.getStart() <= n.getStart() && n.getEnd() <= x.getEnd());
+    for (const x of span) {
+      if (!Node.isVariableStatement(x) || later.includes(x)) continue;
+      for (const d of x.getDeclarations()) {
+        const name = d.getNameNode();
+        if (!Node.isIdentifier(name)) {
+          other = true;
+          continue;
+        }
+        const readAfter = identifiersNamed(block, name.getText()).some(
+          (n) => after(n) || inLater(n),
+        );
+        const v = d.getInitializer();
+        if (x.getDeclarationKind() === "let") {
+          lets.add(name.getText());
+          // The lifter's `undefined`, a `let` with no value nothing writes, read after too: it
+          // stays, ahead of the destructuring.
+          if (
+            readAfter &&
+            d.getInitializer() === undefined &&
+            x.getDeclarations().length === 1 &&
+            !identifiersNamed(block, name.getText()).some(written)
+          ) {
+            ahead.push(x);
+            continue;
+          }
+          if (readAfter) {
+            elements.push(name.getText());
+            if (identifiersNamed(block, name.getText()).some((n) => after(n) && written(n)))
+              bound = "let";
+          }
+        } else if (readAfter) {
+          if (v !== undefined && Node.isIdentifier(v) && lets.has(v.getText())) {
+            elements.push(name.getText());
+            copied.set(name.getText(), v.getText());
+          } else other = true;
+        }
+      }
+    }
+    // What a later `const` reads of what the span declares must be an element.
+    const declared = new Set(
+      span.flatMap((x) =>
+        Node.isVariableStatement(x) ? x.getDeclarations().map((d) => d.getName()) : [],
+      ),
+    );
+    const bindings = new Set(elements);
+    for (const x of later) {
+      const reads = x.getDescendantsOfKind(ts.SyntaxKind.Identifier).map((n) => n.getText());
+      if (
+        reads.some(
+          (r) => declared.has(r) && !bindings.has(r) && r !== x.getDeclarations()[0]?.getName(),
+        )
+      )
+        other = true;
+    }
+    if (other || elements.length === 0) continue;
+    // Each element in the place of the step that assigns it: a step is an `if` of the span that
+    // calls the iterator's `next`; a step that binds nothing is a hole (`const [, b] = E;`).
+    const steps = span.filter(
+      (x) =>
+        Node.isIfStatement(x) && x !== list[j] && x.getText().includes(`.call(${it.getText()})`),
+    );
+    const places = elements.map((e) => {
+      const assigned = copied.get(e) ?? e;
+      return steps.findIndex((x) => identifiersNamed(x, assigned).some(written));
+    });
+    if (places.some((k) => k < 0) || new Set(places).size !== places.length) continue;
+    const pattern: string[] = steps.map(() => "");
+    places.forEach((k, n) => {
+      pattern[k] = elements[n] as string;
+    });
+    // A trailing hole is written with a comma after it (`[a, ,]` takes two).
+    if (pattern[pattern.length - 1] === "") pattern.push("");
+    if (pushed) pattern.push(`...${rest}`);
+    const fn = enclosingFunction(st);
+    if (functionAtom(fn, "") === undefined) continue;
+    // A `let` with no value (the lifter's `undefined`), or a `const` of no call, that only the
+    // span reads goes with it.
+    const inSpan = (n: Node) =>
+      n.getStart() >= first.getStart() && n.getEnd() <= (list[j] as Node).getEnd();
+    const unset = fn
+      .getDescendantsOfKind(ts.SyntaxKind.VariableStatement)
+      .filter((v) => {
+        if (inSpan(v)) return false;
+        const ds = v.getDeclarations();
+        if (ds.length !== 1) return false;
+        const d = ds[0] as import("ts-morph").VariableDeclaration;
+        const value = d.getInitializer();
+        if (v.getDeclarationKind() === "let" ? value !== undefined : value === undefined)
+          return false;
+        const call = (x: Node) => Node.isCallExpression(x) || Node.isNewExpression(x);
+        if (value !== undefined && (call(value) || value.getFirstDescendant(call))) return false;
+        const n = d.getNameNode();
+        if (!Node.isIdentifier(n) || enclosingFunction(v) !== fn) return false;
+        const refs = identifiersNamed(fn, n.getText()).filter((r) => r !== n);
+        return refs.length > 0 && refs.every(inSpan);
+      })
+      .map((v) => removal(code, v));
+    const item: Checked = {
+      key: String(st.getStart()),
+      edits: [
+        ...unset,
+        {
+          pos: first.getStart(),
+          end: (list[j] as Node).getEnd(),
+          text: [
+            ...ahead.map((x) => x.getText()),
+            `${bound} [${pattern.join(", ")}] = ${callee.getExpression().getText()};`,
+            ...later.map((x) => x.getText()),
+          ].join(`\n${code.slice(code.lastIndexOf("\n", st.getStart() - 1) + 1, st.getStart())}`),
+        },
+      ],
+    };
+    byFn.set(fn, [...(byFn.get(fn) ?? []), item]);
+  }
+  const kept = keptByLift(code, file, byFn, new Set(), ITSELF, 0);
+  if (kept.length === 0) return code;
+  // Two in a function may each hold what the other's lift needs: what was refused is tried again
+  // on the text with what was kept.
+  return destructurings(project, edited(code, 0, kept));
+}
+
+/** The edit that removes a statement, with its line where the line holds nothing else. */
+function removal(text: string, st: Node): TextEdit {
+  let pos = st.getStart();
+  let end = st.getEnd();
+  const lineStart = text.lastIndexOf("\n", pos - 1) + 1;
+  const lineEnd = text.indexOf("\n", end);
+  if (
+    text.slice(lineStart, pos).trim() === "" &&
+    lineEnd >= 0 &&
+    text.slice(end, lineEnd).trim() === ""
+  ) {
+    pos = lineStart;
+    end = lineEnd + 1;
+  }
+  return { pos, end, text: "" };
+}
+
+/**
+ * A loop body whose last if has an empty arm and the rest of the pass in its other arm, written
+ * with a jump (#2348): `if (x) continue;` (@tinyhttp/cookie's `if (eqIdx < 0) continue;`), or
+ * `if (x) break;` where the lifter carried its break as a flag, `while (!d)` with
+ * `const d2 = x ? true : d;` and `d = d2;` (@allex/crc32's `for (var k = 8; k--;)`, whose header is
+ * then `for (;;)`, or `while (c)` for `while (!d && c)`).
+ *
+ * After the if, the pass gives each carried name its value: `c = j$;` of a join `let j$ = c;`
+ * that the arm sets last (`j$ = v;`, written `c = v;` at the arm's end), or `c = y;` of a value
+ * from before, written ahead of the jump. On the path that skips the arm a join keeps the value
+ * the name has, so nothing after the if does anything there. A statement after the if that is
+ * neither (it reads nothing the arm makes) is written ahead of the jump too; whether the order of
+ * operations it then has is the graph's is the lifter's to say, so the function is lifted again,
+ * before and after, and is written so only where the graph is the same.
+ */
+function loopJumps(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const edits: TextEdit[] = [];
+    file.forEachDescendant((body) => {
+      const loop = body.getParent();
+      if (!Node.isBlock(body) || loop === undefined) return;
+      if (
+        !(
+          Node.isForOfStatement(loop) ||
+          Node.isForInStatement(loop) ||
+          Node.isWhileStatement(loop) ||
+          Node.isForStatement(loop)
+        ) ||
+        loop.getStatement() !== body
+      )
+        return;
+      const list = body.getStatements();
+      let at = list.length - 1;
+      while (at >= 0 && !Node.isIfStatement(list[at])) at--;
+      const branch = list[at];
+      if (branch === undefined || !Node.isIfStatement(branch)) return;
+      const then = branch.getThenStatement();
+      const other = branch.getElseStatement();
+      if (!Node.isBlock(then) || then.getStatements().length > 0 || !Node.isBlock(other)) return;
+      if (text.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
+      const inside = text.slice(other.getStart() + 1, other.getEnd() - 1);
+      const arm = other.getStatements();
+      const stripped = arm.map((st) => st.getText()).join("");
+      if (inside.replace(/\s+/g, "") !== stripped.replace(/\s+/g, "")) return;
+      const cond = branch.getExpression().getText();
+      const fn = enclosingFunction(loop);
+      // Before the if: `let j$ = c;` for each join, one after another.
+      const starts = new Map<string, string>();
+      let first = at;
+      for (; first > 0; first--) {
+        const d = list[first - 1] as Node;
+        if (!Node.isVariableStatement(d) || d.getDeclarationKind() !== "let") break;
+        const [v, ...more] = d.getDeclarations();
+        const init = v?.getInitializer();
+        if (v === undefined || more.length > 0 || init === undefined) break;
+        if (!Node.isIdentifier(v.getNameNode()) || v.getTypeNode() !== undefined) break;
+        if (!Node.isIdentifier(init) || !v.getName().endsWith("$")) break;
+        starts.set(v.getName(), init.getText());
+      }
+      // The break flag, if the loop carries one for this if.
+      let flag: { name: string; next: string; header: string; decl: Node; sel: Node } | undefined;
+      if (Node.isWhileStatement(loop)) {
+        let h = loop.getExpression();
+        while (Node.isParenthesizedExpression(h)) h = h.getExpression();
+        let negated: Node = h;
+        let rest: string | undefined;
+        if (
+          Node.isBinaryExpression(h) &&
+          h.getOperatorToken().getKind() === ts.SyntaxKind.AmpersandAmpersandToken
+        ) {
+          negated = h.getLeft();
+          rest = h.getRight().getText();
+        }
+        while (Node.isParenthesizedExpression(negated)) negated = negated.getExpression();
+        if (
+          Node.isPrefixUnaryExpression(negated) &&
+          negated.getOperatorToken() === ts.SyntaxKind.ExclamationToken &&
+          Node.isIdentifier(negated.getOperand())
+        ) {
+          const d = negated.getOperand().getText();
+          const sel = list.find((st) => {
+            if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "const") return false;
+            const [v, ...more] = st.getDeclarations();
+            const init = v?.getInitializer();
+            return (
+              more.length === 0 &&
+              init !== undefined &&
+              Node.isConditionalExpression(init) &&
+              init.getCondition().getText() === cond &&
+              init.getWhenTrue().getText() === "true" &&
+              init.getWhenFalse().getText() === d
+            );
+          });
+          const holder = loop.getParent();
+          const decl = Node.isBlock(holder)
+            ? holder.getStatements().find((st) => {
+                if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let")
+                  return false;
+                const [v, ...more] = st.getDeclarations();
+                return (
+                  more.length === 0 &&
+                  v?.getName() === d &&
+                  v.getInitializer()?.getText() === "false" &&
+                  st.getEnd() <= loop.getStart()
+                );
+              })
+            : undefined;
+          if (sel !== undefined && decl !== undefined && Node.isVariableStatement(sel)) {
+            const next = sel.getDeclarations()[0]?.getName() ?? "";
+            if (identifiersNamed(fn, d).length === 4 && identifiersNamed(fn, next).length === 2)
+              flag = {
+                name: d,
+                next,
+                header: rest !== undefined ? `while (${rest}) ` : "for (;;) ",
+                decl,
+                sel,
+              };
+          }
+        }
+      }
+      // The statements after the if.
+      const aliases = new Map<string, string>();
+      const writes: { carried: string; value: string }[] = [];
+      const moved: Node[] = [];
+      for (const st of list.slice(at + 1)) {
+        if (st === flag?.sel) continue;
+        if (Node.isVariableStatement(st) && st.getDeclarationKind() === "const") {
+          const [v, ...more] = st.getDeclarations();
+          const init = v?.getInitializer();
+          if (
+            v !== undefined &&
+            more.length === 0 &&
+            init !== undefined &&
+            Node.isIdentifier(v.getNameNode()) &&
+            Node.isIdentifier(init) &&
+            starts.has(init.getText())
+          ) {
+            aliases.set(v.getName(), init.getText());
+            continue;
+          }
+        }
+        if (Node.isExpressionStatement(st)) {
+          const e = st.getExpression();
+          if (
+            Node.isBinaryExpression(e) &&
+            e.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            Node.isIdentifier(e.getLeft()) &&
+            Node.isIdentifier(e.getRight())
+          ) {
+            writes.push({ carried: e.getLeft().getText(), value: e.getRight().getText() });
+            continue;
+          }
+        }
+        moved.push(st);
+      }
+      if (flag !== undefined) {
+        const k = writes.findIndex((w) => w.carried === flag?.name && w.value === flag.next);
+        if (k < 0) flag = undefined;
+        else writes.splice(k, 1);
+      }
+      const jump = flag !== undefined ? "break" : "continue";
+      // Each write: a join's (through its alias or not), or a value from before the if.
+      const joinOf = (value: string): string | undefined => {
+        const j = aliases.get(value) ?? value;
+        return starts.has(j) ? j : undefined;
+      };
+      const joined = writes.filter((t) => joinOf(t.value) !== undefined);
+      const before = writes.filter((t) => joinOf(t.value) === undefined);
+      if (joined.some((t) => starts.get(joinOf(t.value) as string) !== t.carried)) return;
+      if (joined.length !== starts.size) return;
+      const carried = new Set(writes.map((t) => t.carried));
+      if (carried.size !== writes.length) return;
+      // What the arm reads and makes; what a statement written ahead of the jump may not read.
+      const armNames = new Set(
+        other.getDescendantsOfKind(ts.SyntaxKind.Identifier).map((i) => i.getText()),
+      );
+      const own = ownNames(arm);
+      if (own === undefined) return;
+      const condNames = new Set(
+        [branch.getExpression(), ...branch.getExpression().getDescendants()]
+          .filter((n) => Node.isIdentifier(n))
+          .map((n) => n.getText()),
+      );
+      for (const t of before)
+        if (
+          carried.has(t.value) ||
+          armNames.has(t.value) ||
+          armNames.has(t.carried) ||
+          condNames.has(t.carried) ||
+          aliases.has(t.value)
+        )
+          return;
+      const made = new Set([...own, ...starts.keys(), ...aliases.keys()]);
+      for (const st of moved) {
+        if (
+          Node.isReturnStatement(st) ||
+          st.getDescendantsOfKind(ts.SyntaxKind.ReturnStatement).length > 0 ||
+          st.getDescendantsOfKind(ts.SyntaxKind.BreakStatement).length > 0 ||
+          st.getDescendantsOfKind(ts.SyntaxKind.ContinueStatement).length > 0
+        )
+          return;
+        const reads = st.getDescendantsOfKind(ts.SyntaxKind.Identifier).map((i) => i.getText());
+        if (reads.some((r) => made.has(r) || carried.has(r))) return;
+        const declares = ownNames([st]);
+        if (declares === undefined || [...declares].some((n) => armNames.has(n))) return;
+      }
+      // The arm ends with `j$ = v;` for each join.
+      const values = new Map<string, Node>();
+      for (const st of arm.slice(arm.length - starts.size)) {
+        if (starts.size === 0) break;
+        if (!Node.isExpressionStatement(st)) return;
+        const e = st.getExpression();
+        if (
+          !Node.isBinaryExpression(e) ||
+          e.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+          !starts.has(e.getLeft().getText())
+        )
+          return;
+        values.set(e.getLeft().getText(), e.getRight());
+      }
+      if (values.size !== starts.size) return;
+      // Written in the tail's order, a value reads no carried name a write before it has set.
+      const set = new Set<string>();
+      for (const t of joined) {
+        const v = values.get(joinOf(t.value) as string) as Node;
+        const reads = [v, ...v.getDescendants()].filter((n) => Node.isIdentifier(n));
+        if (reads.some((n) => set.has(n.getText()))) return;
+        set.add(t.carried);
+      }
+      // Each `j$` is its declaration, its write and its read (or its alias's), and nothing else in
+      // the function; each alias is its declaration and its read.
+      for (const j of starts.keys()) if (identifiersNamed(fn, j).length !== 3) return;
+      for (const a of aliases.keys()) if (identifiersNamed(fn, a).length !== 2) return;
+      // The arm's own names are no other name of the function.
+      const outside = fn
+        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+        .filter(
+          (i) =>
+            own.has(i.getText()) &&
+            (i.getStart() < other.getStart() || i.getEnd() > other.getEnd()),
+        );
+      if (outside.length > 0) return;
+      const start = list[first] as Node;
+      const indent = " ".repeat(start.getStart() - start.getStartLinePos());
+      const out = (st: Node, by: number): string => {
+        const ls = st.getText().split("\n");
+        const pad = " ".repeat(by);
+        return [ls[0], ...ls.slice(1).map((l) => (l.startsWith(pad) ? l.slice(by) : l))].join("\n");
+      };
+      const lines = [
+        ...moved.map((st) => out(st, 0)),
+        ...before.map((t) => `${t.carried} = ${t.value};`),
+        `if (${cond}) ${jump};`,
+        ...arm.slice(0, arm.length - starts.size).map((st) => out(st, 2)),
+        ...joined.map((t) => `${t.carried} = ${values.get(joinOf(t.value) as string)?.getText()};`),
+      ];
+      // The whole of it, the flag's declaration and the header with it, as one write.
+      const sub: TextEdit[] = [
+        {
+          pos: start.getStart(),
+          end: (list[list.length - 1] as Node).getEnd(),
+          text: lines.join(`\n${indent}`),
+        },
+      ];
+      if (flag !== undefined) {
+        sub.push({ pos: loop.getStart(), end: body.getStart(), text: flag.header });
+        sub.push({ pos: flag.decl.getFullStart(), end: flag.decl.getEnd(), text: "" });
+        // The flag's next value made before the if goes with it (after it, it is in no line).
+        if (flag.sel.getEnd() <= branch.getStart())
+          sub.push({ pos: flag.sel.getFullStart(), end: flag.sel.getEnd(), text: "" });
+      }
+      const pos = Math.min(...sub.map((e) => e.pos));
+      const end = Math.max(...sub.map((e) => e.end));
+      let piece = text.slice(pos, end);
+      for (const e of sub.sort((x, y) => y.pos - x.pos))
+        piece = piece.slice(0, e.pos - pos) + e.text + piece.slice(e.end - pos);
+      // What it moves ahead of the jump keeps the graph's order: the function lifts the same.
+      if (moved.length > 0 || flag !== undefined) {
+        if (!(fn.getStart() <= pos && end <= fn.getEnd())) return;
+        const was = text.slice(fn.getStart(), fn.getEnd());
+        const now = text.slice(fn.getStart(), pos) + piece + text.slice(end, fn.getEnd());
+        if (!sameGraph(fn, was, now)) return;
+      }
+      edits.push({ pos, end, text: piece });
+    });
+    if (edits.length === 0) break;
+    // One write per loop a round: the outermost first, inner ones the next round.
     const kept: TextEdit[] = [];
     for (const e of edits.sort((a, b) => a.pos - b.pos))
       if (!kept.some((k) => e.pos < k.end && k.pos < e.end)) kept.push(e);
@@ -1243,4 +2688,930 @@ function elseIfChains(project: Project, code: string): string {
       text = text.slice(0, e.pos) + e.text + text.slice(e.end);
   }
   return text;
+}
+
+/**
+ * A function of the closure as the written file must lift back to it (#2348): its name in the
+ * file, its stored graph, and its contract's types, by which the shave chose its operations.
+ */
+export interface StoredFunction {
+  readonly name: string;
+  readonly graph: DucGraph;
+  readonly meaning?: Signature;
+  /**
+   * The names it reads that an ES module imports, by the emitter's read of each (`<module>.b.<name>`,
+   * `<module>.exports`, `<module>.exports.<name>`): the local name (storedFunctions).
+   */
+  readonly reads?: Readonly<Record<string, string>>;
+}
+
+/** An emit refused because a function of the text about to be written is not its stored graph. */
+export class LiftBackError extends Error {
+  constructor(
+    readonly fn: string,
+    readonly reason: string,
+  ) {
+    super(`refused: ${fn} ${reason}`);
+    this.name = "LiftBackError";
+  }
+}
+
+/**
+ * Checks the bytes about to be written against the stored graphs (#2348, steward 12-25 06:45):
+ * each stored function, found in the text by its name, lifted with the names it reads that the
+ * file assigns bound as `keptByLift` binds them, and with its operations chosen by its contract's
+ * types as the shave chose them, must have its stored graph's identity. Throws LiftBackError
+ * naming the first function that does not lift or lifts to another graph, or that the text does
+ * not declare. Lifts are cached as the readable passes' are (`YAKCC_READABLE_CACHE`).
+ */
+export function liftBack(text: string, stored: readonly StoredFunction[]): void {
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("written.ts", text, { overwrite: true });
+  const assigned = assignedNames(file);
+  for (const name of initializedAtStart(file)) assigned.delete(name);
+  for (const s of stored) {
+    const fns = declaredFunctions(file, s.name);
+    if (fns.length === 0)
+      throw new LiftBackError(s.name, "is not declared as a function in the text");
+    // Where two modules' loaders each declare the name, one of them is this function.
+    let refusal: LiftBackError | undefined;
+    for (const fn of fns) {
+      try {
+        liftsBack(fn, s, assigned);
+        refusal = undefined;
+        break;
+      } catch (e) {
+        if (!(e instanceof LiftBackError)) throw e;
+        refusal ??= e;
+      }
+    }
+    if (refusal !== undefined) throw refusal;
+  }
+}
+
+/** Checks one declaration against a stored function, as liftBack does; throws LiftBackError. */
+function liftsBack(fn: Node, s: StoredFunction, assigned: ReadonlySet<string>): void {
+  // Read first with the names the file assigns as cells, each read where it stands, then alone, as
+  // the shave lifted the function: a name it assigns through a `binding` (a module's `let` it counts
+  // up), and a name only other code assigns free (Babel's `_typeof`, which reassigns itself). Read
+  // alone, that free name's reads are not ordered against calls, as the stored graph does not order
+  // them; the readable rewrites keep their order by their own checks, which read it as a cell.
+  const cells = fileCells(fn, assigned);
+  let refusal: LiftBackError | undefined;
+  for (const read of cells.length === 0 ? [cells] : [cells, []]) {
+    try {
+      liftsBackWith(fn, s, read);
+      return;
+    } catch (e) {
+      if (!(e instanceof LiftBackError)) throw e;
+      refusal ??= e;
+    }
+  }
+  if (refusal !== undefined) throw refusal;
+}
+
+function liftsBackWith(fn: Node, s: StoredFunction, cells: readonly string[]): void {
+  {
+    const atom = declarationAtom(fn, s.name, cells);
+    if (atom === undefined) throw new LiftBackError(s.name, "is not a function the lift reads");
+    const meaning = s.meaning;
+    // The negations the emitter writes (`if (!c)`, DEC-EMIT-NEGATED-BRANCH-001) are undone on both
+    // sides: one the source wrote is in the stored graph and is undone there too.
+    // A name the function imports is read as free on both sides: the emitter links it to the
+    // binding it names (its closure, checked where it runs), so the text declares no import.
+    const undo: Undo = (g) =>
+      undoNegatedBranches(
+        literalTokensDropped(
+          importsFree(
+            moduleNamesFree(meaning !== undefined ? byMeaning(g, meaning) : g, s.graph, s.reads),
+          ),
+        ),
+      );
+    const want = graphIdentity(
+      undoNegatedBranches(literalTokensDropped(importsFree(unlinked(s.graph)))).graph,
+    );
+    const text = withStoredParameters(moduleNamesRead(atom), s.name, s.graph);
+    const got = liftedAs(text, undo, `stored ${JSON.stringify(meaning ?? null)} imports free`);
+    if (got?.id === want) return;
+    // A graph stored as lifted, not with its contract's types applied (`yakcc emit-atom`, a
+    // registry from before the shave applied them): the text lifted the same way.
+    if (meaning !== undefined) {
+      const plain = liftedAs(
+        text,
+        (g) =>
+          undoNegatedBranches(
+            literalTokensDropped(importsFree(moduleNamesFree(g, s.graph, s.reads))),
+          ),
+        "stored null imports free",
+      );
+      if (plain?.id === want) return;
+    }
+    if (got === undefined) throw new LiftBackError(s.name, "does not lift");
+    throw new LiftBackError(
+      s.name,
+      `lifts to graph ${got.id.slice(0, 12)}, not its stored graph ${want.slice(0, 12)}`,
+    );
+  }
+}
+
+/** The stored functions a text does not lift back to (liftBack), by name. */
+function notLiftingBack(text: string, stored: readonly StoredFunction[]): Set<string> {
+  const out = new Set<string>();
+  for (const s of stored)
+    try {
+      liftBack(text, [s]);
+    } catch (e) {
+      if (!(e instanceof LiftBackError)) throw e;
+      out.add(s.name);
+    }
+  return out;
+}
+
+/**
+ * A try statement written with the returns it was lifted from (#2348, tryReturnsWritten), where
+ * that is what makes its function lift back to its stored graph: the emitter's `try` (#2124) writes
+ * each block's completion to the statement's result, which lifts to a cell, not to the try
+ * primitive's call. Taken where no function then fails to lift back that did before, and one that
+ * failed does not: the stored graphs decide, not the rewrite.
+ */
+export function tryReturns(text: string, stored: readonly StoredFunction[]): string {
+  const next = tryReturnsWritten(text);
+  if (next === text) return text;
+  const before = notLiftingBack(text, stored);
+  if (before.size === 0) return text;
+  const after = notLiftingBack(next, stored);
+  const worse = [...after].some((n) => !before.has(n));
+  return !worse && after.size < before.size ? next : text;
+}
+
+/**
+ * The readable text with each function that does not lift back to its stored graph (liftBack)
+ * written as the emitter wrote it (#2348, the steward 12-25 07:40): the check is against the stored
+ * graph, at the end, and a function whose rewrites drifted has them undone, taken whole from the
+ * emitter's text where that lifts back. The functions so undone are named.
+ */
+export function undoDrift(
+  text: string,
+  emitted: string,
+  stored: readonly StoredFunction[],
+): { readonly text: string; readonly undone: readonly string[] } {
+  const failing = notLiftingBack(text, stored);
+  if (failing.size === 0) return { text, undone: [] };
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const now = project.createSourceFile("written.ts", text, { overwrite: true });
+  const was = project.createSourceFile("emitted.ts", emitted, { overwrite: true });
+  const fine = notLiftingBack(emitted, stored);
+  const edits: TextEdit[] = [];
+  const undone: string[] = [];
+  for (const name of failing) {
+    if (fine.has(name)) continue;
+    // The whole function, its parameters with it: the emitter's body reads the emitter's names.
+    const a = declaredFunction(now, name);
+    const b = declaredFunction(was, name);
+    if (a === undefined || b === undefined) continue;
+    edits.push({ pos: a.getStart(), end: a.getEnd(), text: b.getText() });
+    undone.push(name);
+  }
+  if (edits.length === 0) return { text, undone: [] };
+  const next = edited(text, 0, edits);
+  // Taken where nothing that lifted back no longer does.
+  const after = notLiftingBack(next, stored);
+  if ([...after].some((n) => !failing.has(n))) return { text, undone: [] };
+  return { text: next, undone: undone.filter((n) => !after.has(n)) };
+}
+
+/**
+ * The module's statements of a text, apart from its stored functions (#2348, the steward 12-25
+ * 07:40 item 2): the whole text lifted as one atom, each stored function written with no parameters
+ * and an empty body (each is checked on its own against its stored graph, liftBack). Undefined
+ * where it does not lift.
+ */
+function statementsIdentity(text: string, stored: readonly StoredFunction[]): string | undefined {
+  const erased = erasedStatements(text, stored);
+  if (erased === undefined) return undefined;
+  try {
+    return graphIdentity(undoNegatedBranches(liftAtom(flatAtom(erased))).graph);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The module's statements of a text, each as the shave reads one (program.ts lifts each module
+ * statement alone): each stored function written without parameters or body (liftBack checks
+ * it), the types erased, and a block of statements (a module run as a block where it first runs)
+ * read as its own statements. Undefined where the text does not parse as written.
+ */
+function statementUnits(
+  text: string,
+  stored: readonly StoredFunction[],
+): { units: string[]; nodes: Node[] } | undefined {
+  const erased = erasedStatements(text, stored);
+  if (erased === undefined) return undefined;
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const js = project.createSourceFile("erased.js", erased, { overwrite: true });
+  const units: string[] = [];
+  const nodes: Node[] = [];
+  const add = (sts: readonly Node[]): void => {
+    for (const st of sts)
+      if (Node.isBlock(st)) add(st.getStatements());
+      else if (!Node.isEmptyStatement(st)) {
+        units.push(st.getText());
+        nodes.push(st);
+      }
+  };
+  add(js.getStatements());
+  return { units, nodes };
+}
+
+/** The text with each stored function written without parameters or body, its types erased. */
+function erasedStatements(text: string, stored: readonly StoredFunction[]): string | undefined {
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("written.ts", text, { overwrite: true });
+  const edits: TextEdit[] = [];
+  for (const s of stored) {
+    // Its parameters with its body: both are checked with the function (`--strict` writes `: any`
+    // on a parameter the lift reads as a primitive, which liftBack reads as the stored graph has it).
+    const fn = declaredFunction(file, s.name);
+    if (fn === undefined) continue;
+    const open = fn.getFirstChildByKind(ts.SyntaxKind.OpenParenToken);
+    if (Node.isFunctionDeclaration(fn) || Node.isFunctionExpression(fn)) {
+      const body = fn.getBody();
+      if (open !== undefined && body !== undefined)
+        edits.push({ pos: open.getStart(), end: body.getEnd(), text: "() {}" });
+    } else if (Node.isArrowFunction(fn))
+      edits.push({ pos: fn.getStart(), end: fn.getEnd(), text: "() => {}" });
+  }
+  try {
+    // Read with its types erased (`--strict`'s annotations and `as any` are types only), by
+    // TypeScript's own transpiler, comments kept: a parameter's primitive mark is one.
+    return ts.transpileModule(edited(text, 0, edits), {
+      compilerOptions: {
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.ESNext,
+        removeComments: false,
+      },
+    }).outputText;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A unit's graph, lifted alone as the shave lifts a statement, with N undone; or undefined. */
+function unitGraph(unit: string): DucGraph | undefined {
+  if (unitGraphs.has(unit)) return unitGraphs.get(unit);
+  let g: DucGraph | undefined;
+  try {
+    g = undoNegatedBranches(liftAtom(flatAtom(unit))).graph;
+  } catch {
+    g = undefined;
+  }
+  unitGraphs.set(unit, g);
+  return g;
+}
+
+/** The units lifted during one statementsLiftBack, by text (the groups try a unit many times). */
+const unitGraphs = new Map<string, DucGraph | undefined>();
+
+/** A file's identifiers by name, made once a file. */
+const identifiersByName = new WeakMap<Node, Map<string, Node[]>>();
+
+function unitIdentity(unit: string): string | undefined {
+  const g = unitGraph(unit);
+  return g === undefined ? undefined : graphIdentity(g);
+}
+
+/** The names a graph's atom declares at its top level. */
+function declaredNames(g: DucGraph): string[] {
+  return g.nodes.flatMap((n) =>
+    n.label?.startsWith(DECLARES) === true
+      ? (JSON.parse(n.label.slice(DECLARES.length)) as string[])
+      : [],
+  );
+}
+
+/** The graph with `names` left out of what its atom declares (each with its value). */
+function withoutDeclared(g: DucGraph, names: ReadonlySet<string>): DucGraph {
+  if (names.size === 0) return g;
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => {
+      if (n.label?.startsWith(DECLARES) !== true) return n;
+      const declared = JSON.parse(n.label.slice(DECLARES.length)) as string[];
+      const keep = declared.map((d) => !names.has(d));
+      return {
+        ...n,
+        label: `${DECLARES}${JSON.stringify(declared.filter((_, k) => keep[k]))}`,
+        inputs: n.inputs.filter((_, k) => keep[k]),
+      };
+    }),
+  };
+}
+
+/**
+ * Whether one of `run` declares `name` with `const` or `let`, and every reference to that binding
+ * in its file is in `run`.
+ */
+function onlyReadIn(name: string, run: readonly Node[]): boolean {
+  const inRun = (n: Node): boolean =>
+    run.some((r) => r.getStart() <= n.getStart() && n.getEnd() <= r.getEnd());
+  for (const st of run) {
+    if (!Node.isVariableStatement(st) || st.getDeclarationKind() === "var") continue;
+    const decl = st.getDeclarations().find((d) => d.getName() === name);
+    const symbol = decl?.getNameNode().getSymbol();
+    if (symbol === undefined) continue;
+    const file = st.getSourceFile();
+    let byName = identifiersByName.get(file);
+    if (byName === undefined) {
+      byName = new Map();
+      for (const id of file.getDescendantsOfKind(ts.SyntaxKind.Identifier))
+        byName.set(id.getText(), [...(byName.get(id.getText()) ?? []), id]);
+      identifiersByName.set(file, byName);
+    }
+    return (byName.get(name) ?? []).filter((id) => id.getSymbol() === symbol).every(inRun);
+  }
+  return false;
+}
+
+/**
+ * Checks the module's statements of the text about to be written (statementsIdentity) against the
+ * emitter's text, whose statements are written from the stored ones: the readable rewrites change
+ * no statement's graph. Read as one atom, a module's binding another statement writes is a cell,
+ * so the check is stricter than the shave's statement by statement. Throws LiftBackError.
+ */
+export function statementsLiftBack(
+  text: string,
+  emitted: string,
+  stored: readonly StoredFunction[],
+): void {
+  // Read as one atom first: the module's bindings are its own, and one another statement writes
+  // is a cell. Where that gives the emitter's graph, the statements are the same.
+  const flat = statementsIdentity(emitted, stored);
+  if (flat === undefined)
+    throw new LiftBackError("the module's statements", "do not lift as the emitter wrote them");
+  if (statementsIdentity(text, stored) === flat) return;
+  // Else read as the shave read them, each statement alone (what it reads of another statement a
+  // free name). Either reading is the lifter's exact one, so the same graph under either is the
+  // same behaviour.
+  unitGraphs.clear();
+  try {
+    statementsAlone(emitted, text, stored);
+  } finally {
+    unitGraphs.clear();
+  }
+}
+
+/** The statements of two texts compared as the shave read them, each alone (statementsLiftBack). */
+function statementsAlone(emitted: string, text: string, stored: readonly StoredFunction[]): void {
+  const wu = statementUnits(emitted, stored);
+  const gu = statementUnits(text, stored);
+  if (wu === undefined || gu === undefined)
+    throw new LiftBackError("the module's statements", "do not lift");
+  const [want, got] = [wu.units, gu.units];
+  // The statements the two texts write alike are the same; each run between them is compared as
+  // the shave reads statements: one by one where both write as many, else the run lifted as one
+  // atom (a statement the readable text wrote into its one use is read with that use).
+  for (const [w, g, from] of differingRuns(want, got)) {
+    const nodes = wu.nodes.slice(from, from + w.length);
+    if (inGroups(w, nodes, g) || runAgrees(w, nodes, g)) continue;
+    throw new LiftBackError(
+      `the module's statements (${firstLine(g[0] ?? w[0] ?? "")})`,
+      "lift to another graph than the emitter's, read as one atom and statement by statement",
+    );
+  }
+}
+
+/**
+ * Whether the emitter's statements `w` (`nodes` in its text) lift as the readable `g` do, each
+ * side as one atom, as the shave reads statements. Left out of the emitter's side: a binding it
+ * declares that the readable side does not and that nothing outside `w` reads (the emitter's own
+ * temporary, written into its one use, which no stored part has), and a `const x = y;` copy that
+ * nothing reads (an unread value: reading a name does nothing).
+ */
+function runAgrees(w: readonly string[], nodes: readonly Node[], g: readonly string[]): boolean {
+  const unread = (n: Node): boolean => {
+    if (!Node.isVariableStatement(n) || n.getDeclarationKind() !== "const") return false;
+    const [d, ...more] = n.getDeclarations();
+    return (
+      d !== undefined &&
+      more.length === 0 &&
+      Node.isIdentifier(d.getNameNode()) &&
+      d.getInitializer() !== undefined &&
+      Node.isIdentifier(d.getInitializer() as Node) &&
+      onlyReadIn(d.getName(), [n])
+    );
+  };
+  const kept = w.filter((_, k) => !unread(nodes[k] as Node));
+  const gg = unitGraph(g.join("\n"));
+  const wg = unitGraph(kept.join("\n"));
+  if (gg === undefined || wg === undefined) return false;
+  const declared = new Set(declaredNames(gg));
+  const inlined = new Set(
+    declaredNames(wg).filter((name) => !declared.has(name) && onlyReadIn(name, nodes)),
+  );
+  return graphIdentity(withoutDeclared(wg, inlined)) === graphIdentity(gg);
+}
+
+/**
+ * Whether each readable statement of `g`, in order, lifts as a group of the emitter's statements
+ * next to each other in `w` does (runAgrees): a statement the readable text wrote as one, from the
+ * emitter's temporaries, read with them alone.
+ */
+function inGroups(w: readonly string[], nodes: readonly Node[], g: readonly string[]): boolean {
+  const memo = new Map<string, boolean>();
+  const from = (i: number, k: number): boolean => {
+    if (i === w.length || k === g.length) return i === w.length && k === g.length;
+    const key = `${i},${k}`;
+    const known = memo.get(key);
+    if (known !== undefined) return known;
+    let ok = false;
+    for (let n = 1; !ok && n <= 6 && i + n <= w.length; n++)
+      ok =
+        runAgrees(w.slice(i, i + n), nodes.slice(i, i + n), [g[k] as string]) && from(i + n, k + 1);
+    memo.set(key, ok);
+    return ok;
+  };
+  return from(0, 0);
+}
+
+/**
+ * The runs of statements two lists write differently, between the longest common subsequence of
+ * statements written alike: [the emitter's run, the readable text's run, where the emitter's run
+ * starts], in order.
+ */
+function differingRuns(a: readonly string[], b: readonly string[]): [string[], string[], number][] {
+  const [n, m] = [a.length, b.length];
+  const len = new Int32Array((n + 1) * (m + 1));
+  const at = (i: number, j: number): number => i * (m + 1) + j;
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      len[at(i, j)] =
+        a[i] === b[j]
+          ? (len[at(i + 1, j + 1)] as number) + 1
+          : Math.max(len[at(i + 1, j)] as number, len[at(i, j + 1)] as number);
+  const runs: [string[], string[], number][] = [];
+  let run: [string[], string[], number] = [[], [], 0];
+  let [i, j] = [0, 0];
+  const close = (): void => {
+    if (run[0].length > 0 || run[1].length > 0) runs.push(run);
+    run = [[], [], 0];
+  };
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) {
+      close();
+      i++;
+      j++;
+    } else if (
+      j >= m ||
+      (i < n && (len[at(i + 1, j)] as number) >= (len[at(i, j + 1)] as number))
+    ) {
+      if (run[0].length === 0) run[2] = i;
+      run[0].push(a[i++] as string);
+    } else run[1].push(b[j++] as string);
+  }
+  close();
+  return runs;
+}
+
+const firstLine = (t: string): string => {
+  const l = t.split("\n")[0] ?? "";
+  return l.length > 60 ? `${l.slice(0, 57)}...` : l;
+};
+
+/**
+ * The readable text, or where its module statements drifted (statementsLiftBack), the emitter's text
+ * with each stored function taken from the readable one: the statements as the emitter wrote them,
+ * the functions as readable as they lift back. The emitter's text where that does not lift back.
+ */
+export function keepStatements(
+  text: string,
+  emitted: string,
+  stored: readonly StoredFunction[],
+): string {
+  // The statements lift back, and no function the emitter's text lifts back to its stored graph
+  // stops doing so (one neither text lifts back is not this check's to decide).
+  const unverified = notLiftingBack(emitted, stored);
+  const passes = (t: string): boolean => {
+    try {
+      statementsLiftBack(t, emitted, stored);
+    } catch (e) {
+      if (!(e instanceof LiftBackError)) throw e;
+      return false;
+    }
+    return [...notLiftingBack(t, stored)].every((n) => unverified.has(n));
+  };
+  if (passes(text)) return text;
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const now = project.createSourceFile("written.ts", text, { overwrite: true });
+  const was = project.createSourceFile("emitted.ts", emitted, { overwrite: true });
+  const edits: TextEdit[] = [];
+  for (const s of stored) {
+    const a = declaredFunction(now, s.name);
+    const b = declaredFunction(was, s.name);
+    if (a !== undefined && b !== undefined)
+      edits.push({ pos: b.getStart(), end: b.getEnd(), text: a.getText() });
+  }
+  let next = edited(emitted, 0, edits);
+  if (!passes(next)) return emitted;
+  // Then each other function the module binds (a statement's, read where it is bound), taken from
+  // the readable text one at a time, where the statements still lift back with it.
+  const storedNames = new Set(stored.map((s) => s.name));
+  for (const name of boundFunctionNames(was)) {
+    if (storedNames.has(name)) continue;
+    const base = project.createSourceFile("next.ts", next, { overwrite: true });
+    const a = declaredFunction(now, name);
+    const b = declaredFunction(base, name);
+    if (a === undefined || b === undefined || a.getText() === b.getText()) continue;
+    const tried = edited(next, 0, [{ pos: b.getStart(), end: b.getEnd(), text: a.getText() }]);
+    if (passes(tried)) next = tried;
+  }
+  return next;
+}
+
+/** The names a file's top-level statements bind to a function, in order. */
+function boundFunctionNames(file: SourceFile): string[] {
+  const out: string[] = [];
+  for (const st of file.getStatements()) {
+    if (Node.isFunctionDeclaration(st)) {
+      const n = st.getName();
+      if (n !== undefined) out.push(n);
+    }
+    if (Node.isVariableStatement(st))
+      for (const d of st.getDeclarations()) {
+        const init = d.getInitializer();
+        if (init !== undefined && (Node.isArrowFunction(init) || Node.isFunctionExpression(init)))
+          out.push(d.getName());
+      }
+  }
+  return out;
+}
+
+/**
+ * A function the file binds to `name` as the atom the shave lifted, a declaration of `name`: a
+ * function expression as the declaration it is the value of, an arrow as a function whose body is
+ * the arrow's (the lift reads neither `this` nor `arguments` of an arrow, which a function that
+ * reads them would change: such an arrow is not checked here but refused). With the cells
+ * `functionAtomIn` binds around it.
+ */
+function declarationAtom(fn: Node, name: string, cells: readonly string[]): string | undefined {
+  let decl: string;
+  if (Node.isFunctionDeclaration(fn)) decl = fn.getText().replace(/^export\s+(default\s+)?/, "");
+  else if (Node.isFunctionExpression(fn)) {
+    if (fn.getName() !== undefined) return undefined;
+    const head = `${fn.isAsync() ? "async " : ""}function${fn.isGenerator() ? "*" : ""} ${name}`;
+    const params = fn.getFirstChildByKind(ts.SyntaxKind.OpenParenToken);
+    if (params === undefined) return undefined;
+    decl = head + fn.getText().slice(params.getStart() - fn.getStart());
+  } else if (Node.isArrowFunction(fn)) {
+    if (
+      fn.getFirstDescendant(
+        (n) =>
+          n.getKind() === ts.SyntaxKind.ThisKeyword ||
+          (Node.isIdentifier(n) && n.getText() === "arguments"),
+      ) !== undefined
+    )
+      return undefined;
+    const open = fn.getFirstChildByKind(ts.SyntaxKind.OpenParenToken);
+    const arrow = fn.getEqualsGreaterThan();
+    const body = fn.getBody();
+    const params =
+      open !== undefined
+        ? fn
+            .getText()
+            .slice(open.getStart() - fn.getStart(), arrow.getStart() - fn.getStart())
+            .trimEnd()
+        : `(${fn.getParameters()[0]?.getText() ?? ""})`;
+    decl = `${fn.isAsync() ? "async " : ""}function ${name}${params} ${
+      Node.isBlock(body) ? body.getText() : `{\n  return ${body.getText()};\n}`
+    }`;
+  } else return undefined;
+  if (cells.length === 0) return decl;
+  return `let ${cells.join(", ")};\n${decl}\n${cells.map((c) => `${c} = 0;`).join("\n")}\nvoid 0;`;
+}
+
+/** The prefixes moduleNamesRead writes a module's name under, and between module and member. */
+const MODULE_NAME = "__yk_module_name_";
+const MODULE_EXPORTS = "__yk_module_exports_";
+const LINK = "__";
+
+/**
+ * The emitter's read of a module's name through the module's object (`__yk_run_M().b["x"]`,
+ * `M.b.x`), as the name, and of the module's object whole (`M.exports`, `M.exports["x"]`) as a
+ * name that keeps the module. The stored graph reads the name free, linked to its module (its `spec`,
+ * which `unlinked` leaves out); the emitter resolves that link to the module's object, which the
+ * closure checks where it runs. The name is written under a prefix and read back without it
+ * (`moduleNamesFree`), so a module's `self` lifts free, as the shave read it, not as the platform's.
+ */
+function moduleNamesRead(text: string): string {
+  const at = "(?<![\\w$])(?:__yk_run_|__yk_read_|__yk_load_)?module_([0-9a-f]+)(?:\\(\\))?";
+  const key = '\\["([A-Za-z_$][\\w$]*)"\\]';
+  return text
+    .replace(
+      new RegExp(`${at}\\.exports(?:${key})?(?![\\w$[]|\\s*=[^=])`, "g"),
+      (_t, hex: string, name: string | undefined) =>
+        `${MODULE_EXPORTS}${hex}${name === undefined ? "" : `${LINK}${name}`}`,
+    )
+    .replace(
+      new RegExp(`${at}\\.b(?:\\.([A-Za-z_$][\\w$]*)|${key})`, "g"),
+      (t, hex: string, dot: string | undefined, quoted: string | undefined) => {
+        const name = dot ?? quoted ?? "";
+        return name === "default" ? t : `${MODULE_NAME}${hex}${LINK}${name}`;
+      },
+    );
+}
+
+/**
+ * A lifted graph with each module name moduleNamesRead wrote read as the name itself. A module's
+ * object read whole (`M.exports`, what a `require` binding reads) is the name the stored graph links
+ * to that module, where it links one name to it; otherwise it stays as written, another graph.
+ */
+function moduleNamesFree(
+  g: DucGraph,
+  stored: DucGraph,
+  reads: Readonly<Record<string, string>> | undefined,
+): DucGraph {
+  const linked = new Map<string, Set<string>>();
+  const collect = (h: DucGraph): void => {
+    for (const n of h.nodes) {
+      const { reason, symbol, spec } = n.diamond ?? {};
+      if (reason === "free-identifier" && symbol !== undefined && spec !== undefined) {
+        const names = linked.get(spec) ?? new Set<string>();
+        names.add(symbol);
+        linked.set(spec, names);
+      }
+      if (n.closure !== undefined) collect(n.closure);
+    }
+  };
+  collect(stored);
+  // A `require` binding's read: the one name the stored graph links to the module required.
+  const exportsOf = (hex: string): string | undefined => {
+    const names = [...linked].filter(([spec]) => spec.startsWith(hex)).flatMap(([, n]) => [...n]);
+    return names.length === 1 ? names[0] : undefined;
+  };
+  const boundIn = (hex: string, name: string): boolean =>
+    [...linked].some(([spec, names]) => spec.startsWith(hex) && names.has(name));
+  const named = (symbol: string): string | undefined => {
+    for (const [prefix, read] of [
+      [MODULE_NAME, "b"],
+      [MODULE_EXPORTS, "exports"],
+    ] as const) {
+      if (!symbol.startsWith(prefix)) continue;
+      const rest = symbol.slice(prefix.length);
+      const cut = rest.indexOf(LINK);
+      const hex = cut < 0 ? rest : rest.slice(0, cut);
+      const name = cut < 0 ? undefined : rest.slice(cut + LINK.length);
+      const imported = reads?.[`module_${hex}.${read}${name === undefined ? "" : `.${name}`}`];
+      if (imported !== undefined) return imported;
+      // A module's own binding, read as the name it binds where the stored graph links that name
+      // to that module; its object read whole, by `require`. Anything else stays the placeholder,
+      // a name the stored graph does not read, so it is refused.
+      if (read === "b") return name !== undefined && boundIn(hex, name) ? name : undefined;
+      return name === undefined ? exportsOf(hex) : undefined;
+    }
+    return undefined;
+  };
+  const free = (h: DucGraph): DucGraph => ({
+    ...h,
+    nodes: h.nodes.map((n) => {
+      let m = n;
+      const symbol = n.diamond?.reason === "free-identifier" ? n.diamond.symbol : undefined;
+      const name = symbol === undefined ? undefined : named(symbol);
+      if (name !== undefined && n.diamond !== undefined)
+        m = { ...m, diamond: { ...n.diamond, symbol: name } };
+      if (n.closure !== undefined) m = { ...m, closure: free(n.closure) };
+      return m;
+    }),
+  });
+  return free(g);
+}
+
+/**
+ * A graph with no operation ordered after a literal (#2348): a literal does nothing to order
+ * against, so an operation that is is ordered after nothing, as the lift writes the first one. A
+ * specialized graph has them where a condition it decided was the token (`if (options.no_symbols)`
+ * become `true`); the literal goes where nothing else reads it.
+ */
+function literalTokensDropped(g: DucGraph): DucGraph {
+  const literal = new Set(
+    g.nodes.filter((n) => n.kind === "literal-source").flatMap((n) => n.outputs),
+  );
+  const dropped = new Set<string>();
+  let nodes = g.nodes.map((n) => {
+    let m = n;
+    const last = n.inputs.at(-1);
+    if (n.order === 1 && last !== undefined && literal.has(last)) {
+      const { order: _order, ...rest } = n;
+      m = { ...rest, inputs: n.inputs.slice(0, -1) };
+      dropped.add(last);
+    }
+    return m.closure === undefined ? m : { ...m, closure: literalTokensDropped(m.closure) };
+  });
+  if (dropped.size > 0) {
+    const kept = new Set([...nodes.flatMap((n) => n.inputs), ...g.obs]);
+    const gone = new Set(
+      nodes
+        .filter((n) => n.kind === "literal-source" && n.outputs.every((v) => !kept.has(v)))
+        .flatMap((n) => n.outputs)
+        .filter((v) => dropped.has(v)),
+    );
+    nodes = nodes.filter((n) => !n.outputs.some((v) => gone.has(v)));
+    return { ...g, nodes, values: g.values.filter((v) => !gone.has(v)) };
+  }
+  return { ...g, nodes };
+}
+
+/** A graph with each name read from an import (`unlinked-reference`) read as a free name. */
+function importsFree(g: DucGraph): DucGraph {
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => {
+      let m = n;
+      if (n.diamond?.reason === "unlinked-reference") {
+        const { module: _module, ...diamond } = n.diamond;
+        m = { ...m, diamond: { ...diamond, reason: "free-identifier" } };
+      }
+      if (n.closure !== undefined) m = { ...m, closure: importsFree(n.closure) };
+      return m;
+    }),
+  };
+}
+
+/**
+ * A stored graph without its links (the contract each free name was linked to): a text names what
+ * it reads, not what that was linked to, so its lift has none.
+ */
+function unlinked(g: DucGraph): DucGraph {
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => {
+      let m = n;
+      if (n.diamond?.spec !== undefined) {
+        const { spec: _spec, ...diamond } = n.diamond;
+        m = { ...m, diamond };
+      }
+      if (n.closure !== undefined) m = { ...m, closure: unlinked(n.closure) };
+      return m;
+    }),
+  };
+}
+
+/**
+ * The names `fn` reads that the file's own statements declare, that it does not declare itself, and
+ * that the file assigns: a module's binding another statement may change, read as a cell.
+ */
+function fileCells(fn: Node, assigned: ReadonlySet<string>): string[] {
+  const file = fn.getSourceFile();
+  const top = new Set<string>();
+  for (const st of file.getStatements()) {
+    if (Node.isVariableStatement(st))
+      for (const d of st.getDeclarations())
+        for (const id of Node.isIdentifier(d.getNameNode())
+          ? [d.getNameNode()]
+          : d.getNameNode().getDescendantsOfKind(ts.SyntaxKind.Identifier))
+          top.add(id.getText());
+    else if (Node.isFunctionDeclaration(st) || Node.isClassDeclaration(st)) {
+      const name = st.getName();
+      if (name !== undefined) top.add(name);
+    }
+  }
+  const out: string[] = [];
+  for (const [name] of identifiersOf(fn).byName) {
+    if (!assigned.has(name) || !top.has(name)) continue;
+    const inside = declarationsNamed(file, name).some(
+      (z) => fn.getStart() <= z.getStart() && z.getEnd() <= fn.getEnd(),
+    );
+    if (!inside) out.push(name);
+  }
+  return out.sort();
+}
+
+/**
+ * The file's own bindings that only statements the file runs once give values (`x = …;`, of its
+ * own or in its blocks): the way the emitter writes a module's values as it starts, and how R writes
+ * an export's (`exports.x = void 0; … exports.x = v`). No function changes them, so a function reads
+ * them as R's round trip and the shave's lift of each statement do, as constants. Not cells.
+ */
+function initializedAtStart(file: SourceFile): string[] {
+  const declared = new Set<string>();
+  for (const st of file.getStatements())
+    if (Node.isVariableStatement(st))
+      for (const d of st.getDeclarations())
+        if (Node.isIdentifier(d.getNameNode())) declared.add(d.getName());
+  const writes = new Map<string, Node[]>();
+  file.forEachDescendant((n) => {
+    let target: Node | undefined;
+    if (Node.isBinaryExpression(n)) {
+      const op = n.getOperatorToken().getKind();
+      if (op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment)
+        target = n.getLeft();
+    } else if (Node.isPrefixUnaryExpression(n) || Node.isPostfixUnaryExpression(n)) {
+      const op = n.getOperatorToken();
+      if (op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken)
+        target = n.getOperand();
+    }
+    if (target === undefined) return;
+    // A destructuring write counts once for each name in it; any other target is no binding.
+    for (const id of Node.isIdentifier(target)
+      ? [target]
+      : target.getDescendantsOfKind(ts.SyntaxKind.Identifier))
+      writes.set(id.getText(), [...(writes.get(id.getText()) ?? []), n]);
+  });
+  return [...declared].filter((name) =>
+    (writes.get(name) ?? []).every(
+      (w) =>
+        Node.isBinaryExpression(w) &&
+        w.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+        Node.isExpressionStatement(w.getParent()) &&
+        runsOnce(w.getParent() as Node, file),
+    ),
+  );
+}
+
+/**
+ * A function's atom with its types erased and its parameters marked as the stored graph has them:
+ * the types written are its contract's, which the shave chose its operations by (`byMeaning`, undone
+ * with the same contract), and a parameter the source declared a primitive is marked
+ * `PRIMITIVE_COMMENT`, as the emitter writes it where it writes no type. So the text lifts as the
+ * source did, parameter for parameter.
+ */
+function withStoredParameters(atom: string, name: string, graph: DucGraph): string {
+  const prim = new Set(
+    graph.nodes
+      .filter((n) => n.kind === "param-source" && isPrimitiveParam(n.label))
+      .map((n) => paramIndex(n.label)),
+  );
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("atom.ts", atom, { overwrite: true });
+  const fn = file.getFunction(name);
+  if (fn === undefined) return atom;
+  const edits: TextEdit[] = [];
+  const returnType = fn.getReturnTypeNode();
+  if (returnType !== undefined) {
+    const colon = returnType.getPreviousSiblingIfKind(ts.SyntaxKind.ColonToken);
+    edits.push({ pos: (colon ?? returnType).getStart(), end: returnType.getEnd(), text: "" });
+  }
+  for (const [i, p] of fn.getParameters().entries()) {
+    // From the name to its type's end: `?`, the type, and a mark already written.
+    const name = p.getNameNode();
+    const end = Math.max(
+      name.getEnd(),
+      p.getQuestionTokenNode()?.getEnd() ?? 0,
+      p.getTypeNode()?.getEnd() ?? 0,
+      ...name
+        .getTrailingCommentRanges()
+        .filter((c) => c.getText() === PRIMITIVE_COMMENT)
+        .map((c) => c.getEnd()),
+    );
+    edits.push({ pos: name.getEnd(), end, text: prim.has(i) ? ` ${PRIMITIVE_COMMENT}` : "" });
+  }
+  return edited(atom, 0, edits);
+}
+
+/** Whether a statement is the file's own or in blocks of the file's own: run once, as the file runs. */
+function runsOnce(st: Node, file: SourceFile): boolean {
+  for (let p = st.getParent(); p !== undefined; p = p.getParent()) {
+    if (p === file) return true;
+    if (!Node.isBlock(p)) return false;
+  }
+  return false;
+}
+
+/** The function a file's own statement binds to `name`: a declaration, or a `const`/`let` of one. */
+function declaredFunction(file: SourceFile, name: string): Node | undefined {
+  const all = declaredFunctions(file, name);
+  return all.length === 1 ? all[0] : undefined;
+}
+
+/**
+ * Each function the file binds to `name`: its top-level declaration, or where it has none, each
+ * declaration inside a module's loader function (a module not written flat), as two modules may
+ * each declare the name.
+ */
+function declaredFunctions(file: SourceFile, name: string): Node[] {
+  const bound = (st: Node): Node | undefined => {
+    // An overload's signature (`function f(a: string): number;`) is a declaration with no body:
+    // the function is the one that has one.
+    if (Node.isFunctionDeclaration(st) && st.getName() === name && st.getBody() !== undefined)
+      return st;
+    if (Node.isVariableStatement(st))
+      for (const d of st.getDeclarations()) {
+        const init = d.getInitializer();
+        if (
+          d.getName() === name &&
+          init !== undefined &&
+          (Node.isArrowFunction(init) || Node.isFunctionExpression(init))
+        )
+          return init;
+      }
+    return undefined;
+  };
+  for (const st of file.getStatements()) {
+    const fn = bound(st);
+    if (fn !== undefined) return [fn];
+  }
+  return file
+    .getDescendants()
+    .filter((n) => Node.isFunctionDeclaration(n) || Node.isVariableStatement(n))
+    .map(bound)
+    .filter((n): n is Node => n !== undefined);
 }

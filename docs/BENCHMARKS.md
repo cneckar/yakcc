@@ -90,6 +90,91 @@ Run the B16 analysis from `bench/B16-frontier-parity/harness/`; its `PROTOCOL.md
 protocol of record, `PHASE2-PROPOSAL.md` the plan for phase 2, and
 `results/phase2/report.md` its results.
 
+### Measured: on tasks the small model gets wrong, the session that reuses the checked function gets them right
+
+B16 phase 14 (12-24, #2346). Haiku Claude Code sessions ran with yakcc installed as `init` installs it, on the 10 hard tasks, 15 seeds each, with five gate variants. Sessions are split by whether they fetched a module; the counts are passes over sessions:
+
+| tasks | fetched a module: passed | did not fetch: passed |
+|---|---|---|
+| the two national-ID checks (`bulgarian-egn-valid`, `czech-birth-number-valid-brief`) | **83 of 93** | **20 of 57** |
+| the Czech check alone | 53 of 58 | 0 of 17 |
+| the other 8 hard tasks | 543 of 547 | 39 of 53 |
+
+On the ID checks, what a session fetched was validator's per-country function (`bgBgCheck`, `csCzCheck`). A gate variant that made sessions fetch less, `evidence` on the Bulgarian check and `gentle-gate` on the Czech, lost correct answers in the same proportion. That's why `evidence` was not adopted.
+
+**Limits:**
+- **Size:** two tasks carry the effect, with 15 seeds per arm per task. It's a signal.
+- **Not randomized:** whether a session fetches is the session's own choice, not assigned. Sessions that fetch may differ in other ways. The arms that changed how often sessions fetched are the closest thing to an experiment here, and they point the same way.
+- **Cache:** every session started with the embedding model already cached.
+- **B18:** its tasks are easy enough that every session passed either way. There the split shows nothing, and is reported anyway.
+
+Every B16 and B18 report carries this split from now on. Both paired scorers print it as `passByFetch`: `bench/B16-frontier-parity/harness/paired.mjs` and `bench/B18-claude-code-session/harness/paired-2347.mjs`.
+
+### Seen: examples that cannot tell the difference let the wrong module through
+
+From the first-ten-minutes rerun on main d2fa34d7 (12-25, #2634 item 9). The transcript, with machine paths replaced, is `bench/first-ten-minutes/crc32-session.jsonl`. It is the guide's request 3 as the guide then worded it: *"Add a function `crc32(text)` that returns the CRC-32 checksum of a string's UTF-8 bytes as an unsigned number."*
+
+1. The agent began to write without looking. The edit hook held the write once.
+2. The agent called `yakcc_lookup` with need "the CRC-32 checksum … of a string's UTF-8 bytes" and three examples, all ASCII: `"123456789"` → 3421780262, `""` → 0, `"hello"` → 907060870.
+3. The lookup answered `Decision — reuse @allex/crc32@1.0.4/lib/crc32.js#crc32: the only candidate that reproduces every example`. The agent fetched it.
+4. The agent read what was written and said: *"The bundled `crc32` is not UTF-8 correct. Its string path uses `charCodeAt`, which takes UTF-16 code units, so any character above U+00FF gets wrong bytes. The lookup only tested ASCII examples, so it missed that."*
+5. It removed the module, wrote its own with `TextEncoder`, and checked it against Python's `zlib.crc32` on accented, CJK and emoji text.
+
+Checked by hand: the module and zlib agree on `"123456789"` (3421780262). On `"héllo"` the module gives 2443161349 and zlib 2654700086; on `"日本語"` the module gives 4294967040 and zlib 2819314405.
+
+**What it shows:** the atom is faithful to its package, which hashes UTF-16 code units, so the pack was not wrong. The lookup checked behaviour only on the examples it was given. Those could not tell the two encodings apart, and the answer said "reuse" without saying how little it had checked. The agent's own reading was the last line, and it held. A decision by running is only as good as the examples' reach into the need.
+
+**What changed because of it:**
+- `stats` no longer counts a fetch the session then removed. It names it after "Fetched, then removed:" (item 10, cneckar/yakcc#2651).
+- The guide's request 3 is being replaced by one whose module is right for the words, and the guide will say "reuses" only for a request that reuses in at least 9 of 10 runs (item 9).
+- The lookup will say when its examples were ASCII only, and ask for a non-ASCII one when the need names an encoding (item 9, in development on B18 and B16).
+
+### Stated, not engineered: what yakcc costs where there is nothing to reuse
+
+Steward ruling 12-25 11:40 (#2347, #1667). For this release, the cost on work with nothing to reuse is stated, and no mechanism reduces it:
+
+- **Small tasks:** about 1.2 to 1.3× plain. Set 3's none tasks cost 1.21×. The same seeds cost 1.27× [1.14, 1.42] run one at a time and 1.26× [1.12, 1.45] six at once (`bench/B27-held-out-3/diagnostic/`).
+- **Real repository work:** 1.01× [0.83, 1.25] (B3 v2 cost run).
+
+**Where it goes:** in each request, yakcc's context is about 3,500 tokens larger than plain's (first request: 25,332 against 23,029). That extra comes from three things:
+- the prompt hook's three cards (about 1,630 characters);
+- the instructions (about 1,370 characters);
+- the two tools (about 2,750 characters).
+
+On top of that, the session makes the lookup the cards ask for.
+
+**Without the cards and the lookup,** the rules and two tools alone add about 1,900 tokens a request, about 1.07× plain. That figure is an estimate, not measured. Shortening them is a change to the product surface and waits for the tag.
+
+**Tried and stopped: a floor on how strongly the best card must match.** The idea: show no cards and require no lookup when the best card is weak. I replayed the prompt hook's own search on every task prompt, using `searchModules` with k = 3 over each run's module index. The strength was the strongest card's dense similarity.
+- The fused score the hook sorts by is rank-based, so it can't be a floor.
+- Raw BM25 separates nothing.
+
+Results:
+
+| threshold | none-task sessions spared (sets 2, 3) | fit-task reuses lost (sets 2, 3, B18) |
+|---|---|---|
+| 0.600 | 90 of 360 | 4 of 312 |
+| 0.625 | 240 of 360 | 4 of 312 |
+| 0.640 | 240 of 360 | 19 of 312 |
+| 0.650 | 360 of 360 | 37 of 312 |
+| 0.680 | 360 of 360 | 53 of 312 |
+
+**Why the floor was stopped:**
+- The only threshold that spares most none-task sessions (0.625) sits 0.005 under a real reuse: B18's `deep-copy`, at 0.630.
+- Five fit tasks with real reuses lie inside the none tasks' range (0.557 to 0.650), four of them B18's large and medium tasks.
+- B16's reuses are all above 0.669, so B16 doesn't move the window.
+- On real repository work (B3 v2's cost sample), the seed library alone already puts 58 of 94 tasks above 0.625. That is a lower bound, so a floor there spares at most 38%.
+- A threshold fitted that tightly to 39 prompts would be tuned to them.
+
+The rows behind the table:
+- `bench/B26-held-out-2/results/held-out-2.default.jsonl`;
+- `bench/B27-held-out-3/results/held-out-3.default.jsonl`;
+- `bench/B18-claude-code-session/results/claude-haiku-5-5.nr{a,b,c}ctl.jsonl`;
+- `bench/B16-frontier-parity/results/phase9h-ctl/rows.jsonl`;
+- `bench/B3v2/hook-scores/b3v2-seed.jsonl`.
+
+The replay and the curve are in `bench/B27-held-out-3/diagnostic/card-floor/`.
+
 ## Goal 3: less code
 
 | Suite | Measures | Bar | Result | Run |
@@ -177,7 +262,7 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 |---|---|---|
 | `ship-gate.yml` | The ship gate | Push to main, nightly, and pull requests touching the CLI |
 | `pr-ci.yml` | Lint, typecheck, build, the changed tests, B6 | Every pull request |
-| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest (advisory until the nightly's two shaves agree three nights running, then failing: DEC-VERIFY-CI-GATE-001) | Nightly, and on a change under `bootstrap/` |
+| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest (advisory; the nightly's own verify fails on two shaves that differ, and on unclaimed same-text roots after three claimed nights: DEC-VERIFY-CI-GATE-001) | Nightly, and on a change under `bootstrap/` |
 | `duc-coq.yml` | The Rocq proofs of the graph layer | Changes under `packages/duc/coq` |
 | `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
 | `bench-b17-native.yml`, `bench-b7-commit.yml` | B17 on x86-64 in three builds, one job and one artifact each (C library and the runtime compiled; no C library, compiled; no C library, shaved), and AArch64 under QEMU; B7 | Weekly; B17 also by hand |

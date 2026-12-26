@@ -13,6 +13,7 @@ import {
 } from "@yakcc/duc";
 import { type Registry, openRegistry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { definitionModule, readDefinitionModules } from "./definition-modules.js";
 import { DucClientError, createDucClient } from "./duc-client.js";
 import { pushDuc, smallestFirst } from "./duc-push.js";
 import { ducRowOf, moduleRootOf, receiveDucSubmission } from "./duc-receive.js";
@@ -274,6 +275,89 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
     }
   });
 
+  it("a graph whose twin under another contract has the catalog row names that row's module (#2306)", async () => {
+    // util's `formatValue` (util@0.10.4/util.js): its callee graph has a catalog row, and the same
+    // graph is stored again under the contract its doc comment gives, with no row. The module's
+    // statement is the whole file, so no statement has the graph either. Without the twin's row the
+    // second goes naming no module and is refused for its `exports`.
+    const CALLEE = contract("formatValue");
+    const DOCUMENTED = contract("function-formatValue-ctx-valu");
+    const STATEMENT = contract("util.js#statement");
+    // The two copies link `inc` differently (one to its contract, one not), so their roots differ:
+    // a root commits to its links, not to its contract.
+    const source = "export function f(x: number): number { return exports.k + inc(x); }";
+    const callee = {
+      ...implementation(
+        CALLEE,
+        linkReferences(liftAtom(source), (l) => (l.symbol === "inc" ? specHash(INC) : undefined)),
+      ),
+      evidence: [],
+    };
+    const documented = { ...implementation(DOCUMENTED, liftAtom(source)), evidence: [] };
+    expect(documented.identity).toBe(callee.identity);
+    expect(documented.root).not.toBe(callee.root);
+    const statement = {
+      ...implementation(
+        STATEMENT,
+        liftAtom("export function file(x: number): number { return exports.k + x + 1; }"),
+      ),
+      evidence: [],
+    };
+    const record: ModuleRecord = {
+      id: "util@0.10.4/util.js",
+      statements: [
+        {
+          specHash: statement.specHash,
+          identity: statement.identity,
+          kind: "function",
+          declares: ["f", "file", "inc"],
+        },
+      ],
+    } as ModuleRecord;
+    const catalogRow = {
+      pkg: "util@0.10.4",
+      id: "util.js#formatValue",
+      name: "formatValue",
+      file: "util.js",
+      exported: false,
+      graphRoot: callee.root,
+      closureSize: 1,
+      closureChars: 1,
+      version: 1,
+      record: "{}",
+      rendered: "formatValue",
+      source: "",
+    };
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      for (const impl of [inc, statement, callee, documented])
+        await project.storeDucImplementation(ducRowOf(impl, "claimed"));
+      await project.storeDucModule({
+        moduleRoot: moduleRootOf(record),
+        record: JSON.stringify(record),
+      });
+      await project.replaceRootNames("util@0.10.4", [catalogRow]);
+      const dm = await readDefinitionModules(project);
+      expect(definitionModule(dm, callee)).toBe("util@0.10.4/util.js");
+      expect(definitionModule(dm, documented)).toBe("util@0.10.4/util.js");
+      // A statement's own graph still names none, and a graph with no twin and no row names none.
+      expect(definitionModule(dm, statement)).toBeUndefined();
+      const loner = {
+        ...implementation(
+          contract("loner"),
+          liftAtom("export function g(x: number): number { return exports.j + x; }"),
+        ),
+        evidence: [],
+      };
+      expect(definitionModule(dm, loner)).toBeUndefined();
+      const report = await pushDuc(project, served.url);
+      expect(report.refused).toEqual([]);
+      expect(report).toMatchObject({ queued: 4, accepted: 4, modules: 1 });
+    } finally {
+      await project.close();
+    }
+  });
+
   it("a shaved block that is its module's statement, reading only the module's names, is not a fragment (#2306)", async () => {
     // diff's `diffWordsWithSpace`: a block that is the whole function, `return exports.…`; its graph
     // is its module's statement's, under the block's contract. Its links do not close it
@@ -474,7 +558,43 @@ describe("pushDuc (DEC-COMMONS-FEED-GRAPHS-001)", () => {
       };
       const report = await pushDuc(project, served.url, { fetchImpl: counting });
       expect(report).toMatchObject({ queued: 2, held: 1, accepted: 1, failedBatches: 0 });
+      expect(report.heldFrom).toEqual({ path: "listing" });
       expect(submitted).toEqual([1]);
+      expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  });
+
+  it("a commons without the listing is asked contract by contract what it holds (#1667 12-24)", async () => {
+    await receiveDucSubmission(commons, [inc]);
+    const project = await openRegistry(":memory:", { embeddings, commonsSubmit: () => {} });
+    try {
+      await project.storeDucImplementation(ducRowOf(inc, "conforming"));
+      await project.storeDucImplementation(ducRowOf(twice, "conforming"));
+      const submitted: number[] = [];
+      const asked: string[] = [];
+      // As the hosted commons: no `GET /v1/duc/impls`, but `/v1/duc/specs` and `/v1/duc/spec/<h>`.
+      const noListing: typeof fetch = (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (init?.method === "POST")
+          submitted.push(
+            (JSON.parse(String(init.body)) as { implementations: unknown[] }).implementations
+              .length,
+          );
+        else asked.push(path);
+        if (path === "/v1/duc/impls")
+          return Promise.resolve(new Response('{"error":"not_found"}', { status: 404 }));
+        return fetch(input, init);
+      };
+      const report = await pushDuc(project, served.url, { fetchImpl: noListing });
+      expect(report).toMatchObject({ queued: 2, held: 1, accepted: 1, failedBatches: 0 });
+      expect(report.heldFrom).toEqual({ path: "contracts", contracts: 1 });
+      expect(submitted).toEqual([1]);
+      // Only the contracts queued here that the commons lists are walked: `inc`'s.
+      expect(asked.filter((p) => p.startsWith("/v1/duc/spec/"))).toEqual([
+        `/v1/duc/spec/${inc.specHash}`,
+      ]);
       expect(await project.listUnsubmittedDucImplementations?.(10)).toEqual([]);
     } finally {
       await project.close();

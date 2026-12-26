@@ -4,20 +4,24 @@
  * Two independent shaves of main, compared (the steward, #1667 2026-12-23 03:40, ruling b).
  *
  *   node scripts/bootstrap-twins.mjs <shave-1.json> <shave-2.json> <committed.json> \
- *     [--write <path>] [--summary <file>]
+ *     [--write <path>] [--summary <file>] [--previous <last-night.json>]
  *
  * Each shave is the manifest a `yakcc bootstrap` wrote from an empty manifest, in a clean checkout
  * with no registry or shave cache of its own. The two must be byte-identical: the same sources
  * give the same roots, and a difference is a determinism bug (exit 2), not verify's business.
  *
  * When they agree, verify's question is asked of the shave: is every shaved root in the committed
- * `bootstrap/expected-roots.json`? The answer is reported, never an exit code: verify is advisory
- * (DEC-VERIFY-CI-GATE-001: until three green comparisons). With --write, the committed manifest merged with the shave is
+ * `bootstrap/expected-roots.json`? The answer is reported, never an exit code: a root main gained
+ * is the morning refresh's (DEC-VERIFY-CI-GATE-001 rule 3). With --write, the committed manifest merged with the shave is
  * written there when it differs from what is committed, by the rule `yakcc bootstrap` merges with
  * (mergeManifestEntries: union by blockMerkleRoot, the shaved entry wins, sorted ascending), so the
  * nightly can propose it as a pull request.
  *
- * Writes agree, missing, archived and changed to $GITHUB_OUTPUT when it is set.
+ * With --previous (the previous night's shave), rule 2 is reported too: roots that vanished since
+ * then with their source text unchanged (sinceLastNight).
+ *
+ * Writes agree, missing, archived and changed (and with --previous, vanished and same_text) to
+ * $GITHUB_OUTPUT when it is set.
  */
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -63,6 +67,49 @@ export function against(committedText, shavedText) {
   };
 }
 
+/**
+ * Rule 2 of DEC-VERIFY-CI-GATE-001, night to night: of the roots the previous night's shave held
+ * and tonight's does not, those whose source text tonight's shave still holds (by
+ * `implSourceHash`) under another root. A source edit is not one of them: that is the morning
+ * refresh's (rule 3). Each is split by what moved: its contract (`specHash`), else its parent
+ * (`parentBlockRoot`), else its graph alone. Reported, never an exit code: advisory until three
+ * nights on which every such root is claimed by a pull request that says "shave output changes".
+ */
+export function sinceLastNight(previousText, tonightText) {
+  const previous = JSON.parse(previousText);
+  const tonight = JSON.parse(tonightText);
+  const now = roots(tonight);
+  const bySource = new Map();
+  for (const e of tonight) {
+    if (e.implSourceHash === undefined) continue;
+    const list = bySource.get(e.implSourceHash) ?? [];
+    list.push(e);
+    bySource.set(e.implSourceHash, list);
+  }
+  const out = { vanished: 0, edited: 0, sameText: 0, contract: 0, parent: 0, graph: 0, roots: [] };
+  for (const e of previous) {
+    if (now.has(e.blockMerkleRoot)) continue;
+    out.vanished++;
+    const same = e.implSourceHash === undefined ? undefined : bySource.get(e.implSourceHash);
+    if (same === undefined) {
+      out.edited++;
+      continue;
+    }
+    out.sameText++;
+    const sameSpec = same.filter((t) => t.specHash === e.specHash);
+    const kind =
+      sameSpec.length === 0
+        ? "contract"
+        : sameSpec.every((t) => t.parentBlockRoot !== e.parentBlockRoot)
+          ? "parent"
+          : "graph";
+    out[kind]++;
+    out.roots.push({ root: e.blockMerkleRoot, kind });
+  }
+  out.roots.sort((x, y) => x.root.localeCompare(y.root));
+  return out;
+}
+
 function main(argv) {
   const flag = (name) => {
     const i = argv.indexOf(name);
@@ -70,10 +117,11 @@ function main(argv) {
   };
   const write = flag("--write");
   const summary = flag("--summary");
+  const previous = flag("--previous");
   const [fileA, fileB, fileCommitted] = argv;
   if (fileCommitted === undefined) {
     console.error(
-      "usage: bootstrap-twins.mjs <shave-1.json> <shave-2.json> <committed.json> [--write <path>] [--summary <file>]",
+      "usage: bootstrap-twins.mjs <shave-1.json> <shave-2.json> <committed.json> [--write <path>] [--summary <file>] [--previous <last-night.json>]",
     );
     return 1;
   }
@@ -104,12 +152,26 @@ function main(argv) {
       "",
       v.missing === 0
         ? "Verify: every shaved root is in the committed manifest."
-        : `Verify (advisory until three green comparisons, DEC-VERIFY-CI-GATE-001): **${v.missing} shaved roots are not in the committed manifest.**`,
+        : `Verify: ${v.missing} shaved roots are not in the committed manifest: the morning refresh's (DEC-VERIFY-CI-GATE-001 rule 3; it fails nothing).`,
       `${v.archived} committed roots are no longer shaved (kept: the manifest only grows).`,
       v.changed
         ? "The merged manifest differs from the committed one."
         : "The committed manifest is current.",
     );
+    if (previous !== undefined) {
+      const n = sinceLastNight(readFileSync(previous, "utf8"), textA);
+      Object.assign(out, { vanished: String(n.vanished), same_text: String(n.sameText) });
+      lines.push(
+        "",
+        `Since the previous night's shave (DEC-VERIFY-CI-GATE-001 rule 2, advisory): ${n.vanished} roots vanished; ${n.edited} with their source text edited (the refresh's), ${n.sameText} with the same source text under a new identity (${n.contract} a new contract, ${n.parent} a new parent, ${n.graph} a new graph alone).`,
+        ...(n.sameText === 0
+          ? []
+          : [
+              'Each of those is claimed by a pull request that says "shave output changes"; the first 20:',
+              ...n.roots.slice(0, 20).map((r) => `- \`${r.root}\` (${r.kind})`),
+            ]),
+      );
+    }
     if (write !== undefined && v.changed) writeFileSync(write, v.merged);
   }
   console.log(lines.join("\n"));

@@ -1,0 +1,247 @@
+// Emitted by yakcc from content-addressed atoms. Regenerate:
+//   yakcc emit pretty-bytes/index.js#prettyBytes --target ts
+// pure: reads nothing beyond the language
+// root pretty-bytes/index.js#prettyBytes
+//   contract c469653b8f6f814c3cfdaf209b00fd7e5acdfaf67af5de9fd1ade2553a447b8b
+//   graph    08e1ece3b40154e207ed99e335869a33e447199d8904778459f80def1a665d02
+//   prettyBytes(number: number | bigint, options: { readonly signed?: boolean; readonly locale?: string | boolean | readonly string[]; readonly bits?: boolean; readonly binary?: boolean; readonly minimumFractionDigits?: number; readonly maximumFractionDigits?: number; readonly space?: boolean; readonly nonBreakingSpace?: boolean; readonly fixedWidth?: number; }): string; effects none; level L0
+
+let BYTE_UNITS = ["B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
+let BIBYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"];
+let BIT_UNITS = ["b", "kbit", "Mbit", "Gbit", "Tbit", "Pbit", "Ebit", "Zbit", "Ybit"];
+let BIBIT_UNITS = ["b", "kibit", "Mibit", "Gibit", "Tibit", "Pibit", "Eibit", "Zibit", "Yibit"];
+let UNIT_SETS;
+UNIT_SETS = [BYTE_UNITS, BIBYTE_UNITS, BIT_UNITS, BIBIT_UNITS];
+
+function assertFixedWidth(fixedWidth) {
+  const $v13 = undefined !== fixedWidth;
+  let $v6$ = $v13;
+  if ($v13) {
+    $v6$ = (("number" !== (typeof fixedWidth)) || (!(Number.isSafeInteger(fixedWidth)))) || (fixedWidth < 0);
+  }
+  if ($v6$) {
+    throw (new TypeError(`Expected fixedWidth to be a non-negative integer, got ${(typeof fixedWidth)}: ${fixedWidth}`));
+  }
+}
+
+function assertFractionDigits(name, value) {
+  const $v23 = undefined !== value;
+  let $v4$ = $v23;
+  if ($v23) {
+    $v4$ = ((("number" !== (typeof value)) || (!(Number.isInteger(value)))) || (value < 0)) || (value > 100);
+  }
+  if ($v4$) {
+    throw (new TypeError(`Expected ${name} to be an integer between 0 and 100, got ${(typeof value)}: ${value}`));
+  }
+}
+
+function buildLocaleOptions(options) {
+  const minimumFractionDigits = options.minimumFractionDigits;
+  const maximumFractionDigits = options.maximumFractionDigits;
+  const $v2 = undefined === maximumFractionDigits;
+  if ((undefined === minimumFractionDigits) && $v2) {
+    return undefined;
+  }
+  assertFractionDigits("minimumFractionDigits", minimumFractionDigits);
+  assertFractionDigits("maximumFractionDigits", maximumFractionDigits);
+  if (minimumFractionDigits > maximumFractionDigits) {
+    throw (new RangeError(`Expected minimumFractionDigits (${minimumFractionDigits}) to not be greater than maximumFractionDigits (${maximumFractionDigits})`));
+  }
+  const $v8 = { "maximumFractionDigits": maximumFractionDigits };
+  const $v25 = { "minimumFractionDigits": minimumFractionDigits };
+  return { ...((undefined !== minimumFractionDigits) && $v25), ...((undefined !== maximumFractionDigits) && $v8), "roundingMode": "trunc" };
+}
+
+function divide(numberOrBigInt, base, exponent) {
+  const divisor = base ** exponent;
+  let $v23$;
+  if (("number" === (typeof numberOrBigInt)) || (numberOrBigInt <= Number.MAX_SAFE_INTEGER)) {
+    $v23$ = Number(numberOrBigInt) / divisor;
+  } else {
+    const bigintDivisor = BigInt(base) ** BigInt(exponent);
+    const integerPart = numberOrBigInt / bigintDivisor;
+    const remainder = numberOrBigInt % bigintDivisor;
+    $v23$ = Number(integerPart) + (Number(remainder) / divisor);
+  }
+  return $v23$;
+}
+
+function log10(numberOrBigInt) {
+  let $v5$;
+  if ("number" === (typeof numberOrBigInt)) {
+    $v5$ = Math.log10(numberOrBigInt);
+  } else {
+    const string = numberOrBigInt.toString(10);
+    $v5$ = string.length + Math.log10(`0.${string.slice(0, 15)}`);
+  }
+  return $v5$;
+}
+
+function log(numberOrBigInt) {
+  let $v9$;
+  if ("number" === (typeof numberOrBigInt)) {
+    $v9$ = Math.log(numberOrBigInt);
+  } else {
+    $v9$ = log10(numberOrBigInt) * Math.log(10);
+  }
+  return $v9$;
+}
+
+function signOf(number, signed) {
+  if (number < 0) {
+    return "-";
+  }
+  if (!signed) {
+    return "";
+  }
+  const $v10 = 0n === number;
+  return ((0 === number) || $v10) ? " " : "+";
+}
+
+function toDecimalString(number) {
+  let $v10$;
+  if ((number >= 0.000001) && (number < 1e+21)) {
+    $v10$ = String(number);
+  } else {
+    const [mantissa, exponentString] = number.toExponential().split("e");
+    const digits = mantissa.replace(".", "");
+    const pointPosition = 1 + Number(exponentString);
+    const isPositive = pointPosition > 0;
+    const padded = isPositive ? (digits.padEnd(pointPosition, "0")) : (("0".repeat(1 - pointPosition)) + digits);
+    const integerPart = padded.slice(0, isPositive ? pointPosition : 1);
+    const fractionPart = padded.slice(isPositive ? pointPosition : 1).replace(/0+$/, "");
+    let $v59$ = integerPart;
+    if (fractionPart) {
+      $v59$ = `${integerPart}.${fractionPart}`;
+    }
+    $v10$ = $v59$;
+  }
+  return $v10$;
+}
+
+function toLocaleString(number, locale, options) {
+  const $v20 = true === locale;
+  let $v45$;
+  if ((("string" === (typeof locale)) || (Array.isArray(locale))) || $v20) {
+    const locales = (true === locale) ? undefined : locale;
+    let $v48$;
+    if (undefined !== options) {
+      $v48$ = number.toLocaleString(locales, options);
+    } else {
+      const text = toDecimalString(number);
+      const pointIndex = text.indexOf(".");
+      const maximumFractionDigits = ((-1) === pointIndex) ? 0 : ((text.length - pointIndex) - 1);
+      let $v27$ = text;
+      if (!(maximumFractionDigits > 100)) {
+        $v27$ = number.toLocaleString(locales, { "maximumFractionDigits": maximumFractionDigits });
+      }
+      $v48$ = $v27$;
+    }
+    $v45$ = $v48$;
+  } else {
+    let $v15$;
+    if (undefined === options) {
+      $v15$ = toDecimalString(number);
+    } else {
+      $v15$ = number.toLocaleString("en-US", { ...options, "useGrouping": false });
+    }
+    $v45$ = $v15$;
+  }
+  return $v45$;
+}
+
+function toUnrepresentableString(number, base, exponent, localeOptions) {
+  const scale = BigInt(base) ** BigInt(exponent);
+  const whole = number / scale;
+  let $v5$;
+  if (undefined === localeOptions) {
+    $v5$ = whole.toString();
+  } else {
+    const minimumFractionDigits = localeOptions.minimumFractionDigits ?? 0;
+    const maximumFractionDigits = Math.max(localeOptions.maximumFractionDigits ?? 3, minimumFractionDigits);
+    const truncated = (((number % scale) * (10n ** BigInt(maximumFractionDigits))) / scale).toString().padStart(maximumFractionDigits, "0");
+    const fraction = truncated.replace(/0+$/, "").padEnd(minimumFractionDigits, "0");
+    let $v45$;
+    if (fraction) {
+      $v45$ = `${whole}.${fraction}`;
+    } else {
+      $v45$ = whole.toString();
+    }
+    $v5$ = $v45$;
+  }
+  return $v5$;
+}
+
+export function prettyBytes(number: number | bigint, options: { readonly signed?: boolean; readonly locale?: string | boolean | readonly string[]; readonly bits?: boolean; readonly binary?: boolean; readonly minimumFractionDigits?: number; readonly maximumFractionDigits?: number; readonly space?: boolean; readonly nonBreakingSpace?: boolean; readonly fixedWidth?: number; }): string {
+  if (((typeof number) !== "bigint") && (!(Number.isFinite(number)))) {
+    throw (new TypeError(`Expected a finite number, got ${(typeof number)}: ${number}`));
+  }
+  const $v60 = { "bits": false, "binary": false, "space": true, "nonBreakingSpace": false, ...options };
+  assertFixedWidth($v60.fixedWidth);
+  const localeOptions = buildLocaleOptions($v60);
+  const $v100 = ($v60.bits ? 2 : 0) + ($v60.binary ? 1 : 0);
+  const UNITS = (UNIT_SETS)[$v100];
+  let separator$ = "";
+  if ($v60.space) {
+    separator$ = $v60.nonBreakingSpace ? " " : " ";
+  }
+  const separator = separator$;
+  const $v71 = Object.is(number, -0) ? 0 : number;
+  const prefix = signOf($v71, $v60.signed);
+  let $v77$ = $v71;
+  if ($v71 < 0) {
+    $v77$ = -$v71;
+  }
+  const base = $v60.binary ? 1024 : 1000;
+  let exponent$ = 0;
+  if ($v77$ >= 1) {
+    let $v24$;
+    if ($v60.binary) {
+      $v24$ = log($v77$) / Math.log(base);
+    } else {
+      $v24$ = log10($v77$) / 3;
+    }
+    exponent$ = Math.min(Math.floor($v24$), UNITS.length - 1);
+  }
+  const exponent = exponent$;
+  const scaled = divide($v77$, base, exponent);
+  let numberString$;
+  let $v112$ = exponent;
+  if (Number.isFinite(scaled)) {
+    let $v46$ = scaled;
+    let $v130$ = exponent;
+    if ((scaled < 1) && (exponent > 0)) {
+      let $v68$ = scaled;
+      $v68$ *= base;
+      let $v52$ = exponent;
+      $v52$ -= 1;
+      $v46$ = $v68$;
+      $v130$ = $v52$;
+    }
+    let $v66$ = $v46$;
+    let $v73$ = $v130$;
+    if (!localeOptions) {
+      const minimumPrecision = Math.max(3, Math.floor($v46$).toString().length);
+      const $v29 = Number($v46$.toPrecision(minimumPrecision));
+      let $v9$ = $v29;
+      let $v81$ = $v130$;
+      if (($v29 >= base) && ($v130$ < (UNITS.length - 1))) {
+        let $v79$ = $v29;
+        $v79$ /= base;
+        let $v61$ = $v130$;
+        $v61$ += 1;
+        $v9$ = $v79$;
+        $v81$ = $v61$;
+      }
+      $v66$ = $v9$;
+      $v73$ = $v81$;
+    }
+    numberString$ = toLocaleString($v66$, $v60.locale, localeOptions);
+    $v112$ = $v73$;
+  } else {
+    numberString$ = toUnrepresentableString($v77$, base, exponent, localeOptions);
+  }
+  const numberString = numberString$;
+  const result = ((prefix + numberString) + separator) + UNITS[$v112$];
+  return result.padStart($v60.fixedWidth ?? 0);
+}

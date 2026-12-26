@@ -89,6 +89,166 @@ function* allNodes(g) {
     if (n.closure !== undefined) yield* allNodes(n.closure);
   }
 }
+
+/**
+ * Every node a graph reaches, with `made`, which follows a value to the node that makes it (#2348,
+ * the steward's ruling of 22:15 UTC 12-24): a loop's body reads a value from outside the loop
+ * through its invariant, under an id of its own, and a function reads its maker's value through
+ * its capture, so a check that matched ids alone missed `Date.now()` in a loop and `Math.random()`
+ * in a callback. A branch's arms and a loop's body are in the graph's own node list. `made` gives
+ * `{ node, made }` (the maker and its graph's own resolver), or undefined for a parameter.
+ */
+export function* reached(g, outer) {
+  const producer = new Map();
+  const alias = new Map();
+  for (const n of g.nodes) {
+    for (const o of n.outputs) producer.set(o, n);
+    if (n.loop !== undefined) {
+      const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
+      n.loop.invariant.forEach((v, j) => alias.set(v, n.inputs[offset + j]));
+    }
+  }
+  const made = (value) => {
+    let v = value;
+    for (let i = 0; alias.has(v) && i < 10000; i++) v = alias.get(v);
+    const p = producer.get(v);
+    const at = p?.kind === "param-source" ? Number.parseInt(p.label ?? "", 10) : Number.NaN;
+    if (outer !== undefined && at < outer.inputs.length) return outer.made(outer.inputs[at]);
+    return p === undefined || p.kind === "param-source" ? undefined : { node: p, made };
+  };
+  for (const n of g.nodes) {
+    yield { node: n, made };
+    if (n.closure !== undefined) yield* reached(n.closure, { made, inputs: n.inputs });
+  }
+}
+
+/** The global object, read whole: a member read off it is the global of that name. */
+const GLOBAL_OBJECT = new Set(["globalThis", "global", "self", "window"]);
+/** A member read's name (`.now`, `?.now`), or undefined. */
+const memberName = (n) =>
+  n.kind === "op" ? /^\??\.([\w$]+)$/.exec(n.label ?? "")?.[1] : undefined;
+/** The global a value is (`Date`, `globalThis.Date`), or undefined. */
+function globalOf(v, made) {
+  const r = made(v);
+  if (r === undefined) return undefined;
+  if (r.node.kind === "diamond-source") return r.node.diamond?.symbol;
+  const m = memberName(r.node);
+  return m !== undefined && GLOBAL_OBJECT.has(globalOf(r.node.inputs[0], r.made)) ? m : undefined;
+}
+/** A call's or a `new`'s arguments: its inputs after the callee, but its heap token. */
+const argumentsOf = (n) =>
+  n.inputs.slice(1, n.order === 1 && n.inputs.length > 1 ? n.inputs.length - 1 : n.inputs.length);
+/** Operations whose result is a number whatever their operands are. */
+const NUMERIC_OPS = new Set([
+  "js.sub",
+  "js.mul",
+  "js.div",
+  "js.rem",
+  "js.pow",
+  "js.neg",
+  "js.bitand",
+  "js.bitor",
+  "js.bitxor",
+  "js.bitnot",
+  "js.shl",
+  "js.shr",
+  "js.sar",
+  "js.tonumber",
+]);
+/** Calls whose result is a number: `Date.UTC`, `Math.*`, `Number`, `parseInt`, `.getTime()`. */
+function numericCall(callee, made) {
+  const g = globalOf(callee, made);
+  if (g === "Number" || g === "parseInt" || g === "parseFloat") return true;
+  const r = made(callee);
+  const m = r === undefined ? undefined : memberName(r.node);
+  if (m === undefined) return false;
+  if (m === "getTime") return true;
+  const of = globalOf(r.node.inputs[0], r.made);
+  return (of === "Date" && m === "UTC") || (of === "Math" && m !== "random");
+}
+/** Whether a value is a number on every path: never a string a date would parse. */
+function provablyNumber(v, made, depth = 0) {
+  const r = made(v);
+  if (r === undefined || depth > 50) return false;
+  const n = r.node;
+  if (n.kind === "literal-source") return /^-?(?:\d|\.\d|Infinity|NaN)/.test(n.label ?? "");
+  if (NUMERIC_OPS.has(n.label)) return true;
+  if (n.label === "js.add")
+    return n.inputs.slice(0, 2).every((i) => provablyNumber(i, r.made, depth + 1));
+  if (n.kind === "sel")
+    return n.inputs.slice(1, 3).every((i) => provablyNumber(i, r.made, depth + 1));
+  if (memberName(n) === "length") return true;
+  return n.label === "CallExpression" && numericCall(n.inputs[0], r.made);
+}
+/** Whether a locale argument names one: a string literal, or an array of them. */
+function namedLocale(v, made) {
+  const r = v === undefined ? undefined : made(v);
+  if (r === undefined) return false;
+  if (r.node.kind === "literal-source") return /^["'`]/.test(r.node.label ?? "");
+  return r.node.label === "ArrayLiteral" && r.node.inputs.every((i) => namedLocale(i, r.made));
+}
+/** Calls that read the host's default locale unless the argument at this position names one. */
+const LOCALE_ARGUMENT = new Map([
+  ["toLocaleString", 0],
+  ["toLocaleDateString", 0],
+  ["toLocaleTimeString", 0],
+  ["toLocaleUpperCase", 0],
+  ["toLocaleLowerCase", 0],
+  ["localeCompare", 1],
+]);
+
+/**
+ * What a graph reads of the machine it runs on (#2348, the steward's ruling of 22:15 UTC 12-24),
+ * at every node it reaches: the clock (`Date.now()`, `new Date()`, `Date()`), local time (a date
+ * made from a value that may be a string, `Date.parse`, or from parts, which are read in the host's
+ * time zone, and `Intl.DateTimeFormat`), and the default locale (`toLocaleString`, `localeCompare`
+ * and `Intl.*` with no locale named). Each as `the clock (Date.now)`, and so on; none, empty.
+ */
+export function machineReads(g) {
+  const out = [];
+  const add = (what) => {
+    if (!out.includes(what)) out.push(what);
+  };
+  for (const { node: n, made } of reached(g)) {
+    const m = memberName(n);
+    if (m !== undefined) {
+      const of = globalOf(n.inputs[0], made);
+      if ((of === "Date" || of === "performance") && m === "now") add(`the clock (${of}.now)`);
+      if (of === "Date" && m === "parse") add("local time (Date.parse)");
+      continue;
+    }
+    if (n.label === "CallExpression") {
+      if (globalOf(n.inputs[0], made) === "Date") add("the clock (Date())");
+      const r = made(n.inputs[0]);
+      const callee = r === undefined ? undefined : memberName(r.node);
+      const at = callee === undefined ? undefined : LOCALE_ARGUMENT.get(callee);
+      if (at !== undefined && !namedLocale(argumentsOf(n)[at], made))
+        add(`the default locale (${callee})`);
+      if (callee !== undefined && globalOf(r.node.inputs[0], r.made) === "Intl") {
+        if (callee === "DateTimeFormat") add("local time (Intl.DateTimeFormat)");
+        if (!namedLocale(argumentsOf(n)[0], made)) add(`the default locale (Intl.${callee})`);
+      }
+      continue;
+    }
+    if (n.label === "NewExpression") {
+      const args = argumentsOf(n);
+      if (globalOf(n.inputs[0], made) === "Date") {
+        if (args.length === 0) add("the clock (new Date())");
+        else if (args.length > 1) add("local time (new Date of parts)");
+        else if (!provablyNumber(args[0], made))
+          add("local time (new Date of a value that may be a string)");
+        continue;
+      }
+      const r = made(n.inputs[0]);
+      const ctor = r === undefined ? undefined : memberName(r.node);
+      if (ctor !== undefined && globalOf(r.node.inputs[0], r.made) === "Intl") {
+        if (ctor === "DateTimeFormat") add("local time (Intl.DateTimeFormat)");
+        if (!namedLocale(args[0], made)) add(`the default locale (Intl.${ctor})`);
+      }
+    }
+  }
+  return out;
+}
 /**
  * The free names a graph reads, with the members read off each, and which of them the lifter
  * classified as platform primitives.
@@ -96,20 +256,19 @@ function* allNodes(g) {
 export function freeNames(g) {
   const out = new Map();
   const primitive = new Set();
-  for (const sub of [g, ...[...allNodes(g)].filter((n) => n.closure).map((n) => n.closure)]) {
-    const byValue = new Map();
-    for (const n of sub.nodes)
-      if (n.kind === "diamond-source" && n.diamond?.symbol !== undefined) {
-        const name = n.diamond.symbol;
-        if (!out.has(name)) out.set(name, new Set());
-        if (n.diamond.reason === "platform-primitive") primitive.add(name);
-        byValue.set(n.outputs[0], name);
-      }
-    for (const n of sub.nodes) {
-      const name = n.kind === "op" ? byValue.get(n.inputs[0]) : undefined;
-      const m = name !== undefined ? /^\??\.([^=]+)$/.exec(n.label ?? "") : null;
-      if (m !== null) out.get(name).add(m[1]);
+  for (const n of allNodes(g))
+    if (n.kind === "diamond-source" && n.diamond?.symbol !== undefined) {
+      const name = n.diamond.symbol;
+      if (!out.has(name)) out.set(name, new Set());
+      if (n.diamond.reason === "platform-primitive") primitive.add(name);
     }
+  // A member read off the name where it is read, in a loop or a function too (`reached`).
+  for (const { node: n, made } of reached(g)) {
+    if (n.kind !== "op" || n.inputs.length === 0) continue;
+    const r = made(n.inputs[0]);
+    const name = r?.node.kind === "diamond-source" ? r.node.diamond?.symbol : undefined;
+    const m = name !== undefined ? /^\??\.([^=]+)$/.exec(n.label ?? "") : null;
+    if (m !== null) out.get(name)?.add(m[1]);
   }
   return { names: out, primitive };
 }
@@ -175,9 +334,11 @@ export function ambientOf(modules) {
       if (mod.statements === undefined) continue;
       for (const st of mod.statements) {
         if (why.has(st)) continue;
-        let reason;
+        // What it reads of the machine refuses it, whatever the reruns say (#2348, 22:15 UTC 12-24).
+        const machine = machineReads(st.graph);
+        let reason = machine.length > 0 ? `reads ${machine[0]}` : undefined;
         const free = freeNames(st.graph);
-        for (const [name, members] of free.names) {
+        for (const [name, members] of reason !== undefined ? [] : free.names) {
           if (MODULE.has(name)) {
             // A read of `exports.m` runs what the module put there: the statements that write
             // `exports.m`, or that declare `m`.
@@ -314,7 +475,7 @@ const LOCAL_TIME =
 export function usesOf(name, g) {
   if (STANDARD_GLOBALS.has(name)) return name;
   if (name !== "Date") return undefined;
-  if (clockReads(g)) return undefined;
+  if (machineReads(g).some((r) => !r.startsWith("the default locale"))) return undefined;
   for (const n of allNodes(g)) {
     const m = n.kind === "op" ? /^\??\.([\w$]+)$/.exec(n.label ?? "") : null;
     if (m !== null && LOCAL_TIME.test(m[1])) return undefined;
@@ -322,19 +483,8 @@ export function usesOf(name, g) {
   return "Date on its argument";
 }
 
-/** The `new` expressions of a graph that construct `Date` with no argument: a read of the clock. */
-function clockReads(g) {
-  const dates = new Set();
-  for (const n of allNodes(g))
-    if (n.kind === "diamond-source" && n.diamond?.symbol === "Date") dates.add(n.outputs[0]);
-  let clock = false;
-  for (const n of allNodes(g)) {
-    if (n.label === "NewExpression" && n.inputs.length === 1 && dates.has(n.inputs[0]))
-      clock = true;
-    if (n.label === ".now" && dates.has(n.inputs[0])) clock = true;
-  }
-  return clock;
-}
+/** Whether a graph reads the clock (`machineReads`). */
+const clockReads = (g) => machineReads(g).some((r) => r.startsWith("the clock"));
 
 /**
  * Everything each statement reaches, not only the first cause ambientOf keeps: the host globals it
@@ -349,7 +499,7 @@ export function reachOf(byId) {
   for (const [, mod] of byId) {
     if (mod.statements === undefined) continue;
     for (const st of mod.statements) {
-      const own = new Set();
+      const own = new Set(machineReads(st.graph));
       const on = [];
       const free = freeNames(st.graph);
       const moduleDeps = (id) => {

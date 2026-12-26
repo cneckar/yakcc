@@ -70,6 +70,29 @@ describe("strictTypeScript (#2348)", () => {
     expect(out).toContain("const first = { matches: undefined, bytes: {} };");
   });
 
+  it("types a class field with neither type nor initializer any, as it does a bare let", () => {
+    // ts-xxhash's `class Uint32 { value; constructor(v) { this.value = BigInt(v) & mask32; } }`.
+    const g = liftAtom(
+      "export function f(v) { class U { value; static s; #p; constructor(v) { this.value = BigInt(v) & 255n; this.#p = 1; } get p() { return this.#p; } } const u = new U(v); return [String(u.value), U.s, u.p]; }",
+    );
+    const text = emitTypeScript(g);
+    expect(errors(text)).toContain("TS7008");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toMatch(/^\s+value: any;$/m);
+    expect(out).toMatch(/^\s+static s: any;$/m);
+  });
+
+  it("types an array pattern any where a name it binds is read as what its union is not", () => {
+    // @justrelate/slugify's `transforms.forEach(([charCode, targets]) => targets.match(..))`.
+    const text =
+      "export function f(xs: (string | number)[][]): number { let n = 0; xs.forEach((x) => { const [c, t] = x; n += c + t.match(/a/g).length; }); return n; }";
+    expect(errors(text)).toContain("TS2339");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toContain("const [c, t]: any = x;");
+  });
+
   it("reads a member of a value the library types as possibly undefined as any", () => {
     // safe-stable-stringify: `Object.getOwnPropertyDescriptor(p, k).get`, no declaration to type.
     const text = [

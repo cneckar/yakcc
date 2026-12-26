@@ -34,15 +34,22 @@ npx @yakcc/cli init
 ```
 
 It downloads the CLI, seeds `.yakcc/registry.sqlite` with the starter pack, and sets up Claude
-Code. It ends like this:
+Code. npm may first print a deprecation notice for `prebuild-install`, which two of yakcc's dependencies
+use; it is harmless. It ends like this:
 
 ```text
-yakcc is set up in /path/to/your/repo: 382 small, tested pieces of code ready to reuse, in .yakcc/registry.sqlite.
+yakcc is set up in /path/to/your/repo: 522 small, tested pieces of code ready to reuse, in .yakcc/registry.sqlite.
 Your coding agent (claude-code) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.
 Hooks verified: the 3 commands in .claude/settings.json ran through the shell.
-Commit .claude/settings.json, .mcp.json, .yakccrc.json, CLAUDE.md, .yakcc/ (with .yakcc/hook.mjs, which runs the hooks) so your team shares this setup (...).
-Try it: npx @yakcc/cli@0.8.0-alpha.0 query "format a number of bytes as a human-readable string" --roots
+Telemetry: counts and hashes of what the agent looked up, never your source or prompts, written to ~/.yakcc/telemetry.
+Outside this project yakcc keeps only ~/.yakcc (telemetry, the embedding model) and ~/.cache/yakcc (the starter pack's download), shared by every project on this machine; `npx @yakcc/cli@<version> uninstall --purge` in the last of them removes both.
+Commit .claude/settings.json, .mcp.json, .yakccrc.json, CLAUDE.md, .yakcc/ (with .yakcc/hook.mjs, which runs the hooks) so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; `yakcc build` writes them into .yakcc/atoms/.
+Try it: npx @yakcc/cli@<version> query "format a number of bytes as a human-readable string" --roots
 ```
+
+The gate's docs check runs `init` in a new project and compares this block with what it prints, so
+it cannot go stale. Before it, `init` says what it seeded and built, and on its error output what
+the project will send (section 1).
 
 - `Hooks verified` is the line that matters. If it is a warning instead, see
   [TROUBLESHOOTING](TROUBLESHOOTING.md#init-says-a-hook-did-not-run).
@@ -63,20 +70,24 @@ the MCP server in this project's `.mcp.json`: allow `yakcc`. `/mcp` then shows `
 
 Ask for each in your own project, in a file where it makes sense:
 
-1. *Add a function that formats a byte count like 1337 as "1.34 kB".*
+1. *Add a function that formats a byte count like 1337 as "1.31KB".*
 2. *Add a helper that turns a duration in milliseconds into text like "1h 2m 3s".*
-3. *I need a CRC-32 checksum of a string.*
+3. *Add a function `crc32(text)` that returns the CRC-32 checksum of a string's UTF-8 bytes as an unsigned number.*
 
 **What you will see.** With each request, Claude Code is shown the modules yakcc found for it
-(`pretty-bytes`' `prettyBytes`, `pretty-ms`' `prettyMilliseconds`, `@allex/crc32`'s `crc32`). The
-agent fetches one with `yakcc_get_module`, which writes the module into your file, followed by
-the code that calls it. The module is plain TypeScript with no imports. It can be a few hundred
-lines, since it carries everything it needs. Run your tests or the file itself: `prettyBytes(1337)`
-gives `1.34 kB`.
+(`bytes`' `bytes`, `pretty-ms`' `prettyMilliseconds`, `@allex/crc32`'s `crc32`) and runs each on
+examples it writes for the request. Where one reproduces every example, the agent fetches it with
+`yakcc_get_module`, which writes the module into your file, followed by the code that calls it.
+The module is plain TypeScript with no imports. It can be a few hundred lines, since it carries
+everything it needs. Run your tests or the file itself: `bytes(1337)` gives `1.31KB`.
 
-If the agent writes its own code instead, it starts it with `// yakcc: NONE <reason>`. If it tries
-to write a generic function without looking first, the edit hook holds the write once and tells
-it what to call.
+Where none reproduces every example, the lookup says so and the agent writes its own. Requests 1
+and 2 can go either way: `bytes` writes `1MB` where an agent may expect `1.00MB`, and `pretty-ms`
+writes `1h 2m 3s` in only some of the formats an agent may ask for. If the agent's examples ask for
+a format the module does not write, it writes its own. Both are yakcc working.
+
+Code the agent writes itself carries no comment about yakcc. If it tries to write a generic
+function without looking first, the edit hook holds the write once and tells it what to call.
 
 ## 5. Is it working? (30 seconds)
 
@@ -86,7 +97,10 @@ npx @yakcc/cli stats
 
 The first line is about the hooks: `Hooks: they ran in your last session in this project.` (or
 in each of your last N sessions). If it says they did not run, run `init` again and read what it
-says. The lines after it count what the agent looked up and reused.
+says. The next lines count this project only (`stats --all` counts every project on the
+machine): `Reused:` names each module the agent fetched, as soon as it fetched it, and once the
+session ends, any it then removed as "fetched, then removed", which are not counted; the tables after
+it count what the edit hook saw.
 
 ## 6. Leaving (30 seconds)
 
@@ -96,7 +110,9 @@ npx @yakcc/cli uninstall --purge
 
 This removes the hooks, the MCP entry, the rules in `CLAUDE.md`, `.yakccrc.json` and `.yakcc/`,
 and leaves `git status` as it was before `init` (apart from code the agent wrote into your files,
-which is yours). Without `--purge` it removes only the agent setup and keeps the registry.
+which is yours). If no other project on this machine uses yakcc, it also removes `~/.yakcc` and
+`~/.cache/yakcc`, and says so; otherwise it keeps them and names a project that still uses them.
+Without `--purge` it removes only the agent setup and keeps the registry.
 
 ## Next
 

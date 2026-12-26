@@ -13,7 +13,7 @@
 // @decision DEC-CLI-STATS-READER-SEAM-001 — single reader authority; stats.ts has no JSON.parse over telemetry lines.
 // @decision DEC-CLI-STATS-TIER-2-001 — Tier-2 + Tier-3 integration verified in T-TIER2 section.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -86,7 +86,7 @@ describe("T-1: empty dir (non-existent)", () => {
   it("prints friendly no-data message and exits 0", async () => {
     // telemetryDir does not exist at this point
     const logger = new CollectingLogger();
-    const code = await stats([], logger);
+    const code = await stats(["--all"], logger);
     expect(code).toBe(0);
     const output = logger.logLines.join("\n");
     expect(output).toMatch(/no telemetry/i);
@@ -95,7 +95,7 @@ describe("T-1: empty dir (non-existent)", () => {
 
   it("--json: zero-state object, exit 0", async () => {
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     expect(logger.logLines).toHaveLength(1);
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -111,7 +111,7 @@ describe("T-2: empty-but-present dir", () => {
   it("prints friendly no-data message and exits 0", async () => {
     mkdirSync(telemetryDir, { recursive: true });
     const logger = new CollectingLogger();
-    const code = await stats([], logger);
+    const code = await stats(["--all"], logger);
     expect(code).toBe(0);
     const output = logger.logLines.join("\n");
     expect(output).toMatch(/no telemetry/i);
@@ -128,7 +128,7 @@ describe("T-3: files exist but zero events", () => {
     writeFileSync(join(telemetryDir, "session-blank.jsonl"), "\n\n", "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats([], logger);
+    const code = await stats(["--all"], logger);
     expect(code).toBe(0);
     const output = logger.logLines.join("\n");
     expect(output).toMatch(/no telemetry/i);
@@ -157,7 +157,7 @@ describe("T-4: single-session arithmetic", () => {
     writeFileSync(join(telemetryDir, "session-s4.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats([], logger);
+    const code = await stats(["--all"], logger);
     expect(code).toBe(0);
 
     const output = logger.logLines.join("\n");
@@ -186,7 +186,7 @@ describe("T-4: single-session arithmetic", () => {
     writeFileSync(join(telemetryDir, "session-s4j.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
 
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -231,7 +231,7 @@ describe("T-5: multi-session aggregation", () => {
     writeFileSync(join(telemetryDir, "session-c.jsonl"), `${sessionC.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
 
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -266,7 +266,7 @@ describe("T-6: corrupt-line skip", () => {
     );
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
 
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -287,7 +287,7 @@ describe("T-6: corrupt-line skip", () => {
     writeFileSync(join(telemetryDir, "session-skip.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats([], logger);
+    const code = await stats(["--all"], logger);
     expect(code).toBe(0);
     expect(logger.logLines.join("\n")).toMatch(/malformed line/i);
   });
@@ -311,7 +311,7 @@ describe("T-7: --since windowing", () => {
     writeFileSync(join(telemetryDir, "session-since.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--since", "2025-06-01", "--json"], logger);
+    const code = await stats(["--all", "--since", "2025-06-01", "--json"], logger);
     expect(code).toBe(0);
 
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -330,7 +330,7 @@ describe("T-7: --since windowing", () => {
     writeFileSync(join(telemetryDir, "session-all.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     const parsed = JSON.parse(logger.logLines[0] as string);
     expect(parsed.summary.totalEvents).toBe(2);
@@ -343,7 +343,7 @@ describe("T-7: --since windowing", () => {
 describe("T-8: --since invalid date", () => {
   it("exits 1 with a usage hint for a non-parseable date string", async () => {
     const logger = new CollectingLogger();
-    const code = await stats(["--since", "not-a-date"], logger);
+    const code = await stats(["--all", "--since", "not-a-date"], logger);
     expect(code).toBe(1);
     const errOutput = logger.errLines.join("\n");
     expect(errOutput).toMatch(/iso-8601/i);
@@ -353,7 +353,7 @@ describe("T-8: --since invalid date", () => {
     // Note: "banana-2025" parses as a valid date on Node 22 (lenient Date.parse).
     // Use a string that is definitively unparseable on all Node versions.
     const logger = new CollectingLogger();
-    const code = await stats(["--since", "not-a-real-date-at-all-xyz"], logger);
+    const code = await stats(["--all", "--since", "not-a-real-date-at-all-xyz"], logger);
     expect(code).toBe(1);
     expect(logger.errLines.join("\n")).toMatch(/iso-8601/i);
   });
@@ -369,7 +369,7 @@ describe("T-9: --json shape", () => {
     writeFileSync(join(telemetryDir, "session-j.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
 
     // Exactly one log line, no error lines
@@ -401,7 +401,7 @@ describe("T-9: --json shape", () => {
   it("zero-state --json is a well-formed object with zero counts", async () => {
     // No telemetry dir at all (T-1 empty-dir case via --json)
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     expect(logger.logLines).toHaveLength(1);
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -426,7 +426,7 @@ describe("T-10: unknown-outcome resilience", () => {
     writeFileSync(join(telemetryDir, "session-unk.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
 
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -446,7 +446,7 @@ describe("T-10: unknown-outcome resilience", () => {
     writeFileSync(join(telemetryDir, "session-unk2.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats([], logger);
+    const code = await stats(["--all"], logger);
     expect(code).toBe(0);
     // Percentages must appear (50.0% for each)
     expect(logger.logLines.join("\n")).toMatch(/%/);
@@ -471,7 +471,7 @@ describe("T-11: cosine distance buckets", () => {
     writeFileSync(join(telemetryDir, "session-buckets.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
 
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -485,7 +485,7 @@ describe("T-11: cosine distance buckets", () => {
     expect(parsed.matchQuality.medianTopScore).toBeCloseTo(0.15, 5);
   });
 
-  it("human output shows 'no scored events' when all topScore values are null", async () => {
+  it("human output says the hook recorded no distance when all topScore values are null, and points to Reused:", async () => {
     mkdirSync(telemetryDir, { recursive: true });
 
     // Phase-1 passthrough events with null topScore (production reality)
@@ -496,9 +496,14 @@ describe("T-11: cosine distance buckets", () => {
     writeFileSync(join(telemetryDir, "session-noscore.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats([], logger);
+    const code = await stats(["--all"], logger);
     expect(code).toBe(0);
-    expect(logger.logLines.join("\n")).toMatch(/no scored events/i);
+    const out = logger.logLines.join("\n");
+    expect(out).toMatch(/None: the hook records a distance only when it looked the write up/);
+    // #2634 item 12: the tables say what the edit hook found, and never "no reuse" under a reuse.
+    expect(out).toContain("=== The edit hook: what it found at each file write ===");
+    expect(out).toContain("Modules the agent fetched are counted in `Reused:` above.");
+    expect(out).not.toMatch(/no atom-reuse data|Phase-[12]|registry-hit:/);
   });
 });
 
@@ -528,7 +533,7 @@ describe("drift-alert sentinel exclusion", () => {
     writeFileSync(join(telemetryDir, "session-drift.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
 
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -588,7 +593,7 @@ describe("T-TIER2-1: empty telemetry → atoms zero-shaped block present in --js
     // No telemetry at all (dir absent)
     useAbsentRegistry();
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     const parsed = JSON.parse(logger.logLines[0] as string);
 
@@ -625,7 +630,7 @@ describe("T-TIER2-2: Tier-1 keys unchanged when Tier-2 is computed (additive-for
     );
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     const parsed = JSON.parse(logger.logLines[0] as string);
 
@@ -690,7 +695,7 @@ describe("T-TIER2-3: mixed outcomes — only narrow hits contribute to atoms.top
     writeFileSync(join(telemetryDir, "session-t2-narrow.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     const parsed = JSON.parse(logger.logLines[0] as string);
 
@@ -720,7 +725,7 @@ describe("T-TIER2-4: degraded mode (registry absent) — top populated, grain fi
     );
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     const parsed = JSON.parse(logger.logLines[0] as string);
 
@@ -755,7 +760,7 @@ describe("T-TIER2-5: top-N ordering — descending hits, ascending atomHash tieb
     writeFileSync(join(telemetryDir, "session-t2-order.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     const parsed = JSON.parse(logger.logLines[0] as string);
 
@@ -791,7 +796,7 @@ describe("T-TIER2-6: hitRateP50 / hitRateP90 with multiple distinct atoms", () =
     writeFileSync(join(telemetryDir, "session-t2-pct.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     const parsed = JSON.parse(logger.logLines[0] as string);
 
@@ -824,7 +829,7 @@ describe("T-TIER2-7: drift-alert sentinels excluded from atoms even when substit
     );
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     const parsed = JSON.parse(logger.logLines[0] as string);
 
@@ -868,7 +873,7 @@ describe("T-TIER2-8: compound production-sequence with Tier-2 — full file→ou
     );
 
     const logger = new CollectingLogger();
-    const code = await stats(["--json"], logger);
+    const code = await stats(["--all", "--json"], logger);
     expect(code).toBe(0);
     expect(logger.logLines).toHaveLength(1);
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -914,14 +919,14 @@ describe("T-TIER2-8: compound production-sequence with Tier-2 — full file→ou
 describe("index.ts dispatch wiring (compound production-sequence test)", () => {
   it("runCli(['stats']) dispatches to stats command (empty-state)", async () => {
     const logger = new CollectingLogger();
-    const code = await runCli(["stats"], logger);
+    const code = await runCli(["stats", "--all"], logger);
     expect(code).toBe(0);
     expect(logger.logLines.join("\n")).toMatch(/no telemetry/i);
   });
 
   it("runCli(['stats', '--json']) dispatches to stats command (empty-state JSON)", async () => {
     const logger = new CollectingLogger();
-    const code = await runCli(["stats", "--json"], logger);
+    const code = await runCli(["stats", "--all", "--json"], logger);
     expect(code).toBe(0);
     expect(logger.logLines).toHaveLength(1);
     const parsed = JSON.parse(logger.logLines[0] as string);
@@ -937,7 +942,7 @@ describe("index.ts dispatch wiring (compound production-sequence test)", () => {
     writeFileSync(join(telemetryDir, "session-dispatch.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await runCli(["stats", "--json"], logger);
+    const code = await runCli(["stats", "--all", "--json"], logger);
     expect(code).toBe(0);
     const parsed = JSON.parse(logger.logLines[0] as string);
     expect(parsed.summary.totalEvents).toBe(2);
@@ -949,5 +954,164 @@ describe("index.ts dispatch wiring (compound production-sequence test)", () => {
     const code = await runCli(["--help"], logger);
     expect(code).toBe(0);
     expect(logger.logLines.join("\n")).toContain("stats");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Scope (#2634 item 5): in a project, `stats` counts that project; `--all` counts the machine. A
+// reuse (a funnel `fetch` with ok) is counted as soon as it is recorded.
+// ---------------------------------------------------------------------------
+
+describe("stats — scope: this project, or --all the machine (#2634 item 5)", () => {
+  const SALT = "0123456789abcdef0123456789abcdef";
+
+  function envelope(sessionId: string, project: string, root: string | null): string {
+    return JSON.stringify({
+      schemaVersion: 3,
+      sessionId,
+      emittedAt: Date.now(),
+      source: { cliVersion: "0.0.0", platform: "linux", nodeVersion: "v22" },
+      context: { project },
+      events: [
+        {
+          t: Date.now(),
+          kind: "fetch",
+          tool: "yakcc_get_module",
+          ...(root === null ? { own: true } : { root }),
+          ok: true,
+          ms: 5,
+        },
+        { t: Date.now(), kind: "fetch", tool: "yakcc_get_module", ok: false, ms: 5 },
+      ],
+    });
+  }
+
+  async function setUp(withSalt = true): Promise<{ project: string; other: string }> {
+    const { projectKey } = await import("@yakcc/contracts");
+    const project = join(tmpDir, "proj");
+    const other = join(tmpDir, "other");
+    for (const d of [project, other]) {
+      mkdirSync(d, { recursive: true });
+      writeFileSync(join(d, ".yakccrc.json"), '{"version":1}');
+    }
+    mkdirSync(join(telemetryDir, "funnel"), { recursive: true });
+    if (withSalt) writeFileSync(join(telemetryDir, "project-salt"), `${SALT}\n`);
+    writeFileSync(
+      join(telemetryDir, "funnel", "s1.jsonl"),
+      `${envelope("s1", projectKey(project, SALT), "bytes@3.1.2#bytes")}\n${envelope("s1", projectKey(project, SALT), null)}\n`,
+    );
+    writeFileSync(
+      join(telemetryDir, "funnel", "s2.jsonl"),
+      `${envelope("s2", projectKey(other, SALT), "ms@2.1.3#ms")}\n`,
+    );
+    writeFileSync(join(telemetryDir, "s1.jsonl"), `${makeEvent({})}\n${makeEvent({})}\n`);
+    writeFileSync(
+      join(telemetryDir, "s2.jsonl"),
+      `${makeEvent({})}\n${makeEvent({})}\n${makeEvent({})}\n`,
+    );
+    return { project, other };
+  }
+
+  it("in a project, counts its sessions and its reuses only", async () => {
+    const { project } = await setUp();
+    const logger = new CollectingLogger();
+    expect(await stats(["--json"], logger, { cwd: project })).toBe(0);
+    const out = JSON.parse(logger.logLines.join(""));
+    expect(out.scope.kind).toBe("project");
+    expect(out.reuse.fetched).toBe(2);
+    expect(out.reuse.own).toBe(1);
+    expect(out.reuse.modules).toEqual([{ root: "bytes@3.1.2#bytes", count: 1 }]);
+    expect(out.summary.totalEvents).toBe(2);
+    expect(out.summary.sessionCount).toBe(1);
+  });
+
+  it("--all counts every project on the machine", async () => {
+    const { project } = await setUp();
+    const logger = new CollectingLogger();
+    expect(await stats(["--all", "--json"], logger, { cwd: project })).toBe(0);
+    const out = JSON.parse(logger.logLines.join(""));
+    expect(out.scope.kind).toBe("machine");
+    expect(out.reuse.fetched).toBe(3);
+    expect(out.summary.totalEvents).toBe(5);
+  });
+
+  it("says what it counts and names the reuse just made", async () => {
+    const { project } = await setUp();
+    const logger = new CollectingLogger();
+    expect(await stats([], logger, { cwd: project })).toBe(0);
+    const text = logger.logLines.join("\n");
+    expect(text).toContain(`This project (${project}): 1 session(s) recorded.`);
+    expect(text).toContain("stats --all` counts every project on this machine.");
+    expect(text).toContain(
+      "Reused: 2 module(s) and atom(s) handed over: bytes@3.1.2#bytes, 1 of the project's own.",
+    );
+  });
+
+  it("a fetch the session's end found removed is said, not counted as a reuse (#2634 item 10)", async () => {
+    const { projectKey } = await import("@yakcc/contracts");
+    const { project } = await setUp();
+    const key = projectKey(project, SALT);
+    const t = Date.now();
+    const fetch = (root: string) => ({
+      t,
+      kind: "fetch",
+      tool: "yakcc_get_module",
+      root,
+      ok: true,
+    });
+    const kept = (root: string, verdict: string) => ({
+      t,
+      kind: "kept",
+      root,
+      verdict,
+      called: false,
+    });
+    // s3: crc32 fetched and removed; slugify fetched twice, one kept and one removed.
+    writeFileSync(
+      join(telemetryDir, "funnel", "s3.jsonl"),
+      `${JSON.stringify({
+        schemaVersion: 3,
+        sessionId: "s3",
+        emittedAt: t,
+        source: { cliVersion: "0.0.0", platform: "linux", nodeVersion: "v22" },
+        context: { project: key },
+        events: [
+          fetch("@allex/crc32@1.0.4#crc32"),
+          fetch("slugify@1#slugify"),
+          fetch("slugify@1#slugify"),
+          kept("@allex/crc32@1.0.4#crc32", "gone"),
+          kept("slugify@1#slugify", "unchanged"),
+          kept("slugify@1#slugify", "gone"),
+        ],
+      })}\n`,
+    );
+    const logger = new CollectingLogger();
+    expect(await stats(["--json"], logger, { cwd: project })).toBe(0);
+    const out = JSON.parse(logger.logLines.join(""));
+    expect(out.reuse.fetched).toBe(5);
+    expect(out.reuse.reused).toBe(3);
+    expect(out.reuse.modules).toEqual([
+      { root: "bytes@3.1.2#bytes", count: 1 },
+      { root: "slugify@1#slugify", count: 1 },
+    ]);
+    expect(out.reuse.removed).toEqual([
+      { root: "@allex/crc32@1.0.4#crc32", count: 1 },
+      { root: "slugify@1#slugify", count: 1 },
+    ]);
+    const text = new CollectingLogger();
+    await stats([], text, { cwd: project });
+    expect(text.logLines.join("\n")).toContain(
+      "Reused: 3 module(s) and atom(s) handed over: bytes@3.1.2#bytes, slugify@1#slugify, 1 of the project's own. Fetched, then removed: @allex/crc32@1.0.4#crc32, slugify@1#slugify.",
+    );
+  });
+
+  it("a project nothing was recorded for has nothing, and stats writes no salt", async () => {
+    const { project } = await setUp(false);
+    const logger = new CollectingLogger();
+    expect(await stats(["--json"], logger, { cwd: project })).toBe(0);
+    const out = JSON.parse(logger.logLines.join(""));
+    expect(out.reuse.fetched).toBe(0);
+    expect(out.summary.totalEvents).toBe(0);
+    expect(existsSync(join(telemetryDir, "project-salt"))).toBe(false);
   });
 });

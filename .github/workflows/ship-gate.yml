@@ -16,6 +16,9 @@ on:
       - "bench/ship-gate/**"
       - "docs/system-prompts/**"
       - "bootstrap/**"
+      # The pack the pinned seed holds, and its readability rows: the starter-pack steps read them.
+      - bench/starter-pack/seeded.json
+      - bench/starter-pack/readable.json
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
@@ -36,8 +39,9 @@ jobs:
   shard:
     name: gate shard ${{ matrix.shard }}/5
     runs-on: ubuntu-latest
-    # (The slowest shard's steps took about 14 minutes on 2026-12-16's timings: durations.json.)
-    timeout-minutes: 45
+    # The slowest shard is the one that emits every root of the pinned pack twice
+    # (`starter-pack-emit`, about 38 minutes for 200 roots: durations.json), with room to spare.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:

@@ -1,7 +1,7 @@
 # DEC-CONTRACT-SOURCE-NAMES-001: the source's names for a root's values are in its contract
 
-Status: **accepted** by the steward, 2026-12-22 (#2348, 20:35 UTC). The shave half is built: the
-field, its checks, and the shave that fills it. Writing the names at emit is lane:native's.
+Status: **accepted** by the steward, 2026-12-22 (#2348, 20:35 UTC). Built: the field, its checks,
+the shave that fills it, and the TypeScript emit that writes the names.
 
 ## The case
 
@@ -24,11 +24,22 @@ the root).
    statements, from the lift's origins (`sourceNamesOf` in `@yakcc/duc`). A function statement and
    its root then stay one implementation of one contract, as before:
    - parameters, closure captures, loop carries and loop elements, the variables an `if` joins;
-   - values a `const`, `let` or `var` declares. The lift now writes such a name on the value's
-     origin as `name`, a reader annotation only.
+   - values a `const`, `let` or `var` declares, and the value a variable or parameter is
+     reassigned (`options = {...}`). The lift writes such a name on the value's origin as `name`, a
+     reader annotation only. Only a value the declaration's or assignment's own expression makes
+     takes the variable's name: a copy of a variable that has its own name leaves the value that
+     name (`b = a` leaves `a`'s value named `a`; in md5's round `c = b` leaves the carry the source
+     calls `b` named `b`, and `let a = a0` leaves the parameter `a0`). A value already named, by
+     a declaration or by its origin (a parameter, capture, carry, loop element or join), keeps that
+     name (steward, #2348 12-25 03:45).
 
-   Within each function (the atom, each closure), a name goes to the first value in canonical
-   order that has it. Literals take no name, since the emitter writes a literal where it is used.
+   Every value the lift gives a variable's name has it, so a variable the source reassigns names
+   each value it takes (its joins, its loop carries, the reassigned value), and a name may repeat
+   within a function; keys stay unique (revision of 12-24, steward ruling on #2348 at 19:10, which
+   replaced "a name goes to the first value in canonical order that has it"). The emitter writes
+   values of one name as one `let` where they never hold different values at the same point and
+   the file lifts to the same graph, and its own names otherwise. Literals take no name, since the
+   emitter writes a literal where it is used.
    No name goes to anything the graph reads free, declares as a function or class, or the emitter
    reserves. A function that is not an arrow and does not read itself is the exception: the emitter
    writes it naming itself (`function path(..)`), so its name does not keep the name from a value

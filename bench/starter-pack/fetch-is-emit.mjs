@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+//
+// fetch-is-emit.mjs: for every root of the pinned pack, what `yakcc_get_module` writes is what
+// `yakcc emit <root> --target ts --strict` writes (the steward, #2348 12-25 23:40). The ship gate's
+// `fetch-is-emit` step checks two pinned roots on every pull request; the nightly runs this over
+// all of `seeded.json`, so a divergence anywhere in the pack is a red nightly.
+//
+// The two texts are compared byte for byte, apart from emit's provenance header (its leading
+// comment lines and the blank line after them), its exports (an `export { … };` line, or `export`
+// on a declaration), which a fetch leaves out since it writes into the user's own file, and
+// trailing whitespace.
+// A root emit refuses must be refused by the fetch too (error `refused`), never written raw.
+//
+// Usage: node bench/starter-pack/fetch-is-emit.mjs --project <dir> [--cli <bin.js>] [--jobs 4]
+//   --project  a project `yakcc init` seeded with the pinned pack
+//   --cli      the CLI to run (default: this checkout's packages/cli/dist/bin.js)
+//   --jobs     emits run at once (default: min(4, available parallelism))
+// Exits 1 when any root differs.
+
+import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = resolve(HERE, "..", "..");
+const { values } = parseArgs({
+  options: {
+    project: { type: "string" },
+    cli: { type: "string", default: join(REPO, "packages", "cli", "dist", "bin.js") },
+    jobs: { type: "string" },
+  },
+});
+if (values.project === undefined) {
+  console.error("usage: fetch-is-emit.mjs --project <dir> [--cli <bin.js>] [--jobs n]");
+  process.exit(2);
+}
+const project = resolve(values.project);
+const cli = resolve(values.cli);
+const jobs = Number(values.jobs ?? Math.min(4, availableParallelism()));
+const env = { ...process.env, YAKCC_AIRGAP: "1", YAKCC_TELEMETRY_DISABLED: "1" };
+const roots = JSON.parse(readFileSync(join(HERE, "seeded.json"), "utf8")).roots;
+
+/** The module id a fetch takes: the package with its version, then the root's path in it. */
+function moduleId(r) {
+  const name = r.package.slice(0, r.package.lastIndexOf("@"));
+  return `${r.package}/${r.root.slice(name.length + 1)}`;
+}
+
+/** Emit's text without what only emit writes: its header, its exports, trailing space. */
+function emittedBody(text) {
+  return text
+    .replace(/^(\/\/.*\n)+\n?/, "")
+    .replace(/^export \{[^}]*\};\n?/gm, "")
+    .replace(/^export (?=(async )?function |const |let |class )/gm, "")
+    .trimEnd();
+}
+
+function run(args) {
+  return new Promise((done) => {
+    const p = spawn(process.execPath, [cli, ...args], { cwd: project, env });
+    let out = "";
+    p.stdout.on("data", (d) => {
+      out += d;
+    });
+    p.stderr.on("data", (d) => {
+      out += d;
+    });
+    const timer = setTimeout(() => p.kill("SIGKILL"), 600_000);
+    p.on("close", (code) => {
+      clearTimeout(timer);
+      done({ code: code ?? -1, out });
+    });
+  });
+}
+
+const work = join(project, "fetch-is-emit");
+mkdirSync(work, { recursive: true });
+
+// Emits, `jobs` at a time.
+const emitted = new Array(roots.length);
+let next = 0;
+await Promise.all(
+  Array.from({ length: jobs }, async () => {
+    while (next < roots.length) {
+      const i = next++;
+      const out = join(work, `emit-${i}`);
+      const r = await run(["emit", roots[i].root, "--target", "ts", "--strict", "-o", out]);
+      emitted[i] =
+        r.code === 0
+          ? { text: emittedBody(readFileSync(join(out, "closure.ts"), "utf8")) }
+          : { refused: /\brefused: /.test(r.out), said: r.out.trim().split("\n").pop() ?? "" };
+    }
+  }),
+);
+
+// Fetches, through one MCP server, as a session makes them.
+const server = spawn(process.execPath, [cli, "mcp"], { cwd: project, env });
+let buf = "";
+const waits = new Map();
+let rid = 0;
+server.stdout.on("data", (d) => {
+  buf += d;
+  for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
+    const line = buf.slice(0, i);
+    buf = buf.slice(i + 1);
+    try {
+      const m = JSON.parse(line);
+      waits.get(m.id)?.(m);
+    } catch {}
+  }
+});
+const request = (method, params) =>
+  new Promise((done) => {
+    const n = ++rid;
+    waits.set(n, done);
+    server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: n, method, params })}\n`);
+  });
+await request("initialize", {
+  protocolVersion: "2024-11-05",
+  capabilities: {},
+  clientInfo: { name: "fetch-is-emit", version: "1" },
+});
+server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+
+const rows = [];
+for (const [i, r] of roots.entries()) {
+  const into = `fetch-is-emit/fetch-${i}.ts`;
+  writeFileSync(join(project, into), "");
+  const m = await request("tools/call", {
+    name: "yakcc_get_module",
+    arguments: { id: moduleId(r), into },
+  });
+  let answer = {};
+  try {
+    answer = JSON.parse(m.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+  } catch {}
+  const fetched = readFileSync(join(project, into), "utf8").trimEnd();
+  const e = emitted[i];
+  const same =
+    e.text !== undefined
+      ? answer.error === undefined && fetched === e.text
+      : e.refused && answer.error === "refused";
+  rows.push({
+    root: r.root,
+    same,
+    ...(e.text !== undefined
+      ? { emitLines: e.text.split("\n").length, fetchLines: fetched.split("\n").length }
+      : { emit: e.refused ? "refused" : `failed: ${e.said}` }),
+    ...(answer.error !== undefined ? { fetch: `${answer.error}: ${answer.message}` } : {}),
+  });
+}
+server.kill();
+
+const differ = rows.filter((r) => !r.same);
+writeFileSync(join(work, "result.json"), `${JSON.stringify({ roots: rows }, null, 2)}\n`);
+console.log(`fetch-is-emit: ${rows.length - differ.length} of ${rows.length} roots the same`);
+for (const d of differ) console.log(`  differs: ${JSON.stringify(d)}`);
+process.exit(differ.length === 0 ? 0 : 1);

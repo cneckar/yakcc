@@ -45,13 +45,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { assignArm, createOfflineEmbeddingProvider } from "@yakcc/contracts";
+import { ARM_SETTINGS, assignArm, createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { openRegistry, openRegistrySnapshot } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import type { Logger } from "../index.js";
 import { CollectingLogger, runCli } from "../index.js";
-import { init } from "./init.js";
+import { armSettingsInForce, init } from "./init.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -700,6 +700,50 @@ describe("init — --local flag", () => {
     const rc = readRc(tmpDir);
     expect(rc?.mode).toBe("global");
   });
+
+  it("a project whose file says local stays local when init runs again with no flag, and mirrors nothing", async () => {
+    writeFileSync(join(tmpDir, ".yakccrc.json"), JSON.stringify({ version: 1, mode: "local" }));
+    const calls: string[][] = [];
+    await init(["--target", tmpDir, "--no-seed", "--skip-hooks"], new CollectingLogger(), {
+      overrideHome: tmpDir,
+      runFederation: async (argv) => {
+        calls.push(argv);
+        return 0;
+      },
+    });
+    const rc = readRc(tmpDir);
+    expect(rc?.mode).toBe("local");
+    expect(rc?.federation).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it("a project whose file says airgapped stays airgapped; --local makes it local; --peer makes it global", async () => {
+    writeFileSync(join(tmpDir, ".yakccrc.json"), JSON.stringify({ version: 1, mode: "airgapped" }));
+    const opts = { overrideHome: tmpDir, runFederation: noOpMirror };
+    const changed = (l: CollectingLogger) => l.logLines.filter((x) => x.startsWith("Mode changed"));
+    const kept = new CollectingLogger();
+    await init(["--target", tmpDir, "--no-seed", "--skip-hooks"], kept, opts);
+    expect(readRc(tmpDir)?.mode).toBe("airgapped");
+    expect(changed(kept)).toEqual([]);
+    const toLocal = new CollectingLogger();
+    await init(["--target", tmpDir, "--no-seed", "--skip-hooks", "--local"], toLocal, opts);
+    expect(readRc(tmpDir)?.mode).toBe("local");
+    // A flag that changes the mode says so, with what the project now sends (#1667 12-24 16:10).
+    expect(changed(toLocal)).toEqual([
+      "Mode changed by --local: this project was airgapped, now local; it sends nothing.",
+    ]);
+    const toGlobal = new CollectingLogger();
+    await init(
+      ["--target", tmpDir, "--no-seed", "--skip-hooks", "--peer", "https://peer.example"],
+      toGlobal,
+      opts,
+    );
+    expect(readRc(tmpDir)?.mode).toBe("global");
+    expect(changed(toGlobal)).toHaveLength(1);
+    expect(changed(toGlobal)[0]).toMatch(
+      /^Mode changed by --peer: this project was local, now global; each atom it stores is sent to /,
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -743,6 +787,25 @@ describe("init — experiment arms (#2034)", () => {
     expect(readFileSync(join(tmpDir, ".yakcc", "discovery-prompt.md"), "utf-8")).toContain(
       "yakcc_lookup",
     );
+  });
+
+  it("YAKCC_ARM shapes what init writes, as it shapes the tools, and is not written to the file (#2346)", async () => {
+    const before = process.env.YAKCC_ARM;
+    process.env.YAKCC_ARM = "no-marker";
+    try {
+      await init(
+        ["--target", tmpDir, "--no-seed", "--airgapped", "--ide", "claude-code"],
+        new CollectingLogger(),
+        { overrideHome: tmpDir },
+      );
+    } finally {
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_ARM");
+      else process.env.YAKCC_ARM = before;
+    }
+    const prompt = readFileSync(join(tmpDir, ".yakcc", "discovery-prompt.md"), "utf-8");
+    expect(prompt).not.toContain("yakcc: NONE");
+    expect(prompt).toContain("with no comment about yakcc");
+    expect(readRc(tmpDir)?.arm).toBeUndefined();
   });
 });
 
@@ -1101,7 +1164,7 @@ describe("init — compound interaction: real sequence end-to-end", () => {
 // ---------------------------------------------------------------------------
 
 describe("init — auto-detect-through-init: windsurf", () => {
-  it("auto-detects windsurf when ~/.windsurf/ exists in fakeHome", async () => {
+  it("does not set windsurf up unasked, even when ~/.windsurf/ exists (#2634 item 2), and does by --ide", async () => {
     const fakeHome = join(tmpDir, "fakehome-windsurf-auto");
     mkdirSync(join(fakeHome, ".windsurf"), { recursive: true });
 
@@ -1111,12 +1174,20 @@ describe("init — auto-detect-through-init: windsurf", () => {
     });
     expect(code).toBe(0);
     const rc = readRc(tmpDir);
-    expect((rc?.installedHooks as string[]).includes("windsurf")).toBe(true);
+    expect((rc?.installedHooks as string[]).includes("windsurf")).toBe(false);
+    expect(
+      await init(
+        ["--target", tmpDir, "--no-seed", "--local", "--ide", "windsurf"],
+        new CollectingLogger(),
+        { overrideHome: fakeHome },
+      ),
+    ).toBe(0);
+    expect((readRc(tmpDir)?.installedHooks as string[]).includes("windsurf")).toBe(true);
   });
 });
 
 describe("init — auto-detect-through-init: aider", () => {
-  it("auto-detects aider when ~/.aider/ exists in fakeHome", async () => {
+  it("does not set aider up unasked, even when ~/.aider/ exists (#2634 item 2), and does by --ide", async () => {
     const fakeHome = join(tmpDir, "fakehome-aider-auto");
     mkdirSync(join(fakeHome, ".aider"), { recursive: true });
 
@@ -1126,7 +1197,15 @@ describe("init — auto-detect-through-init: aider", () => {
     });
     expect(code).toBe(0);
     const rc = readRc(tmpDir);
-    expect((rc?.installedHooks as string[]).includes("aider")).toBe(true);
+    expect((rc?.installedHooks as string[]).includes("aider")).toBe(false);
+    expect(
+      await init(
+        ["--target", tmpDir, "--no-seed", "--local", "--ide", "aider"],
+        new CollectingLogger(),
+        { overrideHome: fakeHome },
+      ),
+    ).toBe(0);
+    expect((readRc(tmpDir)?.installedHooks as string[]).includes("aider")).toBe(true);
   });
 });
 
@@ -1143,7 +1222,7 @@ describe("init — auto-detect-through-init: aider", () => {
 // ---------------------------------------------------------------------------
 
 describe("init — auto-detect-through-init: all six IDEs (S7 capstone)", () => {
-  it("auto-detects all 6 known IDEs when every config dir exists", async () => {
+  it("sets up only Claude Code unasked when every config dir exists, and all six by --ide (#2634 item 2)", async () => {
     const fakeHome = join(tmpDir, "fakehome-all-six");
     // claude-code: always ~/.claude/
     mkdirSync(join(fakeHome, ".claude"), { recursive: true });
@@ -1173,12 +1252,31 @@ describe("init — auto-detect-through-init: all six IDEs (S7 capstone)", () => 
     const rc = readRc(tmpDir);
     const installed = rc?.installedHooks as string[];
     const { KNOWN_IDE_NAMES } = await import("../lib/ide-detect.js");
-    for (const ide of KNOWN_IDE_NAMES) {
-      expect(installed.includes(ide)).toBe(true);
-    }
-    // Future-proof: a 7th IDE adapter that forgets to extend auto-detect glue
-    // will fail this assertion (Sacred Practice #12 / DEC-WI687-SLICING-001).
-    expect(installed).toHaveLength(KNOWN_IDE_NAMES.length);
+    expect(installed).toEqual(["claude-code"]);
+    expect(
+      await init(
+        ["--target", tmpDir, "--no-seed", "--local", "--ide", KNOWN_IDE_NAMES.join(",")],
+        new CollectingLogger(),
+        { overrideHome: fakeHome },
+      ),
+    ).toBe(0);
+    const all = readRc(tmpDir)?.installedHooks as string[];
+    for (const ide of KNOWN_IDE_NAMES) expect(all.includes(ide)).toBe(true);
+  });
+
+  it("never creates another tool's directory: --ide cline without ~/.config/cline sets nothing up", async () => {
+    const fakeHome = join(tmpDir, "fakehome-no-cline");
+    mkdirSync(fakeHome, { recursive: true });
+    const logger = new CollectingLogger();
+    const code = await init(
+      ["--target", tmpDir, "--no-seed", "--local", "--ide", "cline"],
+      logger,
+      { overrideHome: fakeHome },
+    );
+    expect(code).toBe(0);
+    expect(existsSync(join(fakeHome, ".config", "cline"))).toBe(false);
+    expect(((readRc(tmpDir)?.installedHooks as string[]) ?? []).includes("cline")).toBe(false);
+    expect(logger.errLines.some((l) => /^cline was not set up: its directory /.test(l))).toBe(true);
   });
 });
 
@@ -1480,7 +1578,16 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
         },
       });
       expect(code).toBe(0);
-      expect(ran.sort()).toEqual(
+      // First, npm's cache learns the pin (refreshNpxPin: no install of it here, and init is not
+      // airgapped), with plain npx, which asks the registry.
+      expect(ran[0]).toBe(`npx -y @yakcc/cli@${pkg.version} --version`);
+      // The hooks; the MCP entry runs once more as `registry check` (tested below).
+      expect(
+        ran
+          .slice(1)
+          .filter((c) => !c.endsWith(" registry check"))
+          .sort(),
+      ).toEqual(
         ["hook-end", "hook-intercept", "hook-prompt"].map(
           // The launcher alone: it ran, so the npx fallback was not needed.
           (h) => `node .yakcc/hook.mjs ${h}`,
@@ -1489,6 +1596,33 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
       expect(logger.logLines.join("\n")).toContain(
         "Hooks verified: the 3 commands in .claude/settings.json ran through the shell.",
       );
+    });
+  });
+
+  it("an airgapped init asks the registry for nothing; a project with the pin installed is not refreshed (#1667 12-24 17:40)", async () => {
+    await withVerify(async () => {
+      const ran: string[] = [];
+      const runHook = (command: string) => {
+        ran.push(command);
+        return { code: 0, out: "", timedOut: false };
+      };
+      const opts = { overrideHome: tmpDir, runFederation: noOpMirror, runHook };
+      const args = ["--target", tmpDir, "--ide", "claude-code", "--no-seed"];
+      await init([...args, "--airgapped"], new CollectingLogger(), opts);
+      expect(ran.filter((c) => c.endsWith(" --version"))).toEqual([]);
+      expect(ran.length).toBeGreaterThan(0);
+      // This version installed in the project: the launcher runs it, so npm's cache is not asked.
+      const cli = join(tmpDir, "node_modules", "@yakcc", "cli");
+      mkdirSync(join(cli, "dist"), { recursive: true });
+      writeFileSync(
+        join(cli, "package.json"),
+        JSON.stringify({ name: "@yakcc/cli", version: pkg.version, main: "dist/index.js" }),
+      );
+      writeFileSync(join(cli, "dist", "index.js"), "");
+      ran.length = 0;
+      await init([...args, "--local"], new CollectingLogger(), opts);
+      expect(ran.length).toBeGreaterThan(0);
+      expect(ran.filter((c) => c.endsWith(" --version"))).toEqual([]);
     });
   });
 
@@ -1506,10 +1640,58 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
       expect(code).toBe(0);
       const err = logger.errLines.join("\n");
       expect(err).toContain(
-        `warning: a hook in .claude/settings.json did not run: \`node .yakcc/hook.mjs hook-prompt || npx -y @yakcc/cli@${pkg.version} hook-prompt\` exited 127: sh: 1: npx: not found.`,
+        `warning: a hook in .claude/settings.json did not run: \`node .yakcc/hook.mjs hook-prompt || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-prompt\` exited 127: sh: 1: npx: not found.`,
       );
       expect(logger.logLines.join("\n")).not.toContain("Hooks verified");
     });
+  });
+});
+
+describe("init runs the MCP entry it wrote as `registry check` (#2346, steward 12-24 10:10)", () => {
+  const run = async (mcp: (command: string) => { code: number; out: string }) => {
+    const saved = process.env.YAKCC_HOOK_VERIFY;
+    process.env.YAKCC_HOOK_VERIFY = "";
+    try {
+      const ran: string[] = [];
+      const logger = new CollectingLogger();
+      const code = await init(["--target", tmpDir, "--ide", "claude-code", "--no-seed"], logger, {
+        overrideHome: tmpDir,
+        runFederation: noOpMirror,
+        runHook: (command) => {
+          ran.push(command);
+          return command.endsWith(" registry check")
+            ? { ...mcp(command), timedOut: false }
+            : { code: 0, out: "", timedOut: false };
+        },
+      });
+      return { code, ran, logger };
+    } finally {
+      process.env.YAKCC_HOOK_VERIFY = saved ?? "off";
+    }
+  };
+
+  it("says the server opened the registry", async () => {
+    const { code, ran, logger } = await run(() => ({
+      code: 0,
+      out: "registry opened: 0 roots at /x/.yakcc/registry.sqlite\n",
+    }));
+    expect(code).toBe(0);
+    expect(ran).toContain(`npx -y --prefer-offline @yakcc/cli@${pkg.version} registry check`);
+    expect(logger.logLines.join("\n")).toContain(
+      `MCP server verified: \`npx -y --prefer-offline @yakcc/cli@${pkg.version} registry check\` opened the registry (0 roots at /x/.yakcc/registry.sqlite).`,
+    );
+  });
+
+  it("says what failed when it could not, and init still succeeds", async () => {
+    const { code, logger } = await run(() => ({
+      code: 1,
+      out: "the registry at /x/.yakcc/registry.sqlite could not be opened (Cannot find module 'better-sqlite3')",
+    }));
+    expect(code).toBe(0);
+    const err = logger.errLines.join("\n");
+    expect(err).toContain("warning: the MCP server in .mcp.json could not open the registry:");
+    expect(err).toContain("Cannot find module 'better-sqlite3'");
+    expect(logger.logLines.join("\n")).not.toContain("MCP server verified");
   });
 });
 
@@ -1563,7 +1745,7 @@ describe("init — .mcp.json MCP server registration (#1005)", () => {
     expect(yakcc?.command).toBe("npx");
     expect(Array.isArray(yakcc?.args)).toBe(true);
     // `yakcc mcp`, which @yakcc/cli carries; yakcc-mcp-registry was never published (#1653).
-    expect(yakcc?.args).toEqual(["-y", `@yakcc/cli@${pkg.version}`, "mcp"]);
+    expect(yakcc?.args).toEqual(["-y", "--prefer-offline", `@yakcc/cli@${pkg.version}`, "mcp"]);
     // A package npx may fetch and run is always one of this project's own scope.
     for (const arg of (yakcc?.args as string[]).filter((a) => !a.startsWith("-") && a !== "mcp")) {
       expect(arg.startsWith("@yakcc/")).toBe(true);
@@ -2234,5 +2416,15 @@ describe("init — the outside developer's path (#2346)", () => {
       "warning: mirror failed: TypeError: fetch failed (ECONNREFUSED)",
     );
     expect(logger.errLines.some((l) => l.startsWith("error:"))).toBe(false);
+  });
+});
+
+describe("the arm in force for what init writes (#2346 12-24, cneckar/yakcc#2559)", () => {
+  it("is YAKCC_ARM when set, else the project's arm, else the default", () => {
+    expect(armSettingsInForce(undefined, { YAKCC_ARM: "asks-on" }).asks).toBe(true);
+    expect(armSettingsInForce("asks-on", {}).asks).toBe(true);
+    expect(armSettingsInForce("asks-on", { YAKCC_ARM: "default" }).asks).toBe(false);
+    expect(armSettingsInForce(undefined, { YAKCC_ARM: "" })).toEqual(ARM_SETTINGS);
+    expect(armSettingsInForce(undefined, { YAKCC_ARM: "no-such-arm" })).toEqual(ARM_SETTINGS);
   });
 });

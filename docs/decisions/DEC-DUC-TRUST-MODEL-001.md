@@ -81,6 +81,24 @@ is accepted only if every implementation in it passes every check.
      (the steward, cneckar/yakcc#1667 12-23 12:45, item 3). Only this check sees the element's
      type. To byMeaning's choice of operations it stays a value the inference only names, as in
      graph format 7, so no graph's identity moves.
+   - The check refuses only a mismatch the inference proves, and refuses every one it can prove
+     (cneckar/yakcc#2306; the steward, cneckar/yakcc#1667 12-24 11:45). An array literal the
+     function only returns (nothing spreads into it, pushes to it, is passed it or carries it) has
+     its elements, so against a tuple its length and each element are held: diff's
+     `leadingAndTrailingWs` gives two strings and fits `[string, string]`; split-on-first returns
+     `[]` where it declares `[string, string?]`, and is refused, as TypeScript refuses it. Any other
+     array's length is not known, and it is not a tuple. An instance of a class it does not model
+     (`new DirentFromStats(…)`) has members it does not know, so against an object or a function
+     it proves nothing; against a primitive it still does. A result read from a variable the
+     function's closures share (a cell `{ value }` the graph also writes with `.value=`, diff's
+     `parsePatch`) is not known from where the cell is made, and is not held to the contract.
+     A branch chosen by a `typeof` test returns what the test allows: the check reads each arm
+     above the result with what its conditions (through `&&`, `||` and `!`) say of a value's
+     `typeof`, and drops a member of that value's type only where its `typeof` is certain and the
+     branch rules it out (bytes' `parse` returns `val` only where `typeof val === 'number'`). This
+     reading only ever accepts: the check refuses only when the result fails the contract read
+     both ways, and its message names the plain result.
+     None of these changes a type byMeaning reads, so no graph's identity moves.
 8. **Conformance.** The receiver runs the evidence vectors itself, on at least one lowering it
    trusts: TypeScript (`emitTypeScript`), and Python (`emitPython`) where the graph lowers. Each
    output must equal the expected output. A vector whose expected output contradicts the contract's

@@ -114,7 +114,15 @@ import {
   unpackGraph,
 } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
-import { Node, Project, ScriptKind, SyntaxKind, type VariableStatement, ts } from "ts-morph";
+import {
+  type ImportClause,
+  Node,
+  Project,
+  ScriptKind,
+  SyntaxKind,
+  type VariableStatement,
+  ts,
+} from "ts-morph";
 import { STATIC_MODEL_TAG, STATIC_PROMPT_VERSION } from "../intent/constants.js";
 import { staticExtract } from "../intent/static-extract.js";
 import { validateIntentCard } from "../intent/validate-intent-card.js";
@@ -122,6 +130,7 @@ import { ducImplementationOf, sourceNamesOfSource } from "../persist/atom-persis
 import { specFromIntent } from "../persist/spec-from-intent.js";
 import { type DeclaredSignature, typedRootSource } from "./declared-types.js";
 import { type PureNames, esPurity } from "./es-purity.js";
+import { type ElisionBasis, type ImportElision, importElision } from "./import-elision.js";
 import { type RootName, helperFunctionOf } from "./root-names.js";
 import { type SloppyContext, runsStrict, sloppyContextOf, sloppyReason } from "./sloppy.js";
 import { iifeModule, umdFactoryModule } from "./umd.js";
@@ -144,9 +153,16 @@ export interface RootImplementation {
  * one off by name, to count the statements it alone discharges. All are on unless named there. The
  * ten that fired in fewer than 2 (the wildcard helper, the table loop, string `concat` and `+`,
  * `[].concat`, a RegExp's `.source`, `new RegExp`, ECMAScript global reads, and rule E's call on
- * literals and table-filling IIFE) were removed (#2128).
+ * literals and table-filling IIFE) were removed (#2128). `intrinsic-read` is decided by soundness, not
+ * by that census (DEC-SHAVE-INTRINSIC-READ-001).
  */
-export const PURITY_RULES = ["interop-default", "new-set", "object-keys", "exports-chain"] as const;
+export const PURITY_RULES = [
+  "interop-default",
+  "new-set",
+  "object-keys",
+  "exports-chain",
+  "intrinsic-read",
+] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
 /** Whether a purity rule is on (not named in `YAKCC_PURITY_OFF`). */
@@ -601,6 +617,7 @@ function splitStatements(
     cleanObjects: ready.clean,
     literals: ready.literals,
     strings: ready.strings,
+    intrinsicsBound: intrinsicsBoundIn(sf),
     ...(cleanRequire !== undefined ? { cleanRequire } : {}),
   });
   if (cleanRequire !== undefined)
@@ -1269,6 +1286,12 @@ type Names = ReadonlySet<string> & {
   readonly literals?: ReadonlySet<string>;
   /** Module names bound once to a string the shave computed, with its value. */
   readonly strings?: ReadonlyMap<string, string>;
+  /**
+   * The intrinsics' names (`INTRINSIC_DATA_PROPERTIES`) the module binds or assigns anywhere, in any
+   * scope (DEC-SHAVE-INTRINSIC-READ-001): a read off one of them is not a read of the intrinsic.
+   * Undefined: not known, and no read off an intrinsic is taken as one.
+   */
+  readonly intrinsicsBound?: ReadonlySet<string>;
 };
 
 /**
@@ -1314,6 +1337,135 @@ function stringValue(e: Node, names: Names): string | undefined {
 /** A global the module does not shadow. */
 const isGlobal = (e: Node, name: string, names: Names): boolean =>
   Node.isIdentifier(e) && e.getText() === name && !names.has(name);
+
+/**
+ * The language's own data properties a read may take as running nothing (DEC-SHAVE-INTRINSIC-READ-001,
+ * the steward, #1667 12-25 20:40): for each intrinsic, its own properties (`Object.keys`) and its
+ * prototype's (`Object.prototype.hasOwnProperty`), each a data property by the specification. No
+ * accessor is listed: nothing of `RegExp`'s statics, no `size`, `byteLength`, `buffer`, `flags` or
+ * `source`, not `Object.prototype.__proto__`, not `Function.prototype.caller` or `arguments`.
+ * `intrinsic-read.test.ts` checks every entry is a data property in the realm the shave runs in.
+ */
+export const INTRINSIC_DATA_PROPERTIES: Readonly<
+  Record<string, { readonly own: readonly string[]; readonly prototype: readonly string[] }>
+> = Object.fromEntries(
+  (
+    [
+      [
+        "Object",
+        "assign create defineProperties defineProperty entries freeze fromEntries getOwnPropertyDescriptor getOwnPropertyDescriptors getOwnPropertyNames getOwnPropertySymbols getPrototypeOf hasOwn is isExtensible isFrozen isSealed keys preventExtensions seal setPrototypeOf values",
+        "hasOwnProperty isPrototypeOf propertyIsEnumerable toLocaleString toString valueOf",
+      ],
+      [
+        "Array",
+        "from isArray of",
+        "at concat copyWithin entries every fill filter find findIndex findLast findLastIndex flat flatMap forEach includes indexOf join keys lastIndexOf map pop push reduce reduceRight reverse shift slice some sort splice toString unshift values",
+      ],
+      [
+        "String",
+        "fromCharCode fromCodePoint raw",
+        "at charAt charCodeAt codePointAt concat endsWith includes indexOf lastIndexOf match normalize padEnd padStart repeat replace search slice split startsWith substring toLowerCase toString toUpperCase trim trimEnd trimStart valueOf",
+      ],
+      [
+        "Number",
+        "EPSILON MAX_SAFE_INTEGER MAX_VALUE MIN_SAFE_INTEGER MIN_VALUE NaN NEGATIVE_INFINITY POSITIVE_INFINITY isFinite isInteger isNaN isSafeInteger parseFloat parseInt",
+        "toExponential toFixed toPrecision toString valueOf",
+      ],
+      ["Function", "", "apply bind call toString"],
+      [
+        "Math",
+        "E LN10 LN2 LOG10E LOG2E PI SQRT1_2 SQRT2 abs acos acosh asin asinh atan atan2 atanh cbrt ceil clz32 cos cosh exp expm1 floor fround hypot imul log log10 log1p log2 max min pow random round sign sin sinh sqrt tan tanh trunc",
+        "",
+      ],
+      ["JSON", "parse stringify", ""],
+      [
+        "Reflect",
+        "apply construct defineProperty deleteProperty get getOwnPropertyDescriptor getPrototypeOf has isExtensible ownKeys preventExtensions set setPrototypeOf",
+        "",
+      ],
+    ] as const
+  ).map(([intrinsic, own, prototype]) => [
+    intrinsic,
+    {
+      own: own.split(" ").filter((n) => n !== ""),
+      prototype: prototype.split(" ").filter((n) => n !== ""),
+    },
+  ]),
+);
+
+/**
+ * `intrinsic-read` (DEC-SHAVE-INTRINSIC-READ-001): `I.name` or `I.prototype.name`, written with dots
+ * (no computed key, no `?.`), where `name` is one of `INTRINSIC_DATA_PROPERTIES[I]` and the module
+ * binds or assigns `I` nowhere. Reading a data property of an unmodified realm's intrinsic runs no
+ * code. Any other chain, key or name stays an effect.
+ */
+function intrinsicRead(e: Node, names: Names): boolean {
+  if (!ruleOn("intrinsic-read") || names.intrinsicsBound === undefined) return false;
+  if (!Node.isPropertyAccessExpression(e) || e.hasQuestionDotToken()) return false;
+  const name = e.getName();
+  let obj = e.getExpression();
+  let onPrototype = false;
+  if (Node.isPropertyAccessExpression(obj)) {
+    if (obj.hasQuestionDotToken() || obj.getName() !== "prototype") return false;
+    onPrototype = true;
+    obj = obj.getExpression();
+  }
+  if (!Node.isIdentifier(obj)) return false;
+  const intrinsic = obj.getText();
+  const props = Object.hasOwn(INTRINSIC_DATA_PROPERTIES, intrinsic)
+    ? INTRINSIC_DATA_PROPERTIES[intrinsic]
+    : undefined;
+  if (props === undefined || names.has(intrinsic) || names.intrinsicsBound.has(intrinsic))
+    return false;
+  return (onPrototype ? props.prototype : props.own).includes(name);
+}
+
+/**
+ * The intrinsics' names a file binds or assigns anywhere (DEC-SHAVE-INTRINSIC-READ-001): as a
+ * declaration's or parameter's name in any scope, an import, a destructured name, or the target of
+ * an assignment or update. Conservative: a name bound in an inner scope counts too.
+ */
+export function intrinsicsBoundIn(sf: Node): Set<string> {
+  const out = new Set<string>();
+  for (const id of sf.getDescendantsOfKind(SyntaxKind.Identifier)) {
+    const text = id.getText();
+    if (!Object.hasOwn(INTRINSIC_DATA_PROPERTIES, text)) continue;
+    const parent = id.getParent();
+    if (parent === undefined) continue;
+    // A property's name or a member read's name is not the binding.
+    if (
+      (Node.isPropertyAccessExpression(parent) && parent.getNameNode() === id) ||
+      (Node.isPropertyAssignment(parent) && parent.getNameNode() === id) ||
+      Node.isMethodDeclaration(parent) ||
+      Node.isPropertyDeclaration(parent) ||
+      Node.isGetAccessorDeclaration(parent) ||
+      Node.isSetAccessorDeclaration(parent) ||
+      Node.isPropertySignature(parent) ||
+      Node.isMethodSignature(parent)
+    )
+      continue;
+    const named = (parent as Node & { getNameNode?(): Node | undefined }).getNameNode?.();
+    const bound =
+      named === id ||
+      Node.isShorthandPropertyAssignment(parent) ||
+      Node.isImportSpecifier(parent) ||
+      Node.isImportClause(parent) ||
+      Node.isNamespaceImport(parent) ||
+      (Node.isBinaryExpression(parent) &&
+        parent.getLeft() === id &&
+        parent.getOperatorToken().getKind() >= SyntaxKind.FirstAssignment &&
+        parent.getOperatorToken().getKind() <= SyntaxKind.LastAssignment) ||
+      ((Node.isPrefixUnaryExpression(parent) || Node.isPostfixUnaryExpression(parent)) &&
+        [SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken].includes(
+          parent.getOperatorToken(),
+        )) ||
+      // `[Object] = …`, `({ x: Object } = …)`: an assignment pattern's target.
+      Node.isArrayLiteralExpression(parent) ||
+      (Node.isPropertyAssignment(parent) && parent.getInitializer() === id);
+    if (bound) out.add(text);
+  }
+  return out;
+}
 
 /**
  * A built-in on literals or the module's own constants (#2128), which runs no code of the program's
@@ -1378,6 +1530,7 @@ function pureExpression(e: Node, moduleNames: Names): boolean {
   // A data property of a module's exports that can have no accessor, or of a literal the module
   // made (#2128): reading it runs nothing.
   if (Node.isPropertyAccessExpression(e) || Node.isElementAccessExpression(e)) {
+    if (intrinsicRead(e, moduleNames)) return true;
     const obj = e.getExpression();
     if (!Node.isIdentifier(obj)) return false;
     const key = Node.isElementAccessExpression(e) ? e.getArgumentExpression() : undefined;
@@ -1587,6 +1740,12 @@ export interface ModuleImport extends ModuleBindingRef {
 export function esmBindings(
   m: ModuleSource,
   idOf: (specifier: string) => string | undefined,
+  /**
+   * Which imports of a TypeScript module run (import-elision.ts, #2348): a declaration that does not
+   * run is neither imported nor requested, and a name it binds that no value reads is not imported.
+   * Read from the module's file when not given; a JavaScript module's imports are as written.
+   */
+  elision: ImportElision | undefined = importElision(m.path, m.source),
 ): {
   imports: ModuleImport[];
   exports: Record<string, string | ModuleBindingRef>;
@@ -1597,8 +1756,16 @@ export function esmBindings(
    * module the package resolves or a Node built-in: the order is then not known whole.
    */
   requests: string[] | undefined;
+  /**
+   * The imports a TypeScript module's compiler drops (#2348): each module and the names, how it was
+   * decided (`assumed`: the compiler's default, with no tsconfig setting or compiled file to say).
+   * Undefined when nothing written as a value import is dropped.
+   */
+  elided: { basis: ElisionBasis; dropped: { module: string; names: string[] }[] } | undefined;
 } {
   const imports: ModuleImport[] = [];
+  const dropped: { module: string; names: string[] }[] = [];
+  let importIndex = -1;
   const exports: Record<string, string | ModuleBindingRef> = {};
   const exportStar: string[] = [];
   const requests: string[] = [];
@@ -1613,9 +1780,17 @@ export function esmBindings(
   });
   for (const st of sf.getStatements()) {
     if (Node.isImportDeclaration(st)) {
+      importIndex++;
       if (st.isTypeOnly()) continue;
       const spec = st.getModuleSpecifierValue();
       const resolved = idOf(spec);
+      const decided = elision?.declarations[importIndex];
+      if (decided !== undefined && !decided.runs) {
+        const clause = st.getImportClause();
+        const names = clause === undefined ? [] : boundLocals(clause);
+        dropped.push({ module: resolved ?? spec, names });
+        continue;
+      }
       request(spec, resolved);
       // A Node built-in (`import crypto from "crypto"`, `import { randomFillSync } from "crypto"`):
       // named for emit as the host's module, `node:<name>` (#2128). It is the platform's, so it is
@@ -1629,18 +1804,26 @@ export function esmBindings(
       const clause = st.getImportClause();
       // `import "./x.js"`: requested, binding nothing.
       if (clause === undefined) continue;
+      // A name the compiler drops (no value reads it) is not imported (#2348).
+      const unread: string[] = [];
+      const keep = (local: string): boolean => {
+        if (decided === undefined || decided.locals.has(local)) return true;
+        unread.push(local);
+        return false;
+      };
       const d = clause.getDefaultImport();
-      if (d !== undefined) imports.push({ local: d.getText(), module: id, name: "default" });
+      if (d !== undefined && keep(d.getText()))
+        imports.push({ local: d.getText(), module: id, name: "default" });
       const ns = clause.getNamespaceImport();
-      if (ns !== undefined) imports.push({ local: ns.getText(), module: id, name: "*" });
+      if (ns !== undefined && keep(ns.getText()))
+        imports.push({ local: ns.getText(), module: id, name: "*" });
       for (const el of clause.getNamedImports()) {
         if (el.isTypeOnly()) continue;
-        imports.push({
-          local: (el.getAliasNode() ?? el.getNameNode()).getText(),
-          module: id,
-          name: el.getNameNode().getText(),
-        });
+        const local = (el.getAliasNode() ?? el.getNameNode()).getText();
+        if (!keep(local)) continue;
+        imports.push({ local, module: id, name: el.getNameNode().getText() });
       }
+      if (unread.length > 0) dropped.push({ module: id, names: unread });
     } else if (Node.isExportDeclaration(st)) {
       if (st.isTypeOnly()) continue;
       const spec = st.getModuleSpecifierValue();
@@ -1685,7 +1868,27 @@ export function esmBindings(
       }
     }
   }
-  return { imports, exports, exportStar, requests: requestsKnown ? requests : undefined };
+  return {
+    imports,
+    exports,
+    exportStar,
+    requests: requestsKnown ? requests : undefined,
+    elided:
+      elision !== undefined && dropped.length > 0 ? { basis: elision.basis, dropped } : undefined,
+  };
+}
+
+/** The value names an import clause binds (a type-only specifier's left out). */
+function boundLocals(clause: ImportClause): string[] {
+  if (clause.isTypeOnly()) return [];
+  const out: string[] = [];
+  const d = clause.getDefaultImport();
+  if (d !== undefined) out.push(d.getText());
+  const ns = clause.getNamespaceImport();
+  if (ns !== undefined) out.push(ns.getText());
+  for (const el of clause.getNamedImports())
+    if (!el.isTypeOnly()) out.push((el.getAliasNode() ?? el.getNameNode()).getText());
+  return out;
 }
 
 /**
@@ -1975,6 +2178,7 @@ export function moduleImplementations(
       ...(Object.keys(esm.exports).length > 0 ? { exports: esm.exports } : {}),
       ...(esm.exportStar.length > 0 ? { exportStar: esm.exportStar } : {}),
       ...(esm.requests !== undefined && esm.requests.length > 0 ? { requests: esm.requests } : {}),
+      ...(esm.elided !== undefined ? { importElision: esm.elided } : {}),
     });
     // Sloppy-mode source (#2348): each atom that does something whose meaning differs by mode is
     // marked with why, for the emit to refuse.

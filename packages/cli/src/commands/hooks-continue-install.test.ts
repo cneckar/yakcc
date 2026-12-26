@@ -71,7 +71,7 @@ describe("hooksContinueInstall — install", () => {
     await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
     const marker = readMarker(fakeContinueDir);
     expect(marker?.command).toBe(
-      `node .yakcc/hook.mjs hook-intercept || npx -y @yakcc/cli@${pkg.version} hook-intercept`,
+      `node .yakcc/hook.mjs hook-intercept || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-intercept`,
     );
   });
 

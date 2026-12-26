@@ -261,6 +261,11 @@ describe("B18", () => {
       args: ["-y", "file:/p/yakcc-cli.tgz", "mcp"],
     });
     assert.deepEqual(mcp.mcpServers.yakcc.args, ["-y", "@yakcc/cli", "mcp"]);
+    // The form written since #1667 12-24 17:40, with `--prefer-offline`, is replaced the same way.
+    const offline = written.replaceAll("npx -y @yakcc", "npx -y --prefer-offline @yakcc");
+    const control = installedCommands(offline, mcp, "/c/bin/yakcc", undefined);
+    assert.match(control.settings, /"command": "\/c\/bin\/yakcc hook-prompt"/);
+    assert.match(control.settings, /"command": "\/c\/bin\/yakcc hook-end"/);
   });
 
   it("installs hooks as shipped unless B18_HOOKS=shim, and takes a named tarball (#1667)", () => {

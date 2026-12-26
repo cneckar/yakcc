@@ -31,7 +31,7 @@
 //   Visibility is via the summary line, not a confirmation gate. Uses rmSync with
 //   { recursive: true, force: true } per C4 (cross-platform path safety).
 
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -40,6 +40,7 @@ import { removeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
 import { removeMcpJsonEntry } from "../lib/mcp-config.js";
 import { restoreOriginals } from "../lib/originals.js";
+import { forgetProject, otherProjects, yakccCacheDir, yakccHome } from "../lib/yakcc-home.js";
 import { RC_FILENAME, readRc } from "../lib/yakccrc.js";
 import { removeDiscoverySnippet } from "./discovery-snippet.js";
 import { hooksAiderInstall } from "./hooks-aider-install.js";
@@ -343,6 +344,29 @@ export async function uninstall(
 
   if (doPurge) {
     logger.log(`${removedLine} Purged .yakcc/ and ${RC_FILENAME} at ${absTargetDir}.`);
+    // yakcc's places outside the project (the steward, #1667 12-25 15:40): removed with the last
+    // project on this machine that uses them, kept while another still does.
+    forgetProject(targetDir, opts?.overrideHome);
+    const others = otherProjects(targetDir, opts?.overrideHome);
+    const places = [yakccHome(opts?.overrideHome), yakccCacheDir(opts?.overrideHome)];
+    if (others.length === 0) {
+      const removed = places.filter((p) => existsSync(p));
+      for (const p of removed) {
+        try {
+          rmSync(p, { recursive: true, force: true });
+        } catch (err) {
+          logger.error(`warning: cannot remove ${p}: ${String(err)}`);
+        }
+      }
+      if (removed.length > 0)
+        logger.log(
+          `No other project on this machine uses yakcc: removed ${removed.join(" and ")}.`,
+        );
+    } else {
+      logger.log(
+        `Kept ${places.join(" and ")}: ${others.length === 1 ? "another project uses" : `${others.length} other projects use`} them (${others[0]}${others.length > 1 ? ", …" : ""}). \`uninstall --purge\` in the last one removes them.`,
+      );
+    }
   } else {
     logger.log(`${removedLine} Registry preserved at ${join(absTargetDir, YAKCC_DIR)}.`);
   }

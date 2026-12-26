@@ -33,11 +33,10 @@ import {
 import {
   EMIT_TARGETS,
   type EmitTarget,
-  StrictTypeScriptError,
   closureReaches,
   emitClosure,
-  inlineSingleUse,
-  strictTypeScript,
+  readableText,
+  storedFunctions,
 } from "@yakcc/duc";
 import { type RegistryOptions, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
@@ -149,25 +148,23 @@ export async function emit(
       ...(nativeTarget !== undefined ? { nativeTarget } : {}),
       ...(emitMode === "obj" ? { emit: "obj" as const } : {}),
     });
-    // TypeScript is written with each single-use value where it is used (inlineSingleUse, #2348),
-    // and with `--strict` checked before anything is written: a refusal leaves no file behind. Where
-    // the checker cannot type an inlined expression it could type as a named value, the named text
-    // is the one written.
-    const readable = (text: string, path: string): string => {
-      const inlined = inlineSingleUse(text);
-      if (!strict) return inlined;
-      try {
-        return strictTypeScript(inlined, path);
-      } catch (e) {
-        if (!(e instanceof StrictTypeScriptError)) throw e;
-        return strictTypeScript(text, path);
-      }
-    };
+    // TypeScript is written as a user receives it (readableText, #2348): the same function writes
+    // what `yakcc_get_module` puts in a file, so a fetch writes the bytes emit writes. With `--strict`
+    // it is checked before anything is written, and the text must lift back to the stored graphs:
+    // a refusal leaves no file behind.
     const checked =
       target === "ts"
         ? files.map((f) =>
             f.path.endsWith(".ts") && typeof f.contents === "string"
-              ? { ...f, contents: readable(f.contents, f.path) }
+              ? {
+                  ...f,
+                  contents: readableText(
+                    f.contents,
+                    f.path,
+                    storedFunctions(f.from ?? closure),
+                    strict,
+                  ),
+                }
               : f,
           )
         : files;

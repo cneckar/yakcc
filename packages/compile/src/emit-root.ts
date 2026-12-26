@@ -18,7 +18,9 @@ import {
   type GraphClosure,
   type ModulePart,
   type ModuleRead,
+  type Signature,
   type StaticDef,
+  contractSignature,
   declaredNamesOf,
   isEmitterValueName,
   isLeafFunction,
@@ -189,6 +191,16 @@ function memberKeysOfValue(
         return undefined;
       continue;
     }
+    // A loop that reads it from outside (rfc6902's `subtract` reads `util_1.hasOwnProperty` in a
+    // `for…in`): its body reads it under the loop's invariant of that position, as its uses there
+    // read it. Passed in as the iterable or a carry's start, it is used otherwise.
+    if (node.loop !== undefined) {
+      const offset = node.loop.carry.length + (node.loop.iterate !== undefined ? 1 : 0);
+      const inner = at >= offset ? node.loop.invariant[at - offset] : undefined;
+      if (inner === undefined || !add(memberKeysOfValue(uses, inner, methods, writes)))
+        return undefined;
+      continue;
+    }
     const w = writes && node.kind === "op" && at === 0 ? MEMBER_WRITE.exec(node.label ?? "") : null;
     if (w !== null) {
       // The write's result is the object again (`exports.a = exports.b = void 0`).
@@ -218,7 +230,7 @@ function memberKeysOfValue(
  * The keys a graph reads of the free name `symbol` (a module's binding of a `require`), its
  * closures' included; undefined when any read of it is not by a constant key.
  */
-function memberKeysOfName(
+export function memberKeysOfName(
   g: DucGraph,
   symbol: string,
   /** An ES import's local, which may be linked: any name but the platform's. */
@@ -368,6 +380,187 @@ export function sliceExportObject(g: DucGraph, read: ReadonlySet<string>): DucGr
   const target = madeBy(w.inputs[0] as Node["outputs"][number]);
   if (target?.kind !== "diamond-source" || target.diamond?.symbol !== "module") return undefined;
   return sliceObjectValue(g, w.inputs[1] as Node["outputs"][number], read, false);
+}
+
+/**
+ * A statement that writes its module's exports by constant keys and does nothing else
+ * (`exports.byteToHex = exports.URL = … = void 0;`, TypeScript's CommonJS preamble), with only the
+ * writes of keys `read` (#2348, item 2 of the 17:29 read: a binding nothing reads is not written).
+ * A write left out takes nothing with it that has an effect: its value is a literal, a name, a
+ * function expression or `void` of a literal, or a value a kept write also writes. What it ordered
+ * after it is ordered after what it was ordered after. Undefined when the statement is not of that
+ * form or nothing is left out.
+ */
+export function sliceExportWrites(g: DucGraph, read: ReadonlySet<string>): DucGraph | undefined {
+  if (g.branches !== undefined && g.branches.length > 0) return undefined;
+  type V = Node["outputs"][number];
+  const madeBy = (v: V) => g.nodes.find((n) => n.outputs.includes(v));
+  const exports = g.nodes.filter(
+    (n) =>
+      n.kind === "diamond-source" &&
+      n.diamond?.symbol === "exports" &&
+      n.diamond.spec === undefined,
+  );
+  if (exports.length !== 1) return undefined;
+  const ex = (exports[0] as Node).outputs[0] as V;
+  const users = g.nodes.filter((n) => n.inputs.includes(ex));
+  const keyOf = (n: Node): string | undefined =>
+    n.kind === "op" &&
+    n.region === undefined &&
+    n.outputs.length === 1 &&
+    n.inputs[0] === ex &&
+    n.inputs.indexOf(ex, 1) < 0 &&
+    n.inputs.length === (n.order === 1 ? 3 : 2)
+      ? /^\.([A-Za-z_$][\w$]*)=$/.exec(n.label ?? "")?.[1]
+      : undefined;
+  if (users.some((n) => keyOf(n) === undefined)) return undefined;
+  const observed = new Set<string>(g.obs);
+  const usesOf = (v: V, nodes: readonly Node[]) =>
+    nodes.flatMap((n) => n.inputs.flatMap((x, i) => (x === v ? [[n, i] as const] : [])));
+  const inert = (v: V): boolean => {
+    const m = madeBy(v);
+    if (m === undefined || m.region !== undefined) return false;
+    if (m.kind === "literal-source" || m.kind === "diamond-source") return m.inputs.length === 0;
+    if (m.kind === "op" && m.label === "closure") return m.inputs.length === 0;
+    return (
+      m.kind === "op" &&
+      m.label === "js.void" &&
+      m.inputs.length === 1 &&
+      madeBy(m.inputs[0] as V)?.kind === "literal-source"
+    );
+  };
+  // A value an expression of the statement makes (`exports.lineDiff = new LineDiff()`): written as
+  // its own statement where the write goes, it runs as it did.
+  const ownStatement = (v: V): boolean => {
+    const m = madeBy(v);
+    return (
+      m?.kind === "op" && m.region === undefined && m.closure === undefined && m.label !== "closure"
+    );
+  };
+  const kept = users.filter((n) => read.has(keyOf(n) as string));
+  let nodes: Node[] = [...g.nodes];
+  let dropped = 0;
+  for (const w of users) {
+    if (read.has(keyOf(w) as string)) continue;
+    const out = w.outputs[0] as V;
+    const value = w.inputs[1] as V;
+    const now = nodes.find((n) => n.id === w.id) as Node;
+    // Its output only the heap token of what follows it.
+    const tokens = usesOf(out, nodes);
+    if (
+      observed.has(out) ||
+      !tokens.every(([n, at]) => n.order === 1 && at === n.inputs.length - 1) ||
+      !(inert(value) || kept.some((k) => k.inputs[1] === value) || ownStatement(value))
+    )
+      continue;
+    dropped++;
+    const before = now.order === 1 ? now.inputs[now.inputs.length - 1] : undefined;
+    nodes = nodes
+      .filter((n) => n.id !== w.id)
+      .map((n) => {
+        if (!tokens.some(([t]) => t === n)) return n;
+        if (before !== undefined)
+          return { ...n, inputs: [...n.inputs.slice(0, -1), before] } as Node;
+        const { order: _order, ...rest } = n;
+        return { ...rest, inputs: n.inputs.slice(0, -1) } as Node;
+      });
+  }
+  if (dropped === 0) return undefined;
+  // What only the writes left out used: `void 0` and its literal, the `exports` source.
+  for (;;) {
+    const used = new Set<string>([
+      ...g.obs,
+      ...nodes.flatMap((n) => n.inputs as readonly string[]),
+    ]);
+    const dead = nodes.filter(
+      (n) =>
+        n.region === undefined &&
+        n.outputs.length > 0 &&
+        n.outputs.every((o) => !used.has(o)) &&
+        (n.kind === "literal-source" ||
+          n.kind === "diamond-source" ||
+          (n.kind === "op" && (n.label === "js.void" || n.label === "closure"))),
+    );
+    if (dead.length === 0) break;
+    nodes = nodes.filter((n) => !dead.includes(n));
+  }
+  const values = new Set<string>(nodes.flatMap((n) => n.outputs as readonly string[]));
+  return { ...g, nodes, values: g.values.filter((v) => values.has(v)) };
+}
+
+/**
+ * Whether a statement does nothing but write its module's own exports by constant keys, with values
+ * made of literals, object and array literals, regular expressions of literals and functions
+ * (#2348): `exports.BITS = 128;`, `exports.RE = /…/i;`, `Object.defineProperty(exports,
+ * "__esModule", { value: true });`. Running such a module does nothing a module that does not read
+ * its exports can see.
+ */
+export function writesOnlyOwnExports(g: DucGraph): boolean {
+  if (g.branches !== undefined && g.branches.length > 0) return false;
+  type V = Node["outputs"][number];
+  const madeBy = new Map<string, Node>(
+    g.nodes.flatMap((n) => n.outputs.map((o) => [o as string, n] as const)),
+  );
+  const source = (v: V | undefined, symbol: string): boolean => {
+    const n = v === undefined ? undefined : madeBy.get(v);
+    return (
+      n?.kind === "diamond-source" && n.diamond?.symbol === symbol && n.diamond.spec === undefined
+    );
+  };
+  const literal = (v: V | undefined): string | undefined => {
+    const n = v === undefined ? undefined : madeBy.get(v);
+    return n?.kind === "literal-source" ? n.label : undefined;
+  };
+  const exportsAt = new Set(
+    g.nodes.flatMap((n) => (source(n.outputs[0], "exports") ? [n.outputs[0] as string] : [])),
+  );
+  return g.nodes.every((n) => {
+    if (n.region !== undefined) return false;
+    if (n.kind === "literal-source") return true;
+    if (n.kind === "diamond-source")
+      return (
+        n.diamond?.spec === undefined &&
+        ["exports", "Object", "RegExp"].includes(n.diamond?.symbol ?? "")
+      );
+    if (n.kind !== "op") return false;
+    const label = n.label ?? "";
+    const [first, second, third] = n.inputs;
+    if (label.startsWith("declares:")) return n.inputs.length === 0;
+    if (label === "closure") return n.inputs.length === 0;
+    if (label === "js.void") return literal(first) !== undefined;
+    if (label === "ArrayLiteral" || label.startsWith("object:")) return n.order === undefined;
+    // A write of a constant key to the exports, in the heap order.
+    if (/^\.[A-Za-z_$][\w$]*=$/.test(label)) return exportsAt.has(first as string);
+    // `Object.defineProperty`, read to be called just below.
+    if (label === ".defineProperty") return source(first, "Object");
+    if (label === "CallExpression") {
+      const callee = madeBy.get(first as string);
+      const key = literal(third);
+      return (
+        callee?.label === ".defineProperty" &&
+        exportsAt.has(second as string) &&
+        key !== undefined &&
+        key.startsWith('"') &&
+        madeBy.get(n.inputs[3] as string)?.label?.startsWith("object:") === true
+      );
+    }
+    // A regular expression of literals that compiles.
+    if (label === "NewExpression" && source(first, "RegExp")) {
+      const args = n.inputs.slice(1, n.order === 1 ? -1 : undefined).map((v) => literal(v));
+      if (args.length === 0 || args.length > 2 || args.some((a) => !a?.startsWith('"')))
+        return false;
+      try {
+        new RegExp(
+          JSON.parse(args[0] as string),
+          args[1] === undefined ? undefined : JSON.parse(args[1]),
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  });
 }
 
 /**
@@ -799,12 +992,32 @@ export function contractNamesOf(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/**
+ * A contract's types as the shave chose an implementation's operations by them (`byMeaning`): what
+ * an emit's text is lifted back with to compare with the stored graph (#2348). None where the
+ * contract is missing or its types do not parse.
+ */
+export function contractMeaningOf(bytes: Uint8Array | null): Signature | undefined {
+  if (bytes === null) return undefined;
+  try {
+    return contractSignature(
+      JSON.parse(new TextDecoder().decode(bytes)) as Parameters<typeof contractSignature>[0],
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
   if (bytes === null) return undefined;
   try {
     const spec = JSON.parse(new TextDecoder().decode(bytes)) as {
       inputs?: { name?: string; type?: string; optional?: boolean }[];
       outputs?: { type?: string }[];
+      overloads?: {
+        inputs?: { type?: string; optional?: boolean; rest?: boolean }[];
+        output?: string;
+      }[];
     };
     const inputs = (spec.inputs ?? []).map((i) => i.type ?? "unknown");
     // The parameters the contract has optional, which the emitter writes `x?: T` (#1667).
@@ -812,9 +1025,20 @@ function signatureOf(bytes: Uint8Array | null): EmitSignature | undefined {
     // The parameters' names, which the TypeScript emitter writes them by (#2348).
     const names = (spec.inputs ?? []).map((i) => i.name);
     const output = spec.outputs?.[0]?.type;
+    // The declared overloads, written above the implementation (#2348): each typed throughout.
+    const overloads = (spec.overloads ?? []).map((o) => ({
+      inputs: (o.inputs ?? []).map((i) => i.type ?? ""),
+      optional: (o.inputs ?? []).map((i) => i.optional === true),
+      rest: (o.inputs ?? []).map((i) => i.rest === true),
+      output: o.output ?? "",
+    }));
+    const typedOverloads =
+      overloads.length > 1 &&
+      overloads.every((o) => o.output !== "" && o.inputs.every((t) => t !== ""));
     return {
       inputs,
       ...(output !== undefined ? { output } : {}),
+      ...(typedOverloads ? { overloads } : {}),
       ...(names.some((n) => n !== undefined) ? { names } : {}),
       ...(optional.some((o) => o) ? { optional } : {}),
     };
@@ -1411,7 +1635,8 @@ export async function collectClosure(
               n.kind === "literal-source" ||
               (n.kind === "op" && n.inputs.length === 0 && n.label?.startsWith("declares:")),
           ) === true;
-        if (!onlyLiterals) return true;
+        // A write to its own exports alone (#2348): seen only by a reader of them, who keeps it.
+        if (!onlyLiterals && !(impl !== undefined && writesOnlyOwnExports(impl.graph))) return true;
       }
     }
     return false;
@@ -2067,7 +2292,8 @@ export async function collectClosure(
       ? undefined
       : alias
         ? sliceDeclaredObject(impl.graph, state.exportKeys)
-        : sliceExportObject(impl.graph, state.exportKeys);
+        : (sliceExportObject(impl.graph, state.exportKeys) ??
+          sliceExportWrites(impl.graph, new Set([...state.exportKeys, ...state.ownKeys])));
     if (sliced !== undefined) {
       state.sliced.add(i);
       impl = { row: impl.row, graph: sliced };
@@ -2127,6 +2353,8 @@ export async function collectClosure(
     const readsModule = diamondsOf(impl.graph).some(
       (d) => d.spec === undefined && d.symbol === "module",
     );
+    const wasRead = state.exportsRead;
+    const ownWere = state.ownKeys.size;
     if (
       readsExports &&
       !(st.effect === "none" && st.writes.includes("module.exports")) &&
@@ -2137,6 +2365,13 @@ export async function collectClosure(
     // What it reads of the module's own exports by key (`module.exports = exports.default`): the
     // statements that write those keys are kept, as for a reader of the exports (#2128).
     if (ownKeys !== undefined) for (const k of ownKeys) state.ownKeys.add(k);
+    // A statement kept sliced to fewer keys is kept again, for what is read now.
+    if ((state.exportsRead && !wasRead) || state.ownKeys.size > ownWere)
+      for (const j of [...state.sliced])
+        if (j !== i) {
+          state.kept.delete(j);
+          await keepStatement(id, j, from);
+        }
     await keepWrites(id, from);
   };
   /** The modules each graph root's definitions are in, by the root catalog (`<pkg>/<file>`). */
@@ -2422,12 +2657,14 @@ export async function collectClosure(
     const binding = bindingOf.get(keyOf(row));
     const reads = readsOf.get(keyOf(row));
     const globals = globalsOf.get(keyOf(row));
+    const meaning = contractMeaningOf(contract);
     return {
       name: n,
       graph,
       specHash: row.specHash,
       graphRoot: row.graphRoot,
       ...(exports.includes(n) ? signatureFor(contract) : {}),
+      ...(meaning !== undefined ? { meaning } : {}),
       ...(mod !== undefined ? { module: mod } : {}),
       ...(binding !== undefined ? { binding } : {}),
       ...(reads !== undefined ? { reads } : {}),
@@ -2624,12 +2861,15 @@ export async function collectClosure(
     for (const [i, impl] of [...state.kept].sort(([a], [b]) => a - b)) {
       const st = mod.statements[i] as SplitModule["statements"][number];
       // Its contract's names, for the emitter to write (DEC-CONTRACT-SOURCE-NAMES-001).
-      const names = contractNamesOf(await registry.getDucContract(impl.row.specHash));
+      const contract = await registry.getDucContract(impl.row.specHash);
+      const names = contractNamesOf(contract);
+      const meaning = contractMeaningOf(contract);
       parts.push({
         kind: st.kind,
         declares: st.declares,
         graph: impl.graph,
         ...(names !== undefined ? { names } : {}),
+        ...(meaning !== undefined ? { meaning } : {}),
       });
     }
     const declared = parts.flatMap((p) => p.declares);
