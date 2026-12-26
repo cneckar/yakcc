@@ -398,7 +398,13 @@ SQLite.
   r$; try { …; r$ = [1, x]; } catch { r$ = [1, y]; }`), which lifts to a cell, not to the try
   primitive's call; `yakcc emit` writes it back with the returns it was lifted from (`try { return
   x; } catch { return y; }`, `tryReturns`) where the function then lifts to its stored graph and did
-  not before (#2348). **The written file is checked against the stored graph** (#2348, the steward
+  not before (#2348). On the emitter's own text, before the readable passes (a fetch's third rung
+  writes it), each value a try statement's dispatch reads is named on a line of its own: there a
+  `const` read once, in a later statement of its own list with only `let x = undefined;` between and
+  evaluated once by it (not in a loop, an arm or a short-circuited operand), is written where it is
+  read, in a function that holds a try statement, and a join an `if` returns is written as its
+  returns (the early return above), before the try is written back; taken only where the try is
+  then written and the function lifts back. **The written file is checked against the stored graph** (#2348, the steward
   12-25 06:45 and 07:40): `yakcc emit --target ts` lifts each function of the closure from the
   bytes it is about to write, with the names it wrote, and compares the result with the function's
   stored graph (`liftBack`): the function is lifted alone, a module binding a function of the file

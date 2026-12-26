@@ -11,7 +11,7 @@ import {
   undoDrift,
 } from "./emit-ts-inline.js";
 import { strictTypeScript } from "./emit-ts-strict.js";
-import { tryReturnsWritten } from "./emit-ts-try.js";
+import { tryReturnsWritten, tryValuesInlined } from "./emit-ts-try.js";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 
@@ -129,6 +129,58 @@ describe("a try statement written with the returns it was lifted from (#2348)", 
     const text =
       "function g(f) {\n  let r$;\n  try {\n    r$ = [2];\n  } catch {\n    r$ = [1, 0];\n  }\n  return r$;\n}";
     expect(tryReturnsWritten(text)).toBe(text);
+  });
+
+  it("is taken on the emitter's own text, each value on its own line (lane:c's fetch ladder, rung 3)", () => {
+    const s = stored("decode", source);
+    const raw = emitted(s);
+    expect(() => liftBack(raw, [s])).toThrow(LiftBackError);
+    const fixed = tryReturns(raw, [s]);
+    expect(fixed).toContain("return $v1($v0);");
+    expect(() => liftBack(fixed, [s])).not.toThrow();
+  });
+
+  it("is taken on the emitter's own text where the try follows an early return (email-validator's toAsciiDomain)", () => {
+    const s = stored(
+      "toAsciiDomain",
+      [
+        "function toAsciiDomain(domain) {",
+        '  const trimmed = domain.trim().toLowerCase().replace(/\\.$/, "");',
+        "  if (!trimmed || /[\\s/?#@:]/.test(trimmed)) return null;",
+        "  try {",
+        "    return new URL(`http://${trimmed}`).hostname || null;",
+        "  } catch {",
+        "    return null;",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    const raw = emitted(s);
+    expect(() => liftBack(raw, [s])).toThrow(LiftBackError);
+    expect(() => liftBack(tryReturns(raw, [s]), [s])).not.toThrow();
+  });
+
+  it("moves no value into a loop or an arm to write it", () => {
+    const text = [
+      "function g($v0, $v1) {",
+      "  const $v2 = $v1($v0);",
+      "  while ($v0.length > 0) {",
+      "    $v0.pop($v2);",
+      "  }",
+      "  const $v3 = $v1($v0);",
+      "  if ($v0.length > 0) {",
+      "    $v0.push($v3);",
+      "  }",
+      "  let r$;",
+      "  try {",
+      "    r$ = [1, $v0];",
+      "  } catch {",
+      "    r$ = [1, null];",
+      "  }",
+      "  return r$;",
+      "}",
+    ].join("\n");
+    expect(tryValuesInlined(text)).toBe(text);
   });
 });
 
