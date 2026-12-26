@@ -1733,6 +1733,25 @@ The stack does not bring the names bar close: the `$` locals, classified by caus
 the inliner stops short of (2,061), the functions `undoDrift` puts back whole (564), and a source
 `const`'s lost name (218). The emitter items follow in that order (the steward, 03:45).
 
+**A copy leaves the value its own name (12-26).** The lift named a value by the last variable it
+was copied into, so md5's round (`c = b`) wrote the carry the source calls `b` as `c`, and
+`let a = a0` wrote the parameter `a0` as `a` (the steward, 12-25 03:45). A value whose origin
+already names it (a parameter, a capture, a loop's carry or element, a join) now keeps that name.
+No graph identity moved. 14 locks move, re-recorded: md5's, sha1's, defineCookie's and
+editDistance's contracts (their names); toRegex's graph root, which moves with the contract of
+`compile`, the function it calls (its graph identity is unchanged); and 9 roots by emitted bytes
+(8 of email-validator's and diff's `applyPatches`).
+
+| Bar | Main (fetched) | A copy keeps the name | Bar |
+|---|---:|---:|---:|
+| `$` locals | 7,645 of 11,484 | 7,625 of 11,473 | 10% per file |
+| Code lines (emitted) | 31,510 | 31,497 | median 1.5 |
+
+md5 goes from 26 `$` locals to 15. **One miss:** toRegex goes from 355 to 356. Its
+`const atStart = start;` now leaves the value named `start`, which another binding holds where it
+is written, so the emitter writes `$n4_v439` where it wrote `atStart`. The copy's own name, as a
+fallback when the origin's is taken, is the emitter's to choose, and is left for the joins item.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

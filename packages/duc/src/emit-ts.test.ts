@@ -12,6 +12,7 @@ import { strictTypeScript } from "./emit-ts-strict.js";
 import { EmitError, emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 import { sourceNamesOf } from "./source-names.js";
+import type { DucNode } from "./types.js";
 import type { DucGraph } from "./types.js";
 
 /** Runs emitted code: it is untyped, so it is valid JavaScript once the export is dropped. */
@@ -835,6 +836,44 @@ describe("a variable the source reassigns names each value it takes (#2348 12-24
     const kept = sourceNamesOf(liftAtom("function h(a) { let b = 0; b = a; return b + 1; }"));
     expect(Object.values(kept)).toContain("a");
     expect(Object.values(kept).filter((n) => n === "b")).toHaveLength(0);
+  });
+
+  it("a copy of a variable leaves the value its own name (md5's round; #2348 12-25 03:45)", () => {
+    // `a = d; d = c; c = b; b = …`: each carry keeps the name the source gives it, and `let a = a0`
+    // leaves the parameter `a0`. Only a value the assignment's own expression makes takes the name
+    // of the variable it is assigned to.
+    const src =
+      "function round(a0, b0, c0, d0, xs) { let a = a0; let b = b0; let c = c0; let d = d0; for (let i = 0; i < xs.length; i++) { const t = (a + xs[i]) | 0; a = d; d = c; c = b; b = (c + ((t << 7) | (t >>> 25))) | 0; } return [a, b, c, d]; }";
+    const g = liftAtom(src);
+    const named = new Map(Object.entries(sourceNamesOf(g)));
+    const nameOfValue = (pick: (n: DucNode) => boolean): string | undefined => {
+      const n = g.nodes.find(pick);
+      return n === undefined ? undefined : named.get(`$${n.outputs[0]}`);
+    };
+    // The parameters keep their names.
+    for (const p of ["a0", "b0", "c0", "d0"])
+      expect(nameOfValue((n) => n.kind === "param-source" && n.origin?.text === p)).toBe(p);
+    // Each carry is named after the variable it carries, never after the one it is copied into.
+    const loop = g.nodes.find((n) => n.loop !== undefined);
+    expect(loop).toBeDefined();
+    const carries = (loop?.loop?.carry ?? []).map((v) => {
+      const p = g.nodes.find((n) => n.outputs.includes(v));
+      return { text: p?.origin?.text, name: named.get(`$${v}`) };
+    });
+    for (const c of carries.filter((c) => ["a", "b", "c", "d"].includes(c.text ?? "")))
+      expect(c.name).toBe(c.text);
+    // A destructured element is named by its pattern, not by the iterator protocol's own names.
+    const parts = Object.values(
+      sourceNamesOf(liftAtom("function f(p) { const [a, b] = p; return a + b; }")),
+    );
+    expect(parts).toContain("a");
+    expect(parts).toContain("b");
+    // It still lifts back to the same graph.
+    const code = emitTypeScript(g, {
+      inputs: ["any", "any", "any", "any", "any"],
+      values: sourceNamesOf(g),
+    });
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
   });
 });
 
