@@ -1101,6 +1101,10 @@ them byte for byte for `rfc6902`'s `escapeToken` and `bytes`' `format`. The nigh
 nightly. A root `emit` refuses, a fetch refuses with the same reason. The seed carries each pinned root's readable text
 (`readable-texts.mjs`, recorded by `build-seed.mjs` from the finished seed), so a first fetch of a
 pinned root is a read; a fetch serves it only under the key it computes (DEC-BOOTSTRAP-SEED-ASSET-001).
+The texts are made in up to four worker threads (`YAKCC_READABLE_WORKERS`) and written in the
+roots' order. Over the 200 roots at the pin, the readable passes are 1,262 s of 1,279 s made one at a
+time, and `@magikmaker/email-validator`'s 13 roots are 783 s of it. Four workers made the same 200
+rows in 547 s against 1,380 s for one (lane:c, #1667 12-26).
 
 **What the history below measured (the steward, #2348 12-25 23:40): *emit only*.** Every run from
 here to the end of this section measured the text `yakcc emit` writes, not what a fetch wrote: until
