@@ -612,7 +612,9 @@ export function inlineSingleUse(code: string, options: { readonly joins?: boolea
     ),
   );
   const joins = (text: string): string =>
-    options.joins === false ? text : resultReturns(project, updatesOnName(project, text));
+    options.joins === false
+      ? text
+      : elseAfterExit(project, resultReturns(project, updatesOnName(project, text)));
   return rounds(
     joins(
       rounds(
@@ -752,6 +754,80 @@ function resultReturns(project: Project, code: string): string {
           },
         ]);
       }
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/** Whether control never goes on past a statement: it returns or throws on every path. */
+function leaves(st: Node | undefined): boolean {
+  if (st === undefined) return false;
+  if (Node.isReturnStatement(st) || Node.isThrowStatement(st)) return true;
+  if (Node.isBlock(st)) return leaves(lastRun(st));
+  if (Node.isIfStatement(st)) return leaves(st.getThenStatement()) && leaves(st.getElseStatement());
+  return false;
+}
+
+/**
+ * An `else` after an arm that leaves (#2348, item 1): `if (c) { …; return a; } else { S }` is
+ * `if (c) { …; return a; } S`, as a source writes a run of early returns (lukeed/ms's `format`:
+ * `if (abs < SEC) return …; if (abs < MIN) return …;`), which the joins written as returns
+ * (resultReturns) otherwise leave nested `else { if … }`. Where the `if` is a statement of a block,
+ * the else declares no function or class of its own, and nothing else in that block is named as a
+ * declaration of the else is. Kept where the lift keeps the graph (keptByLift).
+ */
+function elseAfterExit(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    let last = -1;
+    for (const n of file.getDescendantsOfKind(ts.SyntaxKind.IfStatement)) {
+      const other = n.getElseStatement();
+      const parent = n.getParent();
+      if (other === undefined || n.getStart() < last) continue;
+      if (!Node.isBlock(parent) && !Node.isSourceFile(parent)) continue;
+      if (!leaves(n.getThenStatement())) continue;
+      const own = Node.isBlock(other) ? other.getStatements() : [other];
+      const names: string[] = [];
+      let refuse = false;
+      for (const st of own) {
+        if (Node.isFunctionDeclaration(st) || Node.isClassDeclaration(st)) refuse = true;
+        if (Node.isVariableStatement(st))
+          for (const d of st.getDeclarations()) {
+            const nm = d.getNameNode();
+            if (Node.isIdentifier(nm)) names.push(nm.getText());
+            else refuse = true;
+          }
+      }
+      if (refuse) continue;
+      const outside = (id: Node) =>
+        id.getStart() < other.getStart() || id.getEnd() > other.getEnd();
+      if (names.some((nm) => identifiersNamed(parent, nm).some(outside))) continue;
+      const lineStart = text.lastIndexOf("\n", n.getStart()) + 1;
+      const indent = text.slice(lineStart, n.getStart());
+      if (indent.trim() !== "") continue;
+      let rest: string;
+      if (Node.isBlock(other)) {
+        const lines = text.slice(other.getStart() + 1, other.getEnd() - 1).split("\n");
+        while (lines.length > 0 && (lines[0] ?? "").trim() === "") lines.shift();
+        while (lines.length > 0 && (lines[lines.length - 1] ?? "").trim() === "") lines.pop();
+        if (lines.length === 0 || lines.some((l) => l.length > 0 && !l.startsWith(`${indent}  `)))
+          continue;
+        rest = lines.map((l) => l.slice(2)).join("\n");
+      } else rest = `${indent}${other.getText()}`;
+      const then = n.getThenStatement();
+      byFn.set(enclosingFunction(n), [
+        ...(byFn.get(enclosingFunction(n)) ?? []),
+        {
+          key: String(n.getStart()),
+          edits: [{ pos: then.getEnd(), end: n.getEnd(), text: `\n${rest}` }],
+        },
+      ]);
+      last = n.getEnd();
+    }
     const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
     if (kept.length === 0) break;
     text = edited(text, 0, kept);

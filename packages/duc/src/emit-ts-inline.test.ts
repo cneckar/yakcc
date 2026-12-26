@@ -328,6 +328,34 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       expect(run(out, [r])).toEqual(run(code, [r]));
   });
 
+  it("writes the returns as a run of early returns, with no else after an arm that returns", () => {
+    // lukeed/ms's `format`, in the emitter's form: the joins written as returns, and the source's
+    // `if (abs < SEC) return …; if (abs < MIN) return …;` with no `else { if … }` left (the bar 0).
+    const code = [
+      "function f(abs) {",
+      "  let $v1$;",
+      "  if (abs < 1000) {",
+      '    $v1$ = "ms";',
+      "  } else {",
+      "    let $v2$;",
+      "    if (abs < 60000) {",
+      '      $v2$ = "s";',
+      "    } else {",
+      '      $v2$ = "m";',
+      "    }",
+      "    $v1$ = $v2$;",
+      "  }",
+      "  return $v1$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).not.toMatch(/else \{\s*if/);
+    expect(out).not.toMatch(/\$v\d+/);
+    expect(out).toContain('  if (abs < 60000) {\n    return "s";');
+    for (const a of [5, 5000, 500000]) expect(run(out, [a])).toEqual(run(code, [a]));
+  });
+
   it("keeps a join the source named, and one read before its return", () => {
     const named = inlineSingleUse(
       'export function f(m) {\n  let unit;\n  if (m > 1) {\n    unit = "K";\n  } else {\n    unit = "B";\n  }\n  return unit;\n}\n',
