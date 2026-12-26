@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
 import { emitterFetchText, readableFetchText } from "./emit-ts-fetch.js";
 import { readableText } from "./emit-ts-readable.js";
+import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 
 describe("readableFetchText and emitterFetchText (#1667 12-26 17:45)", () => {
@@ -36,6 +37,19 @@ describe("readableFetchText and emitterFetchText (#1667 12-26 17:45)", () => {
 
   it("the emitter's own text is written as it is, checked to lift back", () => {
     expect(emitterFetchText(text, stored)).toBe(text);
+  });
+
+  it("the emitter's text of a function that returns from a try is written, its try returning (cookie's tryDecode)", () => {
+    const source =
+      "function tryDecode(str, decode) { try { return decode(str); } catch (e) { return str; } }";
+    const st = [{ name: "tryDecode", graph: liftAtom(source) }];
+    const raw = emitTypeScript(st[0]?.graph as never, undefined, {
+      name: "tryDecode",
+      tryStatements: true,
+    }).replace(/^export /m, "");
+    const out = emitterFetchText(raw, st);
+    expect(out).toContain("return $v1($v0);");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(st[0]?.graph as never));
   });
 
   it("a text that is not the stored graph is refused, not written", () => {
