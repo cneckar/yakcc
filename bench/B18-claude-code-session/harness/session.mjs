@@ -270,7 +270,8 @@ export function setupProject({ dir, arm, shim, registry, moduleIndexCache }) {
 
 /**
  * Whether a fetch's tool result says it handed a module over: not an error result, not a client
- * timeout, and not the server's JSON error ({"error": …}, as "refused" or "not_found").
+ * timeout, not the server's JSON error ({"error": …}, as "refused" or "not_found"), and not the
+ * ladder's `not_ready` ({"ready": false, "retryAfterSeconds": …}, #2690).
  */
 export function fetchWrote(result) {
   if (result === undefined) return false;
@@ -279,7 +280,9 @@ export function fetchWrote(result) {
     ? result.content.map((c) => c.text ?? "").join("\n")
     : String(result.content ?? "");
   if (/timed out after/.test(text)) return false;
-  return !/^\s*\{\s*"error"\s*:/.test(text);
+  if (/^\s*\{\s*"error"\s*:/.test(text)) return false;
+  // The ladder's `not_ready` (#2690): the module is being prepared and nothing was written yet.
+  return !/"ready"\s*:\s*false/.test(text);
 }
 
 /** What a session did, from Claude Code's stream-json lines. */

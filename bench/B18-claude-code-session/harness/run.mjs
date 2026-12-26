@@ -20,14 +20,13 @@
 // Rows are appended as sessions finish, so a stopped run resumes where it left off.
 process.env.TZ = "UTC";
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -67,6 +66,7 @@ const allTasks = process.env.B18_TASKS
   : b14Tasks;
 
 import { CORPUS } from "./corpus.mjs";
+import { removeProject, run } from "./proc.mjs";
 
 export { CORPUS };
 
@@ -75,25 +75,6 @@ const arg = (k, d) => {
   const i = argv.indexOf(`--${k}`);
   return i >= 0 ? argv[i + 1] : d;
 };
-
-function run(cmd, args, opts) {
-  return new Promise((res) => {
-    const p = spawn(cmd, args, { ...opts, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    let err = "";
-    p.stdout.on("data", (d) => {
-      out += d;
-    });
-    p.stderr.on("data", (d) => {
-      err += d;
-    });
-    const timer = setTimeout(() => p.kill("SIGTERM"), opts.timeoutMs ?? 15 * 60 * 1000);
-    p.on("close", (code) => {
-      clearTimeout(timer);
-      res({ code, out, err });
-    });
-  });
-}
 
 const shim = writeYakccShim(join(cache, "bin"), cliBin);
 
@@ -227,7 +208,7 @@ export async function preflightLookup({ taskList, setup, timeoutMs = 600_000 }) 
       await client.close();
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeProject(dir);
   }
 }
 
@@ -307,7 +288,7 @@ async function session({ seed, task, arm }) {
       code,
     };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeProject(dir);
   }
 }
 

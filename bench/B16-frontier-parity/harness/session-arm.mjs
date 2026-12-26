@@ -15,11 +15,19 @@
 // Rows go to results/<run>/rows.jsonl (default run: phase3-session) as sessions finish, so a
 // stopped run resumes. Analyze with B16_PRIMARY=G-haiku harness/analyze.mjs --run phase1-scratch
 // --run phase2 --run phase3-session.
-import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProject, run } from "../../B18-claude-code-session/harness/proc.mjs";
 import {
   SOLUTION_FILE,
   claudeArgs,
@@ -49,25 +57,6 @@ const arg = (k, d) => {
   const i = argv.indexOf(`--${k}`);
   return i >= 0 ? argv[i + 1] : d;
 };
-
-function run(cmd, args, opts = {}) {
-  return new Promise((res) => {
-    const p = spawn(cmd, args, { ...opts, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    let err = "";
-    p.stdout.on("data", (d) => {
-      out += d;
-    });
-    p.stderr.on("data", (d) => {
-      err += d;
-    });
-    const timer = setTimeout(() => p.kill("SIGTERM"), opts.timeoutMs ?? 15 * 60 * 1000);
-    p.on("close", (code) => {
-      clearTimeout(timer);
-      res({ code, out, err });
-    });
-  });
-}
 
 if (argv.includes("--prepare")) {
   if (!existsSync(registry))
@@ -122,11 +111,18 @@ function keepCalls(stream, taskId, seed) {
         const text = Array.isArray(b.content)
           ? b.content.map((c) => c.text ?? "").join("")
           : String(b.content ?? "");
-        calls.push({ tool: u.name.slice("mcp__yakcc__".length), input: u.input, answer: text.slice(0, 4000) });
+        calls.push({
+          tool: u.name.slice("mcp__yakcc__".length),
+          input: u.input,
+          answer: text.slice(0, 4000),
+        });
       }
     }
   }
-  appendFileSync(join(dirname(out), "calls.jsonl"), `${JSON.stringify({ task: taskId, seed, calls })}\n`);
+  appendFileSync(
+    join(dirname(out), "calls.jsonl"),
+    `${JSON.stringify({ task: taskId, seed, calls })}\n`,
+  );
 }
 
 async function session({ seed, task }) {
@@ -138,7 +134,10 @@ async function session({ seed, task }) {
     if (process.env.B16_RULES)
       writeFileSync(
         join(dir, ".yakcc", "discovery-prompt.md"),
-        `${readFileSync(process.env.B16_RULES, "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n").trim()}\n`,
+        `${readFileSync(process.env.B16_RULES, "utf8")
+          .replace(/<!--[\s\S]*?-->/g, "")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim()}\n`,
       );
     const t0 = Date.now();
     const r = await run(
@@ -189,7 +188,7 @@ async function session({ seed, task }) {
       code,
     };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeProject(dir);
   }
 }
 
