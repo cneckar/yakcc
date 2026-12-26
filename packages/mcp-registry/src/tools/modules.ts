@@ -2324,9 +2324,9 @@ export async function emittedRoot(
           try {
             emitted = emitterFetchText(lowered.contents, stored);
           } catch (e) {
-            // The emitter's text does not lift back to the stored graphs either (a return from a
-            // catch block, which only the readable passes write as one): nothing is written, and
-            // the answer says when to fetch again. The readable text is still being made.
+            // The emitter's text does not lift back to the stored graphs either: nothing is
+            // written, and the answer says when to fetch again. The readable text is still being
+            // made.
             if (e instanceof Error && e.name === "LiftBackError")
               throw new FetchNotReady(notReadyIn(key), e.message);
             throw e;
