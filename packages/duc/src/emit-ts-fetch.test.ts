@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: Apache-2.0
+// The fetch's ladder (the steward, #1667 12-26 17:45): a fetch refuses only what does not mean what
+// the registry holds, and otherwise writes a text that lifts back and says which.
+import { describe, expect, it } from "vitest";
+import { graphIdentity } from "./canonical.js";
+import { emitterFetchText, readableFetchText } from "./emit-ts-fetch.js";
+import { readableText } from "./emit-ts-readable.js";
+import { liftAtom } from "./lift.js";
+
+describe("readableFetchText and emitterFetchText (#1667 12-26 17:45)", () => {
+  // A property the checker cannot find (semver's `Range.loose`, TS2339): `tsc --strict` refuses
+  // every form of the text, so `yakcc emit --strict` refuses it.
+  const text = `function f(r: { a: number }): number {
+  const $v1 = r.a + 1;
+  return $v1 + (r as { a: number }).b;
+}
+`;
+  const stored = [{ name: "f", graph: liftAtom(text) }];
+
+  it("strict refuses it, as `yakcc emit --strict` does", () => {
+    expect(() => readableText(text, "f.ts", stored, true)).toThrow(/TS2339/);
+  });
+
+  it("a fetch writes the readable text emit writes without --strict, and says why its types are not checked", () => {
+    const r = readableFetchText(text, "f.ts", stored);
+    expect(r.text).toBe(readableText(text, "f.ts", stored, false));
+    expect(r.unchecked).toMatch(/TS2339/);
+    expect(graphIdentity(liftAtom(r.text))).toBe(graphIdentity(stored[0]?.graph as never));
+  });
+
+  it("where strict accepts the text, a fetch writes the strict text with nothing unchecked", () => {
+    const ok = "function g(s: string): string { const $v1 = s.trim(); return $v1.toUpperCase(); }";
+    const st = [{ name: "g", graph: liftAtom(ok) }];
+    expect(readableFetchText(ok, "g.ts", st)).toEqual({ text: readableText(ok, "g.ts", st, true) });
+  });
+
+  it("the emitter's own text is written as it is, checked to lift back", () => {
+    expect(emitterFetchText(text, stored)).toBe(text);
+  });
+
+  it("a text that is not the stored graph is refused, not written", () => {
+    const other = text.replace("+ 1", "+ 2");
+    expect(() => emitterFetchText(other, stored)).toThrow();
+    expect(() => readableFetchText(other, "f.ts", stored)).toThrow();
+  });
+});

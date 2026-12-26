@@ -38,6 +38,7 @@ every session.
 
 - **Job rate:** `harness/job.mjs` answers whether a yakcc session fetched a module that does the job. It takes the bundle the product serves for each fetched module, appends the task's reference glue calling it by name, and scores the result on the task's cases, as B18 scores a solution.
   - B18's own `job.mjs` loads modules from B14's package fixtures, which hold none of the pack's packages, so B25 can't use it.
+  - **What `doesJob` requires:** the module id must be in the row's `fetched`, which since cneckar/yakcc#2687 holds only fetches whose answer handed a module over. A fetch that was refused (`{"error": …}`), timed out at the client's 60 s, or got no answer is in `fetchAttempts` only and never counts as a job. `doesJob` loads the module from the registry, not from the session's file, so before #2687 a refused fetch of a module that does the job would have counted as one. Through 12-25 no fetch was ever refused, so the published rates stand.
 - **Cost:** per session, from B18's rows (Claude Code's own `total_cost_usd`).
 - **The none-class cost bar:** judged paired by task and seed.
 

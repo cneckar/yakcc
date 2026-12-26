@@ -269,10 +269,16 @@ function tree(dir) {
 
 /** Speak MCP over stdio to the server a project's .mcp.json names. */
 async function mcpSession(entry, calls, cwd = project) {
+  // In a process group of its own: `.mcp.json`'s `npx` runs the server under `npm exec` and a
+  // shell, and a SIGTERM to `npm exec` alone left the server running after the session (its
+  // background work then wrote into a project the gate was removing; #1667 12-26, the fetch's
+  // ladder). The session ends as a client ends it: SIGTERM to every process of the server.
+  const group = process.platform !== "win32";
   const child = spawn(entry.command, entry.args ?? [], {
     cwd,
     env: { ...ENV, ...(entry.env ?? {}), PATH: `${dirname(bin())}:${ENV.PATH}` },
     stdio: ["pipe", "pipe", "pipe"],
+    detached: group,
   });
   let buffer = "";
   let stderr = "";
@@ -336,12 +342,32 @@ async function mcpSession(entry, calls, cwd = project) {
     );
     return await calls(request);
   } finally {
-    child.kill();
+    const alive = () => {
+      try {
+        process.kill(-child.pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (group && child.pid !== undefined) {
+      try {
+        process.kill(-child.pid, "SIGTERM");
+      } catch {
+        child.kill();
+      }
+    } else child.kill();
     // Wait for it to exit (#1667, steward 12-25 08:40): a server ended by SIGTERM sends the events
     // still in flight before it exits, and a step that reads what was sent as soon as the kill is
     // issued raced that send (funnel-events lost its global `fetch` event on a loaded runner).
-    // Bounded above the server's own exit flush (FUNNEL_EXIT_FLUSH_MS, 1 s).
+    // Bounded above the server's own exit flush (FUNNEL_EXIT_FLUSH_MS, 1 s): every process of
+    // the group, not only `npm exec`.
     await Promise.race([exited, failed, new Promise((res) => setTimeout(res, 5_000))]);
+    for (
+      let t = Date.now();
+      group && child.pid !== undefined && alive() && Date.now() - t < 5_000;
+    )
+      await new Promise((res) => setTimeout(res, 100));
   }
 }
 
@@ -2219,7 +2245,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "yakcc_get_module writes what `yakcc emit --target ts --strict` writes, byte for byte apart from emit's provenance header, the root `export`ed in both, for two pinned roots (`rfc6902`'s `escapeToken`, `bytes`' `format`)",
+    what: "yakcc_get_module writes what `yakcc emit --target ts --strict` writes, byte for byte apart from emit's provenance header, the root `export`ed in both, for two pinned roots (`rfc6902`'s `escapeToken`, `bytes`' `format`), and the fetch says it wrote the readable text (`written: readable`)",
     async run() {
       // The steward, #1667 12-25 19:45: a fetch writes exactly the bytes emit writes, through the
       // same code (readableTypeScript). Until then the fetch wrote the raw lowering, one temporary
@@ -2245,23 +2271,209 @@ const STEPS = [
           .replace(/^(\/\/.*\n)+\n?/, "")
           .trimEnd();
         const into = `src-fetch-is-emit-${i}.ts`;
+        let written;
         try {
-          await mcpSession(entry, (request) =>
-            request("tools/call", { name: "yakcc_get_module", arguments: { id, into } }, 240_000),
-          );
+          written = await mcpSession(entry, async (request) => {
+            const m = await request(
+              "tools/call",
+              { name: "yakcc_get_module", arguments: { id, into } },
+              240_000,
+            );
+            // Which text it wrote (the fetch's ladder, #1667 12-26 17:45): the readable one here.
+            return JSON.parse(m.result?.content?.[0]?.text ?? "{}").written;
+          });
         } catch (e) {
           return { ok: false, detail: `get_module ${id}: ${e.message}` };
         }
         const fetched = existsSync(join(project, into))
           ? readFileSync(join(project, into), "utf8").trimEnd()
           : "";
-        const same = fetched === emitted;
+        const same = fetched === emitted && written === "readable";
         ok &&= same;
         details.push(
-          `${root}: ${same ? "same" : "differs"} (emit ${emitted.split("\n").length} lines, fetch ${fetched.split("\n").length})`,
+          `${root}: ${same ? "same" : "differs"} (emit ${emitted.split("\n").length} lines, fetch ${fetched.split("\n").length}, written ${written ?? "unsaid"})`,
         );
       }
       return { ok, detail: details.join("; ") };
+    },
+  },
+  {
+    id: "fetch-types-unchecked",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "A root of the project's own shave whose strict text `tsc --strict` refuses by rule (a read of `window`, a global no Node type declares: TS2304) is still fetched: yakcc_get_module writes the readable text without the types it could not check, says `written: types-unchecked` with the diagnostic, and the text is `yakcc emit`'s without `--strict`; `yakcc emit --strict` still refuses it",
+    async run() {
+      // The steward, #1667 12-26 17:45, rung 2 of the fetch's ladder: a fetch refuses only what does
+      // not mean what the registry holds. Until then this fetch wrote nothing (lane:reuse's (b)).
+      // The budget is set past the readable passes' time, so this step sees rung 2 alone. The root's
+      // refusal is the strict pass's rule, not a gap it will close (lane:native's review of #2690):
+      // `window` is declared by no type Node has.
+      const dir = join(scratch, "fetch-ladder");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      // The packed CLI the gate installed: `.mcp.json` runs `npx -y @yakcc/cli`, which without it
+      // fetches the published version instead.
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const go = (args, timeout = 900_000) => yakcc(args, { cwd: dir, timeout });
+      const i = go(["init", "--local", "--ide", "claude-code"]);
+      if (i.code !== 0) return { ok: false, detail: `init ${failedWith(i, 3)}` };
+      const pkg = join(scratch, "window-greeting");
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(
+        join(pkg, "package.json"),
+        '{ "name": "window-greeting", "version": "1.0.0", "main": "index.js", "license": "MIT" }\n',
+      );
+      writeFileSync(
+        join(pkg, "index.js"),
+        [
+          '"use strict";',
+          "function greeting(prefix) {",
+          '  const who = typeof window === "undefined" ? "friend" : window.name || "friend";',
+          "  const words = [prefix, who];",
+          '  return words.join(", ") + "!";',
+          "}",
+          "module.exports = { greeting };",
+          "",
+        ].join("\n"),
+      );
+      const sh = go(["shave", pkg, "--offline"]);
+      if (sh.code !== 0) return { ok: false, detail: `shave ${failedWith(sh, 3)}` };
+      const root = "window-greeting@1.0.0/index.js#greeting";
+      const strict = go(["emit", root, "--target", "ts", "--strict", "-o", join(dir, "out-s")]);
+      const plain = go(["emit", root, "--target", "ts", "-o", join(dir, "out-p")]);
+      if (plain.code !== 0) return { ok: false, detail: `emit ${failedWith(plain, 3)}` };
+      const emitted = readFileSync(join(dir, "out-p", "closure.ts"), "utf8")
+        .replace(/^(\/\/.*\n)+\n?/, "")
+        .trimEnd();
+      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      let answer;
+      try {
+        answer = await mcpSession(
+          { ...entry, env: { ...(entry.env ?? {}), YAKCC_READABLE_BUDGET_MS: "600000" } },
+          async (request) =>
+            JSON.parse(
+              (
+                await request(
+                  "tools/call",
+                  { name: "yakcc_get_module", arguments: { id: root, into: "src/greeting.ts" } },
+                  900_000,
+                )
+              ).result?.content?.[0]?.text ?? "{}",
+            ),
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: `get_module: ${e.message}` };
+      }
+      const fetched = existsSync(join(dir, "src", "greeting.ts"))
+        ? readFileSync(join(dir, "src", "greeting.ts"), "utf8").trimEnd()
+        : "";
+      const refused = strict.code !== 0 && /TS2304/.test(strict.out);
+      const noted =
+        answer.written === "types-unchecked" &&
+        /types not checked: .*TS\d+/.test(answer.note ?? "");
+      const same = fetched === emitted;
+      return {
+        ok: refused && noted && same,
+        detail: `emit --strict ${refused ? "refuses (TS2304)" : `exit ${strict.code}`}; the fetch wrote ${answer.written ?? answer.error ?? "?"}${answer.note ? ` (${String(answer.note).slice(0, 140)})` : ""}, ${fetched.split("\n").length} lines, ${same ? "the same as" : "not"} emit's without --strict`,
+      };
+    },
+  },
+  {
+    id: "fetch-within-budget",
+    part: 2,
+    issue: 1667,
+    needs: ["fetch-types-unchecked"],
+    what: "A fetch answers within 30 s whatever the root: semver 7.8.0's `maxSatisfying`, whose readable text takes about 60 s, is answered within 30 s (the emitter's text with `written: emitter`, or, since its emitter text does not lift back, `ready: false` with when to fetch again, no error, and nothing written), and a later fetch on the same server is answered within 30 s with the readable text and says which, and the one after it is a read (5 s); with a 1 s budget, `outside` is written as the emitter's text with `written: emitter` and `not yet made readable`",
+    async run() {
+      // The steward, #1667 12-26 17:45, rung 3: a client gives a tool 60 s, so a fetch answers
+      // within 30 s whatever the root, with the budget unset (15 s). Where the emitter's own text
+      // does not lift back either (a return from a catch block), nothing is written, and the answer is
+      // not an error: `ready: false` and `retryAfterSeconds` (the steward, #1667 12-26 18:45).
+      const dir = join(scratch, "fetch-ladder");
+      const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
+      const sh = yakcc(["shave", join(fixture, "semver-7.8.0"), "--offline"], {
+        cwd: dir,
+        timeout: 900_000,
+      });
+      if (sh.code !== 0) return { ok: false, detail: `shave ${failedWith(sh, 3)}` };
+      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const session = (budget, calls) =>
+        mcpSession(
+          { ...entry, env: { ...(entry.env ?? {}), YAKCC_READABLE_BUDGET_MS: budget } },
+          async (request) => {
+            const fetch = async (id, into) => {
+              const t = Date.now();
+              const r = await request(
+                "tools/call",
+                { name: "yakcc_get_module", arguments: { id, into } },
+                300_000,
+              );
+              return {
+                ms: Date.now() - t,
+                ...JSON.parse(r.result?.content?.[0]?.text ?? "{}"),
+                lines: existsSync(join(dir, into))
+                  ? readFileSync(join(dir, into), "utf8").split("\n").length
+                  : 0,
+              };
+            };
+            return calls(fetch);
+          },
+          dir,
+        );
+      const said = (f) =>
+        `${f.written ?? f.error ?? (f.ready === false ? `not ready, again in ${f.retryAfterSeconds} s` : "?")} in ${(f.ms / 1000).toFixed(1)} s (${f.lines} lines${f.note || f.message ? `, "${String(f.note ?? f.message).slice(0, 90)}"` : ""})`;
+      let slow;
+      let quick;
+      try {
+        // Empty is unset: the 15 s default.
+        slow = await session("", async (fetch) => {
+          const id = "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying";
+          const first = await fetch(id, "src/max-1.ts");
+          // The readable passes go on after the answer: fetched again until they are done.
+          let later = first;
+          for (let n = 2; n <= 20 && (later.written === "emitter" || later.ready === false); n++) {
+            await new Promise((r) => setTimeout(r, 20_000));
+            later = await fetch(id, `src/max-${n}.ts`);
+          }
+          // A fetch while the passes run waits on them for its budget; once they are done, a read.
+          const again = await fetch(id, "src/max-again.ts");
+          return { first, later, again };
+        });
+        quick = await session("1000", (fetch) =>
+          fetch("semver@7.8.0/ranges/outside.js#outside", "src/outside.ts"),
+        );
+      } catch (e) {
+        return { ok: false, detail: `get_module: ${e.message}` };
+      }
+      const { first, later, again } = slow;
+      const answered =
+        first.ms <= 30_000 &&
+        ((first.written === "emitter" &&
+          /not yet made readable/.test(first.note ?? "") &&
+          first.lines > 0) ||
+          (first.ready === false &&
+            first.error === undefined &&
+            first.retryAfterSeconds > 0 &&
+            /being prepared/.test(first.note ?? "") &&
+            first.lines === 0));
+      const readable =
+        later.written !== undefined &&
+        later.written !== "emitter" &&
+        later.ms <= 30_000 &&
+        again.written === later.written &&
+        again.ms <= 5_000;
+      const emitter =
+        quick.written === "emitter" &&
+        /not yet made readable/.test(quick.note ?? "") &&
+        quick.lines > 0;
+      return {
+        ok: answered && readable && emitter,
+        detail: `maxSatisfying: first ${said(first)}, then ${said(later)}, then ${said(again)}; outside with a 1 s budget: ${said(quick)}`,
+      };
     },
   },
   {
@@ -8695,6 +8907,10 @@ const STEPS = [
           const dir = join(scratch, `telemetry-disabled-${name}`);
           mkdirSync(join(dir, "src"), { recursive: true });
           writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+          // The packed CLI the gate installed: `.mcp.json` runs `npx -y @yakcc/cli`, which without
+          // it fetches the published version instead (the airgapped run reuses the project).
+          if (!existsSync(join(dir, "node_modules")))
+            symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
           const env = {
             YAKCC_COMMONS_URL: url,
             YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,

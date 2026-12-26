@@ -26,6 +26,7 @@ import { type HttpClient, HttpError } from "../http-client.js";
 import {
   EXAMPLES_JSON,
   type ExampleRun,
+  FetchNotReady,
   FetchRefused,
   type ModuleToolDeps,
   RegistryUnopenableError,
@@ -43,6 +44,7 @@ import {
   makeFindModulesTool,
   makeGetModuleTool,
   outsideEffects,
+  readableBudgetMs,
   realPathOf,
   rootSignature,
   runLoadedExamples,
@@ -2327,6 +2329,118 @@ describe("a module handed over is noted, so the session's end says what became o
       expect(settleFetches(root)).toEqual([{ own: true, verdict: "gone", called: false }]);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a fetch says which text it wrote (the fetch's ladder, #1667 12-26 17:45)", () => {
+  it("names a degraded text and why, in the answer, the note and the ledger; says nothing more for the readable one", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      let w: { written: "readable" | "types-unchecked" | "emitter"; note?: string } = {
+        written: "types-unchecked",
+        note: "types not checked: tsc --strict refuses the emitted text: TS2339",
+      };
+      const tool = makeGetModuleTool(
+        deps({
+          loadBundle: async () => "const parse = () => 1;",
+          bundleWritten: () => w,
+          projectRoot: () => root,
+          recordFetch: (entry, at) => recordFetch(at, entry),
+        }),
+      );
+      const r = await json(
+        tool.handler({ id: "csv/parse", into: "s.ts", append: "parse();" }, http),
+      );
+      expect(r.written).toBe("types-unchecked");
+      expect(r.note).toMatch(
+        /^Written types-unchecked: types not checked: .*TS2339\. s\.ts now ends/,
+      );
+      expect(settleFetches(root)).toEqual([
+        { own: true, written: "types-unchecked", verdict: "unchanged", called: true },
+      ]);
+      w = { written: "emitter", note: "not yet made readable" };
+      const full = await json(tool.handler({ id: "csv/parse", full: true }, http));
+      expect(full.written).toBe("emitter");
+      expect(full.note).toMatch(/^Written emitter: not yet made readable\. Paste/);
+      w = { written: "readable" };
+      const plain = await json(tool.handler({ id: "csv/parse", into: "t.ts" }, http));
+      expect(plain.written).toBe("readable");
+      expect(plain.note).toMatch(/^t\.ts now ends/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("not ready is not an error: nothing written, the module named as right, and when to fetch again", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const notReady: string[] = [];
+      const tool = makeGetModuleTool(
+        deps({
+          loadBundle: async () => {
+            throw new FetchNotReady(40, "maxSatisfying lifts to graph 085e, not 1d64");
+          },
+          recordNotReady: (e) => notReady.push(e.name),
+          projectRoot: () => root,
+        }),
+      );
+      const r = await json(tool.handler({ id: "csv/parse", into: "s.ts" }, http));
+      expect(r.error).toBeUndefined();
+      expect(r).toMatchObject({ id: "csv/parse", ready: false, retryAfterSeconds: 40 });
+      expect(r.note).toMatch(
+        /is the module for this call and is being prepared.*fetch it again in about 40 s/,
+      );
+      expect(existsSync(join(root, "s.ts"))).toBe(false);
+      expect(notReady).toEqual(["parse"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("a lookup that decides reuse starts preparing that module's fetch, and only that one", async () => {
+    const prepared: string[] = [];
+    const tool = makeFindModulesTool(
+      deps({
+        prepareBundle: (e) => prepared.push(e.name),
+        loadRunnable: async (e) =>
+          e.name === "parse"
+            ? loadFunction("function parse(s) { return s.split(','); }", "parse")
+            : null,
+      }),
+    );
+    const r = await json(
+      tool.handler(
+        {
+          need: "parse a CSV line into fields",
+          examples: [
+            { args: ["a,b"], returns: ["a", "b"] },
+            { args: ["x"], returns: ["x"] },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("reuse");
+    expect(prepared).toEqual(["parse"]);
+  });
+
+  it("YAKCC_READABLE_BUDGET_MS sets the budget; 15 s unset or unreadable", () => {
+    const before = process.env.YAKCC_READABLE_BUDGET_MS;
+    try {
+      Reflect.deleteProperty(process.env, "YAKCC_READABLE_BUDGET_MS");
+      expect(readableBudgetMs()).toBe(15_000);
+      process.env.YAKCC_READABLE_BUDGET_MS = "2500";
+      expect(readableBudgetMs()).toBe(2_500);
+      process.env.YAKCC_READABLE_BUDGET_MS = "0";
+      expect(readableBudgetMs()).toBe(0);
+      for (const bad of ["", "soon", "-1"]) {
+        process.env.YAKCC_READABLE_BUDGET_MS = bad;
+        expect(readableBudgetMs()).toBe(15_000);
+      }
+    } finally {
+      if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_READABLE_BUDGET_MS");
+      else process.env.YAKCC_READABLE_BUDGET_MS = before;
     }
   });
 });
