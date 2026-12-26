@@ -25,7 +25,7 @@ measure what it saves. The agent does not store atoms on its own.
   session is held out.
 - To also fetch nothing (after the first setup), set `YAKCC_AIRGAP=1`.
 
-## 2. Install (1 minute)
+## 2. Install (1 to 2 minutes)
 
 In the repository's root:
 
@@ -34,7 +34,8 @@ npx @yakcc/cli init
 ```
 
 It downloads the CLI, seeds `.yakcc/registry.sqlite` with the starter pack, and sets up Claude
-Code. npm may first print a deprecation notice for `prebuild-install`, which two of yakcc's dependencies
+Code. It also builds the search index and makes the starter pack's 200 modules runnable, about
+half a minute on a laptop, so that your agent's first lookup is fast. npm may first print a deprecation notice for `prebuild-install`, which two of yakcc's dependencies
 use; it is harmless. It ends like this:
 
 ```text

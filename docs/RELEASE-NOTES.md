@@ -6,17 +6,19 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 
 **Install and start**
 - `npx @yakcc/cli init` sets up a project on macOS, Linux and Windows. The install smoke runs on every pull request that can break it.
-  - Following [the first ten minutes](FIRST-TEN-MINUTES.md) as written: 21 s to set up, a correct reuse, and a clean uninstall.
-- **With the commons unreachable,** `init` still finishes with the starter pack present:
-  - 2.9 s when the host refuses;
-  - 17.8 s when it never answers;
+  - Following [the first ten minutes](FIRST-TEN-MINUTES.md) as written: a correct reuse and a clean uninstall. Setup took 21 s when that walkthrough ran (12-25), before `init` also built the search index and made the starter roots runnable (below); its setup time is re-measured on the release candidate.
+- **With the commons unreachable,** `init` still finishes with the starter pack present (gate step `init-commons-unreachable`, bar 90 s; CI run on 1fe4870b, 12-26):
+  - 42.2 s when the host refuses;
+  - 55.6 s when it never answers;
   - with `--airgapped`, a lookup makes no connection.
 
+  On 12-22 these were 2.9 s and 17.8 s. Since cneckar/yakcc#2636 (12-25), every `init` also builds the search index and makes the 200 starter roots runnable, so the first lookup does neither (locally, 6 s and 16 s of a 32 s `init`).
+
 **Finding and fetching a module**
-- **Speed:**
-  - The compact lookup's p95 is 7 ms.
-  - A lookup that decides by running candidates on the agent's examples has a p95 of 1.5 s.
-  - The first lookup takes 2.1 s.
+- **Speed** (gate steps `lookup-latency` and `first-lookup`, CI run on 1fe4870b, 12-26):
+  - The compact lookup's p95 is 11 ms (bar 300 ms, 200 calls).
+  - A lookup that decides by running candidates on the agent's examples has a p95 of 0.8 s (bar 5 s, 120 calls).
+  - The first lookup takes 1.2 s (bar 5 s, median of three).
 - **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Otherwise it writes the module, or says when it will, and it answers within 30 s (gate step `fetch-within-budget`; ten runs answered in 19.6 to 19.9 s on a root whose readable text takes about two minutes). Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check (gate step `fetch-types-unchecked`). Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, writes nothing and answers that the module is being prepared and when to fetch again (a lookup that picks a module starts preparing it at once); either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 200 starter roots. This applies to your own shaved packages too, where until the fix (steward, 17:45 UTC 12-26, #1667) a fetch could write nothing; the paired run re-measures it before the release candidate.
 - **Reuse where a module can be called as the task asks.** On three task sets written after the stack was frozen (Haiku, no forced prompting):
 
@@ -44,7 +46,7 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 `init` says this once, when it sets a project up. The wording here follows its notice and [INTERFACES.md](INTERFACES.md).
 
 **A new project is in `global` mode.** In it, yakcc sends:
-- **Atoms:** each atom you store with `shave`, `emit-atom`, `seed` or `bootstrap` (its contract, implementation and tests) goes to the public commons, `https://registry.yakcc.com`, dedicated to the public domain (LICENSE-ATOMS).
+- **Atoms:** each atom you store with `shave`, `emit-atom`, `seed` or `bootstrap` (its contract, implementation and tests) goes to the public commons, `https://registry.yakcc.com`, dedicated to the public domain (LICENSE-ATOMS). The edit hook sends atoms only when `.yakccrc.json` sets `hook.contribute`. The gate step `mode-global` checks this for `shave`.
 - **Session reports:** each session sends counts, its token usage and its model, never source or prompt text. These are the reuse funnel's events: searches, decisions, fetches, what was kept, and `session.end`. A root's id is sent only when it is a public package's; a root from your own code is sent as `own: true`.
 - **The holdout:** about one session in ten runs with yakcc silent, to measure what it saves. Its tools say yakcc is not in use that session.
 
