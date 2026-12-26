@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// emit-ts-fetch.ts: what `yakcc_get_module` writes when the strict readable text cannot be had (the
+// steward, #1667 12-26 17:45, the fetch's ladder). A fetch refuses only what does not mean what the
+// registry holds; everything else degrades, and says so. Built on readableText, unchanged: where the
+// strict text is made, a fetch writes exactly what `yakcc emit --strict` writes, and the seed's
+// texts (keyed by READABLE_VERSION) still serve. This file is not one of READABLE_SOURCES: it makes
+// no readable text of its own.
+
+import { type StoredFunction, liftBack, statementsLiftBack, tryReturns } from "./emit-ts-inline.js";
+import { readableText } from "./emit-ts-readable.js";
+import { StrictTypeScriptError } from "./emit-ts-strict.js";
+
+/**
+ * Rung 2: the strict readable text, as `yakcc emit --strict` writes it; where `tsc --strict` refuses
+ * every form of it, the readable text without the declared types it could not check (what `yakcc
+ * emit` without `--strict` writes), with the checker's diagnostic as `unchecked`. Either lifts back
+ * to the stored graphs (readableText checks it), or this throws LiftBackError.
+ */
+export function readableFetchText(
+  text: string,
+  path: string,
+  stored: StoredFunction[],
+): { readonly text: string; readonly unchecked?: string } {
+  try {
+    return { text: readableText(text, path, stored, true) };
+  } catch (e) {
+    if (!(e instanceof StrictTypeScriptError)) throw e;
+    return { text: readableText(text, path, stored, false), unchecked: e.message };
+  }
+}
+
+/**
+ * Rung 3: the emitter's own text, checked to lift back to the stored graphs: what a fetch writes when
+ * the readable text is not ready within its budget. Its try statements return as they did where
+ * they were lifted from (tryReturns), as readableText's own fallback writes them. Throws
+ * LiftBackError where it does not lift back.
+ */
+export function emitterFetchText(text: string, stored: StoredFunction[]): string {
+  const raw = tryReturns(text, stored);
+  liftBack(raw, stored);
+  statementsLiftBack(raw, raw, stored);
+  return raw;
+}

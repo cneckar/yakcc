@@ -43,6 +43,11 @@ export interface FetchEntry {
   /** The root as an event may hold it: its public id, or only that it is the user's own. */
   readonly root?: string;
   readonly own?: boolean;
+  /**
+   * Which text the fetch wrote, when it came from the project's registry (the steward, #1667
+   * 12-26 17:45): `readable`, `types-unchecked` or `emitter`.
+   */
+  readonly written?: string;
 }
 
 export type KeptVerdict = "unchanged" | "changed" | "gone";
@@ -50,6 +55,7 @@ export type KeptVerdict = "unchanged" | "changed" | "gone";
 export interface KeptFields {
   readonly root?: string;
   readonly own?: boolean;
+  readonly written?: string;
   readonly verdict: KeptVerdict;
   readonly called: boolean;
 }
@@ -61,7 +67,7 @@ const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function fetchEntry(
   text: string,
   name: string,
-  where: { file?: string; root?: string; own?: boolean; t?: number },
+  where: { file?: string; root?: string; own?: boolean; t?: number; written?: string },
 ): FetchEntry {
   return {
     t: where.t ?? Date.now(),
@@ -72,6 +78,7 @@ export function fetchEntry(
     hash: sha256(text),
     ...(where.root !== undefined ? { root: where.root } : {}),
     ...(where.own !== undefined ? { own: where.own } : {}),
+    ...(where.written !== undefined ? { written: where.written } : {}),
   };
 }
 
@@ -214,6 +221,7 @@ export function settleFetches(projectRoot: string, options: SettleOptions = {}):
         kept.push({
           ...(e.root !== undefined ? { root: e.root } : {}),
           ...(e.own !== undefined ? { own: e.own } : {}),
+          ...(e.written !== undefined ? { written: e.written } : {}),
           ...result,
         });
       else if (now - e.t < FETCH_LEDGER_TTL_MS) left.push(e);

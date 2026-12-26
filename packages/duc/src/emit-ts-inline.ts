@@ -98,8 +98,34 @@ function declarationsNamed(n: Node, name: string): Node[] {
   return byName.get(name) ?? [];
 }
 
+/**
+ * What a function of a file's text alone gave for each of the last texts it was asked about: the
+ * passes ask again of an unchanged text (each a walk of every node through ts-morph's wrappers).
+ */
+function byText<T>(size: number, of: (file: SourceFile) => T): (file: SourceFile) => T {
+  const kept = new Map<string, T>();
+  return (file) => {
+    const text = file.getFullText();
+    const hit = kept.get(text);
+    if (hit !== undefined) {
+      kept.delete(text);
+      kept.set(text, hit);
+      return hit;
+    }
+    const value = of(file);
+    kept.set(text, value);
+    if (kept.size > size) kept.delete(kept.keys().next().value as string);
+    return value;
+  };
+}
+
+const assignedNamesOf = byText(32, assignedNamesUncached);
 /** Names the text assigns anywhere after their declaration (a `let` given a value, a param set). */
 function assignedNames(file: SourceFile): Set<string> {
+  return new Set(assignedNamesOf(file));
+}
+
+function assignedNamesUncached(file: SourceFile): Set<string> {
   const out = new Set<string>();
   const target = (n: Node): void => {
     if (Node.isIdentifier(n)) out.add(n.getText());
@@ -3856,7 +3882,12 @@ function fileCells(fn: Node, assigned: ReadonlySet<string>): string[] {
  * an export's (`exports.x = void 0; … exports.x = v`). No function changes them, so a function reads
  * them as R's round trip and the shave's lift of each statement do, as constants. Not cells.
  */
+const initializedAtStartOf = byText(32, initializedAtStartUncached);
 function initializedAtStart(file: SourceFile): string[] {
+  return [...initializedAtStartOf(file)];
+}
+
+function initializedAtStartUncached(file: SourceFile): string[] {
   const declared = new Set<string>();
   for (const st of file.getStatements())
     if (Node.isVariableStatement(st))
@@ -3953,30 +3984,107 @@ function declaredFunction(file: SourceFile, name: string): Node | undefined {
  * each declare the name.
  */
 function declaredFunctions(file: SourceFile, name: string): Node[] {
-  const bound = (st: Node): Node | undefined => {
-    // An overload's signature (`function f(a: string): number;`) is a declaration with no body:
-    // the function is the one that has one.
-    if (Node.isFunctionDeclaration(st) && st.getName() === name && st.getBody() !== undefined)
-      return st;
-    if (Node.isVariableStatement(st))
-      for (const d of st.getDeclarations()) {
-        const init = d.getInitializer();
-        if (
-          d.getName() === name &&
-          init !== undefined &&
-          (Node.isArrowFunction(init) || Node.isFunctionExpression(init))
-        )
-          return init;
+  const index = functionIndex(file);
+  const top = index.top.get(name);
+  if (top !== undefined) return top;
+  index.nested ??= nestedFunctions(file, index.top);
+  return index.nested.get(name) ?? [];
+}
+
+/** What a statement binds to each name: a function with a body, or a `const`/`let` of one. */
+function boundFunctions(st: Node, add: (name: string, fn: Node) => void): void {
+  // An overload's signature (`function f(a: string): number;`) has no body: the function is the
+  // one that has one.
+  if (Node.isFunctionDeclaration(st)) {
+    const n = st.getName();
+    if (n !== undefined && st.getBody() !== undefined) add(n, st);
+  } else if (Node.isVariableStatement(st)) {
+    const seen = new Set<string>();
+    for (const d of st.getDeclarations()) {
+      const init = d.getInitializer();
+      const n = d.getName();
+      if (
+        !seen.has(n) &&
+        init !== undefined &&
+        (Node.isArrowFunction(init) || Node.isFunctionExpression(init))
+      ) {
+        seen.add(n);
+        add(n, init);
       }
-    return undefined;
-  };
-  for (const st of file.getStatements()) {
-    const fn = bound(st);
-    if (fn !== undefined) return [fn];
+    }
   }
-  return file
-    .getDescendants()
-    .filter((n) => Node.isFunctionDeclaration(n) || Node.isVariableStatement(n))
-    .map(bound)
-    .filter((n): n is Node => n !== undefined);
+}
+
+/**
+ * The functions declaredFunctions gives, for the file's text as it stands: the names the file's
+ * own statements bind (each the first), and, built only when a name is not among them, each
+ * declaration inside a module's loader function, in the file's order. Kept until the text changes,
+ * since the passes ask for one name after another (a walk of every descendant each, before, most
+ * of `readableText`'s time on a large module).
+ */
+interface FunctionIndex {
+  readonly text: string;
+  readonly top: Map<string, Node[]>;
+  nested?: Map<string, Node[]>;
+}
+const functionIndexes = new WeakMap<SourceFile, FunctionIndex>();
+function functionIndex(file: SourceFile): FunctionIndex {
+  const text = file.getFullText();
+  const kept = functionIndexes.get(file);
+  const live = (m: Map<string, Node[]> | undefined): boolean =>
+    m === undefined || ![...m.values()].some((fns) => fns.some((fn) => fn.wasForgotten()));
+  if (kept !== undefined && kept.text === text && live(kept.top) && live(kept.nested)) return kept;
+  const top = new Map<string, Node[]>();
+  for (const st of file.getStatements())
+    boundFunctions(st, (n, fn) => {
+      if (!top.has(n)) top.set(n, [fn]);
+    });
+  const index: FunctionIndex = { text, top };
+  functionIndexes.set(file, index);
+  return index;
+}
+
+function nestedFunctions(file: SourceFile, top: ReadonlyMap<string, Node[]>): Map<string, Node[]> {
+  // The raw tree is walked, and only a function found is wrapped: wrapping every node of the file
+  // through ts-morph was most of the walk's time.
+  const sf = file.compilerNode;
+  const found: [string, ts.Node][] = [];
+  const isFunction = (e: ts.Node | undefined): e is ts.ArrowFunction | ts.FunctionExpression =>
+    e !== undefined && (ts.isArrowFunction(e) || ts.isFunctionExpression(e));
+  const visit = (n: ts.Node): void => {
+    if (ts.isFunctionDeclaration(n)) {
+      if (n.name !== undefined && n.body !== undefined) found.push([n.name.text, n]);
+    } else if (ts.isVariableStatement(n)) {
+      const seen = new Set<string>();
+      for (const d of n.declarationList.declarations) {
+        // The name as ts-morph's getName() gives it: the text of the binding.
+        const name = d.name.getText(sf);
+        if (!seen.has(name) && isFunction(d.initializer)) {
+          seen.add(name);
+          found.push([name, d.initializer]);
+        }
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  ts.forEachChild(sf, visit);
+  const wrapped = (raw: ts.Node): Node => {
+    const at = file.getDescendantAtStartWithWidth(raw.getStart(sf), raw.getWidth(sf));
+    const node =
+      at === undefined
+        ? undefined
+        : at.compilerNode === raw
+          ? at
+          : at.getFirstAncestor((a) => a.compilerNode === raw);
+    if (node === undefined) throw new Error("nestedFunctions: a function not found in its file");
+    return node;
+  };
+  const nested = new Map<string, Node[]>();
+  for (const [n, raw] of found) {
+    if (top.has(n)) continue;
+    const list = nested.get(n);
+    if (list === undefined) nested.set(n, [wrapped(raw)]);
+    else list.push(wrapped(raw));
+  }
+  return nested;
 }
