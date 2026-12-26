@@ -31,13 +31,14 @@ import {
 } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
 import { ExportsBindingsRefusal, exportsAsBindings } from "./exports-bindings.js";
+import { C_LEAF_TEXTS, C_MEMORY_TEXT, RUNTIME_TEXTS } from "./function-texts.js";
 import { GO_PRELUDE } from "./go-prelude.js";
 import { type Signature, declaredTypeScript } from "./infer-types.js";
 import { isLeafFunction } from "./leaves.js";
 import { declaredNamesOf, liftAtom } from "./lift.js";
 import { needsLibcStartup, staticKeys, undefinedStatics, withStatics } from "./native-statics.js";
 import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
-import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef, createCMemory } from "./raise-c.js";
+import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef } from "./raise-c.js";
 import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
 import type { DucGraph, ValueId } from "./types.js";
@@ -619,11 +620,11 @@ const baseName = (options: BackendOptions | undefined): string => options?.name 
 
 /**
  * The C leaves a source backend defines (#2130 ask 5): the fixed-width value leaves, which need no
- * host. Each is written into the output as `C_LEAVES_JS` defines it (its function's own text, not
- * a second copy), as the DUC runtime's primitives are. Memory, statics and the C library's system
+ * host. Each is written into the output as `C_LEAVES_JS` defines it, in its text as tsc builds it
+ * (function-texts.ts), as the DUC runtime's primitives are. Memory, statics and the C library's system
  * calls are a host's, and a closure that calls one is still refused.
  */
-const definesValueLeaf = (leaf: string): boolean => Object.hasOwn(C_LEAVES_JS, leaf);
+const definesValueLeaf = (leaf: string): boolean => Object.hasOwn(C_LEAF_TEXTS, leaf);
 
 /** The definitions of the value leaves a closure calls, first in its file; none when it calls none. */
 function valueLeavesText(closure: GraphClosure): string | undefined {
@@ -634,9 +635,7 @@ function valueLeavesText(closure: GraphClosure): string | undefined {
 
 /** Each value leaf named, defined from its function's own text; none when none is named. */
 function leavesText(names: readonly string[]): string | undefined {
-  const defined = [...names]
-    .sort()
-    .map((n) => `const ${n} = ${(C_LEAVES_JS as Record<string, unknown>)[n]?.toString()};`);
+  const defined = [...names].sort().map((n) => `const ${n} = ${C_LEAF_TEXTS[n]};`);
   return defined.length > 0
     ? ["// The C value leaves this closure calls (#2130 ask 5).", ...defined].join("\n")
     : undefined;
@@ -723,7 +722,7 @@ function memoryText(closure: GraphClosure): string | undefined {
     "// The C memory this closure reads and writes, and its statics (#2130 ask 5).",
     // (In a function of its own: its `process` is the host's where there is one, and the file's
     // own names are not touched.)
-    `const __ykMem = ((process) => {\nclass CMemoryTrap extends Error {}\nconst createCMemory = ${createCMemory.toString()};\nreturn createCMemory();\n})(typeof process === "undefined" ? { env: {} } : process);`,
+    `const __ykMem = ((process) => {\nclass CMemoryTrap extends Error {}\nconst createCMemory = ${C_MEMORY_TEXT};\nreturn createCMemory();\n})(typeof process === "undefined" ? { env: {} } : process);`,
     `const { ${memory.join(", ")} } = __ykMem.leaves;`,
     ...keys
       .sort()
@@ -1054,7 +1053,8 @@ function withoutEmptyBlocks(text: string): string {
 /**
  * The closure's imports without the DUC runtime's (#2004): `@yakcc/duc/runtime` is not published, so
  * each primitive the closure uses is written into it instead, first, as the runtime module itself
- * defines it (its function's own text, not a second copy), and only those used.
+ * defines it, and only those used: its text as tsc builds it (function-texts.ts), not its
+ * `toString()`, which is the running build's and differs in the packed CLI's bundle.
  */
 function withoutRuntimeImports(imports: readonly string[], bodies: string[]): string[] {
   const used = new Set<string>();
@@ -1069,9 +1069,9 @@ function withoutRuntimeImports(imports: readonly string[], bodies: string[]): st
     for (const n of (m[1] as string).split(", ")) used.add(n);
   }
   const defined = [...used].sort().map((n) => {
-    const f = (duc_runtime as Record<string, unknown>)[n];
-    if (typeof f !== "function") throw new Error(`the DUC runtime has no primitive ${n}`);
-    return f.toString();
+    const f = RUNTIME_TEXTS[n];
+    if (f === undefined) throw new Error(`the DUC runtime has no primitive ${n}`);
+    return f;
   });
   if (defined.length > 0)
     bodies.unshift(["// The DUC runtime's primitives this closure uses.", ...defined].join("\n\n"));
