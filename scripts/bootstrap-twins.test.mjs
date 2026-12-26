@@ -6,7 +6,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { against, compareShaves, mergeManifest, serialize } from "./bootstrap-twins.mjs";
+import {
+  against,
+  compareShaves,
+  mergeManifest,
+  serialize,
+  sinceLastNight,
+} from "./bootstrap-twins.mjs";
 
 const script = join(dirname(fileURLToPath(import.meta.url)), "bootstrap-twins.mjs");
 const e = (root, tag = "") => ({ blockMerkleRoot: root, specHash: `s${root}${tag}` });
@@ -63,4 +69,68 @@ test("the command: exit 2 when the shaves disagree; exit 0 and the merge written
   const none = join(dir, "none.json");
   run(other, other, committed, "--write", none);
   assert.equal(existsSync(none), false);
+});
+
+test("rule 2, night to night: a root whose source text is still shaved under another root, split by what moved", () => {
+  const x = (root, src, spec, parent) => ({
+    blockMerkleRoot: root,
+    specHash: spec,
+    implSourceHash: src,
+    parentBlockRoot: parent,
+  });
+  const previous = serialize([
+    x("a1", "edited", "s", null),
+    x("b1", "kept", "s", null),
+    x("c1", "contract", "s1", null),
+    x("d1", "parent", "s", "p1"),
+    x("e1", "graph", "s", "p"),
+  ]);
+  const tonight = serialize([
+    x("a2", "edited-now", "s", null),
+    x("b1", "kept", "s", null),
+    x("c2", "contract", "s2", null),
+    x("d2", "parent", "s", "p2"),
+    x("e2", "graph", "s", "p"),
+    x("f2", "new", "s", null),
+  ]);
+  const n = sinceLastNight(previous, tonight);
+  assert.deepEqual(
+    [n.vanished, n.edited, n.sameText, n.contract, n.parent, n.graph],
+    [4, 1, 3, 1, 1, 1],
+  );
+  assert.deepEqual(n.roots, [
+    { root: "c1", kind: "contract" },
+    { root: "d1", kind: "parent" },
+    { root: "e1", kind: "graph" },
+  ]);
+});
+
+test("the command reports rule 2 with --previous and still exits 0 (advisory)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "twins-prev-"));
+  const x = (root, src, spec) => ({ blockMerkleRoot: root, specHash: spec, implSourceHash: src });
+  const shave = serialize([x("b2", "t", "s2")]);
+  for (const [n, t] of [
+    ["1", shave],
+    ["2", shave],
+  ])
+    writeFileSync(join(dir, `s${n}.json`), t);
+  writeFileSync(join(dir, "c.json"), serialize([x("b1", "t", "s1")]));
+  writeFileSync(join(dir, "p.json"), serialize([x("b1", "t", "s1")]));
+  const r = spawnSync(
+    process.execPath,
+    [
+      script,
+      join(dir, "s1.json"),
+      join(dir, "s2.json"),
+      join(dir, "c.json"),
+      "--previous",
+      join(dir, "p.json"),
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(
+    r.stdout,
+    /1 roots vanished; 0 with their source text edited.*, 1 with the same source text under a new identity \(1 a new contract/,
+  );
 });

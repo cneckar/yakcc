@@ -244,8 +244,12 @@ yakcc bootstrap --verify
 "yakcc can shave itself, deterministically" true by shaving main twice, in two clean jobs, and
 requiring the two manifests to be byte-identical; it then asks verify's question of them and, when
 the committed manifest lacks roots, proposes the merged one as a pull request
-(`scripts/bootstrap-twins.mjs`). A failed verify fails the nightly once the two shaves have agreed
-three nights running; until then it reports
+(`scripts/bootstrap-twins.mjs`). It also counts the roots of the previous night's shave that keep
+their source text under a new identity, split by what moved; each is claimed by a pull request
+whose description says "Shave output changes" (`scripts/pre-pr-check.sh` asks a pull request
+that touches the lift, the shave, canonical form or a contract for that line or "Shave output
+does not change"). That count is reported until three nights on which every such root was
+claimed, then an unclaimed one fails the nightly; two shaves that differ fail it now
 ([DEC-VERIFY-CI-GATE-001](decisions/DEC-VERIFY-CI-GATE-001.md)).
 
 | Flag on `yakcc shave` | Meaning |

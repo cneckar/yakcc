@@ -137,3 +137,6 @@ they take a long time and run on a schedule. Details in
 - One logical change per pull request, with `Closes #<n>`.
 - `scripts/pre-pr-check.sh` runs in CI and checks branch hygiene. A pull request that deletes files
   says why in its description, on a line `Intentional deletions: <why>`.
+- A pull request that touches the lift, the shave, canonical form or a contract's content says in
+  its description, on a line of its own, `Shave output changes: <which kind>` or `Shave output does
+  not change` ([DEC-VERIFY-CI-GATE-001](docs/decisions/DEC-VERIFY-CI-GATE-001.md)).

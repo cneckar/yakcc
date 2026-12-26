@@ -168,13 +168,17 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # bootstrap-verify — the two shaves compared, then verify's question asked of them.
-  # The two must be byte-identical: a difference is a determinism bug and fails this job.
-  # Verify (every shaved root in bootstrap/expected-roots.json) is reported, never failed on:
   #
-  # @decision DEC-VERIFY-CI-GATE-001 (supersedes DEC-VERIFY-CI-ADVISORY-001, steward 12-23): a
-  # verify miss fails this job once the two shaves' comparison has been green three scheduled
-  # nights running, flipped in its own pull request that names the three runs; until then it is
-  # reported. (It failed unseen from 12-05 to 12-23 because it was advisory.)
+  # @decision DEC-VERIFY-CI-GATE-001 (supersedes DEC-VERIFY-CI-ADVISORY-001; the steward, #1667
+  # 12-26 06:40):
+  #   1. The two shaves differ (a determinism bug): fails this job.
+  #   2. A root of the previous night's shave whose source text tonight's shave holds under
+  #      another root (same text, new identity): reported with its count and split (new contract,
+  #      new parent, new graph alone). Advisory until three nights on which every such root is
+  #      claimed by a pull request that says "shave output changes"; then it fails when one is
+  #      unclaimed, flipped in its own pull request that names the runs.
+  #   3. A root whose source text was edited, or a root main gained: the morning refresh below.
+  #      Fails nothing.
   #
   # When the shaves agree and the committed manifest lacks roots they hold, the committed manifest
   # merged with the shave (as `yakcc bootstrap` merges) is pushed to a branch of its own and
@@ -191,6 +195,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      # The previous night's shave, an artifact of an earlier run (rule 2).
+      actions: read
     steps:
       - uses: actions/checkout@v4
 
@@ -199,12 +205,26 @@ jobs:
           pattern: bootstrap-shave-*
           path: shaves
 
+      - name: The previous night's shave (rule 2, night to night)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=bootstrap-shave-1&per_page=20" \
+            --jq "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"main\") | select(.workflow_run.id != ${GITHUB_RUN_ID})][0].id // empty")
+          if [ -n "$id" ] && gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > previous.zip; then
+            unzip -q previous.zip -d previous
+          else
+            echo "No previous night's shave: rule 2 is not reported tonight." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Compare the two shaves; verify against the committed manifest
         id: twins
         run: |
+          previous=()
+          if [ -f previous/manifest.json ]; then previous=(--previous previous/manifest.json); fi
           node scripts/bootstrap-twins.mjs shaves/bootstrap-shave-1/manifest.json \
             shaves/bootstrap-shave-2/manifest.json bootstrap/expected-roots.json \
-            --write bootstrap/expected-roots.json --summary "$GITHUB_STEP_SUMMARY"
+            --write bootstrap/expected-roots.json --summary "$GITHUB_STEP_SUMMARY" "${previous[@]}"
 
       - name: Propose the refreshed manifest as a pull request
         if: steps.twins.outputs.agree == 'true' && steps.twins.outputs.changed == 'true'
