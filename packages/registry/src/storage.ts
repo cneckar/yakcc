@@ -92,7 +92,12 @@ import type {
   WorkspacePlumbingEntry,
 } from "./index.js";
 import { bm25Search, buildBm25, reciprocalRankFusion } from "./lexical.js";
-import { SCHEMA_VERSION, applyMigrations } from "./schema.js";
+import {
+  SCHEMA_VERSION,
+  applyMigrations,
+  ensureSchemaVersionRow,
+  readSchemaVersion,
+} from "./schema.js";
 import { structuralMatch } from "./search.js";
 
 // ---------------------------------------------------------------------------
@@ -3483,12 +3488,8 @@ export async function openRegistry(path: string, options?: RegistryOptions): Pro
 
   // Load the sqlite-vec extension (throws if unavailable).
   sqliteVec.load(db);
-  db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
-  db.exec("INSERT OR IGNORE INTO schema_version(version) VALUES (0)");
-  const preMigrationVersionRow = db.prepare("SELECT version FROM schema_version LIMIT 1").get() as
-    | { version: number }
-    | undefined;
-  const preMigrationVersion = preMigrationVersionRow?.version ?? 0;
+  ensureSchemaVersionRow(db);
+  const preMigrationVersion = readSchemaVersion(db);
 
   // Apply schema migrations (idempotent).
   // applyMigrations handles DDL for all migrations including 2→3 (adds the
