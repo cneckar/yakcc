@@ -79,13 +79,14 @@ export function exportedInPlace(text: string): string {
     const left: string[] = [];
     for (const name of (m[1] ?? "").split(",").map((n) => n.trim())) {
       const n = name.replace(/\$/g, "\\$");
+      // Every top-level line declaring it: a function's overload signatures with its body, which
+      // TypeScript has all exported or none (TS2383).
       const decl = new RegExp(
         `^(?=(?:async )?function\\*? ${n}(?![\\w$])|(?:const|let|class) ${n}(?![\\w$]))`,
-        "m",
+        "gm",
       );
-      const at = /^[A-Za-z_$][\w$]*$/.test(name) ? out.search(decl) : -1;
-      if (at < 0) left.push(name);
-      else out = `${out.slice(0, at)}export ${out.slice(at)}`;
+      if (!/^[A-Za-z_$][\w$]*$/.test(name) || !decl.test(out)) left.push(name);
+      else out = out.replace(decl, "export ");
     }
     out = out.replace(m[0], left.length > 0 ? `export { ${left.join(", ")} };\n` : "");
   }

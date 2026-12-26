@@ -87,4 +87,26 @@ describe("exportedInPlace (#2348, the steward 12-26 13:20)", () => {
     expect(out).toContain("export { missing };");
     expect(exportedInPlace(out)).toBe(out);
   });
+
+  it("exports each overload signature with the implementation (TS2383)", () => {
+    const text = [
+      "function v6ToV1(uuid: string): string;",
+      "function v6ToV1(uuid: Uint8Array): Uint8Array;",
+      "function v6ToV1(uuid: string | Uint8Array): string | Uint8Array {",
+      "  return uuid;",
+      "}",
+      "export { v6ToV1 };",
+      "",
+    ].join("\n");
+    expect(exportedInPlace(text)).toBe(
+      [
+        "export function v6ToV1(uuid: string): string;",
+        "export function v6ToV1(uuid: Uint8Array): Uint8Array;",
+        "export function v6ToV1(uuid: string | Uint8Array): string | Uint8Array {",
+        "  return uuid;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+  });
 });

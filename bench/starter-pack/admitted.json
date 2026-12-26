@@ -202,7 +202,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "3cb2230dc225a22cb7f49dbe3e6290dc4bf2cf0e2b404e65ac151d1b9c31bfa4",
+        "sha256": "aff58adce6427b99a4634491d9d4e3a48c508926d7dc7dec05a16e9f8f4bfdc7",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/v6ToV1.js#v6ToV1",
@@ -302,7 +302,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "6bc976518dd2a398511b148a1cff703462dbad3358c20a77fc68294b486dcd3d",
+        "sha256": "2361f927562a100c4d29d7ddde6c01446b079c0ed7450426893012c7ed9adfdf",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6",
@@ -1665,7 +1665,7 @@
       "licence": "MIT",
       "integrity": "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==",
       "lock": {
-        "sha256": "c1ed0d5b83811a92ee2201e56a6bfa968ebb328b7e55b9eaf1df3251340ec6c2",
+        "sha256": "2d59589559bdca5004419f3d28ae3b74feb8146a6592d7cfe418be9f1cffe0d3",
         "roots": [
           {
             "root": "bytes/index.js#bytes",
@@ -3557,7 +3557,7 @@
       "licence": "MIT",
       "integrity": "sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==",
       "lock": {
-        "sha256": "2dac386c617d42bafddc043c741092917498309988aef013db540f6fce8118d3",
+        "sha256": "a68c9bddb538fe56d13e4d2380a121ce2d74d405010475699fe728b1e53d7907",
         "roots": [
           {
             "root": "uuid/dist-node/v6ToV1.js#v6ToV1",
@@ -3625,7 +3625,7 @@
       "licence": "MIT",
       "integrity": "sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==",
       "lock": {
-        "sha256": "10249fd780b81c6b95ab0c02c590fa6f87551fbeb93231b13102691d6706b320",
+        "sha256": "aae688d1807eb5b0be03332d805a98d3a3070c51336476d539b85967020293ea",
         "roots": [
           {
             "root": "uuid/dist-node/v1ToV6.js#v1ToV6",
@@ -5817,7 +5817,7 @@
       "licence": "BSD-3-Clause",
       "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
       "lock": {
-        "sha256": "617f98549ccbeddae3ec641a16f73b83833bf194a8b6e915b0958d652945c9e0",
+        "sha256": "e5c584d76b69f2aabadb1e1133bbddd993cc650484fcae171959636794b512f6",
         "roots": [
           {
             "root": "diff/libcjs/patch/reverse.js#reversePatch",
@@ -5889,7 +5889,7 @@
       "licence": "BSD-3-Clause",
       "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
       "lock": {
-        "sha256": "57c511d51ad8e3c7d21098a7dfe539a95a96f11466dd8ece914cf05ca2a78bcd",
+        "sha256": "dd8bd09dafb903defefae7a1de49e10a77b9b45e2096e35aaab2cc14b5e0401b",
         "roots": [
           {
             "root": "diff/libcjs/patch/line-endings.js#unixToWin",
@@ -5926,7 +5926,7 @@
       "licence": "BSD-3-Clause",
       "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
       "lock": {
-        "sha256": "f9cf9c2bda0890ba68a5046c8fec67646e515e14bd924ea9ddee1349e8b38a03",
+        "sha256": "3166cc0e707ac73e9c1eafdc84cb7ef5b842a79ef4b3b0a388f2bc5f4cea06dd",
         "roots": [
           {
             "root": "diff/libcjs/patch/line-endings.js#winToUnix",
