@@ -419,12 +419,17 @@ if (differ.length > 0) {
   process.exit(1);
 }
 
-// Each admitted root's readable text (readable-texts.mjs, the steward #2348 12-26 01:10).
-const { recordReadableTexts } = await import("./readable-texts.mjs");
-const recorded = await recordReadableTexts(registry, roots);
-console.log(
-  `${recorded.count} of ${roots.length} readable texts recorded (READABLE_VERSION ${recorded.version.slice(0, 12)})`,
-);
+// Each admitted root's readable text (readable-texts.mjs, the steward #2348 12-26 01:10), for a
+// seed: `yakcc init` copies them beside the registry. A registry built for the commons sends
+// graphs and module records, not these, so it records none: on the runner they took about 20 of
+// the 12-26 run's minutes, and the job ran past its limit (#2306).
+if (!values.commons) {
+  const { recordReadableTexts } = await import("./readable-texts.mjs");
+  const recorded = await recordReadableTexts(registry, roots);
+  console.log(
+    `${recorded.count} of ${roots.length} readable texts recorded (READABLE_VERSION ${recorded.version.slice(0, 12)})`,
+  );
+}
 
 mkdirSync(dirname(resolve(out)), { recursive: true });
 copyFileSync(registry, out);

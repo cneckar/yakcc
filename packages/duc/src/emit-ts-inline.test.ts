@@ -293,9 +293,160 @@ describe("single-use values written where they are used (#2348)", () => {
     expect(inlined("function f(b) { const a = (0, () => 1); return [a(), a]; }")).toContain("(0, ");
     expect(
       inlined(
-        "function f(b) { let g; if (b) { g = (0, () => 1); } else { g = (0, () => 2); } return g; }",
+        "function f(b) { let g; if (b) { g = (0, () => 1); } else { g = (0, () => 2); } return [g(), g]; }",
       ),
     ).toContain("(0, ");
+  });
+});
+
+describe("joins written as returns and as updates to a name (#2348, the steward's 03:45 order, item 1)", () => {
+  it("writes a returned join, and a copy into one, as the returns it joins", () => {
+    const code = [
+      "function f(result) {",
+      "  let $v14$;",
+      "  if (result.ok) {",
+      "    $v14$ = 1;",
+      "  } else {",
+      "    let $v12$;",
+      "    let $v13$;",
+      "    if (result.issues?.length) {",
+      "      $v13$ = { valid: false };",
+      "    } else {",
+      "      $v13$ = { valid: true, value: result.value };",
+      "    }",
+      "    $v12$ = $v13$;",
+      "    $v14$ = $v12$;",
+      "  }",
+      "  return $v14$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).not.toMatch(/\$v\d+/);
+    expect(out).toContain("return { valid: false };");
+    for (const r of [{ ok: true }, { issues: [1] }, { issues: [], value: 3 }])
+      expect(run(out, [r])).toEqual(run(code, [r]));
+  });
+
+  it("writes the returns as a run of early returns, with no else after an arm that returns", () => {
+    // lukeed/ms's `format`, in the emitter's form: the joins written as returns, and the source's
+    // `if (abs < SEC) return …; if (abs < MIN) return …;` with no `else { if … }` left (the bar 0).
+    const code = [
+      "function f(abs) {",
+      "  let $v1$;",
+      "  if (abs < 1000) {",
+      '    $v1$ = "ms";',
+      "  } else {",
+      "    let $v2$;",
+      "    if (abs < 60000) {",
+      '      $v2$ = "s";',
+      "    } else {",
+      '      $v2$ = "m";',
+      "    }",
+      "    $v1$ = $v2$;",
+      "  }",
+      "  return $v1$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).not.toMatch(/else \{\s*if/);
+    expect(out).not.toMatch(/\$v\d+/);
+    expect(out).toContain('  if (abs < 60000) {\n    return "s";');
+    for (const a of [5, 5000, 500000]) expect(run(out, [a])).toEqual(run(code, [a]));
+  });
+
+  it("keeps the else after an arm that leaves within a try, whose blocks' shape the try pass reads", () => {
+    // The gate's emit-super-in-try: `if (x > 5) { throw …; } else { return 0; }` in a `try` lifts
+    // apart from `if (x > 5) { throw …; } return 0;` there.
+    const code = [
+      "export function f(x) {",
+      "  try {",
+      "    if (x > 5) {",
+      '      throw new Error("big");',
+      "    } else {",
+      "      return 0;",
+      "    }",
+      "  } catch (e) {",
+      "    return x + 1;",
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+    expect(inlineSingleUse(code)).toContain("} else {\n      return 0;");
+  });
+
+  it("keeps a join the source named, and one read before its return", () => {
+    const named = inlineSingleUse(
+      'export function f(m) {\n  let unit;\n  if (m > 1) {\n    unit = "K";\n  } else {\n    unit = "B";\n  }\n  return unit;\n}\n',
+    );
+    expect(named).toContain('unit = "K";');
+    const read = inlineSingleUse(
+      "export function f(m) {\n  let $v1$;\n  if (m > 1) {\n    $v1$ = 2;\n  } else {\n    $v1$ = 3;\n  }\n  m.push($v1$);\n  return $v1$;\n}\n",
+    );
+    expect(read).toContain("$v1$ = 2;");
+  });
+
+  it("writes a join that starts as a parameter as updates to the parameter", () => {
+    const code = [
+      "function f(what) {",
+      "  let $v3$ = what;",
+      "  if (what < 0) {",
+      "    $v3$ = 4294967295 + what + 1;",
+      "  }",
+      '  return ("0000000" + $v3$.toString(16)).slice(-8);',
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).not.toMatch(/\$v\d+/);
+    expect(out).toContain("what = 4294967295 + what + 1;");
+    for (const w of [-1, 0, 255]) expect(run(out, [w])).toEqual(run(code, [w]));
+  });
+
+  it("writes a copy written back, and one written through, on the name; a shadowed name is another", () => {
+    const code = [
+      "function f(data) {",
+      "  let c = 0;",
+      "  let table = [0, 0, 0];",
+      "  let i = 3;",
+      "  while (i > 0) {",
+      "    let $v52$ = i;",
+      "    $v52$--;",
+      "    let $v13$ = c;",
+      "    if ($v52$ % 2) {",
+      "      let $v20$ = table;",
+      "      $v20$[$v52$] = $v52$ * 3;",
+      "      $v13$ = $v52$ * 3;",
+      "      table = $v20$;",
+      "    }",
+      "    c = $v13$;",
+      "    i = $v52$;",
+      "  }",
+      "  let $v18$ = data;",
+      '  if ("string" === typeof data) {',
+      "    $v18$ = (function (d) {",
+      "      let data = [d.length];",
+      "      return data;",
+      "    })(data);",
+      "  }",
+      "  return [$v18$[0], table, c];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).toContain("table[i] = i * 3;");
+    expect(out).toContain("c = i * 3;");
+    expect(out).not.toMatch(/\$v\d+/);
+    expect(out).toContain("data = (function (d) {");
+    for (const a of ["abc", [7]]) expect(run(out, [a])).toEqual(run(code, [a]));
+  });
+
+  it("does not write over a parameter read after the join is written", () => {
+    const out = inlineSingleUse(
+      "export function f(a) {\n  let $v1$ = a;\n  if (a > 1) {\n    $v1$ = a * 2;\n  }\n  return [$v1$, a];\n}\n",
+    );
+    expect(out).toContain("$v1$");
   });
 });
 

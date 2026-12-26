@@ -577,8 +577,12 @@ function inlineRound(file: SourceFile): TextEdit[] {
   return edits;
 }
 
-/** The emitted text with each single-use `$vN` written into its one use where that is exact. */
-export function inlineSingleUse(code: string): string {
+/**
+ * The emitted text with each single-use `$vN` written into its one use where that is exact. With
+ * `joins: false`, a join is not written as returns or as updates to a name (resultReturns,
+ * updatesOnName): the text readableText writes where the checker cannot type the one with them.
+ */
+export function inlineSingleUse(code: string, options: { readonly joins?: boolean } = {}): string {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
   // Copies of a name given its last value (`const t = t$;`) go only in the last rounds: the passes
   // before them read a counted loop's step and a loop's joins in that form.
@@ -607,31 +611,374 @@ export function inlineSingleUse(code: string): string {
       ),
     ),
   );
+  const joins = (text: string): string =>
+    options.joins === false
+      ? text
+      : elseAfterExit(project, resultReturns(project, updatesOnName(project, text)));
   return rounds(
-    negatedBranches(
-      project,
-      elseIfChains(
-        project,
-        armStarts(
+    joins(
+      rounds(
+        negatedBranches(
           project,
-          onceBindings(
+          elseIfChains(
             project,
-            keyNamedFunctions(
+            armStarts(
               project,
-              moduleBindings(
+              onceBindings(
                 project,
-                liftedMoves(
+                keyNamedFunctions(
                   project,
-                  rounds(destructurings(project, rounds(rounds(once), true)), true),
+                  moduleBindings(
+                    project,
+                    liftedMoves(
+                      project,
+                      rounds(destructurings(project, rounds(rounds(once), true)), true),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
+        true,
       ),
     ),
     true,
   );
+}
+
+/** The last statement an arm runs: a block's last, or the statement itself; none for `{}`. */
+function lastRun(st: Node): Node | undefined {
+  if (!Node.isBlock(st)) return st;
+  const list = st.getStatements();
+  return list[list.length - 1];
+}
+
+/**
+ * A join that is returned, written as the returns it joins (#2348, the steward's 03:45 order,
+ * item 1): where `r` is a `let` of the statement list that ends `return r;` and nothing else reads
+ * it and the source gave it no name (a `$` join), each `r = E;` from which control goes straight to that return (the last statement of an arm
+ * of an `if` that does) is written `return E;`, where every path then returns and no other write is
+ * left; the `let` and the final return go. A copy into the join (`r = s$;`) becomes `return s$;`,
+ * whose join the next round writes the same way. Kept where the lift keeps the graph (keptByLift):
+ * `if (c) { return a; } return b;` lifts as the join of `a` and `b` does.
+ */
+function resultReturns(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    for (const list of statementLists(file))
+      for (let k = 1; k < list.length; k++) {
+        const ret = list[k] as Node;
+        if (!Node.isReturnStatement(ret)) continue;
+        const e = ret.getExpression();
+        if (e === undefined || !Node.isIdentifier(e)) continue;
+        const name = e.getText();
+        // A join the source named keeps its name (`let unit; if (…) { unit = "PB"; } … return unit;`).
+        if (!name.startsWith("$")) continue;
+        const di = list.slice(0, k).findIndex((st) => {
+          if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") return false;
+          const ds = st.getDeclarations();
+          return ds.length === 1 && ds[0]?.getName() === name && ds[0]?.getTypeNode() === undefined;
+        });
+        if (di < 0 || di === k - 1) continue;
+        const declSt = list[di] as Node;
+        const fn = enclosingFunction(ret);
+        // Read by the return alone; written only by statements `name = …;` between, in this function.
+        const between = (n: Node) => n.getStart() > declSt.getEnd() && n.getEnd() < ret.getStart();
+        const writes: Node[] = [];
+        let other = false;
+        for (const ref of identifiersNamed(fn, name)) {
+          if (ref === e) continue;
+          const p = ref.getParent();
+          if (
+            Node.isVariableDeclaration(p) &&
+            p.getNameNode() === ref &&
+            p.getParent()?.getParent() === declSt
+          )
+            continue;
+          const st = p?.getParent();
+          if (
+            p !== undefined &&
+            Node.isBinaryExpression(p) &&
+            p.getLeft() === ref &&
+            p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            st !== undefined &&
+            Node.isExpressionStatement(st) &&
+            enclosingFunction(st) === fn &&
+            between(st)
+          ) {
+            writes.push(st);
+            continue;
+          }
+          other = true;
+        }
+        if (other || writes.length === 0) continue;
+        const edits: TextEdit[] = [];
+        let allReturn = true;
+        const visit = (st: Node | undefined): void => {
+          if (st === undefined) {
+            allReturn = false;
+            return;
+          }
+          if (Node.isReturnStatement(st) || Node.isThrowStatement(st)) return;
+          if (Node.isBlock(st)) {
+            visit(lastRun(st));
+            return;
+          }
+          if (Node.isIfStatement(st)) {
+            visit(lastRun(st.getThenStatement()));
+            const o = st.getElseStatement();
+            if (o === undefined) allReturn = false;
+            else visit(lastRun(o));
+            return;
+          }
+          if (writes.includes(st)) {
+            const x = (st as import("ts-morph").ExpressionStatement).getExpression();
+            const right = (x as import("ts-morph").BinaryExpression).getRight().getText();
+            edits.push({ pos: st.getStart(), end: st.getEnd(), text: `return ${right};` });
+            return;
+          }
+          allReturn = false;
+        };
+        visit(list[k - 1]);
+        // Whole or not at all: a join left with some of its writes (`if (c) { return a; } return r$;`)
+        // is no easier to read, and the try pass reads the join's shape (tryReturns).
+        if (!allReturn || edits.length !== writes.length) continue;
+        byFn.set(fn, [
+          ...(byFn.get(fn) ?? []),
+          {
+            key: String(ret.getStart()),
+            edits: [...edits, removal(text, ret), removal(text, declSt)],
+          },
+        ]);
+      }
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/** Whether control never goes on past a statement: it returns or throws on every path. */
+function leaves(st: Node | undefined): boolean {
+  if (st === undefined) return false;
+  if (Node.isReturnStatement(st) || Node.isThrowStatement(st)) return true;
+  if (Node.isBlock(st)) return leaves(lastRun(st));
+  if (Node.isIfStatement(st)) return leaves(st.getThenStatement()) && leaves(st.getElseStatement());
+  return false;
+}
+
+/**
+ * An `else` after an arm that leaves (#2348, item 1): `if (c) { …; return a; } else { S }` is
+ * `if (c) { …; return a; } S`, as a source writes a run of early returns (lukeed/ms's `format`:
+ * `if (abs < SEC) return …; if (abs < MIN) return …;`), which the joins written as returns
+ * (resultReturns) otherwise leave nested `else { if … }`. Where the `if` is a statement of a block,
+ * the else declares no function or class of its own, and nothing else in that block is named as a
+ * declaration of the else is, and not within a `try` block of the same function. Kept where the
+ * lift keeps the graph (keptByLift).
+ */
+function elseAfterExit(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    let last = -1;
+    for (const n of file.getDescendantsOfKind(ts.SyntaxKind.IfStatement)) {
+      const other = n.getElseStatement();
+      const parent = n.getParent();
+      if (other === undefined || n.getStart() < last) continue;
+      if (!Node.isBlock(parent) && !Node.isSourceFile(parent)) continue;
+      if (!leaves(n.getThenStatement())) continue;
+      // Not within a `try` of the same function: the try pass reads the shape of its blocks'
+      // completions (tryReturns), and `if (c) { throw e; } else { return a; }` in a `try` lifts
+      // apart from `if (c) { throw e; } return a;` there (the gate's emit-super-in-try).
+      const fn = enclosingFunction(n);
+      if (
+        n
+          .getAncestors()
+          .some(
+            (a) =>
+              Node.isTryStatement(a) &&
+              a.getTryBlock().containsRange(n.getPos(), n.getEnd()) &&
+              enclosingFunction(a) === fn,
+          )
+      )
+        continue;
+      const own = Node.isBlock(other) ? other.getStatements() : [other];
+      const names: string[] = [];
+      let refuse = false;
+      for (const st of own) {
+        if (Node.isFunctionDeclaration(st) || Node.isClassDeclaration(st)) refuse = true;
+        if (Node.isVariableStatement(st))
+          for (const d of st.getDeclarations()) {
+            const nm = d.getNameNode();
+            if (Node.isIdentifier(nm)) names.push(nm.getText());
+            else refuse = true;
+          }
+      }
+      if (refuse) continue;
+      const outside = (id: Node) =>
+        id.getStart() < other.getStart() || id.getEnd() > other.getEnd();
+      if (names.some((nm) => identifiersNamed(parent, nm).some(outside))) continue;
+      const lineStart = text.lastIndexOf("\n", n.getStart()) + 1;
+      const indent = text.slice(lineStart, n.getStart());
+      if (indent.trim() !== "") continue;
+      let rest: string;
+      if (Node.isBlock(other)) {
+        const lines = text.slice(other.getStart() + 1, other.getEnd() - 1).split("\n");
+        while (lines.length > 0 && (lines[0] ?? "").trim() === "") lines.shift();
+        while (lines.length > 0 && (lines[lines.length - 1] ?? "").trim() === "") lines.pop();
+        if (lines.length === 0 || lines.some((l) => l.length > 0 && !l.startsWith(`${indent}  `)))
+          continue;
+        rest = lines.map((l) => l.slice(2)).join("\n");
+      } else rest = `${indent}${other.getText()}`;
+      const then = n.getThenStatement();
+      byFn.set(enclosingFunction(n), [
+        ...(byFn.get(enclosingFunction(n)) ?? []),
+        {
+          key: String(n.getStart()),
+          edits: [{ pos: then.getEnd(), end: n.getEnd(), text: `\n${rest}` }],
+        },
+      ]);
+      last = n.getEnd();
+    }
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * A join that starts as a name the function assigns, written as updates to that name (#2348, the
+ * steward's 03:45 order, item 1; crc32's `if (what < 0) what = 0xFFFFFFFF + what + 1`):
+ * `let t$ = n; … t$ = e; … t$ …` is `… n = e; … n …`, where `n` is a parameter or a `let` of the
+ * function, no function within reads it (one that declares its own `n` reads that), the function
+ * reads no `arguments`, and nothing reads `n` between the first write of `t$` and the last `n = t$;`
+ * (the copy written back, which goes), nor in a loop the copy is not made in, nor, where nothing
+ * writes it back, ahead of the copy in the loop it is made in. Kept where the lift keeps the graph
+ * (keptByLift).
+ */
+function updatesOnName(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    const taken = new Set<string>();
+    for (const st of file.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
+      if (st.getDeclarationKind() !== "let") continue;
+      const ds = st.getDeclarations();
+      const d = ds[0];
+      if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
+      const temp = d.getName();
+      const init = d.getInitializer();
+      if (!/^\$/.test(temp) || init === undefined || !Node.isIdentifier(init)) continue;
+      const n = init.getText();
+      if (/^\$/.test(n)) continue;
+      const fn = enclosingFunction(st);
+      if (fn === file || !Node.isBlock(st.getParent())) continue;
+      if (identifiersNamed(fn, "arguments").length > 0) continue;
+      // `n` is the function's own parameter or `let`, written nowhere but by it.
+      const own = declarationsNamed(fn, n).filter(
+        (z) => enclosingFunction(z) === fn || z.getParent() === fn,
+      );
+      const isParam = own.some((z) => Node.isParameterDeclaration(z) && z.getParent() === fn);
+      const isLet = own.some((z) => {
+        if (!Node.isVariableDeclaration(z)) return false;
+        const list = z.getParent();
+        return Node.isVariableDeclarationList(list) && list.getDeclarationKind() !== "const";
+      });
+      if (own.length !== 1 || !(isParam || isLet)) continue;
+      // A function within that declares its own `n` reads that one, not this.
+      const declares = (g: Node) =>
+        declarationsNamed(g, n).some((z) => enclosingFunction(z) === g || z.getParent() === g);
+      const shadowed = (r: Node) => {
+        for (let g = enclosingFunction(r); g !== fn && g !== file; g = enclosingFunction(g))
+          if (declares(g)) return true;
+        return false;
+      };
+      const all = identifiersNamed(fn, n).filter((r) => !shadowed(r));
+      if (all.some((r) => enclosingFunction(r) !== fn && r.getParent() !== fn)) continue;
+      const temps = identifiersNamed(fn, temp).filter((r) => r !== d.getNameNode());
+      if (temps.some((r) => enclosingFunction(r) !== fn)) continue;
+      // `n = t$;`, the copy written back: `n = n;`, which goes.
+      const backs = temps
+        .map((r) => r.getParent()?.getParent())
+        .filter((x): x is Node => {
+          if (x === undefined || !Node.isExpressionStatement(x)) return false;
+          const b = x.getExpression();
+          return (
+            Node.isBinaryExpression(b) &&
+            b.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            b.getLeft().getText() === n &&
+            b.getRight().getText() === temp
+          );
+        });
+      const inBack = (r: Node) =>
+        backs.some((b) => r.getStart() >= b.getStart() && r.getEnd() <= b.getEnd());
+      const refs = all.filter((r) => !inBack(r));
+      const renamed = temps.filter((r) => !inBack(r));
+      // Read after the copy only before the copy is first written, until then `n` is its value, or
+      // after the last write back, from then on `n` is the copy's.
+      const firstWrite = Math.min(
+        ...renamed
+          .filter((r) => {
+            const p = r.getParent();
+            return (
+              (Node.isBinaryExpression(p) &&
+                p.getLeft() === r &&
+                p.getOperatorToken().getKind() >= ts.SyntaxKind.FirstAssignment &&
+                p.getOperatorToken().getKind() <= ts.SyntaxKind.LastAssignment) ||
+              Node.isPostfixUnaryExpression(p) ||
+              Node.isPrefixUnaryExpression(p)
+            );
+          })
+          // The write takes effect once its value is made: a read in that value reads `n`.
+          .map((r) => (r.getParent() as Node).getEnd()),
+      );
+      const lastBack = Math.max(-1, ...backs.map((b) => b.getEnd()));
+      if (
+        refs.some(
+          (r) => r.getStart() > firstWrite && (backs.length === 0 || r.getStart() < lastBack),
+        )
+      )
+        continue;
+      // A loop that reads `n`: the copy is made in it each turn, and where nothing writes it back, a
+      // read ahead of the copy in the loop would read the last turn's write.
+      const loopOf = (x: Node) =>
+        x.getAncestors().find((a) => a === fn || Node.isIterationStatement(a));
+      const within = (x: Node, l: Node) => x.getAncestors().includes(l);
+      if (
+        refs.some((r) => {
+          const l = loopOf(r);
+          if (l === undefined || l === fn) return false;
+          if (!within(st, l)) return r.getStart() > init.getEnd();
+          return backs.length === 0 && r.getStart() < st.getStart();
+        })
+      )
+        continue;
+      const key = `${fn.getStart()}:${n}`;
+      if (taken.has(key)) continue;
+      taken.add(key);
+      byFn.set(fn, [
+        ...(byFn.get(fn) ?? []),
+        {
+          key: String(st.getStart()),
+          edits: [
+            removal(text, st),
+            ...backs.map((b) => removal(text, b)),
+            ...renamed.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: n })),
+          ],
+        },
+      ]);
+    }
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
 }
 
 /** The function (or the file) a node is in, and whether an arrow is the nearest one. */
