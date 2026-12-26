@@ -1998,8 +1998,23 @@ export async function emittedRoot(
     } finally {
       await registry.close();
     }
-  } catch {
+  } catch (e) {
+    // Where `yakcc emit` refuses (the text would not lift back to the stored graphs, or the checker
+    // cannot type it), a fetch refuses too, with the same reason (the steward, #2348 12-25 23:40):
+    // never the raw text in its place.
+    if (readable && e instanceof Error && REFUSALS.has(e.name)) throw new FetchRefused(e.message);
     return null;
+  }
+}
+
+/** The errors with which `yakcc emit --target ts --strict` refuses a root (readableText). */
+const REFUSALS = new Set(["LiftBackError", "StrictTypeScriptError"]);
+
+/** A fetch refused where `yakcc emit` refuses: its message is emit's. */
+export class FetchRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FetchRefused";
   }
 }
 
@@ -3075,7 +3090,18 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         const entry = index.entries.find((e) => e.id === a.id);
         // A JavaScript file gets the bundle without type annotations, so it runs as written.
         const lang = typeof a.into === "string" && /\.[cm]?jsx?$/.test(a.into) ? "js" : "ts";
-        const bundle = entry ? await deps.loadBundle?.(entry, http, lang).catch(() => null) : null;
+        let refused: string | undefined;
+        const bundle = entry
+          ? await deps.loadBundle?.(entry, http, lang).catch((e: unknown) => {
+              if (e instanceof Error && e.name === "FetchRefused") refused = e.message;
+              return null;
+            })
+          : null;
+        if (refused !== undefined)
+          return error(
+            "refused",
+            `${a.id}: ${refused}. \`yakcc emit\` refuses this root as well, so nothing was written.`,
+          );
         if (typeof a.into === "string") {
           if (!bundle || !entry)
             return error(

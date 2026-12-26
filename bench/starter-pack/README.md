@@ -1096,7 +1096,9 @@ Over the 200 at the pin, 1 root of 200 was the same in both. The fetches came to
 lines with 39,660 `$v` temporaries; the emits came to 32,432 lines with 11,456. The median root
 was 98 lines fetched against 44.5 emitted, and 199 roots were longer fetched. Both now call one
 function (`readableTypeScript` in `@yakcc/duc`), and the gate's `fetch-is-emit` step compares
-them byte for byte for `rfc6902`'s `escapeToken` and `bytes`' `format`.
+them byte for byte for `rfc6902`'s `escapeToken` and `bytes`' `format`. The nightly's `fetch-is-emit` job runs
+`fetch-is-emit.mjs` over every root of `seeded.json`, so a difference anywhere in the pack is a red
+nightly. A root `emit` refuses, a fetch refuses with the same reason.
 
 **The 105, first measured (main at fd1d0f4b, the seed pinned at 6b9eaa4b): every bar is missed.**
 
