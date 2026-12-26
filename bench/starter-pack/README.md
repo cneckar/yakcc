@@ -1821,6 +1821,41 @@ No root grew. email-validator's 9 `index.cjs` roots lose 18 `$` locals and 18 li
 kickbox roots 3, act-patch's `patch` 2; the 3 ip-address roots, `defineCookie` and
 `getSanitizedOptions` 1 to 3 lines.
 
+**A value read twice named from what it is (12-26, the steward's 03:45 order, item 2; the rule as
+approved at 07:40).** A `const $v` read twice or more in its block takes a name from its
+initializer (`namedValues`, docs/EMISSION.md): the callee's word (`parse` gives `parsed`), the
+member, `first`, `noW`/`hasW`, `notW`, `wType`, `wShifted`, `pattern`. Values with no word, copies
+of a name, and cells keep their `$` names and are counted. Stated before it was built: at most
+1,190 of the table's 1,685 read-twice locals left, expected 1,100 to 1,190. **Missed: 1,414 left.**
+Measured on the fetched text (`readable.json`, on main with the joins; fetch-is-emit 200 of 200 the
+same, 0 refused):
+
+| Bar | Joins (fetched) | Values named | Bar |
+|---|---:|---:|---:|
+| `$` locals | 7,140 of 10,987 | 6,704 of 10,987 | 10% per file |
+| Read twice or more (table by cause, per function) | 1,685 | 1,414 | at most 1,190 |
+| Read twice or more (per block) | 1,175 | 739 | |
+| Files over the 10% share | 133 | 133 | 0 |
+| `else { if … }` | 0 | 0 | 0 |
+
+**Why the bar was missed.** The table counts a local's reads per function. Each module statement
+the emitter writes is a block with its own `$v0`, read once there, and the table counted the
+siblings' `$v0`s as one value read many times. The prediction counted a word for each of them, so
+it expected about 250 namings that are not values read twice: they are single reads the inliner
+leaves (they move to the "one read" rows when counted per block). Counted per block, 436 of the
+1,175 values read twice are named. Of the 739 left:
+- 687 have no word: 284 comparisons or arithmetic over unnamed values, 161 object literals, 91
+  negations, 57 conditionals, 47 calls of `super` or of an unnamed callee, and 47 others;
+- 33 are `let`s with no initializer;
+- 19 take their word from a value the same pass names (`undefined === separator`). The pass now
+  runs again until it names nothing more.
+
+After that measure, a copy of a name (`const $v = onAbort`, which could only be `onAbort2`, 3) and
+the cells (3) keep their `$` names. Re-emitted, the 10 roots these move have 13 more values named and those 6 kept: 7
+fewer `$` locals, so about 1,407 read twice by the table, against the bar of 1,190. 73 locks move by emitted
+bytes, re-recorded (the 6 packages #2669 moved, shaved with this build; the 10 roots the last
+three changes move, re-emitted).
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

@@ -30,10 +30,11 @@ export const READABLE_SOURCES = [
   "emit-ts-try.ts",
   "infer-types.ts",
   "params.ts",
+  "value-names.ts",
 ] as const;
 
 /** sha256 of READABLE_SOURCES' contents, in order (scripts/readable-version.mjs). */
-export const READABLE_VERSION = "91171eacf72f1242dfd2159d3dc047a64eaf3f958d104f9fe0a816efad799657";
+export const READABLE_VERSION = "f72ea428aa4143ba40c36f3439f78a0df6de92f369ebaad9dcc861a53d219ee3";
 
 /**
  * The key of a root's readable text: what the readable passes read (the root's name, the raw
