@@ -325,6 +325,10 @@ export {
 } from "./session-spend.js";
 export type { SessionSpend, SpendPoint, SpendRatio } from "./session-spend.js";
 
+// The field's spend report (#2457, #2035): total spend with yakcc over total spend without.
+export { fieldSessions, fieldSpendReport } from "./field-report.js";
+export type { FieldSession, FieldSide, FieldSlice, FieldSpendReport } from "./field-report.js";
+
 // Experiment arms (DEC-FIELD-FEEDBACK-001 point 6, #2034): interface settings tried on a share of projects.
 export {
   ARM_SETTINGS,
