@@ -165,6 +165,7 @@
   "commons-flush": 60,
   "fetch-is-emit": 17,
   "fetch-types-unchecked": 40,
+  "emit-atom-sends": 10,
   "fetch-within-budget": 175,
   "first-fetch-fast": 3
 }

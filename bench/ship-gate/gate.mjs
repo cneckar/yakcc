@@ -5982,6 +5982,68 @@ const STEPS = [
     },
   },
   {
+    id: "emit-atom-sends",
+    part: 2,
+    issue: 2346,
+    needs: ["emit-atom"],
+    what: "In a default (global) project, `yakcc emit-atom <dir>` sends the atom it stores to the commons and says so; in a `--local` project it makes no connection",
+    async run() {
+      // The steward, #1667 12-26 21:40 item 2: `emit-atom` is the command an agent is told to run
+      // (AGENTS.md step 7), so its send is gated as `mode-global` gates `shave`'s. `seed` and
+      // `bootstrap` are this repository's own tooling: stated in the release notes, not gated.
+      const atom = join(project, "atoms-own", "half");
+      const once = (mode) =>
+        withListener(`emit-atom-${mode}`, async ({ url, seen }) => {
+          const dir = join(scratch, `emit-atom-sends-${mode}`);
+          mkdirSync(dir, { recursive: true });
+          cpSync(atom, join(dir, "half"), { recursive: true });
+          const env = {
+            YAKCC_COMMONS_URL: url,
+            YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+            YAKCC_TELEMETRY_DISABLED: "1",
+          };
+          const go = (args) => run(bin(), args, { cwd: dir, env, timeout: 600_000 });
+          const flags = ["init", "--skip-hooks", "--no-seed"];
+          const i = go(mode === "local" ? [...flags, "--local"] : flags);
+          if (i.code !== 0) return { failed: `init ${failedWith(i, 3)}` };
+          const before = seen().length;
+          const emitted = go(["emit-atom", "half", "--skip-tests"]);
+          if (emitted.code !== 0) return { failed: `emit-atom ${failedWith(emitted, 3)}` };
+          // A send that was started may outlive the command.
+          await new Promise((r) => setTimeout(r, 2_000));
+          const after = seen().slice(before);
+          return {
+            submits: after.filter((x) => x === "POST /v1/blocks/submit").length,
+            requests: after.length,
+            named: /sending new atoms to http:\/\/127\.0\.0\.1/.test(emitted.out),
+            stored: /stored: [0-9a-f]{64}/.test(emitted.out),
+          };
+        });
+      let global;
+      let local;
+      try {
+        global = await once("global");
+        local = await once("local");
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+      if (global.failed || local.failed)
+        return {
+          ok: false,
+          detail: `global: ${global.failed ?? "ok"}; local: ${local.failed ?? "ok"}`,
+        };
+      return {
+        ok:
+          global.stored &&
+          global.submits >= 1 &&
+          global.named &&
+          local.stored &&
+          local.requests === 0,
+        detail: `global: stored, ${global.submits} submit post(s)${global.named ? ", named the commons" : ", did not name the commons"}; local: stored ${local.stored ? "yes" : "no"}, ${local.requests} request(s)`,
+      };
+    },
+  },
+  {
     id: "finding-contract-disagreement",
     part: 2,
     issue: 1693,
@@ -8593,7 +8655,7 @@ const STEPS = [
     part: 2,
     issue: 2346,
     needs: ["install"],
-    what: "With the commons refused, and with it accepting and never answering, a fresh `init` exits 0 within 90 s with atoms seeded; then an airgapped query answers with no connection attempted",
+    what: "With the commons refused, and with it accepting and never answering, a fresh `init` exits 0 within 90 s with atoms seeded, and within 60 s where it is refused; then an airgapped query answers with no connection attempted",
     async run() {
       // A host that accepts a connection and never answers, in this process (the inits run async).
       const held = [];
@@ -8665,12 +8727,16 @@ const STEPS = [
           const said = r.out
             .split("\n")
             .find((l) => /Note: mirror|could not reach|unreachable/i.test(l));
-          const pass = r.code === 0 && r.s <= 90 && blocks > 0 && said !== undefined;
+          // `init`'s own bar (the steward, #1667 12-26 21:40): 60 s with the commons refused, so a
+          // change that moves work into `init` is seen and ruled on, as #2636's index and runnable
+          // candidates (2.9 s on 12-22, 25.5 to 43.6 s on CI on 12-26) were not. 90 s for both.
+          const bar = name === "refused" ? 60 : 90;
+          const pass = r.code === 0 && r.s <= bar && blocks > 0 && said !== undefined;
           ok &&= pass;
           // A failing case says what init printed last, so a failure on CI reads without a rerun
           // (main 12-23 01:34: "silent: exit 1 in 121.1 s, 0 atoms", and nothing else to go on).
           report.push(
-            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s, ${blocks} atoms${said ? "" : ", nothing said about the commons"}${pass ? "" : `; init said: ${tail(r.out, 4)}`}`,
+            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s (bar ${bar} s), ${blocks} atoms${said ? "" : ", nothing said about the commons"}${pass ? "" : `; init said: ${tail(r.out, 4)}`}`,
           );
           if (name !== "refused" || r.code !== 0) continue;
           const log = join(scratch, "connects-airgapped.log");

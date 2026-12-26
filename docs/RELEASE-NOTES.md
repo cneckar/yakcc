@@ -7,12 +7,12 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 **Install and start**
 - `npx @yakcc/cli init` sets up a project on macOS, Linux and Windows. The install smoke runs on every pull request that can break it.
   - Following [the first ten minutes](FIRST-TEN-MINUTES.md) as written: 21 s to set up, a correct reuse, and a clean uninstall.
-- **With the commons unreachable,** `init` still finishes with the starter pack present (gate step `init-commons-unreachable`, bar 90 s; CI run on 1fe4870b, 12-26):
+- **With the commons unreachable,** `init` still finishes with the starter pack present (gate step `init-commons-unreachable`: bar 60 s refused and 90 s silent; CI run on 1fe4870b, 12-26):
   - 42.2 s when the host refuses;
   - 55.6 s when it never answers;
   - with `--airgapped`, a lookup makes no connection.
 
-  On 12-22 these were 2.9 s and 17.8 s. Since cneckar/yakcc#2636 (12-25), every `init` also builds the search index and makes the 200 starter roots runnable, so the first lookup does neither (locally, 6 s and 16 s of a 32 s `init`).
+  On 12-22 these were 2.9 s and 17.8 s. Since cneckar/yakcc#2636 (12-25), every `init` also builds the search index and makes the 200 starter roots runnable, so the first lookup does neither (locally, 6 s and 16 s of a 32 s `init`). Over 19 CI runs on 12-26, refused took 25.5 to 43.6 s, against `init`'s own bar of 60 s (the steward, 21:40 UTC 12-26, #1667).
 
 **Finding and fetching a module**
 - **Speed** (gate steps `lookup-latency` and `first-lookup`, CI run on 1fe4870b, 12-26):
@@ -46,7 +46,7 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 `init` says this once, when it sets a project up. The wording here follows its notice and [INTERFACES.md](INTERFACES.md).
 
 **A new project is in `global` mode.** In it, yakcc sends:
-- **Atoms:** each atom you store with `shave`, `emit-atom`, `seed` or `bootstrap` (its contract, implementation and tests) goes to the public commons, `https://registry.yakcc.com`, dedicated to the public domain (LICENSE-ATOMS). The edit hook sends atoms only when `.yakccrc.json` sets `hook.contribute`. The gate step `mode-global` checks this for `shave`.
+- **Atoms:** each atom you store with `shave`, `emit-atom`, `seed` or `bootstrap` (its contract, implementation and tests) goes to the public commons, `https://registry.yakcc.com`, dedicated to the public domain (LICENSE-ATOMS). The edit hook sends atoms only when `.yakccrc.json` sets `hook.contribute`. Gate steps `mode-global` (for `shave`) and `emit-atom-sends` (for `emit-atom`, and that in a `--local` project it makes no connection) check it; `seed` and `bootstrap`, this repository's own tooling, are not gated.
 - **Session reports:** each session sends counts, its token usage and its model, never source or prompt text. These are the reuse funnel's events: searches, decisions, fetches, what was kept, and `session.end`. A root's id is sent only when it is a public package's; a root from your own code is sent as `own: true`.
 - **The holdout:** about one session in ten runs with yakcc silent, to measure what it saves. Its tools say yakcc is not in use that session.
 
