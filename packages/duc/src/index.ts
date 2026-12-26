@@ -70,7 +70,7 @@ export {
   statementsLiftBack,
   type StoredFunction,
 } from "./emit-ts-inline.js";
-export { readableText, readableTypeScript } from "./emit-ts-readable.js";
+export { exportedInPlace, readableText, readableTypeScript } from "./emit-ts-readable.js";
 export {
   READABLE_SEED_FILE,
   READABLE_SOURCES,

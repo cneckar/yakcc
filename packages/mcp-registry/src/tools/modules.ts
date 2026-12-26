@@ -1975,7 +1975,8 @@ export async function emittedRoot(
   try {
     const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
     const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
-    const { emitClosure, readableKey, readableText, storedFunctions } = await import("@yakcc/duc");
+    const { emitClosure, exportedInPlace, readableKey, readableText, storedFunctions } =
+      await import("@yakcc/duc");
     const path = registryPath ?? projectRegistryPath();
     lastRegistryPath = path;
     await readEmittedDisk(path);
@@ -2025,12 +2026,17 @@ export async function emittedRoot(
           contents: seeded ?? readableText(lowered.contents, lowered.path, stored, true),
         };
       }
+      // The fetched text keeps the root exported where it is declared, as `yakcc emit` writes it
+      // (exportedInPlace; the steward, #2348 12-26 13:20); the candidates' raw text, which only
+      // runs, is left without its exports.
       const out =
         file === undefined
           ? null
-          : String(file.contents)
-              .replace(/^export \{[^}]*\};\n?/gm, "")
-              .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+          : readable
+            ? exportedInPlace(String(file.contents))
+            : String(file.contents)
+                .replace(/^export \{[^}]*\};\n?/gm, "")
+                .replace(/^export (?=(async )?function |const |let |class )/gm, "");
       if (emittedCache.size >= EMITTED_CACHE_MAX)
         emittedCache.delete(emittedCache.keys().next().value as string);
       emittedCache.set(key, out);

@@ -7,9 +7,8 @@
 // all of `seeded.json`, so a divergence anywhere in the pack is a red nightly.
 //
 // The two texts are compared byte for byte, apart from emit's provenance header (its leading
-// comment lines and the blank line after them), its exports (an `export { … };` line, or `export`
-// on a declaration), which a fetch leaves out since it writes into the user's own file, and
-// trailing whitespace.
+// comment lines and the blank line after them) and trailing whitespace. Both write the root
+// `export`ed where it is declared (the steward, #2348 12-26 13:20).
 // A root emit refuses must be refused by the fetch too (error `refused`), never written raw.
 //
 // Usage: node bench/starter-pack/fetch-is-emit.mjs --project <dir> [--cli <bin.js>] [--jobs 4]
@@ -50,13 +49,9 @@ function moduleId(r) {
   return `${r.package}/${r.root.slice(name.length + 1)}`;
 }
 
-/** Emit's text without what only emit writes: its header, its exports, trailing space. */
+/** Emit's text without what only emit writes: its header, trailing space. */
 function emittedBody(text) {
-  return text
-    .replace(/^(\/\/.*\n)+\n?/, "")
-    .replace(/^export \{[^}]*\};\n?/gm, "")
-    .replace(/^export (?=(async )?function |const |let |class )/gm, "")
-    .trimEnd();
+  return text.replace(/^(\/\/.*\n)+\n?/, "").trimEnd();
 }
 
 function run(args) {
