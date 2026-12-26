@@ -101,10 +101,11 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { PROJECT_MANIFEST_PATH, emptyManifest, serializeProjectManifest } from "@yakcc/compile";
 import { ARMS, ARM_SETTINGS, type ArmSettings, assignArm } from "@yakcc/contracts";
+import { READABLE_SEED_FILE } from "@yakcc/duc";
 import { type Registry, openRegistry } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
@@ -858,6 +859,13 @@ export async function init(
         } else {
           // Successfully seeded.
           seedCount = seedResult.count;
+          // The seed's readable texts beside the registry (the steward, #2348 12-26 01:10): a
+          // first fetch of a pinned root is a read, served only under the key the fetch computes.
+          if (seedResult.readableTexts !== undefined)
+            writeFileSync(
+              join(dirname(registryPath), READABLE_SEED_FILE),
+              JSON.stringify({ format: 1, texts: seedResult.readableTexts }),
+            );
         }
       } catch (err) {
         // Corpus EXISTS but seed operation failed — this is a correctness failure.

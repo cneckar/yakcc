@@ -1815,6 +1815,34 @@ function emitterTag(): string {
   ].join("|");
 }
 
+/** The file `yakcc init` writes the seed's readable texts to, beside the registry. */
+export async function seededTextsFile(registryPath: string): Promise<string> {
+  const { READABLE_SEED_FILE } = await import("@yakcc/duc");
+  return joinPath(dirnamePath(registryPath), READABLE_SEED_FILE);
+}
+
+const seededByFile = new Map<string, Promise<Map<string, string>>>();
+
+/** The seed's readable texts by key (seededTextsFile), read once a server; none without the file. */
+function seededTexts(registryPath: string): Promise<Map<string, string>> {
+  let got = seededByFile.get(registryPath);
+  if (got === undefined) {
+    got = seededTextsFile(registryPath)
+      .then((file) => readFile(file, "utf8"))
+      .then((t) => {
+        const j = JSON.parse(t) as { format?: unknown; texts?: unknown };
+        const out = new Map<string, string>();
+        if (j.format !== 1 || typeof j.texts !== "object" || j.texts === null) return out;
+        for (const [k, v] of Object.entries(j.texts as Record<string, unknown>))
+          if (typeof v === "string") out.set(k, v);
+        return out;
+      })
+      .catch(() => new Map<string, string>());
+    seededByFile.set(registryPath, got);
+  }
+  return got;
+}
+
 /** The registry emittedRoot last read (fetchedIfReady's default). */
 let lastRegistryPath: string | undefined;
 
@@ -1947,7 +1975,7 @@ export async function emittedRoot(
   try {
     const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
     const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
-    const { emitClosure, readableTypeScript } = await import("@yakcc/duc");
+    const { emitClosure, readableKey, readableText, storedFunctions } = await import("@yakcc/duc");
     const path = registryPath ?? projectRegistryPath();
     lastRegistryPath = path;
     await readEmittedDisk(path);
@@ -1981,9 +2009,22 @@ export async function emittedRoot(
       // What a fetch writes is what `yakcc emit --target ts --strict` writes (readableTypeScript,
       // the steward 12-25 19:45 on #1667); the candidates the lookup runs keep the raw lowering,
       // the same graph and behaviour at a tenth of the cost, since nothing shows their text.
-      const [file] = readable
-        ? readableTypeScript(closure, { name: entry.name, strict: true })
-        : emitClosure(closure, "ts", { name: entry.name });
+      // A pinned root's readable text comes with the seed (the steward, #2348 12-26 01:10), under
+      // the key of everything it is made from (readableKey): served only when this build computes
+      // the same key from the same lowering and closure, so a text an older emitter wrote is never
+      // served. Anything else is made here, as `yakcc emit` makes it.
+      const [lowered] = emitClosure(closure, "ts", { name: entry.name });
+      let file = lowered;
+      if (readable && lowered !== undefined && typeof lowered.contents === "string") {
+        const stored = storedFunctions(lowered.from ?? closure);
+        const seeded = (await seededTexts(path)).get(
+          readableKey(entry.name, lowered.contents, stored, closure),
+        );
+        file = {
+          ...lowered,
+          contents: seeded ?? readableText(lowered.contents, lowered.path, stored, true),
+        };
+      }
       const out =
         file === undefined
           ? null

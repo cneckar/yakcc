@@ -46,6 +46,7 @@
 //   real bge-small embeddings, enabling semantic `yakcc query` to work correctly.
 
 import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BlockMerkleRoot } from "@yakcc/contracts";
@@ -112,7 +113,18 @@ import {
  * `seeded` — corpus was found and imported successfully. `count` is the number
  *   of atoms processed (INSERT OR IGNORE; existing atoms count as 0 new imports).
  */
-export type SeedResult = { status: "absent"; reason: string } | { status: "seeded"; count: number };
+export type SeedResult =
+  | { status: "absent"; reason: string }
+  | {
+      status: "seeded";
+      count: number;
+      /**
+       * The seed's readable texts by key (build-seed.mjs, the steward #2348 12-26 01:10): what
+       * `yakcc emit --target ts --strict` writes for each pinned root. `init` writes them beside
+       * the registry, where a fetch serves one only under the key it computes.
+       */
+      readableTexts?: Record<string, string>;
+    };
 
 /**
  * Options for seedYakccCorpus. Mirrors SeedOptions in seed.ts for consistency.
@@ -474,5 +486,35 @@ export async function seedYakccCorpus(
   );
   // Return discriminated "seeded" result. Any throw above means the corpus EXISTS
   // but is broken — the caller handles that loudly. (DEC-CLI-INIT-SEED-LOUD-001)
-  return { status: "seeded", count: imported };
+  const readableTexts = seedReadableTexts(sqlitePath);
+  return {
+    status: "seeded",
+    count: imported,
+    ...(readableTexts !== undefined ? { readableTexts } : {}),
+  };
+}
+
+/** The seed's `seed_readable_texts` rows by key, or undefined when it has none (an older seed). */
+export function seedReadableTexts(sqlitePath: string): Record<string, string> | undefined {
+  try {
+    const Database = createRequire(import.meta.url)("better-sqlite3") as new (
+      path: string,
+      options: { readonly: boolean },
+    ) => {
+      prepare(sql: string): { all(): unknown[] };
+      close(): void;
+    };
+    const db = new Database(sqlitePath, { readonly: true });
+    try {
+      const rows = db.prepare("SELECT key, text FROM seed_readable_texts").all() as {
+        key: string;
+        text: string;
+      }[];
+      return Object.fromEntries(rows.map((r) => [r.key, r.text]));
+    } finally {
+      db.close();
+    }
+  } catch {
+    return undefined;
+  }
 }

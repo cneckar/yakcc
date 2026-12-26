@@ -31,6 +31,7 @@ on:
     paths:
       - bench/starter-pack/admitted.json
       - bench/starter-pack/build-seed.mjs
+      - bench/starter-pack/readable-texts.mjs
       - .github/workflows/starter-seed.yml
 
 concurrency:

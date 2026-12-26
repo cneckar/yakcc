@@ -389,6 +389,13 @@ if (differ.length > 0) {
   process.exit(1);
 }
 
+// Each admitted root's readable text (readable-texts.mjs, the steward #2348 12-26 01:10).
+const { recordReadableTexts } = await import("./readable-texts.mjs");
+const recorded = await recordReadableTexts(registry, roots);
+console.log(
+  `${recorded.count} of ${roots.length} readable texts recorded (READABLE_VERSION ${recorded.version.slice(0, 12)})`,
+);
+
 mkdirSync(dirname(resolve(out)), { recursive: true });
 copyFileSync(registry, out);
 console.log(`${kept.size} admitted roots from ${packages.length} packages -> ${out}`);

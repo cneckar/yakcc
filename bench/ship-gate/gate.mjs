@@ -2209,6 +2209,47 @@ const STEPS = [
     },
   },
   {
+    id: "first-fetch-fast",
+    part: 2,
+    issue: 2348,
+    needs: ["init"],
+    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text",
+    async run() {
+      // The steward, #2348 12-26 01:10: a first fetch of 77 s is not something a session waits for.
+      // The seed's text is served only under the key the fetch computes (readableKey).
+      const admitted = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
+      ).roots.find((r) => r.root.endsWith("dist/index.cjs#findingReasonCode"));
+      if (admitted === undefined)
+        return { ok: false, detail: "seeded.json has no findingReasonCode root" };
+      const name = admitted.package.slice(0, admitted.package.lastIndexOf("@"));
+      const id = `${admitted.package}/${admitted.root.slice(name.length + 1)}`;
+      const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      try {
+        const { ms, answer } = await mcpSession(entry, async (request) => {
+          const t = Date.now();
+          const r = await request(
+            "tools/call",
+            { name: "yakcc_get_module", arguments: { id, into: "src-first-fetch.ts" } },
+            240_000,
+          );
+          return {
+            ms: Date.now() - t,
+            answer: r.result?.content?.map((c) => c.text ?? "").join("") ?? "",
+          };
+        });
+        const wrote = /"wrote"/.test(answer);
+        return {
+          ok: wrote && ms <= 5_000,
+          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s)`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "stats-counts-reuse",
     part: 2,
     issue: 2634,
