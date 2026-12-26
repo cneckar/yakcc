@@ -42,7 +42,40 @@ describe("the SessionEnd hook (#2029)", () => {
       noneLines: 2,
       turns: 3,
       fetched: 0,
+      fetchedNotReady: 0,
     });
+  });
+
+  it("counts the fetches answered not ready, from each yakcc_get_module call's answer (#1667 12-26 18:45)", () => {
+    const call = (id: string) =>
+      assistant([
+        { type: "tool_use", id, name: "mcp__yakcc__yakcc_get_module", input: { id: "m/x#f" } },
+      ]);
+    const answer = (id: string, body: unknown) =>
+      JSON.stringify({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: id,
+              content: [{ type: "text", text: JSON.stringify(body) }],
+            },
+          ],
+        },
+      });
+    const t = [
+      call("c1"),
+      answer("c1", { id: "m/x#f", ready: false, retryAfterSeconds: 40, note: "being prepared" }),
+      call("c2"),
+      answer("c2", { id: "m/x#f", wrote: "src/x.ts", written: "readable" }),
+      // Another tool's answer that says ready: false is not a fetch's.
+      assistant([
+        { type: "tool_use", id: "c3", name: "mcp__yakcc__yakcc_find_modules", input: {} },
+      ]),
+      answer("c3", { ready: false }),
+    ].join("\n");
+    expect(sessionCounts(t)).toMatchObject({ fetched: 2, fetchedNotReady: 1, turns: 3 });
   });
 
   it("records session.end with those counts, and none of the session's words", async () => {
@@ -231,5 +264,40 @@ describe("the SessionEnd hook (#2029)", () => {
     });
     expect(text).not.toContain("kept.ts");
     expect(text).not.toContain("toLowerCase");
+  });
+
+  it("counts the fetches that wrote a degraded text, by which (the fetch's ladder, #1667 12-26 17:45)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hook-end-"));
+    const project = join(dir, "project");
+    mkdirSync(project);
+    const bundle = "function slugify(s: string): string {\n  return s.toLowerCase();\n}";
+    const root = "slugify@2.0.0/index.js#slugify";
+    for (const [file, written] of [
+      ["a.ts", "readable"],
+      ["b.ts", "types-unchecked"],
+      ["c.ts", "emitter"],
+      ["d.ts", "emitter"],
+    ] as const) {
+      writeFileSync(join(project, file), `${bundle}\n`);
+      recordFetch(project, fetchEntry(bundle, "slugify", { file, root, written }));
+    }
+    const funnel = new FunnelRecorder({ sessionId: "e4", dir, env: { YAKCC_LOCAL: "1" } });
+    await hookEnd({ stdin: Readable.from([JSON.stringify({ cwd: project })]), funnel });
+    const events = readFileSync(join(dir, "funnel", "e4.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .flatMap((l) => JSON.parse(l).events as Record<string, unknown>[]);
+    expect(events.filter((e) => e.kind === "kept").map((e) => e.written)).toEqual([
+      "readable",
+      "types-unchecked",
+      "emitter",
+      "emitter",
+    ]);
+    expect(events.at(-1)).toMatchObject({
+      kind: "session.end",
+      fetchedKept: 4,
+      fetchedTypesUnchecked: 1,
+      fetchedEmitter: 2,
+    });
   });
 });

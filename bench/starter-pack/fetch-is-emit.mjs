@@ -9,13 +9,17 @@
 // The two texts are compared byte for byte, apart from emit's provenance header (its leading
 // comment lines and the blank line after them) and trailing whitespace. Both write the root
 // `export`ed where it is declared (the steward, #2348 12-26 13:20).
-// A root emit refuses must be refused by the fetch too (error `refused`), never written raw.
+// A root emit refuses because it would not lift back must be refused by the fetch too (error
+// `refused`), never written raw. A root `tsc --strict` refuses is fetched with its types unchecked
+// (`written: types-unchecked`), and one whose readable text is not made within the fetch's budget
+// as the emitter's text (`written: emitter`): the fetch's ladder (the steward, #1667 12-26 17:45).
+// Those two are counted, not compared, and on the pinned pack both counts are expected to be 0.
 //
 // Usage: node bench/starter-pack/fetch-is-emit.mjs --project <dir> [--cli <bin.js>] [--jobs 4]
 //   --project  a project `yakcc init` seeded with the pinned pack
 //   --cli      the CLI to run (default: this checkout's packages/cli/dist/bin.js)
 //   --jobs     emits run at once (default: min(4, available parallelism))
-// Exits 1 when any root differs.
+// Exits 1 when any root differs, or either count is not 0.
 
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -87,7 +91,11 @@ await Promise.all(
       emitted[i] =
         r.code === 0
           ? { text: emittedBody(readFileSync(join(out, "closure.ts"), "utf8")) }
-          : { refused: /\brefused: /.test(r.out), said: r.out.trim().split("\n").pop() ?? "" };
+          : {
+              refused: /\brefused: /.test(r.out),
+              strict: /tsc --strict refuses/.test(r.out),
+              said: r.out.trim().split("\n").pop() ?? "",
+            };
     }
   }),
 );
@@ -137,11 +145,14 @@ for (const [i, r] of roots.entries()) {
   const e = emitted[i];
   const same =
     e.text !== undefined
-      ? answer.error === undefined && fetched === e.text
-      : e.refused && answer.error === "refused";
+      ? answer.error === undefined && (answer.written !== "readable" || fetched === e.text)
+      : e.strict
+        ? answer.written === "types-unchecked"
+        : e.refused && answer.error === "refused";
   rows.push({
     root: r.root,
     same,
+    ...(answer.written !== undefined ? { written: answer.written } : {}),
     ...(e.text !== undefined
       ? { emitLines: e.text.split("\n").length, fetchLines: fetched.split("\n").length }
       : { emit: e.refused ? "refused" : `failed: ${e.said}` }),
@@ -151,7 +162,13 @@ for (const [i, r] of roots.entries()) {
 server.kill();
 
 const differ = rows.filter((r) => !r.same);
+const wrote = (w) => rows.filter((r) => r.written === w);
+const degraded = [...wrote("types-unchecked"), ...wrote("emitter")];
 writeFileSync(join(work, "result.json"), `${JSON.stringify({ roots: rows }, null, 2)}\n`);
 console.log(`fetch-is-emit: ${rows.length - differ.length} of ${rows.length} roots the same`);
+console.log(
+  `fetch-is-emit: written types-unchecked ${wrote("types-unchecked").length}, emitter ${wrote("emitter").length} (expected 0 and 0)`,
+);
 for (const d of differ) console.log(`  differs: ${JSON.stringify(d)}`);
-process.exit(differ.length === 0 ? 0 : 1);
+for (const d of degraded) console.log(`  ${d.written}: ${d.root}`);
+process.exit(differ.length === 0 && degraded.length === 0 ? 0 : 1);
