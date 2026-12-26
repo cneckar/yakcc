@@ -4,7 +4,7 @@
 // back to the stored graph.
 import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
-import { readableText } from "./emit-ts-readable.js";
+import { exportedInPlace, readableText } from "./emit-ts-readable.js";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 
@@ -61,5 +61,30 @@ describe("readableText with strict, a join the checker cannot type (#2348, item 
     expect(typed).not.toMatch(/^\s*d = /m);
     expect(typed).toContain("$v4$");
     expect(typed).toContain("Math.min(max, d * 3)");
+  });
+});
+
+describe("exportedInPlace (#2348, the steward 12-26 13:20)", () => {
+  it("writes each exported root export where it is declared, and leaves the rest", () => {
+    const text = [
+      "function helper(x) {",
+      "  return x + 1;",
+      "}",
+      "function parse(s) {",
+      "  return helper(Number(s));",
+      "}",
+      "const $format = (n) => String(n);",
+      "async function* walk() {}",
+      "export { parse, $format, walk, missing };",
+      "",
+    ].join("\n");
+    const out = exportedInPlace(text);
+    expect(out).toContain("function helper(x) {");
+    expect(out).not.toContain("export function helper");
+    expect(out).toContain("export function parse(s) {");
+    expect(out).toContain("export const $format = (n) => String(n);");
+    expect(out).toContain("export async function* walk() {}");
+    expect(out).toContain("export { missing };");
+    expect(exportedInPlace(out)).toBe(out);
   });
 });

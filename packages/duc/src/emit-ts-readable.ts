@@ -67,8 +67,35 @@ export function readableText(
 }
 
 /**
+ * The text with each name of an `export { a, b };` line written `export` on its own top-level
+ * declaration (`export function a(…)`, `export const b = …`), as a person writes a module (the
+ * steward, #2348 12-26 13:20: of the sessions that fetched and changed the root, every one added
+ * this). The roots alone are exported, as before; a name with no such declaration (or exported as
+ * another) stays in the line. An export is no part of any function's graph.
+ */
+export function exportedInPlace(text: string): string {
+  let out = text;
+  for (const m of [...text.matchAll(/^export \{ ([^}]*) \};\n?/gm)]) {
+    const left: string[] = [];
+    for (const name of (m[1] ?? "").split(",").map((n) => n.trim())) {
+      const n = name.replace(/\$/g, "\\$");
+      const decl = new RegExp(
+        `^(?=(?:async )?function\\*? ${n}(?![\\w$])|(?:const|let|class) ${n}(?![\\w$]))`,
+        "m",
+      );
+      const at = /^[A-Za-z_$][\w$]*$/.test(name) ? out.search(decl) : -1;
+      if (at < 0) left.push(name);
+      else out = `${out.slice(0, at)}export ${out.slice(at)}`;
+    }
+    out = out.replace(m[0], left.length > 0 ? `export { ${left.join(", ")} };\n` : "");
+  }
+  return out;
+}
+
+/**
  * A closure's TypeScript as a user receives it: emitClosure's files, each `.ts` made readable
- * (readableText) against its own stored functions. Throws as readableText does.
+ * (readableText) against its own stored functions, its roots exported where they are declared
+ * (exportedInPlace). Throws as readableText does.
  */
 export function readableTypeScript(
   closure: GraphClosure,
@@ -83,11 +110,13 @@ export function readableTypeScript(
     f.path.endsWith(".ts") && typeof f.contents === "string"
       ? {
           ...f,
-          contents: readableText(
-            f.contents,
-            f.path,
-            storedFunctions(f.from ?? closure),
-            options.strict === true,
+          contents: exportedInPlace(
+            readableText(
+              f.contents,
+              f.path,
+              storedFunctions(f.from ?? closure),
+              options.strict === true,
+            ),
           ),
         }
       : f,
