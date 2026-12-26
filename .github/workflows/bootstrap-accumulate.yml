@@ -171,12 +171,13 @@ jobs:
         # left queued after the prune is the admitted roots' closures, and the next step's flush
         # sends it. Nothing stored in local mode is sent.
         # The pack's build stops at 60 minutes (the steward, #2306 12-26 12:30): on 12-26 it took
-        # 100 (08:06 to 09:46) and the job was cancelled at its limit with nothing published. 55 of
-        # those minutes were the readable texts, which a commons registry does not send (build-seed
-        # now writes none with --commons); the rest was the shave of 200 roots, not 12-25's 93, on a
-        # runner slower that night in every step both nights ran (the additive shave 51 to 84
-        # minutes, visulima/string 1,556 s against about 880 s locally). A build cut off sends
-        # nothing; the commons' packages below still shave and flush, and the release publishes.
+        # 100 (08:06 to 09:46) and the job was cancelled at its limit with nothing published. By
+        # lane:c's phase timings (#1667 12-26 15:24): the shaves of 200 roots, not 12-25's 93
+        # (visulima/string alone 1,556 s on the runner; #2677 brings it to about 400), about 45; the
+        # lock check's 400 `yakcc emit` processes, before and after the prune, about 35; the readable
+        # texts about 20, which a commons registry does not send (build-seed now writes none with
+        # --commons). A build cut off sends nothing; the commons' packages below still shave and
+        # flush, and the release publishes.
         timeout-minutes: 60
         continue-on-error: true
         env:

@@ -391,8 +391,8 @@ if (differ.length > 0) {
 
 // Each admitted root's readable text (readable-texts.mjs, the steward #2348 12-26 01:10), for a
 // seed: `yakcc init` copies them beside the registry. A registry built for the commons sends
-// graphs and module records, not these, so it records none: on the runner they took 55 of the
-// 12-26 run's minutes and the job ran past its limit (#2306).
+// graphs and module records, not these, so it records none: on the runner they took about 20 of
+// the 12-26 run's minutes, and the job ran past its limit (#2306).
 if (!values.commons) {
   const { recordReadableTexts } = await import("./readable-texts.mjs");
   const recorded = await recordReadableTexts(registry, roots);
