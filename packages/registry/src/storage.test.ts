@@ -346,6 +346,55 @@ describe("schema migrations", () => {
 
     db.close();
   });
+
+  // #2674: the table has no key, and `INSERT OR IGNORE` appended a `version 0` row on every open.
+  it("a registry opened twice has the same schema_version rows as one opened once (#2674)", async () => {
+    const Database = (await import("better-sqlite3")).default;
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-schema-version-"));
+    try {
+      const rows = (path: string) => {
+        const db = new Database(path, { readonly: true });
+        try {
+          return db.prepare("SELECT version FROM schema_version").all();
+        } finally {
+          db.close();
+        }
+      };
+      const once = join(dir, "once.sqlite");
+      const twice = join(dir, "twice.sqlite");
+      await (await openRegistry(once, { embeddings: mockEmbeddingProvider() })).close();
+      for (let i = 0; i < 2; i++)
+        await (await openRegistry(twice, { embeddings: mockEmbeddingProvider() })).close();
+      const { SCHEMA_VERSION } = await import("./schema.js");
+      expect(rows(once)).toEqual([{ version: SCHEMA_VERSION }]);
+      expect(rows(twice)).toEqual(rows(once));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("an open keeps one schema_version row, the migrated version, from a table with many (#2674)", async () => {
+    const Database = (await import("better-sqlite3")).default;
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-schema-version-"));
+    try {
+      const path = join(dir, "r.sqlite");
+      await (await openRegistry(path, { embeddings: mockEmbeddingProvider() })).close();
+      // As the old bootstrap left it: the migrated row first, then a `0` row per later open.
+      const db = new Database(path);
+      for (let i = 0; i < 5; i++) db.exec("INSERT INTO schema_version(version) VALUES (0)");
+      expect(db.prepare("SELECT count(*) AS n FROM schema_version").get()).toEqual({ n: 6 });
+      db.close();
+      await (await openRegistry(path, { embeddings: mockEmbeddingProvider() })).close();
+      const after = new Database(path, { readonly: true });
+      const { SCHEMA_VERSION } = await import("./schema.js");
+      expect(after.prepare("SELECT version FROM schema_version").all()).toEqual([
+        { version: SCHEMA_VERSION },
+      ]);
+      after.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
