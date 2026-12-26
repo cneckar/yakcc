@@ -69,8 +69,8 @@ contract is stored; storing another atom with it, or the same one again, does no
 (a shave repeats contracts and graphs: `@visulima/string` went from 1,015 s to 412 s, #1667
 12-26). The same holds for a graph's signature in `duc_signatures`. `registry rebuild` empties the
 vectors first, so it re-embeds every contract; a rebuild cut off midway leaves contracts with no
-vector, and every open says so (`rebuild incomplete: N blocks have no vector; run \`yakcc registry
-rebuild\` again`) until a rebuild completes.
+vector, and every open says so (``rebuild incomplete: N blocks have no vector; run `yakcc registry
+rebuild` again``) until a rebuild completes.
 
 | Provider | Selected by | Model | Notes |
 |---|---|---|---|
