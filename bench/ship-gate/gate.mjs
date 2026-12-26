@@ -3278,7 +3278,7 @@ const STEPS = [
         .map(([bar]) => bar);
       return {
         ok: missed.length === 0,
-        detail: `${t.roots} roots; declared surface ${t.surfaceDeclared}, $ params ${t.dollarParams}, files over 10% $ locals ${t.filesOverDollarLocalShare}, empty blocks ${t.emptyBlocks}, (0 as any) ${t.zeroAsAny}, (literal) ${t.parenLiterals}, new RegExp ${t.regexpCalls}, else { if } ${t.elseIf}, wrappers ${t.wrappers}, issue numbers ${t.issueNumbers}, size median ${t.sizeMedian}${missed.length > 0 ? `; bars missed: ${missed.join(", ")}` : ""}`,
+        detail: `${t.roots} roots; declared surface ${t.surfaceDeclared}, $ params ${t.dollarParams}, files over 10% $ locals ${t.filesOverDollarLocalShare}, empty blocks ${t.emptyBlocks}, (0 as any) ${t.zeroAsAny}, (literal) ${t.parenLiterals}, new RegExp ${t.regexpCalls}, else { if } ${t.elseIf}, invisible characters ${t.invisibleChars}, unread bindings ${t.unreadBindings}, global names ${t.globalNames}, let once ${t.onceLets}, (call) ${t.parenOperands}, quoted keys ${t.quotedKeys}, !! ${t.doubleNegations}, wrappers ${t.wrappers}, issue numbers ${t.issueNumbers}, size median ${t.sizeMedian}${missed.length > 0 ? `; bars missed: ${missed.join(", ")}` : ""}`,
       };
     },
   },

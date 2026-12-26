@@ -134,10 +134,33 @@ const CALLS = new Set(["CallExpression", "CallExpression?.", "NewExpression"]);
 
 /** A value as a template's literal text: the characters a template would read otherwise escaped. */
 function templateText(value: string): string {
-  return value.replace(/\\|`|\$\{|\r/g, (m) =>
-    m === "\r" ? "\\r" : m === "${" ? "\\${" : `\\${m}`,
+  return visibleText(
+    value.replace(/\\|`|\$\{|\r/g, (m) => (m === "\r" ? "\\r" : m === "${" ? "\\${" : `\\${m}`)),
   );
 }
+
+/**
+ * A character a reader cannot see written as its escape: a control or format character, a space
+ * other than U+0020, a private-use or unassigned code point, a lone surrogate (#2348, item 1 of the
+ * 17:29 read). A character one can see stays as it is. Only how the string is written changes, not
+ * its value, so the text lifts to the same graph.
+ */
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}|\p{Cs}/gu;
+export function visibleText(text: string): string {
+  return text.replace(INVISIBLE, (c) => {
+    if (c === "\n" || c === "\t") return c;
+    const at = c.codePointAt(0) as number;
+    const hex = at.toString(16).toUpperCase();
+    return at > 0xffff ? `\\u{${hex}}` : `\\u${hex.padStart(4, "0")}`;
+  });
+}
+
+/** A JSON string literal, with what a reader cannot see escaped. */
+const stringLiteral = (value: string): string => visibleText(JSON.stringify(value));
+
+/** An object literal's key: an identifier bare, anything else as its string (#2348, item 8). */
+const keyText = (key: string): string =>
+  /^[A-Za-z_$][\w$]*$/.test(key) ? key : stringLiteral(key);
 
 const isMemberRead = (label: string): boolean =>
   (label !== "..." && (label.startsWith(".") || label.startsWith("?.")) && !label.endsWith("=")) ||
@@ -159,6 +182,43 @@ export interface EmitSignature {
    * of 12-23), keyed by the emitter's own names (`$n0_v2`), as the contract's `names` are.
    */
   readonly values?: Readonly<Record<string, string>>;
+  /**
+   * The overloads the contract declares, in order (DEC-SHAVE-DECLARED-TYPES-001), written above the
+   * implementation as declarations (#2348): `inputs` and `output` are then the implementation's.
+   */
+  readonly overloads?: readonly EmitOverload[];
+}
+
+/** One declared overload: its parameters' types, which are optional or rest, and its return. */
+export interface EmitOverload {
+  readonly inputs: readonly string[];
+  readonly optional?: readonly boolean[];
+  readonly rest?: readonly boolean[];
+  readonly output: string;
+}
+
+/**
+ * The overload declarations written above a function (#2348): one line for each, the parameters
+ * named as the implementation names them. Type-only, so the text lifts as the implementation alone.
+ */
+function overloadLines(
+  head: string,
+  name: string,
+  params: readonly string[],
+  overloads: readonly EmitOverload[] | undefined,
+): string[] {
+  if (overloads === undefined) return [];
+  // A parameter's name: what its declaration starts with, less `...`, a default and a type.
+  const names = params.map((p) => p.replace(/^\.\.\./, "").match(/^[A-Za-z_$][\w$]*/)?.[0]);
+  if (names.some((n) => n === undefined)) return [];
+  return overloads.map((o) => {
+    const ps = o.inputs.map((t, i) => {
+      const n = names[i] ?? `arg${i}`;
+      if (o.rest?.[i] === true) return `...${n}: ${declaredTypeScript(t)}`;
+      return `${n}${o.optional?.[i] === true ? "?" : ""}: ${declaredTypeScript(t)}`;
+    });
+    return `${head}${name}(${ps.join(", ")}): ${declaredTypeScript(o.output)};`;
+  });
 }
 
 /**
@@ -267,9 +327,12 @@ export function emitTypeScript(
         });
   const result = signature?.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
   if (asModule) return [...importLines, ...body, ""].join("\n");
+  const head = `export ${modeHead(g.mode)}`;
+  const name = options.name ?? "f";
   return [
     ...importLines,
-    `export ${modeHead(g.mode)}${options.name ?? "f"}(${typed.join(", ")})${result} {`,
+    ...overloadLines(head, name, params, signature?.overloads),
+    `${head}${name}(${typed.join(", ")})${result} {`,
     ...body.map((l) => `  ${l}`),
     "}",
     "",
@@ -377,6 +440,8 @@ function sourceValueNames(
   const captures = new Set<string>();
   // Each capture's and each loop invariant's value around it, by key: what it is written as.
   const outerOf = new Map<string, string>();
+  // Each loop carry's, and its value after the loop's, start, by key.
+  const startOf = new Map<string, string>();
   // The closures by prefix, each with the keys of its captures.
   const capturesAt = new Map<string, string[]>();
   const visit = (graph: DucGraph, prefix: string): void => {
@@ -391,11 +456,20 @@ function sourceValueNames(
       if (n.name !== undefined && !selfNaming) own.add(n.name);
       // Its own value is the binding it is named by, never a value beside it.
       if (n.name !== undefined && selfNaming) ownValue.set(`$${prefix}${n.outputs[0]}`, n.name);
+      // A write of a member (`keyList.length = n`, `o[k] = v`) is the object again.
+      if (n.kind === "op" && (n.label === "[]=" || /^\.[A-Za-z_$][\w$]*=$/.test(n.label ?? "")))
+        startOf.set(`$${prefix}${n.outputs[0]}`, `$${prefix}${n.inputs[0]}`);
       if (n.loop !== undefined) {
         const offset = n.loop.carry.length + (n.loop.iterate !== undefined ? 1 : 0);
         n.loop.invariant.forEach((v, j) =>
           outerOf.set(`$${prefix}${v}`, `$${prefix}${n.inputs[offset + j]}`),
         );
+        // A carry, and the loop's value of it after, start as the value passed in.
+        n.loop.carry.forEach((c, i) => {
+          startOf.set(`$${prefix}${c}`, `$${prefix}${n.inputs[i]}`);
+          const after = n.outputs[i];
+          if (after !== undefined) startOf.set(`$${prefix}${after}`, `$${prefix}${n.inputs[i]}`);
+        });
       }
       if (n.closure === undefined) continue;
       const inner = `${prefix}${n.id}_`;
@@ -440,6 +514,18 @@ function sourceValueNames(
   for (const [i, name] of (signature.names ?? []).entries())
     if (name !== undefined)
       byName.set(name, [{ key: "", prefix: "", value: `$${paramValue.get(i) ?? ""}` }]);
+  // A loop's carry in a function that starts as a value around it of the same name (`keyList[i] =
+  // …` in a loop of a closure that captures `keyList`, which the loop carries) is that variable, not
+  // one of its own beside it: named, it would stand at two depths and keep the name from both.
+  const outerOfSameName = (key: string, name: string): boolean => {
+    const at = VALUE_NAME.exec(key)?.[1];
+    for (let k = startOf.get(key); k !== undefined; ) {
+      const via = startOf.get(k) ?? outerOf.get(k);
+      if (VALUE_NAME.exec(k)?.[1] !== at && signature.values?.[k] === name) return true;
+      k = via;
+    }
+    return false;
+  };
   for (const [key, name] of Object.entries(signature.values ?? {}).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
   )) {
@@ -453,7 +539,8 @@ function sourceValueNames(
       RESERVED.has(name) ||
       /_c\d+$/.test(name) ||
       taken.has(name) ||
-      own.has(name)
+      own.has(name) ||
+      outerOfSameName(key, name)
     )
       continue;
     byName.set(name, [...(byName.get(name) ?? []), { key, prefix: m[1] as string, value: key }]);
@@ -624,7 +711,8 @@ function namedByKey(name: string): { open: string; close: string } {
   if (name === "__proto__")
     throw new EmitError('a function named "__proto__" here cannot be written with its name');
   const key = JSON.stringify(name);
-  return { open: `({ ${key}: `, close: `})[${key}]` };
+  // The entry's key bare where it is an identifier (#2348, item 8); the read keeps the string.
+  return { open: `({ ${keyText(name)}: `, close: `})[${key}]` };
 }
 
 const RESERVED = new Set(
@@ -796,7 +884,9 @@ function emitFunction(
     if (dn === undefined || dn.region !== undefined) continue;
     const literal = (v: ValueId): string | undefined => {
       const x = producer.get(v);
-      return x?.kind === "literal-source" && x.label !== "Uninitialized" ? x.label : undefined;
+      if (x?.kind !== "literal-source" || x.label === undefined || x.label === "Uninitialized")
+        return undefined;
+      return x.label.startsWith('"') ? visibleText(x.label) : x.label;
     };
     let text: string | undefined;
     if (dn.kind === "literal-source") text = literal(d);
@@ -866,8 +956,11 @@ function emitFunction(
         p.diamond.reason === "free-identifier" &&
         reads !== undefined &&
         Object.hasOwn(reads, p.diamond.symbol)
-      )
-        return `(${reads[p.diamond.symbol]})`;
+      ) {
+        const read = reads[p.diamond.symbol] as string;
+        // A name bare (#2348, item 8); any other expression in parentheses.
+        return /^[A-Za-z_$][\w$]*$/.test(read) ? read : `(${read})`;
+      }
       return p.diamond.symbol;
     }
     return `$${prefix}${v}`;
@@ -1347,22 +1440,47 @@ function emitFunction(
    * defines them is, `{ [k]: () => .. }`, for ECMAScript to name them by the key.
    */
   const keyNamed = new Map<ValueId, string>();
-  /** A value as an expression: its name, or its inline expression. */
-  const ref = (v: ValueId): string => {
+  /** A test negated: `!x` for a name, `!(..)` for any other expression (#2348, item 8). */
+  const negated = (test: string): string =>
+    /^[A-Za-z_$][\w$]*$/.test(test) ? `!${test}` : `!(${test})`;
+  /**
+   * A value as an expression, and whether it is written in parentheses where it is read: a value
+   * read where its place gives them (a loop's test) is written without (#2348, item 8).
+   */
+  const refParts = (v: ValueId): { expr: string; wrap: boolean } => {
     if (keyNamed.has(v))
       throw new EmitError(`a function its object entry's key names is read elsewhere (${v})`);
     const p = producer.get(v);
-    if (p === undefined || !inline.has(p.id) || defaults.has(v)) return nameOf(v);
+    if (p === undefined || !inline.has(p.id) || defaults.has(v))
+      return { expr: nameOf(v), wrap: false };
     const label = p.label ?? "";
     const expr = render(p);
     // A literal is written bare; the one place a number needs parentheses, a member read of it
     // (`(2).toFixed`), adds them there.
-    if (p.kind === "literal-source") return expr;
+    if (p.kind === "literal-source") return { expr, wrap: false };
     // A regular expression written as its literal is a literal too.
-    if (label === "NewExpression" && regexLiteral(p) !== undefined) return expr;
-    return label === "..." || label.startsWith("OmittedExpression#") || isMemberRead(label)
-      ? expr
-      : `(${expr})`;
+    if (label === "NewExpression" && regexLiteral(p) !== undefined) return { expr, wrap: false };
+    // A call and a `new` with its arguments bind as tightly as a member read: no place they are
+    // written needs parentheses but the callee of a `new` (#2348, item 8), which adds them there.
+    if (label === "CallExpression" || label === "NewExpression") return { expr, wrap: false };
+    // A name (a read the emit writes as one) needs none anywhere (#2348, item 8).
+    if (/^[A-Za-z_$][\w$]*$/.test(expr)) return { expr, wrap: false };
+    return {
+      expr,
+      wrap: !(label === "..." || label.startsWith("OmittedExpression#") || isMemberRead(label)),
+    };
+  };
+  /** A value as an expression: its name, or its inline expression. */
+  const ref = (v: ValueId): string => {
+    const { expr, wrap } = refParts(v);
+    return wrap ? `(${expr})` : expr;
+  };
+
+  /** A binary operator's operand: a `typeof` bare, but on the left of `**` (#2348, item 8). */
+  const operand = (v: ValueId, op: string): string => {
+    const p = producer.get(v);
+    if (p?.label === "TypeOfExpression" && inline.has(p.id) && op !== "**") return render(p);
+    return ref(v);
   };
 
   /**
@@ -1443,7 +1561,8 @@ function emitFunction(
   /** An operation, literal or select, as an expression. */
   const render = (node: DucNode): string => {
     if (node.kind === "literal-source") {
-      return node.label ?? "";
+      const label = node.label ?? "";
+      return label.startsWith('"') ? visibleText(label) : label;
     }
     if (node.kind === "sel") {
       const [c, a, b] = node.inputs as [ValueId, ValueId, ValueId];
@@ -1462,9 +1581,10 @@ function emitFunction(
       // `===` and `!==` have their operands in canonical order, not in the order they are read: an
       // operand written inline whose heap operation comes after one in the other operand is
       // written second, so the reads run in their order (#1292).
-      if ((label === "===" || label === "!==") && orderedAfter(ins[0], ins[1]))
-        return `${arg(1)} ${label} ${arg(0)}`;
-      return `${arg(0)} ${label} ${arg(1)}`;
+      const [a, b] = ins as [ValueId, ValueId];
+      if ((label === "===" || label === "!==") && orderedAfter(a, b))
+        return `${operand(b, label)} ${label} ${operand(a, label)}`;
+      return `${operand(a, label)} ${label} ${operand(b, label)}`;
     }
     if (label === "," && ins.length === 2) {
       // `(0, m.f)` only differs from `m.f` as the callee it is written as (#2348): a value bound to
@@ -1539,7 +1659,15 @@ function emitFunction(
         throw new EmitError(
           `require of ${module.missing}, a module there is not, in an expression`,
         );
-      const callee = arg(0);
+      // The callee of a `new` that is a call is in parentheses: `new f()()` is not `new (f())()`.
+      const made = producer.get(ins[0] as ValueId);
+      const callee =
+        label === "NewExpression" &&
+        made !== undefined &&
+        inline.has(made.id) &&
+        CALLS.has(made.label ?? "")
+          ? `(${arg(0)})`
+          : arg(0);
       const args = ins
         .slice(1)
         .map((v) => item(v))
@@ -1579,7 +1707,7 @@ function emitFunction(
           const fn = keyNamed.get(v);
           return `[${key}]: ${fn ?? item(v)}`;
         }
-        if (typeof entry === "string") return `${JSON.stringify(entry)}: ${next()}`;
+        if (typeof entry === "string") return `${keyText(entry)}: ${next()}`;
         throw new EmitError("an object method or accessor has no TypeScript form here");
       });
       return `{ ${parts.join(", ")} }`;
@@ -1732,7 +1860,7 @@ function emitFunction(
         const key =
           slot.key !== undefined
             ? `[${ref(node.inputs[slot.key] as ValueId)}]`
-            : JSON.stringify(slot.name);
+            : keyText(slot.name as string);
         if (slot.member === undefined) {
           lines.push(slot.spread ? `  ...${ref(value)},` : `  ${key}: ${ref(value)},`);
           continue;
@@ -2394,17 +2522,20 @@ function emitFunction(
         ? `for ${rec.iterate.of === "async values" ? "await " : ""}(const ${nameOf(rec.iterate.element)} ${rec.iterate.of === "keys" ? "in" : "of"} ${ref(loop.inputs[count] as ValueId)}) {`
         : guarded
           ? "while (true) {"
-          : `while (${ref(rec.cond as ValueId)}) {`;
+          : `while (${refParts(rec.cond as ValueId).expr}) {`;
     // An iterating loop's condition stops it before an element's body (#1276).
     const guard =
       rec.iterate !== undefined && rec.cond !== undefined
-        ? [`if (!(${ref(rec.cond)})) break;`]
+        ? [`if (${negated(refParts(rec.cond).expr)}) break;`]
         : [];
     // A condition written in the body: what it needs, then the test, then the rest (#1276).
     const body = emitScope(
       bodyPathOf(loop),
       guarded
-        ? { cond: rec.cond as ValueId, line: `if (!(${ref(rec.cond as ValueId)})) break;` }
+        ? {
+            cond: rec.cond as ValueId,
+            line: `if (${negated(refParts(rec.cond as ValueId).expr)}) break;`,
+          }
         : undefined,
     );
     // An invariant the body never uses (the condition of a branch left empty, `if (x) {}`) is still

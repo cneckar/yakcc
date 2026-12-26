@@ -139,7 +139,7 @@ describe("single-use values written where they are used (#2348)", () => {
     const g = liftAtom(source);
     const code = inlined(source);
     expect(code).not.toMatch(/\{\s*\}/);
-    expect(code).toMatch(/ \? null : \(?\{ "local": /);
+    expect(code).toMatch(/ \? null : \(?\{ local: /);
     expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
     for (const s of ["a@b.c", "ab"]) expect(run(code, [s]), code).toEqual(runSource(source, [s]));
   });
@@ -223,16 +223,69 @@ describe("single-use values written where they are used (#2348)", () => {
     const source =
       'export function f(b) { var m = [{ base: "A", letters: "xy" }, { base: "B", letters: "z" }]; b.push(1); var d = {}; for (var i = 0; i < m.length; i++) { d[m[i].letters] = m[i].base; } return d; }';
     const code = inlined(source);
-    expect(code).toContain('[{ "base": "A", "letters": "xy" }, { "base": "B", "letters": "z" }]');
+    expect(code).toContain('[{ base: "A", letters: "xy" }, { base: "B", letters: "z" }]');
     expect(run(code, [[]])).toEqual(runSource(source, [[]]));
+  });
+
+  it("writes a table whose keys are written bare where it is used, inside another table too", () => {
+    const code = [
+      "let P;",
+      "{",
+      '  const $v1 = { k: "x", n: 1 };',
+      '  const $v3 = { k: "z" };',
+      '  const $v2 = [$v3, $v1, { k: "y" }];',
+      "  P = $v2;",
+      "}",
+      "export function f() {",
+      "  return P;",
+      "}",
+      "",
+    ].join("\n");
+    expect(inlineSingleUse(code)).toContain('P = [{ k: "z" }, { k: "x", n: 1 }, { k: "y" }];');
+  });
+
+  it("writes an element's key and the left of its own level's operator without parentheses (item 8)", () => {
+    const source =
+      'function f(arr, offset, t) { return arr[offset + 0] + arr[offset + 1] + "-" + (t - 1 - 2) * 2 * 3; }';
+    const g = liftAtom(source);
+    const out = inlineSingleUse(emitTypeScript(g));
+    expect(out).toContain("$v0[$v1 + 0]");
+    expect(out).toContain('$v0[$v1 + 0] + $v0[$v1 + 1] + "-"');
+    expect(out).toContain("($v2 - 1 - 2) * 2 * 3");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(g));
+    const args = [[5, 6, 7], 1, 10];
+    expect(run(out, args)).toBe(runSource(source, args));
+  });
+
+  it("writes a function named by its key only to bind that name as the function bound (item 8)", () => {
+    const code = [
+      'const validate = ({ "validate": (uuid) => {',
+      '    return "string" === typeof uuid;',
+      '  }})["validate"];',
+      "let parse;",
+      'parse = ({ "parse": function (s) {',
+      "    return validate(s) ? s : null;",
+      '  }})["parse"];',
+      'const other = ({ named: (x) => x })["named"];',
+      "export function f(s) {",
+      "  return [parse(s), other(s)];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).toContain("const validate = (uuid) => {");
+    expect(out).toContain("parse = function (s) {");
+    // Bound to another name, the key is what names it: kept.
+    expect(out).toContain('({ named: (x) => x })["named"]');
+    expect(run(out, ["a"])).toEqual(run(code, ["a"]));
   });
 
   it("does not write a table into a loop, which would make it each pass, nor where it is read twice", () => {
     expect(inlined("function f(b) { const x = { a: 1 }; for (const y of b) y.push(x); }")).toMatch(
-      /const \$v\d+ = \{ "a": 1 \};/,
+      /const \$v\d+ = \{ a: 1 \};/,
     );
     expect(inlined("function f(b) { const x = { a: 1 }; b.push(x); return x; }")).toMatch(
-      /const \$v\d+ = \{ "a": 1 \};/,
+      /const \$v\d+ = \{ a: 1 \};/,
     );
   });
 
@@ -574,5 +627,23 @@ describe("YAKCC_READABLE_CACHE (#2348)", () => {
       else process.env.YAKCC_READABLE_CACHE = was;
       vi.resetModules();
     }
+  });
+});
+
+describe("a binding of the file given its value once, written `const` (#2348, item 6)", () => {
+  const flat = (t: string): string => graphIdentity(liftAtom(`${t}\nvoid 0;`));
+  it("writes `let X = E` that nothing assigns again as `const`; one assigned stays `let`", () => {
+    const text = [
+      'let chars = "ABC";',
+      "let n = 0;",
+      "let f = function (i) { n = n + i; return chars.charAt(i); };",
+      "export { f };",
+    ].join("\n");
+    const out = inlineSingleUse(text);
+    expect(out).toContain('const chars = "ABC";');
+    expect(out).toContain("let n = 0;");
+    expect(flat(out.replace(/^export \{[^}]*\};?$/gm, ""))).toBe(
+      flat(text.replace(/^export \{[^}]*\};?$/gm, "")),
+    );
   });
 });

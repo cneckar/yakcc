@@ -974,7 +974,8 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
       } else body.push(line);
     }
     let text = body.join("\n").trim();
-    if (!exported.has(a.name)) text = text.replace(/^export\s+/m, "");
+    // The function and its overload declarations, each a line of its own (#2348).
+    if (!exported.has(a.name)) text = text.replace(/^export\s+/gm, "");
     else ownBound.add(a.name);
     bodies.push(text);
   }
@@ -1130,7 +1131,7 @@ function partsText(
         if (!imports.includes(line)) imports.push(line);
       } else lines.push(line);
     const text = moduleText(lines.join("\n")).text;
-    body.push(p.kind === "function" ? text.replace(/^export\s+/, "") : text);
+    body.push(p.kind === "function" ? text.replace(/^export\s+/gm, "") : text);
     if (tag !== undefined && p.kind === "function")
       body.push(
         `Object.defineProperty(${p.declares[0] as string}, "__yakccNode", { value: ${JSON.stringify(`${tag}#${i}:`)} });`,
@@ -1141,7 +1142,7 @@ function partsText(
 
 /**
  * A statement that binds a name to a function, written as that binding (#2348): `let X; { const
- * $v1 = void 0; X = ({ "X": (a) => .. })["X"]; }` is `void 0;` then `const X = (a) => ..;`, the
+ * $v1 = void 0; X = ({ X: (a) => .. })["X"]; }` is `void 0;` then `const X = (a) => ..;`, the
  * function named by the binding as by the key. The block's other values, read nowhere, are written
  * as expression statements; `let` where another of the module's statements writes the name. Kept
  * only where the text lifts to the graph the statement as emitted does; otherwise as emitted.
@@ -1198,7 +1199,7 @@ function boundFunctionStatement(
     if (init === undefined || uses(held) !== 2) return code;
     value = init;
   }
-  // `({ "X": <function> })["X"]`
+  // `({ X: <function> })["X"]`
   if (!ts.isElementAccessExpression(value) || !ts.isParenthesizedExpression(value.expression))
     return code;
   const object = value.expression.expression;
@@ -1210,7 +1211,8 @@ function boundFunctionStatement(
     !ts.isStringLiteral(key) ||
     key.text !== name ||
     !ts.isPropertyAssignment(entry) ||
-    !ts.isStringLiteral(entry.name) ||
+    // The key as a string or, written bare (#2348, item 8), as an identifier.
+    !(ts.isStringLiteral(entry.name) || ts.isIdentifier(entry.name)) ||
     entry.name.text !== name ||
     !(ts.isArrowFunction(entry.initializer) || ts.isFunctionExpression(entry.initializer)) ||
     (ts.isFunctionExpression(entry.initializer) && entry.initializer.name !== undefined)
@@ -1603,13 +1605,37 @@ const requireText =
  */
 function byName(text: string, run: string): string {
   const local = (n: string): string => (n === "default" ? "__yakccExportDefault" : n);
+  // A read the emit put in parentheses (a free name read through another, `(M.b.x)`) is the name
+  // bare: a name needs none wherever it is written (#2348, item 8).
   return text
+    .replace(
+      new RegExp(
+        `\\(${run}[\\w$]+\\.b(?:\\.([A-Za-z_$][\\w$]*)|\\["([A-Za-z_$][\\w$]*)"\\])\\)`,
+        "g",
+      ),
+      (_t, a: string | undefined, b: string | undefined) => local((a ?? b) as string),
+    )
     .replace(new RegExp(`${run}[\\w$]+\\.b\\.([A-Za-z_$][\\w$]*)`, "g"), (_t, n: string) =>
       local(n),
     )
     .replace(new RegExp(`${run}[\\w$]+\\.b\\["([A-Za-z_$][\\w$]*)"\\]`, "g"), (_t, n: string) =>
       local(n),
     );
+}
+
+/**
+ * The first of `words` emitted code reads: not as a member (`o.require`), and not as an object's
+ * key written bare (`{ require: inc }`, #2348), which reads nothing.
+ */
+function readOf(code: string, words: string): string | undefined {
+  for (const m of code.matchAll(new RegExp(`(?<![.\\w$])(${words})\\b`, "g"))) {
+    const at = m.index ?? 0;
+    const before = code.slice(Math.max(0, at - 200), at).trimEnd();
+    const after = code.slice(at + m[0].length).trimStart();
+    if (/[{,]$/.test(before) && after.startsWith(":")) continue;
+    return m[1];
+  }
+  return undefined;
 }
 
 /**
@@ -1627,7 +1653,7 @@ function flatText(name: string, source: string, declared: readonly string[]): st
     .text.replace(/^(\s*)(?:const [\w$]+ = )?(__yk_load_[\w$]+)\.exports;$/gm, "$1$2;")
     .replace(/^\{\n\s*(__yk_load_[\w$]+);\n\}$/gm, "$1;");
   const code = text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""').replace(/^\s*__yk_load_[\w$]+;$/gm, "");
-  const wrapper = /(?<![.\w$])(module|exports|require|__yk_load_[\w$]+)\b/.exec(code)?.[1];
+  const wrapper = readOf(code, "module|exports|require|__yk_load_[\\w$]+");
   if (wrapper !== undefined)
     throw new ClosureEmitError("ts", `${name} reads ${wrapper}, which a flat file does not have`);
   return text;
@@ -1696,7 +1722,7 @@ function hoistedText(
   // A `var` would be the file's, not the block's.
   if (/\bvar\s/.test(code)) throw new ClosureEmitError("ts", `${name} declares a var`);
   // Its `require` calls are written as their modules: `require` read any other way has no loader.
-  if (/(?<![.\w$])require\b/.test(code))
+  if (readOf(code, "require") !== undefined)
     throw new ClosureEmitError("ts", `${name} reads \`require\` other than as a call`);
   const local = (n: string): string => (n === "default" ? "__yakccExportDefault" : n);
   const read = declares.filter((n) => readable.has(n));
@@ -2306,7 +2332,7 @@ export function inlined(
   const inner = closure.atoms
     .filter((a) => reach.has(a))
     .map((a) => {
-      if (moduleDeclares(a) === undefined) return typescript(a).replace(/^export\s+/, "");
+      if (moduleDeclares(a) === undefined) return typescript(a).replace(/^export\s+/gm, "");
       const m = moduleText(typescript(a));
       readsModule ||= m.readsModule;
       return m.text;
