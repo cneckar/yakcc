@@ -615,6 +615,7 @@ describe("a character one cannot see is written as its escape (#2348, item 1 of 
       'function f(o) { const sep = o.nbsp ? "\\u00A0" : " "; return ["\\u200B", sep, "\\u0007", "µs → …", `a\\u00A0${o.x}\\uFEFF`, { "k\\u00AD": 1 }]; }';
     const g = liftAtom(source);
     const code = emitTypeScript(g);
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the bell is one of the characters checked not to be written raw
     expect(code).not.toMatch(/[\u00A0\u200B\u0007\uFEFF\u00AD]/);
     expect(code).toContain('"\\u00A0"');
     expect(code).toContain('"\\u200B"');
