@@ -2477,6 +2477,112 @@ const STEPS = [
     },
   },
   {
+    id: "lookup-prepares-fetch",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "A lookup that decides `reuse` for a root of the project's own shave starts making that root's readable text, so a fetch of it 30 s later is a read with the readable text, even at a 1 s fetch budget; a sibling root fetched with no lookup first gets the emitter's text at that budget",
+    async run() {
+      // The steward, #1667 12-26 18:45, a condition of the fetch's ladder: "the lookup starts the
+      // worker for the candidate it decides reuse", so the agent's fetch finds the text made or
+      // nearer. A 1 s budget makes the difference visible: without the head start, a fetch writes
+      // the emitter's text (the sibling shows it), with it, a read.
+      const dir = join(scratch, "lookup-prepares");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      // The packed CLI the gate installed, not the published one `.mcp.json`'s `npx` would fetch.
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const go = (args) => yakcc(args, { cwd: dir, timeout: 900_000 });
+      const i = go(["init", "--local", "--ide", "claude-code"]);
+      if (i.code !== 0) return { ok: false, detail: `init ${failedWith(i, 3)}` };
+      const pkg = join(scratch, "window-farewell");
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(
+        join(pkg, "package.json"),
+        '{ "name": "window-farewell", "version": "1.0.0", "main": "index.js", "license": "MIT" }\n',
+      );
+      writeFileSync(
+        join(pkg, "index.js"),
+        [
+          '"use strict";',
+          "function farewell(name) {",
+          '  const who = typeof window === "undefined" ? name : window.name || name;',
+          '  const parts = ["Goodbye", who];',
+          '  return parts.join(", ") + ".";',
+          "}",
+          "function farewellLoud(name) {",
+          '  const who = typeof window === "undefined" ? name : window.name || name;',
+          '  const parts = ["GOODBYE", String(who).toUpperCase()];',
+          '  return parts.join(", ") + "!";',
+          "}",
+          "module.exports = { farewell, farewellLoud };",
+          "",
+        ].join("\n"),
+      );
+      const sh = go(["shave", pkg, "--offline"]);
+      if (sh.code !== 0) return { ok: false, detail: `shave ${failedWith(sh, 3)}` };
+      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      let got;
+      try {
+        got = await mcpSession(
+          { ...entry, env: { ...(entry.env ?? {}), YAKCC_READABLE_BUDGET_MS: "1000" } },
+          async (request) => {
+            const fetch = async (name, into) => {
+              const t = Date.now();
+              const r = await request(
+                "tools/call",
+                {
+                  name: "yakcc_get_module",
+                  arguments: { id: `window-farewell@1.0.0/index.js#${name}`, into },
+                },
+                300_000,
+              );
+              return { ms: Date.now() - t, ...JSON.parse(r.result?.content?.[0]?.text ?? "{}") };
+            };
+            const sibling = await fetch("farewellLoud", "src/loud.ts");
+            const lookup = await request(
+              "tools/call",
+              {
+                name: "yakcc_lookup",
+                arguments: {
+                  need: "a goodbye message for a name",
+                  examples: [
+                    { args: ["Ann"], returns: "Goodbye, Ann." },
+                    { args: ["Bo"], returns: "Goodbye, Bo." },
+                  ],
+                },
+              },
+              300_000,
+            );
+            const decided = lookup.result?.content?.[0]?.text ?? "";
+            await new Promise((r) => setTimeout(r, 30_000));
+            const after = await fetch("farewell", "src/bye.ts");
+            return { sibling, decided, after };
+          },
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: `mcp: ${e.message}` };
+      }
+      const { sibling, decided, after } = got;
+      const reuse = /reuse window-farewell@1\.0\.0\/index\.js#farewell\b/.test(decided);
+      const ok =
+        sibling.written === "emitter" &&
+        reuse &&
+        after.written !== undefined &&
+        after.written !== "emitter" &&
+        after.ms <= 5_000 &&
+        existsSync(join(dir, "src", "bye.ts"));
+      const said = (f) =>
+        `${f.written ?? f.error ?? (f.ready === false ? "not ready" : "?")} in ${(f.ms / 1000).toFixed(1)} s`;
+      return {
+        ok,
+        detail: `sibling with no lookup: ${said(sibling)}; lookup ${reuse ? "decided reuse farewell" : `did not decide farewell: "${decided.slice(0, 120)}"`}; farewell 30 s later: ${said(after)}`,
+      };
+    },
+  },
+  {
     id: "first-fetch-fast",
     part: 2,
     issue: 2348,
