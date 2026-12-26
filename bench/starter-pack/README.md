@@ -1859,6 +1859,31 @@ fewer `$` locals, so about 1,407 read twice by the table, against the bar of 1,1
 bytes, re-recorded (the 6 packages #2669 moved, shaved with this build; the 10 roots the last
 three changes move, re-emitted).
 
+**A constant of number literals, and a conditional of what is bound, run nothing at load
+(12-26).** The shave's `literal-arithmetic` and `conditional`
+([DEC-SHAVE-LITERAL-OPERATORS-001](../../docs/decisions/DEC-SHAVE-LITERAL-OPERATORS-001.md), the
+steward's 13:40 ruling of 12-26) take `const PRIME32_1 = 0x9e3779b1 | 0` (number literals under
+arithmetic and bitwise operators) and `const LOW_WORD = littleEndian ? 0 : 1` (a conditional whose
+every name is bound by then, each operand already shown to run nothing) as running nothing. A
+BigInt or a name among the operands, and a conditional that reads a name before its binding, calls
+a function or reads a getter, still run something. 8 locks move, all pure-xxhash and all by their
+emitted bytes, re-recorded: `uint64.ts`'s `carryOut`, `borrowOut`, `swap32`, `seedHigh` and
+`seedLow`, `xxh64-stream.ts`'s `xxh64Update`, `xxh32-stream.ts`'s `xxh32Update` and `xxh32.ts`'s
+`checkSeed32`. Module records change; no graph, contract or link moved, and no root was added or
+dropped.
+
+| Bar | Main | Literal operators | Bar |
+|---|---:|---:|---:|
+| `$` locals | 7,445 of 11,291 | 7,431 of 11,251 | 10% per file |
+| Files over 10% `$` locals | 140 | 139 | 0 |
+| Unread top-level bindings | 130 | 110 | 0 |
+| Code lines (emitted / source) | 31,307 / 38,279 | 31,227 / 38,253 | median 1.5 |
+
+`checkSeed32` falls from 14 locals to 5. `littleEndian` (`new Uint8Array(new Uint32Array([1]).buffer)[0]
+=== 1`) is now unread in 6 roots, since the conditionals that read it go. A built-in constructed at
+load is not yet a rule. The largest class left is ip-address's: `v6 = __importStar(require("./constants"))`
+reads the module whole, so all 11 of its exports stay where one (`GROUPS`) is read.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
