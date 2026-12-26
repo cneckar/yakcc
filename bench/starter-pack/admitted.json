@@ -626,7 +626,7 @@
       "licence": "MIT",
       "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==",
       "lock": {
-        "sha256": "0840875202d38a85d14d5f134fa084acd1228289cbfa81986ca7e59fe90f8c0f",
+        "sha256": "64fbc900c4dea6bf84f95ca8bbbf576b5c3b645da7f99422de7f91fd789273db",
         "roots": [
           {
             "root": "ip-address/dist/v6/regular-expressions.js#groupPossibilities",
@@ -658,7 +658,7 @@
       "licence": "MIT",
       "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==",
       "lock": {
-        "sha256": "4b976c75dd725b71cfb5bc29d8c645cd3e8ec0e26c133d03e2168d4a3469f5c0",
+        "sha256": "b4264e63c0f49d94b96ad7847ddbfb7a45ef57a1f1e2335f1de0e9d4947f4f96",
         "roots": [
           {
             "root": "ip-address/dist/v6/regular-expressions.js#padGroup",
@@ -690,7 +690,7 @@
       "licence": "MIT",
       "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==",
       "lock": {
-        "sha256": "13c57b37476dac0b286322bb582dbd9b2b82d1be5edc80fa2f7f1a331007b045",
+        "sha256": "e781b9f5783fd539682b0e1329fa8d9c3fe24b49477cb760f2311ec0693119c4",
         "roots": [
           {
             "root": "ip-address/dist/v6/regular-expressions.js#simpleRegularExpression",
@@ -2754,7 +2754,7 @@
       "licence": "MIT",
       "integrity": "sha512-IHYzKceMJ4JFiLS/inmU6G1H7vok2Cf2kEOY+xzt17m2iVQu9yDn4kp+4JSIKJniXsEOW+rzVoLfDMFMMuluWg==",
       "lock": {
-        "sha256": "eda1e27ffce182baba1bc6400253e7718888ceee5192e14f5c373dce47357dbf",
+        "sha256": "31c5badd258d46bcc2b6e8d3d5693931a3a0a1d9ee4198ed9de3a3b6e0bc73a2",
         "roots": [
           {
             "root": "@rotorsoft/act-patch/dist/index.cjs#patch",
@@ -3042,7 +3042,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "3c9e12bde654504471de65ccfe2c9adb4b1b56a5d9cde4a2db5629686b0a3e01",
+        "sha256": "82cda66433f6540b84381760ebbfa9051d067e89212700a5a2619e69ce6617f4",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/providers/kickbox/index.cjs#kickboxStatusOf",
@@ -3074,7 +3074,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "ded010ffd1caa00a50ceda3694acb6be2079eaeea55f77388b77abfc17bd0024",
+        "sha256": "d7c016b641652428d78620876ccb0485e04af5d0042fa30938d3d6b2ecf52ca0",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/providers/kickbox/index.cjs#kickboxRawRecord",
@@ -3106,7 +3106,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "f87782feb1596ae98c9e104161be0ccc23336952271653125997cc6b2fe70dd3",
+        "sha256": "9109a31bba8e3d248737f6815ed44b55ed15cf352dcf46cafafdabc3ecbf7259",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/providers/kickbox/index.cjs#backoffMs",
@@ -3138,7 +3138,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "a168a3d3ce12ce61846e437480cb9a056e012923596b43e330fe1bcdc166a0b9",
+        "sha256": "ee31efaecca6f316bf832881213a65a11414a6e4e340f3224bc874cc174bc8d0",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#editDistance",
@@ -3170,7 +3170,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "723dc77af075ba3bab0865d80ef02e95fd887424cd22ca18fa5eafcff312624c",
+        "sha256": "e7e959da454403d46d38c6bdfe3548e70a65cffb8e8bb4b2152f96ff86df443a",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#likelyTypoMessage",
@@ -3202,7 +3202,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "d8a2eb312474d8824644d835aa4b693c456679f361d14ed95cc47459dfb8b9c6",
+        "sha256": "b2a1a2f0f405203619dbf3876f549786dea0210a7b8ad7aed867a58b94508d6b",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#verdictOfFindings",
@@ -3234,7 +3234,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "96ab1bafc077f714be9f1f1fd5f8bb76044d253552dbea5fc39fd5aee420ecb6",
+        "sha256": "42d0e3fb9db77c1e23d020b0adec41950b21eb1d4f15ee4125b47afb05b1b05e",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#findingReasonCode",
@@ -3266,7 +3266,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "71281f322525420d79831c312b81845fac620396cbd64557fe5b4633fe0323d7",
+        "sha256": "83c9318e8e93a8be9d5275c7f141f40ebe5da5a3153304da24e8f6dd6d03a776",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#validateEmailAddress",
@@ -3301,7 +3301,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "a99f0876513b96dd33b6137de57d82a0a55b70b6811cf06b747239ca2d681010",
+        "sha256": "9475a5da4772be4b1fbbfdba8605f8b0ede86949926807c239430367b303d51f",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#gatePolicy",
@@ -3333,7 +3333,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "cfdf2b21e6ad4fd3f3a8272c61fda94a4774da4aa5c6ce26e2cec7108ba17280",
+        "sha256": "024ea587fd1d15af0a1e9c867f2557ac73eddadd33d44d5d21964d28c74e76f0",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#reviewPolicy",
@@ -3365,7 +3365,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "9af812700e478f8a034a1e4e1093c628b1b781557e2883b6b25291e522bd97db",
+        "sha256": "bad86ed9dcef3ab7abc4a1bdc634b53826691e4e44551e17658e85341c36fa22",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#toHex",
@@ -3397,7 +3397,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "917dbf3b1000257a58f4965e5d97cc487e05b49761199d84f8b3bc88cc0c5ad2",
+        "sha256": "83e087894a618a30db1360da88e56087cc1ba07a60a8183cd2fb95d90bfecffd",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#findingOfStatus",
@@ -6027,11 +6027,11 @@
       "licence": "Apache-2.0",
       "integrity": "sha512-zhWhMRsgnOym+1txhUmYJGD6eUsbUdrZv55gCYKuJX8t2p3+M8My23PD09bEIsreGUs5pnSa/idmcfp2/IlqGg==",
       "lock": {
-        "sha256": "836caac8c7f46907a251fc5dcb96527e1565d6d75642c1400659409d7350ad2d",
+        "sha256": "fca655d66a5783782a735607b68c765b27756251e28238b4936c733aea43a540",
         "roots": [
           {
             "root": "glob-to-regex.js/lib/index.js#toRegex",
-            "specHash": "1905eb2e6ec6ffccf4a3c4168b28d085af2a6acf9dc7c030790819c6800bee0d",
+            "specHash": "7021e4a7e0077f4a83a88abe28101ae3c435cdd64e91aee2f92aff4af22ae82b",
             "graphRoot": "9358caa3e958b18050e40c4a0e907a8c6901b80413ede1f1aba4bfa6d85ad335",
             "contract": "toRegex(pattern: string, options: { nocase?: boolean; extglob?: boolean; dot?: boolean; }): RegExp; effects none; level L0",
             "verification": "no recorded tests; L2 not run"
