@@ -135,6 +135,7 @@
   "mode-local-kept": 9,
   "mode-airgapped": 12,
   "mode-global": 9,
+  "telemetry-disabled-sends-none": 120,
   "shave-no-init-sends-nothing": 8,
   "arms": 3,
   "arms-compare": 2,

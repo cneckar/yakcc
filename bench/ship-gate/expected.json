@@ -136,6 +136,7 @@
     "mode-local-kept": "pass",
     "mode-airgapped": "pass",
     "mode-global": "pass",
+    "telemetry-disabled-sends-none": "pass",
     "shave-no-init-sends-nothing": "pass",
     "arms": "pass",
     "arms-compare": "pass",

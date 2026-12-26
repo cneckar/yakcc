@@ -243,7 +243,7 @@ pricing (`scripts/spend-report.mjs`).
 | `YAKCC_READABLE_WORKERS` | Worker threads `bench/starter-pack/build-seed.mjs` uses to make the pinned roots' readable texts (`readable-texts.mjs`). Unset: the machine's parallelism, at most 4. `1` makes them in the main thread. The texts, keys and rows do not depend on it. |
 | `YAKCC_EMIT_WORKERS` | `yakcc emit` processes `bench/starter-pack/build-seed.mjs` runs at a time for its lock check (every admitted root emitted before and after the prune). Unset: the machine's parallelism, at most 4. The hashes are compared in the roots' order, so the check does not depend on it. |
 | `YAKCC_REGISTRY_URL` | The remote registry the MCP server reads. Same default. |
-| `YAKCC_TELEMETRY_DISABLED=1` | Nothing leaves the machine: no telemetry or funnel events are sent, and no session is held out. Local counts are kept (the telemetry files and `runs.log`), so `yakcc stats` still works. |
+| `YAKCC_TELEMETRY_DISABLED=1` | No telemetry or funnel event is sent, and no session is held out. Local counts are kept (the telemetry files and `runs.log`), so `yakcc stats` still works. It turns off nothing else: in a `global` project atoms, graphs and catalogs still go to the commons. To send nothing at all, use `local` or `airgapped` mode, or `YAKCC_AIRGAP=1` (gate step `telemetry-disabled-sends-none`; the steward, #1667 12-26 16:10). |
 | `YAKCC_TELEMETRY_ENDPOINT` | `off`, a `file://` path, or a collector URL (`https://`, or `http://` on this machine). Default `https://metrics.yakcc.com/v1/telemetry/ingest`. Used in `global` mode only, except a `file://` path. |
 | `YAKCC_TELEMETRY_DIR` | Where telemetry files go. Default `~/.yakcc/telemetry`. |
 

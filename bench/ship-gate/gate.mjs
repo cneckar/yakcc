@@ -8673,6 +8673,129 @@ const STEPS = [
     },
   },
   {
+    id: "telemetry-disabled-sends-none",
+    part: 2,
+    issue: 1667,
+    needs: ["init"],
+    what: "With `YAKCC_TELEMETRY_DISABLED=1` in a default (global) project, a session's hooks (prompt, edit, end), a fetch through the MCP server and `commons flush` post no telemetry to a listening collector (the same session with telemetry on posts some); with `YAKCC_AIRGAP=1` in the same project they make no connection at all",
+    async run() {
+      // The steward, #1667 12-26 15:40 item 3: the release notes say the variable sends no
+      // telemetry or funnel events, so the gate shows it. It is not airgapped: a global project
+      // still sends its atoms to the commons (RELEASE-NOTES; `mode-global`), so commons posts are
+      // allowed here and reported, and only `/v1/telemetry/ingest` is counted. Beside it, the
+      // steward's 16:10: `YAKCC_AIRGAP=1` in the same project makes no request at all.
+      const admitted = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
+      ).roots.find((r) => r.package.startsWith("bytes@"));
+      if (admitted === undefined) return { ok: false, detail: "seeded.json has no bytes root" };
+      const id = `${admitted.package}/${admitted.root.slice(admitted.root.indexOf("/") + 1)}`;
+      // `name` is the project's directory; `airgap` runs in a project an earlier call set up.
+      const once = (name, disabled, airgap = false) =>
+        withListener(`telemetry-${name}${airgap ? "-airgap" : ""}`, async ({ url, seen }) => {
+          const dir = join(scratch, `telemetry-disabled-${name}`);
+          mkdirSync(join(dir, "src"), { recursive: true });
+          writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+          const env = {
+            YAKCC_COMMONS_URL: url,
+            YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+            YAKCC_TELEMETRY_DISABLED: disabled ? "1" : "",
+            YAKCC_TELEMETRY_DIR: join(dir, "telemetry"),
+            ...(airgap ? { YAKCC_AIRGAP: "1" } : {}),
+          };
+          const go = (args, input) => run(bin(), args, { cwd: dir, env, input, timeout: 600_000 });
+          if (!airgap) {
+            // As the gate's `init` step sets a project up, with Claude Code's hooks and `.mcp.json`.
+            const i = go(["init", "--ide", "claude-code"]);
+            if (i.code !== 0) return { failed: `init ${failedWith(i, 3)}` };
+          }
+          // Each run's fetch writes this file afresh.
+          rmSync(join(dir, "src", "bytes.ts"), { force: true });
+          const telemetry = () => seen().filter((q) => q === "POST /v1/telemetry/ingest").length;
+          const failed = [];
+          // One session in ten is held out when telemetry is on (#2457), and a held-out session's
+          // hooks do nothing; the control tries up to five sessions for one that posts.
+          for (let n = 0; n < (disabled ? 1 : 5); n++) {
+            const sid = `ship-gate-telemetry-${name}${airgap ? "-airgap" : ""}-${n}`;
+            const call = (sub, payload) => {
+              const r = go([sub], JSON.stringify({ session_id: sid, cwd: dir, ...payload }));
+              if (r.code !== 0) failed.push(`${sub} ${failedWith(r, 2)}`);
+            };
+            call("hook-prompt", {
+              hook_event_name: "UserPromptSubmit",
+              prompt: "Format a number of bytes as a human-readable string like 1.31KB.",
+            });
+            call("hook-intercept", {
+              hook_event_name: "PreToolUse",
+              tool_name: "Write",
+              tool_input: { file_path: join(dir, "src", "sum.ts"), content: SOURCE_HOOK_WRITE },
+            });
+            call("hook-end", { hook_event_name: "SessionEnd", reason: "exit" });
+            // A send that was started may outlive the command.
+            await new Promise((r) => setTimeout(r, 3_000));
+            if (telemetry() > 0) break;
+          }
+          const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+          if (entry === undefined) return { failed: ".mcp.json has no yakcc server" };
+          const fetched = await mcpSession(
+            { ...entry, env: { ...(entry.env ?? {}), ...env } },
+            async (request) =>
+              (
+                await request(
+                  "tools/call",
+                  { name: "yakcc_get_module", arguments: { id, into: "src/bytes.ts" } },
+                  240_000,
+                )
+              ).result?.isError !== true,
+            dir,
+          ).catch((e) => {
+            failed.push(`fetch: ${e.message}`);
+            return false;
+          });
+          // Airgapped, the flush may refuse to send; what counts is that it connects to nothing.
+          const flush = go(["commons", "flush"]);
+          if (!airgap && flush.code !== 0 && !/Sent \d+/.test(flush.out))
+            failed.push(`commons flush ${failedWith(flush, 2)}`);
+          await new Promise((r) => setTimeout(r, 3_000));
+          const commons = seen().filter(
+            (q) => q.startsWith("POST /v1/") && !q.includes("telemetry"),
+          );
+          return {
+            failed: failed.join("; "),
+            fetched: fetched && existsSync(join(dir, "src", "bytes.ts")),
+            telemetry: telemetry(),
+            commons: commons.length,
+            requests: seen(),
+          };
+        });
+      const off = await once("off", true);
+      const on = await once("on", false);
+      const air = await once("off", true, true);
+      const failed = [
+        off.failed && `off: ${off.failed}`,
+        on.failed && `on: ${on.failed}`,
+        air.failed && `airgap: ${air.failed}`,
+      ]
+        .filter(Boolean)
+        .join("; ");
+      return {
+        ok:
+          !failed &&
+          off.fetched &&
+          on.fetched &&
+          air.fetched &&
+          off.telemetry === 0 &&
+          on.telemetry > 0 &&
+          // The same calls without airgap do connect (the flush asks the commons what it holds),
+          // so the airgapped zero is the variable's doing.
+          off.requests.length > 0 &&
+          air.requests.length === 0,
+        detail:
+          failed ||
+          `telemetry posts: ${off.telemetry} with YAKCC_TELEMETRY_DISABLED=1, ${on.telemetry} without; commons posts ${off.commons} and ${on.commons}; with YAKCC_AIRGAP=1, ${air.requests.length} requests (${off.requests.length} without)${air.requests.length > 0 ? ` (${[...new Set(air.requests)].slice(0, 3).join(", ")})` : ""}; fetched ${off.fetched}, ${on.fetched} and ${air.fetched}`,
+      };
+    },
+  },
+  {
     id: "hook-contribute",
     part: 2,
     issue: 1654,
