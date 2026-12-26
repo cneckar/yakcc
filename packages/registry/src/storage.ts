@@ -356,12 +356,25 @@ class SqliteRegistry implements Registry {
     // consistent with the v0 approach (generateEmbedding expects a ContractSpec
     // but we pass the decoded canonical text as a surrogate spec string).
     const specText = Buffer.from(row.specCanonicalBytes).toString("utf-8");
+    // The vector is keyed by spec hash, and its text (canonicalizeText of the spec) is fixed by
+    // the spec, so a spec that already has one is not embedded again: the delete and insert
+    // below would write the vector the model already wrote. A shave stores the same specs many
+    // times over (`@visulima/string`: 23,302 of 27,790 stores, 318 s of model time, #1667 12-26).
+    // `rebuildRegistry` empties the vectors first, so it still re-embeds every block.
+    const hasEmbedding =
+      this.db
+        .prepare<[string], { one: number }>(
+          "SELECT 1 AS one FROM contract_embeddings WHERE spec_hash = ?",
+        )
+        .get(row.specHash) !== undefined;
     // Parse the canonical JSON to get the spec object for the embedding provider.
     const specObj = JSON.parse(specText) as SpecYak;
-    const embedding = await generateEmbedding(
-      specObj as unknown as Parameters<typeof generateEmbedding>[0],
-      this.embeddings,
-    );
+    const embedding = hasEmbedding
+      ? null
+      : await generateEmbedding(
+          specObj as unknown as Parameters<typeof generateEmbedding>[0],
+          this.embeddings,
+        );
 
     // Trust the canonicalAstHash already computed by the caller (e.g. makeBlockRow,
     // the seed package, and all future write paths). Callers are responsible for
@@ -422,7 +435,7 @@ class SqliteRegistry implements Registry {
       "INSERT OR IGNORE INTO block_artifacts(block_merkle_root, path, bytes, declaration_index) VALUES (?, ?, ?, ?)",
     );
 
-    const embeddingBuf = serializeEmbedding(embedding);
+    const embeddingBuf = embedding === null ? null : serializeEmbedding(embedding);
 
     // Capture artifact entries in Map iteration order (= declaration order per
     // the BlockTriplet contract: keys match manifest.artifacts[*].path in order).
@@ -470,8 +483,10 @@ class SqliteRegistry implements Registry {
       // Check by attempting DELETE (no-op if absent) then INSERT.
       // This is safe for idempotent re-stores of the same spec_hash because
       // the embedding is deterministic for the same spec.
-      deleteEmbedding.run(row.specHash);
-      insertEmbedding.run(row.specHash, embeddingBuf);
+      if (embeddingBuf !== null) {
+        deleteEmbedding.run(row.specHash);
+        insertEmbedding.run(row.specHash, embeddingBuf);
+      }
       // Persist artifact bytes in declaration order (Map iteration order).
       // INSERT OR IGNORE ensures idempotency on re-store: the composite PK
       // (block_merkle_root, path) rejects duplicates without error.
@@ -2290,6 +2305,10 @@ class SqliteRegistry implements Registry {
     this.db
       .prepare("INSERT OR REPLACE INTO registry_meta(key, value) VALUES (?, ?)")
       .run("embedding_dimension", String(newDimension));
+    // Until every block has a vector again, each open says so (the steward, #1667 12-26 14:45).
+    this.db
+      .prepare("INSERT OR REPLACE INTO registry_meta(key, value) VALUES (?, ?)")
+      .run(REBUILD_PENDING_KEY, "1");
   }
 
   // -------------------------------------------------------------------------
@@ -2402,9 +2421,19 @@ class SqliteRegistry implements Registry {
   async storeDucImplementation(row: DucImplementationRow): Promise<void> {
     this.assertOpen();
     const now = row.createdAt ?? Date.now();
-    // The signature's vector is computed before the transaction: embedding is asynchronous.
+    // The signature's vector is computed before the transaction: embedding is asynchronous. A
+    // graph that already has this signature's vector at the provider's dimension is not embedded
+    // again: the INSERT OR REPLACE below would write the same row (`@visulima/string`: 26,585 of
+    // 28,779 stores, #1667 12-26).
     const signature = row.signature ?? null;
-    const vector = signature !== null ? await this.embeddings.embed(signature) : null;
+    const known =
+      signature !== null &&
+      this.db
+        .prepare<[string, string, number], { one: number }>(
+          "SELECT 1 AS one FROM duc_signatures WHERE graph_identity = ? AND signature = ? AND dimension = ?",
+        )
+        .get(row.graphIdentity, signature, this.embeddings.dimension) !== undefined;
+    const vector = signature !== null && !known ? await this.embeddings.embed(signature) : null;
     const tx = this.db.transaction(() => {
       this.db
         .prepare(
@@ -3600,11 +3629,42 @@ export async function openRegistry(path: string, options?: RegistryOptions): Pro
     );
   }
 
+  reportIncompleteRebuild(db);
+
   return new SqliteRegistry(
     db,
     embeddingProvider,
     options?.autoRebuild ?? false,
     options?.commonsSubmit,
+  );
+}
+
+/** Set by `recreateEmbeddingsTable`; cleared by the first open at which every block has a vector. */
+const REBUILD_PENDING_KEY = "embeddings_rebuild_pending";
+
+/**
+ * A rebuild empties the vectors first (`storeBlock` embeds only a spec with none), so one cut off
+ * midway leaves blocks a search cannot find. Each open after it says how many, until a rebuild
+ * completes; then the marker is removed (the steward, #1667 12-26 14:45). Costs one key lookup on
+ * a registry with no rebuild pending.
+ */
+function reportIncompleteRebuild(db: Database.Database): void {
+  const pending = db
+    .prepare<[string], { value: string }>("SELECT value FROM registry_meta WHERE key = ?")
+    .get(REBUILD_PENDING_KEY);
+  if (pending === undefined) return;
+  const missing =
+    db
+      .prepare<[], { n: number }>(
+        "SELECT COUNT(*) AS n FROM blocks b WHERE NOT EXISTS (SELECT 1 FROM contract_embeddings e WHERE e.spec_hash = b.spec_hash)",
+      )
+      .get()?.n ?? 0;
+  if (missing === 0) {
+    db.prepare("DELETE FROM registry_meta WHERE key = ?").run(REBUILD_PENDING_KEY);
+    return;
+  }
+  process.stderr.write(
+    `yakcc: rebuild incomplete: ${missing} block${missing === 1 ? " has" : "s have"} no vector; run \`yakcc registry rebuild\` again\n`,
   );
 }
 
