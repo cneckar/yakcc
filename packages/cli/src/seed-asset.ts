@@ -54,6 +54,13 @@ export interface SeedAsset {
    * equal `admitted.json`, and the nightly fails while they differ. Absent on older pins.
    */
   readonly seededSha256?: string;
+  /**
+   * `READABLE_VERSION` of the pinned seed's readable texts (`seed_readable_texts.readable_version`),
+   * recorded beside the pin (the steward, #1667 12-26 12:30). The gate's `first-fetch-fast` holds
+   * the seed's rows to it and is expected to pass exactly when it is the build's; the nightly's
+   * `seeded-check.mjs --equal` fails while they differ. Absent on older pins.
+   */
+  readonly readableVersion?: string;
 }
 
 /** The pinned seed: the starter pack (DEC-BOOTSTRAP-SEED-ASSET-001, DEC-STARTER-SEED-001). */
@@ -63,6 +70,7 @@ export const SEED_ASSET: SeedAsset = {
   compressedSha256: "ab5ee53fe130ba26950cd8d418619864e5f150d3d602fc941b62017b7e4d0793",
   sqliteSha256: "6e0948bb15cc2c233cee92d27efea40f0c46845bfd2c3b0099fcf2b6214c7ad9",
   seededSha256: "a0b7e67ed674562fc1361d0220b968fc5420cad32e2a1a8439621767ae2779c7",
+  readableVersion: "3bd7101afbdad09a373b144540068bdff3c24ca531036cbd70f0f520c7c86cd9",
 };
 
 /** The directory downloaded seeds are kept in: `$XDG_CACHE_HOME/yakcc/seed`, else `~/.cache/yakcc/seed`. */
