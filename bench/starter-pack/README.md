@@ -1779,6 +1779,28 @@ The rest of the unread bindings are built-ins constructed at load (`new Map(…)
 Uint8Array(16)`), function or IIFE values, and statements that run nothing but are kept all the
 same (computed constants, RegExp literals, TypeScript's `void 0` header, an export-default alias):
 the last are the module slicer's next.
+**Joins as returns and updates to a name (12-26, the steward's 03:45 order, item 1).** A `$` join
+that a function returns is written as the returns it joins, with no `else` after an arm that
+returns (outside a `try`, whose blocks' shape the try pass reads); a join that starts as a
+parameter or `let` is written as updates to that name (each kept only where the text lifts to the
+stored graph, docs/EMISSION.md). Stated before it was built: 496 of the table's `$` locals (7,638
+to 7,142, counted by cause over the emits). Measured on the fetched text (`readable.json` holds
+this run, on main with #2664 and #2666; fetch-is-emit 200 of 200 the same):
+
+| Bar | Main (fetched) | Joins | Bar |
+|---|---:|---:|---:|
+| `$` locals | 7,622 of 11,469 | 7,140 of 10,987 | 10% per file |
+| Files over the 10% share | 140 | 133 | 0 |
+| `else { if … }` | 0 | 0 | 0 |
+| `0 as any` | 64 | 60 | 0 |
+| Code lines (emitted) | 31,487 | 30,409 | median 1.5 (1.44) |
+
+482 fewer (the count by cause, on the emits before the copy fix, gave 496); the joins left are
+those set on several paths and read before a return (998 by cause). 82 locks move by emitted
+bytes, re-recorded (`build-seed.mjs --check-locks` on the branch); no graph or contract moves.
+With `--strict`, @nodii/retry's `applyJitter` gives back a join's value, `number | undefined`, to
+a parameter typed `number`, which the checker refuses; that text is written without the joins
+rewritten, the rest readable.
 
 **`get`, `set` and `of` are names a value keeps; a function an entry's key names is written there
 (12-26).** The steward's 04:45 ruling of 12-26 reserves a name by where it stands, not by its word:

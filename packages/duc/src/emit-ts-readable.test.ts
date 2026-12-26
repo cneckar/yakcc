@@ -32,3 +32,34 @@ describe("readableText (#2348)", () => {
     );
   });
 });
+
+describe("readableText with strict, a join the checker cannot type (#2348, item 1)", () => {
+  // A join's value given back to a typed parameter (updatesOnName) may not be of its type: here
+  // `$v5$` is `number | undefined`, which `d: number` refuses, where the copy `let $v4$ = d` was a
+  // `let` the checker declares `any` (@nodii/retry's `applyJitter`, in the emitter's form).
+  const text = `function f(d: number, s: string, max: number): number {
+  let $v4$ = d;
+  if (s !== "none") {
+    let $v5$ = undefined;
+    if (s === "late") {
+      const $v7 = d * 3;
+      $v5$ = Math.min(max, $v7);
+    }
+    $v4$ = $v5$;
+  }
+  return $v4$;
+}
+`;
+  const stored = [{ name: "f", graph: liftAtom(text) }];
+
+  it("writes the update on the parameter where nothing is checked", () => {
+    expect(readableText(text, "f.ts", stored, false)).toMatch(/^\s*d = \$v5\$;$/m);
+  });
+
+  it("with strict, writes the text without the joins rewritten, the rest readable, and it lifts back", () => {
+    const typed = readableText(text, "f.ts", stored, true);
+    expect(typed).not.toMatch(/^\s*d = /m);
+    expect(typed).toContain("$v4$");
+    expect(typed).toContain("Math.min(max, d * 3)");
+  });
+});

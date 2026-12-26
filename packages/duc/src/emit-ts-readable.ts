@@ -26,8 +26,9 @@ import { StrictTypeScriptError, strictTypeScript } from "./emit-ts-strict.js";
  *   wrote it (undoDrift);
  * - where the module's statements drifted, they are written as the emitter wrote them, its
  *   functions kept readable (keepStatements).
- * With `strict`, no `any` (strictTypeScript); where the checker cannot type an inlined expression it
- * could type as a named value, the named text is the one written. The result must lift back to the
+ * With `strict`, no `any` (strictTypeScript); where the checker cannot type the text, the text
+ * without the joins written as returns and updates to a name (inlineSingleUse's `joins: false`),
+ * then the emitter's, is the one written. The result must lift back to the
  * stored graphs (liftBack, statementsLiftBack), or this throws LiftBackError.
  */
 export function readableText(
@@ -37,16 +38,29 @@ export function readableText(
   strict: boolean,
 ): string {
   const raw = tryReturns(text, stored);
-  const drifted = undoDrift(tryReturns(inlineSingleUse(text), stored), raw, stored).text;
-  const inlined = keepStatements(drifted, raw, stored);
+  const readable = (joins: boolean): string =>
+    keepStatements(
+      undoDrift(tryReturns(inlineSingleUse(text, { joins }), stored), raw, stored).text,
+      raw,
+      stored,
+    );
+  const inlined = readable(true);
   let final = inlined;
-  if (strict)
-    try {
-      final = strictTypeScript(inlined, path);
-    } catch (e) {
-      if (!(e instanceof StrictTypeScriptError)) throw e;
-      final = strictTypeScript(raw, path);
-    }
+  if (strict) {
+    // Where the checker cannot type the text, the text without the joins rewritten (a join's value
+    // given back to a typed parameter may not be of its type, which a `let` the checker would
+    // declare `any`), then the emitter's.
+    const typed = (texts: readonly (() => string)[]): string => {
+      for (const t of texts)
+        try {
+          return strictTypeScript(t(), path);
+        } catch (e) {
+          if (!(e instanceof StrictTypeScriptError)) throw e;
+        }
+      return strictTypeScript(raw, path);
+    };
+    final = typed([() => inlined, () => readable(false)]);
+  }
   liftBack(final, stored);
   statementsLiftBack(final, raw, stored);
   return final;
