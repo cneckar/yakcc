@@ -194,6 +194,21 @@ session works like this:
 - its events carry `context.arm: "holdout"`, whatever arm the project names, and it reports the
   same `session.end`.
 
+**The spend report** (#2457, [DEC-FIELD-SPEND-REPORT-001](decisions/DEC-FIELD-SPEND-REPORT-001.md)):
+`node scripts/field-spend-report.mjs <dir-or-file>... [--since YYYY-MM-DD] [--until YYYY-MM-DD]
+[--json]` reads the funnel envelopes a collector keeps (`.json`, one envelope; `.jsonl`, one a
+line) and prints total spend of the sessions yakcc ran in over total spend of the holdout, per
+session, with a 95% interval over projects. Below 1, yakcc saves. It is the ratio of the two
+totals across every size of task, never an average of per-task ratios. Beside it:
+- each side's sessions, how many it could price, and how many had no usage or a model with no
+  price (counted, left out of the ratio);
+- the same ratio per model, CLI version and rules revision;
+- the collector's dollars over the client's own total where a session states one;
+- how many yakcc sessions kept a fetched module.
+
+`fieldSpendReport` in `@yakcc/contracts` is the function; a benchmark's rows go through the same
+pricing (`scripts/spend-report.mjs`).
+
 ## Files
 
 | File | Written by | Contents |
