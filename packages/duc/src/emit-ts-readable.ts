@@ -44,7 +44,7 @@ export function readableText(
   const readable = (joins: boolean): string =>
     namedValues(
       keepStatements(
-        undoDrift(tryReturns(inlineSingleUse(text, { joins }), stored), raw, stored).text,
+        undoDrift(tryReturns(inlineSingleUse(text, { joins, stored }), stored), raw, stored).text,
         raw,
         stored,
       ),

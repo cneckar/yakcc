@@ -406,7 +406,11 @@ SQLite.
   read it), its parameters as the stored graph has them, the contract's types applied as the shave
   applied them (`byMeaning`), and rewrite N undone on both sides; where R was taken the stored graph
   is R's. A graph stored as lifted, without its contract's types applied (`yakcc emit-atom`, a
-  registry from before the shave applied them), is compared with the text lifted the same way. A function whose readable rewrites drifted from its stored graph is written whole as the
+  registry from before the shave applied them), is compared with the text lifted the same way. A function whose readable rewrites drifted from its stored graph first has the passes run
+  again with each pass's rewrite of it kept only where it still lifts back after that pass, and
+  written as it was before the pass otherwise, the other passes' rewrites of it kept (the steward's
+  order of 12-26, item 4: email-validator's `kickbox` and `xxh32` of `@js-fns/xxhash`, put back
+  whole before, keep all but one pass); a function that still drifts is written whole as the
   emitter wrote it (`undoDrift`). Each readable rewrite's own check compares the text with the text
   before it; this one compares it with the registry. On the 93 pinned roots every function lifts
   back, at about 26 ms an emit. The module's statements are checked as a whole
