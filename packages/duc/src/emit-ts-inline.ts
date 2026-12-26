@@ -761,8 +761,10 @@ function resultReturns(project: Project, code: string): string {
  * A join that starts as a name the function assigns, written as updates to that name (#2348, the
  * steward's 03:45 order, item 1; crc32's `if (what < 0) what = 0xFFFFFFFF + what + 1`):
  * `let t$ = n; … t$ = e; … t$ …` is `… n = e; … n …`, where `n` is a parameter or a `let` of the
- * function, no function within reads it, the function reads no `arguments`, and nothing reads `n`
- * after `t$` is first written, nor in a loop after the copy. Kept where the lift keeps the graph
+ * function, no function within reads it (one that declares its own `n` reads that), the function
+ * reads no `arguments`, and nothing reads `n` between the first write of `t$` and the last `n = t$;`
+ * (the copy written back, which goes), nor in a loop the copy is not made in, nor, where nothing
+ * writes it back, ahead of the copy in the loop it is made in. Kept where the lift keeps the graph
  * (keptByLift).
  */
 function updatesOnName(project: Project, code: string): string {
@@ -795,13 +797,39 @@ function updatesOnName(project: Project, code: string): string {
         return Node.isVariableDeclarationList(list) && list.getDeclarationKind() !== "const";
       });
       if (own.length !== 1 || !(isParam || isLet)) continue;
-      const refs = identifiersNamed(fn, n);
-      if (refs.some((r) => enclosingFunction(r) !== fn && r.getParent() !== fn)) continue;
+      // A function within that declares its own `n` reads that one, not this.
+      const declares = (g: Node) =>
+        declarationsNamed(g, n).some((z) => enclosingFunction(z) === g || z.getParent() === g);
+      const shadowed = (r: Node) => {
+        for (let g = enclosingFunction(r); g !== fn && g !== file; g = enclosingFunction(g))
+          if (declares(g)) return true;
+        return false;
+      };
+      const all = identifiersNamed(fn, n).filter((r) => !shadowed(r));
+      if (all.some((r) => enclosingFunction(r) !== fn && r.getParent() !== fn)) continue;
       const temps = identifiersNamed(fn, temp).filter((r) => r !== d.getNameNode());
       if (temps.some((r) => enclosingFunction(r) !== fn)) continue;
-      // Read after the copy only before the copy is first written: until then `n` is its value.
+      // `n = t$;`, the copy written back: `n = n;`, which goes.
+      const backs = temps
+        .map((r) => r.getParent()?.getParent())
+        .filter((x): x is Node => {
+          if (x === undefined || !Node.isExpressionStatement(x)) return false;
+          const b = x.getExpression();
+          return (
+            Node.isBinaryExpression(b) &&
+            b.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            b.getLeft().getText() === n &&
+            b.getRight().getText() === temp
+          );
+        });
+      const inBack = (r: Node) =>
+        backs.some((b) => r.getStart() >= b.getStart() && r.getEnd() <= b.getEnd());
+      const refs = all.filter((r) => !inBack(r));
+      const renamed = temps.filter((r) => !inBack(r));
+      // Read after the copy only before the copy is first written, until then `n` is its value, or
+      // after the last write back, from then on `n` is the copy's.
       const firstWrite = Math.min(
-        ...temps
+        ...renamed
           .filter((r) => {
             const p = r.getParent();
             return (
@@ -816,14 +844,25 @@ function updatesOnName(project: Project, code: string): string {
           // The write takes effect once its value is made: a read in that value reads `n`.
           .map((r) => (r.getParent() as Node).getEnd()),
       );
-      if (refs.some((r) => r.getStart() > firstWrite)) continue;
-      // Not written in a loop that reads `n`: a later turn would read the written value.
-      const inLoop = (x: Node) =>
-        x.getAncestors().find((a) => a === fn || Node.isIterationStatement(a));
+      const lastBack = Math.max(-1, ...backs.map((b) => b.getEnd()));
       if (
         refs.some(
-          (r) => r.getStart() > init.getEnd() && inLoop(r) !== fn && inLoop(r) !== undefined,
+          (r) => r.getStart() > firstWrite && (backs.length === 0 || r.getStart() < lastBack),
         )
+      )
+        continue;
+      // A loop that reads `n`: the copy is made in it each turn, and where nothing writes it back, a
+      // read ahead of the copy in the loop would read the last turn's write.
+      const loopOf = (x: Node) =>
+        x.getAncestors().find((a) => a === fn || Node.isIterationStatement(a));
+      const within = (x: Node, l: Node) => x.getAncestors().includes(l);
+      if (
+        refs.some((r) => {
+          const l = loopOf(r);
+          if (l === undefined || l === fn) return false;
+          if (!within(st, l)) return r.getStart() > init.getEnd();
+          return backs.length === 0 && r.getStart() < st.getStart();
+        })
       )
         continue;
       const key = `${fn.getStart()}:${n}`;
@@ -835,7 +874,8 @@ function updatesOnName(project: Project, code: string): string {
           key: String(st.getStart()),
           edits: [
             removal(text, st),
-            ...temps.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: n })),
+            ...backs.map((b) => removal(text, b)),
+            ...renamed.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: n })),
           ],
         },
       ]);

@@ -356,6 +356,44 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     for (const w of [-1, 0, 255]) expect(run(out, [w])).toEqual(run(code, [w]));
   });
 
+  it("writes a copy written back, and one written through, on the name; a shadowed name is another", () => {
+    const code = [
+      "function f(data) {",
+      "  let c = 0;",
+      "  let table = [0, 0, 0];",
+      "  let i = 3;",
+      "  while (i > 0) {",
+      "    let $v52$ = i;",
+      "    $v52$--;",
+      "    let $v13$ = c;",
+      "    if ($v52$ % 2) {",
+      "      let $v20$ = table;",
+      "      $v20$[$v52$] = $v52$ * 3;",
+      "      $v13$ = $v52$ * 3;",
+      "      table = $v20$;",
+      "    }",
+      "    c = $v13$;",
+      "    i = $v52$;",
+      "  }",
+      "  let $v18$ = data;",
+      '  if ("string" === typeof data) {',
+      "    $v18$ = (function (d) {",
+      "      let data = [d.length];",
+      "      return data;",
+      "    })(data);",
+      "  }",
+      "  return [$v18$[0], table, c];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).toContain("table[i] = i * 3;");
+    expect(out).toContain("c = i * 3;");
+    expect(out).not.toMatch(/\$v\d+/);
+    expect(out).toContain("data = (function (d) {");
+    for (const a of ["abc", [7]]) expect(run(out, [a])).toEqual(run(code, [a]));
+  });
+
   it("does not write over a parameter read after the join is written", () => {
     const out = inlineSingleUse(
       "export function f(a) {\n  let $v1$ = a;\n  if (a > 1) {\n    $v1$ = a * 2;\n  }\n  return [$v1$, a];\n}\n",
