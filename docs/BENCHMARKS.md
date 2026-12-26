@@ -262,7 +262,7 @@ Listed in priority order in [ROADMAP.md](ROADMAP.md#4-measure):
 |---|---|---|
 | `ship-gate.yml` | The ship gate | Push to main, nightly, and pull requests touching the CLI |
 | `pr-ci.yml` | Lint, typecheck, build, the changed tests, B6 | Every pull request |
-| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest (advisory until the nightly's two shaves agree three nights running, then failing: DEC-VERIFY-CI-GATE-001) | Nightly, and on a change under `bootstrap/` |
+| `bootstrap.yml` | `yakcc bootstrap --verify`: yakcc shaves itself and matches the manifest (advisory; the nightly's own verify fails on two shaves that differ, and on unclaimed same-text roots after three claimed nights: DEC-VERIFY-CI-GATE-001) | Nightly, and on a change under `bootstrap/` |
 | `duc-coq.yml` | The Rocq proofs of the graph layer | Changes under `packages/duc/coq` |
 | `v0-release-smoke.yml` | The setup smoke test | Push to main, weekly |
 | `bench-b17-native.yml`, `bench-b7-commit.yml` | B17 on x86-64 in three builds, one job and one artifact each (C library and the runtime compiled; no C library, compiled; no C library, shaved), and AArch64 under QEMU; B7 | Weekly; B17 also by hand |
