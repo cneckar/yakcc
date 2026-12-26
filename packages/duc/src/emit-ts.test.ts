@@ -943,6 +943,31 @@ describe("`get`, `set` and `of` are names; `async` is not (#2348, 12-26)", () =>
     expect(protoCode).not.toContain("__proto__: function");
     expect(graphIdentity(liftAtom(protoCode))).toBe(graphIdentity(proto));
   });
+
+  it("writes the pass's assignment of a named carry no pass changes (glob's `_finish`)", () => {
+    // `set` is carried through the `for…in` (a `try` reads it) and never reassigned: with its
+    // source name kept (`out[0]` reads its first value too), it is still assigned at the end of
+    // each pass, so it lifts again as a carry.
+    for (const name of ["set", "sett"]) {
+      const source = [
+        "export function f(matchset, abs) {",
+        `  var out = []; var ${name} = out[0] = {};`,
+        "  for (var p in matchset) {",
+        `    try { p = abs(p); if (p === '/bad') throw { syscall: 'stat' }; ${name}[p] = true; }`,
+        `    catch (er) { if (er.syscall === 'stat') ${name}[p + '!'] = true; else throw er; }`,
+        "  }",
+        "  return JSON.stringify(out);",
+        "}",
+      ].join("\n");
+      const g = liftAtom(source);
+      const code = emitTypeScript(g, { inputs: [], values: sourceNamesOf(g) });
+      expect(code).toContain(`let ${name} = `);
+      expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+      expect(run(code, [{ a: 1, bad: 1 }, (p: string) => `/${p}`])).toBe(
+        '[{"/a":true,"/bad!":true}]',
+      );
+    }
+  });
 });
 
 describe("a join whose start is written to its variable before its arms (#2348)", () => {

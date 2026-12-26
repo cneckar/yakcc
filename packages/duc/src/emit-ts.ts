@@ -1891,6 +1891,12 @@ function emitFunction(
             ? `[${ref(node.inputs[slot.key] as ValueId)}]`
             : keyText(slot.name as string);
         if (slot.member === undefined) {
+          const fn = keyNamed.get(value);
+          if (fn !== undefined) {
+            const [first, ...rest] = fn.split("\n");
+            lines.push(`  ${key}: ${first}`, ...rest.slice(0, -1).map((l) => `  ${l}`), "  },");
+            continue;
+          }
           lines.push(slot.spread ? `  ...${ref(value)},` : `  ${key}: ${ref(value)},`);
           continue;
         }
@@ -2606,9 +2612,11 @@ function emitFunction(
     body.unshift(...rec.next.flatMap((v, i) => (early[i] ? [`${carried[i]} = ${ref(v)};`] : [])));
     // The carries take their next values together: a next value that is another carry's current
     // value is read into a temporary first, before any carry is assigned (#1292).
-    // A next value that is the carry's own variable (#2348) is already in it.
+    // A next value that is the carry's own variable (#2348) is already in it. Not the carry itself,
+    // a value no pass changes: its assignment is what makes the variable a carry when lifted again
+    // (glob's `_finish`, a `set` the source names, read in a `try` in a `for…in`).
     const late = rec.next.flatMap((v, i) =>
-      early[i] || (variables.has(v) && ref(v) === carried[i])
+      early[i] || (variables.has(v) && ref(v) === carried[i] && v !== rec.carry[i])
         ? []
         : [[carried[i] as string, ref(v)] as const],
     );
