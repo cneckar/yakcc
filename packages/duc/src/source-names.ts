@@ -12,13 +12,18 @@ import type { DucGraph, DucNode } from "./types.js";
 /** A name a value can be written by: an ASCII identifier, none the emitter writes (`$`). */
 const PLAIN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-/** Words that cannot be a binding's name in strict code, or that the emitter means otherwise. */
+/**
+ * Words that cannot be a binding's name in strict code, or that the emitter means otherwise. `get`,
+ * `set` and `of` are not among them: a binding of that name reads and writes as itself wherever the
+ * emitter writes one (#2348, the steward's 04:45 12-26: reserved by position, not by word). `async`
+ * is: written bare as a `for … of` loop's target it does not parse.
+ */
 const NOT_A_NAME = new Set(
   (
     "break case catch class const continue debugger default delete do else enum export extends " +
     "false finally for function if import in instanceof new null return super switch this throw " +
     "true try typeof var void while with yield let static implements interface package private " +
-    "protected public await arguments eval undefined NaN Infinity async of get set"
+    "protected public await arguments eval undefined NaN Infinity async"
   ).split(" "),
 );
 

@@ -1539,6 +1539,40 @@ async function lookupDecides(c, shaveFile) {
   }
 }
 
+/**
+ * Whether the project's seed texts hold a readable text under the key this build computes for a
+ * root (first-fetch-fast; the steward, #1667 12-26 13:20): the computation the fetch makes
+ * (packages/mcp-registry/src/tools/modules.ts), with the repository's built packages, which are
+ * the code the gate packed.
+ */
+async function seedHoldsReadableKey(id, name) {
+  const dist = (p) => pathToFileURL(join(REPO, "packages", p, "dist", "index.js")).href;
+  try {
+    const { openRegistry } = await import(dist("registry"));
+    const { collectClosure, resolveGraphRoot } = await import(dist("compile"));
+    const duc = await import(dist("duc"));
+    const registry = await openRegistry(join(project, ".yakcc", "registry.sqlite"));
+    try {
+      const root = await resolveGraphRoot(registry, id);
+      const closure = await collectClosure(registry, [root]);
+      const [lowered] = duc.emitClosure(closure, "ts", { name });
+      if (lowered === undefined || typeof lowered.contents !== "string")
+        return { error: `${id} has no TypeScript lowering` };
+      const stored = duc.storedFunctions(lowered.from ?? closure);
+      const key = duc.readableKey(name, lowered.contents, stored, closure);
+      const seed = JSON.parse(
+        readFileSync(join(project, ".yakcc", duc.READABLE_SEED_FILE), "utf8"),
+      );
+      const texts = seed.format === 1 && typeof seed.texts === "object" ? seed.texts : {};
+      return { key, present: Object.hasOwn(texts ?? {}, key) };
+    } finally {
+      await registry.close();
+    }
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
 const STEPS = [
   {
     id: "install",
@@ -2235,10 +2269,45 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text",
+    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text. Expected to pass where the seed holds a text under the key this build computes for the root, and to fail where it holds none (an emitter change before its pin)",
+    // The steward, #1667 12-26 12:30 and 13:20: a release always has the seed its emitter wrote,
+    // so the step is expected to pass exactly when the pinned seed holds a text under the key this
+    // build computes (readableKey: the readable passes' version, the raw lowering, the lifter, the
+    // graph format and the closure), and to fail while a change to any of them runs ahead of its
+    // pin. A READABLE_VERSION alone misses a lowering change (cneckar/yakcc#2669 moves the raw
+    // text, not the version). The nightly fails while the versions differ (seeded-check.mjs
+    // --readable), as for seeded.json.
+    computesExpected: true,
     async run() {
       // The steward, #2348 12-26 01:10: a first fetch of 77 s is not something a session waits for.
       // The seed's text is served only under the key the fetch computes (readableKey).
+      const build = /READABLE_VERSION = "([0-9a-f]{64})"/.exec(
+        readFileSync(join(REPO, "packages", "duc", "src", "readable-version.ts"), "utf8"),
+      )?.[1];
+      const pin = readFileSync(join(REPO, "packages", "cli", "src", "seed-asset.ts"), "utf8");
+      const sqliteSha = /sqliteSha256: "([0-9a-f]{64})"/.exec(pin)?.[1];
+      const pinned = /readableVersion: "([0-9a-f]{64})"/.exec(pin)?.[1];
+      const cache = ENV.XDG_CACHE_HOME ? ENV.XDG_CACHE_HOME : join(home, ".cache");
+      const seedPath = join(cache, "yakcc", "seed", `${sqliteSha}.sqlite`);
+      let seeded = [];
+      try {
+        const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
+        const db = new DatabaseSync(seedPath, { readOnly: true });
+        seeded = db
+          .prepare("SELECT DISTINCT readable_version AS v FROM seed_readable_texts")
+          .all()
+          .map((r) => r.v);
+        db.close();
+      } catch (e) {
+        return { ok: false, expected: "pass", detail: `the pinned seed's texts: ${e.message}` };
+      }
+      // The seed's rows are of one version, the one recorded beside the pin.
+      if (build === undefined || seeded.length !== 1 || seeded[0] !== pinned)
+        return {
+          ok: false,
+          expected: "pass",
+          detail: `READABLE_VERSION: build ${build ?? "none"}, the seed's rows ${seeded.join(", ") || "none"}, the pin records ${pinned ?? "none"}`,
+        };
       const admitted = JSON.parse(
         readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
       ).roots.find((r) => r.root.endsWith("dist/index.cjs#findingReasonCode"));
@@ -2262,12 +2331,24 @@ const STEPS = [
           };
         });
         const wrote = /"wrote"/.test(answer);
+        // After the fetch, so nothing here warms it: the key the fetch computes, from this build's
+        // own packages (the code the gate packed) and the project's registry, as
+        // mcp-registry's modules.ts computes it; and whether the seed's texts beside the registry
+        // (READABLE_SEED_FILE, what the fetch reads) hold it.
+        const fn = admitted.root.slice(admitted.root.lastIndexOf("#") + 1);
+        const held = await seedHoldsReadableKey(id, fn);
+        if (held.error !== undefined)
+          return { ok: false, expected: "pass", detail: `the build's key: ${held.error}` };
+        const lag = held.present
+          ? `the seed holds the build's key ${held.key.slice(0, 12)}`
+          : `the seed holds no text under the build's key ${held.key.slice(0, 12)}: expected to fail until the pin`;
         return {
           ok: wrote && ms <= 5_000,
-          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s)`,
+          expected: held.present ? "pass" : "fail",
+          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s); ${lag}`,
         };
       } catch (e) {
-        return { ok: false, detail: e.message };
+        return { ok: false, expected: "pass", detail: e.message };
       }
     },
   },
@@ -10582,7 +10663,15 @@ try {
   const passed = new Set();
   for (const step of STEPS) {
     if (WANTED && !WANTED.has(step.id)) continue;
-    const expected = EXPECTED[step.id];
+    // A step that computes its own expectation (`computesExpected`) is held to what it computes,
+    // never to expected.json, which says "computed" for it: an edit there cannot make it pass
+    // (the steward, #1667 12-26 12:30, first-fetch-fast).
+    let expected = EXPECTED[step.id];
+    if (step.computesExpected && expected !== "computed")
+      throw new Error(`expected.json: ${step.id} computes its expectation; it must say "computed"`);
+    if (!step.computesExpected && expected === "computed")
+      throw new Error(`expected.json: ${step.id} does not compute its expectation`);
+    if (step.computesExpected) expected = "pass";
     let outcome;
     let detail;
     const began = Date.now();
@@ -10604,6 +10693,8 @@ try {
         outcome = r.ok ? "pass" : "fail";
         detail = r.detail ?? "";
       }
+      if (step.computesExpected && (r.expected === "pass" || r.expected === "fail"))
+        expected = r.expected;
     }
     if (outcome === "pass") passed.add(step.id);
     // (A step a shard runs only because one of its own needs it: its own shard reports it.)

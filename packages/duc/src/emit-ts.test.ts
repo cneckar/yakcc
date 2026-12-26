@@ -11,7 +11,7 @@ import { inlineSingleUse, liftBack } from "./emit-ts-inline.js";
 import { strictTypeScript } from "./emit-ts-strict.js";
 import { EmitError, emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
-import { sourceNamesOf } from "./source-names.js";
+import { isSourceName, sourceNamesOf } from "./source-names.js";
 import type { DucNode } from "./types.js";
 import type { DucGraph } from "./types.js";
 
@@ -874,6 +874,99 @@ describe("a variable the source reassigns names each value it takes (#2348 12-24
       values: sourceNamesOf(g),
     });
     expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+  });
+});
+
+describe("`get`, `set` and `of` are names; `async` is not (#2348, 12-26)", () => {
+  it("writes a value the source names `set` by that name, and the file lifts to the same graph", () => {
+    const source = [
+      "function f(xs, k) {",
+      "  const set = new Set(xs);",
+      "  const get = (y) => set.has(y);",
+      "  const of = xs.length;",
+      "  return get(k) ? of : -of;",
+      "}",
+    ].join("\n");
+    const g = liftAtom(source);
+    const values = sourceNamesOf(g);
+    expect(Object.values(values)).toEqual(expect.arrayContaining(["set", "of"]));
+    const code = emitTypeScript(g, { inputs: [], values });
+    expect(code).toMatch(/\bconst set = new Set\(/);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    for (const args of [
+      [[1, 2, 3], 2],
+      [[1, 2], 5],
+    ])
+      expect(run(code, structuredClone(args))).toBe(runSource(source, structuredClone(args)));
+  });
+
+  it("keeps `async` reserved: bare as a `for … of` target it does not parse", () => {
+    expect(isSourceName("set")).toBe(true);
+    expect(isSourceName("get")).toBe(true);
+    expect(isSourceName("of")).toBe(true);
+    expect(isSourceName("async")).toBe(false);
+    expect(() => new Function("for (async of xs) {}")).toThrow(SyntaxError);
+    expect(
+      () => new Function("let get = 1, of = [3]; for (get of of) {} return get;"),
+    ).not.toThrow();
+  });
+
+  it("writes a function its object entry's plain key names in that entry, as TypeScript's export getter is", () => {
+    for (const key of ["get", "value"]) {
+      const source = `export function f(o) { Object.defineProperty(o, "x", { enumerable: true, ${key}: function () { return 7; } }); return o; }`;
+      const g = liftAtom(source);
+      const code = emitTypeScript(g);
+      expect(code).toContain(`${key}: function () {`);
+      expect(code).not.toMatch(new RegExp(`const ${key} =`));
+      expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+      const desc = (o: object) =>
+        Object.getOwnPropertyDescriptor(o, "x") as PropertyDescriptor & {
+          [k: string]: () => number;
+        };
+      const made = desc(run(code, [{}]) as object);
+      const fn = (key === "get" ? made.get : made.value) as () => number;
+      expect(fn.name).toBe(key);
+      if (key === "get") expect(fn()).toBe(7);
+    }
+  });
+
+  it("keeps a function read twice, or under `__proto__`, out of the entry", () => {
+    const twice = liftAtom(
+      "export function f() { const g = function () { return 1; }; return [{ g: g }, g]; }",
+    );
+    const code = emitTypeScript(twice);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(twice));
+    const proto = liftAtom(
+      "export function f() { return { __proto__: function () { return 1; } }; }",
+    );
+    const protoCode = emitTypeScript(proto);
+    expect(protoCode).not.toContain("__proto__: function");
+    expect(graphIdentity(liftAtom(protoCode))).toBe(graphIdentity(proto));
+  });
+
+  it("writes the pass's assignment of a named carry no pass changes (glob's `_finish`)", () => {
+    // `set` is carried through the `for…in` (a `try` reads it) and never reassigned: with its
+    // source name kept (`out[0]` reads its first value too), it is still assigned at the end of
+    // each pass, so it lifts again as a carry.
+    for (const name of ["set", "sett"]) {
+      const source = [
+        "export function f(matchset, abs) {",
+        `  var out = []; var ${name} = out[0] = {};`,
+        "  for (var p in matchset) {",
+        `    try { p = abs(p); if (p === '/bad') throw { syscall: 'stat' }; ${name}[p] = true; }`,
+        `    catch (er) { if (er.syscall === 'stat') ${name}[p + '!'] = true; else throw er; }`,
+        "  }",
+        "  return JSON.stringify(out);",
+        "}",
+      ].join("\n");
+      const g = liftAtom(source);
+      const code = emitTypeScript(g, { inputs: [], values: sourceNamesOf(g) });
+      expect(code).toContain(`let ${name} = `);
+      expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+      expect(run(code, [{ a: 1, bad: 1 }, (p: string) => `/${p}`])).toBe(
+        '[{"/a":true,"/bad!":true}]',
+      );
+    }
   });
 });
 
