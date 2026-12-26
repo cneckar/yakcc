@@ -65,6 +65,10 @@ node --test harness/b18.test.mjs
 
 Rows go to `results/<model>.jsonl` as sessions finish, so a stopped run resumes. The summary goes to `results/<model>.summary.json`.
 
+**Before the first session, one lookup must decide** (steward, 12-26, #1667). The runner sets up one yakcc project exactly as a session's. Through the MCP server that project's config starts, with the run's environment, it calls `yakcc_lookup` on the first fit task in the task set (B14: `best-compatible-version`, whose module is semver's `maxSatisfying`), with the task's spec and first four cases.
+
+Anything but reuse or ambiguous, after one retry, stops the run with exit 2 and the lookup's answer; no session runs. For example, with the embedding model's cache missing, the answer is `embedder_unavailable … bge model not cached`. That was the cause of 12-26's discarded first pass of the fetched-text run: 60 sessions, every lookup "unread", nothing fetched. Each build is its own run, so each build is checked.
+
 ## Results (2026-12-05, Haiku 5.5, 3 seeds)
 
 Both arms ran on the same day, 78 sessions for **$0.88**. The rows are in `results/claude-haiku-5-5.jsonl`, the analysis in `results/claude-haiku-5-5.analysis.json`.

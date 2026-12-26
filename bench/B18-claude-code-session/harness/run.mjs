@@ -161,6 +161,94 @@ if (todo.some((p) => p.arm !== "plain")) {
     });
 }
 
+// Before the first session, one lookup must decide (steward, 15:40 UTC 12-26, #1667). (b)'s first
+// pass ran sixty sessions with the embedding model's cache missing: every lookup ran out of its
+// budget ("unread") and nothing was fetched, on both builds, before it was seen. So one lookup, on
+// a fit task from this run's own task set, goes through a project set up exactly as a session's
+// and the server its MCP config starts, with this process's environment (YAKCC_MODEL_CACHE,
+// YAKCC_ARM). Anything but reuse or ambiguous, after one retry once the server is warm, refuses
+// the run.
+export async function preflightLookup({ taskList, setup, timeoutMs = 600_000 }) {
+  const probe = taskList.find((t) => t.lib && Array.isArray(t.cases) && t.cases.length >= 2);
+  if (probe === undefined) return { ok: true, skipped: "no fit task with cases in this task set" };
+  const dir = mkdtempSync(join(tmpdir(), "b18-preflight-"));
+  try {
+    const { mcpConfig } = setup(dir);
+    const servers = Object.values(JSON.parse(readFileSync(mcpConfig, "utf8")).mcpServers ?? {});
+    if (servers.length === 0) return { ok: false, why: "the project's MCP config has no server" };
+    const sdk = join(
+      repo,
+      "packages",
+      "mcp-registry",
+      "node_modules",
+      "@modelcontextprotocol",
+      "sdk",
+      "dist",
+      "esm",
+      "client",
+    );
+    const { Client } = await import(pathToFileURL(join(sdk, "index.js")).href);
+    const { StdioClientTransport } = await import(pathToFileURL(join(sdk, "stdio.js")).href);
+    const server = servers[0];
+    const client = new Client({ name: "b18-preflight", version: "0" });
+    await client.connect(
+      new StdioClientTransport({
+        command: server.command,
+        args: server.args ?? [],
+        cwd: dir,
+        env: {
+          ...process.env,
+          ...(server.env ?? {}),
+          YAKCC_TELEMETRY_DIR: join(dir, ".yakcc-telemetry"),
+        },
+      }),
+    );
+    try {
+      const args = {
+        need: probe.spec,
+        examples: probe.cases
+          .slice(0, 4)
+          .map((c) =>
+            "throws" in c ? { args: c.args, throws: true } : { args: c.args, returns: c.returns },
+          ),
+      };
+      let text = "";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const res = await client.callTool({ name: "yakcc_lookup", arguments: args }, undefined, {
+          timeout: timeoutMs,
+        });
+        text = res.content?.map((c) => c.text ?? "").join("\n") || JSON.stringify(res);
+        const decision = /Decision — (\w+)/.exec(text)?.[1];
+        if (decision === "reuse" || decision === "ambiguous")
+          return { ok: true, task: probe.id, decision, attempt };
+      }
+      return { ok: false, task: probe.id, why: text.slice(0, 600) };
+    } finally {
+      await client.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+if (todo.some((p) => p.arm === "yakcc")) {
+  const pre = await preflightLookup({
+    taskList: allTasks,
+    setup: (dir) => setupProject({ dir, arm: "yakcc", shim, registry, moduleIndexCache }),
+  });
+  if (!pre.ok) {
+    console.error(
+      `preflight: one lookup on ${pre.task ?? "a fit task"} did not decide, so no session runs. The answer:\n${pre.why}`,
+    );
+    process.exit(2);
+  }
+  console.log(
+    pre.skipped
+      ? `preflight: skipped (${pre.skipped})`
+      : `preflight: ${pre.task} decided ${pre.decision}${pre.attempt ? " (after one retry)" : ""}`,
+  );
+}
+
 // The embedding model's cache: the one per-user cache every arm's server reads, `~/.yakcc/models`
 // (#2555), or YAKCC_MODEL_CACHE if set. Bench projects are airgapped (`init --airgapped`), so the
 // model must already be there (a `yakcc init` without --airgapped puts it there). Before #2555 a
