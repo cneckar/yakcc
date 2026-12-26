@@ -1890,7 +1890,10 @@ function keptByLift(
   undo: Undo,
   per: number,
 ): TextEdit[] {
+  // Names bound as liftBack binds them: a binding only the file's start gives values is read as a
+  // constant, not a cell, so the lift does not order its reads (`byteToHex[arr[i]]`, uuid's).
   const assigned = assignedNames(file);
+  for (const name of initializedAtStart(file)) assigned.delete(name);
   const decide = (
     items: readonly Checked[],
     lifts: (cs: readonly Checked[]) => { id: string; undone: number } | undefined,
@@ -1942,18 +1945,63 @@ function keptByLift(
       }),
     );
   }
+  // The whole text lifted with those bindings read as liftBack reads them: the lifter orders a read
+  // of a binding the text assigns against the function's other reads, which liftBack's check does
+  // not for one only the file's start assigns.
+  const constants = new Set(initializedAtStart(file));
   return decide(passed, (cs) =>
     liftedAs(
       flatAtom(
-        edited(
-          text,
-          0,
-          cs.flatMap((c) => c.edits),
+        withConstantsFree(
+          edited(
+            text,
+            0,
+            cs.flatMap((c) => c.edits),
+          ),
+          constants,
         ),
       ),
       undo,
     ),
   ).flatMap((c) => c.edits);
+}
+
+/**
+ * The text with each named binding left free: its declaration and the statements that give it a
+ * value (as initializedAtStart finds them: the file's own, run once) write only the values they
+ * evaluate (`void (v);`), so a function reads the name as it reads a global. Only what the lift of
+ * the whole text is compared with: the text written is not this one.
+ */
+function withConstantsFree(text: string, names: ReadonlySet<string>): string {
+  if (names.size === 0) return text;
+  const sf = ts.createSourceFile("t.ts", text, ts.ScriptTarget.Latest, true);
+  const edits: TextEdit[] = [];
+  const statement = (st: ts.Statement): void => {
+    if (ts.isVariableStatement(st)) {
+      const ds = st.declarationList.declarations;
+      if (!ds.every((d) => ts.isIdentifier(d.name) && names.has(d.name.text))) return;
+      const values = ds.flatMap((d) => (d.initializer === undefined ? [] : [d.initializer]));
+      edits.push({
+        pos: st.getStart(sf),
+        end: st.getEnd(),
+        text: values.map((v) => `void (${v.getText(sf)});`).join(" "),
+      });
+    } else if (
+      ts.isExpressionStatement(st) &&
+      ts.isBinaryExpression(st.expression) &&
+      st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(st.expression.left) &&
+      names.has(st.expression.left.text)
+    ) {
+      edits.push({
+        pos: st.getStart(sf),
+        end: st.getEnd(),
+        text: `void (${st.expression.right.getText(sf)});`,
+      });
+    } else if (ts.isBlock(st)) for (const inner of st.statements) statement(inner);
+  };
+  for (const st of sf.statements) statement(st);
+  return edited(text, 0, edits);
 }
 
 /**
