@@ -9,6 +9,7 @@ import {
   HARNESS_TOOLS,
   PROMPT_CONTEXT_MARKER,
   claudeArgs,
+  fetchWrote,
   fetchedTarget,
   harness,
   hookTarball,
@@ -84,9 +85,18 @@ describe("B18", () => {
           content: [
             {
               type: "tool_use",
+              id: "g1",
               name: "mcp__yakcc__yakcc_get_module",
               input: { id: "uuid@11.1.1/dist/cjs-browser/md5.js#md5" },
             },
+          ],
+        },
+      },
+      {
+        type: "user",
+        message: {
+          content: [
+            { type: "tool_result", tool_use_id: "g1", content: "Wrote md5 into solution.ts" },
           ],
         },
       },
@@ -125,6 +135,48 @@ describe("B18", () => {
       ),
       false,
     );
+  });
+
+  it("counts a fetch as fetched only when it handed a module over (12-26, #1667)", () => {
+    const use = (id, mid) => ({
+      type: "assistant",
+      message: {
+        content: [
+          { type: "tool_use", id, name: "mcp__yakcc__yakcc_get_module", input: { id: mid } },
+        ],
+      },
+    });
+    const res = (id, content, extra = {}) => ({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: id, content, ...extra }] },
+    });
+    const sub = "semver@7.8.0/ranges/subset.js#subset";
+    const lines = [
+      use("a", sub),
+      res("a", 'MCP server "yakcc" tool "yakcc_get_module" timed out after 60s', {
+        is_error: true,
+      }),
+      use("b", sub),
+      res("b", [
+        {
+          type: "text",
+          text: '{"error":"refused","message":"tsc --strict refuses the emitted text"}',
+        },
+      ]),
+      use("c", "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"),
+      res("c", [{ type: "text", text: "Wrote maxSatisfying (40 lines) into solution.ts" }]),
+      use("d", "uuid@11.1.1/dist/esm-browser/v5.js#v5"),
+      { type: "result", subtype: "success", total_cost_usd: 0.01, num_turns: 4, usage: {} },
+    ];
+    const s = readStream(lines.map((l) => JSON.stringify(l)).join("\n"));
+    assert.deepEqual(s.fetchAttempts, [
+      sub,
+      sub,
+      "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+      "uuid@11.1.1/dist/esm-browser/v5.js#v5",
+    ]);
+    assert.deepEqual(s.fetched, ["semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"]);
+    assert.equal(fetchWrote(undefined), false);
   });
 
   it("reads what each find_modules call decided from its tool result", () => {

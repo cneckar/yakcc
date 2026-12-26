@@ -268,6 +268,20 @@ export function setupProject({ dir, arm, shim, registry, moduleIndexCache }) {
   return { mcpConfig };
 }
 
+/**
+ * Whether a fetch's tool result says it handed a module over: not an error result, not a client
+ * timeout, and not the server's JSON error ({"error": …}, as "refused" or "not_found").
+ */
+export function fetchWrote(result) {
+  if (result === undefined) return false;
+  if (result.is_error === true) return false;
+  const text = Array.isArray(result.content)
+    ? result.content.map((c) => c.text ?? "").join("\n")
+    : String(result.content ?? "");
+  if (/timed out after/.test(text)) return false;
+  return !/^\s*\{\s*"error"\s*:/.test(text);
+}
+
 /** What a session did, from Claude Code's stream-json lines. */
 export function readStream(text) {
   const events = [];
@@ -290,9 +304,18 @@ export function readStream(text) {
   const promptHook = hooks.filter((h) => h.hook_event === "UserPromptSubmit");
   const hookFailures = hooks.filter((h) => /^exit [1-9]/.test(h.output ?? "")).length;
   const yakccTools = tools.filter((t) => t.name.startsWith("mcp__yakcc__"));
-  const fetched = yakccTools
-    .filter((t) => /get_module|compile|reference/.test(t.name))
-    .map((t) => String(t.input?.id ?? t.input?.atom_id ?? ""));
+  // A fetch counts only when its answer is not an error (12-26, #1667): a refused fetch ("error":
+  // "refused", e.g. tsc --strict on the readable text) or one the client timed out wrote nothing,
+  // and B25's job rate and fetchedTarget read `fetched`. Every call is kept in `fetchAttempts`.
+  const results = new Map();
+  for (const e of events)
+    if (e.type === "user")
+      for (const c of e.message?.content ?? [])
+        if (c.type === "tool_result") results.set(c.tool_use_id, c);
+  const fetchCalls = yakccTools.filter((t) => /get_module|compile|reference/.test(t.name));
+  const fetchId = (t) => String(t.input?.id ?? t.input?.atom_id ?? "");
+  const fetchAttempts = fetchCalls.map(fetchId);
+  const fetched = fetchCalls.filter((t) => fetchWrote(results.get(t.id))).map(fetchId);
   return {
     ok: result !== undefined,
     sessionId: result?.session_id ?? init?.session_id ?? null,
@@ -312,6 +335,7 @@ export function readStream(text) {
         JSON.stringify(t.input ?? {}).includes("yakcc: skip"),
     ).length,
     fetched,
+    fetchAttempts,
     shown: promptHook.some((h) =>
       String(h.stdout ?? h.output ?? "").includes(PROMPT_CONTEXT_MARKER),
     ),

@@ -17,6 +17,7 @@ import {
   undoDrift,
 } from "./emit-ts-inline.js";
 import { StrictTypeScriptError, strictTypeScript } from "./emit-ts-strict.js";
+import { namedValues } from "./value-names.js";
 
 /**
  * A lowered TypeScript file made readable (#2348): each single-use value written where it is used
@@ -38,11 +39,15 @@ export function readableText(
   strict: boolean,
 ): string {
   const raw = tryReturns(text, stored);
+  // Values read twice are named last (namedValues): a name changes no graph, and the passes
+  // before read the emitter's names.
   const readable = (joins: boolean): string =>
-    keepStatements(
-      undoDrift(tryReturns(inlineSingleUse(text, { joins }), stored), raw, stored).text,
-      raw,
-      stored,
+    namedValues(
+      keepStatements(
+        undoDrift(tryReturns(inlineSingleUse(text, { joins }), stored), raw, stored).text,
+        raw,
+        stored,
+      ),
     );
   const inlined = readable(true);
   let final = inlined;

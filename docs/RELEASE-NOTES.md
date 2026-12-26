@@ -17,7 +17,7 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
   - The compact lookup's p95 is 7 ms.
   - A lookup that decides by running candidates on the agent's examples has a p95 of 1.5 s.
   - The first lookup takes 2.1 s.
-- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph, and otherwise always writes it. Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check. Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, answers `not_ready` and writes nothing; either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 200 starter roots.
+- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph, and otherwise always writes it. Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check. Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, answers `not_ready` and writes nothing; either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 200 starter roots. This applies to your own shaved packages too, where until the fix (steward, 17:45 UTC 12-26, #1667) a fetch could write nothing; the paired run re-measures it before the release candidate.
 - **Reuse where a module can be called as the task asks.** On three task sets written after the stack was frozen (Haiku, no forced prompting):
 
   | | set 1 (12-22) | set 2 (12-25) | set 3 (12-25) |
@@ -108,6 +108,10 @@ Its coverage is uneven. By the plan's four categories and 28 topics, counting ro
 
 - **The readability of fetched code** (criterion 6): the steward reads ten fetched modules drawn at random. That read has not been posted.
 - **What an upgrade from 0.8.0-alpha.0 changes:** listed in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md), "The notes say what an upgrade changes". They move here when the candidate is cut.
-- **The confirming run on the corrected fetched text** (cneckar/yakcc#2347): this draft will carry its numbers. The first half is posted on #1667:
-  - in the thirty first-ten-minutes sessions on main, 9 of 14 fetches were kept unchanged (control 9 of 15);
-  - the five changed ones made the same two edits, which lanes native and core are removing.
+- **The confirming run on the corrected fetched text** (cneckar/yakcc#2347, #1667) missed. On B18's large and medium tasks over its own fixture shave, which has no precomputed texts, the build whose fetch writes `emit`'s text, against the one that wrote the raw lowering:
+  - spend on fetched tasks was 1.97× [1.24, 3.13];
+  - a module was written in 13 sessions against 23;
+  - pass was 30 of 30 on both.
+
+  The causes are the two above. Criterion 5 is "not met" until the fix lands and the paired run passes. A regression check on set 3's four direct-call tasks against the pinned pack follows.
+- **Kept unchanged of fetched** (criterion 6's field number): in the thirty first-ten-minutes sessions, 9 of 14 fetches were kept unchanged (control 9 of 15). The five changed ones made the same two edits, which cneckar/yakcc#2680 and tonight's pin remove.
