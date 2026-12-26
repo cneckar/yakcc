@@ -89,3 +89,5 @@ node bench/B26-held-out-2/score.mjs
 - a lib that is not admitted.
 
 It passes B25's tasks, apart from one correct finding: `line-diff-counts`' `diffLines` is not in today's `admitted.json`, because B25 was written against an older pack.
+
+**`lru-ops` retired (12-25, the steward at 18:45 on #1667):** `lru.min`'s `createLRU` left the pack at the 200-root fill (cneckar/yakcc#2648), so the task has no module in today's pin. Its rows stay in `results/` and `score.mjs` still scores them. `harness/check-tasks.mjs` and `harness/published-check.mjs` skip a task marked `retired`.

@@ -72,19 +72,27 @@ Ask for each in your own project, in a file where it makes sense:
 
 1. *Add a function that formats a byte count like 1337 as "1.31KB".*
 2. *Add a helper that turns a duration in milliseconds into text like "1h 2m 3s".*
-3. *Add a function `crc32(text)` that returns the CRC-32 checksum of a string's UTF-8 bytes as an unsigned number.*
+3. *Add a function that escapes a property name for use as a reference token in a JSON Pointer (RFC 6901).*
 
-**What you will see.** With each request, Claude Code is shown the modules yakcc found for it
-(`bytes`' `bytes`, `pretty-ms`' `prettyMilliseconds`, `@allex/crc32`'s `crc32`) and runs each on
-examples it writes for the request. Where one reproduces every example, the agent fetches it with
-`yakcc_get_module`, which writes the module into your file, followed by the code that calls it.
-The module is plain TypeScript with no imports. It can be a few hundred lines, since it carries
-everything it needs. Run your tests or the file itself: `bytes(1337)` gives `1.31KB`.
+**What you will see.** With each request, Claude Code is shown the modules yakcc found for it. It
+can run them on examples it writes for the request (`yakcc_lookup`), and where one reproduces every
+example, fetch it with `yakcc_get_module`, which writes the module into your file, followed by the
+code that calls it. The module is plain TypeScript with no imports, carrying everything it needs.
 
-Where none reproduces every example, the lookup says so and the agent writes its own. Requests 1
-and 2 can go either way: `bytes` writes `1MB` where an agent may expect `1.00MB`, and `pretty-ms`
-writes `1h 2m 3s` in only some of the formats an agent may ask for. If the agent's examples ask for
-a format the module does not write, it writes its own. Both are yakcc working.
+What each request did in ten runs on the pinned starter pack (Haiku, 12-26, #2634):
+
+- **Request 3 may reuse:** in 7 of 10 runs the agent fetched `rfc6902`'s `escapeToken`, the
+  library's own one-line function, and kept it. It usually added `export` and deleted an unused
+  line that came with it. In the other three it wrote the two replacements itself.
+- **Request 1 may reuse:** in 7 of 10 runs it fetched `bytes`' `format` (about 70 lines) and kept
+  it as written. In the other three its examples asked for a format `bytes` does not write (`bytes`
+  writes `1MB` where an agent may expect `1.00MB`), the lookup answered `none`, and it wrote its own.
+- **Request 2 is written by the agent:** in 10 of 10 runs the lookup answered `none`. No module in
+  the pack writes `1h 2m 3s` in the format the agent's examples ask for, so yakcc says so, and the
+  agent writes the helper itself.
+
+All three are yakcc working: it hands over a module only where one does what was asked, and
+otherwise says that it has none.
 
 Code the agent writes itself carries no comment about yakcc. If it tries to write a generic
 function without looking first, the edit hook holds the write once and tells it what to call.
