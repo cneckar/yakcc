@@ -142,6 +142,19 @@ if (todo.some((p) => p.arm !== "plain")) {
     });
 }
 
+/**
+ * The task the preflight looks up: one with a module to reuse and at least two cases, a direct fit
+ * before anything else. A held-out set lists glue-shaped and nothing-to-reuse tasks too (set 3's
+ * first `lib` task is glue-shaped: its lookup need not decide, and 12-26 it refused every new-build
+ * run of the direct-call check). `taskList` comes in the run's own order (the tasks it will run first).
+ */
+export function pickProbe(taskList) {
+  const usable = taskList.filter(
+    (t) => t.lib && Array.isArray(t.cases) && t.cases.length >= 2 && t.class !== "none",
+  );
+  return usable.find((t) => t.shape !== "glue") ?? usable[0];
+}
+
 // Before the first session, one lookup must decide (steward, 15:40 UTC 12-26, #1667). (b)'s first
 // pass ran sixty sessions with the embedding model's cache missing: every lookup ran out of its
 // budget ("unread") and nothing was fetched, on both builds, before it was seen. So one lookup, on
@@ -150,7 +163,7 @@ if (todo.some((p) => p.arm !== "plain")) {
 // YAKCC_ARM). Anything but reuse or ambiguous, after one retry once the server is warm, refuses
 // the run.
 export async function preflightLookup({ taskList, setup, timeoutMs = 600_000 }) {
-  const probe = taskList.find((t) => t.lib && Array.isArray(t.cases) && t.cases.length >= 2);
+  const probe = pickProbe(taskList);
   if (probe === undefined) return { ok: true, skipped: "no fit task with cases in this task set" };
   const dir = mkdtempSync(join(tmpdir(), "b18-preflight-"));
   try {
@@ -213,8 +226,13 @@ export async function preflightLookup({ taskList, setup, timeoutMs = 600_000 }) 
 }
 
 if (todo.some((p) => p.arm === "yakcc")) {
+  const runIds = new Set(todo.map((p) => p.task.id));
   const pre = await preflightLookup({
-    taskList: allTasks,
+    // This run's own tasks first, then the rest of the set.
+    taskList: [
+      ...allTasks.filter((t) => runIds.has(t.id)),
+      ...allTasks.filter((t) => !runIds.has(t.id)),
+    ],
     setup: (dir) => setupProject({ dir, arm: "yakcc", shim, registry, moduleIndexCache }),
   });
   if (!pre.ok) {
