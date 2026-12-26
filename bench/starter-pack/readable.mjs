@@ -16,6 +16,10 @@
 //                the pack; the ten worst listed
 //
 // Usage: node bench/starter-pack/readable.mjs --project <dir> [--pkgs <dir>] [--out readable.json]
+//          [--fetched <fetch-is-emit result.json>]
+//   --fetched  fetch-is-emit.mjs's result.json from the same build: every root must be the same
+//              fetched and emitted, and readable.json's `text` then says the measured text is the
+//              fetched one (otherwise `emit only`)
 //   --project  a project whose registry holds the pack (`yakcc init`, or build-seed.mjs's work
 //              project before it is copied out)
 //   --pkgs     the packages' extracted tarballs, `<pkgs>/<name with / as __>@<version>/<top>`, as
@@ -50,6 +54,7 @@ export const BARS = {
   onceLets: 0, // top-level `let X = E` nothing assigns again (#2348, 17:29 item 6)
   parenOperands: 0, // `(x)`, `(f(x))`, `(new X(a))`, `(typeof x)` where none is needed (item 8)
   quotedKeys: 0, // `{ "name": v }` where the key is an identifier (item 8)
+  doubleNegations: 0, // `!!x`, `!(!x)`: the steward's third read, `if (!!Number.isFinite(value))` (#2348 12-25 23:40)
   wrappers: 0, // files with a module-replay wrapper
   issueNumbers: 0,
   requiresInPure: 0, // `require(` calls in the files of pure roots
@@ -130,6 +135,7 @@ export function measure(ts, text, name, signature) {
     onceLets: 0,
     parenOperands: 0,
     quotedKeys: 0,
+    doubleNegations: 0,
     wrapper: false,
     issueNumbers: 0,
     requires: 0,
@@ -218,6 +224,12 @@ export function measure(ts, text, name, signature) {
       node.expression.text === "require"
     )
       m.requires++;
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) {
+      let e = node.operand;
+      while (ts.isParenthesizedExpression(e)) e = e.expression;
+      if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken)
+        m.doubleNegations++;
+    }
     if (
       ts.isPropertyAssignment(node) &&
       ts.isStringLiteral(node.name) &&
@@ -434,6 +446,7 @@ export function summarize(rows) {
     onceLets: sum("onceLets"),
     parenOperands: sum("parenOperands"),
     quotedKeys: sum("quotedKeys"),
+    doubleNegations: sum("doubleNegations"),
     wrappers: rows.filter((r) => r.wrapper).length,
     issueNumbers: sum("issueNumbers"),
     requires: sum("requires"),
@@ -467,7 +480,8 @@ export function summarize(rows) {
       t.globalNames <= BARS.globalNames &&
       t.onceLets <= BARS.onceLets &&
       t.parenOperands <= BARS.parenOperands &&
-      t.quotedKeys <= BARS.quotedKeys,
+      t.quotedKeys <= BARS.quotedKeys &&
+      t.doubleNegations <= BARS.doubleNegations,
     scaffolding:
       t.wrappers <= BARS.wrappers &&
       t.issueNumbers <= BARS.issueNumbers &&
@@ -484,6 +498,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       pkgs: { type: "string" },
       out: { type: "string" },
       admitted: { type: "string" },
+      fetched: { type: "string" },
     },
   });
   if (values.project === undefined) throw new Error("--project <dir> is required");
@@ -561,6 +576,20 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   summary.emitFailed = rows
     .filter((r) => r.error !== undefined)
     .map((r) => `${r.root}: ${r.error}`);
-  writeFileSync(out, `${JSON.stringify({ bars: BARS, summary, rows }, null, 1)}\n`);
+  // What text was measured (the steward, #2348 12-25 23:40): with --fetched, fetch-is-emit.mjs's
+  // result.json from the same build, which must find every root the same fetched and emitted.
+  let text = "emit only";
+  if (values.fetched !== undefined) {
+    const fie = JSON.parse(readFileSync(values.fetched, "utf8")).roots;
+    const same = fie.filter((r) => r.same).length;
+    if (same !== fie.length || fie.length !== rows.length) {
+      console.error(
+        `--fetched: ${same} of ${fie.length} roots the same, for ${rows.length} measured`,
+      );
+      process.exit(1);
+    }
+    text = `fetched: what yakcc_get_module writes, the same as emit for ${same} of ${fie.length} roots (fetch-is-emit.mjs, same build)`;
+  }
+  writeFileSync(out, `${JSON.stringify({ text, bars: BARS, summary, rows }, null, 1)}\n`);
   console.log(JSON.stringify(summary, null, 1));
 }

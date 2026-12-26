@@ -1102,7 +1102,13 @@ nightly. A root `emit` refuses, a fetch refuses with the same reason. The seed c
 (`readable-texts.mjs`, recorded by `build-seed.mjs` from the finished seed), so a first fetch of a
 pinned root is a read; a fetch serves it only under the key it computes (DEC-BOOTSTRAP-SEED-ASSET-001).
 
-**The 105, first measured (main at fd1d0f4b, the seed pinned at 6b9eaa4b): every bar is missed.**
+**What the history below measured (the steward, #2348 12-25 23:40): *emit only*.** Every run from
+here to the end of this section measured the text `yakcc emit` writes, not what a fetch wrote: until
+cneckar/yakcc#2655 (12-25) a fetch wrote the raw lowering. From the stack's
+run on, `readable.json` is measured on text that `fetch-is-emit.mjs` found the same, fetched and
+emitted, for every root in the same build; its `text` field says so.
+
+**The 105, first measured, *emit only* (main at fd1d0f4b, the seed pinned at 6b9eaa4b): every bar is missed.**
 
 | Bar | Measured | Bar |
 |---|---:|---:|
@@ -1692,6 +1698,40 @@ undone. No root was added or dropped.
 
 **Empty blocks still miss by one:** @pnpm/deps.graph-sequencer's `if (walk.removed[to]) {} else
 if (…)`, an `else if`, which N does not take (it would nest one more level).
+
+**The readability stack, over the 200, measured on fetched text (12-26).** The changes to how
+the closure is written (seventeen commits): an invisible character written as its escape; a file binding given its
+value once written `const`; no parentheses the grammar does not need and identifier keys bare; an
+else-if chain's starts in their own arms; a contract's overloads as declarations; key-named
+functions bound by their name; a loop's carry of a captured variable written as that variable; and
+module writes to exports that nothing reads left out of the closure. Each lifts back to its stored
+graph (the refusal), and 168 of the 200 locks move by their emitted bytes, re-recorded; no graph
+and no contract moved. `fetch-is-emit.mjs` found every root the same fetched and emitted in the
+same build, so this is the first run measured on what a fetch writes (`readable.json`'s `text`).
+Four counts join the findings: unread top-level bindings, top-level names that are standard
+globals, `let`s given their value once, and `!!x` (the steward's third read,
+`if (!!Number.isFinite(value))`).
+
+| Bar | Main (`readable.json` at 6090b20d, emit only) | The stack (fetched) | Bar |
+|---|---:|---:|---:|
+| Surface: the declared signature written | 65 of 200 | 65 of 200 | 200 |
+| `$` parameters | 10 of 2,252 | 10 | 0 |
+| `$` locals | 7,967 of 11,960 | 7,645 of 11,484 | 10% per file |
+| Files over 10% `$` locals | 140 | 142 | 0 |
+| Empty blocks | 38 | 38 | 0 |
+| `(0 as any, …)` | 66 | 64 | 0 |
+| Unread top-level bindings | not counted | 131 | 0 |
+| Top-level names that are standard globals | not counted | 2 | 0 |
+| `!!x` | not counted | 52 | 0 |
+| Invisible characters, `let` once, `(call)`, quoted keys | not counted | 0 each | 0 |
+| Files with a module-replay wrapper | 23 | 23 | 0 |
+| Code lines (emitted / source) | 32,625 / 38,676 | 31,510 / 38,283 | median 1.5 |
+| Size median | 1.5 | 1.5 | 1.5 |
+
+The stack does not bring the names bar close: the `$` locals, classified by cause over the 200
+(cneckar/yakcc#2348, 12-26 03:35), are joins (2,693), values read twice (1,679), single-use values
+the inliner stops short of (2,061), the functions `undoDrift` puts back whole (564), and a source
+`const`'s lost name (218). The emitter items follow in that order (the steward, 03:45).
 
 ## Recall by a description (#1309)
 
