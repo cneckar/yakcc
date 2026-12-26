@@ -68,6 +68,12 @@ A check that cannot run is not a check that passes. Neither unit is added, and b
 the shave again. The two starter-pack cases (`ip-address`'s `AddressError`, `rfc6902`'s
 `hasOwnProperty`) stay effects, and the requires they keep stay in those emits.
 
+**12-25: superseded for reads.** The steward decided reads of an intrinsic's data properties by
+soundness instead of by this test ([DEC-SHAVE-INTRINSIC-READ-001](../../docs/decisions/DEC-SHAVE-INTRINSIC-READ-001.md),
+#1667 20:40): the shave's `intrinsic-read` is a fixed list of the specification's data properties,
+with every condition refused by a counterexample. The 0 of 20 above stands as it was measured;
+`class-extends-builtin` is unchanged and stays out.
+
 ### Overall
 
 535 modules required from the 20 built entries; 6,363 top-level statements (1 module stored whole).

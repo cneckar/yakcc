@@ -48,6 +48,12 @@ where the note says so, built, without a formal sign-off.
 | [DEC-DUC-BYTECODE-TARGETS-001](DEC-DUC-BYTECODE-TARGETS-001.md) | The bytecode targets are WasmGC and the JVM. | Decided |
 | [DEC-EMIT-EXPORTS-AS-BINDINGS-001](DEC-EMIT-EXPORTS-AS-BINDINGS-001.md) | The TypeScript emit writes a CommonJS module's exports as bindings where an exact condition on the graph holds, TypeScript's module helpers included. | Accepted 2026-12-23; built |
 
+## Shave
+
+| Record | Decision | Status |
+|---|---|---|
+| [DEC-SHAVE-INTRINSIC-READ-001](DEC-SHAVE-INTRINSIC-READ-001.md) | A read of a listed data property of one of the language's intrinsics (`I.name`, `I.prototype.name`, `I` bound nowhere in the module) runs nothing at load: decided by soundness, not by the held-out census, which found it in 0 of 20 twice. | Accepted 2026-12-25; built |
+
 ## Front ends
 
 | Record | Decision | Status |
