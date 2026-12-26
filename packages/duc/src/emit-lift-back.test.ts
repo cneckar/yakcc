@@ -160,6 +160,28 @@ describe("a try statement written with the returns it was lifted from (#2348)", 
     expect(() => liftBack(tryReturns(raw, [s]), [s])).not.toThrow();
   });
 
+  it("reads the result's names in its own function only (@tinyhttp/cookie's parse beside tryDecode)", () => {
+    const decode = [
+      "function decode(str, f) {",
+      "  let $v1$;",
+      "  try {",
+      "    $v1$ = [1, f(str)];",
+      "  } catch (e) {",
+      "    $v1$ = [1, str];",
+      "  }",
+      "  const $v1 = $v1$;",
+      "  let $v2$ = undefined;",
+      "  if ($v1[0] === 1) {",
+      "    $v2$ = $v1[1];",
+      "  }",
+      "  return $v2$;",
+      "}",
+    ].join("\n");
+    const other = "function other(s) {\n  const $v1 = -1;\n  return s.slice(1, $v1);\n}";
+    expect(tryReturnsWritten(`${decode}\n${other}`)).toBe(`${tryReturnsWritten(decode)}\n${other}`);
+    expect(tryReturnsWritten(decode)).not.toBe(decode);
+  });
+
   it("moves no value into a loop or an arm to write it", () => {
     const text = [
       "function g($v0, $v1) {",

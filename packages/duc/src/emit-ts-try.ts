@@ -274,7 +274,20 @@ export function tryReturnsWritten(code: string): string {
           dispatch = [s0, s1, s2];
       }
       if (dispatch === undefined) continue;
-      const reads = file
+      // In the function that holds the statement: another function's `$v11` is another value
+      // (each function numbers its own; @tinyhttp/cookie's `parse` beside `tryDecode`).
+      const scope =
+        t.getFirstAncestor(
+          (a) =>
+            Node.isFunctionDeclaration(a) ||
+            Node.isFunctionExpression(a) ||
+            Node.isArrowFunction(a) ||
+            Node.isMethodDeclaration(a) ||
+            Node.isGetAccessorDeclaration(a) ||
+            Node.isSetAccessorDeclaration(a) ||
+            Node.isConstructorDeclaration(a),
+        ) ?? file;
+      const reads = scope
         .getDescendantsOfKind(ts.SyntaxKind.Identifier)
         .filter((x) => names.has(x.getText()) && x.getStart() > t.getEnd());
       const at = [...own, ...dispatch];
