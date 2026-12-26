@@ -163,5 +163,5 @@
   "hook-contribute": 60,
   "commons-flush": 60,
   "fetch-is-emit": 17,
-  "first-fetch-fast": 80
+  "first-fetch-fast": 3
 }
