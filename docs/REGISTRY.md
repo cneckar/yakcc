@@ -64,7 +64,11 @@ on the block root. Concurrent writers take a file lock (`acquireWriteLock`); rea
 ## Indexing
 
 Each contract gets **one vector**, the embedding of its full canonical JSON, keyed by
-`spec_hash`. All atoms sharing a contract share it.
+`spec_hash`. All atoms sharing a contract share it. It is embedded when the first atom with that
+contract is stored; storing another atom with it, or the same one again, does not run the model
+(a shave repeats contracts and graphs: `@visulima/string` went from 1,015 s to 412 s, #1667
+12-26). The same holds for a graph's signature in `duc_signatures`. `registry rebuild` empties the
+vectors first, so it re-embeds every contract.
 
 | Provider | Selected by | Model | Notes |
 |---|---|---|---|

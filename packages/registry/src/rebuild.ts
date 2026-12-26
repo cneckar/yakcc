@@ -64,16 +64,13 @@ export interface RebuildResult {
  * Re-embed all stored blocks in a registry using the given embedding provider.
  *
  * This is the canonical migration path after an embedding model swap.
- * It iterates every stored block via `enumerateSpecs → selectBlocks → getBlock`
- * and re-stores each block via `storeBlock()`, which triggers `DELETE+INSERT` on
- * `contract_embeddings` — replacing the stale embedding vector with a fresh one
- * from the current provider.
- *
- * Cross-dimension migration (e.g. 384→1536 when switching to OpenAI/Voyage):
- * When `embeddings.dimension` differs from the stored dimension (read via
- * `registry.getStoredEmbeddingDimension()`), rebuildRegistry calls
- * `registry.recreateEmbeddingsTable(embeddings.dimension)` before the per-block loop
- * to drop and recreate the vec0 virtual table with the new `FLOAT[N]` schema.
+ * It first empties `contract_embeddings` (`registry.recreateEmbeddingsTable(embeddings.dimension)`,
+ * which also gives the vec0 table the provider's `FLOAT[N]`, e.g. 384→1536 when switching to
+ * OpenAI/Voyage), then iterates every stored block via `enumerateSpecs → selectBlocks → getBlock`
+ * and re-stores each via `storeBlock()`, which embeds a spec that has no vector with the
+ * current provider. `storeBlock` does not embed a spec that already has one (#1667 12-26), so
+ * emptying the table first is what makes every block get a fresh vector. A rebuild cut off
+ * midway leaves the remaining specs without vectors (before, with the old model's).
  * After the rebuild, `registry_meta` is updated with the new model ID and dimension.
  *
  * Idempotent: calling twice on the same registry with the same provider produces
@@ -96,10 +93,9 @@ export async function rebuildRegistry(
   // @decision DEC-EMBED-REGISTRY-META-001 (WI-778): dimension-aware rebuild.
   // Check if the new provider's dimension differs from the stored dimension.
   // If so, recreate the vec0 table with the new dimension before re-embedding.
-  const storedDimension = await registry.getStoredEmbeddingDimension();
-  if (storedDimension !== null && storedDimension !== embeddings.dimension) {
-    await registry.recreateEmbeddingsTable(embeddings.dimension);
-  }
+  // Empty the vectors first, whatever the dimension: storeBlock embeds only a spec that has no
+  // vector (#1667 12-26), so this is what makes every block below get the provider's vector.
+  await registry.recreateEmbeddingsTable(embeddings.dimension);
 
   const specHashes = await registry.enumerateSpecs();
 
