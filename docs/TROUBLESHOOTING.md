@@ -141,6 +141,28 @@ Expected with a sparse registry. The registry only knows what has been shaved in
 - Shave the modules you reuse most: `yakcc shave <file>`.
 - Search for whole capabilities with `yakcc_find_modules` before single functions.
 
+## A fetch says the module is "being prepared", or wrote nothing
+
+`yakcc_get_module` answered `ready: false` with `retryAfterSeconds`. The module is the right one for
+the call. Its readable text was not ready within the fetch's budget (`YAKCC_READABLE_BUDGET_MS`,
+15 s), and the emitter's own text could not be checked against the registry either, so nothing was
+written. This is not an error. Fetching again after that many seconds, with the same arguments,
+writes it; the server goes on making the text after it answers. It happens on a root of your own
+shave the first time it is fetched, not on a starter-pack root, whose text is shipped ready.
+
+## A fetched file's note says "types not checked" or "not yet made readable"
+
+The fetch wrote the module and says which text it wrote (`written` in its answer):
+
+- **`types-unchecked`:** `tsc --strict` refused the typed text, for the reason the note gives, so
+  the fetch wrote the same code without the types it could not check. It is the text
+  `yakcc emit` writes without `--strict`, and it means what the registry holds. Typical causes are
+  a global no Node type declares (`window`) and a class whose members TypeScript cannot see.
+- **`emitter`:** the readable text was not ready within the budget, so the fetch wrote the
+  emitter's own text, which is longer and harder to read but checked against the registry. The
+  next fetch of the same root writes the readable text. Raise `YAKCC_READABLE_BUDGET_MS` to wait
+  longer instead.
+
 ## `federation mirror` fails with an integrity error
 
 An atom received did not hash to the root it claimed. The receiver refuses it by design.
