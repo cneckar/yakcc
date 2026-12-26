@@ -1752,6 +1752,27 @@ md5 goes from 26 `$` locals to 15. **One miss:** toRegex goes from 355 to 356. I
 is written, so the emitter writes `$n4_v439` where it wrote `atStart`. The copy's own name, as a
 fallback when the origin's is taken, is the emitter's to choose, and is left for the joins item.
 
+**Joins as returns and updates to a name (12-26, the steward's 03:45 order, item 1).** A `$` join
+that a function returns is written as the returns it joins, with no `else` after an arm that
+returns; a join that starts as a parameter or `let` is written as updates to that name (both kept
+only where the text lifts to the stored graph, docs/EMISSION.md). Stated before it was built: 496
+of the table's `$` locals (7,638 to 7,142, counted by cause over the emits). Measured on the
+fetched text (`readable.json` holds this run; fetch-is-emit 200 of 200 the same):
+
+| Bar | Main (fetched) | Joins | Bar |
+|---|---:|---:|---:|
+| `$` locals | 7,625 of 11,473 | 7,163 of 11,002 | 10% per file |
+| Files over the 10% share | 142 | 135 | 0 |
+| `else { if … }` | 0 | 0 | 0 |
+| `0 as any` | 64 | 60 | 0 |
+| Code lines (emitted) | 31,497 | 30,432 | median 1.5 |
+
+462 fewer against this main (the count by cause, on the emits before the copy fix, gave 496); the
+joins left are those set on several paths and read before a return (998 by cause). 83 locks move
+by emitted bytes, re-recorded; no graph or contract moves. With `--strict`, @nodii/retry's
+`applyJitter` gives back a join's value, `number | undefined`, to a parameter typed `number`, which
+the checker refuses; that text is written without the joins rewritten, the rest readable.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
