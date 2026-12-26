@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -25,6 +26,7 @@ import { type HttpClient, HttpError } from "../http-client.js";
 import {
   EXAMPLES_JSON,
   type ExampleRun,
+  FetchRefused,
   type ModuleToolDeps,
   RegistryUnopenableError,
   byFixedRule,
@@ -1288,6 +1290,31 @@ describe("into names the project through a symbolic link (#1667 12-23, the macOS
       expect(realPathOf(join(link, "no", "such.ts"))).toBe(join(root, "no", "such.ts"));
     } finally {
       rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a fetch refuses where emit refuses (#2348, the steward 12-25 23:40)", () => {
+  it("answers an error naming the function and writes nothing, never the raw text", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const refused = new FetchRefused("refused: parse drifted from its stored graph");
+      const tool = makeGetModuleTool(
+        deps({
+          loadBundle: async () => {
+            throw refused;
+          },
+          projectRoot: () => root,
+        }),
+      );
+      const r = await json(tool.handler({ id: "csv/parse", into: "s.ts" }, http));
+      expect(r.error).toBe("refused");
+      expect(r.message).toMatch(/csv\/parse: refused: parse drifted.*`yakcc emit` refuses/);
+      expect(existsSync(join(root, "s.ts"))).toBe(false);
+      const full = await json(tool.handler({ id: "csv/parse", full: true }, http));
+      expect(full.error).toBe("refused");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

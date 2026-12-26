@@ -44,6 +44,40 @@ jobs:
           node-version-file: .github/node-version
       - run: node bench/starter-pack/seeded-check.mjs --equal
 
+  # fetch-is-emit — every root of the pinned pack: what yakcc_get_module writes is what
+  # `yakcc emit --target ts --strict` writes (the steward, #2348 12-25 23:40). The ship gate checks
+  # two pinned roots on every pull request; this checks all of seeded.json.
+  fetch-is-emit:
+    name: a fetch writes what emit writes, for every root of the pinned pack
+    runs-on: ubuntu-24.04
+    # About 60 minutes on 4 cores (12-26): the 200 emits four at a time, then the 200 fetches
+    # through one server; the largest closures take 90 s or more each way.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .github/node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - name: A project seeded with the pinned pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/fie"
+          cd "$RUNNER_TEMP/fie"
+          echo '{"mode":"local"}' > .yakccrc.json
+          node "$GITHUB_WORKSPACE/packages/cli/dist/bin.js" init --local --skip-hooks
+      - run: node bench/starter-pack/fetch-is-emit.mjs --project "$RUNNER_TEMP/fie"
+      - name: Keep the comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-fetch-is-emit
+          path: ${{ runner.temp }}/fie/fetch-is-emit/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # ---------------------------------------------------------------------------
   # full-test — build, then every package's tests in turn (full suite, no numRuns reduction)
   # Tier-2 counterpart to pr-ci.yml's affected-package build-and-test job.
@@ -390,7 +424,7 @@ jobs:
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
+    needs: [starter-pack-seeded, fetch-is-emit, full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write

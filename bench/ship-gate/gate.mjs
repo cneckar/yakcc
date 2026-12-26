@@ -2163,7 +2163,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "yakcc_get_module writes what `yakcc emit --target ts --strict` writes, byte for byte apart from emit's provenance header and `export` line, for two pinned roots (`rfc6902`'s `escapeToken`, `bytes`' `format`)",
+    what: "yakcc_get_module writes what `yakcc emit --target ts --strict` writes, byte for byte apart from emit's provenance header and its exports, for two pinned roots (`rfc6902`'s `escapeToken`, `bytes`' `format`)",
     async run() {
       // The steward, #1667 12-25 19:45: a fetch writes exactly the bytes emit writes, through the
       // same code (readableTypeScript). Until then the fetch wrote the raw lowering, one temporary
@@ -2186,6 +2186,7 @@ const STEPS = [
         const emitted = readFileSync(join(out, "closure.ts"), "utf8")
           .replace(/^(\/\/.*\n)+\n?/, "")
           .replace(/^export \{[^}]*\};\n?/gm, "")
+          .replace(/^export (?=(async )?function |const |let |class )/gm, "")
           .trimEnd();
         const into = `src-fetch-is-emit-${i}.ts`;
         try {
