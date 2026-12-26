@@ -1947,10 +1947,12 @@ function keptByLift(
     return kept;
   };
   const passed: Checked[] = [];
+  const own = new Set<Checked>();
   for (const [fn, items] of byFn) {
     // A statement of the file's own: the whole file is its lift.
     if (fn === file) {
       passed.push(...items);
+      for (const c of items) own.add(c);
       continue;
     }
     const cells = outerCells(fn, assigned);
@@ -1971,25 +1973,44 @@ function keptByLift(
       }),
     );
   }
-  // The whole text lifted with those bindings read as liftBack reads them: the lifter orders a read
-  // of a binding the text assigns against the function's other reads, which liftBack's check does
-  // not for one only the file's start assigns.
+  // The whole text lifted as written; then, for what that refuses, with the bindings only the file's
+  // start assigns read as liftBack reads them: the lifter orders a read of a binding the text
+  // assigns against the function's other reads, which liftBack's check does not for one only the
+  // file's start assigns. Only a function's own rewrites are tried so: a module statement's
+  // rewrite changes the binding itself (`const X = f` for `let X; { X = ({ X: f })["X"]; }`, or a
+  // `const` the lift reads apart from the cell a function reads), which the freed text hides.
+  const whole = (cs: readonly Checked[]) =>
+    liftedAs(
+      flatAtom(
+        edited(
+          text,
+          0,
+          cs.flatMap((c) => c.edits),
+        ),
+      ),
+      undo,
+    );
+  const kept = decide(passed, whole);
   const constants = new Set(initializedAtStart(file));
-  return decide(passed, (cs) =>
+  if (constants.size === 0 || kept.length === passed.length) return kept.flatMap((c) => c.edits);
+  const rest = passed.filter((c) => !kept.includes(c) && !own.has(c));
+  for (const c of rest) refused.delete(c.key);
+  const freed = decide(rest, (cs) =>
     liftedAs(
       flatAtom(
         withConstantsFree(
           edited(
             text,
             0,
-            cs.flatMap((c) => c.edits),
+            [...kept, ...cs].flatMap((c) => c.edits),
           ),
           constants,
         ),
       ),
       undo,
     ),
-  ).flatMap((c) => c.edits);
+  );
+  return [...kept, ...freed].flatMap((c) => c.edits);
 }
 
 /**
