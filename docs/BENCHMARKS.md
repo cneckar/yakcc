@@ -126,7 +126,7 @@ Checked by hand: the module and zlib agree on `"123456789"` (3421780262). On `"h
 
 **What changed because of it:**
 - `stats` no longer counts a fetch the session then removed. It names it after "Fetched, then removed:" (item 10, cneckar/yakcc#2651).
-- The guide's request 3 is being replaced by one whose module is right for the words, and the guide will say "reuses" only for a request that reuses in at least 9 of 10 runs (item 9).
+- The guide's request 3 is now one whose module is right for the words (a JSON Pointer token, `rfc6902`'s `escapeToken`). The guide says "reuses" only for a request that reuses in at least 9 of 10 runs, and says what each request did in its ten (item 9).
 - The lookup will say when its examples were ASCII only, and ask for a non-ASCII one when the need names an encoding (item 9, in development on B18 and B16).
 
 ### Stated, not engineered: what yakcc costs where there is nothing to reuse

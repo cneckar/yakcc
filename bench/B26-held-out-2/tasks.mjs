@@ -17,6 +17,10 @@ export const tasks = [
     id: "lru-ops",
     class: "fit",
     size: "large",
+    // Retired (steward 12-25 18:45 on #1667): `createLRU` left the pack at the 200-root fill
+    // (cneckar/yakcc#2648). Its rows stay in the record and are scored; the checks against today's
+    // pin skip it.
+    retired: "createLRU left the pack at the 200-root fill (#2648)",
     lib: {
       id: "lru.min@1.1.5/lib/index.js#createLRU",
       name: "createLRU",

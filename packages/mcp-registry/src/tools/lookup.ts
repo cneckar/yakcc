@@ -103,6 +103,8 @@ interface Run {
   readonly executable: boolean;
   readonly passed?: number;
   readonly total?: number;
+  /** The checks it fails: "examples[i]", "postconditions[j] on examples[i]". */
+  readonly failed?: readonly string[];
   readonly reason?: string;
   readonly notRun?: true;
   readonly adapter?: string;
@@ -145,6 +147,59 @@ export function nearMissLine(
       : ` On ${g.args} you expected ${g.expected}; it ${g.throws !== undefined ? `throws ${g.throws}` : `returns ${g.returns}`}. If your expected value is the wrong one, fetch it.`;
   return `The closest, ${c.id}, reproduces ${r.passed} of ${total}.${miss} If the one it misses is a case your code can handle around it (an invalid input, a format), fetch it and do that. Otherwise w`;
 }
+
+/**
+ * For a candidate whose only failed checks are the session's postconditions (#2634, steward 12-26
+ * 13:20): the line naming the first such postcondition and the example it failed on. Undefined when
+ * it fails an example's own value, or nothing.
+ */
+export function postconditionOnlyLine(
+  c: { readonly id: string; readonly examples?: Run },
+  examples: readonly { args?: unknown }[],
+  posts: readonly string[],
+): string | undefined {
+  const failed = c.examples?.executable ? (c.examples.failed ?? []) : [];
+  if (failed.length === 0) return undefined;
+  const parsed = failed.map((l) => /^postconditions\[(\d+)\] on examples\[(\d+)\]$/.exec(l));
+  if (parsed.some((m) => m === null)) return undefined;
+  const [, j, i] = parsed[0] as RegExpExecArray;
+  const post = posts[Number(j)];
+  const ex = examples[Number(i)];
+  if (post === undefined || ex === undefined) return undefined;
+  const args = (JSON.stringify(ex.args ?? []) ?? "[]").slice(0, 120);
+  return `${c.id} passes every example; it fails your postcondition \`${post.slice(0, 160)}\` on ${args}${failed.length > 1 ? ` (and ${failed.length - 1} more check${failed.length > 2 ? "s" : ""} of your postconditions)` : ""}: check the postcondition.`;
+}
+
+/** Every string anywhere in a value (arrays and plain objects walked). */
+function stringsIn(v: unknown, out: string[] = []): string[] {
+  if (typeof v === "string") out.push(v);
+  else if (Array.isArray(v)) for (const x of v) stringsIn(x, out);
+  else if (v !== null && typeof v === "object")
+    for (const x of Object.values(v as Record<string, unknown>)) stringsIn(x, out);
+  return out;
+}
+
+/**
+ * True when the examples pass strings and every one of them is ASCII (#2634 item 9, the steward
+ * 12-25 18:45): a check on them cannot tell apart what differs only outside ASCII, such as which
+ * encoding a string is hashed in.
+ */
+export function asciiOnly(examples: readonly { args?: unknown }[]): boolean {
+  const strings = examples.flatMap((e) => stringsIn(e.args));
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the ASCII range is the point
+  return strings.length > 0 && strings.every((t) => /^[\x00-\x7f]*$/.test(t));
+}
+
+/** A need that names an encoding or Unicode: there, ASCII examples cannot decide. */
+export function namesEncoding(need: string): boolean {
+  return /\b(utf-?8|utf-?16|unicode|encod(e|es|ed|ing)|non-?ascii|emoji|code ?points?|multi-?byte|charset|character set)\b/i.test(
+    need,
+  );
+}
+
+/** What to say when the examples were ASCII only (#2634 item 9). */
+export const ASCII_ONLY_LINE =
+  "Verified on ASCII text only: every string in your examples is ASCII, so what differs only outside ASCII (an encoding, accents, emoji) was not checked.";
 
 /** One candidate's card: three or four short lines. */
 export function card(
@@ -315,13 +370,28 @@ export function makeLookupTool(
       } catch {
         // Cards without what the index adds (reach, tests) are still cards.
       }
+      const ascii = running && projectArm(undefined, env).settings.asciiAsk && asciiOnly(examples);
+      // A need that names an encoding, checked on ASCII alone: ask for one example outside ASCII
+      // before deciding reuse (#2634 item 9: a CRC-32 "of a string's UTF-8 bytes" passed three
+      // ASCII examples and hashed UTF-16 code units).
+      if (ascii && inner.decision === "reuse" && namesEncoding(need)) {
+        const id = String(inner.id);
+        return answer(
+          [
+            `Decision — ambiguous: ${id} reproduces every example, but every string in them is ASCII and the need names an encoding. Call again with one more example whose text is not ASCII (an accented letter, CJK or an emoji), with the value the need asks for.`,
+            ...candidates.slice(0, 3).map((c, i) => card(i + 1, c, byId.get(c.id))),
+            `(${Date.now() - started} ms)`,
+          ].join("\n"),
+          { ...inner, decision: "ambiguous", why: "ascii-only", reuseOnAscii: id },
+        );
+      }
       const decision = typeof inner.decision === "string" ? inner.decision : "unverified";
       const word = DECISION_WORD[decision] ?? decision;
       const why = typeof inner.why === "string" ? inner.why : "";
       const fetch = typeof inner.fetch === "string" ? inner.fetch : undefined;
       const lead =
         word === "reuse"
-          ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
+          ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}${ascii ? `\n${ASCII_ONLY_LINE}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
           : word === "none"
             ? `Decision — none: ${why}. ${nearMissLine(candidates[0]) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
             : word === "ambiguous"
@@ -339,6 +409,12 @@ export function makeLookupTool(
       if (word === "ambiguous" && ask?.distinguish !== undefined)
         extra.push(`They differ on: ${JSON.stringify(ask.distinguish).slice(0, 600)}`);
       if (typeof inner.suspect === "string") extra.push(inner.suspect);
+      if (word !== "reuse" && projectArm(undefined, env).settings.postconditionLine) {
+        const line = candidates
+          .map((c) => postconditionOnlyLine(c, examples, posts))
+          .find((l) => l !== undefined);
+        if (line !== undefined) extra.push(line);
+      }
       return answer(
         [lead, ...shownCards, ...extra, `(${Date.now() - started} ms)`].join("\n"),
         inner,

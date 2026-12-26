@@ -3,10 +3,14 @@ import { parseModuleIndex } from "@yakcc/discovery-search";
 import { describe, expect, it } from "vitest";
 import type { HttpClient } from "../http-client.js";
 import {
+  ASCII_ONLY_LINE,
+  asciiOnly,
   card,
   lookupLead,
   makeLookupTool,
+  namesEncoding,
   nearMissLine,
+  postconditionOnlyLine,
   reachLabel,
   testsLabel,
   writeIt,
@@ -409,5 +413,117 @@ describe("postconditions as sessions write them (held-out set 2, 12-25)", () => 
       k: 2,
     });
     expect(r.text).toMatch(/not a function expression/);
+  });
+});
+
+describe("examples that are ASCII only (#2634 item 9, steward 12-25 18:45; the ascii-ask arm)", () => {
+  const unhurried = { YAKCC_LOOKUP_BUDGET_MS: "120000", YAKCC_ARM: "ascii-ask" };
+
+  it("knows ASCII-only examples and needs that name an encoding", () => {
+    expect(asciiOnly([{ args: ["hello"] }, { args: [["a", { k: "b" }]] }])).toBe(true);
+    expect(asciiOnly([{ args: ["hello"] }, { args: ["héllo"] }])).toBe(false);
+    // No strings at all: nothing to say about text.
+    expect(asciiOnly([{ args: [1, 2] }])).toBe(false);
+    expect(namesEncoding("the CRC-32 of a string's UTF-8 bytes")).toBe(true);
+    expect(namesEncoding("count the Unicode code points in a string")).toBe(true);
+    // Percent-encoding non-ASCII text is UTF-8 work, so it counts.
+    expect(namesEncoding("percent-encode a URL component")).toBe(true);
+    expect(namesEncoding("encode a string as base64")).toBe(true);
+    expect(namesEncoding("pad a string on the left to a width")).toBe(false);
+    expect(namesEncoding("read a number from text")).toBe(false);
+  });
+
+  it("off the arm, a reuse says nothing about ASCII", async () => {
+    const tool = makeLookupTool(deps(), { YAKCC_LOOKUP_BUDGET_MS: "120000" });
+    const r = await ask(tool, { need: "read a number from UTF-8 text", examples, k: 2 });
+    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict: /);
+    expect(r.text).not.toContain(ASCII_ONLY_LINE);
+  });
+
+  it("a reuse decided on ASCII examples says so", async () => {
+    const tool = makeLookupTool(deps(), unhurried);
+    const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict: /);
+    expect(r.text).toContain(ASCII_ONLY_LINE);
+  });
+
+  it("where the need names an encoding, asks for one example outside ASCII instead of reuse", async () => {
+    const tool = makeLookupTool(deps(), unhurried);
+    const r = await ask(tool, { need: "read a number from UTF-8 text", examples, k: 2 });
+    expect(r.text).toMatch(/^Decision — ambiguous: lib\/parseStrict reproduces every example/);
+    expect(r.text).toMatch(/one more example whose text is not ASCII/);
+    expect(r.text).not.toMatch(/Fetch it:/);
+  });
+
+  it("with an example outside ASCII, decides as before and says nothing about ASCII", async () => {
+    const tool = makeLookupTool(deps(), unhurried);
+    const r = await ask(tool, {
+      need: "read a number from UTF-8 text",
+      examples: [...examples, { args: ["4é"], throws: true }],
+      k: 2,
+    });
+    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict: /);
+    expect(r.text).not.toContain(ASCII_ONLY_LINE);
+  });
+});
+
+describe("a candidate that fails only the session's postconditions (#2634, steward 12-26 13:20; info-lines)", () => {
+  it("names the postcondition and the example, and nothing when an example's own value fails", () => {
+    const ex = [{ args: ["a/b"] }, { args: ["~1"] }];
+    const posts = ["out === out.replace(/~/g, '~0')"];
+    expect(
+      postconditionOnlyLine(
+        {
+          id: "p/escapeToken",
+          examples: {
+            executable: true,
+            passed: 3,
+            total: 4,
+            failed: ["postconditions[0] on examples[1]"],
+          },
+        },
+        ex,
+        posts,
+      ),
+    ).toBe(
+      "p/escapeToken passes every example; it fails your postcondition `out === out.replace(/~/g, '~0')` on [\"~1\"]: check the postcondition.",
+    );
+    expect(
+      postconditionOnlyLine(
+        {
+          id: "p/x",
+          examples: {
+            executable: true,
+            passed: 2,
+            total: 4,
+            failed: ["examples[0]", "postconditions[0] on examples[1]"],
+          },
+        },
+        ex,
+        posts,
+      ),
+    ).toBeUndefined();
+    expect(
+      postconditionOnlyLine(
+        { id: "p/y", examples: { executable: true, passed: 4, total: 4 } },
+        ex,
+        posts,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("under info-lines the none says so, decision unchanged; off the arm it does not", async () => {
+    const a = { need: "read a number from text", examples, postconditions: ["out > 100"], k: 2 };
+    const on = await ask(
+      makeLookupTool(deps(), { YAKCC_LOOKUP_BUDGET_MS: "120000", YAKCC_ARM: "info-lines" }),
+      a,
+    );
+    expect(on.text).toMatch(/^Decision — none: /);
+    expect(on.text).toMatch(
+      /lib\/parseStrict passes every example; it fails your postcondition `out > 100` on \["42"\]: check the postcondition\./,
+    );
+    const off = await ask(makeLookupTool(deps(), { YAKCC_LOOKUP_BUDGET_MS: "120000" }), a);
+    expect(off.text).toMatch(/^Decision — none: /);
+    expect(off.text).not.toMatch(/fails your postcondition/);
   });
 });

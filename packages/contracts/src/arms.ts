@@ -75,6 +75,21 @@ export const ARM_SETTINGS = {
    * does; `own-first` is the control.
    */
   packFirst: true as boolean,
+  /**
+   * Examples that are ASCII only (#2634 item 9, steward 12-25 18:45): a reuse decided on examples
+   * whose strings are all ASCII says "Verified on ASCII text only", and where the need names an
+   * encoding or Unicode the lookup asks for one example outside ASCII instead of deciding reuse. In
+   * the first-ten-minutes rerun a CRC-32 "of a string's UTF-8 bytes" passed three ASCII examples and
+   * hashed UTF-16 code units. Tried on B18 and B16 by the paired rule before it is the default.
+   */
+  asciiAsk: false as boolean,
+  /**
+   * A candidate that reproduces every example and fails only the session's postconditions is named
+   * as such (#2634, steward 12-26 13:20): "passes every example; fails your postcondition … on …",
+   * the decision unchanged. In the first-ten-minutes runs a session's postcondition was false for any
+   * output containing "~", so the right module was answered none.
+   */
+  postconditionLine: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -108,6 +123,10 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "own-cards-hold": { ownCardsFree: false },
   /** gentle-gate split (steward 12-24 04:10): C, one hold per request, and any lookup counts as looking. */
   "hold-once-lookup": { holdOnce: true, anyLookupLooks: true },
+  /** #2634 item 9: say when the examples were ASCII only, and ask for one outside it where the need names an encoding. */
+  "ascii-ask": { asciiAsk: true },
+  /** The lookup's information lines tried as one (steward 12-26 13:20): ascii-ask's and the postcondition line. */
+  "info-lines": { asciiAsk: true, postconditionLine: true },
 };
 
 /**
