@@ -13,7 +13,8 @@
 // `refused`), never written raw. A root `tsc --strict` refuses is fetched with its types unchecked
 // (`written: types-unchecked`), and one whose readable text is not made within the fetch's budget
 // as the emitter's text (`written: emitter`): the fetch's ladder (the steward, #1667 12-26 17:45).
-// Those two are counted, not compared, and on the pinned pack both counts are expected to be 0.
+// Those two are counted, not compared, and on the pinned pack both counts are expected to be 0:
+// the budget here is an hour (YAKCC_READABLE_BUDGET_MS), so every root's readable text is made.
 //
 // Usage: node bench/starter-pack/fetch-is-emit.mjs --project <dir> [--cli <bin.js>] [--jobs 4]
 //   --project  a project `yakcc init` seeded with the pinned pack
@@ -44,7 +45,16 @@ if (values.project === undefined) {
 const project = resolve(values.project);
 const cli = resolve(values.cli);
 const jobs = Number(values.jobs ?? Math.min(4, availableParallelism()));
-const env = { ...process.env, YAKCC_AIRGAP: "1", YAKCC_TELEMETRY_DISABLED: "1" };
+// The fetch's budget is set past the readable passes' time: this compares every root's text, and
+// how fast a fetch answers is the ship gate's `fetch-within-budget`. At the default 15 s, a root
+// whose text the pinned seed does not hold (a build whose READABLE_VERSION moved since the pin, as
+// #2693 did at 21:00 UTC 12-26) answers with the emitter's text, which is counted, not compared.
+const env = {
+  YAKCC_READABLE_BUDGET_MS: "3600000",
+  ...process.env,
+  YAKCC_AIRGAP: "1",
+  YAKCC_TELEMETRY_DISABLED: "1",
+};
 const roots = JSON.parse(readFileSync(join(HERE, "seeded.json"), "utf8")).roots;
 
 /** The module id a fetch takes: the package with its version, then the root's path in it. */
@@ -145,7 +155,9 @@ for (const [i, r] of roots.entries()) {
   const e = emitted[i];
   const same =
     e.text !== undefined
-      ? answer.error === undefined && (answer.written !== "readable" || fetched === e.text)
+      ? answer.error === undefined &&
+        answer.ready !== false &&
+        (answer.written !== "readable" || fetched === e.text)
       : e.strict
         ? answer.written === "types-unchecked"
         : e.refused && answer.error === "refused";
@@ -157,6 +169,8 @@ for (const [i, r] of roots.entries()) {
       ? { emitLines: e.text.split("\n").length, fetchLines: fetched.split("\n").length }
       : { emit: e.refused ? "refused" : `failed: ${e.said}` }),
     ...(answer.error !== undefined ? { fetch: `${answer.error}: ${answer.message}` } : {}),
+    // Not ready is not written: a difference, never a pass (the fetch's ladder, rung 3).
+    ...(answer.ready === false ? { fetch: `not ready (${answer.retryAfterSeconds} s)` } : {}),
   });
 }
 server.kill();
