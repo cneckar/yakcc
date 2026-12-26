@@ -153,9 +153,16 @@ export interface RootImplementation {
  * one off by name, to count the statements it alone discharges. All are on unless named there. The
  * ten that fired in fewer than 2 (the wildcard helper, the table loop, string `concat` and `+`,
  * `[].concat`, a RegExp's `.source`, `new RegExp`, ECMAScript global reads, and rule E's call on
- * literals and table-filling IIFE) were removed (#2128).
+ * literals and table-filling IIFE) were removed (#2128). `intrinsic-read` is decided by soundness, not
+ * by that census (DEC-SHAVE-INTRINSIC-READ-001).
  */
-export const PURITY_RULES = ["interop-default", "new-set", "object-keys", "exports-chain"] as const;
+export const PURITY_RULES = [
+  "interop-default",
+  "new-set",
+  "object-keys",
+  "exports-chain",
+  "intrinsic-read",
+] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
 /** Whether a purity rule is on (not named in `YAKCC_PURITY_OFF`). */
@@ -610,6 +617,7 @@ function splitStatements(
     cleanObjects: ready.clean,
     literals: ready.literals,
     strings: ready.strings,
+    intrinsicsBound: intrinsicsBoundIn(sf),
     ...(cleanRequire !== undefined ? { cleanRequire } : {}),
   });
   if (cleanRequire !== undefined)
@@ -1278,6 +1286,12 @@ type Names = ReadonlySet<string> & {
   readonly literals?: ReadonlySet<string>;
   /** Module names bound once to a string the shave computed, with its value. */
   readonly strings?: ReadonlyMap<string, string>;
+  /**
+   * The intrinsics' names (`INTRINSIC_DATA_PROPERTIES`) the module binds or assigns anywhere, in any
+   * scope (DEC-SHAVE-INTRINSIC-READ-001): a read off one of them is not a read of the intrinsic.
+   * Undefined: not known, and no read off an intrinsic is taken as one.
+   */
+  readonly intrinsicsBound?: ReadonlySet<string>;
 };
 
 /**
@@ -1323,6 +1337,135 @@ function stringValue(e: Node, names: Names): string | undefined {
 /** A global the module does not shadow. */
 const isGlobal = (e: Node, name: string, names: Names): boolean =>
   Node.isIdentifier(e) && e.getText() === name && !names.has(name);
+
+/**
+ * The language's own data properties a read may take as running nothing (DEC-SHAVE-INTRINSIC-READ-001,
+ * the steward, #1667 12-25 20:40): for each intrinsic, its own properties (`Object.keys`) and its
+ * prototype's (`Object.prototype.hasOwnProperty`), each a data property by the specification. No
+ * accessor is listed: nothing of `RegExp`'s statics, no `size`, `byteLength`, `buffer`, `flags` or
+ * `source`, not `Object.prototype.__proto__`, not `Function.prototype.caller` or `arguments`.
+ * `intrinsic-read.test.ts` checks every entry is a data property in the realm the shave runs in.
+ */
+export const INTRINSIC_DATA_PROPERTIES: Readonly<
+  Record<string, { readonly own: readonly string[]; readonly prototype: readonly string[] }>
+> = Object.fromEntries(
+  (
+    [
+      [
+        "Object",
+        "assign create defineProperties defineProperty entries freeze fromEntries getOwnPropertyDescriptor getOwnPropertyDescriptors getOwnPropertyNames getOwnPropertySymbols getPrototypeOf hasOwn is isExtensible isFrozen isSealed keys preventExtensions seal setPrototypeOf values",
+        "hasOwnProperty isPrototypeOf propertyIsEnumerable toLocaleString toString valueOf",
+      ],
+      [
+        "Array",
+        "from isArray of",
+        "at concat copyWithin entries every fill filter find findIndex findLast findLastIndex flat flatMap forEach includes indexOf join keys lastIndexOf map pop push reduce reduceRight reverse shift slice some sort splice toString unshift values",
+      ],
+      [
+        "String",
+        "fromCharCode fromCodePoint raw",
+        "at charAt charCodeAt codePointAt concat endsWith includes indexOf lastIndexOf match normalize padEnd padStart repeat replace search slice split startsWith substring toLowerCase toString toUpperCase trim trimEnd trimStart valueOf",
+      ],
+      [
+        "Number",
+        "EPSILON MAX_SAFE_INTEGER MAX_VALUE MIN_SAFE_INTEGER MIN_VALUE NaN NEGATIVE_INFINITY POSITIVE_INFINITY isFinite isInteger isNaN isSafeInteger parseFloat parseInt",
+        "toExponential toFixed toPrecision toString valueOf",
+      ],
+      ["Function", "", "apply bind call toString"],
+      [
+        "Math",
+        "E LN10 LN2 LOG10E LOG2E PI SQRT1_2 SQRT2 abs acos acosh asin asinh atan atan2 atanh cbrt ceil clz32 cos cosh exp expm1 floor fround hypot imul log log10 log1p log2 max min pow random round sign sin sinh sqrt tan tanh trunc",
+        "",
+      ],
+      ["JSON", "parse stringify", ""],
+      [
+        "Reflect",
+        "apply construct defineProperty deleteProperty get getOwnPropertyDescriptor getPrototypeOf has isExtensible ownKeys preventExtensions set setPrototypeOf",
+        "",
+      ],
+    ] as const
+  ).map(([intrinsic, own, prototype]) => [
+    intrinsic,
+    {
+      own: own.split(" ").filter((n) => n !== ""),
+      prototype: prototype.split(" ").filter((n) => n !== ""),
+    },
+  ]),
+);
+
+/**
+ * `intrinsic-read` (DEC-SHAVE-INTRINSIC-READ-001): `I.name` or `I.prototype.name`, written with dots
+ * (no computed key, no `?.`), where `name` is one of `INTRINSIC_DATA_PROPERTIES[I]` and the module
+ * binds or assigns `I` nowhere. Reading a data property of an unmodified realm's intrinsic runs no
+ * code. Any other chain, key or name stays an effect.
+ */
+function intrinsicRead(e: Node, names: Names): boolean {
+  if (!ruleOn("intrinsic-read") || names.intrinsicsBound === undefined) return false;
+  if (!Node.isPropertyAccessExpression(e) || e.hasQuestionDotToken()) return false;
+  const name = e.getName();
+  let obj = e.getExpression();
+  let onPrototype = false;
+  if (Node.isPropertyAccessExpression(obj)) {
+    if (obj.hasQuestionDotToken() || obj.getName() !== "prototype") return false;
+    onPrototype = true;
+    obj = obj.getExpression();
+  }
+  if (!Node.isIdentifier(obj)) return false;
+  const intrinsic = obj.getText();
+  const props = Object.hasOwn(INTRINSIC_DATA_PROPERTIES, intrinsic)
+    ? INTRINSIC_DATA_PROPERTIES[intrinsic]
+    : undefined;
+  if (props === undefined || names.has(intrinsic) || names.intrinsicsBound.has(intrinsic))
+    return false;
+  return (onPrototype ? props.prototype : props.own).includes(name);
+}
+
+/**
+ * The intrinsics' names a file binds or assigns anywhere (DEC-SHAVE-INTRINSIC-READ-001): as a
+ * declaration's or parameter's name in any scope, an import, a destructured name, or the target of
+ * an assignment or update. Conservative: a name bound in an inner scope counts too.
+ */
+export function intrinsicsBoundIn(sf: Node): Set<string> {
+  const out = new Set<string>();
+  for (const id of sf.getDescendantsOfKind(SyntaxKind.Identifier)) {
+    const text = id.getText();
+    if (!Object.hasOwn(INTRINSIC_DATA_PROPERTIES, text)) continue;
+    const parent = id.getParent();
+    if (parent === undefined) continue;
+    // A property's name or a member read's name is not the binding.
+    if (
+      (Node.isPropertyAccessExpression(parent) && parent.getNameNode() === id) ||
+      (Node.isPropertyAssignment(parent) && parent.getNameNode() === id) ||
+      Node.isMethodDeclaration(parent) ||
+      Node.isPropertyDeclaration(parent) ||
+      Node.isGetAccessorDeclaration(parent) ||
+      Node.isSetAccessorDeclaration(parent) ||
+      Node.isPropertySignature(parent) ||
+      Node.isMethodSignature(parent)
+    )
+      continue;
+    const named = (parent as Node & { getNameNode?(): Node | undefined }).getNameNode?.();
+    const bound =
+      named === id ||
+      Node.isShorthandPropertyAssignment(parent) ||
+      Node.isImportSpecifier(parent) ||
+      Node.isImportClause(parent) ||
+      Node.isNamespaceImport(parent) ||
+      (Node.isBinaryExpression(parent) &&
+        parent.getLeft() === id &&
+        parent.getOperatorToken().getKind() >= SyntaxKind.FirstAssignment &&
+        parent.getOperatorToken().getKind() <= SyntaxKind.LastAssignment) ||
+      ((Node.isPrefixUnaryExpression(parent) || Node.isPostfixUnaryExpression(parent)) &&
+        [SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken].includes(
+          parent.getOperatorToken(),
+        )) ||
+      // `[Object] = …`, `({ x: Object } = …)`: an assignment pattern's target.
+      Node.isArrayLiteralExpression(parent) ||
+      (Node.isPropertyAssignment(parent) && parent.getInitializer() === id);
+    if (bound) out.add(text);
+  }
+  return out;
+}
 
 /**
  * A built-in on literals or the module's own constants (#2128), which runs no code of the program's
@@ -1387,6 +1530,7 @@ function pureExpression(e: Node, moduleNames: Names): boolean {
   // A data property of a module's exports that can have no accessor, or of a literal the module
   // made (#2128): reading it runs nothing.
   if (Node.isPropertyAccessExpression(e) || Node.isElementAccessExpression(e)) {
+    if (intrinsicRead(e, moduleNames)) return true;
     const obj = e.getExpression();
     if (!Node.isIdentifier(obj)) return false;
     const key = Node.isElementAccessExpression(e) ? e.getArgumentExpression() : undefined;

@@ -1752,6 +1752,29 @@ md5 goes from 26 `$` locals to 15. **One miss:** toRegex goes from 355 to 356. I
 is written, so the emitter writes `$n4_v439` where it wrote `atStart`. The copy's own name, as a
 fallback when the origin's is taken, is the emitter's to choose, and is left for the joins item.
 
+**A read of an intrinsic's data property runs nothing at load (12-26).** The shave's
+`intrinsic-read` ([DEC-SHAVE-INTRINSIC-READ-001](../../docs/decisions/DEC-SHAVE-INTRINSIC-READ-001.md),
+the steward's 20:40 ruling of 12-25) takes `Object.prototype.hasOwnProperty`, `Object.keys` and the
+other listed data properties as running nothing. It is decided by soundness rather than by the
+held-out census, which found the read in 0 of 20 packages twice. rfc6902's `util.js` statement
+`exports.hasOwnProperty = Object.prototype.hasOwnProperty` stopped being an effect, so `pointer.js`
+no longer keeps `require("./util")`, and `escapeToken` emits as its function alone. 4 locks move,
+all by their emitted bytes, re-recorded: rfc6902's `escapeToken`, `unescapeToken` and
+`isDestructive`, and cookie-es's `splitSetCookieString` (its `let __toString =
+Object.prototype.toString;`). Module records change; no graph, contract or link moved, and no root
+was added or dropped.
+
+| Bar | Main (fetched) | Intrinsic reads | Bar |
+|---|---:|---:|---:|
+| `$` locals | 7,625 of 11,473 | 7,622 of 11,469 | 10% per file |
+| Files over 10% `$` locals | 142 | 140 | 0 |
+| Unread top-level bindings | 131 | 130 | 0 |
+| Code lines (emitted / source) | 31,497 / 38,283 | 31,487 / 38,279 | median 1.5 |
+
+The rest of the unread bindings are built-ins constructed at load (`new Map(…)`, `new
+Uint8Array(16)`), function or IIFE values, and statements that run nothing but are kept all the
+same (computed constants, RegExp literals, TypeScript's `void 0` header, an export-default alias):
+the last are the module slicer's next.
 **Joins as returns and updates to a name (12-26, the steward's 03:45 order, item 1).** A `$` join
 that a function returns is written as the returns it joins, with no `else` after an arm that
 returns; a join that starts as a parameter or `let` is written as updates to that name (both kept
