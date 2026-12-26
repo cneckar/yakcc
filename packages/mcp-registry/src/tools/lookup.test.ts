@@ -10,6 +10,7 @@ import {
   makeLookupTool,
   namesEncoding,
   nearMissLine,
+  postconditionOnlyLine,
   reachLabel,
   testsLabel,
   writeIt,
@@ -463,5 +464,66 @@ describe("examples that are ASCII only (#2634 item 9, steward 12-25 18:45; the a
     });
     expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict: /);
     expect(r.text).not.toContain(ASCII_ONLY_LINE);
+  });
+});
+
+describe("a candidate that fails only the session's postconditions (#2634, steward 12-26 13:20; info-lines)", () => {
+  it("names the postcondition and the example, and nothing when an example's own value fails", () => {
+    const ex = [{ args: ["a/b"] }, { args: ["~1"] }];
+    const posts = ["out === out.replace(/~/g, '~0')"];
+    expect(
+      postconditionOnlyLine(
+        {
+          id: "p/escapeToken",
+          examples: {
+            executable: true,
+            passed: 3,
+            total: 4,
+            failed: ["postconditions[0] on examples[1]"],
+          },
+        },
+        ex,
+        posts,
+      ),
+    ).toBe(
+      "p/escapeToken passes every example; it fails your postcondition `out === out.replace(/~/g, '~0')` on [\"~1\"]: check the postcondition.",
+    );
+    expect(
+      postconditionOnlyLine(
+        {
+          id: "p/x",
+          examples: {
+            executable: true,
+            passed: 2,
+            total: 4,
+            failed: ["examples[0]", "postconditions[0] on examples[1]"],
+          },
+        },
+        ex,
+        posts,
+      ),
+    ).toBeUndefined();
+    expect(
+      postconditionOnlyLine(
+        { id: "p/y", examples: { executable: true, passed: 4, total: 4 } },
+        ex,
+        posts,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("under info-lines the none says so, decision unchanged; off the arm it does not", async () => {
+    const a = { need: "read a number from text", examples, postconditions: ["out > 100"], k: 2 };
+    const on = await ask(
+      makeLookupTool(deps(), { YAKCC_LOOKUP_BUDGET_MS: "120000", YAKCC_ARM: "info-lines" }),
+      a,
+    );
+    expect(on.text).toMatch(/^Decision — none: /);
+    expect(on.text).toMatch(
+      /lib\/parseStrict passes every example; it fails your postcondition `out > 100` on \["42"\]: check the postcondition\./,
+    );
+    const off = await ask(makeLookupTool(deps(), { YAKCC_LOOKUP_BUDGET_MS: "120000" }), a);
+    expect(off.text).toMatch(/^Decision — none: /);
+    expect(off.text).not.toMatch(/fails your postcondition/);
   });
 });
