@@ -1,4 +1,4 @@
-# Release notes: the 0.8.0 release candidate (draft)
+# Release notes: 0.9.0-rc.1 (draft)
 
 A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26). It claims only what is measured, and each number links to where it was measured. The release criteria and where each stands are in cneckar/yakcc#2345. This draft calls none of them met that is not.
 
@@ -26,6 +26,8 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
   | Sessions that reused a wrong module | 0 | 0 | 0 |
   | Pass against plain sessions | equal | equal | equal |
 
+  Set 1's tasks were classed as direct or glue-shaped after its sessions had run. Sets 2 and 3 were classed before any session, so set 1's 0.93 is weaker evidence than theirs.
+
   Sources: [B25](../bench/B25-held-out-lift/README.md), [B26](../bench/B26-held-out-2/README.md), [B27](../bench/B27-held-out-3/README.md), and the steward's table (cneckar/yakcc#2347, 09:45 UTC 12-25). Set 1 has only four such tasks.
 - **The lookup says "none" when nothing in the pack does what the agent's examples ask,** and the agent writes the code itself. The first ten minutes' request 2 got `none` in 10 of 10 runs.
 - **A module whose output depends on the machine is never answered "reuse".** A candidate is run again in another time zone and locale, and the answer names what its code reads: the clock, randomness, local time, the locale or the environment.
@@ -36,6 +38,23 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
   - One session in ten is held out, so spend with yakcc can be compared with spend without it.
   - Both are gate steps (`session-spend`, `holdout`).
   - The report, a ratio of total spend with yakcc to total spend without, is `scripts/field-spend-report.mjs` (cneckar/yakcc#2668).
+
+## What a fresh install sends
+
+`init` says this once, when it sets a project up. The wording here follows its notice and [INTERFACES.md](INTERFACES.md).
+
+**A new project is in `global` mode.** In it, yakcc sends:
+- **Atoms:** each atom you store with `shave`, `emit-atom`, `seed` or `bootstrap` (its contract, implementation and tests) goes to the public commons, `https://registry.yakcc.com`, dedicated to the public domain (LICENSE-ATOMS).
+- **Session reports:** each session sends counts, its token usage and its model, never source or prompt text. These are the reuse funnel's events: searches, decisions, fetches, what was kept, and `session.end`. A root's id is sent only when it is a public package's; a root from your own code is sent as `own: true`.
+- **The holdout:** about one session in ten runs with yakcc silent, to measure what it saves. Its tools say yakcc is not in use that session.
+
+| To send nothing | What it does | Gate step |
+|---|---|---|
+| `init --local`, or `"mode": "local"` in `.yakccrc.json` | sends no atom, no telemetry and no query; no session is held out | `mode-local`, and `holdout` (a local project has no holdout) |
+| `"mode": "airgapped"`, or `YAKCC_AIRGAP=1` | sends nothing and also fetches nothing | `mode-airgapped` (by `YAKCC_AIRGAP=1`) |
+| `YAKCC_TELEMETRY_DISABLED=1` | sends no telemetry or funnel events, and holds no session out; local counts stay, so `yakcc stats` still works | none of its own: every gate step runs with it set |
+
+A store from a directory where no one ran `init` sends nothing, and says so in one line (gate step `shave-no-init-sends-nothing`). `mode-global` checks that a default project says what it sends at `init` and then sends exactly that.
 
 ## Stated limits
 
