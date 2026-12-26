@@ -577,8 +577,12 @@ function inlineRound(file: SourceFile): TextEdit[] {
   return edits;
 }
 
-/** The emitted text with each single-use `$vN` written into its one use where that is exact. */
-export function inlineSingleUse(code: string): string {
+/**
+ * The emitted text with each single-use `$vN` written into its one use where that is exact. With
+ * `joins: false`, a join is not written as returns or as updates to a name (resultReturns,
+ * updatesOnName): the text readableText writes where the checker cannot type the one with them.
+ */
+export function inlineSingleUse(code: string, options: { readonly joins?: boolean } = {}): string {
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
   // Copies of a name given its last value (`const t = t$;`) go only in the last rounds: the passes
   // before them read a counted loop's step and a loop's joins in that form.
@@ -607,36 +611,34 @@ export function inlineSingleUse(code: string): string {
       ),
     ),
   );
+  const joins = (text: string): string =>
+    options.joins === false ? text : resultReturns(project, updatesOnName(project, text));
   return rounds(
-    resultReturns(
-      project,
-      updatesOnName(
-        project,
-        rounds(
-          negatedBranches(
+    joins(
+      rounds(
+        negatedBranches(
+          project,
+          elseIfChains(
             project,
-            elseIfChains(
+            armStarts(
               project,
-              armStarts(
+              onceBindings(
                 project,
-                onceBindings(
+                keyNamedFunctions(
                   project,
-                  keyNamedFunctions(
+                  moduleBindings(
                     project,
-                    moduleBindings(
+                    liftedMoves(
                       project,
-                      liftedMoves(
-                        project,
-                        rounds(destructurings(project, rounds(rounds(once), true)), true),
-                      ),
+                      rounds(destructurings(project, rounds(rounds(once), true)), true),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-          true,
         ),
+        true,
       ),
     ),
     true,
