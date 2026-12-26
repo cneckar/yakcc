@@ -103,6 +103,8 @@ interface Run {
   readonly executable: boolean;
   readonly passed?: number;
   readonly total?: number;
+  /** The checks it fails: "examples[i]", "postconditions[j] on examples[i]". */
+  readonly failed?: readonly string[];
   readonly reason?: string;
   readonly notRun?: true;
   readonly adapter?: string;
@@ -144,6 +146,28 @@ export function nearMissLine(
       ? ""
       : ` On ${g.args} you expected ${g.expected}; it ${g.throws !== undefined ? `throws ${g.throws}` : `returns ${g.returns}`}. If your expected value is the wrong one, fetch it.`;
   return `The closest, ${c.id}, reproduces ${r.passed} of ${total}.${miss} If the one it misses is a case your code can handle around it (an invalid input, a format), fetch it and do that. Otherwise w`;
+}
+
+/**
+ * For a candidate whose only failed checks are the session's postconditions (#2634, steward 12-26
+ * 13:20): the line naming the first such postcondition and the example it failed on. Undefined when
+ * it fails an example's own value, or nothing.
+ */
+export function postconditionOnlyLine(
+  c: { readonly id: string; readonly examples?: Run },
+  examples: readonly { args?: unknown }[],
+  posts: readonly string[],
+): string | undefined {
+  const failed = c.examples?.executable ? (c.examples.failed ?? []) : [];
+  if (failed.length === 0) return undefined;
+  const parsed = failed.map((l) => /^postconditions\[(\d+)\] on examples\[(\d+)\]$/.exec(l));
+  if (parsed.some((m) => m === null)) return undefined;
+  const [, j, i] = parsed[0] as RegExpExecArray;
+  const post = posts[Number(j)];
+  const ex = examples[Number(i)];
+  if (post === undefined || ex === undefined) return undefined;
+  const args = (JSON.stringify(ex.args ?? []) ?? "[]").slice(0, 120);
+  return `${c.id} passes every example; it fails your postcondition \`${post.slice(0, 160)}\` on ${args}${failed.length > 1 ? ` (and ${failed.length - 1} more check${failed.length > 2 ? "s" : ""} of your postconditions)` : ""}: check the postcondition.`;
 }
 
 /** Every string anywhere in a value (arrays and plain objects walked). */
@@ -385,6 +409,12 @@ export function makeLookupTool(
       if (word === "ambiguous" && ask?.distinguish !== undefined)
         extra.push(`They differ on: ${JSON.stringify(ask.distinguish).slice(0, 600)}`);
       if (typeof inner.suspect === "string") extra.push(inner.suspect);
+      if (word !== "reuse" && projectArm(undefined, env).settings.postconditionLine) {
+        const line = candidates
+          .map((c) => postconditionOnlyLine(c, examples, posts))
+          .find((l) => l !== undefined);
+        if (line !== undefined) extra.push(line);
+      }
       return answer(
         [lead, ...shownCards, ...extra, `(${Date.now() - started} ms)`].join("\n"),
         inner,

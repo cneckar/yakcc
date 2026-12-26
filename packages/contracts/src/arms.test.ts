@@ -64,6 +64,7 @@ describe("experiment arms (#2034)", () => {
       anyLookupLooks: false,
       packFirst: true,
       asciiAsk: false,
+      postconditionLine: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -82,6 +83,7 @@ describe("experiment arms (#2034)", () => {
       anyLookupLooks: false,
       packFirst: true,
       asciiAsk: false,
+      postconditionLine: false,
     });
     // The default since 12-24 (steward 10:40, #2346): the arm now sets what the default does.
     expect(projectArm(d, {}).settings.noMarker).toBe(true);
@@ -100,6 +102,7 @@ describe("experiment arms (#2034)", () => {
       anyLookupLooks: false,
       packFirst: true,
       asciiAsk: false,
+      postconditionLine: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
@@ -109,6 +112,16 @@ describe("experiment arms (#2034)", () => {
     expect(p.arm).toBe("default");
     expect(p.unknown).toBe("evidence");
     expect(p.settings).toEqual(projectArm(dir(), {}).settings);
+  });
+
+  it("info-lines sets asciiAsk and postconditionLine only, and is not offered (steward 12-26 13:20)", () => {
+    const d = dir();
+    expect(projectArm(d, { YAKCC_ARM: "info-lines" }).settings).toEqual({
+      ...ARM_SETTINGS,
+      asciiAsk: true,
+      postconditionLine: true,
+    });
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("info-lines");
   });
 
   it("ascii-ask sets only asciiAsk, and is not offered (#2634 item 9)", () => {
@@ -132,6 +145,7 @@ describe("experiment arms (#2034)", () => {
       anyLookupLooks: false,
       packFirst: true,
       asciiAsk: false,
+      postconditionLine: false,
     });
     expect(projectArm(d, {}).settings.noRoute).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-route");
@@ -154,6 +168,7 @@ describe("experiment arms (#2034)", () => {
       anyLookupLooks: true,
       packFirst: true,
       asciiAsk: false,
+      postconditionLine: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("gentle-gate");
   });
