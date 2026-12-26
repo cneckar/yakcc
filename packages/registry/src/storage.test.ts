@@ -4911,3 +4911,154 @@ describe("behavior fragments (#1658)", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// A stored vector is not embedded again (#1667 12-26: a shave of `@visulima/string` spent 60% of
+// its time embedding specs and signatures the registry already held)
+// ---------------------------------------------------------------------------
+
+describe("embedding only what has no vector (#1667 12-26)", () => {
+  const counting = (modelId = "mock/counting", offset = 0) => {
+    const texts: string[] = [];
+    const provider: EmbeddingProvider = {
+      dimension: 384,
+      modelId,
+      async embed(text: string): Promise<Float32Array> {
+        texts.push(text);
+        const v = new Float32Array(384);
+        v[0] = 1;
+        v[1 + (text.length % 300)] = 0.5 + offset;
+        return v;
+      },
+    };
+    return { provider, texts };
+  };
+  // A spec's stored vector (from the registry's own database, read as a test may).
+  const vectorOf = (reg: Registry, specHash: string): number[] => {
+    const db = (reg as unknown as { db: import("better-sqlite3").Database }).db;
+    const row = db
+      .prepare("SELECT embedding FROM contract_embeddings WHERE spec_hash = ?")
+      .get(specHash) as { embedding: Buffer };
+    return Array.from(new Float32Array(new Uint8Array(row.embedding).buffer));
+  };
+
+  it("storeBlock embeds a spec once, however many blocks of it are stored", async () => {
+    const { provider, texts } = counting();
+    const reg = await openRegistry(":memory:", { embeddings: provider });
+    try {
+      const spec = makeSpecYak("embed-once", "Embed a spec once");
+      const a = makeBlockRow(spec, "export function f(x: string): number { return 1; }");
+      const b = makeBlockRow(spec, "export function f(x: string): number { return 2; }");
+      await reg.storeBlock(a);
+      await reg.storeBlock(a);
+      await reg.storeBlock(b);
+      expect(texts).toHaveLength(1);
+      expect(await reg.selectBlocks(a.specHash)).toHaveLength(2);
+      // The candidate search still finds it by its one vector.
+      const other = makeSpecYak("embed-other", "Something else entirely");
+      await reg.storeBlock(makeBlockRow(other));
+      expect(texts).toHaveLength(2);
+    } finally {
+      await reg.close();
+    }
+  });
+
+  it("storeDucImplementation embeds a graph's signature once", async () => {
+    const { provider, texts } = counting();
+    const reg = await openRegistry(":memory:", { embeddings: provider });
+    try {
+      const row = {
+        specHash: "spec-a",
+        graphIdentity: "graph-1",
+        graphRoot: "root-1",
+        formatVersion: 3,
+        lifterVersion: 42,
+        structure: new Uint8Array([1, 2, 3]),
+        links: [],
+        signature: "ops + + +",
+      };
+      await reg.storeDucImplementation(row);
+      await reg.storeDucImplementation(row);
+      await reg.storeDucImplementation({ ...row, specHash: "spec-b", graphRoot: "root-2" });
+      expect(texts).toEqual(["ops + + +"]);
+      // A new signature for the graph is embedded, and found.
+      await reg.storeDucImplementation({ ...row, signature: "ops * *" });
+      expect(texts).toEqual(["ops + + +", "ops * *"]);
+      const found = await reg.findDucGraphsBySignature("ops * *", 1);
+      expect(found[0]?.graphIdentity).toBe("graph-1");
+    } finally {
+      await reg.close();
+    }
+  });
+
+  it("a rebuild cut off midway is reported on every open until one completes (#1667 12-26 14:45)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-embed-once-"));
+    const written: string[] = [];
+    const write = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      const path = join(dir, "r.sqlite");
+      const { provider } = counting();
+      const open = () => openRegistry(path, { embeddings: provider });
+      const reg = await open();
+      for (const s of [makeSpecYak("cut-a", "First"), makeSpecYak("cut-b", "Second one")])
+        await reg.storeBlock(makeBlockRow(s));
+      // A rebuild that empties the vectors and is cut off before re-storing anything.
+      await reg.recreateEmbeddingsTable(provider.dimension);
+      await reg.close();
+      const reported = () => written.filter((w) => w.includes("rebuild incomplete"));
+
+      await (await open()).close();
+      expect(reported()).toEqual([
+        "yakcc: rebuild incomplete: 2 blocks have no vector; run `yakcc registry rebuild` again\n",
+      ]);
+      await (await open()).close();
+      expect(reported()).toHaveLength(2);
+
+      // The open that runs the rebuild still reports; none after the rebuild completes.
+      const reg2 = await open();
+      expect(reported()).toHaveLength(3);
+      const { rebuildRegistry } = await import("./rebuild.js");
+      await rebuildRegistry(reg2, provider);
+      await reg2.close();
+      await (await open()).close();
+      await (await open()).close();
+      expect(reported()).toHaveLength(3);
+    } finally {
+      process.stderr.write = write;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rebuildRegistry still gives every block the new provider's vector, at the same dimension", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-embed-once-"));
+    try {
+      const path = join(dir, "r.sqlite");
+      const before = counting("mock/before", 0);
+      const reg = await openRegistry(path, { embeddings: before.provider });
+      const specs = [makeSpecYak("rb-a", "First"), makeSpecYak("rb-b", "Second one")];
+      const rows = specs.map((s) => makeBlockRow(s));
+      for (const r of rows) await reg.storeBlock(r);
+      const old = rows.map((r) => vectorOf(reg, r.specHash));
+      await reg.close();
+
+      const after = counting("mock/after", 0.25);
+      const reg2 = await openRegistry(path, { embeddings: after.provider, autoRebuild: true });
+      try {
+        const { rebuildRegistry } = await import("./rebuild.js");
+        const result = await rebuildRegistry(reg2, after.provider);
+        expect(result.reembedded).toBe(2);
+        expect(after.texts).toHaveLength(2);
+        const fresh = rows.map((r) => vectorOf(reg2, r.specHash));
+        for (let i = 0; i < rows.length; i++) expect(fresh[i]).not.toEqual(old[i]);
+      } finally {
+        await reg2.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
