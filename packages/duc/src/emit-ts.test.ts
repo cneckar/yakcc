@@ -910,6 +910,39 @@ describe("`get`, `set` and `of` are names; `async` is not (#2348, 12-26)", () =>
       () => new Function("let get = 1, of = [3]; for (get of of) {} return get;"),
     ).not.toThrow();
   });
+
+  it("writes a function its object entry's plain key names in that entry, as TypeScript's export getter is", () => {
+    for (const key of ["get", "value"]) {
+      const source = `export function f(o) { Object.defineProperty(o, "x", { enumerable: true, ${key}: function () { return 7; } }); return o; }`;
+      const g = liftAtom(source);
+      const code = emitTypeScript(g);
+      expect(code).toContain(`${key}: function () {`);
+      expect(code).not.toMatch(new RegExp(`const ${key} =`));
+      expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+      const desc = (o: object) =>
+        Object.getOwnPropertyDescriptor(o, "x") as PropertyDescriptor & {
+          [k: string]: () => number;
+        };
+      const made = desc(run(code, [{}]) as object);
+      const fn = (key === "get" ? made.get : made.value) as () => number;
+      expect(fn.name).toBe(key);
+      if (key === "get") expect(fn()).toBe(7);
+    }
+  });
+
+  it("keeps a function read twice, or under `__proto__`, out of the entry", () => {
+    const twice = liftAtom(
+      "export function f() { const g = function () { return 1; }; return [{ g: g }, g]; }",
+    );
+    const code = emitTypeScript(twice);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(twice));
+    const proto = liftAtom(
+      "export function f() { return { __proto__: function () { return 1; } }; }",
+    );
+    const protoCode = emitTypeScript(proto);
+    expect(protoCode).not.toContain("__proto__: function");
+    expect(graphIdentity(liftAtom(protoCode))).toBe(graphIdentity(proto));
+  });
 });
 
 describe("a join whose start is written to its variable before its arms (#2348)", () => {
