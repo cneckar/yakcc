@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { brotliCompressSync } from "node:zlib";
 import { blockMerkleRoot, createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { type Registry, openRegistry } from "@yakcc/registry";
@@ -232,6 +233,23 @@ describe("pinned asset", () => {
   });
 });
 
+/** A registry's blocks, their distinct specs, and its graphs with a signature row (and so a vector). */
+function counts(path: string): { blocks: number; specs: number; signatures: number } {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    const n = (sql: string): number => (db.prepare(sql).get() as { n: number }).n;
+    return {
+      blocks: n("SELECT count(*) AS n FROM blocks"),
+      specs: n("SELECT count(DISTINCT spec_hash) AS n FROM blocks"),
+      signatures: n(
+        "SELECT count(*) AS n FROM duc_signatures WHERE graph_identity IN (SELECT graph_identity FROM duc_implementations)",
+      ),
+    };
+  } finally {
+    db.close();
+  }
+}
+
 describe("the seed reuses the corpus's vectors for the same model (DEC-SEED-REUSE-VECTORS-001)", () => {
   it("embeds no block text or signature again; a different model embeds them all", async () => {
     const { cachingProvider } = await import("./seed-vectors.js");
@@ -258,8 +276,16 @@ describe("the seed reuses the corpus's vectors for the same model (DEC-SEED-REUS
     );
     expect(r.status).toBe("seeded");
     expect(calls).toBe(0);
-    expect(provider.hits()).toBeGreaterThan(blockCount);
+    // One vector a spec and one a signature, each from the cache (since cneckar/yakcc#2677 a spec two
+    // blocks share, as the graph-keyed fixture block does, is embedded once): exact, not "more than
+    // the blocks", and every graph the corpus gives a signature has its row, which carries the
+    // vector (the steward, #1667 12-26 19:10).
+    const corpusCounts = counts(corpus);
+    expect(corpusCounts.blocks).toBe(blockCount);
+    expect(corpusCounts.specs).toBeLessThan(blockCount);
+    expect(provider.hits()).toBe(corpusCounts.specs + corpusCounts.signatures);
     await reg.close();
+    expect(counts(path)).toEqual(corpusCounts);
 
     let otherCalls = 0;
     const other = cachingProvider({
@@ -278,7 +304,7 @@ describe("the seed reuses the corpus's vectors for the same model (DEC-SEED-REUS
       new CollectingLogger(),
     );
     expect(other.hits()).toBe(0);
-    expect(otherCalls).toBeGreaterThan(blockCount);
+    expect(otherCalls).toBe(corpusCounts.specs + corpusCounts.signatures);
     await reg2.close();
   }, 120_000);
 });
