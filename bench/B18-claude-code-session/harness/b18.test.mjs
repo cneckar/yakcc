@@ -177,6 +177,23 @@ describe("B18", () => {
     ]);
     assert.deepEqual(s.fetched, ["semver@7.8.0/ranges/max-satisfying.js#maxSatisfying"]);
     assert.equal(fetchWrote(undefined), false);
+    const notReady = {
+      type: "tool_result",
+      content: [
+        {
+          type: "text",
+          text: '{"id":"semver@7.8.0/ranges/subset.js#subset","ready":false,"retryAfterSeconds":40,"note":"being prepared"}',
+        },
+      ],
+    };
+    assert.equal(fetchWrote(notReady), false);
+    assert.equal(
+      fetchWrote({
+        type: "tool_result",
+        content: [{ type: "text", text: "written: types-unchecked" }],
+      }),
+      true,
+    );
   });
 
   it("reads what each find_modules call decided from its tool result", () => {
