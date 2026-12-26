@@ -608,30 +608,243 @@ export function inlineSingleUse(code: string): string {
     ),
   );
   return rounds(
-    negatedBranches(
+    resultReturns(
       project,
-      elseIfChains(
+      updatesOnName(
         project,
-        armStarts(
-          project,
-          onceBindings(
+        rounds(
+          negatedBranches(
             project,
-            keyNamedFunctions(
+            elseIfChains(
               project,
-              moduleBindings(
+              armStarts(
                 project,
-                liftedMoves(
+                onceBindings(
                   project,
-                  rounds(destructurings(project, rounds(rounds(once), true)), true),
+                  keyNamedFunctions(
+                    project,
+                    moduleBindings(
+                      project,
+                      liftedMoves(
+                        project,
+                        rounds(destructurings(project, rounds(rounds(once), true)), true),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
+          true,
         ),
       ),
     ),
     true,
   );
+}
+
+/** The last statement an arm runs: a block's last, or the statement itself; none for `{}`. */
+function lastRun(st: Node): Node | undefined {
+  if (!Node.isBlock(st)) return st;
+  const list = st.getStatements();
+  return list[list.length - 1];
+}
+
+/**
+ * A join that is returned, written as the returns it joins (#2348, the steward's 03:45 order,
+ * item 1): where `r` is a `let` of the statement list that ends `return r;` and nothing else reads
+ * it and the source gave it no name (a `$` join), each `r = E;` from which control goes straight to that return (the last statement of an arm
+ * of an `if` that does) is written `return E;`, where every path then returns and no other write is
+ * left; the `let` and the final return go. A copy into the join (`r = s$;`) becomes `return s$;`,
+ * whose join the next round writes the same way. Kept where the lift keeps the graph (keptByLift):
+ * `if (c) { return a; } return b;` lifts as the join of `a` and `b` does.
+ */
+function resultReturns(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    for (const list of statementLists(file))
+      for (let k = 1; k < list.length; k++) {
+        const ret = list[k] as Node;
+        if (!Node.isReturnStatement(ret)) continue;
+        const e = ret.getExpression();
+        if (e === undefined || !Node.isIdentifier(e)) continue;
+        const name = e.getText();
+        // A join the source named keeps its name (`let unit; if (…) { unit = "PB"; } … return unit;`).
+        if (!name.startsWith("$")) continue;
+        const di = list.slice(0, k).findIndex((st) => {
+          if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") return false;
+          const ds = st.getDeclarations();
+          return ds.length === 1 && ds[0]?.getName() === name && ds[0]?.getTypeNode() === undefined;
+        });
+        if (di < 0 || di === k - 1) continue;
+        const declSt = list[di] as Node;
+        const fn = enclosingFunction(ret);
+        // Read by the return alone; written only by statements `name = …;` between, in this function.
+        const between = (n: Node) => n.getStart() > declSt.getEnd() && n.getEnd() < ret.getStart();
+        const writes: Node[] = [];
+        let other = false;
+        for (const ref of identifiersNamed(fn, name)) {
+          if (ref === e) continue;
+          const p = ref.getParent();
+          if (
+            Node.isVariableDeclaration(p) &&
+            p.getNameNode() === ref &&
+            p.getParent()?.getParent() === declSt
+          )
+            continue;
+          const st = p?.getParent();
+          if (
+            p !== undefined &&
+            Node.isBinaryExpression(p) &&
+            p.getLeft() === ref &&
+            p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            st !== undefined &&
+            Node.isExpressionStatement(st) &&
+            enclosingFunction(st) === fn &&
+            between(st)
+          ) {
+            writes.push(st);
+            continue;
+          }
+          other = true;
+        }
+        if (other || writes.length === 0) continue;
+        const edits: TextEdit[] = [];
+        let allReturn = true;
+        const visit = (st: Node | undefined): void => {
+          if (st === undefined) {
+            allReturn = false;
+            return;
+          }
+          if (Node.isReturnStatement(st) || Node.isThrowStatement(st)) return;
+          if (Node.isBlock(st)) {
+            visit(lastRun(st));
+            return;
+          }
+          if (Node.isIfStatement(st)) {
+            visit(lastRun(st.getThenStatement()));
+            const o = st.getElseStatement();
+            if (o === undefined) allReturn = false;
+            else visit(lastRun(o));
+            return;
+          }
+          if (writes.includes(st)) {
+            const x = (st as import("ts-morph").ExpressionStatement).getExpression();
+            const right = (x as import("ts-morph").BinaryExpression).getRight().getText();
+            edits.push({ pos: st.getStart(), end: st.getEnd(), text: `return ${right};` });
+            return;
+          }
+          allReturn = false;
+        };
+        visit(list[k - 1]);
+        // Whole or not at all: a join left with some of its writes (`if (c) { return a; } return r$;`)
+        // is no easier to read, and the try pass reads the join's shape (tryReturns).
+        if (!allReturn || edits.length !== writes.length) continue;
+        byFn.set(fn, [
+          ...(byFn.get(fn) ?? []),
+          {
+            key: String(ret.getStart()),
+            edits: [...edits, removal(text, ret), removal(text, declSt)],
+          },
+        ]);
+      }
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * A join that starts as a name the function assigns, written as updates to that name (#2348, the
+ * steward's 03:45 order, item 1; crc32's `if (what < 0) what = 0xFFFFFFFF + what + 1`):
+ * `let t$ = n; … t$ = e; … t$ …` is `… n = e; … n …`, where `n` is a parameter or a `let` of the
+ * function, no function within reads it, the function reads no `arguments`, and nothing reads `n`
+ * after `t$` is first written, nor in a loop after the copy. Kept where the lift keeps the graph
+ * (keptByLift).
+ */
+function updatesOnName(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    const taken = new Set<string>();
+    for (const st of file.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
+      if (st.getDeclarationKind() !== "let") continue;
+      const ds = st.getDeclarations();
+      const d = ds[0];
+      if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
+      const temp = d.getName();
+      const init = d.getInitializer();
+      if (!/^\$/.test(temp) || init === undefined || !Node.isIdentifier(init)) continue;
+      const n = init.getText();
+      if (/^\$/.test(n)) continue;
+      const fn = enclosingFunction(st);
+      if (fn === file || !Node.isBlock(st.getParent())) continue;
+      if (identifiersNamed(fn, "arguments").length > 0) continue;
+      // `n` is the function's own parameter or `let`, written nowhere but by it.
+      const own = declarationsNamed(fn, n).filter(
+        (z) => enclosingFunction(z) === fn || z.getParent() === fn,
+      );
+      const isParam = own.some((z) => Node.isParameterDeclaration(z) && z.getParent() === fn);
+      const isLet = own.some((z) => {
+        if (!Node.isVariableDeclaration(z)) return false;
+        const list = z.getParent();
+        return Node.isVariableDeclarationList(list) && list.getDeclarationKind() !== "const";
+      });
+      if (own.length !== 1 || !(isParam || isLet)) continue;
+      const refs = identifiersNamed(fn, n);
+      if (refs.some((r) => enclosingFunction(r) !== fn && r.getParent() !== fn)) continue;
+      const temps = identifiersNamed(fn, temp).filter((r) => r !== d.getNameNode());
+      if (temps.some((r) => enclosingFunction(r) !== fn)) continue;
+      // Read after the copy only before the copy is first written: until then `n` is its value.
+      const firstWrite = Math.min(
+        ...temps
+          .filter((r) => {
+            const p = r.getParent();
+            return (
+              (Node.isBinaryExpression(p) &&
+                p.getLeft() === r &&
+                p.getOperatorToken().getKind() >= ts.SyntaxKind.FirstAssignment &&
+                p.getOperatorToken().getKind() <= ts.SyntaxKind.LastAssignment) ||
+              Node.isPostfixUnaryExpression(p) ||
+              Node.isPrefixUnaryExpression(p)
+            );
+          })
+          // The write takes effect once its value is made: a read in that value reads `n`.
+          .map((r) => (r.getParent() as Node).getEnd()),
+      );
+      if (refs.some((r) => r.getStart() > firstWrite)) continue;
+      // Not written in a loop that reads `n`: a later turn would read the written value.
+      const inLoop = (x: Node) =>
+        x.getAncestors().find((a) => a === fn || Node.isIterationStatement(a));
+      if (
+        refs.some(
+          (r) => r.getStart() > init.getEnd() && inLoop(r) !== fn && inLoop(r) !== undefined,
+        )
+      )
+        continue;
+      const key = `${fn.getStart()}:${n}`;
+      if (taken.has(key)) continue;
+      taken.add(key);
+      byFn.set(fn, [
+        ...(byFn.get(fn) ?? []),
+        {
+          key: String(st.getStart()),
+          edits: [
+            removal(text, st),
+            ...temps.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: n })),
+          ],
+        },
+      ]);
+    }
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
 }
 
 /** The function (or the file) a node is in, and whether an arrow is the nearest one. */
