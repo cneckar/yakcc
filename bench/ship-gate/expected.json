@@ -22,6 +22,7 @@
     "stats-counts-reuse": "pass",
     "seed-module-licence": "pass",
     "fetch-is-emit": "pass",
+    "first-fetch-fast": "fail",
     "lookup-decides-file": "pass",
     "readme-examples": "pass",
     "improve-from-duplicates": "pass",

@@ -71,6 +71,12 @@ export {
   type StoredFunction,
 } from "./emit-ts-inline.js";
 export { readableText, readableTypeScript } from "./emit-ts-readable.js";
+export {
+  READABLE_SEED_FILE,
+  READABLE_SOURCES,
+  READABLE_VERSION,
+  readableKey,
+} from "./readable-version.js";
 export type { PackedGraph, StoredLink } from "./store.js";
 export type { RootedGraph } from "./root.js";
 export { rootedGraph } from "./root.js";
