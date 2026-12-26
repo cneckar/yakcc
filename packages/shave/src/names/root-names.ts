@@ -95,9 +95,10 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * (declared-types.ts, reexportsOf). 27 (#2348): a TypeScript module's import that its compiler drops
  * (no value reads the name; the whole declaration when none is read) is not in its record, by the
  * package's tsconfig, else its compiled file, else the compiler's default, which the record says it
- * assumed (`importElision`, import-elision.ts).
+ * assumed (`importElision`, import-elision.ts). 28 (#2348): a value the source names `get`, `set`
+ * or `of` keeps that name in its contract's `names` (source-names.ts reserves `async` alone of them).
  */
-export const NAMES_VERSION = 27;
+export const NAMES_VERSION = 28;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,

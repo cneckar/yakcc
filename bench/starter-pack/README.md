@@ -1101,6 +1101,10 @@ them byte for byte for `rfc6902`'s `escapeToken` and `bytes`' `format`. The nigh
 nightly. A root `emit` refuses, a fetch refuses with the same reason. The seed carries each pinned root's readable text
 (`readable-texts.mjs`, recorded by `build-seed.mjs` from the finished seed), so a first fetch of a
 pinned root is a read; a fetch serves it only under the key it computes (DEC-BOOTSTRAP-SEED-ASSET-001).
+The texts are made in up to four worker threads (`YAKCC_READABLE_WORKERS`) and written in the
+roots' order. Over the 200 roots at the pin, the readable passes are 1,262 s of 1,279 s made one at a
+time, and `@magikmaker/email-validator`'s 13 roots are 783 s of it. Four workers made the same 200
+rows in 547 s against 1,380 s for one (lane:c, #1667 12-26).
 
 **What the history below measured (the steward, #2348 12-25 23:40): *emit only*.** Every run from
 here to the end of this section measured the text `yakcc emit` writes, not what a fetch wrote: until
@@ -1797,6 +1801,25 @@ bytes, re-recorded (`build-seed.mjs --check-locks` on the branch); no graph or c
 With `--strict`, @nodii/retry's `applyJitter` gives back a join's value, `number | undefined`, to
 a parameter typed `number`, which the checker refuses; that text is written without the joins
 rewritten, the rest readable.
+
+**`get`, `set` and `of` are names a value keeps; a function an entry's key names is written there
+(12-26).** The steward's 04:45 ruling of 12-26 reserves a name by where it stands, not by its word:
+`sourceNamesOf` and the emitter no longer reserve `get`, `set` and `of` (`async` stays: bare as a
+`for … of` target it does not parse), `NAMES_VERSION` 28. Measured alone, that made the 200 worse:
+$ locals 7,622 → 7,618 but lines 31,487 → 31,659, since TypeScript's export getter (`{ enumerable:
+true, get: function () {…} }`) then took `get` as its function's name, and the emitter wrote every
+function an object entry's key names as `const get = function …; const $v2 = get;`. The emitter
+now writes such a function in its entry, as the source did. 19 locks move, re-recorded: toRegex by
+its contract (a local named `set`), 18 by their emitted bytes.
+
+| Bar | Main (fetched) | Names + entry | Bar |
+|---|---:|---:|---:|
+| `$` locals | 7,622 of 11,469 | 7,445 of 11,291 | 10% per file |
+| Code lines (emitted / source) | 31,487 / 38,279 | 31,307 / 38,279 | median 1.5 |
+
+No root grew. email-validator's 9 `index.cjs` roots lose 18 `$` locals and 18 lines each, its 3
+kickbox roots 3, act-patch's `patch` 2; the 3 ip-address roots, `defineCookie` and
+`getSanitizedOptions` 1 to 3 lines.
 
 ## Recall by a description (#1309)
 

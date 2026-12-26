@@ -196,7 +196,7 @@ const MIGRATION_1: readonly string[] = [
     version INTEGER NOT NULL
   )`,
 
-  "INSERT OR IGNORE INTO schema_version(version) VALUES (0)",
+  "INSERT INTO schema_version(version) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM schema_version)",
 
   // ---------------------------------------------------------------------------
   // contracts — content-addressed contract storage (v0; dropped in migration 2)
@@ -1165,6 +1165,34 @@ export interface MigrationsDb {
 }
 
 /**
+ * Ensure `schema_version` exists and holds exactly one row (#2674).
+ *
+ * The table has no key, and until #2674 the bootstrap inserted its row with `INSERT OR IGNORE`,
+ * which never ignored anything: every open appended a `version 0` row (a seed held 923), so a
+ * registry's bytes depended on how often it was opened. This keeps the row with the highest
+ * version (every `UPDATE schema_version SET version = ?` set all rows, so it is the version the
+ * registry was migrated to), drops the rest, and inserts `0` only into an empty table. On a
+ * registry with one row it changes nothing. Safe on any DB state; the only unconditional DDL.
+ */
+export function ensureSchemaVersionRow(db: MigrationsDb): void {
+  db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
+  db.exec(
+    "DELETE FROM schema_version WHERE rowid <> (SELECT rowid FROM schema_version ORDER BY version DESC, rowid LIMIT 1)",
+  );
+  db.exec(
+    "INSERT INTO schema_version(version) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM schema_version)",
+  );
+}
+
+/** The registry's schema version: its one `schema_version` row, or 0 (#2674). */
+export function readSchemaVersion(db: MigrationsDb): number {
+  const row = db
+    .prepare("SELECT version FROM schema_version ORDER BY version DESC LIMIT 1")
+    .get() as { version: number } | undefined;
+  return row?.version ?? 0;
+}
+
+/**
  * Apply all pending schema migrations up to `SCHEMA_VERSION`.
  *
  * Idempotent: calling this function on a DB that is already at `SCHEMA_VERSION`
@@ -1237,17 +1265,12 @@ export interface MigrationsDb {
  * @param db - An open SQLite database with the sqlite-vec extension loaded.
  */
 export function applyMigrations(db: MigrationsDb): void {
-  // Bootstrap: ensure schema_version table and initial row exist.
-  // These two statements are safe to run on any DB state and are the only
-  // unconditional DDL. We do NOT run the rest of MIGRATION_1 here.
-  db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
-  db.exec("INSERT OR IGNORE INTO schema_version(version) VALUES (0)");
+  // Bootstrap: ensure schema_version table and its one row exist. We do NOT run the rest of
+  // MIGRATION_1 here.
+  ensureSchemaVersionRow(db);
 
   // Read the current version. If the DB is fresh, this returns 0.
-  const row = db.prepare("SELECT version FROM schema_version LIMIT 1").get() as
-    | { version: number }
-    | undefined;
-  const currentVersion = row?.version ?? 0;
+  const currentVersion = readSchemaVersion(db);
 
   // Migration 0 → 1: install the v0 schema (contracts, implementations, v0 ancillaries).
   // Only applied on a genuinely fresh DB (version 0).
