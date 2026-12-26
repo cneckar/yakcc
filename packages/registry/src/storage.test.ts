@@ -4991,6 +4991,48 @@ describe("embedding only what has no vector (#1667 12-26)", () => {
     }
   });
 
+  it("a rebuild cut off midway is reported on every open until one completes (#1667 12-26 14:45)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-embed-once-"));
+    const written: string[] = [];
+    const write = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      const path = join(dir, "r.sqlite");
+      const { provider } = counting();
+      const open = () => openRegistry(path, { embeddings: provider });
+      const reg = await open();
+      for (const s of [makeSpecYak("cut-a", "First"), makeSpecYak("cut-b", "Second one")])
+        await reg.storeBlock(makeBlockRow(s));
+      // A rebuild that empties the vectors and is cut off before re-storing anything.
+      await reg.recreateEmbeddingsTable(provider.dimension);
+      await reg.close();
+      const reported = () => written.filter((w) => w.includes("rebuild incomplete"));
+
+      await (await open()).close();
+      expect(reported()).toEqual([
+        "yakcc: rebuild incomplete: 2 blocks have no vector; run `yakcc registry rebuild` again\n",
+      ]);
+      await (await open()).close();
+      expect(reported()).toHaveLength(2);
+
+      // The open that runs the rebuild still reports; none after the rebuild completes.
+      const reg2 = await open();
+      expect(reported()).toHaveLength(3);
+      const { rebuildRegistry } = await import("./rebuild.js");
+      await rebuildRegistry(reg2, provider);
+      await reg2.close();
+      await (await open()).close();
+      await (await open()).close();
+      expect(reported()).toHaveLength(3);
+    } finally {
+      process.stderr.write = write;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("rebuildRegistry still gives every block the new provider's vector, at the same dimension", async () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-embed-once-"));
     try {

@@ -2305,6 +2305,10 @@ class SqliteRegistry implements Registry {
     this.db
       .prepare("INSERT OR REPLACE INTO registry_meta(key, value) VALUES (?, ?)")
       .run("embedding_dimension", String(newDimension));
+    // Until every block has a vector again, each open says so (the steward, #1667 12-26 14:45).
+    this.db
+      .prepare("INSERT OR REPLACE INTO registry_meta(key, value) VALUES (?, ?)")
+      .run(REBUILD_PENDING_KEY, "1");
   }
 
   // -------------------------------------------------------------------------
@@ -3625,11 +3629,42 @@ export async function openRegistry(path: string, options?: RegistryOptions): Pro
     );
   }
 
+  reportIncompleteRebuild(db);
+
   return new SqliteRegistry(
     db,
     embeddingProvider,
     options?.autoRebuild ?? false,
     options?.commonsSubmit,
+  );
+}
+
+/** Set by `recreateEmbeddingsTable`; cleared by the first open at which every block has a vector. */
+const REBUILD_PENDING_KEY = "embeddings_rebuild_pending";
+
+/**
+ * A rebuild empties the vectors first (`storeBlock` embeds only a spec with none), so one cut off
+ * midway leaves blocks a search cannot find. Each open after it says how many, until a rebuild
+ * completes; then the marker is removed (the steward, #1667 12-26 14:45). Costs one key lookup on
+ * a registry with no rebuild pending.
+ */
+function reportIncompleteRebuild(db: Database.Database): void {
+  const pending = db
+    .prepare<[string], { value: string }>("SELECT value FROM registry_meta WHERE key = ?")
+    .get(REBUILD_PENDING_KEY);
+  if (pending === undefined) return;
+  const missing =
+    db
+      .prepare<[], { n: number }>(
+        "SELECT COUNT(*) AS n FROM blocks b WHERE NOT EXISTS (SELECT 1 FROM contract_embeddings e WHERE e.spec_hash = b.spec_hash)",
+      )
+      .get()?.n ?? 0;
+  if (missing === 0) {
+    db.prepare("DELETE FROM registry_meta WHERE key = ?").run(REBUILD_PENDING_KEY);
+    return;
+  }
+  process.stderr.write(
+    `yakcc: rebuild incomplete: ${missing} block${missing === 1 ? " has" : "s have"} no vector; run \`yakcc registry rebuild\` again\n`,
   );
 }
 
