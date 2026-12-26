@@ -146,6 +146,8 @@ export const EVENT_KINDS = {
      */
     fetchedTypesUnchecked: { type: "number" },
     fetchedEmitter: { type: "number" },
+    /** yakcc_get_module calls answered "not ready yet, fetch again" (from the transcript). */
+    fetchedNotReady: { type: "number" },
     // Spend and work (#2457), from the client's own record of the session (session-spend.ts).
     // Numbers and the model id only; dollars are the collector's, from its price table.
     /** False when the client's record held no usage: the token fields are then absent, not zero. */

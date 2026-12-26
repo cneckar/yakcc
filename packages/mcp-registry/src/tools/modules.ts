@@ -1330,6 +1330,21 @@ export interface ModuleToolDeps {
     readonly name: string;
   }): FetchWrittenNote | undefined;
   /**
+   * Start making the text a fetch of `entry` will write (prepareFetch), for the candidate a lookup
+   * decided "reuse": not waited for.
+   */
+  prepareBundle?(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): void;
+  /** A fetch answered not ready (the session's end counts it from the transcript). */
+  recordNotReady?(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): void;
+  /**
    * The text of the module file a root is defined in, from its stored files (its tables and
    * defaults with it), or null when none are stored: where fixed arguments are read (#2022).
    */
@@ -2008,8 +2023,26 @@ const writtenByKey = new Map<string, FetchWrittenNote>();
 /** What the last fetch of each root wrote, by emittedRoot's memo (fetchWritten). */
 const lastWritten = new Map<string, FetchWrittenNote>();
 
-/** The readable passes running for a key (readableWithin): a second fetch waits on the same. */
-const inFlight = new Map<string, Promise<{ text: string; unchecked?: string }>>();
+/**
+ * The readable passes running for a key (readableWithin): a second fetch waits on the same. With
+ * when they were started and the size of the text, for how long a fetch says to wait (notReadyIn).
+ */
+const inFlight = new Map<
+  string,
+  { job: Promise<{ text: string; unchecked?: string }>; started: number; lines: number }
+>();
+
+/**
+ * About how many seconds until the readable text for `key` is made: from the text's size (about 40
+ * lines a second, the passes' pace on the pinned roots, one root at a time) less how long the passes
+ * have run; 30 once they are past that estimate.
+ */
+export function notReadyIn(key: string, now = Date.now()): number {
+  const f = inFlight.get(key);
+  if (f === undefined) return 30;
+  const left = Math.max(10, f.lines / 40) - (now - f.started) / 1000;
+  return left > 5 ? Math.min(600, Math.round(left)) : 30;
+}
 
 /** `YAKCC_READABLE_BUDGET_MS`: how long a fetch waits for the readable text; 15 s unset. */
 export function readableBudgetMs(): number {
@@ -2090,25 +2123,115 @@ async function readableWithin(
   stored: unknown,
   onLate: (made: { text: string; unchecked?: string }) => void,
 ): Promise<{ text: string; unchecked?: string } | "late"> {
-  let job = inFlight.get(key);
-  if (job === undefined) {
-    job = readableOffThread(text, path, stored);
-    inFlight.set(key, job);
-    const settle = (): void => {
-      inFlight.delete(key);
-    };
-    job.then(settle, settle);
-  }
+  const job = startReadable(key, text, path, stored, onLate);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<"late">((resolve) => {
     timer = setTimeout(() => resolve("late"), readableBudgetMs());
   });
   try {
-    const got = await Promise.race([job, late]);
-    if (got === "late") job.then(onLate, () => {});
-    return got;
+    return await Promise.race([job, late]);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * The readable passes for `key`, started once (a fetch, or the lookup that decided its root, joins
+ * the same run); when they finish, `onDone` stores their text for the fetches after.
+ */
+function startReadable(
+  key: string,
+  text: string,
+  path: string,
+  stored: unknown,
+  onDone: (made: { text: string; unchecked?: string }) => void,
+): Promise<{ text: string; unchecked?: string }> {
+  const running = inFlight.get(key);
+  if (running !== undefined) return running.job;
+  const job = readableOffThread(text, path, stored);
+  inFlight.set(key, { job, started: Date.now(), lines: text.split("\n").length });
+  job.then(
+    (made) => {
+      inFlight.delete(key);
+      onDone(made);
+    },
+    () => inFlight.delete(key),
+  );
+  return job;
+}
+
+/** What a fetch says of a readable text it wrote (FetchWritten). */
+function noted(made: { text: string; unchecked?: string }): FetchWrittenNote {
+  return made.unchecked === undefined
+    ? { written: "readable" }
+    : { written: "types-unchecked", note: `types not checked: ${made.unchecked}` };
+}
+
+/**
+ * A readable text made after its fetch answered (or before any fetch, for a root the lookup
+ * decided): cached as a fetch made in time would have cached it, so the next fetch reads it.
+ */
+function storeReadable(
+  key: string,
+  made: { text: string; unchecked?: string },
+  exported: (text: string) => string,
+): void {
+  const note = noted(made);
+  if (note.written !== "readable") writtenByKey.set(key, note);
+  if (emittedCache.size >= EMITTED_CACHE_MAX)
+    emittedCache.delete(emittedCache.keys().next().value as string);
+  emittedCache.set(key, exported(made.text));
+  if (emittedDisk !== undefined) emittedDisk.dirty = true;
+  void saveEmittedRoots();
+}
+
+/**
+ * Start the readable passes for a root the lookup decided "reuse" (the steward, #1667 12-26 18:45),
+ * so the agent's fetch, a few seconds later, finds them further on or done. Nothing is waited for
+ * and nothing is said; a root already cached, seeded or running is left as it is.
+ */
+export async function prepareFetch(
+  entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
+  registryPath?: string,
+): Promise<void> {
+  if (indexFromServer && registryPath === undefined) return;
+  try {
+    const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
+    const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
+    const { emitClosure, exportedInPlace, readableKey, storedFunctions } = await import(
+      "@yakcc/duc"
+    );
+    const path = registryPath ?? projectRegistryPath();
+    await readEmittedDisk(path);
+    const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+    const memo = `${path}\0${id}\0readable`;
+    const known = keyById.get(memo);
+    if (known !== undefined && (emittedCache.has(known) || inFlight.has(known))) return;
+    const registry = await openRegistry(path);
+    try {
+      const closure = await collectClosure(registry, [await resolveGraphRoot(registry, id)]);
+      // The key emittedRoot works out for a readable fetch of this root.
+      const key = createHash("sha256")
+        .update("readable strict\0")
+        .update(entry.name)
+        .update("\0")
+        .update(JSON.stringify(closure))
+        .digest("hex");
+      keyById.set(memo, key);
+      if (emittedCache.has(key) || inFlight.has(key)) return;
+      const [lowered] = emitClosure(closure, "ts", { name: entry.name });
+      if (lowered === undefined || typeof lowered.contents !== "string") return;
+      const stored = storedFunctions(lowered.from ?? closure);
+      if ((await seededTexts(path)).has(readableKey(entry.name, lowered.contents, stored, closure)))
+        return;
+      startReadable(key, lowered.contents, lowered.path, stored, (done) =>
+        storeReadable(key, done, exportedInPlace),
+      ).catch(() => {});
+    } finally {
+      await registry.close();
+    }
+  } catch {
+    // A lookup is never slowed or failed by this.
   }
 }
 
@@ -2189,21 +2312,12 @@ export async function emittedRoot(
         const seeded = (await seededTexts(path)).get(
           readableKey(entry.name, lowered.contents, stored, closure),
         );
-        const noted = (made: { text: string; unchecked?: string }): FetchWrittenNote =>
-          made.unchecked === undefined
-            ? { written: "readable" }
-            : { written: "types-unchecked", note: `types not checked: ${made.unchecked}` };
         const made =
           seeded !== undefined
             ? { text: seeded }
-            : await readableWithin(key, lowered.contents, lowered.path, stored, (late) => {
-                // The next fetch reads it: cached as a fetch made in time would have cached it.
-                const note = noted(late);
-                if (note.written !== "readable") writtenByKey.set(key, note);
-                emittedCache.set(key, exportedInPlace(late.text));
-                if (emittedDisk !== undefined) emittedDisk.dirty = true;
-                void saveEmittedRoots();
-              });
+            : await readableWithin(key, lowered.contents, lowered.path, stored, (done) =>
+                storeReadable(key, done, exportedInPlace),
+              );
         if (made === "late") {
           written = { written: "emitter", note: "not yet made readable" };
           let emitted: string;
@@ -2214,9 +2328,7 @@ export async function emittedRoot(
             // catch block, which only the readable passes write as one): nothing is written, and
             // the answer says when to fetch again. The readable text is still being made.
             if (e instanceof Error && e.name === "LiftBackError")
-              throw new FetchNotReady(
-                `its readable text is still being made (over ${Math.round(readableBudgetMs() / 1000)} s), and the emitter's own text does not lift back to the stored graphs (${e.message}), so nothing was written; fetch it again in a minute`,
-              );
+              throw new FetchNotReady(notReadyIn(key), e.message);
             throw e;
           }
           file = { ...lowered, contents: emitted };
@@ -2267,9 +2379,12 @@ const REFUSALS = new Set(["LiftBackError", "StrictTypeScriptError"]);
  * next fetch reads their text.
  */
 export class FetchNotReady extends Error {
-  constructor(message: string) {
-    super(message);
+  /** About how many seconds until it is ready (notReadyIn). */
+  readonly seconds: number;
+  constructor(seconds: number, why: string) {
+    super(`not ready for about ${seconds} s: ${why}`);
     this.name = "FetchNotReady";
+    this.seconds = seconds;
   }
 }
 
@@ -2400,6 +2515,9 @@ export const defaultModuleDeps: ModuleToolDeps = {
   },
   bundleWritten(entry) {
     return fetchWritten(entry);
+  },
+  prepareBundle(entry) {
+    void prepareFetch(entry);
   },
   async embed(t) {
     cachedEmbedder ??= import("@yakcc/contracts").then((c) => c.createLocalEmbeddingProvider());
@@ -3175,6 +3293,9 @@ export function makeFindModulesTool(
               : undefined;
           const decidedEntry =
             decided.decision === "reuse" ? hits.find((h) => h.entry.id === decided.id) : undefined;
+          // Its text is made from now, so the agent's fetch finds it ready or nearer (the steward,
+          // #1667 12-26 18:45).
+          if (decidedEntry !== undefined) deps.prepareBundle?.(decidedEntry.entry);
           const suspect = decided.decision === "none" ? suspectChecks(runs) : [];
           const shownHits = ordered.slice(0, Math.max(shown, passingCount));
           // The lines a fetch writes, for the card's size (#2634 item 13: a card said ~8 lines from
@@ -3357,15 +3478,25 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         // A JavaScript file gets the bundle without type annotations, so it runs as written.
         const lang = typeof a.into === "string" && /\.[cm]?jsx?$/.test(a.into) ? "js" : "ts";
         let refused: string | undefined;
-        let notReady: string | undefined;
+        let notReady: FetchNotReady | undefined;
         const bundle = entry
           ? await deps.loadBundle?.(entry, http, lang).catch((e: unknown) => {
               if (e instanceof Error && e.name === "FetchRefused") refused = e.message;
-              if (e instanceof Error && e.name === "FetchNotReady") notReady = e.message;
+              if (e instanceof FetchNotReady) notReady = e;
               return null;
             })
           : null;
-        if (notReady !== undefined) return error("not_ready", `${a.id}: ${notReady}.`);
+        // Not a refusal (the steward, #1667 12-26 18:45): the module exists and is right for the
+        // call, and is being prepared. An agent that reads an error writes its own.
+        if (notReady !== undefined) {
+          if (entry !== undefined) deps.recordNotReady?.(entry);
+          return text({
+            id: a.id,
+            ready: false,
+            retryAfterSeconds: notReady.seconds,
+            note: `${a.id} is the module for this call and is being prepared for your file: fetch it again in about ${notReady.seconds} s, with the same arguments. Nothing was written yet. (Its text is made readable before it is written; the emitter's own form does not lift back to the stored graphs, so it is not written in its place.)`,
+          });
+        }
         if (refused !== undefined)
           return error(
             "refused",

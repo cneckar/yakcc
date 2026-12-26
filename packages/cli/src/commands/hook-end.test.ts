@@ -42,7 +42,40 @@ describe("the SessionEnd hook (#2029)", () => {
       noneLines: 2,
       turns: 3,
       fetched: 0,
+      fetchedNotReady: 0,
     });
+  });
+
+  it("counts the fetches answered not ready, from each yakcc_get_module call's answer (#1667 12-26 18:45)", () => {
+    const call = (id: string) =>
+      assistant([
+        { type: "tool_use", id, name: "mcp__yakcc__yakcc_get_module", input: { id: "m/x#f" } },
+      ]);
+    const answer = (id: string, body: unknown) =>
+      JSON.stringify({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: id,
+              content: [{ type: "text", text: JSON.stringify(body) }],
+            },
+          ],
+        },
+      });
+    const t = [
+      call("c1"),
+      answer("c1", { id: "m/x#f", ready: false, retryAfterSeconds: 40, note: "being prepared" }),
+      call("c2"),
+      answer("c2", { id: "m/x#f", wrote: "src/x.ts", written: "readable" }),
+      // Another tool's answer that says ready: false is not a fetch's.
+      assistant([
+        { type: "tool_use", id: "c3", name: "mcp__yakcc__yakcc_find_modules", input: {} },
+      ]),
+      answer("c3", { ready: false }),
+    ].join("\n");
+    expect(sessionCounts(t)).toMatchObject({ fetched: 2, fetchedNotReady: 1, turns: 3 });
   });
 
   it("records session.end with those counts, and none of the session's words", async () => {

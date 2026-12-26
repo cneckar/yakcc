@@ -2372,28 +2372,57 @@ describe("a fetch says which text it wrote (the fetch's ladder, #1667 12-26 17:4
     }
   });
 
-  it("not ready: nothing written, and the answer says to fetch again", async () => {
+  it("not ready is not an error: nothing written, the module named as right, and when to fetch again", async () => {
     const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
     try {
+      const notReady: string[] = [];
       const tool = makeGetModuleTool(
         deps({
           loadBundle: async () => {
-            throw new FetchNotReady(
-              "its readable text is still being made; fetch it again in a minute",
-            );
+            throw new FetchNotReady(40, "maxSatisfying lifts to graph 085e, not 1d64");
           },
+          recordNotReady: (e) => notReady.push(e.name),
           projectRoot: () => root,
         }),
       );
       const r = await json(tool.handler({ id: "csv/parse", into: "s.ts" }, http));
-      expect(r.error).toBe("not_ready");
-      expect(r.message).toMatch(
-        /^csv\/parse: its readable text is still being made; fetch it again/,
+      expect(r.error).toBeUndefined();
+      expect(r).toMatchObject({ id: "csv/parse", ready: false, retryAfterSeconds: 40 });
+      expect(r.note).toMatch(
+        /is the module for this call and is being prepared.*fetch it again in about 40 s/,
       );
       expect(existsSync(join(root, "s.ts"))).toBe(false);
+      expect(notReady).toEqual(["parse"]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it("a lookup that decides reuse starts preparing that module's fetch, and only that one", async () => {
+    const prepared: string[] = [];
+    const tool = makeFindModulesTool(
+      deps({
+        prepareBundle: (e) => prepared.push(e.name),
+        loadRunnable: async (e) =>
+          e.name === "parse"
+            ? loadFunction("function parse(s) { return s.split(','); }", "parse")
+            : null,
+      }),
+    );
+    const r = await json(
+      tool.handler(
+        {
+          need: "parse a CSV line into fields",
+          examples: [
+            { args: ["a,b"], returns: ["a", "b"] },
+            { args: ["x"], returns: ["x"] },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("reuse");
+    expect(prepared).toEqual(["parse"]);
   });
 
   it("YAKCC_READABLE_BUDGET_MS sets the budget; 15 s unset or unreadable", () => {
