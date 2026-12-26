@@ -63,6 +63,7 @@ describe("experiment arms (#2034)", () => {
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
+      asciiAsk: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -80,6 +81,7 @@ describe("experiment arms (#2034)", () => {
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
+      asciiAsk: false,
     });
     // The default since 12-24 (steward 10:40, #2346): the arm now sets what the default does.
     expect(projectArm(d, {}).settings.noMarker).toBe(true);
@@ -97,6 +99,7 @@ describe("experiment arms (#2034)", () => {
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
+      asciiAsk: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
@@ -106,6 +109,15 @@ describe("experiment arms (#2034)", () => {
     expect(p.arm).toBe("default");
     expect(p.unknown).toBe("evidence");
     expect(p.settings).toEqual(projectArm(dir(), {}).settings);
+  });
+
+  it("ascii-ask sets only asciiAsk, and is not offered (#2634 item 9)", () => {
+    const d = dir();
+    expect(projectArm(d, { YAKCC_ARM: "ascii-ask" }).settings).toEqual({
+      ...ARM_SETTINGS,
+      asciiAsk: true,
+    });
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("ascii-ask");
   });
 
   it("no-route sets only noRoute, and is not offered (#2347)", () => {
@@ -119,6 +131,7 @@ describe("experiment arms (#2034)", () => {
       ownCardsFree: true,
       anyLookupLooks: false,
       packFirst: true,
+      asciiAsk: false,
     });
     expect(projectArm(d, {}).settings.noRoute).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-route");
@@ -140,6 +153,7 @@ describe("experiment arms (#2034)", () => {
       ownCardsFree: true,
       anyLookupLooks: true,
       packFirst: true,
+      asciiAsk: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("gentle-gate");
   });
