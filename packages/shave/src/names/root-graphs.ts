@@ -701,7 +701,10 @@ function splitStatements(
         assigned,
       )
     : new Set<string>();
-  const globalsBound = intrinsicsBoundIn(sf, new Set(["Map", "Set", "Object", "undefined"]));
+  const globalsBound = intrinsicsBoundIn(
+    sf,
+    new Set(["Map", "Set", "Object", "Array", "undefined"]),
+  );
   const effectNames: Names = Object.assign(new Set([...moduleNames, ...(pure?.reads ?? [])]), {
     calls: pure?.calls ?? new Set<string>(),
     news: pure?.news ?? new Set<string>(),

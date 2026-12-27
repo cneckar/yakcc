@@ -121,3 +121,31 @@ email-validator's chunk, statements recorded as effects: 6 without the rule (the
 it. On the starter pack (main 92d7adee): `toAsciiDomain` fetches 810 bytes (17,521 before),
 `canonicalEmailKey` 7,821 (18,541); 25 locks move; `$` locals 5,735 to 5,739, unread bindings 83 to
 71, lines 28,992 to 28,949 (bench/starter-pack/README.md).
+
+## Addition, 12-27: `Array.from`, `charAt`, bit operators
+
+From the same queue (the unread bindings, largest first), for fnv1a-64's table:
+
+```js
+const hexDigits = "0123456789abcdef";
+const hexPairs = Array.from({ length: 256 }, (_, i) => hexDigits.charAt(i >> 4) + hexDigits.charAt(i & 15));
+```
+
+The evaluation now also takes:
+- `Array.from(x)` and `Array.from(x, f)`, `Array` the built-in (now among the globals the file must
+  not bind or assign, with `Map`, `Set` and `Object`), where `x` is an array made here, or a plain
+  object made here whose own `length` is an integer from 0 to 65,536, and `f` a static callback. A
+  plain object made here has no accessor, and neither it nor `Object.prototype` has
+  `Symbol.iterator`, so only `length` and indices are read;
+- `charAt` among the string reads, with a string or number argument;
+- `&`, `|`, `^`, `<<`, `>>` and `>>>` on two numbers (ToInt32 and ToUint32 of a number run nothing).
+
+Counterexamples, each still an effect (`static-data-from.test.ts`): `Array.from({ length: 1e9 }, …)`
+(past the bound), a callback that calls the program's function, `Array.from` of an object with a
+getter of the program's, `o | 0` of an object with `valueOf`, and `Array.from` where the file
+assigns `Array`. `literal-operators.test.ts` now turns off both `literal-arithmetic` and
+`static-data` to make `0x9e3779b1 | 0` an effect, as it does for `conditional`.
+
+Stated before the measure: fnv1a-64's three unread `hexPairs` bindings go, no other bar worse.
+
+MEASURED
