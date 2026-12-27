@@ -145,6 +145,31 @@ describe("DUC implementations over the wire (#1291)", () => {
     ).toBeUndefined();
   });
 
+  it("a declarations record is checked, stored, served and mirrored with its contract (DEC-CONTRACT-DECLARATIONS-001)", async () => {
+    const declarations = {
+      signature: ["(millis: Millis) => number"],
+      declarations: "type Millis = number;",
+      source: "index.d.ts",
+    };
+    // One that does not give the contract's signature refuses the implementation, by its reason.
+    const wrong = await receiveDucSubmission(source, [
+      { ...inc, declarations: { ...declarations, signature: ["(millis: string) => number"] } },
+    ]);
+    expect(wrong.accepted).toBe(false);
+    expect(JSON.stringify(wrong)).toContain(
+      "declarations record: the declared types are not the contract's",
+    );
+    expect(await source.getDucDeclarations(specHash(INC))).toBeNull();
+    // One that does is stored beside the contract, served with it, and a mirror stores it too.
+    expect((await receiveDucSubmission(source, [{ ...inc, declarations }, twice])).accepted).toBe(
+      true,
+    );
+    expect(await source.getDucDeclarations(specHash(INC))).toEqual(declarations);
+    await mirrorDuc(createDucClient(served.url), target);
+    expect(await target.getDucDeclarations(specHash(INC))).toEqual(declarations);
+    expect(await target.getDucDeclarations(specHash(TWICE))).toBeNull();
+  });
+
   it("a definition's module claim is kept, served and mirrored, and the mirror closes it the same way (#2306)", async () => {
     // The steward's ruling 3 (#1667, 17:45 UTC 12-23): the claim travels with the graph, so a
     // receiver that pulls it recomputes check 5 on the same record.

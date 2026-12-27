@@ -27,7 +27,12 @@
 
 // Internal import: used by BlockTripletRow, Registry, and related interface
 // definitions throughout this file.
-import type { BlockMerkleRoot, CanonicalAstHash, SpecHash } from "@yakcc/contracts";
+import type {
+  BlockMerkleRoot,
+  CanonicalAstHash,
+  DeclarationsRecord,
+  SpecHash,
+} from "@yakcc/contracts";
 
 // Re-export core content-address types so consumers can import from a single
 // package. BlockMerkleRoot, CanonicalAstHash, and SpecHash appear in the public
@@ -1612,6 +1617,21 @@ export interface Registry {
 
   /** The module record with this root, or null. */
   getDucModule(moduleRoot: string): Promise<DucModuleRow | null>;
+
+  /**
+   * Store a root's declared types beside its contract (DEC-CONTRACT-DECLARATIONS-001): checked
+   * against the stored contract first. Returns the reason it was refused (no contract, or the
+   * check's first failing reason), or undefined once stored. A record already stored is kept.
+   */
+  storeDucDeclarations(specHash: string, record: DeclarationsRecord): Promise<string | undefined>;
+
+  /** The declarations record stored for this contract, or null. */
+  getDucDeclarations(specHash: string): Promise<DeclarationsRecord | null>;
+
+  /** Every stored declarations record, by spec hash. */
+  listDucDeclarations(): Promise<
+    readonly { readonly specHash: string; readonly record: DeclarationsRecord }[]
+  >;
 
   /** Every stored module record, by root. */
   listDucModules(): Promise<readonly DucModuleRow[]>;

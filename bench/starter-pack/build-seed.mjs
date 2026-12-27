@@ -363,6 +363,7 @@ store.exec(`
   DELETE FROM duc_graphs WHERE graph_identity NOT IN (SELECT graph_identity FROM duc_implementations);
   DELETE FROM duc_contracts WHERE spec_hash NOT IN (SELECT spec_hash FROM duc_implementations)
     AND spec_hash NOT IN (SELECT target_spec FROM duc_links);
+  DELETE FROM duc_declarations WHERE spec_hash NOT IN (SELECT spec_hash FROM duc_implementations);
   INSERT OR IGNORE INTO keep_block SELECT block_merkle_root FROM duc_implementations
     WHERE block_merkle_root IS NOT NULL;
   DELETE FROM block_artifacts WHERE block_merkle_root NOT IN (SELECT b FROM keep_block);

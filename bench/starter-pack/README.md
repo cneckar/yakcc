@@ -2071,8 +2071,8 @@ The 14 left:
 | Readable (`readable.json`) | After #2742 | This change |
 |---|---:|---:|
 | `$` lets holding only `true`/`false` | 44 | 14 |
-| `$` locals | 5,669 | 5,415 |
-| Lines | 28,514 | 28,029 |
+| `$` locals | 5,669 | 5,355 |
+| Lines | 28,514 | 27,918 |
 
 12 locks move by emitted bytes, re-recorded: email-validator (9 roots), fnv1a, parse-ms and diff's
 `applyPatches`. fetch-is-emit 200 of 200 the same, 0 and 0. No other bar moves.

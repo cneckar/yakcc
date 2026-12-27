@@ -7,10 +7,12 @@
 
 import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
+import { declarationsHash } from "@yakcc/contracts";
 import type { DucImplementationRow, Registry, RootNameRow } from "@yakcc/registry";
 import {
   type RootName,
   declaredDocs,
+  declaredRecords,
   declaredSignatures,
   iifeModule,
   moduleImplementations,
@@ -224,6 +226,26 @@ export async function storePackageCatalog(
       rootContracts.set(n.id, part.specHash);
     }
   }
+  // Each root's declarations record (DEC-CONTRACT-DECLARATIONS-001): stored beside its contract
+  // once the receive check admits it, and named in the catalog entry by its hash, or the reason it
+  // was refused, so an emit that needs it knows to refuse without it.
+  const declarationsOf = new Map<
+    string,
+    { declarations: string } | { declarationsRefused: string }
+  >();
+  for (const [id, r] of declaredRecords(root, names)) {
+    const contract = rootContracts.get(id);
+    if (contract === undefined) continue;
+    const refused =
+      "refused" in r ? r.refused : await registry.storeDucDeclarations(contract, r.record);
+    const kept = refused === undefined ? await registry.getDucDeclarations(contract) : null;
+    declarationsOf.set(
+      id,
+      kept !== null
+        ? { declarations: declarationsHash(kept) }
+        : { declarationsRefused: refused ?? "not stored" },
+    );
+  }
   const rows: RootNameRow[] = [];
   for (const n of names) {
     // A value whose module is not stored has no graph: a fragment's covers its declaration only.
@@ -245,12 +267,13 @@ export async function storePackageCatalog(
       version: n.version,
       // The name record, with the root's own contract (#2437) where it has a graph, and what its
       // declaration says of it (#1309).
-      record: JSON.stringify(
-        contractRecord(
+      record: JSON.stringify({
+        ...contractRecord(
           withDeclaration(n, declared.get(n.id), docs.get(n.id)),
           rootContracts.get(n.id) ?? block?.specHash,
         ),
-      ),
+        ...declarationsOf.get(n.id),
+      }),
       rendered: renderName(withDeclaration(n, declared.get(n.id), docs.get(n.id))),
       source: sourceOf(n),
     });
