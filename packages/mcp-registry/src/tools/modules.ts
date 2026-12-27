@@ -1965,8 +1965,11 @@ function readEmittedDisk(registryPath: string): Promise<void> {
         catalog?: unknown;
         keys?: unknown;
         written?: unknown;
+        tooLarge?: unknown;
       };
       if (j.format !== EMITTED_DISK_FORMAT || j.emitter !== emitterTag()) return;
+      if (Array.isArray(j.tooLarge))
+        for (const k of j.tooLarge) if (typeof k === "string") tooLarge.add(k);
       if (typeof j.written === "object" && j.written !== null)
         for (const [k, v] of Object.entries(j.written as Record<string, unknown>)) {
           const w = v as { written?: unknown; note?: unknown };
@@ -2012,6 +2015,7 @@ export async function saveEmittedRoots(): Promise<boolean> {
         roots: Object.fromEntries(emittedCache),
         // Which cached texts are not the strict readable text, and why (FetchWritten).
         written: Object.fromEntries([...writtenByKey].filter(([k]) => emittedCache.has(k))),
+        tooLarge: [...tooLarge],
         catalog: disk.catalog,
         keys,
       }),
@@ -2040,6 +2044,18 @@ export type FetchWritten = "readable" | "types-unchecked" | "emitter";
 export interface FetchWrittenNote {
   readonly written: FetchWritten;
   readonly note?: string;
+}
+
+/**
+ * Keys whose readable passes ran past the worker's heap cap (readableHeapMb): not tried again, in
+ * this server or the next (the steward, #1667 12-27 03:45), the fetch writing the emitter's text.
+ */
+const tooLarge = new Set<string>();
+
+/** `YAKCC_READABLE_HEAP_MB`: the readable passes' worker's heap cap; 1,024 unset. */
+export function readableHeapMb(): number {
+  const v = Number(process.env.YAKCC_READABLE_HEAP_MB);
+  return Number.isFinite(v) && v > 0 ? v : 1024;
 }
 
 /** The non-readable texts' notes, by key (emittedCache's), kept with them on disk. */
@@ -2144,7 +2160,11 @@ function readableOnWorker(
       d.readableFetchText(text, path, stored as Parameters<typeof d.readableFetchText>[2]),
     );
   return new Promise((resolve, reject) => {
-    const worker = new Worker(url);
+    // The worker's heap is capped (the steward, #1667 12-27 03:45): uncapped, V8 grew it to 1.2 GB
+    // of garbage on a 4,207-line text instead of collecting (lane:native, 03:34).
+    const worker = new Worker(url, {
+      resourceLimits: { maxOldGenerationSizeMb: readableHeapMb() },
+    });
     // A server that is closing does not wait for a text nobody asked for yet.
     worker.unref();
     worker.once("message", (m: { made?: { text: string; unchecked?: string }; error?: Error }) => {
@@ -2156,7 +2176,14 @@ function readableOnWorker(
         reject(e);
       }
     });
-    worker.once("error", reject);
+    worker.once("error", (e: Error & { code?: string }) => {
+      if (e.code !== "ERR_WORKER_OUT_OF_MEMORY") return reject(e);
+      const big = new Error(
+        `the readable passes ran past the worker's ${readableHeapMb()} MB heap`,
+      );
+      big.name = "ReadableTooLarge";
+      reject(big);
+    });
     worker.postMessage({ text, path, stored });
   });
 }
@@ -2201,9 +2228,14 @@ function startReadable(
       notReadyTold.delete(key);
       onDone(made);
     },
-    () => {
+    (e: unknown) => {
       inFlight.delete(key);
       notReadyTold.delete(key);
+      if (e instanceof Error && e.name === "ReadableTooLarge") {
+        tooLarge.add(key);
+        if (emittedDisk !== undefined) emittedDisk.dirty = true;
+        void saveEmittedRoots();
+      }
     },
   );
   return job;
@@ -2267,7 +2299,7 @@ export async function prepareFetch(
         .update(JSON.stringify(closure))
         .digest("hex");
       keyById.set(memo, key);
-      if (emittedCache.has(key) || inFlight.has(key)) return;
+      if (emittedCache.has(key) || inFlight.has(key) || tooLarge.has(key)) return;
       const [lowered] = emitClosure(closure, "ts", { name: entry.name });
       if (lowered === undefined || typeof lowered.contents !== "string") return;
       const stored = storedFunctions(lowered.from ?? closure);
@@ -2308,6 +2340,16 @@ export async function emittedRoot(
     const { emitClosure, emitterFetchText, exportedInPlace, readableKey, storedFunctions } =
       await import("@yakcc/duc");
     const path = registryPath ?? projectRegistryPath();
+    const emitterFallback = (
+      text: string,
+      stored: Parameters<typeof emitterFetchText>[1],
+    ): { text: string } | { error: unknown } => {
+      try {
+        return { text: emitterFetchText(text, stored) };
+      } catch (e) {
+        return { error: e };
+      }
+    };
     lastRegistryPath = path;
     await readEmittedDisk(path);
     // A root whose key this server already worked out: its code without opening the registry or
@@ -2364,8 +2406,9 @@ export async function emittedRoot(
           readableKey(entry.name, lowered.contents, stored, closure),
         );
         let fallback: { text: string } | { error: unknown } | undefined;
-        let made: { text: string; unchecked?: string } | "late";
+        let made: { text: string; unchecked?: string } | "late" | "too large";
         if (seeded !== undefined) made = { text: seeded };
+        else if (tooLarge.has(key)) made = "too large";
         else {
           const contents = lowered.contents;
           const job = startReadable(key, contents, lowered.path, stored, (done) =>
@@ -2382,18 +2425,21 @@ export async function emittedRoot(
             ),
             new Promise<false>((r) => setImmediate(() => r(false))),
           ]);
-          if (!finished) {
-            try {
-              fallback = { text: emitterFetchText(contents, stored) };
-            } catch (e) {
-              fallback = { error: e };
-            }
-          }
-          made = await readableBy(job, started + readableBudgetMs());
+          if (!finished) fallback = emitterFallback(contents, stored);
+          made = await readableBy(job, started + readableBudgetMs()).catch((e: unknown) => {
+            if (e instanceof Error && e.name === "ReadableTooLarge") return "too large" as const;
+            throw e;
+          });
         }
-        if (made === "late") {
-          written = { written: "emitter", note: "not yet made readable" };
-          const f = fallback ?? { text: emitterFetchText(lowered.contents, stored) };
+        if (made === "late" || made === "too large") {
+          written = {
+            written: "emitter",
+            note:
+              made === "late"
+                ? "not yet made readable"
+                : `too large to make readable here (its passes ran past the ${readableHeapMb()} MB heap their worker has)`,
+          };
+          const f = fallback ?? emitterFallback(lowered.contents, stored);
           if ("error" in f) {
             const e = f.error;
             // The emitter's text does not lift back to the stored graphs either (a return from a
