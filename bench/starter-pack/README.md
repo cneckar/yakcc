@@ -2063,6 +2063,41 @@ The 31 left are of two kinds:
 60 locks move by emitted bytes, re-recorded; fetch-is-emit 200 of 200 the same, 0 and 0. No other
 bar moves.
 
+**A result carried with a flag, written as the returns it was lifted from (12-27, the steward's
+07:45 read, third item).** The lifter writes a `return X;` that is not a function's last statement
+as a value `V = done ? V : X` and a flag that is `true` after it, joins the flag after a branch as
+`c ? true : done`, and puts the rest under `if (!done)`. `returnStates` writes each such point as
+the `return` it stands for, then folds the state away: a `$` binding that only ever holds one
+literal is that literal, a conditional on a literal is its arm, and a statement after a return goes.
+It is kept, function by function, only where the function lifts to the graph it did with the
+negations undone. Where the lifter wrote a function's first returns as one result per arm, the arms
+are written as returns first, so that a run of checks in the last arm is a return state of its own.
+**Bar, stated before the measure (#1667, 12-27 10:42): of the 44 `$` lets that hold only `true` or
+`false`, at least 30 go; neither parse-ms nor fnv1a keeps one; fetch-is-emit 200 of 200, 0 and 0.
+Met: 30 go (44 to 14)**, on a fresh shave of the 58 packages with main at c2d113ab:
+- parse-ms reads `if (isFiniteResult) { return parseNumber(milliseconds); }` and fnv1a
+  `if (utf8Buffer) { return fnv1aEncodeInto(value, size, utf8Buffer); }`, with no `$` binding left.
+- email-validator's `checkTypedEmail` reads as its source: four `if (…) { return …; }`, then
+  `return null;`. Its three runs of checks were 27 of the 44 (fetch-96 to 104).
+
+The 14 left:
+- **8 are returns the pass does not take**: a `return` alone in its arm, which the lifter writes as
+  selects with no `if` (`F = c ? true : G;`, and `T = c ? X : undefined;` where it returns a value),
+  while the pass takes a return point only as an `if`. They are pure-xxhash's
+  `if (seed >= 0n && seed <= 0xffffffffffffffffn) return;` (2 roots), is-ip's `readSeparator`
+  (4 roots) and diff's `if (!fuzzFactor) return false;`, twice in `applyPatches`.
+- **6 are the iteration protocol's `done`** (`notDone ? false : true`), where a `for … of` is
+  written as the protocol, with no return: pretty-ms, magic-bytes (3 roots), graph-sequencer and diff.
+
+| Readable (`readable.json`) | After #2742 | This change |
+|---|---:|---:|
+| `$` lets holding only `true`/`false` | 44 | 14 |
+| `$` locals | 5,669 | 5,355 |
+| Lines | 28,514 | 27,918 |
+
+12 locks move by emitted bytes, re-recorded: email-validator (9 roots), fnv1a, parse-ms and diff's
+`applyPatches`. fetch-is-emit 200 of 200 the same, 0 and 0. No other bar moves.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
