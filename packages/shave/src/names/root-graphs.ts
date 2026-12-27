@@ -178,7 +178,6 @@ export const PURITY_RULES = [
   "static-data",
   "typed-arrays",
   "intrinsic-paths",
-  "export-default",
   "new-regexp",
   "fresh-iife",
 ] as const;
@@ -1036,29 +1035,6 @@ function effectOf(
           v.getProperties().every((p) => Node.isPropertyAssignment(p)));
     }
     return { runs: [], writes: [...writes].sort() };
-  }
-  // `export default <expression>` (DEC-SHAVE-EXPORT-DEFAULT-001): it binds `default` to the value,
-  // as `const` does, so it has no effect where a declaration's initializer would have none and every
-  // module name it reads is bound by a statement before it.
-  if (ruleOn("export-default") && Node.isExportAssignment(st) && !st.isExportEquals()) {
-    const e = st.getExpression();
-    const bound = moduleNames.bound;
-    const readsBound = Node.isIdentifier(e)
-      ? !moduleNames.has(e.getText()) || bound?.has(e.getText()) === true
-      : readsOnlyBound(e, moduleNames);
-    if (
-      readsBound &&
-      (pureExpression(e, moduleNames) ||
-        (ruleOn("static-data") &&
-          moduleNames.staticData !== undefined &&
-          moduleNames.globalsBound !== undefined &&
-          staticValue(e, {
-            moduleNames,
-            data: moduleNames.staticData,
-            globalsBound: moduleNames.globalsBound,
-          }) !== UNKNOWN))
-    )
-      return none;
   }
   return undefined;
 }
