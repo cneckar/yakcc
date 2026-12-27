@@ -7,7 +7,7 @@ import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
 import { runnable } from "./__fixtures__/runnable.js";
 import { undoNegatedBranches } from "./branch-negation.js";
 import { graphIdentity } from "./canonical.js";
-import { inlineSingleUse } from "./emit-ts-inline.js";
+import { inlineSingleUse, liftBack } from "./emit-ts-inline.js";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 
@@ -796,5 +796,25 @@ describe("a binding of the file given its value once, written `const` (#2348, it
     expect(flat(out.replace(/^export \{[^}]*\};?$/gm, ""))).toBe(
       flat(text.replace(/^export \{[^}]*\};?$/gm, "")),
     );
+  });
+});
+
+describe("a value moved past a binding only the file's start assigns (#2348)", () => {
+  it("is checked as liftBack reads the binding, a constant", () => {
+    // uuid's `byteToHex[arr[offset + k]]`: the emitter writes the module's table as `let t; t = [];`.
+    const text =
+      "let table;\ntable = [];\nexport function f(arr, i, p) {\n  const $v1 = arr[i];\n  const $v2 = p + table[$v1];\n  return $v2.toLowerCase();\n}\n";
+    const out = inlineSingleUse(text);
+    expect(out).toContain("table[arr[i]]");
+    // liftBack, which decides what is written, takes it for the stored function: the function
+    // lifted with `table` read as a constant.
+    const stored = {
+      name: "f",
+      graph: liftAtom(
+        "function f(arr, i, p) {\n  const $v1 = arr[i];\n  const $v2 = p + table[$v1];\n  return $v2.toLowerCase();\n}\n",
+      ),
+    };
+    expect(() => liftBack(text, [stored])).not.toThrow();
+    expect(() => liftBack(out, [stored])).not.toThrow();
   });
 });
