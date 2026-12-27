@@ -236,11 +236,18 @@ export async function storePackageCatalog(
   >();
   // A function root's contract surface: a declaration that names only TypeScript's own types is
   // recorded where it states something else, its parameters' names included (#1667 12-27 20:45).
+  // Read from each root's own contract: a function's row, or the stored contract of a root a
+  // module statement holds (an exported function expression, b2a's `btoau`).
+  const specBytes = new Map<string, Uint8Array>();
+  for (const [id, contract] of rootContracts) {
+    const bytes = rootRows.get(id)?.specCanonicalBytes ?? (await registry.getDucContract(contract));
+    if (bytes !== null && bytes !== undefined) specBytes.set(id, bytes);
+  }
   const surfaceOf = (id: string): ContractSurface | undefined => {
-    const row = rootRows.get(id);
-    if (row === undefined) return undefined;
+    const bytes = specBytes.get(id);
+    if (bytes === undefined) return undefined;
     try {
-      const spec = JSON.parse(new TextDecoder().decode(row.specCanonicalBytes)) as {
+      const spec = JSON.parse(new TextDecoder().decode(bytes)) as {
         inputs?: { name?: string; type?: string; optional?: boolean; rest?: boolean }[];
         outputs?: { type?: string }[];
       };
