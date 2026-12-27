@@ -43,7 +43,7 @@ A unit discharges a statement when the statement has no effect with every rule o
 | Unit | Packages (of 20) | Statements | In | Decision |
 |---|---:|---:|---|---|
 | `interop-default` | 3 | 69 | sass-loader, less-loader, eslint-plugin-flowtype | stays |
-| `interop-wildcard` | 0 | 0 | none | **removed** |
+| `interop-wildcard` | 0 | 0 | none | **removed**; back on 12-27, decided by soundness ([DEC-SHAVE-INTEROP-WILDCARD-001](../../docs/decisions/DEC-SHAVE-INTEROP-WILDCARD-001.md)) |
 | `table-loop` | 0 | 0 | none | **removed** |
 | `new-set` | 3 | 5 | webpack-dev-server, antd, eslint-plugin-flowtype | stays |
 | `object-keys` | 2 | 2 | antd, eslint-plugin-flowtype | stays |
