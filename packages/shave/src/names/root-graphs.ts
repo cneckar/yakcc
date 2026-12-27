@@ -77,7 +77,7 @@
  *   module's data property;
  *   (3) `var o = exports.o = <pure>`: a write to the exports.
  *   The census removed the rules that fired in fewer than 2 of its 20 packages: the wildcard
- *   helper, a loop filling the module's own tables, string `concat` and `+`, `[].concat`, a
+ *   helper (back, decided by soundness, where its `_typeof` is Babel's: DEC-SHAVE-INTEROP-WILDCARD-001), a loop filling the module's own tables, string `concat` and `+`, `[].concat`, a
  *   RegExp's `.source`, `new RegExp`, reads of ECMAScript globals, and rule E (a function on
  *   literals run once at shave, a table-filling IIFE). Those stay effects.
  *   A module is clean (its exports can have no accessor) only when its exports are what it
@@ -156,7 +156,9 @@ export interface RootImplementation {
  * `[].concat`, a RegExp's `.source`, `new RegExp`, ECMAScript global reads, and rule E's call on
  * literals and table-filling IIFE) were removed (#2128). `intrinsic-read` is decided by soundness, not
  * by that census (DEC-SHAVE-INTRINSIC-READ-001), and so are `literal-arithmetic` and `conditional`
- * (DEC-SHAVE-LITERAL-OPERATORS-001), and `typescript-helpers` (DEC-SHAVE-TYPESCRIPT-HELPERS-001).
+ * (DEC-SHAVE-LITERAL-OPERATORS-001), `typescript-helpers` (DEC-SHAVE-TYPESCRIPT-HELPERS-001), and
+ * `interop-wildcard`, the wildcard helper back by soundness where its `_typeof` is Babel's
+ * (DEC-SHAVE-INTEROP-WILDCARD-001).
  */
 export const PURITY_RULES = [
   "interop-default",
@@ -167,6 +169,7 @@ export const PURITY_RULES = [
   "literal-arithmetic",
   "conditional",
   "typescript-helpers",
+  "interop-wildcard",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -578,20 +581,49 @@ function splitStatements(
   // concatenation of such): a built-in given one runs no code of the program's (#2128).
   const strings = new Map<string, string>();
   const assigned = new Map<string, number>();
-  for (const id of sf.getDescendantsOfKind(SyntaxKind.Identifier)) {
+  const assignedHere = (id: Node): boolean => {
     const parent = id.getParent();
-    if (
+    return (
       (Node.isBinaryExpression(parent) &&
         parent.getLeft() === id &&
         parent.getOperatorToken().getKind() >= SyntaxKind.FirstAssignment &&
         parent.getOperatorToken().getKind() <= SyntaxKind.LastAssignment) ||
       ((Node.isPrefixUnaryExpression(parent) || Node.isPostfixUnaryExpression(parent)) &&
         [SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken].includes(parent.getOperatorToken()))
-    )
-      assigned.set(id.getText(), (assigned.get(id.getText()) ?? 0) + 1);
-  }
+    );
+  };
+  for (const id of sf.getDescendantsOfKind(SyntaxKind.Identifier))
+    if (assignedHere(id)) assigned.set(id.getText(), (assigned.get(id.getText()) ?? 0) + 1);
   // A literal read as data: only a name never assigned again holds the literal it was bound to.
   const stableLiterals = new Set([...literalObjects].filter((n) => !assigned.has(n)));
+  // Babel's `_interopRequireWildcard` (DEC-SHAVE-INTEROP-WILDCARD-001): an interop reader as
+  // `_interopRequireDefault` is, where it and each helper it calls (`_typeof`) are the known helper,
+  // by graph or source, the one statement declaring its name, and assigned by nothing but its own
+  // body (each rewrites its binding to the same function on its first call).
+  if (ruleOn("interop-wildcard")) {
+    const helperOf = (l: (typeof lifted)[number]) =>
+      l.fn && Node.isFunctionDeclaration(l.part.node)
+        ? (knownHelper(l.row.graphIdentity) ?? knownHelperSource(l.part.node.getText()))
+        : undefined;
+    const soleHelper = (name: string) => {
+      const declaring = lifted.filter((x) => x.declares.includes(name));
+      const only = declaring.length === 1 ? declaring[0] : undefined;
+      const helper = only !== undefined ? helperOf(only) : undefined;
+      if (only === undefined || helper?.name !== name) return undefined;
+      // Assigned in the module only where its own declaration assigns it.
+      const own = only.part.node
+        .getDescendantsOfKind(SyntaxKind.Identifier)
+        .filter((id) => id.getText() === name && assignedHere(id)).length;
+      return (assigned.get(name) ?? 0) === own ? helper : undefined;
+    };
+    for (const l of lifted) {
+      const helper = helperOf(l);
+      const name = l.declares[0];
+      if (helper?.interopNeeds === undefined || name === undefined) continue;
+      if (soleHelper(name)?.name !== helper.name) continue;
+      if (helper.interopNeeds.every((n) => soleHelper(n) !== undefined)) readers.add(name);
+    }
+  }
   // TypeScript's module helpers, known by their graph (duc's TYPESCRIPT_HELPERS, as the emitter's
   // exports rewrite knows them), each the one binding of its name and never assigned
   // (DEC-SHAVE-TYPESCRIPT-HELPERS-001). Its statement reads `this.<helper>` (the exports) and makes

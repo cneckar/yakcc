@@ -1918,6 +1918,26 @@ measured on top of this and set aside: it moved one root (`simpleRegularExpressi
 bindings to 0, 7 lines fewer) at the cost of 2 empty blocks and a module wrapper, and empty blocks are
 a defect bar (the steward, 12-27 01:40).
 
+**The inliner's boundaries (12-27, the steward's 03:45 order of 12-26, item 3).** A value read once
+is moved to its read past a statement only the file's start assigns (a module constant written
+`let`, then assigned once), and the whole text is decided as written before the moves it refused are
+tried with those constants free (`keptByLift`, docs/EMISSION.md). Dropping the whole-text check
+instead made the text worse by 116 `$` locals (b2a 23 to 83, act-patch 50 to 125), so it stays.
+Stated before it was built: at least 250 of the table's locals removed. **Met: 305** (6,467 to 6,162
+in the table by cause; "next statement" 472 to 328, "pure between" 572 to 428). Measured on main
+after the literal-operator rules (#2694), #2701 and TypeScript's module helpers (#2719), all 58
+packages shaved again with that build (its emits give all 200 locks), on the fetched text (`readable.json`; fetch-is-emit 200 of 200 the same,
+0 refused; no root has more locals):
+
+| Bar | main | Boundaries | Bar |
+|---|---:|---:|---:|
+| `$` locals | 6,477 of 10,700 | 6,172 of 10,395 | 10% per file |
+| Files over the 10% share | 130 | 128 | 0 |
+| Lines | 29,761 | 29,447 | |
+| Size median (lines per source line) | 1.33 | 1.27 | |
+
+29 locks move by emitted bytes, re-recorded; no other bar moves.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

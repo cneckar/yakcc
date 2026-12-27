@@ -2075,6 +2075,14 @@ const writtenByKey = new Map<string, FetchWrittenNote>();
 const lastWritten = new Map<string, FetchWrittenNote>();
 
 /**
+ * The emitter's text the last fetch of a root wrote while its readable text was not made, by
+ * emittedRoot's memo: never served again in place of the readable text, only counted, so a
+ * lookup's card says how many lines that fetch wrote (fetchedIfReady; the steward, #1667 12-27
+ * 06:45: a card said ~27 lines of a fetch that wrote 4,207).
+ */
+const emitterWritten = new Map<string, string>();
+
+/**
  * The readable passes running for a key (startReadable): a second fetch waits on the same. With
  * when they were started and the size of the text, for how long a fetch says to wait (notReadyIn).
  */
@@ -2482,7 +2490,15 @@ export async function emittedRoot(
                 .replace(/^export (?=(async )?function |const |let |class )/gm, "");
       if (readable) lastWritten.set(memo, written);
       // The emitter's text stands in until the readable text is made: never cached in its place.
-      if (written.written === "emitter") return out;
+      if (written.written === "emitter") {
+        if (readable && out !== null) {
+          if (emitterWritten.size >= EMITTED_CACHE_MAX)
+            emitterWritten.delete(emitterWritten.keys().next().value as string);
+          emitterWritten.set(memo, out);
+        }
+        return out;
+      }
+      emitterWritten.delete(memo);
       if (written.written !== "readable") writtenByKey.set(key, written);
       if (emittedCache.size >= EMITTED_CACHE_MAX)
         emittedCache.delete(emittedCache.keys().next().value as string);
@@ -2544,7 +2560,8 @@ export class FetchRefused extends Error {
 /**
  * What a fetch of `entry` writes, if this server already has it (emittedRoot, readable): no
  * registry is opened and nothing is emitted, so a lookup's cards can count its lines within the
- * lookup's budget. Null when it has not been fetched or emitted here.
+ * lookup's budget. Until its readable text is made, what the last fetch wrote in its place, the
+ * emitter's text (emitterWritten). Null when it has not been fetched or emitted here.
  */
 export function fetchedIfReady(
   entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
@@ -2554,8 +2571,10 @@ export function fetchedIfReady(
   const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
   const path = registryPath ?? lastRegistryPath;
   if (path === undefined) return null;
-  const key = keyById.get(`${path}\0${id}\0readable`);
-  return key === undefined ? null : (emittedCache.get(key) ?? null);
+  const memo = `${path}\0${id}\0readable`;
+  const key = keyById.get(memo);
+  const made = key === undefined ? undefined : emittedCache.get(key);
+  return made ?? emitterWritten.get(memo) ?? null;
 }
 
 /**
@@ -3593,12 +3612,28 @@ export function makeFindModulesTool(
             .map(({ h }) => h),
           (h) => ({ id: h.entry.id, closure: h.entry.closure, rank: trustRank(h.entry.trust) }),
         );
+        // The lines a fetch writes, where this server already has the text (bundleIfReady): nothing
+        // is emitted for a search that ran nothing (the steward, #1667 12-27 06:45: a card said ~27
+        // lines of a root whose fetch had written 4,207).
+        // Before that, at most the emitter's raw text the warm-up made (the steward, 08:00).
+        const written = new Map<string, number>();
+        const upTo = new Map<string, number>();
+        for (const h of byTrust) {
+          const bundle = deps.bundleIfReady?.(h.entry);
+          if (typeof bundle === "string") written.set(h.entry.id, bundle.split("\n").length);
+          else {
+            const raw = deps.emittedIfReady?.(h.entry);
+            if (typeof raw === "string") upTo.set(h.entry.id, raw.split("\n").length);
+          }
+        }
         return text({
           candidates: byTrust.map((h, i) => ({
             pick: i + 1,
             id: h.entry.id,
             module: h.entry.text,
             closureTokens: h.entry.closureTokens,
+            ...((n) => (n !== undefined ? { writesLines: n } : {}))(written.get(h.entry.id)),
+            ...((n) => (n !== undefined ? { writesUpToLines: n } : {}))(upTo.get(h.entry.id)),
             ...licenceShown(h.entry),
             ...trustShown(h.entry.trust),
             ...otherBuildsShown(h),

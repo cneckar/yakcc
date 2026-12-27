@@ -1916,7 +1916,10 @@ function keptByLift(
   undo: Undo,
   per: number,
 ): TextEdit[] {
+  // Names bound as liftBack binds them: a binding only the file's start gives values is read as a
+  // constant, not a cell, so the lift does not order its reads (`byteToHex[arr[i]]`, uuid's).
   const assigned = assignedNames(file);
+  for (const name of initializedAtStart(file)) assigned.delete(name);
   const decide = (
     items: readonly Checked[],
     lifts: (cs: readonly Checked[]) => { id: string; undone: number } | undefined,
@@ -1944,10 +1947,12 @@ function keptByLift(
     return kept;
   };
   const passed: Checked[] = [];
+  const own = new Set<Checked>();
   for (const [fn, items] of byFn) {
     // A statement of the file's own: the whole file is its lift.
     if (fn === file) {
       passed.push(...items);
+      for (const c of items) own.add(c);
       continue;
     }
     const cells = outerCells(fn, assigned);
@@ -1968,7 +1973,13 @@ function keptByLift(
       }),
     );
   }
-  return decide(passed, (cs) =>
+  // The whole text lifted as written; then, for what that refuses, with the bindings only the file's
+  // start assigns read as liftBack reads them: the lifter orders a read of a binding the text
+  // assigns against the function's other reads, which liftBack's check does not for one only the
+  // file's start assigns. Only a function's own rewrites are tried so: a module statement's
+  // rewrite changes the binding itself (`const X = f` for `let X; { X = ({ X: f })["X"]; }`, or a
+  // `const` the lift reads apart from the cell a function reads), which the freed text hides.
+  const whole = (cs: readonly Checked[]) =>
     liftedAs(
       flatAtom(
         edited(
@@ -1978,8 +1989,66 @@ function keptByLift(
         ),
       ),
       undo,
+    );
+  const kept = decide(passed, whole);
+  const constants = new Set(initializedAtStart(file));
+  if (constants.size === 0 || kept.length === passed.length) return kept.flatMap((c) => c.edits);
+  const rest = passed.filter((c) => !kept.includes(c) && !own.has(c));
+  for (const c of rest) refused.delete(c.key);
+  const freed = decide(rest, (cs) =>
+    liftedAs(
+      flatAtom(
+        withConstantsFree(
+          edited(
+            text,
+            0,
+            [...kept, ...cs].flatMap((c) => c.edits),
+          ),
+          constants,
+        ),
+      ),
+      undo,
     ),
-  ).flatMap((c) => c.edits);
+  );
+  return [...kept, ...freed].flatMap((c) => c.edits);
+}
+
+/**
+ * The text with each named binding left free: its declaration and the statements that give it a
+ * value (as initializedAtStart finds them: the file's own, run once) write only the values they
+ * evaluate (`void (v);`), so a function reads the name as it reads a global. Only what the lift of
+ * the whole text is compared with: the text written is not this one.
+ */
+function withConstantsFree(text: string, names: ReadonlySet<string>): string {
+  if (names.size === 0) return text;
+  const sf = ts.createSourceFile("t.ts", text, ts.ScriptTarget.Latest, true);
+  const edits: TextEdit[] = [];
+  const statement = (st: ts.Statement): void => {
+    if (ts.isVariableStatement(st)) {
+      const ds = st.declarationList.declarations;
+      if (!ds.every((d) => ts.isIdentifier(d.name) && names.has(d.name.text))) return;
+      const values = ds.flatMap((d) => (d.initializer === undefined ? [] : [d.initializer]));
+      edits.push({
+        pos: st.getStart(sf),
+        end: st.getEnd(),
+        text: values.map((v) => `void (${v.getText(sf)});`).join(" "),
+      });
+    } else if (
+      ts.isExpressionStatement(st) &&
+      ts.isBinaryExpression(st.expression) &&
+      st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(st.expression.left) &&
+      names.has(st.expression.left.text)
+    ) {
+      edits.push({
+        pos: st.getStart(sf),
+        end: st.getEnd(),
+        text: `void (${st.expression.right.getText(sf)});`,
+      });
+    } else if (ts.isBlock(st)) for (const inner of st.statements) statement(inner);
+  };
+  for (const st of sf.statements) statement(st);
+  return edited(text, 0, edits);
 }
 
 /**
