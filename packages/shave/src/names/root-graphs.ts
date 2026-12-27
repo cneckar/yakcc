@@ -179,6 +179,7 @@ export const PURITY_RULES = [
   "typed-arrays",
   "intrinsic-paths",
   "export-default",
+  "new-regexp",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -859,6 +860,7 @@ function effectOf(
         continue;
       }
       if (init === undefined || pureExpression(init, moduleNames)) continue;
+      if (newRegExpPure(init, moduleNames)) continue;
       // `static-data` (DEC-SHAVE-STATIC-DATA-001): what it makes, computed at shave from data the
       // statements before bound, with built-ins that only read it.
       if (
@@ -2012,6 +2014,43 @@ function numberOfLiterals(e: Node): boolean {
     );
   return false;
 }
+/**
+ * `new-regexp` (DEC-SHAVE-NEW-REGEXP-001): `new RegExp(p)` or `new RegExp(p, f)`, `RegExp` the
+ * built-in (the file binds or assigns it nowhere), where `static-data` computes `p` and `f` as strings and the shave makes the RegExp of
+ * them without a throw. It runs no code of the program's: a string argument has no `toString` to
+ * call, and a valid pattern with valid flags does not throw.
+ */
+function newRegExpPure(given: Node, names: Names): boolean {
+  if (!ruleOn("new-regexp") || !ruleOn("static-data")) return false;
+  let e = given;
+  while (Node.isParenthesizedExpression(e)) e = e.getExpression();
+  if (!Node.isNewExpression(e)) return false;
+  const callee = e.getExpression();
+  const args = e.getArguments() ?? [];
+  if (
+    names.staticData === undefined ||
+    names.globalsBound === undefined ||
+    !Node.isIdentifier(callee) ||
+    callee.getText() !== "RegExp" ||
+    names.has("RegExp") ||
+    names.pathsBound === undefined ||
+    names.pathsBound.has("RegExp") ||
+    args.length < 1 ||
+    args.length > 2 ||
+    args.some((a) => Node.isSpreadElement(a) || !readsOnlyBound(a, names))
+  )
+    return false;
+  const scope = { moduleNames: names, data: names.staticData, globalsBound: names.globalsBound };
+  const values = args.map((a) => staticValue(a, scope));
+  if (values.some((v) => typeof v !== "string")) return false;
+  try {
+    new RegExp(values[0] as string, values[1] as string | undefined);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether every module name `e` reads is one a statement before it declares. */
 function readsOnlyBound(e: Node, moduleNames: Names): boolean {
   const bound = moduleNames.bound;
