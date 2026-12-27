@@ -910,6 +910,50 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     expect(r.candidates[0]).toMatchObject({ id: "x/id", writesLines: 5 });
   });
 
+  it("gives a candidate's size as at most the emitter's raw text before the fetch's own exists (#1667 12-27)", async () => {
+    const idx = parseModuleIndex({
+      model: "test-model",
+      entries: [
+        {
+          id: "x/id",
+          pkg: "x",
+          sourceFile: "x.js",
+          name: "id",
+          text: "x › id(n) [entry]",
+          closureTokens: 10,
+          closure: ["x/id"],
+        },
+      ],
+      vectors: [[1, 0]],
+      sources: { "x/id": "function id(n) { return n; }" },
+    });
+    const base = {
+      loadIndex: async () => idx,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+      bundleIfReady: () => null,
+    };
+    const args = {
+      need: "x",
+      examples: [
+        { args: [1], returns: 1 },
+        { args: [2], returns: 2 },
+      ],
+    };
+    const raw = await json(
+      makeFindModulesTool({ ...base, emittedIfReady: () => "a\nb\nc\nd\ne\nf\ng" }).handler(
+        args,
+        http,
+      ),
+    );
+    expect(raw.candidates[0].writesUpToLines).toBe(7);
+    expect(raw.candidates[0].writesLines).toBeUndefined();
+    const none = await json(
+      makeFindModulesTool({ ...base, emittedIfReady: () => null }).handler(args, http),
+    );
+    expect(none.candidates[0].writesUpToLines).toBeUndefined();
+    expect(none.candidates[0].writesLines).toBeUndefined();
+  });
+
   it("refuses malformed examples", async () => {
     expect((await find([{ args: "42" }])).error).toBe("invalid_input");
     expect((await find([{ args: ["42"] }])).error).toBe("invalid_input");

@@ -2925,6 +2925,84 @@ const STEPS = [
     },
   },
   {
+    id: "card-size-bounds-fetch",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "A lookup's card never gives an estimate as a size: for a root the project shaved whole (semver's `satisfies`), once the warm-up has made its emitter's text, the card says `up to N lines` (or the lines a fetch wrote), never `~N`, and the fetch then writes at most N lines",
+    async run() {
+      // The steward, #1667 12-27 08:00: "a card never shows an estimate as if it were measured ...
+      // A gate step: for an unseeded whole-module root, the card's number is at least what the
+      // fetch then writes." The closure-token estimate it replaced said ~27 lines for a fetch that
+      // wrote 4,207 (lane:core, 06:57).
+      const dir = join(scratch, "card-size");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const go = (args) => yakcc(args, { cwd: dir, timeout: 900_000 });
+      const made = go(["init", "--local", "--ide", "claude-code"]);
+      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
+      const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
+      const sh = go(["shave", join(fixture, "semver-7.8.0"), "--offline"]);
+      if (sh.code !== 0) return { ok: false, detail: `shave ${failedWith(sh, 3)}` };
+      const cache = join(dir, ".yakcc", "emitted-roots.cache.json");
+      const written = () => (existsSync(cache) ? statSync(cache).mtimeMs : 0);
+      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const id = "semver@7.8.0/functions/satisfies.js#satisfies";
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      let got;
+      try {
+        const before = written();
+        got = await mcpSession(
+          // A budget past the readable passes, so the fetch writes a text whose lines are counted.
+          { ...entry, env: { ...(entry.env ?? {}), YAKCC_READABLE_BUDGET_MS: "600000" } },
+          async (request) => {
+            const t0 = Date.now();
+            while (written() <= before && Date.now() - t0 < 180_000) await sleep(500);
+            if (written() <= before) return { warmUpUnfinished: true };
+            const l = await request(
+              "tools/call",
+              {
+                name: "yakcc_lookup",
+                arguments: {
+                  need: "whether a version satisfies a semver range",
+                  examples: [
+                    { args: ["1.2.3", "^1.0.0"], returns: true },
+                    { args: ["2.0.0", "^1.0.0"], returns: false },
+                  ],
+                },
+              },
+              120_000,
+            );
+            const text = l.result?.content?.[0]?.text ?? "";
+            const card = text.split(/\n(?=\d+\. )/).find((c) => c.includes(`id: ${id}`));
+            const r = await request(
+              "tools/call",
+              { name: "yakcc_get_module", arguments: { id, into: "src/satisfies.ts" } },
+              700_000,
+            );
+            const answer = JSON.parse(r.result?.content?.[0]?.text ?? "{}");
+            return { card: card?.split("\n")[0], answer, approx: /~\d+ lines/.test(text) };
+          },
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+      if (got.warmUpUnfinished)
+        return { ok: false, detail: "the warm-up did not write its cache within 180 s" };
+      const size = /(?:up to )?(\d+) lines$/.exec(got.card ?? "");
+      const file = join(dir, "src", "satisfies.ts");
+      const lines = existsSync(file) ? readFileSync(file, "utf8").trimEnd().split("\n").length : 0;
+      const ok = size !== null && !got.approx && lines > 0 && lines <= Number(size[1]);
+      return {
+        ok,
+        detail: `card: "${(got.card ?? "no card for satisfies").replace(/^.*\]\s+/, "")}"; the fetch wrote ${lines} lines (${got.answer.written ?? got.answer.error ?? (got.answer.ready === false ? "not ready" : "?")})${got.approx ? "; a card gave ~N lines" : ""}`,
+      };
+    },
+  },
+  {
     id: "stats-counts-reuse",
     part: 2,
     issue: 2634,

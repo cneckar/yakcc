@@ -1313,6 +1313,16 @@ export interface ModuleToolDeps {
     readonly name: string;
   }): string | null;
   /**
+   * The emitter's raw text of `entry`, only if at hand (emittedIfReady): what the warm-up made to
+   * run it. A fetch writes at most its lines (200 of 200 pinned roots), so a card gives "up to N
+   * lines" from it before the fetch's own text exists.
+   */
+  emittedIfReady?(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): string | null;
+  /**
    * The module's root as one self-contained script: for a root the project's registry holds, what
    * `yakcc emit --target ts --strict` writes; otherwise from its stored files (bundleStored), or
    * null when none are stored (#1822).
@@ -2548,6 +2558,24 @@ export function fetchedIfReady(
   return key === undefined ? null : (emittedCache.get(key) ?? null);
 }
 
+/**
+ * The emitter's raw text of `entry`, if this server already has it (emittedRoot, not readable:
+ * what the warm-up and a lookup's runs make): no registry opened, nothing emitted. Its lines bound
+ * what a fetch writes from above: over the 200 pinned roots neither the readable text nor the
+ * emitter's fetch text is ever longer (lane:c, #1667 12-27), the readable median 2.19 times shorter.
+ */
+export function emittedIfReady(
+  entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
+  registryPath?: string,
+): string | null {
+  if (indexFromServer && registryPath === undefined) return null;
+  const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+  const path = registryPath ?? lastRegistryPath;
+  if (path === undefined) return null;
+  const key = keyById.get(`${path}\0${id}`);
+  return key === undefined ? null : (emittedCache.get(key) ?? null);
+}
+
 export const defaultModuleDeps: ModuleToolDeps = {
   loadIndex(http) {
     const path = process.env.YAKCC_MODULE_INDEX;
@@ -2665,6 +2693,9 @@ export const defaultModuleDeps: ModuleToolDeps = {
           )
         : null);
     return code === null ? null : lang === "js" ? stripTypes(code) : code;
+  },
+  emittedIfReady(entry) {
+    return emittedIfReady(entry);
   },
   bundleIfReady(entry) {
     return fetchedIfReady(entry);
@@ -3456,14 +3487,21 @@ export function makeFindModulesTool(
           const shownHits = ordered.slice(0, Math.max(shown, passingCount));
           // The lines a fetch writes, for the card's size (#2634 item 13: a card said ~8 lines from
           // the closure's tokens, and the fetch wrote 155). The bundle is the one yakcc_get_module
-          // writes into a TypeScript file; a candidate that ran was emitted, so it is cached.
+          // writes into a TypeScript file. Before it exists, the emitter's raw text the warm-up
+          // made bounds it from above; a card never gives an estimate as a measure (the steward,
+          // #1667 12-27 08:00: `~27 lines` for a fetch that wrote 4,207).
           const writes = new Map<string, number>();
+          const upTo = new Map<string, number>();
           for (const h of shownHits) {
             const bundle =
               deps.bundleIfReady !== undefined
                 ? deps.bundleIfReady(h.entry)
                 : await deps.loadBundle?.(h.entry, http, "ts").catch(() => null);
             if (typeof bundle === "string") writes.set(h.entry.id, bundle.split("\n").length);
+            else {
+              const raw = deps.emittedIfReady?.(h.entry);
+              if (typeof raw === "string") upTo.set(h.entry.id, raw.split("\n").length);
+            }
           }
           return text({
             candidates: shownHits.map((h, i) => ({
@@ -3472,6 +3510,7 @@ export function makeFindModulesTool(
               module: h.entry.text,
               closureTokens: h.entry.closureTokens,
               ...((n) => (n !== undefined ? { writesLines: n } : {}))(writes.get(h.entry.id)),
+              ...((n) => (n !== undefined ? { writesUpToLines: n } : {}))(upTo.get(h.entry.id)),
               ...licenceShown(h.entry),
               ...trustShown(h.entry.trust),
               ...otherBuildsShown(h),
