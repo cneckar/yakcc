@@ -651,4 +651,26 @@ describe("a module that only makes its own values runs as the file loads (#2348)
     expect(inertModule(mod(["X", "const X = Y;"]))).toBe(false);
     expect(inertModule(mod(["N", "const N = -x;"]))).toBe(false);
   });
+  it("arithmetic of numbers, the names an earlier statement made a number (ms's units, #1667)", () => {
+    expect(
+      inertModule(
+        mod(
+          ["SEC", "const SEC = 1000;"],
+          ["MIN", "const MIN = SEC * 60;"],
+          ["HOUR", "const HOUR = MIN * 60;"],
+          ["YEAR", "const YEAR = HOUR * 24 * 365.25;"],
+          ["NEG", "const NEG = -YEAR / 2 + (SEC % 7) - 1;"],
+        ),
+      ),
+    ).toBe(true);
+  });
+  it("not arithmetic of an object, a name from outside, a name made later, or a string", () => {
+    // An object's `valueOf` runs where the arithmetic does.
+    expect(inertModule(mod(["O", "const O = { valueOf: 1 };"], ["N", "const N = O * 2;"]))).toBe(
+      false,
+    );
+    expect(inertModule(mod(["N", "const N = x * 2;"]))).toBe(false);
+    expect(inertModule(mod(["N", "const N = L * 2;"], ["L", "const L = 3;"]))).toBe(false);
+    expect(inertModule(mod(["S", 'const S = "a";'], ["N", "const N = S + 1;"]))).toBe(false);
+  });
 });

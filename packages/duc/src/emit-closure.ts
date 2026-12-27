@@ -1524,19 +1524,63 @@ interface HoistedModule {
   readonly inert?: boolean;
 }
 
+/** Arithmetic of numbers: it neither throws nor runs anything (no `valueOf` of a number). */
+const ARITHMETIC = new Set([
+  "js.add",
+  "js.sub",
+  "js.mul",
+  "js.div",
+  "js.rem",
+  "js.neg",
+  "f64.add",
+  "f64.sub",
+  "f64.mul",
+  "f64.div",
+  "f64.neg",
+]);
+
 /**
  * Whether running a module stored as its statements does nothing a later run would not (#2348):
  * each statement declares a function, or makes values of literals, array and object literals, a
- * negated literal, the module's own names and `new RegExp` of literal strings that compile. Such a
- * module run as the file loads, rather than where a function first reads it, cannot be told apart:
- * it reads nothing that could change before, and nothing can throw.
+ * negated literal, the module's own names, `new RegExp` of literal strings that compile, and
+ * arithmetic (`+ - * / %`, negation) of numbers: number literals and the names an earlier statement
+ * of the module made a number this way (ms's `MIN = SEC * 60`, #1667). Such a module run as the
+ * file loads, rather than where a function first reads it, cannot be told apart: it reads nothing
+ * that could change before, and nothing can throw. Arithmetic of any other value is not taken: an
+ * object's `valueOf` runs there.
  */
 export function inertModule(a: ClosureAtom): boolean {
   if (a.parts === undefined) return false;
   const own = new Set(a.parts.flatMap((p) => p.declares));
+  // The module's names an earlier statement made a number, in the order the statements run.
+  const numbers = new Set<string>();
   return a.parts.every((p) => {
     if (p.kind === "function") return true;
     const at = new Map(p.graph.nodes.flatMap((n) => n.outputs.map((v) => [v, n] as const)));
+    const numeric = (v: ValueId, depth = 0): boolean => {
+      const n = at.get(v);
+      if (n === undefined || depth > 64) return false;
+      if (n.kind === "literal-source") {
+        try {
+          return n.label !== undefined && typeof JSON.parse(n.label) === "number";
+        } catch {
+          return false;
+        }
+      }
+      if (n.kind === "diamond-source") return numbers.has(n.diamond?.symbol ?? "");
+      return (
+        n.kind === "op" &&
+        ARITHMETIC.has(n.label ?? "") &&
+        n.inputs.length > 0 &&
+        n.inputs.every((i) => numeric(i, depth + 1))
+      );
+    };
+    const made = p.graph.nodes.every(
+      (n) =>
+        (n.kind === "op" && n.label?.startsWith("declares:") === true) ||
+        n.outputs.every((v) => numeric(v)),
+    );
+    if (made && p.declares.length === 1) numbers.add(p.declares[0] as string);
     const literal = (v: ValueId): string | undefined => {
       const n = at.get(v);
       if (n?.kind !== "literal-source" || n.label === undefined) return undefined;
@@ -1563,8 +1607,12 @@ export function inertModule(a: ClosureAtom): boolean {
       if (n.kind !== "op" || n.label === undefined) return false;
       if (n.label === "ArrayLiteral") return true;
       if (n.label === "js.neg" || n.label === "f64.neg")
-        return at.get(n.inputs[0] as ValueId)?.kind === "literal-source";
+        return (
+          at.get(n.inputs[0] as ValueId)?.kind === "literal-source" ||
+          n.outputs.every((v) => numeric(v))
+        );
       if (n.label.startsWith("object:") || n.label.startsWith("declares:")) return true;
+      if (ARITHMETIC.has(n.label)) return n.outputs.every((v) => numeric(v));
       if (n.label !== "NewExpression") return false;
       const [callee, ...args] = n.inputs;
       if (at.get(callee as ValueId)?.diamond?.symbol !== "RegExp") return false;
