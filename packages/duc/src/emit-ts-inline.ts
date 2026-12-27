@@ -700,7 +700,9 @@ function inlineStages(
   const joins = (text: string): string =>
     options.joins === false
       ? text
-      : p(elseAfterExit)(p(resultReturns)(p(returnStates)(p(updatesOnName)(text))));
+      : p(elseAfterExit)(
+          p(resultReturns)(p(returnStates)(p(resultReturns)(p(updatesOnName)(text)))),
+        );
   return r(true)(
     joins(
       r(true)(
