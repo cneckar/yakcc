@@ -118,4 +118,6 @@ for being unsound. `load-purity.test.ts` now turns off both `new-set` and `stati
 ## Measured
 
 email-validator's chunk, statements recorded as effects: 6 without the rule (the six above), 0 with
-it. Starter-pack locks and readable counts: in the pull request.
+it. On the starter pack (main 92d7adee): `toAsciiDomain` fetches 810 bytes (17,521 before),
+`canonicalEmailKey` 7,821 (18,541); 25 locks move; `$` locals 5,735 to 5,739, unread bindings 83 to
+71, lines 28,992 to 28,949 (bench/starter-pack/README.md).
