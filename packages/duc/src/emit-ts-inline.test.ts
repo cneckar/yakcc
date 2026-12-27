@@ -7,7 +7,7 @@ import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
 import { runnable } from "./__fixtures__/runnable.js";
 import { undoNegatedBranches } from "./branch-negation.js";
 import { graphIdentity } from "./canonical.js";
-import { inlineSingleUse } from "./emit-ts-inline.js";
+import { guarded, inlineSingleUse, liftBack } from "./emit-ts-inline.js";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 
@@ -796,5 +796,53 @@ describe("a binding of the file given its value once, written `const` (#2348, it
     expect(flat(out.replace(/^export \{[^}]*\};?$/gm, ""))).toBe(
       flat(text.replace(/^export \{[^}]*\};?$/gm, "")),
     );
+  });
+});
+
+describe("a value moved past a binding only the file's start assigns (#2348)", () => {
+  it("is checked as liftBack reads the binding, a constant", () => {
+    // uuid's `byteToHex[arr[offset + k]]`: the emitter writes the module's table as `let t; t = [];`.
+    const text =
+      "let table;\ntable = [];\nexport function f(arr, i, p) {\n  const $v1 = arr[i];\n  const $v2 = p + table[$v1];\n  return $v2.toLowerCase();\n}\n";
+    const out = inlineSingleUse(text);
+    expect(out).toContain("table[arr[i]]");
+    // liftBack, which decides what is written, takes it for the stored function: the function
+    // lifted with `table` read as a constant.
+    const stored = {
+      name: "f",
+      graph: liftAtom(
+        "function f(arr, i, p) {\n  const $v1 = arr[i];\n  const $v2 = p + table[$v1];\n  return $v2.toLowerCase();\n}\n",
+      ),
+    };
+    expect(() => liftBack(text, [stored])).not.toThrow();
+    expect(() => liftBack(out, [stored])).not.toThrow();
+  });
+});
+
+describe("a pass that makes a function drift costs that pass's rewrite of it, not every rewrite (#2348 item 4)", () => {
+  const stored = (name: string, source: string) => ({ name, graph: liftAtom(source) });
+  const f = "function f(a, b) {\n  const $v1 = a + b;\n  return $v1 * 2;\n}";
+  const g = "function g(x) {\n  const $v1 = x.trim();\n  return $v1.length;\n}";
+  const watched = [stored("f", f), stored("g", g)];
+
+  it("writes a drifted function as it was before the pass and keeps the pass's other rewrites", () => {
+    const before = `${f}\n${g}\n`;
+    // The pass: g's value written where it is read (the same graph), f's operator changed (another).
+    const after = `${f.replace("a + b", "a - b")}\n${g.replace("const $v1 = x.trim();\n  return $v1.length;", "return x.trim().length;")}\n`;
+    const out = guarded(before, after, watched);
+    expect(out).toContain("a + b");
+    expect(out).toContain("return x.trim().length;");
+    expect(() => liftBack(out, watched)).not.toThrow();
+  });
+
+  it("takes a pass that keeps every function as it is", () => {
+    const before = `${f}\n${g}\n`;
+    const after = before.replace("const $v1 = a + b;\n  return $v1 * 2;", "return (a + b) * 2;");
+    expect(guarded(before, after, watched)).toBe(after);
+  });
+
+  it("runs the passes once where nothing drifts", () => {
+    const text = `${f}\n${g}\n`;
+    expect(inlineSingleUse(text, { stored: watched })).toBe(inlineSingleUse(text));
   });
 });

@@ -608,8 +608,66 @@ function inlineRound(file: SourceFile): TextEdit[] {
  * `joins: false`, a join is not written as returns or as updates to a name (resultReturns,
  * updatesOnName): the text readableText writes where the checker cannot type the one with them.
  */
-export function inlineSingleUse(code: string, options: { readonly joins?: boolean } = {}): string {
+export function inlineSingleUse(
+  code: string,
+  options: { readonly joins?: boolean; readonly stored?: readonly StoredFunction[] } = {},
+): string {
+  const once = inlineStages(code, options.joins, undefined);
+  const stored = options.stored;
+  if (stored === undefined) return once;
+  // A function that drifted (#2348, the steward's 03:45 order, item 4): the passes run again, each
+  // pass's rewrite of that function kept only where the function still lifts back after it, so
+  // one pass that drifts costs that pass's rewrite, not the function's every rewrite (undoDrift).
+  const failing = notLiftingBack(once, stored);
+  if (failing.size === 0) return once;
+  const fine = notLiftingBack(code, stored);
+  const watched = stored.filter((s) => failing.has(s.name) && !fine.has(s.name));
+  if (watched.length === 0) return once;
+  return inlineStages(code, options.joins, watched);
+}
+
+/**
+ * The text after a pass with each watched function that the pass made stop lifting back written as
+ * it was before the pass (inlineSingleUse's second run).
+ */
+export function guarded(before: string, after: string, watched: readonly StoredFunction[]): string {
+  if (after === before) return after;
+  const broke = [...notLiftingBack(after, watched)].filter(
+    (n) =>
+      !notLiftingBack(
+        before,
+        watched.filter((s) => s.name === n),
+      ).has(n),
+  );
+  if (broke.length === 0) return after;
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const now = project.createSourceFile("after.ts", after, { overwrite: true });
+  const was = project.createSourceFile("before.ts", before, { overwrite: true });
+  const edits: TextEdit[] = [];
+  for (const name of broke) {
+    const a = declaredFunction(now, name);
+    const b = declaredFunction(was, name);
+    if (a === undefined || b === undefined) return before;
+    edits.push({ pos: a.getStart(), end: a.getEnd(), text: b.getText() });
+  }
+  const next = edited(after, 0, edits);
+  // Kept only where nothing else the pass wrote now fails (a module statement the function's
+  // rewrite moved with it): else the pass is not taken at all.
+  const still = notLiftingBack(next, watched);
+  return [...still].some((n) => !notLiftingBack(before, watched).has(n)) ? before : next;
+}
+
+function inlineStages(
+  code: string,
+  joinsOn: boolean | undefined,
+  watched: readonly StoredFunction[] | undefined,
+): string {
+  const options = { joins: joinsOn };
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const g =
+    watched === undefined
+      ? (f: (t: string) => string) => f
+      : (f: (t: string) => string) => (t: string) => guarded(t, f(t), watched);
   // Copies of a name given its last value (`const t = t$;`) go only in the last rounds: the passes
   // before them read a counted loop's step and a loop's joins in that form.
   const rounds = (from: string, copies = false): string => {
@@ -626,50 +684,32 @@ export function inlineSingleUse(code: string, options: { readonly joins?: boolea
     return text;
   };
   // An early return moves a branch's values to the function's own statements, where their uses
-  // may be next to them: the rounds run again on what it writes.
-  const once = earlyReturns(
-    project,
-    loopJumps(
-      project,
-      elseIfChains(
-        project,
-        forLoops(project, rounds(carriedWrites(project, rounds(writesThrough(project, code))))),
-      ),
-    ),
+  // may be next to them: the rounds run again on what it writes. (Each pass through `g`, which on
+  // inlineSingleUse's second run keeps a pass's rewrite of a watched function only where it still
+  // lifts back.)
+  const p = (f: (project: Project, t: string) => string) => g((t: string) => f(project, t));
+  const r = (copies = false) => g((t: string) => rounds(t, copies));
+  const once = p(earlyReturns)(
+    p(loopJumps)(p(elseIfChains)(p(forLoops)(r()(p(carriedWrites)(r()(p(writesThrough)(code))))))),
   );
   const joins = (text: string): string =>
-    options.joins === false
-      ? text
-      : elseAfterExit(project, resultReturns(project, updatesOnName(project, text)));
-  return rounds(
+    options.joins === false ? text : p(elseAfterExit)(p(resultReturns)(p(updatesOnName)(text)));
+  return r(true)(
     joins(
-      rounds(
-        negatedBranches(
-          project,
-          elseIfChains(
-            project,
-            armStarts(
-              project,
-              onceBindings(
-                project,
-                keyNamedFunctions(
-                  project,
-                  moduleBindings(
-                    project,
-                    liftedMoves(
-                      project,
-                      rounds(destructurings(project, rounds(rounds(once), true)), true),
-                    ),
-                  ),
+      r(true)(
+        p(negatedBranches)(
+          p(elseIfChains)(
+            p(armStarts)(
+              p(onceBindings)(
+                p(keyNamedFunctions)(
+                  p(moduleBindings)(p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once)))))),
                 ),
               ),
             ),
           ),
         ),
-        true,
       ),
     ),
-    true,
   );
 }
 
@@ -1916,7 +1956,10 @@ function keptByLift(
   undo: Undo,
   per: number,
 ): TextEdit[] {
+  // Names bound as liftBack binds them: a binding only the file's start gives values is read as a
+  // constant, not a cell, so the lift does not order its reads (`byteToHex[arr[i]]`, uuid's).
   const assigned = assignedNames(file);
+  for (const name of initializedAtStart(file)) assigned.delete(name);
   const decide = (
     items: readonly Checked[],
     lifts: (cs: readonly Checked[]) => { id: string; undone: number } | undefined,
@@ -1944,10 +1987,12 @@ function keptByLift(
     return kept;
   };
   const passed: Checked[] = [];
+  const own = new Set<Checked>();
   for (const [fn, items] of byFn) {
     // A statement of the file's own: the whole file is its lift.
     if (fn === file) {
       passed.push(...items);
+      for (const c of items) own.add(c);
       continue;
     }
     const cells = outerCells(fn, assigned);
@@ -1968,7 +2013,13 @@ function keptByLift(
       }),
     );
   }
-  return decide(passed, (cs) =>
+  // The whole text lifted as written; then, for what that refuses, with the bindings only the file's
+  // start assigns read as liftBack reads them: the lifter orders a read of a binding the text
+  // assigns against the function's other reads, which liftBack's check does not for one only the
+  // file's start assigns. Only a function's own rewrites are tried so: a module statement's
+  // rewrite changes the binding itself (`const X = f` for `let X; { X = ({ X: f })["X"]; }`, or a
+  // `const` the lift reads apart from the cell a function reads), which the freed text hides.
+  const whole = (cs: readonly Checked[]) =>
     liftedAs(
       flatAtom(
         edited(
@@ -1978,8 +2029,66 @@ function keptByLift(
         ),
       ),
       undo,
+    );
+  const kept = decide(passed, whole);
+  const constants = new Set(initializedAtStart(file));
+  if (constants.size === 0 || kept.length === passed.length) return kept.flatMap((c) => c.edits);
+  const rest = passed.filter((c) => !kept.includes(c) && !own.has(c));
+  for (const c of rest) refused.delete(c.key);
+  const freed = decide(rest, (cs) =>
+    liftedAs(
+      flatAtom(
+        withConstantsFree(
+          edited(
+            text,
+            0,
+            [...kept, ...cs].flatMap((c) => c.edits),
+          ),
+          constants,
+        ),
+      ),
+      undo,
     ),
-  ).flatMap((c) => c.edits);
+  );
+  return [...kept, ...freed].flatMap((c) => c.edits);
+}
+
+/**
+ * The text with each named binding left free: its declaration and the statements that give it a
+ * value (as initializedAtStart finds them: the file's own, run once) write only the values they
+ * evaluate (`void (v);`), so a function reads the name as it reads a global. Only what the lift of
+ * the whole text is compared with: the text written is not this one.
+ */
+function withConstantsFree(text: string, names: ReadonlySet<string>): string {
+  if (names.size === 0) return text;
+  const sf = ts.createSourceFile("t.ts", text, ts.ScriptTarget.Latest, true);
+  const edits: TextEdit[] = [];
+  const statement = (st: ts.Statement): void => {
+    if (ts.isVariableStatement(st)) {
+      const ds = st.declarationList.declarations;
+      if (!ds.every((d) => ts.isIdentifier(d.name) && names.has(d.name.text))) return;
+      const values = ds.flatMap((d) => (d.initializer === undefined ? [] : [d.initializer]));
+      edits.push({
+        pos: st.getStart(sf),
+        end: st.getEnd(),
+        text: values.map((v) => `void (${v.getText(sf)});`).join(" "),
+      });
+    } else if (
+      ts.isExpressionStatement(st) &&
+      ts.isBinaryExpression(st.expression) &&
+      st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(st.expression.left) &&
+      names.has(st.expression.left.text)
+    ) {
+      edits.push({
+        pos: st.getStart(sf),
+        end: st.getEnd(),
+        text: `void (${st.expression.right.getText(sf)});`,
+      });
+    } else if (ts.isBlock(st)) for (const inner of st.statements) statement(inner);
+  };
+  for (const st of sf.statements) statement(st);
+  return edited(text, 0, edits);
 }
 
 /**
