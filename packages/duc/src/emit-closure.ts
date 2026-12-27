@@ -858,7 +858,7 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
     const requires = hoist && a.module !== undefined ? requireText(a.module.requires) : undefined;
     const code = refusing("ts", a.name, () =>
       a.parts !== undefined
-        ? partsText(a.parts, requires, tag ? a.name : undefined, boundSignatures(closure, a.name))
+        ? partsText(a.parts, requires, tag ? a.name : undefined, boundSignatures(closure, a))
         : emitTypeScript(a.graph, withNames(a.signature, a.names), {
             name: a.name,
             tryStatements: true,
@@ -1323,11 +1323,18 @@ const RESERVED_WORDS = new Set(
  * function declaration is written with its contract's parameter names and types, as the definition
  * is where it is emitted on its own. Names do not feed the graph: the text lifts to the same one.
  */
-function boundSignatures(closure: GraphClosure, module: string): Map<string, EmitSignature> {
+function boundSignatures(closure: GraphClosure, module: ClosureAtom): Map<string, EmitSignature> {
   const out = new Map<string, EmitSignature>();
   for (const a of closure.atoms)
-    if (a.binding?.module === module && a.signature !== undefined)
+    if (a.binding?.module === module.name && a.signature !== undefined)
       out.set(a.binding.name, a.signature);
+  // A root its statement binds, with no atom of its own: the closure's signature for the name it is
+  // exported by (its contract's, #1667).
+  for (const p of module.parts ?? [])
+    for (const n of p.declares) {
+      const s = closure.signatures?.[n];
+      if (s !== undefined && !out.has(n) && closure.exports.includes(n)) out.set(n, s);
+    }
   return out;
 }
 

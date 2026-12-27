@@ -1457,6 +1457,8 @@ export async function collectClosure(
   // Each atom's module facts: a module atom's own module, a definition's binding.
   const moduleOf = new Map<string, NonNullable<ClosureAtom["module"]>>();
   const bindingOf = new Map<string, NonNullable<ClosureAtom["binding"]>>();
+  // The contracts' signatures of the roots a split module's statement binds, by name (#1667).
+  const rootSignatures: Record<string, EmitSignature> = {};
   // A module's names an atom defined outside it reads (#1832), by the atom.
   const readsOf = new Map<string, Record<string, NonNullable<ClosureAtom["reads"]>[string]>>();
   // A module of its own's free names its source does not declare: its host's globals (#2128).
@@ -2735,6 +2737,13 @@ export async function collectClosure(
         if (!exports.includes(n)) exports.push(n);
       }
       for (const n of st?.declares ?? []) if (!exports.includes(n)) exports.push(n);
+      // Its contract's signature, by the one name it binds: its module's statement is written with
+      // the contract's parameter names and types, as the root is where it is emitted on its own
+      // (the steward's read of 12-27 07:45, #1667: the declared surface on every exported root).
+      if (st?.declares.length === 1) {
+        const s = signatureOf(await registry.getDucContract(row.specHash));
+        if (s !== undefined) rootSignatures[st.declares[0] as string] = s;
+      }
       continue;
     }
     // A function whose module, stored as its statements, declares it (#2128: an ES module's
@@ -2938,10 +2947,12 @@ export async function collectClosure(
   )
     ? await closureStatics(registry, done)
     : undefined;
+  // The signatures given override the roots' own contracts'.
+  const signatures = { ...rootSignatures, ...options.signatures };
   const collected: GraphClosure = {
     atoms,
     exports,
-    ...(options.signatures !== undefined ? { signatures: options.signatures } : {}),
+    ...(Object.keys(signatures).length > 0 ? { signatures } : {}),
     ...(statics !== undefined ? { statics } : {}),
   };
   // A class keeps the members its closure reads, where that is proved (DEC-EMIT-MEMBER-SLICE-001).
