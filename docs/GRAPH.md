@@ -181,6 +181,9 @@ In the registry, links are the `duc_links` table and whole shaved modules are `d
 is a top-level definition of; a receiver then counts the names that module provides as closed, and
 keeps the claim (`duc_module_claims`). An implementation lifted from sloppy-mode source that does
 something whose meaning differs by mode carries a mark (`duc_sloppy`), which the emit refuses.
+A source that assigns a name bound `const` (or imported), by `=`, a compound or logical assignment,
+`++`/`--`, a destructuring assignment or a `for (x of …)` head, is refused by the lift: the
+assignment throws where it runs, and read as a cell it would lift to the graph of a `let` (#1667).
 
 ## What can be proved from the graph alone
 
