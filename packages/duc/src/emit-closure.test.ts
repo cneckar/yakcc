@@ -802,8 +802,8 @@ describe("a root's declarations record (DEC-CONTRACT-DECLARATIONS-001)", () => {
   });
 });
 
-describe("a record the lifter reads apart from its contract (#1667)", () => {
-  it("keeps the contract's surface where the record names a type the lifter reads", () => {
+describe("a record naming a type the lifter reads (#1667)", () => {
+  it("is written by its names: types feed no graph", () => {
     const g = liftAtom("function twice(x) { return x * 2; }");
     const [file] = emitClosure(
       {
@@ -822,7 +822,7 @@ describe("a record the lifter reads apart from its contract (#1667)", () => {
       "ts",
     );
     const text = String(file?.contents);
-    expect(text).not.toContain("type Num");
-    expect(text).toMatch(/function twice\(x: number\): number/);
+    expect(text).toContain("type Num = number;");
+    expect(text).toMatch(/function twice\(x: Num\): Num/);
   });
 });
