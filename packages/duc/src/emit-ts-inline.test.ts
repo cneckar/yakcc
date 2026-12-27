@@ -964,6 +964,54 @@ describe("a result carried with a flag is written as the returns it was lifted f
     sameGraph(text, out);
   });
 
+  it("a run of checks threaded through one flag (email-validator's) is the returns in order, then the last", () => {
+    const text = [
+      "function check(email, options) {",
+      "  let $v21$ = undefined;",
+      "  let $v29$ = false;",
+      "  if (!options.confirm) {",
+      "    const hit = suggest(email);",
+      "    const has = hit !== null;",
+      "    let $v32$ = undefined;",
+      "    if (has) {",
+      '      $v32$ = { reason: "typo", hit: hit };',
+      "    }",
+      "    $v21$ = $v32$;",
+      "    $v29$ = has ? true : false;",
+      "  }",
+      "  let $v67$ = $v21$;",
+      "  if (!$v29$) {",
+      "    const rules = rulesOf(email);",
+      '    const $v57 = rules.verdict === "reject";',
+      "    let $v74$ = $v21$;",
+      "    if ($v57) {",
+      '      const $v83 = { reason: "rules" };',
+      "      $v74$ = $v29$ ? $v21$ : $v83;",
+      "    }",
+      "    const $v76 = $v57 ? true : $v29$;",
+      "    let $v46$ = $v74$;",
+      "    if (!$v76) {",
+      "      const $v68 = options.disposable(email);",
+      "      let $v59$ = $v74$;",
+      "      if ($v68) {",
+      '        const $v56 = { reason: "disposable" };',
+      "        $v59$ = $v76 ? $v74$ : $v56;",
+      "      }",
+      "      $v46$ = ($v68 ? true : $v76) ? $v59$ : null;",
+      "    }",
+      "    $v67$ = $v46$;",
+      "  }",
+      "  return $v67$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(text);
+    expect(out).not.toMatch(/\$v(21|29|67|74|76|46|59)\$?\b/);
+    expect(out).toContain('if (has) {\n      return { reason: "typo", hit: hit };\n    }');
+    expect(out).toMatch(/return null;\n\}\n$/);
+    sameGraph(text, out);
+  });
+
   it("not a flag read anywhere else, or an arm whose code after the return is not under the flag", () => {
     for (const text of [
       // The flag is read again.
