@@ -1,5 +1,5 @@
 {
- "text": "emit only",
+ "text": "fetched: what yakcc_get_module writes, the same as emit for 200 of 200 roots (fetch-is-emit.mjs, same build)",
  "bars": {
   "surface": 0,
   "dollarParams": 0,
@@ -23,17 +23,17 @@
  },
  "summary": {
   "roots": 200,
-  "surfaceDeclared": 65,
+  "surfaceDeclared": 73,
   "surfaceBy": {
-   "declared": 65,
-   "other types": 43,
-   "any or unknown": 67,
+   "declared": 73,
+   "other types": 45,
+   "any or unknown": 63,
    "other names": 15,
-   "not a function": 7,
+   "not a function": 1,
    "no declared signature": 3
   },
   "dollarParams": 10,
-  "params": 2191,
+  "params": 2222,
   "filesOverDollarLocalShare": 129,
   "dollarLocals": 5739,
   "locals": 9944,
@@ -1535,8 +1535,8 @@
   },
   {
    "root": "magic-bytes.js/dist/index.js#filetypename",
-   "surface": "not a function",
-   "params": 46,
+   "surface": "declared",
+   "params": 47,
    "dollarParams": 0,
    "locals": 192,
    "dollarLocals": 100,
@@ -1613,8 +1613,8 @@
   },
   {
    "root": "magic-bytes.js/dist/model/tree.js#createComplexNode",
-   "surface": "not a function",
-   "params": 11,
+   "surface": "any or unknown",
+   "params": 14,
    "dollarParams": 0,
    "locals": 68,
    "dollarLocals": 31,
@@ -2550,7 +2550,7 @@
   {
    "root": "@magikmaker/email-validator/dist/providers/kickbox/index.cjs#kickboxStatusOf",
    "surface": "any or unknown",
-   "params": 23,
+   "params": 24,
    "dollarParams": 0,
    "locals": 92,
    "dollarLocals": 55,
@@ -2576,7 +2576,7 @@
   {
    "root": "@magikmaker/email-validator/dist/providers/kickbox/index.cjs#kickboxRawRecord",
    "surface": "other types",
-   "params": 23,
+   "params": 24,
    "dollarParams": 0,
    "locals": 92,
    "dollarLocals": 55,
@@ -2602,7 +2602,7 @@
   {
    "root": "@magikmaker/email-validator/dist/providers/kickbox/index.cjs#backoffMs",
    "surface": "declared",
-   "params": 23,
+   "params": 25,
    "dollarParams": 0,
    "locals": 92,
    "dollarLocals": 55,
@@ -2628,7 +2628,7 @@
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#editDistance",
    "surface": "declared",
-   "params": 86,
+   "params": 88,
    "dollarParams": 0,
    "locals": 329,
    "dollarLocals": 181,
@@ -2654,7 +2654,7 @@
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#likelyTypoMessage",
    "surface": "declared",
-   "params": 86,
+   "params": 87,
    "dollarParams": 0,
    "locals": 329,
    "dollarLocals": 181,
@@ -2680,7 +2680,7 @@
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#verdictOfFindings",
    "surface": "any or unknown",
-   "params": 86,
+   "params": 87,
    "dollarParams": 0,
    "locals": 329,
    "dollarLocals": 181,
@@ -2706,7 +2706,7 @@
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#findingReasonCode",
    "surface": "any or unknown",
-   "params": 86,
+   "params": 87,
    "dollarParams": 0,
    "locals": 329,
    "dollarLocals": 181,
@@ -2732,7 +2732,7 @@
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#validateEmailAddress",
    "surface": "any or unknown",
-   "params": 87,
+   "params": 90,
    "dollarParams": 0,
    "locals": 329,
    "dollarLocals": 181,
@@ -2757,8 +2757,8 @@
   },
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#gatePolicy",
-   "surface": "not a function",
-   "params": 86,
+   "surface": "any or unknown",
+   "params": 87,
    "dollarParams": 0,
    "locals": 329,
    "dollarLocals": 181,
@@ -2783,8 +2783,8 @@
   },
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#reviewPolicy",
-   "surface": "not a function",
-   "params": 86,
+   "surface": "any or unknown",
+   "params": 87,
    "dollarParams": 0,
    "locals": 329,
    "dollarLocals": 181,
@@ -2810,7 +2810,7 @@
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#toHex",
    "surface": "declared",
-   "params": 86,
+   "params": 87,
    "dollarParams": 0,
    "locals": 329,
    "dollarLocals": 181,
@@ -2836,7 +2836,7 @@
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#findingOfStatus",
    "surface": "any or unknown",
-   "params": 87,
+   "params": 90,
    "dollarParams": 0,
    "locals": 329,
    "dollarLocals": 181,
@@ -3355,7 +3355,7 @@
   },
   {
    "root": "@chainsafe/is-ip/lib/parse.js#parseIP",
-   "surface": "other types",
+   "surface": "declared",
    "params": 14,
    "dollarParams": 0,
    "locals": 123,
@@ -3615,8 +3615,8 @@
   },
   {
    "root": "magic-bytes.js/dist/model/tree.js#merge",
-   "surface": "not a function",
-   "params": 11,
+   "surface": "any or unknown",
+   "params": 13,
    "dollarParams": 0,
    "locals": 68,
    "dollarLocals": 31,
@@ -3642,7 +3642,7 @@
   {
    "root": "@aegenet/belt-crc32/dist/index.cjs#l",
    "surface": "no declared signature",
-   "params": 1,
+   "params": 2,
    "dollarParams": 0,
    "locals": 10,
    "dollarLocals": 3,
@@ -3668,7 +3668,7 @@
   {
    "root": "@js-fns/xxhash/xxh64.cjs#xxh64",
    "surface": "declared",
-   "params": 10,
+   "params": 12,
    "dollarParams": 0,
    "locals": 66,
    "dollarLocals": 41,
@@ -3694,7 +3694,7 @@
   {
    "root": "@js-fns/xxhash/xxh32.cjs#xxh32",
    "surface": "declared",
-   "params": 7,
+   "params": 9,
    "dollarParams": 0,
    "locals": 55,
    "dollarLocals": 35,
@@ -3719,7 +3719,7 @@
   },
   {
    "root": "pure-xxhash/src/uint64.ts#carryOut",
-   "surface": "any or unknown",
+   "surface": "declared",
    "params": 3,
    "dollarParams": 0,
    "locals": 3,
@@ -3745,7 +3745,7 @@
   },
   {
    "root": "pure-xxhash/src/uint64.ts#borrowOut",
-   "surface": "any or unknown",
+   "surface": "declared",
    "params": 3,
    "dollarParams": 0,
    "locals": 3,
@@ -3771,7 +3771,7 @@
   },
   {
    "root": "pure-xxhash/src/uint64.ts#swap32",
-   "surface": "any or unknown",
+   "surface": "declared",
    "params": 1,
    "dollarParams": 0,
    "locals": 3,
@@ -3849,7 +3849,7 @@
   },
   {
    "root": "pure-xxhash/src/words.ts#wordsOf",
-   "surface": "any or unknown",
+   "surface": "other types",
    "params": 2,
    "dollarParams": 0,
    "locals": 3,
@@ -3875,7 +3875,7 @@
   },
   {
    "root": "pure-xxhash/src/words.ts#readWord",
-   "surface": "any or unknown",
+   "surface": "other types",
    "params": 2,
    "dollarParams": 0,
    "locals": 2,
@@ -3901,7 +3901,7 @@
   },
   {
    "root": "pure-xxhash/src/input.ts#encodeToScratch",
-   "surface": "any or unknown",
+   "surface": "declared",
    "params": 4,
    "dollarParams": 0,
    "locals": 57,
@@ -3927,7 +3927,7 @@
   },
   {
    "root": "pure-xxhash/src/input.ts#encodeOwned",
-   "surface": "any or unknown",
+   "surface": "other types",
    "params": 1,
    "dollarParams": 0,
    "locals": 4,
@@ -4161,7 +4161,7 @@
   },
   {
    "root": "pure-xxhash/src/xxh32.ts#checkSeed32",
-   "surface": "any or unknown",
+   "surface": "declared",
    "params": 1,
    "dollarParams": 0,
    "locals": 5,
@@ -4291,7 +4291,7 @@
   },
   {
    "root": "@statewalker/backbone.core/src/format-modules-map.ts#formatModulesMap",
-   "surface": "any or unknown",
+   "surface": "declared",
    "params": 3,
    "dollarParams": 0,
    "locals": 24,
@@ -4707,8 +4707,8 @@
   },
   {
    "root": "deep-object-diff/cjs/detailed.js#detailedDiff",
-   "surface": "not a function",
-   "params": 21,
+   "surface": "any or unknown",
+   "params": 23,
    "dollarParams": 0,
    "locals": 303,
    "dollarLocals": 259,

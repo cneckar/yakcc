@@ -1994,7 +1994,7 @@ need nothing beside the contract:
 - **`boolean`:** a contract's `false | true` is written `boolean`.
 - **A root read off its module's object** (`export const filetypename = M.b.filetypename`) is
   annotated with its contract's function type. `readable.mjs` reads such an annotation as the
-  surface; its parameters now count among the parameters (2,204 to 2,235).
+  surface; its parameters now count among the parameters (2,191 to 2,222).
 
 | Surface (`readable.json`) | main | This change |
 |---|---:|---:|
@@ -2010,7 +2010,8 @@ contracts name a type the package declares (`DagRaw<N, K>`, `Seed64`), which the
 does not declare, so it is written `unknown`. Those, the named types written as their structure
 (most of "other types") and the 15 "other names" wait for the declarations record beside the
 contract (the steward's 09:45 ruling (a), lane:core's to build). 66 locks move, re-recorded on a
-fresh shave of the 58 packages; fetch-is-emit 200 of 200 the same, 0 and 0. No other bar moves.
+fresh shave of the 58 packages with main at c2d113ab (#2734); fetch-is-emit 200 of 200 the same,
+0 and 0. No other bar moves.
 
 ## Recall by a description (#1309)
 
