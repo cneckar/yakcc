@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
+import { graphIdentity } from "./canonical.js";
 import {
   LiftBackError,
   type StoredFunction,
@@ -7,6 +8,7 @@ import {
   inlineSingleUse,
   keepStatements,
   liftBack,
+  primitivesMarked,
   statementsLiftBack,
   tryReturns,
   undoDrift,
@@ -557,5 +559,61 @@ describe("a parameter lifted from a pattern (#1667, the steward 12-27 20:45)", (
     const s = stored("both", "function both(o) { const k = o.k; return [k, o]; }");
     const text = emitted(s);
     expect(destructuredParameters(text, [s])).toBe(text);
+  });
+});
+
+describe("a parameter typed as a primitive, its types erased (primitivesMarked)", () => {
+  // Each type the lifter reads as a primitive, and some it does not: marked exactly where the lift
+  // of `x: T` is the lift of `x /*: primitive */`, so erasing the types keeps what the lift reads.
+  const types = [
+    "number",
+    "string",
+    "boolean",
+    "undefined",
+    "null",
+    "1",
+    "-1",
+    "'a'",
+    "true",
+    "`a${string}`",
+    "number | undefined",
+    "(string | null)",
+    "1n",
+    "bigint",
+    "symbol",
+    "object",
+    "unknown",
+    "any",
+    "number[]",
+    "ArrayLike<number>",
+    "number | object",
+  ];
+  for (const t of types)
+    it(`agrees with the lift on \`${t}\``, () => {
+      const typed = `function f(x: ${t}) { return x + 1; }`;
+      const marked = graphIdentity(liftAtom("function f(x /*: primitive */) { return x + 1; }"));
+      const plain = graphIdentity(liftAtom("function f(x) { return x + 1; }"));
+      const lifted = graphIdentity(liftAtom(typed));
+      expect([marked, plain]).toContain(lifted);
+      expect(primitivesMarked(typed).includes("/*: primitive */")).toBe(
+        lifted === marked && marked !== plain,
+      );
+    });
+
+  it("lets a function typed in its object be taken out of it, as the untyped one is", () => {
+    // react-native-uuid's unsafeStringify: the emitter's temporaries, written into one expression in
+    // another order, lift alike only where `offset` is a primitive (`offset + 6` then calls no code).
+    const emitted = (sig: string) =>
+      `let f;\n{\n  const $v0 = ({ f: ${sig} => {\n    const a = offset + 6;\n    const b = offset + 2;\n    return String(arr[b]) + arr[a];\n  } })["f"];\n  f = $v0;\n}\nexport { f };\n`;
+    const written = (sig: string) =>
+      `const f = ${sig} => {\n  return String(arr[offset + 2]) + arr[offset + 6];\n};\nexport { f };\n`;
+    const plain = "(arr, offset /*: primitive */ = 0)";
+    const typed = "(arr: ArrayLike<number>, offset: number = 0): string";
+    statementsLiftBack(written(plain), emitted(plain), []);
+    statementsLiftBack(written(typed), emitted(typed), []);
+    // Without the primitive, the order is the behaviour: refused.
+    expect(() =>
+      statementsLiftBack(written("(arr, offset = 0)"), emitted("(arr, offset = 0)"), []),
+    ).toThrow(LiftBackError);
   });
 });
