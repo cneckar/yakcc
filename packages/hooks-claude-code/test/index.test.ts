@@ -316,6 +316,9 @@ describe("onCodeEmissionIntent — passthrough (error) path", () => {
       exportDucSignatureVectors: registry.exportDucSignatureVectors.bind(registry),
       enumerateDucSpecs: registry.enumerateDucSpecs.bind(registry),
       getDucContract: registry.getDucContract.bind(registry),
+      storeDucDeclarations: registry.storeDucDeclarations.bind(registry),
+      getDucDeclarations: registry.getDucDeclarations.bind(registry),
+      listDucDeclarations: registry.listDucDeclarations.bind(registry),
     };
 
     const hook = createHook(brokenRegistry, { telemetryDir: testTelemetryDir });
