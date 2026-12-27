@@ -910,6 +910,50 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     expect(r.candidates[0]).toMatchObject({ id: "x/id", writesLines: 5 });
   });
 
+  it("gives a candidate's size as at most the emitter's raw text before the fetch's own exists (#1667 12-27)", async () => {
+    const idx = parseModuleIndex({
+      model: "test-model",
+      entries: [
+        {
+          id: "x/id",
+          pkg: "x",
+          sourceFile: "x.js",
+          name: "id",
+          text: "x › id(n) [entry]",
+          closureTokens: 10,
+          closure: ["x/id"],
+        },
+      ],
+      vectors: [[1, 0]],
+      sources: { "x/id": "function id(n) { return n; }" },
+    });
+    const base = {
+      loadIndex: async () => idx,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+      bundleIfReady: () => null,
+    };
+    const args = {
+      need: "x",
+      examples: [
+        { args: [1], returns: 1 },
+        { args: [2], returns: 2 },
+      ],
+    };
+    const raw = await json(
+      makeFindModulesTool({ ...base, emittedIfReady: () => "a\nb\nc\nd\ne\nf\ng" }).handler(
+        args,
+        http,
+      ),
+    );
+    expect(raw.candidates[0].writesUpToLines).toBe(7);
+    expect(raw.candidates[0].writesLines).toBeUndefined();
+    const none = await json(
+      makeFindModulesTool({ ...base, emittedIfReady: () => null }).handler(args, http),
+    );
+    expect(none.candidates[0].writesUpToLines).toBeUndefined();
+    expect(none.candidates[0].writesLines).toBeUndefined();
+  });
+
   it("a search with no examples says how many lines a fetch writes where the server has the text, and emits nothing (#1667 12-27 06:45)", async () => {
     const idx = parseModuleIndex({
       version: 1,
@@ -939,11 +983,15 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
       },
       // What a fetch of x/a wrote, the emitter's text while its readable text is not made.
       bundleIfReady: (e) => (e.name === "a" ? "line\n".repeat(4206) : null),
+      // The emitter's raw text the warm-up made: an upper bound, for the root not yet fetched.
+      emittedIfReady: () => "line\n".repeat(4300),
     });
     const r = await json(t.handler({ need: "x" }, http));
     const byId = new Map(r.candidates.map((c: { id: string }) => [c.id, c]));
     expect(byId.get("x/a")).toMatchObject({ writesLines: 4207 });
+    expect(byId.get("x/a")).not.toHaveProperty("writesUpToLines");
     expect(byId.get("x/b")).not.toHaveProperty("writesLines");
+    expect(byId.get("x/b")).toMatchObject({ writesUpToLines: 4301 });
     expect(emitted).toBe(0);
   });
 
