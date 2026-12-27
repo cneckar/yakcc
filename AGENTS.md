@@ -140,3 +140,7 @@ they take a long time and run on a schedule. Details in
 - A pull request that touches the lift, the shave, canonical form or a contract's content says in
   its description, on a line of its own, `Shave output changes: <which kind>` or `Shave output does
   not change` ([DEC-VERIFY-CI-GATE-001](docs/decisions/DEC-VERIFY-CI-GATE-001.md)).
+- A pull request that moves the pinned roots' readable key (`READABLE_VERSION`, the lifter's or the
+  graph format's version, TypeScript's, or a lock or graph root in `bench/starter-pack/admitted.json`)
+  says `Readable key changes` on a line of its own, and merges before 20:00 UTC or after the 03:00
+  nightly, never between: until the next pin, no pinned root's seeded text is served (#1667).

@@ -2477,6 +2477,112 @@ const STEPS = [
     },
   },
   {
+    id: "lookup-prepares-fetch",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "A lookup that decides `reuse` for a root of the project's own shave starts making that root's readable text, so a fetch of it 30 s later is a read with the readable text, even at a 1 s fetch budget; a sibling root fetched with no lookup first gets the emitter's text at that budget",
+    async run() {
+      // The steward, #1667 12-26 18:45, a condition of the fetch's ladder: "the lookup starts the
+      // worker for the candidate it decides reuse", so the agent's fetch finds the text made or
+      // nearer. A 1 s budget makes the difference visible: without the head start, a fetch writes
+      // the emitter's text (the sibling shows it), with it, a read.
+      const dir = join(scratch, "lookup-prepares");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      // The packed CLI the gate installed, not the published one `.mcp.json`'s `npx` would fetch.
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const go = (args) => yakcc(args, { cwd: dir, timeout: 900_000 });
+      const i = go(["init", "--local", "--ide", "claude-code"]);
+      if (i.code !== 0) return { ok: false, detail: `init ${failedWith(i, 3)}` };
+      const pkg = join(scratch, "window-farewell");
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(
+        join(pkg, "package.json"),
+        '{ "name": "window-farewell", "version": "1.0.0", "main": "index.js", "license": "MIT" }\n',
+      );
+      writeFileSync(
+        join(pkg, "index.js"),
+        [
+          '"use strict";',
+          "function farewell(name) {",
+          '  const who = typeof window === "undefined" ? name : window.name || name;',
+          '  const parts = ["Goodbye", who];',
+          '  return parts.join(", ") + ".";',
+          "}",
+          "function farewellLoud(name) {",
+          '  const who = typeof window === "undefined" ? name : window.name || name;',
+          '  const parts = ["GOODBYE", String(who).toUpperCase()];',
+          '  return parts.join(", ") + "!";',
+          "}",
+          "module.exports = { farewell, farewellLoud };",
+          "",
+        ].join("\n"),
+      );
+      const sh = go(["shave", pkg, "--offline"]);
+      if (sh.code !== 0) return { ok: false, detail: `shave ${failedWith(sh, 3)}` };
+      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      let got;
+      try {
+        got = await mcpSession(
+          { ...entry, env: { ...(entry.env ?? {}), YAKCC_READABLE_BUDGET_MS: "1000" } },
+          async (request) => {
+            const fetch = async (name, into) => {
+              const t = Date.now();
+              const r = await request(
+                "tools/call",
+                {
+                  name: "yakcc_get_module",
+                  arguments: { id: `window-farewell@1.0.0/index.js#${name}`, into },
+                },
+                300_000,
+              );
+              return { ms: Date.now() - t, ...JSON.parse(r.result?.content?.[0]?.text ?? "{}") };
+            };
+            const sibling = await fetch("farewellLoud", "src/loud.ts");
+            const lookup = await request(
+              "tools/call",
+              {
+                name: "yakcc_lookup",
+                arguments: {
+                  need: "a goodbye message for a name",
+                  examples: [
+                    { args: ["Ann"], returns: "Goodbye, Ann." },
+                    { args: ["Bo"], returns: "Goodbye, Bo." },
+                  ],
+                },
+              },
+              300_000,
+            );
+            const decided = lookup.result?.content?.[0]?.text ?? "";
+            await new Promise((r) => setTimeout(r, 30_000));
+            const after = await fetch("farewell", "src/bye.ts");
+            return { sibling, decided, after };
+          },
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: `mcp: ${e.message}` };
+      }
+      const { sibling, decided, after } = got;
+      const reuse = /reuse window-farewell@1\.0\.0\/index\.js#farewell\b/.test(decided);
+      const ok =
+        sibling.written === "emitter" &&
+        reuse &&
+        after.written !== undefined &&
+        after.written !== "emitter" &&
+        after.ms <= 5_000 &&
+        existsSync(join(dir, "src", "bye.ts"));
+      const said = (f) =>
+        `${f.written ?? f.error ?? (f.ready === false ? "not ready" : "?")} in ${(f.ms / 1000).toFixed(1)} s`;
+      return {
+        ok,
+        detail: `sibling with no lookup: ${said(sibling)}; lookup ${reuse ? "decided reuse farewell" : `did not decide farewell: "${decided.slice(0, 120)}"`}; farewell 30 s later: ${said(after)}`,
+      };
+    },
+  },
+  {
     id: "first-fetch-fast",
     part: 2,
     issue: 2348,
@@ -5982,6 +6088,68 @@ const STEPS = [
     },
   },
   {
+    id: "emit-atom-sends",
+    part: 2,
+    issue: 2346,
+    needs: ["emit-atom"],
+    what: "In a default (global) project, `yakcc emit-atom <dir>` sends the atom it stores to the commons and says so; in a `--local` project it makes no connection",
+    async run() {
+      // The steward, #1667 12-26 21:40 item 2: `emit-atom` is the command an agent is told to run
+      // (AGENTS.md step 7), so its send is gated as `mode-global` gates `shave`'s. `seed` and
+      // `bootstrap` are this repository's own tooling: stated in the release notes, not gated.
+      const atom = join(project, "atoms-own", "half");
+      const once = (mode) =>
+        withListener(`emit-atom-${mode}`, async ({ url, seen }) => {
+          const dir = join(scratch, `emit-atom-sends-${mode}`);
+          mkdirSync(dir, { recursive: true });
+          cpSync(atom, join(dir, "half"), { recursive: true });
+          const env = {
+            YAKCC_COMMONS_URL: url,
+            YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+            YAKCC_TELEMETRY_DISABLED: "1",
+          };
+          const go = (args) => run(bin(), args, { cwd: dir, env, timeout: 600_000 });
+          const flags = ["init", "--skip-hooks", "--no-seed"];
+          const i = go(mode === "local" ? [...flags, "--local"] : flags);
+          if (i.code !== 0) return { failed: `init ${failedWith(i, 3)}` };
+          const before = seen().length;
+          const emitted = go(["emit-atom", "half", "--skip-tests"]);
+          if (emitted.code !== 0) return { failed: `emit-atom ${failedWith(emitted, 3)}` };
+          // A send that was started may outlive the command.
+          await new Promise((r) => setTimeout(r, 2_000));
+          const after = seen().slice(before);
+          return {
+            submits: after.filter((x) => x === "POST /v1/blocks/submit").length,
+            requests: after.length,
+            named: /sending new atoms to http:\/\/127\.0\.0\.1/.test(emitted.out),
+            stored: /stored: [0-9a-f]{64}/.test(emitted.out),
+          };
+        });
+      let global;
+      let local;
+      try {
+        global = await once("global");
+        local = await once("local");
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+      if (global.failed || local.failed)
+        return {
+          ok: false,
+          detail: `global: ${global.failed ?? "ok"}; local: ${local.failed ?? "ok"}`,
+        };
+      return {
+        ok:
+          global.stored &&
+          global.submits >= 1 &&
+          global.named &&
+          local.stored &&
+          local.requests === 0,
+        detail: `global: stored, ${global.submits} submit post(s)${global.named ? ", named the commons" : ", did not name the commons"}; local: stored ${local.stored ? "yes" : "no"}, ${local.requests} request(s)`,
+      };
+    },
+  },
+  {
     id: "finding-contract-disagreement",
     part: 2,
     issue: 1693,
@@ -8593,7 +8761,7 @@ const STEPS = [
     part: 2,
     issue: 2346,
     needs: ["install"],
-    what: "With the commons refused, and with it accepting and never answering, a fresh `init` exits 0 within 90 s with atoms seeded; then an airgapped query answers with no connection attempted",
+    what: "With the commons refused, and with it accepting and never answering, a fresh `init` exits 0 within 90 s with atoms seeded, and within 60 s where it is refused; then an airgapped query answers with no connection attempted",
     async run() {
       // A host that accepts a connection and never answers, in this process (the inits run async).
       const held = [];
@@ -8665,12 +8833,16 @@ const STEPS = [
           const said = r.out
             .split("\n")
             .find((l) => /Note: mirror|could not reach|unreachable/i.test(l));
-          const pass = r.code === 0 && r.s <= 90 && blocks > 0 && said !== undefined;
+          // `init`'s own bar (the steward, #1667 12-26 21:40): 60 s with the commons refused, so a
+          // change that moves work into `init` is seen and ruled on, as #2636's index and runnable
+          // candidates (2.9 s on 12-22, 25.5 to 43.6 s on CI on 12-26) were not. 90 s for both.
+          const bar = name === "refused" ? 60 : 90;
+          const pass = r.code === 0 && r.s <= bar && blocks > 0 && said !== undefined;
           ok &&= pass;
           // A failing case says what init printed last, so a failure on CI reads without a rerun
           // (main 12-23 01:34: "silent: exit 1 in 121.1 s, 0 atoms", and nothing else to go on).
           report.push(
-            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s, ${blocks} atoms${said ? "" : ", nothing said about the commons"}${pass ? "" : `; init said: ${tail(r.out, 4)}`}`,
+            `${name}: exit ${r.code} in ${r.s.toFixed(1)} s (bar ${bar} s), ${blocks} atoms${said ? "" : ", nothing said about the commons"}${pass ? "" : `; init said: ${tail(r.out, 4)}`}`,
           );
           if (name !== "refused" || r.code !== 0) continue;
           const log = join(scratch, "connects-airgapped.log");

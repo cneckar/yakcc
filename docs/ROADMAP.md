@@ -38,7 +38,7 @@ goal's preregistered bars pass by a margin of about one session.
 | Atom identity, canonical form, deduplication | **Tested** | Unit tests (`duc`, `contracts`). |
 | Registry with vector index and structural index | **Works** | One 384-dimension vector per contract (ship-gate steps `query-finds-shaved`, `query-finds-roots`). |
 | Links between atoms recorded in the registry | **Works** | `duc_links` (ship-gate steps `seed-has-graphs`, `seed-links-close`). |
-| Federation: serve, mirror, push to a commons | **Works** | Ship-gate steps `mirror`, `emit-from-mirror`, `init-mirror`, `mode-global`. `commons status` and `commons flush` against a local receiver have no step yet (lane:c, #1667 14:45). |
+| Federation: serve, mirror, push to a commons | **Works** | Ship-gate steps `mirror`, `emit-from-mirror`, `init-mirror`, `mode-global`, `emit-atom-sends` (`emit-atom` sends in a global project, nothing in a local one). `commons status` and `commons flush` against a local receiver have no step yet (lane:c, #1667 14:45). |
 | `federation pull`, `yakcc stale` | **Experimental** | Unit tests only. |
 | Shave C and C++ | **Works** | `yakcc shave` of a file, a directory or a `compile_commands.json`, stored with the native original's vectors as evidence (ship-gate steps `shave-c`, `shave-cpp`, `shave-c-libc-evidence`, `shave-c-budget`, `shave-runtime`). |
 | Shave Rust (through LLVM IR) and Python | **Works** | `yakcc shave` of a `.rs` file, a Cargo crate or a `.py` file (ship-gate steps `shave-rust`, `shave-rust-file`, `shave-python-file`, `roundtrip-python`). |
@@ -60,7 +60,7 @@ goal's preregistered bars pass by a margin of about one session.
 
 | Capability | State | Notes |
 |---|---|---|
-| MCP server: lookup and module fetch; with `YAKCC_MCP_TOOLS=all`, resolve, module search, duplicate check, submit and the rest | **Works** | Ship-gate steps `mcp-starts`, `mcp-resolve`, `lookup-decides`; a fetch of a root whose strict text the checker refuses, or whose readable text is slow, still writes it and says which text it wrote (`fetch-types-unchecked`, `fetch-within-budget`). |
+| MCP server: lookup and module fetch; with `YAKCC_MCP_TOOLS=all`, resolve, module search, duplicate check, submit and the rest | **Works** | Ship-gate steps `mcp-starts`, `mcp-resolve`, `lookup-decides`; a fetch of a root whose strict text the checker refuses, or whose readable text is slow, still writes it and says which text it wrote (`fetch-types-unchecked`, `fetch-within-budget`); a lookup that decides `reuse` starts making its text (`lookup-prepares-fetch`). |
 | Discovery system prompt | **Works** | Ship-gate step `prompt-in-project`. |
 | Claude Code hook: observe and record | **Works** | Ship-gate steps `hook-entry-identical`, `funnel-events`, `kept-after-fetch`. |
 | Claude Code hook: atomize locally | **Tested** | Unit tests (`hooks-base/test/atomize.test.ts`). |
