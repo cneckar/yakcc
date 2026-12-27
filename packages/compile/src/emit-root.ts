@@ -3026,14 +3026,28 @@ export async function collectClosure(
       });
     }
     const declared = parts.flatMap((p) => p.declares);
-    // Its ES exports of bindings it keeps: one of a binding left out is read by nothing (#2128).
+    // Its ES imports that a statement it keeps reads, or that it exports: one nothing reads would
+    // read a statement of its module that no import keeps (#1667: uuid's `stringify.js` requests
+    // `validate.js`, whose `REGEX` reads `regex.js`'s `export default`, which runs nothing).
+    const partReads = new Set(parts.flatMap((p) => diamondsOf(p.graph).map((d) => d.symbol)));
+    const exportedLocals = new Set(
+      Object.values(state.esm?.esm?.exports ?? {}).flatMap((e) => ("local" in e ? [e.local] : [])),
+    );
+    const readImport = (local: string): boolean =>
+      partReads.has(local) || exportedLocals.has(local);
+    const { imports: allImports, ...esmRest } = state.esm ?? {};
+    const imports = (allImports ?? []).filter((i) => readImport(i.local));
     const esm =
       state.esm?.esm === undefined
         ? state.esm
         : {
-            ...state.esm,
+            ...esmRest,
+            ...(imports.length > 0 ? { imports } : {}),
             esm: {
               ...state.esm.esm,
+              imports: Object.fromEntries(
+                Object.entries(state.esm.esm.imports).filter(([local]) => readImport(local)),
+              ),
               exports: Object.fromEntries(
                 Object.entries(state.esm.esm.exports).filter(
                   ([, e]) =>

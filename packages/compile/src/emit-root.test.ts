@@ -1171,6 +1171,72 @@ describe("collectClosure (#1651)", () => {
     writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
     const out = (await import(pathToFileURL(file).href)) as { ni: (x: number) => number };
     expect(out.ni(1)).toBe(8);
+
+    // A module that requests it and reads nothing of it (uuid's `stringify.js`, whose
+    // `unsafeStringify` does not call `validate`): its import, which nothing kept reads, is not
+    // written, since what it reads is not kept either.
+    const TWO = contract("two", [], "number");
+    const twoRoot = await store(registry, TWO, "function two() { return 2; }");
+    const twoIdentity = (await registry.getDucImplementation(specHash(TWO), twoRoot))
+      ?.graphIdentity as string;
+    const LOG = contract("st log", [], "unknown");
+    const logRoot = await store(registry, LOG, "globalThis.__ykQuiet = 1;");
+    const logIdentity = (await registry.getDucImplementation(specHash(LOG), logRoot))
+      ?.graphIdentity as string;
+    await registry.storeDucModule({
+      moduleRoot: createHash("sha256").update("quiet-import:st.js").digest("hex"),
+      record: JSON.stringify({
+        id: "pkg/st.js",
+        statements: [
+          {
+            specHash: specHash(LOG),
+            identity: logIdentity,
+            kind: "statement",
+            declares: [],
+            reads: [],
+            effect: "some",
+          },
+          {
+            specHash: specHash(TWO),
+            identity: twoIdentity,
+            kind: "function",
+            declares: ["two"],
+            reads: [],
+            effect: "none",
+          },
+        ],
+        requires: {},
+        requests: ["pkg/ni.js"],
+        exports: { two: "two" },
+      }),
+    });
+    const ROOT2 = contract("two, the root", [], "number");
+    expect(await store(registry, ROOT2, "function two() { return 2; }")).toBe(twoRoot);
+    await registry.replaceRootNames("pkg", [
+      {
+        pkg: "pkg",
+        id: "st.js#two",
+        name: "two",
+        file: "st.js",
+        exported: true,
+        graphRoot: twoRoot,
+        closureSize: 0,
+        closureChars: 0,
+        version: 1,
+        record: "{}",
+        rendered: "two",
+        source: "function two() { return 2; }",
+      },
+    ]);
+    const closure2 = await collectClosure(registry, [
+      { specHash: specHash(ROOT2), graphRoot: twoRoot },
+    ]);
+    const text2 = String(emitClosure(closure2, "ts")[0]?.contents);
+    const file2 = join(work, "esm-quiet-request.ts");
+    writeFileSync(file2, text2);
+    const out2 = (await import(pathToFileURL(file2).href)) as { two: () => number };
+    expect(out2.two()).toBe(2);
+    expect(text2).not.toMatch(/const k = /);
   });
 
   it("ES modules: a name the module writes as it runs is its value at the end; one a function writes is live (#2128)", async () => {

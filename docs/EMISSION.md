@@ -475,7 +475,10 @@ SQLite.
   21: an ES entry, an IIFE module, a specialized atom, a module's `self`, a `require` binding). A module of one function that imports
   is read through its record (#2128). Its function as a root is rooted through that module whenever the
   function reads a name the module imports, even where nothing in the module, or in what it requests,
-  does anything (uuid's `validate` reading `REGEX`, whose `export default /…/` runs nothing; #1667). zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
+  does anything (uuid's `validate` reading `REGEX`, whose `export default /…/` runs nothing; #1667).
+  A module stored as its statements keeps only the imports that a statement it keeps reads, or that it
+  exports: an import nothing reads is not written, since what it reads may not be kept either (uuid's
+  `stringify.js` requests `validate.js`, whose `REGEX` nothing in `unsafeStringify` reads; #1667). zod 3.25.76's `v3/index.js`, shaved into an empty registry and emitted to TypeScript
   (10 modules), exports the same 109 names as Node's import of it and gives the same results on
   parses, issues, unions, coercion and its `z` namespace; emitted natively, its object initializes
   every module and `z.string().min(2).safeParse` gives Node's results and error messages. Semver's `compare`, emitted from its catalog root,
