@@ -2077,6 +2077,19 @@ The 14 left:
 12 locks move by emitted bytes, re-recorded: email-validator (9 roots), fnv1a, parse-ms and diff's
 `applyPatches`. fetch-is-emit 200 of 200 the same, 0 and 0. No other bar moves.
 
+**A return alone in its arm (12-27).** The lifter writes `if (c) return [X];` with nothing else in
+its arm as selects with no `if`: `F = c ? true : G;` and, where it returns a value,
+`T = c ? X : U;` beside it. `returnStates` takes that point as it takes an `if`: `if (c) { return X; }`,
+then `F = G;` and `T = U;`, and the fold that follows. **Bar, stated before the measure (#1667,
+12-27 14:40): of the 14 `$` true/false lets left after the return states, at least 6 of the 8
+select-form returns go; fetch-is-emit 200 of 200, 0 and 0; nothing the return states took comes
+back. Met: 6 go (14 to 8)**, on the same shave: pure-xxhash's `checkSeed64` reads
+`if ((seed >= 0n) && (seed <= 0xffffffffffffffffn)) { return; }` (2 roots) and is-ip's
+`readSeparator` `if (undefined === self.readGivenChar(sep)) { return; }` (4 roots). diff's two in
+`applyPatches` stay: that function is kept or refused whole, and something else in it lifts apart.
+The 8 left are those two and the 6 iteration-protocol flags. 6 locks move, re-recorded;
+fetch-is-emit 200 of 200 the same, 0 and 0.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
