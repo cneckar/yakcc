@@ -50,9 +50,12 @@ something the registry does not hold (#2348 10:35).
    - the signature parses as one call signature;
    - every name the signature and the declarations use is declared there or is TypeScript's own
      (checked with `noLib: false`, nothing else in scope);
-   - the signature has the contract's arity, optional and rest positions;
+   - the signature has the contract's arity and rest positions, and every parameter the contract
+     has optional is optional there (one the contract has required may be optional: a default in
+     the source, and such a function is called wherever the contract's is);
    - at each position where the contract states a type other than `unknown`, the declared type,
-     read through the declarations, and the contract's type are each assignable to the other.
+     read through the declarations, and the contract's type are each assignable to the other (an
+     optional parameter's compared without `undefined`, which its `?` says).
    A record that fails is refused with the first failing reason and not stored. On the commons
    wire, an implementation whose record fails is refused with it, at check `types`.
    What the shave writes: the declaration's text, its `export`, `default` and `declare` words
@@ -76,6 +79,7 @@ something the registry does not hold (#2348 10:35).
 | `enum E { A }` | a value at run time |
 | a signature naming `Missing` nobody declares | an unresolved name |
 | two parameters where the contract has one | arity |
+| `(x: string)` where the contract has `x` optional | a required parameter the contract has optional |
 | `(x: number)` where the contract says `x: string` | not the contract's type |
 | a signature with two call signatures | not one signature |
 | `{ ...record, signature: "(millis: string) => number" }` on the wire for a `number` contract | the implementation is refused, `declarations record: …` |
@@ -92,6 +96,8 @@ The shave's side, on the 200 admitted roots of the pinned pack (main 92d7adee's 
 | refused: an overloaded declaration naming its package's types (diff ×3, uuid `v1ToV6`, bytes `bytes`) | 5 |
 
 Generic roots among the 71: `@orcish/dag` ×15, `react-native-uuid` ×2, `@justwant/cookie`
-`defineCookie`, `@pnpm/deps.graph-sequencer` `graphSequencer`. Whether each is stored is the
-receive check against its contract, which the next pack shave reports. The emit's side (roots
+`defineCookie`, `@pnpm/deps.graph-sequencer` `graphSequencer`. Against the contracts a fresh shave
+of the 58 packages stored, the receive check stores all 71 (a first cut refused 15: 13 declared an
+optional parameter the contract has required, and 2 compared an optional parameter's type with its
+`undefined`; both rules are above). The emit's side (roots
 whose body type-checks against the declared signature, point 6) is lane:native's pull request.

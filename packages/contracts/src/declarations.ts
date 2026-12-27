@@ -113,8 +113,10 @@ export function declarationsRefusal(record: unknown, contract: ContractTypes): s
     const c = inputs[i];
     if (p.isRestParameter() !== (c?.rest === true))
       return `parameter ${i + 1} is rest in one and not the other`;
-    if (p.hasQuestionToken() !== (c?.optional === true) && !p.isRestParameter())
-      return `parameter ${i + 1} is optional in one and not the other`;
+    // A declaration may take as optional what the contract has required (a default in the source):
+    // such a function is called wherever the contract's is. Not the other way.
+    if (c?.optional === true && !p.hasQuestionToken() && !p.isRestParameter())
+      return `parameter ${i + 1} is optional in the contract and required in the declaration`;
   }
 
   // Every name resolves, and each stated type is the declared one: a generic function whose
@@ -124,11 +126,14 @@ export function declarationsRefusal(record: unknown, contract: ContractTypes): s
   const lines: string[] = [];
   for (const [i, p] of params.entries()) {
     const c = inputs[i]?.type;
-    const declared = p.getTypeNode()?.getText();
-    if (declared === undefined) return `parameter ${i + 1} has no declared type`;
+    const typed = p.getTypeNode()?.getText();
+    if (typed === undefined) return `parameter ${i + 1} has no declared type`;
     if (unstated(c)) continue;
+    // An optional parameter's `undefined` is its `?`, whichever side writes it.
+    const declared = p.hasQuestionToken() ? `Exclude<${typed}, undefined>` : `(${typed})`;
+    const stated = p.hasQuestionToken() ? `Exclude<${c}, undefined>` : `(${c})`;
     lines.push(
-      `  { const d: ${declared} = null as unknown as ${c}; const k: ${c} = null as unknown as ${declared}; void d; void k; }`,
+      `  { const d: ${declared} = null as unknown as ${stated}; const k: ${stated} = null as unknown as ${declared}; void d; void k; }`,
     );
   }
   const declaredReturn = fn.getReturnTypeNode()?.getText();

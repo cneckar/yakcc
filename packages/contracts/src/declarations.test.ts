@@ -43,6 +43,21 @@ describe("a declarations record is checked against its contract (DEC-CONTRACT-DE
     ).toBeUndefined();
   });
 
+  it("stores an optional parameter the contract has required (a default in the source), and compares it without its undefined", () => {
+    expect(
+      declarationsRefusal(
+        {
+          signature: "(name: string, opt?: Options | undefined) => string",
+          declarations: "interface Options { path?: string }",
+        },
+        {
+          inputs: [{ type: "string" }, { type: "{ path?: string | undefined }" }],
+          outputs: [{ type: "string" }],
+        },
+      ),
+    ).toBeUndefined();
+  });
+
   it.each([
     [
       "a function body",
@@ -93,10 +108,10 @@ describe("a declarations record is checked against its contract (DEC-CONTRACT-DE
       /not the contract's/,
     ],
     [
-      "an optional parameter the contract has required",
-      { signature: "(x?: string) => void", declarations: "" },
-      { inputs: [{ type: "string" }], outputs: [] },
-      /optional in one/,
+      "a required parameter the contract has optional",
+      { signature: "(x: string) => void", declarations: "" },
+      { inputs: [{ type: "string", optional: true }], outputs: [] },
+      /optional in the contract and required in the declaration/,
     ],
     [
       "two call signatures",
