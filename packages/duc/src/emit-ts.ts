@@ -187,6 +187,26 @@ export interface EmitSignature {
    * implementation as declarations (#2348): `inputs` and `output` are then the implementation's.
    */
   readonly overloads?: readonly EmitOverload[];
+  /**
+   * The type parameters the root's declarations record declares (`<N, K>`), written on the
+   * function (DEC-CONTRACT-DECLARATIONS-001).
+   */
+  readonly typeParameters?: string;
+  /**
+   * The type names the file declares from the root's declarations record: written as themselves,
+   * not `unknown` (DEC-CONTRACT-DECLARATIONS-001).
+   */
+  readonly declared?: readonly string[];
+}
+
+/** The type names a signature keeps: those its declarations record declares, and its type parameters. */
+export function keptTypeNames(signature: EmitSignature | undefined): ReadonlySet<string> {
+  const params = (signature?.typeParameters ?? "")
+    .replace(/^<|>$/g, "")
+    .split(",")
+    .map((t) => t.trim().match(/^[A-Za-z_$][\w$]*/)?.[0])
+    .filter((t): t is string => t !== undefined);
+  return new Set([...(signature?.declared ?? []), ...params]);
 }
 
 /** One declared overload: its parameters' types, which are optional or rest, and its return. */
@@ -206,6 +226,8 @@ function overloadLines(
   name: string,
   params: readonly string[],
   overloads: readonly EmitOverload[] | undefined,
+  kept: ReadonlySet<string> = new Set(),
+  typeParameters = "",
 ): string[] {
   if (overloads === undefined) return [];
   // A parameter's name: what its declaration starts with, less `...`, a default and a type.
@@ -214,10 +236,10 @@ function overloadLines(
   return overloads.map((o) => {
     const ps = o.inputs.map((t, i) => {
       const n = names[i] ?? `arg${i}`;
-      if (o.rest?.[i] === true) return `...${n}: ${declaredTypeScript(t)}`;
-      return `${n}${o.optional?.[i] === true ? "?" : ""}: ${declaredTypeScript(t)}`;
+      if (o.rest?.[i] === true) return `...${n}: ${declaredTypeScript(t, false, kept)}`;
+      return `${n}${o.optional?.[i] === true ? "?" : ""}: ${declaredTypeScript(t, false, kept)}`;
     });
-    return `${head}${name}(${ps.join(", ")}): ${declaredTypeScript(o.output)};`;
+    return `${head}${name}${typeParameters}(${ps.join(", ")}): ${declaredTypeScript(o.output, false, kept)};`;
   });
 }
 
@@ -311,6 +333,7 @@ export function emitTypeScript(
       ([module, symbols]) =>
         `import { ${[...symbols].sort().join(", ")} } from ${JSON.stringify(module)};`,
     );
+  const kept = keptTypeNames(signature);
   const typed =
     signature === undefined
       ? params
@@ -323,16 +346,18 @@ export function emitTypeScript(
           const head = (defaulted ? p.slice(0, at) : p).replace(PRIMITIVE_ANNOTATION, "");
           // Optional as the contract has it, where no default already makes it so (#1667).
           const q = !defaulted && !head.startsWith("...") && signature.optional?.[i] === true;
-          return `${head}${q ? "?" : ""}: ${declaredTypeScript(t, defaulted)}${defaulted ? p.slice(at) : ""}`;
+          return `${head}${q ? "?" : ""}: ${declaredTypeScript(t, defaulted, kept)}${defaulted ? p.slice(at) : ""}`;
         });
-  const result = signature?.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
+  const result =
+    signature?.output !== undefined ? `: ${declaredTypeScript(signature.output, false, kept)}` : "";
+  const typeParameters = signature?.typeParameters ?? "";
   if (asModule) return [...importLines, ...body, ""].join("\n");
   const head = `export ${modeHead(g.mode)}`;
   const name = options.name ?? "f";
   return [
     ...importLines,
-    ...overloadLines(head, name, params, signature?.overloads),
-    `${head}${name}(${typed.join(", ")})${result} {`,
+    ...overloadLines(head, name, params, signature?.overloads, kept, typeParameters),
+    `${head}${name}${typeParameters}(${typed.join(", ")})${result} {`,
     ...body.map((l) => `  ${l}`),
     "}",
     "",

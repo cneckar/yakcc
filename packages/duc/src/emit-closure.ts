@@ -27,6 +27,7 @@ import {
   type RequireWritten,
   emitTypeScript,
   freeNamesOf,
+  keptTypeNames,
   writtenFreeNames,
 } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
@@ -488,12 +489,13 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
  */
 export function functionTypeOf(signature: EmitSignature | undefined): string {
   if (signature === undefined || signature.output === undefined) return "";
+  const kept = keptTypeNames(signature);
   const params = signature.inputs.map((t, i) => {
     const name = signature.names?.[i];
     const q = signature.optional?.[i] === true ? "?" : "";
-    return `${name !== undefined && /^[A-Za-z_$][\w$]*$/.test(name) ? name : `a${i}`}${q}: ${declaredTypeScript(t)}`;
+    return `${name !== undefined && /^[A-Za-z_$][\w$]*$/.test(name) ? name : `a${i}`}${q}: ${declaredTypeScript(t, false, kept)}`;
   });
-  return `: (${params.join(", ")}) => ${declaredTypeScript(signature.output)}`;
+  return `: ${signature.typeParameters ?? ""}(${params.join(", ")}) => ${declaredTypeScript(signature.output, false, kept)}`;
 }
 
 /** The backends that read a module's cell-held names live from outside it (#2022). */
@@ -1303,6 +1305,7 @@ function signed(
     new RegExp(`(?<![\\w$])${n.replace(/\$/g, "\\$")}(?![\\w$])`, "g");
   let body = fn.body.getText(sf);
   const params: string[] = [];
+  const kept = keptTypeNames(signature);
   for (const [i, p] of fn.parameters.entries()) {
     if (!ts.isIdentifier(p.name) || p.dotDotDotToken !== undefined) return text;
     const own = p.name.text;
@@ -1319,13 +1322,15 @@ function signed(
       return text;
     const q = given === undefined && signature.optional?.[i] === true ? "?" : "";
     params.push(
-      `${renamed}${q}: ${declaredTypeScript(t)}${given !== undefined ? ` = ${given}` : ""}`,
+      `${renamed}${q}: ${declaredTypeScript(t, false, kept)}${given !== undefined ? ` = ${given}` : ""}`,
     );
   }
-  const result = signature.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
+  const result =
+    signature.output !== undefined ? `: ${declaredTypeScript(signature.output, false, kept)}` : "";
+  const tps = signature.typeParameters ?? "";
   return ts.isArrowFunction(fn)
-    ? `(${params.join(", ")})${result} => ${body}`
-    : `function (${params.join(", ")})${result} ${body}`;
+    ? `${tps}(${params.join(", ")})${result} => ${body}`
+    : `function ${tps}(${params.join(", ")})${result} ${body}`;
 }
 
 /** A name a parameter can be written with. */
