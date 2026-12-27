@@ -180,6 +180,7 @@ export const PURITY_RULES = [
   "intrinsic-paths",
   "export-default",
   "new-regexp",
+  "fresh-iife",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -864,6 +865,7 @@ function effectOf(
       }
       if (init === undefined || pureExpression(init, moduleNames)) continue;
       if (newRegExpPure(init, moduleNames)) continue;
+      if (freshIifePure(init, moduleNames)) continue;
       // `static-data` (DEC-SHAVE-STATIC-DATA-001): what it makes, computed at shave from data the
       // statements before bound, with built-ins that only read it.
       if (
@@ -1939,7 +1941,13 @@ function intrinsicPath(e: Node, names: Names): PathValue | undefined {
     )
       return undefined;
     const args = e.getArguments();
-    const target = args[0] === undefined ? undefined : intrinsicPath(args[0], names);
+    // `{}`: a fresh ordinary object, whose prototype is Object.prototype and which owns nothing.
+    const target =
+      args[0] === undefined
+        ? undefined
+        : Node.isObjectLiteralExpression(args[0]) && args[0].getProperties().length === 0
+          ? ({ kind: "intrinsic", value: {} } as const)
+          : intrinsicPath(args[0], names);
     if (target?.kind !== "intrinsic") return undefined;
     if (callee.getName() === "getPrototypeOf" && args.length === 1) {
       const p = Object.getPrototypeOf(target.value) as unknown;
@@ -2052,6 +2060,89 @@ function newRegExpPure(given: Node, names: Names): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * `fresh-iife` (DEC-SHAVE-FRESH-IIFE-001): `(() => { … })()` or `(function () { … })()`, with no
+ * parameters and no arguments, whose body only makes functions and sets their `prototype`:
+ * - `const|let C = function () { … }` or an arrow: a fresh function, whose body does not run;
+ * - `C.prototype = Object.create(null)` or `= {}`, `C` such a function declared before (a data
+ *   property of a fresh function, and no setter on its prototype chain), `Object` the built-in;
+ * - last, `return C` of such a name, or `return`.
+ * Nothing of the program's runs and nothing outside the call is written.
+ */
+function freshIifePure(given: Node, names: Names): boolean {
+  if (!ruleOn("fresh-iife")) return false;
+  const unwrap = (x: Node): Node => {
+    let y = x;
+    while (Node.isParenthesizedExpression(y)) y = y.getExpression();
+    return y;
+  };
+  const e = unwrap(given);
+  if (!Node.isCallExpression(e) || e.hasQuestionDotToken() || e.getArguments().length > 0)
+    return false;
+  const f = unwrap(e.getExpression());
+  if (!Node.isArrowFunction(f) && !Node.isFunctionExpression(f)) return false;
+  if (f.isAsync() || f.getParameters().length > 0) return false;
+  if (Node.isFunctionExpression(f) && (f.isGenerator() || f.getName() !== undefined)) return false;
+  const body = f.getBody();
+  if (!Node.isBlock(body)) return false;
+  const objectBuiltin =
+    !names.has("Object") && names.globalsBound !== undefined && !names.globalsBound.has("Object");
+  const made = new Set<string>();
+  const statements = body.getStatements();
+  for (const [i, st] of statements.entries()) {
+    if (Node.isVariableStatement(st)) {
+      for (const d of st.getDeclarations()) {
+        const n = d.getNameNode();
+        const init = d.getInitializer();
+        if (!Node.isIdentifier(n) || made.has(n.getText()) || init === undefined) return false;
+        const v = unwrap(init);
+        if (!Node.isFunctionExpression(v) && !Node.isArrowFunction(v)) return false;
+        made.add(n.getText());
+      }
+      continue;
+    }
+    if (Node.isExpressionStatement(st)) {
+      const a = st.getExpression();
+      if (!Node.isBinaryExpression(a) || a.getOperatorToken().getKind() !== SyntaxKind.EqualsToken)
+        return false;
+      const left = a.getLeft();
+      if (
+        !Node.isPropertyAccessExpression(left) ||
+        left.hasQuestionDotToken() ||
+        left.getName() !== "prototype" ||
+        !Node.isIdentifier(left.getExpression()) ||
+        !made.has(left.getExpression().getText())
+      )
+        return false;
+      const right = unwrap(a.getRight());
+      const emptyObject =
+        Node.isObjectLiteralExpression(right) && right.getProperties().length === 0;
+      const create = Node.isCallExpression(right) ? right.getExpression() : undefined;
+      const nullObject =
+        objectBuiltin &&
+        Node.isCallExpression(right) &&
+        !right.hasQuestionDotToken() &&
+        create !== undefined &&
+        Node.isPropertyAccessExpression(create) &&
+        !create.hasQuestionDotToken() &&
+        create.getName() === "create" &&
+        Node.isIdentifier(create.getExpression()) &&
+        create.getExpression().getText() === "Object" &&
+        right.getArguments().length === 1 &&
+        Node.isNullLiteral(right.getArguments()[0] as Node);
+      if (!emptyObject && !nullObject) return false;
+      continue;
+    }
+    if (Node.isReturnStatement(st) && i === statements.length - 1) {
+      const r = st.getExpression();
+      if (r === undefined || (Node.isIdentifier(r) && made.has(r.getText()))) continue;
+      return false;
+    }
+    return false;
+  }
+  return true;
 }
 
 /** Whether every module name `e` reads is one a statement before it declares. */
