@@ -215,11 +215,14 @@ export interface EmitOverload {
   readonly optional?: readonly boolean[];
   readonly rest?: readonly boolean[];
   readonly output: string;
+  /** Its own parameter names, where a declarations record gives them (`patches`). */
+  readonly names?: readonly (string | undefined)[];
 }
 
 /**
  * The overload declarations written above a function (#2348): one line for each, the parameters
- * named as the implementation names them. Type-only, so the text lifts as the implementation alone.
+ * named as the overload names them where it does (a declarations record), else as the
+ * implementation names them. Type-only, so the text lifts as the implementation alone.
  */
 function overloadLines(
   head: string,
@@ -235,7 +238,8 @@ function overloadLines(
   if (names.some((n) => n === undefined)) return [];
   return overloads.map((o) => {
     const ps = o.inputs.map((t, i) => {
-      const n = names[i] ?? `arg${i}`;
+      const own = o.names?.[i];
+      const n = own !== undefined && /^[A-Za-z_$][\w$]*$/.test(own) ? own : (names[i] ?? `arg${i}`);
       if (o.rest?.[i] === true) return `...${n}: ${declaredTypeScript(t, false, kept)}`;
       return `${n}${o.optional?.[i] === true ? "?" : ""}: ${declaredTypeScript(t, false, kept)}`;
     });

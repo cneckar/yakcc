@@ -175,6 +175,28 @@ const textOf = (st: ts.Statement, sf: ts.SourceFile, renames: ReadonlyMap<string
   renamed(st.getText(sf), renames);
 
 /** A record's signature (or overloads) as the emitter takes a contract's. */
+/**
+ * The union of types, each member written once: `A | A[]` and `A` give `A | A[]`, not `A | A[] | A`.
+ * A member is a top-level union's member as written; a function type is parenthesized.
+ */
+function unionOf(types: readonly string[]): string {
+  const members: string[] = [];
+  for (const t of types) {
+    const sf = ts.createSourceFile("u.ts", `type U = ${t};`, ts.ScriptTarget.Latest, true);
+    const [st] = sf.statements;
+    const node = st !== undefined && ts.isTypeAliasDeclaration(st) ? st.type : undefined;
+    const parts =
+      node !== undefined && ts.isUnionTypeNode(node)
+        ? node.types.map((m) => m.getText(sf))
+        : [node?.getText(sf) ?? t];
+    for (const m of parts) {
+      const written = /=>/.test(m) && !/^\(.*\)$/.test(m) ? `(${m})` : m;
+      if (!members.includes(written)) members.push(written);
+    }
+  }
+  return members.join(" | ");
+}
+
 function emitSignatureOf(
   signature: string | readonly string[],
   renames: ReadonlyMap<string, string>,
@@ -195,17 +217,18 @@ function emitSignatureOf(
   // Overloads: the implementation takes each position as any overload does.
   const width = Math.max(...list.map((s) => s.inputs.length));
   const inputs = Array.from({ length: width }, (_, i) =>
-    [...new Set(list.map((s) => s.inputs[i] ?? "undefined"))].join(" | "),
+    unionOf(list.map((s) => s.inputs[i] ?? "undefined")),
   );
   const overloads: EmitOverload[] = list.map((s) => ({
     inputs: s.inputs,
     optional: s.optional,
     rest: s.rest,
     output: s.output,
+    names: s.names,
   }));
   return {
     inputs,
-    output: [...new Set(list.map((s) => s.output))].join(" | "),
+    output: unionOf(list.map((s) => s.output)),
     optional: inputs.map((_, i) =>
       list.some((s) => i >= s.inputs.length || s.optional[i] === true),
     ),

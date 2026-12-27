@@ -1413,9 +1413,19 @@ function signed(
     if (given !== undefined && fn.parameters.some((q) => word(q.name.getText(sf)).test(given)))
       return text;
     const q = given === undefined && signature.optional?.[i] === true ? "?" : "";
-    params.push(
-      `${renamed}${q}: ${declaredTypeScript(t, false, kept)}${given !== undefined ? ` = ${given}` : ""}`,
-    );
+    // A record's optional parameter with a default admits `undefined`, as a contract's states it.
+    const written = declaredTypeScript(t, false, kept);
+    const admits =
+      given !== undefined &&
+      signature.declared !== undefined &&
+      signature.optional?.[i] === true &&
+      !/(?<![\w$])undefined(?![\w$])/.test(t);
+    const type = !admits
+      ? written
+      : /=>/.test(written)
+        ? `(${written}) | undefined`
+        : `${written} | undefined`;
+    params.push(`${renamed}${q}: ${type}${given !== undefined ? ` = ${given}` : ""}`);
   }
   const result =
     signature.output !== undefined ? `: ${declaredTypeScript(signature.output, false, kept)}` : "";
