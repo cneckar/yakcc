@@ -223,6 +223,27 @@ export function declaredTypeScript(text: string, defaulted = false): string {
     if (ts.isTypeLiteralNode(node) && node.members.length === 0) return unknownType();
     if (ts.isTypeQueryNode(node) || ts.isImportTypeNode(node)) return unknownType();
     if (node.kind === ts.SyntaxKind.AnyKeyword) return unknownType();
+    // `boolean` as the declaration has it: the shave's type printer writes it as its two members
+    // (`strict: false | true`), which says the same thing longer (#1667).
+    if (ts.isUnionTypeNode(node)) {
+      const literal = (u: ts.TypeNode, k: ts.SyntaxKind) =>
+        ts.isLiteralTypeNode(u) && u.literal.kind === k;
+      const at = node.types.findIndex((u) => literal(u, ts.SyntaxKind.FalseKeyword));
+      if (at >= 0 && node.types.some((u) => literal(u, ts.SyntaxKind.TrueKeyword))) {
+        const truth = (u: ts.TypeNode) =>
+          literal(u, ts.SyntaxKind.FalseKeyword) || literal(u, ts.SyntaxKind.TrueKeyword);
+        const types = node.types.flatMap((u, i) =>
+          i === at
+            ? [ts.factory.createKeywordTypeNode(ts.SyntaxKind.BooleanKeyword)]
+            : truth(u)
+              ? []
+              : [visit(u) as ts.TypeNode],
+        );
+        return types.length === 1
+          ? (types[0] as ts.TypeNode)
+          : ts.factory.createUnionTypeNode(types);
+      }
+    }
     return ts.visitEachChild(node, visit, undefined);
   };
   const type = visit(alias.type) as ts.TypeNode;

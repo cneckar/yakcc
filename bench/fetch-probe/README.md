@@ -35,3 +35,8 @@ large package.
   Sampled every 5 s on the pin with no fetch at all, a server rises to 0.9–1.15 GB within its first
   20–25 s and then holds 523–528 MB, with or without a call. A fast answer's 20 s window falls inside
   the warm-up. On the unseeded root the fetch itself holds about 1.9 GB.
+- **On a registry of two shaved packages** (semver and validator, main 2e13736f, `idle.mjs`, no call),
+  the warm-up runs about 60 s, not 20–25: 540 → 674 MB by 20 s, held to 60 s, then 504 MB; and
+  618 → 902 MB by 20 s, held to 55 s, then 595 MB. A fetch inside that minute stacks on it: about
+  1.6 GB (the table's 1.59 and 1.58 GB), over the ship gate's 1.5 GB, where the fetch alone peaks at
+  1.25–1.28 GB (#1667, 12-27).

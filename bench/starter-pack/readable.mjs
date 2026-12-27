@@ -251,6 +251,19 @@ export function measure(ts, text, name, signature) {
       (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
     )
       exported = node.initializer;
+    // Or a const its function type annotates (`const filetypename: (bytes: …) => string[] = M.b.x`),
+    // a root read off its module's object, whose surface the annotation states (#1667).
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === name &&
+      exported === undefined &&
+      ts.isVariableStatement(node.parent?.parent) &&
+      ts.isSourceFile(node.parent.parent.parent) &&
+      node.type !== undefined &&
+      ts.isFunctionTypeNode(node.type)
+    )
+      exported = node.type;
     ts.forEachChild(node, visit);
   };
   visit(sf);
