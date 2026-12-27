@@ -1371,16 +1371,20 @@ function boundFunctionStatement(
   const joined = [...statements, ...rest.map((st) => st.getText(sf))].join("\n");
   const candidate = joined.replace(OWN, () => own);
   const proof = joined.replace(OWN, () => plain);
-  // The same graph as the statement's, or as the text it replaces where that lifts to another (a
-  // graph the shave typed, which no untyped text lifts to).
-  try {
-    const id = graphIdentity(liftAtom(proof));
-    return id === graphIdentity(graph) || id === graphIdentity(liftAtom(code))
-      ? `${candidate}\n`
-      : fallback;
-  } catch {
-    return fallback;
-  }
+  // The same graph as the statement's, or as the text it replaces where that lifts to another;
+  // or, where the shave typed the stored graph (its contract's types applied, which no untyped text
+  // lifts to), the typed text lifting to it.
+  const want = graphIdentity(graph);
+  const lifts = (text: string): string | undefined => {
+    try {
+      return graphIdentity(liftAtom(text));
+    } catch {
+      return undefined;
+    }
+  };
+  const id = lifts(proof);
+  if (id !== undefined && (id === want || id === lifts(code))) return `${candidate}\n`;
+  return lifts(candidate) === want ? `${candidate}\n` : fallback;
 }
 
 /**
