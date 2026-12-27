@@ -31,6 +31,12 @@ export interface KnownHelper {
    * primitives.
    */
   readonly interop?: true;
+  /**
+   * Babel's interop on a `require` as `interop` says, but only where each module binding named
+   * here is the known helper of that name (by its graph or its source), declared once and assigned
+   * by nothing but its own body: the helper calls them (DEC-SHAVE-INTEROP-WILDCARD-001).
+   */
+  readonly interopNeeds?: readonly string[];
 }
 
 interface HelperSource extends KnownHelper {
@@ -69,10 +75,11 @@ const HELPERS: readonly HelperSource[] = [
     // `import * as m from "./m"` compiled: `m` itself when it is an ES module's exports, else a
     // fresh object (no prototype) holding `default: m` and m's own keys, an accessor copied as one.
     // It writes only that object, its WeakMap caches and its own binding (the same function again).
-    // Not an interop helper for load-time purity: the held-out census removed that rule, which
-    // fired in none of 20 packages B10 does not use (#2128).
+    // An interop helper for load-time purity only where the module's `_typeof`, which it calls, is
+    // Babel's (DEC-SHAVE-INTEROP-WILDCARD-001; the held-out census had removed the rule, #2128).
     name: "_interopRequireWildcard",
     writes: [],
+    interopNeeds: ["_typeof"],
     run: (e, t) => {
       const m = e as Record<string, unknown> | null | undefined;
       if (!t && m && m.__esModule) return m;

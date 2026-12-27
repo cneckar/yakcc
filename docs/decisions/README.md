@@ -55,6 +55,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-SHAVE-INTRINSIC-READ-001](DEC-SHAVE-INTRINSIC-READ-001.md) | A read of a listed data property of one of the language's intrinsics (`I.name`, `I.prototype.name`, `I` bound nowhere in the module) runs nothing at load: decided by soundness, not by the held-out census, which found it in 0 of 20 twice. | Accepted 2026-12-25; built |
 | [DEC-SHAVE-LITERAL-OPERATORS-001](DEC-SHAVE-LITERAL-OPERATORS-001.md) | Operators over number literals alone (`0x9e3779b1 \| 0`), and `a ? b : c` of parts that run nothing reading only names bound before, run nothing at load: two rules by soundness, each with refused counterexamples. | Accepted 2026-12-26; built |
 | [DEC-SHAVE-TYPESCRIPT-HELPERS-001](DEC-SHAVE-TYPESCRIPT-HELPERS-001.md) | TypeScript's module helpers, known by their graph, run nothing at load while `exports` can have no accessor; `__importStar`/`__importDefault` of a module whose exports have no accessor are readers once every helper they call is bound. | Accepted 2026-12-26; built |
+| [DEC-SHAVE-INTEROP-WILDCARD-001](DEC-SHAVE-INTEROP-WILDCARD-001.md) | Babel's `_interopRequireWildcard` on a module whose exports have no accessor reads it and runs nothing else, where it and its `_typeof` are Babel's helpers by graph or source, each declared once and assigned only by its own body. | Accepted 2026-12-27; built |
 
 ## Front ends
 

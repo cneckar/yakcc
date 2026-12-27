@@ -2,9 +2,11 @@
 // What a CommonJS module does at load, shown from its sources (#2128, the load-time purity proof
 // for validator, as the held-out census left it): Babel's `_interopRequireDefault` on a module whose
 // exports can have no accessor, `new Set` and `Object.keys` on literals, the exports chain, and the
-// binding the exports are. Refused, not guessed: a helper on a module with an accessor, the forms the
-// census removed (the wildcard helper, table loops, computed strings and RegExps, rule E), an
-// environment read and a call of a module function stay effects.
+// binding the exports are; Babel's wildcard helper where its `_typeof` is Babel's
+// (DEC-SHAVE-INTEROP-WILDCARD-001). Refused, not guessed: a helper on a module with an accessor, a
+// wildcard helper whose `_typeof` is another function, is missing, or which the module assigns, the
+// forms the census removed (table loops, computed strings and RegExps, rule E), an environment read
+// and a call of a module function stay effects.
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -99,6 +101,37 @@ const FILES: Record<string, string> = {
     'var _fwdW = _interopRequireWildcard(require("./fwd.js"));',
     "",
   ].join("\n"),
+  // The wildcard helper refused (DEC-SHAVE-INTEROP-WILDCARD-001): its `_typeof` is another function;
+  // it has none; the module assigns the helper; an object for its second argument.
+  "wild-typeof.js": [
+    '"use strict";',
+    WILDCARD,
+    "function _typeof(o) { console.log(o); return typeof o; }",
+    'var _w = _interopRequireWildcard(require("./clean.js"));',
+    "",
+  ].join("\n"),
+  "wild-none.js": [
+    '"use strict";',
+    WILDCARD,
+    'var _w = _interopRequireWildcard(require("./clean.js"));',
+    "",
+  ].join("\n"),
+  "wild-assigned.js": [
+    '"use strict";',
+    WILDCARD,
+    TYPEOF,
+    'var _w = _interopRequireWildcard(require("./clean.js"));',
+    "function swap(f) { _interopRequireWildcard = f; }",
+    "",
+  ].join("\n"),
+  "wild-arg.js": [
+    '"use strict";',
+    WILDCARD,
+    TYPEOF,
+    'var _w = _interopRequireWildcard(require("./clean.js"), { get t() { return 1; } });',
+    'var _ok = _interopRequireWildcard(require("./clean.js"), true);',
+    "",
+  ].join("\n"),
   // Rule E: a function of a clean module called on literals, and a parameterless IIFE.
   "mre.js": [
     '"use strict";',
@@ -191,14 +224,22 @@ describe("load-time purity (#2128)", () => {
   it("Babel's interop helper on a clean module only runs it; on one with a getter it stays", () => {
     const e = effects("user.js");
     expect(e._clean).toEqual(["none", ["./clean.js"], []]);
-    // The wildcard helper: removed by the census (#2128), an effect.
-    expect(e._wild?.[0]).toBe("some");
+    // The wildcard helper, with Babel's `_typeof` (DEC-SHAVE-INTEROP-WILDCARD-001).
+    expect(e._wild).toEqual(["none", ["./clean.js"], []]);
     expect(e._getter?.[0]).toBe("some");
-    // Reading what the helper gave is reading data; reading what the wildcard gave is not.
+    // Reading what either helper gave is reading data.
     expect(e.only).toEqual(["none", [], []]);
-    expect(e.api?.[0]).toBe("some");
+    expect(e.api).toEqual(["none", [], []]);
     // The binding the exports are, by the trailer.
     expect(record("user.js").exportsAlias).toBe("api");
+  });
+
+  it("the wildcard helper stays an effect unless its `_typeof` is Babel's, unassigned, and its arguments primitive", () => {
+    expect(effects("wild-typeof.js")._w?.[0]).toBe("some");
+    expect(effects("wild-none.js")._w?.[0]).toBe("some");
+    expect(effects("wild-assigned.js")._w?.[0]).toBe("some");
+    expect(effects("wild-arg.js")._w?.[0]).toBe("some");
+    expect(effects("wild-arg.js")._ok).toEqual(["none", ["./clean.js"], []]);
   });
 
   it("a RegExp that throws, the environment and a module function's call stay effects", () => {
@@ -258,11 +299,12 @@ describe("each purity rule can be turned off by name, for the held-out census (#
     }
   };
 
-  it("names the four rules the census kept, and those decided by soundness (DEC-SHAVE-INTRINSIC-READ-001, DEC-SHAVE-LITERAL-OPERATORS-001, DEC-SHAVE-TYPESCRIPT-HELPERS-001), once each", () => {
+  it("names the four rules the census kept, and those decided by soundness (DEC-SHAVE-INTRINSIC-READ-001, DEC-SHAVE-LITERAL-OPERATORS-001, DEC-SHAVE-TYPESCRIPT-HELPERS-001, DEC-SHAVE-INTEROP-WILDCARD-001), once each", () => {
     expect([...PURITY_RULES].sort()).toEqual([
       "conditional",
       "exports-chain",
       "interop-default",
+      "interop-wildcard",
       "intrinsic-read",
       "literal-arithmetic",
       "new-set",
@@ -278,6 +320,9 @@ describe("each purity rule can be turned off by name, for the held-out census (#
     expect(effectOf("object-keys", "clean.js", "keys")).toBe("some");
     expect(effectOf("interop-default", "user.js", "_clean")).toBe("some");
     expect(effectOf("interop-default", "user.js", "only")).toBe("some");
+    expect(effectOf("interop-default", "user.js", "_wild")).toBe("none");
+    expect(effectOf("interop-wildcard", "user.js", "_wild")).toBe("some");
+    expect(effectOf("interop-wildcard", "user.js", "_clean")).toBe("none");
     expect(effectOf(PURITY_RULES.join(","), "clean.js", "table")).toBe("some");
   });
 });
