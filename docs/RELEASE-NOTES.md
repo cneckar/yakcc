@@ -24,13 +24,13 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 
   | | set 1 (on the pin, 12-27) | set 2 (12-25) | set 3 (12-25) |
   |---|---:|---:|---:|
-  | Sessions that fetched a module doing the job | 0.39 | 0.93 | 0.86 |
+  | Sessions that fetched a module doing the job | 0.58 | 0.93 | 0.86 |
   | Sessions that reused a wrong module | 0 | 0 | 0 |
   | Pass against plain sessions | equal | equal | equal |
 
-  Set 1 was run again on the pin of 12-27, 30 sessions on each of its direct tasks, on a fresh install of the pinned pack. The bar is the steward's: 0.85 on `fnv64-hex`, `set-cookie-parse` and `uuid-v6-to-v1` together. 35 of the 90 sessions fetched a module doing the job, 0.39 (`bench/B25-held-out-lift/results/pin-12-27`). Every session passed, and none fetched a wrong module.
+  Set 1 was run again on the pin of 12-27, 30 sessions on each of its direct tasks, on a fresh install of the pinned pack. The bar is the steward's: 0.85 on `fnv64-hex` and `uuid-v6-to-v1` together. 35 of the 60 sessions fetched a module doing the job, 0.58 (`bench/B25-held-out-lift/results/pin-12-27`). Every session passed, and none fetched a wrong module.
   - `fnv64-hex`: 30 of 30.
-  - `set-cookie-parse`: 0 of 30. Its module, cookie-es's `parseSetCookie`, left the pack on 12-24 because it reads local time; the lookup said `none`, correctly, and the agent wrote it.
+  - `set-cookie-parse`, now outside the bar: 0 of 30. Its module, cookie-es's `parseSetCookie`, left the pack on 12-24 because it reads local time; the lookup said `none`, correctly, and the agent wrote it. The steward took it out of the bar as a nothing-to-reuse task (00:05 UTC 12-28). On the three tasks first named, 35 of 90 (0.39).
   - `uuid-v6-to-v1`: 5 of 30. In 20 sessions the agent's own example gave a wrong expected output (18 not the conversion, 2 uppercase where the task asks for lowercase), so the lookup found nothing that matched. In 5 the lookup answered `ambiguous`, since two packages' `v6ToV1` both reproduce every example, and the agent wrote the function instead of choosing.
   - `duration-parts`, reported beside the bar: 23 of 30.
 

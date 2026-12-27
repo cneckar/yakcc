@@ -1,9 +1,11 @@
 # Set 1 on tonight's pin (12-27)
 
 The steward's rulings (cneckar/yakcc#1667, 13:15 and 13:45 UTC 12-27): set 1's four direct tasks on the
-pin, 30 seeds each, on the install path with the seed's texts. The bar is 0.85 on `fnv64-hex`,
+pin, 30 seeds each, on the install path with the seed's texts. The bar was 0.85 on `fnv64-hex`,
 `set-cookie-parse` and `uuid-v6-to-v1` together, scored by `harness/job.mjs`, with `duration-parts`
-reported beside it and the `ambiguous` endings counted. Set 1 has been read before, and nothing is tuned on it.
+reported beside it and the `ambiguous` endings counted. After this run the steward took
+`set-cookie-parse` out of the bar (00:05 UTC 12-28, cneckar/yakcc#2347): its module left the pack on
+12-24, so it is a nothing-to-reuse task. `score.mjs` scores the bar as ruled. Set 1 has been read before, and nothing is tuned on it.
 
 - **Build:** main at 302a4206 (cneckar/yakcc#2749). Its `packages/` match dc5673cc, where the build was made.
 - **Pack:** `starter-pack-2026-12-27-2fb50d96a6f4`. The registry is a fresh install of that seed (B25's
@@ -13,14 +15,16 @@ reported beside it and the `ambiguous` endings counted. Set 1 has been read befo
   for a user.
 - **To reproduce:** `SET1_OUT=<dir> SEEDS=30 bash run.sh <checkout at the pin> [model cache]`.
 
-## Result: 35 of 90, 0.39. The bar is not met.
+## Result: 35 of 60, 0.58. The bar is not met.
+
+On the three tasks first named, 35 of 90 (0.39).
 
 | task | sessions | fetched a module doing the job | passed |
 |---|---:|---:|---:|
 | `fnv64-hex` | 30 | 30 | 30 |
 | `set-cookie-parse` | 30 | 0 | 30 |
 | `uuid-v6-to-v1` | 30 | 5 | 30 |
-| **the three** | 90 | **35 (0.39)** | 90 |
+| **the bar: `fnv64-hex` and `uuid-v6-to-v1`** | 60 | **35 (0.58)** | 60 |
 | `duration-parts` (beside) | 30 | 23 | 30 |
 
 Every session passed, with or without a module. No session fetched a module that does not do the job.
@@ -34,7 +38,7 @@ Every session passed, with or without a module. No session fetched a module that
   "What the stage reads of the machine"). Neither this pin nor the one before it holds it.
 - 29 sessions got `none`, which is the right answer for this pack, and wrote it themselves. One did not read
   the lookup's answer.
-- Without this task, the other two read 35 of 60 (0.58), still under the bar.
+- The steward took it out of the bar on that reading (00:05 UTC 12-28). The other two read 35 of 60 (0.58).
 
 **`uuid-v6-to-v1`, 5 of 30.**
 - **20 ended at `none` because the session's own example was wrong.**
@@ -66,6 +70,6 @@ Every session passed, with or without a module. No session fetched a module that
 |---|---|
 | `rows.jsonl` | the harness's rows |
 | `job.json` | `job.mjs`'s counts |
-| `score.json` | `score.mjs`'s three-task bar, `duration-parts` beside, and each session's last lookup decision |
+| `score.json` | `score.mjs`'s bar as ruled, `duration-parts` and `set-cookie-parse` beside, and each session's last lookup decision |
 | `yakcc-calls.jsonl` | every yakcc tool call and answer, from the transcripts (`ladder-12-27/extract.cjs`) |
 | `causes.txt` | `causes.mjs`'s tally of how each session ended |
