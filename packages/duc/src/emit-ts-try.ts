@@ -274,7 +274,20 @@ export function tryReturnsWritten(code: string): string {
           dispatch = [s0, s1, s2];
       }
       if (dispatch === undefined) continue;
-      const reads = file
+      // In the function that holds the statement: another function's `$v11` is another value
+      // (each function numbers its own; @tinyhttp/cookie's `parse` beside `tryDecode`).
+      const scope =
+        t.getFirstAncestor(
+          (a) =>
+            Node.isFunctionDeclaration(a) ||
+            Node.isFunctionExpression(a) ||
+            Node.isArrowFunction(a) ||
+            Node.isMethodDeclaration(a) ||
+            Node.isGetAccessorDeclaration(a) ||
+            Node.isSetAccessorDeclaration(a) ||
+            Node.isConstructorDeclaration(a),
+        ) ?? file;
+      const reads = scope
         .getDescendantsOfKind(ts.SyntaxKind.Identifier)
         .filter((x) => names.has(x.getText()) && x.getStart() > t.getEnd());
       const at = [...own, ...dispatch];
@@ -287,5 +300,176 @@ export function tryReturnsWritten(code: string): string {
       edits.push(...sub);
       i = list.indexOf(dispatch.at(-1) as Node);
     }
+  return edited(text, edits);
+}
+
+/**
+ * The emitter's own text, before the readable passes, with each value a try statement's dispatch
+ * reads put where it is read (#2348, lane:c's fetch ladder, rung 3): the emitter names every value,
+ * `const a = f(x); const b = [1, a]; r$ = b;` and `const k = r[0]; const c = k === 1; let s$ =
+ * undefined; if (c) { const v = r[1]; s$ = v; } const s = s$; return s;`, where tryReturnsWritten
+ * reads `r$ = [1, f(x)]` and `if (r[0] === 1) { s$ = r[1]; } return s$;`. Only in a function that
+ * holds a try statement, and only a `const` read once, in a later statement of its own list with
+ * nothing but `let x = undefined;` between, and where that statement evaluates it once (not in a
+ * loop, an arm or a short-circuited operand): nothing the value reads can change between, and
+ * tryReturns takes the result only where the stored graphs say it lifts back.
+ */
+export function tryValuesInlined(code: string): string {
+  if (!/\btry \{/.test(code)) return code;
+  let text = code;
+  for (let pass = 0; pass < 16; pass++) {
+    const next = inlinePass(text);
+    if (next === text) break;
+    text = next;
+  }
+  return text;
+}
+
+function inlinePass(text: string): string {
+  const sf = ts.createSourceFile("emitted.ts", text, ts.ScriptTarget.Latest, true);
+  const edits: TextEdit[] = [];
+  const taken: { pos: number; end: number }[] = [];
+  const free = (pos: number, end: number): boolean =>
+    taken.every((r) => end <= r.pos || r.end <= pos);
+  const isUndefinedLet = (st: ts.Statement): boolean =>
+    ts.isVariableStatement(st) &&
+    (st.declarationList.flags & ts.NodeFlags.Let) !== 0 &&
+    st.declarationList.declarations.every(
+      (d) =>
+        d.initializer === undefined ||
+        (ts.isIdentifier(d.initializer) && d.initializer.text === "undefined"),
+    );
+  const bare = (e: ts.Expression): boolean =>
+    ts.isIdentifier(e) ||
+    ts.isCallExpression(e) ||
+    ts.isElementAccessExpression(e) ||
+    ts.isPropertyAccessExpression(e) ||
+    ts.isArrayLiteralExpression(e) ||
+    ts.isLiteralExpression(e) ||
+    ts.isTemplateExpression(e) ||
+    (ts.isNewExpression(e) && e.arguments !== undefined) ||
+    ts.isParenthesizedExpression(e);
+  // Where a value goes without parentheses: a whole initializer, operand of `=`, return, condition,
+  // element or argument.
+  const whole = (id: ts.Node): boolean => {
+    const p = id.parent;
+    return (
+      (ts.isVariableDeclaration(p) && p.initializer === id) ||
+      (ts.isBinaryExpression(p) &&
+        p.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        p.right === id) ||
+      (ts.isReturnStatement(p) && p.expression === id) ||
+      (ts.isIfStatement(p) && p.expression === id) ||
+      ts.isArrayLiteralExpression(p) ||
+      ((ts.isCallExpression(p) || ts.isNewExpression(p)) &&
+        (p.arguments ?? []).some((a: ts.Expression) => a === id))
+    );
+  };
+  const inFunction = (body: ts.Block): void => {
+    let holdsTry = false;
+    const seek = (n: ts.Node): void => {
+      if (holdsTry || ts.isFunctionLike(n)) return;
+      if (ts.isTryStatement(n)) holdsTry = true;
+      else ts.forEachChild(n, seek);
+    };
+    ts.forEachChild(body, seek);
+    if (!holdsTry) return;
+    // Each name's occurrences in the function (its own, not a nested function's).
+    const uses = new Map<string, ts.Identifier[]>();
+    const collect = (n: ts.Node): void => {
+      if (ts.isIdentifier(n)) {
+        const l = uses.get(n.text);
+        if (l === undefined) uses.set(n.text, [n]);
+        else l.push(n);
+      }
+      ts.forEachChild(n, collect);
+    };
+    collect(body);
+    const lists: (readonly ts.Statement[])[] = [];
+    const gather = (n: ts.Node): void => {
+      if (ts.isFunctionLike(n)) return;
+      if (ts.isBlock(n)) lists.push(n.statements);
+      ts.forEachChild(n, gather);
+    };
+    lists.push(body.statements);
+    ts.forEachChild(body, gather);
+    for (const list of lists)
+      for (let i = 0; i < list.length; i++) {
+        const st = list[i] as ts.Statement;
+        if (!ts.isVariableStatement(st) || (st.declarationList.flags & ts.NodeFlags.Const) === 0)
+          continue;
+        const [d, ...more] = st.declarationList.declarations;
+        if (
+          d === undefined ||
+          more.length > 0 ||
+          !ts.isIdentifier(d.name) ||
+          d.initializer === undefined
+        )
+          continue;
+        const occ = (uses.get(d.name.text) ?? []).filter((x) => x !== d.name);
+        const read = occ[0];
+        if (occ.length !== 1 || read === undefined) continue;
+        let j = i + 1;
+        while (j < list.length && isUndefinedLet(list[j] as ts.Statement)) j++;
+        const target = list[j];
+        if (
+          target === undefined ||
+          read.getStart(sf) < target.getStart(sf) ||
+          read.getEnd() > target.getEnd()
+        )
+          continue;
+        // Evaluated where the target runs once, every time: not in a loop, a function, an arm or
+        // an operand evaluated only on some paths.
+        let once = true;
+        for (let n: ts.Node = read; n !== target && once; n = n.parent) {
+          const p = n.parent;
+          if (
+            ts.isIterationStatement(p, false) ||
+            ts.isFunctionLike(p) ||
+            ts.isCatchClause(p) ||
+            ts.isTryStatement(p) ||
+            (ts.isIfStatement(p) && p.expression !== n) ||
+            (ts.isConditionalExpression(p) && p.condition !== n) ||
+            (ts.isBinaryExpression(p) &&
+              p.right === n &&
+              [
+                ts.SyntaxKind.AmpersandAmpersandToken,
+                ts.SyntaxKind.BarBarToken,
+                ts.SyntaxKind.QuestionQuestionToken,
+              ].includes(p.operatorToken.kind)) ||
+            ts.isCaseClause(p) ||
+            ts.isDefaultClause(p)
+          )
+            once = false;
+        }
+        if (!once) continue;
+        const value = d.initializer.getText(sf);
+        const lineStart = text.lastIndexOf("\n", st.getStart(sf) - 1) + 1;
+        const nl = text.indexOf("\n", st.getEnd());
+        const lineEnd = nl < 0 ? st.getEnd() : nl + 1;
+        if (!free(lineStart, lineEnd) || !free(read.getStart(sf), read.getEnd())) continue;
+        taken.push(
+          { pos: lineStart, end: lineEnd },
+          { pos: read.getStart(sf), end: read.getEnd() },
+        );
+        edits.push({ pos: lineStart, end: lineEnd, text: "" });
+        edits.push({
+          pos: read.getStart(sf),
+          end: read.getEnd(),
+          text: whole(read) || bare(d.initializer) ? value : `(${value})`,
+        });
+      }
+  };
+  const visit = (n: ts.Node): void => {
+    if (
+      ts.isFunctionLike(n) &&
+      "body" in n &&
+      n.body !== undefined &&
+      ts.isBlock(n.body as ts.Node)
+    )
+      inFunction(n.body as ts.Block);
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
   return edited(text, edits);
 }

@@ -2458,9 +2458,9 @@ export async function emittedRoot(
           const f = fallback ?? emitterFallback(lowered.contents, stored);
           if ("error" in f) {
             const e = f.error;
-            // The emitter's text does not lift back to the stored graphs either (a return from a
-            // catch block, which only the readable passes write as one): nothing is written, and
-            // the answer says when to fetch again. The readable text is still being made.
+            // The emitter's text does not lift back to the stored graphs either: nothing is
+            // written, and the answer says when to fetch again. The readable text is still being
+            // made.
             if (e instanceof Error && e.name === "LiftBackError") {
               const told = (notReadyTold.get(key) ?? 0) + 1;
               notReadyTold.set(key, told);

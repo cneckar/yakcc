@@ -32,7 +32,7 @@ import {
 import { undoNegatedBranches } from "./branch-negation.js";
 import { byMeaning } from "./by-meaning.js";
 import { graphIdentity } from "./canonical.js";
-import { tryReturnsWritten } from "./emit-ts-try.js";
+import { tryReturnsWritten, tryValuesInlined } from "./emit-ts-try.js";
 import type { Signature } from "./infer-types.js";
 import { DECLARES, liftAtom } from "./lift.js";
 import { PRIMITIVE_COMMENT, isPrimitiveParam, paramIndex } from "./params.js";
@@ -3209,12 +3209,30 @@ function notLiftingBack(text: string, stored: readonly StoredFunction[]): Set<st
  */
 export function tryReturns(text: string, stored: readonly StoredFunction[]): string {
   const next = tryReturnsWritten(text);
-  if (next === text) return text;
-  const before = notLiftingBack(text, stored);
-  if (before.size === 0) return text;
-  const after = notLiftingBack(next, stored);
-  const worse = [...after].some((n) => !before.has(n));
-  return !worse && after.size < before.size ? next : text;
+  let before: Set<string> | undefined;
+  const better = (candidate: string): boolean => {
+    before ??= notLiftingBack(text, stored);
+    if (before.size === 0) return false;
+    const after = notLiftingBack(candidate, stored);
+    const was = before;
+    return ![...after].some((n) => !was.has(n)) && after.size < was.size;
+  };
+  if (next !== text && better(next)) return next;
+  // The emitter's own text (lane:c's fetch ladder, rung 3): each value the dispatch reads named on
+  // its own line, put where it is read first (tryValuesInlined), and a join an `if` returns written
+  // as its returns (earlyReturns, the same statement), so the try reaches its function's end; taken
+  // only with the try written.
+  const values = tryValuesInlined(text);
+  const inlined =
+    values === text
+      ? text
+      : earlyReturns(
+          new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } }),
+          values,
+        );
+  if (inlined === text) return text;
+  const written = tryReturnsWritten(inlined);
+  return written !== inlined && better(written) ? written : text;
 }
 
 /**
