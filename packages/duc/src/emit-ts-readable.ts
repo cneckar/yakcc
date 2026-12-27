@@ -9,6 +9,7 @@ import type { GraphClosure } from "./emit-closure.js";
 import { emitClosure, storedFunctions } from "./emit-closure.js";
 import {
   type StoredFunction,
+  constAtLoad,
   inlineSingleUse,
   keepStatements,
   liftBack,
@@ -26,7 +27,8 @@ import { namedValues } from "./value-names.js";
  * - a function whose readable rewrites drifted from its stored graph is written as the emitter
  *   wrote it (undoDrift);
  * - where the module's statements drifted, they are written as the emitter wrote them, its
- *   functions kept readable (keepStatements).
+ *   functions kept readable (keepStatements);
+ * - a module binding given its value once at load is written `const X = value;` (constAtLoad).
  * With `strict`, no `any` (strictTypeScript); where the checker cannot type the text, the text
  * without the joins written as returns and updates to a name (inlineSingleUse's `joins: false`),
  * then the emitter's, is the one written. The result must lift back to the
@@ -43,8 +45,12 @@ export function readableText(
   // before read the emitter's names.
   const readable = (joins: boolean): string =>
     namedValues(
-      keepStatements(
-        undoDrift(tryReturns(inlineSingleUse(text, { joins, stored }), stored), raw, stored).text,
+      constAtLoad(
+        keepStatements(
+          undoDrift(tryReturns(inlineSingleUse(text, { joins, stored }), stored), raw, stored).text,
+          raw,
+          stored,
+        ),
         raw,
         stored,
       ),

@@ -439,7 +439,13 @@ SQLite.
   exact one, so the same graph under either is the same behaviour. Where neither agrees, the
   statements are written as the emitter wrote them, with each stored function, and then each other
   function a statement binds, taken from the readable text where the check still passes
-  (`keepStatements`). On the 93 pinned roots none is: two differ read as one atom
+  (`keepStatements`). A module binding the emitter declares and gives its value in the next statement
+  (`let X;` then `X = value;`, or a block that ends so, through its one temporary), and that nothing
+  else in the file assigns, is written `const X = value;` (`constAtLoad`, the steward's read of
+  12-27 07:45, second item). Read as one atom, a `const` is a value and the emitter's `let` a cell,
+  so the check states its undo: a top-level `const` whose name the emitter's text declares `let`
+  with no value, and that the readable text assigns nowhere, is read as `let X;` then `X = value;`
+  (`constsAsLets`) before both readings. On the 93 pinned roots none is: two differ read as one atom
   (glob-to-regex's `expandBraces` and magic-bytes's `filetypename`) and agree statement by
   statement. Each of their four functions that the one-atom reading flagged lifts alone, N undone,
   to the emitter's graph; one of them (`expandInto`) differs alone only by the `if (!c)` the
