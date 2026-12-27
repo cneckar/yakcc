@@ -169,5 +169,6 @@
   "lookup-prepares-fetch": 70,
   "shave-refreshes-index": 60,
   "fetch-within-budget": 235,
+  "server-memory": 125,
   "first-fetch-fast": 3
 }

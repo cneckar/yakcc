@@ -340,7 +340,7 @@ async function mcpSession(entry, calls, cwd = project) {
     child.stdin.write(
       `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`,
     );
-    return await calls(request);
+    return await calls(request, child.pid);
   } finally {
     const alive = () => {
       try {
@@ -2788,6 +2788,140 @@ const STEPS = [
       } catch (e) {
         return { ok: false, expected: "pass", detail: e.message };
       }
+    },
+  },
+  {
+    id: "server-memory",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "The first MCP server after a shave (a seeded `init`, then `yakcc shave` of semver: the server's warm-up makes the 74 new roots runnable) holds under 600 MB once that warm-up is over (the median of 5 s, 30 s after it writes `emitted-roots.cache.json`, nothing asked: V8 gives the warm-up's garbage back when its memory reducer runs, 17–32 s after the warm-up on lane:c's readings) and never more than 1.5 GB, the warm-up and a fetch of each of the pack's two largest readable roots included (`diff`'s `applyPatches`, `@magikmaker/email-validator`'s `findingReasonCode`)",
+    async run() {
+      // The steward, #1667 12-27 03:45 and 04:10: "peak for a fetch of any pinned root under 1.5
+      // GB, idle server under 600 MB ... A gate step on the probe holds both." The server is the
+      // largest process of the session's group (`npx` runs it under `npm exec` and a shell), read
+      // from /proc every 200 ms: its resident set, worker threads included.
+      if (process.platform !== "linux") return { ok: false, detail: "needs Linux's /proc" };
+      const seeded = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
+      ).roots;
+      const ids = ["patch/apply.js#applyPatches", "dist/index.cjs#findingReasonCode"].map((end) => {
+        const r = seeded.find((x) => x.root.endsWith(end));
+        if (r === undefined) return undefined;
+        const name = r.package.slice(0, r.package.lastIndexOf("@"));
+        return `${r.package}/${r.root.slice(name.length + 1)}`;
+      });
+      if (ids.includes(undefined))
+        return { ok: false, detail: "seeded.json lacks a root this step fetches" };
+      // The heaviest start a user meets: a project whose registry holds roots no server has made
+      // runnable yet. Right after `init` the warm-up has nothing to do (init made the pack's roots
+      // runnable), and the server idles near 340 MB; after a shave it makes the new ones (12-27,
+      // lane:c: 1,186 MB in the warm-up, then 559 MB).
+      const dir = join(scratch, "server-memory");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const go = (args) => yakcc(args, { cwd: dir, timeout: 900_000 });
+      const made = go(["init", "--local", "--ide", "claude-code"]);
+      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
+      const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
+      const sh = go(["shave", join(fixture, "semver-7.8.0"), "--offline"]);
+      if (sh.code !== 0) return { ok: false, detail: `shave ${failedWith(sh, 3)}` };
+      const cache = join(dir, ".yakcc", "emitted-roots.cache.json");
+      const written = () => (existsSync(cache) ? statSync(cache).mtimeMs : 0);
+      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const serverMb = (pgid) => {
+        let most = 0;
+        for (const pid of readdirSync("/proc")) {
+          if (!/^\d+$/.test(pid)) continue;
+          try {
+            const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+            // pgrp is the 5th field, after the parenthesised command (which may hold spaces).
+            if (Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]) !== pgid) continue;
+            const kb = Number(
+              /VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1],
+            );
+            if (kb > most) most = kb;
+          } catch {
+            // The process ended between the listing and the read.
+          }
+        }
+        return most / 1024;
+      };
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      let got;
+      try {
+        const before = written();
+        got = await mcpSession(
+          entry,
+          async (request, pgid) => {
+            const t0 = Date.now();
+            const samples = [];
+            const timer = setInterval(
+              () => samples.push({ t: Date.now() - t0, mb: serverMb(pgid) }),
+              200,
+            );
+            try {
+              // The warm-up writes the cache once, at its end (preEmitRoots).
+              while (written() <= before && Date.now() - t0 < 180_000) await sleep(500);
+              const warmed = Date.now() - t0;
+              if (written() <= before)
+                return {
+                  warmUpUnfinished: true,
+                  n: samples.length,
+                  most: Math.max(0, ...samples.map((x) => x.mb)),
+                  last: samples.at(-1)?.mb ?? 0,
+                };
+              // Idle is after the server settles: at 10–15 s after the warm-up one run in three read
+              // 1,004 MB, the warm-up's garbage not yet given back (lane:c, #1667 12-27).
+              await sleep(35_000);
+              const window = samples
+                .filter((x) => x.t >= warmed + 30_000)
+                .map((x) => x.mb)
+                .sort((a, b) => a - b);
+              const idle = window[Math.floor(window.length / 2)] ?? Number.NaN;
+              const warmPeak = Math.max(0, ...samples.map((x) => x.mb));
+              const fetches = [];
+              for (const [k, id] of ids.entries()) {
+                const t = Date.now();
+                const r = await request(
+                  "tools/call",
+                  { name: "yakcc_get_module", arguments: { id, into: `src/memory-${k}.ts` } },
+                  240_000,
+                );
+                const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+                fetches.push({ id, ms: Date.now() - t, wrote: /"wrote"/.test(text) });
+              }
+              await sleep(5_000);
+              return {
+                warmed,
+                idle,
+                warmPeak,
+                peak: Math.max(0, ...samples.map((x) => x.mb)),
+                fetches,
+                n: samples.length,
+              };
+            } finally {
+              clearInterval(timer);
+            }
+          },
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+      if (got.warmUpUnfinished)
+        return {
+          ok: false,
+          detail: `the warm-up did not write its cache within 180 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
+        };
+      const wrote = got.fetches.every((f) => f.wrote);
+      const ok = got.n > 0 && got.idle < 600 && got.peak < 1536 && wrote;
+      return {
+        ok,
+        detail: `idle ${got.idle.toFixed(0)} MB (bar 600), peak ${got.peak.toFixed(0)} MB (bar 1,536; ${got.warmPeak.toFixed(0)} MB up to the idle reading; the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s); ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : "not written"} in ${(f.ms / 1000).toFixed(1)} s`).join(", ")}; ${got.n} samples`,
+      };
     },
   },
   {
