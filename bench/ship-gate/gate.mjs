@@ -371,6 +371,45 @@ async function mcpSession(entry, calls, cwd = project) {
   }
 }
 
+/** The processes, other than this one, whose command line names the scratch directory. */
+function scratchProcesses() {
+  if (process.platform === "win32") return [];
+  const ps = spawnSync("ps", ["-eo", "pid=,args="], { encoding: "utf8" });
+  if (ps.status !== 0) return [];
+  return ps.stdout
+    .split("\n")
+    .filter((l) => l.includes(scratch))
+    .map((l) => Number(l.trim().split(/\s+/)[0]))
+    .filter((pid) => pid > 0 && pid !== process.pid);
+}
+
+/**
+ * The scratch directory removed once nothing runs from it (cneckar/yakcc#2731, shard 1): a hook's
+ * detached child (the edit hook's `hook-intercept --background`, with a step's HOME) can still be writing
+ * when the last step ends, and `rmSync`'s own retries only retry the final rmdir, so a directory
+ * made after its listing (`hook-entry-as-written/.yakcc/models`) failed it with ENOTEMPTY. Waits
+ * up to 120 s for those processes, ends the rest, then removes it, listing it again each try.
+ */
+async function removeScratch() {
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+  for (let t = Date.now(); scratchProcesses().length > 0 && Date.now() - t < 120_000; )
+    await sleep(500);
+  for (const pid of scratchProcesses()) {
+    try {
+      process.kill(pid, "SIGTERM");
+    } catch {}
+  }
+  for (let attempt = 1; ; attempt++) {
+    try {
+      rmSync(scratch, { recursive: true, force: true });
+      return;
+    } catch (e) {
+      if (attempt >= 10 || !["ENOTEMPTY", "EBUSY", "EPERM"].includes(e.code)) throw e;
+      await sleep(1000);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The steps. Each returns { ok, detail }. `needs` names steps that must have passed.
 // ---------------------------------------------------------------------------
@@ -11567,7 +11606,7 @@ try {
   process.stderr.write(`[ship-gate] could not run: ${e.message}\n`);
   exit = 2;
 } finally {
-  if (!KEEP) rmSync(scratch, { recursive: true, force: true });
+  if (!KEEP) await removeScratch();
   else process.stderr.write(`[ship-gate] kept ${scratch}\n`);
 }
 
