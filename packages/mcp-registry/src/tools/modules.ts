@@ -1416,6 +1416,22 @@ async function fetchesIdle(maxMs = 60_000): Promise<void> {
   while (fetchesRunning > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
 }
 
+/**
+ * Resolves once no fetch has run for `quietMs` on end (at most `maxMs`): the server's warm-up
+ * starts there, so a session's first fetch does not share the event loop with the warm-up's
+ * lookup, which, unlike its root-making, cannot yield midway. A fetch at a server's first second
+ * took 3.5 s at a 1 s budget, 1.0 s from its fifth (lane:c, #1667 12-27).
+ */
+export async function fetchesQuiet(quietMs = 2_000, maxMs = 60_000): Promise<void> {
+  const until = Date.now() + maxMs;
+  let quietSince = Date.now();
+  while (Date.now() < until) {
+    if (fetchesRunning > 0) quietSince = Date.now();
+    else if (Date.now() - quietSince >= quietMs) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 /** cachedIndex once it has resolved (loadCatalog reads it without waiting on one being built). */
 let builtIndex: ModuleIndex | undefined;
 let cachedEmbedder:

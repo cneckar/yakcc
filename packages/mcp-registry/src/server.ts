@@ -20,6 +20,7 @@ import { makeLookupTool } from "./tools/lookup.js";
 import {
   type ModuleToolDeps,
   defaultModuleDeps,
+  fetchesQuiet,
   makeFindModulesTool,
   preEmitRoots,
 } from "./tools/modules.js";
@@ -126,12 +127,14 @@ export function warmUp(
   // Then every root emitted once (#2347): the gate's first-lookup-runs-all failed on CI with 11
   // candidates unrun after the warm-up, each lookup emitting every candidate again.
   after: () => Promise<unknown> = () => preEmitRoots(undefined, http),
+  // First a quiet moment with no fetch: a session's first fetch is not held behind the lookup.
+  quiet: () => Promise<void> = () => fetchesQuiet(),
 ): Promise<void> | undefined {
   if (env.YAKCC_MCP_WARM === "0") return undefined;
   const lookup = tools.find((t) => t.name === "yakcc_lookup");
   if (lookup === undefined) return undefined;
-  return lookup
-    .handler({ ...WARM_UP_ARGS }, http)
+  return quiet()
+    .then(() => lookup.handler({ ...WARM_UP_ARGS }, http))
     .then(
       () => undefined,
       () => undefined,
