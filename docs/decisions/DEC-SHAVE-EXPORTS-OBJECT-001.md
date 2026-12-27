@@ -1,0 +1,50 @@
+# DEC-SHAVE-EXPORTS-OBJECT-001: an object of the module's own exports runs nothing
+
+Status: **proposed** by lane:core, 12-27, from the steward's 12-26 13:40 queue for exit criterion 6
+on #1667 ("the unread bindings no rule shows effect-free are lane:core's; take them largest first …,
+each rule with its refused counterexamples"). It is decided by soundness, as
+[DEC-SHAVE-INTRINSIC-READ-001](DEC-SHAVE-INTRINSIC-READ-001.md) point 1 allows.
+
+## The case
+
+iso8601-duration's `lib/index.js`, as TypeScript writes a default export of its named ones, ends:
+
+```js
+exports.toSeconds = toSeconds;
+exports.default = {
+    end: exports.end,
+    toSeconds: exports.toSeconds,
+    pattern: exports.pattern,
+    parse: exports.parse,
+};
+```
+
+That last statement was an effect, so every root of the module kept it. Through its read of
+`exports.toSeconds` it kept `exports.toSeconds = toSeconds`, and through that `toSeconds` and `end`,
+which `parse` reads neither of: `toSeconds` was an unread binding in `parse`'s readable text.
+
+## Decision
+
+1. **`exports-object`, a purity rule (`PURITY_RULES` in `packages/shave/src/names/root-graphs.ts`;
+   off with `YAKCC_PURITY_OFF=exports-object`).** A write to the module's own exports
+   (`exports.k = …`, `module.exports.k = …`, `module.exports = …`) of an object literal has no effect
+   where:
+   - every property is `key: value`, its key an identifier or a string, not `__proto__`: no spread,
+     no computed key, and nothing sets the object's prototype;
+   - each value is a read of the module's own exports by a plain key while neither `exports` nor
+     `module.exports` can have an accessor yet (the read `module.exports = exports.default` already
+     is, `readOfExports`), or a pure expression;
+   - at least one value is such a read (an object of pure values alone is already pure).
+
+   Making the object runs no code, and the write is to the module's own exports, which the slicer
+   keeps where a root reads them. Where it keeps the statement, it keeps the writes its reads read.
+2. **Refused**, each in `exports-object.test.ts`: the exports with an accessor defined earlier (a read
+   may run it), a spread, a computed key, a call in a value, a `__proto__` key, and a host object's
+   member. (A getter defined in the literal runs nothing; a pure object already says so.)
+
+## Measured
+
+Stated before the measure: iso8601-duration's `toSeconds` goes from `parse`'s text, no other bar
+worse, all 200 roots emit.
+
+MEASURED

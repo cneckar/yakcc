@@ -181,6 +181,7 @@ export const PURITY_RULES = [
   "export-default",
   "new-regexp",
   "fresh-iife",
+  "exports-object",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -1017,7 +1018,7 @@ function effectOf(
     if (writes.size === 0) return undefined;
     // The module's own exports read into its exports (`module.exports = exports.default`): no code
     // runs while neither can have an accessor yet. The slicer keeps what set them when it keeps this.
-    const exportsRead = readOfExports(e, clean);
+    const exportsRead = readOfExports(e, clean) || objectOfExportsReads(e, clean, moduleNames);
     if (!exportsRead && !pureExpression(e, moduleNames)) return undefined;
     if (writes.has("module.exports") && replaced !== undefined) {
       let v = replaced;
@@ -1325,6 +1326,38 @@ function isExportsObject(e: Node): boolean {
  * a data property or one a plain object or function inherits that runs nothing. Not `caller` or
  * `arguments`, which a function inherits as accessors.
  */
+/**
+ * `exports.default = { end: exports.end, toSeconds: exports.toSeconds }` (`exports-object`,
+ * DEC-SHAVE-EXPORTS-OBJECT-001; iso8601-duration's `lib/index.js`, as TypeScript writes a default
+ * export of its named ones): an object literal of plain keys, each value a read of the module's own
+ * exports while neither can have an accessor (`readOfExports`) or a pure expression. Making it runs
+ * no code: no getter, setter, spread or computed key is in it, and no `__proto__` key sets its
+ * prototype.
+ */
+function objectOfExportsReads(
+  e: Node,
+  clean: { exports: boolean; moduleExports: boolean },
+  moduleNames: Names,
+): boolean {
+  if (!ruleOn("exports-object")) return false;
+  let o = e;
+  while (Node.isParenthesizedExpression(o)) o = o.getExpression();
+  if (!Node.isObjectLiteralExpression(o)) return false;
+  let readsExports = false;
+  for (const p of o.getProperties()) {
+    if (!Node.isPropertyAssignment(p)) return false;
+    const key = p.getNameNode();
+    if (!Node.isIdentifier(key) && !Node.isStringLiteral(key)) return false;
+    const name = Node.isIdentifier(key) ? key.getText() : key.getLiteralValue();
+    if (name === "__proto__") return false;
+    const value = p.getInitializer();
+    if (value === undefined) return false;
+    if (readOfExports(value, clean)) readsExports = true;
+    else if (!pureExpression(value, moduleNames)) return false;
+  }
+  return readsExports;
+}
+
 function readOfExports(read: Node, clean: { exports: boolean; moduleExports: boolean }): boolean {
   let e = read;
   while (Node.isParenthesizedExpression(e)) e = e.getExpression();
