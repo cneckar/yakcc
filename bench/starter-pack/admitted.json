@@ -238,7 +238,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "3de6378dc3bd79939c97765a760b58f9a48c76b505ddd9a3319317294a0f7ae3",
+        "sha256": "c1782daa880c121eea46acd3c60894f34dd850681f779ef31f475b1a44a27e07",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/stringify.js#unsafeStringify",
@@ -270,7 +270,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "18bee19660ef82f4987702c739a5319e4a76b1e9574ae64323852904f2927a86",
+        "sha256": "b52ab5b053701b0e566fbf4071a87a0dca75086997f35fe7b048566ffdf99778",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6Bytes",
@@ -402,7 +402,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "e01118f6ae0df1884040d0134435814fd9236d0c05ffc53d6cf29209e94c9a67",
+        "sha256": "0b189e4e45220732ad974b9f9cd3a25723babda935c8154fa8fecf80153afa0e",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/unparse.js#unparse",
@@ -626,7 +626,7 @@
       "licence": "MIT",
       "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==",
       "lock": {
-        "sha256": "9d0be4384c708590599d51f3ed343cbd2c67146ce2c54377b89906c7b130adc5",
+        "sha256": "3b190993d04dfa2bf6852ba122c5b558a0212a8f638bf52999120f5f70544a0a",
         "roots": [
           {
             "root": "ip-address/dist/v6/regular-expressions.js#groupPossibilities",
@@ -658,7 +658,7 @@
       "licence": "MIT",
       "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==",
       "lock": {
-        "sha256": "400a14be2f4a7c7a801fac440e8c03da168c9a906f61df6556ca34e4eeee1cf5",
+        "sha256": "05015e6e999803dc86857f956a57cfc69e51bc40e5109b2e6c39d16ffda698ae",
         "roots": [
           {
             "root": "ip-address/dist/v6/regular-expressions.js#padGroup",

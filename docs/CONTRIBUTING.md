@@ -84,7 +84,11 @@ Before pushing, aim for under ten minutes:
    test, the math atoms' roots and the format and lifter versions select `operations.test.ts`, and
    a change to duc's `lift*`, `canonical*` or `emit-*` selects the tests that assert the shape they
    produce, `branch-line-form`, `exits`, `line-form`, `line-form-leniency` and compile's
-   `emit-root`, about 15 s together, #2131). A change to `scripts/pr-tests.mjs` runs its own tests
+   `emit-root`, about 15 s together, #2131). In duc, registry, contracts and compile, the packages
+   the others build on, a changed source file also selects every test of its package that imports
+   it (a change to `lift.ts` selects 78 of duc's test files, among them `store.test.ts`, which
+   #2664's change to the lift turned red with no pull request running it; #1667, 12-27). The
+   heavy suites below are still left out. A change to `scripts/pr-tests.mjs` runs its own tests
    (`node --test scripts/pr-tests.test.mjs`). `--list` shows the selection without running.
 
 3. If your change needs a heavy suite (the C and C++ shaves `raise-c-*` and `raise-cpp-*`,
