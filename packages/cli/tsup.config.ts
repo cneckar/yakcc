@@ -45,6 +45,10 @@ const main = defineConfig({
   clean: false,
   shims: false,
   noExternal: [/^@yakcc\//, "@noble/hashes"],
+  // bin.js loads the CLI from index.js, built beside it, only once it runs a command itself: a
+  // `yakcc mcp` that runs itself again (src/lib/mcp-relaunch.ts) then compiles a small file, not
+  // the whole CLI twice (the steward, #1667 12-27 20:45: its start measured before and after).
+  external: ["./index.js"],
   banner: {
     js: "",
   },
