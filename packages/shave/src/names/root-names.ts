@@ -98,7 +98,7 @@ import { falseUnderCommonJs, iifeModuleMapped, trueUnderCommonJs, umdModuleMappe
  * assumed (`importElision`, import-elision.ts). 28 (#2348): a value the source names `get`, `set`
  * or `of` keeps that name in its contract's `names` (source-names.ts reserves `async` alone of them).
  */
-export const NAMES_VERSION = 28;
+export const NAMES_VERSION = 29;
 
 const HOST: Readonly<Record<string, RegExp>> = {
   time: /^(Date|performance)$/,
@@ -563,6 +563,48 @@ function parseFile(absPath: string, file: string): ParsedFile {
       }
     }
   }
+  // Exports a bundler writes as getters (NAMES_VERSION 29; the steward, #1667 12-27 07:45: four
+  // pinned roots a lookup could not find). A chunk's `Object.defineProperty(exports, "k", {
+  // enumerable: true, get: function () { return f; } })` (Rolldown, tsdown) exports `f` as `k`;
+  // esbuild's `__export(T, { k: () => f })` does where the module is `module.exports =
+  // __toCommonJS(T)` and the three helpers are esbuild's own, by their source.
+  const esbuildTargets = esbuildExportTargets(sf);
+  for (const st of sf.statements) {
+    if (!ts.isExpressionStatement(st) || !ts.isCallExpression(st.expression)) continue;
+    const call = st.expression;
+    const [target, key, desc] = call.arguments;
+    if (
+      call.arguments.length === 3 &&
+      /^Object\.defineProperty$/.test(call.expression.getText(sf)) &&
+      target !== undefined &&
+      /^(?:module\.)?exports$/.test(asExports(target.getText(sf))) &&
+      key !== undefined &&
+      ts.isStringLiteral(key) &&
+      desc !== undefined &&
+      ts.isObjectLiteralExpression(desc)
+    ) {
+      const got = getterOf(desc);
+      if (got !== undefined && !exportsMap.has(key.text)) exportsMap.set(key.text, got);
+    } else if (
+      call.arguments.length === 2 &&
+      ts.isIdentifier(call.expression) &&
+      call.expression.text === "__export" &&
+      target !== undefined &&
+      ts.isIdentifier(target) &&
+      esbuildTargets.has(target.text) &&
+      key !== undefined &&
+      ts.isObjectLiteralExpression(key)
+    ) {
+      for (const p of key.properties) {
+        if (!ts.isPropertyAssignment(p)) continue;
+        const name =
+          ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : undefined;
+        const got = returnedName(p.initializer);
+        if (name !== undefined && got !== undefined && !exportsMap.has(name))
+          exportsMap.set(name, got);
+      }
+    }
+  }
   // An export of a binding that only renames a function of the module (`var bufferCrc32 = crc32`,
   // neither ever rebound), or that Rollup's interop helper gives it (`const index =
   // getDefaultExportFromCjs(bufferCrc32)`, which returns its argument unless that is an ES module's
@@ -770,6 +812,101 @@ function exportsAliasesOf(sf: ts.SourceFile): ReadonlySet<string> {
  * Whether `name` is a module-level function that is Rollup's CommonJS interop helper: one parameter
  * `x`, and its body `return x && x.__esModule && … ? x['default'] : x` (getDefaultExportFromCjs).
  */
+/** The identifier a getter returns and does nothing else: `function () { return f; }`, `() => f`. */
+function returnedName(e: ts.Expression): string | undefined {
+  if (!ts.isFunctionExpression(e) && !ts.isArrowFunction(e)) return undefined;
+  if (e.parameters.length > 0 || e.asteriskToken !== undefined) return undefined;
+  if (e.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) return undefined;
+  const body = e.body;
+  if (ts.isIdentifier(body)) return body.text;
+  if (!ts.isBlock(body) || body.statements.length !== 1) return undefined;
+  const [ret] = body.statements;
+  return ret !== undefined &&
+    ts.isReturnStatement(ret) &&
+    ret.expression !== undefined &&
+    ts.isIdentifier(ret.expression)
+    ? ret.expression.text
+    : undefined;
+}
+
+/**
+ * The name a property descriptor's getter returns, where the descriptor is only `get` and, at most,
+ * `enumerable: true` (a `value`, `set` or `configurable` is not an export of a binding).
+ */
+function getterOf(desc: ts.ObjectLiteralExpression): string | undefined {
+  let got: string | undefined;
+  for (const p of desc.properties) {
+    const key = p.name !== undefined && ts.isIdentifier(p.name) ? p.name.text : undefined;
+    if (key === "enumerable" && ts.isPropertyAssignment(p)) {
+      if (p.initializer.kind !== ts.SyntaxKind.TrueKeyword) return undefined;
+      continue;
+    }
+    if (key !== "get") return undefined;
+    if (ts.isPropertyAssignment(p)) got = returnedName(p.initializer);
+    else if (
+      ts.isMethodDeclaration(p) &&
+      p.parameters.length === 0 &&
+      p.body?.statements.length === 1
+    ) {
+      const [ret] = p.body.statements;
+      if (ret && ts.isReturnStatement(ret) && ret.expression && ts.isIdentifier(ret.expression))
+        got = ret.expression.text;
+    }
+    if (got === undefined) return undefined;
+  }
+  return got;
+}
+
+/** esbuild's helpers, as it writes them, without white space. */
+const ESBUILD_HELPERS: Readonly<Record<string, string>> = {
+  __defProp: "Object.defineProperty",
+  __getOwnPropDesc: "Object.getOwnPropertyDescriptor",
+  __getOwnPropNames: "Object.getOwnPropertyNames",
+  __hasOwnProp: "Object.prototype.hasOwnProperty",
+  __export:
+    "(target,all)=>{for(varnameinall)__defProp(target,name,{get:all[name],enumerable:true});}",
+  __copyProps:
+    '(to,from,except,desc)=>{if(from&&typeoffrom==="object"||typeoffrom==="function"){for(letkeyof__getOwnPropNames(from))if(!__hasOwnProp.call(to,key)&&key!==except)__defProp(to,key,{get:()=>from[key],enumerable:!(desc=__getOwnPropDesc(from,key))||desc.enumerable});}returnto;}',
+  __toCommonJS: '(mod)=>__copyProps(__defProp({},"__esModule",{value:true}),mod)',
+};
+
+/**
+ * The objects esbuild's `module.exports = __toCommonJS(T)` makes the module's exports, where every
+ * helper it reaches is declared once, at the top level, as esbuild writes it.
+ */
+function esbuildExportTargets(sf: ts.SourceFile): Set<string> {
+  const out = new Set<string>();
+  const declared = new Map<string, string[]>();
+  for (const st of sf.statements)
+    if (ts.isVariableStatement(st))
+      for (const d of st.declarationList.declarations)
+        if (ts.isIdentifier(d.name) && d.name.text in ESBUILD_HELPERS)
+          declared.set(d.name.text, [
+            ...(declared.get(d.name.text) ?? []),
+            d.initializer === undefined ? "" : d.initializer.getText(sf).replace(/\s+/g, ""),
+          ]);
+  for (const [name, want] of Object.entries(ESBUILD_HELPERS)) {
+    const got = declared.get(name);
+    if (got === undefined || got.length !== 1 || got[0] !== want) return out;
+  }
+  for (const st of sf.statements) {
+    if (!ts.isExpressionStatement(st) || !ts.isBinaryExpression(st.expression)) continue;
+    const { left, operatorToken, right } = st.expression;
+    if (
+      operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      left.getText(sf) === "module.exports" &&
+      ts.isCallExpression(right) &&
+      ts.isIdentifier(right.expression) &&
+      right.expression.text === "__toCommonJS" &&
+      right.arguments.length === 1 &&
+      right.arguments[0] !== undefined &&
+      ts.isIdentifier(right.arguments[0])
+    )
+      out.add(right.arguments[0].text);
+  }
+  return out;
+}
+
 function interopDefaultHelper(sf: ts.SourceFile, name: string): boolean {
   const fn = sf.statements.find(
     (st): st is ts.FunctionDeclaration => ts.isFunctionDeclaration(st) && st.name?.text === name,
