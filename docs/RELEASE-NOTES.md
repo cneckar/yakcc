@@ -88,18 +88,20 @@ On top of that, the session makes the lookup the cards ask for. Details: [BENCHM
 
 **A decision by running is only as good as the examples.** The lookup checks a module on the agent's own examples. In one first-ten-minutes run, the examples were all ASCII: a CRC-32 module hashing UTF-16 code units passed them, and the agent caught the mismatch only by reading the module. See [BENCHMARKS.md](BENCHMARKS.md), "Seen: …". An arm that adds a line to the lookup's answer when every example is ASCII (`info-lines`) was tried and is off: it moved neither B18's small tasks (a module written in 63 sessions against 64, pass 115 against 117) nor B16's hard ones (fetched 23 against 21, pass 117 against 121 of 150) (steward, 18:45 UTC 12-26, #1667).
 
-**Fetching from a pack with no precomputed readable texts costs more than the raw lowering did.** Your own shaved packages are such packs; the starter pack is not, since a fresh install's first fetch reads its text. This one is unfinished rather than a property of the design (steward, 00:45 UTC 12-27, #1667). The paired run (B18's large and medium tasks over its own fixture shave, 3 seeds, a build with the fetch ladder of cneckar/yakcc#2690 against the one that wrote the raw lowering):
-- spend on fetched tasks was 1.15× [0.96, 1.45];
-- a module was written in 20 sessions against 20;
+**Fetching from a pack with no precomputed readable texts costs more than the raw lowering did.** Your own shaved packages are such packs; the starter pack is not, since a fresh install's first fetch reads its text. This one is unfinished rather than a property of the design (steward, 00:45 UTC 12-27, #1667). The paired run on 12-27 (`bench/B18-claude-code-session/results/ladder-12-27`): B18's large and medium tasks over its own fixture shave, whole modules, 3 seeds, main at 956850df (the fetch ladder, the inliner's boundaries, `undoDrift` per edit and the readable worker's cap) against the build that wrote the raw lowering:
+- spend on fetched tasks was 1.10× [1.01, 1.21] (12-26, before those changes: 1.15× [0.96, 1.45]);
+- a module was written in 20 sessions against 22;
 - pass was 30 of 30 on both, with no fetch refused or timed out.
 
 Where the extra goes:
-- **Waits:** on one task each session got `ready: false` three or four times and waited about 4½ minutes in all (328 s a session against 67 s).
-- **More turns:** agents spent more turns on the emitter's text and on the text without types than on the raw lowering.
+- **A wait, then a large text:** on `best-compatible-version` each session got `ready: false` once and retried after about 75 s, then wrote a readable text of about 3,620 lines (148 s a session against 44 s).
+- **Large texts:** `range-within-range` wrote semver's `subset` as 4,595 lines of the emitter's text.
+
+The readable text is now most of what a fetch writes here (16 of 26 answers, against 4 of 34 on 12-26), and `ready: false` fell from 11 answers to 3.
 
 **Slow and large where the function sits in a big module.** On a package you shaved yourself, one fetch of `validator`'s `csCzCheck` (about 20 lines in the source) took 22 s and wrote 4,206 lines, with the server at about 2 GB (`bench/fetch-probe`); its readable passes now run in a worker capped at 512 MB (`YAKCC_READABLE_HEAP_MB`), which brought the server's peak on it to about 1.0 GB with the same text. The first call after the shave took 60 s, because it also built the search index; `yakcc shave` now refreshes the index at its end, embedding only the roots it added, so that call embeds nothing. The starter pack is not affected. Its largest text, `diff`'s `applyPatches` (1,585 lines), is read from the seed in 1.4 s, the server's start included, with the server at 0.35 GB. Either way, a server peaks near 1 GB while it warms up in its first 20 seconds, then holds about 0.5 GB; the ship gate holds the first server after a shave under 1.5 GB at its peak and under 600 MB once it has settled (`server-memory`: 986–1,206 MB and 451–566 MB over ten runs). How common the large case is, over the 18 packages B18 shaves, as `yakcc shave` stores them (each module whole): of 1,462 roots measured, the median fetch writes 16 lines, but 843 write more than ten times the function's own source, and the largest tenth write over 700 lines. Storing each module's statements apart was measured as a remedy and is not ahead yet (median 29 lines, 1,051 over ten times, 541 more roots refused), so `shave` keeps modules whole in this release (#1667, 12-27).
 
-Changes held for the morning of 12-27 address the waits and the turns; the size and memory of large modules are open questions on #1667. One more paired run after them decides whether this item stays, with the number it gives.
+The paired run after the morning's changes was the one this item waited on, and the item stays, with its number. What remains is the first fetch's wait on a large root and the size of a whole-module text, above.
 
 ## The starter pack
 
