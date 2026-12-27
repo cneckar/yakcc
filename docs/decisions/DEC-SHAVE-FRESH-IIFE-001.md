@@ -64,4 +64,27 @@ Turning the rule off (`YAKCC_PURITY_OFF=fresh-iife`) makes the IIFEs effects aga
 Stated before the measure: the three unread `NullObject` bindings and cookie-es's `_nullProto` go,
 no other bar worse.
 
-MEASURED
+**Met.** On the starter pack (main 2b5f15f7 with `typed-arrays` and `intrinsic-paths`, all 58 packages shaved
+again with this build, on the fetched text, `readable.json`; 0 refused), the three rules of this
+change together (`new-regexp`, `fresh-iife`, the `static-data` addition) against `intrinsic-paths`:
+
+| Bar | `intrinsic-paths` | with the three |
+|---|---:|---:|
+| Unread bindings | 32 | **22** |
+| Files over the 10% `$` share | 129 | 129 |
+| Empty blocks / `0 as any` / wrappers | 29 / 26 / 23 | 29 / 26 / 23 |
+| Declared surface | 73 | 73 |
+| Lines | 28,462 | 28,417 |
+| `$` locals, of all locals | 5,669 of 9,822 | 5,672 of 9,794 |
+
+The ten that go: path-to-regexp's and cookie-es's `NullObject` (3) and cookie-es's `_nullProto`
+(`fresh-iife`), fnv1a-64's `hexPairs` (3, `static-data`), and semver-parser's three `new RegExp`
+(`new-regexp`). The `$` locals count rises by 3 while all locals fall by 28; the bar on it, files over
+the 10% share, does not move. 9 locks move by emitted bytes (cookie-es `splitSetCookieString`,
+fnv1a-64 ×4, path-to-regexp `parse` and `compile`, semver-parser `isValidSemVer` and
+`parseVersionPart`), re-recorded when this merges.
+
+The 22 left: ip-address's 11 `let`s (`__importStar`, DEC-EMIT-IMPORT-STAR-001, takes 10) and its
+helper, uuid's 4 `REGEX` (an `export default` rule waits for the emitter to read a one-function
+module's imports without entering it), pure-xxhash's 4 `new TextEncoder()` (a host constructor), and
+one each of iso8601-duration's `toSeconds` and @allex/crc32's table IIFE.
