@@ -120,22 +120,55 @@ const norm = (s) => s.replace(/\s+/g, " ").trim();
  * scope. The text is the same type spelled twice; a meaning that differs is a type error.
  */
 export function sameMeaning(ts, sf, fn, signature) {
+  // An overloaded function is the set of its declarations, overloads and implementation, in order,
+  // as the admitted surface writes it (`A & B & C`).
+  const name = ts.isFunctionDeclaration(fn) ? fn.name?.text : undefined;
+  const set =
+    name === undefined
+      ? [fn]
+      : sf.statements.filter((st) => ts.isFunctionDeclaration(st) && st.name?.text === name);
+  const typeOf = (f) => {
+    const tps = f.typeParameters?.length
+      ? `<${f.typeParameters.map((t) => t.getText(sf)).join(", ")}>`
+      : "";
+    const params = f.parameters.map((p) => {
+      const optional = p.questionToken !== undefined || p.initializer !== undefined;
+      const rest = p.dotDotDotToken !== undefined ? "..." : "";
+      return `${rest}${p.name.getText(sf)}${optional ? "?" : ""}: ${p.type ? p.type.getText(sf) : "any"}`;
+    });
+    return `(${tps}(${params.join(", ")}) => ${f.type ? f.type.getText(sf) : "any"})`;
+  };
+  const have = set.map(typeOf).join(" & ");
+  // The admitted surface writes a generic's types without its type parameters (`(state: DagRaw<N,
+  // K>) => N[]`): they are the emitted function's, which the record states.
   const tps = fn.typeParameters?.length
     ? `<${fn.typeParameters.map((t) => t.getText(sf)).join(", ")}>`
     : "";
-  const params = fn.parameters.map((p) => {
-    const optional = p.questionToken !== undefined || p.initializer !== undefined;
-    const rest = p.dotDotDotToken !== undefined ? "..." : "";
-    return `${rest}${p.name.getText(sf)}${optional ? "?" : ""}: ${p.type ? p.type.getText(sf) : "any"}`;
-  });
-  const have = `${tps}(${params.join(", ")}) => ${fn.type ? fn.type.getText(sf) : "any"}`;
+  // Overloads are admitted as `(a) => R & (b) => S`, which TypeScript reads as one function
+  // returning `R & ((b) => S)`: split at each top-level ` & (` and read each as its own function.
+  const members = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < signature.length; i++) {
+    const c = signature[i];
+    if ("([{<".includes(c)) depth++;
+    else if (")]}".includes(c) || (c === ">" && signature[i - 1] !== "=")) depth--;
+    else if (depth === 0 && signature.startsWith(" & (", i)) {
+      members.push(signature.slice(from, i));
+      from = i + 3;
+    }
+  }
+  members.push(signature.slice(from));
+  const want = members
+    .map((m) => `(${m.trim().startsWith("<") ? "" : tps}${m.trim()})`)
+    .join(" & ");
   const declarations = sf.statements
     .filter((st) => ts.isTypeAliasDeclaration(st) || ts.isInterfaceDeclaration(st))
     .map((st) => st.getText(sf));
   const text = [
     ...declarations,
     `type __Have = ${have};`,
-    `type __Want = ${signature};`,
+    `type __Want = ${want};`,
     "declare const __h: __Have;",
     "declare const __w: __Want;",
     "export const __a: __Want = __h;",
