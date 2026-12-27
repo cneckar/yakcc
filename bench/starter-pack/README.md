@@ -2090,6 +2090,12 @@ back. Met: 6 go (14 to 8)**, on the same shave: pure-xxhash's `checkSeed64` read
 The 8 left are those two and the 6 iteration-protocol flags. 6 locks move, re-recorded;
 fetch-is-emit 200 of 200 the same, 0 and 0.
 
+| Readable (`readable.json`) | After the return states | This change |
+|---|---:|---:|
+| `$` lets holding only `true`/`false` | 14 | 8 |
+| `$` locals | 5,355 | 5,347 |
+| Lines | 27,918 | 27,906 |
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
