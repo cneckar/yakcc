@@ -2060,15 +2060,13 @@ Met: 30 go (44 to 14)**, on a fresh shave of the 58 packages with main at c2d113
   `return null;`. Its three runs of checks were 27 of the 44 (fetch-96 to 104).
 
 The 14 left:
-- **6 are an `&&` held in a flag**, `let f = false; if (a) { f = b ? true : false; }`, the lifter's
-  form of `a && b` in a test, with no return: is-ip's `readSeparator` (4 roots) and pure-xxhash's
-  bigint seed check (2).
+- **8 are returns the pass does not take**: a `return` alone in its arm, which the lifter writes as
+  selects with no `if` (`F = c ? true : G;`, and `T = c ? X : undefined;` where it returns a value),
+  while the pass takes a return point only as an `if`. They are pure-xxhash's
+  `if (seed >= 0n && seed <= 0xffffffffffffffffn) return;` (2 roots), is-ip's `readSeparator`
+  (4 roots) and diff's `if (!fuzzFactor) return false;`, twice in `applyPatches`.
 - **6 are the iteration protocol's `done`** (`notDone ? false : true`), where a `for … of` is
   written as the protocol, with no return: pretty-ms, magic-bytes (3 roots), graph-sequencer and diff.
-- **2 are returns the pass does not take**: diff's `if (!fuzzFactor) return false;`, twice in
-  `applyPatches`, where the lifter wrote the `if` as two selects (`F = c ? true : false;`
-  `T = c ? false : undefined;`) because nothing else is in its arm; the pass takes a return point
-  only as an `if`.
 
 | Readable (`readable.json`) | After #2742 | This change |
 |---|---:|---:|
