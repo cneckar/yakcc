@@ -1274,7 +1274,10 @@ function boundFunctionStatement(
   // Where the statement is not written as its binding, its function is still given the signature
   // where it stands (the steward, #1667 12-27 18:45: iso8601-duration's `parse`): types feed no
   // graph, so the text lifts as the statement as emitted does.
-  const fallback = signature === undefined ? code : typedInPlace(code, sf, signature);
+  // Only a declarations record's surface (DEC-CONTRACT-DECLARATIONS-001): a contract's alone is
+  // written by the readable passes where they take the function out of its object, which a typed
+  // function in place keeps them from (react-native-uuid's `unsafeStringify`).
+  const fallback = signature?.declared === undefined ? code : typedInPlace(code, sf, signature);
   if (
     decl === undefined ||
     !ts.isVariableStatement(decl) ||
