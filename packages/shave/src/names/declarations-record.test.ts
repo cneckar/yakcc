@@ -77,6 +77,20 @@ describe("declaredRecords (DEC-CONTRACT-DECLARATIONS-001)", () => {
     });
   });
 
+  it("writes a namespace's type by its own name, and keeps the type of a value TypeScript declares", () => {
+    const r = records(
+      "export function f(m, b) { return 1; }\n",
+      "declare namespace NS { interface T { a: number } }\nexport declare function f(m: NS.T, b: typeof Uint8Array.of): number;\n",
+    );
+    expect(r.get("index.js#f")).toEqual({
+      record: {
+        signature: "(m: T, b: typeof Uint8Array.of) => number",
+        declarations: "interface T { a: number }",
+        source: "index.d.ts",
+      },
+    });
+  });
+
   it.each([
     [
       "an enum",
@@ -92,11 +106,6 @@ describe("declaredRecords (DEC-CONTRACT-DECLARATIONS-001)", () => {
       "a type from another package",
       'import type { Other } from "other";\nexport declare function f(m: Other): number;',
       /another package|not declared/,
-    ],
-    [
-      "a qualified type",
-      "declare namespace NS { interface T { a: number } }\nexport declare function f(m: NS.T): number;",
-      /qualified type/,
     ],
     [
       "an overloaded generic",

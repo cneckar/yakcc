@@ -7,7 +7,8 @@
  * declares; a root whose declaration names only TypeScript's own types needs none. What cannot be
  * written exactly is refused with its reason, never approximated.
  */
-import { relative } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import type { DeclarationsRecord } from "@yakcc/contracts";
 import { ts } from "ts-morph";
 import { declarationProject, declarationsOfRoot } from "./declared-types.js";
@@ -19,9 +20,33 @@ export type DeclaredRecord = { readonly record: DeclarationsRecord } | { readonl
 /** The most declarations one record closes over: a bound on a package's type graph. */
 const MAX_DECLARED = 200;
 
-/** The text of a declaration without its `export`, `default` and `declare` words. */
-function bare(node: ts.Node, sf: ts.SourceFile): string {
-  return node.getText(sf).replace(/^(?:(?:export|default|declare)\s+)+/, "");
+/** The directory of the package a file is in: the nearest one above it with a package.json. */
+function packageDirOf(file: string): string | undefined {
+  for (let d = dirname(file); ; d = dirname(d)) {
+    if (existsSync(join(d, "package.json"))) return d;
+    if (dirname(d) === d) return undefined;
+  }
+}
+
+/** Whether `file` is in `dir`, outside every node_modules below it. */
+const within = (dir: string, file: string): boolean => {
+  const rel = relative(dir, file);
+  return !rel.startsWith("..") && !rel.split(/[\\/]/).includes("node_modules");
+};
+
+/**
+ * A node's text, each qualified type name in it that the record declares (`bytes.BytesOptions`, an
+ * interface its package declares in a namespace) written by its own name, as the record declares it.
+ */
+function textOf(node: ts.Node, sf: ts.SourceFile, qualified: ReadonlyMap<ts.Node, string>): string {
+  const start = node.getStart(sf);
+  let text = node.getText(sf);
+  const inside = [...qualified]
+    .filter(([q]) => q.getSourceFile() === sf && q.getStart(sf) >= start && q.end <= node.end)
+    .sort(([a], [b]) => b.getStart(sf) - a.getStart(sf));
+  for (const [q, name] of inside)
+    text = text.slice(0, q.getStart(sf) - start) + name + text.slice(q.end - start);
+  return text;
 }
 
 /**
@@ -40,6 +65,12 @@ function recordOf(
   const sigs = checker.getTypeOfSymbolAtLocation(symbol, decl).getCallSignatures();
   if (sigs.length === 0) return null;
   const lib = (d: ts.Node): boolean => program.isSourceFileDefaultLibrary(d.getSourceFile());
+  // The package's own declarations: its files, or the declaration's own package where that is
+  // another (`@types/<name>` installed beside it).
+  const typesDir = packageDirOf(dts);
+  const own = (file: string): boolean =>
+    within(pkgRoot, file) || (typesDir !== undefined && within(typesDir, file));
+  const qualified = new Map<ts.Node, string>();
   const declarations: ts.Declaration[] = [];
   const seen = new Set<ts.Symbol>();
   const names = new Map<string, ts.Symbol>();
@@ -48,7 +79,13 @@ function recordOf(
   const visit = (node: ts.Node): void => {
     if (refused !== undefined) return;
     if (ts.isTypeQueryNode(node)) {
-      refused = `it names the type of a value (${node.getText()})`;
+      // `typeof Uint8Array.of`: a value TypeScript's own library declares is one the record's
+      // reader has too. Any other value is not a type the record can declare.
+      let left: ts.EntityName = node.exprName;
+      while (ts.isQualifiedName(left)) left = left.left;
+      const vs = checker.getSymbolAtLocation(left)?.declarations ?? [];
+      if (vs.length === 0 || !vs.every(lib))
+        refused = `it names the type of a value (${node.getText()})`;
       return;
     }
     if (ts.isImportTypeNode(node)) {
@@ -61,24 +98,28 @@ function recordOf(
         ? node.expression
         : undefined;
     if (typeName !== undefined) {
-      if (!ts.isIdentifier(typeName)) {
-        refused = `it names a qualified type (${typeName.getText()})`;
+      if (!ts.isIdentifier(typeName) && !ts.isQualifiedName(typeName)) {
+        refused = `it names a type by an expression (${typeName.getText()})`;
         return;
       }
-      let s = checker.getSymbolAtLocation(typeName);
+      let s = checker.getSymbolAtLocation(ts.isQualifiedName(typeName) ? typeName.right : typeName);
       if (s !== undefined && s.flags & ts.SymbolFlags.Alias) s = checker.getAliasedSymbol(s);
+      const shown = typeName.getText();
       if (s === undefined) {
-        refused = `${typeName.text} is not declared`;
+        refused = `${shown} is not declared`;
         return;
       }
+      // A qualified name is written by the type's own name, which the record declares; one naming
+      // TypeScript's own type is kept as it is.
+      if (ts.isQualifiedName(typeName) && !(s.declarations ?? []).every(lib))
+        qualified.set(typeName, s.name);
       if (!(s.flags & ts.SymbolFlags.TypeParameter) && !seen.has(s)) {
         const ds = s.declarations ?? [];
         if (ds.length === 0 || !ds.every(lib)) {
           seen.add(s);
           const file = ds[0]?.getSourceFile().fileName ?? "";
-          const rel = relative(pkgRoot, file);
-          if (rel.startsWith("..") || rel.split(/[\\/]/).includes("node_modules")) {
-            refused = `${typeName.text} is declared by another package`;
+          if (!own(file)) {
+            refused = `${shown} is declared by another package`;
             return;
           }
           const other = names.get(s.name);
@@ -139,20 +180,23 @@ function recordOf(
     const name = ts.isIdentifier(p.name) ? p.name.text : `arg${params.length}`;
     const optional = p.questionToken !== undefined || p.initializer !== undefined;
     params.push(
-      `${p.dotDotDotToken !== undefined ? "..." : ""}${name}${optional ? "?" : ""}: ${p.type.getText(sf)}`,
+      `${p.dotDotDotToken !== undefined ? "..." : ""}${name}${optional ? "?" : ""}: ${textOf(p.type, sf, qualified)}`,
     );
   }
   if (node.type === undefined) return { refused: "its return has no type" };
   const typeParams = generic
-    ? `<${(node.typeParameters ?? []).map((t) => t.getText(sf)).join(", ")}>`
+    ? `<${(node.typeParameters ?? []).map((t) => textOf(t, sf, qualified)).join(", ")}>`
     : "";
   const texts = declarations.map((d) => {
-    const text = bare(d, d.getSourceFile());
+    const text = textOf(d, d.getSourceFile(), qualified).replace(
+      /^(?:(?:export|default|declare)\s+)+/,
+      "",
+    );
     return ts.isClassDeclaration(d) ? `declare ${text}` : text;
   });
   return {
     record: {
-      signature: `${typeParams}(${params.join(", ")}) => ${node.type.getText(sf)}`,
+      signature: `${typeParams}(${params.join(", ")}) => ${textOf(node.type, sf, qualified)}`,
       declarations: texts.join("\n"),
       source: relative(pkgRoot, dts),
     },

@@ -1114,24 +1114,23 @@ function recordContract(record: string | undefined): string | undefined {
 }
 
 /**
- * Why a root its catalog entry says needs a declarations record cannot be emitted without one
- * (DEC-CONTRACT-DECLARATIONS-001; the steward's ruling 1 on #1667, 09:45 UTC 12-27): the shave
- * refused its record, or the registry does not hold the record the entry names. Undefined when
- * the root needs none, or its record is here.
+ * Why a root its catalog entry says has a declarations record cannot be emitted here
+ * (DEC-CONTRACT-DECLARATIONS-001; the steward's ruling 1 on #1667, 09:45 UTC 12-27): the registry
+ * does not hold the record the entry names. Undefined when the entry names none, or it is here. A
+ * root whose record the shave refused (`declarationsRefused`, an overloaded declaration naming its
+ * package's types) keeps the surface its contract states, until the steward rules otherwise.
  */
 async function declarationsMissing(
   registry: RegistryView,
   record: string,
   contract: string,
 ): Promise<string | undefined> {
-  let rec: { declarations?: unknown; declarationsRefused?: unknown };
+  let rec: { declarations?: unknown };
   try {
     rec = JSON.parse(record) as typeof rec;
   } catch {
     return undefined;
   }
-  if (typeof rec.declarationsRefused === "string")
-    return `declarations record missing: its declaration gives none (${rec.declarationsRefused})`;
   if (typeof rec.declarations !== "string") return undefined;
   const held = (await registry.getDucDeclarations?.(contract)) ?? null;
   if (held === null)

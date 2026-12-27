@@ -363,7 +363,7 @@ describe("collectClosure (#1651)", () => {
       ).toBe("c1".repeat(32));
   });
 
-  it("a root its entry says needs a declarations record is refused without it (DEC-CONTRACT-DECLARATIONS-001)", async () => {
+  it("a root whose entry names a declarations record is refused where the registry lacks it (DEC-CONTRACT-DECLARATIONS-001)", async () => {
     const graphRoot = "a".repeat(64);
     const mine = "c2".repeat(32);
     const held = {
@@ -389,7 +389,7 @@ describe("collectClosure (#1651)", () => {
     expect(
       (await resolveGraphRoot(view({ declarations: declarationsHash(held) }, held), id)).specHash,
     ).toBe(mine);
-    // Not here, another one here, or the shave refused it: refused by name.
+    // Not here, or another one here: refused by name.
     await expect(
       resolveGraphRoot(view({ declarations: declarationsHash(held) }, null), id),
     ).rejects.toThrow(/declarations record missing: .* holds none/);
@@ -399,12 +399,15 @@ describe("collectClosure (#1651)", () => {
         id,
       ),
     ).rejects.toThrow(/declarations record missing: .* holds [0-9a-f]{12}/);
-    await expect(
-      resolveGraphRoot(
-        view({ declarationsRefused: "enum Mode has a value at run time" }, null),
-        id,
-      ),
-    ).rejects.toThrow(/declarations record missing: its declaration gives none \(enum Mode/);
+    // A record the shave refused: the surface its contract states, as before.
+    expect(
+      (
+        await resolveGraphRoot(
+          view({ declarationsRefused: "overloads that name declared types" }, null),
+          id,
+        )
+      ).specHash,
+    ).toBe(mine);
     // An entry that needs none: resolved as before.
     expect((await resolveGraphRoot(view({}, null), id)).specHash).toBe(mine);
   });
