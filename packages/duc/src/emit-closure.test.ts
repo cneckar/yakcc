@@ -826,3 +826,66 @@ describe("a record naming a type the lifter reads (#1667)", () => {
     expect(text).toMatch(/function twice\(x: Num\): Num/);
   });
 });
+
+describe("a record's overloads and defaults (#1667)", () => {
+  it("writes each overload with its own names and the implementation's union once", () => {
+    const g = liftAtom("function one(p) { return p; }");
+    const [file] = emitClosure(
+      {
+        atoms: [
+          {
+            name: "one",
+            graph: g,
+            signature: {
+              inputs: ["string | string[]"],
+              output: "string | string[]",
+              names: ["p"],
+              overloads: [
+                { inputs: ["string"], output: "string" },
+                { inputs: ["string[]"], output: "string[]" },
+              ],
+            },
+          },
+        ],
+        exports: ["one"],
+        declarations: {
+          one: {
+            signature: ["(patch: P) => P", "(patches: P[]) => P[]"],
+            declarations: "type P = string;",
+          },
+        },
+      },
+      "ts",
+    );
+    const text = String(file?.contents);
+    expect(text).toContain("export function one(patch: P): P;");
+    expect(text).toContain("export function one(patches: P[]): P[];");
+    expect(text).toMatch(/export function one\(patch: P \| P\[\]\): P \| P\[\] \{/);
+  });
+
+  it("writes an optional parameter with a default as admitting undefined", () => {
+    const g = liftAtom("function pick(o = {}) { return o; }");
+    const [file] = emitClosure(
+      {
+        atoms: [
+          {
+            name: "pick",
+            graph: g,
+            signature: {
+              inputs: ["{ a?: string }"],
+              output: "{ a?: string }",
+              names: ["o"],
+              optional: [true],
+            },
+          },
+        ],
+        exports: ["pick"],
+        declarations: {
+          pick: { signature: ["(o?: O) => O"], declarations: "interface O { a?: string }" },
+        },
+      },
+      "ts",
+    );
+    expect(String(file?.contents)).toMatch(/function pick\(o: O \| undefined = \{\}\): O/);
+  });
+});
