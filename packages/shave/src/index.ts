@@ -315,6 +315,7 @@ export {
   type DeclaredDoc,
   type DeclaredSignature,
 } from "./names/declared-types.js";
+export { declaredRecords, type DeclaredRecord } from "./names/declarations-record.js";
 export { runsStrict, sloppyContextOf, sloppyReason } from "./names/sloppy.js";
 export { iifeModule, umdFactoryModule } from "./names/umd.js";
 export { persistRaisedUnit } from "./persist/raised-persist.js";

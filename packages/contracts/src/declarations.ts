@@ -4,6 +4,8 @@
  * #1667 12-27 09:45 ruling 1). The record feeds no identity: it is keyed by the contract's spec
  * hash and checked against the contract before it is stored, from anywhere.
  */
+import { blake3 } from "@noble/hashes/blake3.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { Node, Project, SyntaxKind, ts } from "ts-morph";
 
 /** One root's declared signature and the type declarations it names. */
@@ -152,4 +154,17 @@ export function declarationsRefusal(record: unknown, contract: ContractTypes): s
   if (semantic !== undefined)
     return `the declared types are not the contract's, or name what is not declared: ${ts.flattenDiagnosticMessageText(semantic.messageText, " ")}`;
   return undefined;
+}
+
+/**
+ * A record's hash, which a root's catalog entry names it by: BLAKE3 of its fields as JSON in a
+ * fixed order (signature, declarations, then source when present). Outside every identity.
+ */
+export function declarationsHash(record: DeclarationsRecord): string {
+  const kept = {
+    signature: record.signature,
+    declarations: record.declarations,
+    ...(record.source !== undefined ? { source: record.source } : {}),
+  };
+  return bytesToHex(blake3(new TextEncoder().encode(JSON.stringify(kept))));
 }

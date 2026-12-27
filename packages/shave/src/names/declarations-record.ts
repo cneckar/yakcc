@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * A root's declarations record, read from its package's declaration (DEC-CONTRACT-DECLARATIONS-001;
+ * the steward's ruling 1 on #1667, 09:45 UTC 12-27): the declared call signature as the `.d.ts`
+ * writes it, type parameters kept, and the declarations of every type it names, closed and in
+ * dependency order. Written for a root whose declaration is generic or names a type its package
+ * declares; a root whose declaration names only TypeScript's own types needs none. What cannot be
+ * written exactly is refused with its reason, never approximated.
+ */
+import { relative } from "node:path";
+import type { DeclarationsRecord } from "@yakcc/contracts";
+import { ts } from "ts-morph";
+import { declarationProject, declarationsOfRoot } from "./declared-types.js";
+import type { RootName } from "./root-names.js";
+
+/** A root's record, or why its declaration cannot give one. */
+export type DeclaredRecord = { readonly record: DeclarationsRecord } | { readonly refused: string };
+
+/** The most declarations one record closes over: a bound on a package's type graph. */
+const MAX_DECLARED = 200;
+
+/** The text of a declaration without its `export`, `default` and `declare` words. */
+function bare(node: ts.Node, sf: ts.SourceFile): string {
+  return node.getText(sf).replace(/^(?:(?:export|default|declare)\s+)+/, "");
+}
+
+/**
+ * The record of one exported function's declaration, by its symbol: null when it needs none (not a
+ * function, or naming only TypeScript's own types and no type parameter).
+ */
+function recordOf(
+  symbol: ts.Symbol,
+  checker: ts.TypeChecker,
+  program: ts.Program,
+  pkgRoot: string,
+  dts: string,
+): DeclaredRecord | null {
+  const decl = symbol.valueDeclaration ?? symbol.declarations?.[0];
+  if (decl === undefined) return null;
+  const sigs = checker.getTypeOfSymbolAtLocation(symbol, decl).getCallSignatures();
+  if (sigs.length === 0) return null;
+  const lib = (d: ts.Node): boolean => program.isSourceFileDefaultLibrary(d.getSourceFile());
+  const declarations: ts.Declaration[] = [];
+  const seen = new Set<ts.Symbol>();
+  const names = new Map<string, ts.Symbol>();
+  let refused: string | undefined;
+  // Each type a node names, its declarations first (dependency order; a cycle is written once).
+  const visit = (node: ts.Node): void => {
+    if (refused !== undefined) return;
+    if (ts.isTypeQueryNode(node)) {
+      refused = `it names the type of a value (${node.getText()})`;
+      return;
+    }
+    if (ts.isImportTypeNode(node)) {
+      refused = `it names a type by import (${node.getText()})`;
+      return;
+    }
+    const typeName = ts.isTypeReferenceNode(node)
+      ? node.typeName
+      : ts.isExpressionWithTypeArguments(node)
+        ? node.expression
+        : undefined;
+    if (typeName !== undefined) {
+      if (!ts.isIdentifier(typeName)) {
+        refused = `it names a qualified type (${typeName.getText()})`;
+        return;
+      }
+      let s = checker.getSymbolAtLocation(typeName);
+      if (s !== undefined && s.flags & ts.SymbolFlags.Alias) s = checker.getAliasedSymbol(s);
+      if (s === undefined) {
+        refused = `${typeName.text} is not declared`;
+        return;
+      }
+      if (!(s.flags & ts.SymbolFlags.TypeParameter) && !seen.has(s)) {
+        const ds = s.declarations ?? [];
+        if (ds.length === 0 || !ds.every(lib)) {
+          seen.add(s);
+          const file = ds[0]?.getSourceFile().fileName ?? "";
+          const rel = relative(pkgRoot, file);
+          if (rel.startsWith("..") || rel.split(/[\\/]/).includes("node_modules")) {
+            refused = `${typeName.text} is declared by another package`;
+            return;
+          }
+          const other = names.get(s.name);
+          if (other !== undefined && other !== s) {
+            refused = `two types are named ${s.name}`;
+            return;
+          }
+          names.set(s.name, s);
+          for (const d of ds) {
+            if (ts.isEnumDeclaration(d)) {
+              refused = `enum ${s.name} has a value at run time`;
+              return;
+            }
+            if (
+              !ts.isInterfaceDeclaration(d) &&
+              !ts.isTypeAliasDeclaration(d) &&
+              !ts.isClassDeclaration(d)
+            ) {
+              refused = `${s.name} is a ${ts.SyntaxKind[d.kind]}, not a type declaration`;
+              return;
+            }
+            ts.forEachChild(d, visit);
+            declarations.push(d);
+          }
+          if (declarations.length > MAX_DECLARED) {
+            refused = `it names over ${MAX_DECLARED} declarations`;
+            return;
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (sigs.length > 1) {
+    // Overloads are typed as their implementation is (overloadUnion); a record is one signature.
+    for (const g of sigs) {
+      const d = g.getDeclaration();
+      if ((g.getTypeParameters()?.length ?? 0) > 0) return { refused: "an overloaded generic" };
+      if (d !== undefined) ts.forEachChild(d, visit);
+    }
+    return declarations.length > 0 || refused !== undefined
+      ? { refused: refused ?? "overloads that name declared types" }
+      : null;
+  }
+  const sig = sigs[0] as ts.Signature;
+  const node = sig.getDeclaration() as ts.SignatureDeclaration | undefined;
+  if (node === undefined) return null;
+  const generic = (node.typeParameters?.length ?? 0) > 0;
+  ts.forEachChild(node, visit);
+  if (!generic && declarations.length === 0 && refused === undefined) return null;
+  if (refused !== undefined) return { refused };
+  const sf = node.getSourceFile();
+  const params: string[] = [];
+  for (const p of node.parameters) {
+    if (ts.isIdentifier(p.name) && p.name.text === "this")
+      return { refused: "it declares a type for this" };
+    if (p.type === undefined) return { refused: `parameter ${p.name.getText(sf)} has no type` };
+    const name = ts.isIdentifier(p.name) ? p.name.text : `arg${params.length}`;
+    const optional = p.questionToken !== undefined || p.initializer !== undefined;
+    params.push(
+      `${p.dotDotDotToken !== undefined ? "..." : ""}${name}${optional ? "?" : ""}: ${p.type.getText(sf)}`,
+    );
+  }
+  if (node.type === undefined) return { refused: "its return has no type" };
+  const typeParams = generic
+    ? `<${(node.typeParameters ?? []).map((t) => t.getText(sf)).join(", ")}>`
+    : "";
+  const texts = declarations.map((d) => {
+    const text = bare(d, d.getSourceFile());
+    return ts.isClassDeclaration(d) ? `declare ${text}` : text;
+  });
+  return {
+    record: {
+      signature: `${typeParams}(${params.join(", ")}) => ${node.type.getText(sf)}`,
+      declarations: texts.join("\n"),
+      source: relative(pkgRoot, dts),
+    },
+  };
+}
+
+/** Each export of a declaration file to its record (or refusal), by the names a root matches. */
+function exportedRecords(pkgRoot: string, dts: string): Map<string, DeclaredRecord | null> {
+  const out = new Map<string, DeclaredRecord | null>();
+  const project = declarationProject();
+  for (const f of project.getSourceFiles()) project.removeSourceFile(f);
+  project.addSourceFileAtPath(dts);
+  project.resolveSourceFileDependencies();
+  const program = project.getProgram().compilerObject;
+  const checker = program.getTypeChecker();
+  const sf = program.getSourceFile(dts);
+  const module = sf === undefined ? undefined : checker.getSymbolAtLocation(sf);
+  if (sf === undefined || module === undefined) return out;
+  const resolved = (s: ts.Symbol): ts.Symbol =>
+    s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s;
+  const add = (key: string, target: ts.Symbol) => {
+    const r = recordOf(target, checker, program, pkgRoot, dts);
+    out.set(key, r);
+    // `export default function f` / `export = f`: also by the function's own name.
+    const own = target.valueDeclaration;
+    if (own !== undefined && ts.isFunctionDeclaration(own) && own.name !== undefined)
+      if (!out.has(own.name.text)) out.set(own.name.text, r);
+  };
+  for (const e of checker.getExportsOfModule(module)) add(e.name, resolved(e));
+  const assigned = module.exports?.get("export=" as ts.__String);
+  if (assigned !== undefined) add("=", resolved(assigned));
+  return out;
+}
+
+/**
+ * Each exported root's declarations record, by id, for the roots that need one; a root whose
+ * declaration needs a record that cannot be written has its reason. Matched as declaredSignatures
+ * matches: the names that reach a root must agree.
+ */
+export function declaredRecords(
+  pkgRoot: string,
+  names: readonly RootName[],
+): Map<string, DeclaredRecord> {
+  const out = new Map<string, DeclaredRecord>();
+  const byDts = new Map<string, Map<string, DeclaredRecord | null>>();
+  for (const n of names) {
+    if (!/\.(c|m)?js$/.test(n.file)) continue;
+    const found: DeclaredRecord[] = [];
+    for (const { dts, keys } of declarationsOfRoot(pkgRoot, n)) {
+      let recs = byDts.get(dts);
+      if (recs === undefined) {
+        try {
+          recs = exportedRecords(pkgRoot, dts);
+        } catch {
+          recs = new Map();
+        }
+        byDts.set(dts, recs);
+      }
+      for (const k of keys) {
+        const r = recs.get(k);
+        if (r !== undefined && r !== null) found.push(r);
+      }
+    }
+    const texts = new Set(found.map((r) => JSON.stringify(r)));
+    if (texts.size === 1) out.set(n.id, found[0] as DeclaredRecord);
+    else if (texts.size > 1) out.set(n.id, { refused: "its names reach different declarations" });
+  }
+  return out;
+}
