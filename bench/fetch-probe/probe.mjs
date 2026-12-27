@@ -1,0 +1,147 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+//
+// fetch-probe: one root fetched through a build's own MCP server, alone, with the server's memory
+// sampled every 200 ms (steward, #1667 12-27 02:45). It is how the fetch's time, size and memory
+// are checked: a fetch on an unseeded registry took 59.7 s, wrote 4,206 lines for a 20-line
+// function and held 2.2 GB (12-27 02:05).
+//
+// Usage: node bench/fetch-probe/probe.mjs --registry <dir> --root <id> [--cli <bin.js>] [--idle 20]
+//   --registry  a directory holding registry.sqlite, and readable-seed.json if the pack has one
+//               (B25's make-registry --out writes both; a B18 fixture shave has no texts)
+//   --root      the root to fetch, as yakcc_get_module takes it (package@version/file#name)
+//   --cli       the CLI whose server runs (default: this checkout's packages/cli/dist/bin.js)
+//   --idle      seconds to keep sampling after the last answer (default 20)
+// A `ready: false` answer is fetched again after its retryAfterSeconds (at most 90 s), up to four
+// fetches. Prints each answer's time, kind and lines, the peak during the fetches and the peak
+// overall, and one JSON line at the end.
+
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const { values } = parseArgs({
+  options: {
+    registry: { type: "string" },
+    root: { type: "string" },
+    cli: { type: "string", default: join(REPO, "packages", "cli", "dist", "bin.js") },
+    idle: { type: "string", default: "20" },
+  },
+});
+if (!values.registry || !values.root)
+  throw new Error("--registry <dir> and --root <id> are required");
+const registryDir = resolve(values.registry);
+const bin = resolve(values.cli);
+
+const dir = mkdtempSync(join(tmpdir(), "fetch-probe-"));
+try {
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  execFileSync(
+    process.execPath,
+    [bin, "init", "--airgapped", "--no-seed", "--skip-polyglot-hints", "--ide", "claude-code"],
+    {
+      cwd: dir,
+      stdio: "ignore",
+    },
+  );
+  copyFileSync(join(registryDir, "registry.sqlite"), join(dir, ".yakcc", "registry.sqlite"));
+  const texts = join(registryDir, "readable-seed.json");
+  const seeded = existsSync(texts);
+  if (seeded) copyFileSync(texts, join(dir, ".yakcc", "readable-seed.json"));
+  console.log(
+    seeded
+      ? "registry with the seed's readable texts"
+      : "registry without readable texts (unseeded)",
+  );
+
+  const sdk = join(
+    REPO,
+    "packages",
+    "mcp-registry",
+    "node_modules",
+    "@modelcontextprotocol",
+    "sdk",
+    "dist",
+    "esm",
+    "client",
+  );
+  const { Client } = await import(pathToFileURL(join(sdk, "index.js")).href);
+  const { StdioClientTransport } = await import(pathToFileURL(join(sdk, "stdio.js")).href);
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [bin, "mcp"],
+    cwd: dir,
+    env: { ...process.env },
+    stderr: "ignore",
+  });
+  const client = new Client({ name: "fetch-probe", version: "0" });
+  await client.connect(transport);
+  const pid = transport.pid;
+  let peak = 0;
+  const sample = () => {
+    try {
+      const m = /VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"));
+      if (m) peak = Math.max(peak, Number(m[1]));
+    } catch {
+      // The server exited, or this is not Linux: no sample.
+    }
+  };
+  const timer = setInterval(sample, 200);
+  const answers = [];
+  try {
+    for (let k = 0; k < 4; k++) {
+      const t0 = Date.now();
+      const res = await client.callTool(
+        { name: "yakcc_get_module", arguments: { id: values.root, into: "src/fetched.ts" } },
+        undefined,
+        { timeout: 600_000 },
+      );
+      sample();
+      const text = res.content?.map((c) => c.text ?? "").join("\n") ?? "";
+      let body = {};
+      try {
+        body = JSON.parse(text);
+      } catch {
+        // Not JSON: kept as text below.
+      }
+      const kind = body.error
+        ? `refused: ${body.error}`
+        : body.ready === false
+          ? "ready: false"
+          : (body.written ?? "wrote");
+      const a = { seconds: (Date.now() - t0) / 1000, kind, lines: body.lines ?? null };
+      answers.push(a);
+      console.log(
+        `fetch ${k + 1}: ${a.seconds.toFixed(1)} s, ${a.kind}${a.lines ? `, ${a.lines} lines` : ""}, peak so far ${(peak / 1024).toFixed(0)} MB`,
+      );
+      if (body.ready !== false) break;
+      await new Promise((r) =>
+        setTimeout(r, Math.min(Number(body.retryAfterSeconds ?? 30), 90) * 1000),
+      );
+    }
+    const atFetch = peak;
+    await new Promise((r) => setTimeout(r, Number(values.idle) * 1000));
+    sample();
+    console.log(
+      `peak during the fetches ${(atFetch / 1024).toFixed(0)} MB; overall ${(peak / 1024).toFixed(0)} MB`,
+    );
+    console.log(
+      JSON.stringify({
+        root: values.root,
+        seeded,
+        answers,
+        peakAtFetchMB: Math.round(atFetch / 1024),
+        peakMB: Math.round(peak / 1024),
+      }),
+    );
+  } finally {
+    clearInterval(timer);
+    await client.close();
+  }
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
