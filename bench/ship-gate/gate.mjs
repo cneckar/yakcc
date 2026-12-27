@@ -2834,24 +2834,23 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
-    what: "The first MCP server after a shave of two packages (a seeded `init`, then `yakcc shave` of semver and of validator: the server's warm-up makes their new roots runnable) never holds more than 1.5 GB with a fetch of each of the pack's two largest readable roots made during that warm-up (`diff`'s `applyPatches`, `@magikmaker/email-validator`'s `findingReasonCode`), and holds under 600 MB once the warm-up, the fetches and their readable passes are over (the median of 5 s, 30 s after the last of them, nothing asked; the server writes its cache as each root's passes end and as the warm-up ends)",
+    what: "The first MCP server after a shave of two packages (a seeded `init`, then `yakcc shave` of semver and of validator: the server's warm-up makes their new roots runnable) never holds more than 1.5 GB with a fetch of two of those new roots made during that warm-up, whose readable passes run (semver's `maxSatisfying` and validator's `csCzCheck`; a pack root's readable text comes with the seed), and holds under 600 MB once the warm-up, the fetches and their readable passes are over (the median of 5 s, 30 s after the last of them, nothing asked; the server writes its cache as each root's passes end and as the warm-up ends)",
     async run() {
       // The steward, #1667 12-27 03:45 and 04:10: "peak for a fetch of any pinned root under 1.5
       // GB, idle server under 600 MB ... A gate step on the probe holds both." The server is the
       // largest process of the session's group (`npx` runs it under `npm exec` and a shell), read
       // from /proc every 200 ms: its resident set, worker threads included.
       if (process.platform !== "linux") return { ok: false, detail: "needs Linux's /proc" };
-      const seeded = JSON.parse(
-        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
-      ).roots;
-      const ids = ["patch/apply.js#applyPatches", "dist/index.cjs#findingReasonCode"].map((end) => {
-        const r = seeded.find((x) => x.root.endsWith(end));
-        if (r === undefined) return undefined;
-        const name = r.package.slice(0, r.package.lastIndexOf("@"));
-        return `${r.package}/${r.root.slice(name.length + 1)}`;
-      });
-      if (ids.includes(undefined))
-        return { ok: false, detail: "seeded.json lacks a root this step fetches" };
+      // Two roots of the packages this step shaves, whose readable passes run when fetched: since
+      // the nightly pin serves the pack's readable texts with the seed, a fetch of a pack root
+      // (diff's `applyPatches`, the email validator's `findingReasonCode`, the step's first pair)
+      // starts no passes, and the warm-up skips it. A user's own shaved roots are what still runs
+      // passes during the warm-up: semver's `maxSatisfying` (its readable text about 60 s) and
+      // validator's `csCzCheck` (a 4,207-line closure), the two `fetch-within-budget` fetches.
+      const ids = [
+        "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+        "validator@13.15.35/lib/isTaxID.js#csCzCheck",
+      ];
       // The heaviest start a user meets: a project whose registry holds roots no server has made
       // runnable yet, and a fetch while it makes them. Right after `init` the warm-up has nothing to
       // do (init made the pack's roots runnable), and the server idles near 340 MB; after a shave of
