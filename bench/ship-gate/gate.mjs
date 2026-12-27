@@ -2922,15 +2922,6 @@ const STEPS = [
                 fetches.push({ id, ms: Date.now() - t, wrote: /"wrote"/.test(text), during });
               }
               const fetched = Date.now() - t0;
-              while (written() <= before && Date.now() - t0 < 300_000) await sleep(500);
-              const warmed = Date.now() - t0;
-              if (written() <= before)
-                return {
-                  warmUpUnfinished: true,
-                  n: samples.length,
-                  most: Math.max(0, ...samples.map((x) => x.mb)),
-                  last: samples.at(-1)?.mb ?? 0,
-                };
               // Idle is after the server settles: at 10–15 s after the warm-up one run in three read
               // 1,004 MB, the warm-up's garbage not yet given back (lane:c, #1667 12-27).
               // Idle is read 30 s after the last worker ends (the steward, #1667 12-27 14:45): the
@@ -2961,6 +2952,21 @@ const STEPS = [
                   n: samples.length,
                   most: Math.max(0, ...samples.map((x) => x.mb)),
                 };
+              // The warm-up is paused while passes run (preEmitRoots), so it ends after them, and
+              // its end is the cache's next write: the passes' own writes (a text made after its
+              // fetch answered is cached) come before. Marked 2 s after the last fetch, whose own
+              // write, if any, has landed by then.
+              await sleep(2_000);
+              const mark = written();
+              while (written() <= mark && Date.now() - t0 < passed + 300_000) await sleep(500);
+              const warmed = Date.now() - t0;
+              if (written() <= mark)
+                return {
+                  warmUpUnfinished: true,
+                  n: samples.length,
+                  most: Math.max(0, ...samples.map((x) => x.mb)),
+                  last: samples.at(-1)?.mb ?? 0,
+                };
               const settled = Math.max(warmed, fetched, passed);
               while (Date.now() - t0 < settled + 35_000) await sleep(500);
               const window = samples
@@ -2989,7 +2995,7 @@ const STEPS = [
       if (got.warmUpUnfinished)
         return {
           ok: false,
-          detail: `the warm-up did not write its cache within 300 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
+          detail: `the warm-up did not write its cache within 300 s of the passes' end (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
         };
       if (got.passesUnfinished)
         return {
