@@ -266,6 +266,12 @@ interface SplitStatement {
   readonly runs: readonly string[];
   /** Module-level objects whose properties it sets, its only effect: kept when they are. */
   readonly writes: readonly string[];
+  /**
+   * Every name it binds has the value it computes at shave (static-data, DEC-SHAVE-STATIC-DATA-001):
+   * running it makes that value from data nothing changes and throws nothing, so it may run as the
+   * file loads, rather than where a function first reads it.
+   */
+  readonly inert?: true;
 }
 
 /**
@@ -726,19 +732,22 @@ function splitStatements(
         : effectOf(l.part.node, effectNames, ready.writable, { clean, functionNames });
     // A statement that may run code may change any value a static one was computed from: none is
     // kept past it. Otherwise each frozen name it binds gets its value, where that is static data.
+    let inert = false;
     if (e === undefined) ready.static.clear();
-    else if (frozen.size > 0 && Node.isVariableStatement(l.part.node))
-      for (const d of l.part.node.getDeclarations()) {
+    else if (frozen.size > 0 && Node.isVariableStatement(l.part.node)) {
+      const declarations = l.part.node.getDeclarations();
+      inert = declarations.length > 0;
+      for (const d of declarations) {
         const n = d.getNameNode();
         const init = d.getInitializer();
-        if (!Node.isIdentifier(n) || init === undefined || !frozen.has(n.getText())) continue;
-        const v = staticValue(init, {
-          moduleNames: effectNames,
-          data: ready.static,
-          globalsBound,
-        });
-        if (v !== UNKNOWN) ready.static.set(n.getText(), v);
+        const v =
+          !Node.isIdentifier(n) || init === undefined || !frozen.has(n.getText())
+            ? UNKNOWN
+            : staticValue(init, { moduleNames: effectNames, data: ready.static, globalsBound });
+        if (v === UNKNOWN) inert = false;
+        else ready.static.set(n.getText(), v);
       }
+    }
     for (const n of l.declares) {
       ready.bound.add(n);
       if (stableLiterals.has(n)) ready.literals.add(n);
@@ -764,6 +773,7 @@ function splitStatements(
       effect: e === undefined ? "some" : "none",
       runs: e?.runs ?? [],
       writes: e?.writes ?? [],
+      ...(inert ? { inert: true as const } : {}),
     };
   });
 }
@@ -2361,6 +2371,7 @@ export function moduleImplementations(
               effect: p.effect,
               ...(p.runs.length > 0 ? { runs: p.runs } : {}),
               ...(p.writes.length > 0 ? { writes: p.writes } : {}),
+              ...(p.inert === true ? { inert: true } : {}),
             }))
           : [
               {

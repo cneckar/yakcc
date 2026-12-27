@@ -664,6 +664,19 @@ describe("a module that only makes its own values runs as the file loads (#2348)
       ),
     ).toBe(true);
   });
+  it("a statement its record marks inert (the shave computed its value), whatever it calls", () => {
+    const marked = mod(
+      ["P", 'const P = [{ d: ["a.com"] }];'],
+      ["B", "const B = new Map(P.flatMap((p) => p.d.map((d) => [d, p])));"],
+    );
+    expect(inertModule(marked)).toBe(false);
+    const parts = marked.parts.map((p) => ({ ...p, inert: true }));
+    expect(inertModule({ ...marked, parts })).toBe(true);
+    // An inert value need not be a number: arithmetic of it is not taken by that.
+    const object = mod(["O", "const O = { valueOf: 1 };"], ["N", "const N = O * 2;"]);
+    const first = { ...(object.parts[0] as (typeof object.parts)[number]), inert: true };
+    expect(inertModule({ ...object, parts: [first, object.parts[1]] })).toBe(false);
+  });
   it("not arithmetic of an object, a name from outside, a name made later, or a string", () => {
     // An object's `valueOf` runs where the arithmetic does.
     expect(inertModule(mod(["O", "const O = { valueOf: 1 };"], ["N", "const N = O * 2;"]))).toBe(

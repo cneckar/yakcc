@@ -80,6 +80,15 @@ for this alone.
    anywhere in the file are not taken as the built-ins. Values the evaluation makes are never
    mutated by it, so one statement's evaluation does not change what another computed.
 
+5. **A statement whose every name has its computed value is marked `inert` in the module record.**
+   Running it makes that value from data nothing changes, and throws nothing. So running it as the
+   file loads, rather than where a function first reads it, cannot be told apart, and the emitter
+   writes such a module flat (`inertModule`, docs/EMISSION.md). The emitter trusts the record's
+   mark as it trusts its `effect` for the slice. Module records are outside identity, so the field
+   needs no format version. A marked value is not taken as a number by it: arithmetic of it stays
+   refused unless the emitter's own number rule takes it. A statement made of literals that a
+   function or another statement writes (`EDITED`, `SET_AT_LOAD` below) is `none` and not `inert`.
+
 ## Counterexamples, each still an effect
 
 `packages/shave/src/names/static-data.test.ts` (`refused.cjs`, `rebound.cjs`):

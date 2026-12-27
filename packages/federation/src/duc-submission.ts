@@ -238,6 +238,11 @@ export interface ModuleStatement {
    * literal objects, or `module.exports`. Kept exactly when what it writes is.
    */
   readonly writes?: readonly string[];
+  /**
+   * Every name it binds is a value the shave computed (DEC-SHAVE-STATIC-DATA-001): it may run as
+   * the file loads rather than at a function's first read of it.
+   */
+  readonly inert?: boolean;
 }
 
 /**

@@ -91,10 +91,11 @@ describe("load-time data that runs nothing (DEC-SHAVE-STATIC-DATA-001)", () => {
       const out = new Map<string, Map<string, string>>();
       for (const m of moduleImplementations("pkg@1.0.0", sources, dir, { split: true })) {
         const r = JSON.parse(m.record.record) as {
-          statements: { declares: string[]; effect: string }[];
+          statements: { declares: string[]; effect: string; inert?: boolean }[];
         };
         const by = new Map<string, string>();
-        for (const s of r.statements) for (const n of s.declares) by.set(n, s.effect);
+        for (const s of r.statements)
+          for (const n of s.declares) by.set(n, s.inert === true ? `${s.effect} inert` : s.effect);
         out.set(m.file, by);
       }
       return out;
@@ -119,7 +120,16 @@ describe("load-time data that runs nothing (DEC-SHAVE-STATIC-DATA-001)", () => {
       "SPAN",
       "BIG",
     ])
-      expect(t?.get(n), n).toBe("none");
+      expect(t?.get(n), n).toBe("none inert");
+  });
+
+  it("only a statement whose every name has its value at shave is inert: may run as the file loads", () => {
+    const r = on.get("refused.cjs");
+    // Made of literals, but a function or a statement writes it: none, not inert.
+    expect(r?.get("EDITED")).toBe("none");
+    expect(r?.get("SET_AT_LOAD")).toBe("none");
+    expect(r?.get("STRINGS")).toBe("none inert");
+    expect(r?.get("log")).toBe("none");
   });
 
   it("refuses a Map of strings, a callback that calls the program, a prototype member, a getter, a member of undefined", () => {

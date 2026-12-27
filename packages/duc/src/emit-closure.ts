@@ -142,6 +142,11 @@ export interface ModulePart {
   readonly names?: Readonly<Record<string, string>>;
   /** Its contract's types, as an atom's `meaning` (#2348). */
   readonly meaning?: Signature;
+  /**
+   * Its record says every name it binds is a value the shave computed from data nothing changes
+   * (DEC-SHAVE-STATIC-DATA-001): running it as the file loads cannot be told apart.
+   */
+  readonly inert?: boolean;
 }
 
 /** A signature with the source's names for values added (#2348). */
@@ -1556,6 +1561,8 @@ export function inertModule(a: ClosureAtom): boolean {
   const numbers = new Set<string>();
   return a.parts.every((p) => {
     if (p.kind === "function") return true;
+    // Not a number by it: its value may be an object, whose `valueOf` arithmetic would run.
+    if (p.inert === true) return true;
     const at = new Map(p.graph.nodes.flatMap((n) => n.outputs.map((v) => [v, n] as const)));
     const numeric = (v: ValueId, depth = 0): boolean => {
       const n = at.get(v);

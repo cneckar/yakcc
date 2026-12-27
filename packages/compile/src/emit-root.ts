@@ -790,6 +790,8 @@ interface SplitModule {
     readonly writes: readonly string[];
     /** The modules it runs by `require`, by specifier: their effects are its too. */
     readonly runs: readonly string[];
+    /** Every name it binds is a value the shave computed: it may run as the file loads. */
+    readonly inert: boolean;
   }[];
 }
 
@@ -808,7 +810,8 @@ function splitStatementsOf(st: readonly unknown[]): SplitModule["statements"] | 
       !strs(r.reads) ||
       (r.effect !== "none" && r.effect !== "some") ||
       (r.writes !== undefined && !strs(r.writes)) ||
-      (r.runs !== undefined && !strs(r.runs))
+      (r.runs !== undefined && !strs(r.runs)) ||
+      (r.inert !== undefined && r.inert !== true)
     )
       return undefined;
     out.push({
@@ -820,6 +823,7 @@ function splitStatementsOf(st: readonly unknown[]): SplitModule["statements"] | 
       effect: r.effect,
       writes: (r.writes as string[] | undefined) ?? [],
       runs: (r.runs as string[] | undefined) ?? [],
+      inert: r.inert === true && r.effect === "none",
     });
   }
   return out;
@@ -2868,6 +2872,7 @@ export async function collectClosure(
         kind: st.kind,
         declares: st.declares,
         graph: impl.graph,
+        ...(st.inert ? { inert: true } : {}),
         ...(names !== undefined ? { names } : {}),
         ...(meaning !== undefined ? { meaning } : {}),
       });

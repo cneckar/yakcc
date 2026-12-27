@@ -391,7 +391,8 @@ SQLite.
   its own values: literals, array and object literals, a negated literal, its own names, functions
   `new RegExp` of literal strings that compile, and arithmetic (`+ - * / %`, negation) of numbers, where
   each operand is a number literal or a name an earlier statement of the module made a number (ms's
-  `MIN = SEC * 60`, #1667; arithmetic of any other value is not, as an object's `valueOf` would run);
+  `MIN = SEC * 60`, #1667; arithmetic of any other value is not, as an object's `valueOf` would run),
+  or statements the module record marks `inert`, each a value the shave computed (DEC-SHAVE-STATIC-DATA-001);
   such a module runs where the file starts, since
   nothing can tell it ran earlier), holds a name in a cell (one a
   function writes after it is exported), or declares a name another module or atom of the file
