@@ -3573,12 +3573,21 @@ export function makeFindModulesTool(
             .map(({ h }) => h),
           (h) => ({ id: h.entry.id, closure: h.entry.closure, rank: trustRank(h.entry.trust) }),
         );
+        // The lines a fetch writes, where this server already has the text (bundleIfReady): nothing
+        // is emitted for a search that ran nothing (the steward, #1667 12-27 06:45: a card said ~27
+        // lines of a root whose fetch had written 4,207).
+        const written = new Map<string, number>();
+        for (const h of byTrust) {
+          const bundle = deps.bundleIfReady?.(h.entry);
+          if (typeof bundle === "string") written.set(h.entry.id, bundle.split("\n").length);
+        }
         return text({
           candidates: byTrust.map((h, i) => ({
             pick: i + 1,
             id: h.entry.id,
             module: h.entry.text,
             closureTokens: h.entry.closureTokens,
+            ...((n) => (n !== undefined ? { writesLines: n } : {}))(written.get(h.entry.id)),
             ...licenceShown(h.entry),
             ...trustShown(h.entry.trust),
             ...otherBuildsShown(h),
