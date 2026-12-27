@@ -2834,7 +2834,7 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
-    what: "The first MCP server after a shave of two packages (a seeded `init`, then `yakcc shave` of semver and of validator: the server's warm-up makes their new roots runnable) never holds more than 1.5 GB with a fetch of each of the pack's two largest readable roots made during that warm-up (`diff`'s `applyPatches`, `@magikmaker/email-validator`'s `findingReasonCode`), and holds under 600 MB once the warm-up, the fetches and their readable passes are over (the median of 5 s, 30 s after the last of them, nothing asked; the passes are over when a fetch of each root again no longer says `not yet made readable`)",
+    what: "The first MCP server after a shave of two packages (a seeded `init`, then `yakcc shave` of semver and of validator: the server's warm-up makes their new roots runnable) never holds more than 1.5 GB with a fetch of each of the pack's two largest readable roots made during that warm-up (`diff`'s `applyPatches`, `@magikmaker/email-validator`'s `findingReasonCode`), and holds under 600 MB once the warm-up, the fetches and their readable passes are over (the median of 5 s, 30 s after the last of them, nothing asked; the server writes its cache as each root's passes end and as the warm-up ends)",
     async run() {
       // The steward, #1667 12-27 03:45 and 04:10: "peak for a fetch of any pinned root under 1.5
       // GB, idle server under 600 MB ... A gate step on the probe holds both." The server is the
@@ -2924,49 +2924,33 @@ const STEPS = [
               const fetched = Date.now() - t0;
               // Idle is after the server settles: at 10–15 s after the warm-up one run in three read
               // 1,004 MB, the warm-up's garbage not yet given back (lane:c, #1667 12-27).
-              // Idle is read 30 s after the last worker ends (the steward, #1667 12-27 14:45): the
-              // fetches' readable passes run on after their answers, one root at a time. A fetch of a
-              // root whose passes are still running joins them and, past its budget, writes the
-              // emitter's text with the note `not yet made readable`; once they are done it reads
-              // their text. So each root is fetched again until its answer has no such note.
-              const pending = new Set(ids.keys());
-              while (pending.size > 0 && Date.now() - t0 < 600_000) {
-                for (const k of [...pending]) {
-                  const r = await request(
-                    "tools/call",
-                    {
-                      name: "yakcc_get_module",
-                      arguments: { id: ids[k], into: `src/memory-again-${k}.ts` },
-                    },
-                    240_000,
-                  );
-                  const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? "";
-                  if (/"wrote"/.test(text) && !/not yet made readable/.test(text)) pending.delete(k);
-                }
-                if (pending.size > 0) await sleep(5_000);
+              // Idle is read 30 s after the last worker ends (the steward, #1667 12-27 14:45). The
+              // server writes its emitted-roots cache once when each fetched root's readable passes
+              // end (their text is cached, or the root is marked too large), and once when the
+              // warm-up ends; it is paused while passes run, so it ends after them. A fetch writes
+              // nothing to it. So the step counts the cache's writes, asking nothing: fetching again
+              // to see would make the server write the emitter's text again, and measure that.
+              const writes = [];
+              const counter = setInterval(() => {
+                const m = written();
+                if (m > (writes.at(-1)?.m ?? before)) writes.push({ m, t: Date.now() - t0 });
+              }, 100);
+              try {
+                while (writes.length < ids.length + 1 && Date.now() - t0 < 600_000)
+                  await sleep(500);
+              } finally {
+                clearInterval(counter);
               }
-              const passed = Date.now() - t0;
-              if (pending.size > 0)
-                return {
-                  passesUnfinished: true,
-                  n: samples.length,
-                  most: Math.max(0, ...samples.map((x) => x.mb)),
-                };
-              // The warm-up is paused while passes run (preEmitRoots), so it ends after them, and
-              // its end is the cache's next write: the passes' own writes (a text made after its
-              // fetch answered is cached) come before. Marked 2 s after the last fetch, whose own
-              // write, if any, has landed by then.
-              await sleep(2_000);
-              const mark = written();
-              while (written() <= mark && Date.now() - t0 < passed + 300_000) await sleep(500);
-              const warmed = Date.now() - t0;
-              if (written() <= mark)
+              if (writes.length < ids.length + 1)
                 return {
                   warmUpUnfinished: true,
+                  writes: writes.length,
                   n: samples.length,
                   most: Math.max(0, ...samples.map((x) => x.mb)),
                   last: samples.at(-1)?.mb ?? 0,
                 };
+              const passed = writes[ids.length - 1].t;
+              const warmed = writes[ids.length].t;
               const settled = Math.max(warmed, fetched, passed);
               while (Date.now() - t0 < settled + 35_000) await sleep(500);
               const window = samples
@@ -3004,12 +2988,7 @@ const STEPS = [
       if (got.warmUpUnfinished)
         return {
           ok: false,
-          detail: `the warm-up did not write its cache within 300 s of the passes' end (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
-        };
-      if (got.passesUnfinished)
-        return {
-          ok: false,
-          detail: `the fetches' readable passes were not done within 600 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB)`,
+          detail: `the cache was written ${got.writes} times of the ${ids.length + 1} expected (each fetched root's passes, then the warm-up) within 600 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
         };
       const wrote = got.fetches.every((f) => f.wrote);
       // The step measures a fetch inside the warm-up: a warm-up over before the first fetch began
