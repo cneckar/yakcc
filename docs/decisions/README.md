@@ -63,6 +63,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-SHAVE-INTRINSIC-PATHS-001](DEC-SHAVE-INTRINSIC-PATHS-001.md) | A value the shave computes from the language's intrinsics alone (`C.prototype`, `Object.getPrototypeOf`, an own descriptor by a well-known symbol, its object field) has no effect (`intrinsic-paths`) | proposed |
 | [DEC-SHAVE-NEW-REGEXP-001](DEC-SHAVE-NEW-REGEXP-001.md) | `new RegExp` of strings `static-data` computes, which the shave makes without a throw, has no effect (`new-regexp`) | proposed |
 | [DEC-SHAVE-FRESH-IIFE-001](DEC-SHAVE-FRESH-IIFE-001.md) | An IIFE that only makes functions and sets their `prototype` to `Object.create(null)` or `{}` has no effect (`fresh-iife`) | proposed |
+| [DEC-SHAVE-EXPORT-DEFAULT-001](DEC-SHAVE-EXPORT-DEFAULT-001.md) | `export default <expression>` where the expression runs nothing has no effect (`export-default`) | proposed |
 
 ## Front ends
 

@@ -301,9 +301,10 @@ describe("each purity rule can be turned off by name, for the held-out census (#
     }
   };
 
-  it("names the four rules the census kept, and those decided by soundness (DEC-SHAVE-INTRINSIC-READ-001, DEC-SHAVE-LITERAL-OPERATORS-001, DEC-SHAVE-TYPESCRIPT-HELPERS-001, DEC-SHAVE-INTEROP-WILDCARD-001, DEC-SHAVE-STATIC-DATA-001, DEC-SHAVE-TYPED-ARRAYS-001, DEC-SHAVE-INTRINSIC-PATHS-001, DEC-SHAVE-NEW-REGEXP-001, DEC-SHAVE-FRESH-IIFE-001), once each", () => {
+  it("names the four rules the census kept, and those decided by soundness (DEC-SHAVE-INTRINSIC-READ-001, DEC-SHAVE-LITERAL-OPERATORS-001, DEC-SHAVE-TYPESCRIPT-HELPERS-001, DEC-SHAVE-INTEROP-WILDCARD-001, DEC-SHAVE-STATIC-DATA-001, DEC-SHAVE-TYPED-ARRAYS-001, DEC-SHAVE-INTRINSIC-PATHS-001, DEC-SHAVE-EXPORT-DEFAULT-001, DEC-SHAVE-NEW-REGEXP-001, DEC-SHAVE-FRESH-IIFE-001), once each", () => {
     expect([...PURITY_RULES].sort()).toEqual([
       "conditional",
+      "export-default",
       "exports-chain",
       "fresh-iife",
       "interop-default",
