@@ -6,7 +6,14 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WATCHES, importedPaths, pkgOf, selectTests } from "./pr-tests.mjs";
+import {
+  LARGE_SELECTION,
+  WATCHES,
+  importedPaths,
+  pkgOf,
+  selectTests,
+  testCommand,
+} from "./pr-tests.mjs";
 
 /** A repository with these test files; every path named exists. */
 const TESTS = {
@@ -222,4 +229,22 @@ test("importedPaths resolves a test's relative imports to repository paths witho
     ].sort(),
     ["packages/duc/p/q", "packages/duc/src/a/y", "packages/duc/src/z"],
   );
+});
+
+test("a package's large selection runs with two workers; a small one and the scripts as before (#2738)", () => {
+  const files = (n) => Array.from({ length: n }, (_, i) => `packages/duc/src/t${i}.test.ts`);
+  const [cmd, small] = testCommand("packages/duc", files(3));
+  assert.equal(cmd, "npx");
+  assert.deepEqual(small, ["vitest", "run", "src/t0.test.ts", "src/t1.test.ts", "src/t2.test.ts"]);
+  const [, large] = testCommand("packages/duc", files(LARGE_SELECTION + 1));
+  assert.deepEqual(large.slice(0, 3), ["vitest", "run", "--maxWorkers=2"]);
+  assert.equal(large.length, LARGE_SELECTION + 4);
+  assert.deepEqual(
+    testCommand("packages/duc", files(LARGE_SELECTION))[1].includes("--maxWorkers=2"),
+    false,
+  );
+  assert.deepEqual(testCommand("scripts", ["scripts/b.test.mjs", "scripts/a.test.mjs"]), [
+    "node",
+    ["--test", "scripts/a.test.mjs", "scripts/b.test.mjs"],
+  ]);
 });
