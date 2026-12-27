@@ -1959,6 +1959,22 @@ Only the 4 texts move (each kickbox root 185 to 55 `$` locals, `xxh32` 82 to 35)
 locks, re-recorded. The emit of a kickbox root takes about 18 s instead of 10, `xxh32`'s 6 s instead of
 5; no other root runs the passes twice.
 
+**The shave's statement marker leaves the text (12-27, the steward's 08:45 ruling).** The shave
+stores a module's function-bound `const X = <arrow or function>` with a `void 0;` after it, so that
+it lifts as a statement and not as a function atom (#2128), and the emitter wrote that marker as a
+`void 0;` line before the binding: two in magic-bytes.js' `toHex`, two in ini-simple-parser's
+`inferString` (the steward's read for exit criterion 6, 07:45). The marker stays in every stored
+graph; the readable text omits a `void 0;` directly before a binding the emitter's text marks, and
+the lift-back's undo puts one back before each such binding (`markersOmitted`, docs/EMISSION.md),
+kept only where that gives back, byte for byte, the text the checks passed.
+
+- **Locks:** all 200 admitted roots re-emitted on main at 92d7adee against fresh shaves of the 58
+  packages (`build-seed.mjs --check-locks`, four slices). Main's text matches every lock; with the
+  change, 37 roots move, each only by deleted `void 0;` lines (65 in all), and their locks are
+  re-recorded. No graph, contract or root moves.
+- **`readable.json`:** only those 37 rows' `lines` move. Lines 28,992 to 28,927, the size median
+  1.27 to 1.25; every other measure is unchanged.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
