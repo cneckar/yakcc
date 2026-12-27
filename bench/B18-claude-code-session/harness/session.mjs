@@ -240,6 +240,10 @@ export function setupProject({ dir, arm, shim, registry, moduleIndexCache }) {
     { cwd: dir, stdio: "ignore" },
   );
   copyFileSync(registry, join(dir, ".yakcc", "registry.sqlite"));
+  // The seed's readable texts beside the registry, as init leaves them on a fresh install (B25's
+  // make-registry copies them since 12-27); a fixture shave has none.
+  const texts = join(dirname(registry), "readable-seed.json");
+  if (existsSync(texts)) copyFileSync(texts, join(dir, ".yakcc", "readable-seed.json"));
   // B18_RULES=<file> (#2347): a control on the same build with other rules, as B16_RULES. The
   // prompt init installed is replaced by this file, as init writes it (HTML comments out, no run of
   // blank lines). YAKCC_MCP_TOOLS reaches the MCP server through the environment.
