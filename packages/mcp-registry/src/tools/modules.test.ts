@@ -910,6 +910,43 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     expect(r.candidates[0]).toMatchObject({ id: "x/id", writesLines: 5 });
   });
 
+  it("a search with no examples says how many lines a fetch writes where the server has the text, and emits nothing (#1667 12-27 06:45)", async () => {
+    const idx = parseModuleIndex({
+      version: 1,
+      model: "test-model",
+      entries: ["a", "b"].map((n) => ({
+        id: `x/${n}`,
+        pkg: "x",
+        sourceFile: "x.js",
+        name: n,
+        text: `x › ${n}(s) [entry]`,
+        closureTokens: 10,
+        closure: [`x/${n}`],
+      })),
+      vectors: [
+        [1, 0],
+        [1, 0],
+      ],
+      sources: {},
+    });
+    let emitted = 0;
+    const t = makeFindModulesTool({
+      loadIndex: async () => idx,
+      embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+      loadBundle: async () => {
+        emitted++;
+        return "never";
+      },
+      // What a fetch of x/a wrote, the emitter's text while its readable text is not made.
+      bundleIfReady: (e) => (e.name === "a" ? "line\n".repeat(4206) : null),
+    });
+    const r = await json(t.handler({ need: "x" }, http));
+    const byId = new Map(r.candidates.map((c: { id: string }) => [c.id, c]));
+    expect(byId.get("x/a")).toMatchObject({ writesLines: 4207 });
+    expect(byId.get("x/b")).not.toHaveProperty("writesLines");
+    expect(emitted).toBe(0);
+  });
+
   it("refuses malformed examples", async () => {
     expect((await find([{ args: "42" }])).error).toBe("invalid_input");
     expect((await find([{ args: ["42"] }])).error).toBe("invalid_input");
