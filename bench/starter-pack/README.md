@@ -1890,21 +1890,23 @@ without these rules.
 load is not yet a rule. The largest class left is ip-address's: `v6 = __importStar(require("./constants"))`
 reads the module whole, so all 11 of its exports stay where one (`GROUPS`) is read.
 
-**The inliner's boundaries (12-26, the steward's 03:45 order, item 3).** A value read once is moved
-to its read past a statement only the file's start assigns (a module constant written `let`, then
-assigned once), and the whole text is decided as written before the moves it refused are tried
-with those constants free (`keptByLift`, docs/EMISSION.md). Dropping the whole-text check instead
-made the text worse by 116 `$` locals (b2a 23 to 83, act-patch 50 to 125), so it stays. Stated
-before it was built: at least 250 of the table's locals removed. **Met: 305** (6,511 to 6,206 in
-the table by cause; "next statement" 498 to 354, "pure between" 574 to 430). Measured on the
-fetched text (`readable.json`; fetch-is-emit 200 of 200 the same, 0 refused):
+**The inliner's boundaries (12-27, the steward's 03:45 order of 12-26, item 3).** A value read once
+is moved to its read past a statement only the file's start assigns (a module constant written
+`let`, then assigned once), and the whole text is decided as written before the moves it refused are
+tried with those constants free (`keptByLift`, docs/EMISSION.md). Dropping the whole-text check
+instead made the text worse by 116 `$` locals (b2a 23 to 83, act-patch 50 to 125), so it stays.
+Stated before it was built: at least 250 of the table's locals removed. **Met: 305** (6,497 to 6,192
+in the table by cause; "next statement" 484 to 340, "pure between" 574 to 430). Measured on main
+after the literal-operator rules (#2694) and #2701, all 58 packages shaved again with that build (its
+emits give all 200 locks), on the fetched text (`readable.json`; fetch-is-emit 200 of 200 the same,
+0 refused; no root has more locals):
 
-| Bar | Values named (fetched) | Boundaries | Bar |
+| Bar | Literal operators (main) | Boundaries | Bar |
 |---|---:|---:|---:|
-| `$` locals | 6,704 of 10,987 | 6,216 of 10,504 | 10% per file |
-| Files over the 10% share | 133 | 131 | 0 |
-| Lines | 30,409 | 29,746 | |
-| Size median (lines per source line) | 1.44 | 1.27 | |
+| `$` locals | 6,507 of 10,769 | 6,202 of 10,464 | 10% per file |
+| Files over the 10% share | 132 | 130 | 0 |
+| Lines | 29,980 | 29,666 | |
+| Size median (lines per source line) | 1.34 | 1.27 | |
 
 29 locks move by emitted bytes, re-recorded; no other bar moves.
 
