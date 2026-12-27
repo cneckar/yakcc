@@ -20,13 +20,17 @@
 //   --project  a project `yakcc init` seeded with the pinned pack
 //   --cli      the CLI to run (default: this checkout's packages/cli/dist/bin.js)
 //   --jobs     emits run at once (default: min(4, available parallelism))
-// Exits 1 when any root differs, or either count is not 0.
+// Every root must also have its floor (the steward, #1667 12-27 06:45): the fetch's rung 3, the
+// emitter's own text checked to lift back (emitterFetchText), so a fetch on the pack is never
+// `ready: false` whatever its budget. It is checked in this process, against the project's
+// registry, with this checkout's packages, as the fetch's emittedRoot makes it.
+// Exits 1 when any root differs, either count is not 0, or any root lacks its floor.
 
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -88,6 +92,32 @@ function run(args) {
 
 const work = join(project, "fetch-is-emit");
 mkdirSync(work, { recursive: true });
+
+// The floor of each root: null where the emitter's text lifts back, else why not.
+const floors = await (async () => {
+  // This checkout's packages, as built (the CLI the nightly runs is built from them).
+  const load = (name) =>
+    import(pathToFileURL(join(REPO, "packages", name, "dist", "index.js")).href);
+  const { openRegistry } = await load("registry");
+  const { collectClosure, resolveGraphRoot } = await load("compile");
+  const { emitClosure, emitterFetchText, storedFunctions } = await load("duc");
+  const registry = await openRegistry(join(project, ".yakcc", "registry.sqlite"));
+  const out = [];
+  for (const r of roots) {
+    try {
+      const closure = await collectClosure(registry, [
+        await resolveGraphRoot(registry, moduleId(r)),
+      ]);
+      const fn = r.root.slice(r.root.lastIndexOf("#") + 1);
+      const [lowered] = emitClosure(closure, "ts", { name: fn });
+      emitterFetchText(lowered.contents, storedFunctions(lowered.from ?? closure));
+      out.push(null);
+    } catch (e) {
+      out.push(String(e?.message ?? e).split("\n")[0]);
+    }
+  }
+  return out;
+})();
 
 // Emits, `jobs` at a time.
 const emitted = new Array(roots.length);
@@ -164,6 +194,7 @@ for (const [i, r] of roots.entries()) {
   rows.push({
     root: r.root,
     same,
+    ...(floors[i] !== null ? { floor: floors[i] } : {}),
     ...(answer.written !== undefined ? { written: answer.written } : {}),
     ...(e.text !== undefined
       ? { emitLines: e.text.split("\n").length, fetchLines: fetched.split("\n").length }
@@ -185,4 +216,9 @@ console.log(
 );
 for (const d of differ) console.log(`  differs: ${JSON.stringify(d)}`);
 for (const d of degraded) console.log(`  ${d.written}: ${d.root}`);
-process.exit(differ.length === 0 && degraded.length === 0 ? 0 : 1);
+const floorless = rows.filter((r) => r.floor !== undefined);
+console.log(
+  `fetch-is-emit: ${rows.length - floorless.length} of ${rows.length} roots have their floor (the emitter's text lifts back; expected all)`,
+);
+for (const f of floorless) console.log(`  no floor: ${f.root}: ${f.floor}`);
+process.exit(differ.length === 0 && degraded.length === 0 && floorless.length === 0 ? 0 : 1);

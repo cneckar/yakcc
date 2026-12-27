@@ -7,6 +7,10 @@
  * - every test file the PR changes;
  * - for each source file it changes, `X.ts`, the test files named for it: `X.test.ts`,
  *   `X.props.test.ts`, `X-*.test.ts`, in its directory or the package's `test/`;
+ * - in the packages every other one builds on (IMPORTERS_SELECTED: duc, registry, contracts,
+ *   compile), every test file of the same package that imports the changed source file itself
+ *   (#1667, steward 12-27 04:10: #2664 changed `lift.ts`, and `store.test.ts`, which imports it,
+ *   was not selected and went red on the nightly; the fifth such miss in a week);
  * - every test file the PR's description names on a line starting `Tests:`
  *   (paths from the repository root, separated by spaces or commas);
  * - the tests in WATCHES for any file they check that the PR changes: a test that compares a
@@ -22,7 +26,7 @@
  * Environment: PR_BASE (default origin/main), PR_BODY (the PR's description, in CI).
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -41,6 +45,35 @@ const HEAVY = [
   /\/atoms-v8\.test\.ts$/,
 ];
 const isHeavy = (f) => HEAVY.some((r) => r.test(f));
+
+/** The packages whose changed sources select every test of the package that imports them. */
+export const IMPORTERS_SELECTED = [
+  "packages/duc",
+  "packages/registry",
+  "packages/contracts",
+  "packages/compile",
+];
+
+/**
+ * The repository paths a test file's relative imports name, without extension: `import … from
+ * "./lift.js"` in `packages/duc/src/x.test.ts` is `packages/duc/src/lift`.
+ */
+export function importedPaths(testPath, source) {
+  const out = new Set();
+  const re =
+    /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](\.{1,2}\/[^"']+)["']/g;
+  for (const m of source.matchAll(re)) {
+    const parts = `${dirname(testPath)}/${m[1]}`.split("/");
+    const path = [];
+    for (const p of parts) {
+      if (p === "." || p === "") continue;
+      if (p === "..") path.pop();
+      else path.push(p);
+    }
+    out.add(path.join("/").replace(/\.(ts|mts|js|mjs)$/, ""));
+  }
+  return out;
+}
 
 /**
  * Tests that check files they are not named for, and the files: a change to one selects the test.
@@ -218,7 +251,7 @@ export const pkgOf = (f) =>
  * and the PR's description in; `testsOf(pkg)` lists a package's test files and `exists(path)` says
  * whether a file is there (both from the repository root), so the selection can be tested.
  */
-export function selectTests(changed, { prBody = "", testsOf, exists }) {
+export function selectTests(changed, { prBody = "", testsOf, exists, readFile }) {
   const selected = new Map(); // package -> Set of test files (from the root)
   const why = new Map();
   const add = (pkg, file, reason) => {
@@ -244,6 +277,14 @@ export function selectTests(changed, { prBody = "", testsOf, exists }) {
       if (name !== stem && !name.startsWith(`${stem}-`) && !name.startsWith(`${stem}.`)) continue;
       if (isHeavy(t)) continue;
       add(pkg, t, `tests ${relative(pkg, f)}`);
+    }
+    // A shared package: every test of it that imports this file (not the heavy suites).
+    if (readFile !== undefined && IMPORTERS_SELECTED.includes(pkg) && !f.endsWith(".d.ts")) {
+      const target = f.replace(/\.(ts|mts|js|mjs)$/, "");
+      for (const t of testsOf(pkg)) {
+        if (isHeavy(t)) continue;
+        if (importedPaths(t, readFile(t)).has(target)) add(pkg, t, `imports ${relative(pkg, f)}`);
+      }
     }
   }
   // Named in the PR's description: `Tests: packages/duc/src/raise-cpp-ada.test.ts, ...`.
@@ -294,6 +335,7 @@ function main() {
     prBody: process.env.PR_BODY ?? "",
     testsOf,
     exists: (f) => existsSync(join(root, f)),
+    readFile: (f) => readFileSync(join(root, f), "utf8"),
   });
   if (selected.size === 0) {
     console.log(`No tests selected: the changes since ${base} touch no package source or test.`);

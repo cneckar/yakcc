@@ -72,12 +72,14 @@ jobs:
 
   # fetch-is-emit — every root of the pinned pack: what yakcc_get_module writes is what
   # `yakcc emit --target ts --strict` writes (the steward, #2348 12-25 23:40). The ship gate checks
-  # two pinned roots on every pull request; this checks all of seeded.json.
+  # two pinned roots on every pull request; this checks all of seeded.json. Each root must also
+  # have its floor, the emitter's text lifting back, so a fetch on the pack is never `ready: false`
+  # (the steward, #1667 12-27 06:45).
   fetch-is-emit:
-    name: a fetch writes what emit writes, for every root of the pinned pack
+    name: a fetch writes what emit writes, and has its floor, for every root of the pinned pack
     runs-on: ubuntu-24.04
-    # About 60 minutes on 4 cores (12-26): the 200 emits four at a time, then the 200 fetches
-    # through one server; the largest closures take 90 s or more each way.
+    # About 60 minutes on 4 cores (12-26): the 200 floors (about a minute), the 200 emits four at a
+    # time, then the 200 fetches through one server; the largest closures take 90 s or more each way.
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
