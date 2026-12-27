@@ -132,19 +132,30 @@ export function nearMissLine(
     | {
         id: string;
         examples?: Run;
-        got?: readonly { args: string; expected: string; returns?: string; throws?: string }[];
+        got?: readonly {
+          args: string;
+          expected: string;
+          returns?: string;
+          throws?: string;
+          postconditions?: readonly number[];
+        }[];
       }
     | undefined,
+  posts: readonly string[] = [],
 ): string {
   const r = c?.examples;
   if (c === undefined || r === undefined || r.executable !== true) return "";
   const total = r.total ?? 0;
   if (total < 3 || r.passed !== total - 1) return "";
   const g = c.got?.[0];
+  const post = g?.postconditions?.[0];
   const miss =
     g === undefined
       ? ""
-      : ` On ${g.args} you expected ${g.expected}; it ${g.throws !== undefined ? `throws ${g.throws}` : `returns ${g.returns}`}. If your expected value is the wrong one, fetch it.`;
+      : post !== undefined && g.throws === undefined && g.returns === g.expected
+        ? // It returns the expected value there: what fails is a postcondition (set 1 on the pin, 12-27).
+          ` On ${g.args} it returns ${g.returns}, as you expected, but your postcondition \`${(posts[post] ?? `postconditions[${post}]`).slice(0, 160)}\` fails there. If the postcondition does not hold on every example, fix it and search again.`
+        : ` On ${g.args} you expected ${g.expected}; it ${g.throws !== undefined ? `throws ${g.throws}` : `returns ${g.returns}`}. If your expected value is the wrong one, fetch it.`;
   return `The closest, ${c.id}, reproduces ${r.passed} of ${total}.${miss} If the one it misses is a case your code can handle around it (an invalid input, a format), fetch it and do that. Otherwise w`;
 }
 
@@ -346,7 +357,13 @@ export function makeLookupTool(
         writesLines?: number;
         writesUpToLines?: number;
         examples?: Run;
-        got?: { args: string; expected: string; returns?: string; throws?: string }[];
+        got?: {
+          args: string;
+          expected: string;
+          returns?: string;
+          throws?: string;
+          postconditions?: number[];
+        }[];
       }[];
       let byId = new Map<string, ModuleEntry>();
       try {
@@ -408,7 +425,7 @@ export function makeLookupTool(
         word === "reuse"
           ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}${ascii ? `\n${ASCII_ONLY_LINE}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
           : word === "none"
-            ? `Decision — none: ${why}. ${nearMissLine(candidates[0]) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
+            ? `Decision — none: ${why}. ${nearMissLine(candidates[0], posts) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
             : word === "ambiguous"
               ? `Decision — ambiguous: ${why}`
               : examples.length === 0
