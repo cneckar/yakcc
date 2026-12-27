@@ -141,6 +141,7 @@
     "telemetry-disabled-sends-none": "pass",
     "emit-atom-sends": "pass",
     "lookup-prepares-fetch": "pass",
+    "shave-refreshes-index": "pass",
     "shave-no-init-sends-nothing": "pass",
     "arms": "pass",
     "arms-compare": "pass",

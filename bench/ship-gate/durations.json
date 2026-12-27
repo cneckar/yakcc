@@ -167,6 +167,7 @@
   "fetch-types-unchecked": 40,
   "emit-atom-sends": 10,
   "lookup-prepares-fetch": 70,
+  "shave-refreshes-index": 60,
   "fetch-within-budget": 235,
   "first-fetch-fast": 3
 }

@@ -2617,6 +2617,92 @@ const STEPS = [
     },
   },
   {
+    id: "shave-refreshes-index",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "`yakcc shave` refreshes the search index at its end, embedding only the roots it added and saying so with the time, so the first lookup after it embeds nothing (the index file is not rewritten) and finds the shaved package; after a shave with `--no-index`, the first lookup embeds the new roots (it rewrites the index), which shows the check sees embedding (the index names the shaved package after the shave, and the `--no-index` package only after the lookup)",
+    async run() {
+      // The steward, #1667 12-27 03:45: "the first lookup after it should not take another forty
+      // seconds of someone's session ... Its own gate step: after a shave, the first lookup embeds
+      // nothing." A server that embeds writes the index it built (saveProjectIndex); one that finds
+      // it current reads it and writes nothing.
+      const dir = join(scratch, "shave-index");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const go = (args) => yakcc(args, { cwd: dir, timeout: 900_000 });
+      const i = go(["init", "--local", "--ide", "claude-code"]);
+      if (i.code !== 0) return { ok: false, detail: `init ${failedWith(i, 3)}` };
+      const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
+      const index = join(dir, ".yakcc", "module-index.cache.json");
+      const stamp = () => (existsSync(index) ? statSync(index).mtimeMs : 0);
+      // Whether the index names a package's roots: what a lookup searches.
+      const indexes = (pkg) => {
+        try {
+          return (JSON.parse(readFileSync(index, "utf8")).entries ?? []).some((e) => e.pkg === pkg);
+        } catch {
+          return false;
+        }
+      };
+      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const lookup = (need) =>
+        mcpSession(
+          entry,
+          async (request) => {
+            const t = Date.now();
+            const r = await request(
+              "tools/call",
+              { name: "yakcc_lookup", arguments: { need } },
+              300_000,
+            );
+            return { ms: Date.now() - t, text: r.result?.content?.[0]?.text ?? "" };
+          },
+          dir,
+        );
+      const a = go(["shave", join(fixture, "ms-2.1.3"), "--offline"]);
+      if (a.code !== 0) return { ok: false, detail: `shave ms ${failedWith(a, 3)}` };
+      const said = /search index: (\d+) roots \((\d+) embedded, the rest kept\) in \d+ s/.exec(
+        a.out,
+      );
+      const before = stamp();
+      const hasMs = indexes("ms@2.1.3");
+      let first;
+      let control;
+      let controlSaid;
+      let afterControlShave;
+      let afterFirst;
+      let toposortBefore;
+      try {
+        first = await lookup("parse a duration like 2h or 1d into milliseconds");
+        afterFirst = stamp();
+        const b = go(["shave", join(fixture, "toposort-2.0.2"), "--offline", "--no-index"]);
+        if (b.code !== 0) return { ok: false, detail: `shave toposort ${failedWith(b, 3)}` };
+        controlSaid = /search index:/.test(b.out);
+        afterControlShave = stamp();
+        toposortBefore = indexes("toposort@2.0.2");
+        control = await lookup("sort the nodes of a graph so each comes before what depends on it");
+      } catch (e) {
+        return { ok: false, detail: `lookup: ${e.message}` };
+      }
+      const embeddedNothing = before > 0 && afterFirst === before;
+      const ok =
+        said !== null &&
+        Number(said[2]) > 0 &&
+        embeddedNothing &&
+        hasMs &&
+        !controlSaid &&
+        !toposortBefore &&
+        stamp() > afterControlShave &&
+        indexes("toposort@2.0.2");
+      return {
+        ok,
+        detail: `shave said ${said?.[0] ?? "nothing about the index"}; first lookup in ${(first.ms / 1000).toFixed(1)} s, index ${afterFirst === before ? "not rewritten" : "rewritten"}, the index ${hasMs ? "names" : "does not name"} ms's roots; after --no-index (${controlSaid ? "said it refreshed" : "said nothing"}), the lookup ${stamp() > afterControlShave ? "rewrote the index" : "did not rewrite the index"} in ${(control.ms / 1000).toFixed(1)} s and the index ${indexes("toposort@2.0.2") ? "then named" : "still did not name"} toposort's roots (${toposortBefore ? "already before" : "not before"})`,
+      };
+    },
+  },
+  {
     id: "first-fetch-fast",
     part: 2,
     issue: 2348,
