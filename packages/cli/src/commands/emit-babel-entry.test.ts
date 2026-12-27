@@ -46,7 +46,7 @@ const SOURCES: Record<string, string> = {
     "return table[s] === true || set.has(s) || keys.length < 0;",
     "var table = exports.table = { b: true };\nvar set = new Set(['bb']);\nvar keys = Object.keys(table);",
   ),
-  // Required through the wildcard helper: an effect since the census (#2128).
+  // Required through the wildcard helper, which reads it (DEC-SHAVE-INTEROP-WILDCARD-001).
   "lib/isC.js": lib("isC", 'return s === "c";'),
   "index.js": [
     '"use strict";',
@@ -104,8 +104,12 @@ describe("yakcc emit: a Babel package's entry (#2128)", () => {
     expect(kept("lib/isA.js")).toContain("isA");
     // isB runs nothing observable at load: nothing of it is kept.
     expect(kept("lib/isB.js") ?? []).toEqual([]);
-    // The wildcard helper's call stays an effect (the census removed that rule): it is kept.
-    expect(kept("index.js")).toContain("_isC");
+    // Babel's wildcard helper reads a module and runs it, nothing else, where its `_typeof` is
+    // Babel's (DEC-SHAVE-INTEROP-WILDCARD-001): isC runs nothing at load, so the unread `_isC` and
+    // the helpers only it calls are left out, and nothing of isC is kept.
+    expect(kept("index.js")).not.toContain("_isC");
+    expect(kept("index.js")).not.toContain("_interopRequireWildcard");
+    expect(kept("lib/isC.js") ?? []).toEqual([]);
 
     const file = join(dir, "task.ts");
     writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
