@@ -1086,6 +1086,93 @@ describe("collectClosure (#1651)", () => {
     expect(out.r).toBe(11);
   });
 
+  it("ES modules: a function root whose module runs nothing reads its imports through its record (#1667)", async () => {
+    // As uuid's `validate`: a module of one function that imports a module whose one statement has
+    // no effect (`export default /re/`). Nothing runs before the root, and its import is still read.
+    const sources: Record<string, string> = {
+      "re.js": "export default 7;",
+      "ni.js": "function ni(x) { return x + k; }",
+    };
+    const stored: Record<string, { spec: string; root: string; identity: string }> = {};
+    for (const [file, source] of Object.entries(sources)) {
+      const spec = contract(`g_${file.replace(".js", "")}`, ["number"], "number");
+      const root = await store(registry, spec, source);
+      const identity = (await registry.getDucImplementation(specHash(spec), root))
+        ?.graphIdentity as string;
+      stored[file] = { spec: specHash(spec), root, identity };
+    }
+    const re = stored["re.js"] as { spec: string; identity: string };
+    const ni = stored["ni.js"] as { spec: string; root: string; identity: string };
+    // The root's own contract (its names) is not the module statement's: the same graph under both.
+    const ROOT = contract("ni, the root", ["number"], "number");
+    expect(await store(registry, ROOT, sources["ni.js"] as string)).toBe(ni.root);
+    // The package's two builds hold the same function (uuid's `dist/` and `dist-node/`): the
+    // atom's module is the one the root catalog names it in.
+    for (const dir of ["", "b/"]) {
+      await registry.storeDucModule({
+        moduleRoot: createHash("sha256").update(`quiet-import:${dir}re.js`).digest("hex"),
+        record: JSON.stringify({
+          id: `pkg/${dir}re.js`,
+          statements: [
+            {
+              specHash: re.spec,
+              identity: re.identity,
+              kind: "statement",
+              declares: ["default"],
+              reads: [],
+              effect: "none",
+            },
+          ],
+          requires: {},
+          exports: { default: "default" },
+        }),
+      });
+      await registry.storeDucModule({
+        moduleRoot: createHash("sha256").update(`quiet-import:${dir}ni.js`).digest("hex"),
+        record: JSON.stringify({
+          id: `pkg/${dir}ni.js`,
+          statements: [
+            {
+              specHash: ni.spec,
+              identity: ni.identity,
+              kind: "function",
+              declares: ["ni"],
+              reads: [],
+              effect: "none",
+            },
+          ],
+          requires: {},
+          imports: [{ local: "k", module: `pkg/${dir}re.js`, name: "default" }],
+          requests: [`pkg/${dir}re.js`],
+          exports: { ni: "ni" },
+        }),
+      });
+    }
+    await registry.replaceRootNames("pkg", [
+      {
+        pkg: "pkg",
+        id: "ni.js#ni",
+        name: "ni",
+        file: "ni.js",
+        exported: true,
+        graphRoot: ni.root,
+        closureSize: 0,
+        closureChars: 0,
+        version: 1,
+        record: "{}",
+        rendered: "ni",
+        source: "export function ni(x) { return x + k; }",
+      },
+    ]);
+    const closure = await collectClosure(registry, [
+      { specHash: specHash(ROOT), graphRoot: ni.root },
+    ]);
+    const file = join(work, "esm-quiet-import.ts");
+    writeFileSync(file, String(emitClosure(closure, "ts")[0]?.contents));
+    const out = (await import(pathToFileURL(file).href)) as { ni: (x: number) => number };
+    expect(out.ni(1)).toBe(8);
+  });
+
   it("ES modules: a name the module writes as it runs is its value at the end; one a function writes is live (#2128)", async () => {
     // zod's errorUtil: `errorUtil || (errorUtil = {})` as the module runs; and a counter a function
     // bumps after it has run, read live through the namespace, and refused as an import of it.

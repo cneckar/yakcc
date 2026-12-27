@@ -1676,6 +1676,16 @@ export async function collectClosure(
    * it requests, or a module stored whole (whose effect is not known). A function root's module is
    * run before the root only then (#2128); otherwise the function alone is the same program.
    */
+  /**
+   * Whether a function reads a name its ES module imports (uuid's `validate` reading `REGEX`): the
+   * name is its module's record's, read only through the module, so the module is entered though
+   * nothing in it, or in what it requests, does anything (#1667).
+   */
+  const readsImport = (facts: ModuleFacts | undefined, graph: DucGraph): boolean => {
+    if (facts === undefined || !isEsm(facts) || (facts.imports?.length ?? 0) === 0) return false;
+    const free = referencesOf(graph).unlinked;
+    return (facts.imports ?? []).some((i) => free.includes(i.local));
+  };
   const requestsEffect = async (id: string, seen = new Set<string>()): Promise<boolean> => {
     if (seen.has(id)) return false;
     seen.add(id);
@@ -2907,7 +2917,9 @@ export async function collectClosure(
           ?.statements.some(
             (x) => x.declares.includes(n) && (x.kind === "function" || byStatement),
           ) &&
-        (byStatement || (await requestsEffect(home[0] as string)))
+        (byStatement ||
+          readsImport(split.get(home[0] as string)?.facts, entry.graph) ||
+          (await requestsEffect(home[0] as string)))
       ) {
         const id = home[0] as string;
         const m = await enterSplit(id, self, false);
