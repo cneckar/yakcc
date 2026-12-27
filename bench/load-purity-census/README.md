@@ -48,7 +48,7 @@ A unit discharges a statement when the statement has no effect with every rule o
 | `new-set` | 3 | 5 | webpack-dev-server, antd, eslint-plugin-flowtype | stays |
 | `object-keys` | 2 | 2 | antd, eslint-plugin-flowtype | stays |
 | `string-concat` | 0 | 0 | none | **removed** |
-| `string-plus` | 1 | 1 | eslint-plugin-flowtype | **removed** |
+| `string-plus` | 1 | 1 | eslint-plugin-flowtype | **removed**; two literals are static data from 12-27 ([DEC-SHAVE-STATIC-DATA-001](../../docs/decisions/DEC-SHAVE-STATIC-DATA-001.md)) |
 | `array-concat` | 0 | 0 | none | **removed** |
 | `regexp-source` | 0 | 0 | none | **removed** |
 | `new-regexp` | 0 | 0 | none | **removed** |
