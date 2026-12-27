@@ -1,0 +1,112 @@
+# DEC-SHAVE-STATIC-DATA-001: load-time data that runs nothing is computed at shave
+
+Status: **proposed** by lane:core, 12-27, from the steward's 07:45 read for exit criterion 6 on
+#1667 ("lane:core: load-time values that run nothing (`new Map`/`new Set`/array and object literals
+of pure parts, a `.flatMap`/`.map`/`.filter` over them with a pure callback), each rule with its
+refused counterexamples … Measure on 8 and 10 first: `toAsciiDomain` should fetch as its 11
+lines"). It is decided by soundness, as
+[DEC-SHAVE-INTRINSIC-READ-001](DEC-SHAVE-INTRINSIC-READ-001.md) point 1 allows, not by the held-out
+census of 12-21 (#2128).
+
+## The case
+
+email-validator's `dist/canonical-CV9twNO3.cjs` starts with its tables:
+
+```js
+var EMAIL_PROVIDERS = { $comment: "…", providers: [ … ] }.providers;
+var BY_DOMAIN = new Map(EMAIL_PROVIDERS.flatMap((provider) => provider.domains.map((domain) => [domain, provider])));
+var BY_TYPO_NAME = new Map(EMAIL_PROVIDERS.flatMap((provider) => provider.typoNames.map((name) => [name, provider])));
+var PROVIDER_DOMAINS = [...BY_DOMAIN.keys()];
+var IANA_TLDS = new Set(`
+aaa
+…
+`.split("\n").filter((line) => line.length > 0));
+var ROLE_ACCOUNT_NAMES = [ "admin", … ];
+var ROLE_ACCOUNT_SET = new Set(ROLE_ACCOUNT_NAMES);
+```
+
+None of these runs code of the program's or writes anything another module sees. But no purity rule
+showed that, so all six were recorded as effects, and every root of the module kept them.
+`toAsciiDomain`, 11 lines, fetched as 17,521 bytes. The steward refused it and `canonicalEmailKey`
+for this alone.
+
+## Decision
+
+1. **`static-data`, a purity rule (`PURITY_RULES`; off with `YAKCC_PURITY_OFF=static-data`).** A
+   `var`, `let` or `const` initializer has no effect when the shave can compute its value
+   (`packages/shave/src/names/static-data.ts`, `staticValue`). The computation is the proof: the
+   expression is evaluated over plain values the evaluation itself made, with only these steps:
+   - literals: strings, numbers, booleans, `null`, `undefined`, templates of primitives;
+   - array and object literals, with spreads of what the evaluation made. Objects take no method,
+     accessor, computed key, spread or `__proto__`;
+   - a member read: an object's own data property, an array's or string's index or `length`, a
+     Map's or Set's `size`. A property the literal did not define is refused, not read off
+     `Object.prototype`;
+   - `!`, unary `-`/`+` on a number, `===`, `!==`, `&&`, `||`, `??`, `?:`. Arithmetic and comparison
+     apply only to two numbers, and `+` to two strings, so no `valueOf` or `toString` runs;
+   - `new Map(x)` and `new Set(x)` of what the evaluation made; each Map entry must be an object it
+     made;
+   - read-only built-ins on what it made:
+     - arrays: `map`, `flatMap`, `filter`, `some`, `every`, `find`, `findIndex`, `includes`,
+       `indexOf`, `slice`, `concat` (of arrays), `join` (of primitives), `keys`, `values`,
+       `entries`, `at`;
+     - strings: `split`, `trim`, `toLowerCase`, `toUpperCase`, `slice`, `startsWith`, `endsWith`,
+       `includes`, `indexOf`, `charCodeAt`, with string or number arguments only;
+     - Maps and Sets: `keys`, `values`, `entries`, `get`, `has`;
+     - `Object.keys`, `values` and `entries` of an object it made;
+   - a callback given to one of those is a function written there. Its body is one expression, or
+     one `return`, that is itself computed this way, with its parameters bound to the elements.
+
+   Anything else refuses: a call of a function of the program's, a read of a name not known to hold
+   data, a getter, a write, a RegExp argument (its `Symbol.split` would run), more than two million
+   steps. A built-in that throws refuses too, because a statement that throws at load is an effect:
+   `new Map(["a"])`, or a member of `undefined`.
+
+2. **A name holds data only where no code changes it in place** (`frozenNames`). It is declared
+   once at the top level, never assigned, and nowhere in the file (any scope):
+   - is a member of it written, deleted, updated, or a destructuring or loop target;
+   - is a method of it called, other than the read-only built-ins above.
+
+   A name's value is what the statement declaring it computed, read only by statements after it.
+
+3. **After any statement that may run code, no value computed before it is used.** Such a
+   statement could have changed one: a function it calls may write a table, or a `require` may come
+   back round to this module. So handing a value on (as an argument, a property, a return value, an
+   export) is not counted against it: what could change it runs at load only in a statement that
+   is an effect, and that drops every value before it.
+
+4. What is assumed is what DEC-SHAVE-INTRINSIC-READ-001 assumes: the built-ins are the language's,
+   unpatched when the module loads. `Map`, `Set`, `Object` and `undefined` bound or assigned
+   anywhere in the file are not taken as the built-ins. Values the evaluation makes are never
+   mutated by it, so one statement's evaluation does not change what another computed.
+
+## Counterexamples, each still an effect
+
+`packages/shave/src/names/static-data.test.ts` (`refused.cjs`, `rebound.cjs`):
+
+| Statement | Why |
+|---|---|
+| `new Map(["a", "b"])` | an entry is a string: it throws at load |
+| `STRINGS.map((s) => log(s))` | the callback calls the program's own function |
+| `{ a: 1 }.toString` | not an own property: read off `Object.prototype` |
+| `{ get k() { return 1; } }.k` | a getter runs |
+| `OBJS.flatMap((o) => o.a.map(…))` where one element has no `a` | a member of `undefined` throws |
+| `new Set(EDITED)` where a function does `EDITED.push(1)` | not frozen |
+| `new Map([[SET_AT_LOAD.a, 1]])` after `SET_AT_LOAD.a = 1;` | not frozen |
+| `new Set(BEFORE)` after `log(BEFORE);` | a statement before it ran code |
+| `"a,b".split(/,/)` | a RegExp's own method would run |
+| `new Map([["a", 1]])` where the file declares `var Map = …` | not the built-in |
+
+Turning the rule off (`YAKCC_PURITY_OFF=static-data`) makes the email tables effects again.
+
+## Overlap
+
+`new-set` (a `new Set` of an array literal) and string `+` of two literals are static data too. The
+second is one of the forms the census removed for firing in fewer than 2 of its 20 packages, not
+for being unsound. `load-purity.test.ts` now turns off both `new-set` and `static-data` to make
+`new Set([…])` an effect, and `static-data` alone to make `'(a)|' + '(b)'` one.
+
+## Measured
+
+email-validator's chunk, statements recorded as effects: 6 without the rule (the six above), 0 with
+it. Starter-pack locks and readable counts: in the pull request.
