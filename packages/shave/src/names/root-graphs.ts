@@ -77,7 +77,7 @@
  *   module's data property;
  *   (3) `var o = exports.o = <pure>`: a write to the exports.
  *   The census removed the rules that fired in fewer than 2 of its 20 packages: the wildcard
- *   helper, a loop filling the module's own tables, string `concat` and `+`, `[].concat`, a
+ *   helper (back, decided by soundness, where its `_typeof` is Babel's: DEC-SHAVE-INTEROP-WILDCARD-001), a loop filling the module's own tables, string `concat` and `+`, `[].concat`, a
  *   RegExp's `.source`, `new RegExp`, reads of ECMAScript globals, and rule E (a function on
  *   literals run once at shave, a table-filling IIFE). Those stay effects.
  *   A module is clean (its exports can have no accessor) only when its exports are what it
@@ -111,6 +111,7 @@ import {
   recordRoot,
   requireSpecifiers,
   resolvePackageImport,
+  typeScriptHelperOf,
   unpackGraph,
 } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
@@ -154,7 +155,10 @@ export interface RootImplementation {
  * ten that fired in fewer than 2 (the wildcard helper, the table loop, string `concat` and `+`,
  * `[].concat`, a RegExp's `.source`, `new RegExp`, ECMAScript global reads, and rule E's call on
  * literals and table-filling IIFE) were removed (#2128). `intrinsic-read` is decided by soundness, not
- * by that census (DEC-SHAVE-INTRINSIC-READ-001).
+ * by that census (DEC-SHAVE-INTRINSIC-READ-001), and so are `literal-arithmetic` and `conditional`
+ * (DEC-SHAVE-LITERAL-OPERATORS-001), `typescript-helpers` (DEC-SHAVE-TYPESCRIPT-HELPERS-001), and
+ * `interop-wildcard`, the wildcard helper back by soundness where its `_typeof` is Babel's
+ * (DEC-SHAVE-INTEROP-WILDCARD-001).
  */
 export const PURITY_RULES = [
   "interop-default",
@@ -162,6 +166,10 @@ export const PURITY_RULES = [
   "object-keys",
   "exports-chain",
   "intrinsic-read",
+  "literal-arithmetic",
+  "conditional",
+  "typescript-helpers",
+  "interop-wildcard",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -573,20 +581,75 @@ function splitStatements(
   // concatenation of such): a built-in given one runs no code of the program's (#2128).
   const strings = new Map<string, string>();
   const assigned = new Map<string, number>();
-  for (const id of sf.getDescendantsOfKind(SyntaxKind.Identifier)) {
+  const assignedHere = (id: Node): boolean => {
     const parent = id.getParent();
-    if (
+    return (
       (Node.isBinaryExpression(parent) &&
         parent.getLeft() === id &&
         parent.getOperatorToken().getKind() >= SyntaxKind.FirstAssignment &&
         parent.getOperatorToken().getKind() <= SyntaxKind.LastAssignment) ||
       ((Node.isPrefixUnaryExpression(parent) || Node.isPostfixUnaryExpression(parent)) &&
         [SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken].includes(parent.getOperatorToken()))
-    )
-      assigned.set(id.getText(), (assigned.get(id.getText()) ?? 0) + 1);
-  }
+    );
+  };
+  for (const id of sf.getDescendantsOfKind(SyntaxKind.Identifier))
+    if (assignedHere(id)) assigned.set(id.getText(), (assigned.get(id.getText()) ?? 0) + 1);
   // A literal read as data: only a name never assigned again holds the literal it was bound to.
   const stableLiterals = new Set([...literalObjects].filter((n) => !assigned.has(n)));
+  // Babel's `_interopRequireWildcard` (DEC-SHAVE-INTEROP-WILDCARD-001): an interop reader as
+  // `_interopRequireDefault` is, where it and each helper it calls (`_typeof`) are the known helper,
+  // by graph or source, the one statement declaring its name, and assigned by nothing but its own
+  // body (each rewrites its binding to the same function on its first call).
+  if (ruleOn("interop-wildcard")) {
+    const helperOf = (l: (typeof lifted)[number]) =>
+      l.fn && Node.isFunctionDeclaration(l.part.node)
+        ? (knownHelper(l.row.graphIdentity) ?? knownHelperSource(l.part.node.getText()))
+        : undefined;
+    const soleHelper = (name: string) => {
+      const declaring = lifted.filter((x) => x.declares.includes(name));
+      const only = declaring.length === 1 ? declaring[0] : undefined;
+      const helper = only !== undefined ? helperOf(only) : undefined;
+      if (only === undefined || helper?.name !== name) return undefined;
+      // Assigned in the module only where its own declaration assigns it.
+      const own = only.part.node
+        .getDescendantsOfKind(SyntaxKind.Identifier)
+        .filter((id) => id.getText() === name && assignedHere(id)).length;
+      return (assigned.get(name) ?? 0) === own ? helper : undefined;
+    };
+    for (const l of lifted) {
+      const helper = helperOf(l);
+      const name = l.declares[0];
+      if (helper?.interopNeeds === undefined || name === undefined) continue;
+      if (soleHelper(name)?.name !== helper.name) continue;
+      if (helper.interopNeeds.every((n) => soleHelper(n) !== undefined)) readers.add(name);
+    }
+  }
+  // TypeScript's module helpers, known by their graph (duc's TYPESCRIPT_HELPERS, as the emitter's
+  // exports rewrite knows them), each the one binding of its name and never assigned
+  // (DEC-SHAVE-TYPESCRIPT-HELPERS-001). Its statement reads `this.<helper>` (the exports) and makes
+  // functions; `__importStar` and `__importDefault` only read a module's exports and make objects.
+  const tsHelpers = new Map<Node, string>();
+  if (ruleOn("typescript-helpers"))
+    for (const l of lifted) {
+      const name = l.declares.length === 1 ? l.declares[0] : undefined;
+      if (name === undefined || !Node.isVariableStatement(l.part.node) || !name.startsWith("__"))
+        continue;
+      if (lifted.filter((x) => x.declares.includes(name)).length !== 1 || assigned.has(name))
+        continue;
+      let graph: ReturnType<typeof liftAtom>;
+      try {
+        graph = liftAtom(l.part.text);
+      } catch {
+        continue;
+      }
+      if (typeScriptHelperOf(graph, [name], "m")?.name === name) tsHelpers.set(l.part.node, name);
+    }
+  const tsNames = new Set(tsHelpers.values());
+  const readersNeed = new Map<string, readonly string[]>();
+  if (tsNames.has("__importDefault")) readersNeed.set("__importDefault", ["__importDefault"]);
+  if (["__importStar", "__createBinding", "__setModuleDefault"].every((n) => tsNames.has(n)))
+    readersNeed.set("__importStar", ["__importStar", "__createBinding", "__setModuleDefault"]);
+  for (const n of readersNeed.keys()) readers.add(n);
   const literalNames: Names = Object.assign(new Set(moduleNames), {
     literals: stableLiterals,
     strings,
@@ -609,14 +672,17 @@ function splitStatements(
     clean: new Set<string>(),
     strings: new Map<string, string>(),
     writable: new Set<string>(),
+    bound: new Set<string>(),
   };
   const effectNames: Names = Object.assign(new Set([...moduleNames, ...(pure?.reads ?? [])]), {
     calls: pure?.calls ?? new Set<string>(),
     news: pure?.news ?? new Set<string>(),
     readers,
+    readersNeed,
     cleanObjects: ready.clean,
     literals: ready.literals,
     strings: ready.strings,
+    bound: ready.bound,
     intrinsicsBound: intrinsicsBoundIn(sf),
     ...(cleanRequire !== undefined ? { cleanRequire } : {}),
   });
@@ -636,8 +702,14 @@ function splitStatements(
           cleanObjects.add(n.getText());
       }
   return lifted.map((l) => {
-    const e = effectOf(l.part.node, effectNames, ready.writable, { clean, functionNames });
+    // A TypeScript helper's statement, while the exports it reads `this.<helper>` off can have no
+    // accessor: it reads a data property and makes functions (DEC-SHAVE-TYPESCRIPT-HELPERS-001).
+    const e =
+      tsHelpers.has(l.part.node) && clean.exports
+        ? { runs: [], writes: [] }
+        : effectOf(l.part.node, effectNames, ready.writable, { clean, functionNames });
     for (const n of l.declares) {
+      ready.bound.add(n);
       if (stableLiterals.has(n)) ready.literals.add(n);
       if (literalObjects.has(n)) ready.writable.add(n);
       if (cleanObjects.has(n)) ready.clean.add(n);
@@ -1185,6 +1257,8 @@ function readerCall(e: Node, names: Names): string[] | undefined {
   if (!Node.isCallExpression(e)) return undefined;
   const callee = e.getExpression();
   if (!Node.isIdentifier(callee) || names.readers?.has(callee.getText()) !== true) return undefined;
+  const need = names.readersNeed?.get(callee.getText());
+  if (need !== undefined && !need.every((n) => names.bound?.has(n) === true)) return undefined;
   const runs: string[] = [];
   for (const a of e.getArguments()) {
     const spec = requiredSpecifier(a);
@@ -1278,6 +1352,11 @@ type Names = ReadonlySet<string> & {
    * exports can have no accessor, has no effect (#2128).
    */
   readonly readers?: ReadonlySet<string>;
+  /**
+   * Readers bound by a `var` statement (TypeScript's helpers): a call of one reads nothing only once
+   * every name in its set is bound, the helper and the helpers it calls (DEC-SHAVE-TYPESCRIPT-HELPERS-001).
+   */
+  readonly readersNeed?: ReadonlyMap<string, readonly string[]>;
   /** Module names bound to such a module's exports (or a reader's result of them): data reads. */
   readonly cleanObjects?: ReadonlySet<string>;
   /** Whether a `require` specifier names a module of the package whose exports have no accessor. */
@@ -1292,6 +1371,12 @@ type Names = ReadonlySet<string> & {
    * Undefined: not known, and no read off an intrinsic is taken as one.
    */
   readonly intrinsicsBound?: ReadonlySet<string>;
+  /**
+   * Module names a statement before this one declares (DEC-SHAVE-LITERAL-OPERATORS-001): a
+   * `conditional` reads only these, since a `let`, `const` or `class` read before it runs throws.
+   * Undefined: not known, and the rule reads no name.
+   */
+  readonly bound?: ReadonlySet<string>;
 };
 
 /**
@@ -1523,8 +1608,67 @@ function pureClass(c: Node, moduleNames: Names): boolean {
   return true;
 }
 
+/**
+ * `literal-arithmetic` (DEC-SHAVE-LITERAL-OPERATORS-001): a Number made by operators from number
+ * literals alone (`0x9e3779b1 | 0`, `-1 >>> 0`, `2 ** 32`). Every operand is a Number primitive, so
+ * no conversion calls code and none throws. A BigInt literal (`1n | 0` throws), a name (its value
+ * may be an object whose `valueOf` runs) and a string are refused.
+ */
+function numberOfLiterals(e: Node): boolean {
+  if (Node.isParenthesizedExpression(e)) return numberOfLiterals(e.getExpression());
+  if (Node.isNumericLiteral(e)) return true;
+  if (Node.isPrefixUnaryExpression(e))
+    return (
+      [SyntaxKind.MinusToken, SyntaxKind.PlusToken, SyntaxKind.TildeToken].includes(
+        e.getOperatorToken(),
+      ) && numberOfLiterals(e.getOperand())
+    );
+  if (Node.isBinaryExpression(e))
+    return (
+      NUMBER_OPERATORS.has(e.getOperatorToken().getKind()) &&
+      numberOfLiterals(e.getLeft()) &&
+      numberOfLiterals(e.getRight())
+    );
+  return false;
+}
+/** Whether every module name `e` reads is one a statement before it declares. */
+function readsOnlyBound(e: Node, moduleNames: Names): boolean {
+  const bound = moduleNames.bound;
+  if (bound === undefined) return false;
+  return e.getDescendantsOfKind(SyntaxKind.Identifier).every((id) => {
+    const p = id.getParent();
+    if (Node.isPropertyAccessExpression(p) && p.getNameNode() === id) return true;
+    return !moduleNames.has(id.getText()) || bound.has(id.getText());
+  });
+}
+const NUMBER_OPERATORS = new Set([
+  SyntaxKind.PlusToken,
+  SyntaxKind.MinusToken,
+  SyntaxKind.AsteriskToken,
+  SyntaxKind.SlashToken,
+  SyntaxKind.PercentToken,
+  SyntaxKind.AsteriskAsteriskToken,
+  SyntaxKind.BarToken,
+  SyntaxKind.AmpersandToken,
+  SyntaxKind.CaretToken,
+  SyntaxKind.LessThanLessThanToken,
+  SyntaxKind.GreaterThanGreaterThanToken,
+  SyntaxKind.GreaterThanGreaterThanGreaterThanToken,
+]);
+
 function pureExpression(e: Node, moduleNames: Names): boolean {
   if (Node.isParenthesizedExpression(e)) return pureExpression(e.getExpression(), moduleNames);
+  if (ruleOn("literal-arithmetic") && numberOfLiterals(e)) return true;
+  // `conditional` (DEC-SHAVE-LITERAL-OPERATORS-001): `a ? b : c` of parts that run nothing. Testing
+  // a value (ToBoolean) calls no code, whatever the value.
+  // Each module name it reads must be bound by a statement before it.
+  if (ruleOn("conditional") && Node.isConditionalExpression(e))
+    return (
+      readsOnlyBound(e, moduleNames) &&
+      pureExpression(e.getCondition(), moduleNames) &&
+      pureExpression(e.getWhenTrue(), moduleNames) &&
+      pureExpression(e.getWhenFalse(), moduleNames)
+    );
   // `void 0`: TypeScript's CommonJS header (`exports.a = exports.b = void 0`) (#2209).
   if (Node.isVoidExpression(e)) return pureExpression(e.getExpression(), moduleNames);
   // A data property of a module's exports that can have no accessor, or of a literal the module

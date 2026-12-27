@@ -340,7 +340,7 @@ async function mcpSession(entry, calls, cwd = project) {
     child.stdin.write(
       `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`,
     );
-    return await calls(request);
+    return await calls(request, child.pid);
   } finally {
     const alive = () => {
       try {
@@ -2386,7 +2386,7 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["fetch-types-unchecked"],
-    what: "A fetch answers within 30 s whatever the root: semver 7.8.0's `maxSatisfying`, whose readable text takes about 60 s, is answered within 30 s (the emitter's text with `written: emitter`, or, since its emitter text does not lift back, `ready: false` with when to fetch again, no error, and nothing written), and a later fetch on the same server is answered within 30 s with the readable text and says which, and the one after it is a read (5 s); with a 1 s budget, `outside` is written as the emitter's text with `written: emitter` and `not yet made readable`",
+    what: "A fetch answers within 30 s whatever the root: semver 7.8.0's `maxSatisfying`, whose readable text takes about 60 s, is answered within 30 s (the emitter's text with `written: emitter`, or, since its emitter text does not lift back, `ready: false` with when to fetch again, no error, and nothing written), and a later fetch on the same server is answered within 30 s with the readable text and says which, and the one after it is a read (5 s); with a 1 s budget, `outside` is written as the emitter's text with `written: emitter` and `not yet made readable`; and after validator 13.15.35 is shaved into the same project, a new server's first fetch of `csCzCheck` (a 4,207-line closure) is answered within 30 s, written or `ready: false`, no error",
     async run() {
       // The steward, #1667 12-26 17:45, rung 3: a client gives a tool 60 s, so a fetch answers
       // within 30 s whatever the root, with the budget unset (15 s). Where the emitter's own text
@@ -2435,13 +2435,15 @@ const STEPS = [
           const first = await fetch(id, "src/max-1.ts");
           // The readable passes go on after the answer: fetched again until they are done.
           let later = first;
+          const waits = [first];
           for (let n = 2; n <= 20 && (later.written === "emitter" || later.ready === false); n++) {
             await new Promise((r) => setTimeout(r, 20_000));
             later = await fetch(id, `src/max-${n}.ts`);
+            waits.push(later);
           }
           // A fetch while the passes run waits on them for its budget; once they are done, a read.
           const again = await fetch(id, "src/max-again.ts");
-          return { first, later, again };
+          return { first, later, again, waits };
         });
         quick = await session("1000", (fetch) =>
           fetch("semver@7.8.0/ranges/outside.js#outside", "src/outside.ts"),
@@ -2449,7 +2451,39 @@ const STEPS = [
       } catch (e) {
         return { ok: false, detail: `get_module: ${e.message}` };
       }
-      const { first, later, again } = slow;
+      // The second case (the steward, #1667 12-27 02:45): validator's `csCzCheck`, a 20-line check
+      // whose closure is 4,207 lines, fetched by a new server right after a shave added 319 roots
+      // to the catalog. It answered in 59.7 s: the fetch embedded the catalog first, and the server's
+      // warm-up shared its thread.
+      const shv = yakcc(["shave", join(fixture, "validator-13.15.35"), "--offline"], {
+        cwd: dir,
+        timeout: 900_000,
+      });
+      if (shv.code !== 0) return { ok: false, detail: `shave validator ${failedWith(shv, 3)}` };
+      let big;
+      try {
+        big = await session("", (fetch) =>
+          fetch("validator@13.15.35/lib/isTaxID.js#csCzCheck", "src/cs-cz.ts"),
+        );
+      } catch (e) {
+        return { ok: false, detail: `get_module csCzCheck: ${e.message}` };
+      }
+      const bigAnswered =
+        big.ms <= 30_000 &&
+        big.error === undefined &&
+        ((big.written !== undefined && big.lines > 0) ||
+          (big.ready === false && big.retryAfterSeconds > 0 && big.lines === 0));
+      const { first, later, again, waits } = slow;
+      // The second not ready in a row and after it say how long the passes have run (the steward,
+      // #1667 12-27 00:45). Holds of none where the first answer is the emitter's text.
+      const notReady = waits.filter((f) => f.ready === false);
+      const honest = notReady
+        .slice(1)
+        .every(
+          (f) =>
+            typeof f.ranSeconds === "number" &&
+            /still being prepared: it has run \d+ s/.test(f.note ?? ""),
+        );
       const answered =
         first.ms <= 30_000 &&
         ((first.written === "emitter" &&
@@ -2471,8 +2505,8 @@ const STEPS = [
         /not yet made readable/.test(quick.note ?? "") &&
         quick.lines > 0;
       return {
-        ok: answered && readable && emitter,
-        detail: `maxSatisfying: first ${said(first)}, then ${said(later)}, then ${said(again)}; outside with a 1 s budget: ${said(quick)}`,
+        ok: answered && readable && emitter && honest && bigAnswered,
+        detail: `maxSatisfying: first ${said(first)}, then ${said(later)}, then ${said(again)}; not ready ${notReady.length} times${honest ? "" : ", a later one not saying how long it has run"}; outside with a 1 s budget: ${said(quick)}; csCzCheck after validator's shave: ${said(big)}`,
       };
     },
   },
@@ -2583,6 +2617,92 @@ const STEPS = [
     },
   },
   {
+    id: "shave-refreshes-index",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "`yakcc shave` refreshes the search index at its end, embedding only the roots it added and saying so with the time, so the first lookup after it embeds nothing (the index file is not rewritten) and finds the shaved package; after a shave with `--no-index`, the first lookup embeds the new roots (it rewrites the index), which shows the check sees embedding (the index names the shaved package after the shave, and the `--no-index` package only after the lookup)",
+    async run() {
+      // The steward, #1667 12-27 03:45: "the first lookup after it should not take another forty
+      // seconds of someone's session ... Its own gate step: after a shave, the first lookup embeds
+      // nothing." A server that embeds writes the index it built (saveProjectIndex); one that finds
+      // it current reads it and writes nothing.
+      const dir = join(scratch, "shave-index");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const go = (args) => yakcc(args, { cwd: dir, timeout: 900_000 });
+      const i = go(["init", "--local", "--ide", "claude-code"]);
+      if (i.code !== 0) return { ok: false, detail: `init ${failedWith(i, 3)}` };
+      const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
+      const index = join(dir, ".yakcc", "module-index.cache.json");
+      const stamp = () => (existsSync(index) ? statSync(index).mtimeMs : 0);
+      // Whether the index names a package's roots: what a lookup searches.
+      const indexes = (pkg) => {
+        try {
+          return (JSON.parse(readFileSync(index, "utf8")).entries ?? []).some((e) => e.pkg === pkg);
+        } catch {
+          return false;
+        }
+      };
+      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const lookup = (need) =>
+        mcpSession(
+          entry,
+          async (request) => {
+            const t = Date.now();
+            const r = await request(
+              "tools/call",
+              { name: "yakcc_lookup", arguments: { need } },
+              300_000,
+            );
+            return { ms: Date.now() - t, text: r.result?.content?.[0]?.text ?? "" };
+          },
+          dir,
+        );
+      const a = go(["shave", join(fixture, "ms-2.1.3"), "--offline"]);
+      if (a.code !== 0) return { ok: false, detail: `shave ms ${failedWith(a, 3)}` };
+      const said = /search index: (\d+) roots \((\d+) embedded, the rest kept\) in \d+ s/.exec(
+        a.out,
+      );
+      const before = stamp();
+      const hasMs = indexes("ms@2.1.3");
+      let first;
+      let control;
+      let controlSaid;
+      let afterControlShave;
+      let afterFirst;
+      let toposortBefore;
+      try {
+        first = await lookup("parse a duration like 2h or 1d into milliseconds");
+        afterFirst = stamp();
+        const b = go(["shave", join(fixture, "toposort-2.0.2"), "--offline", "--no-index"]);
+        if (b.code !== 0) return { ok: false, detail: `shave toposort ${failedWith(b, 3)}` };
+        controlSaid = /search index:/.test(b.out);
+        afterControlShave = stamp();
+        toposortBefore = indexes("toposort@2.0.2");
+        control = await lookup("sort the nodes of a graph so each comes before what depends on it");
+      } catch (e) {
+        return { ok: false, detail: `lookup: ${e.message}` };
+      }
+      const embeddedNothing = before > 0 && afterFirst === before;
+      const ok =
+        said !== null &&
+        Number(said[2]) > 0 &&
+        embeddedNothing &&
+        hasMs &&
+        !controlSaid &&
+        !toposortBefore &&
+        stamp() > afterControlShave &&
+        indexes("toposort@2.0.2");
+      return {
+        ok,
+        detail: `shave said ${said?.[0] ?? "nothing about the index"}; first lookup in ${(first.ms / 1000).toFixed(1)} s, index ${afterFirst === before ? "not rewritten" : "rewritten"}, the index ${hasMs ? "names" : "does not name"} ms's roots; after --no-index (${controlSaid ? "said it refreshed" : "said nothing"}), the lookup ${stamp() > afterControlShave ? "rewrote the index" : "did not rewrite the index"} in ${(control.ms / 1000).toFixed(1)} s and the index ${indexes("toposort@2.0.2") ? "then named" : "still did not name"} toposort's roots (${toposortBefore ? "already before" : "not before"})`,
+      };
+    },
+  },
+  {
     id: "first-fetch-fast",
     part: 2,
     issue: 2348,
@@ -2668,6 +2788,140 @@ const STEPS = [
       } catch (e) {
         return { ok: false, expected: "pass", detail: e.message };
       }
+    },
+  },
+  {
+    id: "server-memory",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "The first MCP server after a shave (a seeded `init`, then `yakcc shave` of semver: the server's warm-up makes the 74 new roots runnable) holds under 600 MB once that warm-up is over (the median of 5 s, 30 s after it writes `emitted-roots.cache.json`, nothing asked: V8 gives the warm-up's garbage back when its memory reducer runs, 17–32 s after the warm-up on lane:c's readings) and never more than 1.5 GB, the warm-up and a fetch of each of the pack's two largest readable roots included (`diff`'s `applyPatches`, `@magikmaker/email-validator`'s `findingReasonCode`)",
+    async run() {
+      // The steward, #1667 12-27 03:45 and 04:10: "peak for a fetch of any pinned root under 1.5
+      // GB, idle server under 600 MB ... A gate step on the probe holds both." The server is the
+      // largest process of the session's group (`npx` runs it under `npm exec` and a shell), read
+      // from /proc every 200 ms: its resident set, worker threads included.
+      if (process.platform !== "linux") return { ok: false, detail: "needs Linux's /proc" };
+      const seeded = JSON.parse(
+        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
+      ).roots;
+      const ids = ["patch/apply.js#applyPatches", "dist/index.cjs#findingReasonCode"].map((end) => {
+        const r = seeded.find((x) => x.root.endsWith(end));
+        if (r === undefined) return undefined;
+        const name = r.package.slice(0, r.package.lastIndexOf("@"));
+        return `${r.package}/${r.root.slice(name.length + 1)}`;
+      });
+      if (ids.includes(undefined))
+        return { ok: false, detail: "seeded.json lacks a root this step fetches" };
+      // The heaviest start a user meets: a project whose registry holds roots no server has made
+      // runnable yet. Right after `init` the warm-up has nothing to do (init made the pack's roots
+      // runnable), and the server idles near 340 MB; after a shave it makes the new ones (12-27,
+      // lane:c: 1,186 MB in the warm-up, then 559 MB).
+      const dir = join(scratch, "server-memory");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const go = (args) => yakcc(args, { cwd: dir, timeout: 900_000 });
+      const made = go(["init", "--local", "--ide", "claude-code"]);
+      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
+      const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
+      const sh = go(["shave", join(fixture, "semver-7.8.0"), "--offline"]);
+      if (sh.code !== 0) return { ok: false, detail: `shave ${failedWith(sh, 3)}` };
+      const cache = join(dir, ".yakcc", "emitted-roots.cache.json");
+      const written = () => (existsSync(cache) ? statSync(cache).mtimeMs : 0);
+      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const serverMb = (pgid) => {
+        let most = 0;
+        for (const pid of readdirSync("/proc")) {
+          if (!/^\d+$/.test(pid)) continue;
+          try {
+            const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+            // pgrp is the 5th field, after the parenthesised command (which may hold spaces).
+            if (Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]) !== pgid) continue;
+            const kb = Number(
+              /VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1],
+            );
+            if (kb > most) most = kb;
+          } catch {
+            // The process ended between the listing and the read.
+          }
+        }
+        return most / 1024;
+      };
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      let got;
+      try {
+        const before = written();
+        got = await mcpSession(
+          entry,
+          async (request, pgid) => {
+            const t0 = Date.now();
+            const samples = [];
+            const timer = setInterval(
+              () => samples.push({ t: Date.now() - t0, mb: serverMb(pgid) }),
+              200,
+            );
+            try {
+              // The warm-up writes the cache once, at its end (preEmitRoots).
+              while (written() <= before && Date.now() - t0 < 180_000) await sleep(500);
+              const warmed = Date.now() - t0;
+              if (written() <= before)
+                return {
+                  warmUpUnfinished: true,
+                  n: samples.length,
+                  most: Math.max(0, ...samples.map((x) => x.mb)),
+                  last: samples.at(-1)?.mb ?? 0,
+                };
+              // Idle is after the server settles: at 10–15 s after the warm-up one run in three read
+              // 1,004 MB, the warm-up's garbage not yet given back (lane:c, #1667 12-27).
+              await sleep(35_000);
+              const window = samples
+                .filter((x) => x.t >= warmed + 30_000)
+                .map((x) => x.mb)
+                .sort((a, b) => a - b);
+              const idle = window[Math.floor(window.length / 2)] ?? Number.NaN;
+              const warmPeak = Math.max(0, ...samples.map((x) => x.mb));
+              const fetches = [];
+              for (const [k, id] of ids.entries()) {
+                const t = Date.now();
+                const r = await request(
+                  "tools/call",
+                  { name: "yakcc_get_module", arguments: { id, into: `src/memory-${k}.ts` } },
+                  240_000,
+                );
+                const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+                fetches.push({ id, ms: Date.now() - t, wrote: /"wrote"/.test(text) });
+              }
+              await sleep(5_000);
+              return {
+                warmed,
+                idle,
+                warmPeak,
+                peak: Math.max(0, ...samples.map((x) => x.mb)),
+                fetches,
+                n: samples.length,
+              };
+            } finally {
+              clearInterval(timer);
+            }
+          },
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+      if (got.warmUpUnfinished)
+        return {
+          ok: false,
+          detail: `the warm-up did not write its cache within 180 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
+        };
+      const wrote = got.fetches.every((f) => f.wrote);
+      const ok = got.n > 0 && got.idle < 600 && got.peak < 1536 && wrote;
+      return {
+        ok,
+        detail: `idle ${got.idle.toFixed(0)} MB (bar 600), peak ${got.peak.toFixed(0)} MB (bar 1,536; ${got.warmPeak.toFixed(0)} MB up to the idle reading; the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s); ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : "not written"} in ${(f.ms / 1000).toFixed(1)} s`).join(", ")}; ${got.n} samples`,
+      };
     },
   },
   {

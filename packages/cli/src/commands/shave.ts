@@ -65,6 +65,7 @@ import { findingSandbox } from "./finding.js";
 
 import type { Logger } from "../index.js";
 import { makeCommonsBinding } from "../lib/commons-submit.js";
+import { readRc } from "../lib/yakccrc.js";
 import { TARGETS_TRACKED, inferTarget } from "./lang-target.js";
 import {
   type PackagePlan,
@@ -104,6 +105,8 @@ const SHAVE_PARSE_OPTIONS = {
   // The licence of what is shaved, as an SPDX expression, where its files declare none: a C
   // library has no package.json (#2130 ask 5).
   licence: { type: "string" },
+  // Skip refreshing the search index at the end (the steward, #1667 12-27 03:45).
+  "no-index": { type: "boolean", default: false },
 } as const;
 
 /**
@@ -143,6 +146,89 @@ export async function shave(
   logger: Logger,
   opts?: { readonly embeddings?: RegistryOptions["embeddings"] },
 ): Promise<number> {
+  const code = await shaveOnce(argv, logger, opts);
+  if (code !== 0) return code;
+  let values: { registry?: string; offline?: boolean; help?: boolean; "no-index"?: boolean };
+  try {
+    values = parseArgs({
+      args: [...argv],
+      allowPositionals: true,
+      options: SHAVE_PARSE_OPTIONS,
+    }).values;
+  } catch {
+    return code;
+  }
+  if (values.help === true || values["no-index"] === true) return code;
+  await refreshSearchIndex(
+    resolve(values.registry ?? ".yakcc/registry.sqlite"),
+    values.offline === true,
+    logger,
+    opts?.embeddings,
+  );
+  return code;
+}
+
+/**
+ * @decision DEC-CLI-SHAVE-SEARCH-INDEX-001
+ * @title `yakcc shave` refreshes the search index at its end
+ * @status accepted (the steward, #1667 12-27 03:45)
+ * @rationale
+ *   The first lookup after a shave embedded every root the shave added before it answered: 40 s
+ *   for the 3,246 roots of B18's 18 packages, inside an agent's session. A shave already takes
+ *   minutes, so it builds the index itself, as `init` does (DEC-CLI-INIT-SEARCH-INDEX-001), keeping
+ *   the vectors of the roots the index already had and embedding only the new ones, and says how
+ *   long it took. `--no-index` skips it. A failure is a note: the first lookup builds it as before.
+ */
+async function refreshSearchIndex(
+  registryPath: string,
+  offline: boolean,
+  logger: Logger,
+  given: RegistryOptions["embeddings"] | undefined,
+): Promise<void> {
+  if (!existsSync(registryPath)) return;
+  const started = Date.now();
+  try {
+    const airgapped =
+      offline ||
+      process.env.YAKCC_AIRGAP === "1" ||
+      process.env.YAKCC_AIRGAPPED === "1" ||
+      readRc(process.cwd())?.mode === "airgapped";
+    const embed = await (async () => {
+      if (given !== undefined)
+        return async (t: string) => ({ vector: await given.embed(t), model: given.modelId });
+      const { createLocalEmbeddingProvider } = await import("@yakcc/contracts");
+      const p = createLocalEmbeddingProvider(undefined, undefined, { airgapped });
+      return async (t: string) => ({ vector: await p.embed(t), model: p.modelId });
+    })();
+    const { buildPromptIndex } = await import("@yakcc/mcp-registry/prompt-search");
+    const { promptCacheFile } = await import("./hook-prompt.js");
+    let embedded = 0;
+    const n = await buildPromptIndex({
+      registryPath,
+      cacheFile: promptCacheFile(registryPath),
+      embed,
+      reuse: true,
+      onEmbedded: (e) => {
+        embedded = e;
+      },
+    });
+    if (n > 0)
+      logger.log(
+        `search index: ${n} roots (${embedded} embedded, the rest kept) in ${((Date.now() - started) / 1000).toFixed(0)} s, so the first lookup does not build it; --no-index skips this`,
+      );
+  } catch (err) {
+    const detail = (err instanceof Error ? err.message : String(err)).split("\n")[0];
+    logger.error(
+      `Note: the search index was not refreshed (${detail}); the first lookup builds it.`,
+    );
+  }
+}
+
+async function shaveOnce(
+  argv: ReadonlyArray<string>,
+  logger: Logger,
+  opts?: { readonly embeddings?: RegistryOptions["embeddings"] },
+): Promise<number> {
   // Parse arguments — parseArgs throws on unknown flags, so wrap in try/catch.
   const parsed = (() => {
     try {
@@ -160,7 +246,7 @@ export async function shave(
 
   if (parsed.values.help) {
     logger.log(
-      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--function <name>] [--licence <spdx>]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). A .py file's functions are raised to TypeScript\n  and shaved by the same pipeline into the registry; refusals are counted by reason.\n  --target: override extension inference (default: inferred from file extension).\n  A C or C++ file, a compile_commands.json, a .rs file or a Cargo crate is raised by its front end\n  and shaved into the registry, with the native original's vectors as evidence.\n  --function: process only one named function (Python).\n  --licence: the SPDX licence of what is shaved, where its files declare none (a C library).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
+      `Usage: yakcc shave <path> [--registry <p>] [--offline] [--foreign-policy <allow|reject|tag>]\n       [--target <ts|python|rust|go>] [--function <name>] [--licence <spdx>] [--no-index]\n  Shave a source file into universalized result (atoms + intent + license).\n  .ts/.tsx files use the TS pipeline (default). A .py file's functions are raised to TypeScript\n  and shaved by the same pipeline into the registry; refusals are counted by reason.\n  --target: override extension inference (default: inferred from file extension).\n  A C or C++ file, a compile_commands.json, a .rs file or a Cargo crate is raised by its front end\n  and shaved into the registry, with the native original's vectors as evidence.\n  --function: process only one named function (Python).\n  --licence: the SPDX licence of what is shaved, where its files declare none (a C library).\n  --no-index: do not refresh the search index at the end (the first lookup then builds it).\n  --foreign-policy: how to handle foreign-block deps (TS target only, default: ${FOREIGN_POLICY_DEFAULT})`,
     );
     return 0;
   }

@@ -2166,20 +2166,24 @@ class Lifter {
    * declaration of a value names it (`const b = a;` leaves `a`'s value named `a`), and a value
    * whose origin already names it (a parameter, a capture, a loop's carry or element, a join)
    * keeps that name: a copy (`c = b`, `let a = a0`) does not rename the value it copies (#2348
-   * 12-25 03:45, md5's round).
+   * 12-25 03:45, md5's round). That name is still written, as the origin's own text: a parameter's
+   * value comes back named in its origin (#2471).
    */
   private nameValue(v: ValueId, name: string): void {
     const p = this.producers.get(v);
     if (p === undefined || p.origin?.name !== undefined) return;
+    const own = p.origin?.text ?? "";
     if (
       p.origin !== undefined &&
       NAMING_ORIGINS.has(p.origin.kind) &&
-      /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(p.origin.text ?? "") &&
+      /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(own) &&
       // A name the lift makes for itself (the iterator protocol's `__yk0_v`) is not the source's:
       // the pattern it fills names the value (`const [a] = p`).
-      !(p.origin.text ?? "").startsWith(ITERATOR_PREFIX)
-    )
+      !own.startsWith(ITERATOR_PREFIX)
+    ) {
+      p.origin = { ...p.origin, name: own };
       return;
+    }
     p.origin = { ...(p.origin ?? { kind: "Declaration" }), name };
   }
 

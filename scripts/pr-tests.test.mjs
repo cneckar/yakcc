@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WATCHES, pkgOf, selectTests } from "./pr-tests.mjs";
+import { WATCHES, importedPaths, pkgOf, selectTests } from "./pr-tests.mjs";
 
 /** A repository with these test files; every path named exists. */
 const TESTS = {
@@ -173,4 +173,53 @@ test("a change to the embedding loader or the model's cache runs the tests that 
     ])
       assert.ok(got.includes(t), `${f} -> ${t}`);
   }
+});
+
+test("in duc, registry, contracts and compile, a changed source selects the package's tests that import it (#1667 12-27 04:10)", () => {
+  const files = {
+    "packages/duc/src/store.test.ts":
+      'import { liftAtom } from "./lift.js";\nimport { x } from "./store.js";',
+    "packages/duc/src/other.test.ts": 'import { y } from "./lift-loops.js";',
+    "packages/duc/src/raise-c-zlib.test.ts": 'import { liftAtom } from "./lift.js";',
+    "packages/duc/test/deep.test.ts": 'const m = await import("../src/lift.js");',
+    "packages/mcp-registry/src/a.test.ts": 'import { liftAtom } from "../../duc/src/lift.js";',
+    "packages/registry/src/b.test.ts": 'import { open } from "./db";',
+  };
+  const tests = {
+    "packages/duc": Object.keys(files).filter((f) => f.startsWith("packages/duc/")),
+    "packages/mcp-registry": ["packages/mcp-registry/src/a.test.ts"],
+    "packages/registry": ["packages/registry/src/b.test.ts"],
+  };
+  const pick = (changed) => {
+    const { selected, why } = selectTests(new Set(changed), {
+      testsOf: (pkg) => tests[pkg] ?? [],
+      exists: (f) => f in files,
+      readFile: (f) => files[f],
+    });
+    return { got: [...selected.values()].flatMap((s) => [...s]).sort(), why };
+  };
+  const { got, why } = pick(["packages/duc/src/lift.ts"]);
+  assert.ok(got.includes("packages/duc/src/store.test.ts"));
+  assert.equal(why.get("packages/duc/src/store.test.ts"), "imports src/lift.ts");
+  assert.ok(got.includes("packages/duc/test/deep.test.ts"));
+  // Another module whose name starts the same is not this one.
+  assert.ok(!got.includes("packages/duc/src/other.test.ts"));
+  // The heavy suites still run only when changed or named.
+  assert.ok(!got.includes("packages/duc/src/raise-c-zlib.test.ts"));
+  // A package outside the four is not searched.
+  assert.ok(!got.includes("packages/mcp-registry/src/a.test.ts"));
+  // An import without an extension resolves too.
+  assert.ok(pick(["packages/registry/src/db.ts"]).got.includes("packages/registry/src/b.test.ts"));
+});
+
+test("importedPaths resolves a test's relative imports to repository paths without extension", () => {
+  assert.deepEqual(
+    [
+      ...importedPaths(
+        "packages/duc/src/a/x.test.ts",
+        'import "./y.js";\nexport * from "../z";\nrequire("../../p/q.mjs")',
+      ),
+    ].sort(),
+    ["packages/duc/p/q", "packages/duc/src/a/y", "packages/duc/src/z"],
+  );
 });

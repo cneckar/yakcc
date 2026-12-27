@@ -39,7 +39,7 @@
 // ---------------------------------------------------------------------------
 
 import * as fc from "fast-check";
-import { Node, Project } from "ts-morph";
+import { Node, Project, ts } from "ts-morph";
 import { pickPrimaryDeclaration } from "./static-pick.js";
 
 // ---------------------------------------------------------------------------
@@ -60,65 +60,22 @@ function parse(source: string) {
 }
 
 /**
- * TypeScript/JavaScript reserved words that must not appear as synthesized
- * identifiers. ts-morph produces malformed AST when reserved words are used
- * as function names, variable names, etc. (e.g. `function var(): number {}`).
+ * Whether a word is one of TypeScript's keywords, reserved or contextual, by TypeScript's own scanner,
+ * so a synthesized identifier is never one (a hand-written list missed `case`, `default`,
+ * `finally`, `instanceof` and `with`; nightly 52049022346 drew `case` as a rest parameter, #1667).
  */
-const TS_KEYWORDS = new Set([
-  "abstract",
-  "any",
-  "as",
-  "break",
-  "catch",
-  "class",
-  "const",
-  "continue",
-  "debugger",
-  "delete",
-  "do",
-  "else",
-  "enum",
-  "export",
-  "extends",
-  "false",
-  "for",
-  "function",
-  "get",
-  "if",
-  "implements",
-  "import",
-  "in",
-  "interface",
-  "is",
-  "let",
-  "new",
-  "null",
-  "of",
-  "package",
-  "private",
-  "protected",
-  "public",
-  "return",
-  "set",
-  "static",
-  "super",
-  "switch",
-  "this",
-  "throw",
-  "true",
-  "try",
-  "type",
-  "typeof",
-  "var",
-  "void",
-  "while",
-  "yield",
-]);
+const TS_KEYWORDS: ReadonlySet<string> = new Set(
+  Array.from(
+    { length: ts.SyntaxKind.LastKeyword - ts.SyntaxKind.FirstKeyword + 1 },
+    (_, i) => ts.tokenToString(ts.SyntaxKind.FirstKeyword + i) ?? "",
+  ),
+);
+const isTsKeyword = (s: string): boolean => TS_KEYWORDS.has(s);
 
 /** Simple identifier-safe name arbitrary (letters only, 3–10 chars, no reserved words). */
 const identArb: fc.Arbitrary<string> = fc
   .stringMatching(/^[a-z][a-z]{2,9}$/)
-  .filter((s) => s.length >= 3 && !TS_KEYWORDS.has(s));
+  .filter((s) => s.length >= 3 && !isTsKeyword(s));
 
 /** Safe type annotation string (no newlines, no special chars). */
 const typeArb: fc.Arbitrary<string> = fc.constantFrom(

@@ -150,6 +150,11 @@ written. This is not an error. Fetching again after that many seconds, with the 
 writes it; the server goes on making the text after it answers. It happens on a root of your own
 shave the first time it is fetched, not on a starter-pack root, whose text is shipped ready.
 
+If a second fetch answers `ready: false` again, the answer also says how long the passes have run
+(`ranSeconds`) and about how long is left (`leftSeconds`, `null` once they are past their
+estimate). When that is more than a minute, writing the code by hand is reasonable; the module is
+still right for the call if you fetch it later.
+
 ## A fetched file's note says "types not checked" or "not yet made readable"
 
 The fetch wrote the module and says which text it wrote (`written` in its answer):
@@ -162,6 +167,10 @@ The fetch wrote the module and says which text it wrote (`written` in its answer
   emitter's own text, which is longer and harder to read but checked against the registry. The
   next fetch of the same root writes the readable text. Raise `YAKCC_READABLE_BUDGET_MS` to wait
   longer instead.
+- **`emitter`, "too large to make readable here":** the passes that make the readable text ran
+  past their worker's heap cap (`YAKCC_READABLE_HEAP_MB`, 512 MB unset), so the fetch wrote the
+  emitter's text, and the root is not tried again. `yakcc emit <root> --target ts --strict` makes
+  the readable text without a cap. A `--max-old-space-size` in `NODE_OPTIONS` overrides the cap.
 
 ## `federation mirror` fails with an integrity error
 

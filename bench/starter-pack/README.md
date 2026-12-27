@@ -1859,21 +1859,82 @@ fewer `$` locals, so about 1,407 read twice by the table, against the bar of 1,1
 bytes, re-recorded (the 6 packages #2669 moved, shaved with this build; the 10 roots the last
 three changes move, re-emitted).
 
-**The inliner's boundaries (12-26, the steward's 03:45 order, item 3).** A value read once is moved
-to its read past a statement only the file's start assigns (a module constant written `let`, then
-assigned once), and the whole text is decided as written before the moves it refused are tried
-with those constants free (`keptByLift`, docs/EMISSION.md). Dropping the whole-text check instead
-made the text worse by 116 `$` locals (b2a 23 to 83, act-patch 50 to 125), so it stays. Stated
-before it was built: at least 250 of the table's locals removed. **Met: 305** (6,511 to 6,206 in
-the table by cause; "next statement" 498 to 354, "pure between" 574 to 430). Measured on the
-fetched text (`readable.json`; fetch-is-emit 200 of 200 the same, 0 refused):
+**A constant of number literals, and a conditional of what is bound, run nothing at load
+(12-26).** The shave's `literal-arithmetic` and `conditional`
+([DEC-SHAVE-LITERAL-OPERATORS-001](../../docs/decisions/DEC-SHAVE-LITERAL-OPERATORS-001.md), the
+steward's 13:40 ruling of 12-26) take `const PRIME32_1 = 0x9e3779b1 | 0` (number literals under
+arithmetic and bitwise operators) and `const LOW_WORD = littleEndian ? 0 : 1` (a conditional whose
+every name is bound by then, each operand already shown to run nothing) as running nothing. A
+BigInt or a name among the operands, and a conditional that reads a name before its binding, calls
+a function or reads a getter, still run something. 8 locks move, all pure-xxhash and all by their
+emitted bytes, re-recorded: `uint64.ts`'s `carryOut`, `borrowOut`, `swap32`, `seedHigh` and
+`seedLow`, `xxh64-stream.ts`'s `xxh64Update`, `xxh32-stream.ts`'s `xxh32Update` and `xxh32.ts`'s
+`checkSeed32`. Module records change; no graph, contract or link moved, and no root was added or
+dropped.
 
-| Bar | Values named (fetched) | Boundaries | Bar |
+| Bar | Rules off | Literal operators | Bar |
 |---|---:|---:|---:|
-| `$` locals | 6,704 of 10,987 | 6,216 of 10,504 | 10% per file |
-| Files over the 10% share | 133 | 131 | 0 |
-| Lines | 30,409 | 29,746 | |
-| Size median (lines per source line) | 1.44 | 1.27 | |
+| `$` locals | 6,521 of 10,809 | 6,507 of 10,769 | 10% per file |
+| Files over 10% `$` locals | 133 | 132 | 0 |
+| Unread top-level bindings | 130 | 110 | 0 |
+| Code lines (emitted / source) | 30,060 / 38,279 | 29,980 / 38,253 | median 1.5 |
+
+"Rules off" is the same build with `YAKCC_PURITY_OFF=literal-arithmetic,conditional`, which writes
+main's bytes; the two measures differ in exactly the 8 rows above. Main's committed `readable.json`
+was measured before #2680 (the root written `export` where it is declared, one line less in most
+roots), so the file this change commits also carries #2680's lines: 30,409 there, 30,060 here
+without these rules.
+
+`checkSeed32` falls from 14 locals to 5. `littleEndian` (`new Uint8Array(new Uint32Array([1]).buffer)[0]
+=== 1`) is now unread in 6 roots, since the conditionals that read it go. A built-in constructed at
+load is not yet a rule. The largest class left is ip-address's: `v6 = __importStar(require("./constants"))`
+reads the module whole, so all 11 of its exports stay where one (`GROUPS`) is read.
+
+**TypeScript's module helpers, known by their graph, run nothing at load (12-27).** The shave's
+`typescript-helpers` ([DEC-SHAVE-TYPESCRIPT-HELPERS-001](../../docs/decisions/DEC-SHAVE-TYPESCRIPT-HELPERS-001.md))
+takes a statement that binds `__createBinding`, `__setModuleDefault`, `__importStar` or
+`__importDefault` as running nothing, where its graph is TypeScript's helper by identity
+(`typeScriptHelperOf`), it is the only binding of the name, nothing assigns it, and `exports` can
+have no accessor yet. A call of `__importDefault`, or of `__importStar` where all three of its
+helpers are so shown, then reads as a reader of its argument. 5 locks move, by their emitted bytes,
+re-recorded: ip-address's `groupPossibilities` and `padGroup`, and react-native-uuid's
+`unsafeStringify`, `v1ToV6Bytes` and `unparse`. Module records change (statement effects); no graph,
+contract or link moved.
+
+| Bar | Literal operators | TypeScript's helpers | Bar |
+|---|---:|---:|---:|
+| `$` locals | 6,507 of 10,769 | 6,477 of 10,700 | 10% per file |
+| Files over 10% `$` locals | 132 | 130 | 0 |
+| `(0 as any)` | 60 | 50 | 0 |
+| Empty blocks | 38 | 38 | 0 |
+| Unread top-level bindings | 110 | 83 | 0 |
+| Code lines (emitted / source) | 29,980 / 38,253 | 29,761 / 38,184 | median 1.5 |
+
+`padGroup` falls from 114 lines to 6 and `groupPossibilities` from 111 to 3: neither reads the
+constants module, and the statement that required it, through `__importStar`, and the three helpers
+no longer run at load. The three react-native-uuid roots each lose their one unread binding. No root
+gained a refusal. A companion rule, the slicer reading `__importStar(require(s))` by its keys, was
+measured on top of this and set aside: it moved one root (`simpleRegularExpression`, 11 unread
+bindings to 0, 7 lines fewer) at the cost of 2 empty blocks and a module wrapper, and empty blocks are
+a defect bar (the steward, 12-27 01:40).
+
+**The inliner's boundaries (12-27, the steward's 03:45 order of 12-26, item 3).** A value read once
+is moved to its read past a statement only the file's start assigns (a module constant written
+`let`, then assigned once), and the whole text is decided as written before the moves it refused are
+tried with those constants free (`keptByLift`, docs/EMISSION.md). Dropping the whole-text check
+instead made the text worse by 116 `$` locals (b2a 23 to 83, act-patch 50 to 125), so it stays.
+Stated before it was built: at least 250 of the table's locals removed. **Met: 305** (6,467 to 6,162
+in the table by cause; "next statement" 472 to 328, "pure between" 572 to 428). Measured on main
+after the literal-operator rules (#2694), #2701 and TypeScript's module helpers (#2719), all 58
+packages shaved again with that build (its emits give all 200 locks), on the fetched text (`readable.json`; fetch-is-emit 200 of 200 the same,
+0 refused; no root has more locals):
+
+| Bar | main | Boundaries | Bar |
+|---|---:|---:|---:|
+| `$` locals | 6,477 of 10,700 | 6,172 of 10,395 | 10% per file |
+| Files over the 10% share | 130 | 128 | 0 |
+| Lines | 29,761 | 29,447 | |
+| Size median (lines per source line) | 1.33 | 1.27 | |
 
 29 locks move by emitted bytes, re-recorded; no other bar moves.
 

@@ -221,6 +221,25 @@ const IMPORTERS = new Set(["__importDefault", "__importStar"]);
 let helperIds: Map<string, TypeScriptHelper> | undefined;
 
 /**
+ * The TypeScript module helper (TYPESCRIPT_HELPERS) a module's statement is, as R knows one: by the
+ * graph identity of its graph or of the graph its emitted text lifts to, and only where it declares
+ * the helper's own name; never by its name alone. The shave reads it
+ * (DEC-SHAVE-TYPESCRIPT-HELPERS-001). A statement whose text does not lift is none.
+ */
+export function typeScriptHelperOf(
+  graph: DucGraph,
+  declares: readonly string[],
+  module: string,
+): TypeScriptHelper | undefined {
+  try {
+    return helperOf({ kind: "statement", declares, graph }, module);
+  } catch (e) {
+    if (e instanceof ExportsBindingsRefusal) return undefined;
+    throw e;
+  }
+}
+
+/**
  * The TypeScript helper a module's part is, by graph identity: its graph's, or that of the graph its
  * own text lifts to (a part the shave stored in another form, as the round trip reads one).
  */
