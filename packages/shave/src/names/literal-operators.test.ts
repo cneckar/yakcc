@@ -100,6 +100,9 @@ describe("conditional: `a ? b : c` of parts that run nothing runs nothing (DEC-S
   });
 
   it("YAKCC_PURITY_OFF turns it off by name", () => {
-    expect(effectOf("cond.js", "LOW_WORD", "conditional")).toBe("some");
+    // `static-data` (DEC-SHAVE-STATIC-DATA-001) computes the same statement at shave: with it on,
+    // `conditional` is not alone in discharging it, so both are off to see this rule's part.
+    expect(effectOf("cond.js", "LOW_WORD", "static-data")).toBe("none");
+    expect(effectOf("cond.js", "LOW_WORD", "conditional,static-data")).toBe("some");
   });
 });
