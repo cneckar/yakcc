@@ -80,17 +80,19 @@ can run them on examples it writes for the request (`yakcc_lookup`), and where o
 example, fetch it with `yakcc_get_module`, which writes the module into your file, followed by the
 code that calls it. The module is plain TypeScript with no imports, carrying everything it needs.
 
-What each request did in ten runs on the pinned starter pack (Haiku, 12-26, #2634):
+What each request did in twenty runs on the pinned starter pack (Haiku; ten on each of 12-26's two
+pins, #2634):
 
-- **Request 3 may reuse:** in 7 of 10 runs the agent fetched `rfc6902`'s `escapeToken`, the
+- **Request 3 may reuse:** in 14 of 20 runs the agent fetched `rfc6902`'s `escapeToken`, the
   library's own one-line function, and kept it. It usually added `export` and deleted an unused
-  line that came with it. In the other three it wrote the two replacements itself.
-- **Request 1 may reuse:** in 7 of 10 runs it fetched `bytes`' `format` (about 70 lines) and kept
-  it as written. In the other three its examples asked for a format `bytes` does not write (`bytes`
-  writes `1MB` where an agent may expect `1.00MB`), the lookup answered `none`, and it wrote its own.
-- **Request 2 is written by the agent:** in 10 of 10 runs the lookup answered `none`. No module in
-  the pack writes `1h 2m 3s` in the format the agent's examples ask for, so yakcc says so, and the
-  agent writes the helper itself.
+  line that came with it. In most of the others it wrote the two replacements itself.
+- **Request 1 may reuse:** in 13 of 20 runs it fetched from `bytes` and kept it as written: its
+  `format` (about 70 lines), or in a few runs the whole `bytes` (about 100). In the others its
+  examples asked for a format `bytes` does not write (`bytes` writes `1MB` where an agent may expect
+  `1.00MB`), the lookup answered `none`, and it wrote its own.
+- **Request 2 is written by the agent:** in 19 of 20 runs the lookup answered `none` (in the other,
+  it ran out of time before deciding). No module in the pack writes `1h 2m 3s` in the format the
+  agent's examples ask for, so yakcc says so, and the agent writes the helper itself.
 
 All three are yakcc working: it hands over a module only where one does what was asked, and
 otherwise says that it has none.
