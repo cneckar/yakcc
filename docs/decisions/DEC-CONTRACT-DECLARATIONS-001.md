@@ -32,10 +32,15 @@ something the registry does not hold (#2348 10:35).
 2. **It feeds no identity.** No spec hash, graph hash, link, module record or lock key reads it.
    It is stored in the registry as module records are: a row of its own (`duc_declarations`,
    schema 37), outside every identity.
-3. **The root catalog says which roots need one.** A catalog entry (`root_names`, outside identity)
-   records the hash of its root's record. `yakcc emit`, the fetch and the lookup card read that:
-   a root whose entry names a record the registry lacks is refused with the reason "declarations
-   record missing", never written with `unknown` instead.
+3. **The root catalog says which roots need one.** A root needs a record when its declaration is
+   generic or names a type its package declares (its own files, or the `@types/<name>` package
+   beside it); one naming only TypeScript's own types needs none. Its catalog entry (`root_names`,
+   outside identity) records the record's hash (`declarations`, BLAKE3 of the record's JSON), or the
+   reason the shave could not write one (`declarationsRefused`). `yakcc emit` reads that: a root
+   whose entry names a record the registry lacks is refused with the reason "declarations record
+   missing", never written with `unknown` instead. A root whose record the shave refused keeps
+   the surface its contract states (measured below: overloaded declarations only); whether such a
+   root is refused instead is the steward's to rule, since it moves the pack.
 4. **Emitted bytes stay a function of the root**, given a registry that holds the root's record:
    the emit reads nothing else. A mirror that serves a root serves its record with the contract
    (the fetch, the commons wire field `declarations`, the pinned seed).
@@ -48,7 +53,14 @@ something the registry does not hold (#2348 10:35).
    - the signature has the contract's arity, optional and rest positions;
    - at each position where the contract states a type other than `unknown`, the declared type,
      read through the declarations, and the contract's type are each assignable to the other.
-   A record that fails is refused with the first failing reason and not stored.
+   A record that fails is refused with the first failing reason and not stored. On the commons
+   wire, an implementation whose record fails is refused with it, at check `types`.
+   What the shave writes: the declaration's text, its `export`, `default` and `declare` words
+   dropped (a class gets `declare`); a type in a namespace written by its own name
+   (`bytes.BytesOptions` becomes `BytesOptions`); a `typeof` of a value TypeScript's library
+   declares kept. It refuses, with the reason: an overloaded declaration naming its package's types
+   (the record is one signature), a `typeof` of any other value, a type by `import(...)`, a type
+   another package declares, two types of one name, a parameter or return with no type.
 6. **The check that keeps it honest** (lane:native's emit): the body type-checks against the declared
    signature under `--strict` with the declarations in the file. Where it does not, the root is
    listed with the diagnostic and emitted as before; that list is what the steward reads.
@@ -66,9 +78,20 @@ something the registry does not hold (#2348 10:35).
 | two parameters where the contract has one | arity |
 | `(x: number)` where the contract says `x: string` | not the contract's type |
 | a signature with two call signatures | not one signature |
+| `{ ...record, signature: "(millis: string) => number" }` on the wire for a `number` contract | the implementation is refused, `declarations record: …` |
 
 ## Measured
 
-On the pinned pack, before and after: roots with a declared, non-`any` surface (the steward's bar:
-200 of 200, or the root leaves the pack), and the list of roots whose body does not type-check
-against its declared signature. In the pull requests.
+The shave's side, on the 200 admitted roots of the pinned pack (main 92d7adee's package copies,
+`declaredRecords` over each package):
+
+| | Roots |
+|---|---:|
+| a record written | 71 |
+| none needed (only TypeScript's own types, or no declaration) | 124 |
+| refused: an overloaded declaration naming its package's types (diff ×3, uuid `v1ToV6`, bytes `bytes`) | 5 |
+
+Generic roots among the 71: `@orcish/dag` ×15, `react-native-uuid` ×2, `@justwant/cookie`
+`defineCookie`, `@pnpm/deps.graph-sequencer` `graphSequencer`. Whether each is stored is the
+receive check against its contract, which the next pack shave reports. The emit's side (roots
+whose body type-checks against the declared signature, point 6) is lane:native's pull request.
