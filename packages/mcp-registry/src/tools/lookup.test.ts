@@ -354,6 +354,34 @@ describe("nearMissLine (#2347)", () => {
     ).toContain(
       'On ["junk"] you expected null; it throws TypeError: Invalid. If your expected value is the wrong one, fetch it.',
     );
+    // Set 1 on the pin (12-27): the example's value matches and a postcondition fails there.
+    const post = nearMissLine(
+      {
+        id: "iso8601-duration#parse",
+        examples: run(6, 7),
+        got: [
+          {
+            args: '["PT0.5S"]',
+            expected: '{"seconds":0.5}',
+            returns: '{"seconds":0.5}',
+            postconditions: [0],
+          },
+        ],
+      },
+      ["out.years === 1"],
+    );
+    expect(post).toContain(
+      'On ["PT0.5S"] it returns {"seconds":0.5}, as you expected, but your postcondition `out.years === 1` fails there.',
+    );
+    expect(post).not.toMatch(/you expected \{/);
+    // A postcondition failing beside a wrong value still shows the value.
+    expect(
+      nearMissLine({
+        id: "a",
+        examples: run(2, 3),
+        got: [{ args: "[1]", expected: "2", returns: "3", postconditions: [0] }],
+      }),
+    ).toContain("On [1] you expected 2; it returns 3.");
     expect(nearMissLine({ id: "a", examples: run(1, 2) })).toBe("");
     expect(nearMissLine({ id: "a", examples: run(2, 4) })).toBe("");
     expect(nearMissLine(undefined)).toBe("");
