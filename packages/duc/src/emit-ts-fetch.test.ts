@@ -3,6 +3,7 @@
 // the registry holds, and otherwise writes a text that lifts back and says which.
 import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
+import { emitClosure, storedFunctions } from "./emit-closure.js";
 import { emitterFetchText, readableFetchText } from "./emit-ts-fetch.js";
 import { readableText } from "./emit-ts-readable.js";
 import { emitTypeScript } from "./emit-ts.js";
@@ -56,5 +57,34 @@ describe("readableFetchText and emitterFetchText (#1667 12-26 17:45)", () => {
     const other = text.replace("+ 1", "+ 2");
     expect(() => emitterFetchText(other, stored)).toThrow();
     expect(() => readableFetchText(other, "f.ts", stored)).toThrow();
+  });
+});
+
+describe("a declared surface the body does not type-check against (DEC-CONTRACT-DECLARATIONS-001 point 6)", () => {
+  it("is written as the contracts type it, and says why", () => {
+    const closure = {
+      atoms: [
+        {
+          name: "size",
+          graph: liftAtom("function size(x) { return x.length; }"),
+          signature: { inputs: ["unknown"], output: "unknown", names: ["x"] },
+        },
+      ],
+      exports: ["size"],
+      declarations: {
+        size: { signature: ["(x: Shape) => number"], declarations: "type Shape = { a: number };" },
+      },
+    };
+    const [file] = emitClosure(closure, "ts");
+    expect(file?.contents).toContain("type Shape");
+    expect(file?.undeclared).toBeDefined();
+    const made = readableFetchText(
+      file?.contents as string,
+      "closure.ts",
+      storedFunctions(file?.from ?? closure),
+      file?.undeclared,
+    );
+    expect(made.undeclared).toMatch(/length/);
+    expect(made.text).not.toContain("Shape");
   });
 });

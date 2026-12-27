@@ -359,6 +359,12 @@ export interface EmittedFile {
    * taken (#2348). Its functions are what the text lifts back to (`storedFunctions`, `liftBack`).
    */
   readonly from?: GraphClosure;
+  /**
+   * TypeScript's, where a root's declarations record wrote its surface: the text as its contracts
+   * type it. Written in its place where the body does not type-check against the declared signature
+   * (DEC-CONTRACT-DECLARATIONS-001 point 6).
+   */
+  readonly undeclared?: string;
 }
 
 export const EMIT_TARGETS = [
@@ -823,7 +829,7 @@ export const tsClosureBackend: GraphBackend = {
         .lower(typed, options)
         .map((f) =>
           typeof f.contents === "string" && files.text !== ""
-            ? { ...f, contents: withPreamble(f.contents, files.text) }
+            ? { ...f, contents: withPreamble(f.contents, files.text), undeclared: text }
             : f,
         );
     }

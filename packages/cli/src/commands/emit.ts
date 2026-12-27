@@ -33,6 +33,7 @@ import {
 import {
   EMIT_TARGETS,
   type EmitTarget,
+  StrictTypeScriptError,
   closureReaches,
   emitClosure,
   exportedInPlace,
@@ -153,6 +154,21 @@ export async function emit(
     // what `yakcc_get_module` puts in a file, so a fetch writes the bytes emit writes. With `--strict`
     // it is checked before anything is written, and the text must lift back to the stored graphs:
     // a refusal leaves no file behind.
+    // A surface from a declarations record the body does not type-check against: the text as its
+    // contracts type it, and the checker's reason said (DEC-CONTRACT-DECLARATIONS-001 point 6).
+    const readableOrUndeclared = (f: (typeof files)[number], check: boolean): string => {
+      const text = f.contents as string;
+      const stored = storedFunctions(f.from ?? closure);
+      try {
+        return readableText(text, f.path, stored, check);
+      } catch (e) {
+        if (!(e instanceof StrictTypeScriptError) || f.undeclared === undefined) throw e;
+        logger.log(
+          `the declared surface does not type-check, written as the contracts state it: ${e.message}`,
+        );
+        return readableText(f.undeclared, f.path, stored, check);
+      }
+    };
     const checked =
       target === "ts"
         ? files.map((f) =>
@@ -160,9 +176,7 @@ export async function emit(
               ? {
                   ...f,
                   // The roots exported where they are declared (exportedInPlace), as a fetch writes them.
-                  contents: exportedInPlace(
-                    readableText(f.contents, f.path, storedFunctions(f.from ?? closure), strict),
-                  ),
+                  contents: exportedInPlace(readableOrUndeclared(f, strict)),
                 }
               : f,
           )
