@@ -52,10 +52,13 @@ try {
   const texts = join(registryDir, "readable-seed.json");
   const seeded = existsSync(texts);
   if (seeded) copyFileSync(texts, join(dir, ".yakcc", "readable-seed.json"));
+  // The search index beside the registry, as init and a shave leave it. Without it the server's
+  // first call embeds every root (lane:c, #1667 12-27 03:05: 40 s of a 59.7 s fetch).
+  const index = join(registryDir, "module-index.cache.json");
+  const indexed = existsSync(index);
+  if (indexed) copyFileSync(index, join(dir, ".yakcc", "module-index.cache.json"));
   console.log(
-    seeded
-      ? "registry with the seed's readable texts"
-      : "registry without readable texts (unseeded)",
+    `${seeded ? "registry with the seed's readable texts" : "registry without readable texts (unseeded)"}; ${indexed ? "with" : "without"} its search index`,
   );
 
   const sdk = join(
@@ -133,6 +136,7 @@ try {
       JSON.stringify({
         root: values.root,
         seeded,
+        indexed,
         answers,
         peakAtFetchMB: Math.round(atFetch / 1024),
         peakMB: Math.round(peak / 1024),
