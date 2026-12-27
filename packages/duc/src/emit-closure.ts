@@ -17,6 +17,7 @@ import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import { ECMASCRIPT, NODE, primitiveReport } from "./base-set.js";
 import { graphIdentity } from "./canonical.js";
+import { type DeclarationsRecord, fileDeclarations } from "./emit-declarations.js";
 import { emitGo } from "./emit-go.js";
 import { emitJvm } from "./emit-jvm.js";
 import { type NativeModule, emitNativeModules } from "./emit-llvm-boxed.js";
@@ -232,6 +233,12 @@ export interface GraphClosure {
   readonly exports: readonly string[];
   /** The exports' types, by name, where an atom's own signature does not give them. */
   readonly signatures?: Readonly<Record<string, EmitSignature>>;
+  /**
+   * The exports' declarations records, by name (DEC-CONTRACT-DECLARATIONS-001): the TypeScript
+   * backend writes their declarations once above the file and each export's surface from its
+   * record's signature, in place of its contract's.
+   */
+  readonly declarations?: Readonly<Record<string, DeclarationsRecord>>;
   /**
    * The statics its raised C and C++ atoms read through `__ykStatic`, by key: their units' (their
    * records', DEC-DUC-C-UNIT-RECORD-001) and the C library's (#1652). For the native lowering.
@@ -765,6 +772,39 @@ function memoryText(closure: GraphClosure): string | undefined {
 export const tsClosureBackend: GraphBackend = {
   target: "ts",
   lower(input, options) {
+    const records = input.declarations ?? {};
+    const declared = input.exports.filter((n) => records[n] !== undefined);
+    if (declared.length > 0) {
+      // The file as its contracts type it first: the names it takes, which a declaration may not.
+      const { declarations: _, ...bare } = input;
+      const [first] = tsClosureBackend.lower(bare, options);
+      const text = typeof first?.contents === "string" ? first.contents : "";
+      const taken = new Set<string>(text.match(/[A-Za-z_$][\w$]*/g) ?? []);
+      const files = fileDeclarations(
+        declared.map((n) => records[n] as DeclarationsRecord),
+        taken,
+      );
+      const signatures: Record<string, EmitSignature> = { ...input.signatures };
+      declared.forEach((n, i) => {
+        signatures[n] = files.signatures[i] as EmitSignature;
+      });
+      const typed: GraphClosure = {
+        ...bare,
+        atoms: bare.atoms.map((a) =>
+          signatures[a.name] !== undefined && declared.includes(a.name)
+            ? { ...a, signature: signatures[a.name] as EmitSignature }
+            : a,
+        ),
+        signatures,
+      };
+      return tsClosureBackend
+        .lower(typed, options)
+        .map((f) =>
+          typeof f.contents === "string" && files.text !== ""
+            ? { ...f, contents: withPreamble(f.contents, files.text) }
+            : f,
+        );
+    }
     const closure = noLeaves("ts", checked("ts", input), definesCLeaf);
     // Its modules of their own in one scope where nothing can tell (#2124), else each in a loader.
     let contents: string | undefined;
