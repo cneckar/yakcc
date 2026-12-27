@@ -2042,6 +2042,13 @@ The 31 left are of two kinds:
 60 locks move by emitted bytes, re-recorded; fetch-is-emit 200 of 200 the same, 0 and 0. No other
 bar moves.
 
+**Typed arrays made at load (12-27, the steward's 12-26 13:40 queue, lane:core's item).** The
+largest class of the 71 unread bindings is a typed array or DataView made at load (uuid's `rnds8`,
+pure-xxhash's `NOTHING`, `resultWords`, `scratchView`, `littleEndian`): about 33. A typed array of a
+literal length, of number literals or of such an array's buffer, a DataView of that buffer, and an
+element read off one by a literal are not effects (typed-arrays, DEC-SHAVE-TYPED-ARRAYS-001).
+Stated before it was measured: unread bindings at most 41, no other bar worse. MEASURED
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
