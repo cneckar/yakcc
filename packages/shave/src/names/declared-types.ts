@@ -365,7 +365,7 @@ export function structuralText(
 }
 
 let sharedProject: Project | undefined;
-const declarationProject = (): Project => {
+export const declarationProject = (): Project => {
   if (sharedProject === undefined)
     sharedProject = new Project({ compilerOptions: OPTIONS, skipAddingFilesFromTsConfig: true });
   return sharedProject;
@@ -824,7 +824,10 @@ function exportBindings(file: string): Map<string, string> {
  * exportBindings). A bundler's chunk exports through getters the root catalog does not read as
  * exports, so there the binding the chunk's export returns is the root.
  */
-function declarationsOfRoot(pkgRoot: string, n: RootName): { dts: string; keys: string[] }[] {
+export function declarationsOfRoot(
+  pkgRoot: string,
+  n: RootName,
+): { dts: string; keys: string[] }[] {
   const keys = [n.name, ...(n.exportedAs ?? [])].flatMap((k) =>
     k === "default" || k === "=" ? ["default", "="] : [k],
   );
