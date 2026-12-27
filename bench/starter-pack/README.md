@@ -1890,6 +1890,34 @@ without these rules.
 load is not yet a rule. The largest class left is ip-address's: `v6 = __importStar(require("./constants"))`
 reads the module whole, so all 11 of its exports stay where one (`GROUPS`) is read.
 
+**TypeScript's module helpers, known by their graph, run nothing at load (12-27).** The shave's
+`typescript-helpers` ([DEC-SHAVE-TYPESCRIPT-HELPERS-001](../../docs/decisions/DEC-SHAVE-TYPESCRIPT-HELPERS-001.md))
+takes a statement that binds `__createBinding`, `__setModuleDefault`, `__importStar` or
+`__importDefault` as running nothing, where its graph is TypeScript's helper by identity
+(`typeScriptHelperOf`), it is the only binding of the name, nothing assigns it, and `exports` can
+have no accessor yet. A call of `__importDefault`, or of `__importStar` where all three of its
+helpers are so shown, then reads as a reader of its argument. 5 locks move, by their emitted bytes,
+re-recorded: ip-address's `groupPossibilities` and `padGroup`, and react-native-uuid's
+`unsafeStringify`, `v1ToV6Bytes` and `unparse`. Module records change (statement effects); no graph,
+contract or link moved.
+
+| Bar | Literal operators | TypeScript's helpers | Bar |
+|---|---:|---:|---:|
+| `$` locals | 6,507 of 10,769 | 6,477 of 10,700 | 10% per file |
+| Files over 10% `$` locals | 132 | 130 | 0 |
+| `(0 as any)` | 60 | 50 | 0 |
+| Empty blocks | 38 | 38 | 0 |
+| Unread top-level bindings | 110 | 83 | 0 |
+| Code lines (emitted / source) | 29,980 / 38,253 | 29,761 / 38,184 | median 1.5 |
+
+`padGroup` falls from 114 lines to 6 and `groupPossibilities` from 111 to 3: neither reads the
+constants module, and the statement that required it, through `__importStar`, and the three helpers
+no longer run at load. The three react-native-uuid roots each lose their one unread binding. No root
+gained a refusal. A companion rule, the slicer reading `__importStar(require(s))` by its keys, was
+measured on top of this and set aside: it moved one root (`simpleRegularExpression`, 11 unread
+bindings to 0, 7 lines fewer) at the cost of 2 empty blocks and a module wrapper, and empty blocks are
+a defect bar (the steward, 12-27 01:40).
+
 **The inliner's boundaries (12-27, the steward's 03:45 order of 12-26, item 3).** A value read once
 is moved to its read past a statement only the file's start assigns (a module constant written
 `let`, then assigned once), and the whole text is decided as written before the moves it refused are
