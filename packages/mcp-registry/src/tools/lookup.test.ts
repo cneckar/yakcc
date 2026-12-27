@@ -324,16 +324,18 @@ describe("cards", () => {
     expect(c.split("\n").length).toBeLessThanOrEqual(4);
   });
 
-  it("gives the lines a fetch writes where the server knows them, else the closure's estimate (#2634 item 13)", () => {
+  it("gives the lines a fetch writes, else at most the emitter's, else says the size is not made: never an estimate (#1667 12-27)", () => {
     const base = {
       id: "lib/parseLoose",
       module: (index.entries[0] as { text: string }).text,
       closureTokens: 70,
     };
-    expect(card(1, base, index.entries[0]).split("\n")[0]).toMatch(/~8 lines$/);
-    expect(card(1, { ...base, writesLines: 155 }, index.entries[0]).split("\n")[0]).toMatch(
-      /~155 lines$/,
-    );
+    const first = (c: Parameters<typeof card>[1]) => card(1, c, index.entries[0]).split("\n")[0];
+    expect(first(base)).toMatch(/ size not made yet$/);
+    expect(first(base)).not.toMatch(/lines/);
+    expect(first({ ...base, writesUpToLines: 4207 })).toMatch(/ up to 4207 lines$/);
+    expect(first({ ...base, writesLines: 155, writesUpToLines: 400 })).toMatch(/ 155 lines$/);
+    expect(first({ ...base, writesLines: 155 })).not.toMatch(/~/);
   });
 });
 
