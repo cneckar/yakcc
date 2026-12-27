@@ -20,7 +20,6 @@ import { makeLookupTool } from "./tools/lookup.js";
 import {
   type ModuleToolDeps,
   defaultModuleDeps,
-  fetchesQuiet,
   makeFindModulesTool,
   preEmitRoots,
 } from "./tools/modules.js";
@@ -117,6 +116,28 @@ export const WARM_UP_ARGS = {
   ],
 } as const;
 
+/** Tool calls this server is answering, and when the last one ended (callsQuiet). */
+let callsRunning = 0;
+let lastCallEnded = 0;
+
+/**
+ * Resolves once no tool call has run for `quietMs` on end (at most `maxMs`): the warm-up starts
+ * there. Its lookup cannot yield midway, and at connect it shared the event loop with a session's
+ * first calls: a fetch at the server's first second took 3.5 s at a 1 s budget (1.0 s from its
+ * fifth), and a warm-up started under a session's lookups held the next one to 6.3 s against
+ * lookup-large-project's 4.5 s (lane:c, #1667 12-27).
+ */
+export async function callsQuiet(quietMs = 2_000, maxMs = 60_000): Promise<void> {
+  const until = Date.now() + maxMs;
+  let quietSince = Math.max(Date.now(), lastCallEnded);
+  while (Date.now() < until) {
+    if (callsRunning > 0) quietSince = Date.now();
+    else quietSince = Math.max(quietSince, lastCallEnded);
+    if (callsRunning === 0 && Date.now() - quietSince >= quietMs) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 export function warmUp(
   tools: readonly {
     name: string;
@@ -127,8 +148,8 @@ export function warmUp(
   // Then every root emitted once (#2347): the gate's first-lookup-runs-all failed on CI with 11
   // candidates unrun after the warm-up, each lookup emitting every candidate again.
   after: () => Promise<unknown> = () => preEmitRoots(undefined, http),
-  // First a quiet moment with no fetch: a session's first fetch is not held behind the lookup.
-  quiet: () => Promise<void> = () => fetchesQuiet(),
+  // First a quiet moment with no call: a session's calls are not held behind the warm-up.
+  quiet: () => Promise<void> = () => callsQuiet(),
 ): Promise<void> | undefined {
   if (env.YAKCC_MCP_WARM === "0") return undefined;
   const lookup = tools.find((t) => t.name === "yakcc_lookup");
@@ -239,6 +260,7 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
     }
     const args = (req.params.arguments ?? {}) as Record<string, unknown>;
     const started = Date.now();
+    callsRunning++;
     try {
       const content = await tool.handler(args, http);
       await follow(tool.name, args, started, {
@@ -256,6 +278,9 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
       };
       await follow(tool.name, args, started, failed);
       return failed;
+    } finally {
+      callsRunning--;
+      lastCallEnded = Date.now();
     }
   });
 

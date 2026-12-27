@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
 import type { HttpClient } from "./http-client.js";
-import { WARM_UP_ARGS, warmUp } from "./server.js";
-import { fetchesQuiet } from "./tools/modules.js";
+import { WARM_UP_ARGS, callsQuiet, warmUp } from "./server.js";
 
 const http = {} as HttpClient;
 const now = async () => {};
@@ -70,7 +69,7 @@ describe("the server's warm-up lookup (#2347)", () => {
     }
   });
 
-  it("starts only once the fetches have been quiet: nothing is looked up before (#1667 12-27)", async () => {
+  it("starts only once the calls have been quiet: nothing is looked up before (#1667 12-27)", async () => {
     const lookups: unknown[] = [];
     let open = () => {};
     const quiet = new Promise<void>((r) => {
@@ -90,9 +89,9 @@ describe("the server's warm-up lookup (#2347)", () => {
     expect(lookups).toEqual([WARM_UP_ARGS]);
   });
 
-  it("with no fetch running, the fetches are quiet after the quiet time, not before", async () => {
+  it("with no call running, the calls are quiet after the quiet time, not before", async () => {
     const t = Date.now();
-    await fetchesQuiet(200);
+    await callsQuiet(200);
     expect(Date.now() - t).toBeGreaterThanOrEqual(190);
   });
 });
