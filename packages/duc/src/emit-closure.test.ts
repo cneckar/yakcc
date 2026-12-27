@@ -759,7 +759,7 @@ describe("a root's declarations record (DEC-CONTRACT-DECLARATIONS-001)", () => {
           {
             name: "parse",
             graph: g,
-            signature: { inputs: ["number"], output: "unknown", names: ["ms"] },
+            signature: { inputs: ["unknown"], output: "unknown", names: ["ms"] },
           },
         ],
         exports: ["parse"],
@@ -780,22 +780,49 @@ describe("a root's declarations record (DEC-CONTRACT-DECLARATIONS-001)", () => {
   });
 
   it("renames a declared name the file already takes", () => {
-    const g = liftAtom("function Options(x) { return x; }");
+    const g = liftAtom("function Options(x) { return x.a; }");
     const [file] = emitClosure(
       {
-        atoms: [{ name: "Options", graph: g, signature: { inputs: ["number"], output: "number" } }],
+        atoms: [
+          { name: "Options", graph: g, signature: { inputs: ["{ a: string }"], output: "string" } },
+        ],
         exports: ["Options"],
         declarations: {
           Options: {
-            signature: ["(x: Options) => number"],
-            declarations: "type Options = number;",
+            signature: ["(x: Options) => string"],
+            declarations: "type Options = { a: string };",
           },
         },
       },
       "ts",
     );
     const text = String(file?.contents);
-    expect(text).toContain("type Options2 = number;");
-    expect(text).toMatch(/function Options\(x: Options2\): number/);
+    expect(text).toContain("type Options2 = { a: string };");
+    expect(text).toMatch(/function Options\(x: Options2\): string/);
+  });
+});
+
+describe("a record the lifter reads apart from its contract (#1667)", () => {
+  it("keeps the contract's surface where the record names a type the lifter reads", () => {
+    const g = liftAtom("function twice(x) { return x * 2; }");
+    const [file] = emitClosure(
+      {
+        atoms: [
+          {
+            name: "twice",
+            graph: g,
+            signature: { inputs: ["number"], output: "number", names: ["x"] },
+          },
+        ],
+        exports: ["twice"],
+        declarations: {
+          twice: { signature: ["(x: Num) => Num"], declarations: "type Num = number;" },
+        },
+      },
+      "ts",
+    );
+    const text = String(file?.contents);
+    expect(text).not.toContain("type Num");
+    expect(text).toMatch(/function twice\(x: number\): number/);
   });
 });
