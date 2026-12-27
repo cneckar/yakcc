@@ -170,4 +170,21 @@ of the 76 records already written changes except by the namespace rule; the rece
 every record that is not plain against the stored contracts, and every plain one it refuses is
 listed; all 200 roots emit.
 
-Measured: (filled in with the pull request's measure).
+**Measured: met.** On main 251fc060 with this change: all 58 packages shaved again with each build
+from the fetched text (`build-seed.mjs --check-locks`, the stored contracts, the catalog's records):
+
+| | main | with this change |
+|---|---:|---:|
+| admitted roots whose catalog entry names a stored record | 76 | **138** |
+| refused (`declarationsRefused`) | 0 | 0 |
+| admitted roots matching their locks (graph, contract, emitted bytes) | 200 | **200** |
+
+Every one of the roots lane:native named has a record: is-uuid ×7, @lukeed/ms ×2, @tkh44/bytes ×2,
+femver ×2, b2a `btoau`, bytes `parse`, pure-xxhash ×10, exponential-backoff ×2, diff ×2 (`type
+Segmenter = Intl.Segmenter;`), deep-object-diff `detailedDiff`, uuid's and react-native-uuid's
+`unsafeStringify` (`offset?: number`). The 76 earlier records are unchanged but for the namespace
+rule. Plain records the receive check refused, so left out: react-native-uuid `validate` and
+@theholocron `isPlainObject` (a type predicate return, `uuid is string`, which the check cannot
+place). No lock moves on main: main's emit does not yet write a record's surface (lane:native's
+pull request does). A first measure missed `btoau`: a root a module statement holds has no function
+row, and its surface is now read from the contract its catalog entry names.
