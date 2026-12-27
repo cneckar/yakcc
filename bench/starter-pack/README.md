@@ -1994,7 +1994,7 @@ need nothing beside the contract:
 - **`boolean`:** a contract's `false | true` is written `boolean`.
 - **A root read off its module's object** (`export const filetypename = M.b.filetypename`) is
   annotated with its contract's function type. `readable.mjs` reads such an annotation as the
-  surface; its parameters now count among the parameters (2,204 to 2,235).
+  surface; its parameters now count among the parameters (2,191 to 2,222).
 
 | Surface (`readable.json`) | main | This change |
 |---|---:|---:|
@@ -2010,7 +2010,37 @@ contracts name a type the package declares (`DagRaw<N, K>`, `Seed64`), which the
 does not declare, so it is written `unknown`. Those, the named types written as their structure
 (most of "other types") and the 15 "other names" wait for the declarations record beside the
 contract (the steward's 09:45 ruling (a), lane:core's to build). 66 locks move, re-recorded on a
-fresh shave of the 58 packages; fetch-is-emit 200 of 200 the same, 0 and 0. No other bar moves.
+fresh shave of the 58 packages with main at c2d113ab (#2734); fetch-is-emit 200 of 200 the same,
+0 and 0. No other bar moves.
+
+**`const` for a module binding given its value once at load (12-27, the steward's 07:45 read,
+second item).** A top-level `let X;` that the file writes once, right after it (`X = E;`, or a
+block ending `X = E;` or `{ const t = E; X = t; }`), is written `const X = E;` (`constAtLoad`). The
+lift reads the two as different graphs, so the statements' lift-back check undoes it first: a
+`const` the file declares with no other write is read back as `let X; X = E;` (`constsAsLets`), and
+the rewrite is kept only where the module's statements still lift back and no more of them fail to.
+**Bar, stated before the measure (#1667, 12-27 08:45): at least 200 of the 256 once-at-load `let`s
+written `const`. Met: 225** (256 to 31), on a fresh shave of the 58 packages with main at c2d113ab.
+
+The 31 left are of two kinds:
+- **A `let` then `X = E;` that the lift-back refuses.** With the `const`, the module's statements lift
+  to another graph: a function in the file reads the binding, and the lift reads a `const` apart
+  from the cell it reads for the `let`. These are pure-xxhash's `resultWords`, `LOW_WORD`,
+  `HIGH_WORD`, `lanes64` and `lanes32`, cidr-regex's `cache`, parse-ms's
+  `MAX_NANOSECONDS_IN_MILLISECOND` and iso8601-duration's `objMap`.
+- **Blocks of another shape**, with more than one temporary or a conditional value, which the
+  rewrite does not take. These are bytes' `map`, b2a's `_btoa` and `_atob`, ip-address's
+  `__createBinding` and `__setModuleDefault` (tslib's), act-patch's `delta` and `patch`, and
+  glob-to-regex.js's `__yakccDeclared0`.
+
+| Readable (`readable.json`) | Before | `constAtLoad` |
+|---|---:|---:|
+| Once-at-load `let`s | 256 | 31 |
+| `$` locals | 5,739 | 5,669 |
+| Lines | 28,949 | 28,514 |
+
+60 locks move by emitted bytes, re-recorded; fetch-is-emit 200 of 200 the same, 0 and 0. No other
+bar moves.
 
 ## Recall by a description (#1309)
 
