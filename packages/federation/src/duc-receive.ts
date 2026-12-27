@@ -147,6 +147,9 @@ export async function receiveDucSubmission(
       ...ducRowOf(impl, v.level),
       ...(block !== undefined ? { blockMerkleRoot: block } : {}),
     });
+    // Its contract's declarations record, checked again as it is stored (the first one is kept).
+    if (impl.declarations !== undefined)
+      await registry.storeDucDeclarations(impl.specHash, impl.declarations);
   }
   for (const m of modules)
     await registry.storeDucModule({ moduleRoot: moduleRootOf(m), record: canonicalText(m) });

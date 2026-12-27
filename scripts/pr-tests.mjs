@@ -46,6 +46,22 @@ const HEAVY = [
 ];
 const isHeavy = (f) => HEAVY.some((r) => r.test(f));
 
+/**
+ * A package's selection over this many files runs with two vitest workers, not one per core (the
+ * steward, #1667 12-27 13:45): since #2724 a change to `lift.ts` selects 97 duc files, and that many
+ * forks at once, each allowed the job's 12 GB heap, took a 16 GB runner down (#2738). Coverage is the
+ * same; the job's limit is 45 minutes.
+ */
+export const LARGE_SELECTION = 40;
+
+/** The command that runs a package's selected tests, from the package's directory. */
+export function testCommand(pkg, files) {
+  if (pkg === "scripts") return ["node", ["--test", ...[...files].sort()]];
+  const rel = [...files].sort().map((f) => relative(pkg, f));
+  const workers = rel.length > LARGE_SELECTION ? ["--maxWorkers=2"] : [];
+  return ["npx", ["vitest", "run", ...workers, ...rel]];
+}
+
 /** The packages whose changed sources select every test of the package that imports them. */
 export const IMPORTERS_SELECTED = [
   "packages/duc",
@@ -349,10 +365,7 @@ function main() {
   let failed = false;
   for (const [pkg, files] of selected) {
     // The repository's own scripts are tested with node:test; a package's with vitest.
-    const [cmd, args] =
-      pkg === "scripts"
-        ? ["node", ["--test", ...[...files].sort()]]
-        : ["npx", ["vitest", "run", ...[...files].sort().map((f) => relative(pkg, f))]];
+    const [cmd, args] = testCommand(pkg, files);
     const cwd = pkg === "scripts" ? root : join(root, pkg);
     console.log(`\n$ (cd ${pkg === "scripts" ? "." : pkg} && ${cmd} ${args.join(" ")})`);
     const r = spawnSync(cmd, args, { cwd, stdio: "inherit" });

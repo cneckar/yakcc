@@ -3534,21 +3534,167 @@ function onlyReadIn(name: string, run: readonly Node[]): boolean {
 }
 
 /**
+ * A module binding given its value once, at load, written `const X = value;` (the steward's read of
+ * 12-27 07:45, #1667, second item): the emitter declares such a binding and assigns it in the next
+ * statement (`let X;` then `X = value;`, or a block that ends `X = value;`, `const t = value; X = t;`
+ * in it, the block's only other statement). Taken where nothing else in the file assigns it, and
+ * where the module's statements still lift back, read with the stated undo (constsAsLets), and no
+ * function stops lifting back.
+ */
+export function constAtLoad(
+  text: string,
+  emitted: string,
+  stored: readonly StoredFunction[],
+): string {
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("written.ts", text, { overwrite: true });
+  const writes = new Map<string, number>();
+  file.forEachDescendant((n) => {
+    if (Node.isBinaryExpression(n)) {
+      const op = n.getOperatorToken().getKind();
+      if (op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment) {
+        const l = n.getLeft();
+        const name = Node.isIdentifier(l) ? l.getText() : undefined;
+        // A destructuring write counts as many as it might: never once.
+        if (name !== undefined) writes.set(name, (writes.get(name) ?? 0) + 1);
+        else
+          for (const id of l.getDescendantsOfKind(ts.SyntaxKind.Identifier))
+            writes.set(id.getText(), 2);
+      }
+    } else if (Node.isPrefixUnaryExpression(n) || Node.isPostfixUnaryExpression(n)) {
+      const id = n.getOperand();
+      if (Node.isIdentifier(id)) writes.set(id.getText(), 2);
+    } else if (Node.isForInStatement(n) || Node.isForOfStatement(n)) {
+      const init = n.getInitializer();
+      if (Node.isIdentifier(init)) writes.set(init.getText(), 2);
+      else if (!Node.isVariableDeclarationList(init))
+        for (const id of init.getDescendantsOfKind(ts.SyntaxKind.Identifier))
+          writes.set(id.getText(), 2);
+    }
+  });
+  const assignment = (st: Node | undefined, name: string): Node | undefined => {
+    if (!Node.isExpressionStatement(st)) return undefined;
+    const e = st.getExpression();
+    return Node.isBinaryExpression(e) &&
+      e.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+      Node.isIdentifier(e.getLeft()) &&
+      e.getLeft().getText() === name
+      ? e.getRight()
+      : undefined;
+  };
+  const edits: TextEdit[] = [];
+  const sts = file.getStatements();
+  sts.forEach((st, i) => {
+    if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") return;
+    const [d, ...more] = st.getDeclarations();
+    if (d === undefined || more.length > 0 || d.getInitializer() !== undefined) return;
+    if (!Node.isIdentifier(d.getNameNode())) return;
+    const name = d.getName();
+    if (writes.get(name) !== 1) return;
+    const next = sts[i + 1];
+    let value: Node | undefined = assignment(next, name);
+    if (value === undefined && Node.isBlock(next)) {
+      const inner = next.getStatements();
+      if (inner.length === 1) value = assignment(inner[0], name);
+      else if (inner.length === 2 && Node.isVariableStatement(inner[0])) {
+        const [t, ...others] = (inner[0] as VariableStatement).getDeclarations();
+        const v = assignment(inner[1], name);
+        if (
+          t !== undefined &&
+          others.length === 0 &&
+          (inner[0] as VariableStatement).getDeclarationKind() === "const" &&
+          Node.isIdentifier(t.getNameNode()) &&
+          t.getInitializer() !== undefined &&
+          v !== undefined &&
+          Node.isIdentifier(v) &&
+          v.getText() === t.getName()
+        )
+          value = t.getInitializer();
+      }
+    }
+    if (value === undefined || next === undefined) return;
+    const type = d.getTypeNode();
+    edits.push({
+      pos: st.getStart(),
+      end: next.getEnd(),
+      text: `${st.hasExportKeyword() ? "export " : ""}const ${name}${type !== undefined ? `: ${type.getText()}` : ""} = ${value.getText()};`,
+    });
+  });
+  if (edits.length === 0) return text;
+  const next = edited(text, 0, edits);
+  try {
+    statementsLiftBack(next, emitted, stored);
+  } catch (e) {
+    if (!(e instanceof LiftBackError)) throw e;
+    return text;
+  }
+  const before = notLiftingBack(text, stored);
+  return [...notLiftingBack(next, stored)].every((n) => before.has(n)) ? next : text;
+}
+
+/** The names the text declares at its top level with `let` and no value (`let X;`). */
+function declaredUnset(text: string): Set<string> {
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+  const out = new Set<string>();
+  for (const st of file.getStatements())
+    if (Node.isVariableStatement(st) && st.getDeclarationKind() === "let")
+      for (const d of st.getDeclarations())
+        if (d.getInitializer() === undefined && Node.isIdentifier(d.getNameNode()))
+          out.add(d.getName());
+  return out;
+}
+
+/**
+ * constAtLoad's undo: each top-level `const X = value;` whose name is in `names` (bindings the
+ * emitter declared with no value) written as the emitter writes it, `let X;` then `X = value;`.
+ */
+function constsAsLets(text: string, names: ReadonlySet<string>): string {
+  if (names.size === 0) return text;
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("written.ts", text, { overwrite: true });
+  // A name the text assigns anywhere is not undone: written `const`, the assignment throws, which
+  // the emitter's `let` would not.
+  const assigned = assignedNames(file);
+  const edits: TextEdit[] = [];
+  for (const st of file.getStatements()) {
+    if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "const") continue;
+    const [d, ...more] = st.getDeclarations();
+    const value = d?.getInitializer();
+    if (d === undefined || more.length > 0 || value === undefined) continue;
+    if (!Node.isIdentifier(d.getNameNode()) || !names.has(d.getName())) continue;
+    if (assigned.has(d.getName())) continue;
+    const type = d.getTypeNode();
+    const exported = st.hasExportKeyword() ? "export " : "";
+    edits.push({
+      pos: st.getStart(),
+      end: st.getEnd(),
+      text: `${exported}let ${d.getName()}${type !== undefined ? `: ${type.getText()}` : ""};\n${d.getName()} = ${value.getText()};`,
+    });
+  }
+  return edits.length === 0 ? text : edited(text, 0, edits);
+}
+
+/**
  * Checks the module's statements of the text about to be written (statementsIdentity) against the
  * emitter's text, whose statements are written from the stored ones: the readable rewrites change
  * no statement's graph. Read as one atom, a module's binding another statement writes is a cell,
  * so the check is stricter than the shave's statement by statement. Throws LiftBackError.
  */
 export function statementsLiftBack(
-  text: string,
+  written: string,
   emitted: string,
   stored: readonly StoredFunction[],
 ): void {
+  let text = written;
   // Read as one atom first: the module's bindings are its own, and one another statement writes
   // is a cell. Where that gives the emitter's graph, the statements are the same.
   const flat = statementsIdentity(emitted, stored);
   if (flat === undefined)
     throw new LiftBackError("the module's statements", "do not lift as the emitter wrote them");
+  // A binding the emitter declared and gave its value at load, written `const` (constAtLoad), is
+  // read as the emitter wrote it: declared, then assigned.
+  text = constsAsLets(text, declaredUnset(emitted));
   if (statementsIdentity(text, stored) === flat) return;
   // Else read as the shave read them, each statement alone (what it reads of another statement a
   // free name). Either reading is the lifter's exact one, so the same graph under either is the
