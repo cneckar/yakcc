@@ -23,6 +23,7 @@ large package.
 |---|---|---|---|---|---:|---:|---:|
 | main abf79614 | B18 fixture (unseeded) | no | `validator@13.15.35/lib/isTaxID.js#csCzCheck` | 59.7 s, `emitter` | 4,206 | 1.9 GB | 2.2 GB |
 | main abf79614 | B18 fixture (unseeded) | yes | the same | 22.3 s, `emitter` | 4,206 | 1.9 GB | 2.4 GB |
+| main 2e13736f | semver + validator, shaved whole (unseeded) | yes | the same | 15.4 s and 15.0 s, `emitter` | 4,206 | 1.25 and 1.28 GB | 1.59 and 1.58 GB |
 | pin 1f89a6c9 | pinned pack, with its texts | yes | `diff@9.0.0/libcjs/patch/apply.js#applyPatches` | 1.4 s, `readable` | 1,585 | 0.35 GB | 1.1 GB |
 | pin 1f89a6c9 | pinned pack, with its texts | yes | `@magikmaker/email-validator@0.1.0/dist/index.cjs#findingReasonCode` | 0.6 s, `readable` | 1,184 | 0.32 GB | 1.2 GB |
 | pin 1f89a6c9 | pinned pack, with its texts | no | `diff@9.0.0/…#applyPatches` | 8.3 s, `readable` | 1,585 | 0.67 GB | 1.0 GB |

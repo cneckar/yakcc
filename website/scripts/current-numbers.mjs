@@ -241,46 +241,51 @@ const row = (r) => rows.push(r);
   }
 }
 
-// 5. Autonomous lift, on the shipped stack (B25).
+// 5. Autonomous lift, on the shipped stack: the bar as restated 12-26 (steward, #1667; #2345). Where
+// a starter atom can be called as the task asks (a "direct" fit task, not one whose module needs glue
+// around it), the job rate is at least 0.85 on each held-out set, no session reuses a wrong atom, and
+// pass is equal to plain. Sets 2 (B26) and 3 (B27) are read from their committed results. Set 1 (B25)
+// was rescored on the pinned pack by the steward; its committed rows were scored against the pack of
+// 12-22, which has since moved, so its rate is quoted from that ruling, with its link, not recomputed.
 {
-  // The one run (12-22, Haiku, 12 tasks × 30 seeds × plain and yakcc, 720 rows), read from its rows:
-  // pass, and the none-class cost paired by task and seed (the ratio of the paired sums). The job
-  // rate is scored by harness/job.mjs against the registry built from the pack as it was pinned
-  // then, which has since moved, so it is quoted from the scored result, not recomputed here.
-  const file = "bench/B25-held-out-lift/results/claude-haiku-5-5.held-out.jsonl";
-  const JOB = { done: 102, of: 180, source: 7963551370 }; // lane:reuse's scored result, #2347
-  const { tasks } = await import(
-    pathToFileURL(join(REPO, "bench/B25-held-out-lift/tasks.mjs")).href
-  );
-  const cls = new Map(tasks.map((t) => [t.id, t.class]));
-  const rows = readFileSync(join(REPO, file), "utf8")
-    .trim()
+  const SET1 = { direct: 0.93, source: 8092828980 }; // steward, 13:00 UTC 12-26, #1667
+  // Set 2: results/per-task.txt, the default arm. Its two glue-shaped fit tasks are named in its
+  // README ("Those are the two fit tasks whose module needs glue"): lru-ops and scc-groups.
+  const GLUE2 = new Set(["lru-ops", "scc-groups"]);
+  const perTask = readFileSync(join(REPO, "bench/B26-held-out-2/results/per-task.txt"), "utf8");
+  const section = perTask.split("== ")[1];
+  if (section === undefined || !section.startsWith("default"))
+    throw new Error("B26 per-task.txt: no default section");
+  const lines = section
     .split("\n")
-    .map((l) => JSON.parse(l));
-  const by = new Map(rows.map((r) => [`${r.task} ${r.seed} ${r.arm}`, r]));
-  let yakcc = 0;
-  let plain = 0;
-  for (const r of rows) {
-    if (r.arm !== "plain" || cls.get(r.task) !== "none") continue;
-    const y = by.get(`${r.task} ${r.seed} yakcc`);
-    if (y === undefined) continue;
-    yakcc += y.dollars;
-    plain += r.dollars;
-  }
-  const cost = yakcc / plain;
-  const job = JOB.done / JOB.of;
-  const passes = (arm) => rows.filter((r) => r.arm === arm && r.pass).length;
-  const half = rows.length / 2;
+    .map((l) => l.split("|").map((c) => c.trim()))
+    .filter((c) => / (fit|none)$/.test(c[0] ?? ""));
+  const fit2 = lines.filter((c) => c[0].endsWith(" fit") && !GLUE2.has(c[0].split(" ")[0]));
+  if (fit2.length === 0) throw new Error("B26 per-task.txt: no direct fit tasks");
+  const direct2 = fit2.reduce((a, c) => a + Number(c[1]), 0) / fit2.length;
+  // A wrong reuse: a none task that fetched, or a fit task fetched more often than the job was done.
+  const wrong2 = lines.filter((c) =>
+    c[0].endsWith(" none") ? Number(c[2]) > 0 : Number(c[2]) > Number(c[1]),
+  ).length;
+  const s2 = readJson("bench/B26-held-out-2/results/score.json");
+  // Set 3: results/score.json.
+  const s3 = readJson("bench/B27-held-out-3/results/score.json");
+  const direct3 = s3.jobRate.default.direct.rate;
+  const f3 = s3.falseReuse.default;
+  const wrong3 = f3.noneSessionsThatFetched + f3.fetchesNotDoingTheJob;
+  const rates = [SET1.direct, direct2, direct3];
+  const passOk = s2.pass.default >= s2.pass.plain - 0.01 && s3.pass.default >= s3.pass.plain - 0.01;
+  const ok = rates.every((r) => r >= 0.85) && wrong2 + wrong3 === 0 && passOk;
   row({
     criterion: "5",
     claim: "Autonomous lift, on the shipped stack",
-    bar: "On tasks written after the stack is frozen, small model, no forced prompting: job rate at least 0.85; parity with reuse holds; where there is nothing to reuse, at most 1.05× a plain session's cost.",
-    state: job >= 0.85 && cost <= 1.05 ? "met" : "not met",
-    result: `One run on 12 held-out tasks (the set is spent): job rate ${job.toFixed(3)} (${JOB.done} of ${JOB.of} fit sessions), against 0.85; where there was nothing to reuse, ${cost.toFixed(3)}× a plain session's cost, against 1.05; pass ${passes("yakcc")}/${half} with yakcc, ${passes("plain")}/${half} plain.`,
-    date: "2026-12-22",
+    bar: "On tasks written after the stack is frozen, small model, no forced prompting: where a starter atom can be called as the task asks, the job rate is at least 0.85, no session reuses a wrong atom, and pass is equal to plain (restated 12-26). Glue-shaped reuse and the cost where nothing is reused are stated limits in the release notes.",
+    state: ok ? "met" : "not met",
+    result: `Three held-out sets on the pinned pack, direct tasks: ${rates.map((r) => r.toFixed(2)).join(", ")} (set 1 as the steward rescored it). Wrong reuse: ${wrong2 + wrong3} on sets 2 and 3. Pass with yakcc against plain: ${s2.pass.default.toFixed(3)} and ${s2.pass.plain.toFixed(3)} (set 2), ${s3.pass.default.toFixed(3)} and ${s3.pass.plain.toFixed(3)} (set 3).`,
+    date: "2026-12-26",
     source: {
-      label: "B25, #2347",
-      url: `${ISSUE(2347)}#issuecomment-${JOB.source}`,
+      label: "B26, B27, #1667",
+      url: `${ISSUE(1667)}#issuecomment-${SET1.source}`,
     },
   });
 }
