@@ -244,11 +244,11 @@ const row = (r) => rows.push(r);
 // 5. Autonomous lift, on the shipped stack: the bar as restated 12-26 (steward, #1667; #2345). Where
 // a starter atom can be called as the task asks (a "direct" fit task, not one whose module needs glue
 // around it), the job rate is at least 0.85 on each held-out set, no session reuses a wrong atom, and
-// pass is equal to plain. Sets 2 (B26) and 3 (B27) are read from their committed results. Set 1 (B25)
-// was rescored on the pinned pack by the steward; its committed rows were scored against the pack of
-// 12-22, which has since moved, so its rate is quoted from that ruling, with its link, not recomputed.
+// pass is equal to plain. Each set is read from its committed results: set 1 (B25) from
+// results/direct.json (direct.mjs over the one run's rows), set 2 (B26) from results/per-task.txt,
+// set 3 (B27) from results/score.json.
 {
-  const SET1 = { direct: 0.93, source: 8092828980 }; // steward, 13:00 UTC 12-26, #1667
+  const s1 = readJson("bench/B25-held-out-lift/results/direct.json");
   // Set 2: results/per-task.txt, the default arm. Its two glue-shaped fit tasks are named in its
   // README ("Those are the two fit tasks whose module needs glue"): lru-ops and scc-groups.
   const GLUE2 = new Set(["lru-ops", "scc-groups"]);
@@ -273,19 +273,20 @@ const row = (r) => rows.push(r);
   const direct3 = s3.jobRate.default.direct.rate;
   const f3 = s3.falseReuse.default;
   const wrong3 = f3.noneSessionsThatFetched + f3.fetchesNotDoingTheJob;
-  const rates = [SET1.direct, direct2, direct3];
+  const rates = [s1.direct.rate, direct2, direct3];
   const passOk = s2.pass.default >= s2.pass.plain - 0.01 && s3.pass.default >= s3.pass.plain - 0.01;
-  const ok = rates.every((r) => r >= 0.85) && wrong2 + wrong3 === 0 && passOk;
+  const wrong = s1.noneSessionsThatFetched + wrong2 + wrong3;
+  const ok = rates.every((r) => r >= 0.85) && wrong === 0 && passOk;
   row({
     criterion: "5",
     claim: "Autonomous lift, on the shipped stack",
     bar: "On tasks written after the stack is frozen, small model, no forced prompting: where a starter atom can be called as the task asks, the job rate is at least 0.85, no session reuses a wrong atom, and pass is equal to plain (restated 12-26). Glue-shaped reuse and the cost where nothing is reused are stated limits in the release notes.",
     state: ok ? "met" : "not met",
-    result: `Three held-out sets on the pinned pack, direct tasks: ${rates.map((r) => r.toFixed(2)).join(", ")} (set 1 as the steward rescored it). Wrong reuse: ${wrong2 + wrong3} on sets 2 and 3. Pass with yakcc against plain: ${s2.pass.default.toFixed(3)} and ${s2.pass.plain.toFixed(3)} (set 2), ${s3.pass.default.toFixed(3)} and ${s3.pass.plain.toFixed(3)} (set 3).`,
+    result: `Three held-out sets (12-22, 12-25, 12-25), direct tasks: ${rates.map((r) => r.toFixed(2)).join(", ")} (the bar: 0.85 on each). Wrong reuse: ${wrong}. Pass with yakcc against plain: ${(s1.pass.yakcc / s1.pass.of).toFixed(3)} and ${(s1.pass.plain / s1.pass.of).toFixed(3)} (set 1), ${s2.pass.default.toFixed(3)} and ${s2.pass.plain.toFixed(3)} (set 2), ${s3.pass.default.toFixed(3)} and ${s3.pass.plain.toFixed(3)} (set 3).`,
     date: "2026-12-26",
     source: {
-      label: "B26, B27, #1667",
-      url: `${ISSUE(1667)}#issuecomment-${SET1.source}`,
+      label: "B25, B26, B27",
+      url: BLOB("bench/B25-held-out-lift/results/direct.json"),
     },
   });
 }
