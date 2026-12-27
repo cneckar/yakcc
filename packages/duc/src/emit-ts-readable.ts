@@ -131,7 +131,85 @@ function readableCode(
   }
   liftBack(final, stored);
   statementsLiftBack(final, raw, stored);
-  return final;
+  return markersOmitted(final, raw);
+}
+
+/**
+ * A top-level `const X = <arrow or function>;` of a module, as the emitter writes a function-bound
+ * statement: its name, where the statement binds exactly that.
+ */
+function functionBound(st: ts.Statement): string | undefined {
+  if (!ts.isVariableStatement(st)) return undefined;
+  const list = st.declarationList;
+  if ((list.flags & ts.NodeFlags.Const) === 0 || list.declarations.length !== 1) return undefined;
+  const [d] = list.declarations;
+  if (d === undefined || !ts.isIdentifier(d.name) || d.initializer === undefined) return undefined;
+  const init = d.initializer;
+  return ts.isArrowFunction(init) || ts.isFunctionExpression(init) ? d.name.text : undefined;
+}
+
+/** `void 0;`, the statement the shave's marker lifts from. */
+const isMarker = (st: ts.Statement): boolean =>
+  ts.isExpressionStatement(st) &&
+  ts.isVoidExpression(st.expression) &&
+  ts.isNumericLiteral(st.expression.expression) &&
+  st.expression.expression.text === "0";
+
+/**
+ * The names whose function-bound statement `text` writes after the shave's marker: `void 0;`, then
+ * one line break, then `const X = <arrow or function>`. Each with the marker's start and the
+ * statement's.
+ */
+function markedStatements(text: string): Map<string, { marker: number; statement: number }> {
+  const sf = ts.createSourceFile("m.ts", text, ts.ScriptTarget.Latest, true);
+  const out = new Map<string, { marker: number; statement: number }>();
+  const list = sf.statements;
+  for (let i = 0; i + 1 < list.length; i++) {
+    const m = list[i] as ts.Statement;
+    const st = list[i + 1] as ts.Statement;
+    const name = functionBound(st);
+    if (name === undefined || !isMarker(m)) continue;
+    const [marker, statement] = [m.getStart(sf), st.getStart(sf)];
+    if (text.slice(marker, statement) === "void 0;\n") out.set(name, { marker, statement });
+  }
+  return out;
+}
+
+/**
+ * The shave's statement marker put back (the undo of markersOmitted): `void 0;` and a line break
+ * before each top-level function-bound `const` whose name `names` holds.
+ */
+export function markersRestored(text: string, names: ReadonlySet<string>): string {
+  const sf = ts.createSourceFile("r.ts", text, ts.ScriptTarget.Latest, true);
+  let out = text;
+  for (const st of [...sf.statements].reverse()) {
+    const name = functionBound(st);
+    if (name === undefined || !names.has(name)) continue;
+    const at = st.getStart(sf);
+    out = `${out.slice(0, at)}void 0;\n${out.slice(at)}`;
+  }
+  return out;
+}
+
+/**
+ * The text without the shave's statement marker (the steward, #1667 12-27 08:45): the shave stores
+ * a module's function-bound `const X = <arrow or function>` with a `void 0;` statement, so that it
+ * lifts as a statement and not as a function atom (#2128). In the module's emitted text that marker
+ * statement precedes the binding: `void 0;` on the line before `const X = …`, where the emitter's
+ * text `raw` has it. The marker stays in the graph and
+ * leaves the text: each `void 0;` written directly before a binding `raw` marks is omitted, and
+ * the lift-back's undo (markersRestored) puts it back before each binding `raw` marks. Kept only
+ * where that undo gives back `text` byte for byte, the text liftBack and statementsLiftBack
+ * checked; otherwise `text` as it is.
+ */
+export function markersOmitted(text: string, raw: string): string {
+  const names = new Set(markedStatements(raw).keys());
+  if (names.size === 0) return text;
+  const here = markedStatements(text);
+  let out = text;
+  for (const [name, at] of [...here].sort((a, b) => b[1].marker - a[1].marker))
+    if (names.has(name)) out = out.slice(0, at.marker) + out.slice(at.statement);
+  return markersRestored(out, names) === text ? out : text;
 }
 
 /**

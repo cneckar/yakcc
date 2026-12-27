@@ -4,7 +4,12 @@
 // back to the stored graph.
 import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
-import { exportedInPlace, readableText } from "./emit-ts-readable.js";
+import {
+  exportedInPlace,
+  markersOmitted,
+  markersRestored,
+  readableText,
+} from "./emit-ts-readable.js";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 
@@ -108,5 +113,54 @@ describe("exportedInPlace (#2348, the steward 12-26 13:20)", () => {
         "",
       ].join("\n"),
     );
+  });
+});
+
+describe("markersOmitted: the shave's statement marker leaves the text (the steward, #1667 12-27 08:45)", () => {
+  // As the emitter writes magic-bytes.js' toHex.js: each function-bound const after its marker.
+  const raw = [
+    "void 0;",
+    "const hex = (num: any) => {",
+    "  return new Number(num).toString(16).toLowerCase();",
+    "};",
+    "void 0;",
+    "const toHex = (num: number): string => {",
+    "  return `0x${hex(num)}`;",
+    "};",
+    "export { toHex };",
+    "",
+  ].join("\n");
+
+  it("omits each marker before a binding the emitter's text marks, and the undo puts every one back", () => {
+    const out = markersOmitted(raw, raw);
+    expect(out).not.toMatch(/void 0;/);
+    expect(out).toContain("const hex = (num: any) => {");
+    expect(markersRestored(out, new Set(["hex", "toHex"]))).toBe(raw);
+  });
+
+  it("keeps a marker the emitter's text does not have before that binding", () => {
+    const unmarked = raw.replace("void 0;\nconst toHex", "const toHex");
+    const out = markersOmitted(raw, unmarked);
+    expect(out).toContain("void 0;\nconst toHex");
+    expect(out).not.toContain("void 0;\nconst hex");
+  });
+
+  it("keeps the text whole where the undo would not give it back", () => {
+    // `hex` bound again later without a marker: the undo would put one before it too.
+    const twice = `${raw}const hex = () => "";\n`;
+    expect(markersOmitted(twice, raw)).toBe(twice);
+    // `hex3` is marked in the text but not in the emitter's: its marker stays.
+    const extra = raw.replace(
+      "export { toHex };",
+      "void 0;\nconst hex3 = () => 1;\nexport { toHex };",
+    );
+    const out = markersOmitted(extra, raw);
+    expect(out).toContain("void 0;\nconst hex3");
+    expect(out).not.toContain("void 0;\nconst hex =");
+  });
+
+  it("leaves `void 0;` that is not followed by a function-bound const", () => {
+    const other = "void 0;\nconst n = 1;\nvoid 0;\nconst f = () => n;\n";
+    expect(markersOmitted(other, other)).toBe("void 0;\nconst n = 1;\nconst f = () => n;\n");
   });
 });

@@ -22,10 +22,15 @@ import { fileURLToPath } from "node:url";
  * point of evaluation. Names the emitter chose for the remaining values are left as they are.
  */
 import {
+  type BinaryExpression,
+  type Block,
+  type ExpressionStatement,
+  type IfStatement,
   Node,
   type ParameterDeclaration,
   Project,
   type SourceFile,
+  type Statement,
   type VariableDeclaration,
   type VariableStatement,
   ts,
@@ -694,7 +699,11 @@ function inlineStages(
     p(loopJumps)(p(elseIfChains)(p(forLoops)(r()(p(carriedWrites)(r()(p(writesThrough)(code))))))),
   );
   const joins = (text: string): string =>
-    options.joins === false ? text : p(elseAfterExit)(p(resultReturns)(p(updatesOnName)(text)));
+    options.joins === false
+      ? text
+      : p(elseAfterExit)(
+          p(resultReturns)(p(returnStates)(p(resultReturns)(p(updatesOnName)(text)))),
+        );
   return r(true)(
     joins(
       r(true)(
@@ -826,6 +835,389 @@ function resultReturns(project: Project, code: string): string {
     text = edited(text, 0, kept);
   }
   return text;
+}
+
+/** A name the emitter gives a value it makes (`$v4`, `$n23_v30$`): the source named none of these. */
+const machineNamed = (name: string): boolean => name.startsWith("$");
+
+/** The literals a return state holds where nothing has returned. */
+const STATE_LITERALS: ReadonlySet<string> = new Set(["undefined", "false", "true", "null"]);
+
+/** `e` without its parentheses. */
+function bare(e: Node): Node {
+  let x = e;
+  while (Node.isParenthesizedExpression(x)) x = x.getExpression();
+  return x;
+}
+
+/**
+ * The early returns a function's return state stands for, written back (the steward's read of
+ * 12-27 07:45, third item). The lifter writes a `return X;` that is not the function's last
+ * statement as a return state: a value `V = done ? V : X` and a flag that is `true` after it, the
+ * flag joined after a branch as `c ? true : done`, and the statements after it under
+ * `if (!done)` (`recordPartialReturn`, `guardTail`). parse-ms's `switch` with returns came back as
+ * `$v4$` and `$v26$` and `if (!$v26$) throw`, fnv1a's `if (utf8Buffer) return …;` as `$v34$` and
+ * `$v37$`, email-validator's runs of checks as one flag threaded through three. So, in a function:
+ * - an `if (c) { …; T = E; }` whose last statement sets a `$` join `T` that only that statement
+ *   sets, to `E` (or to `F ? A : E` for a `$` flag `F`), with a later `c ? true : G` in the
+ *   statements after the `if`, is `if (c) { …; return E; }`: after it `c` was false, so each
+ *   `c ? true : G` is `G` and each read of `T` is `T`'s value before (its initializer);
+ * - then a `$` binding that only ever holds one literal (`false`, `undefined`) is that literal,
+ *   a conditional or an `if` on a literal is its arm, and a binding nothing reads goes.
+ * Whole functions, innermost first; each kept only where it lifts to the graph the function did,
+ * with the negations undone (the `if (!done)` guards go, which DEC-EMIT-NEGATED-BRANCH-001's
+ * undo reads as the branches they are).
+ */
+function returnStates(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    const candidates = file
+      .getDescendants()
+      .filter(
+        (n) =>
+          Node.isFunctionDeclaration(n) ||
+          Node.isFunctionExpression(n) ||
+          Node.isArrowFunction(n) ||
+          Node.isMethodDeclaration(n),
+      )
+      .filter((fn) => returnPoints(fn).length > 0);
+    // Innermost first: a function holding another candidate waits for a later round.
+    const chosen = candidates.filter(
+      (fn) =>
+        !candidates.some(
+          (o) => o !== fn && o.getStart() >= fn.getStart() && o.getEnd() <= fn.getEnd(),
+        ),
+    );
+    for (const fn of chosen) {
+      const body = (fn as unknown as { getBody(): Node | undefined }).getBody();
+      if (body === undefined || !Node.isBlock(body)) continue;
+      const written = writtenBack(project, body.getText());
+      if (written === undefined || written === body.getText()) continue;
+      byFn.set(fn, [
+        {
+          key: `states:${fn.getStart()}`,
+          edits: [{ pos: body.getStart(), end: body.getEnd(), text: written }],
+        },
+      ]);
+    }
+    const kept = keptByLift(text, file, byFn, new Set(), NEGATIONS_UNDONE, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/** The graph with its negated branches undone, counting none: the rewrite keeps the graph. */
+const NEGATIONS_UNDONE: Undo = Object.defineProperty(
+  (g: DucGraph) => ({ graph: undoNegatedBranches(g).graph, undone: 0 }),
+  "name",
+  { value: "negationsUndone" },
+);
+
+/** The `if (c) { …; T = E; }` statements of `scope` that stand for a return (see returnStates). */
+function returnPoints(scope: Node): Node[] {
+  const out: Node[] = [];
+  const own = (n: Node) =>
+    enclosingFunction(n) === (Node.isBlock(scope) ? enclosingFunction(scope) : scope);
+  for (const st of scope.getDescendantsOfKind(ts.SyntaxKind.IfStatement)) {
+    if (!own(st) || st.getElseStatement() !== undefined) continue;
+    const c = st.getExpression();
+    if (!Node.isIdentifier(c)) continue;
+    const then = st.getThenStatement();
+    if (!Node.isBlock(then)) continue;
+    const last = then.getStatements().at(-1);
+    if (last === undefined || !Node.isExpressionStatement(last)) continue;
+    const x = last.getExpression();
+    if (!Node.isBinaryExpression(x) || x.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken)
+      continue;
+    const t = x.getLeft();
+    if (!Node.isIdentifier(t) || !machineNamed(t.getText()) || !t.getText().endsWith("$")) continue;
+    // A later `c ? true : G` in the statements after the `if`.
+    const after = laterStatements(st);
+    const flagged = after.some((a) =>
+      a
+        .getDescendantsOfKind(ts.SyntaxKind.ConditionalExpression)
+        .some((q) => isFlagOf(q, c.getText())),
+    );
+    if (flagged) out.push(st);
+  }
+  return out;
+}
+
+/** `q` is `c ? true : G`. */
+function isFlagOf(q: Node, c: string): boolean {
+  if (!Node.isConditionalExpression(q)) return false;
+  return (
+    bare(q.getCondition()).getText() === c &&
+    bare(q.getWhenTrue()).getKind() === ts.SyntaxKind.TrueKeyword
+  );
+}
+
+/** The statements control reaches after `st` within its function: its later siblings, then its block's. */
+function laterStatements(st: Node): Node[] {
+  const out: Node[] = [];
+  let at: Node | undefined = st;
+  while (at !== undefined) {
+    const parent: Node | undefined = at.getParent();
+    if (parent === undefined) break;
+    if (Node.isBlock(parent) || Node.isSourceFile(parent)) {
+      const list = parent.getStatements();
+      out.push(...list.slice(list.indexOf(at as Statement) + 1));
+      if (Node.isSourceFile(parent)) break;
+      const fnLike = parent.getParent();
+      if (
+        fnLike === undefined ||
+        Node.isFunctionDeclaration(fnLike) ||
+        Node.isFunctionExpression(fnLike) ||
+        Node.isArrowFunction(fnLike) ||
+        Node.isMethodDeclaration(fnLike)
+      )
+        break;
+    }
+    at = parent;
+  }
+  return out;
+}
+
+/**
+ * A function body with its return points written as returns and its return state folded away
+ * (returnStates), or undefined where some step cannot be taken.
+ */
+function writtenBack(project: Project, body: string): string | undefined {
+  let text = body;
+  const parse = (t: string) =>
+    project.createSourceFile("states.ts", `function __s()${t}`, { overwrite: true });
+  const unwrap = (t: string) => t.slice("function __s()".length);
+  for (let step = 0; step < 4 * MAX_ROUNDS; step++) {
+    const sf = parse(text);
+    const edits = oneStep(sf);
+    if (edits === undefined) break;
+    text = unwrap(edited(sf.getFullText(), 0, edits));
+  }
+  return text;
+}
+
+/** The edits of one step of writtenBack, or undefined where none is left. */
+function oneStep(sf: SourceFile): TextEdit[] | undefined {
+  const text = sf.getFullText();
+  const fn = sf.getStatements()[0] as Node;
+  // 1. A return point.
+  const [point] = returnPoints(fn);
+  if (point !== undefined && Node.isIfStatement(point)) {
+    const c = point.getExpression().getText();
+    const then = point.getThenStatement() as Block;
+    const last = then.getStatements().at(-1) as ExpressionStatement;
+    const set = last.getExpression() as BinaryExpression;
+    const t = set.getLeft().getText();
+    let e = bare(set.getRight());
+    if (
+      Node.isConditionalExpression(e) &&
+      Node.isIdentifier(bare(e.getCondition())) &&
+      machineNamed(bare(e.getCondition()).getText())
+    )
+      e = bare(e.getWhenFalse());
+    const decl = fn
+      .getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration)
+      .find((d) => d.getName() === t);
+    if (decl === undefined) return undefined;
+    const before = decl.getInitializer()?.getText() ?? "undefined";
+    const edits: TextEdit[] = [
+      { pos: last.getStart(), end: last.getEnd(), text: `return ${e.getText()};` },
+    ];
+    for (const a of laterStatements(point)) {
+      for (const q of a.getDescendantsOfKind(ts.SyntaxKind.ConditionalExpression))
+        if (
+          isFlagOf(q, c) &&
+          !q.getAncestors().some((p) => Node.isConditionalExpression(p) && isFlagOf(p, c))
+        )
+          edits.push({
+            pos: q.getStart(),
+            end: q.getEnd(),
+            text: bare(q.getWhenFalse()).getText(),
+          });
+      for (const id of a.getDescendantsOfKind(ts.SyntaxKind.Identifier))
+        if (id.getText() === t && !isWrite(id) && !insideAny(id, edits))
+          edits.push({ pos: id.getStart(), end: id.getEnd(), text: before });
+    }
+    // Another write of `T` than this one: not a join only the return sets.
+    if (
+      fn
+        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+        .some((id) => id.getText() === t && isWrite(id) && id !== set.getLeft())
+    )
+      return undefined;
+    return dropOverlaps(edits);
+  }
+  // 2. A `$` binding that only ever holds one literal is that literal.
+  for (const d of fn.getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration)) {
+    const name = d.getName();
+    if (!machineNamed(name) || !Node.isIdentifier(d.getNameNode())) continue;
+    const init = d.getInitializer();
+    const refs = fn
+      .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+      .filter((id) => id.getText() === name && id !== d.getNameNode());
+    const writes = refs.filter(isWrite);
+    const values = new Set<string>([
+      ...(init === undefined ? [] : [bare(init).getText()]),
+      ...writes.map((w) => {
+        const p = w.getParent();
+        return Node.isBinaryExpression(p) &&
+          p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken
+          ? bare(p.getRight()).getText()
+          : "?";
+      }),
+    ]);
+    if (values.size !== 1) continue;
+    const [value] = values;
+    if (value === undefined || !STATE_LITERALS.has(value)) continue;
+    const st = d.getParent()?.getParent();
+    if (st === undefined || !Node.isVariableStatement(st) || st.getDeclarations().length !== 1)
+      continue;
+    const edits: TextEdit[] = [removal(text, st)];
+    for (const w of writes) {
+      const ws = w.getParent()?.getParent();
+      if (ws === undefined || !Node.isExpressionStatement(ws)) return undefined;
+      edits.push(removal(text, ws));
+    }
+    for (const r of refs)
+      if (!isWrite(r)) edits.push({ pos: r.getStart(), end: r.getEnd(), text: value });
+    return dropOverlaps(edits);
+  }
+  // 3. `T = X; return T;` for a `$` let read nowhere else, whose initializer is a literal: `return X;`.
+  for (const ret of fn.getDescendantsOfKind(ts.SyntaxKind.ReturnStatement)) {
+    const r = ret.getExpression();
+    if (r === undefined || !Node.isIdentifier(r) || !machineNamed(r.getText())) continue;
+    const parent = ret.getParent();
+    if (!Node.isBlock(parent)) continue;
+    const list = parent.getStatements();
+    const prev = list[list.indexOf(ret) - 1];
+    if (prev === undefined || !Node.isExpressionStatement(prev)) continue;
+    const x = prev.getExpression();
+    if (!Node.isBinaryExpression(x) || x.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken)
+      continue;
+    if (x.getLeft().getText() !== r.getText()) continue;
+    const decl = fn
+      .getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration)
+      .find((d) => d.getName() === r.getText());
+    const st = decl?.getParent()?.getParent();
+    if (
+      decl === undefined ||
+      st === undefined ||
+      !Node.isVariableStatement(st) ||
+      st.getDeclarations().length !== 1
+    )
+      continue;
+    if (!STATE_LITERALS.has(decl.getInitializer()?.getText() ?? "undefined")) continue;
+    const refs = fn
+      .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+      .filter((id) => id.getText() === r.getText());
+    if (refs.length !== 3) continue;
+    return [
+      removal(text, st),
+      removal(text, prev),
+      { pos: ret.getStart(), end: ret.getEnd(), text: `return ${x.getRight().getText()};` },
+    ];
+  }
+  // 4. A statement after one that returns or throws on every path, which nothing reaches.
+  for (const b of [fn, ...fn.getDescendantsOfKind(ts.SyntaxKind.Block)]) {
+    const list = Node.isBlock(b)
+      ? b.getStatements()
+      : ((
+          (b as import("ts-morph").FunctionDeclaration).getBody() as Block | undefined
+        )?.getStatements() ?? []);
+    const i = list.findIndex((st) => leaves(st));
+    const dead = i >= 0 ? list.slice(i + 1) : [];
+    if (dead.length > 0 && !dead.some((st) => Node.isFunctionDeclaration(st)))
+      return dead.map((st) => removal(text, st));
+  }
+  // 5. A conditional, a negation or an `if` on a literal.
+  for (const n of fn.getDescendants()) {
+    if (Node.isConditionalExpression(n)) {
+      const k = bare(n.getCondition()).getText();
+      if (k === "false" || k === "undefined" || k === "null")
+        return [{ pos: n.getStart(), end: n.getEnd(), text: paren(bare(n.getWhenFalse())) }];
+      if (k === "true")
+        return [{ pos: n.getStart(), end: n.getEnd(), text: paren(bare(n.getWhenTrue())) }];
+    }
+    if (
+      Node.isPrefixUnaryExpression(n) &&
+      n.getOperatorToken() === ts.SyntaxKind.ExclamationToken
+    ) {
+      const k = bare(n.getOperand()).getText();
+      if (k === "false" || k === "undefined" || k === "null")
+        return [{ pos: n.getStart(), end: n.getEnd(), text: "true" }];
+      if (k === "true") return [{ pos: n.getStart(), end: n.getEnd(), text: "false" }];
+    }
+    if (Node.isParenthesizedExpression(n) && STATE_LITERALS.has(bare(n).getText()))
+      return [{ pos: n.getStart(), end: n.getEnd(), text: bare(n).getText() }];
+    if (Node.isIfStatement(n)) {
+      const k = bare(n.getExpression()).getText();
+      const arm =
+        k === "true"
+          ? n.getThenStatement()
+          : k === "false" || k === "undefined" || k === "null"
+            ? n.getElseStatement()
+            : null;
+      if (arm === null) continue;
+      if (arm === undefined) return [removal(text, n)];
+      return [{ pos: n.getStart(), end: n.getEnd(), text: unwrapped(text, n, arm) }];
+    }
+  }
+  return undefined;
+}
+
+/** An expression written where a conditional stood: parenthesized unless it is one token. */
+function paren(e: Node): string {
+  return Node.isIdentifier(e) ||
+    Node.isLiteralExpression(e) ||
+    STATE_LITERALS.has(e.getText()) ||
+    Node.isCallExpression(e) ||
+    Node.isPropertyAccessExpression(e) ||
+    Node.isObjectLiteralExpression(e)
+    ? e.getText()
+    : `(${e.getText()})`;
+}
+
+/** The statements of `arm` written in place of `st`, a level out. */
+function unwrapped(text: string, st: Node, arm: Node): string {
+  if (!Node.isBlock(arm)) return arm.getText();
+  const inner = arm.getStatements();
+  const first = inner[0];
+  const last = inner.at(-1);
+  if (first === undefined || last === undefined) return "";
+  const pad =
+    /[ \t]*$/.exec(text.slice(text.lastIndexOf("\n", st.getStart() - 1) + 1, st.getStart()))?.[0] ??
+    "";
+  return text
+    .slice(first.getStart(), last.getEnd())
+    .split("\n")
+    .map((line, i) => (i > 0 && line.startsWith(`${pad}  `) ? line.slice(2) : line))
+    .join("\n");
+}
+
+/** `id` is written: the left of an assignment, or counted up or down. */
+function isWrite(id: Node): boolean {
+  const p = id.getParent();
+  if (Node.isBinaryExpression(p) && p.getLeft() === id) {
+    const k = p.getOperatorToken().getKind();
+    return k >= ts.SyntaxKind.FirstAssignment && k <= ts.SyntaxKind.LastAssignment;
+  }
+  return (
+    (Node.isPrefixUnaryExpression(p) || Node.isPostfixUnaryExpression(p)) &&
+    [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(p.getOperatorToken())
+  );
+}
+
+const insideAny = (n: Node, edits: readonly TextEdit[]) =>
+  edits.some((e) => n.getStart() >= e.pos && n.getEnd() <= e.end);
+
+/** The edits without one that lies inside an earlier one. */
+function dropOverlaps(edits: TextEdit[]): TextEdit[] {
+  const out: TextEdit[] = [];
+  for (const e of edits) if (!out.some((o) => e.pos < o.end && o.pos < e.end)) out.push(e);
+  return out;
 }
 
 /** Whether control never goes on past a statement: it returns or throws on every path. */

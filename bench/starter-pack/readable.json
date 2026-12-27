@@ -35,13 +35,13 @@
   "dollarParams": 10,
   "params": 2222,
   "filesOverDollarLocalShare": 129,
-  "dollarLocals": 5669,
-  "locals": 9874,
+  "dollarLocals": 5355,
+  "locals": 9540,
   "emptyBlocks": 29,
   "zeroAsAny": 26,
   "parenLiterals": 0,
   "regexpCalls": 0,
-  "elseIf": 0,
+  "elseIf": 1,
   "invisibleChars": 0,
   "unreadBindings": 71,
   "globalNames": 2,
@@ -54,9 +54,9 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 28514,
+  "lines": 27853,
   "sourceLines": 33136,
-  "sizeMedian": 1.25,
+  "sizeMedian": 1.24,
   "worst": [
    {
     "root": "@aegenet/belt-crc32/dist/index.cjs#l",
@@ -95,18 +95,6 @@
     "ratio": 4.4
    },
    {
-    "root": "magic-bytes.js/dist/model/toHex.js#toHex",
-    "lines": 8,
-    "sourceLines": 2,
-    "ratio": 4
-   },
-   {
-    "root": "semver-parser/modules/common.js#isString",
-    "lines": 4,
-    "sourceLines": 1,
-    "ratio": 4
-   },
-   {
     "root": "magic-bytes.js/dist/model/tree.js#createComplexNode",
     "lines": 169,
     "sourceLines": 53,
@@ -117,6 +105,18 @@
     "lines": 169,
     "sourceLines": 53,
     "ratio": 3.19
+   },
+   {
+    "root": "@lukeed/ms/dist/index.js#parse",
+    "lines": 57,
+    "sourceLines": 18,
+    "ratio": 3.17
+   },
+   {
+    "root": "pure-xxhash/src/input.ts#encodeToScratch",
+    "lines": 118,
+    "sourceLines": 39,
+    "ratio": 3.03
    }
   ],
   "bars": {
@@ -282,7 +282,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 33,
+   "lines": 32,
    "sourceLines": 16
   },
   {
@@ -360,7 +360,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 16,
+   "lines": 15,
    "sourceLines": 7
   },
   {
@@ -386,7 +386,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 74,
+   "lines": 73,
    "sourceLines": 75
   },
   {
@@ -412,7 +412,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 100,
+   "lines": 99,
    "sourceLines": 79
   },
   {
@@ -438,7 +438,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 99,
+   "lines": 98,
    "sourceLines": 80
   },
   {
@@ -1166,7 +1166,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 22,
+   "lines": 20,
    "sourceLines": 14
   },
   {
@@ -1400,7 +1400,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 279,
+   "lines": 276,
    "sourceLines": 147
   },
   {
@@ -1452,7 +1452,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 73,
+   "lines": 72,
    "sourceLines": 73
   },
   {
@@ -1582,7 +1582,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 8,
+   "lines": 6,
    "sourceLines": 2
   },
   {
@@ -1608,7 +1608,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 5,
+   "lines": 4,
    "sourceLines": 3
   },
   {
@@ -1712,7 +1712,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 60,
+   "lines": 59,
    "sourceLines": 30
   },
   {
@@ -1738,7 +1738,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 69,
+   "lines": 68,
    "sourceLines": 37
   },
   {
@@ -1850,8 +1850,8 @@
    "surface": "other names",
    "params": 7,
    "dollarParams": 1,
-   "locals": 26,
-   "dollarLocals": 11,
+   "locals": 22,
+   "dollarLocals": 7,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1868,7 +1868,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 64,
+   "lines": 53,
    "sourceLines": 55
   },
   {
@@ -1972,7 +1972,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 113,
+   "lines": 111,
    "sourceLines": 59
   },
   {
@@ -2336,7 +2336,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 218,
+   "lines": 216,
    "sourceLines": 81
   },
   {
@@ -2362,7 +2362,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 223,
+   "lines": 222,
    "sourceLines": 97
   },
   {
@@ -2414,7 +2414,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 175,
+   "lines": 174,
    "sourceLines": 101
   },
   {
@@ -2440,7 +2440,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 275,
+   "lines": 274,
    "sourceLines": 177
   },
   {
@@ -2466,7 +2466,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 20,
+   "lines": 19,
    "sourceLines": 20
   },
   {
@@ -2492,7 +2492,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 9,
+   "lines": 8,
    "sourceLines": 11
   },
   {
@@ -2518,7 +2518,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 5,
+   "lines": 4,
    "sourceLines": 4
   },
   {
@@ -2630,8 +2630,8 @@
    "surface": "declared",
    "params": 88,
    "dollarParams": 0,
-   "locals": 329,
-   "dollarLocals": 181,
+   "locals": 295,
+   "dollarLocals": 149,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2648,7 +2648,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1177,
+   "lines": 1117,
    "sourceLines": 2442
   },
   {
@@ -2656,8 +2656,8 @@
    "surface": "declared",
    "params": 87,
    "dollarParams": 0,
-   "locals": 329,
-   "dollarLocals": 181,
+   "locals": 295,
+   "dollarLocals": 149,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2674,7 +2674,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1177,
+   "lines": 1117,
    "sourceLines": 2442
   },
   {
@@ -2682,8 +2682,8 @@
    "surface": "any or unknown",
    "params": 87,
    "dollarParams": 0,
-   "locals": 329,
-   "dollarLocals": 181,
+   "locals": 295,
+   "dollarLocals": 149,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2700,7 +2700,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1177,
+   "lines": 1117,
    "sourceLines": 2442
   },
   {
@@ -2708,8 +2708,8 @@
    "surface": "any or unknown",
    "params": 87,
    "dollarParams": 0,
-   "locals": 329,
-   "dollarLocals": 181,
+   "locals": 295,
+   "dollarLocals": 149,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2726,7 +2726,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1177,
+   "lines": 1117,
    "sourceLines": 2442
   },
   {
@@ -2734,8 +2734,8 @@
    "surface": "any or unknown",
    "params": 90,
    "dollarParams": 0,
-   "locals": 329,
-   "dollarLocals": 181,
+   "locals": 295,
+   "dollarLocals": 149,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2752,7 +2752,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1177,
+   "lines": 1117,
    "sourceLines": 2442
   },
   {
@@ -2760,8 +2760,8 @@
    "surface": "any or unknown",
    "params": 87,
    "dollarParams": 0,
-   "locals": 329,
-   "dollarLocals": 181,
+   "locals": 295,
+   "dollarLocals": 149,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2778,7 +2778,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1177,
+   "lines": 1117,
    "sourceLines": 2442
   },
   {
@@ -2786,8 +2786,8 @@
    "surface": "any or unknown",
    "params": 87,
    "dollarParams": 0,
-   "locals": 329,
-   "dollarLocals": 181,
+   "locals": 295,
+   "dollarLocals": 149,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2804,7 +2804,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1177,
+   "lines": 1117,
    "sourceLines": 2442
   },
   {
@@ -2812,8 +2812,8 @@
    "surface": "declared",
    "params": 87,
    "dollarParams": 0,
-   "locals": 329,
-   "dollarLocals": 181,
+   "locals": 295,
+   "dollarLocals": 149,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2830,7 +2830,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1177,
+   "lines": 1117,
    "sourceLines": 2442
   },
   {
@@ -2838,8 +2838,8 @@
    "surface": "any or unknown",
    "params": 90,
    "dollarParams": 0,
-   "locals": 329,
-   "dollarLocals": 181,
+   "locals": 295,
+   "dollarLocals": 149,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2856,7 +2856,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1177,
+   "lines": 1117,
    "sourceLines": 2442
   },
   {
@@ -3220,7 +3220,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 87,
+   "lines": 84,
    "sourceLines": 38
   },
   {
@@ -3246,7 +3246,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 87,
+   "lines": 84,
    "sourceLines": 38
   },
   {
@@ -3272,7 +3272,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 87,
+   "lines": 84,
    "sourceLines": 38
   },
   {
@@ -3480,7 +3480,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 16,
+   "lines": 15,
    "sourceLines": 12
   },
   {
@@ -3506,7 +3506,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 12,
+   "lines": 10,
    "sourceLines": 10
   },
   {
@@ -3532,7 +3532,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 23,
+   "lines": 22,
    "sourceLines": 14
   },
   {
@@ -3558,7 +3558,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 21,
+   "lines": 19,
    "sourceLines": 14
   },
   {
@@ -3566,13 +3566,13 @@
    "surface": "any or unknown",
    "params": 3,
    "dollarParams": 0,
-   "locals": 19,
-   "dollarLocals": 12,
+   "locals": 13,
+   "dollarLocals": 7,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
    "regexpCalls": 0,
-   "elseIf": 0,
+   "elseIf": 1,
    "invisibleChars": 0,
    "unreadBindings": 0,
    "globalNames": 0,
@@ -3584,7 +3584,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 45,
+   "lines": 32,
    "sourceLines": 47
   },
   {
@@ -3922,7 +3922,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 119,
+   "lines": 118,
    "sourceLines": 39
   },
   {
@@ -4078,7 +4078,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 635,
+   "lines": 634,
    "sourceLines": 361
   },
   {
@@ -4104,7 +4104,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 635,
+   "lines": 634,
    "sourceLines": 361
   },
   {
@@ -4208,7 +4208,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 288,
+   "lines": 287,
    "sourceLines": 154
   },
   {
@@ -4788,8 +4788,8 @@
    "surface": "any or unknown",
    "params": 57,
    "dollarParams": 0,
-   "locals": 607,
-   "dollarLocals": 510,
+   "locals": 589,
+   "dollarLocals": 493,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -4806,7 +4806,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1584,
+   "lines": 1552,
    "sourceLines": 593
   },
   {
@@ -4936,7 +4936,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 1135,
+   "lines": 1126,
    "sourceLines": 400
   },
   {
@@ -4988,7 +4988,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 40,
+   "lines": 36,
    "sourceLines": 41
   },
   {
@@ -5196,7 +5196,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 28,
+   "lines": 26,
    "sourceLines": 22
   },
   {
@@ -5222,7 +5222,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 40,
+   "lines": 37,
    "sourceLines": 34
   },
   {
@@ -5248,7 +5248,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 6,
+   "lines": 5,
    "sourceLines": 4
   },
   {
@@ -5274,7 +5274,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 4,
+   "lines": 3,
    "sourceLines": 1
   },
   {
