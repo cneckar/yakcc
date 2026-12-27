@@ -172,3 +172,14 @@ The 22 left: ip-address's 11 `let`s (`__importStar`, DEC-EMIT-IMPORT-STAR-001, t
 helper, uuid's 4 `REGEX` (an `export default` rule waits for the emitter to read a one-function
 module's imports without entering it), pure-xxhash's 4 `new TextEncoder()` (a host constructor), and
 one each of iso8601-duration's `toSeconds` and @allex/crc32's table IIFE.
+
+## Addition, 12-27 (second): `concat`, `Object.freeze`
+
+For iso8601-duration's `lib/index.js` (DEC-SHAVE-EXPORTS-OBJECT-001 names why it matters): `concat`
+joins the string methods, of string and number arguments only, as every one there; and
+`Object.freeze(o)` of a plain object or array made here gives that object, which nothing else holds
+yet, read-only. Refused, each in `static-data-from.test.ts`: `concat` of an object (its `toString`
+runs) and `Object.freeze` of an object made elsewhere (a host's: it changes what others hold). The
+held-out census of #2128 had removed `concat` for firing in fewer than 2 of its 20 packages, not for
+soundness; `load-purity.test.ts` now reads its `new RegExp("^".concat(seg, "+$"))` as no effect, and
+as one with `static-data` or `new-regexp` off. Measured with DEC-SHAVE-EXPORTS-OBJECT-001.

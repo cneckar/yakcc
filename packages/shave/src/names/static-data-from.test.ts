@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // `static-data` extended (DEC-SHAVE-STATIC-DATA-001, its 12-27 addition; the steward, #1667 12-26 13:40:
 // the unread bindings, largest first, each rule with its refused counterexamples): `Array.from` of a
-// length or an array made here, mapped by a static callback; `charAt`; bit operators on numbers.
+// length or an array made here, mapped by a static callback; `charAt`; bit operators on numbers;
+// `concat` of strings and numbers; `Object.freeze` of an object made here.
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,9 @@ const FILES: Record<string, string> = {
     "export const copied = Array.from([1, 2, 3]);",
     "export const MASK = (1 << 16) - 1;",
     "export const BITS = (0xf0 | 0x0f) ^ (0xff >>> 4);",
+    // iso8601-duration's lib/index.js: `concat` of strings and numbers, `Object.freeze` of a literal.
+    'export const JOINED = "P(?:".concat(hexDigits, "-", 1, ")");',
+    "export const FROZEN = Object.freeze({ years: 0, months: 0 });",
     "",
   ].join("\n"),
   "refused.js": [
@@ -31,6 +35,10 @@ const FILES: Record<string, string> = {
     // A bit operator on an object runs its valueOf.
     "const o = { valueOf() { globalThis.seen = true; return 1; } };",
     "export const VALUE_OF = o | 0;",
+    // `concat` converts an object by its toString; `Object.freeze` of an object made elsewhere
+    // changes what others hold.
+    'export const CONCAT_OBJECT = "".concat(o);',
+    "export const FREEZE_OTHER = Object.freeze(globalThis.process);",
     "",
   ].join("\n"),
   // The file rebinds Array somewhere: no call through it is the language's.
@@ -69,13 +77,13 @@ function effectOf(file: string, name: string, off = ""): string | undefined {
 }
 
 describe("static-data: Array.from, charAt and bit operators (DEC-SHAVE-STATIC-DATA-001)", () => {
-  it("takes a table of a length mapped by a static callback, an array mapped or copied, and bit operators on numbers", () => {
-    for (const n of ["hexPairs", "doubled", "copied", "MASK", "BITS"])
+  it("takes a table of a length mapped by a static callback, an array mapped or copied, bit operators on numbers, concat of strings and Object.freeze of a literal", () => {
+    for (const n of ["hexPairs", "doubled", "copied", "MASK", "BITS", "JOINED", "FROZEN"])
       expect(effectOf("made.js", n), n).toBe("none");
   });
 
-  it("refuses a length past the bound, a callback that calls the program, a getter and a bit operator on an object", () => {
-    for (const n of ["HUGE", "CALLS", "GETTER", "VALUE_OF"])
+  it("refuses a length past the bound, a callback that calls the program, a getter, a bit operator or concat on an object, and freezing an object made elsewhere", () => {
+    for (const n of ["HUGE", "CALLS", "GETTER", "VALUE_OF", "CONCAT_OBJECT", "FREEZE_OTHER"])
       expect(effectOf("refused.js", n), n).toBe("some");
   });
 

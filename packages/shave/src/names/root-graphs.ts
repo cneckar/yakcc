@@ -1019,7 +1019,9 @@ function effectOf(
     // The module's own exports read into its exports (`module.exports = exports.default`): no code
     // runs while neither can have an accessor yet. The slicer keeps what set them when it keeps this.
     const exportsRead = readOfExports(e, clean) || objectOfExportsReads(e, clean, moduleNames);
-    if (!exportsRead && !pureExpression(e, moduleNames)) return undefined;
+    // `exports.pattern = new RegExp(iso8601)` (DEC-SHAVE-NEW-REGEXP-001): as in a declaration.
+    if (!exportsRead && !pureExpression(e, moduleNames) && !newRegExpPure(e, moduleNames))
+      return undefined;
     if (writes.has("module.exports") && replaced !== undefined) {
       let v = replaced;
       while (

@@ -81,3 +81,9 @@ The 22 left: ip-address's 11 `let`s (`__importStar`, DEC-EMIT-IMPORT-STAR-001, t
 helper, uuid's 4 `REGEX` (an `export default` rule waits for the emitter to read a one-function
 module's imports without entering it), pure-xxhash's 4 `new TextEncoder()` (a host constructor), and
 one each of iso8601-duration's `toSeconds` and @allex/crc32's table IIFE.
+
+## Addition, 12-27: set on the exports
+
+`exports.pattern = new RegExp(iso8601)` (iso8601-duration's `lib/index.js`) is read as the declaration
+is: a write to the module's own exports of a `new RegExp` this rule takes. An invalid pattern set so is
+refused (`exports-object.test.ts`). Measured with DEC-SHAVE-EXPORTS-OBJECT-001.

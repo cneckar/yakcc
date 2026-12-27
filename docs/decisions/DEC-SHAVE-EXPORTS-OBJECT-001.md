@@ -42,6 +42,15 @@ which `parse` reads neither of: `toSeconds` was an unread binding in `parse`'s r
    may run it), a spread, a computed key, a call in a value, a `__proto__` key, and a host object's
    member. (A getter defined in the literal runs nothing; a pure object already says so.)
 
+## What it needs
+
+The rule reads the exports only while nothing could have given them an accessor. In
+iso8601-duration's module a function names `exports`, so any statement before with an effect could
+have run it: `"".concat(…)` (4), `Object.freeze({…})` (1) and `exports.pattern = new RegExp(…)` were
+effects, and the exports were not clean by the last statement. The same change shows each of them
+none: `concat` and `Object.freeze` in `static-data` (DEC-SHAVE-STATIC-DATA-001, its second 12-27
+addition) and `new-regexp` set on the exports (DEC-SHAVE-NEW-REGEXP-001, its 12-27 addition).
+
 ## Measured
 
 Stated before the measure: iso8601-duration's `toSeconds` goes from `parse`'s text, no other bar

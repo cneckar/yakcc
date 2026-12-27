@@ -76,6 +76,8 @@ const STRING_READS = new Set([
   "indexOf",
   "charCodeAt",
   "charAt",
+  // Of strings and numbers only, as every string method here: nothing of the program's runs.
+  "concat",
 ]);
 const MAP_READS = new Set(["keys", "values", "entries", "get", "has"]);
 const SET_READS = new Set(["keys", "values", "entries", "has"]);
@@ -375,12 +377,15 @@ function call(
   const argNodes = e.getArguments();
   if (argNodes.some((a) => Node.isSpreadElement(a))) throw new Refused("spread argument");
   // `Object.keys(o)`, `Object.values(o)`, `Object.entries(o)` of a plain object made here.
+  // `Object.freeze(o)` of one made here (iso8601-duration's `defaultDuration`): the same object,
+  // which nothing else holds yet, made read-only.
   if (builtin(callee.getExpression(), "Object", scope, locals)) {
-    if (!["keys", "values", "entries"].includes(method) || argNodes.length !== 1)
+    if (!["keys", "values", "entries", "freeze"].includes(method) || argNodes.length !== 1)
       throw new Refused("Object method");
     const o = ev(argNodes[0] as Node);
     if (!isPlainObject(o, made) && !(Array.isArray(o) && made.objects.has(o)))
       throw new Refused("not made here");
+    if (method === "freeze") return Object.freeze(o);
     const out =
       method === "keys"
         ? Object.keys(o)
