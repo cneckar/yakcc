@@ -5,6 +5,7 @@
 // one function, so a fetch writes the bytes emit writes. Until 12-25 the fetch wrote the raw
 // lowering (one temporary per call) and every readability measure read a text no fetch delivered.
 
+import { ts } from "ts-morph";
 import type { GraphClosure } from "./emit-closure.js";
 import { emitClosure, storedFunctions } from "./emit-closure.js";
 import {
@@ -40,6 +41,55 @@ export function readableText(
   stored: StoredFunction[],
   strict: boolean,
 ): string {
+  // The declarations a root's record gives (DEC-CONTRACT-DECLARATIONS-001), written above the
+  // code, are no function's graph: the passes read the code without them, and the checker reads
+  // them with it.
+  const split = leadingDeclarations(text);
+  if (split === undefined) return readableCode(text, path, stored, strict, (t) => t);
+  const put = (t: string): string => withDeclarations(t, split.declarations);
+  return put(readableCode(split.code, path, stored, strict, put));
+}
+
+/**
+ * A text's type declarations written as one block after its header comments, before any code:
+ * the block, and the text without it. Undefined where it has none.
+ */
+export function leadingDeclarations(
+  text: string,
+): { declarations: string; code: string } | undefined {
+  const sf = ts.createSourceFile("d.ts", text, ts.ScriptTarget.Latest, true);
+  const block: ts.Statement[] = [];
+  for (const st of sf.statements) {
+    if (!ts.isTypeAliasDeclaration(st) && !ts.isInterfaceDeclaration(st)) break;
+    block.push(st);
+  }
+  const first = block[0];
+  const last = block[block.length - 1];
+  if (first === undefined || last === undefined) return undefined;
+  const start = first.getStart(sf);
+  const end = last.getEnd();
+  return {
+    declarations: text.slice(start, end),
+    code: `${text.slice(0, start)}${text.slice(end).replace(/^\n+/, "")}`,
+  };
+}
+
+/** A text with a declarations block written after its header comments. */
+function withDeclarations(text: string, declarations: string): string {
+  const lines = text.split("\n");
+  let i = 0;
+  while (i < lines.length && /^\/\//.test(lines[i] as string)) i++;
+  while (i < lines.length && (lines[i] as string).trim() === "") i++;
+  return [...lines.slice(0, i), declarations, "", ...lines.slice(i)].join("\n");
+}
+
+function readableCode(
+  text: string,
+  path: string,
+  stored: StoredFunction[],
+  strict: boolean,
+  withTypes: (text: string) => string,
+): string {
   const raw = tryReturns(text, stored);
   // Values read twice are named last (namedValues): a name changes no graph, and the passes
   // before read the emitter's names.
@@ -64,12 +114,14 @@ export function readableText(
     const typed = (texts: readonly (() => string)[]): string => {
       for (const t of texts)
         try {
-          return strictTypeScript(t(), path);
+          return withoutTypes(strictTypeScript(withTypes(t()), path));
         } catch (e) {
           if (!(e instanceof StrictTypeScriptError)) throw e;
         }
-      return strictTypeScript(raw, path);
+      return withoutTypes(strictTypeScript(withTypes(raw), path));
     };
+    const withoutTypes = (t: string): string =>
+      withTypes(t) === t ? t : (leadingDeclarations(t)?.code ?? t);
     final = typed([() => inlined, () => readable(false)]);
   }
   liftBack(final, stored);

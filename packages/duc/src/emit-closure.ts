@@ -17,7 +17,11 @@ import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import { ECMASCRIPT, NODE, primitiveReport } from "./base-set.js";
 import { graphIdentity } from "./canonical.js";
-import { type DeclarationsRecord, fileDeclarations } from "./emit-declarations.js";
+import {
+  DeclarationsError,
+  type DeclarationsRecord,
+  fileDeclarations,
+} from "./emit-declarations.js";
 import { emitGo } from "./emit-go.js";
 import { emitJvm } from "./emit-jvm.js";
 import { type NativeModule, emitNativeModules } from "./emit-llvm-boxed.js";
@@ -773,10 +777,26 @@ export const tsClosureBackend: GraphBackend = {
   target: "ts",
   lower(input, options) {
     const records = input.declarations ?? {};
-    const declared = input.exports.filter((n) => records[n] !== undefined);
+    const { declarations: _, ...bare } = input;
+    // A record is written where the lifter reads its types as it reads the contract's: the text is
+    // proven by lifting it, and a name it cannot resolve (`Primitive` for a union it reads) lifts to
+    // another graph. The record is checked against the contract when it is stored (assignable both
+    // ways at each position), so what is written is the contract's type under its declared name.
+    const declared = input.exports.filter((n) => {
+      const record = records[n];
+      if (record === undefined) return false;
+      const contract = input.signatures?.[n] ?? input.atoms.find((a) => a.name === n)?.signature;
+      if (contract === undefined) return true;
+      try {
+        const [written] = fileDeclarations([record], new Set()).signatures;
+        return written !== undefined && liftsAlike(written, contract);
+      } catch (e) {
+        if (e instanceof DeclarationsError) return false;
+        throw e;
+      }
+    });
     if (declared.length > 0) {
       // The file as its contracts type it first: the names it takes, which a declaration may not.
-      const { declarations: _, ...bare } = input;
       const [first] = tsClosureBackend.lower(bare, options);
       const text = typeof first?.contents === "string" ? first.contents : "";
       const taken = new Set<string>(text.match(/[A-Za-z_$][\w$]*/g) ?? []);
@@ -790,8 +810,10 @@ export const tsClosureBackend: GraphBackend = {
       });
       const typed: GraphClosure = {
         ...bare,
+        // An atom that carries its own signature takes the record's; a module's statement takes
+        // it by the name it binds, from `signatures`, and keeps its form.
         atoms: bare.atoms.map((a) =>
-          signatures[a.name] !== undefined && declared.includes(a.name)
+          a.signature !== undefined && declared.includes(a.name)
             ? { ...a, signature: signatures[a.name] as EmitSignature }
             : a,
         ),
@@ -846,6 +868,30 @@ export const tsClosureBackend: GraphBackend = {
     ];
   },
 };
+
+/**
+ * Whether two signatures' types lift alike: a function reading each parameter, written with each,
+ * lifts to one graph. The lifter reads the types it knows (`number`, a union of them) into the graph
+ * and no others, so a declared name for a type it reads lifts to another graph than the type.
+ */
+function liftsAlike(written: EmitSignature, contract: EmitSignature): boolean {
+  if (written.inputs.length !== contract.inputs.length) return false;
+  const tps = written.typeParameters ?? contract.typeParameters ?? "";
+  const probe = (s: EmitSignature): string => {
+    const kept = keptTypeNames(s);
+    const params = s.inputs.map(
+      (t, i) =>
+        `p${i}${s.optional?.[i] === true ? "?" : ""}: ${declaredTypeScript(t, false, kept)}`,
+    );
+    const result = s.output !== undefined ? `: ${declaredTypeScript(s.output, false, kept)}` : "";
+    return `function probe${tps}(${params.join(", ")})${result} { return [${s.inputs.map((_, i) => `p${i}`).join(", ")}]; }`;
+  };
+  try {
+    return graphIdentity(liftAtom(probe(written))) === graphIdentity(liftAtom(probe(contract)));
+  } catch {
+    return false;
+  }
+}
 
 /** A file with a block written after its imports, before everything else. */
 function withPreamble(text: string, block: string): string {
