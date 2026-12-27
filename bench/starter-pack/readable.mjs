@@ -112,6 +112,23 @@ export function splitSignature(ts, signature) {
 
 const norm = (s) => s.replace(/\s+/g, " ").trim();
 
+/** A signature in method form, `name(params): R` or `name<T>(params): R`, as `(params) => R`. */
+export function asFunctionType(signature) {
+  const m = signature === undefined ? null : /^[A-Za-z_$][\w$]*(?=[<(])/.exec(signature);
+  if (m === null) return signature;
+  const rest = signature.slice(m[0].length);
+  // The `:` before the return type: the first at depth 0 after the parameters close.
+  let depth = 0;
+  for (let i = 0; i < rest.length; i++) {
+    const c = rest[i];
+    if ("([{<".includes(c)) depth++;
+    else if (")]}".includes(c) || (c === ">" && rest[i - 1] !== "=")) depth--;
+    else if (c === ":" && depth === 0)
+      return `${rest.slice(0, i).trim()} => ${rest.slice(i + 1).trim()}`;
+  }
+  return signature;
+}
+
 /**
  * Whether the emitted function's signature means the declared one (the steward's ruling of 18:45
  * UTC 12-27 on #1667): written the other's way (`options?: Options` for `options: Options |
@@ -215,7 +232,10 @@ function meaningErrors(ts, text) {
  * One emitted file against the bars. `name` is the exported function's name and `signature` the
  * declared one that admitted it.
  */
-export function measure(ts, text, name, signature) {
+export function measure(ts, text, name, declaredSignature) {
+  // A surface admitted in method form (`l(r: string): number`, a minified export's declaration) is
+  // the function type `(r: string) => number`.
+  const signature = asFunctionType(declaredSignature);
   const sf = ts.createSourceFile("closure.ts", text, ts.ScriptTarget.ES2022, true);
   const m = {
     surface: "not a function",
