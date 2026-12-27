@@ -154,7 +154,8 @@ export interface RootImplementation {
  * ten that fired in fewer than 2 (the wildcard helper, the table loop, string `concat` and `+`,
  * `[].concat`, a RegExp's `.source`, `new RegExp`, ECMAScript global reads, and rule E's call on
  * literals and table-filling IIFE) were removed (#2128). `intrinsic-read` is decided by soundness, not
- * by that census (DEC-SHAVE-INTRINSIC-READ-001).
+ * by that census (DEC-SHAVE-INTRINSIC-READ-001), and so are `literal-arithmetic` and `conditional`
+ * (DEC-SHAVE-LITERAL-OPERATORS-001).
  */
 export const PURITY_RULES = [
   "interop-default",
@@ -162,6 +163,8 @@ export const PURITY_RULES = [
   "object-keys",
   "exports-chain",
   "intrinsic-read",
+  "literal-arithmetic",
+  "conditional",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -609,6 +612,7 @@ function splitStatements(
     clean: new Set<string>(),
     strings: new Map<string, string>(),
     writable: new Set<string>(),
+    bound: new Set<string>(),
   };
   const effectNames: Names = Object.assign(new Set([...moduleNames, ...(pure?.reads ?? [])]), {
     calls: pure?.calls ?? new Set<string>(),
@@ -617,6 +621,7 @@ function splitStatements(
     cleanObjects: ready.clean,
     literals: ready.literals,
     strings: ready.strings,
+    bound: ready.bound,
     intrinsicsBound: intrinsicsBoundIn(sf),
     ...(cleanRequire !== undefined ? { cleanRequire } : {}),
   });
@@ -638,6 +643,7 @@ function splitStatements(
   return lifted.map((l) => {
     const e = effectOf(l.part.node, effectNames, ready.writable, { clean, functionNames });
     for (const n of l.declares) {
+      ready.bound.add(n);
       if (stableLiterals.has(n)) ready.literals.add(n);
       if (literalObjects.has(n)) ready.writable.add(n);
       if (cleanObjects.has(n)) ready.clean.add(n);
@@ -1292,6 +1298,12 @@ type Names = ReadonlySet<string> & {
    * Undefined: not known, and no read off an intrinsic is taken as one.
    */
   readonly intrinsicsBound?: ReadonlySet<string>;
+  /**
+   * Module names a statement before this one declares (DEC-SHAVE-LITERAL-OPERATORS-001): a
+   * `conditional` reads only these, since a `let`, `const` or `class` read before it runs throws.
+   * Undefined: not known, and the rule reads no name.
+   */
+  readonly bound?: ReadonlySet<string>;
 };
 
 /**
@@ -1523,8 +1535,67 @@ function pureClass(c: Node, moduleNames: Names): boolean {
   return true;
 }
 
+/**
+ * `literal-arithmetic` (DEC-SHAVE-LITERAL-OPERATORS-001): a Number made by operators from number
+ * literals alone (`0x9e3779b1 | 0`, `-1 >>> 0`, `2 ** 32`). Every operand is a Number primitive, so
+ * no conversion calls code and none throws. A BigInt literal (`1n | 0` throws), a name (its value
+ * may be an object whose `valueOf` runs) and a string are refused.
+ */
+function numberOfLiterals(e: Node): boolean {
+  if (Node.isParenthesizedExpression(e)) return numberOfLiterals(e.getExpression());
+  if (Node.isNumericLiteral(e)) return true;
+  if (Node.isPrefixUnaryExpression(e))
+    return (
+      [SyntaxKind.MinusToken, SyntaxKind.PlusToken, SyntaxKind.TildeToken].includes(
+        e.getOperatorToken(),
+      ) && numberOfLiterals(e.getOperand())
+    );
+  if (Node.isBinaryExpression(e))
+    return (
+      NUMBER_OPERATORS.has(e.getOperatorToken().getKind()) &&
+      numberOfLiterals(e.getLeft()) &&
+      numberOfLiterals(e.getRight())
+    );
+  return false;
+}
+/** Whether every module name `e` reads is one a statement before it declares. */
+function readsOnlyBound(e: Node, moduleNames: Names): boolean {
+  const bound = moduleNames.bound;
+  if (bound === undefined) return false;
+  return e.getDescendantsOfKind(SyntaxKind.Identifier).every((id) => {
+    const p = id.getParent();
+    if (Node.isPropertyAccessExpression(p) && p.getNameNode() === id) return true;
+    return !moduleNames.has(id.getText()) || bound.has(id.getText());
+  });
+}
+const NUMBER_OPERATORS = new Set([
+  SyntaxKind.PlusToken,
+  SyntaxKind.MinusToken,
+  SyntaxKind.AsteriskToken,
+  SyntaxKind.SlashToken,
+  SyntaxKind.PercentToken,
+  SyntaxKind.AsteriskAsteriskToken,
+  SyntaxKind.BarToken,
+  SyntaxKind.AmpersandToken,
+  SyntaxKind.CaretToken,
+  SyntaxKind.LessThanLessThanToken,
+  SyntaxKind.GreaterThanGreaterThanToken,
+  SyntaxKind.GreaterThanGreaterThanGreaterThanToken,
+]);
+
 function pureExpression(e: Node, moduleNames: Names): boolean {
   if (Node.isParenthesizedExpression(e)) return pureExpression(e.getExpression(), moduleNames);
+  if (ruleOn("literal-arithmetic") && numberOfLiterals(e)) return true;
+  // `conditional` (DEC-SHAVE-LITERAL-OPERATORS-001): `a ? b : c` of parts that run nothing. Testing
+  // a value (ToBoolean) calls no code, whatever the value.
+  // Each module name it reads must be bound by a statement before it.
+  if (ruleOn("conditional") && Node.isConditionalExpression(e))
+    return (
+      readsOnlyBound(e, moduleNames) &&
+      pureExpression(e.getCondition(), moduleNames) &&
+      pureExpression(e.getWhenTrue(), moduleNames) &&
+      pureExpression(e.getWhenFalse(), moduleNames)
+    );
   // `void 0`: TypeScript's CommonJS header (`exports.a = exports.b = void 0`) (#2209).
   if (Node.isVoidExpression(e)) return pureExpression(e.getExpression(), moduleNames);
   // A data property of a module's exports that can have no accessor, or of a literal the module

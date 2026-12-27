@@ -56,7 +56,15 @@ another population would be drawing until it passes.
    computed key, an optional chain, a shadowed or assigned intrinsic, a longer chain.
    `YAKCC_PURITY_OFF=intrinsic-read` turns the rule off, as it does the census's rules.
 5. **Reported, not deciding.** Over the 200: the roots whose emitted text loses a binding nothing
-   reads, and the lines removed (bench/starter-pack/README.md, 12-25).
+   reads, and the lines removed (bench/starter-pack/README.md, 12-25). Measured 12-26 by shaving the
+   200 with `YAKCC_PURITY_OFF=intrinsic-read` and comparing the result with a shave with the rule on:
+   - **4 roots lose a statement nothing reads, 10 lines in all.**
+     - cookie-es's `splitSetCookieString` loses `const __toString = Object.prototype.toString;`.
+     - rfc6902's `escapeToken`, `unescapeToken` and `isDestructive` each lose a three-line block
+       holding `Object.prototype.hasOwnProperty`.
+     - These are the 4 roots whose locks the rule re-recorded; no other root moves.
+   - **In the module records, the rule changes 10 of 3,654 statements from `some` to `none`.**
+     These are in 6 of the pack's 58 packages (452 module records).
 
 ## Consequences
 
