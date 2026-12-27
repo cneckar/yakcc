@@ -133,3 +133,41 @@ where it stands. A declaration that itself states `unknown` or `any` reads `decl
 readable passes' checks erase types with each primitive the lifter reads from an annotation kept as
 its mark (`primitivesMarked`), so the typed function is taken out of its object as the untyped one
 is.
+
+## Addition, 12-27: wherever the declaration differs, a TypeScript source, a library namespace
+
+The steward's rulings on #1667 at 20:45 (causes 3 and 5 of lane:native's 47) and 21:45 (`noJitter`).
+Point 3's rule for which roots need a record becomes:
+
+- **Any difference from the contract.** A root whose declaration names only TypeScript's own types
+  (*plain*) gets a record wherever its declared signature, as the record writes it, is not the
+  contract's surface written the same way (`(name?: type, …) => result`, from the stored spec):
+  another parameter name (is-uuid's `value` against the source's `str`), a parameter declared
+  optional that the contract has required, a type the contract leaves `unknown`. Where they are the
+  same text, none. A plain record the shave cannot write (a `this` type, a parameter with no type)
+  or the receive check refuses (a type predicate return, `value is T`, which the check cannot place)
+  leaves the root as it was: no record and no refusal in its catalog entry. Records are outside
+  identity, so this moves no hash.
+- **A TypeScript source package is its own declaration** (pure-xxhash, exponential-backoff): its
+  exported functions are read from their `.ts` file as a `.d.ts`'s are, their named types closed
+  over the same way. Where the source writes no type, the record carries the type the checker gives
+  (the steward, 21:45: the contract stays as it is): a return it leaves unannotated (`noJitter`'s
+  `number`, contracted `unknown`, #2751) and a parameter with a default and no annotation
+  (`seed = 0`, `seed?: number`). Refused: an inferred type that is or holds `any`, names a type by
+  `import(...)` or holds a `typeof`; a parameter with neither annotation nor default.
+- **A type TypeScript's library declares in a namespace** (`Intl.Segmenter`, diff's `leadingWs`)
+  is written by its own name, as a package's namespaced type is, with `type Segmenter =
+  Intl.Segmenter;` first among the declarations. A generic one (`Intl.X<T>`) is kept as written.
+- **Babel's getter re-exports.** A file's export that only an entry's `Object.defineProperty(exports,
+  "K", { get: function () { return _f.default; } })` re-exports, `_f` bound to `require("./f.js")`
+  (through `_interopRequireDefault` or not), is declared by that entry's declaration under `K`
+  (deep-object-diff's `detailedDiff`). Read by the record writer alone: the contract's types do not
+  follow it before the candidate.
+
+Bar, stated before measuring: on the 200 admitted roots, every one of the 31 lane:native named
+(the 15 of cause 3, the 16 of cause 5 and `unsafeStringify`) gets a record or a stated reason; none
+of the 76 records already written changes except by the namespace rule; the receive check stores
+every record that is not plain against the stored contracts, and every plain one it refuses is
+listed; all 200 roots emit.
+
+Measured: (filled in with the pull request's measure).

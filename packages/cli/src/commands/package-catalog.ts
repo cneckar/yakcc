@@ -25,6 +25,7 @@ import {
   umdFactoryModule,
   withDeclaration,
 } from "@yakcc/shave";
+import type { ContractSurface } from "@yakcc/shave";
 import { coveringAtom, packageName } from "./shave-dir.js";
 
 /** An atom of a shave result: its range in the file and its block, when stored or matched. */
@@ -233,11 +234,40 @@ export async function storePackageCatalog(
     string,
     { declarations: string } | { declarationsRefused: string }
   >();
-  for (const [id, r] of declaredRecords(root, names)) {
+  // A function root's contract surface: a declaration that names only TypeScript's own types is
+  // recorded where it states something else, its parameters' names included (#1667 12-27 20:45).
+  const surfaceOf = (id: string): ContractSurface | undefined => {
+    const row = rootRows.get(id);
+    if (row === undefined) return undefined;
+    try {
+      const spec = JSON.parse(new TextDecoder().decode(row.specCanonicalBytes)) as {
+        inputs?: { name?: string; type?: string; optional?: boolean; rest?: boolean }[];
+        outputs?: { type?: string }[];
+      };
+      const inputs = spec.inputs ?? [];
+      if (inputs.some((i) => typeof i.name !== "string" || typeof i.type !== "string"))
+        return undefined;
+      return {
+        inputs: inputs.map((i) => ({
+          name: i.name as string,
+          type: i.type as string,
+          optional: i.optional,
+          rest: i.rest,
+        })),
+        output: spec.outputs?.[0]?.type ?? "void",
+      };
+    } catch {
+      return undefined;
+    }
+  };
+  for (const [id, r] of declaredRecords(root, names, surfaceOf)) {
     const contract = rootContracts.get(id);
     if (contract === undefined) continue;
     const refused =
       "refused" in r ? r.refused : await registry.storeDucDeclarations(contract, r.record);
+    // A record written only because it differs from the contract leaves the root as it was when
+    // the receive check refuses it: no record, and no refusal to name.
+    if (refused !== undefined && "plain" in r) continue;
     const kept = refused === undefined ? await registry.getDucDeclarations(contract) : null;
     declarationsOf.set(
       id,
