@@ -79,8 +79,8 @@ against `typed-arrays`:
 
 | Bar | main | `typed-arrays` | with this rule |
 |---|---:|---:|---:|
-| Unread bindings | 71 | 38 | **32** |
-| `$` locals | 5,669 of 9,874 | 5,669 | 5,669 of 9,822 |
+| Unread bindings | 71 | 38 (measured on main 06ee4aa3) | **32** |
+| `$` locals | 5,669 of 9,874 | | 5,669 of 9,822 |
 | Lines | 28,514 | | 28,462 |
 | Files over the share / empty blocks / `0 as any` / wrappers | 129 / 29 / 26 / 23 | | 129 / 29 / 26 / 23 |
 | Declared surface | 73 | | 73 |
