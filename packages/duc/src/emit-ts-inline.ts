@@ -881,7 +881,7 @@ function returnStates(project: Project, code: string): string {
           Node.isArrowFunction(n) ||
           Node.isMethodDeclaration(n),
       )
-      .filter((fn) => returnPoints(fn).length > 0);
+      .filter((fn) => returnPoints(fn).length > 0 || selectPoints(fn).length > 0);
     // Innermost first: a function holding another candidate waits for a later round.
     const chosen = candidates.filter(
       (fn) =>
@@ -941,6 +941,71 @@ function returnPoints(scope: Node): Node[] {
         .some((q) => isFlagOf(q, c.getText())),
     );
     if (flagged) out.push(st);
+  }
+  return out;
+}
+
+/** A return the lifter wrote as selects (see oneStep's rule 1b). */
+interface SelectPoint {
+  /** The statement `F = c ? true : G;`. */
+  readonly flag: Statement;
+  readonly cond: string;
+  /** `X` of a `T = c ? X : U;` beside it, the value returned. */
+  readonly value: string | undefined;
+  /** `F = G;`, what the flag statement leaves after the return. */
+  readonly rest: string;
+  /** `T = U;` in the place of the value's select. */
+  readonly carried: TextEdit | undefined;
+}
+
+function selectPoints(scope: Node): SelectPoint[] {
+  const out: SelectPoint[] = [];
+  const own = (n: Node) =>
+    enclosingFunction(n) === (Node.isBlock(scope) ? enclosingFunction(scope) : scope);
+  const selectOf = (st: Node | undefined) => {
+    if (st === undefined || !Node.isExpressionStatement(st)) return undefined;
+    const x = st.getExpression();
+    if (!Node.isBinaryExpression(x) || x.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken)
+      return undefined;
+    const t = x.getLeft();
+    const q = bare(x.getRight());
+    if (!Node.isIdentifier(t) || !machineNamed(t.getText()) || !t.getText().endsWith("$"))
+      return undefined;
+    if (!Node.isConditionalExpression(q)) return undefined;
+    return { st, t: t.getText(), q };
+  };
+  for (const st of scope.getDescendantsOfKind(ts.SyntaxKind.ExpressionStatement)) {
+    if (!own(st)) continue;
+    const f = selectOf(st);
+    if (f === undefined || bare(f.q.getWhenTrue()).getKind() !== ts.SyntaxKind.TrueKeyword)
+      continue;
+    const parent = st.getParent();
+    if (!Node.isBlock(parent)) continue;
+    const c = bare(f.q.getCondition());
+    const list = parent.getStatements();
+    const at = list.indexOf(st as Statement);
+    // The value's select beside it, on the same condition (a name: it is read twice).
+    let carried: TextEdit | undefined;
+    let value: string | undefined;
+    for (const other of [list[at - 1], list[at + 1]]) {
+      const v = selectOf(other);
+      if (v === undefined || v.t === f.t || !Node.isIdentifier(c)) continue;
+      if (bare(v.q.getCondition()).getText() !== c.getText()) continue;
+      value = bare(v.q.getWhenTrue()).getText();
+      carried = {
+        pos: v.st.getStart(),
+        end: v.st.getEnd(),
+        text: `${v.t} = ${bare(v.q.getWhenFalse()).getText()};`,
+      };
+      break;
+    }
+    out.push({
+      flag: st as Statement,
+      cond: c.getText(),
+      value,
+      rest: `${f.t} = ${bare(f.q.getWhenFalse()).getText()};`,
+      carried,
+    });
   }
   return out;
 }
@@ -1048,6 +1113,24 @@ function oneStep(sf: SourceFile): TextEdit[] | undefined {
     )
       return undefined;
     return dropOverlaps(edits);
+  }
+  // 1b. A return alone in its arm, which the lifter writes as selects with no `if`:
+  // `F = c ? true : G;` and, where it returns a value, `T = c ? X : U;` beside it.
+  const [sel] = selectPoints(fn);
+  if (sel !== undefined) {
+    const { flag, cond, value, rest, carried } = sel;
+    const lineStart = text.lastIndexOf("\n", flag.getStart() - 1) + 1;
+    const pad = text.slice(lineStart, flag.getStart()).replace(/\S.*$/, "");
+    const ret = value === undefined ? "return;" : `return ${value};`;
+    const edits: TextEdit[] = [
+      {
+        pos: flag.getStart(),
+        end: flag.getEnd(),
+        text: `if (${cond}) {\n${pad}  ${ret}\n${pad}}\n${pad}${rest}`,
+      },
+    ];
+    if (carried !== undefined) edits.push(carried);
+    return edits;
   }
   // 2. A `$` binding that only ever holds one literal is that literal.
   for (const d of fn.getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration)) {
