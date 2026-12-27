@@ -878,3 +878,101 @@ describe("a module binding given its value once at load is written `const` (#166
       expect(constAtLoad(text, text, [])).toBe(text);
   });
 });
+
+describe("a result carried with a flag is written as the returns it was lifted from (#1667, the steward's third item)", () => {
+  const sameGraph = (a: string, b: string): void => {
+    const u = (t: string) => undoNegatedBranches(liftAtom(t));
+    expect(graphIdentity(u(b).graph)).toBe(graphIdentity(u(a).graph));
+  };
+
+  it("`if (!F) throw …; return R;` (parse-ms's `switch`) is the returns in each arm, then the throw", () => {
+    const text = [
+      "function parse(m) {",
+      "  const t = typeof m;",
+      "  let $v4$;",
+      "  let $v26$;",
+      '  if ("number" === t) {',
+      "    const ok = Number.isFinite(m);",
+      "    let $v23$ = undefined;",
+      "    if (ok) {",
+      "      $v23$ = num(m);",
+      "    }",
+      "    $v4$ = $v23$;",
+      "    $v26$ = ok ? true : false;",
+      "  } else {",
+      '    const $v15 = t === "bigint";',
+      "    let $v14$ = undefined;",
+      "    if ($v15) {",
+      "      $v14$ = big(m);",
+      "    }",
+      "    $v4$ = $v14$;",
+      "    $v26$ = $v15 ? true : false;",
+      "  }",
+      "  if (!$v26$) {",
+      '    throw new TypeError("no");',
+      "  }",
+      "  return $v4$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(text);
+    expect(out).not.toMatch(/\$v26\$|\$v4\$/);
+    expect(out).toContain("if (ok) {\n      return num(m);\n    }");
+    expect(out).toContain('  throw new TypeError("no");\n}');
+    sameGraph(text, out);
+  });
+
+  it("an arm that returns partway (fnv1a's `if (utf8Buffer) return …;`) keeps the rest of the arm after it", () => {
+    const text = [
+      "function hash(value, buf, size) {",
+      "  let $v34$ = false;",
+      "  let $v37$ = undefined;",
+      '  if ("string" === typeof value) {',
+      "    let $v6$ = undefined;",
+      "    if (buf) {",
+      "      $v6$ = into(value, size, buf);",
+      "    }",
+      "    const $v9 = buf ? true : false;",
+      "    if (!$v9) {",
+      "      value = encode(value);",
+      "    }",
+      "    $v34$ = $v9;",
+      "    $v37$ = $v6$;",
+      "  }",
+      "  if ($v34$) {",
+      "    return $v37$;",
+      "  }",
+      "  return bytes(value, size);",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(text);
+    expect(out).toBe(
+      [
+        "function hash(value, buf, size) {",
+        '  if ("string" === typeof value) {',
+        "    if (buf) {",
+        "      return into(value, size, buf);",
+        "    }",
+        "    value = encode(value);",
+        "  }",
+        "  return bytes(value, size);",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    sameGraph(text, out);
+  });
+
+  it("not a flag read anywhere else, or an arm whose code after the return is not under the flag", () => {
+    for (const text of [
+      // The flag is read again.
+      "function f(c, x) {\n  let $r$;\n  let $f$;\n  if (c) {\n    $r$ = x;\n    $f$ = true;\n  } else {\n    $r$ = 0;\n    $f$ = false;\n  }\n  g($f$);\n  if (!$f$) {\n    throw new Error();\n  }\n  return $r$;\n}\n",
+      // A statement after the return point that is not under `if (!G)`.
+      "function h(v, b) {\n  let $f$ = false;\n  let $r$ = undefined;\n  if (v) {\n    let $j$ = undefined;\n    if (b) {\n      $j$ = one(v);\n    }\n    const $g = b ? true : false;\n    two(v);\n    $f$ = $g;\n    $r$ = $j$;\n  }\n  if ($f$) {\n    return $r$;\n  }\n  return three(v);\n}\n",
+    ]) {
+      const out = inlineSingleUse(text);
+      expect(out).toMatch(/\$f\$/);
+    }
+  });
+});

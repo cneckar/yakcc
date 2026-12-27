@@ -22,9 +22,14 @@ import { fileURLToPath } from "node:url";
  * point of evaluation. Names the emitter chose for the remaining values are left as they are.
  */
 import {
+  type BinaryExpression,
+  type Block,
+  type ExpressionStatement,
+  type IfStatement,
   Node,
   Project,
   type SourceFile,
+  type Statement,
   type VariableDeclaration,
   type VariableStatement,
   ts,
@@ -693,7 +698,11 @@ function inlineStages(
     p(loopJumps)(p(elseIfChains)(p(forLoops)(r()(p(carriedWrites)(r()(p(writesThrough)(code))))))),
   );
   const joins = (text: string): string =>
-    options.joins === false ? text : p(elseAfterExit)(p(resultReturns)(p(updatesOnName)(text)));
+    options.joins === false
+      ? text
+      : p(elseAfterExit)(
+          p(partwayReturns)(p(flagReturns)(p(resultReturns)(p(updatesOnName)(text)))),
+        );
   return r(true)(
     joins(
       r(true)(
@@ -821,6 +830,401 @@ function resultReturns(project: Project, code: string): string {
         ]);
       }
     const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * A result carried with a flag, written as the early returns it was lifted from (the steward's read
+ * of 12-27 07:45, third item: parse-ms's `switch` with returns came back as `$v4$` and `$v26$`, then
+ * `if (!$v26$) throw …; return $v4$;`). Where a function's statement list ends `if (!F) T` (T leaves)
+ * and `return R;`, R and F are `$` lets of that list read nowhere else, and each write of R is the
+ * end of an arm with a write of F beside it: `F = true` makes the pair `return e;`, `F = false`
+ * drops it, and `F = c ? true : false` makes it `if (c) { return e; }` (with `let J = undefined;
+ * if (c) { J = X; }` before it and `e` being `J`, read nowhere else, `if (c) { return X; }`). The
+ * lets go, and T is left as the last statement. Kept where the lift keeps the graph with the
+ * negations undone, one fewer for each rewrite (keptByLift, undoNegatedBranches).
+ */
+function flagReturns(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    for (const list of statementLists(file)) {
+      const k = list.length - 1;
+      const ret = list[k];
+      const test = list[k - 1];
+      if (k < 3 || !Node.isReturnStatement(ret) || !Node.isIfStatement(test)) continue;
+      const r = ret.getExpression();
+      const cond = test.getExpression();
+      if (r === undefined || !Node.isIdentifier(r) || !r.getText().startsWith("$")) continue;
+      if (test.getElseStatement() !== undefined || !leaves(test.getThenStatement())) continue;
+      if (
+        !Node.isPrefixUnaryExpression(cond) ||
+        cond.getOperatorToken() !== ts.SyntaxKind.ExclamationToken ||
+        !Node.isIdentifier(cond.getOperand()) ||
+        !cond.getOperand().getText().startsWith("$")
+      )
+        continue;
+      const R = r.getText();
+      const F = cond.getOperand().getText();
+      if (R === F) continue;
+      const decl = (name: string): Node | undefined =>
+        list.slice(0, k - 1).find((st) => {
+          if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") return false;
+          const ds = st.getDeclarations();
+          return (
+            ds.length === 1 &&
+            ds[0]?.getName() === name &&
+            ds[0]?.getInitializer() === undefined &&
+            ds[0]?.getTypeNode() === undefined
+          );
+        });
+      const dR = decl(R);
+      const dF = decl(F);
+      if (dR === undefined || dF === undefined) continue;
+      const fn = enclosingFunction(ret);
+      // Each name's writes `name = …;` (statements of this function), its declaration and the one
+      // read the tail makes; anything else and the pattern is not this one.
+      const writesOf = (name: string, read: Node, d: Node): Node[] | undefined => {
+        const out: Node[] = [];
+        for (const ref of identifiersNamed(fn, name)) {
+          if (ref === read) continue;
+          const p = ref.getParent();
+          if (Node.isVariableDeclaration(p) && p.getParent()?.getParent() === d) continue;
+          const st = p?.getParent();
+          if (
+            p !== undefined &&
+            Node.isBinaryExpression(p) &&
+            p.getLeft() === ref &&
+            p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            st !== undefined &&
+            Node.isExpressionStatement(st) &&
+            enclosingFunction(st) === fn
+          ) {
+            out.push(st);
+            continue;
+          }
+          return undefined;
+        }
+        return out;
+      };
+      const wR = writesOf(R, r, dR);
+      const wF = writesOf(F, cond.getOperand(), dF);
+      if (wR === undefined || wF === undefined || wR.length === 0 || wR.length !== wF.length)
+        continue;
+      const rhs = (st: Node): Node =>
+        ((st as ExpressionStatement).getExpression() as BinaryExpression).getRight();
+      const edits: TextEdit[] = [];
+      let ok = true;
+      for (const w of wR) {
+        const arm = w.getParent();
+        if (arm === undefined || !Node.isBlock(arm) || !ok) {
+          ok = false;
+          break;
+        }
+        const sts = arm.getStatements();
+        const i = sts.indexOf(w as Statement);
+        // The pair ends the arm, in either order.
+        const at = sts.length - 2;
+        const pair = [sts[at], sts[at + 1]];
+        const f = pair.find((x) => x !== undefined && wF.includes(x));
+        if (i < at || f === undefined || !pair.includes(w as Statement)) {
+          ok = false;
+          break;
+        }
+        if (!reachesTail(arm, list[k - 2] as Node)) {
+          ok = false;
+          break;
+        }
+        const e = rhs(w);
+        const b = rhs(f as Node);
+        const start = (pair[0] as Node).getStart();
+        const end = (pair[1] as Node).getEnd();
+        if (b.getKind() === ts.SyntaxKind.TrueKeyword)
+          edits.push({ pos: start, end, text: `return ${e.getText()};` });
+        else if (b.getKind() === ts.SyntaxKind.FalseKeyword)
+          edits.push({ pos: start, end, text: "" });
+        else if (
+          Node.isConditionalExpression(b) &&
+          b.getWhenTrue().getKind() === ts.SyntaxKind.TrueKeyword &&
+          b.getWhenFalse().getKind() === ts.SyntaxKind.FalseKeyword
+        ) {
+          const c = b.getCondition().getText();
+          // `let J = undefined; if (c) { J = X; }` just before, J read only here: `if (c) { return X; }`.
+          const jIf = sts[at - 1];
+          const jLet = sts[at - 2];
+          let x: string | undefined;
+          if (
+            Node.isIdentifier(e) &&
+            jIf !== undefined &&
+            jLet !== undefined &&
+            Node.isIfStatement(jIf) &&
+            jIf.getElseStatement() === undefined &&
+            jIf.getExpression().getText() === c &&
+            Node.isVariableStatement(jLet)
+          ) {
+            const [jd, ...more] = jLet.getDeclarations();
+            const only = Node.isBlock(jIf.getThenStatement())
+              ? (jIf.getThenStatement() as Block).getStatements()
+              : [jIf.getThenStatement()];
+            const set = only.length === 1 ? only[0] : undefined;
+            if (
+              jd !== undefined &&
+              more.length === 0 &&
+              jd.getName() === e.getText() &&
+              jd.getInitializer()?.getText() === "undefined" &&
+              set !== undefined &&
+              Node.isExpressionStatement(set) &&
+              Node.isBinaryExpression(set.getExpression()) &&
+              (set.getExpression() as BinaryExpression).getLeft().getText() === e.getText() &&
+              identifiersNamed(fn, e.getText()).length === 3
+            )
+              x = (set.getExpression() as BinaryExpression).getRight().getText();
+          }
+          const from = x !== undefined ? (jLet as Node).getStart() : start;
+          const pad =
+            /[ \t]*$/.exec(text.slice(text.lastIndexOf("\n", from - 1) + 1, from))?.[0] ?? "";
+          edits.push({
+            pos: from,
+            end,
+            text: `if (${c}) {\n${pad}  return ${x ?? e.getText()};\n${pad}}`,
+          });
+        } else {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+      const tail = test.getThenStatement();
+      const thrown = Node.isBlock(tail)
+        ? tail
+            .getStatements()
+            .map((x) => x.getText())
+            .join("\n")
+        : tail.getText();
+      edits.push(removal(text, dR), removal(text, dF), {
+        pos: test.getStart(),
+        end: ret.getEnd(),
+        text: thrown,
+      });
+      byFn.set(fn, [...(byFn.get(fn) ?? []), { key: `flag:${ret.getStart()}`, edits }]);
+    }
+    // The tail's `if (!F)` is a branch on a negation that the rewrite no longer writes: with the
+    // negations undone (as DEC-EMIT-NEGATED-BRANCH-001's are) the graphs are the same, one negation
+    // fewer for each rewrite.
+    const kept = keptByLift(text, file, byFn, new Set(), undoNegatedBranches, -1);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * Whether control goes from the end of `arm` (a block that is an arm of an `if`) straight to the
+ * statement after `last`: the arm's `if` is `last`, or ends an arm of an `if` that does, all the
+ * way up.
+ */
+function reachesTail(arm: Node, last: Node): boolean {
+  let up: Node = arm;
+  for (;;) {
+    const parent = up.getParent();
+    if (parent === undefined || !Node.isIfStatement(parent)) return false;
+    if (parent === last) return true;
+    const holder = parent.getParent();
+    if (holder === undefined || !Node.isBlock(holder) || lastRun(holder) !== parent) return false;
+    up = holder;
+  }
+}
+
+/**
+ * An arm that returns partway, written back (the steward's 12-27 07:45 read, third item:
+ * @sindresorhus/fnv1a's `if (utf8Buffer) return …;` inside `if (typeof value === 'string')` came
+ * back as `$v34$` and `$v37$`). Where a statement list ends `if (F) { return R; }` and a statement,
+ * `let F = false;` and `let R = undefined;` are lets of that list read nowhere else, and each write
+ * of them ends an arm that reaches the tail, as `F = G; R = J;` with, earlier in the arm,
+ * `let J = undefined; if (c) { J = X; } const G = c ? true : false;` and after it only `if (!G) { S }`:
+ * the arm is written `if (c) { return X; } S`, and the tail's `if` and the lets go. Kept where the
+ * lift keeps the graph with the negations undone, one fewer for each arm (keptByLift).
+ */
+function partwayReturns(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    for (const list of statementLists(file)) {
+      const k = list.length - 1;
+      const test = list[k - 1];
+      if (k < 3 || !Node.isIfStatement(test) || test.getElseStatement() !== undefined) continue;
+      const cond = test.getExpression();
+      const then = test.getThenStatement();
+      const only = Node.isBlock(then) ? then.getStatements() : [then];
+      const ret = only.length === 1 ? only[0] : undefined;
+      if (!Node.isIdentifier(cond) || !cond.getText().startsWith("$")) continue;
+      if (ret === undefined || !Node.isReturnStatement(ret)) continue;
+      const r = ret.getExpression();
+      if (r === undefined || !Node.isIdentifier(r) || !r.getText().startsWith("$")) continue;
+      const F = cond.getText();
+      const R = r.getText();
+      if (F === R) continue;
+      const decl = (name: string, init: string): Node | undefined =>
+        list.slice(0, k - 1).find((st) => {
+          if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") return false;
+          const ds = st.getDeclarations();
+          return (
+            ds.length === 1 &&
+            ds[0]?.getName() === name &&
+            ds[0]?.getInitializer()?.getText() === init &&
+            ds[0]?.getTypeNode() === undefined
+          );
+        });
+      const dF = decl(F, "false");
+      const dR = decl(R, "undefined");
+      if (dF === undefined || dR === undefined) continue;
+      const fn = enclosingFunction(test);
+      const writesOf = (name: string, read: Node, d: Node): Node[] | undefined => {
+        const out: Node[] = [];
+        for (const ref of identifiersNamed(fn, name)) {
+          if (ref === read) continue;
+          const p = ref.getParent();
+          if (Node.isVariableDeclaration(p) && p.getParent()?.getParent() === d) continue;
+          const st = p?.getParent();
+          if (
+            p !== undefined &&
+            Node.isBinaryExpression(p) &&
+            p.getLeft() === ref &&
+            p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            st !== undefined &&
+            Node.isExpressionStatement(st) &&
+            enclosingFunction(st) === fn
+          ) {
+            out.push(st);
+            continue;
+          }
+          return undefined;
+        }
+        return out;
+      };
+      const wF = writesOf(F, cond, dF);
+      const wR = writesOf(R, r, dR);
+      if (wF === undefined || wR === undefined || wF.length === 0 || wF.length !== wR.length)
+        continue;
+      const right = (st: Node): Node =>
+        ((st as ExpressionStatement).getExpression() as BinaryExpression).getRight();
+      const edits: TextEdit[] = [];
+      let ok = true;
+      for (const wf of wF) {
+        const arm = wf.getParent();
+        if (arm === undefined || !Node.isBlock(arm) || !reachesTail(arm, list[k - 2] as Node)) {
+          ok = false;
+          break;
+        }
+        const sts = arm.getStatements();
+        const n = sts.length;
+        const wr = sts[n - 1];
+        if (sts[n - 2] !== wf || wr === undefined || !wR.includes(wr)) {
+          ok = false;
+          break;
+        }
+        const G = right(wf).getText();
+        const J = right(wr).getText();
+        const gi = sts.findIndex((st) => {
+          if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "const") return false;
+          const [d, ...more] = st.getDeclarations();
+          return more.length === 0 && d?.getName() === G;
+        });
+        if (gi < 2) {
+          ok = false;
+          break;
+        }
+        const gInit = (sts[gi] as VariableStatement).getDeclarations()[0]?.getInitializer();
+        const jLet = sts[gi - 2];
+        const jIf = sts[gi - 1];
+        if (
+          gInit === undefined ||
+          !Node.isConditionalExpression(gInit) ||
+          gInit.getWhenTrue().getKind() !== ts.SyntaxKind.TrueKeyword ||
+          gInit.getWhenFalse().getKind() !== ts.SyntaxKind.FalseKeyword ||
+          jLet === undefined ||
+          jIf === undefined ||
+          !Node.isVariableStatement(jLet) ||
+          !Node.isIfStatement(jIf) ||
+          jIf.getElseStatement() !== undefined
+        ) {
+          ok = false;
+          break;
+        }
+        const c = gInit.getCondition().getText();
+        const [jd, ...more] = jLet.getDeclarations();
+        const jThen = jIf.getThenStatement();
+        const jSet = Node.isBlock(jThen) ? jThen.getStatements() : [jThen];
+        const set = jSet.length === 1 ? jSet[0] : undefined;
+        if (
+          jd === undefined ||
+          more.length > 0 ||
+          jd.getName() !== J ||
+          jd.getInitializer()?.getText() !== "undefined" ||
+          jIf.getExpression().getText() !== c ||
+          set === undefined ||
+          !Node.isExpressionStatement(set) ||
+          !Node.isBinaryExpression(set.getExpression()) ||
+          (set.getExpression() as BinaryExpression).getLeft().getText() !== J ||
+          (set.getExpression() as BinaryExpression).getOperatorToken().getKind() !==
+            ts.SyntaxKind.EqualsToken ||
+          identifiersNamed(fn, J).length !== 3
+        ) {
+          ok = false;
+          break;
+        }
+        // After G, only `if (!G) { S }`; G read by those, its declaration and the write.
+        const rest = sts.slice(gi + 1, n - 2);
+        const guarded = rest.every(
+          (st) =>
+            Node.isIfStatement(st) &&
+            st.getElseStatement() === undefined &&
+            Node.isBlock(st.getThenStatement()) &&
+            st.getExpression().getText() === `!${G}`,
+        );
+        if (!guarded || identifiersNamed(fn, G).length !== rest.length + 2) {
+          ok = false;
+          break;
+        }
+        const x = (set.getExpression() as BinaryExpression).getRight().getText();
+        const pad =
+          /[ \t]*$/.exec(
+            text.slice(text.lastIndexOf("\n", jLet.getStart() - 1) + 1, jLet.getStart()),
+          )?.[0] ?? "";
+        edits.push({
+          pos: jLet.getStart(),
+          end: jIf.getEnd(),
+          text: `if (${c}) {\n${pad}  return ${x};\n${pad}}`,
+        });
+        edits.push(removal(text, sts[gi] as Node));
+        for (const st of rest) {
+          const body = (st as IfStatement).getThenStatement() as Block;
+          const inner = body.getStatements();
+          const first = inner[0];
+          const last = inner[inner.length - 1];
+          const lines =
+            first === undefined || last === undefined
+              ? ""
+              : text
+                  .slice(first.getStart(), last.getEnd())
+                  .split("\n")
+                  .map((line, li) => (li > 0 && line.startsWith(`${pad}  `) ? line.slice(2) : line))
+                  .join("\n");
+          if (lines === "") edits.push(removal(text, st));
+          else edits.push({ pos: st.getStart(), end: st.getEnd(), text: lines });
+        }
+        edits.push(removal(text, wf), removal(text, wr));
+      }
+      if (!ok) continue;
+      edits.push(removal(text, dF), removal(text, dR), removal(text, test));
+      byFn.set(fn, [...(byFn.get(fn) ?? []), { key: `partway:${test.getStart()}`, edits }]);
+    }
+    const kept = keptByLift(text, file, byFn, new Set(), undoNegatedBranches, -1);
     if (kept.length === 0) break;
     text = edited(text, 0, kept);
   }
