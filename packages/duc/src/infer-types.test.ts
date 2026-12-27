@@ -11,6 +11,7 @@ import { byMeaning } from "./by-meaning.js";
 import { emitTypeScript } from "./emit-ts.js";
 import {
   type DucType,
+  declaredTypeScript,
   inferTypes,
   parseType,
   typeToText,
@@ -669,5 +670,17 @@ describe("a loop the lifter only summarizes (#2128: rimraf)", () => {
       );
     expect(walk(g)).toBe(true);
     expect(() => inferTypes(g, { inputs: [parseType("unknown")] })).not.toThrow();
+  });
+});
+
+describe("declaredTypeScript writes `boolean` where the contract spells its two members (#1667)", () => {
+  it("`false | true` as `boolean`, the rest of a union kept", () => {
+    expect(declaredTypeScript("false | true")).toBe("boolean");
+    expect(declaredTypeScript("false | true", true)).toBe("boolean | undefined");
+    expect(declaredTypeScript("string | false | true | undefined")).toBe(
+      "string | boolean | undefined",
+    );
+    expect(declaredTypeScript("{ a: false | true; }")).toBe("{ a: boolean; }");
+    expect(declaredTypeScript("false | undefined")).toBe("false | undefined");
   });
 });
