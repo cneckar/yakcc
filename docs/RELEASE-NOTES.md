@@ -22,15 +22,21 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 - **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Otherwise it writes the module, or says when it will, and it answers within 30 s (gate step `fetch-within-budget`; ten runs answered in 19.6 to 19.9 s on a root whose readable text takes about two minutes), including the first fetch after a shave of a large package (validator's `csCzCheck`, a 4,207-line closure, on a fresh registry of 18 packages: 63.8 s before the fix of 12-27, 15.1 s after). Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check (gate step `fetch-types-unchecked`). Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, writes nothing and answers that the module is being prepared and when to fetch again; a second such answer says how long it has run and is left, and that writing it by hand is reasonable when that is more than a minute (a lookup that picks a module starts preparing it at once); either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 200 starter roots. This applies to your own shaved packages too, where until the fix (steward, 17:45 UTC 12-26, #1667) a fetch could write nothing. It now writes a module in as many sessions as the raw lowering did, but at a higher cost (see "Stated limits", the last item).
 - **Reuse where a module can be called as the task asks.** On three task sets written after the stack was frozen (Haiku, no forced prompting):
 
-  | | set 1 (12-22) | set 2 (12-25) | set 3 (12-25) |
+  | | set 1 (on the pin, 12-27) | set 2 (12-25) | set 3 (12-25) |
   |---|---:|---:|---:|
-  | Sessions that fetched a module doing the job | 0.78 | 0.93 | 0.86 |
+  | Sessions that fetched a module doing the job | 0.39 | 0.93 | 0.86 |
   | Sessions that reused a wrong module | 0 | 0 | 0 |
   | Pass against plain sessions | equal | equal | equal |
 
-  Set 1's direct tasks are the four whose reference glue, written with the task before any session ran, is one call of the module on the task's own arguments. In its 120 sessions on them, 94 fetched the module (`fnv64-hex` 30, `set-cookie-parse` 28, `duration-parts` 18, `uuid-v6-to-v1` 18). That is 0.78, under the 0.85 bar, where the steward's table of 12-25 had 0.93, which no committed file reproduces (`bench/B25-held-out-lift/results/direct.mjs`, 12-27).
+  Set 1 was run again on the pin of 12-27, 30 sessions on each of its direct tasks, on a fresh install of the pinned pack. The bar is the steward's: 0.85 on `fnv64-hex`, `set-cookie-parse` and `uuid-v6-to-v1` together. 35 of the 90 sessions fetched a module doing the job, 0.39 (`bench/B25-held-out-lift/results/pin-12-27`). Every session passed, and none fetched a wrong module.
+  - `fnv64-hex`: 30 of 30.
+  - `set-cookie-parse`: 0 of 30. Its module, cookie-es's `parseSetCookie`, left the pack on 12-24 because it reads local time; the lookup said `none`, correctly, and the agent wrote it.
+  - `uuid-v6-to-v1`: 5 of 30. In 20 sessions the agent's own example gave a wrong expected output (18 not the conversion, 2 uppercase where the task asks for lowercase), so the lookup found nothing that matched. In 5 the lookup answered `ambiguous`, since two packages' `v6ToV1` both reproduce every example, and the agent wrote the function instead of choosing.
+  - `duration-parts`, reported beside the bar: 23 of 30.
 
-  Sources: [B25](../bench/B25-held-out-lift/results/direct.json), [B26](../bench/B26-held-out-2/README.md), [B27](../bench/B27-held-out-3/README.md), and the steward's table (cneckar/yakcc#2347, 09:45 UTC 12-25).
+  On the stack of 12-22, the same four tasks read 94 of 120, 0.78 (`bench/B25-held-out-lift/results/direct.mjs`).
+
+  Sources: [B25](../bench/B25-held-out-lift/results/pin-12-27/README.md), [B26](../bench/B26-held-out-2/README.md), [B27](../bench/B27-held-out-3/README.md), and the steward's table (cneckar/yakcc#2347, 09:45 UTC 12-25).
 - **The lookup says "none" when nothing in the pack does what the agent's examples ask,** and the agent writes the code itself. The first ten minutes' request 2 got `none` in 10 of 10 runs.
 - **A module whose output depends on the machine is never answered "reuse".** A candidate is run again in another time zone and locale, and the answer names what its code reads: the clock, randomness, local time, the locale or the environment.
 
