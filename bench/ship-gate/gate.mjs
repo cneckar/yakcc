@@ -11275,7 +11275,13 @@ const STEPS = [
       mkdirSync(dir, { recursive: true });
       // The gate's YAKCC_TELEMETRY_DISABLED=1 stays set: the count is kept with sending off too
       // (the steward's ruling 3 of 12-23 20:40).
-      const env = { YAKCC_TELEMETRY_DIR: join(scratch, "stats-hooks-telemetry") };
+      // The registry server too goes nowhere: with no project registry here, `mcp` would otherwise
+      // index the live commons' whole catalog on its first start (7,169 roots, 60 MB on 12-27,
+      // about four minutes cold), which the count does not read and which grows with the commons.
+      const env = {
+        YAKCC_TELEMETRY_DIR: join(scratch, "stats-hooks-telemetry"),
+        YAKCC_REGISTRY_URL: "http://127.0.0.1:9",
+      };
       const steps = [
         ["mcp", run(bin(), ["mcp"], { cwd: dir, env, input: "" })],
         ["hook-prompt", run(bin(), ["hook-prompt"], { cwd: dir, env, input: '{"prompt":"hi"}' })],
