@@ -2038,11 +2038,35 @@ const inFlight = new Map<
  * have run; 30 once they are past that estimate.
  */
 export function notReadyIn(key: string, now = Date.now()): number {
-  const f = inFlight.get(key);
-  if (f === undefined) return 30;
-  const left = Math.max(10, f.lines / 40) - (now - f.started) / 1000;
-  return left > 5 ? Math.min(600, Math.round(left)) : 30;
+  return notReadyState(key, now).seconds;
 }
+
+/**
+ * For a fetch that cannot write yet (FetchNotReady): when to fetch again (notReadyIn), how long the
+ * passes have run, and how long is left by the estimate, unknown once they are past it.
+ */
+function notReadyState(
+  key: string,
+  now = Date.now(),
+): { seconds: number; ranSeconds: number; leftSeconds: number | undefined } {
+  const f = inFlight.get(key);
+  if (f === undefined) return { seconds: 30, ranSeconds: 0, leftSeconds: undefined };
+  const ran = (now - f.started) / 1000;
+  const left = Math.max(10, f.lines / 40) - ran;
+  return left > 5
+    ? {
+        seconds: Math.min(600, Math.round(left)),
+        ranSeconds: Math.round(ran),
+        leftSeconds: Math.round(left),
+      }
+    : { seconds: 30, ranSeconds: Math.round(ran), leftSeconds: undefined };
+}
+
+/**
+ * How many fetches in a row answered not ready for a key, while its passes run (the steward, #1667
+ * 12-27 00:45: the second such answer is the limit, and it says how long it has run and is left).
+ */
+const notReadyTold = new Map<string, number>();
 
 /** `YAKCC_READABLE_BUDGET_MS`: how long a fetch waits for the readable text; 15 s unset. */
 export function readableBudgetMs(): number {
@@ -2153,9 +2177,13 @@ function startReadable(
   job.then(
     (made) => {
       inFlight.delete(key);
+      notReadyTold.delete(key);
       onDone(made);
     },
-    () => inFlight.delete(key),
+    () => {
+      inFlight.delete(key);
+      notReadyTold.delete(key);
+    },
   );
   return job;
 }
@@ -2327,8 +2355,12 @@ export async function emittedRoot(
             // The emitter's text does not lift back to the stored graphs either: nothing is
             // written, and the answer says when to fetch again. The readable text is still being
             // made.
-            if (e instanceof Error && e.name === "LiftBackError")
-              throw new FetchNotReady(notReadyIn(key), e.message);
+            if (e instanceof Error && e.name === "LiftBackError") {
+              const told = (notReadyTold.get(key) ?? 0) + 1;
+              notReadyTold.set(key, told);
+              const state = notReadyState(key);
+              throw new FetchNotReady(state.seconds, e.message, { ...state, told });
+            }
             throw e;
           }
           file = { ...lowered, contents: emitted };
@@ -2381,10 +2413,23 @@ const REFUSALS = new Set(["LiftBackError", "StrictTypeScriptError"]);
 export class FetchNotReady extends Error {
   /** About how many seconds until it is ready (notReadyIn). */
   readonly seconds: number;
-  constructor(seconds: number, why: string) {
+  /** How long the passes have run, in seconds. */
+  readonly ranSeconds: number;
+  /** About how long is left by the estimate; undefined once the passes are past it. */
+  readonly leftSeconds: number | undefined;
+  /** How many fetches in a row, this one included, answered not ready for this text. */
+  readonly told: number;
+  constructor(
+    seconds: number,
+    why: string,
+    at: { ranSeconds?: number; leftSeconds?: number | undefined; told?: number } = {},
+  ) {
     super(`not ready for about ${seconds} s: ${why}`);
     this.name = "FetchNotReady";
     this.seconds = seconds;
+    this.ranSeconds = at.ranSeconds ?? 0;
+    this.leftSeconds = at.leftSeconds;
+    this.told = at.told ?? 1;
   }
 }
 
@@ -3490,11 +3535,25 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         // call, and is being prepared. An agent that reads an error writes its own.
         if (notReady !== undefined) {
           if (entry !== undefined) deps.recordNotReady?.(entry);
+          if (notReady.told < 2)
+            return text({
+              id: a.id,
+              ready: false,
+              retryAfterSeconds: notReady.seconds,
+              note: `${a.id} is the module for this call and is being prepared for your file: fetch it again in about ${notReady.seconds} s, with the same arguments. Nothing was written yet. (Its text is made readable before it is written; the emitter's own form does not lift back to the stored graphs, so it is not written in its place.)`,
+            });
+          // The second answer in a row is the limit (the steward, #1667 12-27 00:45): an agent told
+          // to wait again is told the truth, how long it has run and is left, and that writing it
+          // by hand is reasonable when that is more than a minute.
+          const left = notReady.leftSeconds;
+          const long = left === undefined || left > 60;
           return text({
             id: a.id,
             ready: false,
             retryAfterSeconds: notReady.seconds,
-            note: `${a.id} is the module for this call and is being prepared for your file: fetch it again in about ${notReady.seconds} s, with the same arguments. Nothing was written yet. (Its text is made readable before it is written; the emitter's own form does not lift back to the stored graphs, so it is not written in its place.)`,
+            ranSeconds: notReady.ranSeconds,
+            leftSeconds: left ?? null,
+            note: `${a.id} is still being prepared: it has run ${notReady.ranSeconds} s, ${left === undefined ? "past its estimate, so how long is left is not known" : `and about ${left} s is left`}. Nothing was written yet. ${long ? "That is more than a minute: writing it by hand is reasonable, and the module stays right for the call if you fetch it later." : `Fetch it again in about ${notReady.seconds} s, with the same arguments.`}`,
           });
         }
         if (refused !== undefined)

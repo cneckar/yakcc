@@ -150,6 +150,11 @@ written. This is not an error. Fetching again after that many seconds, with the 
 writes it; the server goes on making the text after it answers. It happens on a root of your own
 shave the first time it is fetched, not on a starter-pack root, whose text is shipped ready.
 
+If a second fetch answers `ready: false` again, the answer also says how long the passes have run
+(`ranSeconds`) and about how long is left (`leftSeconds`, `null` once they are past their
+estimate). When that is more than a minute, writing the code by hand is reasonable; the module is
+still right for the call if you fetch it later.
+
 ## A fetched file's note says "types not checked" or "not yet made readable"
 
 The fetch wrote the module and says which text it wrote (`written` in its answer):
