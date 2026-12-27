@@ -97,7 +97,9 @@ Where the extra goes:
 - **Waits:** on one task each session got `ready: false` three or four times and waited about 4½ minutes in all (328 s a session against 67 s).
 - **More turns:** agents spent more turns on the emitter's text and on the text without types than on the raw lowering.
 
-Changes held for the morning of 12-27 address both. One more paired run after them decides whether this item stays, with the number it gives.
+**Slow and large where the function sits in a big module.** On a package you shaved yourself, one fetch of `validator`'s `csCzCheck` (about 20 lines in the source) took 59.7 s and wrote 4,206 lines, while the server held 2.2 GB (`bench/fetch-probe`). The starter pack is not affected. Its largest text, `diff`'s `applyPatches` (1,585 lines), is read from the seed: the first fetch answered in 8.3 s, the server's start included, with the server at 0.67 GB. Either way, a running server holds about 1 GB.
+
+Changes held for the morning of 12-27 address the waits and the turns; the size and memory of large modules are open questions on #1667. One more paired run after them decides whether this item stays, with the number it gives.
 
 ## The starter pack
 
@@ -121,5 +123,5 @@ Its coverage is uneven. By the plan's four categories and 28 topics, counting ro
 
 - **The readability of fetched code** (criterion 6): the steward reads ten fetched modules drawn at random. That read has not been posted.
 - **What an upgrade from 0.8.0-alpha.0 changes:** listed in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md), "The notes say what an upgrade changes". They move here when the candidate is cut.
-- **The fetch on the pinned pack** (criterion 5's clause): on set 3's four direct-call tasks, the build of 12-26's pin did the job in 38 of 40 sessions against 36 of 40 for the one before the fetch change, with no fetch refused or timed out (`bench/B27-held-out-3/results/regression-12-26`). The clause stands as measured. Off the pinned pack, the fetch's cost is the last stated limit above. Its final paired run follows the changes held for 12-27.
+- **The fetch on the pinned pack** (criterion 5's clause): on set 3's four direct-call tasks, the build of 12-26's pin did the job in 38 of 40 sessions against 36 of 40 for the one before the fetch change, with no fetch refused or timed out (`bench/B27-held-out-3/results/regression-12-26`). That registry lacked the seed's readable texts (a harness gap, fixed in cneckar/yakcc#2714), so every first fetch computed its text where a fresh install reads it: a harder path than the release's. The clause stands as measured. Off the pinned pack, the fetch's cost is the last stated limit above. Its final paired run follows the changes held for 12-27.
 - **Kept unchanged of fetched** (one of the two things criterion 6 is decided by, steward 01:40 UTC 12-27, #1667): in the thirty first-ten-minutes sessions on 12-26's last pin (`starter-pack-2026-12-26-ae3161b2f038`), 12 of 14 fetched modules were kept exactly as written. One more only gained a doc comment above it; one was renamed with its body unchanged. On 12-26's first pin, before cneckar/yakcc#2680, 9 of 14 were kept unchanged (control 9 of 15); the five changed then made the same two edits (a dead line and a missing `export`), which #2680 removed. The other thing, the steward's read of ten drawn roots, is the first item above.
