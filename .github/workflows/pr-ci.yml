@@ -144,7 +144,8 @@ jobs:
     runs-on: ubuntu-24.04
     # The lowering's own test (emit-llvm-boxed.test.ts) is about 13 minutes; a PR that changes the
     # lowering runs it. Anything longer is a heavy suite, run only when named (scripts/pr-tests.mjs).
-    timeout-minutes: 30
+    # A change to lift.ts selects about 97 duc files, run with two workers (LARGE_SELECTION, #2738).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:

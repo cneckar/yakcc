@@ -269,6 +269,15 @@ function makeRegistryMock(rows: Map<BlockMerkleRoot, MockRowMeta>): Registry {
       return null;
     },
     async storeDucModule(): Promise<void> {},
+    async storeDucDeclarations(): Promise<undefined> {
+      return undefined;
+    },
+    async getDucDeclarations(): Promise<null> {
+      return null;
+    },
+    async listDucDeclarations() {
+      return [];
+    },
     async getDucModule(): Promise<null> {
       return null;
     },

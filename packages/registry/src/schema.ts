@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 36;
+export const SCHEMA_VERSION = 37;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1936,6 +1936,19 @@ export function applyMigrations(db: MigrationsDb): void {
       PRIMARY KEY (spec_hash, graph_root)
     )`);
     db.prepare("UPDATE schema_version SET version = ?").run(36);
+  }
+
+  // Migration 36 → 37: a root's declared types, beside its contract (DEC-CONTRACT-DECLARATIONS-001;
+  // the steward's ruling 1 on #1667, 09:45 UTC 12-27). Keyed by the contract's spec hash: the
+  // declared signature and the type declarations it names, checked against the contract before it
+  // is stored (`declarationsRefusal`). Outside every identity. Pure DDL, no backfill.
+  if (currentVersion < 37) {
+    db.exec(`CREATE TABLE IF NOT EXISTS duc_declarations (
+      spec_hash  TEXT    PRIMARY KEY,
+      record     TEXT    NOT NULL,
+      created_at INTEGER NOT NULL
+    )`);
+    db.prepare("UPDATE schema_version SET version = ?").run(37);
   }
 }
 

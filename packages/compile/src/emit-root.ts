@@ -9,7 +9,7 @@
 // implementation. Nothing is guessed.
 
 import { isBuiltin } from "node:module";
-import type { BlockMerkleRoot } from "@yakcc/contracts";
+import { type BlockMerkleRoot, declarationsHash } from "@yakcc/contracts";
 import {
   C_LIBRARY,
   type ClosureAtom,
@@ -93,7 +93,11 @@ type RegistryView = Pick<
   Partial<
     Pick<
       Registry,
-      "listRootNames" | "listDucModules" | "findDucImplementationsByRoot" | "getSpecialization"
+      | "listRootNames"
+      | "listDucModules"
+      | "findDucImplementationsByRoot"
+      | "getSpecialization"
+      | "getDucDeclarations"
     >
   >;
 
@@ -1109,6 +1113,33 @@ function recordContract(record: string | undefined): string | undefined {
   }
 }
 
+/**
+ * Why a root its catalog entry says has a declarations record cannot be emitted here
+ * (DEC-CONTRACT-DECLARATIONS-001; the steward's ruling 1 on #1667, 09:45 UTC 12-27): the registry
+ * does not hold the record the entry names. Undefined when the entry names none, or it is here. A
+ * root whose record the shave refused (`declarationsRefused`, an overloaded declaration naming its
+ * package's types) keeps the surface its contract states, until the steward rules otherwise.
+ */
+async function declarationsMissing(
+  registry: RegistryView,
+  record: string,
+  contract: string,
+): Promise<string | undefined> {
+  let rec: { declarations?: unknown };
+  try {
+    rec = JSON.parse(record) as typeof rec;
+  } catch {
+    return undefined;
+  }
+  if (typeof rec.declarations !== "string") return undefined;
+  const held = (await registry.getDucDeclarations?.(contract)) ?? null;
+  if (held === null)
+    return `declarations record missing: the catalog names ${rec.declarations.slice(0, 12)}, this registry holds none`;
+  if (declarationsHash(held) !== rec.declarations)
+    return `declarations record missing: the catalog names ${rec.declarations.slice(0, 12)}, this registry holds ${declarationsHash(held).slice(0, 12)}`;
+  return undefined;
+}
+
 export async function resolveGraphRoot(
   registry: RegistryView,
   text: string,
@@ -1128,6 +1159,9 @@ export async function resolveGraphRoot(
     // registry stores for its graph root (another package's contract for the same graph, a stated
     // one), so the emitted bytes are the root's alone.
     const own = recordContract(row.record);
+    const missing =
+      own !== undefined ? await declarationsMissing(registry, row.record, own) : undefined;
+    if (missing !== undefined) throw new Error(`${text}: ${missing}`);
     if (
       own !== undefined &&
       (registry.findDucImplementationsByRoot
