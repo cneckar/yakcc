@@ -25,6 +25,31 @@ session ran on it. 12 tasks in B14's shape (`id`, `size`, `spec`, `cases`), plus
 - **Left out:** the README's three examples (prettyBytes, prettyMilliseconds, crc32) and B18's tasks.
 - **Class:** set from `bench/starter-pack/admitted.json` when the task was written, and never changed after.
 
+## `duration-parts` is mis-classed (steward, 13:45 UTC 12-27, #1667)
+
+The task was classed `fit` from the module's own answers. But its spec asks for more than the module does.
+- **The spec's words:** "Only seconds may be fractional (`PT0.5S`). Throw an Error when `text` is not such a duration, including `P` or `PT` alone, a missing `P`, or a fraction in any part but seconds."
+- **The module, `iso8601-duration@2.2.0`'s `parse`,** run on four inputs the spec rules out:
+
+| input | the spec | the module |
+|---|---|---|
+| `PT1.5H` | throws (a fraction in hours) | `hours: 1.5` |
+| `P1Y0.5M` | throws (a fraction in months) | `years: 1`, the month dropped |
+| `P1D2H` | throws (hours before `T`) | `days: 1`, the hours dropped |
+| `P1DT` | throws (`T` with nothing after it) | `days: 1` |
+
+- The task's own cases throw only where the module throws: `P`, `PT`, `1D`, `P1.5Y`, `P0.5D`.
+
+**What this did on 12-22:**
+- 12 of the 30 yakcc sessions missed. In every one, the deciding lookup ran all five candidates on the agent's examples, none passed, and it answered `none`.
+- All 12 sessions' own code throws on all four inputs above, as the spec asks.
+- A session whose examples test the spec's rule is refused that module, and should be. Reusing it for this spec would be a false reuse.
+
+**So:**
+- `results/direct.mjs` still counts `duration-parts` among set 1's four direct tasks: 0.78, as measured.
+- The re-run on the pin of 12-28 has its bar on the other three, `fnv64-hex`, `set-cookie-parse` and `uuid-v6-to-v1`: together 0.85 or more. That bar was stated before any of its sessions ran.
+- `duration-parts` runs as well and is reported beside the three.
+
 ## Running it (once)
 
     node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <starter pack .br>

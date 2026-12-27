@@ -38,6 +38,7 @@ import {
 } from "ts-morph";
 import { KNOWN_PRIMITIVES } from "./base-set.js";
 import { canonicalizeGraph } from "./canonical.js";
+import { constAssigned } from "./const-assign.js";
 import { isHeapLabel, mayCallUserCode, primitiveLiteral, primitiveResult } from "./heap-labels.js";
 import { normalizeLiteral } from "./literal.js";
 import { mathOperation } from "./operations.js";
@@ -154,6 +155,12 @@ function liftAtomUncached(source: string, options: LiftOptions): DucGraph {
   // its returns as observations, so no influence edge is lost. The first form that
   // parses wins. If none parses, the error reported is for the source as written.
   const parsed = parseAtomSource(source);
+  // An assignment to a `const` throws where it runs: refused, not read as a cell (#1667).
+  const constant = constAssigned(parsed.file);
+  if (constant !== undefined)
+    throw new DucLiftError(`assignment to the constant ${constant}, which throws where it runs`, [
+      `${constant} is declared const (or imported) and assigned`,
+    ]);
   const file = normalizeJumps(parsed.file);
   // Names a target provides are platform primitives (D5); which target is checked by the closure check.
   const ambient = new Set(options.ambientGlobals ?? KNOWN_PRIMITIVES);

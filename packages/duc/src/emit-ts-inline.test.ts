@@ -7,7 +7,13 @@ import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
 import { runnable } from "./__fixtures__/runnable.js";
 import { undoNegatedBranches } from "./branch-negation.js";
 import { graphIdentity } from "./canonical.js";
-import { guarded, inlineSingleUse, liftBack } from "./emit-ts-inline.js";
+import {
+  constAtLoad,
+  guarded,
+  inlineSingleUse,
+  liftBack,
+  statementsLiftBack,
+} from "./emit-ts-inline.js";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 
@@ -844,5 +850,31 @@ describe("a pass that makes a function drift costs that pass's rewrite of it, no
   it("runs the passes once where nothing drifts", () => {
     const text = `${f}\n${g}\n`;
     expect(inlineSingleUse(text, { stored: watched })).toBe(inlineSingleUse(text));
+  });
+});
+
+describe("a module binding given its value once at load is written `const` (#1667, the steward's second item)", () => {
+  it("`let X;` then `X = value;` is `const X = value;`, and its statements lift back", () => {
+    const text = "let X: any;\nX = [1, 2];\nconsole.log(X[0]);\n";
+    const out = constAtLoad(text, text, []);
+    expect(out).toBe("const X: any = [1, 2];\nconsole.log(X[0]);\n");
+    expect(() => statementsLiftBack(out, text, [])).not.toThrow();
+  });
+
+  it("a block that ends by giving it its value, through its one temporary", () => {
+    const text =
+      "let D;\n{\n  const $v2 = /^a+$/i;\n  D = $v2;\n}\nconst R = D;\nconsole.log(R.test('a'));\n";
+    const out = constAtLoad(text, text, []);
+    expect(out).toBe("const D = /^a+$/i;\nconst R = D;\nconsole.log(R.test('a'));\n");
+  });
+
+  it("not a binding assigned again, or counted up", () => {
+    for (const text of [
+      "let X;\nX = 1;\nX = 2;\nconsole.log(X);\n",
+      "let X;\nX = 1;\nX++;\nconsole.log(X);\n",
+      "let X;\nX = 1;\nfunction f() { X = 3; }\nconsole.log(X, f);\n",
+      "let X;\nconsole.log(1);\nX = 1;\nconsole.log(X);\n",
+    ])
+      expect(constAtLoad(text, text, [])).toBe(text);
   });
 });
