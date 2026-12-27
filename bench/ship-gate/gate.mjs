@@ -2980,6 +2980,15 @@ const STEPS = [
                 passed,
                 idle,
                 peak: Math.max(0, ...samples.map((x) => x.mb)),
+                // When the peak came, and the server's size at each milestone: what to look at
+                // when the bar is missed.
+                peakAt: samples.reduce((a, x) => (x.mb > a.mb ? x : a), { t: 0, mb: 0 }).t,
+                at: Object.fromEntries(
+                  Object.entries({ fetched, passed, warmed }).map(([k, t]) => [
+                    k,
+                    samples.findLast((x) => x.t <= t)?.mb ?? 0,
+                  ]),
+                ),
                 fetches,
                 n: samples.length,
               };
@@ -3009,7 +3018,7 @@ const STEPS = [
       const ok = got.n > 0 && got.idle < 600 && got.peak < 1536 && wrote && during;
       return {
         ok,
-        detail: `peak ${got.peak.toFixed(0)} MB (bar 1,536), idle ${got.idle.toFixed(0)} MB (bar 600); the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s, the fetches at ${(got.fetched / 1000).toFixed(0)} s, their readable passes by ${(got.passed / 1000).toFixed(0)} s; ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : "not written"} in ${(f.ms / 1000).toFixed(1)} s ${f.during ? "during" : "after"} the warm-up`).join(", ")}; ${got.n} samples`,
+        detail: `peak ${got.peak.toFixed(0)} MB (bar 1,536), idle ${got.idle.toFixed(0)} MB (bar 600); the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s, the fetches at ${(got.fetched / 1000).toFixed(0)} s, their readable passes by ${(got.passed / 1000).toFixed(0)} s; ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : "not written"} in ${(f.ms / 1000).toFixed(1)} s ${f.during ? "during" : "after"} the warm-up`).join(", ")}; ${got.n} samples; peak at ${(got.peakAt / 1000).toFixed(0)} s; ${Object.entries(got.at).map(([k, mb]) => `${mb.toFixed(0)} MB when ${k}`).join(", ")}`,
       };
     },
   },
