@@ -234,6 +234,92 @@ describe("values made by a call, and chained exports (#2024 step 3, NAMES_VERSIO
     expect(names.find((n) => n.id === "c.js#isDot")?.exported).toBe(false);
   });
 
+  it("an export a bundler writes as a getter exports its binding; any other descriptor or helper does not (NAMES_VERSION 29)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-getter-exports-"));
+    const fn = (n: string) => `function ${n}(s) { return s + "${n}"; }`;
+    // A Rolldown chunk (email-validator's canonical-CV9twNO3.cjs).
+    writeFileSync(
+      join(dir, "chunk.cjs"),
+      [
+        '"use strict";',
+        ...["toAscii", "strip", "logged", "loose", "valued", "other"].map(fn),
+        'Object.defineProperty(exports, "toAscii", { enumerable: true, get: function() { return toAscii; } });',
+        'Object.defineProperty(exports, "stripTag", { enumerable: true, get: () => strip });',
+        // Refused: a getter that does more than return, a configurable one, a value, not exports.
+        'Object.defineProperty(exports, "logged", { enumerable: true, get: function() { console.log(1); return logged; } });',
+        'Object.defineProperty(exports, "loose", { configurable: true, get: function() { return loose; } });',
+        'Object.defineProperty(exports, "valued", { enumerable: true, value: valued });',
+        "const box = {};",
+        'Object.defineProperty(box, "other", { enumerable: true, get: function() { return other; } });',
+        "",
+      ].join("\n"),
+    );
+    const preamble = [
+      '"use strict";',
+      "var __defProp = Object.defineProperty;",
+      "var __getOwnPropDesc = Object.getOwnPropertyDescriptor;",
+      "var __getOwnPropNames = Object.getOwnPropertyNames;",
+      "var __hasOwnProp = Object.prototype.hasOwnProperty;",
+      "var __export = (target, all) => {",
+      "  for (var name in all)",
+      "    __defProp(target, name, { get: all[name], enumerable: true });",
+      "};",
+      "var __copyProps = (to, from, except, desc) => {",
+      '  if (from && typeof from === "object" || typeof from === "function") {',
+      "    for (let key of __getOwnPropNames(from))",
+      "      if (!__hasOwnProp.call(to, key) && key !== except)",
+      "        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });",
+      "  }",
+      "  return to;",
+      "};",
+      'var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);',
+    ];
+    const esbuild = (pre: string[], tail: string) =>
+      [
+        ...pre,
+        "var index_exports = {};",
+        "__export(index_exports, { patch: () => patch, delta: () => delta });",
+        tail,
+        "var patch = (a, b) => ({ ...a, ...b });",
+        "function delta(a) { return a; }",
+        "",
+      ].join("\n");
+    // act-patch's dist/index.cjs.
+    writeFileSync(
+      join(dir, "esb.cjs"),
+      esbuild(preamble, "module.exports = __toCommonJS(index_exports);"),
+    );
+    // Refused: the object is not what the module exports; a helper that is not esbuild's.
+    writeFileSync(join(dir, "esb-unused.cjs"), esbuild(preamble, "module.exports = {};"));
+    writeFileSync(
+      join(dir, "esb-other.cjs"),
+      esbuild(
+        preamble.map((l) => l.replace("enumerable: true });", "enumerable: false });")),
+        "module.exports = __toCommonJS(index_exports);",
+      ),
+    );
+    const files = ["chunk.cjs", "esb.cjs", "esb-unused.cjs", "esb-other.cjs"];
+    const names = namePackage(
+      dir,
+      files.map((f) => join(dir, f)),
+      "g@1.0.0",
+    );
+    const exported = (id: string) => names.find((n) => n.id === id)?.exported;
+    expect(exported("chunk.cjs#toAscii")).toBe(true);
+    expect(names.find((n) => n.id === "chunk.cjs#strip")).toMatchObject({
+      exported: true,
+      exportedAs: ["stripTag"],
+    });
+    for (const n of ["logged", "loose", "valued", "other"])
+      expect(exported(`chunk.cjs#${n}`), n).toBe(false);
+    expect(exported("esb.cjs#patch")).toBe(true);
+    expect(exported("esb.cjs#delta")).toBe(true);
+    for (const f of ["esb-unused.cjs", "esb-other.cjs"]) {
+      expect(exported(`${f}#patch`), f).toBe(false);
+      expect(exported(`${f}#delta`), f).toBe(false);
+    }
+  });
+
   it("a definition exported under another name records it (querystringify, utf8)", () => {
     const dir = mkdtempSync(join(tmpdir(), "yakcc-exported-as-"));
     writeFileSync(
