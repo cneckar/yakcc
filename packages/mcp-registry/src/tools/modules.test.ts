@@ -2373,16 +2373,16 @@ describe("a fetch says which text it wrote (the fetch's ladder, #1667 12-26 17:4
     }
   });
 
-  it("the readable worker's heap cap is YAKCC_READABLE_HEAP_MB, 1,024 MB unset (#1667 12-27 03:45)", () => {
+  it("the readable worker's heap cap is YAKCC_READABLE_HEAP_MB, 512 MB unset (#1667 12-27 03:45, 04:10)", () => {
     const was = process.env.YAKCC_READABLE_HEAP_MB;
     try {
       delete process.env.YAKCC_READABLE_HEAP_MB;
-      expect(readableHeapMb()).toBe(1024);
-      process.env.YAKCC_READABLE_HEAP_MB = "512";
       expect(readableHeapMb()).toBe(512);
+      process.env.YAKCC_READABLE_HEAP_MB = "1024";
+      expect(readableHeapMb()).toBe(1024);
       for (const bad of ["", "0", "-5", "lots"]) {
         process.env.YAKCC_READABLE_HEAP_MB = bad;
-        expect(readableHeapMb()).toBe(1024);
+        expect(readableHeapMb()).toBe(512);
       }
     } finally {
       if (was === undefined) delete process.env.YAKCC_READABLE_HEAP_MB;

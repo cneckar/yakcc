@@ -168,7 +168,7 @@ The fetch wrote the module and says which text it wrote (`written` in its answer
   next fetch of the same root writes the readable text. Raise `YAKCC_READABLE_BUDGET_MS` to wait
   longer instead.
 - **`emitter`, "too large to make readable here":** the passes that make the readable text ran
-  past their worker's heap cap (`YAKCC_READABLE_HEAP_MB`, 1,024 MB unset), so the fetch wrote the
+  past their worker's heap cap (`YAKCC_READABLE_HEAP_MB`, 512 MB unset), so the fetch wrote the
   emitter's text, and the root is not tried again. `yakcc emit <root> --target ts --strict` makes
   the readable text without a cap. A `--max-old-space-size` in `NODE_OPTIONS` overrides the cap.
 

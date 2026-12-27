@@ -2052,10 +2052,10 @@ export interface FetchWrittenNote {
  */
 const tooLarge = new Set<string>();
 
-/** `YAKCC_READABLE_HEAP_MB`: the readable passes' worker's heap cap; 1,024 unset. */
+/** `YAKCC_READABLE_HEAP_MB`: the readable passes' worker's heap cap; 512 unset (the steward, 04:10). */
 export function readableHeapMb(): number {
   const v = Number(process.env.YAKCC_READABLE_HEAP_MB);
-  return Number.isFinite(v) && v > 0 ? v : 1024;
+  return Number.isFinite(v) && v > 0 ? v : 512;
 }
 
 /** The non-readable texts' notes, by key (emittedCache's), kept with them on disk. */
