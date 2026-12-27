@@ -131,9 +131,10 @@ export function markersRestored(text: string, names: ReadonlySet<string>): strin
 
 /**
  * The text without the shave's statement marker (the steward, #1667 12-27 08:45): the shave stores
- * a module's function-bound `const X = <arrow or function>` with a `void 0;` after it, so that it
- * lifts as a statement and not as a function atom (#2128), and the emitter writes that marker
- * before the binding, where the emitter's text `raw` has it. The marker stays in the graph and
+ * a module's function-bound `const X = <arrow or function>` with a `void 0;` statement, so that it
+ * lifts as a statement and not as a function atom (#2128). In the module's emitted text that marker
+ * statement precedes the binding: `void 0;` on the line before `const X = …`, where the emitter's
+ * text `raw` has it. The marker stays in the graph and
  * leaves the text: each `void 0;` written directly before a binding `raw` marks is omitted, and
  * the lift-back's undo (markersRestored) puts it back before each binding `raw` marks. Kept only
  * where that undo gives back `text` byte for byte, the text liftBack and statementsLiftBack
