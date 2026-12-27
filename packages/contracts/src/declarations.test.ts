@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+// The receive check of a declarations record (DEC-CONTRACT-DECLARATIONS-001 point 5): what it
+// stores, and each counterexample it refuses.
+import { describe, expect, it } from "vitest";
+import { declarationsRefusal } from "./declarations.js";
+
+const DAG = [
+  "interface DagRaw<N, K> { nodes: N[]; keys: K[] }",
+  "interface Dag<N, K> { roots: N[]; byKey: Map<K, N> }",
+  "type ParseOptions = { strict?: boolean; limit: number };",
+  "declare class Edge { from: string; to: string; weight(): number }",
+].join("\n");
+const parse = {
+  signature: "<N, K>(dag: DagRaw<N, K>, opts?: ParseOptions) => Dag<N, K>",
+  declarations: DAG,
+  source: "dist/index.d.ts",
+};
+const unknownContract = {
+  inputs: [{ type: "unknown" }, { type: "unknown", optional: true }],
+  outputs: [{ type: "unknown" }],
+};
+
+describe("a declarations record is checked against its contract (DEC-CONTRACT-DECLARATIONS-001)", () => {
+  it("stores a generic signature over interfaces, an alias and a declared class", () => {
+    expect(declarationsRefusal(parse, unknownContract)).toBeUndefined();
+    expect(
+      declarationsRefusal(
+        { signature: "(e: Edge, w: number) => number", declarations: DAG },
+        { inputs: [{ type: "unknown" }, { type: "number" }], outputs: [{ type: "number" }] },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("stores a stated type the declaration gives by its name (an alias of the contract's structure)", () => {
+    expect(
+      declarationsRefusal(
+        { signature: "(o: ParseOptions) => string", declarations: DAG },
+        {
+          inputs: [{ type: "{ strict?: boolean; limit: number }" }],
+          outputs: [{ type: "string" }],
+        },
+      ),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "a function body",
+      { signature: "() => void", declarations: "function f() { return 1; }" },
+      { inputs: [], outputs: [] },
+      /more than types/,
+    ],
+    [
+      "a const",
+      { signature: "() => void", declarations: "const x = 1;" },
+      { inputs: [], outputs: [] },
+      /more than types/,
+    ],
+    [
+      "an enum",
+      { signature: "(e: E) => void", declarations: "enum E { A }" },
+      { inputs: [{ type: "unknown" }], outputs: [] },
+      /value at run time/,
+    ],
+    [
+      "a class that is not declared",
+      { signature: "(e: C) => void", declarations: "class C { m() { return 1; } }" },
+      { inputs: [{ type: "unknown" }], outputs: [] },
+      /not declared/,
+    ],
+    [
+      "an unresolved name",
+      { signature: "(m: Missing) => void", declarations: "" },
+      { inputs: [{ type: "unknown" }], outputs: [] },
+      /not declared|Cannot find name/,
+    ],
+    [
+      "two parameters for the contract's one",
+      { signature: "(a: string, b: string) => void", declarations: "" },
+      { inputs: [{ type: "string" }], outputs: [] },
+      /2 parameters, the contract 1/,
+    ],
+    [
+      "a type that is not the contract's",
+      { signature: "(x: number) => void", declarations: "" },
+      { inputs: [{ type: "string" }], outputs: [] },
+      /not the contract's/,
+    ],
+    [
+      "a return that is not the contract's",
+      { signature: "(x: string) => number", declarations: "" },
+      { inputs: [{ type: "string" }], outputs: [{ type: "string" }] },
+      /not the contract's/,
+    ],
+    [
+      "an optional parameter the contract has required",
+      { signature: "(x?: string) => void", declarations: "" },
+      { inputs: [{ type: "string" }], outputs: [] },
+      /optional in one/,
+    ],
+    [
+      "two call signatures",
+      { signature: "{ (a: string): void; (a: number): void }", declarations: "" },
+      { inputs: [{ type: "unknown" }], outputs: [] },
+      /not one call signature/,
+    ],
+    [
+      "declarations that do not parse",
+      { signature: "() => void", declarations: "interface {" },
+      { inputs: [], outputs: [] },
+      /do not parse/,
+    ],
+    ["not an object", "text", { inputs: [] }, /not an object/],
+  ])("refuses %s", (_what, record, contract, why) => {
+    expect(declarationsRefusal(record, contract)).toMatch(why);
+  });
+});

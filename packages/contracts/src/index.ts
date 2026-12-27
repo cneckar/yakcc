@@ -345,3 +345,10 @@ export {
   projectKey,
 } from "./arms.js";
 export type { ArmSettings, ProjectArm } from "./arms.js";
+export {
+  type ContractTypes,
+  type DeclarationsRecord,
+  declarationsRefusal,
+  MAX_DECLARATIONS,
+  MAX_SIGNATURE,
+} from "./declarations.js";
