@@ -713,4 +713,39 @@ describe("a module that only makes its own values runs as the file loads (#2348)
     expect(inertModule(mod(["X", "const X = Y;"]))).toBe(false);
     expect(inertModule(mod(["N", "const N = -x;"]))).toBe(false);
   });
+  it("arithmetic of numbers, the names an earlier statement made a number (ms's units, #1667)", () => {
+    expect(
+      inertModule(
+        mod(
+          ["SEC", "const SEC = 1000;"],
+          ["MIN", "const MIN = SEC * 60;"],
+          ["HOUR", "const HOUR = MIN * 60;"],
+          ["YEAR", "const YEAR = HOUR * 24 * 365.25;"],
+          ["NEG", "const NEG = -YEAR / 2 + (SEC % 7) - 1;"],
+        ),
+      ),
+    ).toBe(true);
+  });
+  it("a statement its record marks inert (the shave computed its value), whatever it calls", () => {
+    const marked = mod(
+      ["P", 'const P = [{ d: ["a.com"] }];'],
+      ["B", "const B = new Map(P.flatMap((p) => p.d.map((d) => [d, p])));"],
+    );
+    expect(inertModule(marked)).toBe(false);
+    const parts = marked.parts.map((p) => ({ ...p, inert: true }));
+    expect(inertModule({ ...marked, parts })).toBe(true);
+    // An inert value need not be a number: arithmetic of it is not taken by that.
+    const object = mod(["O", "const O = { valueOf: 1 };"], ["N", "const N = O * 2;"]);
+    const first = { ...(object.parts[0] as (typeof object.parts)[number]), inert: true };
+    expect(inertModule({ ...object, parts: [first, object.parts[1]] })).toBe(false);
+  });
+  it("not arithmetic of an object, a name from outside, a name made later, or a string", () => {
+    // An object's `valueOf` runs where the arithmetic does.
+    expect(inertModule(mod(["O", "const O = { valueOf: 1 };"], ["N", "const N = O * 2;"]))).toBe(
+      false,
+    );
+    expect(inertModule(mod(["N", "const N = x * 2;"]))).toBe(false);
+    expect(inertModule(mod(["N", "const N = L * 2;"], ["L", "const L = 3;"]))).toBe(false);
+    expect(inertModule(mod(["S", 'const S = "a";'], ["N", "const N = S + 1;"]))).toBe(false);
+  });
 });

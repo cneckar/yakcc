@@ -134,6 +134,7 @@ import { type PureNames, esPurity } from "./es-purity.js";
 import { type ElisionBasis, type ImportElision, importElision } from "./import-elision.js";
 import { type RootName, helperFunctionOf } from "./root-names.js";
 import { type SloppyContext, runsStrict, sloppyContextOf, sloppyReason } from "./sloppy.js";
+import { UNKNOWN, frozenNames, staticValue } from "./static-data.js";
 import { iifeModule, umdFactoryModule } from "./umd.js";
 
 /** A named definition, and its source text. */
@@ -158,7 +159,8 @@ export interface RootImplementation {
  * by that census (DEC-SHAVE-INTRINSIC-READ-001), and so are `literal-arithmetic` and `conditional`
  * (DEC-SHAVE-LITERAL-OPERATORS-001), `typescript-helpers` (DEC-SHAVE-TYPESCRIPT-HELPERS-001), and
  * `interop-wildcard`, the wildcard helper back by soundness where its `_typeof` is Babel's
- * (DEC-SHAVE-INTEROP-WILDCARD-001).
+ * (DEC-SHAVE-INTEROP-WILDCARD-001), and `static-data`, a value the shave computes from literals and
+ * data no code changes in place (DEC-SHAVE-STATIC-DATA-001).
  */
 export const PURITY_RULES = [
   "interop-default",
@@ -170,6 +172,7 @@ export const PURITY_RULES = [
   "conditional",
   "typescript-helpers",
   "interop-wildcard",
+  "static-data",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -263,6 +266,12 @@ interface SplitStatement {
   readonly runs: readonly string[];
   /** Module-level objects whose properties it sets, its only effect: kept when they are. */
   readonly writes: readonly string[];
+  /**
+   * Every name it binds has the value it computes at shave (static-data, DEC-SHAVE-STATIC-DATA-001):
+   * running it makes that value from data nothing changes and throws nothing, so it may run as the
+   * file loads, rather than where a function first reads it.
+   */
+  readonly inert?: true;
 }
 
 /**
@@ -673,7 +682,18 @@ function splitStatements(
     strings: new Map<string, string>(),
     writable: new Set<string>(),
     bound: new Set<string>(),
+    static: new Map<string, unknown>(),
   };
+  // Data no code changes in place (DEC-SHAVE-STATIC-DATA-001): names declared once and never
+  // assigned, no member of them written; and the globals the evaluation takes as built-ins.
+  const frozen = ruleOn("static-data")
+    ? frozenNames(
+        sf,
+        parts.map((p) => p.node),
+        assigned,
+      )
+    : new Set<string>();
+  const globalsBound = intrinsicsBoundIn(sf, new Set(["Map", "Set", "Object", "undefined"]));
   const effectNames: Names = Object.assign(new Set([...moduleNames, ...(pure?.reads ?? [])]), {
     calls: pure?.calls ?? new Set<string>(),
     news: pure?.news ?? new Set<string>(),
@@ -683,6 +703,8 @@ function splitStatements(
     literals: ready.literals,
     strings: ready.strings,
     bound: ready.bound,
+    staticData: ready.static,
+    globalsBound,
     intrinsicsBound: intrinsicsBoundIn(sf),
     ...(cleanRequire !== undefined ? { cleanRequire } : {}),
   });
@@ -708,6 +730,24 @@ function splitStatements(
       tsHelpers.has(l.part.node) && clean.exports
         ? { runs: [], writes: [] }
         : effectOf(l.part.node, effectNames, ready.writable, { clean, functionNames });
+    // A statement that may run code may change any value a static one was computed from: none is
+    // kept past it. Otherwise each frozen name it binds gets its value, where that is static data.
+    let inert = false;
+    if (e === undefined) ready.static.clear();
+    else if (frozen.size > 0 && Node.isVariableStatement(l.part.node)) {
+      const declarations = l.part.node.getDeclarations();
+      inert = declarations.length > 0;
+      for (const d of declarations) {
+        const n = d.getNameNode();
+        const init = d.getInitializer();
+        const v =
+          !Node.isIdentifier(n) || init === undefined || !frozen.has(n.getText())
+            ? UNKNOWN
+            : staticValue(init, { moduleNames: effectNames, data: ready.static, globalsBound });
+        if (v === UNKNOWN) inert = false;
+        else ready.static.set(n.getText(), v);
+      }
+    }
     for (const n of l.declares) {
       ready.bound.add(n);
       if (stableLiterals.has(n)) ready.literals.add(n);
@@ -733,6 +773,7 @@ function splitStatements(
       effect: e === undefined ? "some" : "none",
       runs: e?.runs ?? [],
       writes: e?.writes ?? [],
+      ...(inert ? { inert: true as const } : {}),
     };
   });
 }
@@ -797,6 +838,19 @@ function effectOf(
         continue;
       }
       if (init === undefined || pureExpression(init, moduleNames)) continue;
+      // `static-data` (DEC-SHAVE-STATIC-DATA-001): what it makes, computed at shave from data the
+      // statements before bound, with built-ins that only read it.
+      if (
+        ruleOn("static-data") &&
+        moduleNames.staticData !== undefined &&
+        moduleNames.globalsBound !== undefined &&
+        staticValue(init, {
+          moduleNames,
+          data: moduleNames.staticData,
+          globalsBound: moduleNames.globalsBound,
+        }) !== UNKNOWN
+      )
+        continue;
       // `var alpha = exports.alpha = { … }`: the exports given a pure value (Babel, #2128).
       if (
         ruleOn("exports-chain") &&
@@ -1366,6 +1420,12 @@ type Names = ReadonlySet<string> & {
   /** Module names bound once to a string the shave computed, with its value. */
   readonly strings?: ReadonlyMap<string, string>;
   /**
+   * Module names a statement before bound to data no code changes in place, with the value the shave
+   * computed for it, and the globals the file rebinds (DEC-SHAVE-STATIC-DATA-001).
+   */
+  readonly staticData?: ReadonlyMap<string, unknown>;
+  readonly globalsBound?: ReadonlySet<string>;
+  /**
    * The intrinsics' names (`INTRINSIC_DATA_PROPERTIES`) the module binds or assigns anywhere, in any
    * scope (DEC-SHAVE-INTRINSIC-READ-001): a read off one of them is not a read of the intrinsic.
    * Undefined: not known, and no read off an intrinsic is taken as one.
@@ -1510,11 +1570,14 @@ function intrinsicRead(e: Node, names: Names): boolean {
  * declaration's or parameter's name in any scope, an import, a destructured name, or the target of
  * an assignment or update. Conservative: a name bound in an inner scope counts too.
  */
-export function intrinsicsBoundIn(sf: Node): Set<string> {
+export function intrinsicsBoundIn(
+  sf: Node,
+  names: ReadonlySet<string> = new Set(Object.keys(INTRINSIC_DATA_PROPERTIES)),
+): Set<string> {
   const out = new Set<string>();
   for (const id of sf.getDescendantsOfKind(SyntaxKind.Identifier)) {
     const text = id.getText();
-    if (!Object.hasOwn(INTRINSIC_DATA_PROPERTIES, text)) continue;
+    if (!names.has(text)) continue;
     const parent = id.getParent();
     if (parent === undefined) continue;
     // A property's name or a member read's name is not the binding.
@@ -2308,6 +2371,7 @@ export function moduleImplementations(
               effect: p.effect,
               ...(p.runs.length > 0 ? { runs: p.runs } : {}),
               ...(p.writes.length > 0 ? { writes: p.writes } : {}),
+              ...(p.inert === true ? { inert: true } : {}),
             }))
           : [
               {
