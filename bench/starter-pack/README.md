@@ -1972,6 +1972,10 @@ kept only where that gives back, byte for byte, the text the checks passed.
   packages (`build-seed.mjs --check-locks`, four slices). Main's text matches every lock; with the
   change, 37 roots move, each only by deleted `void 0;` lines (65 in all), and their locks are
   re-recorded. No graph, contract or root moves.
+- **Not all of them:** of the 99 `void 0;` lines in the 200 roots' text, 65 leave; 34 stay, in 25
+  roots, where the marker is not directly before the binding the emitter's text marks: after a
+  root's own statement, two in a row, or before a `function` declaration, a `let` or a `const`
+  bound to something other than a function. The rule keeps those; they are a follow-up.
 - **`readable.json`:** only those 37 rows' `lines` move. Lines 28,949 to 28,884 (on main after
   #2734), the size median 1.27 to 1.25, and `toHex` and `isString` leave the worst ratios; every
   other measure is unchanged. fetch-is-emit: 200 of 200 the same, 0 and 0, every root with its
