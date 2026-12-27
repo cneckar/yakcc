@@ -73,4 +73,18 @@ effects again.
 Stated before the measure: of the six `typedArrayName` bindings, all six go (unread bindings at most
 32 on top of `typed-arrays`'s 38), no other bar worse.
 
-MEASURED
+**Met.** On the starter pack (main 2b5f15f7 with `typed-arrays`, all 58 packages shaved again with
+this build, on the fetched text, `readable.json`; 0 refused), against main 2b5f15f7 alone and
+against `typed-arrays`:
+
+| Bar | main | `typed-arrays` | with this rule |
+|---|---:|---:|---:|
+| Unread bindings | 71 | 38 | **32** |
+| `$` locals | 5,669 of 9,874 | 5,669 | 5,669 of 9,822 |
+| Lines | 28,514 | | 28,462 |
+| Files over the share / empty blocks / `0 as any` / wrappers | 129 / 29 / 26 / 23 | | 129 / 29 / 26 / 23 |
+| Declared surface | 73 | | 73 |
+
+All six `typedArrayName` statements go. 6 locks move by emitted bytes (pure-xxhash's
+`encodeToScratch`, `encodeOwned`, `xxh64Digest`, `xxh64DigestPair`, `xxh32Digest`, `checkSeed32`),
+re-recorded when this merges after `typed-arrays`.
