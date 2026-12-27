@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runCli } from "./index.js";
 import { settleCommonsSends } from "./lib/commons-submit.js";
+import { mcpRelaunch, runMcpRelaunch } from "./lib/mcp-relaunch.js";
 import { patchSqliteDatabase } from "./pkg-native-compat.js";
 
 // Apply the pkg snapshot .so extraction patch before any registry command can
@@ -114,9 +115,8 @@ function reshaveWithYoungGeneration(args: readonly string[]): number | undefined
   return r.status ?? 1;
 }
 
-if (isMainModule()) {
-  const again = reshaveWithYoungGeneration(process.argv.slice(2));
-  if (again !== undefined) process.exit(again);
+/** Runs the CLI here, then ends the process with its exit code. */
+function runHere(): void {
   // process.exit() cuts off whatever is still on the wire, so what a global project started to
   // send is given a bounded time to arrive first (DEC-CLI-NETWORK-MODES-001). Both waits return
   // at once when nothing was sent, which is every command in a local or airgapped project.
@@ -131,4 +131,23 @@ if (isMainModule()) {
     await Promise.allSettled([settleCommonsSends(), drainTelemetry(onTheClock ? 250 : 2_000)]);
     process.exit(code);
   });
+}
+
+if (isMainModule()) {
+  const again = reshaveWithYoungGeneration(process.argv.slice(2));
+  if (again !== undefined) process.exit(again);
+  // `yakcc mcp` with its memory bounded (lib/mcp-relaunch.ts; the steward, #1667 12-27 20:45).
+  const mcp = mcpRelaunch(
+    process.argv.slice(2),
+    process.env,
+    process.execArgv,
+    process.argv[1] ?? "",
+    (process as { pkg?: unknown }).pkg !== undefined,
+  );
+  if (mcp === undefined) runHere();
+  else
+    void runMcpRelaunch(mcp).then((code) => {
+      if (code === undefined) runHere();
+      else process.exit(code);
+    });
 }
