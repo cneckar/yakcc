@@ -227,4 +227,28 @@ describe("a root's declarations record in the catalog (DEC-CONTRACT-DECLARATIONS
       await registry.close();
     }
   });
+
+  it("the seed carries the records, so a seeded project's emit finds them", async () => {
+    const { repo } = workspace();
+    const pkg = join(repo, "packages", "tally");
+    const js = join(pkg, "index.js");
+    writeFileSync(js, "export function first(list) { return list.items[0]; }\n");
+    writeFileSync(
+      join(pkg, "index.d.ts"),
+      "export interface List<T> { items: T[] }\nexport declare function first<T>(list: List<T>): T;\n",
+    );
+    const corpusPath = join(repo, "corpus.sqlite");
+    const corpus = await openRegistry(corpusPath, { embeddings });
+    await catalogPackages(corpus, repo, [js], new CollectingLogger());
+    const held = await corpus.listDucDeclarations();
+    await corpus.close();
+    expect(held).toHaveLength(1);
+    const target = await openRegistry(join(repo, "project.sqlite"), { embeddings });
+    try {
+      await seedYakccCorpus(target, { embeddings, corpusPath }, new CollectingLogger());
+      expect(await target.listDucDeclarations()).toEqual(held);
+    } finally {
+      await target.close();
+    }
+  });
 });
