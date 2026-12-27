@@ -97,7 +97,7 @@ Where the extra goes:
 - **Waits:** on one task each session got `ready: false` three or four times and waited about 4½ minutes in all (328 s a session against 67 s).
 - **More turns:** agents spent more turns on the emitter's text and on the text without types than on the raw lowering.
 
-**Slow and large where the function sits in a big module.** On a package you shaved yourself, one fetch of `validator`'s `csCzCheck` (about 20 lines in the source) took 22 s and wrote 4,206 lines, with the server at about 2 GB (`bench/fetch-probe`). The first call after the shave took 60 s, because it also built the search index. The starter pack is not affected. Its largest text, `diff`'s `applyPatches` (1,585 lines), is read from the seed in 1.4 s, the server's start included, with the server at 0.35 GB. Either way, a running server grows to about 1 GB.
+**Slow and large where the function sits in a big module.** On a package you shaved yourself, one fetch of `validator`'s `csCzCheck` (about 20 lines in the source) took 22 s and wrote 4,206 lines, with the server at about 2 GB (`bench/fetch-probe`). The first call after the shave took 60 s, because it also built the search index. The starter pack is not affected. Its largest text, `diff`'s `applyPatches` (1,585 lines), is read from the seed in 1.4 s, the server's start included, with the server at 0.35 GB. Either way, a server peaks near 1 GB while it warms up in its first 20 seconds, then holds about 0.5 GB.
 
 Changes held for the morning of 12-27 address the waits and the turns; the size and memory of large modules are open questions on #1667. One more paired run after them decides whether this item stays, with the number it gives.
 

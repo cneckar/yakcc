@@ -30,5 +30,7 @@ large package.
 
 - **The two pinned roots are the pack's largest readable texts** (`bench/starter-pack/readable.json`).
 - **The first answer's time includes the server's start.**
-- **The memory:** a server grows to 1.0–1.2 GB within 20 s of any answer, a `not_found` included.
-  On the unseeded root the fetch itself holds about 1.9 GB.
+- **The memory:** the "after 20 s" column is the server's start-up warm-up, not its idle size.
+  Sampled every 5 s on the pin with no fetch at all, a server rises to 0.9–1.15 GB within its first
+  20–25 s and then holds 523–528 MB, with or without a call. A fast answer's 20 s window falls inside
+  the warm-up. On the unseeded root the fetch itself holds about 1.9 GB.
