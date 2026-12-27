@@ -46,13 +46,15 @@ export const MAX_SIGNATURE = 4096;
 export const MAX_OVERLOADS = 32;
 export const MAX_DECLARATIONS = 65536;
 
-const OPTIONS: ts.CompilerOptions = {
+// Built when first used, not at load: reading `ts` here would load ts-morph, and with it the
+// TypeScript compiler, at every hook's start (the hook build's lazy-ts-morph.ts, #1667).
+const options = (): ts.CompilerOptions => ({
   strict: true,
   noEmit: true,
   target: ts.ScriptTarget.ES2022,
   lib: ["lib.es2022.d.ts"],
   types: [],
-};
+});
 
 /** A type the contract leaves unstated: nothing to compare the declaration with. */
 const unstated = (t: string | undefined): boolean =>
@@ -108,7 +110,7 @@ export function declarationsRefusal(record: unknown, contract: ContractTypes): s
       ? `the record has ${signatures.length} signatures, the contract no overloads`
       : `the record has ${signatures.length} signatures, the contract ${against.length} overloads`;
 
-  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: OPTIONS });
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: options() });
   const decl = project.createSourceFile("declarations.ts", r.declarations);
   // A module, so its names do not clash with the lib's, and nothing in it is exported to anyone.
   const syntax = (f: Node): string | undefined => {
