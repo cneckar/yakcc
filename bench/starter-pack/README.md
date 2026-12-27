@@ -1959,6 +1959,27 @@ Only the 4 texts move (each kickbox root 185 to 55 `$` locals, `xxh32` 82 to 35)
 locks, re-recorded. The emit of a kickbox root takes about 18 s instead of 10, `xxh32`'s 6 s instead of
 5; no other root runs the passes twice.
 
+**The shave's statement marker leaves the text (12-27, the steward's 08:45 ruling).** The shave
+stores a module's function-bound `const X = <arrow or function>` with a `void 0;` after it, so that
+it lifts as a statement and not as a function atom (#2128), and the emitter wrote that marker as a
+`void 0;` line before the binding: two in magic-bytes.js' `toHex`, two in ini-simple-parser's
+`inferString` (the steward's read for exit criterion 6, 07:45). The marker stays in every stored
+graph; the readable text omits a `void 0;` directly before a binding the emitter's text marks, and
+the lift-back's undo puts one back before each such binding (`markersOmitted`, docs/EMISSION.md),
+kept only where that gives back, byte for byte, the text the checks passed.
+
+- **Locks:** all 200 admitted roots re-emitted on main at 9c41bcad (#2734, #2736, #2738, #2742 included) against fresh shaves of the 58
+  packages (`build-seed.mjs --check-locks`, four slices). Main's text matches every lock; with the
+  change, 37 roots move, each only by deleted `void 0;` lines (65 in all), and their locks are
+  re-recorded. No graph, contract or root moves.
+- **Not all of them:** of the 99 `void 0;` lines in the 200 roots' text, 65 leave; 34 stay, in 25
+  roots, where the marker is not directly before the binding the emitter's text marks: after a
+  root's own statement, two in a row, or before a `function` declaration, a `let` or a `const`
+  bound to something other than a function. The rule keeps those; they are a follow-up.
+- **`readable.json`:** only those 37 rows' `lines` move. Lines 28,514 to 28,449 (on main at
+  9c41bcad), the size median 1.25 to 1.24; every other measure is unchanged. fetch-is-emit: 200 of
+  200 the same, 0 and 0, every root with its floor.
+
 **Load-time values that run nothing (12-27, the steward's 07:45 read, lane:core's item).** A
 top-level value made at load from literals and data nothing writes, by `new Map`/`new Set`, array and
 object literals, member reads and `.map`/`.flatMap`/`.filter` with a callback of one expression, is
