@@ -109,5 +109,23 @@ Generic roots among the 71: `@orcish/dag` ×15, `react-native-uuid` ×2, `@justw
 `reversePatch`, `unixToWin`, `winToUnix`, uuid `v1ToV6`, bytes `bytes` (before the list, these 5
 were refused). Against the contracts a fresh shave of the 58 packages stored, the receive check
 stores all 76 (a first cut refused 15: 13 declared an optional parameter the contract has required,
-and 2 compared an optional parameter's type with its `undefined`; both rules are above). The emit's side (roots
-whose body type-checks against the declared signature, point 6) is lane:native's pull request.
+and 2 compared an optional parameter's type with its `undefined`; both rules are above). The emit's side (point 6), on the same 200 roots from a fresh shave of the 58 packages with their
+records (`bench/starter-pack/readable.mjs`, whose surface test is now the steward's of 12-27 18:45:
+the emitted signature and the admitted surface each assignable to the other under `--strict`, with
+the file's declarations in scope, an overloaded root's overloads as a set):
+
+| | Roots |
+|---|---:|
+| the surface read `declared` | 161 (main: 106 by the text test) |
+| of the 76 with a record | 74 |
+| `.d.ts` names a parameter otherwise than the source (no record) | 15 |
+| `any` or `unknown` on the surface: the declaration says so (5), or the source names types no record carries (pure-xxhash ×10, exponential-backoff ×2, diff ×2, deep-object-diff) | 21 |
+| a destructured parameter (the record writes `arg0`) | 1 |
+| not written as a function (`@rotorsoft/act-patch`'s `patch`, as on main; `react-native-uuid`'s `unsafeStringify`) | 2 |
+| emitted under `--strict` | 200 |
+
+`fetch-is-emit` 200 of 200 the same, none written unchecked.
+
+A typed binding proves itself by its text with the annotations erased (types feed no graph), or,
+where the shave typed the stored graph, with them; a function a module statement holds is typed
+where it stands.
