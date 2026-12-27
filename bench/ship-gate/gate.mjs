@@ -2435,13 +2435,15 @@ const STEPS = [
           const first = await fetch(id, "src/max-1.ts");
           // The readable passes go on after the answer: fetched again until they are done.
           let later = first;
+          const waits = [first];
           for (let n = 2; n <= 20 && (later.written === "emitter" || later.ready === false); n++) {
             await new Promise((r) => setTimeout(r, 20_000));
             later = await fetch(id, `src/max-${n}.ts`);
+            waits.push(later);
           }
           // A fetch while the passes run waits on them for its budget; once they are done, a read.
           const again = await fetch(id, "src/max-again.ts");
-          return { first, later, again };
+          return { first, later, again, waits };
         });
         quick = await session("1000", (fetch) =>
           fetch("semver@7.8.0/ranges/outside.js#outside", "src/outside.ts"),
@@ -2449,7 +2451,17 @@ const STEPS = [
       } catch (e) {
         return { ok: false, detail: `get_module: ${e.message}` };
       }
-      const { first, later, again } = slow;
+      const { first, later, again, waits } = slow;
+      // The second not ready in a row and after it say how long the passes have run (the steward,
+      // #1667 12-27 00:45). Holds of none where the first answer is the emitter's text.
+      const notReady = waits.filter((f) => f.ready === false);
+      const honest = notReady
+        .slice(1)
+        .every(
+          (f) =>
+            typeof f.ranSeconds === "number" &&
+            /still being prepared: it has run \d+ s/.test(f.note ?? ""),
+        );
       const answered =
         first.ms <= 30_000 &&
         ((first.written === "emitter" &&
@@ -2471,8 +2483,8 @@ const STEPS = [
         /not yet made readable/.test(quick.note ?? "") &&
         quick.lines > 0;
       return {
-        ok: answered && readable && emitter,
-        detail: `maxSatisfying: first ${said(first)}, then ${said(later)}, then ${said(again)}; outside with a 1 s budget: ${said(quick)}`,
+        ok: answered && readable && emitter && honest,
+        detail: `maxSatisfying: first ${said(first)}, then ${said(later)}, then ${said(again)}; not ready ${notReady.length} times${honest ? "" : ", a later one not saying how long it has run"}; outside with a 1 s budget: ${said(quick)}`,
       };
     },
   },
