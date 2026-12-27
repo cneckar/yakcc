@@ -273,7 +273,8 @@ const row = (r) => rows.push(r);
   const direct3 = s3.jobRate.default.direct.rate;
   const f3 = s3.falseReuse.default;
   const wrong3 = f3.noneSessionsThatFetched + f3.fetchesNotDoingTheJob;
-  // Set 1's job rate is its re-run on the pin of 12-27 (steward, 13:45 UTC 12-27): the three tasks together.
+  // Set 1's job rate is its re-run on the pin of 12-27 (steward, 13:45 UTC 12-27): the bar's tasks together,
+  // without set-cookie-parse since its module left the pack (steward, 00:05 UTC 12-28).
   const s1pin = readJson("bench/B25-held-out-lift/results/pin-12-27/score.json").bar;
   const rates = [s1pin.rate, direct2, direct3];
   const passOk = s2.pass.default >= s2.pass.plain - 0.01 && s3.pass.default >= s3.pass.plain - 0.01;
@@ -284,7 +285,7 @@ const row = (r) => rows.push(r);
     claim: "Autonomous lift, on the shipped stack",
     bar: "On tasks written after the stack is frozen, small model, no forced prompting: where a starter atom can be called as the task asks, the job rate is at least 0.85, no session reuses a wrong atom, and pass is equal to plain (restated 12-26). Glue-shaped reuse and the cost where nothing is reused are stated limits in the release notes.",
     state: ok ? "met" : "not met",
-    result: `Three held-out sets, direct tasks: ${rates.map((r) => r.toFixed(2)).join(", ")} (the bar: 0.85 on each). Set 1 is its re-run on the pin of 12-27: ${s1pin.done} of ${s1pin.runs} sessions on the three tasks the steward named (it read ${s1.direct.rate.toFixed(2)} on the stack of 12-22). Wrong reuse: ${wrong}. Pass with yakcc against plain: ${(s1.pass.yakcc / s1.pass.of).toFixed(3)} and ${(s1.pass.plain / s1.pass.of).toFixed(3)} (set 1, 12-22), ${s2.pass.default.toFixed(3)} and ${s2.pass.plain.toFixed(3)} (set 2), ${s3.pass.default.toFixed(3)} and ${s3.pass.plain.toFixed(3)} (set 3).`,
+    result: `Three held-out sets, direct tasks: ${rates.map((r) => r.toFixed(2)).join(", ")} (the bar: 0.85 on each). Set 1 is its re-run on the pin of 12-27: ${s1pin.done} of ${s1pin.runs} sessions on the bar's tasks, fnv64-hex and uuid-v6-to-v1 (it read ${s1.direct.rate.toFixed(2)} on the stack of 12-22). Wrong reuse: ${wrong}. Pass with yakcc against plain: ${(s1.pass.yakcc / s1.pass.of).toFixed(3)} and ${(s1.pass.plain / s1.pass.of).toFixed(3)} (set 1, 12-22), ${s2.pass.default.toFixed(3)} and ${s2.pass.plain.toFixed(3)} (set 2), ${s3.pass.default.toFixed(3)} and ${s3.pass.plain.toFixed(3)} (set 3).`,
     date: "2026-12-27",
     source: {
       label: "B25, B26, B27",

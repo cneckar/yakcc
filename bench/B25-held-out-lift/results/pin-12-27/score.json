@@ -2,12 +2,11 @@
   "bar": {
     "tasks": [
       "fnv64-hex",
-      "set-cookie-parse",
       "uuid-v6-to-v1"
     ],
     "done": 35,
-    "runs": 90,
-    "rate": 0.3888888888888889,
+    "runs": 60,
+    "rate": 0.5833333333333334,
     "met": false
   },
   "perTask": {
@@ -33,11 +32,20 @@
     }
   },
   "besideTheBar": {
-    "class": "fit",
-    "size": "large",
-    "runs": 30,
-    "job": 23,
-    "pass": 30
+    "duration-parts": {
+      "class": "fit",
+      "size": "large",
+      "runs": 30,
+      "job": 23,
+      "pass": 30
+    },
+    "set-cookie-parse": {
+      "class": "fit",
+      "size": "large",
+      "runs": 30,
+      "job": 0,
+      "pass": 30
+    }
   },
   "lastDecision": {
     "fnv64-hex no lookup": 30,
