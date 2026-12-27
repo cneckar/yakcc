@@ -1877,6 +1877,26 @@ fetched text (`readable.json`; fetch-is-emit 200 of 200 the same, 0 refused):
 
 29 locks move by emitted bytes, re-recorded; no other bar moves.
 
+**`undoDrift` per edit (12-26, the steward's 03:45 order, item 4).** A function whose readable
+rewrites drifted from its stored graph was written whole as the emitter wrote it. Now the passes
+run again for that text with each pass's rewrite of it kept only where it still lifts back after
+that pass (`guarded`, docs/EMISSION.md), so one pass that drifts costs that rewrite, not all of
+them. Stated before it was built: at least 400 of the table's locals removed, expected 450 to 500
+(the row "put back whole" held 561: email-validator's `kickbox`, 162 in each of 3 roots, and
+`xxh32` of `@js-fns/xxhash`, 75). **Met: 437** (6,206 to 5,769). Measured on the fetched text
+(`readable.json`; fetch-is-emit 200 of 200 the same, 0 and 0):
+
+| Bar | Boundaries (fetched) | Per edit | Bar |
+|---|---:|---:|---:|
+| `$` locals | 6,216 of 10,504 | 5,779 of 10,070 | 10% per file |
+| Files over the 10% share | 131 | 131 | 0 |
+| Empty blocks | 38 | 29 | 0 |
+| `0 as any` | 60 | 36 | 0 |
+
+Only the 4 texts move (each kickbox root 185 to 55 `$` locals, `xxh32` 82 to 35), and their 4
+locks, re-recorded. The emit of a kickbox root takes about 18 s instead of 10, `xxh32`'s 6 s instead of
+5; no other root runs the passes twice.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
