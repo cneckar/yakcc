@@ -608,8 +608,66 @@ function inlineRound(file: SourceFile): TextEdit[] {
  * `joins: false`, a join is not written as returns or as updates to a name (resultReturns,
  * updatesOnName): the text readableText writes where the checker cannot type the one with them.
  */
-export function inlineSingleUse(code: string, options: { readonly joins?: boolean } = {}): string {
+export function inlineSingleUse(
+  code: string,
+  options: { readonly joins?: boolean; readonly stored?: readonly StoredFunction[] } = {},
+): string {
+  const once = inlineStages(code, options.joins, undefined);
+  const stored = options.stored;
+  if (stored === undefined) return once;
+  // A function that drifted (#2348, the steward's 03:45 order, item 4): the passes run again, each
+  // pass's rewrite of that function kept only where the function still lifts back after it, so
+  // one pass that drifts costs that pass's rewrite, not the function's every rewrite (undoDrift).
+  const failing = notLiftingBack(once, stored);
+  if (failing.size === 0) return once;
+  const fine = notLiftingBack(code, stored);
+  const watched = stored.filter((s) => failing.has(s.name) && !fine.has(s.name));
+  if (watched.length === 0) return once;
+  return inlineStages(code, options.joins, watched);
+}
+
+/**
+ * The text after a pass with each watched function that the pass made stop lifting back written as
+ * it was before the pass (inlineSingleUse's second run).
+ */
+export function guarded(before: string, after: string, watched: readonly StoredFunction[]): string {
+  if (after === before) return after;
+  const broke = [...notLiftingBack(after, watched)].filter(
+    (n) =>
+      !notLiftingBack(
+        before,
+        watched.filter((s) => s.name === n),
+      ).has(n),
+  );
+  if (broke.length === 0) return after;
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const now = project.createSourceFile("after.ts", after, { overwrite: true });
+  const was = project.createSourceFile("before.ts", before, { overwrite: true });
+  const edits: TextEdit[] = [];
+  for (const name of broke) {
+    const a = declaredFunction(now, name);
+    const b = declaredFunction(was, name);
+    if (a === undefined || b === undefined) return before;
+    edits.push({ pos: a.getStart(), end: a.getEnd(), text: b.getText() });
+  }
+  const next = edited(after, 0, edits);
+  // Kept only where nothing else the pass wrote now fails (a module statement the function's
+  // rewrite moved with it): else the pass is not taken at all.
+  const still = notLiftingBack(next, watched);
+  return [...still].some((n) => !notLiftingBack(before, watched).has(n)) ? before : next;
+}
+
+function inlineStages(
+  code: string,
+  joinsOn: boolean | undefined,
+  watched: readonly StoredFunction[] | undefined,
+): string {
+  const options = { joins: joinsOn };
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const g =
+    watched === undefined
+      ? (f: (t: string) => string) => f
+      : (f: (t: string) => string) => (t: string) => guarded(t, f(t), watched);
   // Copies of a name given its last value (`const t = t$;`) go only in the last rounds: the passes
   // before them read a counted loop's step and a loop's joins in that form.
   const rounds = (from: string, copies = false): string => {
@@ -626,50 +684,32 @@ export function inlineSingleUse(code: string, options: { readonly joins?: boolea
     return text;
   };
   // An early return moves a branch's values to the function's own statements, where their uses
-  // may be next to them: the rounds run again on what it writes.
-  const once = earlyReturns(
-    project,
-    loopJumps(
-      project,
-      elseIfChains(
-        project,
-        forLoops(project, rounds(carriedWrites(project, rounds(writesThrough(project, code))))),
-      ),
-    ),
+  // may be next to them: the rounds run again on what it writes. (Each pass through `g`, which on
+  // inlineSingleUse's second run keeps a pass's rewrite of a watched function only where it still
+  // lifts back.)
+  const p = (f: (project: Project, t: string) => string) => g((t: string) => f(project, t));
+  const r = (copies = false) => g((t: string) => rounds(t, copies));
+  const once = p(earlyReturns)(
+    p(loopJumps)(p(elseIfChains)(p(forLoops)(r()(p(carriedWrites)(r()(p(writesThrough)(code))))))),
   );
   const joins = (text: string): string =>
-    options.joins === false
-      ? text
-      : elseAfterExit(project, resultReturns(project, updatesOnName(project, text)));
-  return rounds(
+    options.joins === false ? text : p(elseAfterExit)(p(resultReturns)(p(updatesOnName)(text)));
+  return r(true)(
     joins(
-      rounds(
-        negatedBranches(
-          project,
-          elseIfChains(
-            project,
-            armStarts(
-              project,
-              onceBindings(
-                project,
-                keyNamedFunctions(
-                  project,
-                  moduleBindings(
-                    project,
-                    liftedMoves(
-                      project,
-                      rounds(destructurings(project, rounds(rounds(once), true)), true),
-                    ),
-                  ),
+      r(true)(
+        p(negatedBranches)(
+          p(elseIfChains)(
+            p(armStarts)(
+              p(onceBindings)(
+                p(keyNamedFunctions)(
+                  p(moduleBindings)(p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once)))))),
                 ),
               ),
             ),
           ),
         ),
-        true,
       ),
     ),
-    true,
   );
 }
 
