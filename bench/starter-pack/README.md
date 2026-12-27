@@ -1973,7 +1973,8 @@ kept only where that gives back, byte for byte, the text the checks passed.
   change, 37 roots move, each only by deleted `void 0;` lines (65 in all), and their locks are
   re-recorded. No graph, contract or root moves.
 - **`readable.json`:** only those 37 rows' `lines` move. Lines 28,992 to 28,927, the size median
-  1.27 to 1.25; every other measure is unchanged.
+  1.27 to 1.25; every other measure is unchanged. fetch-is-emit: 200 of 200 the same, 0 and 0,
+  every root with its floor.
 
 ## Recall by a description (#1309)
 
