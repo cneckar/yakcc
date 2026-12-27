@@ -102,6 +102,35 @@ export interface PromptSearchOptions {
   readonly model?: string;
   /** Told after each root is embedded, while the index is built (`yakcc init` shows it). */
   readonly onProgress?: (done: number, total: number) => void;
+  /**
+   * Keep the vectors of the index already in `cacheFile` for the roots whose text it has, with the
+   * same model, embedding only the others (`yakcc shave`'s refresh, the steward #1667 12-27 03:45).
+   */
+  readonly reuse?: boolean;
+  /** Told how many roots were embedded, as opposed to kept (with `reuse`). */
+  readonly onEmbedded?: (embedded: number) => void;
+}
+
+/** The vectors of the index cached in `file`, by root text, with its model; null without one. */
+function priorVectors(file: string): { model: string; byText: Map<string, Float32Array> } | null {
+  if (!existsSync(file)) return null;
+  try {
+    const o = JSON.parse(readFileSync(file, "utf8")) as {
+      model?: unknown;
+      entries?: { text?: unknown }[];
+      vectors?: number[][];
+    };
+    if (typeof o.model !== "string" || !Array.isArray(o.entries) || !Array.isArray(o.vectors))
+      return null;
+    const byText = new Map<string, Float32Array>();
+    o.entries.forEach((e, i) => {
+      const v = o.vectors?.[i];
+      if (typeof e.text === "string" && Array.isArray(v)) byText.set(e.text, Float32Array.from(v));
+    });
+    return { model: o.model, byText };
+  } catch {
+    return null;
+  }
 }
 
 /** A candidate as the prompt hook shows it. */
@@ -168,15 +197,18 @@ export async function buildPromptIndex(opts: PromptSearchOptions): Promise<numbe
   const roots = await catalog(opts.registryPath);
   if (roots.length === 0) return 0;
   const model = opts.model ?? (await base("model")).model;
+  const prior = opts.reuse === true ? priorVectors(opts.cacheFile) : null;
+  const kept = prior !== null && prior.model === model ? prior.byText : new Map();
   let done = 0;
-  const embed: typeof base = opts.onProgress
-    ? async (text) => {
-        const e = await base(text);
-        opts.onProgress?.(++done, roots.length);
-        return e;
-      }
-    : base;
+  let embedded = 0;
+  const embed: typeof base = async (text) => {
+    const v = kept.get(text);
+    const e = v !== undefined ? { vector: v, model } : (embedded++, await base(text));
+    opts.onProgress?.(++done, roots.length);
+    return e;
+  };
   const index = await indexFromRoots(roots, embed);
+  opts.onEmbedded?.(embedded);
   writeCachedIndex(opts.cacheFile, catalogKey(roots, model), index);
   return index.entries.length;
 }
