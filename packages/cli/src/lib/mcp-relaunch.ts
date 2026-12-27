@@ -19,7 +19,7 @@
  */
 import { spawn } from "node:child_process";
 
-/** The main thread's heap limit unless `YAKCC_MCP_HEAP_MB` says otherwise, in MB (MCP_HEAP_MB_MEASURED). */
+/** The main thread's heap limit unless `YAKCC_MCP_HEAP_MB` says otherwise, in MB (438 MB at most in the gate, #1667 12-27 21:00). */
 export const MCP_HEAP_MB = 1024;
 
 /** The malloc arenas unless `YAKCC_MCP_MALLOC_ARENAS` says otherwise. */
