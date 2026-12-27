@@ -113,6 +113,72 @@ export function splitSignature(ts, signature) {
 const norm = (s) => s.replace(/\s+/g, " ").trim();
 
 /**
+ * Whether the emitted function's signature means the declared one (the steward's ruling of 18:45
+ * UTC 12-27 on #1667): written the other's way (`options?: Options` for `options: Options |
+ * undefined`, `Array<N>` for `N[]`, a declared name for its expansion), each function type is
+ * assignable to the other, as `tsc --strict` checks it with the file's own type declarations in
+ * scope. The text is the same type spelled twice; a meaning that differs is a type error.
+ */
+export function sameMeaning(ts, sf, fn, signature) {
+  const tps = fn.typeParameters?.length
+    ? `<${fn.typeParameters.map((t) => t.getText(sf)).join(", ")}>`
+    : "";
+  const params = fn.parameters.map((p) => {
+    const optional = p.questionToken !== undefined || p.initializer !== undefined;
+    const rest = p.dotDotDotToken !== undefined ? "..." : "";
+    return `${rest}${p.name.getText(sf)}${optional ? "?" : ""}: ${p.type ? p.type.getText(sf) : "any"}`;
+  });
+  const have = `${tps}(${params.join(", ")}) => ${fn.type ? fn.type.getText(sf) : "any"}`;
+  const declarations = sf.statements
+    .filter((st) => ts.isTypeAliasDeclaration(st) || ts.isInterfaceDeclaration(st))
+    .map((st) => st.getText(sf));
+  const text = [
+    ...declarations,
+    `type __Have = ${have};`,
+    `type __Want = ${signature};`,
+    "declare const __h: __Have;",
+    "declare const __w: __Want;",
+    "export const __a: __Want = __h;",
+    "export const __b: __Have = __w;",
+  ].join("\n");
+  return meaningErrors(ts, text) === 0;
+}
+
+let meaningHost;
+/** The type errors of one in-memory file under `--strict`, with the standard library read once. */
+function meaningErrors(ts, text) {
+  const options = {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    target: ts.ScriptTarget.ES2024,
+    lib: ["lib.es2024.d.ts"],
+    types: [],
+  };
+  if (meaningHost === undefined) {
+    const host = ts.createCompilerHost(options);
+    const cache = new Map();
+    const read = host.getSourceFile.bind(host);
+    meaningHost = { host, cache, read };
+  }
+  const { host, cache, read } = meaningHost;
+  const name = "/__meaning.ts";
+  const program = ts.createProgram([name], options, {
+    ...host,
+    fileExists: (f) => f === name || host.fileExists(f),
+    readFile: (f) => (f === name ? text : host.readFile(f)),
+    getSourceFile: (f, v) => {
+      if (f === name) return ts.createSourceFile(f, text, v);
+      if (!cache.has(f)) cache.set(f, read(f, v));
+      return cache.get(f);
+    },
+  });
+  return ts
+    .getPreEmitDiagnostics(program, program.getSourceFile(name))
+    .filter((d) => d.category === ts.DiagnosticCategory.Error).length;
+}
+
+/**
  * One emitted file against the bars. `name` is the exported function's name and `signature` the
  * declared one that admitted it.
  */
@@ -350,8 +416,9 @@ export function measure(ts, text, name, signature) {
     )
       m.surface = "other names";
     else if (
-      want.params.some((p, i) => norm(p.type) !== norm(have.params[i].type)) ||
-      norm(want.returns) !== norm(have.returns)
+      (want.params.some((p, i) => norm(p.type) !== norm(have.params[i].type)) ||
+        norm(want.returns) !== norm(have.returns)) &&
+      !sameMeaning(ts, sf, exported, signature)
     )
       m.surface = "other types";
     else m.surface = "declared";
