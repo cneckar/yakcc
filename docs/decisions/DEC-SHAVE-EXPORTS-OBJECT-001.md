@@ -56,4 +56,19 @@ addition) and `new-regexp` set on the exports (DEC-SHAVE-NEW-REGEXP-001, its 12-
 Stated before the measure: iso8601-duration's `toSeconds` goes from `parse`'s text, no other bar
 worse, all 200 roots emit.
 
-MEASURED
+**Met.** Against `export-default` before it (on main 2b5f15f7 with `typed-arrays`, `intrinsic-paths`,
+`new-regexp`, `fresh-iife` and the first `static-data` addition; all 58 packages shaved again with each
+build, on the fetched text, `readable.json`):
+
+| Bar | before | with this change |
+|---|---:|---:|
+| Roots that emit | 200 | **200** |
+| Unread bindings | 18 | **17** |
+| Files over the 10% `$` share | 129 | 129 |
+| Empty blocks / `0 as any` / wrappers | 29 / 26 / 23 | 29 / 26 / 23 |
+| Declared surface | 73 | 73 |
+| Lines | 28,409 | 28,374 |
+| `$` locals, of all locals | 5,672 of 9,786 | 5,672 of 9,768 |
+
+`parse` no longer carries `toSeconds` or `end` (35 lines). One more lock moves by emitted bytes,
+iso8601-duration's `parse`; `concat` and `Object.freeze` move no other root's.
