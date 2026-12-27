@@ -11,7 +11,9 @@ import {
   LARGE_SELECTION_HEAP_MB,
   WATCHES,
   importedPaths,
+  packageImports,
   pkgOf,
+  reexportsOf,
   selectTests,
   shardArg,
   shardOf,
@@ -185,7 +187,7 @@ test("a change to the embedding loader or the model's cache runs the tests that 
   }
 });
 
-test("in duc, registry, contracts and compile, a changed source selects the package's tests that import it (#1667 12-27 04:10)", () => {
+test("in duc, registry, contracts, compile and shave, a changed source selects the package's tests that import it (#1667 12-27 04:10)", () => {
   const files = {
     "packages/duc/src/store.test.ts":
       'import { liftAtom } from "./lift.js";\nimport { x } from "./store.js";',
@@ -216,10 +218,130 @@ test("in duc, registry, contracts and compile, a changed source selects the pack
   assert.ok(!got.includes("packages/duc/src/other.test.ts"));
   // The heavy suites still run only when changed or named.
   assert.ok(!got.includes("packages/duc/src/raise-c-zlib.test.ts"));
-  // A package outside the four is not searched.
+  // A package outside the five is not searched by path.
   assert.ok(!got.includes("packages/mcp-registry/src/a.test.ts"));
   // An import without an extension resolves too.
   assert.ok(pick(["packages/registry/src/db.ts"]).got.includes("packages/registry/src/b.test.ts"));
+});
+
+test("a changed source of a foundation package selects the tests of other packages that import it through the package's name (#1667 12-27 22:10)", () => {
+  const files = {
+    "packages/shave/package.json": JSON.stringify({ exports: { ".": "./dist/index.js" } }),
+    "packages/contracts/package.json": JSON.stringify({
+      exports: { ".": "./dist/index.js", "./source-extract": "./dist/source-extract.js" },
+    }),
+    "packages/shave/src/index.ts": [
+      'export { moduleImplementations, type Rec } from "./names/root-graphs.js";',
+      'export {\n  slice as cut,\n  sliceAll,\n} from "./universalize/slicer.js";',
+      'export type { Card } from "./intent/types.js";',
+      "export function shave() {}",
+    ].join("\n"),
+    "packages/contracts/src/index.ts": 'export { hash } from "./hash.js";',
+    // Names the file through the entry.
+    "packages/federation/src/a.test.ts":
+      'import { moduleImplementations as mi, shave } from "@yakcc/shave";',
+    // Names another file of the entry.
+    "packages/federation/src/b.test.ts": 'import { cut } from "@yakcc/shave";',
+    // Only types: nothing runs.
+    "packages/federation/src/c.test.ts": 'import type { Rec } from "@yakcc/shave";',
+    // The whole module: every file the entry re-exports.
+    "packages/cli/src/d.test.ts": 'import * as s from "@yakcc/shave";',
+    // A subpath is its own file.
+    "packages/cli/src/e.test.ts": 'import { extract } from "@yakcc/contracts/source-extract";',
+    // A package outside the five is not followed.
+    "packages/cli/src/f.test.ts": 'import { x } from "@yakcc/mcp-registry";',
+    "packages/shave/src/raise-c-x.test.ts": 'import { moduleImplementations } from "@yakcc/shave";',
+  };
+  const tests = {
+    "packages/federation": [
+      "packages/federation/src/a.test.ts",
+      "packages/federation/src/b.test.ts",
+      "packages/federation/src/c.test.ts",
+    ],
+    "packages/cli": [
+      "packages/cli/src/d.test.ts",
+      "packages/cli/src/e.test.ts",
+      "packages/cli/src/f.test.ts",
+    ],
+    "packages/shave": [],
+    "packages/contracts": [],
+  };
+  const pick = (changed) =>
+    [
+      ...selectTests(new Set(changed), {
+        testsOf: (pkg) => tests[pkg] ?? [],
+        exists: (f) => f in files,
+        readFile: (f) => {
+          if (!(f in files)) throw new Error(`no ${f}`);
+          return files[f];
+        },
+        packages: Object.keys(tests),
+      }).selected.values(),
+    ]
+      .flatMap((x) => [...x])
+      .sort();
+  assert.deepEqual(pick(["packages/shave/src/names/root-graphs.ts"]), [
+    "packages/cli/src/d.test.ts",
+    "packages/federation/src/a.test.ts",
+  ]);
+  assert.deepEqual(pick(["packages/shave/src/universalize/slicer.ts"]), [
+    "packages/cli/src/d.test.ts",
+    "packages/federation/src/b.test.ts",
+  ]);
+  // A name the entry defines selects on a change to the entry.
+  assert.ok(pick(["packages/shave/src/index.ts"]).includes("packages/federation/src/a.test.ts"));
+  assert.deepEqual(pick(["packages/contracts/src/source-extract.ts"]), [
+    "packages/cli/src/e.test.ts",
+  ]);
+  assert.deepEqual(pick(["packages/contracts/src/hash.ts"]), []);
+});
+
+test("reexportsOf and packageImports read names, aliases and whole-module imports, and leave types out", () => {
+  const re = reexportsOf(
+    "packages/shave/src/index.ts",
+    'export { a, b as c, type T } from "./x.js";\nexport type { U } from "./u.js";\nexport * from "./all.js";',
+  );
+  assert.deepEqual(Object.fromEntries(re), {
+    a: "packages/shave/src/x",
+    c: "packages/shave/src/x",
+    "*": ["packages/shave/src/all"],
+  });
+  assert.deepEqual(
+    packageImports(
+      'import { a as b, type T, c } from "@yakcc/duc";\nimport type { U } from "@yakcc/duc";\nimport d from "@yakcc/registry";\nconst m = await import("@yakcc/shave");',
+    ),
+    [
+      { spec: "@yakcc/duc", names: ["a", "c"] },
+      { spec: "@yakcc/registry", names: null },
+      { spec: "@yakcc/shave", names: null },
+    ],
+  );
+});
+
+test("a change under shave's names selects the CLI emit tests that shave a fixture, found by scanning (#1667 12-27 22:10)", () => {
+  const files = {
+    "packages/cli/src/commands/emit-keys.test.ts": 'import { shave } from "./shave.js";',
+    "packages/cli/src/commands/emit-new.test.ts": "import { shave } from './shave.js';",
+    // An emit test that shaves nothing.
+    "packages/cli/src/commands/emit-atom.test.ts": 'import { emitAtom } from "./emit-atom.js";',
+    // A test that shaves but is not an emit test.
+    "packages/cli/src/commands/query.test.ts": 'import { shave } from "./shave.js";',
+    "packages/compile/src/emit-root.test.ts": "",
+    "packages/compile/src/emit-roundtrip.test.ts": "",
+  };
+  const { selected } = selectTests(new Set(["packages/shave/src/names/static-data.ts"]), {
+    testsOf: (pkg) => Object.keys(files).filter((f) => f.startsWith(`${pkg}/`)),
+    exists: (f) => f in files,
+    readFile: (f) => files[f],
+  });
+  assert.deepEqual([...(selected.get("packages/cli") ?? [])].sort(), [
+    "packages/cli/src/commands/emit-keys.test.ts",
+    "packages/cli/src/commands/emit-new.test.ts",
+  ]);
+  assert.deepEqual([...(selected.get("packages/compile") ?? [])].sort(), [
+    "packages/compile/src/emit-root.test.ts",
+    "packages/compile/src/emit-roundtrip.test.ts",
+  ]);
 });
 
 test("importedPaths resolves a test's relative imports to repository paths without extension", () => {
