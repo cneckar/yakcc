@@ -476,6 +476,21 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
   return LIVE_CELLS.has(target) ? withCells(closure, target) : closure;
 }
 
+/**
+ * A function type's annotation, from the contract's signature, for a root read off its module's
+ * object (`const filetypename: (bytes: …) => string = M.b.filetypename`), so the export states its
+ * declared surface as a function declaration would (#1667); none without a signature.
+ */
+export function functionTypeOf(signature: EmitSignature | undefined): string {
+  if (signature === undefined || signature.output === undefined) return "";
+  const params = signature.inputs.map((t, i) => {
+    const name = signature.names?.[i];
+    const q = signature.optional?.[i] === true ? "?" : "";
+    return `${name !== undefined && /^[A-Za-z_$][\w$]*$/.test(name) ? name : `a${i}`}${q}: ${declaredTypeScript(t)}`;
+  });
+  return `: (${params.join(", ")}) => ${declaredTypeScript(signature.output)}`;
+}
+
 /** The backends that read a module's cell-held names live from outside it (#2022). */
 const LIVE_CELLS: ReadonlySet<EmitTarget> = new Set(["ts", "llvm", "native"]);
 
@@ -843,7 +858,8 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
       );
     if (a.binding !== undefined) {
       // A definition read from its own module, once that module has run (#1651).
-      const line = `const ${a.name} = ${run(a.binding.module)}.b.${a.binding.name};`;
+      const typed = exported.has(a.name) ? functionTypeOf(a.signature) : "";
+      const line = `const ${a.name}${typed} = ${run(a.binding.module)}.b.${a.binding.name};`;
       bodies.push(exported.has(a.name) ? `${line}\nexport { ${a.name} };` : line);
       ownBound.add(a.name);
       continue;
@@ -997,7 +1013,9 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
       (a) => a.module !== undefined && (moduleDeclares(a) ?? []).includes(n),
     );
     if (owner !== undefined)
-      bodies.push(`const ${n} = ${run(owner.name)}.b.${n};\nexport { ${n} };`);
+      bodies.push(
+        `const ${n}${functionTypeOf(closure.signatures?.[n])} = ${run(owner.name)}.b.${n};\nexport { ${n} };`,
+      );
   }
   if (flat) flatNames(closure);
   if (hoist) hoisted(bodies, blocks, flat);
@@ -1860,11 +1878,12 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, f
     for (let i = 0; i < bodies.length; i++) {
       const kept = (bodies[i] as string)
         .split("\n")
-        // `const x = x;`, the read of a name a module now declares in the file's scope; `M;`, a
-        // request of a module, which has run where its statements are.
+        // `const x = x;` (or `const x: (…) => R = x;`, its type annotated), the read of a name a
+        // module now declares in the file's scope; `M;`, a request of a module, which has run where
+        // its statements are.
         .filter(
           (l) =>
-            !/^\s*const ([\w$]+) = \1;$/.test(l) &&
+            !/^\s*const ([\w$]+)(?::.*)? = \1;$/.test(l) &&
             !placed.includes(/^\s*([\w$]+);$/.exec(l)?.[1] ?? ""),
         )
         .join("\n");

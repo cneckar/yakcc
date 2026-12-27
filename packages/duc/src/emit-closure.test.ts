@@ -21,6 +21,7 @@ import {
   type GraphClosure,
   cValueLeavesFor,
   emitClosure,
+  functionTypeOf,
   inertModule,
   inlined,
 } from "./emit-closure.js";
@@ -655,6 +656,25 @@ describe("emitClosure ts: a root only its module's statement binds is written wi
       carryOut: (l: number, r: number, s: number) => number;
     };
     expect(m.carryOut(0xffffffff | 0, 1, 0)).toBe(1);
+  });
+});
+
+describe("emitClosure ts: a root read off its module's object states its type (#1667)", () => {
+  // `const filetypename: (bytes: …) => string[] = M.b.filetypename`: the contract's function type.
+  it("the contract's names, optional marks and types; none without a return", () => {
+    expect(
+      functionTypeOf({
+        inputs: ["string", "false | true"],
+        optional: [false, true],
+        output: "string",
+        names: ["text", "long"],
+      }),
+    ).toBe(": (text: string, long?: boolean) => string");
+    expect(functionTypeOf({ inputs: ["number"], output: "V7State" })).toBe(
+      ": (a0: number) => unknown",
+    );
+    expect(functionTypeOf({ inputs: ["number"] })).toBe("");
+    expect(functionTypeOf(undefined)).toBe("");
   });
 });
 
