@@ -140,10 +140,14 @@ export function sameMeaning(ts, sf, fn, signature) {
   // An overloaded function is the set of its declarations, overloads and implementation, in order,
   // as the admitted surface writes it (`A & B & C`).
   const name = ts.isFunctionDeclaration(fn) ? fn.name?.text : undefined;
-  const set =
+  // A caller sees the overloads, not the implementation's signature (TypeScript's rule): where the
+  // name has bodiless declarations, the set is those.
+  const all =
     name === undefined
       ? [fn]
       : sf.statements.filter((st) => ts.isFunctionDeclaration(st) && st.name?.text === name);
+  const overloads = all.filter((f) => f.body === undefined);
+  const set = overloads.length > 0 ? overloads : all;
   const typeOf = (f) => {
     const tps = f.typeParameters?.length
       ? `<${f.typeParameters.map((t) => t.getText(sf)).join(", ")}>`
