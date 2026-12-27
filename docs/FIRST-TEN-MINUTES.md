@@ -80,8 +80,8 @@ can run them on examples it writes for the request (`yakcc_lookup`), and where o
 example, fetch it with `yakcc_get_module`, which writes the module into your file, followed by the
 code that calls it. The module is plain TypeScript with no imports, carrying everything it needs.
 
-What each request did in twenty runs on the pinned starter pack (Haiku; ten on each of 12-26's two
-pins, #2634):
+What each request did in twenty runs on the pinned starter pack (Haiku; ten on 12-26's first pin
+and ten on its last, #2634):
 
 - **Request 3 may reuse:** in 14 of 20 runs the agent fetched `rfc6902`'s `escapeToken`, the
   library's own one-line function, and kept it. It usually added `export` and deleted an unused
