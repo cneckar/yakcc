@@ -4,8 +4,10 @@
 // emitted as a user gets it, `yakcc emit <root> --target ts --strict`, and its text is measured:
 //
 //   surface      the exported function's parameters and return are the declared names and types
-//                (the signature that admitted it, `admitted.json`'s `surface`), with no `any` or
-//                `unknown` on them
+//                (the signature that admitted it, `admitted.json`'s `surface`): each signature
+//                assignable to the other under `--strict` with the file's declarations in scope,
+//                and no `any` or `unknown` the declaration does not itself state (the steward's
+//                rulings of 18:45 and 20:45 UTC 12-27 on #1667)
 //   names        no `$`-prefixed parameter; `$`-prefixed locals at most 10% of the file's locals
 //   structure    no empty block, no `(0 as any, …)`, no parenthesised bare literal, no `new
 //                RegExp` of literal strings, no `else { if … }` where a chain is `else if`
@@ -465,7 +467,14 @@ export function measure(ts, text, name, declaredSignature) {
       returns: exported.type ? exported.type.getText(sf) : undefined,
     };
     const loose = (t) => t === undefined || /\b(?:any|unknown)\b/.test(t);
-    if (have.params.some((p) => loose(p.type)) || loose(have.returns)) m.surface = "any or unknown";
+    // `any` or `unknown` the emit introduced: where the declaration says so itself (`value:
+    // unknown`), that is the declared surface (the steward's ruling of 20:45 UTC 12-27 on #1667).
+    const introduced = (t, declared) => loose(t) && (declared === undefined || !loose(declared));
+    if (
+      have.params.some((p, i) => introduced(p.type, want?.params[i]?.type)) ||
+      introduced(have.returns, want?.returns)
+    )
+      m.surface = "any or unknown";
     else if (want === undefined) m.surface = "no declared signature";
     else if (
       want.params.length !== have.params.length ||
