@@ -55,4 +55,28 @@ its import was a hole. The emitter now roots a function through its module whene
 reads a name the module imports (EMISSION.md, #1667), and the rule is measured again on it. Also
 stated: all 200 roots emit.
 
-MEASURED
+**Met**, on the third measure. Against the three rules before it (`new-regexp`, `fresh-iife`, the
+`static-data` addition, on main 2b5f15f7 with `typed-arrays` and `intrinsic-paths`; all 58 packages
+shaved again with each build, on the fetched text, `readable.json`):
+
+| Bar | the three rules | with `export-default` |
+|---|---:|---:|
+| Roots that emit | 200 | **200** |
+| Unread bindings | 22 | **18** |
+| Files over the 10% `$` share | 129 | 129 |
+| Empty blocks / `0 as any` / wrappers | 29 / 26 / 23 | 29 / 26 / 23 |
+| Declared surface | 73 | 73 |
+| Lines | 28,417 | 28,409 |
+| `$` locals, of all locals | 5,672 of 9,794 | 5,672 of 9,786 |
+
+uuid's four `REGEX` go; nothing else moves. Four more locks move by emitted bytes (uuid
+`stringToBytes`, `unsafeStringify`, `updateV1State`, `updateV7State`), re-recorded when this merges.
+
+**The two misses before it.** The first measure, with the rule and no emitter change, stopped three uuid
+roots (`version`, `validate`, `parse`: `REGEX` unlinked); the emitter now roots a function through its
+module when the function reads a name the module imports. The second stopped four others
+(`stringToBytes`, `unsafeStringify`, `updateV1State`, `updateV7State`: tsc refused
+`const REGEX = __yakccExportDefault;`, written for `validate.js`, which `stringify.js` requests and
+nothing reads, with `regex.js`'s statement left out); a module stored as its statements now writes only
+the imports a statement it keeps reads, or that it exports. Each fix has a test in
+`emit-root.test.ts` that fails without it (EMISSION.md).
