@@ -215,8 +215,10 @@ describe("load-time purity (#2128)", () => {
     expect(record("clean.js").statements[6]?.effect).toBe("some");
     expect(e.keys).toEqual(["none", [], ["module.exports"]]);
     expect(e.codes).toEqual(["none", [], []]);
-    // String `+`, `concat` and `new RegExp`: removed by the census, effects.
-    expect(e.part?.[0]).toBe("some");
+    // String `+` of two literals: removed by the census, and back by soundness as static data
+    // (DEC-SHAVE-STATIC-DATA-001); an effect with that rule off. `concat` and `new RegExp` stay
+    // effects.
+    expect(e.part?.[0]).toBe("none");
     expect(e.re?.[0]).toBe("some");
     expect(e.re2?.[0]).toBe("some");
   });
@@ -299,7 +301,7 @@ describe("each purity rule can be turned off by name, for the held-out census (#
     }
   };
 
-  it("names the four rules the census kept, and those decided by soundness (DEC-SHAVE-INTRINSIC-READ-001, DEC-SHAVE-LITERAL-OPERATORS-001, DEC-SHAVE-TYPESCRIPT-HELPERS-001, DEC-SHAVE-INTEROP-WILDCARD-001), once each", () => {
+  it("names the four rules the census kept, and those decided by soundness (DEC-SHAVE-INTRINSIC-READ-001, DEC-SHAVE-LITERAL-OPERATORS-001, DEC-SHAVE-TYPESCRIPT-HELPERS-001, DEC-SHAVE-INTEROP-WILDCARD-001, DEC-SHAVE-STATIC-DATA-001), once each", () => {
     expect([...PURITY_RULES].sort()).toEqual([
       "conditional",
       "exports-chain",
@@ -309,13 +311,17 @@ describe("each purity rule can be turned off by name, for the held-out census (#
       "literal-arithmetic",
       "new-set",
       "object-keys",
+      "static-data",
       "typescript-helpers",
     ]);
   });
 
   it("a rule named off no longer discharges its statement; the others still do", () => {
     expect(effectOf("", "clean.js", "codes")).toBe("none");
-    expect(effectOf("new-set", "clean.js", "codes")).toBe("some");
+    // `new Set([…])` is static data too (DEC-SHAVE-STATIC-DATA-001): only both rules off make it one.
+    expect(effectOf("new-set", "clean.js", "codes")).toBe("none");
+    expect(effectOf("new-set,static-data", "clean.js", "codes")).toBe("some");
+    expect(effectOf("static-data", "clean.js", "part")).toBe("some");
     expect(effectOf("new-set", "clean.js", "keys")).toBe("none");
     expect(effectOf("object-keys", "clean.js", "keys")).toBe("some");
     expect(effectOf("interop-default", "user.js", "_clean")).toBe("some");

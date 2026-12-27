@@ -1976,6 +1976,32 @@ kept only where that gives back, byte for byte, the text the checks passed.
   1.27 to 1.25; every other measure is unchanged. fetch-is-emit: 200 of 200 the same, 0 and 0,
   every root with its floor.
 
+**Load-time values that run nothing (12-27, the steward's 07:45 read, lane:core's item).** A
+top-level value made at load from literals and data nothing writes, by `new Map`/`new Set`, array and
+object literals, member reads and `.map`/`.flatMap`/`.filter` with a callback of one expression, is
+computed at shave and is not an effect (static-data, DEC-SHAVE-STATIC-DATA-001), so a root that
+does not read it does not keep it. Such a statement is marked `inert` in its module record, and the
+emitter writes its module flat (`inertModule`), as it does arithmetic of numbers (ms's
+`MIN = SEC * 60`). Stated before it was built: `toAsciiDomain` fetches as its own lines. **Met:**
+`toAsciiDomain` 17,521 bytes to 810 (28 readable lines to 11), `canonicalEmailKey` 18,541 to 7,821
+(60 lines to 50), `stripPlusTag` 21 lines to 4. Measured on main 92d7adee (after `undoDrift` per
+edit, #2733), all 58 packages shaved again with that build, on the fetched text (`readable.json`;
+0 refused):
+
+| Bar | main | Load-time values | Bar |
+|---|---:|---:|---:|
+| `$` locals | 5,735 of 9,961 | 5,739 of 9,944 | 10% per file |
+| Files over the 10% share | 128 | 129 | 0 |
+| Unread bindings | 83 | 71 | |
+| Lines | 28,992 | 28,949 | |
+| Wrappers | 23 | 23 | |
+
+The 4 `$` locals more are one cause in four roots (`ms` `format` and `parse`, `bytes` `format`,
+`canonicalEmailKey`, the file over the share): a root its module now declares flat is written from
+its module's function statement, whose stored graph numbers its values otherwise than the root's
+own, and the emitter's order follows the numbering, leaving one value (`-num`) a local. Reported,
+not fixed here. 25 locks move by emitted bytes, re-recorded; no other bar moves.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

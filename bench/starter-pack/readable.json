@@ -1,5 +1,5 @@
 {
- "text": "fetched: what yakcc_get_module writes, the same as emit for 200 of 200 roots (fetch-is-emit.mjs, same build)",
+ "text": "emit only",
  "bars": {
   "surface": 0,
   "dollarParams": 0,
@@ -33,17 +33,17 @@
    "no declared signature": 3
   },
   "dollarParams": 10,
-  "params": 2204,
-  "filesOverDollarLocalShare": 128,
-  "dollarLocals": 5735,
-  "locals": 9961,
+  "params": 2191,
+  "filesOverDollarLocalShare": 129,
+  "dollarLocals": 5739,
+  "locals": 9944,
   "emptyBlocks": 29,
   "zeroAsAny": 26,
   "parenLiterals": 0,
   "regexpCalls": 0,
   "elseIf": 0,
   "invisibleChars": 0,
-  "unreadBindings": 83,
+  "unreadBindings": 71,
   "globalNames": 2,
   "onceLets": 0,
   "parenOperands": 0,
@@ -54,9 +54,9 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 28927,
-  "sourceLines": 38184,
-  "sizeMedian": 1.25,
+  "lines": 28949,
+  "sourceLines": 33136,
+  "sizeMedian": 1.27,
   "worst": [
    {
     "root": "@aegenet/belt-crc32/dist/index.cjs#l",
@@ -95,28 +95,28 @@
     "ratio": 4.4
    },
    {
+    "root": "magic-bytes.js/dist/model/toHex.js#toHex",
+    "lines": 8,
+    "sourceLines": 2,
+    "ratio": 4
+   },
+   {
+    "root": "semver-parser/modules/common.js#isString",
+    "lines": 4,
+    "sourceLines": 1,
+    "ratio": 4
+   },
+   {
     "root": "@lukeed/ms/dist/index.js#parse",
-    "lines": 64,
+    "lines": 63,
     "sourceLines": 18,
-    "ratio": 3.56
+    "ratio": 3.5
    },
    {
     "root": "magic-bytes.js/dist/model/tree.js#createComplexNode",
     "lines": 169,
     "sourceLines": 53,
     "ratio": 3.19
-   },
-   {
-    "root": "magic-bytes.js/dist/model/tree.js#merge",
-    "lines": 169,
-    "sourceLines": 53,
-    "ratio": 3.19
-   },
-   {
-    "root": "pure-xxhash/src/input.ts#encodeToScratch",
-    "lines": 122,
-    "sourceLines": 39,
-    "ratio": 3.13
    }
   ],
   "bars": {
@@ -132,9 +132,9 @@
   {
    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#stripPlusTag",
    "surface": "declared",
-   "params": 6,
+   "params": 1,
    "dollarParams": 0,
-   "locals": 8,
+   "locals": 1,
    "dollarLocals": 0,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
@@ -142,7 +142,7 @@
    "regexpCalls": 0,
    "elseIf": 0,
    "invisibleChars": 0,
-   "unreadBindings": 4,
+   "unreadBindings": 0,
    "globalNames": 0,
    "onceLets": 0,
    "parenOperands": 0,
@@ -152,23 +152,23 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 21,
-   "sourceLines": 1796
+   "lines": 4,
+   "sourceLines": 4
   },
   {
    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#canonicalEmailKey",
    "surface": "declared",
-   "params": 9,
+   "params": 6,
    "dollarParams": 0,
-   "locals": 18,
-   "dollarLocals": 1,
+   "locals": 14,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
    "regexpCalls": 0,
    "elseIf": 0,
    "invisibleChars": 0,
-   "unreadBindings": 4,
+   "unreadBindings": 0,
    "globalNames": 0,
    "onceLets": 0,
    "parenOperands": 0,
@@ -178,15 +178,15 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 60,
-   "sourceLines": 1822
+   "lines": 50,
+   "sourceLines": 358
   },
   {
    "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain",
    "surface": "declared",
-   "params": 6,
+   "params": 1,
    "dollarParams": 0,
-   "locals": 8,
+   "locals": 1,
    "dollarLocals": 0,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
@@ -194,7 +194,7 @@
    "regexpCalls": 0,
    "elseIf": 0,
    "invisibleChars": 0,
-   "unreadBindings": 4,
+   "unreadBindings": 0,
    "globalNames": 0,
    "onceLets": 0,
    "parenOperands": 0,
@@ -204,8 +204,8 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 28,
-   "sourceLines": 1801
+   "lines": 11,
+   "sourceLines": 9
   },
   {
    "root": "@ubuligan/email-validator/dist/index.js#isEmail",
@@ -282,7 +282,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 32,
+   "lines": 33,
    "sourceLines": 16
   },
   {
@@ -360,7 +360,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 15,
+   "lines": 16,
    "sourceLines": 7
   },
   {
@@ -386,7 +386,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 75,
+   "lines": 76,
    "sourceLines": 75
   },
   {
@@ -412,7 +412,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 99,
+   "lines": 100,
    "sourceLines": 79
   },
   {
@@ -438,7 +438,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 98,
+   "lines": 99,
    "sourceLines": 80
   },
   {
@@ -1166,7 +1166,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 20,
+   "lines": 22,
    "sourceLines": 14
   },
   {
@@ -1400,7 +1400,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 280,
+   "lines": 283,
    "sourceLines": 147
   },
   {
@@ -1408,8 +1408,8 @@
    "surface": "other names",
    "params": 6,
    "dollarParams": 0,
-   "locals": 10,
-   "dollarLocals": 2,
+   "locals": 11,
+   "dollarLocals": 3,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1426,7 +1426,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 41,
+   "lines": 42,
    "sourceLines": 19
   },
   {
@@ -1452,7 +1452,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 72,
+   "lines": 73,
    "sourceLines": 73
   },
   {
@@ -1582,7 +1582,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 6,
+   "lines": 8,
    "sourceLines": 2
   },
   {
@@ -1608,7 +1608,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 4,
+   "lines": 5,
    "sourceLines": 3
   },
   {
@@ -1668,8 +1668,8 @@
    "surface": "other names",
    "params": 6,
    "dollarParams": 0,
-   "locals": 9,
-   "dollarLocals": 1,
+   "locals": 10,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1686,7 +1686,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 38,
+   "lines": 39,
    "sourceLines": 19
   },
   {
@@ -1712,7 +1712,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 59,
+   "lines": 60,
    "sourceLines": 30
   },
   {
@@ -1738,7 +1738,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 68,
+   "lines": 69,
    "sourceLines": 37
   },
   {
@@ -1972,7 +1972,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 111,
+   "lines": 113,
    "sourceLines": 59
   },
   {
@@ -2336,7 +2336,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 216,
+   "lines": 218,
    "sourceLines": 81
   },
   {
@@ -2362,7 +2362,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 222,
+   "lines": 223,
    "sourceLines": 97
   },
   {
@@ -2414,7 +2414,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 183,
+   "lines": 184,
    "sourceLines": 101
   },
   {
@@ -2440,7 +2440,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 284,
+   "lines": 285,
    "sourceLines": 177
   },
   {
@@ -2466,7 +2466,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 19,
+   "lines": 20,
    "sourceLines": 20
   },
   {
@@ -2492,7 +2492,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 8,
+   "lines": 9,
    "sourceLines": 11
   },
   {
@@ -2518,7 +2518,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 4,
+   "lines": 5,
    "sourceLines": 4
   },
   {
@@ -3220,7 +3220,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 91,
+   "lines": 94,
    "sourceLines": 38
   },
   {
@@ -3246,7 +3246,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 91,
+   "lines": 94,
    "sourceLines": 38
   },
   {
@@ -3272,7 +3272,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 91,
+   "lines": 94,
    "sourceLines": 38
   },
   {
@@ -3480,7 +3480,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 15,
+   "lines": 16,
    "sourceLines": 12
   },
   {
@@ -3506,7 +3506,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 10,
+   "lines": 12,
    "sourceLines": 10
   },
   {
@@ -3532,7 +3532,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 22,
+   "lines": 23,
    "sourceLines": 14
   },
   {
@@ -3558,7 +3558,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 19,
+   "lines": 21,
    "sourceLines": 14
   },
   {
@@ -3592,8 +3592,8 @@
    "surface": "other names",
    "params": 1,
    "dollarParams": 0,
-   "locals": 20,
-   "dollarLocals": 9,
+   "locals": 19,
+   "dollarLocals": 10,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3610,7 +3610,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 64,
+   "lines": 63,
    "sourceLines": 18
   },
   {
@@ -3922,7 +3922,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 122,
+   "lines": 123,
    "sourceLines": 39
   },
   {
@@ -4078,7 +4078,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 688,
+   "lines": 689,
    "sourceLines": 361
   },
   {
@@ -4104,7 +4104,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 687,
+   "lines": 688,
    "sourceLines": 361
   },
   {
@@ -4208,7 +4208,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 315,
+   "lines": 316,
    "sourceLines": 154
   },
   {
@@ -4936,7 +4936,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 1126,
+   "lines": 1135,
    "sourceLines": 400
   },
   {
@@ -4988,7 +4988,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 36,
+   "lines": 40,
    "sourceLines": 41
   },
   {
@@ -5196,7 +5196,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 26,
+   "lines": 28,
    "sourceLines": 22
   },
   {
@@ -5222,7 +5222,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 37,
+   "lines": 40,
    "sourceLines": 34
   },
   {
@@ -5248,7 +5248,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 5,
+   "lines": 6,
    "sourceLines": 4
   },
   {
@@ -5274,7 +5274,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 3,
+   "lines": 4,
    "sourceLines": 1
   },
   {
