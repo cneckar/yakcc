@@ -11,6 +11,7 @@ import { emitClosure, storedFunctions } from "./emit-closure.js";
 import {
   type StoredFunction,
   constAtLoad,
+  destructuredParameters,
   inlineSingleUse,
   keepStatements,
   liftBack,
@@ -94,16 +95,20 @@ function readableCode(
   // Values read twice are named last (namedValues): a name changes no graph, and the passes
   // before read the emitter's names.
   const readable = (joins: boolean): string =>
-    namedValues(
-      constAtLoad(
-        keepStatements(
-          undoDrift(tryReturns(inlineSingleUse(text, { joins, stored }), stored), raw, stored).text,
+    destructuredParameters(
+      namedValues(
+        constAtLoad(
+          keepStatements(
+            undoDrift(tryReturns(inlineSingleUse(text, { joins, stored }), stored), raw, stored)
+              .text,
+            raw,
+            stored,
+          ),
           raw,
           stored,
         ),
-        raw,
-        stored,
       ),
+      stored,
     );
   const inlined = readable(true);
   let final = inlined;

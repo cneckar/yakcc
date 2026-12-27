@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
  */
 import {
   Node,
+  type ParameterDeclaration,
   Project,
   type SourceFile,
   type VariableDeclaration,
@@ -4342,4 +4343,133 @@ function nestedFunctions(file: SourceFile, top: ReadonlyMap<string, Node[]>): Ma
     else list.push(wrapped(raw));
   }
   return nested;
+}
+
+/**
+ * A parameter the function reads only by its first statements' `const x = p.x;` written as the
+ * pattern it was lifted from, `{ x }: T` (the steward, #1667 12-27 20:45: rfc6902's
+ * `isDestructive({ op }: Operation)`; `arg0` is not a name). The lowering reads a pattern so; the
+ * stored graph decides: taken for each function only where no function then fails to lift back that
+ * did before.
+ */
+export function destructuredParameters(text: string, stored: readonly StoredFunction[]): string {
+  const candidates = destructuringCandidates(text);
+  if (candidates.length === 0) return text;
+  let current = text;
+  let before = notLiftingBack(current, stored);
+  for (const index of candidates) {
+    const next = destructuredAt(current, index);
+    if (next === undefined || next === current) continue;
+    const after = notLiftingBack(next, stored);
+    if ([...after].some((n) => !before.has(n))) continue;
+    current = next;
+    before = after;
+  }
+  return current;
+}
+
+/** The top-level functions' functions, in order, as destructuredAt counts them. */
+function topFunctions(file: SourceFile): Node[] {
+  const out: Node[] = [];
+  for (const st of file.getStatements()) {
+    if (Node.isFunctionDeclaration(st) && st.getBody() !== undefined) out.push(st);
+    else if (Node.isVariableStatement(st))
+      for (const d of st.getDeclarations()) {
+        const init = d.getInitializer();
+        if (Node.isArrowFunction(init) || Node.isFunctionExpression(init)) out.push(init);
+      }
+  }
+  return out;
+}
+
+/** The indexes (topFunctions) of the functions destructuredAt would rewrite. */
+function destructuringCandidates(text: string): number[] {
+  if (!/\bconst [A-Za-z_$][\w$]* = [A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*;/.test(text)) return [];
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("written.ts", text, { overwrite: true });
+  return topFunctions(file).flatMap((fn, i) => (destructuring(fn) === undefined ? [] : [i]));
+}
+
+/** The text with the index'th top-level function's parameters destructured, or undefined. */
+function destructuredAt(text: string, index: number): string | undefined {
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("written.ts", text, { overwrite: true });
+  const fn = topFunctions(file)[index];
+  const plan = fn === undefined ? undefined : destructuring(fn);
+  if (plan === undefined) return undefined;
+  const edits: TextEdit[] = [];
+  for (const { param, reads } of plan) {
+    const name = param.getNameNode();
+    const pattern = reads
+      .map(({ key, local }) => (key === local ? key : `${key}: ${local}`))
+      .join(", ");
+    edits.push({ pos: name.getStart(), end: name.getEnd(), text: `{ ${pattern} }` });
+    for (const { statement } of reads)
+      edits.push({ pos: statement.getFullStart(), end: statement.getEnd(), text: "" });
+  }
+  let out = text;
+  for (const e of edits.sort((a, b) => b.pos - a.pos))
+    out = out.slice(0, e.pos) + e.text + out.slice(e.end);
+  return out;
+}
+
+interface Destructuring {
+  readonly param: ParameterDeclaration;
+  readonly reads: readonly { key: string; local: string; statement: Node }[];
+}
+
+/**
+ * For each plain parameter (a name, no default, not optional, not rest) read only by the body's
+ * leading `const x = p.k;` statements, those reads; undefined where no parameter is.
+ */
+function destructuring(fn: Node): Destructuring[] | undefined {
+  if (
+    !Node.isFunctionDeclaration(fn) &&
+    !Node.isArrowFunction(fn) &&
+    !Node.isFunctionExpression(fn)
+  )
+    return undefined;
+  const body = fn.getBody();
+  if (body === undefined || !Node.isBlock(body)) return undefined;
+  const leading: { param: string; key: string; local: string; statement: Node }[] = [];
+  for (const st of body.getStatements()) {
+    if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "const") break;
+    const [d, ...more] = st.getDeclarations();
+    const init = d?.getInitializer();
+    if (
+      d === undefined ||
+      more.length > 0 ||
+      !Node.isIdentifier(d.getNameNode()) ||
+      !Node.isPropertyAccessExpression(init) ||
+      !Node.isIdentifier(init.getExpression())
+    )
+      break;
+    leading.push({
+      param: init.getExpression().getText(),
+      key: init.getName(),
+      local: d.getName(),
+      statement: st,
+    });
+  }
+  const out: Destructuring[] = [];
+  for (const param of fn.getParameters()) {
+    const nameNode = param.getNameNode();
+    if (
+      !Node.isIdentifier(nameNode) ||
+      param.getInitializer() !== undefined ||
+      param.hasQuestionToken() ||
+      param.isRestParameter()
+    )
+      continue;
+    const name = nameNode.getText();
+    const reads = leading.filter((r) => r.param === name);
+    if (reads.length === 0) continue;
+    // Read nowhere but those statements, and each key once.
+    const uses = body
+      .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+      .filter((id) => id.getText() === name).length;
+    if (uses !== reads.length || new Set(reads.map((r) => r.key)).size !== reads.length) continue;
+    out.push({ param, reads });
+  }
+  return out.length > 0 ? out : undefined;
 }

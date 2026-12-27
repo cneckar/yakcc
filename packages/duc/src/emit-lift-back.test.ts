@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   LiftBackError,
   type StoredFunction,
+  destructuredParameters,
   inlineSingleUse,
   keepStatements,
   liftBack,
@@ -535,5 +536,26 @@ describe("liftBack reads an operation ordered after a literal as ordered after n
     expect(() =>
       liftBack("function f(s) { const r = /^a$/; g(); return r.test(s); }", [s]),
     ).toThrow(LiftBackError);
+  });
+});
+
+describe("a parameter lifted from a pattern (#1667, the steward 12-27 20:45)", () => {
+  it("is written as the pattern where its function then lifts back", () => {
+    const s = stored(
+      "isWrite",
+      'function isWrite({ op }) { return op === "add" || op === "remove"; }',
+    );
+    const text = emitted(s);
+    expect(text).toMatch(/const [\w$]+ = [\w$]+\.op;/);
+    const out = destructuredParameters(text, [s]);
+    expect(out).toMatch(/function isWrite\(\{ op(: [\w$]+)? \}\)/);
+    expect(out).not.toMatch(/\.op;/);
+    liftBack(out, [s]);
+  });
+
+  it("is left where the parameter is read otherwise too", () => {
+    const s = stored("both", "function both(o) { const k = o.k; return [k, o]; }");
+    const text = emitted(s);
+    expect(destructuredParameters(text, [s])).toBe(text);
   });
 });

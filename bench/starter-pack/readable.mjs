@@ -478,7 +478,13 @@ export function measure(ts, text, name, declaredSignature) {
     else if (want === undefined) m.surface = "no declared signature";
     else if (
       want.params.length !== have.params.length ||
-      want.params.some((p, i) => p.name !== have.params[i].name)
+      want.params.some(
+        // `__0` is the checker's name for a parameter declared as a pattern (`{ op }: Operation`),
+        // which is written as the pattern (the steward's ruling of 20:45 UTC 12-27 on #1667).
+        (p, i) =>
+          p.name !== have.params[i].name &&
+          !(/^__\d+$/.test(p.name) && /^[{[]/.test(have.params[i].name)),
+      )
     )
       m.surface = "other names";
     else if (
