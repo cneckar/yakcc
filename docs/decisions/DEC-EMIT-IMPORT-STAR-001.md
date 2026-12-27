@@ -57,4 +57,20 @@ of `constants.js` was kept: `BITS`, `GROUPS`, `SCOPES`, `TYPES`, six regular exp
 
 Stated before the measure: of ip-address's 11 unread bindings, at least 8 go; no other bar worse.
 
-MEASURED
+**Met: 10 of the 11 go.** Unread bindings went from 71 to 61. Measured on main 2b5f15f7, one shave of
+the 58 packages (the declarations run's), each root emitted with main's emitter and with this
+change, on the fetched text (`readable.json`; 0 refused):
+
+| Bar | main | `__importStar` by key |
+|---|---:|---:|
+| `$` locals | 5,669 of 9,874 | 5,662 of 9,857 |
+| Files over the 10% share | 129 | 129 |
+| Unread bindings | 71 | 61 |
+| Lines | 28,514 | 28,465 |
+| Empty blocks / `0 as any` / wrappers | 29 / 26 / 23 | 29 / 26 / 23 |
+| Declared surface | 73 | 73 |
+
+Only one root's text changes: `simpleRegularExpression` keeps `GROUPS` and drops the other ten
+constants (49 lines). `padGroup`, the module's other root, reads none of them. Its lock moves.
+`__importStar` itself stays: the emitter's exports rewrite (duc's `exports-bindings`) reads the
+constant directly, so the helper is the one unread binding left from this module.
