@@ -441,6 +441,10 @@ export async function seedYakccCorpus(
       await registry.storeDucModule(m);
       modules++;
     }
+    // Each root's declarations record (DEC-CONTRACT-DECLARATIONS-001), checked again against its
+    // contract as it is stored here: the seed carries the records for the roots it carries.
+    for (const d of await sourceRegistry.listDucDeclarations())
+      await registry.storeDucDeclarations(d.specHash, d.record);
     // The root catalog of yakcc's own packages (#1871), so module search has a library offline.
     // A package the project already catalogs keeps its own entries: the corpus's are added beside
     // them, never in their place.

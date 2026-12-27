@@ -37,6 +37,8 @@ import { blake3 } from "@noble/hashes/blake3.js";
 import {
   type BlockMerkleRoot,
   type CanonicalAstHash,
+  type ContractTypes,
+  type DeclarationsRecord,
   type EmbeddingProvider,
   type ProofManifest,
   type QueryIntentCard,
@@ -46,6 +48,7 @@ import {
   canonicalize,
   canonicalizeQueryText,
   blockMerkleRoot as computeBlockMerkleRoot,
+  declarationsRefusal,
   generateEmbedding,
 } from "@yakcc/contracts";
 import { autoAccepts } from "@yakcc/discovery-search";
@@ -2791,6 +2794,57 @@ class SqliteRegistry implements Registry {
     this.db
       .prepare("UPDATE duc_modules SET submitted_at = ? WHERE module_root = ?")
       .run(submittedAt, moduleRoot);
+  }
+
+  async storeDucDeclarations(
+    specHash: string,
+    record: DeclarationsRecord,
+  ): Promise<string | undefined> {
+    this.assertOpen();
+    const contract = await this.getDucContract(specHash);
+    if (contract === null)
+      return `no contract ${specHash.slice(0, 12)} to check the record against`;
+    let spec: ContractTypes;
+    try {
+      spec = JSON.parse(new TextDecoder().decode(contract)) as ContractTypes;
+    } catch {
+      return `contract ${specHash.slice(0, 12)} is not JSON`;
+    }
+    const refused = declarationsRefusal(record, spec);
+    if (refused !== undefined) return refused;
+    const kept: DeclarationsRecord = {
+      signature: record.signature,
+      declarations: record.declarations,
+      ...(record.source !== undefined ? { source: record.source } : {}),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO duc_declarations(spec_hash, record, created_at) VALUES (?, ?, ?)
+         ON CONFLICT(spec_hash) DO NOTHING`,
+      )
+      .run(specHash, JSON.stringify(kept), Date.now());
+    return undefined;
+  }
+
+  async getDucDeclarations(specHash: string): Promise<DeclarationsRecord | null> {
+    this.assertOpen();
+    const row = this.db
+      .prepare("SELECT record FROM duc_declarations WHERE spec_hash = ?")
+      .get(specHash) as { record: string } | undefined;
+    return row === undefined ? null : (JSON.parse(row.record) as DeclarationsRecord);
+  }
+
+  async listDucDeclarations(): Promise<
+    readonly { readonly specHash: string; readonly record: DeclarationsRecord }[]
+  > {
+    this.assertOpen();
+    const rows = this.db
+      .prepare("SELECT spec_hash, record FROM duc_declarations ORDER BY spec_hash")
+      .all() as { spec_hash: string; record: string }[];
+    return rows.map((r) => ({
+      specHash: r.spec_hash,
+      record: JSON.parse(r.record) as DeclarationsRecord,
+    }));
   }
 
   async getDucModule(moduleRoot: string): Promise<DucModuleRow | null> {

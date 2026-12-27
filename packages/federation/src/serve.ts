@@ -645,10 +645,16 @@ async function handleGetDuc(res: ServerResponse, local: Registry, path: string):
     // push names it for the commons, so a mirror checks it in that module's context (#2306). A
     // claim a receiver stored is served as it was accepted.
     const module = shared.module ?? definitionModule(await definitionModulesOf(local), shared);
+    // Its contract's declarations record, served with the contract (DEC-CONTRACT-DECLARATIONS-001).
+    const declarations = (await local.getDucDeclarations(row.specHash)) ?? undefined;
     sendJson(
       res,
       200,
-      serializeDucImplementation(module !== undefined ? { ...shared, module } : shared),
+      serializeDucImplementation({
+        ...shared,
+        ...(module !== undefined ? { module } : {}),
+        ...(declarations !== undefined ? { declarations } : {}),
+      }),
     );
     return true;
   }

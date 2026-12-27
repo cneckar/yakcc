@@ -180,3 +180,75 @@ describe("a package catalogued with its modules split into statements (#1958)", 
     }
   });
 });
+
+describe("a root's declarations record in the catalog (DEC-CONTRACT-DECLARATIONS-001)", () => {
+  it("stores a generic root's record beside its contract and names it in the entry; a refused one by its reason", async () => {
+    const { repo } = workspace();
+    const pkg = join(repo, "packages", "tally");
+    const js = join(pkg, "index.js");
+    writeFileSync(
+      js,
+      [
+        "export function first(list) { return list.items[0]; }",
+        "export function mode(m) { return m === 1 ? 1 : 0; }",
+        "export function len(s) { return s.length; }",
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(pkg, "index.d.ts"),
+      [
+        "export interface List<T> { items: T[] }",
+        "export declare enum Mode { A, B }",
+        "export declare function first<T>(list: List<T>): T;",
+        "export declare function mode(m: Mode): number;",
+        "export declare function len(s: string): number;",
+        "",
+      ].join("\n"),
+    );
+    const registry = await openRegistry(":memory:", { embeddings });
+    try {
+      await catalogPackages(registry, repo, [js], new CollectingLogger());
+      const rows = await registry.listRootNames("@demo/tally@1.2.3");
+      const entry = (name: string) =>
+        JSON.parse(rows.find((r) => r.name === name)?.record ?? "{}") as Record<string, string>;
+      const first = entry("first");
+      expect(await registry.getDucDeclarations(first.contract as string)).toEqual({
+        signature: ["<T>(list: List<T>) => T"],
+        declarations: "interface List<T> { items: T[] }",
+        source: "index.d.ts",
+      });
+      expect(first.declarations).toMatch(/^[0-9a-f]{64}$/);
+      expect(entry("mode").declarationsRefused).toMatch(/enum Mode/);
+      // Only TypeScript's own types: no record, and none needed.
+      expect(entry("len").declarations).toBeUndefined();
+      expect(entry("len").declarationsRefused).toBeUndefined();
+    } finally {
+      await registry.close();
+    }
+  });
+
+  it("the seed carries the records, so a seeded project's emit finds them", async () => {
+    const { repo } = workspace();
+    const pkg = join(repo, "packages", "tally");
+    const js = join(pkg, "index.js");
+    writeFileSync(js, "export function first(list) { return list.items[0]; }\n");
+    writeFileSync(
+      join(pkg, "index.d.ts"),
+      "export interface List<T> { items: T[] }\nexport declare function first<T>(list: List<T>): T;\n",
+    );
+    const corpusPath = join(repo, "corpus.sqlite");
+    const corpus = await openRegistry(corpusPath, { embeddings });
+    await catalogPackages(corpus, repo, [js], new CollectingLogger());
+    const held = await corpus.listDucDeclarations();
+    await corpus.close();
+    expect(held).toHaveLength(1);
+    const target = await openRegistry(join(repo, "project.sqlite"), { embeddings });
+    try {
+      await seedYakccCorpus(target, { embeddings, corpusPath }, new CollectingLogger());
+      expect(await target.listDucDeclarations()).toEqual(held);
+    } finally {
+      await target.close();
+    }
+  });
+});
